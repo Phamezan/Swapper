@@ -1,6 +1,7 @@
 ---
 import https from "node:https";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { RELEASES_API, RELEASES_PAGE, fmtDate, parseReleases, type Release } from "../scripts/changelog";
 import showcase from "../../scripts/showcase.json";
 import {
   ArrowUpRight,
@@ -23,12 +24,20 @@ const screenSet = (name: ScreenId, ext: "avif" | "webp") =>
 const largest = (name: ScreenId) => `/showcase/${name}-${showcase.screens[name].widths.at(-1)}.webp`;
 
 // ---------- Releases: fetched once at build time, refreshed in the browser below ----------
-const RELEASES_API = "https://api.github.com/repos/Phamezan/Swapper/releases?per_page=3";
-const RELEASES_PAGE = "https://github.com/Phamezan/Swapper/releases";
 const LATEST_PAGE = `${RELEASES_PAGE}/latest`;
-type Release = { tag: string; date: string; url: string; download: string; notes: string[] };
-// Used when GitHub can't be reached at build time; the browser still asks for the latest release.
+// Used when GitHub can't be reached at build time; the browser still asks for the newest releases.
 const FALLBACK_RELEASES: Release[] = [
+  {
+    tag: "v1.0.22",
+    date: "2026-11-28T03:06:04Z",
+    url: `${RELEASES_PAGE}/tag/v1.0.22`,
+    download: `${RELEASES_PAGE}/download/v1.0.22/Swapper_1.0.22_x64-setup.exe`,
+    notes: [
+      "Dashboard: no longer goes blank when League's match history comes back empty (for example right after logging in). It keeps your saved games, or shows your season games from u.gg, until the client catches up.",
+      "Ranked 5s games now count on the Dashboard (under Flex), in Comps role pools and in matchup records.",
+      "Builds and runes now work in tournament draft custom games and Practice Tool.",
+    ],
+  },
   {
     tag: "v1.0.21",
     date: "2026-11-24T16:50:43Z",
@@ -51,40 +60,7 @@ const FALLBACK_RELEASES: Release[] = [
       "Comps: redesigned board, roster with your active five, and a new team bar.",
     ],
   },
-  {
-    tag: "v1.0.19",
-    date: "2026-11-15T22:21:55Z",
-    url: `${RELEASES_PAGE}/tag/v1.0.19`,
-    download: `${RELEASES_PAGE}/download/v1.0.19/Swapper_1.0.19_x64-setup.exe`,
-    notes: [
-      "New Comps page: pro team comps grouped by playstyle (Engage, Poke, Pick, Dive, Protect the carry), five per page.",
-      "Add your Flex or Clash teammates and see which comps your team can already play.",
-      "Each comp has its own page: the five picks with draft order, a team game plan, what beats it, and pro games you can watch in the app.",
-    ],
-  },
 ];
-
-// Release notes are markdown; the page shows plain text with no em or en dashes.
-const plain = (line: string) =>
-  line
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/\*\*|__|`/g, "")
-    .replace(/\s+[\u2013\u2014]\s+/g, ", ")
-    .replace(/[\u2013\u2014]/g, "-")
-    .trim();
-
-type GhRelease = { tag_name: string; published_at: string; html_url: string; body?: string; draft: boolean; prerelease: boolean; assets: { name: string; browser_download_url: string }[] };
-const toRelease = (r: GhRelease): Release => ({
-  tag: r.tag_name,
-  date: r.published_at,
-  url: r.html_url,
-  download: r.assets.find((a) => a.name.endsWith("_x64-setup.exe"))?.browser_download_url ?? LATEST_PAGE,
-  notes: (r.body ?? "")
-    .split(/\r?\n/)
-    .filter((l) => /^\s*[-*]\s+/.test(l))
-    .slice(0, 3)
-    .map((l) => plain(l.replace(/^\s*[-*]\s+/, ""))),
-});
 
 // node:https with no pooled agent: a kept-alive fetch socket crashes Node on Windows when Astro exits.
 const getJson = (url: string) =>
@@ -113,9 +89,9 @@ const getJson = (url: string) =>
 
 async function loadReleases(): Promise<Release[]> {
   try {
-    const list = ((await getJson(RELEASES_API)) as GhRelease[]).filter((r) => !r.draft && !r.prerelease).map(toRelease);
+    const list = parseReleases(await getJson(RELEASES_API));
     if (!list.length) throw new Error("no releases");
-    return list.slice(0, 3);
+    return list;
   } catch (error) {
     console.warn(`[releases] GitHub unavailable, using built-in releases: ${error}`);
     return FALLBACK_RELEASES;
@@ -123,7 +99,7 @@ async function loadReleases(): Promise<Release[]> {
 }
 const releases = await loadReleases();
 const latest = releases[0];
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const download = latest.download ?? LATEST_PAGE;
 
 // ---------- Tools Swapper reads from or ships with (uses and links from docs/credits.md) ----------
 const tools = [
@@ -229,7 +205,7 @@ const faq = [
         <h1 id="hero-heading" class="hero-title">Swap accounts.<br />Skip the login screen.</h1>
         <p class="hero-lead">Swapper restores Riot Client's own saved sign-ins, then keeps your rank, drafts and matchups one click away.</p>
         <div class="hero-actions">
-          <a href={latest.download} class="btn btn-download" data-rel-download>
+          <a href={download} class="btn btn-download" data-rel-download>
             <WindowsLogo size={16} weight="fill" aria-hidden="true" />
             <span>Download for Windows</span>
             <span class="btn-tag" data-rel-tag>{latest.tag}</span>
@@ -438,7 +414,7 @@ const faq = [
       <h2 id="download-heading">Get Swapper for Windows.</h2>
       <p>Free and open source under the MIT License. It keeps itself up to date.</p>
       <div class="closing-actions">
-        <a href={latest.download} class="btn btn-download is-large" data-rel-download>
+        <a href={download} class="btn btn-download is-large" data-rel-download>
           <WindowsLogo size={16} weight="fill" aria-hidden="true" />
           <span>Download for Windows</span>
           <span class="btn-tag" data-rel-tag>{latest.tag}</span>
@@ -488,17 +464,17 @@ const faq = [
 
   <script>
     import { initAmbientBackgrounds } from "../scripts/ambientBg";
+    import { RELEASES_API, parseReleases, readBaked, releasesToShow, renderReleases, type Release } from "../scripts/changelog";
     initAmbientBackgrounds();
 
-    // ---------- Latest release: the build baked one in; ask GitHub for a newer one ----------
-    const LATEST_API = "https://api.github.com/repos/Phamezan/Swapper/releases/latest";
+    // ---------- Releases: the build baked three in; ask GitHub for newer ones ----------
     const DAY_MS = 86_400_000;
     const ago = (iso: string) => {
       const days = Math.floor((Date.now() - Date.parse(iso)) / DAY_MS);
       if (!Number.isFinite(days) || days < 0) return null;
       return days === 0 ? "released today" : days === 1 ? "released yesterday" : `released ${days} days ago`;
     };
-    const showRelease = (tag: string, date: string, url: string, download: string | null) => {
+    const showRelease = ({ tag, date, url, download }: Release) => {
       document.querySelectorAll("[data-rel-tag]").forEach((el) => (el.textContent = tag));
       document.querySelectorAll<HTMLAnchorElement>("[data-rel-notes]").forEach((a) => (a.href = url));
       if (download) document.querySelectorAll<HTMLAnchorElement>("[data-rel-download]").forEach((a) => (a.href = download));
@@ -514,14 +490,16 @@ const faq = [
       const text = ago(when.dateTime);
       if (text) when.textContent = text;
     }
-    fetch(LATEST_API, { headers: { Accept: "application/vnd.github+json" } })
+    const changelog = document.querySelector(".cl-list");
+    fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } })
       .then((res) => (res.ok ? res.json() : null))
-      .then((r) => {
-        if (!r || typeof r.tag_name !== "string" || typeof r.published_at !== "string" || typeof r.html_url !== "string") return;
-        const asset = Array.isArray(r.assets) ? r.assets.find((a: { name?: string }) => a.name?.endsWith("_x64-setup.exe")) : null;
-        showRelease(r.tag_name, r.published_at, r.html_url, asset?.browser_download_url ?? null);
+      .then((answer) => {
+        const fresh = changelog && releasesToShow(readBaked(changelog), parseReleases(answer));
+        if (!fresh) return;
+        showRelease(fresh[0]);
+        renderReleases(changelog, fresh);
       })
-      .catch(() => {}); // offline or rate limited: the built-in release stays
+      .catch(() => {}); // offline or rate limited: the built-in releases stay
 
     // ---------- Hero: mount the real app over the still on wide screens ----------
     const APP_W = 1440;

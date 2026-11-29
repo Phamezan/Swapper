@@ -202,3 +202,29 @@ jobs:
             --title "Swapper $GITHUB_REF_NAME" \
             --notes-file release-notes.md \
             "$installer" latest.json Deceive-v1.18.0-source.zip SHA256SUMS.txt
+
+  # The site's changelog is baked at build time, before this release existed.
+  # Runs after publishing and never fails the run.
+  website:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: {}
+    steps:
+      # The hook URL is the credential: curl stays silent so errors can't print it.
+      - name: Rebuild website
+        shell: bash
+        env:
+          DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice::CLOUDFLARE_DEPLOY_HOOK is not set, so the website was not rebuilt. The release is published."
+            exit 0
+          fi
+          if curl -fs -o /dev/null -X POST --retry 2 --retry-delay 2 --connect-timeout 10 --max-time 20 --url "$DEPLOY_HOOK"; then
+            echo "Website rebuild requested."
+          else
+            echo "::warning::The website rebuild request failed (curl exit $?). The release itself is published."
+          fi
