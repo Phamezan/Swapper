@@ -46,6 +46,9 @@ export type DashboardView = { snapshot: Snapshot | null; cards: Record<string, A
 /** One blind pick from the `recommended_picks` command, best first. */
 export type RecommendedPick = { championId: number; winRate: number; games: number; flex: boolean; reason?: string };
 export type RecommendedPicks = { picks: RecommendedPick[]; status: "ready" | "no_curated_list" };
+/** One opponent row in a champion's role-vs-role matchup table (`draft_matchups`). */
+export type DraftMatchupRow = { championId: number; winPct: number; games: number; delta: number };
+export type DraftMatchupTable = { championId: number; role: string; vsRole: string; avgWinPct: number; rows: DraftMatchupRow[] };
 
 export type MatchDetailPlayer = {
   participantId: number; teamId: number; championId: number; riotId: string; me: boolean; role: string;

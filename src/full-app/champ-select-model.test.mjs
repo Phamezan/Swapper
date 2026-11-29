@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { applyStatus, counterPicks, defaultTab, enemyLaners, itemSetKey, maxOrder, allChampions, pageMode, recommendedSuggestions, secondsLeft, skillGrid, takenIds } from "./champ-select-model.ts";
+import { applyStatus, enemyLaners, enemyLanerWeights, itemSetKey, maxOrder, allChampions, pageMode, recommendedSuggestions, secondsLeft, skillGrid, takenIds } from "./champ-select-model.ts";
 import { fixtureDraft, fixtureView } from "./champ-select-fixtures.ts";
 
 test("the page plans until the pick is locked and builds after", () => {
@@ -13,11 +13,6 @@ test("the page plans until the pick is locked and builds after", () => {
   assert.equal(pageMode({ ...fixtureView("locked"), locked: false }), "planning");
   assert.equal(pageMode({ ...fixtureView("locked"), championId: 0 }), "planning");
   assert.equal(pageMode({ ...fixtureView("hover"), mode: "aram" }), "build");
-});
-
-test("suggestions default to counters only when the enemy laner is known", () => {
-  assert.equal(defaultTab(122), "counters");
-  assert.equal(defaultTab(0), "recommended");
 });
 
 test("the enemy laner is the revealed enemy in your role, or the only one in blind pick", () => {
@@ -36,6 +31,7 @@ test("the enemy laner is the revealed enemy in your role, or the only one in bli
   const lists = { top: [row(102, 5000), row(84, 2000)], jungle: [row(30, 30000), row(102, 60000)], mid: [row(84, 50000)], adc: [row(30, 8000)], support: [row(16, 90000)] };
   assert.deepEqual(enemyLaners(ranked, "adc", lists), [30]);
   assert.deepEqual(enemyLaners(ranked, "jungle", lists), [102, 30]);
+  assert.ok(enemyLanerWeights(ranked, "jungle", lists).reduce((sum, x) => sum + x.weight, 0) <= 1.0001);
   // Soraka (16) never counts as a top laner; Akali (84, 4% top) is below the cut.
   assert.deepEqual(enemyLaners(ranked, "top", lists), [102]);
   assert.deepEqual(enemyLaners(ranked, "jungle"), []);
@@ -45,12 +41,6 @@ test("bans and other locked picks cannot be suggested, your own hover can", () =
   const taken = takenIds(fixtureDraft("hover"));
   for (const id of [157, 64, 222, 122, 103]) assert.ok(taken.has(id), String(id));
   assert.ok(!taken.has(266));
-});
-
-test("counters are the enemy laner's worst reliable matchups, as your win rate", () => {
-  const row = (championId, winPct, games, lowSample = false) => ({ championId, name: String(championId), winPct, delta: 0, games, lowSample });
-  const picks = counterPicks([row(1, 47, 900), row(2, 44, 50, true), row(3, 45, 800), row(4, 53, 900), row(5, 46, 700)], new Set([5]), 2);
-  assert.deepEqual(picks.map(p => [p.championId, p.winPct]), [[3, 55], [1, 53]]);
 });
 
 test("meta picks follow tier then win rate and skip taken champions", () => {

@@ -19,6 +19,7 @@ pub mod cache;
 pub mod champion_views;
 pub mod champion_icon;
 pub mod counters;
+pub mod draft_matchups;
 pub mod duos;
 pub mod counters_view;
 pub mod data;

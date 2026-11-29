@@ -1,14 +1,16 @@
-import type { Applied, CounterRow, RunesView, Selection, TierRow } from "../runes/types";
+import type { Applied, RunesView, Selection, TierRow } from "../runes/types";
 import type { RecommendedPick } from "./types";
 import { assignRoles, ROLES, roleShares } from "./championsModel.ts";
 
 export type DraftMember = { championId: number; position: string; local: boolean; locked: boolean };
 export type Draft = { supported?: boolean | null; allies: DraftMember[]; enemies: DraftMember[]; bans: number[]; allyBans?: number[]; enemyBans?: number[]; canLock?: boolean; /** On your ban turn: the champion hovered to ban, 0 for none yet. */ banTurn?: number; pickable?: number[]; timer: { phase: string; remainingMs: number } | null };
 export type PageMode = "idle" | "planning" | "build";
-export type SuggestionTab = "all" | "recommended" | "counters";
+export type SuggestionTab = "recommended" | "all";
 export type Suggestion = { championId: number; name: string; winPct: number; games: number; flex?: boolean; reason?: string };
 export type ApplyStatus = { runes: boolean; spells: boolean; items: boolean };
 type Skill = "Q" | "W" | "E" | "R";
+export type RoleWeight = { role: string; weight: number };
+export type EnemyRoleInfo = { championId: number; locked: boolean; assignedRole: string; roles: RoleWeight[] };
 
 /** Planning until your pick is locked in; un-hovering or swapping before lock stays in planning.
  *  ARAM and Arena have no picks to plan (and no lock-in), so they go straight to the build. */
@@ -18,8 +20,6 @@ export function pageMode(view: Pick<RunesView, "phase" | "championId" | "locked"
   return (view.locked || noDraft) && view.championId > 0 ? "build" : "planning";
 }
 
-export const defaultTab = (enemyId: number): SuggestionTab => enemyId > 0 ? "counters" : "recommended";
-
 const LCU_ROLES: Record<string, string> = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", utility: "support" };
 /** LCU `assignedPosition` ("middle", "utility") to Swapper's role slug ("mid", "support"). */
 export const roleSlug = (position: string) => LCU_ROLES[position.trim().toLowerCase()] ?? "";
@@ -28,35 +28,78 @@ export const roleSlug = (position: string) => LCU_ROLES[position.trim().toLowerC
  *  (Karthus bot counts, a support in top does not). */
 const MIN_ROLE_SHARE = 0.05;
 
+/** Marginal role probability for every revealed enemy, sharing `assignRoles`'s role-share model.
+ *  An explicit client position has weight 1; hidden positions normalize across all valid 5-role
+ *  assignments so weights for any single role sum to at most 1. */
+export function enemyRoleWeights(draft: Draft | null, lists: Record<string, TierRow[]> = {}): EnemyRoleInfo[] {
+  const revealed = (draft?.enemies ?? []).filter(member => member.championId > 0);
+  if (!revealed.length || revealed.length > ROLES.length) return [];
+  const rawShares = revealed.map(member => roleShares(member.championId, lists));
+  const explicit = revealed.map(member => roleSlug(member.position));
+  const bestRoles = assignRoles(revealed.map((member, i) => ({ championId: member.championId, role: explicit[i] })), lists);
+  const weights = rawShares.map(shares => {
+    const known = shares.some(Boolean);
+    return shares.map(share => (known ? Math.max(share, 1e-4) : 1 / ROLES.length));
+  });
+  const marginal = revealed.map(() => ROLES.map(() => 0));
+  let total = 0;
+  const used = new Array<boolean>(ROLES.length).fill(false);
+  const chosen = new Array<number>(revealed.length).fill(-1);
+  const search = (index: number, prob: number) => {
+    if (index === revealed.length) {
+      total += prob;
+      for (let i = 0; i < chosen.length; i++) marginal[i][chosen[i]] += prob;
+      return;
+    }
+    for (let r = 0; r < ROLES.length; r++) {
+      if (used[r] || (explicit[index] && explicit[index] !== ROLES[r])) continue;
+      used[r] = true;
+      chosen[index] = r;
+      search(index + 1, prob * weights[index][r]);
+      used[r] = false;
+    }
+  };
+  search(0, 1);
+  return revealed.map((member, i) => {
+    if (explicit[i]) {
+      return { championId: member.championId, locked: member.locked, assignedRole: explicit[i], roles: [{ role: explicit[i], weight: 1 }] };
+    }
+    const roles: RoleWeight[] = [];
+    if (total > 0) {
+      for (let r = 0; r < ROLES.length; r++) {
+        const weight = marginal[i][r] / total;
+        if ((rawShares[i][r] ?? 0) >= MIN_ROLE_SHARE && weight >= MIN_ROLE_SHARE) roles.push({ role: ROLES[r], weight });
+      }
+      roles.sort((a, b) => b.weight - a.weight);
+    }
+    return { championId: member.championId, locked: member.locked, assignedRole: bestRoles[i] ?? "", roles };
+  });
+}
+
+/** The revealed enemies who may be in your lane, with their probability weight (summing to <= 1). */
+export function enemyLanerWeights(draft: Draft | null, role: string, lists: Record<string, TierRow[]> = {}): { championId: number; weight: number; locked: boolean }[] {
+  const revealed = (draft?.enemies ?? []).filter(member => member.championId > 0);
+  if (!role || role === "none") return revealed.length === 1 && !revealed[0].position ? [{ championId: revealed[0].championId, weight: 1, locked: revealed[0].locked }] : [];
+  const assigned = revealed.find(member => roleSlug(member.position) === role);
+  if (assigned) return [{ championId: assigned.championId, weight: 1, locked: assigned.locked }];
+  return enemyRoleWeights(draft, lists)
+    .map(enemy => ({ championId: enemy.championId, locked: enemy.locked, weight: enemy.roles.find(r => r.role === role)?.weight ?? 0, first: enemy.assignedRole === role }))
+    .filter(enemy => enemy.weight > 0)
+    .sort((a, b) => Number(b.first) - Number(a.first) || b.weight - a.weight)
+    .map(({ championId, weight, locked }) => ({ championId, weight, locked }));
+}
+
 /** The revealed enemies who may be in your lane: the one in your role, or the only revealed enemy in blind pick.
  *  Ranked hides enemy positions, so then it is every unplaced enemy who plays your role in enough of its games
- *  (from the per-role tier lists), the one the team's role assignment puts there first, for you to choose between.
- *  Empty when unknown. */
+ *  (from the per-role tier lists), the one the team's role assignment puts there first. Empty when unknown. */
 export function enemyLaners(draft: Draft | null, role: string, lists: Record<string, TierRow[]> = {}): number[] {
-  const revealed = (draft?.enemies ?? []).filter(member => member.championId > 0);
-  if (!role || role === "none") return revealed.length === 1 && !revealed[0].position ? [revealed[0].championId] : [];
-  const assigned = revealed.find(member => roleSlug(member.position) === role)?.championId;
-  if (assigned) return [assigned];
-  const slot = ROLES.indexOf(role as typeof ROLES[number]);
-  const roles = assignRoles(revealed.map(member => ({ championId: member.championId, role: roleSlug(member.position) })), lists);
-  return revealed.filter(member => !member.position)
-    .map(member => ({ id: member.championId, share: roleShares(member.championId, lists)[slot] ?? 0, first: roles[revealed.indexOf(member)] === role }))
-    .filter(laner => laner.share >= MIN_ROLE_SHARE)
-    .sort((a, b) => Number(b.first) - Number(a.first) || b.share - a.share).map(laner => laner.id);
+  return enemyLanerWeights(draft, role, lists).map(laner => laner.championId);
 }
 
 /** Banned and locked champions, which can no longer be hovered. */
 export function takenIds(draft: Draft | null): Set<number> {
   const locked = [...(draft?.allies ?? []), ...(draft?.enemies ?? [])].filter(member => member.locked && !member.local);
   return new Set([...(draft?.bans ?? []), ...locked.map(member => member.championId)].filter(id => id > 0));
-}
-
-/** The enemy laner's worst reliable matchups, as your win rate into them. */
-export function counterPicks(rows: CounterRow[], taken: Set<number>, limit = 8): Suggestion[] {
-  return rows.filter(row => !row.lowSample && !taken.has(row.championId))
-    .sort((a, b) => a.winPct - b.winPct || b.games - a.games)
-    .slice(0, limit)
-    .map(row => ({ championId: row.championId, name: row.name, winPct: 100 - row.winPct, games: row.games + (row.prevGames ?? 0) }));
 }
 
 /** Every champion A to Z, with the role's win rate where the tier list has one. */

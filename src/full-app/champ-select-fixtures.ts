@@ -11,11 +11,24 @@ const selection = { primaryPageId: 8000, secondaryPageId: 8300, keystone: 8010, 
 
 export function fixtureDraft(name: FixtureName): Draft {
   const guide = name === "locked-guide";
-  const own = guide ? 103 : name === "planning" ? 0 : 266;
+  const planning = name === "planning";
+  const own = guide ? 103 : planning ? 0 : 266;
   const enemyMid = guide ? 238 : name === "locked-blind" ? 0 : 103;
   return {
-    allies: [member(64, "jungle", true), member(guide ? 266 : own, "top", name.startsWith("locked"), !guide), member(guide ? own : 0, "middle", guide, guide), member(222, "bottom", true), member(0, "utility", false)],
-    enemies: [member(122, "top", true), member(0, "jungle", false), member(enemyMid, "middle", enemyMid > 0), member(0, "bottom", false), member(0, "utility", false)]
+    allies: [
+      member(64, "jungle", true),
+      member(guide ? 266 : own, "top", name.startsWith("locked"), !guide),
+      member(guide ? own : planning ? 84 : 0, "middle", guide, guide),
+      member(222, "bottom", true),
+      member(planning ? 201 : 0, "utility", false),
+    ],
+    enemies: [
+      member(122, "top", true),
+      member(planning ? 113 : 0, "jungle", false),
+      member(enemyMid, "middle", enemyMid > 0),
+      member(planning ? 145 : 0, "bottom", planning),
+      member(planning ? 111 : 0, "utility", planning),
+    ]
       .map(enemy => name === "locked-blind" && enemy.position === "top" ? { ...enemy, championId: 0, locked: false } : enemy)
       .map((enemy, i) => name === "hidden-roles" ? { ...enemy, position: "", championId: [122, 0, 24, 0, 0][i], locked: false } : enemy),
     bans: [157, 777, 893, 875, 233, 902],

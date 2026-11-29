@@ -128,7 +128,7 @@ export function ChampionSelect(props: ComponentProps<typeof RunesPanel>) {
       <div className="cs-workspace">
       {notices}
       {mode === "planning" ? <div className="cs-planning">
-        <PickSuggestions role={role} tier={view.tier} enemyIds={enemyIds} taken={taken} names={names} hovered={view.championId} tierList={props.championApi.tierList} controls={pickers} canLock={!!draft?.value.canLock} banTurn={draft?.value.banTurn} pickable={pickable} />
+        <PickSuggestions role={role} tier={view.tier} draft={draft?.value ?? null} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} hovered={view.championId} tierList={props.championApi.tierList} controls={pickers} canLock={!!draft?.value.canLock} banTurn={draft?.value.banTurn} pickable={pickable} />
       </div> : <>
         {enemyId > 0 && view.championId > 0 && <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
           champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}

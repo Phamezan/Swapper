@@ -1,138 +1,333 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { LockKeyhole, X, Ban } from "lucide-react";
+import { Ban, LockKeyhole, Sparkles, X } from "lucide-react";
 import { SearchIcon } from "./ui/icons";
-import { fmtPct, type ChampionCountersView, type TierListView } from "../runes/types";
-import type { RecommendedPicks } from "./types";
-import { ChampionArt } from "./MatchupStrip";
-import { NearViewport } from "./NearViewport";
-import { Notice, Skeleton } from "./ui/States";
-import { fmtCount } from "./ui/format";
+import type { TierListView, TierRow } from "../runes/types";
+import type { RecommendedPick, RecommendedPicks } from "./types";
+import { EmptyState, Notice, Skeleton } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
-import { allChampions, counterPicks, defaultTab, recommendedSuggestions, searchChampions, type Suggestion, type SuggestionTab } from "./champ-select-model";
+import { allChampions, enemyRoleWeights, searchChampions, type Draft, type SuggestionTab } from "./champ-select-model";
+import { ANSWERS, CHAMPION_IDS, VARIATIONS } from "./compsData";
+import { computeDraftPicks, draftAllies, extractProCombos, extractProLaneCounters, requiredMatchupKeys, type DraftPickCard } from "./draftPicksModel";
+import { PickCard, type PickCardData } from "./PickCard";
+import { useDraftMatchups } from "./useDraftMatchups";
 
-type Loaded = { key: string; picks: Suggestion[] | null; message: string };
-const TABS: [SuggestionTab, string][] = [["all", "All"], ["recommended", "Recommended"], ["counters", "Counters"]];
+type CuratedState = { key: string; picks: RecommendedPick[]; message: string; ready: boolean };
+const TABS: [SuggestionTab, string][] = [["recommended", "Recommended"], ["all", "All"]];
+const PRO_COMBOS = extractProCombos(VARIATIONS);
+const PRO_LANE_COUNTERS = extractProLaneCounters(ANSWERS, CHAMPION_IDS);
+
+function toPlainCard(pick: { championId: number; name: string; winPct?: number; games?: number; reason?: string }): PickCardData {
+  return {
+    championId: pick.championId, name: pick.name, winPct: pick.winPct ?? NaN, games: pick.games ?? 0,
+    curatedReason: pick.reason, shownAlly: [], shownEnemy: [], overflow: [], overflowSide: "enemy",
+    warning: null, shortReason: "", ariaDescription: pick.reason ?? "",
+  };
+}
+
+function cardsSignature(cards: readonly PickCardData[]): string {
+  return cards.map(c => {
+    const a = c.shownAlly.map(b => `${b.kind}:${b.targetId}:${Number(b.locked)}`).join(",");
+    const e = c.shownEnemy.map(b => `${b.kind}:${b.targetId}:${Number(b.locked)}`).join(",");
+    return `${c.championId}|${c.shortReason}|${c.warning?.targetId ?? 0}|${a}|${e}|${c.overflow.length}`;
+  }).join(";");
+}
+
+function captureRects(grid: HTMLElement | null): Map<number, DOMRect> {
+  const rects = new Map<number, DOMRect>();
+  if (!grid) return rects;
+  for (const el of grid.querySelectorAll<HTMLElement>("[data-champ-id]")) {
+    const id = Number(el.dataset.champId);
+    if (id > 0) rects.set(id, el.getBoundingClientRect());
+  }
+  return rects;
+}
 
 /** A card click declares intent; its separate Lock in button selects and locks. */
-export function PickSuggestions({ role, tier, enemyIds, taken, names, hovered: pickHover, tierList, controls, canLock, banTurn, pickable }: {
-  /** Your likely lane opponents, most likely first; several when ranked hides enemy roles. */
-  role: string; tier: string; enemyIds: number[]; taken: Set<number>; names: Map<number, string>;
-  hovered: number; tierList: (position: string, tier: string) => Promise<TierListView>;
+export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, hovered: pickHover, tierList, controls, canLock, banTurn, pickable }: {
+  role: string; tier: string; draft?: Draft | null; roleLists?: Record<string, TierRow[]>; enemyIds?: number[];
+  taken: Set<number>; names: Map<number, string>; hovered: number;
+  tierList: (position: string, tier: string) => Promise<TierListView>;
   controls: ReactNode; canLock: boolean; banTurn?: number; pickable: Set<number>;
 }) {
-  // The default follows the enemy laner until the user picks a tab.
-  const [chosenTab, setChosenTab] = useState<SuggestionTab | null>(null);
-  const [chosenEnemy, setChosenEnemy] = useState(0);
-  const enemyId = enemyIds.includes(chosenEnemy) ? chosenEnemy : enemyIds[0] ?? 0;
-  const enemyName = names.get(enemyId) ?? "";
-  const tab = chosenTab ?? defaultTab(enemyIds.length === 1 ? enemyId : 0);
-  const key = `${tab}:${role}:${tier}:${tab === "counters" ? enemyId : 0}`;
-  const cache = useRef(new Map<string, Loaded>());
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [tab, setTab] = useState<SuggestionTab>("recommended");
+  const [query, setQuery] = useState("");
   const [pending, setPending] = useState(0);
   const [locking, setLocking] = useState(0);
-  const acting = useRef(false);
   const [notice, setNotice] = useState("");
-  const [query, setQuery] = useState("");
+  const acting = useRef(false);
+
+  const [curatedCache] = useState(() => new Map<string, CuratedState>());
+  const [curated, setCurated] = useState<CuratedState | null>(null);
+  const [fetchedTier, setFetchedTier] = useState<{ key: string; rows: TierRow[] }>({ key: "", rows: [] });
+
+  const roleKey = `${role}:${tier}`;
+  const validRole = !!role && role !== "none";
 
   useEffect(() => {
-    const cached = cache.current.get(key);
-    if (cached) { setLoaded(cached); return; }
+    if (!validRole) { setCurated({ key: roleKey, picks: [], message: "Choose your role.", ready: true }); return; }
+    const cached = curatedCache.get(roleKey);
+    if (cached) { setCurated(cached); return; }
     let live = true;
-    const done = (picks: Suggestion[] | null, message = "") => {
-      const value = { key, picks, message };
-      if (picks) cache.current.set(key, value);
-      if (live) setLoaded(value);
-    };
-    setLoaded(null);
-    if (!role || role === "none") done(null, "Choose your role.");
-    else if (tab === "counters" && !enemyId) done(null, "Waiting for your lane opponent.");
-    else if (tab === "counters") void invoke<ChampionCountersView>("full_app_matchups", { championId: enemyId, position: role, tier })
-      .then(view => done(counterPicks(view.beats, new Set(), 24))).catch(reason => done(null, String(reason)));
-    else if (tab === "recommended") void invoke<RecommendedPicks>("recommended_picks", { role, tier })
-      .then(result => done(recommendedSuggestions(result.picks, names, new Set()),
-        result.status === "no_curated_list" ? "No curated list available for this role and patch." : ""))
-      .catch(reason => done(null, String(reason)));
-    else void tierList(role, tier).then(view => done(allChampions(names, view.rows, new Set()))).catch(() => done(allChampions(names, [], new Set())));
+    setCurated(null);
+    void invoke<RecommendedPicks>("recommended_picks", { role, tier })
+      .then(result => {
+        const value: CuratedState = {
+          key: roleKey, picks: result.picks ?? [], ready: true,
+          message: result.status === "no_curated_list" ? "No curated list available for this role and patch." : "",
+        };
+        curatedCache.set(roleKey, value);
+        if (live) setCurated(value);
+      })
+      .catch(reason => { if (live) setCurated({ key: roleKey, picks: [], message: String(reason), ready: true }); });
     return () => { live = false; };
-  }, [key]);
+  }, [roleKey]);
 
-  // Cached lists keep every champion; bans, locks and champions you don't own are filtered per render.
-  // An empty pickable set means the client hasn't said yet, so nothing is hidden.
-  // On your ban turn any champion can be banned, and the selection is your ban hover.
+  const propRows = roleLists[role];
+  const needsTierFetch = validRole && !(propRows && propRows.length > 0) && (tab === "all" || !!query.trim() || !!draft);
+  useEffect(() => {
+    if (!needsTierFetch || fetchedTier.key === roleKey) return;
+    let live = true;
+    void tierList(role, tier)
+      .then(view => { if (live) setFetchedTier({ key: roleKey, rows: view.rows ?? [] }); })
+      .catch(() => { if (live) setFetchedTier({ key: roleKey, rows: [] }); });
+    return () => { live = false; };
+  }, [roleKey, needsTierFetch]);
+
+  const roleTierRows = propRows && propRows.length > 0 ? propRows : (fetchedTier.key === roleKey ? fetchedTier.rows : []);
   const banning = banTurn !== undefined;
   const hovered = banning ? banTurn : pickHover;
   const ownedOrFree = (id: number) => banning || !pickable.size || pickable.has(id);
-  const picks = (loaded?.key === key ? loaded.picks ?? [] : []).filter(pick => !taken.has(pick.championId) && ownedOrFree(pick.championId)).slice(0, tab === "all" ? undefined : tab === "recommended" ? 10 : 8)
-    .map(pick => ({ ...pick, name: names.get(pick.championId) ?? pick.name }));
-  // Typing searches every champion; win rates show when the current tab has them.
-  const known = new Map((loaded?.key === key ? loaded.picks ?? [] : []).map(pick => [pick.championId, pick]));
-  const found = searchChampions(names, query, taken).filter(c => ownedOrFree(c.championId)).map(c => ({ ...known.get(c.championId), ...c }) as Card);
+
+  const allies = useMemo(() => (validRole ? draftAllies(draft, roleLists) : []), [draft, roleLists, validRole]);
+  const enemies = useMemo(() => {
+    if (!validRole) return [];
+    if (draft) return enemyRoleWeights(draft, roleLists);
+    return enemyIds.filter(id => id > 0).map(id => ({ championId: id, locked: true, assignedRole: role, roles: [{ role, weight: 1 / Math.max(1, enemyIds.length) }] }));
+  }, [draft, roleLists, enemyIds, role, validRole]);
+
+  const matchupReqs = useMemo(() => requiredMatchupKeys(role, allies, enemies, banning), [role, allies, enemies, banning]);
+  const tables = useDraftMatchups(tier, matchupReqs);
+
+  const activeCurated = curated?.key === roleKey ? curated : null;
+  const recommendedCards = useMemo<DraftPickCard[]>(() => {
+    if (!validRole) return [];
+    return computeDraftPicks({
+      role, allies, enemies, tables, tierRows: roleTierRows, curated: activeCurated?.picks ?? [],
+      combos: PRO_COMBOS, proCounters: PRO_LANE_COUNTERS, taken, pickable, names, myChampionId: pickHover, banning,
+    });
+  }, [validRole, role, allies, enemies, tables, roleTierRows, activeCurated, taken, pickable, names, pickHover, banning]);
+
+  const recById = useMemo(() => new Map(recommendedCards.map(c => [c.championId, c])), [recommendedCards]);
+  const allCards = useMemo<PickCardData[]>(() => (
+    allChampions(names, roleTierRows, taken).filter(c => ownedOrFree(c.championId))
+      .map(c => recById.get(c.championId) ?? toPlainCard(c))
+  ), [names, roleTierRows, taken, pickable, banning, recById]);
+
+  const trimmedQuery = query.trim();
+  const foundCards = useMemo<PickCardData[]>(() => {
+    if (!trimmedQuery) return [];
+    const tierById = new Map(roleTierRows.map(r => [r.championId, r]));
+    return searchChampions(names, trimmedQuery, taken).filter(c => ownedOrFree(c.championId)).map(c => {
+      const rec = recById.get(c.championId);
+      if (rec) return rec;
+      const row = tierById.get(c.championId);
+      return toPlainCard({ ...c, winPct: row?.winPct, games: row?.games });
+    });
+  }, [trimmedQuery, names, taken, pickable, banning, recById, roleTierRows]);
+
+  // Freeze grid order while pointer is over the grid, keyboard focus is inside, or hover/lock is pending.
+  const [pointerOver, setPointerOver] = useState(false);
+  const [focusInside, setFocusInside] = useState(false);
+  const frozen = !trimmedQuery && tab === "recommended" && (pointerOver || focusInside || pending > 0 || locking > 0);
+  const resetKey = `${tab}:${roleKey}:${trimmedQuery}`;
+  const lastReset = useRef(resetKey);
+  const [shownRec, setShownRec] = useState<PickCardData[]>(recommendedCards);
+  const [pendingUpdate, setPendingUpdate] = useState(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const oldRectsRef = useRef<Map<number, DOMRect>>(new Map());
+
+  const liveSig = useMemo(() => cardsSignature(recommendedCards), [recommendedCards]);
+  const shownSig = useMemo(() => cardsSignature(shownRec), [shownRec]);
+
+  useEffect(() => {
+    const contextChanged = lastReset.current !== resetKey;
+    if (contextChanged) {
+      lastReset.current = resetKey;
+      setShownRec(recommendedCards);
+      setPendingUpdate(false);
+      return;
+    }
+    if (liveSig === shownSig) {
+      setPendingUpdate(false);
+      return;
+    }
+    if (shownRec.length === 0 || !frozen) {
+      oldRectsRef.current = captureRects(gridRef.current);
+      setShownRec(recommendedCards);
+      setPendingUpdate(false);
+    } else {
+      setPendingUpdate(true);
+    }
+  }, [resetKey, liveSig, shownSig, frozen, recommendedCards, shownRec.length]);
+
+  const applyRefresh = () => {
+    oldRectsRef.current = captureRects(gridRef.current);
+    setShownRec(recommendedCards);
+    setPendingUpdate(false);
+  };
+
+  useLayoutEffect(() => {
+    const prevRects = oldRectsRef.current;
+    oldRectsRef.current = new Map();
+    const grid = gridRef.current;
+    if (!grid || !prevRects.size || typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const moving: HTMLElement[] = [];
+    for (const el of grid.querySelectorAll<HTMLElement>("[data-champ-id]")) {
+      const prev = prevRects.get(Number(el.dataset.champId));
+      const next = el.getBoundingClientRect();
+      if (prev) {
+        const dx = prev.left - next.left;
+        const dy = prev.top - next.top;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          el.style.transition = "none";
+          el.style.transform = `translate(${dx}px, ${dy}px)`;
+          moving.push(el);
+        }
+      } else {
+        el.style.transition = "none";
+        el.style.opacity = "0";
+        el.style.transform = "scale(.96)";
+        moving.push(el);
+      }
+    }
+    if (!moving.length) return;
+    void grid.offsetHeight;
+    const raf = window.requestAnimationFrame(() => {
+      for (const el of moving) {
+        el.style.transition = "transform 220ms var(--ui-ease), opacity 180ms ease";
+        el.style.transform = "";
+        el.style.opacity = "";
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [shownRec]);
+
   const hover = async (id: number) => {
-    if (acting.current || taken.has(id)) return;
+    if (acting.current || taken.has(id) || !ownedOrFree(id)) return;
     acting.current = true;
     setPending(id); setNotice("");
-    // The search stays: clearing it would hide the chosen card and its Lock in button.
     try { await invoke(banning ? "full_app_hover_ban" : "full_app_hover_champion", { championId: id }); }
     catch (reason) { setNotice(String(reason)); }
     finally { setPending(0); acting.current = false; }
   };
+
   const lock = async (id: number) => {
     if (acting.current || !(banning || (canLock && pickable.has(id))) || id <= 0 || taken.has(id)) return;
     acting.current = true;
     setLocking(id); setNotice("");
     try {
-      // Select this card first; the lock or ban command rechecks the live turn and champion.
       await invoke(banning ? "full_app_hover_ban" : "full_app_hover_champion", { championId: id });
       await invoke(banning ? "full_app_ban" : "full_app_lock_in", { championId: id });
     } catch (reason) { setNotice(String(reason)); }
     finally { setLocking(0); acting.current = false; }
   };
+
   const lockable = hovered > 0 && !taken.has(hovered) && (banning || (canLock && pickable.has(hovered)));
   const action = banning ? "Ban" : "Lock in";
-  const subtitle = tab === "counters" ? `Your win rate into ${enemyName || "the enemy laner"}` : tab === "recommended" ? "Safe blind picks for your role" : "Every champion in this role, A to Z";
+  const busy = pending > 0 || locking > 0;
+  const visibleCards = trimmedQuery ? foundCards : tab === "all" ? allCards : shownRec;
+  const loading = !trimmedQuery && tab === "recommended" && validRole && !activeCurated && visibleCards.length === 0;
+  const summary = banning
+    ? "Ban phase: select a champion to ban"
+    : tab === "all" && !trimmedQuery
+      ? "Every champion in this role, A to Z"
+      : enemies.length > 0 || allies.length > 0
+        ? "Adapted to the current draft"
+        : "Safe blind picks for your role";
 
   return <section className="fa-card cs-picks">
-    {/* Role and rank left, one Lock in centre (for the selected champion, wherever its card moves), search and tabs right. */}
     <div className="fa-section-heading cs-picks-head">
       <div className="cs-picks-tools is-left">{controls}</div>
       <Tooltip label={lockable ? `${action} ${names.get(hovered) ?? "this champion"}` : banning ? "Select a champion to ban" : canLock ? "Select a champion to lock in" : "Wait for your pick turn"}>
-      <button type="button" className={`cs-lock-in${banning ? " is-ban" : ""}`} disabled={!lockable || !!pending || !!locking} aria-busy={!!locking}
-        onClick={() => void lock(hovered)}>
-        {banning ? <Ban size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}<span>{locking ? (banning ? "Banning…" : "Locking…") : action}</span>
-      </button>
+        <button type="button" className={`cs-lock-in${banning ? " is-ban" : ""}`} disabled={!lockable || busy} aria-busy={!!locking}
+          onClick={() => void lock(hovered)}>
+          {banning ? <Ban size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
+          <span>{locking ? (banning ? "Banning…" : "Locking…") : action}</span>
+        </button>
       </Tooltip>
-      <Tooltip label={subtitle}><div className="cs-picks-tools">
-        <label className="cs-search"><SearchIcon size={15} aria-hidden /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search champion" aria-label="Search champion" />
-          {query && <button aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}</label>
-        <div className="fa-seg" role="group" aria-label="Suggestions">{TABS.map(([value, label]) => <button key={value} aria-pressed={tab === value && !query} onClick={() => { setChosenTab(value); setQuery(""); }}>{label}</button>)}</div>
-      </div></Tooltip>
+      <div className="cs-picks-tools">
+        <label className="cs-search">
+          <SearchIcon size={15} aria-hidden />
+          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search champion" aria-label="Search champion" />
+          {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
+        </label>
+        <div className="fa-seg" role="group" aria-label="Suggestions">
+          {TABS.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={tab === value && !trimmedQuery} onClick={() => { setTab(value); setQuery(""); }}>{label}</button>
+          ))}
+        </div>
+      </div>
     </div>
+
+    <div className="cs-status-strip">
+      <span className="cs-status-summary">{summary}</span>
+      <div className="cs-status-right">
+        {pendingUpdate ? (
+          <div className="cs-freeze-chip" role="status" aria-live="polite">
+            <span className="cs-freeze-dot" aria-hidden="true" />
+            <span>Updated</span>
+            <button type="button" className="cs-freeze-refresh" onClick={applyRefresh}>Refresh</button>
+          </div>
+        ) : tab === "recommended" && !trimmedQuery ? (
+          <div className="cs-legend" aria-label="Badge key">
+            <span className="cs-legend-item"><span className="cs-legend-ring is-ally" aria-hidden="true" />Your team</span>
+            <span className="cs-legend-item"><span className="cs-legend-ring is-enemy" aria-hidden="true" />Enemy</span>
+            <span className="cs-legend-item"><span className="cs-legend-ring is-hover" aria-hidden="true" />Hovering</span>
+          </div>
+        ) : null}
+      </div>
+    </div>
+
     {notice && <Notice tone="error">{notice}</Notice>}
-    {tab === "counters" && !query.trim() && enemyIds.length > 1 && <div className="fa-seg cs-laner-pick" role="group" aria-label="Possible lane opponent">
-      <small>Counters for</small>{enemyIds.map(id => <button key={id} aria-pressed={id === enemyId} onClick={() => setChosenEnemy(id)}>{names.get(id) ?? "Unknown"}</button>)}</div>}
-    {query.trim() ? !found.length ? <p className="fa-panel-empty">No champion matches "{query.trim()}".</p>
-      : <div className="cs-pick-grid" role="group" aria-label="Champion suggestions" tabIndex={0}>{found.map(pick => <PickCard key={pick.championId} pick={pick} hovered={hovered} pending={pending} locking={locking} onHover={hover} />)}</div>
-      : !loaded || loaded.key !== key ? <Skeleton label="Loading suggestions" rows={3} height={64} />
-      : !picks.length ? <p className="fa-panel-empty">{loaded.message || "No suggestions for this role and rank."}</p>
-      : <div className="cs-pick-grid" role="group" aria-label="Champion suggestions" tabIndex={0}>{picks.map(pick => <PickCard key={pick.championId} pick={pick} hovered={hovered} pending={pending} locking={locking} onHover={hover} />)}</div>}
+
+    {loading ? (
+      <Skeleton label="Loading suggestions" rows={3} height={64} />
+    ) : !visibleCards.length ? (
+      <EmptyState
+        icon={<Sparkles size={20} aria-hidden />}
+        title={trimmedQuery ? `No champion matches "${trimmedQuery}"` : activeCurated?.message || "No suggestions right now"}
+        action={tab === "recommended" && !trimmedQuery && validRole ? <button type="button" className="fa-secondary" onClick={() => setTab("all")}>Open All champions</button> : undefined}
+      >
+        {trimmedQuery ? "Try a different name or clear the search box." : validRole ? "Switch to All to browse every available champion in this role." : undefined}
+      </EmptyState>
+    ) : (
+      <div
+        ref={gridRef}
+        className="cs-pick-grid"
+        role="group"
+        aria-label="Champion suggestions"
+        tabIndex={0}
+        onPointerEnter={e => { if (e.pointerType !== "touch") setPointerOver(true); }}
+        onPointerLeave={() => setPointerOver(false)}
+        // Keyboard focus only: a clicked card keeps focus and would freeze the list for the rest of the draft.
+        onFocusCapture={e => { if (e.target.matches(":focus-visible")) setFocusInside(true); }}
+        onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusInside(false); }}
+      >
+        {visibleCards.map(pick => (
+          <PickCard
+            key={pick.championId}
+            pick={pick}
+            hovered={pick.championId === hovered}
+            pending={pick.championId === pending}
+            locking={pick.championId === locking}
+            takenFrozen={frozen && (taken.has(pick.championId) || !ownedOrFree(pick.championId))}
+            busy={busy}
+            onSelect={hover}
+          />
+        ))}
+      </div>
+    )}
   </section>;
-}
-
-type Card = Partial<Suggestion> & { championId: number; name: string };
-
-function PickCard({ pick, hovered, pending, locking, onHover }: { pick: Card; hovered: number; pending: number; locking: number; onHover: (id: number) => void }) {
-  const stats = pick.winPct != null && !Number.isNaN(pick.winPct) && !!pick.games;
-  return <article className={`cs-pick${pick.championId === hovered ? " is-hovered" : ""}${pick.championId === locking ? " is-locking" : ""}`}>
-    <Tooltip label={[stats ? `${pick.name}: ${fmtPct(pick.winPct!)} over ${fmtCount(pick.games!)} games` : pick.name, pick.reason].filter(Boolean).join("\n")}>
-    <button type="button" className="cs-pick-select" aria-label={`Select ${pick.name}`} aria-pressed={pick.championId === hovered} disabled={!!pending || !!locking} onClick={() => onHover(pick.championId)}
-    aria-description={pick.reason}>
-    <NearViewport className="cs-pick-art"><ChampionArt id={pick.championId} name={pick.name} kind="loading" /></NearViewport>
-    <span className="cs-pick-copy"><strong>{pick.name}</strong>{stats && <><b>{fmtPct(pick.winPct!)} <small>WR</small></b><small>{fmtCount(pick.games!)} games</small></>}{pick.flex && <span className="cs-flex">Flex</span>}</span>
-    {pick.championId === pending && <span className="cs-pick-state">Hovering…</span>}
-    {pick.championId === hovered && pending !== pick.championId && <span className="cs-pick-state">Hovered</span>}
-    </button>
-    </Tooltip>
-  </article>;
 }

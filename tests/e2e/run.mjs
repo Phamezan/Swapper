@@ -2154,12 +2154,12 @@ async function main() {
     await page.evaluate("Promise.all(document.querySelector('.fa-draft-page').getAnimations().map(animation => animation.finished)).then(() => true)");
     draftLayout = await draftGeometry();
     await page.click('.cs-picks button[aria-label="Top"]');
-    await page.click('.cs-picks .fa-seg button', 'Recommended');
-    await page.wait("document.querySelectorAll('.cs-pick').length === 10", "ten curated recommendations");
-    assert.equal(await page.evaluate("[...document.querySelectorAll('.cs-pick-select')].every(button => button.dataset.tooltip.includes(button.getAttribute('aria-description')) && !!button.getAttribute('aria-description'))"), true, "curated reasons are available on hover and to assistive technology");
-    assert.equal(await page.evaluate("document.querySelector('.dashboard-main').scrollHeight <= document.querySelector('.dashboard-main').clientHeight + 1"), true, "ten curated cards fit in the scrollable grid");
+    await page.click('.cs-picks .fa-seg[aria-label="Suggestions"] button', 'Recommended');
+    await page.wait("document.querySelectorAll('.cs-pick').length >= 10 && document.querySelectorAll('.cs-pick').length <= 14", "adaptive recommendations (up to 14)");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cs-pick-select')].some(button => !!button.getAttribute('aria-description'))"), true, "pick reasons are exposed to assistive technology");
+    assert.equal(await page.evaluate("document.querySelector('.dashboard-main').scrollHeight <= document.querySelector('.dashboard-main').clientHeight + 1"), true, "recommended cards fit in the scrollable grid");
     assert.equal(await page.evaluate("document.querySelector('.cs-bans').firstElementChild.getAttribute('aria-label')"), 'Banned: Yasuo');
-    await page.click('.cs-picks .fa-seg button', 'All');
+    await page.click('.cs-picks .fa-seg[aria-label="Suggestions"] button', 'All');
     await page.wait("document.querySelectorAll('.cs-pick').length > 8", "all champions to load");
     const card = await page.evaluate("(() => { const r = document.querySelector('.cs-pick').getBoundingClientRect(); return { width: r.width, height: r.height }; })()");
     assert.ok(card.width >= 120 && card.height >= card.width * 1.3, `the overflowing All grid keeps portrait cards (${card.width}x${card.height})`);
@@ -2386,14 +2386,15 @@ async function main() {
     await page.click(`.cs-role-buttons button[aria-label="${target}"]`);
     await page.wait(`document.querySelector('.cs-role-buttons [aria-pressed="true"]')?.getAttribute('aria-label') === '${target}'`, 'the picked role to stick');
   });
-  await check("Counters offer each likely laner when ranked hides enemy roles", async () => {
+  await check("Adaptive Recommended shows draft badges without a Counters tab", async () => {
+    await navigate(`${draft}?fixture=planning`, '.cs-pick');
+    const tabs = await page.evaluate("[...document.querySelectorAll('.cs-picks-tools .fa-seg[aria-label=\"Suggestions\"] button')].map(b => b.textContent)");
+    assert.deepEqual(tabs, ['Recommended', 'All'], 'only Recommended and All tabs');
+    await page.wait("document.querySelectorAll('.cs-badge.is-ally').length >= 2 && document.querySelectorAll('.cs-badge.is-enemy').length >= 2", 'ally and enemy badges');
+    await page.wait("!!document.querySelector('.cs-badge.is-deny') && !!document.querySelector('.cs-badge.is-hovering') && !!document.querySelector('.cs-badge-more') && !!document.querySelector('.cs-pick-warn')", 'deny, hovering, overflow +n, and warning states');
+    assert.equal(await page.evaluate("document.querySelector('.cs-laner-pick')"), null, 'old Counters enemy chooser is gone');
     await navigate(`${draft}?fixture=hidden-roles`, '.cs-pick');
-    await page.click('.cs-picks-tools .fa-seg button', 'Counters');
-    await page.wait("document.querySelectorAll('.cs-laner-pick button').length === 2", 'both revealed enemies as laner choices');
-    await page.visible('.cs-pick-grid .cs-pick');
-    await page.click('.cs-laner-pick button:not([aria-pressed="true"])');
-    await page.wait("document.querySelectorAll('.cs-laner-pick [aria-pressed=\"true\"]').length === 1", 'the other laner to be chosen');
-    await page.visible('.cs-pick-grid .cs-pick');
+    await page.wait("document.querySelectorAll('.cs-badge.is-enemy').length >= 2", 'hidden-role likely laners produce counter badges');
   });
   await check("Rune tree menus show each tree's colour without a heading", async () => {
     await navigate(`${draft}?fixture=locked`, '.fa-build-section .fa-rune-tree .fa-picker');

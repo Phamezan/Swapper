@@ -18,6 +18,7 @@ const CHAMPIONS: Record<number, [string, string]> = {
   10: ["Kayle", "Kayle"], 54: ["Malphite", "Malphite"], 2: ["Olaf", "Olaf"], 86: ["Garen", "Garen"], 24: ["Jax", "Jax"], 58: ["Renekton", "Renekton"],
   164: ["Camille", "Camille"], 82: ["Mordekaiser", "Mordekaiser"], 516: ["Ornn", "Ornn"], 897: ["K'Sante", "KSante"], 98: ["Shen", "Shen"],
   79: ["Gragas", "Gragas"], 68: ["Rumble", "Rumble"], 799: ["Ambessa", "Ambessa"], 114: ["Fiora", "Fiora"],
+  84: ["Akali", "Akali"], 201: ["Braum", "Braum"], 113: ["Sejuani", "Sejuani"], 145: ["Kai'Sa", "Kaisa"], 111: ["Nautilus", "Nautilus"],
 };
 const ITEMS: Record<number, string> = { 1055: "Doran's Blade", 2003: "Health Potion", 3047: "Plated Steelcaps", 3111: "Mercury's Treads", 6692: "Eclipse", 3053: "Sterak's Gage", 3071: "Black Cleaver", 6333: "Death's Dance", 3156: "Maw of Malmortius", 3065: "Spirit Visage", 3026: "Guardian Angel", 6610: "Sundered Sky", 3074: "Ravenous Hydra", 1037: "Pickaxe", 1036: "Long Sword", 3133: "Caulfield's Warhammer", 3067: "Kindlegem", 3044: "Phage", 3802: "Lost Chapter", 3108: "Fiendish Codex" };
 Object.assign(ITEMS, { 3118: "Malignance", 4628: "Horizon Focus", 3020: "Sorcerer's Shoes", 3089: "Rabadon's Deathcap", 3135: "Void Staff", 3157: "Zhonya's Hourglass", 2420: "Seeker's Armguard" });
@@ -33,7 +34,76 @@ const build = (items: number[], winPct: number, games: number, skillOrder: strin
 });
 const ORDER = "QEWQQRQEQERWEEWRWW";
 const counters = [[67, 46.1, 2400], [133, 46.8, 1300], [17, 47.2, 3100], [85, 47.5, 900], [150, 48.1, 2100], [126, 48.4, 1800], [10, 48.6, 1500], [54, 49.0, 2800], [2, 49.4, 700], [98, 49.8, 1100]];
-const tiers = [[266, "S+", 51.6], [24, "S", 51.4], [875, "S+", 52.2], [86, "S", 51.1], [58, "A", 50.6], [164, "S", 50.9], [82, "A", 51.0], [516, "A", 50.4], [897, "B", 49.2], [54, "A", 51.3], [122, "S", 50.8]];
+const tiers: [number, string, number][] = [
+  [266, "S+", 51.6], [24, "S", 51.4], [875, "S+", 52.2], [86, "S", 51.1], [58, "A", 50.6], [164, "S", 50.9], [82, "A", 51.0],
+  [516, "A", 50.4], [897, "B", 49.2], [54, "A", 51.3], [122, "S", 50.8], [799, "A", 51.1], [67, "A", 52.4], [133, "A", 52.1],
+  [85, "A", 51.8], [150, "A", 51.0], [126, "B", 50.2], [10, "A", 52.3], [79, "A", 50.9], [68, "B", 50.1], [114, "A", 51.2], [98, "A", 51.5],
+];
+const ROLE_POOLS: Record<string, number[]> = {
+  top: tiers.map(([id]) => id),
+  jungle: [64, 113, 233, 24, 79],
+  mid: [103, 84, 238, 157, 777, 893, 68],
+  adc: [222, 145, 67],
+  support: [201, 111, 902],
+};
+const DRAFT_MATCHUPS: Record<string, { avgWinPct: number; rows: { championId: number; winPct: number; games: number; delta: number }[] }> = {
+  // Enemy Darius top vs top: Vayne/Quinn/Kennen/Gnar/Ambessa counter Darius; Ornn loses hard (warning).
+  "122:top:top": {
+    avgWinPct: 51.66,
+    rows: [
+      { championId: 67, winPct: 45.4, games: 2400, delta: -4.8 },
+      { championId: 133, winPct: 46.1, games: 1300, delta: -4.2 },
+      { championId: 85, winPct: 46.9, games: 1450, delta: -3.5 },
+      { championId: 150, winPct: 47.6, games: 2100, delta: -2.9 },
+      { championId: 799, winPct: 47.2, games: 2600, delta: -3.1 },
+      { championId: 10, winPct: 47.9, games: 1500, delta: -2.4 },
+      { championId: 516, winPct: 56.2, games: 3100, delta: 3.4 },
+      { championId: 58, winPct: 55.4, games: 2800, delta: 2.9 },
+    ],
+  },
+  // Enemy Jax top vs top (for hidden-roles fixture).
+  "24:top:top": {
+    avgWinPct: 51.66,
+    rows: [
+      { championId: 54, winPct: 45.8, games: 3400, delta: -5.1 },
+      { championId: 79, winPct: 46.5, games: 2200, delta: -4.3 },
+      { championId: 85, winPct: 47.2, games: 1600, delta: -3.6 },
+    ],
+  },
+  // Cross-lane enemy Ahri mid vs top: Ambessa gets a cross-lane counter badge too (triggering +n with Lee/Akali/Darius/Kai'Sa).
+  "103:mid:top": {
+    avgWinPct: 51.66,
+    rows: [
+      { championId: 799, winPct: 46.4, games: 2200, delta: -5.4 },
+      { championId: 79, winPct: 46.8, games: 1900, delta: -5.0 },
+    ],
+  },
+  // Cross-lane enemy Kai'Sa bot vs top: Malphite and Ambessa get cross-lane badges.
+  "145:adc:top": {
+    avgWinPct: 51.66,
+    rows: [
+      { championId: 54, winPct: 46.9, games: 4100, delta: -5.6 },
+      { championId: 799, winPct: 47.1, games: 2400, delta: -5.2 },
+    ],
+  },
+  // Cross-lane hovering enemy Sejuani jungle vs top: dashed red cross-lane badge on Gwen/Mordekaiser.
+  "113:jungle:top": {
+    avgWinPct: 51.66,
+    rows: [
+      { championId: 82, winPct: 46.2, games: 1800, delta: -5.5 },
+      { championId: 799, winPct: 46.9, games: 1500, delta: -5.3 },
+    ],
+  },
+  // Ally Jinx bot vs top: Malphite is Jinx's #1 worst top matchup -> Deny badge on Malphite!
+  "222:adc:top": {
+    avgWinPct: 51.66,
+    rows: [
+      { championId: 54, winPct: 47.8, games: 4820, delta: -5.9 },
+      { championId: 164, winPct: 48.9, games: 3100, delta: -2.4 },
+      { championId: 85, winPct: 49.5, games: 1800, delta: -1.8 },
+    ],
+  },
+};
 
 let fixture: FixtureName = (new URLSearchParams(location.search).get("fixture") as FixtureName) || "planning";
 let selectedChampion = fixtureView(fixture).championId;
@@ -92,7 +162,20 @@ mockIPC(async (cmd, args) => {
     case "get_keystone_build": return { ...build(fixture === "locked-guide" ? [3118, 4628, 3020, 3089, 3135, 3157] : [6692, 3053, 3071, 6333, 3065, 3026], 52.8, 18200, ORDER), highestWin: { preset: { index: 1, title: "Grasp", ...page(8400, 8437, [8446, 8429, 8451], 8000, [9111, 9104], [5005, 5008, 5001]), winPct: 54.1, play: 6100, spells: [4, 14] }, build: build([6610, 3053, 3071, 3065, 3026, 6333], 54.3, 6100, "QWEQQRQEQERWEEWRWW") }, highestWinMatchesPick: false };
     case "get_matchup": return { enemyChampionId: a.enemyChampionId, enemyName: CHAMPIONS[a.enemyChampionId]?.[0] ?? "Opponent", fallback: false, stats: { winPct: 47.6, avgWinPct: 50.4, delta: -2.8, games: 3150, patch: "16.21" }, preset: { index: 0, title: "Conqueror", ...page(8000, 8010, [9111, 9105, 8299], 8400, [8444, 8242], [5005, 5008, 5011]), winPct: 47.6, play: 3150, spells: [4, 12] }, build: build([6692, 3111, 3053, 3071, 3065, 3026], 48.9, 3150, "QEQWQRQEQERWEEWRWW") };
     case "full_app_matchups": return { championId: a.championId, championName: "Darius", position: "top", bestInto: [], unavailable: false, stale: false, updatedAt: null, beats: counters.map(([id, winPct, games]) => ({ championId: id, name: CHAMPIONS[id][0], winPct, delta: winPct - 50.4, games, lowSample: false })) };
-    case "get_tier_list": return { unavailable: false, stale: false, updatedAt: null, rows: tiers.map(([id, tier, winPct]) => ({ championId: id, name: CHAMPIONS[id as number][0], tier, winPct, pickPct: 6, banPct: 3, games: 20000 })) };
+    case "draft_matchups": {
+      const entry = DRAFT_MATCHUPS[`${a.championId}:${a.role}:${a.vsRole}`];
+      return { championId: a.championId, role: a.role, vsRole: a.vsRole, avgWinPct: entry?.avgWinPct ?? 51.66, rows: entry?.rows ?? [] };
+    }
+    case "get_tier_list": {
+      const ids = ROLE_POOLS[a.position ?? "top"] ?? ROLE_POOLS.top;
+      return {
+        unavailable: false, stale: false, updatedAt: null,
+        rows: ids.map(id => {
+          const found = tiers.find(([cid]) => cid === id);
+          return { championId: id, name: CHAMPIONS[id]?.[0] ?? `Champion ${id}`, tier: found?.[1] ?? "A", winPct: found?.[2] ?? 51.0, pickPct: 6, banPct: 3, games: 20000 };
+        }),
+      };
+    }
     case "recommended_picks": {
       const role = (a.role ?? "top") as keyof typeof blindPicks.lists[0]["lanes"];
       const list = blindPicks.lists[0];

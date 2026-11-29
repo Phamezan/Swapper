@@ -73,33 +73,87 @@
 
 /* ---------- Planning mode ---------- */
 .cs-planning { display: grid; flex: 1; min-height: 0; min-width: 0; }
-.fa-frame .cs-picks { display: flex; flex-direction: column; min-height: 0; padding: 16px; }
-.cs-picks .fa-section-heading { flex: none; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.fa-frame .cs-picks {
+  --team-ally: #5ba8ff;
+  --team-enemy: #f06460;
+  display: flex; flex-direction: column; min-height: 0; padding: 14px 16px 12px; gap: 8px;
+}
+.cs-picks .fa-section-heading { flex: none; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 0; }
 .cs-picks .fa-section-heading h3 { font-size: 19px; letter-spacing: -.025em; }
 .cs-picks .fa-section-heading p { font-size: 12px; }
-.cs-pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(120px, 12vw, 180px), 1fr)); grid-auto-rows: max-content; align-content: start; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px; }
-.fa-frame .cs-pick { position: relative; aspect-ratio: 3 / 4; min-width: 0; width: 100%; max-width: 264px; overflow: hidden; border: 1px solid var(--fa-line); border-radius: var(--fa-radius-sm); background: var(--fa-panel-2); color: var(--text-primary); transition: border-color var(--ui-fast), box-shadow var(--ui-fast); }
+
+/* Fixed-height status + badge key + freeze strip (zero layout shift when freeze chip toggles). */
+.cs-status-strip { flex: none; min-height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px; font-size: 12.5px; color: var(--text-secondary); }
+.cs-status-summary { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-status-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.cs-legend { display: inline-flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 12px; }
+.cs-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.cs-legend-ring { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; display: inline-block; }
+.cs-legend-ring.is-ally { color: var(--team-ally); }
+.cs-legend-ring.is-enemy { color: var(--team-enemy); }
+.cs-legend-ring.is-hover { border-style: dashed; color: var(--ui-text-2); }
+.cs-freeze-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 10px; border: 1px solid var(--ui-brand-line); border-radius: 999px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: 12px; font-weight: 500; }
+.cs-freeze-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-brand); }
+.fa-frame .cs-freeze-refresh { height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--ui-brand); color: var(--ui-brand-ink); font-size: 12px; font-weight: 650; cursor: pointer; }
+.fa-frame .cs-freeze-refresh:hover { background: var(--ui-brand-strong); }
+
+/* Gutters and padding keep hanging edge badges (9px + 4px glyph + 3px halo) clear of neighbours and scroll clipping. */
+.cs-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 22px 28px; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px 18px 14px 16px; }
+@media (max-width: 1360px) {
+  .cs-pick-grid { grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 20px 26px; }
+}
+.fa-frame .cs-pick { position: relative; aspect-ratio: 3 / 4; min-width: 0; width: 100%; max-width: 264px; overflow: visible; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-sm); background: var(--fa-panel-2); color: var(--text-primary); transition: border-color var(--ui-fast), box-shadow var(--ui-fast), opacity var(--ui-base); }
 .fa-frame .cs-pick:is(:hover, :focus-within) { border-color: var(--fa-you); box-shadow: var(--ui-elev-1); }
-.fa-frame .cs-pick-select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; text-align: left; }
-.fa-frame .cs-pick-select:disabled { cursor: progress; }
 .fa-frame .cs-pick.is-hovered { border-color: var(--fa-you); box-shadow: 0 0 0 1px var(--fa-you) inset; }
+.fa-frame .cs-pick.is-warned { border-color: rgb(255 190 85 / .38); }
+.fa-frame .cs-pick.is-warned:is(:hover, :focus-within) { border-color: var(--fa-you); }
+.fa-frame .cs-pick.is-taken-frozen { opacity: .45; filter: grayscale(.65); }
+.fa-frame .cs-pick-select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; text-align: left; z-index: 1; cursor: pointer; }
+.fa-frame .cs-pick-select:disabled { cursor: not-allowed; }
 .fa-frame .cs-pick-select:focus-visible { outline: 2px solid var(--fa-you-strong); outline-offset: -3px; }
 .cs-pick-grid:focus-visible { outline: 2px solid var(--fa-you); outline-offset: 2px; }
-/* Art is the client's 380 px square tile (sharp down to ~380 device px wide);
-   the bottom fades into the card so the name sits on one surface. */
-.cs-pick-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: var(--fa-raised); }
-.cs-pick-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 48%, rgb(11 11 13 / .78) 74%, #0e0e11 100%); pointer-events: none; }
+/* Art is clipped to the card's rounded corners while badges hang outside. */
+.cs-pick-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; border-radius: inherit; background: var(--fa-raised); pointer-events: none; }
+.cs-pick-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 36%, rgb(11 11 13 / .76) 66%, #0d0d10 100%); pointer-events: none; }
 .cs-pick-art .fa-card-art { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; transition: transform var(--fa-base) ease-out; }
 .fa-frame .cs-pick:is(:hover, :focus-within) .fa-card-art { transform: scale(1.04); }
+.fa-frame .cs-pick.is-warned .fa-card-art { filter: saturate(.78) brightness(.9); }
 /* Until the tile loads (or without League), the small square icon stays at its own size. */
 .cs-pick-art .champion-icon, .cs-pick-art .champion-icon-fallback { width: 56px; height: 56px; border-radius: var(--fa-radius-sm); box-shadow: 0 0 0 1px var(--fa-line-3); }
-.cs-pick-copy { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 6px; padding: 0 10px 10px; transition: transform var(--ui-base) var(--ui-ease); }
-.cs-pick-copy strong { grid-column: 1 / -1; overflow: hidden; font-size: 15px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 6px rgb(0 0 0 / .7); }
-.cs-pick-copy b { color: var(--fa-win); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.cs-pick-copy > small { grid-column: 1 / -1; font-size: 11px; color: var(--text-muted); }
-.cs-pick-copy b small { color: var(--text-muted); font-size: 9px; font-weight: 450; }
-.cs-flex { justify-self: start; grid-column: 1 / -1; margin-top: 4px; padding: 1px 7px; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-xs); color: var(--text-secondary); font-size: 10.5px; font-weight: 650; letter-spacing: 0; text-transform: none; }
-.cs-pick-state { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: var(--fa-radius-xs); background: var(--fa-you); color: var(--fa-you-ink); font-size: 11px; font-weight: 700; }
+
+/* Layout A edge badges: allies top-left (blue), enemies top-right (red), hanging 9px outside card. */
+.cs-corners { position: absolute; inset: -9px -9px auto -9px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.cs-corners-side { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; }
+.cs-corners-side.is-enemy { margin-left: auto; }
+.cs-badge { position: relative; width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--ui-surface-1); border: 2px solid var(--badge-tone); box-shadow: 0 0 0 3px var(--ui-surface-2), 0 2px 6px rgb(0 0 0 / .6); cursor: pointer; }
+.cs-badge.is-ally { --badge-tone: var(--team-ally); }
+.cs-badge.is-enemy { --badge-tone: var(--team-enemy); }
+.cs-badge.is-hovering { border-style: dashed; background: var(--ui-surface-0); }
+.cs-badge .champion-icon, .cs-badge .champion-icon-fallback { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; pointer-events: none; }
+.cs-badge.is-deny .champion-icon { filter: brightness(.72) saturate(.75); }
+.cs-badge.is-deny::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; pointer-events: none; background: linear-gradient(135deg, transparent 44%, rgb(91 168 255 / .9) 46%, rgb(91 168 255 / .9) 54%, transparent 56%); }
+.cs-badge-glyph { position: absolute; right: -4px; bottom: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--ui-surface-0); border: 1.5px solid var(--badge-tone); color: var(--badge-tone); display: grid; place-items: center; pointer-events: none; }
+.cs-badge-more { min-width: 26px; height: 26px; padding: 0 5px; border-radius: 999px; flex: none; background: var(--ui-surface-1); border: 1.5px solid var(--team-enemy); color: var(--ui-text-1); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; box-shadow: 0 0 0 3px var(--ui-surface-2), 0 2px 6px rgb(0 0 0 / .6); cursor: pointer; }
+.cs-badge-more.is-ally { border-color: var(--team-ally); }
+.cs-badge-more-tip { display: grid; gap: 4px; }
+
+/* Card footer copy */
+.cs-pick-copy { position: absolute; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 0 9px 8px; border-radius: inherit; pointer-events: none; }
+.cs-pick-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.cs-pick-name-row strong { overflow: hidden; font-size: 15px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 6px rgb(0 0 0 / .85); }
+.cs-pick-state-inline { padding: 1px 6px; border-radius: 5px; background: var(--fa-you); color: var(--fa-you-ink); font-size: 12px; font-weight: 700; flex: none; }
+.cs-pick-state-inline.is-taken { background: var(--ui-surface-hover); color: var(--ui-text-2); }
+.cs-pick-reason { min-width: 0; font-size: 12px; line-height: 1.3; color: var(--ui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-pick-warn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; overflow: hidden; padding: 2px 5px; border-left: 2px solid var(--ui-warn); border-radius: 3px; background: rgb(14 14 18 / .88); color: var(--ui-warn); font-size: 12px; font-weight: 600; pointer-events: auto; cursor: pointer; }
+.cs-pick-warn span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-pick-warn svg { flex: none; }
+.cs-pick-stats { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.cs-pick-wr { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ui-win); }
+.cs-pick-wr.is-high { color: var(--wr-high); }
+.cs-pick-wr.is-good { color: var(--wr-good); }
+.cs-pick-wr.is-mid { color: var(--ui-text-1); }
+.cs-pick-wr.is-low { color: var(--ui-loss); }
+.cs-pick-games, .cs-pick-nodata { font-size: 12px; color: var(--ui-text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Picker header: role and rank left, Lock in centred, search and tabs right. */
 .cs-picks .cs-picks-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
 .cs-picks-tools.is-left { justify-content: flex-start; margin-left: 0; }
@@ -131,7 +185,7 @@
 .fa-frame .cs-lock-in:focus-visible { outline: 1px solid var(--gold); outline-offset: 7px; }
 @media (prefers-reduced-motion: reduce) {
   .cs-pick, .cs-pick-copy, .cs-pick-art .fa-card-art, .fa-frame .cs-lock-in, .fa-frame .cs-lock-in::before { transition: none; }
-  .fa-frame .cs-lock-in:is(:hover, :active) { transform: none; }
+  .fa-frame .cs-pick:is(:hover, :focus-within) .fa-card-art, .fa-frame .cs-lock-in:is(:hover, :active) { transform: none; }
   .fa-frame .cs-lock-in[aria-busy="true"]::before { animation: none; }
 }
 
@@ -231,9 +285,7 @@
 @container draft (min-width: 1400px) {
   .fa-draft-page .cs-slot-copy strong { font-size: 17px; }
 }
-.fa-draft-page .cs-pick-copy > small, .fa-draft-page .cs-picks .fa-section-heading p { font-size: 13px; }
-.fa-draft-page .cs-pick-copy b small { font-size: 12px; }
-.fa-draft-page .cs-flex { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.fa-draft-page .cs-picks .fa-section-heading p { font-size: 13px; }
 .fa-draft-page .cs-picks .fa-section-heading h3 { font-size: 18px; }
 .fa-draft-page .fa-draft-placeholder-team small { font-size: 12px; font-weight: 550; letter-spacing: 0; }
 .fa-draft-page .fa-draft-empty p { font-size: 14px; }
@@ -291,8 +343,6 @@
 @container draft (max-width: 850px) {
   .fa-frame .fa-draft-page .fa-build-section.cs-build-browser { grid-template-columns: 214px minmax(0, 1fr); }
 }
-.cs-laner-pick { flex: none; align-self: flex-start; align-items: center; margin-bottom: 10px; }
-.cs-laner-pick small { padding: 0 8px; color: var(--ui-text-3); }
 /* On your ban turn the same button bans, in the loss colour. */
 .fa-frame .cs-lock-in.is-ban { --accent: var(--fa-loss); }
 .fa-frame .cs-lock-in.is-ban:hover:not(:disabled) { border-color: var(--fa-loss); background-color: var(--fa-loss); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 10px 28px -10px rgb(239 143 137 / .9); }

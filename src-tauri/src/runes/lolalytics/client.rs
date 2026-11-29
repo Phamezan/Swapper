@@ -146,6 +146,50 @@ impl LolalyticsClient {
         }
         body
     }
+
+    /// Fetches a JSON endpoint with a hard response-size cap and Referer header.
+    pub(crate) async fn json_bounded(
+        &self,
+        url: String,
+        max_bytes: usize,
+    ) -> Result<String, ProviderError> {
+        let body = async {
+            let mut response = self
+                .client
+                .get(url)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .header(reqwest::header::REFERER, "https://lolalytics.com/")
+                .send()
+                .await
+                .map_err(|e| ProviderError::from_reqwest(&e))?;
+            if !response.status().is_success() {
+                return Err(ProviderError::from_status(response.status()));
+            }
+            if response
+                .content_length()
+                .is_some_and(|len| len > max_bytes as u64)
+            {
+                return Err(ProviderError::Unavailable);
+            }
+            let mut buf = Vec::new();
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|_| ProviderError::Unavailable)?
+            {
+                if buf.len().saturating_add(chunk.len()) > max_bytes {
+                    return Err(ProviderError::Unavailable);
+                }
+                buf.extend_from_slice(&chunk);
+            }
+            String::from_utf8(buf).map_err(|_| ProviderError::Unavailable)
+        }
+        .await;
+        if body.is_err() {
+            health::unreachable(Source::Lolalytics);
+        }
+        body
+    }
 }
 
 /// Records how a fetched page parsed and passes the result through. A page

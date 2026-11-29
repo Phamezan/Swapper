@@ -501,6 +501,8 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         championId: a.championId, championName: CHAMPIONS[a.championId]?.[0] ?? "Aatrox", position: "top", bestInto: [], unavailable: false, stale: false, updatedAt: null,
         beats: tiers.filter(([id]) => id !== a.championId).map(([id], i) => ({ championId: id, name: CHAMPIONS[id][0], winPct: 54 - i * 0.8, delta: 3.6 - i * 0.8, games: 3000 - i * 150, lowSample: i > 11 })),
       };
+      case "draft_matchups": return { championId: a.championId, role: a.role, vsRole: a.vsRole, avgWinPct: 51.66, rows: [] };
+      case "recommended_picks": return { status: "ready", curatedPatch: "26.22", currentPatch: "26.23", picks: tiers.slice(0, 10).map(([id, , winPct]) => ({ championId: id, winRate: winPct, games: 20000, flex: false, reason: "Safe blind pick." })) };
       case "window_ready": case "onboarding_pending": return cmd === "onboarding_pending" ? false : null;
       case "window_settings": return { fullApp: true, lowMemory: false };
       case "live_game_auto_open": return true;

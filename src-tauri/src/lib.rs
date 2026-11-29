@@ -439,6 +439,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 commands::runes::get_tier_list,
                 commands::runes::get_duo_list,
                 runes::blind::recommended_picks,
+                runes::draft_matchups::draft_matchups,
                 commands::runes::get_champion_list,
                 commands::runes::champion_icon,
                 commands::runes::import_full_item_build,
