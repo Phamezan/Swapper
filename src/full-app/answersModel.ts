@@ -4,18 +4,21 @@ import { ROLES, type TeamPlayer } from "./compsModel.ts";
 
 export const ANSWER_TABS = [...ROLES, "draft"] as const;
 export type AnswerTab = (typeof ANSWER_TABS)[number];
+export type AnswerFilterTab = "all" | AnswerTab;
 export type RankedAnswer = Answer & { rank: number };
 export type ThreatRow = { key: string; tab: AnswerTab; threat: string[]; kind: Answer["kind"]; answers: RankedAnswer[] };
 export type WhoPlays = { player: TeamPlayer; champion: string; entry: NonNullable<TeamPlayer["pool"]>[number] };
 
-const inTab = (a: Answer, tab: AnswerTab) => tab === "draft" ? a.kind === "draft" : a.kind === "lane" && a.role === tab;
+const tabOf = (a: Answer): AnswerTab => (a.kind === "draft" ? "draft" : a.role);
+const inTab = (a: Answer, tab: AnswerFilterTab) => tab === "all" || tabOf(a) === tab;
 
 /** One row per threat in a tab; answers ranked by games only. Ranks are fixed before any pool filtering. */
-export function groupAnswers(answers: Answer[], tab: AnswerTab): ThreatRow[] {
-  const byThreat = new Map<string, ThreatRow>();
+export function groupAnswers<T extends Answer>(answers: T[], tab: AnswerFilterTab): (Omit<ThreatRow, "answers"> & { answers: (T & { rank: number })[] })[] {
+  const byThreat = new Map<string, Omit<ThreatRow, "answers"> & { answers: (T & { rank: number })[] }>();
   for (const a of answers.filter(e => inTab(e, tab))) {
-    const key = `${tab}:${a.threat.join("+")}`;
-    if (!byThreat.has(key)) byThreat.set(key, { key, tab, threat: a.threat, kind: a.kind, answers: [] });
+    const rowTab = tabOf(a);
+    const key = `${rowTab}:${a.threat.join("+")}`;
+    if (!byThreat.has(key)) byThreat.set(key, { key, tab: rowTab, threat: a.threat, kind: a.kind, answers: [] });
     byThreat.get(key)!.answers.push({ ...a, rank: 0 });
   }
   for (const row of byThreat.values()) row.answers.sort((x, y) => y.games - x.games || x.id.localeCompare(y.id)).forEach((a, i) => { a.rank = i + 1; });
@@ -40,13 +43,16 @@ export function whoPlays(a: Answer, team: TeamPlayer[]): { active: WhoPlays[]; s
 export const anyonePlays = (a: Answer, team: TeamPlayer[]) => { const w = whoPlays(a, team); return w.active.length + w.subs.length > 0; };
 
 /** Filter rows by search and, when `ours`, by anyone on the roster playing the answer. Ranks stay as ranked. */
-export function filterRows(rows: ThreatRow[], q: string, ours: boolean, team: TeamPlayer[]): ThreatRow[] {
+export function filterRows<R extends { answers: Answer[] }>(rows: R[], q: string, ours: boolean, team: TeamPlayer[]): R[] {
   return rows.map(r => ({ ...r, answers: r.answers.filter(a => matchesQuery(a, q) && (!ours || anyonePlays(a, team))) })).filter(r => r.answers.length);
 }
 
-/** Row counts per tab for the current search/pool filter, for tab badges and the no-results links. */
-export function tabCounts(answers: Answer[], q: string, ours: boolean, team: TeamPlayer[]): Record<AnswerTab, number> {
-  return Object.fromEntries(ANSWER_TABS.map(tab => [tab, filterRows(groupAnswers(answers, tab), q, ours, team).length])) as Record<AnswerTab, number>;
+/** Listed counter counts per filter tab ("all", roles, "draft") matching the current search/pool filter. */
+export function answerCountsByTab(answers: Answer[], q: string, ours: boolean, team: TeamPlayer[]): Record<AnswerFilterTab, number> {
+  const matching = answers.filter(a => matchesQuery(a, q) && (!ours || anyonePlays(a, team)));
+  const counts: Record<AnswerFilterTab, number> = { all: matching.length, top: 0, jungle: 0, mid: 0, bot: 0, support: 0, draft: 0 };
+  for (const a of matching) counts[tabOf(a)]++;
+  return counts;
 }
 
 /** Round-2 filter (13A) for Counters: an answer is playable when anyone on the roster (active or sub) plays it. */

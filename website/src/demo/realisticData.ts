@@ -4,6 +4,7 @@ import type { MatchView, TimelineEvent } from "../../../src/full-app/MatchDetail
 import type { MatchupGuide, MatchupVod } from "../../../src/full-app/matchupGuide";
 import type { RunesView } from "../../../src/runes/types";
 import type { Draft } from "../../../src/full-app/champ-select-model";
+import { previewAbilities } from "../../../src/full-app/fixtures/previewAbilities.ts";
 import {
   DD_ABILITIES_16_23,
   DD_CHAMPIONS,
@@ -1620,7 +1621,11 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
       full_app_abilities: (a) => {
         const cid = Number(a.championId);
         const ab = DD_ABILITIES_16_23[cid];
-        if (!ab) throw new Error("Champion abilities unavailable");
+        if (!ab) {
+          const fallback = previewAbilities(cid, `${DEMO_DDRAGON}/${DEMO_VERSION}`);
+          if (fallback) return fallback;
+          throw new Error("Champion abilities unavailable");
+        }
         return [
           { key: "P", name: ab.passive.name, icon: `${DEMO_DDRAGON}/${DEMO_VERSION}/img/passive/${ab.passive.icon}` },
           ...ab.spells.map(sp => ({

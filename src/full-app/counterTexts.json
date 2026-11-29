@@ -451,5 +451,20 @@
   {
     "id": "renata-glasc-rakan",
     "verdict": "drop"
+  },
+  {
+    "id": "lucian-milio-xayah-rakan-draft",
+    "verdict": "keep",
+    "text": "{a:902:R} cannot cleanse the {a:497:W} knockup. Xayah is untargetable for half of a full {a:236:R} with {a:498:R}, and if {a:236:E} brings him in, {a:498:E} roots him."
+  },
+  {
+    "id": "nocturne-ahri-draft",
+    "verdict": "keep",
+    "text": "{a:56:R} cannot be stopped on the way, but {a:103:R} is three dashes, so she can break the {a:56:E} tether before the fear."
+  },
+  {
+    "id": "gnar-sylas-draft",
+    "verdict": "keep",
+    "text": "{a:517:R} takes {a:150:R} from either form, and Sylas needs no rage to use it. Gnar has to wait for his bar to fill."
   }
 ]

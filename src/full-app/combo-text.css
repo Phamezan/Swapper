@@ -1,22 +1,23 @@
 /* Inline ability tokens (version A) and cast-order chain strip (version B).
    All text stays >= 12px; missing icons keep the same footprint so lines never jump. */
-.ct-tooltip-copy { display: block; line-height: 1.6; }
+.ct-tooltip-copy { display: block; line-height: 1.65; }
 .ct-nowrap { white-space: nowrap; }
 
 .ct-spell {
   display: inline-flex;
   align-items: center;
-  vertical-align: middle;
+  vertical-align: -0.34em;
   white-space: nowrap;
   line-height: 1;
-  min-height: 1.4em;
+  min-height: 1.6em;
+  margin: 0 1px;
 }
 .ct-face {
   position: relative;
   z-index: 1;
   display: inline-block;
-  width: 1.3em;
-  height: 1.3em;
+  width: 1.45em;
+  height: 1.45em;
   flex: none;
   border-radius: 50%;
   overflow: hidden;
@@ -32,21 +33,21 @@
 }
 .ct-icon {
   display: block;
-  width: 1.4em;
-  height: 1.4em;
+  width: 1.6em;
+  height: 1.6em;
   flex: none;
-  margin-left: -.28em;
+  margin-left: -.3em;
   border-radius: 5px;
   object-fit: cover;
 }
 .ct-icon-fallback {
   display: inline-grid;
   place-items: center;
-  min-width: 1.4em;
-  height: 1.4em;
+  min-width: 1.6em;
+  height: 1.6em;
   padding: 0 3px;
   flex: none;
-  margin-left: -.2em;
+  margin-left: -.22em;
   border: 1px solid var(--ui-line-2);
   border-radius: 5px;
   background: var(--ui-surface-2);
@@ -110,19 +111,19 @@
   text-align: center;
 }
 
-.cp-hero .ct-chain {
-  gap: 10px 9px;
-  margin: 0 0 4px 5px;
+.cp-rail-hero .ct-chain {
+  gap: 7px 6px;
+  margin: 0;
 }
-.cp-hero .ct-chain li {
-  gap: 9px;
+.cp-rail-hero .ct-chain li {
+  gap: 6px;
 }
-.cp-hero .ct-chain .ct-icon,
-.cp-hero .ct-chain .ct-icon-fallback {
-  width: 40px;
-  height: 40px;
+.cp-rail-hero .ct-chain .ct-icon,
+.cp-rail-hero .ct-chain .ct-icon-fallback {
+  width: 28px;
+  height: 28px;
 }
-.cp-hero .ct-chain .ct-face {
-  width: 22px;
-  height: 22px;
+.cp-rail-hero .ct-chain .ct-face {
+  width: 16px;
+  height: 16px;
 }

@@ -70,9 +70,10 @@ test("comboTexts matches VARIATIONS order, kinds, counts, valid tokens, variatio
   assert.deepEqual(counts, { combo: 18, poke: 7, weakside: 1, style: 34 });
 });
 
-test("counterTexts covers every lane id without duplicates and has clean text for kept/conditional entries", () => {
+test("counterTexts covers every lane id plus kept draft ids without duplicates and has clean text for kept/conditional entries", () => {
   const laneIds = ANSWERS.filter(a => a.kind === "lane").map(a => a.id);
-  const laneSet = new Set(laneIds);
+  const keptDraftIds = new Set(["lucian-milio-xayah-rakan-draft", "nocturne-ahri-draft", "gnar-sylas-draft"]);
+  const allowedIds = new Set([...laneIds, ...keptDraftIds]);
   const validVerdicts = new Set(["keep", "conditional", "drop"]);
   const validKeys = new Set(["P", "Q", "W", "E", "R"]);
   const forbidden = /\d+(\.\d+)?%|\d+ of \d+|\bgames?\b|win ?rate|—/i;
@@ -81,7 +82,7 @@ test("counterTexts covers every lane id without duplicates and has clean text fo
   for (const entry of COUNTER_TEXTS) {
     assert.ok(!seen.has(entry.id), `duplicate counterTexts id: ${entry.id}`);
     seen.add(entry.id);
-    assert.ok(laneSet.has(entry.id), `unknown or non-lane counterTexts id: ${entry.id}`);
+    assert.ok(allowedIds.has(entry.id), `unknown or non-lane counterTexts id: ${entry.id}`);
     assert.ok(validVerdicts.has(entry.verdict), `${entry.id}: invalid verdict ${entry.verdict}`);
     if (entry.verdict === "keep" || entry.verdict === "conditional") {
       assert.ok(typeof entry.text === "string" && entry.text.trim().length > 0, `${entry.id}: missing text`);
@@ -97,8 +98,8 @@ test("counterTexts covers every lane id without duplicates and has clean text fo
       assert.ok(entry.need && typeof entry.need === "object", `${entry.id}: conditional entry missing need`);
     }
   }
-  for (const id of laneIds) {
-    assert.ok(seen.has(id), `missing lane id in counterTexts: ${id}`);
+  for (const id of allowedIds) {
+    assert.ok(seen.has(id), `missing id in counterTexts: ${id}`);
   }
 });
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerPlayable, groupAnswers, filterRows, partitionRowAnswers, runePageSummary, tabCounts, whoPlays, anyonePlays } from "./answersModel.ts";
+import { answerCountsByTab, answerPlayable, groupAnswers, filterRows, partitionRowAnswers, runePageSummary, whoPlays, anyonePlays } from "./answersModel.ts";
 import { championId } from "./compsData.ts";
 
 const a = (id, threat, answer, games, extra = {}) => ({ id, kind: "lane", role: "mid", threat: [threat], answer: [answer], source: "pro", patch: "26.20", games, winRate: 0.6, trend: [], why: "", tips: [], proGames: [], olderMeta: false, sources: [], ...extra });
@@ -25,7 +25,7 @@ test("search matches threat and answer names; other tabs count matches", () => {
   const rows = groupAnswers(entries, "mid");
   assert.equal(filterRows(rows, "tali", false, []).length, 1);
   assert.equal(filterRows(rows, "azir", false, [])[0].answers.length, 3);
-  const counts = tabCounts(entries, "lulu", false, []);
+  const counts = answerCountsByTab(entries, "lulu", false, []);
   assert.equal(counts.draft, 1); assert.equal(counts.mid, 0);
 });
 
