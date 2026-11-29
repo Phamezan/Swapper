@@ -29,7 +29,8 @@ pub const SUCCESS_TTL: Duration = Duration::from_secs(10 * 60);
 /// A failed or unavailable lookup is remembered this long before retrying.
 pub const FAILURE_TTL: Duration = Duration::from_secs(60);
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
+/// u.gg answers in about three seconds, so a tighter limit fails on ordinary days.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// The verified `ChampionMatchList` operation. The argument names, the paging
 /// variable `$pageNumber` (1-based) and the role values come from the bundle.

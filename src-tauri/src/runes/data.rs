@@ -370,6 +370,15 @@ pub async fn pro_builds(
     }
 }
 
+/// The persisted games of the given mixed pages, however old they are.
+pub fn saved_pro_builds(champion_id: i64, position: &str, pages: std::ops::RangeInclusive<u32>) -> Vec<probuilds::ProMatch> {
+    let role = probuilds::role_arg(position);
+    pages
+        .filter_map(|page| pro_last_good().lookup(&probuilds::cache_key(champion_id, role, page, false)))
+        .flat_map(|saved| saved.value)
+        .collect()
+}
+
 /// A cached pro-build lookup for a page. A remembered failure returns the
 /// persisted last-good page when there is one.
 fn cached_pro_builds(key: &str) -> Option<Result<Sourced<Vec<probuilds::ProMatch>>, RuneError>> {

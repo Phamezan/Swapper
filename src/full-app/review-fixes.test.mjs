@@ -135,6 +135,24 @@ test("draft Apply all sends the chosen full build including starters", async () 
   assert.deepEqual(h.calls.filter(c => c.name.startsWith("import_")), [{ name: "import_full_item_build", args: { championId: 266, championName: "Aatrox", build: chosen } }]);
 });
 
+test("a build that missed the slow pro load gets its buy order once the pro games arrive", async () => {
+  const bare = { ...itemBuild(), highestWin: null, highestWinMatchesPick: false };
+  const ordered = { ...bare, buyFirst: [{ id: 1037, name: "Pickaxe" }], bootsAfter: 1 };
+  let loads = 0, prosArrived = false, release;
+  const pros = new Promise(resolve => { release = resolve; });
+  const { h } = panel({}, {
+    get_keystone_build: () => (++loads, h.calls.some(call => call.name === "get_pro_builds") && prosArrived ? ordered : bare),
+    get_pro_builds: async () => { await pros; prosArrived = true; return { championId: 266, page: 1, hasMore: false, matches: [proBuild()] }; },
+  });
+  await h.flush();
+  assert.ok(!textOf(h.tree()).includes("Buy first"), "the cold load has no buy order yet");
+  release(); await h.flush(); h.render(); await h.flush();
+  assert.ok(textOf(h.tree()).includes("Buy first"));
+  const settled = loads;
+  h.render(); await h.flush(); h.render(); await h.flush();
+  assert.equal(loads, settled, "it asks again only once");
+});
+
 test("tray controller imports the full item build", async () => {
   const h = harness("../app/useAppController.ts", "useAppController", {}, "visible", { effects: false });
   h.render();

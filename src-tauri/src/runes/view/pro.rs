@@ -55,9 +55,18 @@ pub(in crate::runes) async fn stats_pro_pool(
     if champion_id <= 0 || probuilds::role_arg(position).is_none() {
         return Vec::new();
     }
-    tokio::time::timeout(PRO_POOL_TIMEOUT, mixed_pages(champion_id, position, 1))
+    let role = position.to_string();
+    // Detached: a load slower than the cap still fills the cache for the next call.
+    let load = tokio::spawn(async move { mixed_pages(champion_id, &role, 1).await });
+    // Buying habits outlive the cache, so older games beat waiting on u.gg.
+    let saved = data::saved_pro_builds(champion_id, position, 1..=PRO_API_PAGES_PER_PAGE);
+    if !saved.is_empty() {
+        return saved;
+    }
+    tokio::time::timeout(PRO_POOL_TIMEOUT, load)
         .await
         .ok()
+        .and_then(Result::ok)
         .and_then(Result::ok)
         .map(|page| page.matches)
         .unwrap_or_default()

@@ -138,6 +138,15 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     return () => { live = false; };
   }, [championId, lane, tier, sourceKey, details]);
   useEffect(() => { void loadPros(1); }, [championId, lane, tier, sourceKey, otp]);
+  // A slow first pro load misses the build's short wait, so ask again once the games are here.
+  const needsBuyOrder = !!details && !details.buyFirst?.length && details.bootsAfter == null && !!pros?.matches.length;
+  useEffect(() => {
+    let live = true;
+    if (!needsBuyOrder || !build?.runes) return;
+    void invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: build.runes.keystone, mostPlayed: selection })
+      .then(value => { if (live && value && (value.buyFirst?.length || value.bootsAfter != null)) setDetails(value); }).catch(() => {});
+    return () => { live = false; };
+  }, [championId, lane, tier, sourceKey, needsBuyOrder]);
   const showOtp = (next: boolean) => {
     if (next === otp) return;
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
