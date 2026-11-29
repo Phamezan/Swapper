@@ -244,7 +244,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
     : tab === "all" && !trimmedQuery
       ? "Every champion in this role, A to Z"
       : enemies.length > 0 || allies.length > 0
-        ? "Adapted to the current draft"
+        ? ""
         : "Safe blind picks for your role";
 
   return <section className="fa-card cs-picks">
