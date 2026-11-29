@@ -76,7 +76,7 @@ button[aria-current="page"] .nav-badge.patch { background: #ece9e2; color: #141a
 .picker-check { display: grid; place-items: center; color: var(--ui-brand); }
 .picker-empty { margin: 0; padding: 14px 16px; color: var(--ui-text-2); font-size: var(--ui-label); }
 /* Icon-only client action in the current card's right edge; the Tooltip names it. */
-.picker-restart { position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--ui-line-2); border-radius: 10px; background: rgb(255 255 255 / .04); color: var(--ui-text-2); cursor: pointer; transform: translateY(-50%); transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
+.picker-restart { position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--ui-line-2); border-radius: 10px; background: rgb(255 255 255 / .04); color: var(--ui-text-2); cursor: pointer; translate: 0 -50%; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
 .picker-restart:hover:not(:disabled) { border-color: var(--ui-line-3); background: var(--ui-surface-hover); color: var(--ui-brand); }
 .picker-restart:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; color: var(--ui-brand); }
 .picker-restart:disabled { cursor: default; opacity: .5; }

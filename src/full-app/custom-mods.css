@@ -120,7 +120,7 @@
 .cm-shot { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--ui-radius-sm); background: radial-gradient(120% 90% at 30% 20%, var(--ui-surface-3), var(--ui-surface-1)); }
 .cm-shot img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cm-shot-wait { width: 28px; height: 28px; border: 2px solid var(--ui-line-3); border-top-color: var(--ui-brand); border-radius: 50%; animation: cm-spin 1s linear infinite; }
-.cm-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgb(10 10 12 / .72); }
+.cm-nav { position: absolute; top: 50%; translate: 0 -50%; background: rgb(10 10 12 / .72); }
 .cm-nav.is-prev { left: 10px; }
 .cm-nav.is-next { right: 10px; }
 .cm-dots { position: absolute; right: 0; bottom: 8px; left: 0; display: flex; align-items: center; justify-content: center; gap: 6px; pointer-events: none; }

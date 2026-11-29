@@ -79,7 +79,8 @@ function cleanup() {
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
   void cleanup().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
 });
-const SUITE_TIMEOUT_MS = 310_000;
+// GitHub runners are about half as fast as a desktop.
+const SUITE_TIMEOUT_MS = process.env.CI ? 600_000 : 310_000;
 let timedOut = false;
 const cap = new AbortController();
 const watchdog = setTimeout(() => {
@@ -368,7 +369,7 @@ async function main() {
   }, 12_000);
   const debugPort = await freePort();
   const endpoint = `http://127.0.0.1:${debugPort}`;
-  const edge = launch(executable, ["--headless=new", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
+  const edge = launch(executable, ["--headless=new", "--force-prefers-no-reduced-motion", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
     "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-gpu",
     // In-process iframes: an out-of-process iframe's own navigations (the VOD controls switch) would bypass the page's Fetch interception and reach YouTube.
     "--disable-site-isolation-trials", "--disable-features=IsolateOrigins,site-per-process",
@@ -1974,6 +1975,24 @@ async function main() {
     await page.click('.fa-account-card.is-active .fa-restart');
     await page.text('.restart-dialog h2', 'Restart during champion select?');
     await page.click('.restart-dialog button', 'Cancel');
+    await navigate(fullApp, ".nav-group");
+  });
+  // A press replaces a button's transform, so centring with it moved the button out from under a held click.
+  await check("Restart icon stays under a held click in both motion modes", async () => {
+    for (const value of ["no-preference", "reduce"]) {
+      await page.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+      await navigate(`${fullApp}?restart=ask`, ".nav-group");
+      await page.click(".podium-switch");
+      await page.visible('.picker-restart');
+      await page.evaluate("Promise.all(document.querySelector('.account-picker').getAnimations({ subtree: true }).filter(a => a.effect.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))");
+      const point = await page.evaluate("(() => { const r = document.querySelector('.picker-restart').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 5 }; })()");
+      await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      await page.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
+      await page.evaluate("new Promise(resolve => setTimeout(resolve, 250))");
+      await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
+      await page.text('.restart-dialog h2', 'Restart during champion select?');
+    }
+    await page.cdp.send("Emulation.setEmulatedMedia", { features: [] });
     await navigate(fullApp, ".nav-group");
   });
   await check("Ctrl+K palette restarts the client", async () => {
