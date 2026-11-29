@@ -72,7 +72,10 @@ pub(super) fn pro_build_view(
 ) -> Option<ProBuildView> {
     let selection = matched.selection()?;
     let built = matched.built_items(catalog);
-    if built.iter().filter(|id| !catalog.is_boots(**id)).count() < MIN_CORE_ITEMS {
+    // With no completed items `built` is the raw inventory, where potions and starters must not count.
+    let finished = catalog.finished();
+    let counts = |id: &i64| !catalog.is_boots(*id) && (!matched.completed_items.is_empty() || finished.contains(id));
+    if built.iter().filter(|id| counts(id)).count() < MIN_CORE_ITEMS {
         return None;
     }
     let names = &*catalog.names();

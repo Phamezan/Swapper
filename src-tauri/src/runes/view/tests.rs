@@ -152,6 +152,12 @@ fn pro_games_ended_before_two_finished_items_besides_boots_are_left_out() {
     matched.completed_items = vec![3158, 2503, 3340];
     matched.final_build = vec![3158, 2503, 3020, 3340];
     assert!(pro_build_view(&matched, 0, &catalog, &[], &[]).is_none(), "boots, one item and a trinket is a remake, not a build");
+    // Live Thresh remake at 0:00: Runic Compass, biscuit, potion, Oracle Lens and nothing completed.
+    matched.completed_items = vec![];
+    matched.final_build = vec![3866, 2010, 2003, 3364];
+    assert!(pro_build_view(&matched, 0, &catalog, &[], &[]).is_none(), "starting items are not a build");
+    matched.final_build = vec![2503, 4629, 2003, 3364];
+    assert!(pro_build_view(&matched, 0, &catalog, &[], &[]).is_some(), "finished items in the inventory still are");
 }
 
 #[test]
