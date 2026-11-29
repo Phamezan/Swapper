@@ -99,6 +99,17 @@ pub struct ItemOptionView {
     pub win_pct: Option<f64>,
 }
 
+/// Suggested next items to finish an incomplete pro build.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildSuggestionView {
+    pub items: Vec<ItemView>,
+    #[serde(default)]
+    pub alternatives: Vec<ItemView>,
+    #[serde(default)]
+    pub similar_games: usize,
+}
+
 /// The item set people build with one preset's keystone, from lolalytics.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +145,9 @@ pub struct KeystoneBuildView {
     /// Ability order for levels 1-15, set on matchup builds only.
     #[serde(default)]
     pub skill_order: Option<String>,
+    /// Suggested finishing items for an incomplete pro build.
+    #[serde(default)]
+    pub suggestion: Option<BuildSuggestionView>,
 }
 
 /// Existing pick payload plus the optional alternative from the same page.
@@ -259,6 +273,8 @@ pub struct ProBuildView {
     pub skill_order: Vec<String>,
     /// True for a "One Trick Pony" entry, which has no real team.
     pub otp: bool,
+    /// Suggested next items to finish an incomplete pro build.
+    pub suggestion: Option<BuildSuggestionView>,
 }
 
 /// The Pro builds tab payload for one champion, role and page.

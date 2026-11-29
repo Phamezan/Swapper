@@ -159,6 +159,7 @@ pub(in crate::runes) fn keystone_build_view(
         updated_at,
         skill_priority: build.skill_priority,
         skill_order: build.skill_order,
+        suggestion: None,
     }
 }
 

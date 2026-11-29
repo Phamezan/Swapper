@@ -104,11 +104,13 @@ mockIPC(async (cmd, args) => {
       if (new URLSearchParams(location.search).has("pro-error")) throw new Error("Preview: pro provider unavailable");
       const proPage = a.page ?? 1;
       return { championId: 266, position: "top", role: "top", page: proPage, hasMore: proPage === 1, unavailable: false, message: null, stale: false, updatedAt: null,
-        matches: new URLSearchParams(location.search).has("pro-empty") ? [] : [1, 2, 3, 4].map(n => { const i = n + (proPage - 1) * 4; return {
+        matches: new URLSearchParams(location.search).has("pro-empty") ? [] : [1, 2, 3, 4].map(n => { const i = n + (proPage - 1) * 4; const shortGame = i === 1; return {
           matchId: i, proName: `Pro player ${String.fromCharCode(64 + i)}`, team: `Team ${i}`, league: "LCK", region: "KR", role: "top", roleLabel: "Top", win: i % 2 === 1, playedAgo: `${i * 3}h ago`, patch: "16.21",
           ...page(8400, 8437, [8446, 8429, 8451], 8000, [9111, 9104], [5005, 5008, 5001]), kills: 4 + i, deaths: 2, assists: 6, spells: [4, 12],
-          finalItems: [6610, 3053, 3071, 3047, 6333, 3026].map(item), completedItems: [6610, 3053, 3071, 6333].map(item), skillOrder: "QWEQQRQEQERWEEWRWW".split(""),
+          finalItems: (shortGame ? [3071, 6333, 3047, 3340] : [6610, 3053, 3071, 3047, 6333, 3026]).map(item),
+          completedItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 6333]).map(item), skillOrder: "QWEQQRQEQERWEEWRWW".split(""),
           itemPath: [{ minute: 0, items: [{ ...item(1055), count: 1 }, { ...item(2003), count: 1 }] }], otp: false,
+          suggestion: shortGame ? { items: [3026, 3053, 3065].map(item), alternatives: [3156, 6610, 3074].map(item), similarGames: 6 } : null,
         }; }) };
     }
     case "full_app_hover_champion":

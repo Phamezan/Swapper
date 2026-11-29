@@ -63,13 +63,15 @@
 .fa-frame .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { --rune: clamp(28px, 18cqi, 44px); gap: clamp(10px, 10cqi, 28px); }
 .fa-frame .fa-build-section .fa-rune-tree > strong { color: var(--text-primary); font-size: 13.5px; letter-spacing: 0; }
 
-/* Items: Starting, Boots, Core, Later, Situational, one row in buy order. */
+/* Items: Starting, Boots, Core, Later, Situational, Suggested next, Alternatives. */
 .cs-items { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 0; }
-.cs-items > section { min-width: 0; padding: 0 24px; border-left: 1px solid var(--ui-line-1); }
+.cs-items > section { min-width: 0; max-width: 100%; padding: 0 24px; border-left: 1px solid var(--ui-line-1); }
 .cs-items > section:first-child { padding-left: 0; border-left: 0; }
 .fa-frame .fa-build-section .cs-items .fa-item-line { min-height: 0; gap: 6px; }
-.fa-frame .fa-build-section .cs-items .fa-item-path { gap: 6px; flex-wrap: nowrap; }
+.fa-frame .fa-build-section .cs-items .fa-item-path { gap: 6px; flex-wrap: wrap; }
 .fa-frame .fa-build-section .cs-items .fa-item-path > span { gap: 6px; }
+.fa-frame .fa-build-section .cs-items .ui-slot.is-suggested { box-sizing: border-box; padding: 2px; border: 1.5px dashed var(--ui-line-3); background: transparent; box-shadow: none; }
+.fa-frame .fa-build-section .cs-items .ui-slot.is-suggested > img { border-radius: max(2px, calc(var(--slot) * .14)); }
 .fa-frame .fa-build-section .fa-item-area > h4 { margin-bottom: 14px; }
 @media (max-width: 1250px) {
   .fa-frame .fa-build-section.cs-build-browser { grid-template-columns: 214px minmax(0, 1fr); gap: 14px; }

@@ -19,7 +19,7 @@ import { positionLabels } from "../runes/runesPanelModel";
 import { NearViewport } from "./NearViewport";
 import { AbilityHover } from "./AbilityHover";
 import { Picker } from "./Picker";
-import { isBoots, mergeProPage, mixPro, proVariant, type ProPart, type BuildVariant as Variant } from "./champ-select-pro";
+import { isBoots, mergeProPage, mixPro, proVariant, suggestionCaption, type ProPart, type BuildVariant as Variant } from "./champ-select-pro";
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 import { Notice, Skeleton } from "./ui/States";
@@ -213,7 +213,13 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const complete = !!chosenSelection && chosenSelection.primaryRunes.length === 3 && chosenSelection.secondaryRunes.length === 2 && chosenSelection.shards.length === 3;
   const inSelect = client?.phase === "ChampSelect" && client.championId === championId;
   const itemIds = chosen.items.items.map(item => item.id);
-  const itemsKey = itemSetKey(championId, itemIds);
+  const suggestion = pro && chosen.items.suggestion?.items.length ? chosen.items.suggestion : null;
+  const itemsKey = itemSetKey(
+    championId,
+    itemIds,
+    suggestion?.items.map(item => item.id),
+    suggestion?.alternatives.map(item => item.id),
+  );
   const chosenSpells = spellLayout(chosen.spells, [client?.spells.spell1Id ?? 0, client?.spells.spell2Id ?? 0], flashKey);
   const status = applyStatus(client, championId, complete ? chosenSelection : null, chosenSpells, itemsKey, imported);
   const ready: ApplyStatus = { runes: inSelect && complete, spells: inSelect && chosen.spells.length === 2, items: itemIds.length > 0 };
@@ -340,6 +346,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
         <section><h5>Core path {pro ? <small>Played in this match</small> : chosen.items.coreGames > 0 && <small>{fmtPct(chosen.items.coreWinPct)} · {fmtCount(chosen.items.coreGames)} games</small>}</h5><div className="fa-item-path">{chosen.items.items.slice(0, chosen.items.coreLen || 3).filter(item => !boots.includes(item)).map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div></section>
         {later.length > 0 && <section><h5>Later <small>{pro ? "Completed in this match" : "Popular for each slot"}</small></h5><div className="fa-item-line">{later.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}
         {chosen.items.options.length > 0 && <section><h5>Situational</h5><div className="fa-item-line">{chosen.items.options.slice(0, 7).map(item => <Tooltip key={`${item.id}-${item.slot}`} label={`${item.name} · slot ${item.slot} · ${fmtPct(item.winPct)} · ${fmtCount(item.games)} games`}><span><Slot kind="item" id={item.id} size={40} /></span></Tooltip>)}</div></section>}
+        {suggestion && <section className="cs-suggested-section"><h5>Suggested next <small>{suggestionCaption(suggestion.similarGames)}</small></h5><div className="fa-item-path">{suggestion.items.map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} className="is-suggested" /></span>)}</div></section>}
+        {suggestion && suggestion.alternatives.length > 0 && <section className="cs-suggested-section"><h5>Alternatives</h5><div className="fa-item-line">{suggestion.alternatives.map((item, index) => <Slot kind="item" key={`${item.id}-${index}`} id={item.id} label={item.name} size={40} className="is-suggested" />)}</div></section>}
       </div>{chosen.items.stale && <CachedBadge stale updatedAt={chosen.items.updatedAt} />}</div>
     </section>
     </div>

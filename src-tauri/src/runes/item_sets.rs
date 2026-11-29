@@ -20,6 +20,7 @@ const MAX_CHAMPION_CHARS: usize = 28;
 /// common pick per later slot.
 const BUILD_BLOCK: &str = "Core + Popular Picks";
 const BUILD_BLOCK_UNCORED: &str = "Popular Picks";
+const SUGGESTED_BLOCK: &str = "Suggested next";
 const ALTERNATIVES_BLOCK: &str = "Alternatives";
 /// Every item set Swapper creates starts with this, which is how it finds its
 /// own sets to replace or clean up without touching the player's.
@@ -125,6 +126,20 @@ fn preset_item_set_body(
             "This build has too many options. Pick another build.",
         ));
     }
+    if let Some(suggestion) = &build.suggestion {
+        if suggestion.items.len() > MAX_ITEMS || suggestion.items.iter().any(|item| item.id <= 0) {
+            return Err(RuneError::conflict(
+                "This build's suggested items look wrong. Pick another build.",
+            ));
+        }
+        if suggestion.alternatives.len() > MAX_OPTIONS
+            || suggestion.alternatives.iter().any(|item| item.id <= 0)
+        {
+            return Err(RuneError::conflict(
+                "This build's suggested alternatives look wrong. Pick another build.",
+            ));
+        }
+    }
 
     // The ability max order rides on the first block's name: the shop has no
     // other place for it, and the set title stays just "Swapper: Champion".
@@ -133,7 +148,7 @@ fn preset_item_set_body(
         Some(skills) => format!("{name} · {skills}"),
         None => name.to_string(),
     };
-    let mut blocks = Vec::with_capacity(3);
+    let mut blocks = Vec::with_capacity(4);
     if !build.starters.is_empty() {
         let items = build
             .starters
@@ -153,6 +168,23 @@ fn preset_item_set_body(
             .map(|item| json!({ "id": item.id.to_string(), "count": 1 }))
             .collect(),
     ));
+
+    let mut suggested_ids = Vec::new();
+    if let Some(suggestion) = &build.suggestion {
+        let mut suggested_items = Vec::new();
+        for item in &suggestion.items {
+            if build.items.iter().any(|built| built.id == item.id)
+                || suggested_ids.contains(&item.id)
+            {
+                continue;
+            }
+            suggested_ids.push(item.id);
+            suggested_items.push(json!({ "id": item.id.to_string(), "count": 1 }));
+        }
+        if !suggested_items.is_empty() {
+            blocks.push(block(SUGGESTED_BLOCK, suggested_items));
+        }
+    }
 
     // LoLalytics reports independent later-slot marginals. Round-robin their
     // highest-support alternatives so one slot cannot crowd out the other
@@ -179,6 +211,7 @@ fn preset_item_set_body(
             if option.id <= 0
                 || build.items.iter().any(|item| item.id == option.id)
                 || build.starters.iter().any(|item| item.id == option.id)
+                || suggested_ids.contains(&option.id)
                 || used.contains(&option.id)
             {
                 continue;
@@ -187,6 +220,24 @@ fn preset_item_set_body(
             options.push(json!({ "id": option.id.to_string(), "count": 1 }));
             if options.len() == MAX_OPTIONS {
                 break 'rounds;
+            }
+        }
+    }
+    if !suggested_ids.is_empty() {
+        if let Some(suggestion) = &build.suggestion {
+            for alt in &suggestion.alternatives {
+                if options.len() == MAX_OPTIONS {
+                    break;
+                }
+                if build.items.iter().any(|item| item.id == alt.id)
+                    || build.starters.iter().any(|item| item.id == alt.id)
+                    || suggested_ids.contains(&alt.id)
+                    || used.contains(&alt.id)
+                {
+                    continue;
+                }
+                used.push(alt.id);
+                options.push(json!({ "id": alt.id.to_string(), "count": 1 }));
             }
         }
     }
@@ -406,6 +457,7 @@ mod tests {
             updated_at: None,
             skill_priority: None,
             skill_order: None,
+            suggestion: None,
         }
     }
 
@@ -587,5 +639,79 @@ mod tests {
 
         build.options.resize(MAX_OPTION_CANDIDATES + 1, build.options[0].clone());
         assert!(preset_item_set_body(799, "Ambessa", &build).is_err());
+    }
+
+    #[test]
+    fn suggestion_block_follows_build_block_and_alternatives_go_to_alternatives_block() {
+        use crate::runes::view::BuildSuggestionView;
+
+        let mut build = sample_build();
+        build.options.clear();
+        build.suggestion = Some(BuildSuggestionView {
+            items: vec![
+                ItemView { id: 6692, name: "Eclipse dup".into() },
+                ItemView { id: 3026, name: "Guardian Angel".into() },
+                ItemView { id: 3110, name: "Frozen Heart".into() },
+            ],
+            alternatives: vec![
+                ItemView { id: 3026, name: "Guardian Angel dup".into() },
+                ItemView { id: 3156, name: "Maw of Malmortius".into() },
+                ItemView { id: 3065, name: "Spirit Visage".into() },
+            ],
+            similar_games: 6,
+        });
+
+        let (_, body) = preset_item_set_body(59, "Jarvan IV", &build).unwrap();
+        let blocks = body["blocks"].as_array().unwrap();
+        let labels: Vec<&str> = blocks
+            .iter()
+            .map(|block| block["type"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            labels,
+            ["Starter Items", "Core + Popular Picks", "Suggested next", "Alternatives"]
+        );
+        assert_eq!(
+            blocks[2]["items"],
+            json!([{ "id": "3026", "count": 1 }, { "id": "3110", "count": 1 }])
+        );
+        assert_eq!(
+            blocks[3]["items"],
+            json!([{ "id": "3156", "count": 1 }, { "id": "3065", "count": 1 }])
+        );
+    }
+
+    #[test]
+    fn malformed_suggestion_ids_and_lengths_are_rejected() {
+        use crate::runes::view::BuildSuggestionView;
+
+        let mut build = sample_build();
+        build.suggestion = Some(BuildSuggestionView {
+            items: vec![ItemView { id: 0, name: "Bad".into() }],
+            alternatives: vec![],
+            similar_games: 0,
+        });
+        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
+
+        build.suggestion = Some(BuildSuggestionView {
+            items: vec![ItemView { id: 3026, name: "GA".into() }],
+            alternatives: vec![ItemView { id: -5, name: "Neg".into() }],
+            similar_games: 0,
+        });
+        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
+
+        build.suggestion = Some(BuildSuggestionView {
+            items: (1..=8).map(|i| ItemView { id: 4000 + i, name: format!("Item {i}") }).collect(),
+            alternatives: vec![],
+            similar_games: 0,
+        });
+        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
+
+        build.suggestion = Some(BuildSuggestionView {
+            items: vec![ItemView { id: 3026, name: "GA".into() }],
+            alternatives: (1..=8).map(|i| ItemView { id: 5000 + i, name: format!("Alt {i}") }).collect(),
+            similar_games: 0,
+        });
+        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
     }
 }

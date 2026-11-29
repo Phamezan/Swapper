@@ -148,10 +148,10 @@ fn pro_games_ended_before_two_finished_items_besides_boots_are_left_out() {
     let mut matched = probuilds::parse(include_str!("../../../tests/fixtures/probuilds-ahri-mid.json")).unwrap().remove(0);
     let catalog = item_catalog(&[2503, 4629], &[3158, 3020]);
     matched.completed_items = vec![3158, 2503, 4629, 3340]; matched.final_build = vec![3158, 2503, 4629, 3340];
-    assert!(pro_build_view(&matched, 0, &catalog).is_some(), "two finished items at 20 minutes is a build");
+    assert!(pro_build_view(&matched, 0, &catalog, &[], &[]).is_some(), "two finished items at 20 minutes is a build");
     matched.completed_items = vec![3158, 2503, 3340];
     matched.final_build = vec![3158, 2503, 3020, 3340];
-    assert!(pro_build_view(&matched, 0, &catalog).is_none(), "boots, one item and a trinket is a remake, not a build");
+    assert!(pro_build_view(&matched, 0, &catalog, &[], &[]).is_none(), "boots, one item and a trinket is a remake, not a build");
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn pro_builds_add_upgraded_and_quest_items_the_api_leaves_out() {
     assert_eq!(matched.built_items(&catalog), vec![3158, 3040, 2530, 4005, 3870]);
     matched.completed_items = vec![6620, 3158];
     matched.final_build = vec![6620, 3158, 3870, 3070, 2031, 3114, 3364];
-    let view = pro_build_view(&matched, 0, &item_catalog(&[6620, 3870], &[3158])).expect("two finished items is a build");
+    let view = pro_build_view(&matched, 0, &item_catalog(&[6620, 3870], &[3158]), &[], &[]).expect("two finished items is a build");
     assert_eq!(view.completed_items.iter().map(|item| item.id).collect::<Vec<_>>(), vec![6620, 3158, 3870]);
 }
 

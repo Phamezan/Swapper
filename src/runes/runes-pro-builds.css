@@ -54,7 +54,9 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+.pro-details-caption { color: var(--text-muted); font-size: 10px; }
 .pro-details-item { width: 27px !important; height: 27px !important; border-radius: 6px; }
+.pro-details-item.is-suggested { padding: 2px; border: 1.5px dashed var(--line-strong); background: transparent; box-sizing: border-box; }
 
 .pro-chain { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .pro-chain-sep { color: var(--text-muted); font-size: 13px; font-weight: 700; }
@@ -120,6 +122,7 @@
 .runes-remote .pro-card-apply { min-height: 44px; font-size: 13px; }
 .runes-remote .pro-card-items-label, .runes-remote .pro-card-inventory-note { font-size: 11px; }
 .runes-remote .pro-details-item { width: 32px !important; height: 32px !important; }
+.runes-remote .pro-details-caption { font-size: 11px; }
 .runes-remote .pro-path-icon { width: 26px !important; height: 26px !important; }
 .runes-remote .pro-path-minute { font-size: 11px; }
 .runes-remote .pro-skill-cell { width: 18px; height: 18px; font-size: 10px; }

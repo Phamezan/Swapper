@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { applyStatus, counterPicks, defaultTab, enemyLaners, maxOrder, allChampions, pageMode, recommendedSuggestions, secondsLeft, skillGrid, takenIds } from "./champ-select-model.ts";
+import { applyStatus, counterPicks, defaultTab, enemyLaners, itemSetKey, maxOrder, allChampions, pageMode, recommendedSuggestions, secondsLeft, skillGrid, takenIds } from "./champ-select-model.ts";
 import { fixtureDraft, fixtureView } from "./champ-select-fixtures.ts";
 
 test("the page plans until the pick is locked and builds after", () => {
@@ -77,6 +77,14 @@ test("apply status compares the shown build with what the client has", () => {
   assert.equal(applyStatus(view, 103, page, [4, 14], "", null).runes, false);
   assert.deepEqual(applyStatus({ ...view, phase: "InProgress" }, 266, page, [4, 14], "", null), { runes: false, spells: false, items: false });
   assert.equal(applyStatus(view, 266, page, [], "", "").items, false);
+  // Two builds with the same bought items but different suggestions are distinct imports.
+  const keyA = itemSetKey(59, [3071, 6333], [3026, 3053], [3156]);
+  const keyB = itemSetKey(59, [3071, 6333], [3026, 3110], [3156]);
+  const keyPlain = itemSetKey(59, [3071, 6333]);
+  assert.notEqual(keyA, keyB);
+  assert.notEqual(keyA, keyPlain);
+  assert.equal(applyStatus(view, 266, page, [], keyA, keyB).items, false);
+  assert.equal(applyStatus(view, 266, page, [], keyA, keyA).items, true);
 });
 
 test("the skill grid spans levels 1-18 and leaves unreported levels empty", () => {

@@ -8,6 +8,7 @@ import { SpellIcon } from "./SpellIcon";
 import { TeamLogo } from "./TeamLogo";
 import { CachedBadge } from "./CachedBadge";
 import { Tooltip } from "../full-app/ui/Tooltip";
+import { suggestionCaption } from "../full-app/champ-select-pro";
 import {
   fmtBuildMinute,
   isTrinketItem,
@@ -82,8 +83,9 @@ function ProBuildCard({
   useEffect(() => {
     if (!busy) setPending(false);
   }, [busy]);
+  const suggestion = build.suggestion && build.suggestion.items.length > 0 ? build.suggestion : null;
   const hasDetails =
-    build.completedItems.length > 0 || build.itemPath.length > 0 || build.skillOrder.length > 0;
+    build.completedItems.length > 0 || !!suggestion || build.itemPath.length > 0 || build.skillOrder.length > 0;
   return (
     <div className={`pro-card ${active ? "is-active" : ""}`}>
       <div className="pro-card-main">
@@ -212,6 +214,41 @@ function ProBuildCard({
                   </Fragment>
                 ))}
               </div>
+            </section>
+          )}
+          {suggestion && (
+            <section className="pro-details-section">
+              <span className="pro-details-title">Suggested next</span>
+              <span className="pro-details-caption">{suggestionCaption(suggestion.similarGames)}</span>
+              <div className="pro-chain">
+                {suggestion.items.map((item, index) => (
+                  <Fragment key={`${item.id}-${index}`}>
+                    {index > 0 && <span className="pro-chain-sep" aria-hidden>›</span>}
+                    <ItemIcon
+                      id={item.id}
+                      name={item.name}
+                      mode={mode}
+                      className="pro-details-item is-suggested"
+                    />
+                  </Fragment>
+                ))}
+              </div>
+              {suggestion.alternatives.length > 0 && (
+                <>
+                  <span className="pro-details-title">Alternatives</span>
+                  <div className="pro-chain">
+                    {suggestion.alternatives.map((item, index) => (
+                      <ItemIcon
+                        key={`${item.id}-${index}`}
+                        id={item.id}
+                        name={item.name}
+                        mode={mode}
+                        className="pro-details-item is-suggested"
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
             </section>
           )}
           {build.itemPath.length > 0 && (

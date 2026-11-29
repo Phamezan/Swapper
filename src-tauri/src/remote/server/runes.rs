@@ -642,11 +642,21 @@ mod tests {
 
     #[test]
     fn item_import_deserializes_a_full_build() {
-        let body: ImportItemBuildRequest = serde_json::from_value(item_import()).unwrap();
+        let mut payload = item_import();
+        payload["build"]["suggestion"] = json!({
+            "items": [{ "id": 3026, "name": "Guardian Angel" }],
+            "alternatives": [{ "id": 3156, "name": "Maw of Malmortius" }],
+            "similarGames": 4
+        });
+        let body: ImportItemBuildRequest = serde_json::from_value(payload).unwrap();
         assert_eq!(body.build.starters[1].count, 2);
         assert_eq!(body.build.items[0].id, 6692);
         assert_eq!(body.build.options[0].id, 3053);
         assert_eq!(body.build.skill_priority.as_deref(), Some("QWE"));
+        let suggestion = body.build.suggestion.expect("suggestion should deserialize");
+        assert_eq!(suggestion.items[0].id, 3026);
+        assert_eq!(suggestion.alternatives[0].id, 3156);
+        assert_eq!(suggestion.similar_games, 4);
     }
 
     #[tokio::test]

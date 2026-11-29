@@ -15,8 +15,15 @@ export function proVariant(pro: ProBuild): BuildVariant {
       primaryRunes: pro.primaryRunes, secondaryRunes: pro.secondaryRunes, shards: pro.shards },
     spells: pro.spells, order: pro.skillOrder.length ? pro.skillOrder.join("") : null, winPct: null, games: 1,
     items: { items, starters: pro.itemPath.find(group => group.minute === 0)?.items ?? [], options: [],
-      games: 1, coreGames: 1, coreLen, coreWinPct: null, stale: false, updatedAt: null, skillPriority: null },
+      games: 1, coreGames: 1, coreLen, coreWinPct: null, stale: false, updatedAt: null, skillPriority: null,
+      ...(pro.suggestion?.items.length ? { suggestion: pro.suggestion } : {}) },
   };
+}
+
+export function suggestionCaption(similarGames: number): string {
+  if (similarGames === 1) return "From 1 similar pro game + stats";
+  if (similarGames > 1) return `From ${similarGames} similar pro games + stats`;
+  return "From similar pro games + stats";
 }
 
 /** What to take from a selected pro build; the rest comes from the stats build shown before it. */

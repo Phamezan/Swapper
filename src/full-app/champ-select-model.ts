@@ -83,7 +83,11 @@ export function samePage(applied: Applied | null | undefined, selection: Selecti
     && sameSet(applied.secondaryRunes, selection.secondaryRunes) && applied.shards.join() === selection.shards.join();
 }
 
-export const itemSetKey = (championId: number, items: number[]) => items.length ? `${championId}:${items.join(",")}` : "";
+export const itemSetKey = (championId: number, items: number[], suggested: number[] = [], alternatives: number[] = []) => {
+  if (!items.length) return "";
+  const extra = suggested.length || alternatives.length ? `|${suggested.join(",")}|${alternatives.join(",")}` : "";
+  return `${championId}:${items.join(",")}${extra}`;
+};
 
 /** What the client already has for the shown build. Items are only known from this page's own import. */
 export function applyStatus(client: RunesView | null | undefined, championId: number, selection: Selection | null, spells: number[], itemsKey: string, importedKey: string | null): ApplyStatus {

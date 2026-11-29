@@ -80,6 +80,13 @@ export type ItemOptionView = ItemView & {
   winPct: number | null;
 };
 
+/** Suggested finishing items for an incomplete pro build. */
+export type BuildSuggestion = {
+  items: ItemView[];
+  alternatives: ItemView[];
+  similarGames: number;
+};
+
 /** Starter, full build and slot alternatives for one preset's keystone. */
 export type KeystoneBuildView = {
   starters: ItemStackView[];
@@ -101,6 +108,8 @@ export type KeystoneBuildView = {
   skillPriority?: string | null;
   /** Ability order for levels 1-15; matchup builds only. */
   skillOrder?: string | null;
+  /** Suggested next items for an incomplete pro build. */
+  suggestion?: BuildSuggestion | null;
 };
 
 export type HighestWinView = {
@@ -364,6 +373,8 @@ export type ProBuild = {
   skillOrder: string[];
   /** True for a "One Trick Pony" entry, which has no real team. */
   otp: boolean;
+  /** Suggested next items to finish an incomplete pro build. */
+  suggestion?: BuildSuggestion | null;
 };
 
 export type ProBuildsView = {

@@ -42,11 +42,15 @@ pub(super) fn now_ms() -> i64 {
 
 /// Fewer finished items than this, boots aside, is a remake or early surrender, not a build to copy.
 const MIN_CORE_ITEMS: usize = 2;
+/// Short cap on the stats prior so suggestions never noticeably delay the pro list.
+const STATS_PRIOR_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub(super) fn pro_build_view(
     matched: &probuilds::ProMatch,
     now: i64,
     catalog: &items::Catalog,
+    pool: &[&probuilds::ProMatch],
+    stats_slots: &[lolalytics::ItemCandidate],
 ) -> Option<ProBuildView> {
     let selection = matched.selection()?;
     let built = matched.built_items(catalog);
@@ -54,6 +58,12 @@ pub(super) fn pro_build_view(
         return None;
     }
     let names = &*catalog.names();
+    let suggestion = super::super::pro_completion::suggest(matched, pool, stats_slots, catalog)
+        .map(|completion| BuildSuggestionView {
+            items: item_views(&completion.items, names),
+            alternatives: item_views(&completion.alternatives, names),
+            similar_games: completion.similar_games,
+        });
     let team = if matched.pro_info.current_team.trim().is_empty() {
         matched.current_team.trim()
     } else {
@@ -109,7 +119,32 @@ pub(super) fn pro_build_view(
             .map(|letter| letter.to_string())
             .collect(),
         otp: probuilds::is_otp(team),
+        suggestion,
     })
+}
+
+async fn stats_prior_slots(champion_id: i64, position: &str) -> Vec<lolalytics::ItemCandidate> {
+    let Some(lane) = lolalytics::lane(position) else {
+        return Vec::new();
+    };
+    let load = async {
+        let names = data::champion_names().await.ok()?;
+        let slug = lolalytics::champion_slug(names.get(&champion_id)?)?;
+        let overview = super::super::overview::load(
+            &slug,
+            champion_id,
+            Some(lane),
+            lolalytics::DEFAULT_TIER,
+        )
+        .await
+        .ok()??;
+        Some(overview.value.build?.slots)
+    };
+    tokio::time::timeout(STATS_PRIOR_TIMEOUT, load)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 pub(super) fn unavailable_pro_builds(champion_id: i64, position: &str, role: &str, page: u32, message: &str) -> ProBuildsView {
@@ -147,16 +182,41 @@ pub async fn pro_builds_view(champion_id: i64, position: &str, page: u32, is_otp
             updated_at: None,
         };
     }
-    match pro_page(champion_id, position, page, is_otp).await {
+    let (page_result, stats_slots) = tokio::join!(
+        pro_page(champion_id, position, page, is_otp),
+        stats_prior_slots(champion_id, position),
+    );
+    match page_result {
         Ok(ProPage { matches, has_more, stale, fetched_at }) => {
             let now = now_ms();
+            if matches.is_empty() {
+                return ProBuildsView {
+                    champion_id,
+                    position: position.to_string(),
+                    role: role.to_string(),
+                    page,
+                    has_more,
+                    matches: Vec::new(),
+                    unavailable: false,
+                    message: None,
+                    stale,
+                    updated_at: fetched_at,
+                };
+            }
             // Names come from the client's item catalog; empty when unavailable,
             // in which case each icon falls back to "Item <id>".
-            let catalog = if matches.is_empty() { None } else { items::catalog().await.ok() };
-            let catalog = catalog.unwrap_or_default();
+            // Mixed page 1 is already cached for Pros page 1 and best-effort otherwise.
+            let (catalog, mixed_pool) = tokio::join!(
+                items::catalog(),
+                mixed_pages(champion_id, position, 1),
+            );
+            let catalog = catalog.ok().unwrap_or_default();
+            let mixed_matches = mixed_pool.map(|found| found.matches).unwrap_or_default();
+            let pool: Vec<&probuilds::ProMatch> =
+                mixed_matches.iter().chain(matches.iter()).collect();
             let views: Vec<ProBuildView> = matches
                 .iter()
-                .filter_map(|entry| pro_build_view(entry, now, &catalog))
+                .filter_map(|entry| pro_build_view(entry, now, &catalog, &pool, &stats_slots))
                 .collect();
             ProBuildsView {
                 champion_id,

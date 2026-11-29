@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { proVariant, mergeProPage, mixPro } from './champ-select-pro.ts';
+import { proVariant, mergeProPage, mixPro, suggestionCaption } from './champ-select-pro.ts';
 
 const match = { matchId: 1, proName: 'Pro A', primaryPageId: 8000, secondaryPageId: 8400, keystone: 8010,
   primaryRunes: [9111, 9104, 8299], secondaryRunes: [8444, 8242], shards: [5005, 5008, 5001], spells: [4, 14],
@@ -44,4 +44,25 @@ test('a pro build can lend only its runes or only its items to the stats build',
   assert.equal(items.selection.keystone, 8005);
   assert.deepEqual([items.items, items.spells, items.order], [pro.items, pro.spells, pro.order]);
   assert.equal(mixPro(base, pro, 'all'), pro);
+});
+test('proVariant carries suggestion separately from bought items and mixPro respects part choice', () => {
+  const suggestion = {
+    items: [{ id: 3026, name: 'Guardian Angel' }, { id: 3053, name: "Sterak's Gage" }],
+    alternatives: [{ id: 3156, name: 'Maw of Malmortius' }],
+    similarGames: 4,
+  };
+  const base = { label: 'Most played', selection: { keystone: 8005 }, items: { items: [{ id: 1 }], options: [] }, spells: [4, 12], order: 'QEW', winPct: 52, games: 900 };
+  const pro = proVariant({ ...match, completedItems: [{ id: 3071, name: 'Black Cleaver' }, { id: 6333, name: "Death's Dance" }], suggestion });
+  assert.deepEqual(pro.items.items.map(i => i.id), [3071, 6333]);
+  assert.equal(pro.items.coreLen, 2);
+  assert.deepEqual(pro.items.options, []);
+  assert.deepEqual(pro.items.suggestion, suggestion);
+  assert.equal(mixPro(base, pro, 'runes').items.suggestion, undefined);
+  assert.deepEqual(mixPro(base, pro, 'build').items.suggestion, suggestion);
+  assert.deepEqual(mixPro(base, pro, 'all').items.suggestion, suggestion);
+});
+test('suggestionCaption formats zero, singular, and plural similar game counts', () => {
+  assert.equal(suggestionCaption(0), 'From similar pro games + stats');
+  assert.equal(suggestionCaption(1), 'From 1 similar pro game + stats');
+  assert.equal(suggestionCaption(7), 'From 7 similar pro games + stats');
 });
