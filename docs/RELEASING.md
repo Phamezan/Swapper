@@ -142,3 +142,27 @@ remove Swapper's saved data. The trade-off is that an uninstall leaves a
 leftover `%LOCALAPPDATA%\Swapper` folder containing the data; a later
 reinstall picks the accounts back up. Keep this in mind when changing the
 bundle identifier: the delete-app-data folders are keyed to it.
+
+## 5. Website
+
+<https://swapper-app.pages.dev> shows the three newest releases and updates in
+two ways:
+
+- **In the browser:** every visit asks the GitHub API for newer releases and
+  refreshes the version, download link and changelog. If that fails, the
+  releases baked in at build time stay.
+- **Rebuild after a release:** once the release is published, the
+  `website` job of the Windows Installer workflow calls a Cloudflare Pages
+  deploy hook. A failed hook only leaves a warning, and without the secret the
+  job skips the rebuild with a notice. Neither affects the release.
+
+To set up the hook once:
+
+1. In Cloudflare, open *Workers & Pages > swapper-app > Settings > Build >
+   Deploy hooks* and create a hook for branch `main`.
+2. Store its URL as a repository secret. The command prompts for the value.
+   Anyone with the URL can start builds, so never commit or post it:
+
+   ```sh
+   gh secret set CLOUDFLARE_DEPLOY_HOOK --repo Phamezan/Swapper
+   ```
