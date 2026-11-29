@@ -79,6 +79,28 @@ pub fn valid_id(id: i64) -> bool {
     id > 0
 }
 
+/// Fallback boot ids used only when the client item catalog is unavailable.
+pub fn is_known_boots(id: i64) -> bool {
+    matches!(
+        id,
+        1001 | 2422
+            | 3006
+            | 3009
+            | 3013
+            | 3020
+            | 3047
+            | 3111
+            | 3158
+            | 3170
+            | 3171
+            | 3172
+            | 3173
+            | 3174
+            | 3175
+            | 3176
+    )
+}
+
 /// Parses the client's item game-data file.
 pub fn parse(body: &str) -> Result<Vec<Item>, RuneError> {
     serde_json::from_str(body)
@@ -106,6 +128,7 @@ pub struct Catalog {
     names: Arc<HashMap<i64, String>>,
     finished: Arc<HashSet<i64>>,
     boots: HashSet<i64>,
+    prices: HashMap<i64, i64>,
     /// Each item's `(from, to)` recipe links.
     links: HashMap<i64, Links>,
 }
@@ -118,9 +141,11 @@ impl Catalog {
         let mut names = HashMap::new();
         let mut finished = HashSet::new();
         let mut boots = HashSet::new();
+        let mut prices = HashMap::new();
         let mut links = HashMap::new();
         for item in items.iter().filter(|item| item.is_playable()) {
             names.insert(item.id, item.name.clone());
+            prices.insert(item.id, item.price_total);
             links.insert(item.id, (item.from.clone(), item.to.clone()));
             if item.is_finished() {
                 finished.insert(item.id);
@@ -137,6 +162,7 @@ impl Catalog {
             names: Arc::new(names),
             finished: Arc::new(finished),
             boots,
+            prices,
             links,
         }
     }
@@ -158,6 +184,36 @@ impl Catalog {
 
     pub fn is_boots(&self, id: i64) -> bool {
         self.boots.contains(&id)
+    }
+
+    pub fn has_boots(&self) -> bool {
+        !self.boots.is_empty()
+    }
+
+    /// Total gold price of an item, or 0 when absent from the catalog.
+    pub fn price(&self, id: i64) -> i64 {
+        self.prices.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Direct `from` component ids for an item.
+    pub fn direct_components(&self, id: i64) -> &[i64] {
+        self.links
+            .get(&id)
+            .map(|(from, _)| from.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// All transitive components of `id` reached through `from` links (`id` itself excluded).
+    pub fn recipe_components(&self, id: i64) -> HashSet<i64> {
+        let mut found = HashSet::new();
+        let mut stack: Vec<i64> = self.direct_components(id).to_vec();
+        while let Some(part) = stack.pop() {
+            if part == id || !found.insert(part) {
+                continue;
+            }
+            stack.extend_from_slice(self.direct_components(part));
+        }
+        found
     }
 
     /// Whether `part` is a (possibly indirect) component of `whole`. Some

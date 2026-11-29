@@ -15,8 +15,9 @@ use super::AppliedView;
 mod builds;
 mod pro;
 
-pub(super) use builds::keystone_build_view;
+pub(super) use builds::{apply_pro_buys, keystone_build_view};
 pub use builds::{other_build_view, preset_build_view};
+pub(super) use pro::stats_pro_pool;
 pub use pro::pro_builds_view;
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -148,6 +149,12 @@ pub struct KeystoneBuildView {
     /// Suggested finishing items for an incomplete pro build.
     #[serde(default)]
     pub suggestion: Option<BuildSuggestionView>,
+    /// Components pros buy first on the way to the build's first item.
+    #[serde(default)]
+    pub buy_first: Vec<ItemView>,
+    /// Finished non-boot items pros typically complete before tier 2 boots.
+    #[serde(default)]
+    pub boots_after: Option<usize>,
 }
 
 /// Existing pick payload plus the optional alternative from the same page.
@@ -275,6 +282,12 @@ pub struct ProBuildView {
     pub otp: bool,
     /// Suggested next items to finish an incomplete pro build.
     pub suggestion: Option<BuildSuggestionView>,
+    /// Components pros buy first on the way to this build's first item.
+    #[serde(default)]
+    pub buy_first: Vec<ItemView>,
+    /// Finished non-boot items pros typically complete before tier 2 boots.
+    #[serde(default)]
+    pub boots_after: Option<usize>,
 }
 
 /// The Pro builds tab payload for one champion, role and page.

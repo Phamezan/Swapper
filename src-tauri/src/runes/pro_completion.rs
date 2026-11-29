@@ -27,7 +27,7 @@ const PRIOR_WEIGHT: f64 = 3.0;
 
 /// Support quest upgrades that non-supports (or completed support builds)
 /// should never receive as late-slot suggestions.
-const SUPPORT_QUEST_ITEMS: &[i64] = &[3869, 3870, 3871, 3876, 3877];
+pub(crate) const SUPPORT_QUEST_ITEMS: &[i64] = &[3869, 3870, 3871, 3876, 3877];
 
 // Source: CommunityDragon items.cdtb.bin.json mItemGroups (max one per group).
 const EXCLUSIVE_GROUPS: &[&[i64]] = &[

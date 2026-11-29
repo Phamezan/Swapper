@@ -83,9 +83,10 @@ function ProBuildCard({
   useEffect(() => {
     if (!busy) setPending(false);
   }, [busy]);
+  const buyFirst = build.buyFirst ?? [];
   const suggestion = build.suggestion && build.suggestion.items.length > 0 ? build.suggestion : null;
   const hasDetails =
-    build.completedItems.length > 0 || !!suggestion || build.itemPath.length > 0 || build.skillOrder.length > 0;
+    buyFirst.length > 0 || build.completedItems.length > 0 || !!suggestion || build.itemPath.length > 0 || build.skillOrder.length > 0;
   return (
     <div className={`pro-card ${active ? "is-active" : ""}`}>
       <div className="pro-card-main">
@@ -198,6 +199,24 @@ function ProBuildCard({
       </div>
       {open && hasDetails && (
         <div className="pro-details">
+          {buyFirst.length > 0 && (
+            <section className="pro-details-section">
+              <span className="pro-details-title">Buy first</span>
+              <div className="pro-chain">
+                {buyFirst.map((item, index) => (
+                  <Fragment key={`${item.id}-${index}`}>
+                    {index > 0 && <span className="pro-chain-sep" aria-hidden>›</span>}
+                    <ItemIcon
+                      id={item.id}
+                      name={item.name}
+                      mode={mode}
+                      className="pro-details-item"
+                    />
+                  </Fragment>
+                ))}
+              </div>
+            </section>
+          )}
           {build.completedItems.length > 0 && (
             <section className="pro-details-section">
               <span className="pro-details-title">Completed build</span>

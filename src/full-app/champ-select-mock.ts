@@ -19,7 +19,7 @@ const CHAMPIONS: Record<number, [string, string]> = {
   164: ["Camille", "Camille"], 82: ["Mordekaiser", "Mordekaiser"], 516: ["Ornn", "Ornn"], 897: ["K'Sante", "KSante"], 98: ["Shen", "Shen"],
   79: ["Gragas", "Gragas"], 68: ["Rumble", "Rumble"], 799: ["Ambessa", "Ambessa"], 114: ["Fiora", "Fiora"],
 };
-const ITEMS: Record<number, string> = { 1055: "Doran's Blade", 2003: "Health Potion", 3047: "Plated Steelcaps", 3111: "Mercury's Treads", 6692: "Eclipse", 3053: "Sterak's Gage", 3071: "Black Cleaver", 6333: "Death's Dance", 3156: "Maw of Malmortius", 3065: "Spirit Visage", 3026: "Guardian Angel", 6610: "Sundered Sky", 3074: "Ravenous Hydra" };
+const ITEMS: Record<number, string> = { 1055: "Doran's Blade", 2003: "Health Potion", 3047: "Plated Steelcaps", 3111: "Mercury's Treads", 6692: "Eclipse", 3053: "Sterak's Gage", 3071: "Black Cleaver", 6333: "Death's Dance", 3156: "Maw of Malmortius", 3065: "Spirit Visage", 3026: "Guardian Angel", 6610: "Sundered Sky", 3074: "Ravenous Hydra", 1037: "Pickaxe", 1036: "Long Sword", 3133: "Caulfield's Warhammer", 3067: "Kindlegem", 3044: "Phage", 3802: "Lost Chapter", 3108: "Fiendish Codex" };
 Object.assign(ITEMS, { 3118: "Malignance", 4628: "Horizon Focus", 3020: "Sorcerer's Shoes", 3089: "Rabadon's Deathcap", 3135: "Void Staff", 3157: "Zhonya's Hourglass", 2420: "Seeker's Armguard" });
 const SPELLS: Record<number, string> = { 4: "SummonerFlash", 12: "SummonerTeleport", 14: "SummonerDot", 6: "SummonerHaste" };
 const item = (id: number) => ({ id, name: ITEMS[id] ?? "Item" });
@@ -28,7 +28,8 @@ const SHARDS = [[5008, 5005, 5007], [5008, 5010, 5001], [5011, 5013, 5001]];
 const page = (primaryPageId: number, keystone: number, primaryRunes: number[], secondaryPageId: number, secondaryRunes: number[], shards: number[]) => ({ primaryPageId, keystone, primaryRunes, secondaryPageId, secondaryRunes, shards });
 const build = (items: number[], winPct: number, games: number, skillOrder: string, extra = {}) => ({
   starters: [{ ...item(1055), count: 1 }, { ...item(2003), count: 1 }], items: items.map(item), options: [option(6333, 4, 53.1, 4200), option(3156, 4, 52.4, 1900), option(3065, 5, 54.0, 2100), option(3026, 6, 55.2, 1500)],
-  games, coreGames: Math.round(games / 3), coreLen: 3, coreWinPct: winPct, stale: false, updatedAt: null, skillPriority: null, skillOrder, ...extra,
+  games, coreGames: Math.round(games / 3), coreLen: 3, coreWinPct: winPct, stale: false, updatedAt: null, skillPriority: null, skillOrder,
+  buyFirst: (items[0] === 3118 ? [3802, 3108] : [1037, 1036, 3133]).map(item), bootsAfter: 1, ...extra,
 });
 const ORDER = "QEWQQRQEQERWEEWRWW";
 const counters = [[67, 46.1, 2400], [133, 46.8, 1300], [17, 47.2, 3100], [85, 47.5, 900], [150, 48.1, 2100], [126, 48.4, 1800], [10, 48.6, 1500], [54, 49.0, 2800], [2, 49.4, 700], [98, 49.8, 1100]];
@@ -110,6 +111,7 @@ mockIPC(async (cmd, args) => {
           finalItems: (shortGame ? [3071, 6333, 3047, 3340] : [6610, 3053, 3071, 3047, 6333, 3026]).map(item),
           completedItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 6333]).map(item), skillOrder: "QWEQQRQEQERWEEWRWW".split(""),
           itemPath: [{ minute: 0, items: [{ ...item(1055), count: 1 }, { ...item(2003), count: 1 }] }], otp: false,
+          buyFirst: [1037, 3067, 3044].map(item), bootsAfter: 2,
           suggestion: shortGame ? { items: [3026, 3053, 3065].map(item), alternatives: [3156, 6610, 3074].map(item), similarGames: 6 } : null,
         }; }) };
     }

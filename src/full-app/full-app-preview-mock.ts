@@ -262,6 +262,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
 
   const ITEM_NAMES: Record<number, string> = {
     1055: "Doran's Blade", 2003: "Health Potion", 3047: "Plated Steelcaps", 3111: "Mercury's Treads", 6692: "Eclipse", 3053: "Sterak's Gage", 3071: "Black Cleaver", 6333: "Death's Dance", 3156: "Maw of Malmortius", 3065: "Spirit Visage", 3026: "Guardian Angel", 6610: "Sundered Sky",
+    1037: "Pickaxe", 1036: "Long Sword", 3133: "Caulfield's Warhammer", 3067: "Kindlegem", 3044: "Phage", 3108: "Fiendish Codex",
     1056: "Doran’s Ring", 3118: "Malignance", 4628: "Horizon Focus", 3157: "Zhonya’s Hourglass", 3089: "Rabadon’s Deathcap", 3135: "Void Staff", 3020: "Sorcerer’s Shoes", 3802: "Lost Chapter", 2420: "Seeker’s Armguard",
   };
   const named = (id: number) => ({ id, name: ITEM_NAMES[id] ?? "Item" });
@@ -270,6 +271,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
     starters: [{ ...named(1055), count: 1 }, { ...named(2003), count: 1 }], items: ids.map(named),
     options: [[6333, 4, 53.1, 4200], [3156, 4, 52.4, 1900], [3065, 5, 54, 2100], [3026, 6, 55.2, 1500]].map(([id, slot, wr, g]) => ({ ...named(id), slot, winPct: wr, games: g })),
     games: gamesCount, coreGames: Math.round(gamesCount / 3), coreLen: 3, coreWinPct: winPct, stale: false, updatedAt: null, skillPriority: null, skillOrder: order,
+    buyFirst: (ids[0] === 3118 ? [3802, 3108] : [1037, 1036, 3133]).map(named), bootsAfter: 1,
   });
   const runePage = (primaryPageId: number, keystone: number, primaryRunes: number[], secondaryPageId: number, secondaryRunes: number[]) => ({ primaryPageId, keystone, primaryRunes, secondaryPageId, secondaryRunes, shards: [5005, 5008, 5001] });
   const ahriRunes = () => runePage(8100, 8112, [8126, 8138, 8106], 8200, [8226, 8210]);
@@ -568,7 +570,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         if (a.championId === 64) return [{ key: "R", name: "Dragon's Rage", icon: `${DD}/${VERSION}/img/spell/LeeSinR.png` }, { key: "E", name: "", icon: null }];
         return ["Q", "W", "E", "R"].map(k => ({ key: k, name: `Ability ${k}`, icon: `${DD}/${VERSION}/img/spell/Aatrox${k}.png` }));
       case "get_runes": return { phase: gamePhase, championId: 0, championName: "", position: "top", presets: [], trees: [], shards: [], applied: null, autoApply: false, importItems: true, canApply: false, locked: false, spells: { spell1Id: 4, spell2Id: 12, available: [], applyWithRunes: true }, enemies: [], enemySlots: 5 };
-      case "get_pro_builds": return { championId: 266, position: "top", role: "top", page: 1, hasMore: false, unavailable: false, message: null, stale: false, updatedAt: null, matches: [1, 2, 3].map(i => { const shortGame = i === 1; return { matchId: i, proName: `Pro player ${String.fromCharCode(64 + i)}`, team: `Team ${i}`, league: "LCK", region: "KR", role: "top", roleLabel: "Top", win: i % 2 === 1, playedAgo: `${i * 3}h ago`, patch: "16.21", ...runePage(8400, 8437, [8446, 8429, 8451], 8000, [9111, 9104]), kills: 4 + i, deaths: 2, assists: 6, spells: [4, 12], finalItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 3047, 6333, 3026]).map(named), completedItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 6333]).map(named), skillOrder: SKILLS.split(""), itemPath: shortGame ? [{ minute: 0, items: [{ ...named(1055), count: 1 }, { ...named(2003), count: 1 }] }] : [], otp: false, suggestion: shortGame ? { items: [3026, 3053, 3065].map(named), alternatives: [3156, 6610, 6692].map(named), similarGames: 6 } : null }; }) };
+      case "get_pro_builds": return { championId: 266, position: "top", role: "top", page: 1, hasMore: false, unavailable: false, message: null, stale: false, updatedAt: null, matches: [1, 2, 3].map(i => { const shortGame = i === 1; return { matchId: i, proName: `Pro player ${String.fromCharCode(64 + i)}`, team: `Team ${i}`, league: "LCK", region: "KR", role: "top", roleLabel: "Top", win: i % 2 === 1, playedAgo: `${i * 3}h ago`, patch: "16.21", ...runePage(8400, 8437, [8446, 8429, 8451], 8000, [9111, 9104]), kills: 4 + i, deaths: 2, assists: 6, spells: [4, 12], finalItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 3047, 6333, 3026]).map(named), completedItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 6333]).map(named), skillOrder: SKILLS.split(""), itemPath: shortGame ? [{ minute: 0, items: [{ ...named(1055), count: 1 }, { ...named(2003), count: 1 }] }] : [], otp: false, buyFirst: [1037, 3067, 3044].map(named), bootsAfter: 2, suggestion: shortGame ? { items: [3026, 3053, 3065].map(named), alternatives: [3156, 6610, 6692].map(named), similarGames: 6 } : null }; }) };
       case "role_icon": return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/svg/position-${a.role}.svg`;
       case "save_settings": {
         if (typeof a.useDeceive === "boolean") state.useDeceive = a.useDeceive;

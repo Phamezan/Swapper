@@ -58,8 +58,12 @@ pub async fn matchup_view(
     let slug = lolalytics::champion_slug(names.get(&champion_id)?)?;
     let enemy_name = names.get(&enemy_id)?.clone();
     let enemy_slug = lolalytics::champion_slug(&enemy_name)?;
-    let (found, stats) =
-        data::matchup_and_stats(&slug, &enemy_slug, champion_id, enemy_id, lane, tier).await;
+    let ((found, stats), item_catalog, pro_pool, catalog) = tokio::join!(
+        data::matchup_and_stats(&slug, &enemy_slug, champion_id, enemy_id, lane, tier),
+        items::catalog(),
+        view::stats_pro_pool(champion_id, position),
+        data::catalog(),
+    );
     let found = data::with_stats(found.ok().flatten(), stats.as_ref());
     if found.is_none() {
         if let Some(stats) = stats {
@@ -71,15 +75,24 @@ pub async fn matchup_view(
             return Some(view);
         }
     }
-    let catalog = data::catalog().await.ok();
-    let item_names = items::names().await;
-    Some(build_view(
+    let footwear = found
+        .as_ref()
+        .and_then(|sourced| sourced.value.runes.as_ref())
+        .is_some_and(super::pro_buys::matchup_runes_has_magical_footwear);
+    let catalog = catalog.ok();
+    let item_catalog = item_catalog.unwrap_or_default();
+    let item_names = item_catalog.names();
+    let mut built = build_view(
         enemy_id,
         enemy_name,
         found,
         catalog.as_ref(),
         &item_names,
-    ))
+    );
+    if let Some(build) = built.build.as_mut() {
+        view::apply_pro_buys(build, position, &pro_pool, &item_catalog, footwear);
+    }
+    Some(built)
 }
 
 fn build_view(

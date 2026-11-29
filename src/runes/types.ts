@@ -110,6 +110,10 @@ export type KeystoneBuildView = {
   skillOrder?: string | null;
   /** Suggested next items for an incomplete pro build. */
   suggestion?: BuildSuggestion | null;
+  /** Components pros buy first on the way to the build's first item. */
+  buyFirst?: ItemView[];
+  /** Finished non-boot items pros typically complete before tier 2 boots. */
+  bootsAfter?: number | null;
 };
 
 export type HighestWinView = {
@@ -375,6 +379,10 @@ export type ProBuild = {
   otp: boolean;
   /** Suggested next items to finish an incomplete pro build. */
   suggestion?: BuildSuggestion | null;
+  /** Components pros buy first on the way to this build's first item. */
+  buyFirst?: ItemView[];
+  /** Finished non-boot items pros typically complete before tier 2 boots. */
+  bootsAfter?: number | null;
 };
 
 export type ProBuildsView = {

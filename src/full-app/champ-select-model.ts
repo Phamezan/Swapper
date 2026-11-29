@@ -83,10 +83,18 @@ export function samePage(applied: Applied | null | undefined, selection: Selecti
     && sameSet(applied.secondaryRunes, selection.secondaryRunes) && applied.shards.join() === selection.shards.join();
 }
 
-export const itemSetKey = (championId: number, items: number[], suggested: number[] = [], alternatives: number[] = []) => {
+export const itemSetKey = (
+  championId: number,
+  items: number[],
+  suggested: number[] = [],
+  alternatives: number[] = [],
+  buyFirst: number[] = [],
+  bootsAfter: number | null = null,
+) => {
   if (!items.length) return "";
   const extra = suggested.length || alternatives.length ? `|${suggested.join(",")}|${alternatives.join(",")}` : "";
-  return `${championId}:${items.join(",")}${extra}`;
+  const buys = buyFirst.length || bootsAfter != null ? `|bf:${buyFirst.join(",")}|ba:${bootsAfter ?? ""}` : "";
+  return `${championId}:${items.join(",")}${extra}${buys}`;
 };
 
 /** What the client already has for the shown build. Items are only known from this page's own import. */

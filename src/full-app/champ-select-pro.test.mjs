@@ -66,3 +66,35 @@ test('suggestionCaption formats zero, singular, and plural similar game counts',
   assert.equal(suggestionCaption(1), 'From 1 similar pro game + stats');
   assert.equal(suggestionCaption(7), 'From 7 similar pro games + stats');
 });
+test('proVariant drops trinkets from starters and carries buyFirst and bootsAfter', () => {
+  const buyFirst = [{ id: 1037, name: 'Pickaxe' }, { id: 3067, name: 'Kindlegem' }, { id: 3044, name: 'Phage' }];
+  const selected = proVariant({
+    ...match,
+    itemPath: [{ minute: 0, items: [{ id: 1101, name: 'Scorchclaw Pup', count: 1 }, { id: 2003, name: 'Health Potion', count: 1 }, { id: 3340, name: 'Stealth Ward', count: 1 }] }],
+    buyFirst,
+    bootsAfter: 2,
+  });
+  assert.deepEqual(selected.items.starters.map(i => i.id), [1101, 2003]);
+  assert.deepEqual(selected.items.buyFirst, buyFirst);
+  assert.equal(selected.items.bootsAfter, 2);
+});
+test('mixPro carries buyFirst and bootsAfter for build and all, and keeps base for runes', () => {
+  const baseBuyFirst = [{ id: 3802, name: 'Lost Chapter' }];
+  const proBuyFirst = [{ id: 1037, name: 'Pickaxe' }, { id: 3067, name: 'Kindlegem' }];
+  const base = {
+    label: 'Most played',
+    selection: { keystone: 8005 },
+    items: { items: [{ id: 1 }], options: [], buyFirst: baseBuyFirst, bootsAfter: 1 },
+    spells: [4, 12],
+    order: 'QEW',
+    winPct: 52,
+    games: 900,
+  };
+  const pro = proVariant({ ...match, buyFirst: proBuyFirst, bootsAfter: 2 });
+  assert.deepEqual(mixPro(base, pro, 'runes').items.buyFirst, baseBuyFirst);
+  assert.equal(mixPro(base, pro, 'runes').items.bootsAfter, 1);
+  assert.deepEqual(mixPro(base, pro, 'build').items.buyFirst, proBuyFirst);
+  assert.equal(mixPro(base, pro, 'build').items.bootsAfter, 2);
+  assert.deepEqual(mixPro(base, pro, 'all').items.buyFirst, proBuyFirst);
+  assert.equal(mixPro(base, pro, 'all').items.bootsAfter, 2);
+});

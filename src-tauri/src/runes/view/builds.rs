@@ -19,13 +19,22 @@ pub async fn preset_build_view(
     let lane = lolalytics::lane(position)?;
     let names = data::champion_names().await.ok()?;
     let slug = lolalytics::champion_slug(names.get(&champion_id)?)?;
-    let keystone_page = data::keystone_build(&slug, lane, tier, keystone).await.ok().flatten();
-    // A keystone page with few games has no build summaries, or no "Highest Win
-    // Build"; the champion's own page (already loaded for its overview) usually has both.
-    let overview = match &keystone_page {
-        Some(page) if page.value.win.is_some() => None,
-        _ => super::super::overview::load(&slug, champion_id, Some(lane), tier).await.ok().flatten(),
+    let build_load = async {
+        let keystone_page = data::keystone_build(&slug, lane, tier, keystone).await.ok().flatten();
+        // A keystone page with few games has no build summaries, or no "Highest Win
+        // Build"; the champion's own page (already loaded for its overview) usually has both.
+        let overview = match &keystone_page {
+            Some(page) if page.value.win.is_some() => None,
+            _ => super::super::overview::load(&slug, champion_id, Some(lane), tier).await.ok().flatten(),
+        };
+        (keystone_page, overview)
     };
+    let ((keystone_page, overview), item_catalog, pro_pool, catalog) = tokio::join!(
+        build_load,
+        items::catalog(),
+        super::pro::stats_pro_pool(champion_id, position),
+        data::catalog(),
+    );
     let sourced = match (keystone_page, overview) {
         (Some(mut page), overview) => {
             if let Some(overview) = overview {
@@ -41,8 +50,14 @@ pub async fn preset_build_view(
         },
         (None, None) => return None,
     };
-    let item_names = items::names().await;
-    let catalog = data::catalog().await.ok();
+    let item_catalog = item_catalog.unwrap_or_default();
+    let item_names = item_catalog.names();
+    let catalog = catalog.ok();
+    let win_footwear = sourced
+        .value
+        .win
+        .as_ref()
+        .is_some_and(|w| super::super::pro_buys::matchup_runes_has_magical_footwear(&w.runes));
     let highest_win = catalog
         .as_ref()
         .ok_or(HighestWinOmission::Unavailable)
@@ -55,14 +70,30 @@ pub async fn preset_build_view(
                 sourced.fetched_at,
                 &item_names,
             )
+        })
+        .map(|mut win| {
+            apply_pro_buys(&mut win.build, position, &pro_pool, &item_catalog, win_footwear);
+            win
         });
+    let pick_footwear = most_played
+        .map(super::super::pro_buys::selection_has_magical_footwear)
+        .or_else(|| {
+            sourced
+                .value
+                .pick_runes
+                .as_ref()
+                .map(super::super::pro_buys::matchup_runes_has_magical_footwear)
+        })
+        .unwrap_or(false);
+    let mut pick = keystone_build_view(
+        sourced.value.pick,
+        sourced.stale,
+        sourced.fetched_at,
+        &item_names,
+    );
+    apply_pro_buys(&mut pick, position, &pro_pool, &item_catalog, pick_footwear);
     Some(PresetBuildView {
-        pick: keystone_build_view(
-            sourced.value.pick,
-            sourced.stale,
-            sourced.fetched_at,
-            &item_names,
-        ),
+        pick,
         highest_win_matches_pick: matches!(highest_win, Err(HighestWinOmission::Duplicate)),
         highest_win: highest_win.ok(),
     })
@@ -160,7 +191,34 @@ pub(in crate::runes) fn keystone_build_view(
         skill_priority: build.skill_priority,
         skill_order: build.skill_order,
         suggestion: None,
+        buy_first: Vec::new(),
+        boots_after: None,
     }
+}
+
+/// Fills `buy_first` and `boots_after` on a stats build from the same-role pro pool.
+pub(in crate::runes) fn apply_pro_buys(
+    view: &mut KeystoneBuildView,
+    role: &str,
+    pool: &[probuilds::ProMatch],
+    catalog: &items::Catalog,
+    magical_footwear: bool,
+) {
+    if pool.is_empty() {
+        return;
+    }
+    let item_ids: Vec<i64> = view.items.iter().map(|item| item.id).collect();
+    let refs: Vec<&probuilds::ProMatch> = pool.iter().collect();
+    let buys = super::super::pro_buys::for_stats_build(
+        &item_ids,
+        role,
+        &refs,
+        catalog,
+        magical_footwear,
+    );
+    let names = catalog.names();
+    view.buy_first = item_views(&buys.buy_first, &names);
+    view.boots_after = buys.boots_after;
 }
 
 /// Below this share of games a keystone is too rare to suggest as "Other".
@@ -187,15 +245,30 @@ pub async fn other_build_view(champion_id: i64, position: &str, tier: &str, excl
     let lane = lolalytics::lane(position)?;
     let names = data::champion_names().await.ok()?;
     let slug = lolalytics::champion_slug(names.get(&champion_id)?)?;
-    let catalog = data::catalog().await.ok()?;
-    let overview = super::super::overview::load(&slug, champion_id, Some(lane), tier).await.ok().flatten()?;
-    let keystones: Vec<i64> = catalog.trees().flat_map(|tree| catalog.keystones(tree.id)).collect();
-    let keystone = other_keystone(&overview.value.keystones, exclude, |id| keystones.contains(&id))?;
-    let page = data::keystone_build(&slug, lane, tier, keystone).await.ok().flatten()?;
-    let selection = page.value.pick_runes.as_ref()?.selection(&catalog)?;
-    super::super::page::validate(&selection, &catalog_index(&catalog)).ok()?;
-    let item_names = items::names().await;
+    let other_load = async {
+        let catalog = data::catalog().await.ok()?;
+        let overview = super::super::overview::load(&slug, champion_id, Some(lane), tier).await.ok().flatten()?;
+        let keystones: Vec<i64> = catalog.trees().flat_map(|tree| catalog.keystones(tree.id)).collect();
+        let keystone = other_keystone(&overview.value.keystones, exclude, |id| keystones.contains(&id))?;
+        let page = data::keystone_build(&slug, lane, tier, keystone).await.ok().flatten()?;
+        let selection = page.value.pick_runes.as_ref()?.selection(&catalog)?;
+        super::super::page::validate(&selection, &catalog_index(&catalog)).ok()?;
+        Some((catalog, page, selection))
+    };
+    let (loaded, item_catalog, pro_pool) = tokio::join!(
+        other_load,
+        items::catalog(),
+        super::pro::stats_pro_pool(champion_id, position),
+    );
+    let (catalog, page, selection) = loaded?;
+    let item_catalog = item_catalog.unwrap_or_default();
+    let item_names = item_catalog.names();
     let build = page.value.pick;
+    let core_win_pct = build.core_win_pct;
+    let core_games = build.core_games;
+    let footwear = super::super::pro_buys::selection_has_magical_footwear(&selection);
+    let mut build_view = keystone_build_view(build, page.stale, page.fetched_at, &item_names);
+    apply_pro_buys(&mut build_view, position, &pro_pool, &item_catalog, footwear);
     Some(HighestWinView {
         preset: PresetView {
             index: 0,
@@ -206,11 +279,11 @@ pub async fn other_build_view(champion_id: i64, position: &str, tier: &str, excl
             primary_runes: selection.primary_runes,
             secondary_runes: selection.secondary_runes,
             shards: selection.shards,
-            win_pct: build.core_win_pct,
-            play: build.core_games,
+            win_pct: core_win_pct,
+            play: core_games,
             spells: page.value.pick_spells.map(|pair| pair.to_vec()).unwrap_or_default(),
         },
-        build: keystone_build_view(build, page.stale, page.fetched_at, &item_names),
+        build: build_view,
     })
 }
 

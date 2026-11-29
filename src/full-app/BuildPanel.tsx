@@ -213,12 +213,15 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const complete = !!chosenSelection && chosenSelection.primaryRunes.length === 3 && chosenSelection.secondaryRunes.length === 2 && chosenSelection.shards.length === 3;
   const inSelect = client?.phase === "ChampSelect" && client.championId === championId;
   const itemIds = chosen.items.items.map(item => item.id);
+  const buyFirst = chosen.items.buyFirst ?? [];
   const suggestion = pro && chosen.items.suggestion?.items.length ? chosen.items.suggestion : null;
   const itemsKey = itemSetKey(
     championId,
     itemIds,
     suggestion?.items.map(item => item.id),
     suggestion?.alternatives.map(item => item.id),
+    buyFirst.map(item => item.id),
+    chosen.items.bootsAfter ?? null,
   );
   const chosenSpells = spellLayout(chosen.spells, [client?.spells.spell1Id ?? 0, client?.spells.spell2Id ?? 0], flashKey);
   const status = applyStatus(client, championId, complete ? chosenSelection : null, chosenSpells, itemsKey, imported);
@@ -342,6 +345,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       {/* Items run in buy order as one full-width row. */}
       <div className="fa-item-area cs-items-row"><h4>Item build</h4><div className="cs-items">
         <section><h5>Starting</h5><div className="fa-item-line">{chosen.items.starters.map(item => <span className="fa-item-stack" key={item.id}><Slot kind="item" id={item.id} label={item.name} size={40} />{item.count > 1 && <b>×{item.count}</b>}</span>)}{!chosen.items.starters.length && <small>Not reported</small>}</div></section>
+        {buyFirst.length > 0 && <section><h5>Buy first</h5><div className="fa-item-path">{buyFirst.map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div></section>}
         {boots.length > 0 && <section><h5>Boots</h5><div className="fa-item-line">{boots.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}
         <section><h5>Core path {pro ? <small>Played in this match</small> : chosen.items.coreGames > 0 && <small>{fmtPct(chosen.items.coreWinPct)} · {fmtCount(chosen.items.coreGames)} games</small>}</h5><div className="fa-item-path">{chosen.items.items.slice(0, chosen.items.coreLen || 3).filter(item => !boots.includes(item)).map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div></section>
         {later.length > 0 && <section><h5>Later <small>{pro ? "Completed in this match" : "Popular for each slot"}</small></h5><div className="fa-item-line">{later.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}

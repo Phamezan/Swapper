@@ -36,6 +36,7 @@ pub mod page;
 pub mod patch_notes;
 pub mod perks;
 pub mod prefetch;
+pub mod pro_buys;
 pub mod pro_completion;
 pub mod probuilds;
 pub mod provider;

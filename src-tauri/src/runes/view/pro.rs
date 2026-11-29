@@ -44,6 +44,24 @@ pub(super) fn now_ms() -> i64 {
 const MIN_CORE_ITEMS: usize = 2;
 /// Short cap on the stats prior so suggestions never noticeably delay the pro list.
 const STATS_PRIOR_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+/// Short cap on the pro pool load so stats builds never noticeably wait on u.gg.
+const PRO_POOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Best-effort same-role pro pool for buy-first and boots-timing hints on stats builds.
+pub(in crate::runes) async fn stats_pro_pool(
+    champion_id: i64,
+    position: &str,
+) -> Vec<probuilds::ProMatch> {
+    if champion_id <= 0 || probuilds::role_arg(position).is_none() {
+        return Vec::new();
+    }
+    tokio::time::timeout(PRO_POOL_TIMEOUT, mixed_pages(champion_id, position, 1))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(|page| page.matches)
+        .unwrap_or_default()
+}
 
 pub(super) fn pro_build_view(
     matched: &probuilds::ProMatch,
@@ -64,6 +82,7 @@ pub(super) fn pro_build_view(
             alternatives: item_views(&completion.alternatives, names),
             similar_games: completion.similar_games,
         });
+    let buys = super::super::pro_buys::for_pro_build(matched, &built, pool, catalog);
     let team = if matched.pro_info.current_team.trim().is_empty() {
         matched.current_team.trim()
     } else {
@@ -120,6 +139,8 @@ pub(super) fn pro_build_view(
             .collect(),
         otp: probuilds::is_otp(team),
         suggestion,
+        buy_first: item_views(&buys.buy_first, names),
+        boots_after: buys.boots_after,
     })
 }
 

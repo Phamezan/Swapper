@@ -648,6 +648,8 @@ mod tests {
             "alternatives": [{ "id": 3156, "name": "Maw of Malmortius" }],
             "similarGames": 4
         });
+        payload["build"]["buyFirst"] = json!([{ "id": 1037, "name": "Pickaxe" }]);
+        payload["build"]["bootsAfter"] = json!(2);
         let body: ImportItemBuildRequest = serde_json::from_value(payload).unwrap();
         assert_eq!(body.build.starters[1].count, 2);
         assert_eq!(body.build.items[0].id, 6692);
@@ -657,6 +659,8 @@ mod tests {
         assert_eq!(suggestion.items[0].id, 3026);
         assert_eq!(suggestion.alternatives[0].id, 3156);
         assert_eq!(suggestion.similar_games, 4);
+        assert_eq!(body.build.buy_first[0].id, 1037);
+        assert_eq!(body.build.boots_after, Some(2));
     }
 
     #[tokio::test]
@@ -693,6 +697,12 @@ mod tests {
             body["build"][field] = json!(vec![valid["build"][field][0].clone(); count]);
             invalid.push(body);
         }
+        let mut body = valid.clone();
+        body["build"]["buyFirst"] = json!([{ "id": 0, "name": "Bad" }]);
+        invalid.push(body);
+        let mut body = valid.clone();
+        body["build"]["buyFirst"] = json!(vec![json!({ "id": 1037, "name": "Pickaxe" }); 9]);
+        invalid.push(body);
         let mut body = valid.clone();
         body["championId"] = json!(0);
         invalid.push(body);

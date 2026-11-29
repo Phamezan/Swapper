@@ -83,6 +83,16 @@ test("apply status compares the shown build with what the client has", () => {
   const keyPlain = itemSetKey(59, [3071, 6333]);
   assert.notEqual(keyA, keyB);
   assert.notEqual(keyA, keyPlain);
+  assert.equal(keyPlain, "59:3071,6333");
+  assert.equal(itemSetKey(59, [3071, 6333], [], [], [], null), keyPlain);
+  const keyBuyFirstA = itemSetKey(59, [3071, 6333], [], [], [1037, 3067], null);
+  const keyBuyFirstB = itemSetKey(59, [3071, 6333], [], [], [1037, 3044], null);
+  const keyBootsZero = itemSetKey(59, [3071, 6333], [], [], [], 0);
+  const keyBootsTwo = itemSetKey(59, [3071, 6333], [], [], [], 2);
+  assert.notEqual(keyBuyFirstA, keyPlain);
+  assert.notEqual(keyBuyFirstA, keyBuyFirstB);
+  assert.notEqual(keyBootsZero, keyPlain);
+  assert.notEqual(keyBootsZero, keyBootsTwo);
   assert.equal(applyStatus(view, 266, page, [], keyA, keyB).items, false);
   assert.equal(applyStatus(view, 266, page, [], keyA, keyA).items, true);
 });

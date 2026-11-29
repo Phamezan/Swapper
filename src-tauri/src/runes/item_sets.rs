@@ -5,11 +5,14 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use super::items::{self, Catalog};
+use super::probuilds::is_trinket;
 use super::{KeystoneBuildView, RuneError};
 
 const CURRENT_SUMMONER_PATH: &str = "/lol-summoner/v1/current-summoner";
 const ITEM_SETS_PATH: &str = "/lol-item-sets/v1/item-sets";
 const MAX_ITEMS: usize = 7;
+const MAX_BUY_FIRST: usize = 8;
 const MAX_OPTIONS: usize = 7;
 const MAX_OPTION_CANDIDATES: usize = 256;
 const MAX_TITLE_CHARS: usize = 50;
@@ -18,6 +21,7 @@ const MAX_CHAMPION_CHARS: usize = 28;
 /// Shop block names. The build list is a final inventory in no purchase order;
 /// the first three items are one observed combination, the rest are the most
 /// common pick per later slot.
+const BUY_FIRST_BLOCK: &str = "Buy first";
 const BUILD_BLOCK: &str = "Core + Popular Picks";
 const BUILD_BLOCK_UNCORED: &str = "Popular Picks";
 const SUGGESTED_BLOCK: &str = "Suggested next";
@@ -52,6 +56,10 @@ fn block(label: &str, items: Vec<Value>) -> Value {
         "showIfSummonerSpell": "",
         "type": label
     })
+}
+
+fn item_entry(id: i64, count: u32) -> Value {
+    json!({ "id": id.to_string(), "count": count })
 }
 
 fn item_set_body(
@@ -98,11 +106,7 @@ fn item_set_body(
     Ok((title, body))
 }
 
-fn preset_item_set_body(
-    champion_id: i64,
-    champion_name: &str,
-    build: &KeystoneBuildView,
-) -> Result<(String, Value), RuneError> {
+fn validate_preset_build(build: &KeystoneBuildView) -> Result<(), RuneError> {
     if build.items.is_empty()
         || build.items.len() > MAX_ITEMS
         || build.items.iter().any(|item| item.id <= 0)
@@ -119,6 +123,11 @@ fn preset_item_set_body(
     {
         return Err(RuneError::conflict(
             "This build's starting items look wrong. Pick another build.",
+        ));
+    }
+    if build.buy_first.len() > MAX_BUY_FIRST || build.buy_first.iter().any(|item| item.id <= 0) {
+        return Err(RuneError::conflict(
+            "This build's early items look wrong. Pick another build.",
         ));
     }
     if build.options.len() > MAX_OPTION_CANDIDATES {
@@ -140,52 +149,37 @@ fn preset_item_set_body(
             ));
         }
     }
+    Ok(())
+}
 
-    // The ability max order rides on the first block's name: the shop has no
-    // other place for it, and the set title stays just "Swapper: Champion".
-    let skills = build_label(build.skill_priority.as_deref());
-    let named = |name: &str| match &skills {
-        Some(skills) => format!("{name} · {skills}"),
-        None => name.to_string(),
+/// Moves boot items together after `boots_after` non-boot items (clamped),
+/// leaving the relative order of every other item unchanged.
+fn place_boots(ids: Vec<i64>, boots_after: Option<usize>, catalog: Option<&Catalog>) -> Vec<i64> {
+    let Some(after) = boots_after else {
+        return ids;
     };
-    let mut blocks = Vec::with_capacity(4);
-    if !build.starters.is_empty() {
-        let items = build
-            .starters
-            .iter()
-            .map(|item| json!({ "id": item.id.to_string(), "count": item.count }))
-            .collect();
-        blocks.push(block(&named("Starter Items"), items));
+    let is_boots = |id: i64| match catalog {
+        Some(catalog) if catalog.has_boots() => catalog.is_boots(id),
+        _ => items::is_known_boots(id),
+    };
+    let (boots, non_boots): (Vec<i64>, Vec<i64>) = ids.into_iter().partition(|&id| is_boots(id));
+    if boots.is_empty() {
+        return non_boots;
     }
-    // `items` is a final inventory, not a purchase order, and only its leading
-    // core was observed as one combination (see `KeystoneBuildView::core_len`).
-    let build_name = if build.core_len > 0 { BUILD_BLOCK } else { BUILD_BLOCK_UNCORED };
-    blocks.push(block(
-        &if blocks.is_empty() { named(build_name) } else { build_name.to_string() },
-        build
-            .items
-            .iter()
-            .map(|item| json!({ "id": item.id.to_string(), "count": 1 }))
-            .collect(),
-    ));
+    let pos = after.min(non_boots.len());
+    let mut ordered = Vec::with_capacity(non_boots.len() + boots.len());
+    ordered.extend_from_slice(&non_boots[..pos]);
+    ordered.extend_from_slice(&boots);
+    ordered.extend_from_slice(&non_boots[pos..]);
+    ordered
+}
 
-    let mut suggested_ids = Vec::new();
-    if let Some(suggestion) = &build.suggestion {
-        let mut suggested_items = Vec::new();
-        for item in &suggestion.items {
-            if build.items.iter().any(|built| built.id == item.id)
-                || suggested_ids.contains(&item.id)
-            {
-                continue;
-            }
-            suggested_ids.push(item.id);
-            suggested_items.push(json!({ "id": item.id.to_string(), "count": 1 }));
-        }
-        if !suggested_items.is_empty() {
-            blocks.push(block(SUGGESTED_BLOCK, suggested_items));
-        }
-    }
-
+fn alternative_items(
+    build: &KeystoneBuildView,
+    build_ids: &[i64],
+    starter_ids: &[i64],
+    suggested_ids: &[i64],
+) -> Vec<Value> {
     // LoLalytics reports independent later-slot marginals. Round-robin their
     // highest-support alternatives so one slot cannot crowd out the other
     // two, then keep them all in one block.
@@ -194,7 +188,7 @@ fn preset_item_set_body(
             let mut candidates: Vec<_> = build
                 .options
                 .iter()
-                .filter(|candidate| candidate.slot == slot)
+                .filter(|candidate| candidate.slot == slot && !is_trinket(candidate.id))
                 .collect();
             candidates.sort_by(|left, right| right.games.cmp(&left.games));
             candidates
@@ -209,15 +203,16 @@ fn preset_item_set_body(
                 continue;
             };
             if option.id <= 0
-                || build.items.iter().any(|item| item.id == option.id)
-                || build.starters.iter().any(|item| item.id == option.id)
+                || is_trinket(option.id)
+                || build_ids.contains(&option.id)
+                || starter_ids.contains(&option.id)
                 || suggested_ids.contains(&option.id)
                 || used.contains(&option.id)
             {
                 continue;
             }
             used.push(option.id);
-            options.push(json!({ "id": option.id.to_string(), "count": 1 }));
+            options.push(item_entry(option.id, 1));
             if options.len() == MAX_OPTIONS {
                 break 'rounds;
             }
@@ -229,20 +224,133 @@ fn preset_item_set_body(
                 if options.len() == MAX_OPTIONS {
                     break;
                 }
-                if build.items.iter().any(|item| item.id == alt.id)
-                    || build.starters.iter().any(|item| item.id == alt.id)
+                if is_trinket(alt.id)
+                    || build_ids.contains(&alt.id)
+                    || starter_ids.contains(&alt.id)
                     || suggested_ids.contains(&alt.id)
                     || used.contains(&alt.id)
                 {
                     continue;
                 }
                 used.push(alt.id);
-                options.push(json!({ "id": alt.id.to_string(), "count": 1 }));
+                options.push(item_entry(alt.id, 1));
             }
         }
     }
+    options
+}
+
+#[cfg(test)]
+fn preset_item_set_body(
+    champion_id: i64,
+    champion_name: &str,
+    build: &KeystoneBuildView,
+) -> Result<(String, Value), RuneError> {
+    preset_item_set_body_with_catalog(champion_id, champion_name, build, None)
+}
+
+fn preset_item_set_body_with_catalog(
+    champion_id: i64,
+    champion_name: &str,
+    build: &KeystoneBuildView,
+    catalog: Option<&Catalog>,
+) -> Result<(String, Value), RuneError> {
+    validate_preset_build(build)?;
+
+    let starter_items: Vec<(i64, u32)> = build
+        .starters
+        .iter()
+        .filter(|item| !is_trinket(item.id))
+        .map(|item| (item.id, item.count))
+        .collect();
+    let starter_ids: Vec<i64> = starter_items.iter().map(|(id, _)| *id).collect();
+
+    let mut buy_first_ids: Vec<i64> = Vec::new();
+    for item in &build.buy_first {
+        if !is_trinket(item.id) && !buy_first_ids.contains(&item.id) {
+            buy_first_ids.push(item.id);
+        }
+    }
+
+    let build_ids: Vec<i64> = build
+        .items
+        .iter()
+        .map(|item| item.id)
+        .filter(|id| !is_trinket(*id))
+        .collect();
+    if build_ids.is_empty() {
+        return Err(RuneError::conflict(
+            "This build's items look wrong. Pick another build.",
+        ));
+    }
+    let ordered_build_ids = place_boots(build_ids, build.boots_after, catalog);
+
+    // The ability max order rides on the first block's name: the shop has no
+    // other place for it, and the set title stays just "Swapper: Champion".
+    let skills = build_label(build.skill_priority.as_deref());
+    let mut blocks = Vec::with_capacity(5);
+    let mut push_block = |label: &str, items: Vec<Value>| {
+        let name = if blocks.is_empty() {
+            match &skills {
+                Some(skills) => format!("{label} · {skills}"),
+                None => label.to_string(),
+            }
+        } else {
+            label.to_string()
+        };
+        blocks.push(block(&name, items));
+    };
+
+    if !starter_items.is_empty() {
+        push_block(
+            "Starter Items",
+            starter_items
+                .into_iter()
+                .map(|(id, count)| item_entry(id, count))
+                .collect(),
+        );
+    }
+    if !buy_first_ids.is_empty() {
+        push_block(
+            BUY_FIRST_BLOCK,
+            buy_first_ids
+                .into_iter()
+                .map(|id| item_entry(id, 1))
+                .collect(),
+        );
+    }
+    // `items` is a final inventory, not a purchase order, and only its leading
+    // core was observed as one combination (see `KeystoneBuildView::core_len`).
+    let build_name = if build.core_len > 0 { BUILD_BLOCK } else { BUILD_BLOCK_UNCORED };
+    push_block(
+        build_name,
+        ordered_build_ids
+            .iter()
+            .map(|id| item_entry(*id, 1))
+            .collect(),
+    );
+
+    let mut suggested_ids = Vec::new();
+    if let Some(suggestion) = &build.suggestion {
+        let mut suggested_items = Vec::new();
+        for item in &suggestion.items {
+            if is_trinket(item.id)
+                || ordered_build_ids.contains(&item.id)
+                || suggested_ids.contains(&item.id)
+            {
+                continue;
+            }
+            suggested_ids.push(item.id);
+            suggested_items.push(item_entry(item.id, 1));
+        }
+        if !suggested_items.is_empty() {
+            push_block(SUGGESTED_BLOCK, suggested_items);
+        }
+    }
+
+    let options = alternative_items(build, &ordered_build_ids, &starter_ids, &suggested_ids);
     if !options.is_empty() {
-        blocks.push(block(ALTERNATIVES_BLOCK, options));
+        push_block(ALTERNATIVES_BLOCK, options);
     }
 
     item_set_body(champion_id, champion_name, blocks)
@@ -349,369 +457,22 @@ async fn post_item_set(title: String, body: Value) -> Result<String, RuneError> 
     Ok(title)
 }
 
-/// Imports a preset build as starter, final-inventory and alternatives blocks.
+/// Imports a preset build as starter, buy-first, final-inventory and alternatives blocks.
 pub async fn import_keystone_build(
     champion_id: i64,
     champion_name: &str,
     build: &KeystoneBuildView,
 ) -> Result<String, RuneError> {
-    let (title, body) = preset_item_set_body(champion_id, champion_name, build)?;
+    validate_preset_build(build)?;
+    let catalog = if build.boots_after.is_some() {
+        super::items::catalog().await.ok()
+    } else {
+        None
+    };
+    let (title, body) =
+        preset_item_set_body_with_catalog(champion_id, champion_name, build, catalog.as_deref())?;
     post_item_set(title, body).await
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::runes::view::{ItemOptionView, ItemStackView, ItemView};
-
-    #[test]
-    fn win_summary_imports_its_own_full_item_set() {
-        let builds = crate::runes::lolalytics::parse_builds(include_str!(
-            "../../tests/fixtures/lolalytics-ahri-mid-8112.html"
-        ))
-        .unwrap();
-        let win = builds.win.unwrap();
-        let view = crate::runes::view::keystone_build_view(
-            win.build,
-            false,
-            None,
-            &std::collections::HashMap::new(),
-        );
-        let (_, body) = preset_item_set_body(103, "Ahri", &view).unwrap();
-        assert_eq!(
-            body["blocks"][0]["items"],
-            json!([
-                {"id":"1056","count":1}, {"id":"2003","count":2}
-            ])
-        );
-        assert_eq!(
-            body["blocks"][1]["items"],
-            json!([
-                {"id":"2503","count":1}, {"id":"3020","count":1}, {"id":"3100","count":1},
-                {"id":"3089","count":1}, {"id":"3157","count":1}, {"id":"3041","count":1}
-            ])
-        );
-        assert_eq!(body["blocks"][2]["items"], json!([{"id":"4645","count":1}]));
-        assert!(body["blocks"][0]["type"]
-            .as_str()
-            .unwrap()
-            .contains("Max Q > W > E"));
-    }
-
-    fn sample_build() -> KeystoneBuildView {
-        KeystoneBuildView {
-            starters: vec![
-                ItemStackView {
-                    id: 1054,
-                    name: "Doran's Shield".into(),
-                    count: 1,
-                },
-                ItemStackView {
-                    id: 2003,
-                    name: "Health Potion".into(),
-                    count: 2,
-                },
-            ],
-            items: vec![
-                ItemView {
-                    id: 6692,
-                    name: "Eclipse".into(),
-                },
-                ItemView {
-                    id: 3047,
-                    name: "Plated Steelcaps".into(),
-                },
-                ItemView {
-                    id: 3161,
-                    name: "Spear of Shojin".into(),
-                },
-            ],
-            options: vec![
-                ItemOptionView {
-                    id: 3156,
-                    name: "Maw of Malmortius".into(),
-                    slot: 4,
-                    games: 8,
-                    win_pct: None,
-                },
-                ItemOptionView {
-                    id: 6695,
-                    name: "Serpent's Fang".into(),
-                    slot: 5,
-                    games: 7,
-                    win_pct: None,
-                },
-                ItemOptionView {
-                    id: 3071,
-                    name: "Black Cleaver".into(),
-                    slot: 5,
-                    games: 6,
-                    win_pct: None,
-                },
-            ],
-            games: 100,
-            core_games: 80,
-            core_len: 3,
-            core_win_pct: Some(53.0),
-            stale: false,
-            updated_at: None,
-            skill_priority: None,
-            skill_order: None,
-            suggestion: None,
-        }
-    }
-
-    #[test]
-    fn preset_item_set_keeps_the_requested_block_order_and_starter_stacks() {
-        let (title, body) = preset_item_set_body(799, "Ambessa", &sample_build())
-        .unwrap();
-        assert!(title.starts_with("Swapper: Ambessa"));
-        let blocks = body["blocks"].as_array().unwrap();
-        let labels: Vec<&str> = blocks
-            .iter()
-            .map(|block| block["type"].as_str().unwrap())
-            .collect();
-        assert_eq!(
-            labels,
-            [
-                "Starter Items",
-                "Core + Popular Picks",
-                "Alternatives",
-            ]
-        );
-        assert_eq!(blocks[0]["items"][1]["id"], "2003");
-        assert_eq!(blocks[0]["items"][1]["count"], 2);
-        assert_eq!(blocks[1]["items"].as_array().unwrap().len(), 3);
-        // One situational block, highest-support first, never one row per purpose.
-        let ids: Vec<&str> = blocks[2]["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|item| item["id"].as_str().unwrap())
-            .collect();
-        assert_eq!(ids, ["3156", "6695", "3071"]);
-    }
-
-    #[test]
-    fn a_build_without_an_observed_core_is_not_called_one() {
-        let mut build = sample_build();
-        build.core_len = 0;
-        let (_, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-        assert_eq!(body["blocks"][1]["type"], "Popular Picks");
-    }
-
-    #[test]
-    fn a_build_without_alternatives_has_no_empty_block() {
-        let mut build = sample_build();
-        build.options.clear();
-        let (_, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-        assert_eq!(body["blocks"].as_array().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn appending_keeps_the_players_sets_and_account() {
-        let existing = json!({
-            "accountId": 42,
-            "timestamp": 0,
-            "itemSets": [{ "title": "Mine", "uid": "a" }]
-        });
-        let added = json!({ "title": "Swapper: Ahri", "uid": "b" });
-
-        let updated = with_item_set_appended(existing, added, 1_700_000_000_000);
-
-        assert_eq!(updated["accountId"], 42);
-        assert_eq!(updated["timestamp"], 1_700_000_000_000_i64);
-        let titles: Vec<&str> = updated["itemSets"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|set| set["title"].as_str().unwrap())
-            .collect();
-        assert_eq!(titles, ["Mine", "Swapper: Ahri"]);
-    }
-
-    #[test]
-    fn the_title_is_only_the_champion_and_the_max_order_names_the_first_block() {
-        let mut build = sample_build();
-        build.skill_priority = Some("wqe".into());
-        let (title, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-        assert_eq!(title, "Swapper: Ambessa");
-        assert_eq!(body["blocks"][0]["type"], "Starter Items · Max W > Q > E");
-        assert_eq!(body["blocks"][1]["type"], "Core + Popular Picks");
-        // Without starters the label moves to the build block.
-        build.starters.clear();
-        let (_, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-        assert_eq!(body["blocks"][0]["type"], "Core + Popular Picks · Max W > Q > E");
-        assert_eq!(build_label(None), None);
-    }
-
-    #[test]
-    fn a_new_import_replaces_the_previous_swapper_set() {
-        let existing = json!({
-            "itemSets": [
-                { "title": "Swapper: Ahri · Recommended build", "uid": "old" },
-                { "title": "Mine", "uid": "a" }
-            ]
-        });
-        let updated = with_item_set_appended(
-            existing,
-            json!({ "title": "Swapper: Lux · Recommended build", "uid": "new" }),
-            1,
-        );
-        let uids: Vec<&str> = updated["itemSets"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|set| set["uid"].as_str().unwrap())
-            .collect();
-        assert_eq!(uids, ["a", "new"]);
-    }
-
-    #[test]
-    fn cleanup_removes_only_swapper_sets() {
-        let existing = json!({
-            "accountId": 42,
-            "itemSets": [
-                { "title": "Swapper: Ahri · Recommended build" },
-                { "title": "My Swapper build" }
-            ]
-        });
-        let cleaned = without_swapper_item_sets(existing, 5).expect("a Swapper set was removed");
-        assert_eq!(cleaned["accountId"], 42);
-        assert_eq!(cleaned["itemSets"].as_array().unwrap().len(), 1);
-        assert_eq!(cleaned["itemSets"][0]["title"], "My Swapper build");
-    }
-
-    #[test]
-    fn cleanup_without_swapper_sets_writes_nothing() {
-        let existing = json!({ "itemSets": [{ "title": "Mine" }] });
-        assert!(without_swapper_item_sets(existing, 5).is_none());
-    }
-
-    #[test]
-    fn appending_to_an_account_without_sets_starts_the_list() {
-        let updated = with_item_set_appended(json!({ "accountId": 7 }), json!({ "uid": "b" }), 1);
-        assert_eq!(updated["itemSets"].as_array().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn malformed_preset_build_is_rejected_before_import() {
-        let mut build = sample_build();
-        build.items.clear();
-        assert!(
-            preset_item_set_body(799, "Ambessa", &build).is_err()
-        );
-        build.items = vec![ItemView { id: 0, name: "Invalid".to_string() }];
-        assert!(preset_item_set_body(799, "Ambessa", &build).is_err());
-    }
-
-    #[test]
-    fn options_are_limited_and_balanced_across_later_slots() {
-        let mut build = sample_build();
-        build.options = [4u8, 5, 6]
-            .into_iter()
-            .flat_map(|slot| {
-                (0..4).map(move |index| ItemOptionView {
-                    id: 4000 + slot as i64 * 10 + index,
-                    name: format!("Other item {}", slot as i64 * 10 + index),
-                    slot,
-                    games: 100 - index as u64,
-                    win_pct: None,
-                })
-            })
-            .collect();
-        let (_, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-        let blocks = body["blocks"].as_array().unwrap();
-        let options = blocks
-            .iter()
-            .find(|block| block["type"] == "Alternatives")
-            .unwrap()["items"]
-            .as_array()
-            .unwrap();
-        let ids: Vec<&str> = options
-            .iter()
-            .map(|item| item["id"].as_str().unwrap())
-            .collect();
-        assert_eq!(
-            ids,
-            ["4040", "4050", "4060", "4041", "4051", "4061", "4042"]
-        );
-
-        build.options.resize(MAX_OPTION_CANDIDATES + 1, build.options[0].clone());
-        assert!(preset_item_set_body(799, "Ambessa", &build).is_err());
-    }
-
-    #[test]
-    fn suggestion_block_follows_build_block_and_alternatives_go_to_alternatives_block() {
-        use crate::runes::view::BuildSuggestionView;
-
-        let mut build = sample_build();
-        build.options.clear();
-        build.suggestion = Some(BuildSuggestionView {
-            items: vec![
-                ItemView { id: 6692, name: "Eclipse dup".into() },
-                ItemView { id: 3026, name: "Guardian Angel".into() },
-                ItemView { id: 3110, name: "Frozen Heart".into() },
-            ],
-            alternatives: vec![
-                ItemView { id: 3026, name: "Guardian Angel dup".into() },
-                ItemView { id: 3156, name: "Maw of Malmortius".into() },
-                ItemView { id: 3065, name: "Spirit Visage".into() },
-            ],
-            similar_games: 6,
-        });
-
-        let (_, body) = preset_item_set_body(59, "Jarvan IV", &build).unwrap();
-        let blocks = body["blocks"].as_array().unwrap();
-        let labels: Vec<&str> = blocks
-            .iter()
-            .map(|block| block["type"].as_str().unwrap())
-            .collect();
-        assert_eq!(
-            labels,
-            ["Starter Items", "Core + Popular Picks", "Suggested next", "Alternatives"]
-        );
-        assert_eq!(
-            blocks[2]["items"],
-            json!([{ "id": "3026", "count": 1 }, { "id": "3110", "count": 1 }])
-        );
-        assert_eq!(
-            blocks[3]["items"],
-            json!([{ "id": "3156", "count": 1 }, { "id": "3065", "count": 1 }])
-        );
-    }
-
-    #[test]
-    fn malformed_suggestion_ids_and_lengths_are_rejected() {
-        use crate::runes::view::BuildSuggestionView;
-
-        let mut build = sample_build();
-        build.suggestion = Some(BuildSuggestionView {
-            items: vec![ItemView { id: 0, name: "Bad".into() }],
-            alternatives: vec![],
-            similar_games: 0,
-        });
-        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
-
-        build.suggestion = Some(BuildSuggestionView {
-            items: vec![ItemView { id: 3026, name: "GA".into() }],
-            alternatives: vec![ItemView { id: -5, name: "Neg".into() }],
-            similar_games: 0,
-        });
-        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
-
-        build.suggestion = Some(BuildSuggestionView {
-            items: (1..=8).map(|i| ItemView { id: 4000 + i, name: format!("Item {i}") }).collect(),
-            alternatives: vec![],
-            similar_games: 0,
-        });
-        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
-
-        build.suggestion = Some(BuildSuggestionView {
-            items: vec![ItemView { id: 3026, name: "GA".into() }],
-            alternatives: (1..=8).map(|i| ItemView { id: 5000 + i, name: format!("Alt {i}") }).collect(),
-            similar_games: 0,
-        });
-        assert!(preset_item_set_body(59, "Jarvan IV", &build).is_err());
-    }
-}
+mod tests;

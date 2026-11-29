@@ -133,6 +133,7 @@ async fn run(context: ChampSelectContext, tier: String, generation: u64) {
             std::iter::once(&build.pick).chain(build.highest_win.as_ref().map(|win| &win.build))
         {
             items.extend(path.starters.iter().map(|item| item.id));
+            items.extend(path.buy_first.iter().map(|item| item.id));
             items.extend(path.items.iter().map(|item| item.id));
             items.extend(path.options.iter().map(|item| item.id));
         }

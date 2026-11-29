@@ -285,10 +285,10 @@ pub fn role_arg(position: &str) -> Option<&'static str> {
     match position.trim().to_ascii_lowercase().as_str() {
         "top" => Some("top"),
         "jungle" => Some("jungle"),
-        "mid" => Some("mid"),
-        "adc" => Some("adc"),
+        "mid" | "middle" => Some("mid"),
+        "adc" | "bottom" | "bot" => Some("adc"),
         // The API spells support `supp`.
-        "support" => Some("supp"),
+        "support" | "supp" | "utility" => Some("supp"),
         _ => None,
     }
 }
