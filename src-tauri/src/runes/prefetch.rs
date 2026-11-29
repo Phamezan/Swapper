@@ -22,6 +22,9 @@ const ICON_CONCURRENCY: usize = 8;
 /// How many lolalytics build pages a prefetch may fetch at once. Each page is a
 /// few hundred KB, so this is deliberately small.
 const BUILD_CONCURRENCY: usize = 3;
+/// A champion must stay hovered this long before its pro games are requested,
+/// so clicking through the grid does not send u.gg three requests per champion.
+const HOVER_SETTLE: std::time::Duration = std::time::Duration::from_millis(400);
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// `champion|position|tier` of the prefetch already started, so the watcher's
@@ -74,6 +77,15 @@ async fn run(context: ChampSelectContext, tier: String, generation: u64) {
         Some(lcu) => super::position_for(lcu, &context, &tier).await.to_string(),
         None => context.position().unwrap_or("jungle").to_string(),
     };
+    // The pro games are the slowest source and every build's buy order needs
+    // them, so they start now instead of after the presets.
+    let (champion_id, pool_position) = (context.champion_id, position.clone());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(HOVER_SETTLE).await;
+        if !stale(generation) {
+            let _ = super::view::stats_pro_pool(champion_id, &pool_position).await;
+        }
+    });
     let mut runes: Vec<i64> = Vec::new();
     let mut items: Vec<i64> = Vec::new();
     let mut spells: Vec<i64> = Vec::new();
