@@ -195,10 +195,10 @@ test("bot and support treat both enemy bot laners as own lane with 0.6 weight on
   const [rakan] = computeDraftPicks(input);
   const edge = shrunkEdge(-5.0, 2000); // 4.0
 
-  // Assert: both Nautilus and Kai'Sa count as in-lane, total lane score = 1.0 * 4.0 + 0.6 * 4.0 = 6.4.
+  // Assert: both Nautilus and Kai'Sa count as in-lane, total lane score = 1.0 * 4.0 + 0.6 * 4.0 = 6.4, plus 1.5 for beating both.
   assert.equal(rakan.enemyBadges.length, 2);
   assert.ok(rakan.enemyBadges.every(b => b.isLane));
-  assert.ok(Math.abs(rakan.score.lane - (edge * 1.6)) < 1e-9);
+  assert.ok(Math.abs(rakan.score.lane - (edge * 1.6 + 1.5)) < 1e-9);
   assert.equal(rakan.shortReason, "Beats 2 likely laners");
 });
 
@@ -475,4 +475,20 @@ test("an unlikely lane earns no badge, and a known laner ends the blind pick lab
   assert.equal(at("mid", 0.49, 0).shortReason, "Safe blind pick");
   assert.equal(at("mid", 0.5, 0).shortReason, "Solid overall pick");
   assert.equal(at("mid", 0.5, 2.3).shortReason, "Weaker in this lane");
+});
+
+test("beating every likely laner counts extra, beating only some or the only one does not", () => {
+  // Arrange: pick 1 beats both enemies, pick 2 beats only the first.
+  const enemy = (championId, weight) => ({ championId, locked: true, assignedRole: "mid", roles: [{ role: "mid", weight }] });
+  const table = (championId, ids) => [`${championId}:mid:mid`, { championId, role: "mid", vsRole: "mid", avgWinPct: 51.66, rows: ids.map(id => ({ championId: id, winPct: 46, games: 9500, delta: -4 })) }];
+  const lane = (enemies, tables) => new Map(computeDraftPicks(baseInput({ tierRows: [tierRow(1), tierRow(2)], enemies, tables: new Map(tables) })).map(pick => [pick.championId, pick.score.lane]));
+  // Act
+  const both = lane([enemy(98, 0.5), enemy(99, 0.5)], [table(98, [1, 2]), table(99, [1])]);
+  const unlikely = lane([enemy(98, 0.86), enemy(99, 0.14)], [table(98, [1, 2]), table(99, [1])]);
+  const only = lane([enemy(98, 1)], [table(98, [1, 2])]);
+  // Assert: edge is 4 * 9500 / 10000 = 3.8.
+  assert.ok(Math.abs(both.get(1) - (3.8 + 1.5)) < 1e-9);
+  assert.ok(Math.abs(both.get(2) - 1.9) < 1e-9);
+  assert.ok(Math.abs(unlikely.get(1) - 3.8) < 1e-9);
+  assert.ok(Math.abs(only.get(1) - 3.8) < 1e-9);
 });

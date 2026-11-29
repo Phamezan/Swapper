@@ -20,6 +20,8 @@ export const MIN_LANE_BADGE_WEIGHT = 0.15;
 export const MIN_CROSS_BADGE_WEIGHT = 0.35;
 /** From this known lane weight on, a pick is no longer called a blind pick. */
 export const KNOWN_LANE_WEIGHT = 0.5;
+/** Bonus for a pick that beats every likely laner when there are at least two. */
+export const COVERS_ALL_BONUS = 1.5;
 /** From this lane score down, a curated pick is no longer called solid. */
 export const WEAK_LANE_SCORE = -1.0;
 /** Bayesian prior games for shrinking champion role win rate toward lane average. */
@@ -570,6 +572,10 @@ function scoreCandidate(args: {
       });
     }
   }
+
+  // With several possible laners, a pick that beats all of them is safe whoever shows up.
+  const laners = new Set(probes.filter(p => p.isLane && p.enemyId !== id && p.weight >= MIN_LANE_BADGE_WEIGHT).map(p => p.enemyId));
+  if (laners.size >= 2 && [...laners].every(enemyId => enemyBadgeById.get(enemyId)?.isLane)) laneScore += COVERS_ALL_BONUS;
 
   let proCounterScore = 0;
   for (const hit of proHits) {
