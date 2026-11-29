@@ -1568,6 +1568,7 @@ async function main() {
     await navigate(fullApp, ".nav-group");
   });
   await check("Sidebar Draft appears only with champion select", async () => {
+    await navigate(fullApp, ".match-row");
     assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))"), false, "hidden while idle");
     await page.evaluate("window.previewGamePhase('ChampSelect')");
     await page.visible(".cs-band");
@@ -2449,10 +2450,13 @@ async function main() {
     await page.wait("!!document.querySelector('.cs-badge.is-combo') && !!document.querySelector('.cs-badge.is-deny') && !!document.querySelector('.cs-badge.is-hovering') && !!document.querySelector('.cs-badge-more') && !!document.querySelector('.cs-pick-warn')", 'combo, deny, hovering, overflow +n, and warning states');
     assert.equal(await page.evaluate("document.querySelector('.cs-laner-pick')"), null, 'old Counters enemy chooser is gone');
     await hoverBadgeTip('.cs-badge.is-combo');
+    assert.equal(await page.evaluate("document.querySelector('.cs-pick-warn').hasAttribute('data-tooltip')"), false, 'warning chip has no tooltip');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cs-pick [data-tooltip]')].some(el => /\\d+(\\.\\d+)?%|\\bgames?\\b|win ?rate/i.test(el.getAttribute('data-tooltip') || ''))"), false, 'no card or badge tooltip contains a percentage or game count');
     await navigate(`${draft}?fixture=planning-poke`, '.cs-pick');
     await hoverBadgeTip('.cs-badge.is-poke', false); // the poke text names no abilities
     await navigate(`${draft}?fixture=planning-weakside`, '.cs-pick');
     await hoverBadgeTip('.cs-badge.is-weakside');
+    await hoverBadgeTip('.cs-badge.is-enemy');
     await navigate(`${draft}?fixture=hidden-roles`, '.cs-pick');
     await page.wait("document.querySelectorAll('.cs-badge.is-enemy').length >= 2", 'hidden-role likely laners produce counter badges');
   });

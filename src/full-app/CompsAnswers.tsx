@@ -4,7 +4,7 @@ import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { ANSWERS, CURRENT_PATCH, championId, type Answer } from "./compsData";
 import { type TeamPlayer } from "./compsModel";
-import { ANSWER_TABS, filterRows, groupAnswers, partitionRowAnswers, runePageSummary, tabCounts, trendOf, whoPlays, type AnswerTab, type RankedAnswer, type ThreatRow } from "./answersModel";
+import { ANSWER_TABS, filterRows, groupAnswers, partitionRowAnswers, runePageSummary, tabCounts, whoPlays, type AnswerTab, type RankedAnswer, type ThreatRow } from "./answersModel";
 import { RuneIcon } from "../runes/RuneIcon";
 import { SpellIcon } from "../runes/SpellIcon";
 import { presetName, presetSelection, type ProRunePage } from "./proRunePages";
@@ -13,10 +13,10 @@ import { ChampionArt } from "./MatchupStrip";
 import type { VodRequest } from "./MatchupVodEntry";
 import "./comps-answers.css";
 
+const TABS = ANSWER_TABS.filter(t => t !== "draft" || ANSWERS.some(a => a.kind === "draft"));
 const TAB_LABEL: Record<AnswerTab, string> = { top: "Top", jungle: "Jungle", mid: "Mid", bot: "Bot", support: "Support", draft: "Draft" };
 const shortName = (p: TeamPlayer) => p.isSelf ? "You" : (p.riotId && p.riotId !== p.puuid ? p.riotId.split("#")[0] : "Player");
 const profileIcon = (id: number) => `https://cdn.communitydragon.org/latest/profile-icon/${id}`;
-const pct = (n: number) => `${Math.round(n * 100)}%`;
 const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`;
 
 function parseVod(url: string | null): { videoId: string; startSec?: number } | null {
@@ -45,12 +45,12 @@ export function CompsAnswers({ team, onOpenVods }: { team: TeamPlayer[]; onOpenV
   const gone = hide ? allRows.filter(r => (parts.get(r.key)?.playable.length ?? 0) === 0) : [];
   const total = allRows.reduce((s, r) => s + r.answers.length, 0);
   const playableTotal = allRows.reduce((s, r) => s + (parts.get(r.key)?.playable.length ?? 0), 0);
-  const elsewhere = ANSWER_TABS.filter(t => t !== tab && counts[t] > 0);
+  const elsewhere = TABS.filter(t => t !== tab && counts[t] > 0);
 
   return <>
     <div className="ans-bar">
       <div className="ans-roles" role="tablist" aria-label="Counter roles">
-        {ANSWER_TABS.map(t => <span key={t} className="ans-role-wrap">{t === "draft" && <i aria-hidden="true" />}
+        {TABS.map(t => <span key={t} className="ans-role-wrap">{t === "draft" && <i aria-hidden="true" />}
           <button role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => { setTab(t); setOpenKey(null); setSelId(null); }}>
             {t !== "draft" && <RoleIcon role={t === "bot" ? "adc" : t} size={16} mode="desktop" />}{TAB_LABEL[t]}<em>{counts[t]}</em></button></span>)}
       </div>
@@ -72,7 +72,7 @@ export function CompsAnswers({ team, onOpenVods }: { team: TeamPlayer[]; onOpenV
             <div>{elsewhere.map(t => <button key={t} type="button" className="cp-btn primary" onClick={() => setTab(t)}>{TAB_LABEL[t]} · {counts[t]}</button>)}<button type="button" className="cp-btn" onClick={() => setQ("")}>Clear search</button></div></div>
         : <div className="ans-empty ui-card"><span>◇</span><h3>No {TAB_LABEL[tab]} counters yet</h3><p>Counters cover champions with pro counter data from the last 4 patches.</p></div>)}
     </div>
-    <p className="cp-muted">Pro: Leaguepedia, patches up to {CURRENT_PATCH}, lane opponents with 8+ games and 55%+ win rate; draft counters picked after the threat at 1.5×+ their usual rate.</p>
+    <p className="cp-muted">Pro: Leaguepedia, patches up to {CURRENT_PATCH}, lane opponents with 8+ games.</p>
   </>;
 }
 
@@ -103,14 +103,12 @@ function Row({ row, team, tailored, canJudge, hide, playableIds, hiddenCount, op
 
 function Tile({ row, a, team, tailored, dim, selected, onPick }: { row: ThreatRow; a: RankedAnswer; team: TeamPlayer[]; tailored: boolean; dim: boolean; selected: boolean; onPick: (a: RankedAnswer) => void }) {
   const { active, subs } = whoPlays(a, team);
-  const trend = trendOf(a);
-  const draft = row.tab === "draft";
-  const glyph = trend.dir === "up" ? "▲" : trend.dir === "down" ? "▼" : "●";
+  const draftLift = row.tab === "draft" && !!a.lift;
   return <button type="button" className={`ans-tile${tailored && active.length ? " mine" : tailored && subs.length ? " sub" : ""}${dim ? " dim" : ""}${selected ? " sel" : ""}${a.olderMeta ? " old" : ""}`}
     onClick={e => { e.stopPropagation(); onPick(a); }}>
     <span className="ans-ics"><span className="ans-rank">{a.rank}</span>{a.answer.map(n => <ChampionIcon key={n} id={championId(n)} name={n} mode="desktop" />)}</span>
-    <span className="ans-name"><strong>{a.answer.join(" + ")}</strong><small>{a.source === "soloq" ? <><b className="ans-src">SoloQ</b> {fmt(a.games)} games</> : `${a.games} pro games${a.olderMeta ? ` · older meta ${a.patch}` : ""}`}</small></span>
-    <span className="ans-stat"><b>{draft && a.lift ? `${a.lift}×` : pct(a.winRate)}</b><small>{draft ? "picked after" : "win rate"} <span className={trend.dir}>{glyph}</span></small></span>
+    <span className="ans-name"><strong>{a.answer.join(" + ")}</strong><small>{draftLift ? `${a.games} pro games${a.olderMeta ? ` · older meta ${a.patch}` : ""}` : a.source === "soloq" ? <b className="ans-src">SoloQ</b> : a.olderMeta ? `older meta ${a.patch}` : `Patch ${a.patch}`}</small></span>
+    <span className="ans-stat"><b>{draftLift ? `${a.lift}×` : fmt(a.games)}</b><small>{draftLift ? "picked after" : a.source === "soloq" ? "SoloQ games" : "pro games"}</small></span>
     {tailored && <span className="ans-team">{[...active.map(w => [w, false] as const), ...subs.map(w => [w, true] as const)].map(([w, sub]) => {
         const label = sub ? `${shortName(w.player)} (sub)` : shortName(w.player);
         return w.player.profileIconId != null
@@ -147,28 +145,22 @@ function ProRunes({ a, threat }: { a: RankedAnswer; threat: string[] }) {
   return <div className="xa-runes">
     <div className="xa-runes-head"><h4>Pro rune page</h4><small>{a.answer[0]} in this matchup</small></div>
     <div className="xa-runes-main">{icons(primary, "xa-rune")}
-      <span className="xa-runes-note"><b>used in {primary.games} of {totalGames} games · {primary.wins} wins</b>
+      <span className="xa-runes-note"><b>used in {primary.games} of {totalGames} games</b>
         {saveButton(primary, 0)}
         {Object.values(save).includes("error") && <span className="xa-runes-err" role="alert">{saveError || "Couldn't save that preset. Try again."}</span>}
       </span></div>
-    {runnerUp && <div className="xa-runes-alt">{icons(runnerUp, "xa-rune sm")}<span className="xa-runes-note"><small>also used in {runnerUp.games} games · {runnerUp.wins} wins</small>{saveButton(runnerUp, 1)}</span></div>}
+    {runnerUp && <div className="xa-runes-alt">{icons(runnerUp, "xa-rune sm")}<span className="xa-runes-note"><small>also used in {runnerUp.games} games</small>{saveButton(runnerUp, 1)}</span></div>}
   </div>;
 }
 
 function Detail({ row, a, team, onOpenVods }: { row: ThreatRow; a: RankedAnswer; team: TeamPlayer[]; onOpenVods?: (r: VodRequest) => void }) {
   const draft = row.tab === "draft";
   const solo = a.source === "soloq";
-  const wins = Math.round(a.games * a.winRate);
-  const trend = trendOf(a);
-  const glyph = trend.dir === "up" ? "▲" : trend.dir === "down" ? "▼" : "●";
   const games = a.proGames.slice(0, 4);
   const vodGame = games.find(g => parseVod(g.vod));
   const vod = vodGame ? parseVod(vodGame.vod) : null;
   const { active, subs } = whoPlays(a, team);
   const people = [...active.map(w => ({ ...w, on: true })), ...subs.map(w => ({ ...w, on: false }))];
-  const maxTrend = Math.max(...a.trend.map(t => t.winRate), 0.01);
-  const pipCount = Math.min(a.games, 24);
-  const pipWins = Math.round(pipCount * a.winRate);
   const playVod = (g: Answer["proGames"][number]) => {
     const v = parseVod(g.vod);
     if (!v || !onOpenVods) return;
@@ -179,12 +171,10 @@ function Detail({ row, a, team, onOpenVods }: { row: ThreatRow; a: RankedAnswer;
       <div className="xa-top"><h3>{a.answer.join(" + ")} {draft ? "after" : "into"} {row.threat.join(" + ")}</h3>
         <span className="xa-kinds"><span className={`cp-kind${draft ? " draft" : ""}`}>{draft ? "Draft counter" : "Lane counter"}</span><span className="cp-kind">{solo ? "SoloQ" : "Pro play"} · Patch {a.patch}</span>{a.olderMeta && <span className="cp-kind">older meta</span>}</span></div>
       <div className="xa-stats">
-        <div><b className="cp-win">{draft && a.lift ? `${a.lift}×` : pct(a.winRate)}</b><small>{draft ? "picked after, vs usual" : solo ? "win rate" : "win rate"}</small></div>
-        {solo ? <div><b>{fmt(a.games)}</b><small>SoloQ games</small></div>
-          : <div><span className="xa-pips" title={`${wins} wins, ${a.games - wins} losses`}>{Array.from({ length: pipCount }, (_, i) => <i key={i} className={i < pipWins ? "" : "l"} />)}</span><small>{wins} wins, {a.games - wins} losses in pro play</small></div>}
-        <div><span className="ans-bars">{a.trend.map((t, i) => <i key={t.patch} className={i === a.trend.length - 1 ? "now" : ""} style={{ height: `${Math.max(8, (t.winRate / maxTrend) * 100)}%` }} title={`${t.patch}: ${pct(t.winRate)}`} />)}</span><small><span className={trend.dir}>{glyph}</span> {trend.label} over 4 patches</small></div>
+        {draft && a.lift ? <div><b className="cp-win">{`${a.lift}×`}</b><small>picked after, vs usual</small></div> : null}
+        <div><b>{fmt(a.games)}</b><small>{solo ? "SoloQ games" : "pro games"}</small></div>
       </div>
-      <p className="xa-lead">{a.why || "Why this works arrives with the data pass."}</p>
+      {a.why && <p className="xa-lead">{a.why}</p>}
       {a.tips.length ? <ol className="xa-tips">{a.tips.map(t => <li key={t}>{t}</li>)}</ol> : <p className="cp-muted">Tips for this matchup arrive with the data pass.</p>}
       <ProRunes a={a} threat={row.threat} />
     </div>
@@ -194,7 +184,7 @@ function Detail({ row, a, team, onOpenVods }: { row: ThreatRow; a: RankedAnswer;
         <span className="cap"><strong>Watch this matchup</strong><small>{vodGame.teams} · opens in the in-app player{vod.startSec ? ` at ${Math.floor(vod.startSec / 60)}:${String(vod.startSec % 60).padStart(2, "0")}` : ""}</small></span></button>}
       <h4>Pro games <small>{solo ? "" : `${a.games} on record`}</small></h4>
       {solo ? <p className="cp-muted">No pro counter to {row.threat.join(" + ")} on the last 4 patches. These numbers are SoloQ.</p>
-        : <div>{games.map(g => <div key={g.gameId} className="ans-game"><span className={`ans-res ${g.result === "Win" ? "w" : "l"}`}>{g.result}</span><span><strong>{g.teams}</strong><small>{g.tournament} · Patch {g.patch}</small></span>{g.vod && onOpenVods ? <button type="button" className="cp-link" onClick={() => playVod(g)}>▶ VOD</button> : null}</div>)}</div>}
+        : <div>{games.map(g => <div key={g.gameId} className="ans-game"><span><strong>{g.teams}</strong><small>{g.tournament} · Patch {g.patch}</small></span>{g.vod && onOpenVods ? <button type="button" className="cp-link" onClick={() => playVod(g)}>▶ VOD</button> : null}</div>)}</div>}
     </div>
     <div className="xa-foot"><h4>On your roster</h4>
       {people.length ? <span className="xa-who">{people.map(w => <span key={`${w.player.puuid}-${w.champion}`} className={`xa-chip${w.on ? " on" : ""}`} title={w.player.riotId}>

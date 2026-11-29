@@ -12,6 +12,10 @@ export type ComboKind = "combo" | "poke" | "weakside" | "style";
 export type ComboAbilityKey = "P" | "Q" | "W" | "E" | "R";
 export type ComboChainStep = { champion: number; key: ComboAbilityKey };
 export type ComboText = { id: string; kind: ComboKind; text: string; chain?: ComboChainStep[] };
+export type CounterVerdict = "keep" | "conditional" | "drop";
+/** A support class, or the one champion id the pick needs beside it. */
+export type CounterNeed = { support?: "enchanter" | number };
+export type CounterText = { id: string; verdict: CounterVerdict; need?: CounterNeed; text?: string };
 export type Variation = { id: string; style: string; name: string; tags: string[]; power: { early: number; mid: number; late: number }; weakAgainst: string[]; slots: CompSlot[]; tips: string[]; proExamples: { title: string; detail: string; result?: string; vod?: string; vodStart?: number }[]; sources: string[] };
 export type Member = { puuid: string; riotId: string; games?: number };
 export type Assignment = { role: Role; champion: CompOption; player: TeamPlayer; entry: PoolEntry } | { role: Role; champion: null; player: null; entry: null };

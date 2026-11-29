@@ -22,7 +22,7 @@ const CHAMPIONS: Record<number, [string, string]> = {
   84: ["Akali", "Akali"], 201: ["Braum", "Braum"], 113: ["Sejuani", "Sejuani"], 145: ["Kai'Sa", "Kaisa"], 111: ["Nautilus", "Nautilus"],
   59: ["Jarvan IV", "JarvanIV"], 61: ["Orianna", "Orianna"], 81: ["Ezreal", "Ezreal"], 43: ["Karma", "Karma"],
   432: ["Bard", "Bard"], 147: ["Seraphine", "Seraphine"], 99: ["Lux", "Lux"], 115: ["Ziggs", "Ziggs"],
-  117: ["Lulu", "Lulu"], 804: ["Yunara", "Yunara"], 236: ["Lucian", "Lucian"], 267: ["Nami", "Nami"],
+  117: ["Lulu", "Lulu"], 804: ["Yunara", "Yunara"], 236: ["Lucian", "Lucian"], 267: ["Nami", "Nami"], 22: ["Ashe", "Ashe"], 89: ["Leona", "Leona"],
 };
 const TANK_IDS = new Set([2, 54, 58, 59, 86, 98, 111, 113, 122, 150, 201, 516, 875, 897]);
 const ITEMS: Record<number, string> = { 1055: "Doran's Blade", 2003: "Health Potion", 3047: "Plated Steelcaps", 3111: "Mercury's Treads", 6692: "Eclipse", 3053: "Sterak's Gage", 3071: "Black Cleaver", 6333: "Death's Dance", 3156: "Maw of Malmortius", 3065: "Spirit Visage", 3026: "Guardian Angel", 6610: "Sundered Sky", 3074: "Ravenous Hydra", 1037: "Pickaxe", 1036: "Long Sword", 3133: "Caulfield's Warhammer", 3067: "Kindlegem", 3044: "Phage", 3802: "Lost Chapter", 3108: "Fiendish Codex" };
@@ -48,8 +48,8 @@ const ROLE_POOLS: Record<string, number[]> = {
   top: tiers.map(([id]) => id),
   jungle: [59, 64, 113, 233, 24, 79],
   mid: [103, 61, 84, 238, 157, 777, 893, 68],
-  adc: [222, 145, 67, 81, 115, 804, 236],
-  support: [43, 432, 147, 99, 98, 164, 117, 267, 201, 111, 902],
+  adc: [222, 145, 67, 81, 115, 804, 236, 22],
+  support: [43, 432, 147, 99, 98, 164, 117, 267, 201, 111, 902, 89],
 };
 const DRAFT_MATCHUPS: Record<string, { avgWinPct: number; rows: { championId: number; winPct: number; games: number; delta: number }[] }> = {
   // Enemy Darius top vs top: Vayne/Quinn/Kennen/Gnar/Ambessa counter Darius; Ornn loses hard (warning).

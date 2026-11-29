@@ -1,5 +1,6 @@
 import answersData from "./answersData.json" with { type: "json" };
 import comboTextsData from "./comboTexts.json" with { type: "json" };
+import counterTextsData from "./counterTexts.json" with { type: "json" };
 // REAL PRO CATALOG — researched 2026-11-14 from Leaguepedia Cargo (PicksAndBansS7 + ScoreboardGames +
 // MatchScheduleGame joined on GameId) over 711 games: LCK 2026 Rounds 3-4 / Season Play-In / Season
 // Playoffs, LPL 2026 Split 3 / Grand Finals, LEC 2026 Summer + Summer Playoffs, LCS 2026 Summer +
@@ -10,7 +11,7 @@ import comboTextsData from "./comboTexts.json" with { type: "json" };
 // slot fillers are the most frequent real fillers in those games, draft tags are median draft positions
 // in those games, and proExamples are real games from the set. Refresh: re-run the Cargo queries in
 // docs/research/comps-sources.md, rebuild the counts, and replace the affected entries.
-import type { ComboText, Role, Variation } from "./compsModel";
+import type { ComboText, CounterText, Role, Variation } from "./compsModel";
 import type { ProRunePage } from "./proRunePages";
 export type DraftTag = Variation["slots"][number]["draftOrder"];
 export type AnswerTrend = { patch: string; games: number; wins: number; winRate: number };
@@ -52,6 +53,8 @@ export const championId = (name: string) => CHAMPION_IDS[name] ?? 266;
 export const CHAMPION_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(CHAMPION_IDS).map(([name, id]) => [id, name]));
 export const COMBO_TEXTS: readonly ComboText[] = comboTextsData as ComboText[];
 export const COMBO_TEXT_BY_ID: ReadonlyMap<string, ComboText> = new Map(COMBO_TEXTS.map(entry => [entry.id, entry]));
+export const COUNTER_TEXTS: readonly CounterText[] = counterTextsData as CounterText[];
+export const COUNTER_TEXT_BY_ID: ReadonlyMap<string, CounterText> = new Map(COUNTER_TEXTS.map(entry => [entry.id, entry]));
 
 const s = (role: Role, draftOrder: DraftTag, ...opts: (string | [string])[]): Variation["slots"][number] => ({ role, draftOrder, options: opts.map(o => { const name = Array.isArray(o) ? o[0] : o; return { championId: championId(name), name, core: Array.isArray(o) }; }) });
 const v = (id: string, style: string, name: string, tags: string[], power: Variation["power"], weakAgainst: string[], slots: Variation["slots"], tips: string[], proExamples: Variation["proExamples"], sources: string[]): Variation => ({ id, style, name, tags, power, weakAgainst, slots, tips, proExamples, sources });
@@ -129,7 +132,8 @@ v("kalista-renata-glasc","Engage","Kalista + Renata Glasc",["Lane duo","Teamfigh
   v("kai-sa-shen","Dive","Kai'Sa + Shen",["Dive","Bot lane"],{early:56,mid:88,late:50},["Protect the carry","Poke"],[s("top","Hold for last","Ambessa","Vayne","Kled"),s("jungle","Pick early","Naafiri","Vi","Lee Sin"),s("mid","Flexible","Annie","Galio","Ryze"),s("bot","Pick together",["Kai'Sa"]),s("support","Pick together",["Shen"])],T("Dive one marked carry with Shen protecting Kai'Sa's landing, then fight together around her reset position.","Cover Kai'Sa's jump as a team, block peel on her landing, and guard her retreat path.","Only dive targets Shen can reach; Kai'Sa jumping beyond protection dies before dealing damage."),[{title:"BNK FEARX vs Kiwoom DRX · LCK 2026 Rounds 3-4", detail:"Game 3 · Vayne, Naafiri, Annie, Kai'Sa, Shen", result:"Win", vod:"Nvf8r8nA_XI", vodStart:7896},{title:"BNK FEARX vs T1 · LCK 2026 Season Playoffs", detail:"Game 3 · Kled, Lee Sin, Annie, Kai'Sa, Shen", result:"Win", vod:"LSCnrGz5-HU", vodStart:9818},{title:"Disguised vs FlyQuest · LCS 2026 Summer", detail:"Game 1 · Ambessa, Vi, Galio, Kai'Sa, Shen", result:"Loss", vod:"42lFVM4ivWA", vodStart:17022}],[SRC]),
 ];
 
-export const ANSWERS: Answer[] = answersData as Answer[];
+// shortcut: draft counters were counted as if blue always picks first, show them again after a recount by real pick order.
+export const ANSWERS: Answer[] = (answersData as Answer[]).filter(answer => answer.kind === "lane");
 
 export const PRO_META: ProMetaEntry[] = [
   { champion:"Nocturne", presence:88, pickPct:17, banPct:71, answers:["Lee Sin","Renekton"], sources:[SRC] },

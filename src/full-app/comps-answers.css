@@ -58,9 +58,8 @@
 .ans-name small { display: block; overflow: hidden; color: var(--ui-text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .ans-src { padding: 1px 6px; border-radius: 5px; background: rgb(185 140 255 / .18); color: #b98cff; font-size: 10.5px; font-weight: 700; }
 .ans-stat { grid-area: stat; justify-self: end; text-align: right; }
-.ans-stat b { display: block; color: var(--ui-win); font-size: 24px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ans-stat b { display: block; color: var(--ui-text-1); font-size: 24px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .ans-stat small { color: var(--ui-text-3); font-size: 11px; white-space: nowrap; }
-.ans-stat .up, .ans-detail .up { color: var(--ui-win); } .ans-stat .down, .ans-detail .down { color: var(--ui-loss); } .ans-stat .flat, .ans-detail .flat { color: var(--ui-text-3); }
 .ans-team { grid-area: team; display: flex; align-items: center; gap: 6px; min-height: 28px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); overflow: hidden; color: var(--ui-text-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .ans-team img, .ans-team i { width: 22px; height: 22px; flex: none; border-radius: 6px; box-shadow: 0 0 0 1.5px var(--ui-brand); }
 .ans-team i { display: grid; place-items: center; background: var(--ui-line-3); color: var(--ui-text-2); font-size: 11px; font-style: normal; }
@@ -77,16 +76,10 @@
 .xa-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .xa-top h3 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.035em; line-height: 1.1; text-wrap: balance; }
 .xa-kinds { display: flex; gap: 6px; flex-wrap: wrap; }
-.xa-stats { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 26px; padding: 16px 18px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px var(--ui-line-1); }
+.xa-stats { display: flex; align-items: end; gap: 26px; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px var(--ui-line-1); }
 .xa-stats > div { display: grid; gap: 6px; }
 .xa-stats b { font-size: 38px; font-weight: 600; letter-spacing: -.045em; line-height: .95; font-variant-numeric: tabular-nums; }
 .xa-stats small { color: var(--ui-text-3); font-size: 12px; }
-.xa-pips { display: flex; flex-wrap: wrap; gap: 3px; }
-.xa-pips i { width: 7px; height: 16px; border-radius: 2px; background: var(--ui-win); }
-.xa-pips i.l { background: rgb(239 143 137 / .75); }
-.xa-stats .ans-bars { display: flex; gap: 4px; align-items: end; height: 30px; margin: 0; }
-.xa-stats .ans-bars i { width: 12px; flex: none; border-radius: 3px 3px 1px 1px; background: rgb(255 255 255 / .17); }
-.xa-stats .ans-bars i.now { background: var(--ui-brand); box-shadow: 0 0 10px -2px var(--ui-brand); }
 .xa-lead { margin: 0; max-width: 68ch; color: var(--ui-text-1); font-size: 15px; line-height: 1.65; text-wrap: pretty; }
 .xa-tips { display: grid; list-style: none; counter-reset: tip; margin: 0; padding: 0; }
 .xa-tips li { counter-increment: tip; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 11px 0; border-top: 1px solid var(--ui-line-1); color: var(--ui-text-2); font-size: 14.5px; line-height: 1.55; text-wrap: pretty; }
@@ -133,12 +126,10 @@
 .xa-thumb .cap { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 13px; }
 .xa-thumb .cap strong { display: block; font-size: 15px; font-weight: 600; }
 .xa-thumb .cap small { color: var(--ui-text-2); font-size: 12px; }
-.ans-game { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--ui-line-1); font-size: 13px; }
-.ans-game > span:nth-child(2) { min-width: 0; }
+.ans-game { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--ui-line-1); font-size: 13px; }
+.ans-game > span:first-child { min-width: 0; }
 .ans-game strong { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .ans-game small { color: var(--ui-text-3); font-size: 12px; }
-.ans-res { justify-self: start; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 650; }
-.ans-res.w { background: rgb(95 207 180 / .14); color: var(--ui-win); } .ans-res.l { background: rgb(239 143 137 / .13); color: var(--ui-loss); }
 .ans-game .cp-link { padding: 5px 9px; border-radius: 7px; background: var(--ui-brand-tint); }
 .ans-game .cp-link:hover { background: rgb(197 227 158 / .2); }
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   computeDraftPicks,
   draftAllies,
+  ENCHANTER_SUPPORT_IDS,
   extractProCombos,
   extractProLaneCounters,
   fairAllyWinRate,
@@ -20,6 +21,12 @@ const tierRow = (championId, winPct = 51.0, pickPct = 5.0, games = 20000) => ({
 });
 
 const namesOf = pairs => new Map(pairs);
+// Fixed reviews, so editing counterTexts.json cannot change what these tests prove.
+const REVIEWED = new Map([
+  { id: "ksante-rumble", verdict: "keep", text: "{a:68:Q} melts through {a:897:W} in lane trades and {a:68:R} zones him off waves." },
+  { id: "yunara-ashe", verdict: "conditional", need: { support: "enchanter" }, text: "{a:22:P} slows let Ashe run down Yunara and {a:22:R} locks her in place." },
+  { id: "jayce-ksante", verdict: "keep", text: "{a:897:W} cannot be displaced by {a:126:E}." },
+].map(review => [review.id, review]));
 const baseInput = overrides => ({
   role: "mid",
   allies: [],
@@ -76,7 +83,7 @@ test("own-lane counter badge triggers at and above n=500, fair WR=52, edge=1.5 a
   // Assert
   assert.equal(byId.get(1).enemyBadges.length, 1);
   assert.equal(byId.get(1).shortReason, "Beats Yasuo");
-  assert.match(byId.get(1).enemyBadges[0].tooltip, /^Pass wins 52\.0% into Yasuo mid, 500 games\.$/);
+  assert.equal(byId.get(1).enemyBadges[0].tooltip, "Good into Yasuo mid.");
   assert.equal(byId.get(2).enemyBadges.length, 0);
   assert.equal(byId.get(3).enemyBadges.length, 0);
   assert.equal(byId.get(4).enemyBadges.length, 0);
@@ -338,31 +345,120 @@ test("combo, poke, weakside and style kinds follow points, reasons, badges, enga
   assert.equal(capped[0].shortReason, "Combo with BotC");
 });
 
-test("pro lane counters show games without a win rate and skip draft entries", () => {
-  // Arrange: Rumble into K'Sante (25 games) from real ANSWERS.
-  const proCounters = extractProLaneCounters(ANSWERS, CHAMPION_IDS);
+test("pro lane counters use reviewed keep/conditional/drop texts, override stat text, and ignore answer games/winRate", () => {
+  // Arrange: real ANSWERS + REVIEWED (ksante-rumble is kept, yunara-ashe is conditional, unlisted pairs yield nothing).
+  const proCounters = extractProLaneCounters(ANSWERS, CHAMPION_IDS, REVIEWED);
   const rumbleVsKsante = proCounters.find(c => c.role === "top" && c.threatId === 897 && c.answerId === 68);
-  assert.ok(rumbleVsKsante);
-  assert.equal("wins" in rumbleVsKsante, false, "wins is dropped from ProLaneCounter");
-  const input = baseInput({
+  assert.ok(rumbleVsKsante, "kept ksante-rumble is extracted");
+  assert.equal("games" in rumbleVsKsante, false, "games is not carried on ProLaneCounter");
+  assert.equal("wins" in rumbleVsKsante, false, "wins is not carried on ProLaneCounter");
+
+  // 1) Keep: reviewed text with ability tokens replaces statistical text when both match the same enemy.
+  const ksanteTable = {
+    championId: 897, role: "top", vsRole: "top", avgWinPct: 51.66,
+    rows: [{ championId: 68, winPct: 46.0, games: 2500, delta: -4.5 }],
+  };
+  const [rumble] = computeDraftPicks(baseInput({
     role: "top",
     enemies: [{ championId: 897, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }],
-    tables: new Map(), // no soloq stats loaded / thin stats
+    tables: new Map([[matchupTableKey(897, "top", "top"), ksanteTable]]),
     tierRows: [tierRow(68, 50.0, 5.0)],
     proCounters,
     names: namesOf([[68, "Rumble"], [897, "K'Sante"]]),
-  });
-
-  // Act
-  const [rumble] = computeDraftPicks(input);
-
-  // Assert
+  }));
   assert.equal(rumble.championId, 68);
   assert.equal(rumble.score.proCounter, 1.5);
-  assert.equal(rumble.enemyBadges.length, 1);
-  assert.equal(rumble.enemyBadges[0].tooltip, `Pros picked Rumble into K'Sante in ${rumbleVsKsante.games} games.`);
-  assert.equal(rumble.enemyBadges[0].tooltip.includes("won"), false);
-  assert.equal(rumble.enemyBadges[0].tooltip.includes("%"), false);
+  assert.equal(rumble.enemyBadges.length, 1, "one badge when both stat and reviewed pro counter match");
+  assert.ok(rumble.enemyBadges[0].tooltipTokens?.includes("{a:"), "reviewed pro counter provides tooltipTokens");
+  assert.ok(!rumble.enemyBadges[0].tooltip.includes("{a:"), "plain tooltip resolves tokens");
+  assert.notEqual(rumble.enemyBadges[0].tooltip, "Good into K'Sante top.");
+
+  // 2) Drop gives no badge, no points, and no candidate; conditional fires only when its need is met.
+  const customAnswers = [
+    { id: "a-keep", kind: "lane", role: "mid", threat: ["Ahri"], answer: ["Orianna"], games: 12, winRate: 0.65 },
+    { id: "a-cond", kind: "lane", role: "bot", threat: ["Yunara"], answer: ["Jinx"], games: 9, winRate: 0.7 },
+    { id: "a-drop", kind: "lane", role: "mid", threat: ["Ahri"], answer: ["Syndra"], games: 30, winRate: 0.9 },
+  ];
+  const customTexts = new Map([
+    ["a-keep", { id: "a-keep", verdict: "keep", text: "{a:61:Q} zones Ahri off the wave." }],
+    ["a-cond", { id: "a-cond", verdict: "conditional", need: { support: "enchanter" }, text: "{a:222:Q} outranges Yunara with peel." }],
+    ["a-drop", { id: "a-drop", verdict: "drop", text: "Dropped counter text." }],
+  ]);
+  const extracted = extractProLaneCounters(customAnswers, CHAMPION_IDS, customTexts);
+  assert.equal(extracted.some(c => c.answerId === 134), false, "drop is excluded by extractProLaneCounters");
+
+  const midPicks = computeDraftPicks(baseInput({
+    role: "mid",
+    enemies: [{ championId: 103, locked: true, assignedRole: "mid", roles: [{ role: "mid", weight: 1 }] }],
+    tierRows: [tierRow(61, 50.0, 5.0), tierRow(134, 50.0, 5.0)],
+    proCounters: extracted,
+    names: namesOf([[61, "Orianna"], [134, "Syndra"], [103, "Ahri"]]),
+  }));
+  assert.deepEqual(midPicks.map(c => c.championId), [61], "dropped pair gives no candidate, points, or badge");
+  assert.equal(midPicks[0].enemyBadges[0].tooltip, "Orianna Q zones Ahri off the wave.");
+
+  const botNoEnchanter = computeDraftPicks(baseInput({
+    role: "adc",
+    allies: [{ championId: 111, role: "support", locked: true }],
+    enemies: [{ championId: 804, locked: true, assignedRole: "adc", roles: [{ role: "adc", weight: 1 }] }],
+    tierRows: [tierRow(222, 50.0, 5.0)],
+    proCounters: extracted,
+    names: namesOf([[222, "Jinx"], [804, "Yunara"], [111, "Nautilus"], [147, "Seraphine"]]),
+  }));
+  assert.equal(botNoEnchanter.length, 0, "conditional counter hidden when need is not met");
+
+  const botWithEnchanter = computeDraftPicks(baseInput({
+    role: "adc",
+    allies: [{ championId: 147, role: "support", locked: false }],
+    enemies: [{ championId: 804, locked: true, assignedRole: "adc", roles: [{ role: "adc", weight: 1 }] }],
+    tierRows: [tierRow(222, 50.0, 5.0)],
+    proCounters: extracted,
+    names: namesOf([[222, "Jinx"], [804, "Yunara"], [147, "Seraphine"]]),
+  }));
+  assert.equal(botWithEnchanter.length, 1, "conditional counter fires when need is met");
+  assert.equal(botWithEnchanter[0].score.proCounter, 1.5);
+  assert.equal(botWithEnchanter[0].enemyBadges[0].tooltip, "Jinx Q outranges Yunara with peel.");
+
+  // A conditional counter can also need one champion: Xayah into Lucian only next to Rakan.
+  const xayahCounters = extractProLaneCounters(ANSWERS, CHAMPION_IDS, new Map([["lucian-xayah", { id: "lucian-xayah", verdict: "conditional", need: { support: 497 }, text: "{a:498:R} dodges {a:236:R}." }]]));
+  const xayahWith = supportId => computeDraftPicks(baseInput({
+    role: "adc",
+    allies: supportId ? [{ championId: supportId, role: "support", locked: false }] : [],
+    enemies: [{ championId: 236, locked: true, assignedRole: "adc", roles: [{ role: "adc", weight: 1 }] }],
+    tierRows: [tierRow(498, 50.5, 5.0)],
+    proCounters: xayahCounters,
+    names: namesOf([[498, "Xayah"], [236, "Lucian"], [497, "Rakan"], [111, "Nautilus"]]),
+  })).find(c => c.championId === 498)?.score.proCounter ?? 0;
+  assert.deepEqual([xayahWith(497), xayahWith(111), xayahWith(0)], [1.5, 0, 0]);
+
+  // A reviewed counter ignores the pick-rate minimum (Galio top is under 1%) but still needs a tier row.
+  const galioCounters = extractProLaneCounters(ANSWERS, CHAMPION_IDS, new Map([["rumble-galio", { id: "rumble-galio", verdict: "keep", text: "{a:3:W} soaks {a:68:Q}." }]]));
+  const galioInto = (enemyId, tierRows) => computeDraftPicks(baseInput({
+    role: "top",
+    enemies: [{ championId: enemyId, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }],
+    tierRows,
+    proCounters: galioCounters,
+    names: namesOf([[3, "Galio"], [68, "Rumble"], [122, "Darius"]]),
+  })).some(c => c.championId === 3);
+  assert.deepEqual([galioInto(68, [tierRow(3, 50.5, 0.4)]), galioInto(68, []), galioInto(122, [tierRow(3, 50.5, 0.4)])], [true, false, false]);
+
+  // 3) Mutating games and winRate (and order) in answersData must not change Recommended score, order, or text.
+  const mutatedAnswers = [...ANSWERS].reverse().map(a => ({ ...a, games: 0, winRate: 0.01 }));
+  const fromReal = computeDraftPicks(baseInput({
+    role: "top",
+    enemies: [{ championId: 897, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }],
+    tierRows: [tierRow(68, 50.0, 5.0)],
+    proCounters: extractProLaneCounters(ANSWERS, CHAMPION_IDS, REVIEWED),
+    names: namesOf([[68, "Rumble"], [897, "K'Sante"]]),
+  }));
+  const fromMutated = computeDraftPicks(baseInput({
+    role: "top",
+    enemies: [{ championId: 897, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }],
+    tierRows: [tierRow(68, 50.0, 5.0)],
+    proCounters: extractProLaneCounters(mutatedAnswers, CHAMPION_IDS, REVIEWED),
+    names: namesOf([[68, "Rumble"], [897, "K'Sante"]]),
+  }));
+  assert.deepEqual(fromMutated, fromReal, "answersData games/winRate/order do not affect Recommended");
 });
 
 test("K'Sante (897) is only recommended in top with a stat lane counter and known tank data showing no ally tank", () => {
@@ -381,7 +477,7 @@ test("K'Sante (897) is only recommended in top with a stat lane counter and know
     tierRows: [tierRow(897, 48.0, 5.0)],
     curated: [{ championId: 897, winRate: 48.0, games: 20000, flex: false, reason: "Blind K'Sante." }],
     combos: [{ pickId: 897, pickRole: "top", allyId: 59, allyRole: "jungle", kind: "combo", text: "{a:59:R} {a:897:E}" }],
-    proCounters: extractProLaneCounters(ANSWERS, CHAMPION_IDS),
+    proCounters: extractProLaneCounters(ANSWERS, CHAMPION_IDS, REVIEWED),
     names: namesOf([[897, "K'Sante"], [126, "Jayce"], [59, "Jarvan IV"], [113, "Sejuani"], [201, "Braum"], [103, "Ahri"], [157, "Yasuo"]]),
   };
   const jayceEnemy = [{ championId: 126, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }];
@@ -429,6 +525,7 @@ test("K'Sante (897) is only recommended in top with a stat lane counter and know
   assert.equal(qualified[0].enemyBadges.length, 1);
   assert.equal(qualified[0].enemyBadges[0].targetName, "Jayce");
   assert.equal(qualified[0].allyBadges.length, 0, "combo badges are not applied to restricted pick");
+  assert.equal(qualified[0].score.proCounter, 0, "a pro counter gives K'Sante no points even when he is shown");
 });
 
 test("deny badge fires for Malphite top / Sylas mid with real numbers and obeys rank, games, edge, and WR gates", () => {
@@ -468,7 +565,7 @@ test("deny badge fires for Malphite top / Sylas mid with real numbers and obeys 
   assert.equal(sylas.score.deny, 1.0);
   assert.equal(hovering.get(517).score.deny, 0.5);
   assert.equal(sylas.shortReason, "Denies their Sylas");
-  assert.equal(sylas.allyBadges[0].tooltip, "Malphite wins only 46.5% into Sylas mid. Take Sylas away.");
+  assert.equal(sylas.allyBadges[0].tooltip, "Sylas is one of Malphite's worst matchups. Take Sylas away.");
   for (const id of [2, 3, 4, 5]) assert.equal(locked.get(id).allyBadges.length, 0, `champion ${id} must not get deny`);
 });
 
@@ -665,4 +762,152 @@ test("beating every likely laner counts extra, beating only some or the only one
   assert.ok(Math.abs(both.get(2) - 1.9) < 1e-9);
   assert.ok(Math.abs(unlikely.get(1) - 3.8) < 1e-9);
   assert.ok(Math.abs(only.get(1) - 3.8) < 1e-9);
+});
+
+test("no tooltip, warning label, or ariaDescription contains a percentage or record across all badge types (locked and hovering)", () => {
+  // Arrange: drive computeDraftPicks with own-lane counters, cross-lane counters, denies, warnings, and pro counters.
+  const forbidden = /\d+(\.\d+)?%|\d+\s+of\s+\d+|\bgames?\b|win ?rate|wins\b|won\b|—/i;
+  const run = (locked) => {
+    const tables = new Map([
+      [matchupTableKey(804, "adc", "adc"), {
+        championId: 804, role: "adc", vsRole: "adc", avgWinPct: 51.66,
+        rows: [
+          { championId: 51, winPct: 47.0, games: 4120, delta: -3.5 },  // own-lane counter
+          { championId: 145, winPct: 56.5, games: 9000, delta: 4.0 },  // warning
+        ],
+      }],
+      [matchupTableKey(254, "jungle", "adc"), {
+        championId: 254, role: "jungle", vsRole: "adc", avgWinPct: 51.66,
+        rows: [{ championId: 51, winPct: 45.0, games: 2000, delta: -6.0 }], // cross-lane counter
+      }],
+      [matchupTableKey(103, "mid", "adc"), {
+        championId: 103, role: "mid", vsRole: "adc", avgWinPct: 51.66,
+        rows: [{ championId: 51, winPct: 46.0, games: 3000, delta: -6.0 }], // deny for ally Ahri
+      }],
+    ]);
+    return computeDraftPicks(baseInput({
+      role: "adc",
+      allies: [
+        { championId: 103, role: "mid", locked },
+        { championId: 147, role: "support", locked },
+      ],
+      enemies: [
+        { championId: 804, locked, assignedRole: "adc", roles: [{ role: "adc", weight: 1 }] },
+        { championId: 254, locked, assignedRole: "jungle", roles: [{ role: "jungle", weight: 1 }] },
+      ],
+      tables,
+      tierRows: [tierRow(51, 52.0, 8.0), tierRow(145, 50.0, 10.0), tierRow(22, 50.5, 6.0)],
+      curated: [
+        { championId: 51, winRate: 52.0, games: 20000, flex: false, reason: "Long range controls lane space." },
+        { championId: 145, winRate: 50.0, games: 20000, flex: false, reason: "Flexible scaling carry." },
+      ],
+      proCounters: extractProLaneCounters(ANSWERS, CHAMPION_IDS, REVIEWED),
+      names: namesOf([[51, "Caitlyn"], [145, "Kai'Sa"], [22, "Ashe"], [804, "Yunara"], [254, "Vi"], [103, "Ahri"], [147, "Seraphine"]]),
+    }));
+  };
+
+  for (const locked of [true, false]) {
+    const cards = run(locked);
+    assert.ok(cards.length >= 3, "expected counter, warned, and pro-counter cards");
+    const caitlyn = cards.find(c => c.championId === 51);
+    assert.ok(caitlyn.enemyBadges.some(b => b.tooltip === "Good into Yunara bot."));
+    assert.ok(caitlyn.enemyBadges.some(b => b.tooltip === "Good into Vi jungle."));
+    assert.ok(caitlyn.allyBadges.some(b => b.tooltip === "Caitlyn is one of Ahri's worst matchups. Take Caitlyn away."));
+    const kaisa = cards.find(c => c.championId === 145);
+    assert.equal(kaisa.warning.label, "Loses to Yunara");
+    assert.equal("tooltip" in kaisa.warning, false, "warning chip carries no tooltip");
+    assert.ok(kaisa.ariaDescription.includes("Loses to Yunara bot."), "warning keeps short sentence in ariaDescription");
+    for (const card of cards) {
+      for (const badge of [...card.allyBadges, ...card.enemyBadges]) {
+        assert.doesNotMatch(badge.tooltip, forbidden, `badge tooltip clean: ${badge.tooltip}`);
+        assert.equal("winPct" in badge, false, "badge drops unused winPct");
+        assert.equal("games" in badge, false, "badge drops unused games");
+      }
+      if (card.warning) assert.doesNotMatch(card.warning.label, forbidden);
+      assert.doesNotMatch(card.ariaDescription, forbidden, `ariaDescription clean: ${card.ariaDescription}`);
+      assert.doesNotMatch(card.shortReason, forbidden, `shortReason clean: ${card.shortReason}`);
+    }
+  }
+});
+
+test("Ashe (22) bot requires a locked or hovering enchanter support; Ashe support is unaffected", () => {
+  // Arrange: check ENCHANTER_SUPPORT_IDS against CHAMPION_IDS.
+  const expectedNames = ["Seraphine", "Lulu", "Janna", "Nami", "Karma", "Milio", "Soraka", "Sona", "Yuumi", "Renata Glasc"];
+  assert.deepEqual(
+    [...ENCHANTER_SUPPORT_IDS].sort((a, b) => a - b),
+    expectedNames.map(n => CHAMPION_IDS[n]).sort((a, b) => a - b),
+    "ENCHANTER_SUPPORT_IDS matches the 10 enchanters in CHAMPION_IDS",
+  );
+
+  // Give Ashe every possible route: curated blind, stat own-lane counter, cross-lane counter, pro counter, deny, combo.
+  const yunaraTable = {
+    championId: 804, role: "adc", vsRole: "adc", avgWinPct: 51.66,
+    rows: [{ championId: 22, winPct: 45.0, games: 3000, delta: -5.0 }],
+  };
+  const crossTable = {
+    championId: 254, role: "jungle", vsRole: "adc", avgWinPct: 51.66,
+    rows: [{ championId: 22, winPct: 44.0, games: 2000, delta: -6.0 }],
+  };
+  const allyTable = {
+    championId: 103, role: "mid", vsRole: "adc", avgWinPct: 51.66,
+    rows: [{ championId: 22, winPct: 45.0, games: 2500, delta: -6.0 }],
+  };
+  const common = {
+    role: "adc",
+    enemies: [
+      { championId: 804, locked: true, assignedRole: "adc", roles: [{ role: "adc", weight: 1 }] },
+      { championId: 254, locked: true, assignedRole: "jungle", roles: [{ role: "jungle", weight: 1 }] },
+    ],
+    tables: new Map([
+      [matchupTableKey(804, "adc", "adc"), yunaraTable],
+      [matchupTableKey(254, "jungle", "adc"), crossTable],
+      [matchupTableKey(103, "mid", "adc"), allyTable],
+    ]),
+    tierRows: [tierRow(22, 51.0, 6.0)],
+    curated: [{ championId: 22, winRate: 51.0, games: 20000, flex: false, reason: "Long-range farming and engage arrow." }],
+    combos: [
+      ...extractProCombos(VARIATIONS),
+      { pickId: 22, pickRole: "adc", allyId: 111, allyRole: "support", kind: "combo", text: "Test combo." },
+    ],
+    proCounters: extractProLaneCounters(ANSWERS, CHAMPION_IDS, REVIEWED),
+    names: namesOf([[22, "Ashe"], [804, "Yunara"], [254, "Vi"], [103, "Ahri"], [111, "Nautilus"], [147, "Seraphine"]]),
+  };
+
+  // Act & Assert 1: hidden with no support (even as curated blind pick with stat/pro/deny/cross-lane).
+  assert.equal(computeDraftPicks(baseInput({ ...common, allies: [{ championId: 103, role: "mid", locked: true }] })).length, 0);
+  // Pure curated blind list with no enemies and no support -> hidden.
+  assert.equal(computeDraftPicks(baseInput({
+    role: "adc",
+    tierRows: [tierRow(22, 51.0, 6.0)],
+    curated: common.curated,
+    names: common.names,
+  })).length, 0, "Ashe hidden as curated blind pick without an enchanter");
+
+  // Act & Assert 2: hidden with an engage support (Nautilus 111), and hidden when enchanter is in mid instead of support.
+  assert.equal(computeDraftPicks(baseInput({ ...common, allies: [{ championId: 111, role: "support", locked: true }] })).length, 0);
+  assert.equal(computeDraftPicks(baseInput({ ...common, allies: [{ championId: 147, role: "mid", locked: true }] })).length, 0);
+
+  // Act & Assert 3: shown with hovering Seraphine support and locked Seraphine support, scoring and reading normally.
+  for (const locked of [false, true]) {
+    const picks = computeDraftPicks(baseInput({
+      ...common,
+      allies: [{ championId: 147, role: "support", locked }],
+    }));
+    assert.equal(picks.length, 1, `Ashe shown with ${locked ? "locked" : "hovering"} Seraphine`);
+    assert.equal(picks[0].championId, 22);
+    assert.equal(picks[0].curatedReason, "Long-range farming and engage arrow.");
+    assert.ok(picks[0].score.proCounter > 0, "with enchanter, Ashe gets pro counter points");
+    assert.ok(picks[0].enemyBadges.some(b => b.targetId === 804 && b.tooltipTokens), "with enchanter, Ashe gets reviewed pro counter badge");
+  }
+
+  // Act & Assert 4: Ashe support is unaffected even with no enchanter ally.
+  const supPicks = computeDraftPicks(baseInput({
+    role: "support",
+    allies: [{ championId: 222, role: "adc", locked: true }],
+    tierRows: [tierRow(22, 50.5, 3.0)],
+    curated: [{ championId: 22, winRate: 50.5, games: 10000, flex: false, reason: "Poke support." }],
+    names: namesOf([[22, "Ashe"], [222, "Jinx"]]),
+  }));
+  assert.equal(supPicks.length, 1, "Ashe support unaffected");
+  assert.equal(supPicks[0].championId, 22);
 });

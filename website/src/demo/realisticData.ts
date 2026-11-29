@@ -1342,7 +1342,10 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
         stale: false,
         updatedAt: now - 1800_000,
       }),
-      get_champion_list: () => Object.entries(DD_CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name })),
+      get_champion_list: () => {
+        const tankIds = new Set([2, 3, 5, 12, 14, 53, 54, 57, 58, 59, 78, 86, 89, 98, 111, 113, 120, 122, 150, 154, 201, 516, 526, 875, 897]);
+        return Object.entries(DD_CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name, roles: tankIds.has(Number(id)) ? ["tank"] : ["fighter"] }));
+      },
       get_champion_overview: (a) => {
         const cid = Number(a.championId);
         const spec = CHAMP_SPECS[cid];

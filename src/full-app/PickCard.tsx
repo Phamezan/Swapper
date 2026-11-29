@@ -84,7 +84,7 @@ function OverflowBadge({ overflow, side, names, onClick }: { overflow: DraftBadg
 
 export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locking, takenFrozen, busy, onSelect }: Props) {
   const warmKey = [...new Set(
-    [...pick.shownAlly, ...pick.overflow].flatMap(b => b.tooltipTokens ? comboTextChampionIds(b.tooltipTokens) : []),
+    [...pick.shownAlly, ...pick.shownEnemy, ...pick.overflow].flatMap(b => b.tooltipTokens ? comboTextChampionIds(b.tooltipTokens) : []),
   )].join(",");
   useEffect(() => {
     if (warmKey) warmChampionAssets(warmKey.split(",").map(Number));
@@ -93,10 +93,6 @@ export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locki
   const stats = Number.isFinite(pick.winPct) && pick.games > 0;
   const selectDisabled = busy || takenFrozen;
   const triggerSelect = () => { if (!selectDisabled) onSelect(pick.championId); };
-  const cardTip = [
-    stats ? `${pick.name}: ${fmtPct(pick.winPct)} over ${fmtCount(pick.games)} games` : pick.name,
-    pick.curatedReason,
-  ].filter(Boolean).join("\n");
   const hasAlly = pick.shownAlly.length > 0 || (pick.overflow.length > 0 && pick.overflowSide === "ally");
   const hasEnemy = pick.shownEnemy.length > 0 || (pick.overflow.length > 0 && pick.overflowSide === "enemy");
   const classes = [
@@ -108,7 +104,7 @@ export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locki
   ].filter(Boolean).join(" ");
 
   return <article className={classes} data-champ-id={pick.championId}>
-    <Tooltip label={cardTip}>
+    <Tooltip label={pick.curatedReason}>
       <button
         type="button"
         className="cs-pick-select"
@@ -148,12 +144,10 @@ export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locki
               : null}
       </div>
       {pick.warning ? (
-        <Tooltip label={pick.warning.tooltip}>
-          <span className="cs-pick-warn" onClick={triggerSelect}>
-            <AlertTriangle size={12} aria-hidden />
-            <span>{pick.warning.label}</span>
-          </span>
-        </Tooltip>
+        <span className="cs-pick-warn" onClick={triggerSelect}>
+          <AlertTriangle size={12} aria-hidden />
+          <span>{pick.warning.label}</span>
+        </span>
       ) : pick.shortReason ? (
         <span className="cs-pick-reason">{pick.shortReason}</span>
       ) : null}

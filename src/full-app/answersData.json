@@ -39,7 +39,7 @@
     "winRate": 0.6
    }
   ],
-  "why": "Jayce wants to poke K'Sante out of lane with Shock Blast and hammer all-ins, but K'Sante's Footwork and Path Maker let him farm through the harass and trade back without losing the wave. Once K'Sante has resistances, Jayce's burst no longer threatens a kill, and All Out drags Jayce away from his team where his poke never fires. That durability is why K'Sante won 18 of 27 pro games (66.7%) in this pairing.",
+  "why": "Jayce wants to poke K'Sante out of lane with Shock Blast and hammer all-ins, but K'Sante's Footwork and Path Maker let him farm through the harass and trade back without losing the wave. Once K'Sante has resistances, Jayce's burst no longer threatens a kill, and All Out drags Jayce away from his team where his poke never fires.",
   "tips": [
    "Use Footwork to block Jayce's hammer knockback and keep farming instead of taking free poke trades early.",
    "Save Path Maker to dash through the minion wave and escape when Jayce jumps in with To the Skies.",
@@ -383,7 +383,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Rumble's Flamespitter deals sustained magic damage that K'Sante cannot itemise away with armour alone, and Scrap Shield lets Rumble trade through K'Sante's short combos. The Equalizer also zones K'Sante off waves and objective approaches, so All Out often starts from low health or bad ground. Rumble took 14 of 25 pro games (56.0%) by winning the attrition war before K'Sante could force an isolated duel.",
+  "why": "Rumble's Flamespitter deals sustained magic damage that K'Sante cannot itemise away with armour alone, and Scrap Shield lets Rumble trade through K'Sante's short combos. The Equalizer also zones K'Sante off waves and objective approaches, so All Out often starts from low health or bad ground.",
   "tips": [
    "Keep your heat over 50 before trading so Flamespitter and Electro-Harpoon win extended exchanges.",
    "Place The Equalizer across the wave or river entrance to farm safely and deny K'Sante a clean engage angle.",
@@ -687,7 +687,7 @@
     "winRate": 0.8
    }
   ],
-  "why": "Ambessa needs to chain dashes onto one target, but Mini Gnar kites her with Hyper movement speed and Boomerang poke while building rage safely at range. When Ambessa finally commits, Mega Gnar arrives with GNAR and Wallop to stun her mid-combo and win the all-in she started. Gnar won 14 of 23 pro games (60.9%) by refusing the close-range fight until Mega form flipped it.",
+  "why": "Ambessa needs to chain dashes onto one target, but Mini Gnar kites her with Hyper movement speed and Boomerang poke while building rage safely at range. When Ambessa finally commits, Mega Gnar arrives with GNAR and Wallop to stun her mid-combo and win the all-in she started.",
   "tips": [
    "Poke with Boomerang Throw and Hop away whenever Ambessa dashes forward in Mini form.",
    "Track your rage so you transform as Ambessa commits, then stun her against a wall with GNAR!",
@@ -995,7 +995,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Olaf wants a long lifesteal duel under Ragnarok, but Kled's Bear Trap on a Rope applies grievous wounds that cut that healing exactly when Olaf drops low. Skaarl's remount also gives Kled a second health bar, so Olaf's execute-style Reckless Swing finishes nothing and the fight turns. Kled won 12 of 20 pro games (60.0%) by shortening Olaf's sustain window and outlasting the all-in.",
+  "why": "Olaf wants a long lifesteal duel under Ragnarok, but Kled's Bear Trap on a Rope applies grievous wounds that cut that healing exactly when Olaf drops low. Skaarl's remount also gives Kled a second health bar, so Olaf's execute-style Reckless Swing finishes nothing and the fight turns.",
   "tips": [
    "Land Bear Trap on a Rope before Olaf gets low so grievous wounds cut his lifesteal during the all-in.",
    "Keep fighting while dismounted to rebuild courage and remount instead of running from Olaf's chase.",
@@ -1255,7 +1255,7 @@
     "winRate": 1
    }
   ],
-  "why": "Yorick needs Mist Walkers and the Maiden to push, but Jayce clears ghouls quickly with both forms and pokes Yorick before a cage ever traps him. Jayce's hammer knockback also answers the Dark Procession engage, and his early lane priority stops Yorick from reaching the split-push state he needs. Jayce won 12 of 19 pro games (63.2%) by killing the ghouls first and never letting Yorick play his pushing game.",
+  "why": "Yorick needs Mist Walkers and the Maiden to push, but Jayce clears ghouls quickly with both forms and pokes Yorick before a cage ever traps him. Jayce's hammer knockback also answers the Dark Procession engage, and his early lane priority stops Yorick from reaching the split-push state he needs.",
   "tips": [
    "Clear Mist Walkers with ranged autos and Shock Blast before they reach you or your tower.",
    "Use Thundering Blow to knock Yorick away the moment he lands Dark Procession around you.",
@@ -1526,7 +1526,7 @@
     "winRate": 0.6
    }
   ],
-  "why": "Jax relies on Counter Strike to dodge autos and win duels, but Olaf's Reckless Swing deals true damage through it and Ragnarok ignores the stun entirely. Olaf also sustains through Jax's short trades with Vicious Strikes, so Jax never gets the clean extended duel his passive wants. Olaf won 10 of 17 pro games (58.8%) because Jax's main defensive tool simply does not work in this lane.",
+  "why": "Jax relies on Counter Strike to dodge autos and win duels, but Olaf's Reckless Swing deals true damage through it and Ragnarok ignores the stun entirely. Olaf also sustains through Jax's short trades with Vicious Strikes, so Jax never gets the clean extended duel his passive wants.",
   "tips": [
    "Hold Ragnarok until Jax starts Counter Strike, then keep hitting through the stun window.",
    "Use Reckless Swing on cooldown during Counter Strike since true damage ignores the dodge.",
@@ -1758,7 +1758,7 @@
     "winRate": 0
    }
   ],
-  "why": "Mini Gnar wants to kite and poke, but Rumble's Flamespitter and Electro-Harpoon out-trade the boomerang at the same range and push the wave faster. The Equalizer punishes Gnar's Hop engages and zones Mega Gnar away from the wall slam he needs to win fights. Rumble won 10 of 16 pro games (62.5%) by winning both the Mini poke war and the Mega engage denial.",
+  "why": "Mini Gnar wants to kite and poke, but Rumble's Flamespitter and Electro-Harpoon out-trade the boomerang at the same range and push the wave faster. The Equalizer punishes Gnar's Hop engages and zones Mega Gnar away from the wall slam he needs to win fights.",
   "tips": [
    "Keep heat high and walk forward with Flamespitter whenever Gnar steps up for a boomerang trade.",
    "Drop The Equalizer on Gnar's landing spot or behind him when he Hops in to force a bad transform fight.",
@@ -1981,7 +1981,7 @@
     "winRate": 0.75
    }
   ],
-  "why": "Rumble's damage is almost entirely magic, and Galio's Shield of Durand magic shield plus base durability absorb Flamespitter trades that would melt most top laners. Galio also clears waves with Winds of War and can follow any teleport play with Hero's Entrance, matching Rumble's map pressure. Galio won 9 of 14 pro games (64.3%) by negating Rumble's damage type and matching his roams.",
+  "why": "Rumble's damage is almost entirely magic, and Galio's Shield of Durand magic shield plus base durability absorb Flamespitter trades that would melt most top laners. Galio also clears waves with Winds of War and can follow any teleport play with Hero's Entrance, matching Rumble's map pressure.",
   "tips": [
    "Trade with Winds of War and your magic shield up so Flamespitter never wins the health exchange.",
    "Save Shield of Durand taunt for when Rumble overheats or your jungler arrives, not for poke.",
@@ -2214,7 +2214,7 @@
     "winRate": 1
    }
   ],
-  "why": "Ambessa chains dashes to stick to a target, but Ragnarok makes Olaf immune to her knockback and slow effects while he runs her down. Olaf's true damage and sustain also win the extended melee trades Ambessa needs after her burst ends. Olaf won 8 of 14 pro games (57.1%) in this older-meta pairing.",
+  "why": "Ambessa chains dashes to stick to a target, but Ragnarok makes Olaf immune to her knockback and slow effects while he runs her down. Olaf's true damage and sustain also win the extended melee trades Ambessa needs after her burst ends.",
   "tips": [
    "Wait for Ambessa to spend her dashes, then use Ragnarok and Ghost-style chase to stay on her.",
    "Trade with Reckless Swing whenever she dashes in; she cannot disengage once her mobility is down.",
@@ -2435,7 +2435,7 @@
     "winRate": 1
    }
   ],
-  "why": "Jayce should poke Rumble out, but Rumble's Scrap Shield absorbs Shock Blast poke and Flamespitter pushes the wave so Jayce cannot freeze or zone. The Equalizer also covers Jayce's hammer engage and the river approaches Jayce wants to control. Rumble won 10 of 11 pro games (90.9%), the strongest rate in this role, by shielding the poke and owning the wave.",
+  "why": "Jayce should poke Rumble out, but Rumble's Scrap Shield absorbs Shock Blast poke and Flamespitter pushes the wave so Jayce cannot freeze or zone. The Equalizer also covers Jayce's hammer engage and the river approaches Jayce wants to control.",
   "tips": [
    "Use Scrap Shield on Jayce's Shock Blast cooldown so his poke never chips your health down.",
    "Push with Flamespitter early to deny Jayce a freeze and force him to farm under tower.",
@@ -2613,7 +2613,7 @@
     "winRate": 1
    }
   ],
-  "why": "K'Sante wants to soak a combo and drag his opponent away with All Out, but Ambessa's repeated dashes follow him through every reposition and keep damage landing. Her Public Execution also locks K'Sante down before he can isolate a carry or escape. Ambessa won 6 of 10 pro games (60.0%) by never letting K'Sante reset the fight on his terms.",
+  "why": "K'Sante wants to soak a combo and drag his opponent away with All Out, but Ambessa's repeated dashes follow him through every reposition and keep damage landing. Her Public Execution also locks K'Sante down before he can isolate a carry or escape.",
   "tips": [
    "Chain dashes after K'Sante uses Path Maker so he cannot create distance between trades.",
    "Save Public Execution for when K'Sante starts All Out or tries to drag your teammate away.",
@@ -2783,7 +2783,7 @@
     "winRate": 1
    }
   ],
-  "why": "Olaf's Ragnarok gives him huge resistances to survive duels, but Trundle's Subjugate steals those exact stats and turns Olaf's ultimate into Trundle's own durability. Frozen Domain also matches Olaf's chase, and Chomp trades keep Olaf from sustaining ahead. Trundle won 6 of 10 pro games (60.0%) because stealing Ragnarok's resistances flips the stat-check Olaf relies on.",
+  "why": "Olaf's Ragnarok gives him huge resistances to survive duels, but Trundle's Subjugate steals those exact stats and turns Olaf's ultimate into Trundle's own durability. Frozen Domain also matches Olaf's chase, and Chomp trades keep Olaf from sustaining ahead.",
   "tips": [
    "Cast Subjugate the moment Olaf uses Ragnarok so you steal the bonus resistances for yourself.",
    "Fight inside Frozen Domain to match Olaf's attack speed and movement during the all-in.",
@@ -2946,7 +2946,7 @@
     "winRate": 0
    }
   ],
-  "why": "Olaf wants to run Camille down in a straight line, but Camille's Hookshot escapes the chase and her second Precision Protocol deals true damage Olaf cannot itemise against. Hextech Ultimatum also traps Olaf away from his Undertow axes, cutting the resets his all-in needs. Camille won 6 of 10 pro games (60.0%) by leaving when Olaf commits and returning with true damage.",
+  "why": "Olaf wants to run Camille down in a straight line, but Camille's Hookshot escapes the chase and her second Precision Protocol deals true damage Olaf cannot itemise against. Hextech Ultimatum also traps Olaf away from his Undertow axes, cutting the resets his all-in needs.",
   "tips": [
    "Use Hookshot to a wall whenever Olaf uses Ragnarok instead of trading into his ultimate.",
    "Wait for the second Precision Protocol true damage before committing to a full trade.",
@@ -3103,7 +3103,7 @@
     "winRate": 0.625
    }
   ],
-  "why": "K'Sante builds resistances to survive burst, but Gwen's Snip Snip deals true damage at the centre and her passive adds percent-health magic damage on every hit. Hallowed Mist also denies K'Sante clean engage angles while Gwen keeps cutting. Gwen won 6 of 9 pro games (66.7%) because true and percent-health damage ignore the tank stats K'Sante stacks.",
+  "why": "K'Sante builds resistances to survive burst, but Gwen's Snip Snip deals true damage at the centre and her passive adds percent-health magic damage on every hit. Hallowed Mist also denies K'Sante clean engage angles while Gwen keeps cutting.",
   "tips": [
    "Aim the centre of Snip Snip! on K'Sante to land the true damage portion every trade.",
    "Stand inside Hallowed Mist during fights so K'Sante cannot target you cleanly from outside it.",
@@ -3264,7 +3264,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Ambessa out-dashes most fighters, but Camille's Hookshot matches her mobility and Tactical Sweep slows her re-engage. Hextech Ultimatum then locks Ambessa in place where Precision Protocol true damage wins the duel she cannot kite. Camille won 5 of 9 pro games (55.6%) in a close pairing decided by who controls the engage distance.",
+  "why": "Ambessa out-dashes most fighters, but Camille's Hookshot matches her mobility and Tactical Sweep slows her re-engage. Hextech Ultimatum then locks Ambessa in place where Precision Protocol true damage wins the duel she cannot kite.",
   "tips": [
    "Use Tactical Sweep while Ambessa dashes in to slow her and win the short trade.",
    "Save Hookshot to follow Ambessa's escape dash or to leave before her full combo lands.",
@@ -3419,7 +3419,7 @@
     "winRate": 1
    }
   ],
-  "why": "Renekton wants early Slice and Dice all-ins, but Mini Gnar pokes him down with Boomerang Throw before he can reach the wave. When Renekton finally dashes in, Mega Gnar's stuns and percent-health damage win the extended fight Renekton falls off from. Gnar won 5 of 9 pro games (55.6%) by surviving the early power spike and scaling past it.",
+  "why": "Renekton wants early Slice and Dice all-ins, but Mini Gnar pokes him down with Boomerang Throw before he can reach the wave. When Renekton finally dashes in, Mega Gnar's stuns and percent-health damage win the extended fight Renekton falls off from.",
   "tips": [
    "Poke Renekton with Boomerang Throw whenever he walks up to build fury on the wave.",
    "Hop backward as Renekton uses Slice and Dice so his second dash cannot reach you.",
@@ -3594,7 +3594,7 @@
     "winRate": 1
    }
   ],
-  "why": "Gnar controls lane with Mini range, but Twisted Fate matches the poke with Wild Cards and Pick a Card gold card stops Gnar's Hop engage cold. Destiny also lets Twisted Fate follow Gnar's teleport plays or punish his split-push with a numbers advantage. Twisted Fate won 5 of 9 pro games (55.6%) in this flex pairing by denying Gnar's engage timing.",
+  "why": "Gnar controls lane with Mini range, but Twisted Fate matches the poke with Wild Cards and Pick a Card gold card stops Gnar's Hop engage cold. Destiny also lets Twisted Fate follow Gnar's teleport plays or punish his split-push with a numbers advantage.",
   "tips": [
    "Lock a gold card whenever Gnar Hops forward or starts building rage near your team.",
    "Clear waves with Red Card and Wild Cards to match Gnar's push before roaming with Destiny.",
@@ -3749,7 +3749,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Aatrox needs to land sweet-spot Q hits to heal and win trades, but Ambessa dashes through the Q zones and stays inside the range where Aatrox deals least. Her mobility also dodges Infernal Chains, so Aatrox never locks her down for a full combo. Ambessa won 5 of 9 pro games (55.6%) in this older-meta pairing.",
+  "why": "Aatrox needs to land sweet-spot Q hits to heal and win trades, but Ambessa dashes through the Q zones and stays inside the range where Aatrox deals least. Her mobility also dodges Infernal Chains, so Aatrox never locks her down for a full combo.",
   "tips": [
    "Dash inside Aatrox's Q sweet spots so his hits deal reduced damage and miss the knock-up.",
    "Save a dash to exit whenever Aatrox lands Infernal Chains instead of fighting in the pull zone.",
@@ -3910,7 +3910,7 @@
     "winRate": 1
    }
   ],
-  "why": "Mini Gnar kites with slows and Hop, but Ragnarok removes those slows and lets Olaf run straight onto him. Mega Gnar's stuns also fail against Ragnarok, so Gnar has no form that stops the chase. Olaf won 4 of 7 pro games (57.1%) by removing Gnar's kiting tools in both forms.",
+  "why": "Mini Gnar kites with slows and Hop, but Ragnarok removes those slows and lets Olaf run straight onto him. Mega Gnar's stuns also fail against Ragnarok, so Gnar has no form that stops the chase.",
   "tips": [
    "Use Ragnarok as Gnar transforms or Hops so neither his stuns nor slows can stop you.",
    "Chase Mini Gnar before rage fills; he cannot fight back without Mega stats.",
@@ -4064,7 +4064,7 @@
     "winRate": 1
    }
   ],
-  "why": "Vayne top relies on Tumble kiting and Condemn to keep fighters away, but Ragnarok makes Olaf immune to Condemn and slows while he closes the gap. Once Olaf reaches her, Vayne's low base health cannot survive Reckless Swing true damage and Undertow resets. Olaf won 7 of 8 pro games (87.5%) because Vayne's only peel tools stop working the moment Olaf ults.",
+  "why": "Vayne top relies on Tumble kiting and Condemn to keep fighters away, but Ragnarok makes Olaf immune to Condemn and slows while he closes the gap. Once Olaf reaches her, Vayne's low base health cannot survive Reckless Swing true damage and Undertow resets.",
   "tips": [
    "Do not use Ragnarok until Vayne has shown Tumble or is positioned for a Condemn attempt.",
    "Throw Undertow through Vayne's Tumble path and pick up the axe to keep the chase going.",
@@ -4209,7 +4209,7 @@
     "winRate": 1
    }
   ],
-  "why": "Zaahen stacks Determination in extended fights and revives when filled, so trades must end fast or not happen. Ambessa's dash chains let her take short burst trades and leave before Determination fills, denying the revive value entirely. Ambessa won all 6 pro games (100%), though the sample is small, by refusing the long duel Zaahen needs.",
+  "why": "Zaahen stacks Determination in extended fights and revives when filled, so trades must end fast or not happen. Ambessa's dash chains let her take short burst trades and leave before Determination fills, denying the revive value entirely.",
   "tips": [
    "Take one dash-in combo and dash out before Zaahen stacks Determination from hitting you.",
    "Save Public Execution for after Zaahen's revive is spent or when he cannot trigger it.",
@@ -4356,7 +4356,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Jayce pokes and knocks Olaf back with Thundering Blow, but Ragnarok ignores the knockback and slow effects so one committed chase reaches him. Olaf's sustain then wins the melee trade Jayce's hammer form cannot finish. Olaf won 5 of 8 pro games (62.5%) in this older-meta pairing.",
+  "why": "Jayce pokes and knocks Olaf back with Thundering Blow, but Ragnarok ignores the knockback and slow effects so one committed chase reaches him. Olaf's sustain then wins the melee trade Jayce's hammer form cannot finish.",
   "tips": [
    "Hold Ragnarok for Jayce's hammer form engage so his knockback cannot save him.",
    "Run through Shock Blast poke without stopping; your sustain recovers the chip damage.",
@@ -4513,7 +4513,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Vi follows Jarvan IV wherever he goes: Cease and Desist stays locked on through his flag-and-drag escape, so his own engage becomes his isolation. Inside Cataclysm she out-duels him with Denting Blows percent-health damage and armor shred, and Vault Breaker gives her a second dash to chase or leave once the cage drops. She won 58% of 31 pro games in this pairing.",
+  "why": "Vi follows Jarvan IV wherever he goes: Cease and Desist stays locked on through his flag-and-drag escape, so his own engage becomes his isolation. Inside Cataclysm she out-duels him with Denting Blows percent-health damage and armor shred, and Vault Breaker gives her a second dash to chase or leave once the cage drops.",
   "tips": [
    "Hold Cease and Desist until Jarvan IV has used his flag combo, then lock onto him so he cannot drag himself away.",
    "Charge Vault Breaker to leave Cataclysm only after Jarvan IV has spent his knock-up, so the dash cannot be interrupted.",
@@ -4892,7 +4892,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Pantheon answers Lee Sin's early skirmishing with a point-and-click stun that Lee Sin cannot dodge, then blocks the return burst by facing him with Aegis Assault. Empowered Comet Spears win the level-3 duel before Lee Sin's mobility comes online, and Grand Starfall lets Pantheon answer Lee Sin's ganks across the map instead of chasing him through the jungle. Pantheon took 57% of 21 pro games here.",
+  "why": "Pantheon answers Lee Sin's early skirmishing with a point-and-click stun that Lee Sin cannot dodge, then blocks the return burst by facing him with Aegis Assault. Empowered Comet Spears win the level-3 duel before Lee Sin's mobility comes online, and Grand Starfall lets Pantheon answer Lee Sin's ganks across the map instead of chasing him through the jungle.",
   "tips": [
    "Open duels with Shield Vault only when your passive is stacked, so the empowered Comet Spear follows the stun.",
    "Face Lee Sin with Aegis Assault as soon as he lands Sonic Wave, so his second cast and autos hit the shield.",
@@ -5181,7 +5181,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Naafiri's Packmates stand between her and Vi, so Vault Breaker keeps colliding with a hound instead of the champion Vi wants to lock down. When Vi does commit, Naafiri's burst, bleed and healing from her daggers out-trade Vi's shield in the extended fight, and her ultimate's brief untargetability plus extra Packmates make the follow-up messy. The pairing is close in pro play, at 55% for Naafiri over 20 games.",
+  "why": "Naafiri's Packmates stand between her and Vi, so Vault Breaker keeps colliding with a hound instead of the champion Vi wants to lock down. When Vi does commit, Naafiri's burst, bleed and healing from her daggers out-trade Vi's shield in the extended fight, and her ultimate's brief untargetability plus extra Packmates make the follow-up messy.",
   "tips": [
    "Throw Darkin Daggers from behind your Packmates so Vi must walk through them to reach you.",
    "Save your ultimate for the moment Vi starts her ultimate dash, then use the extra Packmates to swarm her on landing.",
@@ -5461,7 +5461,7 @@
     "winRate": 0
    }
   ],
-  "why": "Pantheon punishes Vi's telegraphed engage: Shield Vault stuns her out of a Vault Breaker charge, and Aegis Assault turned toward her soaks the burst that follows Cease and Desist. His empowered early damage wins duels before Vi finishes her first item, which is why pro teams went 63% with him over 19 games. Grand Starfall also matches Vi's gank pressure without needing to walk through her jungle.",
+  "why": "Pantheon punishes Vi's telegraphed engage: Shield Vault stuns her out of a Vault Breaker charge, and Aegis Assault turned toward her soaks the burst that follows Cease and Desist. His empowered early damage wins duels before Vi finishes her first item. Grand Starfall also matches Vi's gank pressure without needing to walk through her jungle.",
   "tips": [
    "Stun Vi while she is charging Vault Breaker to cancel the dash and leave her stranded in front of your team.",
    "Turn Aegis Assault toward Vi the instant her ultimate lands on you, then counter with an empowered Comet Spear.",
@@ -6226,7 +6226,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Nocturne turns Jarvan IV's engage against him: Shroud of Darkness blocks the flag-combo knock-up or the Cataclysm follow-up, and once Jarvan IV has dashed in he has no way out of the fear tether. Paranoia also answers Jarvan IV anywhere on the map, diving the back line while Jarvan IV is stuck at the front. Pro teams won 67% of 15 games with this answer.",
+  "why": "Nocturne turns Jarvan IV's engage against him: Shroud of Darkness blocks the flag-combo knock-up or the Cataclysm follow-up, and once Jarvan IV has dashed in he has no way out of the fear tether. Paranoia also answers Jarvan IV anywhere on the map, diving the back line while Jarvan IV is stuck at the front.",
   "tips": [
    "Pop Shroud of Darkness as Jarvan IV's flag lands, so his dash knocks up nothing and strands him in your team.",
    "Cast Paranoia in response to a Cataclysm engage and dive the carries he left behind.",
@@ -6440,7 +6440,7 @@
     "winRate": 1
    }
   ],
-  "why": "Cataclysm is close to a hard counter to Naafiri's kit: her dashes need a target or a short hop, and neither crosses the cage wall, so she and her Packmates are trapped in a small circle with Jarvan IV. His flag combo knocks her up mid-dash, his passive hits for percent health through her healing, and she has no way to reach the back line she wants. Jarvan IV won 92% of 12 pro games in this pairing.",
+  "why": "Cataclysm is close to a hard counter to Naafiri's kit: her dashes need a target or a short hop, and neither crosses the cage wall, so she and her Packmates are trapped in a small circle with Jarvan IV. His flag combo knocks her up mid-dash, his passive hits for percent health through her healing, and she has no way to reach the back line she wants.",
   "tips": [
    "Save Cataclysm until Naafiri has used her dash, then cage her so she cannot reach your carries.",
    "Aim the flag combo at the spot Naafiri's dash will land, not at where she starts it.",
@@ -6621,7 +6621,7 @@
     "winRate": 0.4
    }
   ],
-  "why": "Xin Zhao beats Vi at her own game of committing fully: Crescent Guard knocks her team away and makes him immune to damage from outside the circle, so a Cease and Desist dive becomes a one-on-one he is built to win. His passive healing and Three Talon Strike sustain through her burst, and Audacious Charge sticks to her when she tries to Vault Breaker away. He won 75% of 12 pro games here.",
+  "why": "Xin Zhao beats Vi at her own game of committing fully: Crescent Guard knocks her team away and makes him immune to damage from outside the circle, so a Cease and Desist dive becomes a one-on-one he is built to win. His passive healing and Three Talon Strike sustain through her burst, and Audacious Charge sticks to her when she tries to Vault Breaker away.",
   "tips": [
    "Cast Crescent Guard right after Vi's ultimate lands on you to knock her team away and duel her alone.",
    "Hold Audacious Charge until Vi starts Vault Breaker, then dash to her so she cannot create distance.",
@@ -6971,7 +6971,7 @@
     "winRate": 0
    }
   ],
-  "why": "Skarner simply does not die to Pantheon's first rotation: his health stacking and shield absorb the empowered Comet Spear burst that kills squishier junglers. While Pantheon waits on cooldowns, Ixtal's Impact can run him into a wall, and Impale suppresses him so he cannot raise Aegis Assault or stun his way out while Skarner's team collapses. That durability flipped the early-game matchup to 60% for Skarner over 10 pro games.",
+  "why": "Skarner simply does not die to Pantheon's first rotation: his health stacking and shield absorb the empowered Comet Spear burst that kills squishier junglers. While Pantheon waits on cooldowns, Ixtal's Impact can run him into a wall, and Impale suppresses him so he cannot raise Aegis Assault or stun his way out while Skarner's team collapses.",
   "tips": [
    "Drag Pantheon toward your team with Impale before he can raise his shield, so he takes the full collapse.",
    "Take the first Comet Spear trade without retreating, then charge him once his empowered passive is spent.",
@@ -7134,7 +7134,7 @@
     "winRate": 0
    }
   ],
-  "why": "Nocturne punishes Naafiri for doing the one thing she must do, which is stay glued to her target: the fear tether completes while she and her Packmates are committed, and Shroud of Darkness can eat a Darkin Dagger or her dash follow-up. His Duskbringer trail also lets him match her movement during her ultimate and keep auto-attacking after her burst ends. Pro teams won 67% of 9 games answering Naafiri this way.",
+  "why": "Nocturne punishes Naafiri for doing the one thing she must do, which is stay glued to her target: the fear tether completes while she and her Packmates are committed, and Shroud of Darkness can eat a Darkin Dagger or her dash follow-up. His Duskbringer trail also lets him match her movement during her ultimate and keep auto-attacking after her burst ends.",
   "tips": [
    "Tether Naafiri the moment she dashes onto you and keep walking with her so the fear triggers.",
    "Save Shroud of Darkness for her second dagger cast to deny the healing her trade depends on.",
@@ -7454,7 +7454,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Jarvan IV answers Skarner's charge with a faster interrupt: the flag combo's knock-up stops Ixtal's Impact before it reaches a wall or a carry. Cataclysm then splits Skarner from the team following his engage, and Jarvan IV's percent-health passive plus flag attack speed let him actually damage the health stacker inside the cage. He took 71% of 7 pro games in the pairing.",
+  "why": "Jarvan IV answers Skarner's charge with a faster interrupt: the flag combo's knock-up stops Ixtal's Impact before it reaches a wall or a carry. Cataclysm then splits Skarner from the team following his engage, and Jarvan IV's percent-health passive plus flag attack speed let him actually damage the health stacker inside the cage.",
   "tips": [
    "Aim your flag combo across Skarner's charge path to knock him up before he reaches your back line.",
    "Cage Skarner after his charge ends, away from the teammates who would follow his ultimate.",
@@ -7952,7 +7952,7 @@
     "winRate": 0
    }
   ],
-  "why": "Naafiri's Packmates keep attacking through Wukong's tricks better than a single-target duelist does, surrounding him after Warrior Trickster so the brief invisibility buys less distance, and her daggers give her healing in the long trade after Cyclone ends. Her dash also lets her re-stick to the real Wukong once the clone fades. The pro edge is real but small at 7 games, and the exact clone interaction is hard to verify without watching the games, so treat this one cautiously.",
+  "why": "Naafiri's Packmates keep attacking through Wukong's tricks better than a single-target duelist does, surrounding him after Warrior Trickster so the brief invisibility buys less distance, and her daggers give her healing in the long trade after Cyclone ends. Her dash also lets her re-stick to the real Wukong once the clone fades.",
   "tips": [
    "Send Packmates in first and hold your dash until Wukong's clone has faded, then jump the real champion.",
    "Land both Darkin Daggers before committing, so the bleed and healing carry the trade after Cyclone.",
@@ -8267,7 +8267,7 @@
     "winRate": 1
    }
   ],
-  "why": "Qiyana denies Pantheon his guaranteed stun: with a brush element held, Edge of Ixtal turns her invisible, and a point-and-click Shield Vault cannot be cast on a target Pantheon cannot see. In the jungle she also fights next to walls, where Supreme Display of Talent stuns Pantheon for her full burst before his shield stance matters. Pro teams won all 6 games sampled, though that is too few to call proven.",
+  "why": "Qiyana denies Pantheon his guaranteed stun: with a brush element held, Edge of Ixtal turns her invisible, and a point-and-click Shield Vault cannot be cast on a target Pantheon cannot see. In the jungle she also fights next to walls, where Supreme Display of Talent stuns Pantheon for her full burst before his shield stance matters.",
   "tips": [
    "Hold a brush element whenever Pantheon is near, and go invisible the moment he walks at you.",
    "Drag fights toward jungle walls so your ultimate stuns Pantheon before he can raise his shield.",
@@ -8424,7 +8424,7 @@
     "winRate": 1
    }
   ],
-  "why": "Wukong's clone eats the one ability Pantheon cannot afford to waste: Warrior Trickster leaves a decoy that can take Shield Vault's stun while the real Wukong repositions. His passive stacks armor and regeneration the longer Pantheon stays in, which blunts the burst-then-stun pattern, and Cyclone's knock-up interrupts Pantheon's shield stance and second engage. Wukong won 86% of a small 7-game pro sample.",
+  "why": "Wukong's clone eats the one ability Pantheon cannot afford to waste: Warrior Trickster leaves a decoy that can take Shield Vault's stun while the real Wukong repositions. His passive stacks armor and regeneration the longer Pantheon stays in, which blunts the burst-then-stun pattern, and Cyclone's knock-up interrupts Pantheon's shield stance and second engage.",
   "tips": [
    "Tap Warrior Trickster as Pantheon leaps with Shield Vault so the clone takes the stun.",
    "Cast Cyclone when Pantheon raises his shield stance, then use the second spin after he tries to re-engage.",
@@ -8877,7 +8877,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Wukong breaks Lee Sin's combo at its first step, since Sonic Wave can land on the clone left by Warrior Trickster while the real Wukong steps out of the follow-up dash. Crashing Blow shreds Lee Sin's armor for the extended trade his passive is built to win, and Cyclone knocks Lee Sin up through his second engage instead of letting him kick and leave. Pro teams took 71% of 7 games with this answer.",
+  "why": "Wukong breaks Lee Sin's combo at its first step, since Sonic Wave can land on the clone left by Warrior Trickster while the real Wukong steps out of the follow-up dash. Crashing Blow shreds Lee Sin's armor for the extended trade his passive is built to win, and Cyclone knocks Lee Sin up through his second engage instead of letting him kick and leave.",
   "tips": [
    "Leave your clone in Lee Sin's Sonic Wave path and step sideways before he takes the second cast.",
    "Shred Lee Sin with Crashing Blow before casting Cyclone, so both spins hit reduced armor.",
@@ -9028,7 +9028,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Galio shrugs off Orianna's ball poke with his magic shield and bulk, then clears the wave with Winds of War and Colossal Smash to deny her the slow push she wants. Once Orianna steps up to contest the crash, Shield of Durand taunts her in place and Justice Punch plus a jungler turn her lack of mobility into a kill. In pro play that priority lets Galio leave first with Hero's Entrance and decide side-lane fights Orianna can only answer late, which drove a 65% win rate in 20 games.",
+  "why": "Galio shrugs off Orianna's ball poke with his magic shield and bulk, then clears the wave with Winds of War and Colossal Smash to deny her the slow push she wants. Once Orianna steps up to contest the crash, Shield of Durand taunts her in place and Justice Punch plus a jungler turn her lack of mobility into a kill.",
   "tips": [
    "Crash the wave with Winds of War and Colossal Smash, then move first and arrive at the side lane before Orianna finishes clearing.",
    "Save Shield of Durand for when Orianna walks into taunt range to last-hit; taunt, Justice Punch, then let your jungler finish her.",
@@ -9308,7 +9308,7 @@
     "winRate": 0.8
    }
   ],
-  "why": "Orianna matches Viktor's waveclear from longer effective range by parking the ball on the wave, so he cannot walk up for a free Death Ray without eating Command: Attack and Shockwave threat. Her shield absorbs his poke trades and her ball zones the narrow river entrances where Viktor wants to place Gravity Field. Pro teams used that neutral control to reach teamfights even, where a multi-man Shockwave out-values Viktor's storm, producing a 64.7% win rate in 17 games.",
+  "why": "Orianna matches Viktor's waveclear from longer effective range by parking the ball on the wave, so he cannot walk up for a free Death Ray without eating Command: Attack and Shockwave threat. Her shield absorbs his poke trades and her ball zones the narrow river entrances where Viktor wants to place Gravity Field.",
   "tips": [
    "Keep the ball on the front of the wave so Viktor must step into Command: Attack range to clear with Death Ray.",
    "Save Command: Protect for Viktor's Death Ray trades and return damage while his laser is on cooldown.",
@@ -9561,7 +9561,7 @@
     "winRate": 0.75
    }
   ],
-  "why": "Viktor answers Syndra by clearing from behind his own wave with Death Ray, staying outside Dark Sphere range while matching her push. Gravity Field placed on himself punishes her walk-up for Scatter the Weak, and his shield from Siphon Power soaks the first burst rotation so Unleashed Power rarely one-shots him. That stability let pro Viktors survive lane and out-scale into teamfight zoning, winning 64.7% of 17 games.",
+  "why": "Viktor answers Syndra by clearing from behind his own wave with Death Ray, staying outside Dark Sphere range while matching her push. Gravity Field placed on himself punishes her walk-up for Scatter the Weak, and his shield from Siphon Power soaks the first burst rotation so Unleashed Power rarely one-shots him.",
   "tips": [
    "Clear with upgraded Death Ray from max range and never walk past your wave to trade while Syndra holds Scatter the Weak.",
    "Drop Gravity Field at your feet when Syndra steps forward and walk out only after she spends her stun.",
@@ -9786,7 +9786,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Cassiopeia out-trades Orianna up close with Twin Fang, but Orianna never has to enter that range: she farms and pokes through the wave with the ball and keeps Cassiopeia pinned. Miasma cannot stop ball movement, and Cassiopeia's short range makes her an easy Shockwave target when she tries to chase past the wave. Pro Oriannas kept the lane at arm's length and won the grouped fights, taking 68.8% of 16 games.",
+  "why": "Cassiopeia out-trades Orianna up close with Twin Fang, but Orianna never has to enter that range: she farms and pokes through the wave with the ball and keeps Cassiopeia pinned. Miasma cannot stop ball movement, and Cassiopeia's short range makes her an easy Shockwave target when she tries to chase past the wave.",
   "tips": [
    "Farm with Command: Attack through the wave and only auto-attack Cassiopeia when she steps up for a last hit.",
    "Stay outside Twin Fang range after she lands Noxious Blast; re-engage only when her poison is about to expire.",
@@ -10023,7 +10023,7 @@
     "winRate": 1
    }
   ],
-  "why": "Orianna denies Akali the lane she needs by shoving waves under tower, where Akali's energy and shroud are wasted on farm instead of trades. The ball sits on Akali's likely dash path, Command: Protect shields the first burst, and Shockwave damages her even when she hides in Twilight Shroud. Pro teams used that push to move first and punish Akali's weak early waveclear, winning 56.3% of 16 games.",
+  "why": "Orianna denies Akali the lane she needs by shoving waves under tower, where Akali's energy and shroud are wasted on farm instead of trades. The ball sits on Akali's likely dash path, Command: Protect shields the first burst, and Shockwave damages her even when she hides in Twilight Shroud.",
   "tips": [
    "Shove every wave before level 6 so Akali must spend energy on minions instead of trading onto you.",
    "Keep the ball between you and Akali and shield yourself the moment she lands Shuriken Flip.",
@@ -10261,7 +10261,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Ryze answers Ahri by hard-shoving with Overload and Spell Flux, removing the minion-free angles she needs for Charm and forcing her to spend mana on the wave. Rune Prison is point-and-click, so Ahri's Spirit Rush dashes do not dodge his root, and he can hold her for a jungler or a burst trade. Pro Ryzes used that push and Realm Warp to match Ahri's roams instead of chasing them, winning 60% of 15 games.",
+  "why": "Ryze answers Ahri by hard-shoving with Overload and Spell Flux, removing the minion-free angles she needs for Charm and forcing her to spend mana on the wave. Rune Prison is point-and-click, so Ahri's Spirit Rush dashes do not dodge his root, and he can hold her for a jungler or a burst trade.",
   "tips": [
    "Spread Spell Flux through the wave and clear first, so Ahri has no clear line for Charm.",
    "Hold Rune Prison until Ahri uses a Spirit Rush dash, then root her landing spot for your jungler.",
@@ -10495,7 +10495,7 @@
     "winRate": 0
    }
   ],
-  "why": "Ryze matches Anivia's waveclear with Spell Flux bounces and survives her burst combo because Rebirth gives her a second health bar he struggles to finish alone. His point-and-click Rune Prison stops Anivia from kiting freely, and Realm Warp lets his team collapse before she can set up Glacial Storm around an objective. Pro Ryzes played for those grouped arrivals rather than solo kills, winning 57.1% of 14 games.",
+  "why": "Ryze matches Anivia's waveclear with Spell Flux bounces and survives her burst combo because Rebirth gives her a second health bar he struggles to finish alone. His point-and-click Rune Prison stops Anivia from kiting freely, and Realm Warp lets his team collapse before she can set up Glacial Storm around an objective.",
   "tips": [
    "Bounce Spell Flux off the wave to match Anivia's clear without walking into Flash Frost range.",
    "Save Rune Prison for when Anivia steps up to place her wall and root her before the wall separates you from your team.",
@@ -10700,7 +10700,7 @@
     "winRate": 1
    }
   ],
-  "why": "Orianna out-ranges Ryze's short Spell Flux and Overload reach, poking him every time he steps up to spread Flux on the wave. Command: Protect shields his root-and-burst rotation, and Shockwave punishes him for standing inside his own wave to clear. Pro Oriannas kept Ryze under tower and arrived at fights with a health lead, winning 61.5% of 13 games.",
+  "why": "Orianna out-ranges Ryze's short Spell Flux and Overload reach, poking him every time he steps up to spread Flux on the wave. Command: Protect shields his root-and-burst rotation, and Shockwave punishes him for standing inside his own wave to clear.",
   "tips": [
    "Poke Ryze with Command: Attack each time he walks up to spread Spell Flux on the wave.",
    "Shield yourself as Rune Prison lands and trade back while his root is on cooldown.",
@@ -10889,7 +10889,7 @@
     "winRate": 1
    }
   ],
-  "why": "Annie punishes Ryze's short range because every Ryze trade requires walking into Disintegrate and Incinerate range with her stun charged. Summon: Tibbers gives her an area stun that Ryze cannot dodge while channeling Realm Warp, and Tibbers keeps damage on him after the first burst. Pro Annies used the permanent stun threat to zone Ryze off waves he must stand in to clear, winning 63.6% of 11 games.",
+  "why": "Annie punishes Ryze's short range because every Ryze trade requires walking into Disintegrate and Incinerate range with her stun charged. Summon: Tibbers gives her an area stun that Ryze cannot dodge while channeling Realm Warp, and Tibbers keeps damage on him after the first burst.",
   "tips": [
    "Keep your stun charged while Ryze clears and zone him off the wave without spending it.",
    "Use Tibbers to stun Ryze the moment he starts Realm Warp near your team.",
@@ -11060,7 +11060,7 @@
     "winRate": 1
    }
   ],
-  "why": "Cassiopeia is one of Akali's hardest lane answers because Miasma grounds her, removing her dash mobility, and Twin Fang damage keeps flowing once poison is applied even as Akali moves in Twilight Shroud. Petrifying Gaze also punishes Akali for facing her during a dash-in. Pro Cassiopeias held Miasma for the engage and won all 6 recorded games.",
+  "why": "Cassiopeia is one of Akali's hardest lane answers because Miasma grounds her, removing her dash mobility, and Twin Fang damage keeps flowing once poison is applied even as Akali moves in Twilight Shroud. Petrifying Gaze also punishes Akali for facing her during a dash-in.",
   "tips": [
    "Save Miasma until Akali dashes in, then place it under her feet so she cannot dash back out.",
    "Keep poison on Akali before she enters Twilight Shroud and keep casting Twin Fang at her last position.",
@@ -11243,7 +11243,7 @@
     "winRate": 1
    }
   ],
-  "why": "Twisted Fate does not need to kill Ryze in lane: he clears with Red Card and Wild Cards, then Destiny reveals Ryze's Realm Warp plays and Gate puts a Gold Card where Ryze arrives. Point-and-click Gold Card also stops Ryze from running at him during trades. Pro Twisted Fates matched Ryze's map move with a stronger numbers play, winning 60% of 10 games.",
+  "why": "Twisted Fate does not need to kill Ryze in lane: he clears with Red Card and Wild Cards, then Destiny reveals Ryze's Realm Warp plays and Gate puts a Gold Card where Ryze arrives. Point-and-click Gold Card also stops Ryze from running at him during trades.",
   "tips": [
    "Clear with Red Card on the melee minions and leave before Ryze can spread Spell Flux onto you.",
    "Ult after Ryze starts Realm Warp or leaves lane, and land with Gold Card already locked.",
@@ -11411,7 +11411,7 @@
     "winRate": 1
    }
   ],
-  "why": "Viktor controls Annie from range with Death Ray and Gravity Field, so she must Flash or walk through his zone to land a stun. His Siphon Power shield absorbs her first Disintegrate, and Chaos Storm chases her after she commits Tibbers without a dash to escape. Pro Viktors kept Annie at laser range and farmed into a teamfight lead, winning 77.8% of 9 games.",
+  "why": "Viktor controls Annie from range with Death Ray and Gravity Field, so she must Flash or walk through his zone to land a stun. His Siphon Power shield absorbs her first Disintegrate, and Chaos Storm chases her after she commits Tibbers without a dash to escape.",
   "tips": [
    "Poke Annie with Death Ray at max range and never step inside her Flash-Tibbers distance without Gravity Field ready.",
    "Place Gravity Field between you and Annie when she walks forward with stun charged.",
@@ -11565,7 +11565,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Ryze roots Yone mid-combo with point-and-click Rune Prison, breaking the Fate Sealed and Mortal Steel chain Yone needs to stay on target. Spell Flux clear also denies Yone free push, and Ryze's sustained Overload damage wins the extended trade once Yone's Soul Unbound timer forces him out. Pro Ryzes held root for the dash rather than poking with it, winning 66.7% of 9 games.",
+  "why": "Ryze roots Yone mid-combo with point-and-click Rune Prison, breaking the Fate Sealed and Mortal Steel chain Yone needs to stay on target. Spell Flux clear also denies Yone free push, and Ryze's sustained Overload damage wins the extended trade once Yone's Soul Unbound timer forces him out.",
   "tips": [
    "Hold Rune Prison until Yone dashes forward, then root him for a full Overload rotation.",
    "Shove with Spell Flux so Yone must use Mortal Steel on the wave instead of stacking it on you.",
@@ -11724,7 +11724,7 @@
     "winRate": 1
    }
   ],
-  "why": "Cassiopeia matches Anivia's post-6 waveclear with sustained Twin Fang damage and does not rely on one burst combo that Rebirth can absorb. Miasma grounds Anivia and blocks the repositioning she wants, while Cassiopeia's damage per second can kill both Anivia and her egg in one extended fight if she lands poison. Pro Cassiopeias played for those long trades rather than short pokes, winning 55.6% of 9 games.",
+  "why": "Cassiopeia matches Anivia's post-6 waveclear with sustained Twin Fang damage and does not rely on one burst combo that Rebirth can absorb. Miasma grounds Anivia and blocks the repositioning she wants, while Cassiopeia's damage per second can kill both Anivia and her egg in one extended fight if she lands poison.",
   "tips": [
    "Keep poison on Anivia with Noxious Blast and keep casting Twin Fang; win the long trade, not a short poke.",
    "Place Miasma under Anivia when she channels Glacial Storm so she cannot reposition inside it.",
@@ -11889,7 +11889,7 @@
     "winRate": 0
    }
   ],
-  "why": "Ryze survives Viktor's laser poke with sustained waveclear and answers Gravity Field by rooting Viktor and walking out before the stun stacks. Spell Flux clear matches Viktor's push, so Viktor cannot pin him and roam, and Ryze's repeated Overload rotations out-damage Viktor once the first laser is dodged. This older-meta entry won 55.6% across 9 games.",
+  "why": "Ryze survives Viktor's laser poke with sustained waveclear and answers Gravity Field by rooting Viktor and walking out before the stun stacks. Spell Flux clear matches Viktor's push, so Viktor cannot pin him and roam, and Ryze's repeated Overload rotations out-damage Viktor once the first laser is dodged.",
   "tips": [
    "Root Viktor and walk out of Gravity Field immediately; do not trade autos inside it.",
    "Spread Spell Flux through the wave to match Viktor's clear without standing on his Death Ray line.",
@@ -12043,7 +12043,7 @@
     "winRate": 1
    }
   ],
-  "why": "Syndra keeps Sylas at Dark Sphere range and answers his dash with Scatter the Weak, knocking him back before Kingslayer sustain turns the trade. Sylas also gets relatively little value from stealing Unleashed Power compared with stronger ultimates, so even a successful steal does not flip the matchup. Pro Syndras held their knockback for the dash instead of fishing with it, winning 62.5% of 8 games.",
+  "why": "Syndra keeps Sylas at Dark Sphere range and answers his dash with Scatter the Weak, knocking him back before Kingslayer sustain turns the trade. Sylas also gets relatively little value from stealing Unleashed Power compared with stronger ultimates, so even a successful steal does not flip the matchup.",
   "tips": [
    "Save Scatter the Weak until Sylas dashes or lands his chain; knock him back mid-combo, not before it.",
    "Poke with Dark Sphere while moving and never stand still in range of his chain.",
@@ -12187,7 +12187,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Orianna trades evenly with Syndra by shielding her burst and returning damage with the ball parked on Syndra's sphere line. Syndra must stand still to cast, which makes her a reliable Shockwave target, and Orianna's waveclear stops Syndra from getting the free push she uses to roam. Pro Oriannas played the neutral game and punished Syndra's immobility in fights, winning 62.5% of 8 games.",
+  "why": "Orianna trades evenly with Syndra by shielding her burst and returning damage with the ball parked on Syndra's sphere line. Syndra must stand still to cast, which makes her a reliable Shockwave target, and Orianna's waveclear stops Syndra from getting the free push she uses to roam.",
   "tips": [
    "Shield yourself when Syndra picks up a sphere and trade back while Scatter the Weak is down.",
    "Keep the ball beside the wave so Syndra must walk into it to last-hit.",
@@ -12331,7 +12331,7 @@
     "winRate": 1
    }
   ],
-  "why": "Cassiopeia's sustained Twin Fang damage cuts through Galio's tank stats better than burst mages do, and Miasma grounds him so he cannot Justice Punch out of poison range. Galio's taunt requires standing next to her, exactly where Petrifying Gaze and continuous poison punish him most. This older-meta answer won 62.5% of 8 games by winning extended trades Galio wants to shorten.",
+  "why": "Cassiopeia's sustained Twin Fang damage cuts through Galio's tank stats better than burst mages do, and Miasma grounds him so he cannot Justice Punch out of poison range. Galio's taunt requires standing next to her, exactly where Petrifying Gaze and continuous poison punish him most.",
   "tips": [
    "Keep poison rolling on Galio and kite backward while casting Twin Fang; never let the trade become short.",
    "Drop Miasma under Galio when he starts Shield of Durand so he cannot dash out after the taunt.",
@@ -12481,7 +12481,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Sylas answers Viktor by dashing through Gravity Field, then sustaining through Viktor's burst with Kingslayer while Viktor has no escape. Stealing Chaos Storm also gives Sylas Viktor's teamfight zone on a more mobile body. Pro Sylas players took the all-in after Death Ray missed and won 66.7% of 6 games.",
+  "why": "Sylas answers Viktor by dashing through Gravity Field, then sustaining through Viktor's burst with Kingslayer while Viktor has no escape. Stealing Chaos Storm also gives Sylas Viktor's teamfight zone on a more mobile body.",
   "tips": [
    "Dash in only after Viktor spends Death Ray on the wave, then stick with Kingslayer sustain.",
    "Use your chain to pull yourself across Gravity Field instead of walking through it.",
@@ -12631,7 +12631,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Jhin needs to root a target with Deadly Flourish and open Curtain Call, but Arcane Shift lets Ezreal leave both the root line and the ult cone after they start. Mystic Shot also pokes from outside Jhin's range between his slow shots, and Ezreal hits hardest while Jhin is stuck reloading. Ezreal won 19 of 29 pro games (65.5%) by never standing still for Jhin's set-up.",
+  "why": "Jhin needs to root a target with Deadly Flourish and open Curtain Call, but Arcane Shift lets Ezreal leave both the root line and the ult cone after they start. Mystic Shot also pokes from outside Jhin's range between his slow shots, and Ezreal hits hardest while Jhin is stuck reloading.",
   "tips": [
    "Save Arcane Shift for Deadly Flourish or Curtain Call instead of using it to jump forward for poke.",
    "Poke with Mystic Shot while Jhin has fired his fourth shot and is reloading.",
@@ -13000,7 +13000,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Lucian wants short dash-in bursts before his cooldowns run out, but Yunara builds Unleash stacks on the wave and then out-trades him once Cultivation of Spirit is active with bonus attack speed and splash hits. Her Arc of Judgment slow also stops Lucian chasing after his first dash. Yunara won 14 of 25 pro games (56.0%) in this older-meta pairing by surviving the first burst and winning the longer exchange.",
+  "why": "Lucian wants short dash-in bursts before his cooldowns run out, but Yunara builds Unleash stacks on the wave and then out-trades him once Cultivation of Spirit is active with bonus attack speed and splash hits. Her Arc of Judgment slow also stops Lucian chasing after his first dash.",
   "tips": [
    "Build Unleash stacks on minions first and only trade once Cultivation of Spirit is ready to activate.",
    "Use Arc of Judgment as Lucian dashes in so the slow cuts his follow-up damage short.",
@@ -13327,7 +13327,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Ezreal needs Mystic Shot poke to chip his lane down, but Spell Shield blocks a key Mystic Shot or Essence Flux and refunds the trade, while Ricochet and Boomerang Blade clear the wave faster than Ezreal can push. Once Sivir owns the push, Ezreal must farm under tower and cannot set up poke angles. Sivir won 16 of 21 pro games (76.2%) by deleting the wave and shielding the poke that matters.",
+  "why": "Ezreal needs Mystic Shot poke to chip his lane down, but Spell Shield blocks a key Mystic Shot or Essence Flux and refunds the trade, while Ricochet and Boomerang Blade clear the wave faster than Ezreal can push. Once Sivir owns the push, Ezreal must farm under tower and cannot set up poke angles.",
   "tips": [
    "Save Spell Shield for Essence Flux or a Mystic Shot aimed at you, not for poke hitting the wave.",
    "Push with Ricochet every wave so Ezreal must spend Mystic Shots on minions instead of you.",
@@ -13612,7 +13612,7 @@
     "winRate": 0.833
    }
   ],
-  "why": "Caitlyn wants to trap Ezreal under tower and poke him at max range, but Arcane Shift steps out of Yordle Snap Trap lines and over Piltover Peacemaker trades. Ezreal also farms safely with Mystic Shot when Caitlyn freezes, so her range never turns into a health lead she can dive on. Ezreal won 13 of 21 pro games (61.9%) by refusing Caitlyn's trap game and scaling into mid-game poke.",
+  "why": "Caitlyn wants to trap Ezreal under tower and poke him at max range, but Arcane Shift steps out of Yordle Snap Trap lines and over Piltover Peacemaker trades. Ezreal also farms safely with Mystic Shot when Caitlyn freezes, so her range never turns into a health lead she can dive on.",
   "tips": [
    "Farm with Mystic Shot from max range when Caitlyn freezes the wave near her traps.",
    "Use Arcane Shift sideways out of trap lines instead of blinking forward into Caitlyn's range.",
@@ -13882,7 +13882,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Lucian must dash in to deal his burst, but Arcane Shift takes Ezreal out of Piercing Light's line and away from the second half of Lucian's combo. From range, Mystic Shot keeps chipping Lucian whenever he steps up to farm, and Lucian has no way to close again once his dash is spent. Ezreal won 14 of 20 pro games (70.0%) by blinking out of the one trade Lucian wants.",
+  "why": "Lucian must dash in to deal his burst, but Arcane Shift takes Ezreal out of Piercing Light's line and away from the second half of Lucian's combo. From range, Mystic Shot keeps chipping Lucian whenever he steps up to farm, and Lucian has no way to close again once his dash is spent.",
   "tips": [
    "Blink away the moment Lucian dashes toward you, then turn and poke while his dash is down.",
    "Aim Mystic Shot through the wave edge when Lucian steps up for a last-hit.",
@@ -14143,7 +14143,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Lucian dashes in for a fast burst, but Xayah drops feathers on her way back and Bladecaller roots him if he keeps chasing through them. Featherstorm also makes Xayah untargetable through The Culling or a support engage, wasting Lucian's main kill window. Xayah won 12 of 19 pro games (63.2%) by punishing Lucian's forward dash instead of trading into it.",
+  "why": "Lucian dashes in for a fast burst, but Xayah drops feathers on her way back and Bladecaller roots him if he keeps chasing through them. Featherstorm also makes Xayah untargetable through The Culling or a support engage, wasting Lucian's main kill window.",
   "tips": [
    "Place feathers behind Lucian as he dashes in, then recall them with Bladecaller when he chases.",
    "Save Featherstorm to dodge a hard engage or Lucian's ultimate, not to start fights.",
@@ -14389,7 +14389,7 @@
     "winRate": 1
    }
   ],
-  "why": "Jhin sets up picks from long range, but Corki pokes back with Missile Barrage without needing to stand in Deadly Flourish range, and Valkyrie leaves the Curtain Call cone. Gatling Gun also shreds resistances in extended trades where Jhin's slow fire rate cannot keep up. Corki won 10 of 18 pro games (55.6%) by matching Jhin's range and winning trades that lasted past four shots.",
+  "why": "Jhin sets up picks from long range, but Corki pokes back with Missile Barrage without needing to stand in Deadly Flourish range, and Valkyrie leaves the Curtain Call cone. Gatling Gun also shreds resistances in extended trades where Jhin's slow fire rate cannot keep up.",
   "tips": [
    "Poke with Missile Barrage from outside Deadly Flourish range and save Valkyrie for Curtain Call.",
    "Use Gatling Gun before trading autos so the resistance shred boosts your full exchange.",
@@ -14632,7 +14632,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Ezreal relies on Arcane Shift to escape, but Ashe's Frost Shot slows every chase and Volley keeps him tagged so the blink never fully resets the trade. Enchanted Crystal Arrow also gives Ashe a long-range stun Ezreal cannot poke against, turning one hit into a full lane all-in. Ashe won 12 of 15 pro games (80.0%) by slowing Ezreal after his blink and starting fights he cannot kite.",
+  "why": "Ezreal relies on Arcane Shift to escape, but Ashe's Frost Shot slows every chase and Volley keeps him tagged so the blink never fully resets the trade. Enchanted Crystal Arrow also gives Ashe a long-range stun Ezreal cannot poke against, turning one hit into a full lane all-in.",
   "tips": [
    "Keep Frost Shot applied after Ezreal blinks so he cannot walk away from the trade.",
    "Use Volley to poke and slow before committing, not after Ezreal has already escaped.",
@@ -14848,7 +14848,7 @@
     "winRate": 0.8
    }
   ],
-  "why": "Caitlyn out-ranges Yunara early, but Yunara farms with splash attacks once Cultivation of Spirit is active and clears the waves Caitlyn needs for trap pressure under tower. When Caitlyn steps up to poke, Arc of Judgment's heavy slow lets Yunara close and win the extended trade Caitlyn cannot sustain. Yunara won 11 of 14 pro games (78.6%) by clearing through the range disadvantage and punishing Caitlyn's poke steps.",
+  "why": "Caitlyn out-ranges Yunara early, but Yunara farms with splash attacks once Cultivation of Spirit is active and clears the waves Caitlyn needs for trap pressure under tower. When Caitlyn steps up to poke, Arc of Judgment's heavy slow lets Yunara close and win the extended trade Caitlyn cannot sustain.",
   "tips": [
    "Stack Unleash on the wave and activate Cultivation of Spirit to clear before Caitlyn sets traps.",
    "Slow Caitlyn with Arc of Judgment when she steps forward for a headshot poke, then trade back.",
@@ -15055,7 +15055,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Yunara needs time in Transcendent State to pour out splash damage, but Kalista's Martial Poise hops keep her out of a fixed firing line and Rend stacks punish Yunara for staying in range. Kalista also wins the early all-in before Yunara has stacks or items, so Yunara rarely reaches her teamfight state ahead. Kalista won 9 of 13 pro games (69.2%) by hopping around Yunara's set-up and ending trades with Rend.",
+  "why": "Yunara needs time in Transcendent State to pour out splash damage, but Kalista's Martial Poise hops keep her out of a fixed firing line and Rend stacks punish Yunara for staying in range. Kalista also wins the early all-in before Yunara has stacks or items, so Yunara rarely reaches her teamfight state ahead.",
   "tips": [
    "Hop sideways with every attack so Yunara's splash and slow cannot track you in a straight line.",
    "Stack spears during short trades and Rend before Yunara can leave your range.",
@@ -15247,7 +15247,7 @@
     "winRate": 1
    }
   ],
-  "why": "Jhin and Caitlyn both play at long range, but Caitlyn's 650 range and Piltover Peacemaker let her poke and push without entering Deadly Flourish range. Yordle Snap Traps under Jhin's feet punish his slow reload, and he cannot match Caitlyn's waveclear to earn a recall first. Caitlyn won 8 of 13 pro games (61.5%) by owning range, wave, and trap ground at once.",
+  "why": "Jhin and Caitlyn both play at long range, but Caitlyn's 650 range and Piltover Peacemaker let her poke and push without entering Deadly Flourish range. Yordle Snap Traps under Jhin's feet punish his slow reload, and he cannot match Caitlyn's waveclear to earn a recall first.",
   "tips": [
    "Poke Jhin with Piltover Peacemaker through the wave whenever he reloads.",
    "Place traps on Jhin's likely reload and Curtain Call spots so he must walk around them.",
@@ -15439,7 +15439,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Jhin wants to set up from range, but Ashe matches him with Volley poke and Frost Shot slows that stop him repositioning between shots. Enchanted Crystal Arrow is also a faster, longer stun than anything Jhin can answer, so Ashe chooses when the lane fights. Ashe won 9 of 12 pro games (75.0%) by slowing Jhin's reload steps and starting the all-in first.",
+  "why": "Jhin wants to set up from range, but Ashe matches him with Volley poke and Frost Shot slows that stop him repositioning between shots. Enchanted Crystal Arrow is also a faster, longer stun than anything Jhin can answer, so Ashe chooses when the lane fights.",
   "tips": [
    "Tag Jhin with Volley before trading so Frost Shot keeps him in your range.",
    "Save Enchanted Crystal Arrow for when Jhin opens Curtain Call or his support engages.",
@@ -15616,7 +15616,7 @@
     "winRate": 0.25
    }
   ],
-  "why": "Jhin controls lane with range and roots, but Yunara clears waves with splash attacks once her stacks are up, denying Jhin the slow push he needs for trap and grenade pressure. In longer fights Yunara's attack speed in Transcendent State far out-damages Jhin's four-shot cycle. Yunara won 6 of 10 pro games (60.0%) by pushing through Jhin's set-up and winning extended fights.",
+  "why": "Jhin controls lane with range and roots, but Yunara clears waves with splash attacks once her stacks are up, denying Jhin the slow push he needs for trap and grenade pressure. In longer fights Yunara's attack speed in Transcendent State far out-damages Jhin's four-shot cycle.",
   "tips": [
    "Build Unleash stacks on minions before trading so your first exchange is already empowered.",
    "Use Arc of Judgment to slow Jhin when he steps up for a fourth-shot trade.",
@@ -15781,7 +15781,7 @@
     "winRate": 0
    }
   ],
-  "why": "Varus pokes and roots from range, but Jhin matches that range with Deadly Flourish off any support mark and Curtain Call from further away than Piercing Arrow can answer. Varus also has no dash, so a Flourish root or a Curtain Call slow leaves him trading into Jhin's fourth shot. Jhin won 6 of 9 pro games (66.7%) by rooting the immobile Varus first.",
+  "why": "Varus pokes and roots from range, but Jhin matches that range with Deadly Flourish off any support mark and Curtain Call from further away than Piercing Arrow can answer. Varus also has no dash, so a Flourish root or a Curtain Call slow leaves him trading into Jhin's fourth shot.",
   "tips": [
    "Root Varus with Deadly Flourish off a support mark before he charges Piercing Arrow.",
    "Open Curtain Call from outside Varus's range and slow him for your team to close in.",
@@ -15937,7 +15937,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Zeri wants to kite at high speed with Spark Surge, but Ashe's Frost Shot slow applies on every hit and directly cuts the movement Zeri relies on. Volley also tags Zeri through the wave, and Enchanted Crystal Arrow stops a Spark Surge chase or escape outright. Ashe won 5 of 9 pro games (55.6%) by slowing Zeri below the speed her kit needs.",
+  "why": "Zeri wants to kite at high speed with Spark Surge, but Ashe's Frost Shot slow applies on every hit and directly cuts the movement Zeri relies on. Volley also tags Zeri through the wave, and Enchanted Crystal Arrow stops a Spark Surge chase or escape outright.",
   "tips": [
    "Keep Frost Shot on Zeri at all times so Spark Surge cannot create distance.",
    "Use Volley first in trades to slow Zeri before she starts kiting away.",
@@ -16093,7 +16093,7 @@
     "winRate": 0.25
    }
   ],
-  "why": "Yunara deals her best damage standing still in Transcendent State, but Ezreal pokes her from outside that range and Arcane Shift leaves the moment she slows him with Arc of Judgment. Ezreal also farms safely while Yunara builds stacks, so she cannot force the long trade she wants. Ezreal won 5 of 9 pro games (55.6%) by poking Yunara down before she could set up.",
+  "why": "Yunara deals her best damage standing still in Transcendent State, but Ezreal pokes her from outside that range and Arcane Shift leaves the moment she slows him with Arc of Judgment. Ezreal also farms safely while Yunara builds stacks, so she cannot force the long trade she wants.",
   "tips": [
    "Poke with Mystic Shot from max range while Yunara is stacking on the wave.",
    "Save Arcane Shift for Arc of Judgment's slow or a support engage, not for farm.",
@@ -16255,7 +16255,7 @@
     "winRate": 0
    }
   ],
-  "why": "Caitlyn out-ranges Lucian, but only while she can keep him at arm's length; Lucian's Relentless Pursuit closes that gap in one dash and his double-shot burst lands before Caitlyn's traps matter. Once Lucian is inside her range, Caitlyn's slow attacks lose the trade and 90 Caliber Net rarely creates enough distance. Lucian won 5 of 9 pro games (55.6%) by dashing past Caitlyn's range advantage.",
+  "why": "Caitlyn out-ranges Lucian, but only while she can keep him at arm's length; Lucian's Relentless Pursuit closes that gap in one dash and his double-shot burst lands before Caitlyn's traps matter. Once Lucian is inside her range, Caitlyn's slow attacks lose the trade and 90 Caliber Net rarely creates enough distance.",
   "tips": [
    "Dash in right after Caitlyn uses Piltover Peacemaker so she cannot answer your burst.",
    "Trade with your double shot immediately after dashing, then walk away before traps arm.",
@@ -16411,7 +16411,7 @@
     "winRate": 1
    }
   ],
-  "why": "Ezreal blinks away from most poke lanes, but Varus's Piercing Arrow out-ranges Mystic Shot and Chain of Corruption roots Ezreal before or after the blink if it lands first. Varus also pushes faster with Hail of Arrows, forcing Ezreal to farm under tower. Varus won 5 of 9 pro games (55.6%) in this older-meta pairing by rooting Ezreal and owning the push.",
+  "why": "Ezreal blinks away from most poke lanes, but Varus's Piercing Arrow out-ranges Mystic Shot and Chain of Corruption roots Ezreal before or after the blink if it lands first. Varus also pushes faster with Hail of Arrows, forcing Ezreal to farm under tower.",
   "tips": [
    "Charge Piercing Arrow from fog or behind the wave so Ezreal cannot blink on reaction.",
    "Use Chain of Corruption when Arcane Shift is down or to stop Ezreal escaping a gank.",
@@ -16574,7 +16574,7 @@
     "winRate": 1
    }
   ],
-  "why": "Yunara needs to stand and attack to stack and spend Unleash, but Ashe's Frost Shot slows her approach and Volley pokes her before she reaches range. Enchanted Crystal Arrow also interrupts Yunara's set-up from long range, wasting her Transcendent State window. Ashe won 7 of 8 pro games (87.5%) by keeping Yunara slowed and never letting her fire freely.",
+  "why": "Yunara needs to stand and attack to stack and spend Unleash, but Ashe's Frost Shot slows her approach and Volley pokes her before she reaches range. Enchanted Crystal Arrow also interrupts Yunara's set-up from long range, wasting her Transcendent State window.",
   "tips": [
    "Slow Yunara with Volley as she walks up to stack, then kite backwards while attacking.",
    "Save Enchanted Crystal Arrow to stop Yunara's Transcendent State or a support engage.",
@@ -16727,7 +16727,7 @@
     "winRate": 1
    }
   ],
-  "why": "Jhin is immobile between shots and must stand still for Curtain Call, but Kalista hops with every attack and Rend stacks while Jhin reloads. She also dodges Deadly Flourish by hopping sideways, so Jhin's root rarely starts the pick he needs. Kalista won 6 of 8 pro games (75.0%) by hopping through Jhin's slow shot cycle and executing with Rend.",
+  "why": "Jhin is immobile between shots and must stand still for Curtain Call, but Kalista hops with every attack and Rend stacks while Jhin reloads. She also dodges Deadly Flourish by hopping sideways, so Jhin's root rarely starts the pick he needs.",
   "tips": [
    "Hop sideways after every attack to dodge Deadly Flourish and Jhin's fourth shot.",
    "Stack spears while Jhin reloads, then Rend before he can walk out of range.",
@@ -16874,7 +16874,7 @@
     "winRate": 1
    }
   ],
-  "why": "Karma answers Bard by refusing his roam timing: Mantra-empowered Inner Flame and shields match Bard's lane poke, and Focused Resolve threatens the root if Bard steps up for Cosmic Binding. When Bard leaves for chimes or a Magical Journey play, Karma shoves the wave and punishes the stranded bot laner, and in fights her Mantra shield and speed keep carries from being isolated by Tempered Fate. That held across 31 pro games at a 67.7% win rate for Karma.",
+  "why": "Karma answers Bard by refusing his roam timing: Mantra-empowered Inner Flame and shields match Bard's lane poke, and Focused Resolve threatens the root if Bard steps up for Cosmic Binding. When Bard leaves for chimes or a Magical Journey play, Karma shoves the wave and punishes the stranded bot laner, and in fights her Mantra shield and speed keep carries from being isolated by Tempered Fate.",
   "tips": [
    "Shove the wave hard whenever Bard leaves lane so his roam costs plates or farm.",
    "Save Mantra for the shield and speed boost when a fight starts, not for extra poke.",
@@ -17254,7 +17254,7 @@
     "winRate": 1
    }
   ],
-  "why": "Lulu answers Milio by winning the short, targeted trade he wants to stretch out: Help, Pix! shields through his poke, Glitterlance slows his follow-up, and Whimsy polymorphs his carry mid-all-in so Cozy Campfire's extra range goes unused. Wild Growth then out-values Breath of Life in a committed 2v2 because it adds health and a knock-up while Milio's cleanse has nothing to remove. Lulu took 60.9% of 23 pro games in this pairing.",
+  "why": "Lulu answers Milio by winning the short, targeted trade he wants to stretch out: Help, Pix! shields through his poke, Glitterlance slows his follow-up, and Whimsy polymorphs his carry mid-all-in so Cozy Campfire's extra range goes unused. Wild Growth then out-values Breath of Life in a committed 2v2 because it adds health and a knock-up while Milio's cleanse has nothing to remove.",
   "tips": [
    "Polymorph the enemy carry the moment an all-in starts, not the support.",
    "Shield your carry before trading so Pix attacks add damage on every auto.",
@@ -18116,7 +18116,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Rakan answers Milio with engage speed Milio cannot kite: Grand Entrance arrives before Cozy Campfire value builds, and The Quickness chains a charm after the knock-up so Breath of Life cleanses only part of the chain. Milio's kickback is single-target and telegraphed, while Rakan re-engages with Battle Dance mobility once it is spent. The pairing went 72.2% for Rakan across 18 pro games, and the current one-liner in the app makes the same point: the knock-up lands before Milio can kick him away.",
+  "why": "Rakan answers Milio with engage speed Milio cannot kite: Grand Entrance arrives before Cozy Campfire value builds, and The Quickness chains a charm after the knock-up so Breath of Life cleanses only part of the chain. Milio's kickback is single-target and telegraphed, while Rakan re-engages with Battle Dance mobility once it is spent.",
   "tips": [
    "Engage with your ultimate already active so the charm follows the knock-up without a gap.",
    "Dash to an ally to reset, then re-enter once Milio's kickback and cleanse are spent.",
@@ -18358,7 +18358,7 @@
     "winRate": 1
    }
   ],
-  "why": "Shen answers Alistar by making the all-in target the wrong target: Stand United shields whoever Alistar combos, Shadow Dash taunts Alistar off his carry mid-combo, and Spirit's Refuge blocks the auto-attacks that follow the knock-up. Alistar also telegraphs his engage by walking or flashing in, which gives Shen time to arrive from a roam. The pro edge is narrow at 56.3% over 16 games, and solo-queue data cuts the other way, so this is a coordination pick rather than a lane stomp.",
+  "why": "Shen answers Alistar by making the all-in target the wrong target: Stand United shields whoever Alistar combos, Shadow Dash taunts Alistar off his carry mid-combo, and Spirit's Refuge blocks the auto-attacks that follow the knock-up. Alistar also telegraphs his engage by walking or flashing in, which gives Shen time to arrive from a roam.",
   "tips": [
    "Keep your ultimate ready for the enemy all-in target instead of using it to join your own engage.",
    "Taunt the diver off your carry first, then use your sword block zone to cover the retreat.",
@@ -18598,7 +18598,7 @@
     "winRate": 0.727
    }
   ],
-  "why": "Nautilus answers Alistar by out-ranging the engage and winning the counter-punch: Dredge Line and Depth Charge lock Alistar down from farther than Pulverize reaches, and Riptide plus his passive root stop Alistar walking at the carry. If Alistar combos first, Nautilus hooks or ults the enemy carry in return, and his shield lets him survive being the focus. Nautilus won 66.7% of 15 pro games in this pairing.",
+  "why": "Nautilus answers Alistar by out-ranging the engage and winning the counter-punch: Dredge Line and Depth Charge lock Alistar down from farther than Pulverize reaches, and Riptide plus his passive root stop Alistar walking at the carry. If Alistar combos first, Nautilus hooks or ults the enemy carry in return, and his shield lets him survive being the focus.",
   "tips": [
    "Hook the enemy carry when Alistar commits, rather than peeling with the hook.",
    "Use your point-and-click ultimate on the carry who follows Alistar in, not on Alistar himself.",
@@ -18833,7 +18833,7 @@
     "winRate": 1
    }
   ],
-  "why": "Nautilus answers Milio in pro play by chaining more crowd control than one cleanse removes: Depth Charge into Dredge Line into a passive root sequences Milio's Breath of Life early, and the second and third locks still land. His hook also threatens from outside Cozy Campfire range, forcing Milio to play back and give up lane pressure. This only works with instant team follow-up, because Milio cleanses a lone hook for free; Nautilus still took 66.7% of 15 pro games.",
+  "why": "Nautilus answers Milio in pro play by chaining more crowd control than one cleanse removes: Depth Charge into Dredge Line into a passive root sequences Milio's Breath of Life early, and the second and third locks still land. His hook also threatens from outside Cozy Campfire range, forcing Milio to play back and give up lane pressure.",
   "tips": [
    "Open with your ultimate and follow with hook so the cleanse cannot erase the whole chain.",
    "Only hook when a teammate is in range to damage the target during the lock.",
@@ -19037,7 +19037,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Shen answers support Camille by denying the isolation she plays for: Stand United shields the target of Hextech Ultimatum and arrives inside the cage with her, Shadow Dash can taunt her off the carry, and Spirit's Refuge blocks her empowered auto-attacks. Camille also needs wall angles to engage, while Shen's value travels with his team wherever she jumps. Shen won 60.0% of 15 pro games here.",
+  "why": "Shen answers support Camille by denying the isolation she plays for: Stand United shields the target of Hextech Ultimatum and arrives inside the cage with her, Shadow Dash can taunt her off the carry, and Spirit's Refuge blocks her empowered auto-attacks. Camille also needs wall angles to engage, while Shen's value travels with his team wherever she jumps.",
   "tips": [
    "Ultimate the ally Camille locks down so she never gets a clean one-versus-one inside her cage.",
    "Taunt Camille the moment she lands rather than chasing her support partner.",
@@ -19268,7 +19268,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Renata Glasc answers Lulu by punishing the clump Lulu wants: Handshake roots through the wave, Hostile Takeover turns Lulu's own carry and polymorph timing against her team, and Bailout revives the target Lulu's team bursts through Wild Growth. Lulu must stand near her carry to shield and grow them, which keeps both in Renata's ultimate cone. Renata took 64.3% of 14 pro games.",
+  "why": "Renata Glasc answers Lulu by punishing the clump Lulu wants: Handshake roots through the wave, Hostile Takeover turns Lulu's own carry and polymorph timing against her team, and Bailout revives the target Lulu's team bursts through Wild Growth. Lulu must stand near her carry to shield and grow them, which keeps both in Renata's ultimate cone.",
   "tips": [
    "Fire your ultimate when Lulu groups around her carry to shield them, not at scattered targets.",
    "Use Bailout on the ally being bursted first; the revival and attack speed swing the trade.",
@@ -19467,7 +19467,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Leona answers support Camille by locking her before the cage matters: Zenith Blade and Shield of Daybreak chain stuns through Camille's dash, Solar Flare out-ranges her wall engage, and Eclipse lets Leona body-block Hextech Ultimatum's target. Camille needs a clean isolated duel; Leona turns it into a grouped stun chain. The margin is modest at 57.1% over 7 games.",
+  "why": "Leona answers support Camille by locking her before the cage matters: Zenith Blade and Shield of Daybreak chain stuns through Camille's dash, Solar Flare out-ranges her wall engage, and Eclipse lets Leona body-block Hextech Ultimatum's target. Camille needs a clean isolated duel; Leona turns it into a grouped stun chain.",
   "tips": [
    "Hold your stun for after Camille dashes in instead of opening with it from range.",
    "Stand on your carry so Camille must cross your blade to reach them.",
@@ -19673,7 +19673,7 @@
     "winRate": 1
    }
   ],
-  "why": "Leona answers Nautilus by being the tankier, faster starter in the hook lane: Solar Flare out-ranges Dredge Line, Zenith Blade goes through the wave he hides behind, and Eclipse lets her survive the hook she baits out. When Nautilus hooks her instead of her carry, she turns on his carry with a full stun chain while his anchor is down. Leona won 76.9% of 13 pro games in this pairing.",
+  "why": "Leona answers Nautilus by being the tankier, faster starter in the hook lane: Solar Flare out-ranges Dredge Line, Zenith Blade goes through the wave he hides behind, and Eclipse lets her survive the hook she baits out. When Nautilus hooks her instead of her carry, she turns on his carry with a full stun chain while his anchor is down.",
   "tips": [
    "Let Nautilus hook you, then immediately engage his carry while his anchor is on cooldown.",
    "Open grouped fights with your ultimate from range instead of walking in for a blade engage.",
@@ -19884,7 +19884,7 @@
     "winRate": 1
    }
   ],
-  "why": "Lulu answers Karma by nullifying the poke-and-burst pattern: Help, Pix! shields Mantra poke on reaction, Whimsy polymorphs Karma or her carry when Focused Resolve starts channeling, and Wild Growth out-scales Karma's shield in the 2v2 all-in. Karma also has no hard engage to stop Lulu's carry walking forward behind Pix damage. Lulu took 69.2% of 13 pro games.",
+  "why": "Lulu answers Karma by nullifying the poke-and-burst pattern: Help, Pix! shields Mantra poke on reaction, Whimsy polymorphs Karma or her carry when Focused Resolve starts channeling, and Wild Growth out-scales Karma's shield in the 2v2 all-in. Karma also has no hard engage to stop Lulu's carry walking forward behind Pix damage.",
   "tips": [
    "Shield the ally Karma is focusing the moment her empowered cast animation starts.",
    "Polymorph the tethered target's attacker or Karma herself to break her root setup.",
@@ -20089,7 +20089,7 @@
     "winRate": 0.833
    }
   ],
-  "why": "Shen answers Bard by matching the roam without leaving lane defenceless: Stand United follows Bard's Magical Journey plays anywhere on the map, and his taunt plus sword block win the 2v2 when Bard returns through a portal. Bard's Tempered Fate also gives Shen a free arrival window, since a frozen ally can be shielded and joined as the stasis ends. Shen won 69.2% of 13 pro games.",
+  "why": "Shen answers Bard by matching the roam without leaving lane defenceless: Stand United follows Bard's Magical Journey plays anywhere on the map, and his taunt plus sword block win the 2v2 when Bard returns through a portal. Bard's Tempered Fate also gives Shen a free arrival window, since a frozen ally can be shielded and joined as the stasis ends.",
   "tips": [
    "Match Bard's roams with your ultimate instead of walking the same path late.",
    "Time your arrival to land as a frozen ally's stasis ends so you can taunt immediately.",
@@ -20286,7 +20286,7 @@
     "winRate": 0.75
    }
   ],
-  "why": "Nautilus answers Rell by interrupting and out-lasting her one engage: a passive root or Dredge Line stops Crash Down's follow-up, Depth Charge locks Rell or her carry before Magnet Storm pulls the team in, and his shield wins the extended tank trade while Rell is dismounted and slow. If Rell misses or is stopped, she has no second engage. Nautilus took 66.7% of 12 pro games.",
+  "why": "Nautilus answers Rell by interrupting and out-lasting her one engage: a passive root or Dredge Line stops Crash Down's follow-up, Depth Charge locks Rell or her carry before Magnet Storm pulls the team in, and his shield wins the extended tank trade while Rell is dismounted and slow. If Rell misses or is stopped, she has no second engage.",
   "tips": [
    "Save your hook or ultimate to stop Rell's follow-up crowd control, not to start every fight.",
    "Focus Rell while she is dismounted and slow after her engage ends.",
@@ -20494,7 +20494,7 @@
     "winRate": 1
    }
   ],
-  "why": "Seraphine answers Lulu by playing outside polymorph range and winning the grouped fight: her root and Encore reach farther than Whimsy, Surround Sound shields her carry through Pix poke, and her waveclear denies Lulu the slow push she wants around a scaling carry. In 5v5s a multi-target charm out-values one Wild Growth. Seraphine won 66.7% of 12 pro games.",
+  "why": "Seraphine answers Lulu by playing outside polymorph range and winning the grouped fight: her root and Encore reach farther than Whimsy, Surround Sound shields her carry through Pix poke, and her waveclear denies Lulu the slow push she wants around a scaling carry. In 5v5s a multi-target charm out-values one Wild Growth.",
   "tips": [
    "Stay at maximum range and spend empowered casts on roots so Lulu never reaches polymorph range.",
    "Save your charm ultimate for when Lulu has already used Wild Growth on her carry.",
@@ -20702,7 +20702,7 @@
     "winRate": 1
    }
   ],
-  "why": "Nautilus answers Lulu by removing the reaction window she plays around: Depth Charge is point-and-click, so polymorph cannot stop it, and Dredge Line plus his passive root chain past a single shield or Wild Growth knock-up. Lulu also has no mobility to escape a hook lane once flash is down. Nautilus won 66.7% of 12 pro games, provided the hook or ultimate is followed instantly before Whimsy resets the fight.",
+  "why": "Nautilus answers Lulu by removing the reaction window she plays around: Depth Charge is point-and-click, so polymorph cannot stop it, and Dredge Line plus his passive root chain past a single shield or Wild Growth knock-up. Lulu also has no mobility to escape a hook lane once flash is down.",
   "tips": [
    "Open with your point-and-click ultimate when Lulu is in range instead of fishing with hooks.",
    "Chain hook and your passive root on the same target so one shield cannot save them.",
@@ -20878,7 +20878,7 @@
     "winRate": 0.6
    }
   ],
-  "why": "Shen answers Nautilus by turning the hook into his engage: being pulled in puts Shadow Dash in range of Nautilus's carry, Spirit's Refuge blocks the follow-up autos, and Stand United shields whichever ally Depth Charge targets. Nautilus's lockdown is single-target and sequential, so Shen's arrival makes it a numbers fight. Shen took 66.7% of 12 pro games, though the sample is older.",
+  "why": "Shen answers Nautilus by turning the hook into his engage: being pulled in puts Shadow Dash in range of Nautilus's carry, Spirit's Refuge blocks the follow-up autos, and Stand United shields whichever ally Depth Charge targets. Nautilus's lockdown is single-target and sequential, so Shen's arrival makes it a numbers fight.",
   "tips": [
    "Accept a hook onto yourself and taunt forward onto the enemy carry as you land.",
    "Ultimate the ally targeted by the point-and-click knock-up so the engage lands on a shielded target.",
@@ -21072,7 +21072,7 @@
     "winRate": 0
    }
   ],
-  "why": "Shen answers Rell by arriving after her engage commits: Stand United shields the Crash Down target and teleports Shen into the Magnet Storm, where Shadow Dash taunts Rell and her follow-up off the carry. Rell's engage is also her only mobility, so once it is spent Shen's block zone and taunt win the long trade. Shen won 58.3% of 12 pro games.",
+  "why": "Shen answers Rell by arriving after her engage commits: Stand United shields the Crash Down target and teleports Shen into the Magnet Storm, where Shadow Dash taunts Rell and her follow-up off the carry. Rell's engage is also her only mobility, so once it is spent Shen's block zone and taunt win the long trade.",
   "tips": [
    "Wait for Rell to commit her engage before ulting in, so she cannot redirect onto you.",
    "Taunt the attackers following Rell rather than Rell herself if your carry is still in danger.",
@@ -21282,7 +21282,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Lulu answers Bard by making his picks too expensive: Whimsy polymorphs whoever Bard portals onto, Help, Pix! plus Wild Growth out-shield a Cosmic Binding burst, and Glitterlance slows his roam return through chokepoints. Bard must leave lane to scale with chimes, and Lulu shoves and pokes the abandoned carry in that window. Lulu won 72.7% of 11 pro games.",
+  "why": "Lulu answers Bard by making his picks too expensive: Whimsy polymorphs whoever Bard portals onto, Help, Pix! plus Wild Growth out-shield a Cosmic Binding burst, and Glitterlance slows his roam return through chokepoints. Bard must leave lane to scale with chimes, and Lulu shoves and pokes the abandoned carry in that window.",
   "tips": [
    "Polymorph the first enemy who comes through Bard's portal, before they cast.",
    "Shove and poke hard whenever Bard leaves to collect chimes or roam.",
@@ -21455,7 +21455,7 @@
     "winRate": 1
    }
   ],
-  "why": "Karma answers Milio by out-poking the sustain lane and out-running its disengage: Mantra Inner Flame pokes from outside Cozy Campfire value range, her shield and speed let her carry dodge the kickback, and Focused Resolve threatens Milio himself when he steps up to heal. Milio heals poke in long lanes, so Karma forces short, repeated bursts and roams first with lane priority. Karma won 77.8% of 9 pro games.",
+  "why": "Karma answers Milio by out-poking the sustain lane and out-running its disengage: Mantra Inner Flame pokes from outside Cozy Campfire value range, her shield and speed let her carry dodge the kickback, and Focused Resolve threatens Milio himself when he steps up to heal. Milio heals poke in long lanes, so Karma forces short, repeated bursts and roams first with lane priority.",
   "tips": [
    "Spend Mantra on poke before fights so Milio enters every skirmish already healing from behind.",
    "Root Milio when he steps forward, since he has no dash to break the tether.",
@@ -21615,7 +21615,7 @@
     "winRate": 0.75
    }
   ],
-  "why": "Nautilus answers Karma by ending the poke lane with one hook: Karma has no dash, so Dredge Line plus his passive root holds her for a full trade, and Depth Charge guarantees the engage when she shields and speeds away. Her Mantra shield absorbs poke, not a chained all-in with follow-up. The pro margin is thin at 55.6% over 9 games, so this works only when the hook is paired with instant damage.",
+  "why": "Nautilus answers Karma by ending the poke lane with one hook: Karma has no dash, so Dredge Line plus his passive root holds her for a full trade, and Depth Charge guarantees the engage when she shields and speeds away. Her Mantra shield absorbs poke, not a chained all-in with follow-up.",
   "tips": [
    "Hook Karma herself rather than her carry, since she has no dash to escape.",
    "Wait for her shield speed boost to fade before committing your ultimate.",
@@ -21776,7 +21776,7 @@
     "winRate": 1
    }
   ],
-  "why": "Seraphine answers Nautilus by never letting him walk into hook range for free: her root stops his approach, Surround Sound shields and speeds her carry out of Depth Charge follow-up, and Encore reverses a hook engage into a multi-target charm. Nautilus also has no sustain, so repeated poke between engages leaves him too low to start. Seraphine won 75.0% of 8 pro games.",
+  "why": "Seraphine answers Nautilus by never letting him walk into hook range for free: her root stops his approach, Surround Sound shields and speeds her carry out of Depth Charge follow-up, and Encore reverses a hook engage into a multi-target charm. Nautilus also has no sustain, so repeated poke between engages leaves him too low to start.",
   "tips": [
    "Root Nautilus as he walks forward to hook instead of saving the root for his carry.",
    "Shield and speed your carry sideways out of hook angles, not straight backwards.",
@@ -21921,7 +21921,7 @@
     "winRate": 0.6
    }
   ],
-  "why": "Renata Glasc answers Seraphine by punishing her grouped, forward-facing setup: Hostile Takeover hits the clump Seraphine shields inside, Handshake roots through the wave she hides behind, and Bailout saves the target of an Encore charm engage. Seraphine also casts in place for her ultimate, giving Renata a clean window to fire back. Renata took 75.0% of 8 pro games.",
+  "why": "Renata Glasc answers Seraphine by punishing her grouped, forward-facing setup: Hostile Takeover hits the clump Seraphine shields inside, Handshake roots through the wave she hides behind, and Bailout saves the target of an Encore charm engage. Seraphine also casts in place for her ultimate, giving Renata a clean window to fire back.",
   "tips": [
    "Fire your ultimate into the group Seraphine is shielding, not at her backline alone.",
    "Save Bailout for the ally caught by her charm so they revive into the counter-fight.",
@@ -22054,7 +22054,7 @@
     "winRate": 0.75
    }
   ],
-  "why": "Rakan answers Renata Glasc by engaging faster than Hostile Takeover can be aimed: The Quickness plus Grand Entrance chains charm into knock-up before her carry can be bailed out, and Battle Dance repositions him out of Handshake range. Renata wants a slow front-to-back fight; Rakan makes it a dive she must answer instantly. Rakan won 75.0% of 8 pro games, matching the app's existing Renata answer logic of starting before the disengage lands.",
+  "why": "Rakan answers Renata Glasc by engaging faster than Hostile Takeover can be aimed: The Quickness plus Grand Entrance chains charm into knock-up before her carry can be bailed out, and Battle Dance repositions him out of Handshake range. Renata wants a slow front-to-back fight; Rakan makes it a dive she must answer instantly.",
   "tips": [
    "Start with your ultimate active and dash in from an angle her root cannot cover.",
    "Burst the target before Bailout's revival window can be triggered by a kill.",
@@ -22206,7 +22206,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Lucian wants short, dash-led burst trades that snowball the lane before the enemy carry scales. Lulu denies that window directly: Polymorph interrupts Lucian mid-dash, her shield absorbs the combo that follows, and Glitterlance slows his re-engage. Teams picked Lulu after Lucian at 1.78x her base rate across 20 games (55% wins), because she also scales into a second protective layer for her own carry in teamfights.",
+  "why": "Lucian wants short, dash-led burst trades that snowball the lane before the enemy carry scales. Lulu denies that window directly: Polymorph interrupts Lucian mid-dash, her shield absorbs the combo that follows, and Glitterlance slows his re-engage.",
   "tips": [
    "Hold Polymorph for Lucian's dash forward instead of using it to poke, so his trade has no follow-through.",
    "Pair Lulu with a hypercarry who uses the attack-speed steroid and Wild Growth well, such as Kog'Maw, Jinx or Yunara.",
@@ -22486,7 +22486,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Lucian's lane strength depends on dashing in, bursting, and dashing out before he can be punished. Rakan removes the safe exit: Grand Entrance knocks him up as he commits, and The Quickness plus Battle Dance let Rakan re-engage or peel repeatedly. The pick spiked to 2.6x its base rate after Lucian across 19 games and won 68.4% of them, the strongest Lucian answer in the set.",
+  "why": "Lucian's lane strength depends on dashing in, bursting, and dashing out before he can be punished. Rakan removes the safe exit: Grand Entrance knocks him up as he commits, and The Quickness plus Battle Dance let Rakan re-engage or peel repeatedly.",
   "tips": [
    "Start the trade as Lucian dashes in, not before, so he cannot use the second dash to leave the knock-up.",
    "Pair Rakan with Xayah whenever she is open, since the duo's shared all-in is what usually kills Lucian before he resets.",
@@ -22738,7 +22738,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Lucian with Milio is a lane that bursts, then disengages for free behind Milio's shields and kick. Xayah and Rakan attack both halves of that plan: Rakan engages before Milio can peel, and Xayah's feather recall roots whichever target Rakan lifts, while Featherstorm gives Xayah an untargetable answer to Lucian's ultimate. Teams reached for the duo at 3.51x base rate after seeing Lucian and Milio, winning 73.3% of 15 games.",
+  "why": "Lucian with Milio is a lane that bursts, then disengages for free behind Milio's shields and kick. Xayah and Rakan attack both halves of that plan: Rakan engages before Milio can peel, and Xayah's feather recall roots whichever target Rakan lifts, while Featherstorm gives Xayah an untargetable answer to Lucian's ultimate.",
   "tips": [
    "Draft Xayah and Rakan together on the same rotation after Lucian and Milio show, before either half can be banned away.",
    "Set feathers behind Lucian before Rakan goes in, so the recall root lands during the knock-up.",
@@ -22954,7 +22954,7 @@
     "winRate": 1
    }
   ],
-  "why": "Into Lucian and Milio's burst-and-disengage lane, Yunara and Lulu trade protection for a longer fight. Lulu's Polymorph and shield blunt Lucian's opening combo, and once that window passes Yunara's Cultivation of Spirit attack-speed steroid wins the extended auto-attack trade that Lucian cannot sustain. Teams picked the pair at 1.86x base rate in 15 games, splitting them almost evenly at 53.3% wins.",
+  "why": "Into Lucian and Milio's burst-and-disengage lane, Yunara and Lulu trade protection for a longer fight. Lulu's Polymorph and shield blunt Lucian's opening combo, and once that window passes Yunara's Cultivation of Spirit attack-speed steroid wins the extended auto-attack trade that Lucian cannot sustain.",
   "tips": [
    "Give the first push to Lucian and Milio and farm under tower until Lulu has Polymorph and shield both available.",
    "Save Wild Growth for Yunara when Lucian commits his ultimate, so she can keep attacking through it.",
@@ -23163,7 +23163,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Ashe's draft value is the Enchanted Crystal Arrow: a long-range pick tool that starts fights her team chooses. Milio answers it without needing to out-range her, because Breath of Life cleanses the arrow's stun off his carry and resets the fight Ashe just started. He was picked at 1.67x base rate after Ashe in 14 games (57.1% wins), and his shields also soften Ashe's perma-slow poke lane.",
+  "why": "Ashe's draft value is the Enchanted Crystal Arrow: a long-range pick tool that starts fights her team chooses. Milio answers it without needing to out-range her, because Breath of Life cleanses the arrow's stun off his carry and resets the fight Ashe just started.",
   "tips": [
    "Hold Milio's ultimate for the arrow in teamfights instead of spending it on poke damage.",
    "Pair Milio with an immobile carry who gains the most from a cleanse, such as Aphelios or Jinx.",
@@ -23389,7 +23389,7 @@
     "winRate": 0.333
    }
   ],
-  "why": "Yunara's all-in commits her to standing and attacking at high speed, which makes her dive predictable. Renata Glasc punishes committed dives: Bailout keeps the dive target fighting through Yunara's burst, and Hostile Takeover turns Yunara's own attack speed against her team if she stays in range. Teams picked Renata at 1.96x base rate after Yunara and won 66.7% of 12 games.",
+  "why": "Yunara's all-in commits her to standing and attacking at high speed, which makes her dive predictable. Renata Glasc punishes committed dives: Bailout keeps the dive target fighting through Yunara's burst, and Hostile Takeover turns Yunara's own attack speed against her team if she stays in range.",
   "tips": [
    "Cast Bailout on the teammate Yunara is focusing, early enough that the takedown reset can trigger.",
    "Pair Renata with a carry who keeps attacking while bailed out, such as Kalista or Samira.",
@@ -23577,7 +23577,7 @@
     "winRate": 0.4
    }
   ],
-  "why": "Locke is a melee magic-damage diver who sticks with slows and a resetting dash, then executes low targets with his totem. K'Sante survives that pattern better than most frontliners: he soaks the opening burst, then uses All Out to drag Locke away from the carry Locke marked. Teams picked K'Sante at 1.85x base rate after Locke across 12 games, splitting them at 50% wins.",
+  "why": "Locke is a melee magic-damage diver who sticks with slows and a resetting dash, then executes low targets with his totem. K'Sante survives that pattern better than most frontliners: he soaks the opening burst, then uses All Out to drag Locke away from the carry Locke marked.",
   "tips": [
    "Save K'Sante's ultimate to pull Locke away from his execute target, not to start fights.",
    "Build magic resistance early, since Locke's damage is magic despite his melee range.",
@@ -23765,7 +23765,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Vi locks one carry with Vault Breaker and her ultimate, and her team collapses on that target. Galio answers from across the map: Hero's Entrance lands on Vi's target with a shield and a knock-up, turning her pick into a fight Vi's team did not choose. Teams picked Galio at 1.51x base rate after Vi and won 63.6% of 11 games.",
+  "why": "Vi locks one carry with Vault Breaker and her ultimate, and her team collapses on that target. Galio answers from across the map: Hero's Entrance lands on Vi's target with a shield and a knock-up, turning her pick into a fight Vi's team did not choose.",
   "tips": [
    "Draft Galio after Vi shows, and keep him in mid where his ultimate can reach either side lane.",
    "Ult the teammate Vi locks down rather than a healthy frontliner, so the knock-up interrupts her follow-up combo.",
@@ -23943,7 +23943,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Milio's value is keeping his carry safe at range with shields and disengage. Xayah shortens that distance: paired with an engage support she roots targets on the feather recall before Milio can kick anyone away, and Featherstorm lets her dodge the return engage. This is an older-meta pattern, picked at 1.93x base rate in 11 games with a 63.6% win rate.",
+  "why": "Milio's value is keeping his carry safe at range with shields and disengage. Xayah shortens that distance: paired with an engage support she roots targets on the feather recall before Milio can kick anyone away, and Featherstorm lets her dodge the return engage.",
   "tips": [
    "Pair Xayah with Rakan or another hard-engage support, since she needs someone to hold Milio's lane in place.",
    "Place feathers behind Milio's carry before the engage starts, so the root is ready when the support commits.",
@@ -24121,7 +24121,7 @@
     "winRate": 0
    }
   ],
-  "why": "Lee Sin's early game runs on landing Resonating Strike and choosing when to take the second dash. Twisted Fate's gold card is a point-and-click stun that removes that choice, and Destiny reveals Lee Sin's pathing before he can set up a play. Teams picked Twisted Fate at 2.51x base rate after Lee Sin across 11 games, winning 54.5% of them.",
+  "why": "Lee Sin's early game runs on landing Resonating Strike and choosing when to take the second dash. Twisted Fate's gold card is a point-and-click stun that removes that choice, and Destiny reveals Lee Sin's pathing before he can set up a play.",
   "tips": [
    "Hold a locked gold card when Lee Sin's dash is available, instead of throwing it on cooldown.",
    "Use Destiny before Lee Sin reaches an objective, so his flank and kick angles are visible to everyone.",
@@ -24299,7 +24299,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Nocturne picks one target, turns out the lights, and fears them if they flee. Ahri is a poor target for that plan: Charm stops his dive mid-flight, and Spirit Rush gives her three dashes to break the fear tether and reposition. Teams picked her at 1.82x base rate after Nocturne and won 70% of 10 games, the best Nocturne answer by results.",
+  "why": "Nocturne picks one target, turns out the lights, and fears them if they flee. Ahri is a poor target for that plan: Charm stops his dive mid-flight, and Spirit Rush gives her three dashes to break the fear tether and reposition.",
   "tips": [
    "Save Charm for Nocturne's arrival instead of fishing with it while Paranoia is available.",
    "Keep one Spirit Rush charge in reserve to break the fear tether rather than spending all three to engage.",
@@ -24462,7 +24462,7 @@
     "winRate": 1
    }
   ],
-  "why": "Bard's strength is leaving lane: his chimes and portals let him roam while his carry farms safely. Caitlyn punishes an absent support harder than most carries, shoving the wave with Piltover Peacemaker and zoning the stranded enemy with traps. Teams picked her at 1.63x base rate after Bard across 10 games, splitting them at 50% wins.",
+  "why": "Bard's strength is leaving lane: his chimes and portals let him roam while his carry farms safely. Caitlyn punishes an absent support harder than most carries, shoving the wave with Piltover Peacemaker and zoning the stranded enemy with traps.",
   "tips": [
    "Shove every wave Bard leaves, and place traps on the tower line to take plates during his roams.",
    "Pair Caitlyn with a support who can hold lane alone briefly, such as Karma or Lux, without dying to Bard's return.",
@@ -24625,7 +24625,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Orianna wants to scale in mid, control a zone with her ball, and decide teamfights with Shockwave. Renekton attacks her from the side lane instead: he takes the split-push she cannot match, then flanks and dives her in fights before she can layer her zone. Teams picked him at 1.58x base rate after Orianna in 10 games, splitting them at 50% wins.",
+  "why": "Orianna wants to scale in mid, control a zone with her ball, and decide teamfights with Shockwave. Renekton attacks her from the side lane instead: he takes the split-push she cannot match, then flanks and dives her in fights before she can layer her zone.",
   "tips": [
    "Send Renekton to the side lane Orianna would farm, and force her team to answer him before objectives.",
    "Flank from fog in teamfights rather than walking at Orianna through her ball zone.",
@@ -24790,7 +24790,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Yunara and Lulu form a protected hypercarry lane: Lulu shields and speeds Yunara while she stacks attacks. Kalista and Renata Glasc refuse the long trade entirely, threatening an early all-in with Fate's Call and Bailout that can kill before Yunara's steroid stacks. Teams picked the duo at 1.66x base rate after Yunara and Lulu, winning 66.7% of 9 games.",
+  "why": "Yunara and Lulu form a protected hypercarry lane: Lulu shields and speeds Yunara while she stacks attacks. Kalista and Renata Glasc refuse the long trade entirely, threatening an early all-in with Fate's Call and Bailout that can kill before Yunara's steroid stacks.",
   "tips": [
    "Draft Kalista and Renata together after Yunara and Lulu show, and play for the level-two and level-six all-ins.",
    "Throw Renata with Fate's Call to start fights, so Yunara cannot choose when to activate her steroid.",
@@ -24933,7 +24933,7 @@
     "winRate": 0.556
    }
   ],
-  "why": "Shen wants a melee lane where he can taunt, block attacks, and then leave with Stand United. Corki never gives him that lane: he out-ranges Shen, pokes him down with rockets, and shoves waves Shen clears slowly. Teams picked Corki at 1.93x base rate after Shen across 9 games, winning 55.6% of them.",
+  "why": "Shen wants a melee lane where he can taunt, block attacks, and then leave with Stand United. Corki never gives him that lane: he out-ranges Shen, pokes him down with rockets, and shoves waves Shen clears slowly.",
   "tips": [
    "Poke Shen from max range and keep the wave shoved, so he must choose between farm and his ultimate.",
    "Call out every Shen ultimate immediately, since Corki cannot follow it and must trade farm or plates instead.",
@@ -25087,7 +25087,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Ezreal's safety comes from Arcane Shift: he blinks away from danger and pokes from range. Twisted Fate removes the guesswork, because Destiny reveals where Ezreal repositions and a locked gold card holds him for his team. Teams picked Twisted Fate at 1.81x base rate after Ezreal in 9 games, winning 55.6% of them.",
+  "why": "Ezreal's safety comes from Arcane Shift: he blinks away from danger and pokes from range. Twisted Fate removes the guesswork, because Destiny reveals where Ezreal repositions and a locked gold card holds him for his team.",
   "tips": [
    "Use Destiny as Ezreal steps up to poke, so his blink direction is known before the gold card flies.",
    "Pair Twisted Fate with a jungler who can reach Ezreal during the stun, such as Xin Zhao or Vi.",
@@ -25241,7 +25241,7 @@
     "winRate": 0.667
    }
   ],
-  "why": "Ambessa dives the backline with chained dashes and locks a carry with her ultimate. Kai'Sa is one of the few carries who can answer a dive herself: Killer Instinct repositions her with a shield, and her evolved invisibility drops Ambessa's target lock mid-combo. Teams picked Kai'Sa at 1.64x base rate after Ambessa and won 87.5% of 8 games, the best win rate in this set.",
+  "why": "Ambessa dives the backline with chained dashes and locks a carry with her ultimate. Kai'Sa is one of the few carries who can answer a dive herself: Killer Instinct repositions her with a shield, and her evolved invisibility drops Ambessa's target lock mid-combo.",
   "tips": [
    "Hold Kai'Sa's ultimate until Ambessa commits hers, then dash to plasma-marked frontline rather than away alone.",
    "Use the invisibility to break Ambessa's chase between her dashes, not to re-enter immediately.",
@@ -25386,7 +25386,7 @@
     "winRate": 0.75
    }
   ],
-  "why": "Gnar's teamfight depends on arriving as Mega Gnar and stunning a grouped team against a wall. Sylas steals that exact ultimate and can use it without managing rage, while his dashes and healing sustain through Mini Gnar's poke. Teams picked Sylas at 2.18x base rate after Gnar and won 75% of 8 games.",
+  "why": "Gnar's teamfight depends on arriving as Mega Gnar and stunning a grouped team against a wall. Sylas steals that exact ultimate and can use it without managing rage, while his dashes and healing sustain through Mini Gnar's poke.",
   "tips": [
    "Steal Gnar's ultimate only when he is in Mega form and a fight is near, since the stolen version needs a wall nearby.",
    "Fight away from walls when Sylas holds the stolen ultimate, and near them when he does not.",
@@ -25531,7 +25531,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Yunara must stand still at high attack speed to do her damage, and she has no hard escape when a diver arrives. Qiyana exploits that: she crosses the river or a wall with her ultimate and deletes Yunara before her steroid stacks. Teams picked Qiyana at 1.63x base rate after Yunara, winning 62.5% of 8 games.",
+  "why": "Yunara must stand still at high attack speed to do her damage, and she has no hard escape when a diver arrives. Qiyana exploits that: she crosses the river or a wall with her ultimate and deletes Yunara before her steroid stacks.",
   "tips": [
    "Draft Qiyana in jungle or mid with a lane that gives her river access, where her ultimate is strongest.",
    "Dive Yunara as she activates her attack-speed steroid, when she is committed to standing and attacking.",
@@ -25683,7 +25683,7 @@
     "winRate": 1
    }
   ],
-  "why": "Cassiopeia punishes champions who walk at her slowly, stacking poison while they close. Leona closes instantly instead, chaining Zenith Blade and her stuns so Cassiopeia is locked before her damage ramps. This older-meta answer appeared at 1.53x base rate in 8 games and won 62.5% of them.",
+  "why": "Cassiopeia punishes champions who walk at her slowly, stacking poison while they close. Leona closes instantly instead, chaining Zenith Blade and her stuns so Cassiopeia is locked before her damage ramps.",
   "tips": [
    "Engage Cassiopeia from fog or behind her wave, so she cannot poison the approach path first.",
    "Chain Leona's stuns without gaps, because one free second lets Cassiopeia ground and kite.",
@@ -25828,7 +25828,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Ashe wins lane with range, slows, and poke that immobile enchanters struggle to answer. Yuumi sidesteps that lane entirely by attaching to a scaling partner: her heals erase Ashe's poke over time, and late game the attached pair out-values Ashe's utility. Teams picked Yuumi at 6.27x base rate after Ashe across 8 games, splitting them at 50% wins.",
+  "why": "Ashe wins lane with range, slows, and poke that immobile enchanters struggle to answer. Yuumi sidesteps that lane entirely by attaching to a scaling partner: her heals erase Ashe's poke over time, and late game the attached pair out-values Ashe's utility.",
   "tips": [
    "Attach Yuumi to the most mobile scaler on the team, not automatically to the bot laner.",
    "Give up early lane pressure and plates rather than trading into Ashe's slows at low health.",
@@ -25979,7 +25979,7 @@
     "winRate": 0.5
    }
   ],
-  "why": "Nocturne dives a chosen target through Paranoia and fears them if they run. Locke is a target who can fight the dive instead: Soul Ignition stores the damage he takes as grey health and converts it into healing, and his resetting dash lets him chase or leave once the fear ends. Teams picked Locke at 1.57x base rate after Nocturne across 8 games, splitting them at 50% wins.",
+  "why": "Nocturne dives a chosen target through Paranoia and fears them if they run. Locke is a target who can fight the dive instead: Soul Ignition stores the damage he takes as grey health and converts it into healing, and his resetting dash lets him chase or leave once the fear ends.",
   "tips": [
    "Activate Soul Ignition as Nocturne lands, so his opening burst becomes Locke's healing pool.",
    "Keep Locke's dash reset for the moment the fear ends, rather than spending it to engage during Paranoia.",
@@ -26131,7 +26131,7 @@
     "winRate": 1
    }
   ],
-  "why": "Nocturne's dive isolates one target while the lights are out. Leona makes that isolation expensive: she is durable enough to survive being the target, and her stun chain holds Nocturne for the counter-engage when vision returns. This older-meta answer appeared at 1.55x base rate in 8 games, splitting them at 50% wins.",
+  "why": "Nocturne's dive isolates one target while the lights are out. Leona makes that isolation expensive: she is durable enough to survive being the target, and her stun chain holds Nocturne for the counter-engage when vision returns.",
   "tips": [
    "Keep Leona beside the carry Nocturne will dive, not at the front starting fights, while Paranoia is ready.",
    "Stun Nocturne on landing and save the second crowd control for when his spell shield is spent.",
@@ -26282,7 +26282,7 @@
     "winRate": 0
    }
   ],
-  "why": "Varus controls lane with long-range poke and locks targets with Chain of Corruption. Leona refuses the poke lane by engaging through it: Zenith Blade reaches Varus past his range advantage, and her stun chain holds an immobile carry with no dash. This older-meta answer appeared at 1.92x base rate in 8 games, splitting them at 50% wins.",
+  "why": "Varus controls lane with long-range poke and locks targets with Chain of Corruption. Leona refuses the poke lane by engaging through it: Zenith Blade reaches Varus past his range advantage, and her stun chain holds an immobile carry with no dash.",
   "tips": [
    "Engage when Varus steps up to charge his arrow, since he is slowed and stationary while charging.",
    "Pair Leona with an early-game carry such as Lucian or Draven who converts her stuns into kills.",

@@ -1,0 +1,455 @@
+[
+  {
+    "id": "jayce-ksante",
+    "verdict": "keep",
+    "text": "While charging {a:897:W}, K'Sante takes less damage and cannot be displaced, so hammer {a:126:E} does not push him back."
+  },
+  {
+    "id": "ksante-rumble",
+    "verdict": "drop"
+  },
+  {
+    "id": "ambessa-gnar",
+    "verdict": "drop"
+  },
+  {
+    "id": "olaf-kled",
+    "verdict": "keep",
+    "text": "On foot, {a:240:Q} recoils Kled away from Olaf. {a:2:R} only makes Olaf immune to CC, so it does nothing about that."
+  },
+  {
+    "id": "yorick-jayce",
+    "verdict": "drop"
+  },
+  {
+    "id": "jax-olaf",
+    "verdict": "drop"
+  },
+  {
+    "id": "gnar-rumble",
+    "verdict": "drop"
+  },
+  {
+    "id": "rumble-galio",
+    "verdict": "keep",
+    "text": "{a:3:W} absorbs and reduces magic damage, so {a:68:Q} and {a:68:E} are weak into it. Rumble only has slows, so he cannot cut its charge short."
+  },
+  {
+    "id": "ambessa-olaf",
+    "verdict": "drop"
+  },
+  {
+    "id": "jayce-rumble",
+    "verdict": "drop"
+  },
+  {
+    "id": "ksante-ambessa",
+    "verdict": "drop"
+  },
+  {
+    "id": "olaf-trundle",
+    "verdict": "keep",
+    "text": "{a:2:R} only blocks CC. {a:48:R} still steals Olaf's armor and magic resist through it, and {a:48:Q} still cuts his attack damage."
+  },
+  {
+    "id": "olaf-camille",
+    "verdict": "drop"
+  },
+  {
+    "id": "ksante-gwen",
+    "verdict": "keep",
+    "text": "{a:897:Q} cannot pull Gwen from outside {a:887:W}. The middle of {a:887:Q} is half true damage, which ignores his resists."
+  },
+  {
+    "id": "ambessa-camille",
+    "verdict": "drop"
+  },
+  {
+    "id": "renekton-gnar",
+    "verdict": "drop"
+  },
+  {
+    "id": "gnar-twisted-fate",
+    "verdict": "keep",
+    "text": "Mini Gnar's range from {a:150:P} starts at 400 and Twisted Fate has 525, so the gold card from {a:4:W} stuns from outside it."
+  },
+  {
+    "id": "aatrox-ambessa",
+    "verdict": "drop"
+  },
+  {
+    "id": "gnar-olaf",
+    "verdict": "drop"
+  },
+  {
+    "id": "vayne-olaf",
+    "verdict": "drop"
+  },
+  {
+    "id": "zaahen-ambessa",
+    "verdict": "drop"
+  },
+  {
+    "id": "jayce-olaf",
+    "verdict": "drop"
+  },
+  {
+    "id": "jarvan-iv-vi",
+    "verdict": "drop"
+  },
+  {
+    "id": "lee-sin-pantheon",
+    "verdict": "drop"
+  },
+  {
+    "id": "vi-naafiri",
+    "verdict": "keep",
+    "text": "Timed on {a:254:R}, {a:950:W} makes Naafiri untargetable and Vi's dash ends early. Vi may still knock her up, but deals no damage."
+  },
+  {
+    "id": "vi-pantheon",
+    "verdict": "drop"
+  },
+  {
+    "id": "skarner-lee-sin",
+    "verdict": "drop"
+  },
+  {
+    "id": "nocturne-lee-sin",
+    "verdict": "drop"
+  },
+  {
+    "id": "jarvan-iv-nocturne",
+    "verdict": "drop"
+  },
+  {
+    "id": "naafiri-jarvan-iv",
+    "verdict": "drop"
+  },
+  {
+    "id": "xin-zhao-vi",
+    "verdict": "drop"
+  },
+  {
+    "id": "pantheon-nocturne",
+    "verdict": "drop"
+  },
+  {
+    "id": "pantheon-skarner",
+    "verdict": "drop"
+  },
+  {
+    "id": "naafiri-nocturne",
+    "verdict": "drop"
+  },
+  {
+    "id": "xin-zhao-lee-sin",
+    "verdict": "drop"
+  },
+  {
+    "id": "skarner-jarvan-iv",
+    "verdict": "drop"
+  },
+  {
+    "id": "naafiri-qiyana",
+    "verdict": "drop"
+  },
+  {
+    "id": "nocturne-trundle",
+    "verdict": "drop"
+  },
+  {
+    "id": "wukong-naafiri",
+    "verdict": "drop"
+  },
+  {
+    "id": "naafiri-trundle",
+    "verdict": "drop"
+  },
+  {
+    "id": "pantheon-qiyana",
+    "verdict": "drop"
+  },
+  {
+    "id": "pantheon-wukong",
+    "verdict": "drop"
+  },
+  {
+    "id": "vi-nocturne",
+    "verdict": "drop"
+  },
+  {
+    "id": "jarvan-iv-pantheon",
+    "verdict": "drop"
+  },
+  {
+    "id": "lee-sin-wukong",
+    "verdict": "drop"
+  },
+  {
+    "id": "orianna-galio",
+    "verdict": "keep",
+    "text": "{a:3:W} has a magic shield that soaks {a:61:Q} and {a:61:W}. Only {a:61:R} can cut its taunt charge short."
+  },
+  {
+    "id": "viktor-orianna",
+    "verdict": "drop"
+  },
+  {
+    "id": "syndra-viktor",
+    "verdict": "drop"
+  },
+  {
+    "id": "orianna-cassiopeia",
+    "verdict": "drop"
+  },
+  {
+    "id": "akali-orianna",
+    "verdict": "drop"
+  },
+  {
+    "id": "ahri-ryze",
+    "verdict": "drop"
+  },
+  {
+    "id": "anivia-ryze",
+    "verdict": "drop"
+  },
+  {
+    "id": "ryze-orianna",
+    "verdict": "drop"
+  },
+  {
+    "id": "ryze-annie",
+    "verdict": "drop"
+  },
+  {
+    "id": "akali-cassiopeia",
+    "verdict": "drop"
+  },
+  {
+    "id": "ryze-twisted-fate",
+    "verdict": "drop"
+  },
+  {
+    "id": "annie-viktor",
+    "verdict": "drop"
+  },
+  {
+    "id": "yone-ryze",
+    "verdict": "drop"
+  },
+  {
+    "id": "anivia-cassiopeia",
+    "verdict": "drop"
+  },
+  {
+    "id": "viktor-ryze",
+    "verdict": "drop"
+  },
+  {
+    "id": "sylas-syndra",
+    "verdict": "drop"
+  },
+  {
+    "id": "syndra-orianna",
+    "verdict": "drop"
+  },
+  {
+    "id": "galio-cassiopeia",
+    "verdict": "drop"
+  },
+  {
+    "id": "viktor-sylas",
+    "verdict": "drop"
+  },
+  {
+    "id": "jhin-ezreal",
+    "verdict": "drop"
+  },
+  {
+    "id": "lucian-yunara",
+    "verdict": "drop"
+  },
+  {
+    "id": "ezreal-sivir",
+    "verdict": "keep",
+    "text": "{a:15:E} blocks the {a:81:Q} that would set off {a:81:W}. The mark does not detonate, and Sivir heals from the block."
+  },
+  {
+    "id": "caitlyn-ezreal",
+    "verdict": "drop"
+  },
+  {
+    "id": "lucian-ezreal",
+    "verdict": "drop"
+  },
+  {
+    "id": "lucian-xayah",
+    "verdict": "conditional",
+    "need": {
+      "support": 497
+    },
+    "text": "{a:498:R} is untargetable for half of a full {a:236:R}. If {a:236:E} brings him in, three feathers on {a:498:E} root him."
+  },
+  {
+    "id": "jhin-corki",
+    "verdict": "drop"
+  },
+  {
+    "id": "ezreal-ashe",
+    "verdict": "drop"
+  },
+  {
+    "id": "caitlyn-yunara",
+    "verdict": "drop"
+  },
+  {
+    "id": "yunara-kalista",
+    "verdict": "drop"
+  },
+  {
+    "id": "jhin-caitlyn",
+    "verdict": "drop"
+  },
+  {
+    "id": "jhin-ashe",
+    "verdict": "drop"
+  },
+  {
+    "id": "jhin-yunara",
+    "verdict": "drop"
+  },
+  {
+    "id": "varus-jhin",
+    "verdict": "drop"
+  },
+  {
+    "id": "zeri-ashe",
+    "verdict": "drop"
+  },
+  {
+    "id": "yunara-ezreal",
+    "verdict": "drop"
+  },
+  {
+    "id": "caitlyn-lucian",
+    "verdict": "drop"
+  },
+  {
+    "id": "ezreal-varus",
+    "verdict": "drop"
+  },
+  {
+    "id": "yunara-ashe",
+    "verdict": "drop"
+  },
+  {
+    "id": "jhin-kalista",
+    "verdict": "drop"
+  },
+  {
+    "id": "bard-karma",
+    "verdict": "drop"
+  },
+  {
+    "id": "milio-lulu",
+    "verdict": "drop"
+  },
+  {
+    "id": "karma-seraphine",
+    "verdict": "drop"
+  },
+  {
+    "id": "milio-seraphine",
+    "verdict": "drop"
+  },
+  {
+    "id": "milio-rakan",
+    "verdict": "keep",
+    "text": "{a:902:R} cannot cleanse airborne targets. It removes the charm from {a:497:R}, but not the knockup from {a:497:W}."
+  },
+  {
+    "id": "alistar-shen",
+    "verdict": "drop"
+  },
+  {
+    "id": "alistar-nautilus",
+    "verdict": "drop"
+  },
+  {
+    "id": "milio-nautilus",
+    "verdict": "keep",
+    "text": "{a:902:R} takes off the root from {a:111:P}, but it cannot cleanse the knockup when {a:111:R} reaches its target."
+  },
+  {
+    "id": "camille-shen",
+    "verdict": "keep",
+    "text": "{a:98:W} blocks basic attacks, and {a:164:Q} is one. A blocked attack does not give her the {a:164:P} shield either."
+  },
+  {
+    "id": "lulu-renata-glasc",
+    "verdict": "drop"
+  },
+  {
+    "id": "camille-leona",
+    "verdict": "drop"
+  },
+  {
+    "id": "nautilus-leona",
+    "verdict": "keep",
+    "text": "Minions block {a:111:Q}, which stops on the first enemy. {a:89:E} goes through them and takes her to the last champion hit."
+  },
+  {
+    "id": "karma-lulu",
+    "verdict": "drop"
+  },
+  {
+    "id": "bard-shen",
+    "verdict": "drop"
+  },
+  {
+    "id": "rell-nautilus",
+    "verdict": "drop"
+  },
+  {
+    "id": "lulu-seraphine",
+    "verdict": "drop"
+  },
+  {
+    "id": "lulu-nautilus",
+    "verdict": "drop"
+  },
+  {
+    "id": "nautilus-shen",
+    "verdict": "drop"
+  },
+  {
+    "id": "rell-shen",
+    "verdict": "drop"
+  },
+  {
+    "id": "bard-lulu",
+    "verdict": "drop"
+  },
+  {
+    "id": "milio-karma",
+    "verdict": "drop"
+  },
+  {
+    "id": "karma-nautilus",
+    "verdict": "drop"
+  },
+  {
+    "id": "nautilus-seraphine",
+    "verdict": "drop"
+  },
+  {
+    "id": "seraphine-renata-glasc",
+    "verdict": "drop"
+  },
+  {
+    "id": "renata-glasc-rakan",
+    "verdict": "drop"
+  }
+]

@@ -18,7 +18,7 @@ function compileModule(relPath, resolver) {
 }
 
 function createHarness(commands = {}) {
-  const states = [], effects = [], memos = [], calls = [];
+  const states = [], effects = [], memos = [], calls = [], warmed = [];
   let cursor = 0, pending = [], tree = null, lastProps = null;
   const changed = (a, b) => !a || a.length !== b.length || a.some((v, i) => !Object.is(v, b[i]));
   const hooks = {
@@ -71,7 +71,7 @@ function createHarness(commands = {}) {
     "./draftPicksModel": draftModel,
     "./compsData": compsData,
     "./comboTextModel": comboTextModel,
-    "./ComboText": { ComboText: props => ({ type: "combo-text", props }), warmChampionAssets: () => {} },
+    "./ComboText": { ComboText: props => ({ type: "combo-text", props }), warmChampionAssets: ids => warmed.push(...ids) },
   };
   const resolve = key => baseModules[key] ?? {};
   const useDraftMatchupsMod = compileModule("./useDraftMatchups.ts", resolve);
@@ -96,7 +96,8 @@ function createHarness(commands = {}) {
     }
     return tree;
   };
-  return { render, flush, calls, tree: () => tree };
+  const runEffects = () => { pending.splice(0).forEach(fn => fn()); };
+  return { render, flush, runEffects, calls, warmed, tree: () => tree };
 }
 
 function expand(tree) {
@@ -297,4 +298,48 @@ test("a clicked card does not freeze the list, keyboard focus does", async () =>
   // Act & Assert
   assert.deepEqual((await orderAfterFocus(true)), [103, 61]);
   assert.equal((await orderAfterFocus(false))[0], 61);
+});
+
+test("card tooltips show curated reason only, warning chips have no tooltip, and enemy badge abilities are warmed", async () => {
+  // Arrange: any kept top counter from the shipped file gets its reviewed text and no curated reason;
+  // Aatrox (266) gets a curated reason and a warning into the same enemy.
+  const kept = compsData.ANSWERS.find(a => a.kind === "lane" && a.role === "top" && compsData.COUNTER_TEXT_BY_ID.get(a.id)?.verdict === "keep"
+    && !draftModel.RESTRICTED_PICKS.has(compsData.CHAMPION_IDS[a.answer[0]]));
+  const [enemyId, pickId] = [compsData.CHAMPION_IDS[kept.threat[0]], compsData.CHAMPION_IDS[kept.answer[0]]];
+  const enemyTable = {
+    championId: enemyId, role: "top", vsRole: "top", avgWinPct: 51.66,
+    rows: [{ championId: 266, winPct: 56.5, games: 3000, delta: 4.0 }],
+  };
+  const h = createHarness({
+    recommended_picks: { picks: [{ championId: 266, winRate: 51, games: 20000, flex: false, reason: "Safe sustain lane." }], status: "ready" },
+    draft_matchups: async () => enemyTable,
+  });
+  const roleLists = { top: [tierRow(pickId, 50.5, 5, 20000), tierRow(266, 51, 8, 20000)] };
+  const names = new Map([[pickId, kept.answer[0]], [266, "Aatrox"], [enemyId, kept.threat[0]]]);
+
+  // Act
+  h.render({
+    role: "top", tier: "emerald_plus",
+    draft: {
+      allies: [{ championId: 0, position: "top", local: true, locked: false }],
+      enemies: [{ championId: enemyId, position: "top", local: false, locked: true }],
+      bans: [], timer: null,
+    },
+    roleLists, taken: new Set(), names, hovered: 0,
+    tierList: async () => ({ rows: roleLists.top }), controls: null, canLock: true, pickable: new Set([pickId, 266]),
+  });
+  await h.flush();
+
+  // Assert
+  const all = expand(h.tree());
+  h.runEffects();
+  const keptCard = all.find(n => n.type === "article" && n.props?.["data-champ-id"] === pickId);
+  const aatroxCard = all.find(n => n.type === "article" && n.props?.["data-champ-id"] === 266);
+  const keptSelectTip = expand(keptCard).find(n => n.type === "tooltip" && expand(n).some(c => c.props?.className === "cs-pick-select"));
+  const aatroxSelectTip = expand(aatroxCard).find(n => n.type === "tooltip" && expand(n).some(c => c.props?.className === "cs-pick-select"));
+  assert.equal(keptSelectTip?.props.label, undefined, "no card tooltip when there is no curated reason");
+  assert.equal(aatroxSelectTip?.props.label, "Safe sustain lane.", "card tooltip shows curated reason only (no % or games)");
+  const warnTip = expand(aatroxCard).find(n => n.type === "tooltip" && expand(n).some(c => c.props?.className === "cs-pick-warn"));
+  assert.equal(warnTip, undefined, "warning chip has no tooltip");
+  assert.ok(comboTextModel.comboTextChampionIds(compsData.COUNTER_TEXT_BY_ID.get(kept.id).text).every(id => h.warmed.includes(id)), "enemy badge abilities are warmed by PickCard");
 });

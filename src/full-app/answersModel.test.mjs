@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerPlayable, groupAnswers, filterRows, partitionRowAnswers, runePageSummary, tabCounts, whoPlays, anyonePlays, trendOf } from "./answersModel.ts";
+import { answerPlayable, groupAnswers, filterRows, partitionRowAnswers, runePageSummary, tabCounts, whoPlays, anyonePlays } from "./answersModel.ts";
 import { championId } from "./compsData.ts";
 
 const a = (id, threat, answer, games, extra = {}) => ({ id, kind: "lane", role: "mid", threat: [threat], answer: [answer], source: "pro", patch: "26.20", games, winRate: 0.6, trend: [], why: "", tips: [], proGames: [], olderMeta: false, sources: [], ...extra });
@@ -41,10 +41,21 @@ test("tailoring: active vs sub, role ignored, ours keeps rank", () => {
   assert.deepEqual(azir.answers.map(x => x.rank), [2, 3]);
 });
 
-test("trend direction and older meta", () => {
-  assert.equal(trendOf(a("x", "A", "B", 9, { trend: [{ winRate: 0.5 }, { winRate: 0.65 }] })).dir, "up");
-  assert.equal(trendOf(a("x", "A", "B", 9, { trend: [{ winRate: 0.65 }, { winRate: 0.5 }] })).dir, "down");
-  assert.equal(trendOf(a("x", "A", "B", 9, { olderMeta: true })).label, "older meta");
+test("sorting ignores winRate and orders by games only", () => {
+  const highWr = a("azir-b", "Azir", "Syndra", 12, { winRate: 0.9 });
+  const lowWr = a("azir-a", "Azir", "Taliyah", 12, { winRate: 0.1 });
+  const flipped = [
+    { ...highWr, winRate: 0.1 },
+    { ...lowWr, winRate: 0.9 },
+  ];
+  assert.deepEqual(
+    groupAnswers([highWr, lowWr], "mid")[0].answers.map(x => x.id),
+    groupAnswers(flipped, "mid")[0].answers.map(x => x.id),
+  );
+  assert.deepEqual(
+    groupAnswers([highWr, lowWr], "mid")[0].answers.map(x => x.id),
+    ["azir-a", "azir-b"],
+  );
 });
 
 test("rune pages: Detail summary handles missing, empty and present pages", () => {
