@@ -105,7 +105,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .md-your-game i { opacity: 1; }
 
 /* Pass 2: leave the artwork exposed; protect the text at its own position. */
-.fa-frame[data-look^="glass-"] .dashboard-shell :is(.ui-page-header, .cs-build-selected, .fa-settings-heading) { background: var(--ui-region-fill); border-radius: var(--ui-radius-md); padding: 12px var(--ui-card-pad); }
+.fa-frame[data-look^="glass-"] .dashboard-shell :is(.ui-page-header, .fa-settings-heading) { background: var(--ui-region-fill); border-radius: var(--ui-radius-md); padding: 12px var(--ui-card-pad); }
 .fa-frame[data-look^="glass-"] .dashboard-shell :is(.tool-bar .fa-picker, .fa-hero-filters .fa-picker, .cs-apply-chip, .md-tabs) { background: var(--ui-control-on-art); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero .hero-art { width: 100%; opacity: 1; mask-image: var(--ui-hero-fade); -webkit-mask-image: var(--ui-hero-fade); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero::after { background: linear-gradient(90deg, rgb(9 9 13 / .92) 0 22%, rgb(9 9 13 / .42) 40%, transparent 65%), linear-gradient(0deg, var(--ui-card), transparent 60%); }

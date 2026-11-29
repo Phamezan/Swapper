@@ -130,16 +130,15 @@ export function ChampionSelect(props: ComponentProps<typeof RunesPanel>) {
       {mode === "planning" ? <div className="cs-planning">
         <PickSuggestions role={role} tier={view.tier} enemyIds={enemyIds} taken={taken} names={names} hovered={view.championId} tierList={props.championApi.tierList} controls={pickers} canLock={!!draft?.value.canLock} banTurn={draft?.value.banTurn} pickable={pickable} />
       </div> : <>
-        <div className="fa-draft-controls cs-toolbar">
-          <h2>{championName}{enemyNames && <small> vs {enemyNames}</small>}</h2>
-          {enemyId > 0 && matchups[0]?.stats && <Tooltip label={`${fmtCount(matchups[0].stats.games)} games`}><span className="cs-matchup-chip">{fmtPct(matchups[0].stats.winPct)} in this lane</span></Tooltip>}
-          {pickers}
-          {(["d", "f"] as const).map((slot, i) => <Picker key={slot} label={`Summoner ${slot.toUpperCase()}`} value={String(i ? view.spells.spell2Id : view.spells.spell1Id)} options={view.spells.available.map(spell => ({ value: String(spell.id), label: spell.name, icon: <SpellIcon id={spell.id} mode="desktop" /> }))} disabled={props.busy} onChange={value => props.onPickSpell(slot, Number(value))} />)}
-        </div>
         {enemyId > 0 && view.championId > 0 && <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
           champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}
         <BuildPanel championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={build} loading={!overview && !error} liveView={view} matchups={matchups} proPageSize={3} laneInferred={!picked && !assigned}
-          autoApply={{ checked: view.autoApply, disabled: props.busy, onChange: props.onToggleAutoApply }} />
+          enemyNames={enemyNames}
+          matchupChip={enemyId > 0 && matchups[0]?.stats ? <Tooltip label={`${fmtCount(matchups[0].stats.games)} games`}><span className="cs-matchup-chip">{fmtPct(matchups[0].stats.winPct)} in this lane</span></Tooltip> : undefined}
+          autoApply={{ checked: view.autoApply, disabled: props.busy, onChange: props.onToggleAutoApply }}>
+          {pickers}
+          {(["d", "f"] as const).map((slot, i) => <Picker key={slot} label={`Summoner ${slot.toUpperCase()}`} value={String(i ? view.spells.spell2Id : view.spells.spell1Id)} options={view.spells.available.map(spell => ({ value: String(spell.id), label: spell.name, icon: <SpellIcon id={spell.id} mode="desktop" /> }))} disabled={props.busy} onChange={value => props.onPickSpell(slot, Number(value))} />)}
+        </BuildPanel>
       </>}
       {props.shopNotice && !props.shopNotice.ok && <Notice>{props.shopNotice.message}</Notice>}
       </div>

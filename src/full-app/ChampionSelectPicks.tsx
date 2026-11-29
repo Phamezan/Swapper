@@ -11,7 +11,7 @@ import { fmtCount } from "./ui/format";
 import { Tooltip } from "./ui/Tooltip";
 import { allChampions, counterPicks, defaultTab, recommendedSuggestions, searchChampions, type Suggestion, type SuggestionTab } from "./champ-select-model";
 
-type Loaded = { key: string; picks: Suggestion[] | null; message: string; patchNote: string };
+type Loaded = { key: string; picks: Suggestion[] | null; message: string };
 const TABS: [SuggestionTab, string][] = [["all", "All"], ["recommended", "Recommended"], ["counters", "Counters"]];
 
 /** A card click declares intent; its separate Lock in button selects and locks. */
@@ -40,8 +40,8 @@ export function PickSuggestions({ role, tier, enemyIds, taken, names, hovered: p
     const cached = cache.current.get(key);
     if (cached) { setLoaded(cached); return; }
     let live = true;
-    const done = (picks: Suggestion[] | null, message = "", patchNote = "") => {
-      const value = { key, picks, message, patchNote };
+    const done = (picks: Suggestion[] | null, message = "") => {
+      const value = { key, picks, message };
       if (picks) cache.current.set(key, value);
       if (live) setLoaded(value);
     };
@@ -52,8 +52,7 @@ export function PickSuggestions({ role, tier, enemyIds, taken, names, hovered: p
       .then(view => done(counterPicks(view.beats, new Set(), 24))).catch(reason => done(null, String(reason)));
     else if (tab === "recommended") void invoke<RecommendedPicks>("recommended_picks", { role, tier })
       .then(result => done(recommendedSuggestions(result.picks, names, new Set()),
-        result.status === "no_curated_list" ? "No curated list available for this role and patch." : "",
-        result.curatedPatch && result.curatedPatch !== result.currentPatch ? `List from patch ${result.curatedPatch}` : ""))
+        result.status === "no_curated_list" ? "No curated list available for this role and patch." : ""))
       .catch(reason => done(null, String(reason)));
     else void tierList(role, tier).then(view => done(allChampions(names, view.rows, new Set()))).catch(() => done(allChampions(names, [], new Set())));
     return () => { live = false; };
@@ -111,7 +110,6 @@ export function PickSuggestions({ role, tier, enemyIds, taken, names, hovered: p
       </div></Tooltip>
     </div>
     {notice && <Notice tone="error">{notice}</Notice>}
-    {tab === "recommended" && !query.trim() && loaded?.key === key && loaded.patchNote && <small className="fa-muted">{loaded.patchNote}</small>}
     {tab === "counters" && !query.trim() && enemyIds.length > 1 && <div className="fa-seg cs-laner-pick" role="group" aria-label="Possible lane opponent">
       <small>Counters for</small>{enemyIds.map(id => <button key={id} aria-pressed={id === enemyId} onClick={() => setChosenEnemy(id)}>{names.get(id) ?? "Unknown"}</button>)}</div>}
     {query.trim() ? !found.length ? <p className="fa-panel-empty">No champion matches "{query.trim()}".</p>

@@ -41,9 +41,7 @@
 
 /* ---------- Toolbar ---------- */
 .cs-toolbar { padding: 1px 0 0; }
-.cs-toolbar h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.cs-toolbar h2 small { color: var(--text-secondary); font-size: 17px; font-weight: 450; letter-spacing: -.01em; }
-.cs-matchup-chip { padding: 6px 11px; border: 1px solid rgb(233 194 122 / .35); border-radius: var(--fa-radius-xs); background: rgb(233 194 122 / .08); color: var(--fa-gold); font-size: var(--fa-small); font-weight: 650; font-variant-numeric: tabular-nums; }
+.cs-matchup-chip { padding: 3px 9px; border: 1px solid rgb(233 194 122 / .35); border-radius: var(--fa-radius-xs); background: rgb(233 194 122 / .08); color: var(--fa-gold); font-size: 12.5px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Collapsed by default; expanded tips scroll within their own bounded reading area. */
 .cs-matchup-guide { flex: none; min-width: 0; border: 1px solid var(--fa-line); border-radius: var(--fa-radius-sm); background: var(--fa-panel); }
@@ -193,13 +191,13 @@
 .cs-build-list { position: sticky; top: 16px; max-height: calc(100vh - 110px); overflow-y: auto; padding: 16px 10px; border: 1px solid var(--fa-line); border-radius: var(--fa-radius-sm); background: var(--fa-panel); scrollbar-width: thin; }
 .cs-build-list h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 6px 10px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .cs-build-list h3:not(:first-child) { margin-top: 24px; }
-.cs-build-list h3 small { font-size: 10px; text-transform: none; letter-spacing: 0; color: var(--text-muted); font-weight: 400; }
+.cs-build-list h3 small { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--text-muted); font-weight: 400; }
 .cs-build-entries { display: grid; gap: 6px; }
 .fa-frame .cs-build-entries > button { display: grid; gap: 5px; width: 100%; min-width: 0; padding: 12px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-primary); text-align: left; }
 .fa-frame .cs-build-entries > button:hover { background: var(--fa-raised); }
 .fa-frame .cs-build-entries > button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--fa-you) 35%, transparent); background: color-mix(in srgb, var(--fa-you) 7%, var(--fa-panel)); box-shadow: inset 2px 0 var(--fa-you); }
 .cs-build-entries strong { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; }
-.cs-build-entries small { font-size: 11px; color: var(--text-muted); }
+.cs-build-entries small { font-size: 12px; color: var(--text-muted); }
 .cs-build-entries small b { float: right; color: var(--fa-win); }
 .cs-build-icons { display: flex; gap: 5px; min-height: 27px; margin-top: 4px; }
 .cs-build-icons img, .cs-build-icons :is(.rune-icon-fallback, .item-icon-fallback) { width: 27px; height: 27px; border-radius: 4px; }
@@ -240,14 +238,11 @@
 .fa-draft-page .fa-draft-placeholder-team small { font-size: 12px; font-weight: 550; letter-spacing: 0; }
 .fa-draft-page .fa-draft-empty p { font-size: 14px; }
 .fa-draft-page .fa-draft-empty h2 { font-size: 28px; }
-/* Context (the matchup result) sits apart from the controls (role, rank, spells). */
-.fa-draft-page .cs-toolbar { align-items: center; }
-.fa-frame .fa-draft-page .cs-toolbar h2 { margin-right: auto; font-size: 24px; line-height: 1.2; }
-.fa-draft-page .cs-matchup-chip { margin-right: 6px; padding: 6px 12px; font-size: 13px; }
+/* Draft header controls share one height. */
 .fa-frame .fa-draft-page .cs-toolbar .fa-picker { height: 38px; min-height: 38px; padding: 4px 10px; }
 
 /* Draft keeps the complete build workspace within the remaining window height. */
-.fa-frame .fa-draft-page .fa-build-section.cs-build-browser { grid-template-columns: 300px minmax(0, 1fr); gap: 14px; }
+.fa-frame .fa-draft-page .fa-build-section.cs-build-browser { grid-template-columns: 300px minmax(0, 1fr); gap: 10px 14px; }
 .fa-frame .fa-draft-page .fa-build-section.cs-build-browser .cs-build-list { position: static; max-height: none; padding: 10px 6px; }
 .fa-frame .fa-draft-page .fa-build-section .cs-build-entries > .cs-build-row { padding: 5px 6px; gap: 6px; }
 .fa-frame .fa-draft-page .fa-build-section .cs-build-row .cs-row-text small { white-space: nowrap; font-size: 12px; }
@@ -266,9 +261,6 @@
 .fa-frame .fa-draft-page .fa-build-section .cs-skill-area { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; border-top: 0; border-left: 1px solid var(--fa-line); gap: 16px; }
 .fa-frame .fa-draft-page .fa-build-section .fa-spells img, .fa-frame .fa-draft-page .fa-build-section .fa-spells .spell-icon-fallback, .fa-frame .fa-draft-page .fa-build-section .fa-ability { width: 32px; height: 32px; }
 .fa-frame .fa-draft-page .fa-build-section .fa-skill-priority { margin-bottom: 10px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-content .cs-build-selected { padding: 2px 10px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-selected strong { font-size: 18px; line-height: 1.3; }
-.fa-frame .fa-draft-page .fa-build-section .cs-apply-bar { margin: 8px 0 10px; }
 .fa-frame .fa-draft-page .fa-build-section .fa-section-heading { gap: 6px; margin-bottom: 8px; }
 .fa-frame .fa-draft-page .fa-build-section .fa-build-grid h4 { margin-bottom: 8px; }
 .fa-frame .fa-draft-page .fa-build-section .fa-section-heading h4 { margin-bottom: 0; }
@@ -283,11 +275,9 @@
 .fa-frame .fa-draft-page .cs-build-grid .fa-rune-page { flex: 1; }
 .fa-frame .fa-draft-page .cs-build-grid .fa-rune-tree { display: flex; flex-direction: column; justify-content: space-between; }
 .fa-frame .fa-draft-page .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { --rune: clamp(24px, min(12cqi, 3.6vh), 38px); gap: clamp(8px, 7cqi, 26px); margin-bottom: 4px; }
-.fa-frame .fa-draft-page .cs-items { gap: 12px 0; }
-.fa-frame .fa-draft-page .cs-items > section { padding: 0 10px; }
-.fa-frame .fa-draft-page .cs-items > section:first-child { padding-left: 0; }
+.fa-frame .fa-draft-page .cs-items { --item-gap: 10px; gap: 12px 0; }
 .fa-frame .fa-draft-page .cs-items .ui-slot { width: 32px; height: 32px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-items h5 { min-height: 28px; margin-bottom: 6px; font-size: 12px; }
+.fa-frame .fa-draft-page .fa-build-section .cs-items h5 { margin-bottom: 6px; font-size: 12px; line-height: 18px; }
 .fa-frame .fa-draft-page .fa-build-section .cs-skill-row > b { height: 16px; aspect-ratio: auto; font-size: 10px; }
 .cs-workspace > .cd-sheet ul { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .cs-workspace > .cd-sheet { gap: 4px; }

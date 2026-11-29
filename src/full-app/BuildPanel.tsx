@@ -1,5 +1,5 @@
 import { displayPatch } from "../patchDisplay";
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowRight, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
@@ -38,7 +38,7 @@ const PRO_STEP = 6;
 /** The auto-apply setting, shown inline on the champion select page. */
 export type AutoApply = { checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void };
 
-export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize, loading, laneInferred = false }: {
+export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize, loading, laneInferred = false, enemyNames, matchupChip, children }: {
   championId: number; name: string; lane: string; tier: string; build: ChampionBuild | null; liveView?: RunesView | null;
   /** The lane matchup, or each possible one; adds a "vs <enemy>" tab for each with its own build. */
   matchups?: MatchupView[]; autoApply?: AutoApply;
@@ -51,6 +51,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   preferMatchup?: boolean;
   /** The build is still being fetched: show a skeleton instead of "unavailable". */
   loading?: boolean;
+  /** Draft header context and right-side controls (role, rank, spells); omitted on champion pages. */
+  enemyNames?: string; matchupChip?: ReactNode; children?: ReactNode;
 }) {
   const [catalog, setCatalog] = useState<RuneCatalog | null>(null);
   const [details, setDetails] = useState<PresetBuildView | null>(null);
@@ -178,8 +180,27 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     finally { if (request === proRequest.current) { proBusy.current = false; setProLoading(false); } }
   };
 
-  if (!build && loading) return <Skeleton label="Loading build" rows={4} height={64} />;
-  if (!build) return <section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section>;
+  const laneLabel = positionLabels[lane] ?? lane;
+  const hasToolbar = children !== undefined;
+  const renderDraftHead = (selected?: ReactNode, applyBar?: ReactNode, extras?: ReactNode) => <div className="cs-build-head cs-toolbar">
+    <div className="cs-build-head-row">
+      <div className="cs-build-identity">
+        <ChampionIcon id={championId} name={name} mode="desktop" />
+        <div className="cs-build-identity-copy">
+          <div className="cs-build-title-line">
+            <h2>{name}{enemyNames && <small> vs {enemyNames}</small>}</h2>
+            {matchupChip}
+          </div>
+          {selected}
+        </div>
+      </div>
+      <div className="cs-build-controls">{children}{applyBar}</div>
+    </div>
+    {extras}
+  </div>;
+
+  if (!build && loading) return hasToolbar ? <div className="fa-build-section is-empty-draft">{renderDraftHead()}<Skeleton label="Loading build" rows={4} height={64} /></div> : <Skeleton label="Loading build" rows={4} height={64} />;
+  if (!build) return hasToolbar ? <div className="fa-build-section is-empty-draft">{renderDraftHead()}<section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section></div> : <section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section>;
   const variants: Variant[] = [{ label: "Most played", selection, items: details ?? build.items, spells: build.spells, order: build.skillOrder, winPct: (details ?? build.items).coreWinPct, games: (details ?? build.items).coreGames }];
   if (details?.highestWin && !details.highestWinMatchesPick) {
     const high = details.highestWin;
@@ -270,11 +291,23 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const allDone = (!ready.runes || status.runes) && (!ready.spells || status.spells) && (!ready.items || status.items);
   autoRun.current = () => { if (autoApply?.checked && !preview && inSelect && !busy && !allDone) void apply("all"); };
   const sections: [Section, string][] = [["runes", "Runes"], ["spells", "Spells"], ["items", "Item set"]];
+  const fromTier = build.fromTier ? ` · from ${TIER_OPTIONS.find(option => option.value === build.fromTier)?.label ?? build.fromTier} games` : "";
+  const proTitle = pro ? `${pro.proName}’s ${proPart === "runes" ? "runes" : proPart === "build" ? "items" : "build"}` : "";
+  const proMeta = pro ? (proPart === "all" ? `${pro.team} · ${pro.playedAgo} · Patch ${displayPatch(pro.patch)}` : `with ${base.label} ${proPart === "runes" ? "items" : "runes"}`) : "";
+  const proPartControl = pro && <div className="fa-seg cs-pro-part" role="group" aria-label="Use from this pro build"><small>Use</small>{([["all", "Everything"], ["runes", "Runes only"], ["build", "Items only"]] as const).map(([value, label]) => <button key={value} aria-pressed={proPart === value} disabled={!!busy} onClick={() => { setProPart(value); setCustom(null); }}>{label}</button>)}</div>;
+  const applyBar = !preview && <div className="cs-apply-bar" aria-label="Apply to League Client">
+    {autoApply && <label className="cs-auto-apply">Auto-apply<Switch aria-label="Auto-apply runes" checked={autoApply.checked} disabled={autoApply.disabled} onCheckedChange={autoApply.onChange} /></label>}
+    <button className="fa-primary" disabled={!!busy || allDone || !(ready.runes || ready.spells || ready.items)} onClick={() => void apply("all")}><CheckIcon size={16} />{busy === "all" ? "Applying…" : allDone ? "All applied" : "Apply all"}</button>
+  </div>;
+  const notices = !preview && <>
+    {failed && <Notice tone="error" action={<button className="fa-secondary" disabled={!!busy} onClick={() => void apply(failed.section)}>Try again</button>}><b>{failed.section === "all" ? "Couldn’t apply the build." : `Couldn’t apply ${sections.find(([key]) => key === failed.section)?.[1].toLowerCase()}.`}</b> {failed.message}</Notice>}
+    {notice && <Notice>{notice}</Notice>}
+  </>;
 
-  return <div className="fa-build-section cs-build-browser">
+  return <div className={`fa-build-section cs-build-browser${hasToolbar ? " has-toolbar" : ""}`}>
     <aside className="cs-build-list" aria-label="Browse builds">
       {!preview && <div className="cs-list-tabs" role="group" aria-label="Build list">
-        <button aria-pressed={listTab === "builds"} onClick={() => setListTab("builds")}>Builds · {positionLabels[lane] ?? lane}</button>
+        <button aria-pressed={listTab === "builds"} onClick={() => setListTab("builds")}>Builds · {laneLabel}</button>
         <button aria-pressed={listTab === "presets"} onClick={() => setListTab("presets")}>My presets{presets.length > 0 && <small>{presets.length}</small>}</button>
       </div>}
       {!preview && laneInferred && <Tooltip label={`No assigned position; using ${name}’s main lane.`}><small className="cs-inferred-lane">Inferred lane</small></Tooltip>}
@@ -326,16 +359,14 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       </>}
     </aside>
     <div className="cs-build-content">
-    <div className="cs-build-head">
-    <div className="cs-build-selected"><strong>{pro ? `${pro.proName}’s ${proPart === "runes" ? "runes" : proPart === "build" ? "items" : "build"}` : chosen.label}</strong><small>{pro ? proPart === "all" ? `${pro.team} · ${pro.playedAgo} · Patch ${displayPatch(pro.patch)}` : `with ${base.label} ${proPart === "runes" ? "items" : "runes"}` : `${name} · ${lane}${build.fromTier ? ` · from ${TIER_OPTIONS.find(option => option.value === build.fromTier)?.label ?? build.fromTier} games` : ""}`}</small>
-      {pro && <div className="fa-seg cs-pro-part" role="group" aria-label="Use from this pro build"><small>Use</small>{([["all", "Everything"], ["runes", "Runes only"], ["build", "Items only"]] as const).map(([value, label]) => <button key={value} aria-pressed={proPart === value} disabled={!!busy} onClick={() => { setProPart(value); setCustom(null); }}>{label}</button>)}</div>}</div>
-    {!preview && <><div className="cs-apply-bar" aria-label="Apply to League Client">
-      {autoApply && <label className="cs-auto-apply">Auto-apply<Switch aria-label="Auto-apply runes" checked={autoApply.checked} disabled={autoApply.disabled} onCheckedChange={autoApply.onChange} /></label>}
-      <button className="fa-primary" disabled={!!busy || allDone || !(ready.runes || ready.spells || ready.items)} onClick={() => void apply("all")}><CheckIcon size={16} />{busy === "all" ? "Applying…" : allDone ? "All applied" : "Apply all"}</button>
-    </div>
-    {failed && <Notice tone="error" action={<button className="fa-secondary" disabled={!!busy} onClick={() => void apply(failed.section)}>Try again</button>}><b>{failed.section === "all" ? "Couldn’t apply the build." : `Couldn’t apply ${sections.find(([key]) => key === failed.section)?.[1].toLowerCase()}.`}</b> {failed.message}</Notice>}
-    {notice && <Notice>{notice}</Notice>}</>}
-    </div>
+    {hasToolbar ? renderDraftHead(
+      <div className="cs-build-selected">{pro ? <><strong>{proTitle}</strong><small>{proMeta}</small></> : <small>{[laneLabel, chosen.label].filter(Boolean).join(" · ")}{fromTier}</small>}</div>,
+      applyBar,
+      <>{proPartControl && <div className="cs-build-subrow">{proPartControl}</div>}{notices}</>,
+    ) : <div className="cs-build-head">
+      <div className="cs-build-selected"><strong>{pro ? proTitle : chosen.label}</strong><small>{pro ? proMeta : `${[name, laneLabel].filter(Boolean).join(" · ")}${fromTier}`}</small>{proPartControl}</div>
+      {applyBar}{notices}
+    </div>}
     <section className="fa-card fa-build-grid cs-build-grid">
       <div className="fa-rune-area"><div className="fa-section-heading"><h4>{shownPreset ? shownPreset.name : custom ? "Custom runes" : "Runes"}</h4>{preview ? null : custom ? <span className="cs-rune-actions">
         {!shownPreset && naming === null && presets.some(preset => preset.name === presetName) && <button className="fa-text-button" disabled={!!busy} onClick={() => void savePreset(presetName!)}>Update {presetName}</button>}
@@ -352,16 +383,16 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
         {chosen.order ? <SkillOrderGrid order={chosen.order} abilities={abilities} /> : <p>Level order unavailable</p>}</div>
       </div>
       {/* Items run in buy order as one full-width row. */}
-      <div className="fa-item-area cs-items-row"><h4>Item build</h4><div className="cs-items">
+      <div className="fa-item-area cs-items-row"><h4>Item build</h4><div className="cs-items-wrap"><div className="cs-items">
         <section><h5>Starting</h5><div className="fa-item-line">{chosen.items.starters.map(item => <span className="fa-item-stack" key={item.id}><Slot kind="item" id={item.id} label={item.name} size={40} />{item.count > 1 && <b>×{item.count}</b>}</span>)}{!chosen.items.starters.length && <small>Not reported</small>}</div></section>
         {buyFirst.length > 0 && <section><h5>Buy first</h5><div className="fa-item-path">{buyFirst.map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div></section>}
         {boots.length > 0 && <section><h5>Boots</h5><div className="fa-item-line">{boots.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}
-        <section><h5>Core path {pro ? <small>Played in this match</small> : chosen.items.coreGames > 0 && <small>{fmtPct(chosen.items.coreWinPct)} · {fmtCount(chosen.items.coreGames)} games</small>}</h5><div className="fa-item-path">{chosen.items.items.slice(0, chosen.items.coreLen || 3).filter(item => !boots.includes(item)).map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div></section>
-        {later.length > 0 && <section><h5>Later <small>{pro ? "Completed in this match" : "Popular for each slot"}</small></h5><div className="fa-item-line">{later.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}
+        <section><h5>Core path</h5><div className="fa-item-path">{chosen.items.items.slice(0, chosen.items.coreLen || 3).filter(item => !boots.includes(item)).map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div>{pro ? <small className="cs-item-caption">Played in this match</small> : chosen.items.coreGames > 0 && <small className="cs-item-caption">{fmtPct(chosen.items.coreWinPct)} · {fmtCount(chosen.items.coreGames)} games</small>}</section>
+        {later.length > 0 && <section><h5>Later</h5><div className="fa-item-line">{later.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div><small className="cs-item-caption">{pro ? "Completed in this match" : "Popular for each slot"}</small></section>}
         {chosen.items.options.length > 0 && <section><h5>Situational</h5><div className="fa-item-line">{chosen.items.options.slice(0, 7).map(item => <Tooltip key={`${item.id}-${item.slot}`} label={`${item.name} · slot ${item.slot} · ${fmtPct(item.winPct)} · ${fmtCount(item.games)} games`}><span><Slot kind="item" id={item.id} size={40} /></span></Tooltip>)}</div></section>}
-        {suggestion && <section className="cs-suggested-section"><h5>Suggested next <small>{suggestionCaption(suggestion.similarGames)}</small></h5><div className="fa-item-path">{suggestion.items.map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} className="is-suggested" /></span>)}</div></section>}
+        {suggestion && <section className="cs-suggested-section"><h5>Suggested next</h5><div className="fa-item-path">{suggestion.items.map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} className="is-suggested" /></span>)}</div><small className="cs-item-caption">{suggestionCaption(suggestion.similarGames)}</small></section>}
         {suggestion && suggestion.alternatives.length > 0 && <section className="cs-suggested-section"><h5>Alternatives</h5><div className="fa-item-line">{suggestion.alternatives.map((item, index) => <Slot kind="item" key={`${item.id}-${index}`} id={item.id} label={item.name} size={40} className="is-suggested" />)}</div></section>}
-      </div>{chosen.items.stale && <CachedBadge stale updatedAt={chosen.items.updatedAt} />}</div>
+      </div></div>{chosen.items.stale && <CachedBadge stale updatedAt={chosen.items.updatedAt} />}</div>
     </section>
     </div>
   </div>;

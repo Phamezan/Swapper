@@ -11,6 +11,7 @@ import * as format from "./ui/format.ts";
 import * as cooldownModel from "./cooldownModel.ts";
 import * as proBuilds from "./champ-select-pro.ts";
 import * as runesPanelModel from "../runes/runesPanelModel.ts";
+import * as patchDisplay from "../patchDisplay.ts";
 import { fixtureView, fixtureDraft } from "./champ-select-fixtures.ts";
 
 // Execute the actual components with deterministic hooks and command/event boundaries.
@@ -68,6 +69,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "../runes/types": runeTypes, "./champ-select-model": model, "./buildLogic": buildLogic, "./championsModel": championsModel, "./ui/format": format,
     "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds,
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
+    "../patchDisplay": patchDisplay,
     "../settingsEvents": { useSettingsVersion: () => 0 },
     ...environment.modules,
   };
@@ -473,4 +475,34 @@ test("other main rune failures preserve the current build and stale responses ca
   finish(itemBuild()); await h.flush();
   assert.match(textOf(nodes(h.tree()).find(n => n.props.className === "cs-build-selected")), /Most played/);
   assert.equal(nodes(h.tree()).some(n => n.props.className === "cs-build-row" && /Dark Harvest/.test(textOf(n))), false);
+});
+
+test("draft BuildPanel combines champion identity, capitalized lane and controls without repeating the name", async () => {
+  const { h, props } = panel({
+    name: "Wukong", lane: "jungle", enemyNames: "Darius",
+    matchupChip: { type: "span", props: { className: "cs-matchup-chip", children: "51.0% in this lane" } },
+    children: { type: "span", props: { className: "test-controls", children: "Role pickers" } },
+  }, {
+    get_pro_builds: () => ({ championId: 266, page: 1, hasMore: false, matches: [{ ...proBuild(), team: "G2", playedAgo: "2h ago", patch: "16.21" }] }),
+  });
+  await h.flush();
+  const head = nodes(h.tree()).find(n => n.props.className === "cs-build-head cs-toolbar");
+  assert.ok(head, "unified draft header renders");
+  assert.match(textOf(head), /Wukong vs Darius/);
+  assert.match(textOf(head), /51\.0% in this lane/);
+  assert.match(textOf(head), /Role pickers/);
+  const selected = nodes(head).find(n => n.props.className === "cs-build-selected");
+  assert.equal(textOf(selected), "Jungle · Most played");
+  assert.doesNotMatch(textOf(selected), /Wukong/);
+  nodes(h.tree()).find(n => n.props.className === "cs-build-row is-pro").props.onClick();
+  await h.flush();
+  const proHead = nodes(h.tree()).find(n => n.props.className === "cs-build-head cs-toolbar");
+  assert.match(textOf(nodes(proHead).find(n => n.props.className === "cs-build-selected")), /Demo Pro’s build.*G2.*2h ago/);
+  assert.ok(nodes(proHead).some(n => n.props.className === "fa-seg cs-pro-part"));
+  h.render({ ...props, lane: "adc", build: null, loading: false });
+  assert.ok(nodes(h.tree()).some(n => n.props.className === "test-controls"), "controls remain usable when build is unavailable");
+  const champ = panel({ name: "Jinx", lane: "adc", preview: true });
+  await champ.h.flush();
+  assert.equal(nodes(champ.h.tree()).some(n => n.props.className === "cs-build-identity"), false, "champion preview does not duplicate the hero header");
+  assert.match(textOf(nodes(champ.h.tree()).find(n => n.props.className === "cs-build-selected")), /Jinx · Bot/);
 });

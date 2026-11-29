@@ -51,7 +51,7 @@ function text(tree) {
   return Array.isArray(tree) ? tree.map(text).join('') : text(tree.props?.children);
 }
 
-test('all ten curated picks retain accessible reasons and show an older-list note', async () => {
+test('all ten curated picks retain accessible reasons and omit older-list patch text', async () => {
   const picks = Array.from({ length: 10 }, (_, i) => ({ championId: i + 1, winRate: i ? 50 : 0, games: i ? 100 : 0, flex: false, reason: `Safe farming ${i + 1}.` }));
   const tree = await render({ picks, curatedPatch: '26.22', currentPatch: '26.23', status: 'ready' });
   const all = nodes(tree);
@@ -60,8 +60,7 @@ test('all ten curated picks retain accessible reasons and show an older-list not
   const tooltip = all.find(n => n.type === 'tooltip' && n.props.children === buttons[0]);
   assert.match(tooltip.props.label, /Safe farming 1/);
   assert.equal(buttons[0].props['aria-description'], 'Safe farming 1.');
-  assert.match(text(tree), /List from patch 26.22/);
-  assert.doesNotMatch(text(await render({ picks, curatedPatch: '26.22', currentPatch: '26.22', status: 'ready' })), /List from patch/);
+  assert.doesNotMatch(text(tree), /List from patch/);
 });
 
 test('missing curation displays an explicit empty message', async () => {
