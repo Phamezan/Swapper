@@ -61,6 +61,8 @@ export function CompsList({
   playableCount,
   onSelect,
   onApplySwap,
+  filter,
+  onFilterChange,
 }: {
   cover: Map<string, Coverage>;
   hints: Map<string, { out: TeamPlayer; inn: TeamPlayer } | null>;
@@ -77,6 +79,8 @@ export function CompsList({
   playableCount: number;
   onSelect: (v: Variation) => void;
   onApplySwap: (outPuuid: string, inPuuid: string) => void;
+  filter: string;
+  onFilterChange: (filter: string) => void;
 }) {
   const solo = !tailored && includedTeam.length === 1 && includedTeam[0].isSelf;
 
@@ -94,27 +98,24 @@ export function CompsList({
     const peek = peekLanes.has(style.name);
     const showRest = !hideRest || peek || !canJudgeComps;
     const vars = hideRest && !peek && canJudgeComps ? playable : [...playable, ...rest];
-    return { style, sorted, playable, rest, peek, showRest, vars };
+    const count = hideRest && canJudgeComps && rest.length ? playable.length : sorted.length;
+    return { style, sorted, playable, rest, peek, showRest, vars, count };
   });
-
-  const jumpTo = (styleName: string) => {
-    const target = document.getElementById(styleAnchorId(styleName));
-    if (!target) return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-  };
+  const allCount = sections.reduce((n, s) => n + s.count, 0);
+  const shown = filter === "All" ? sections : sections.filter(s => s.style.name === filter);
 
   const renderCard = (v: Variation, dim: boolean) => {
     const c = cover.get(v.id)!;
     const hint = hints.get(v.id);
     const cores = v.slots.filter(s => s.options.some(o => o.core));
-    const flexes = v.slots.filter(s => !s.options.some(o => o.core));
+    const coreRoles = new Set(cores.map(s => s.role));
     const lead = (cores[0] ?? v.slots[2]).options[0];
     const counterLabel = compCounterCountLabel(compCountersFor(v.id).length);
 
     const renderSlot = (role: Role) => {
       const { champion, assignment } = slotPick(v, role, c);
-      const cls = !assignment ? (hint ? "sub" : undefined) : assignment.player.isSelf ? "lit me" : "lit";
+      const stateCls = !assignment ? (hint ? "sub" : undefined) : assignment.player.isSelf ? "lit me" : "lit";
+      const cls = [coreRoles.has(role) ? "core" : null, stateCls].filter(Boolean).join(" ") || undefined;
       return (
         <span key={role} className={cls}>
           <ChampionIcon
@@ -129,7 +130,7 @@ export function CompsList({
 
     const footLeft =
       hint && !dim ? (
-        <Tooltip label="Swap teammate to play this comp">
+        <Tooltip label={`Swap ${playerLabel(hint.out)} for ${playerLabel(hint.inn)} to play this`}>
           <span
             className="cp-subhint"
             role="button"
@@ -148,7 +149,7 @@ export function CompsList({
           >
             ⇄
             <span>
-              Swap <b>{playerLabel(hint.out)}</b> → <b>{playerLabel(hint.inn)}</b> to play this
+              Swap <b>{playerLabel(hint.out)}</b> → <b>{playerLabel(hint.inn)}</b>
             </span>
           </span>
         </Tooltip>
@@ -167,43 +168,34 @@ export function CompsList({
             <span className={`cp-cv${c.count === 5 ? " full" : c.count === 4 ? " near" : ""}`}>{c.count}/5</span>
           ) : null}
         </span>
-        <span className="cp-roster">
-          <span className="cp-roster-cores">
-            {ROLES.filter(r => cores.some(s => s.role === r)).map(renderSlot)}
-          </span>
-          {flexes.length > 0 && (
-            <>
-              <span className="cp-roster-sep" aria-hidden="true" />
-              <span className="cp-roster-flex">
-                {ROLES.filter(r => flexes.some(s => s.role === r)).map(renderSlot)}
-              </span>
-            </>
-          )}
+        <span className="cp-lineup">{ROLES.map(renderSlot)}</span>
+        <span className="cp-var-foot">
+          {footLeft ?? <span />}
+          {counterLabel ? <span className="cp-counter-count">{counterLabel}</span> : <span />}
         </span>
-        {(footLeft || counterLabel) && (
-          <span className="cp-var-foot">
-            {footLeft ?? <span />}
-            {counterLabel && <span className="cp-counter-count">{counterLabel}</span>}
-          </span>
-        )}
       </button>
     );
   };
 
   return (
     <>
-      <div className="cp-jump-bar" aria-label="Jump to comp style">
-        <div className="cp-jump-links">
-          {sections.map(({ style, vars }) => (
+      <div className="cp-filter-bar ans-bar">
+        <div className="ans-roles" role="tablist" aria-label="Filter comp styles">
+          <button type="button" role="tab" aria-selected={filter === "All"} className={filter === "All" ? "on" : ""} onClick={() => onFilterChange("All")}>
+            <span>All</span>
+            <em>{allCount}</em>
+          </button>
+          {sections.map(({ style, count }) => (
             <button
               key={style.name}
               type="button"
-              style={{ "--tone": style.tone } as React.CSSProperties}
-              onClick={() => jumpTo(style.name)}
+              role="tab"
+              aria-selected={filter === style.name}
+              className={filter === style.name ? "on" : ""}
+              onClick={() => onFilterChange(style.name)}
             >
-              <span className="cp-style-dot" aria-hidden="true" />
-              {style.name}
-              <em>{vars.length}</em>
+              <span>{style.name}</span>
+              <em>{count}</em>
             </button>
           ))}
         </div>
@@ -231,7 +223,7 @@ export function CompsList({
       {loadingPools && hasTeam && <Skeleton label="Loading champion pools" rows={2} height={56} />}
 
       <div className="cp-styles-stack">
-        {sections.map(({ style, sorted, playable, rest, peek, showRest, vars }) => (
+        {shown.map(({ style, sorted, playable, rest, peek, showRest, vars }) => (
           <section
             key={style.name}
             id={styleAnchorId(style.name)}
@@ -242,7 +234,7 @@ export function CompsList({
             <div className="cp-style-hdr">
               <ChampionArt id={championId(style.art)} name={style.art} kind="splash" />
               <div>
-                <h2>{style.name}</h2>
+                {filter === "All" && <h2>{style.name}</h2>}
                 <p>{style.desc}</p>
               </div>
               <span className="cp-pill">

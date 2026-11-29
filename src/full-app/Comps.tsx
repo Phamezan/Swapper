@@ -48,7 +48,10 @@ export function Comps({ snapshot, champions, signedIn, onOpenVods, homeSignal }:
   const [tab, setTab] = useState<"comps" | "answers" | "meta">("comps");
   const [hideRest, setHideRest] = useState(false);
   const [peekLanes, setPeekLanes] = useState<Set<string>>(new Set());
+  const [compsFilter, setCompsFilter] = useState("All");
   const [selected, setSelected] = useState<Variation | null>(null);
+  const savedScrollRef = useRef(0);
+  const scroller = () => document.querySelector<HTMLElement>(".dashboard-main") ?? document.querySelector<HTMLElement>(".full-app-embed .main-panel");
   const [poolsOpen, setPoolsOpen] = useState(false);
   const [ctx, setCtx] = useState<Context | null>(null);
   const [rosterMembers, setRosterMembers] = useState<RosterMember[]>([]);
@@ -141,7 +144,11 @@ export function Comps({ snapshot, champions, signedIn, onOpenVods, homeSignal }:
         team={team}
         poolsLoaded={poolsLoaded}
         names={champName}
-        onBack={() => setSelected(null)}
+        onBack={() => {
+          setSelected(null);
+          const y = savedScrollRef.current;
+          requestAnimationFrame(() => requestAnimationFrame(() => scroller()?.scrollTo({ top: y })));
+        }}
         onOpenVods={onOpenVods}
       />
     );
@@ -169,8 +176,10 @@ export function Comps({ snapshot, champions, signedIn, onOpenVods, homeSignal }:
         onPeekLane={name => setPeekLanes(prev => new Set(prev).add(name))}
         isPlayableComp={isPlayableComp}
         playableCount={playableCount}
-        onSelect={setSelected}
+        onSelect={v => { savedScrollRef.current = scroller()?.scrollTop ?? 0; setSelected(v); }}
         onApplySwap={applySwap}
+        filter={compsFilter}
+        onFilterChange={setCompsFilter}
       />
     )}
     {poolsOpen && <PoolsDrawer team={team} champName={champName} champions={champions} champRoles={champRoles} overrides={overrides} saveOverrides={saveOverrides} onClose={() => setPoolsOpen(false)} />}

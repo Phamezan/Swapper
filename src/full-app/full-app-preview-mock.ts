@@ -658,7 +658,8 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
           "preview-3": { puuid: "preview-3", error: null, profileIconId: 6271, entries: [{ championId: 497, role: "support", reason: "Mastery 340k", masteryPoints: 340000, masteryLevel: 11 }, { championId: 111, role: "support", reason: "Played 4 of last 20", games: 4 }, { championId: 117, role: "support", reason: "Mastery 130k", masteryPoints: 130000, masteryLevel: 4 }] },
           "preview-4": { puuid: "preview-4", error: null, profileIconId: 4652, entries: [{ championId: 516, role: "top", reason: "Mastery 210k", masteryPoints: 210000, masteryLevel: 7 }, { championId: 54, role: "top", reason: "Played 3 of last 20", games: 3 }, { championId: 126, role: "top", reason: "Played 2 of last 20", games: 2 }, { championId: 164, role: "top", reason: "Mastery 105k", masteryPoints: 105000, masteryLevel: 4 }] },
         };
-        pools["preview-added"] = { puuid: "preview-added", error: null, profileIconId: 4568, entries: [{ championId: 61, role: "mid", reason: "Played 5 of last 20", games: 5 }] };
+        pools["preview-added"] = { puuid: "preview-added", error: null, profileIconId: 4568, entries: [{ championId: 58, role: "top", reason: "Played 5 of last 20", games: 5 }] };
+        if (params.get("comps") === "empty-pools") return (a.puuids as string[]).map(id => ({ puuid: id, entries: [], error: null }));
         return (a.puuids as string[]).map(id => pools[id] ?? { puuid: id, entries: [], error: "Pool unavailable" });
       }
       case "comps_save_overrides": return null;

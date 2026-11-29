@@ -13,7 +13,7 @@
 .cp-btn.primary em { color: rgb(21 32 13 / .7); }
 .cp-link { border: 0; background: none; color: var(--ui-brand); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
 .cp-link:hover { color: var(--ui-brand-strong); background: var(--ui-brand-tint); }
-:is(.cp-btn, .cp-link, .cp-var, .cp-tabs button, .cp-jump-links button, .cp-vod-btn, .cp-rail-swaps button, .f-more):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+:is(.cp-btn, .cp-link, .cp-var, .cp-tabs button, .cp-vod-btn, .cp-rail-swaps button, .f-more):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 .cp-role { padding: 3px 7px; border-radius: 6px; background: var(--ui-well); color: var(--ui-text-2); font-size: 11px; font-weight: 650; }
 .cp-tools { margin-left: auto; display: flex; gap: 8px; }
 
@@ -51,13 +51,9 @@
 .cp-tip-who { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-brand); font-weight: 600; }
 .cp-tip-who img { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 0 1px var(--ui-brand-line); }
 
-/* Comps list: sticky jump bar + stacked four style sections (no paging). */
-.cp-jump-bar { position: sticky; top: -18px; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: rgb(19 19 23 / .94); box-shadow: var(--ui-elev-2); }
-.cp-jump-links { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.cp-jump-links button { --tone: var(--ui-brand); display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid var(--ui-line-1); border-radius: 8px; background: var(--ui-surface-2); color: var(--ui-text-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
-.cp-jump-links button:hover { border-color: color-mix(in srgb, var(--tone) 55%, var(--ui-line-2)); color: var(--ui-text-1); background: var(--ui-surface-3); }
-.cp-jump-links em { font-style: normal; color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.cp-style-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+/* Comps list: sticky filter bar (shared segmented-control look, see .ans-roles) + stacked style sections (no paging). */
+/* The scroll area's own top padding is 22 to 24px: stick above it, so no card shows over the bar. */
+.cp-filter-bar { position: sticky; top: -24px; z-index: 6; padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1); box-shadow: var(--ui-elev-2); }
 
 .cp-styles-stack { display: grid; gap: 20px; }
 .cp-style-sec { --tone: var(--ui-brand); display: grid; gap: 10px; scroll-margin-top: 64px; }
@@ -68,8 +64,11 @@
 .cp-style-hdr p { margin: 0; font-size: 12.5px; color: var(--ui-text-2); line-height: 1.35; }
 .cp-style-hdr .cp-pill { margin-left: auto; }
 
-/* Responsive card grid: 4 cols at 1600px, 3 at 1280px, 2 at 900px. */
-.cp-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 10px; }
+/* Fixed card grid, same column count (and so the same card size) in every section at a given width. */
+.cp-cards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; justify-content: start; }
+@media (min-width: 1100px) { .cp-cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1480px) { .cp-cards-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1800px) { .cp-cards-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 /* Comp card: splash bleeds behind title, core + flex roster strip, optional counter count footer. */
 .cp-var { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr; gap: 10px; padding: 11px 12px 10px 13px; text-align: left; border: 1px solid var(--ui-line-1); border-top-color: var(--ui-line-2); border-left: 3px solid color-mix(in srgb, var(--tone) 70%, transparent); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); color: var(--ui-text-1); font: inherit; cursor: pointer; transition: border-color var(--ui-base) var(--ui-ease), background-color var(--ui-base) var(--ui-ease), transform var(--ui-base) var(--ui-ease), box-shadow var(--ui-base) var(--ui-ease); }
@@ -79,23 +78,21 @@
 .cp-var-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--ui-surface-2), transparent 90%); }
 .cp-var-art .fa-card-art, .cp-var-art .champion-icon { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
 .cp-var:hover .cp-var-art { opacity: .54; }
-.cp-var-h { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.cp-var-h strong { overflow: hidden; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-1); text-shadow: 0 1px 6px rgb(0 0 0 / .75); }
+.cp-var-h { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 22px; }
+.cp-var-h strong { display: block; overflow: hidden; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-1); text-shadow: 0 1px 6px rgb(0 0 0 / .75); }
 .cp-cv { flex: none; margin-left: auto; padding: 2px 7px; border-radius: 7px; background: rgb(8 8 10 / .7); color: var(--ui-text-2); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--ui-line-2); }
 .cp-cv.full { color: var(--ui-brand-ink); background: var(--ui-brand); box-shadow: none; }
 .cp-cv.near { color: var(--ui-gold); box-shadow: inset 0 0 0 1px rgb(233 194 122 / .45); }
 
-.cp-roster { display: flex; align-items: center; gap: 8px; }
-.cp-roster-cores, .cp-roster-flex { display: inline-flex; align-items: center; gap: 5px; }
-.cp-roster-cores > span, .cp-roster-flex > span { position: relative; display: inline-flex; }
-.cp-roster-cores :is(.champion-icon, .champion-icon-fallback) { width: 38px; height: 38px; border-radius: 9px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tone) 65%, var(--ui-line-2)); display: block; }
-.cp-roster-sep { width: 1px; height: 24px; background: var(--ui-line-2); flex: none; }
-.cp-roster-flex :is(.champion-icon, .champion-icon-fallback) { width: 28px; height: 28px; border-radius: 7px; box-shadow: 0 0 0 1px var(--ui-line-2); display: block; }
-.cp-roster .lit :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 2px var(--ui-brand), 0 0 10px rgb(197 227 158 / .25); }
-.cp-roster .me::after { content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-brand); box-shadow: 0 0 0 2px var(--ui-surface-2); }
-.cp-roster .sub :is(.champion-icon, .champion-icon-fallback) { outline: 2px dashed var(--ui-gold); outline-offset: 1px; }
+.cp-lineup { display: flex; align-items: center; gap: 6px; }
+.cp-lineup > span { position: relative; display: inline-flex; }
+.cp-lineup :is(.champion-icon, .champion-icon-fallback) { width: 34px; height: 34px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ui-line-2); display: block; }
+.cp-lineup .core :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tone) 65%, var(--ui-line-2)); }
+.cp-lineup .lit :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 2px var(--ui-brand), 0 0 10px rgb(197 227 158 / .25); }
+.cp-lineup .me::after { content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-brand); box-shadow: 0 0 0 2px var(--ui-surface-2); }
+.cp-lineup .sub :is(.champion-icon, .champion-icon-fallback) { outline: 2px dashed var(--ui-gold); outline-offset: 1px; }
 
-.cp-var-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: end; min-width: 0; }
+.cp-var-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: end; min-width: 0; min-height: 24px; }
 .cp-counter-count { color: var(--ui-text-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cp-card-solo { color: var(--ui-text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -103,11 +100,12 @@
 .cp-var.dim { border-color: var(--ui-line-1); border-left-color: color-mix(in srgb, var(--tone) 26%, var(--ui-line-1)); background: rgb(17 17 21 / .7); box-shadow: none; }
 .cp-var.dim .cp-var-art { opacity: .1; }
 .cp-var.dim .cp-var-art::after { background: linear-gradient(0deg, rgb(17 17 21), transparent 90%); }
-.cp-var.dim .cp-roster :is(.champion-icon, .champion-icon-fallback) { opacity: .5; filter: saturate(.45); }
+.cp-var.dim .cp-lineup :is(.champion-icon, .champion-icon-fallback) { opacity: .5; filter: saturate(.45); }
 .cp-var.dim:hover { background: var(--ui-surface-2); border-color: color-mix(in srgb, var(--tone) 45%, var(--ui-line-2)); }
-.cp-var.dim:hover .cp-roster :is(.champion-icon, .champion-icon-fallback) { opacity: .88; filter: none; }
+.cp-var.dim:hover .cp-lineup :is(.champion-icon, .champion-icon-fallback) { opacity: .88; filter: none; }
 
-.cp-subhint { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 8px; border-radius: 7px; background: rgb(233 194 122 / .11); box-shadow: inset 0 0 0 1px rgb(233 194 122 / .34); color: var(--ui-gold); font-size: 12px; font-weight: 600; line-height: 1.3; cursor: pointer; min-width: 0; }
+.cp-subhint { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 8px; border-radius: 7px; background: rgb(233 194 122 / .11); box-shadow: inset 0 0 0 1px rgb(233 194 122 / .34); color: var(--ui-gold); font-size: 12px; font-weight: 600; line-height: 1.3; cursor: pointer; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.cp-subhint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cp-subhint:hover { background: rgb(233 194 122 / .18); }
 .cp-subhint:focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 2px; }
 .cp-subhint b { color: var(--ui-text-1); font-weight: 650; }
@@ -196,7 +194,6 @@
 .pc-list { display: grid; gap: 8px; min-width: 0; }
 .pc-trait-group { display: grid; gap: 7px; margin-top: 4px; min-width: 0; }
 .pc-trait-hdr { display: flex; align-items: center; gap: 10px; margin: 2px 0 0; color: var(--ui-text-2); font-size: 12.5px; font-weight: 650; }
-.pc-trait-hdr::after { content: ""; flex: 1; height: 1px; background: var(--ui-line-1); }
 .pc-trait-rows { display: grid; gap: 7px; min-width: 0; }
 
 /* Shared CounterRow: portrait on left; single header line (name + who + condition + right-aligned targets/action) above full-width text. */
@@ -227,7 +224,7 @@
 .pc-into-item :is(.champion-icon, .champion-icon-fallback) { width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 0 0 1px var(--ui-line-2); display: block; }
 .pc-action { margin-left: auto; flex: none; }
 
-.pc-text { margin: 0; color: var(--ui-text-2); font-size: 13.5px; line-height: 1.54; text-wrap: pretty; }
+.pc-text { margin: 0; min-height: calc(1.54em * 2); color: var(--ui-text-2); font-size: 13.5px; line-height: 1.54; text-wrap: pretty; }
 .pc-text .ct-spell { min-height: 1.45em; }
 
 /* Pro meta: ranked poster cards, name and rank set on the splash. */

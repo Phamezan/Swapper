@@ -2468,7 +2468,7 @@ async function main() {
     const styles = await page.evaluate("[...document.querySelectorAll('.cp-style-hdr h2')].map(h => h.textContent)");
     assert.deepEqual(styles, ["Engage", "Pick", "Poke", "Protect the carry"], 'four merged comp styles');
     assert.equal(await page.evaluate("document.querySelectorAll('.cp-pager').length"), 0, 'no paging on comps list');
-    await page.visible('.cp-jump-bar');
+    await page.visible('.cp-filter-bar');
     await page.click('.cp-var strong', 'Rumble + Jarvan IV');
     await page.wait("document.querySelectorAll('.cp-rail-hero .ct-chain .ct-spell').length === 2 && document.querySelectorAll('.cp-rail-hero p .ct-spell').length >= 1", 'hero chain and inline spell icons');
     await page.wait("document.querySelectorAll('.pc-row').length === 5 && document.querySelectorAll('.pc-row .ct-spell').length >= 5", 'potential counters render with inline icons');
@@ -2497,6 +2497,8 @@ async function main() {
     await page.click('.cp-tabs-main button:nth-child(2)');
     await page.wait("document.querySelectorAll('.ans-list .pc-row').length === 17", '17 reviewed counters on Counters tab');
     assert.equal(await page.evaluate("document.querySelector('.cp-tabs-main button.on em')?.textContent"), '17', 'Counters tab badge shows 17');
+    await page.settle();
+    await screenshot('comps-cards-counters-tab', 1280, 820);
     await page.click('.ans-bar .ans-roles button span', 'Draft');
     await page.wait("document.querySelectorAll('.ans-list .pc-row').length === 3", 'Draft tab shows 3 kept draft counters');
     await page.click('.ans-bar .ans-roles button span', 'All');
@@ -2509,6 +2511,149 @@ async function main() {
     const metaText = await page.evaluate("document.querySelector('.cp-meta')?.textContent ?? ''");
     assert.equal(metaText.includes('Countered by'), false, 'Pro meta removes Countered by');
     assert.equal(metaText.includes('No clear counter yet'), false, 'Pro meta removes No clear counter yet');
+  });
+  await check("Comps cards are even", async () => {
+    const geometry = () => page.evaluate(`(() => {
+      const cards = [...document.querySelectorAll('.cp-var')];
+      const rects = cards.map(c => c.getBoundingClientRect());
+      const heights = new Set(rects.map(r => Math.round(r.height)));
+      const widths = new Set(rects.map(r => Math.round(r.width)));
+      const offsets = new Set(cards.map(c => {
+        const base = c.getBoundingClientRect();
+        const h = c.querySelector('.cp-var-h').getBoundingClientRect();
+        const strip = c.querySelector('.cp-lineup').getBoundingClientRect();
+        const foot = c.querySelector('.cp-var-foot').getBoundingClientRect();
+        return [h.top - base.top, strip.top - base.top, foot.top - base.top].map(n => Math.round(n)).join(',');
+      }));
+      const icons = new Set(cards.flatMap(c => [...c.querySelectorAll('.cp-lineup > span')].map(s => {
+        const r = s.getBoundingClientRect();
+        return Math.round(r.width) + 'x' + Math.round(r.height);
+      })));
+      const iconsPerCard = new Set(cards.map(c => c.querySelectorAll('.cp-lineup > span').length));
+      const stripBorder = new Set(cards.map(c => getComputedStyle(c.querySelector('.cp-lineup')).borderTopWidth));
+      const overflow = cards.some(c => {
+        const cr = c.getBoundingClientRect();
+        return [...c.querySelectorAll('*')].some(el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.right > cr.right + 1 || r.left < cr.left - 1);
+        });
+      });
+      return { count: cards.length, heights: [...heights], widths: [...widths], offsets: [...offsets], icons: [...icons], iconsPerCard: [...iconsPerCard], stripBorder: [...stripBorder], overflow };
+    })()`);
+    const assertEven = async label => {
+      const g = await geometry();
+      assert.ok(g.count > 0, `${label}: no cards rendered`);
+      assert.equal(g.heights.length, 1, `${label}: card heights differ: ${JSON.stringify(g.heights)}`);
+      // 1fr grid tracks can legitimately round to a 1px difference across columns at some widths.
+      assert.ok(Math.max(...g.widths) - Math.min(...g.widths) <= 1, `${label}: card widths differ by more than rounding: ${JSON.stringify(g.widths)}`);
+      assert.equal(g.offsets.length, 1, `${label}: title/strip/footer offsets differ: ${JSON.stringify(g.offsets)}`);
+      assert.equal(g.icons.length, 1, `${label}: icon sizes differ: ${JSON.stringify(g.icons)}`);
+      assert.deepEqual(g.iconsPerCard, [5], `${label}: not every card shows exactly 5 icons: ${JSON.stringify(g.iconsPerCard)}`);
+      assert.deepEqual(g.stripBorder, ['0px'], `${label}: icon strip has a border: ${JSON.stringify(g.stripBorder)}`);
+      assert.equal(g.overflow, false, `${label}: an element is wider than its card`);
+      return g;
+    };
+
+    for (const [width, height] of [[1280, 900], [1600, 900], [1920, 1080]]) {
+      await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+
+      await navigate(`${fullApp}?comps=solo`, '.sidebar nav button');
+      await page.click('.sidebar nav button', 'Comps');
+      await page.visible('.cp-var');
+      await page.settle();
+      await assertEven(`${width}px only-you`);
+      assert.ok(await page.evaluate("!!document.querySelector('.cp-card-solo')"), `${width}px: the solo note did not render`);
+      await screenshot(`comps-cards-only-you`, width, height);
+
+      await page.click('button[aria-label^="You:"]');
+      await page.click('.cp-menu button', 'Sit out this session');
+      await page.wait("document.querySelectorAll('.cp-av').length === 0", 'no active players (no team)');
+      await assertEven(`${width}px no-team`);
+
+      await navigate(`${fullApp}?comps=empty-pools`, '.sidebar nav button');
+      await page.click('.sidebar nav button', 'Comps');
+      await page.visible('.cp-var');
+      await page.settle();
+      await assertEven(`${width}px empty-pools`);
+
+      await navigate(fullApp, '.sidebar nav button');
+      await page.click('.sidebar nav button', 'Comps');
+      await page.click('.cp-tools .cp-btn:first-child');
+      await page.visible('.cp-mem');
+      // A sixth, inactive bench roster member is required for a swap hint to exist at all.
+      await page.click('.cp-mem.add');
+      await page.visible('input[aria-label="Riot ID"]');
+      await page.type('input[aria-label="Riot ID"]', 'Bench#DEMO');
+      await page.click('.cp-mem.adding .cp-btn', 'Add');
+      await page.wait("document.querySelectorAll('.cp-mem:not(.add)').length === 6", 'the bench member joined the roster');
+      for (let i = 0; i < 4; i++) await page.click('.cp-mem:not(.on):not(.add)');
+      await page.wait("document.querySelectorAll('.cp-av').length === 5", 'five active players');
+      if (width === 1280) { await page.settle(); await screenshot('comps-cards-roster-panel-open', width, height); }
+      await page.click('.cp-tools .cp-btn:first-child');
+      await page.visible('.cp-var');
+      await page.settle();
+      const full = await assertEven(`${width}px full-team`);
+      assert.ok(full.count > 0);
+      assert.ok(await page.evaluate("document.querySelectorAll('.cp-subhint').length > 0"), `${width}px: no swap-hint card rendered with a full team`);
+      await screenshot(`comps-cards-full-team`, width, height);
+    }
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+  });
+  await check("Comps filter shows one section at a time, persists across a comp, and the sticky bar covers scrolled cards", async () => {
+    await navigate(fullApp, '.sidebar nav button');
+    await page.click('.sidebar nav button', 'Comps');
+    await page.visible('.cp-filter-bar');
+    await page.settle();
+    assert.equal(await page.evaluate("document.querySelectorAll('.cp-jump-bar, .cp-jump-links, .cp-style-dot').length"), 0, 'old dotted jump chips are gone');
+    const allCount = await page.evaluate("document.querySelector('.cp-filter-bar .ans-roles button')?.querySelector('em')?.textContent");
+    assert.equal(allCount, '60', 'All shows every comp');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.cp-style-sec')].map(s => s.getAttribute('aria-label'))"), ['Engage', 'Pick', 'Poke', 'Protect the carry'], 'All shows the four sections');
+
+    // Sticky/opaque coverage, measured while "All" is selected so there is enough content to scroll past the bar.
+    const scroller = "(document.querySelector('.dashboard-main') ?? document.querySelector('.full-app-embed .main-panel'))";
+    await page.evaluate(`${scroller}.scrollTo({ top: ${scroller}.scrollHeight })`);
+    await page.wait(`${scroller}.scrollTop > 0`, 'the list scrolled');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-filter-bar')).position"), 'sticky', 'the filter bar stays sticky');
+    const barBg = await page.evaluate("getComputedStyle(document.querySelector('.cp-filter-bar')).backgroundColor");
+    assert.equal(/^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*1\s*)?\)$/.test(barBg), true, `the sticky bar must be opaque to cover scrolled cards, got ${barBg}`);
+    for (const [width, height] of [[900, 820], [1600, 1000], [1280, 820]]) {
+      await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await page.settle();
+      const gap = await page.evaluate(`(() => { const s = ${scroller}; return document.querySelector('.cp-filter-bar').getBoundingClientRect().top - (s.getBoundingClientRect().top + s.clientTop); })()`);
+      assert.ok(gap <= 0, `${width}px: cards show in a ${gap}px strip above the sticky bar`);
+      assert.equal(await page.evaluate(`(() => { const s = ${scroller}, b = document.querySelector('.cp-filter-bar').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, s.getBoundingClientRect().top + s.clientTop + 1)?.closest('.cp-filter-bar') != null; })()`), true, `${width}px: the sticky bar covers the top of the scroll area`);
+    }
+    await screenshot('comps-cards-scrolled-sticky-bar', 1280, 820);
+    await page.evaluate(`${scroller}.scrollTo({ top: 0 })`);
+
+    await page.click('.cp-filter-bar .ans-roles button span', 'Pick');
+    await page.wait("document.querySelectorAll('.cp-style-sec').length === 1 && document.querySelector('.cp-style-sec').getAttribute('aria-label') === 'Pick'", 'Pick shows only the Pick section');
+    assert.equal(await page.evaluate("document.querySelector('.cp-filter-bar .ans-roles button[aria-selected=\"true\"] em')?.textContent"), '11', 'Pick entry shows 11');
+    assert.equal(await page.evaluate("!!document.querySelector('.cp-style-hdr h2')"), false, 'the repeated heading is dropped when a single style is selected');
+    await page.settle();
+    await screenshot('comps-cards-pick-filter', 1280, 820);
+
+    await page.evaluate(`${scroller}.scrollTo({ top: ${scroller}.scrollHeight })`);
+    await page.wait(`${scroller}.scrollTop > 0`, 'the filtered list scrolled');
+    const scrolledBefore = await page.evaluate(`${scroller}.scrollTop`);
+
+    // Click the last card: it is already at the bottom of the scrolled list, so the harness's own
+    // scrollIntoView-before-click (which centers the target) clamps at the same max scroll position
+    // instead of moving it, letting this assert the app's own save/restore and not the harness's scroll.
+    await page.click('.cp-cards-grid .cp-var:last-of-type');
+    await page.visible('.cp-rail-hero');
+    await page.click('.cp-head-back');
+    await page.visible('.cp-var strong');
+    await page.wait("document.querySelector('.cp-filter-bar .ans-roles button[aria-selected=\"true\"] span')?.textContent === 'Pick'", 'the Pick filter is kept after returning from a comp');
+    await page.wait(`${scroller}.scrollTop === ${scrolledBefore}`, 'the scroll position is kept after returning from a comp');
+
+    await page.click('.cp-filter-bar .ans-roles button span', 'All');
+    await page.wait("document.querySelectorAll('.cp-style-sec').length === 4", 'All restores every section');
+
+    await page.click('.cp-var strong', 'Yone + Rumble');
+    await page.visible('.cp-rail-hero');
+    await page.settle();
+    await screenshot('comps-cards-yone-rumble', 1280, 820);
   });
   await check("Rune tree menus show each tree's colour without a heading", async () => {
     await navigate(`${draft}?fixture=locked`, '.fa-build-section .fa-rune-tree .fa-picker');
