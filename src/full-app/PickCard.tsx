@@ -1,9 +1,14 @@
+import { useEffect } from "react";
 import { AlertTriangle, Ban, Crosshair, Link2 } from "lucide-react";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { fmtPct } from "../runes/types";
+import { CHAMPION_NAMES } from "./compsData";
+import { ComboText, warmChampionAssets } from "./ComboText";
+import { comboTextChampionIds } from "./comboTextModel";
 import { ChampionArt } from "./MatchupStrip";
 import { NearViewport } from "./NearViewport";
 import { fmtCount } from "./ui/format";
+import { PokeIcon, WeaksideIcon } from "./ui/icons";
 import { Tooltip } from "./ui/Tooltip";
 import type { DraftBadge, DraftWarning } from "./draftPicksModel";
 
@@ -24,6 +29,7 @@ export type PickCardData = {
 
 type Props = {
   pick: PickCardData;
+  names?: ReadonlyMap<number, string>;
   hovered: boolean;
   pending: boolean;
   locking: boolean;
@@ -39,19 +45,26 @@ function wrTone(winPct: number): string {
   return "is-low";
 }
 
-function EdgeBadge({ badge, onClick }: { badge: DraftBadge; onClick: () => void }) {
+function EdgeBadge({ badge, names, onClick }: { badge: DraftBadge; names: ReadonlyMap<number, string>; onClick: () => void }) {
   const glyph = badge.kind === "counter"
     ? <Crosshair size={10} strokeWidth={2.7} aria-hidden />
     : badge.kind === "deny"
       ? <Ban size={9} strokeWidth={2.7} aria-hidden />
-      : <Link2 size={9} strokeWidth={2.7} aria-hidden />;
+      : badge.kind === "poke"
+        ? <PokeIcon size={10} strokeWidth={2.5} />
+        : badge.kind === "weakside"
+          ? <WeaksideIcon size={10} strokeWidth={2.5} />
+          : <Link2 size={9} strokeWidth={2.7} aria-hidden />;
   const cls = [
     "cs-badge",
     `is-${badge.team}`,
-    badge.kind === "deny" && "is-deny",
+    badge.kind !== "counter" && `is-${badge.kind}`,
     !badge.locked && "is-hovering",
   ].filter(Boolean).join(" ");
-  return <Tooltip label={badge.tooltip}>
+  const content = badge.tooltipTokens
+    ? <span className="ct-tooltip-copy"><ComboText text={badge.tooltipTokens} names={names} /></span>
+    : undefined;
+  return <Tooltip label={badge.tooltip} content={content}>
     <span className={cls} aria-hidden="true" onClick={onClick}>
       <ChampionIcon id={badge.targetId} mode="desktop" />
       <span className="cs-badge-glyph" aria-hidden="true">{glyph}</span>
@@ -59,15 +72,24 @@ function EdgeBadge({ badge, onClick }: { badge: DraftBadge; onClick: () => void 
   </Tooltip>;
 }
 
-function OverflowBadge({ overflow, side, onClick }: { overflow: DraftBadge[]; side: "ally" | "enemy"; onClick: () => void }) {
+function OverflowBadge({ overflow, side, names, onClick }: { overflow: DraftBadge[]; side: "ally" | "enemy"; names: ReadonlyMap<number, string>; onClick: () => void }) {
   const label = overflow.map(b => b.tooltip).join("\n");
-  const content = <div className="cs-badge-more-tip">{overflow.map((b, i) => <div key={i}>{b.tooltip}</div>)}</div>;
+  const content = <div className="cs-badge-more-tip">{overflow.map((b, i) => (
+    <div key={i}>{b.tooltipTokens ? <span className="ct-tooltip-copy"><ComboText text={b.tooltipTokens} names={names} /></span> : b.tooltip}</div>
+  ))}</div>;
   return <Tooltip label={label} content={content}>
     <span className={`cs-badge-more is-${side}`} aria-hidden="true" onClick={onClick}>+{overflow.length}</span>
   </Tooltip>;
 }
 
-export function PickCard({ pick, hovered, pending, locking, takenFrozen, busy, onSelect }: Props) {
+export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locking, takenFrozen, busy, onSelect }: Props) {
+  const warmKey = [...new Set(
+    [...pick.shownAlly, ...pick.overflow].flatMap(b => b.tooltipTokens ? comboTextChampionIds(b.tooltipTokens) : []),
+  )].join(",");
+  useEffect(() => {
+    if (warmKey) warmChampionAssets(warmKey.split(",").map(Number));
+  }, [warmKey]);
+
   const stats = Number.isFinite(pick.winPct) && pick.games > 0;
   const selectDisabled = busy || takenFrozen;
   const triggerSelect = () => { if (!selectDisabled) onSelect(pick.championId); };
@@ -102,14 +124,14 @@ export function PickCard({ pick, hovered, pending, locking, takenFrozen, busy, o
       <div className="cs-corners">
         {hasAlly && (
           <div className="cs-corners-side is-ally">
-            {pick.shownAlly.map(badge => <EdgeBadge key={`${badge.kind}:${badge.targetId}`} badge={badge} onClick={triggerSelect} />)}
-            {pick.overflow.length > 0 && pick.overflowSide === "ally" && <OverflowBadge overflow={pick.overflow} side="ally" onClick={triggerSelect} />}
+            {pick.shownAlly.map(badge => <EdgeBadge key={`${badge.kind}:${badge.targetId}`} badge={badge} names={names} onClick={triggerSelect} />)}
+            {pick.overflow.length > 0 && pick.overflowSide === "ally" && <OverflowBadge overflow={pick.overflow} side="ally" names={names} onClick={triggerSelect} />}
           </div>
         )}
         {hasEnemy && (
           <div className="cs-corners-side is-enemy">
-            {pick.shownEnemy.map(badge => <EdgeBadge key={`${badge.kind}:${badge.targetId}`} badge={badge} onClick={triggerSelect} />)}
-            {pick.overflow.length > 0 && pick.overflowSide === "enemy" && <OverflowBadge overflow={pick.overflow} side="enemy" onClick={triggerSelect} />}
+            {pick.shownEnemy.map(badge => <EdgeBadge key={`${badge.kind}:${badge.targetId}`} badge={badge} names={names} onClick={triggerSelect} />)}
+            {pick.overflow.length > 0 && pick.overflowSide === "enemy" && <OverflowBadge overflow={pick.overflow} side="enemy" names={names} onClick={triggerSelect} />}
           </div>
         )}
       </div>

@@ -1,0 +1,464 @@
+[
+ {
+  "id": "engage-rumble-jarvan",
+  "kind": "combo",
+  "text": "{a:59:R} walls them in for 3.5 seconds. {a:68:R} burns for 4.5, so the fire outlasts the walls.",
+  "chain": [
+   {
+    "champion": 59,
+    "key": "R"
+   },
+   {
+    "champion": 68,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "engage-orianna-jarvan",
+  "kind": "combo",
+  "text": "{a:61:E} on Jarvan, {a:59:E} into {a:59:Q}, then {a:59:R}. {a:61:R} goes off inside the walls.",
+  "chain": [
+   {
+    "champion": 61,
+    "key": "E"
+   },
+   {
+    "champion": 59,
+    "key": "E"
+   },
+   {
+    "champion": 59,
+    "key": "Q"
+   },
+   {
+    "champion": 59,
+    "key": "R"
+   },
+   {
+    "champion": 61,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "engage-orianna-naafiri",
+  "kind": "combo",
+  "text": "{a:61:E} on Naafiri, {a:950:R}, then {a:61:R}. Naafiri channels hers first, so Orianna can time it off that.",
+  "chain": [
+   {
+    "champion": 61,
+    "key": "E"
+   },
+   {
+    "champion": 950,
+    "key": "R"
+   },
+   {
+    "champion": 61,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "engage-xayah-rakan",
+  "kind": "combo",
+  "text": "After {a:497:R} and {a:497:W}, {a:497:E} gets him back to Xayah from up to 1000 range. On anyone else it is 700.",
+  "chain": [
+   {
+    "champion": 497,
+    "key": "R"
+   },
+   {
+    "champion": 497,
+    "key": "W"
+   },
+   {
+    "champion": 497,
+    "key": "E"
+   }
+  ]
+ },
+ {
+  "id": "poke-ezreal-karma",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave."
+ },
+ {
+  "id": "poke-caitlyn-bard",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave."
+ },
+ {
+  "id": "poke-jayce-ziggs",
+  "kind": "style",
+  "text": "Poke comp with range from top and bot. {a:126:Q} from cannon and {a:115:Q} are the damage."
+ },
+ {
+  "id": "protect-yunara-lulu",
+  "kind": "combo",
+  "text": "{a:804:Q} adds on-hit damage and {a:117:W} adds attack speed. {a:117:E} adds Pix bolts, and {a:117:R} is for when Yunara gets dived."
+ },
+ {
+  "id": "protect-lucian-milio",
+  "kind": "combo",
+  "text": "Every {a:902:E} gives Lucian 2 empowered autos, and it has 2 charges. {a:902:W} adds attack range."
+ },
+ {
+  "id": "protect-zeri-yuumi",
+  "kind": "combo",
+  "text": "With Zeri as Best Friend, {a:221:Q} applies the on-hit damage from {a:350:Q} and the on-hit heal from {a:350:W}."
+ },
+ {
+  "id": "protect-aphelios-thresh",
+  "kind": "combo",
+  "text": "Aphelios can do a bit of everything except dash. {a:412:W} saves him, and after Thresh engages it brings him in."
+ },
+ {
+  "id": "pick-ashe-seraphine",
+  "kind": "combo",
+  "text": "Ashe slows with every auto, and {a:147:E} roots anyone already slowed. After {a:22:R} it stuns them.",
+  "chain": [
+   {
+    "champion": 22,
+    "key": "R"
+   },
+   {
+    "champion": 147,
+    "key": "E"
+   }
+  ]
+ },
+ {
+  "id": "pick-ahri-vi",
+  "kind": "combo",
+  "text": "{a:254:R} keeps them in the air for 1.3 seconds. {a:103:E} lands as they come down, and the {a:103:W} flames go for charmed targets first.",
+  "chain": [
+   {
+    "champion": 254,
+    "key": "R"
+   },
+   {
+    "champion": 103,
+    "key": "E"
+   },
+   {
+    "champion": 103,
+    "key": "W"
+   }
+  ]
+ },
+ {
+  "id": "pick-varus-nautilus",
+  "kind": "style",
+  "text": "Varus goes with most supports and mostly plays for poke. {a:111:Q} and {a:111:R} bring the engage."
+ },
+ {
+  "id": "pick-jhin-shen",
+  "kind": "style",
+  "text": "Jhin follows up on anyone's engage from very far away with {a:202:R}. Shen does not have to be close either, since {a:98:R} is global."
+ },
+ {
+  "id": "dive-rumble-vi-ahri",
+  "kind": "style",
+  "text": "Dive comp with teamfight damage. {a:254:R} goes in, {a:103:R} is three dashes and {a:68:R} covers the ground."
+ },
+ {
+  "id": "dive-ambessa-leesin",
+  "kind": "style",
+  "text": "Ambessa and Lee Sin both follow engage well and like skirmishes. {a:799:P} and {a:64:Q} get them onto people."
+ },
+ {
+  "id": "dive-galio-naafiri",
+  "kind": "combo",
+  "text": "{a:3:R} lands where Naafiri stood when it was cast, so {a:950:R} goes first. She also gets his magic shield.",
+  "chain": [
+   {
+    "champion": 950,
+    "key": "R"
+   },
+   {
+    "champion": 3,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "dive-kaisa-nautilus",
+  "kind": "combo",
+  "text": "One stack of Plasma is enough for {a:145:R}. The {a:111:P} root puts one on the champion Nautilus autos.",
+  "chain": [
+   {
+    "champion": 111,
+    "key": "P"
+   },
+   {
+    "champion": 145,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "dive-akali-leesin",
+  "kind": "style",
+  "text": "Dive archetype from mid and jungle. {a:84:E} and {a:64:Q} both dash to whoever they hit, and {a:84:R} is another way in."
+ },
+ {
+  "id": "kalista-renata-glasc",
+  "kind": "combo",
+  "text": "{a:429:R} pulls Renata out of any crowd control. Then she dashes back in with a knockup to set up {a:888:R}.",
+  "chain": [
+   {
+    "champion": 429,
+    "key": "R"
+   },
+   {
+    "champion": 888,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "jarvan-iv-k-sante",
+  "kind": "style",
+  "text": "K'Sante is a strong laner, good into most, with good CC and frontline. More a pro pick than solo queue."
+ },
+ {
+  "id": "naafiri-ryze",
+  "kind": "style",
+  "text": "{a:13:E} into {a:13:W} is strong setup for any jungler. The dive damage is {a:950:R}."
+ },
+ {
+  "id": "jhin-alistar",
+  "kind": "style",
+  "text": "Alistar walks in front and can stay there, since {a:12:R} cuts the damage he takes. Jhin follows up on any engage from behind."
+ },
+ {
+  "id": "ezreal-seraphine",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave."
+ },
+ {
+  "id": "jhin-bard",
+  "kind": "style",
+  "text": "Catch comp played from range. {a:432:Q} and {a:432:R} look for someone out of place, and Jhin is there for the follow-up."
+ },
+ {
+  "id": "naafiri-k-sante",
+  "kind": "style",
+  "text": "K'Sante lanes well into most and gives the team CC and frontline, mostly in pro play. {a:950:R} is the dive."
+ },
+ {
+  "id": "sivir-karma",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave."
+ },
+ {
+  "id": "jarvan-iv-cassiopeia",
+  "kind": "combo",
+  "text": "Dashes and Flash get out of {a:59:R}. {a:69:W} inside it grounds them and takes away both.",
+  "chain": [
+   {
+    "champion": 59,
+    "key": "R"
+   },
+   {
+    "champion": 69,
+    "key": "W"
+   }
+  ]
+ },
+ {
+  "id": "ziggs-camille",
+  "kind": "combo",
+  "text": "The target of {a:164:R} cannot leave its zone, and the {a:115:R} blast is wider than the zone.",
+  "chain": [
+   {
+    "champion": 164,
+    "key": "R"
+   },
+   {
+    "champion": 115,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "yone-rumble",
+  "kind": "style",
+  "text": "Teamfight comp with two wide ults. {a:777:R} hits everyone in a line and {a:68:R} covers a strip of ground."
+ },
+ {
+  "id": "ezreal-leona",
+  "kind": "style",
+  "text": "Ezreal holds weakside and works with many supports. Leona is the engage one, with {a:89:E} or {a:89:R} from farther out."
+ },
+ {
+  "id": "caitlyn-karma",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave."
+ },
+ {
+  "id": "ziggs-shen",
+  "kind": "weakside",
+  "text": "Works when jungle, mid or top can engage, since {a:98:R} joins them. Ziggs holds weakside alone: he clears from range and can {a:115:R} a freeze."
+ },
+ {
+  "id": "ezreal-bard",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave. Ezreal holds weakside well, so Bard is free to roam."
+ },
+ {
+  "id": "ahri-rumble",
+  "kind": "style",
+  "text": "Only a teamfight comp: Ahri is usually paired with a jungler. {a:68:R} is the area ult, {a:103:R} is for moving around the fight."
+ },
+ {
+  "id": "xin-zhao-orianna",
+  "kind": "combo",
+  "text": "{a:61:E} puts the ball on Xin Zhao. {a:61:R} goes first, because {a:5:R} knocks away everyone he is not dueling.",
+  "chain": [
+   {
+    "champion": 61,
+    "key": "E"
+   },
+   {
+    "champion": 5,
+    "key": "E"
+   },
+   {
+    "champion": 61,
+    "key": "R"
+   },
+   {
+    "champion": 5,
+    "key": "R"
+   }
+  ]
+ },
+ {
+  "id": "caitlyn-lux",
+  "kind": "poke",
+  "text": "Poke lane. It needs full control of the lane, so keep the push and punish the enemy as much as you can whenever they try to hit the wave."
+ },
+ {
+  "id": "corki-alistar",
+  "kind": "style",
+  "text": "{a:12:W} or {a:12:Q} goes first. Corki follows up on any engage, {a:42:R} from range and {a:42:E} up close."
+ },
+ {
+  "id": "qiyana-rumble",
+  "kind": "style",
+  "text": "Best in tight fights. {a:246:R} wants a wall, river or brush to travel along, and {a:68:R} wants people who are grouped."
+ },
+ {
+  "id": "cassiopeia-olaf",
+  "kind": "style",
+  "text": "Olaf is the frontline, and {a:2:R} keeps him immune to CC while he attacks. Cassiopeia is the damage, with {a:69:R} up close."
+ },
+ {
+  "id": "akali-ambessa",
+  "kind": "style",
+  "text": "Engage archetype from both solo lanes. {a:799:R} reaches the farthest champion in a line, and {a:84:R} dashes twice."
+ },
+ {
+  "id": "jhin-leona",
+  "kind": "style",
+  "text": "Leona picks the fight with {a:89:E}, or with {a:89:R} at long range. Jhin follows up on either without walking in."
+ },
+ {
+  "id": "corki-nautilus",
+  "kind": "style",
+  "text": "{a:111:R} chases its target once it is cast. Corki follows up on any engage and has {a:42:W} to get closer."
+ },
+ {
+  "id": "miss-fortune-nautilus",
+  "kind": "style",
+  "text": "{a:21:R} is follow-up for any engage, so bot lane mostly needs someone to start. {a:111:Q} does that from range."
+ },
+ {
+  "id": "skarner-ambessa",
+  "kind": "style",
+  "text": "Two suppressing ults from jungle and top. {a:72:R} drags up to three champions, {a:799:R} takes the one farthest back."
+ },
+ {
+  "id": "trundle-viktor",
+  "kind": "style",
+  "text": "Trundle jungle wants to fight in the enemy jungle. Viktor fits because he often has lane prio and can move to help first."
+ },
+ {
+  "id": "qiyana-ryze",
+  "kind": "style",
+  "text": "Ryze gives any jungler strong setup with {a:13:E} into {a:13:W}. Qiyana wants fights in river and jungle for {a:246:R}."
+ },
+ {
+  "id": "ziggs-nautilus",
+  "kind": "style",
+  "text": "Ziggs holds weakside and follows up on any engage, with {a:115:R} from up to 5000 range. Nautilus is there to start it."
+ },
+ {
+  "id": "vi-taliyah",
+  "kind": "combo",
+  "text": "Anyone knocked over {a:163:E} stones sets them off and gets stunned. {a:163:W} does it, and so does {a:254:Q}.",
+  "chain": [
+   {
+    "champion": 163,
+    "key": "E"
+   },
+   {
+    "champion": 254,
+    "key": "Q"
+   }
+  ]
+ },
+ {
+  "id": "varus-rell",
+  "kind": "style",
+  "text": "Mostly poke from Varus, who is fine with nearly any support. Rell adds a hard engage with {a:526:W} and {a:526:R}."
+ },
+ {
+  "id": "jhin-rell",
+  "kind": "style",
+  "text": "Rell goes in on grouped enemies with {a:526:W} and {a:526:R}. Jhin does not need to be close: {a:202:R} follows up on any engage."
+ },
+ {
+  "id": "corki-rell",
+  "kind": "style",
+  "text": "Teamfight bot lane where Rell starts. Corki follows up on any engage with area damage from {a:42:Q} and {a:42:R}."
+ },
+ {
+  "id": "sivir-alistar",
+  "kind": "style",
+  "text": "Sivir is a strong weakside ADC who works with many supports. {a:15:R} moves the team, and Alistar is the frontline."
+ },
+ {
+  "id": "lucian-nami",
+  "kind": "combo",
+  "text": "A {a:267:W} heal loads 2 empowered autos for Lucian, and so does a {a:267:Q} stun. {a:267:E} makes his next 3 hits slow."
+ },
+ {
+  "id": "varus-alistar",
+  "kind": "style",
+  "text": "Alistar has the engage when a fight comes to them. Until then Varus plays for poke with {a:110:Q}, as with most supports."
+ },
+ {
+  "id": "kai-sa-alistar",
+  "kind": "style",
+  "text": "{a:12:W} and {a:12:Q} are the first step in. Kai'Sa follows any engage, and {a:145:R} makes this a dive lane."
+ },
+ {
+  "id": "corki-shen",
+  "kind": "style",
+  "text": "{a:98:E} is the engage in lane, and {a:98:R} answers fights elsewhere. Corki follows up on any engage."
+ },
+ {
+  "id": "varus-bard",
+  "kind": "style",
+  "text": "Bard leaves to roam, {a:432:E} helps with that. Varus is fine with most supports and plays for poke."
+ },
+ {
+  "id": "kai-sa-shen",
+  "kind": "style",
+  "text": "Dive bot lane: {a:98:E} and {a:145:R} both go into the enemy team. If the fight starts elsewhere, {a:98:R} gets there."
+ }
+]

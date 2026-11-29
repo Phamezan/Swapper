@@ -409,7 +409,7 @@ async function main() {
         </script></body></html>`;
         return cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from(html).toString('base64') });
       }
-      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org"].includes(url.hostname)) {
+      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com"].includes(url.hostname)) {
         record({ kind: "network", text: `Unexpected external request: ${url.href}` });
         return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
       }
@@ -2387,14 +2387,41 @@ async function main() {
     await page.wait(`document.querySelector('.cs-role-buttons [aria-pressed="true"]')?.getAttribute('aria-label') === '${target}'`, 'the picked role to stick');
   });
   await check("Adaptive Recommended shows draft badges without a Counters tab", async () => {
+    const hoverBadgeTip = async (selector, icons = true) => {
+      await page.wait(`!!document.querySelector(${JSON.stringify(selector)})`, selector);
+      const tip = await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).getAttribute('data-tooltip') || ''`);
+      assert.ok(tip.length > 0 && !tip.includes('{a:'), `plain-text data-tooltip for ${selector}: ${tip}`);
+      const box = await page.evaluate(`(async () => { const el = document.querySelector(${JSON.stringify(selector)}); el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); const top = () => el.getBoundingClientRect().top; for (let last = NaN, still = 0, n = 0; still < 4 && n < 40; n++) { await new Promise(r => setTimeout(r, 50)); still = top() === last ? still + 1 : 0; last = top(); } const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y });
+      if (icons) await page.wait("document.querySelectorAll('.ui-tooltip .ct-spell').length >= 1", `ability icon in tooltip for ${selector}`);
+      else await page.wait(`document.querySelector('.ui-tooltip')?.textContent.includes(${JSON.stringify(tip)})`, `full text in tooltip for ${selector}`);
+      await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+      await page.wait("!document.querySelector('.ui-tooltip')", 'tooltip to close');
+    };
     await navigate(`${draft}?fixture=planning`, '.cs-pick');
     const tabs = await page.evaluate("[...document.querySelectorAll('.cs-picks-tools .fa-seg[aria-label=\"Suggestions\"] button')].map(b => b.textContent)");
     assert.deepEqual(tabs, ['Recommended', 'All'], 'only Recommended and All tabs');
     await page.wait("document.querySelectorAll('.cs-badge.is-ally').length >= 2 && document.querySelectorAll('.cs-badge.is-enemy').length >= 2", 'ally and enemy badges');
-    await page.wait("!!document.querySelector('.cs-badge.is-deny') && !!document.querySelector('.cs-badge.is-hovering') && !!document.querySelector('.cs-badge-more') && !!document.querySelector('.cs-pick-warn')", 'deny, hovering, overflow +n, and warning states');
+    await page.wait("!!document.querySelector('.cs-badge.is-combo') && !!document.querySelector('.cs-badge.is-deny') && !!document.querySelector('.cs-badge.is-hovering') && !!document.querySelector('.cs-badge-more') && !!document.querySelector('.cs-pick-warn')", 'combo, deny, hovering, overflow +n, and warning states');
     assert.equal(await page.evaluate("document.querySelector('.cs-laner-pick')"), null, 'old Counters enemy chooser is gone');
+    await hoverBadgeTip('.cs-badge.is-combo');
+    await navigate(`${draft}?fixture=planning-poke`, '.cs-pick');
+    await hoverBadgeTip('.cs-badge.is-poke', false); // the poke text names no abilities
+    await navigate(`${draft}?fixture=planning-weakside`, '.cs-pick');
+    await hoverBadgeTip('.cs-badge.is-weakside');
     await navigate(`${draft}?fixture=hidden-roles`, '.cs-pick');
     await page.wait("document.querySelectorAll('.cs-badge.is-enemy').length >= 2", 'hidden-role likely laners produce counter badges');
+  });
+  await check("Comps hero shows cast chain above tokenized text when present and text icons when not", async () => {
+    await navigate(fullApp, ".sidebar nav button");
+    await page.click('.sidebar nav button', 'Comps');
+    await page.visible('.cp-var strong');
+    await page.click('.cp-var strong', 'Rumble + Jarvan IV');
+    await page.wait("document.querySelectorAll('.cp-hero .ct-chain .ct-spell').length === 2 && document.querySelectorAll('.cp-hero p .ct-spell').length >= 1", 'hero chain and inline spell icons');
+    await page.click('.cp-head-back');
+    await page.visible('.cp-var strong');
+    await page.click('.cp-var strong', 'Yunara + Lulu');
+    await page.wait("!document.querySelector('.cp-hero .ct-chain') && document.querySelectorAll('.cp-hero p .ct-spell').length >= 2", 'hero without chain still renders inline spell icons');
   });
   await check("Rune tree menus show each tree's colour without a heading", async () => {
     await navigate(`${draft}?fixture=locked`, '.fa-build-section .fa-rune-tree .fa-picker');

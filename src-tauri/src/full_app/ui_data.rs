@@ -235,6 +235,25 @@ fn ability_path(spell: &Value) -> Option<&str> {
         .then_some(path)
 }
 
+fn ability_entries(champion: &Value) -> Vec<(&'static str, String, Option<&str>)> {
+    let mut entries = Vec::with_capacity(5);
+    if let Some(passive) = champion.get("passive").filter(|p| p.is_object()) {
+        entries.push((
+            "P",
+            passive["name"].as_str().unwrap_or("").into(),
+            ability_path(passive),
+        ));
+    }
+    for (index, spell) in champion["spells"].as_array().into_iter().flatten().take(4).enumerate() {
+        entries.push((
+            ["Q", "W", "E", "R"][index],
+            spell["name"].as_str().unwrap_or("").into(),
+            ability_path(spell),
+        ));
+    }
+    entries
+}
+
 #[tauri::command]
 pub async fn full_app_abilities(champion_id: i64) -> Result<Vec<Ability>, String> {
     if champion_id <= 0 {
@@ -248,7 +267,9 @@ pub async fn full_app_abilities(champion_id: i64) -> Result<Vec<Ability>, String
         if std::fs::metadata(&cached_path).ok()?.len() > 1024 * 1024 {
             return None;
         }
-        serde_json::from_slice::<Vec<Ability>>(&std::fs::read(cached_path).ok()?).ok()
+        serde_json::from_slice::<Vec<Ability>>(&std::fs::read(cached_path).ok()?)
+            .ok()
+            .filter(|abilities| abilities.iter().any(|ability| ability.key == "P"))
     })
     .await
     .unwrap_or(None);
@@ -260,23 +281,22 @@ pub async fn full_app_abilities(champion_id: i64) -> Result<Vec<Ability>, String
     ))
     .await
     .map_err(|e| e.to_string())?;
-    // Concurrent; game_data::fetch_bytes already bounds CDN requests. join_all keeps Q/W/E/R order.
-    let abilities: Vec<Ability> =
-        futures_util::future::join_all(champion["spells"].as_array().into_iter().flatten().take(4).enumerate().map(
-            |(index, spell)| async move {
-                let icon = match ability_path(spell) {
-                    Some(asset) => crate::runes::game_data::fetch_bytes(asset)
-                        .await
-                        .ok()
-                        .filter(|bytes| bytes.len() <= 256 * 1024 && bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
-                        .map(|bytes| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))),
-                    None => None,
-                };
-                Ability { key: ["Q", "W", "E", "R"][index].into(), name: spell["name"].as_str().unwrap_or("").into(), icon }
-            },
-        ))
-        .await;
-    if abilities.len() == 4 && abilities.iter().all(|ability| ability.icon.is_some()) {
+    // Concurrent; game_data::fetch_bytes already bounds CDN requests. join_all keeps P/Q/W/E/R order.
+    let abilities: Vec<Ability> = futures_util::future::join_all(
+        ability_entries(&champion).into_iter().map(|(key, name, asset)| async move {
+            let icon = match asset {
+                Some(asset) => crate::runes::game_data::fetch_bytes(asset)
+                    .await
+                    .ok()
+                    .filter(|bytes| bytes.len() <= 256 * 1024 && bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
+                    .map(|bytes| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))),
+                None => None,
+            };
+            Ability { key: key.into(), name, icon }
+        }),
+    )
+    .await;
+    if abilities.len() == 5 && abilities.iter().all(|ability| ability.icon.is_some()) {
         if let Ok(bytes) = serde_json::to_vec(&abilities) {
             let _ = tokio::task::spawn_blocking(move || {
                 std::fs::create_dir_all(path.parent()?).ok()?;
@@ -364,6 +384,28 @@ mod tests {
         ] {
             assert!(ability_path(&json!({"abilityIconPath":path})).is_none());
         }
+    }
+    #[test]
+    fn ability_entries_include_passive_first_and_validate_paths() {
+        let champion = json!({
+            "passive": { "name": "Staggering Blow", "abilityIconPath": "/lol-game-data/assets/p.png" },
+            "spells": [
+                { "name": "Dredge Line", "abilityIconPath": "/lol-game-data/assets/q.png" },
+                { "name": "Titan's Wrath", "abilityIconPath": "https://bad.example/w.png" },
+                { "name": "Riptide", "abilityIconPath": "/lol-game-data/assets/e.png" },
+                { "name": "Depth Charge", "abilityIconPath": "/lol-game-data/assets/r.png" }
+            ]
+        });
+        let entries = ability_entries(&champion);
+        assert_eq!(entries.len(), 5);
+        assert_eq!(entries[0], ("P", "Staggering Blow".to_string(), Some("/lol-game-data/assets/p.png")));
+        assert_eq!(entries[1].0, "Q");
+        assert_eq!(entries[2], ("W", "Titan's Wrath".to_string(), None));
+        assert_eq!(entries[4].0, "R");
+        let no_passive = json!({ "spells": [{ "name": "Q", "abilityIconPath": "/lol-game-data/assets/q.png" }] });
+        let without_passive = ability_entries(&no_passive);
+        assert_eq!(without_passive.len(), 1);
+        assert_eq!(without_passive[0].0, "Q");
     }
 }
 

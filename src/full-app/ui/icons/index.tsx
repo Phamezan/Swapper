@@ -139,3 +139,15 @@ export const SuccessIcon = (p: IconProps) => <Icon {...p}>
   <circle cx="12" cy="12" r="8.5" />
   <path d="M8 12.25l2.75 2.75L16 9.75" />
 </Icon>;
+
+/* Draft badges */
+
+/** Long-range poke dart on the 24px grid. */
+export const PokeIcon = (p: IconProps) => <Icon {...p}>
+  <path d="M4.5 19.5 19 5M11.5 5H19v7.5" />
+</Icon>;
+
+/** Weakside safety shield on the 24px grid. */
+export const WeaksideIcon = (p: IconProps) => <Icon {...p}>
+  <path d="M12 3.5 19.5 6.5v5.5c0 4.5-3.2 7.5-7.5 8.5-4.3-1-7.5-4-7.5-8.5V6.5Z" />
+</Icon>;

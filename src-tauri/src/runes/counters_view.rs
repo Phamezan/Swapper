@@ -50,12 +50,14 @@ pub struct ChampionCountersView {
     pub updated_at: Option<i64>,
 }
 
-/// One champion for the search box.
+/// One champion for the search box, with game-data roles (e.g. "tank", "fighter").
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChampionOption {
     pub id: i64,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
 }
 
 /// Champion ids at or above this belong to other game modes: the client lists
@@ -68,12 +70,16 @@ fn is_selectable_champion(id: i64, name: &str) -> bool {
 
 /// Every champion by name, for the Champion tab search box.
 pub async fn champion_list() -> Vec<ChampionOption> {
-    let mut list: Vec<ChampionOption> = data::champion_names()
+    let mut list: Vec<ChampionOption> = data::champion_summaries()
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter(|(id, name)| is_selectable_champion(*id, name))
-        .map(|(id, name)| ChampionOption { id, name })
+        .filter(|entry| is_selectable_champion(entry.id, &entry.name))
+        .map(|entry| ChampionOption {
+            id: entry.id,
+            name: entry.name,
+            roles: entry.roles,
+        })
         .collect();
     list.sort_by(|left, right| left.name.cmp(&right.name));
     list
@@ -307,5 +313,23 @@ mod tests {
         assert_eq!(json["bestInto"][0]["games"], 300);
         let win = json["bestInto"][0]["winPct"].as_f64().unwrap();
         assert!((win - 49.857).abs() < 0.01, "{win}");
+    }
+
+    #[test]
+    fn champion_option_serializes_roles_only_when_present() {
+        let with_roles = serde_json::to_value(ChampionOption {
+            id: 516,
+            name: "Ornn".into(),
+            roles: vec!["tank".into()],
+        })
+        .unwrap();
+        assert_eq!(with_roles["roles"], serde_json::json!(["tank"]));
+        let without_roles = serde_json::to_value(ChampionOption {
+            id: 81,
+            name: "Ezreal".into(),
+            roles: Vec::new(),
+        })
+        .unwrap();
+        assert!(without_roles.get("roles").is_none());
     }
 }

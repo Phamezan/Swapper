@@ -2,8 +2,6 @@
 //! the LCU session shape already used by the phone pick/ban controls, but keeps
 //! only what runes need so the two modules stay independent.
 
-use std::collections::HashMap;
-
 use serde::Deserialize;
 
 use super::opgg::{MODE_ARAM, MODE_ARENA, MODE_RANKED, POSITION_NONE};
@@ -197,16 +195,32 @@ pub fn position_from_request(requested: &str) -> Option<&'static str> {
     }
 }
 
-pub fn parse_champion_summary(body: &str) -> Result<HashMap<i64, String>, RuneError> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChampionSummary {
+    pub id: i64,
+    pub name: String,
+    pub roles: Vec<String>,
+}
+
+pub fn parse_champion_summaries(body: &str) -> Result<Vec<ChampionSummary>, RuneError> {
     #[derive(Deserialize)]
     struct Summary {
         id: i64,
         #[serde(default)]
         name: String,
+        #[serde(default)]
+        roles: Vec<String>,
     }
     let entries: Vec<Summary> = serde_json::from_str(body)
         .map_err(|e| RuneError::unavailable({ eprintln!("Champion data read failed: {e}"); "Couldn't load champions. Try again.".to_string() }))?;
-    Ok(entries.into_iter().map(|entry| (entry.id, entry.name)).collect())
+    Ok(entries
+        .into_iter()
+        .map(|entry| ChampionSummary {
+            id: entry.id,
+            name: entry.name,
+            roles: entry.roles,
+        })
+        .collect())
 }
 
 /// The revealed enemy in the local player's lane. With a known position the
@@ -646,5 +660,19 @@ mod tests {
         assert_eq!(unknown.enemy_champion_id, None);
         assert!(unknown.enemy_champion_ids.is_empty());
         assert_eq!(unknown.enemy_slots, 0);
+    }
+
+    #[test]
+    fn champion_summaries_keep_roles_from_game_data() {
+        let parsed = parse_champion_summaries(
+            r#"[
+                {"id": 516, "name": "Ornn", "roles": ["tank", "fighter"]},
+                {"id": 81, "name": "Ezreal"}
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(parsed[0], ChampionSummary { id: 516, name: "Ornn".into(), roles: vec!["tank".into(), "fighter".into()] });
+        assert_eq!(parsed[1], ChampionSummary { id: 81, name: "Ezreal".into(), roles: Vec::new() });
+        assert!(parse_champion_summaries("not json").is_err());
     }
 }

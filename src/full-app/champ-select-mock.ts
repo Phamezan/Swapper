@@ -6,6 +6,7 @@ import type { RuneTree, RunesView } from "../runes/types";
 import { fixtureDraft, fixtureView, type FixtureName } from "./champ-select-fixtures";
 import { takenIds } from "./champ-select-model";
 import { guideAbilities } from "./fixtures/guideAbilities";
+import { previewAbilities } from "./fixtures/previewAbilities";
 import blindPicks from "../../src-tauri/resources/guides/blind-picks.json";
 
 const DD = "https://ddragon.leagueoflegends.com/cdn";
@@ -19,7 +20,11 @@ const CHAMPIONS: Record<number, [string, string]> = {
   164: ["Camille", "Camille"], 82: ["Mordekaiser", "Mordekaiser"], 516: ["Ornn", "Ornn"], 897: ["K'Sante", "KSante"], 98: ["Shen", "Shen"],
   79: ["Gragas", "Gragas"], 68: ["Rumble", "Rumble"], 799: ["Ambessa", "Ambessa"], 114: ["Fiora", "Fiora"],
   84: ["Akali", "Akali"], 201: ["Braum", "Braum"], 113: ["Sejuani", "Sejuani"], 145: ["Kai'Sa", "Kaisa"], 111: ["Nautilus", "Nautilus"],
+  59: ["Jarvan IV", "JarvanIV"], 61: ["Orianna", "Orianna"], 81: ["Ezreal", "Ezreal"], 43: ["Karma", "Karma"],
+  432: ["Bard", "Bard"], 147: ["Seraphine", "Seraphine"], 99: ["Lux", "Lux"], 115: ["Ziggs", "Ziggs"],
+  117: ["Lulu", "Lulu"], 804: ["Yunara", "Yunara"], 236: ["Lucian", "Lucian"], 267: ["Nami", "Nami"],
 };
+const TANK_IDS = new Set([2, 54, 58, 59, 86, 98, 111, 113, 122, 150, 201, 516, 875, 897]);
 const ITEMS: Record<number, string> = { 1055: "Doran's Blade", 2003: "Health Potion", 3047: "Plated Steelcaps", 3111: "Mercury's Treads", 6692: "Eclipse", 3053: "Sterak's Gage", 3071: "Black Cleaver", 6333: "Death's Dance", 3156: "Maw of Malmortius", 3065: "Spirit Visage", 3026: "Guardian Angel", 6610: "Sundered Sky", 3074: "Ravenous Hydra", 1037: "Pickaxe", 1036: "Long Sword", 3133: "Caulfield's Warhammer", 3067: "Kindlegem", 3044: "Phage", 3802: "Lost Chapter", 3108: "Fiendish Codex" };
 Object.assign(ITEMS, { 3118: "Malignance", 4628: "Horizon Focus", 3020: "Sorcerer's Shoes", 3089: "Rabadon's Deathcap", 3135: "Void Staff", 3157: "Zhonya's Hourglass", 2420: "Seeker's Armguard" });
 const SPELLS: Record<number, string> = { 4: "SummonerFlash", 12: "SummonerTeleport", 14: "SummonerDot", 6: "SummonerHaste" };
@@ -41,10 +46,10 @@ const tiers: [number, string, number][] = [
 ];
 const ROLE_POOLS: Record<string, number[]> = {
   top: tiers.map(([id]) => id),
-  jungle: [64, 113, 233, 24, 79],
-  mid: [103, 84, 238, 157, 777, 893, 68],
-  adc: [222, 145, 67],
-  support: [201, 111, 902],
+  jungle: [59, 64, 113, 233, 24, 79],
+  mid: [103, 61, 84, 238, 157, 777, 893, 68],
+  adc: [222, 145, 67, 81, 115, 804, 236],
+  support: [43, 432, 147, 99, 98, 164, 117, 267, 201, 111, 902],
 };
 const DRAFT_MATCHUPS: Record<string, { avgWinPct: number; rows: { championId: number; winPct: number; games: number; delta: number }[] }> = {
   // Enemy Darius top vs top: Vayne/Quinn/Kennen/Gnar/Ambessa counter Darius; Ornn loses hard (warning).
@@ -91,7 +96,7 @@ const DRAFT_MATCHUPS: Record<string, { avgWinPct: number; rows: { championId: nu
     avgWinPct: 51.66,
     rows: [
       { championId: 82, winPct: 46.2, games: 1800, delta: -5.5 },
-      { championId: 799, winPct: 46.9, games: 1500, delta: -5.3 },
+      { championId: 799, winPct: 46.5, games: 1500, delta: -5.6 },
     ],
   },
   // Ally Jinx bot vs top: Malphite is Jinx's #1 worst top matchup -> Deny badge on Malphite!
@@ -143,7 +148,7 @@ mockIPC(async (cmd, args) => {
   switch (cmd) {
     case "get_runes": return current();
     case "full_app_draft": return currentDraft();
-    case "get_champion_list": return Object.entries(CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name }));
+    case "get_champion_list": return Object.entries(CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name, roles: TANK_IDS.has(Number(id)) ? ["tank"] : ["fighter"] }));
     case "champion_icon": return `${DD}/${VERSION}/img/champion/${CHAMPIONS[a.id]?.[1] ?? "Aatrox"}.png`;
     // Same crops as the client's art: 380 px tiles and the centred splash.
     case "champion_art": return `${DD}/img/champion/${a.kind === "splash" ? "splash" : a.kind === "loading" ? "loading" : "tiles"}/${CHAMPIONS[a.id]?.[1] ?? "Aatrox"}_0.jpg`;
@@ -155,8 +160,9 @@ mockIPC(async (cmd, args) => {
     case "get_matchup_vods": case "get_champion_vods": return [];
     case "get_matchup_guide": return { guide: null, record: new URLSearchParams(location.search).has("no-record") ? { wins: 0, losses: 0 }
       : fixture === "locked-guide" || new URLSearchParams(location.search).has("record") ? { wins: 5, losses: 20 } : null };
-    case "full_app_abilities": return guideAbilities(a.championId, `${DD}/${VERSION}`)?.spells.map(spell => ({ key: spell.key, name: spell.name, icon: spell.iconPath }))
-      ?? ["Q", "W", "E", "R"].map(key => ({ key, name: `Aatrox ${key}`, icon: `${DD}/${VERSION}/img/spell/Aatrox${key}.png` }));
+    case "full_app_abilities": return previewAbilities(a.championId, `${DD}/${VERSION}`)
+      ?? guideAbilities(a.championId, `${DD}/${VERSION}`)?.spells.map(spell => ({ key: spell.key, name: spell.name, icon: spell.iconPath }))
+      ?? ["P", "Q", "W", "E", "R"].map(key => ({ key, name: `Aatrox ${key}`, icon: key === "P" ? null : `${DD}/${VERSION}/img/spell/Aatrox${key}.png` }));
     case "champion_abilities": return guideAbilities(a.championId, `${DD}/${VERSION}`) ?? { championId: a.championId, tooltipsReady: true, passive: { name: "Passive", iconPath: null, description: "This champion's innate effect.", tooltip: null }, spells: ["Q", "W", "E", "R"].map(key => ({ key, name: `Enemy ${key}`, iconPath: null, description: "Deals damage to enemies.", tooltip: key === "Q" ? "Deals 60/90/120/150/180 (+50% AP) magic damage." : null, cooldowns: key === "R" ? [120, 100, 80] : [12, 11, 10, 9, 8], costs: [], ranges: [], charges: 0, recharge: [] })), summoners: [] };
     case "get_champion_overview": return { championId: a.championId, position: a.position ?? "top", stats: null, damage: null, unavailable: false, build: { runes: fixture === "locked-guide" ? current().presets[0] : page(8000, 8010, [9111, 9104, 8299], 8300, [8304, 8347], [5005, 5008, 5001]), spells: [4, 12], items: build(fixture === "locked-guide" ? [3118, 4628, 3020, 3089, 3135, 3157] : [6692, 3053, 3071, 6333, 3065, 3026], 52.8, 18200, ORDER), skillOrder: ORDER } };
     case "get_keystone_build": return { ...build(fixture === "locked-guide" ? [3118, 4628, 3020, 3089, 3135, 3157] : [6692, 3053, 3071, 6333, 3065, 3026], 52.8, 18200, ORDER), highestWin: { preset: { index: 1, title: "Grasp", ...page(8400, 8437, [8446, 8429, 8451], 8000, [9111, 9104], [5005, 5008, 5001]), winPct: 54.1, play: 6100, spells: [4, 14] }, build: build([6610, 3053, 3071, 3065, 3026, 6333], 54.3, 6100, "QWEQQRQEQERWEEWRWW") }, highestWinMatchesPick: false };

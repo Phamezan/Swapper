@@ -566,7 +566,7 @@ struct Shared {
     /// retry op.gg on every poll.
     group_failures: HashMap<String, (Instant, GroupMiss)>,
     catalog: Option<(Instant, perks::PerkCatalog)>,
-    names: Option<(Instant, HashMap<i64, String>)>,
+    champions: Option<(Instant, Vec<session::ChampionSummary>)>,
     icons: HashMap<i64, Vec<u8>>,
     /// The client's position SVGs, keyed by plugin asset name.
     role_icons: HashMap<String, Vec<u8>>,
@@ -606,7 +606,7 @@ fn shared() -> MutexGuard<'static, Shared> {
                 groups: HashMap::new(),
                 group_failures: HashMap::new(),
                 catalog: None,
-                names: None,
+                champions: None,
                 icons: HashMap::new(),
                 role_icons: HashMap::new(),
                 rank_icons: HashMap::new(),

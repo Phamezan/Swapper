@@ -240,14 +240,15 @@ function EntryCard({ id, entry, championId, itemId }: { id: string; entry: Patch
     setAbilities([]);
     if (championId == null || (!hasSpells && !hasPassive)) return;
     const spells = hasSpells ? invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => []) : Promise.resolve([]);
-    // full_app_abilities contains Q/W/E/R; the existing sheet supplies passives.
+    // full_app_abilities also lists the passive; the existing sheet supplies it here.
     const passive = hasPassive ? invoke<Abilities>("champion_abilities", { championId }).then(async sheet => ({
       key: "P", name: sheet.passive.name,
       icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
         () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null,
     })).catch(() => null) : Promise.resolve(null);
     void Promise.all([spells, passive]).then(([spells, passive]) => {
-      if (live) setAbilities(passive ? [...spells, passive] : spells);
+      const active = spells.filter(spell => spell.key !== "P");
+      if (live) setAbilities(passive ? [...active, passive] : active);
     });
     return () => { live = false; };
   }, [championId, hasSpells, hasPassive]);

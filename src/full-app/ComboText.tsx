@@ -1,0 +1,143 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { ChampionIcon } from "../runes/ChampionIcon";
+import { loadIcon } from "../runes/iconLoader";
+import type { ComboAbilityKey, ComboChainStep } from "./compsModel";
+import { comboTextChampionIds, parseComboText } from "./comboTextModel";
+import "./combo-text.css";
+
+export type AbilitySummary = { key: string; name: string; icon: string | null };
+
+const resolvedAbilities = new Map<number, AbilitySummary[]>();
+const inflightAbilities = new Map<number, Promise<AbilitySummary[]>>();
+const preloadedUrls = new Set<string>();
+
+function preloadImage(src: string | null | undefined) {
+  if (!src || preloadedUrls.has(src) || typeof Image === "undefined") return;
+  preloadedUrls.add(src);
+  const img = new Image();
+  img.src = src;
+}
+
+/** Loads a champion's abilities once and shares the result across every tooltip and hero. */
+export function loadChampionAbilities(championId: number): Promise<AbilitySummary[]> {
+  const cached = resolvedAbilities.get(championId);
+  if (cached) return Promise.resolve(cached);
+  const pending = inflightAbilities.get(championId);
+  if (pending) return pending;
+  const promise = invoke<AbilitySummary[]>("full_app_abilities", { championId })
+    .then(list => {
+      const safe = Array.isArray(list) ? list : [];
+      resolvedAbilities.set(championId, safe);
+      for (const ability of safe) preloadImage(ability.icon);
+      return safe;
+    })
+    .catch(() => [])
+    .finally(() => { inflightAbilities.delete(championId); });
+  inflightAbilities.set(championId, promise);
+  return promise;
+}
+
+/** Pre-fetches champion portraits and ability icons so tooltips open without a visible pop-in. */
+export function warmChampionAssets(championIds: readonly number[]) {
+  for (const id of championIds) {
+    if (id <= 0) continue;
+    void loadChampionAbilities(id);
+    void loadIcon(`champion:${id}`, () => invoke<string>("champion_icon", { id }))
+      .then(preloadImage)
+      .catch(() => {});
+  }
+}
+
+/** Test-only reset for the shared ability cache. */
+export function clearAbilityCacheForTests() {
+  resolvedAbilities.clear();
+  inflightAbilities.clear();
+  preloadedUrls.clear();
+}
+
+function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<number, AbilitySummary[]> {
+  const key = championIds.join(",");
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const missing = championIds.filter(id => id > 0 && !resolvedAbilities.has(id));
+    if (!missing.length) return;
+    let live = true;
+    void Promise.all(missing.map(loadChampionAbilities)).then(() => {
+      if (live) setTick(t => t + 1);
+    });
+    return () => { live = false; };
+  }, [key]);
+
+  const map = new Map<number, AbilitySummary[]>();
+  for (const id of championIds) {
+    const list = resolvedAbilities.get(id);
+    if (list) map.set(id, list);
+  }
+  return map;
+}
+
+function SpellChip({
+  championId,
+  abilityKey,
+  ability,
+  championName,
+}: {
+  championId: number;
+  abilityKey: ComboAbilityKey;
+  ability?: AbilitySummary;
+  championName: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  const icon = !broken && ability?.icon ? ability.icon : null;
+  const label = `${championName} ${abilityKey}`;
+  const title = ability?.name ? `${label}: ${ability.name}` : label;
+
+  return <span className="ct-spell" role="img" aria-label={label} title={title}>
+    <span className="ct-face" aria-hidden="true">
+      <ChampionIcon id={championId} mode="desktop" />
+    </span>
+    {icon ? (
+      <>
+        <img className="ct-icon" src={icon} alt="" aria-hidden="true" onError={() => setBroken(true)} />
+        <b className="ct-key" aria-hidden="true">{abilityKey}</b>
+      </>
+    ) : (
+      <span className="ct-icon-fallback" aria-hidden="true">{abilityKey}</span>
+    )}
+  </span>;
+}
+
+/** Renders tokenized combo text with inline champion-portrait + ability-icon tags (version A). */
+export function ComboText({ text, names }: { text: string; names: ReadonlyMap<number, string> }) {
+  const parts = parseComboText(text);
+  const ids = comboTextChampionIds(text);
+  const abilities = useChampionAbilities(ids);
+
+  return <>{parts.map((part, index) => {
+    if (part.kind === "text") return part.text;
+    const ability = abilities.get(part.championId)?.find(a => a.key === part.key);
+    const championName = names.get(part.championId) ?? `Champion ${part.championId}`;
+    const chip = <SpellChip key={index} championId={part.championId} abilityKey={part.key} ability={ability} championName={championName} />;
+    return part.trailing ? <span key={index} className="ct-nowrap">{chip}{part.trailing}</span> : chip;
+  })}</>;
+}
+
+/** Renders an ordered cast chain strip with arrows between abilities (version B). */
+export function ComboChain({ chain, names }: { chain: readonly ComboChainStep[]; names: ReadonlyMap<number, string> }) {
+  const ids = comboTextChampionIds("", chain);
+  const abilities = useChampionAbilities(ids);
+
+  if (!chain.length) return null;
+  return <ol className="ct-chain" aria-label="Cast order">
+    {chain.map((step, index) => {
+      const ability = abilities.get(step.champion)?.find(a => a.key === step.key);
+      const championName = names.get(step.champion) ?? `Champion ${step.champion}`;
+      return <li key={`${step.champion}-${step.key}-${index}`}>
+        {index > 0 && <span className="ct-arrow" aria-hidden="true">→</span>}
+        <SpellChip championId={step.champion} abilityKey={step.key} ability={ability} championName={championName} />
+      </li>;
+    })}
+  </ol>;
+}

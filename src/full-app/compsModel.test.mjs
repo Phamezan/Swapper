@@ -7,7 +7,7 @@ import { addedChampionRole, assignRoles, compPlayable, coverageFor, isTailored, 
 const player = (riotId, isSelf, pool, mainRole) => ({ puuid: riotId, riotId, isSelf, included: true, pool, mainRole });
 const entry = (championId, role, extra = {}) => ({ championId, role, reason: "test", ...extra });
 const slot = (role, options, draftOrder = "Flexible") => ({ role, options, draftOrder });
-const variation = { id: "v", style: "Engage", name: "V", winCondition: "", tags: [], power: { early: 30, mid: 90, late: 60 }, weakAgainst: [], tips: [], proExamples: [], sources: [],
+const variation = { id: "v", style: "Engage", name: "V", tags: [], power: { early: 30, mid: 90, late: 60 }, weakAgainst: [], tips: [], proExamples: [], sources: [],
   slots: [slot("top", [{ championId: 516, name: "Ornn", core: true }]), slot("jungle", [{ championId: 64, name: "Lee Sin" }]), slot("mid", [{ championId: 103, name: "Ahri", core: true }]), slot("bot", [{ championId: 222, name: "Jinx" }]), slot("support", [{ championId: 412, name: "Thresh" }])] };
 
 test("full coverage assigns one player per role", () => {

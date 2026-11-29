@@ -6,6 +6,7 @@ import { matchDetailFixture } from "./match/preview";
 import type { PlayerHit } from "./playerModel";
 import { ahriVsZed } from "./fixtures/ahriVsZed";
 import { guideAbilities } from "./fixtures/guideAbilities";
+import { previewAbilities } from "./fixtures/previewAbilities";
 import type { Account } from "../app/types";
 
 export const DEMO_DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
@@ -49,7 +50,9 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
     61: ["Orianna", "Orianna"], 113: ["Sejuani", "Sejuani"], 498: ["Xayah", "Xayah"], 497: ["Rakan", "Rakan"], 111: ["Nautilus", "Nautilus"], 39: ["Irelia", "Irelia"], 164: ["Camille", "Camille"], 82: ["Mordekaiser", "Mordekaiser"], 516: ["Ornn", "Ornn"], 98: ["Shen", "Shen"],
     412: ["Thresh", "Thresh"], 81: ["Ezreal", "Ezreal"], 238: ["Zed", "Zed"], 11: ["Master Yi", "MasterYi"], 89: ["Leona", "Leona"], 804: ["Yunara", "Yunara"],
     59: ["Jarvan IV", "JarvanIV"], 145: ["Kai'Sa", "Kaisa"], 79: ["Gragas", "Gragas"], 115: ["Ziggs", "Ziggs"], 110: ["Varus", "Varus"], 43: ["Karma", "Karma"], 76: ["Nidalee", "Nidalee"], 101: ["Xerath", "Xerath"], 150: ["Gnar", "Gnar"], 96: ["Kog'Maw", "KogMaw"], 117: ["Lulu", "Lulu"], 897: ["K'Sante", "KSante"], 201: ["Braum", "Braum"], 523: ["Aphelios", "Aphelios"], 78: ["Poppy", "Poppy"], 254: ["Vi", "Vi"], 22: ["Ashe", "Ashe"], 4: ["Twisted Fate", "TwistedFate"], 53: ["Blitzcrank", "Blitzcrank"], 5: ["Xin Zhao", "XinZhao"], 131: ["Diana", "Diana"], 154: ["Zac", "Zac"], 2: ["Olaf", "Olaf"], 163: ["Taliyah", "Taliyah"], 147: ["Seraphine", "Seraphine"], 57: ["Maokai", "Maokai"], 3: ["Galio", "Galio"], 517: ["Sylas", "Sylas"], 84: ["Akali", "Akali"], 112: ["Viktor", "Viktor"], 18: ["Tristana", "Tristana"], 202: ["Jhin", "Jhin"], 25: ["Morgana", "Morgana"], 888: ["Renata Glasc", "Renata"], 526: ["Rell", "Rell"], 432: ["Bard", "Bard"], 14: ["Sion", "Sion"], 104: ["Graves", "Graves"], 120: ["Hecarim", "Hecarim"], 60: ["Elise", "Elise"], 56: ["Nocturne", "Nocturne"], 114: ["Fiora", "Fiora"],
+    68: ["Rumble", "Rumble"], 236: ["Lucian", "Lucian"], 267: ["Nami", "Nami"], 221: ["Zeri", "Zeri"], 350: ["Yuumi", "Yuumi"], 950: ["Naafiri", "Naafiri"], 429: ["Kalista", "Kalista"], 69: ["Cassiopeia", "Cassiopeia"], 15: ["Sivir", "Sivir"], 99: ["Lux", "Lux"], 799: ["Ambessa", "Ambessa"], 12: ["Alistar", "Alistar"], 13: ["Ryze", "Ryze"],
   };
+  const TANK_IDS = new Set([2, 3, 5, 12, 14, 53, 54, 57, 58, 59, 78, 86, 89, 98, 111, 113, 120, 122, 150, 154, 201, 516, 526, 875, 897]);
   const COMPS_CHAMPIONS: Record<number, string> = { 61: "Orianna", 113: "Sejuani", 498: "Xayah", 497: "Rakan", 111: "Nautilus", 59: "JarvanIV", 145: "Kaisa", 79: "Gragas", 110: "Varus", 43: "Karma", 76: "Nidalee", 101: "Xerath", 150: "Gnar", 96: "KogMaw", 897: "KSante", 201: "Braum", 523: "Aphelios", 78: "Poppy", 254: "Vi", 22: "Ashe", 4: "TwistedFate", 53: "Blitzcrank", 5: "XinZhao", 131: "Diana", 154: "Zac", 2: "Olaf", 163: "Taliyah", 888: "Renata", 57: "Maokai", 32: "Amumu", 3: "Galio", 25: "Morgana" };
   const DUO_CHAMPIONS: Record<number, string> = { 115: "Ziggs", 30: "Karthus", 50: "Swain", 45: "Veigar", 910: "Hwei", 147: "Seraphine", 63: "Brand", 901: "Smolder", 117: "Lulu" };
   const key = (id: number) => CHAMPIONS[id]?.[1] ?? DUO_CHAMPIONS[id] ?? COMPS_CHAMPIONS[id] ?? "Aatrox";
@@ -454,7 +457,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         };
         return notes;
       }
-      case "get_champion_list": return Object.entries(CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name }));
+      case "get_champion_list": return Object.entries(CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name, roles: TANK_IDS.has(Number(id)) ? ["tank"] : ["fighter"] }));
       case "champion_icon": return `${DD}/${VERSION}/img/champion/${key(a.id)}.png`;
       case "ambient_background":
         if (a.name !== "client") throw new Error("Unknown ambient background.");
@@ -570,7 +573,8 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         if (params.has("patch-abilities-offline")) throw new Error("Preview abilities unavailable");
         if (a.championId === 51) return [{ key: "Q", name: "Piltover Peacemaker", icon: `${DD}/${VERSION}/img/spell/CaitlynQ.png` }];
         if (a.championId === 64) return [{ key: "R", name: "Dragon's Rage", icon: `${DD}/${VERSION}/img/spell/LeeSinR.png` }, { key: "E", name: "", icon: null }];
-        return ["Q", "W", "E", "R"].map(k => ({ key: k, name: `Ability ${k}`, icon: `${DD}/${VERSION}/img/spell/Aatrox${k}.png` }));
+        if (previewAbilities(a.championId, `${DD}/${VERSION}`)) return previewAbilities(a.championId, `${DD}/${VERSION}`);
+        return ["P", "Q", "W", "E", "R"].map(k => ({ key: k, name: `Ability ${k}`, icon: k === "P" ? null : `${DD}/${VERSION}/img/spell/Aatrox${k}.png` }));
       case "get_runes": return { phase: gamePhase, championId: 0, championName: "", position: "top", presets: [], trees: [], shards: [], applied: null, autoApply: false, importItems: true, canApply: false, locked: false, spells: { spell1Id: 4, spell2Id: 12, available: [], applyWithRunes: true }, enemies: [], enemySlots: 5 };
       case "get_pro_builds": return { championId: 266, position: "top", role: "top", page: 1, hasMore: false, unavailable: false, message: null, stale: false, updatedAt: null, matches: [1, 2, 3].map(i => { const shortGame = i === 1; return { matchId: i, proName: `Pro player ${String.fromCharCode(64 + i)}`, team: `Team ${i}`, league: "LCK", region: "KR", role: "top", roleLabel: "Top", win: i % 2 === 1, playedAgo: `${i * 3}h ago`, patch: "16.21", ...runePage(8400, 8437, [8446, 8429, 8451], 8000, [9111, 9104]), kills: 4 + i, deaths: 2, assists: 6, spells: [4, 12], finalItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 3047, 6333, 3026]).map(named), completedItems: (shortGame ? [3071, 6333, 3047] : [6610, 3053, 3071, 6333]).map(named), skillOrder: SKILLS.split(""), itemPath: shortGame ? [{ minute: 0, items: [{ ...named(1055), count: 1 }, { ...named(2003), count: 1 }] }] : [], otp: false, buyFirst: [1037, 3067, 3044].map(named), bootsAfter: 2, suggestion: shortGame ? { items: [3026, 3053, 3065].map(named), alternatives: [3156, 6610, 6692].map(named), similarGames: 6 } : null }; }) };
       case "role_icon": return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/svg/position-${a.role}.svg`;

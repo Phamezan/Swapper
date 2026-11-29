@@ -400,7 +400,7 @@ function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel, childr
   const [abilities, setAbilities] = useState<{ key: string; name: string; icon: string | null }[]>([]);
   useEffect(() => {
     let live = true;
-    void invoke<typeof abilities>("full_app_abilities", { championId: champion.id }).then(value => { if (live) setAbilities(value); }).catch(() => {});
+    void invoke<typeof abilities>("full_app_abilities", { championId: champion.id }).then(value => { if (live) setAbilities(value.filter(ability => ability.key !== "P")); }).catch(() => {});
     return () => { live = false; };
   }, [champion.id]);
   return <header className="champion-hero">

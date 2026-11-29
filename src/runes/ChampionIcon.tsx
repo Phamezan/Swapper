@@ -53,5 +53,5 @@ export function ChampionIcon({ id, name, mode, tip }: Props) {
 
   if (id === -1) return <img className="champion-icon" src={unknownIcon} alt={name ?? ""} loading="lazy" draggable={false} />;
   if (!src) return <Tooltip label={name} content={tip}><span className="champion-icon-fallback" role={name ? "img" : undefined} aria-label={name} aria-hidden={!name} /></Tooltip>;
-  return <Tooltip label={name} content={tip}><img className="champion-icon" src={src} alt={name ?? ""} loading="lazy" draggable={false} /></Tooltip>;
+  return <Tooltip label={name} content={tip}><img className="champion-icon" src={src} alt={name ?? ""} loading="lazy" draggable={false} onError={() => setSrc(null)} /></Tooltip>;
 }

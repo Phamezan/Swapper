@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as model from "./champ-select-model.ts";
 import * as draftModel from "./draftPicksModel.ts";
 import * as compsData from "./compsData.ts";
+import * as comboTextModel from "./comboTextModel.ts";
 import * as runeTypes from "../runes/types.ts";
 
 function compileModule(relPath, resolver) {
@@ -54,7 +55,7 @@ function createHarness(commands = {}) {
       AlertTriangle: iconStub("AlertTriangle"), Ban: iconStub("Ban"), Crosshair: iconStub("Crosshair"),
       Link2: iconStub("Link2"), LockKeyhole: iconStub("LockKeyhole"), Sparkles: iconStub("Sparkles"), X: iconStub("X"),
     },
-    "./ui/icons": { SearchIcon: iconStub("SearchIcon") },
+    "./ui/icons": { SearchIcon: iconStub("SearchIcon"), PokeIcon: iconStub("PokeIcon"), WeaksideIcon: iconStub("WeaksideIcon") },
     "./ui/format": { fmtCount: String },
     "./ui/Tooltip": { Tooltip: props => ({ type: "tooltip", props }) },
     "./ui/States": {
@@ -69,6 +70,8 @@ function createHarness(commands = {}) {
     "./champ-select-model": model,
     "./draftPicksModel": draftModel,
     "./compsData": compsData,
+    "./comboTextModel": comboTextModel,
+    "./ComboText": { ComboText: props => ({ type: "combo-text", props }), warmChampionAssets: () => {} },
   };
   const resolve = key => baseModules[key] ?? {};
   const useDraftMatchupsMod = compileModule("./useDraftMatchups.ts", resolve);

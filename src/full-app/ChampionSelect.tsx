@@ -30,6 +30,7 @@ export function ChampionSelect(props: ComponentProps<typeof RunesPanel>) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [pickable, setPickable] = useState(new Set<number>());
   const [names, setNames] = useState<Map<number, string>>(new Map());
+  const [tanks, setTanks] = useState<ReadonlySet<number> | null>(null);
   const [items, setItems] = useState<KeystoneBuildView | null>(null);
   const [overview, setOverview] = useState<ChampionOverviewView | null>(null);
   const [roleLists, setRoleLists] = useState<Record<string, TierRow[]>>({});
@@ -38,7 +39,12 @@ export function ChampionSelect(props: ComponentProps<typeof RunesPanel>) {
   const preset = view?.presets[0];
   useEffect(() => {
     let live = true;
-    void props.championApi.list().then(list => { if (live) setNames(new Map(list.map(champion => [champion.id, champion.name]))); }).catch(() => {});
+    void props.championApi.list().then(list => {
+      if (!live) return;
+      setNames(new Map(list.map(champion => [champion.id, champion.name])));
+      const hasRoles = list.some(c => (c.roles?.length ?? 0) > 0);
+      setTanks(hasRoles ? new Set(list.filter(c => c.roles?.some(r => r.toLowerCase() === "tank")).map(c => c.id)) : null);
+    }).catch(() => { if (live) setTanks(null); });
     return () => { live = false; };
   }, []);
   useEffect(() => {
@@ -128,7 +134,7 @@ export function ChampionSelect(props: ComponentProps<typeof RunesPanel>) {
       <div className="cs-workspace">
       {notices}
       {mode === "planning" ? <div className="cs-planning">
-        <PickSuggestions role={role} tier={view.tier} draft={draft?.value ?? null} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} hovered={view.championId} tierList={props.championApi.tierList} controls={pickers} canLock={!!draft?.value.canLock} banTurn={draft?.value.banTurn} pickable={pickable} />
+        <PickSuggestions role={role} tier={view.tier} draft={draft?.value ?? null} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} tanks={tanks} hovered={view.championId} tierList={props.championApi.tierList} controls={pickers} canLock={!!draft?.value.canLock} banTurn={draft?.value.banTurn} pickable={pickable} />
       </div> : <>
         {enemyId > 0 && view.championId > 0 && <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
           champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}

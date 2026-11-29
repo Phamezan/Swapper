@@ -141,6 +141,7 @@ export type MatchupStats = {
 export type ChampionOption = {
   id: number;
   name: string;
+  roles?: string[];
 };
 
 /** One opposing champion in a champion's matchup table. */

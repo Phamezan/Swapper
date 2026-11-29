@@ -44,9 +44,9 @@ function captureRects(grid: HTMLElement | null): Map<number, DOMRect> {
 }
 
 /** A card click declares intent; its separate Lock in button selects and locks. */
-export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, hovered: pickHover, tierList, controls, canLock, banTurn, pickable }: {
+export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, tanks = null, hovered: pickHover, tierList, controls, canLock, banTurn, pickable }: {
   role: string; tier: string; draft?: Draft | null; roleLists?: Record<string, TierRow[]>; enemyIds?: number[];
-  taken: Set<number>; names: Map<number, string>; hovered: number;
+  taken: Set<number>; names: Map<number, string>; tanks?: ReadonlySet<number> | null; hovered: number;
   tierList: (position: string, tier: string) => Promise<TierListView>;
   controls: ReactNode; canLock: boolean; banTurn?: number; pickable: Set<number>;
 }) {
@@ -114,9 +114,9 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
     if (!validRole) return [];
     return computeDraftPicks({
       role, allies, enemies, tables, tierRows: roleTierRows, curated: activeCurated?.picks ?? [],
-      combos: PRO_COMBOS, proCounters: PRO_LANE_COUNTERS, taken, pickable, names, myChampionId: pickHover, banning,
+      combos: PRO_COMBOS, proCounters: PRO_LANE_COUNTERS, taken, pickable, names, tanks, myChampionId: pickHover, banning,
     });
-  }, [validRole, role, allies, enemies, tables, roleTierRows, activeCurated, taken, pickable, names, pickHover, banning]);
+  }, [validRole, role, allies, enemies, tables, roleTierRows, activeCurated, taken, pickable, names, tanks, pickHover, banning]);
 
   const recById = useMemo(() => new Map(recommendedCards.map(c => [c.championId, c])), [recommendedCards]);
   const allCards = useMemo<PickCardData[]>(() => (
@@ -319,6 +319,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
           <PickCard
             key={pick.championId}
             pick={pick}
+            names={names}
             hovered={pick.championId === hovered}
             pending={pick.championId === pending}
             locking={pick.championId === locking}

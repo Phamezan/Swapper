@@ -9,7 +9,8 @@ import { ChampionArt } from "./MatchupStrip";
 import { Notice, Skeleton } from "./ui/States";
 import { PageHeader } from "./ui/PageHeader";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ANSWERS, CURRENT_PATCH, PRO_META, STYLES, VARIATIONS, championId } from "./compsData";
+import { ANSWERS, CHAMPION_NAMES, COMBO_TEXT_BY_ID, CURRENT_PATCH, PRO_META, STYLES, VARIATIONS, championId } from "./compsData";
+import { ComboChain, ComboText } from "./ComboText";
 import { addedChampionRole, applyOverrides, assignRoles, compPlayable, coverageFor, isTailored, lobbyActive, partitionPlayable, peakLabel, playerLabel, subHintFor, teamMode, ROLES, ROLE_LABEL, type CompOption, type CompSlot, type Coverage, type PoolEntry, type Role, type RosterMember, type TeamPlayer, type Variation } from "./compsModel";
 import { CompsTeamBar } from "./CompsTeamBar";
 import type { Snapshot } from "./types";
@@ -129,7 +130,7 @@ export function Comps({ snapshot, champions, signedIn, onOpenVods, homeSignal }:
   useEffect(() => setSelected(null), [homeSignal]);
   if (selected) return <OpenVods.Provider value={onOpenVods ?? null}><div className="cp-page">
     <PageHeader title={<span className="cp-head"><button type="button" className="cp-head-back" onClick={() => setSelected(null)} aria-label="Back to all comps"><ChevronLeft size={18} aria-hidden />Comps</button><ChevronRight size={16} aria-hidden className="cp-head-sep" /><span>{selected.name}</span></span>} />
-    <Detail variation={selected} cov={cover.get(selected.id)!} team={team} onOpenAnswers={() => { setSelected(null); setTab("answers"); }} /></div></OpenVods.Provider>;
+    <Detail variation={selected} cov={cover.get(selected.id)!} team={team} names={champName} onOpenAnswers={() => { setSelected(null); setTab("answers"); }} /></div></OpenVods.Provider>;
 
   return <div className="cp-page">
     <PageHeader title="Comps" actions={<nav className="cp-tabs-main" role="tablist" aria-label="Comps sections">
@@ -193,9 +194,16 @@ function ProMeta({ onAnswers }: { onAnswers: () => void }) {
 const ORDER_CLASS: Record<CompSlot["draftOrder"], string> = { "Pick early": "early", "Hold for last": "hold", "Pick together": "together", Flexible: "flex" };
 const PLAN = [["When you're strong", "win", "▲"], ["How fights start", "start", "⚑"], ["How you lose", "lose", "✕"]] as const;
 
-function Detail({ variation: v, cov, team, onOpenAnswers }: { variation: Variation; cov: Coverage; team: TeamPlayer[]; onOpenAnswers: () => void }) {
+function Detail({ variation: v, cov, team, names, onOpenAnswers }: { variation: Variation; cov: Coverage; team: TeamPlayer[]; names: ReadonlyMap<number, string>; onOpenAnswers: () => void }) {
   const cores = v.slots.flatMap(s => s.options.filter(o => o.core));
   const art = (cores.length ? cores : [v.slots[2].options[0]]).slice(0, 2);
+  const comboText = COMBO_TEXT_BY_ID.get(v.id);
+  const resolvedNames = useMemo(() => {
+    if (!names.size) return CHAMPION_NAMES;
+    const merged = new Map(CHAMPION_NAMES);
+    for (const [id, name] of names) merged.set(id, name);
+    return merged;
+  }, [names]);
   // What beats this comp: answers drafted into its core picks. Fillers and the comp's own answers are noise here.
   const core = new Set(cores.map(o => o.name));
   const linked = ANSWERS.filter(a => a.threat.some(n => core.has(n))).sort((a, b) => b.games - a.games);
@@ -209,7 +217,9 @@ function Detail({ variation: v, cov, team, onOpenAnswers }: { variation: Variati
     <section className="cp-hero ui-card" style={{ "--tone": STYLES.find(st => st.name === v.style)?.tone ?? "var(--ui-brand)" } as React.CSSProperties}>
       <div className={`cp-hero-art${art.length > 1 ? " duo" : ""}`}>{art.map(o => <ChampionArt key={o.championId} id={o.championId} name={o.name} kind="splash" />)}</div>
       <div className="cp-hero-copy">
-        <h2>{v.name}</h2><p>{v.winCondition}</p>
+        <h2>{v.name}</h2>
+        {comboText?.chain?.length ? <ComboChain chain={comboText.chain} names={resolvedNames} /> : null}
+        {comboText ? <p><ComboText text={comboText.text} names={resolvedNames} /></p> : null}
         <div className="cp-tags"><span className="cp-pill lime">{v.style}</span>{v.tags.map(t => <span key={t} className="cp-pill">{t}</span>)}{!browse && <span className={`cp-pill ${cov.count === 5 ? "lime" : "gold"}`}>{cov.count} / 5 on your team</span>}</div>
       </div>
       <div className="cp-curve" role="img" aria-label={`Power curve: ${peakLabel(v)}`}><header>Power curve <b>{peakLabel(v)}</b></header>

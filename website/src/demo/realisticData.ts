@@ -1618,11 +1618,14 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
         const cid = Number(a.championId);
         const ab = DD_ABILITIES_16_23[cid];
         if (!ab) throw new Error("Champion abilities unavailable");
-        return ab.spells.map(sp => ({
-          key: sp.key,
-          name: sp.name,
-          icon: `${DEMO_DDRAGON}/${DEMO_VERSION}/img/spell/${sp.icon}`,
-        }));
+        return [
+          { key: "P", name: ab.passive.name, icon: `${DEMO_DDRAGON}/${DEMO_VERSION}/img/passive/${ab.passive.icon}` },
+          ...ab.spells.map(sp => ({
+            key: sp.key,
+            name: sp.name,
+            icon: `${DEMO_DDRAGON}/${DEMO_VERSION}/img/spell/${sp.icon}`,
+          })),
+        ];
       },
       ability_icon: (a) => typeof a.path === "string" && a.path.startsWith(`${DEMO_DDRAGON}/`) ? a.path : null,
       get_all_vods: () => DEMO_VODS,

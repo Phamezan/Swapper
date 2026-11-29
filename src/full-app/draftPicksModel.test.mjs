@@ -202,10 +202,10 @@ test("bot and support treat both enemy bot laners as own lane with 0.6 weight on
   assert.equal(rakan.shortReason, "Beats 2 likely laners");
 });
 
-test("combos support two and three core champions, check role match, and weight locked vs hovering", () => {
-  // Arrange: extract real combos from compsData VARIATIONS.
+test("combo, poke, weakside and style kinds follow points, reasons, badges, engage gate, and cap", () => {
+  // Arrange: extract real pairs from compsData VARIATIONS + comboTexts.json.
   const combos = extractProCombos(VARIATIONS);
-  // 1) Locked Jarvan IV jungle -> Orianna mid gets +3; hovering Jarvan IV -> +1.5.
+  // 1) Combo: locked Jarvan IV jungle -> Orianna mid (+3); hovering -> +1.5; wrong role -> none.
   const makeMid = (allies) => computeDraftPicks(baseInput({
     role: "mid", allies, combos,
     tierRows: [tierRow(61, 50.5, 5.0), tierRow(103, 50.5, 5.0)],
@@ -216,52 +216,219 @@ test("combos support two and three core champions, check role match, and weight 
   const lockedJ4 = makeMid([{ championId: 59, role: "jungle", locked: true }]);
   const hoverJ4 = makeMid([{ championId: 59, role: "jungle", locked: false }]);
   const wrongRoleJ4 = makeMid([{ championId: 59, role: "top", locked: true }]);
-  // 3-core: Rumble (top) + Vi (jungle) + Ahri (mid)
-  const oneCore = makeMid([{ championId: 254, role: "jungle", locked: true }]);
-  const twoCores = makeMid([
-    { championId: 254, role: "jungle", locked: true },
-    { championId: 68, role: "top", locked: false },
-  ]);
 
-  // Assert
+  // Assert: combo kind
   assert.equal(lockedJ4[0].championId, 61);
   assert.equal(lockedJ4[0].score.combo, 3.0);
+  assert.equal(lockedJ4[0].allyBadges[0].kind, "combo");
   assert.equal(lockedJ4[0].allyBadges[0].locked, true);
   assert.equal(lockedJ4[0].shortReason, "Combo with Jarvan IV");
+  assert.ok(!lockedJ4[0].allyBadges[0].tooltip.includes("{a:"), "badge tooltip is plain text");
+  assert.ok(lockedJ4[0].allyBadges[0].tooltip.includes("Orianna E"), "token formatted as champion name + key");
+  assert.ok(lockedJ4[0].allyBadges[0].tooltipTokens.includes("{a:61:E}"), "raw tokens preserved for icon rendering");
   assert.equal(hoverJ4[0].score.combo, 1.5);
   assert.equal(hoverJ4[0].allyBadges[0].locked, false);
   assert.equal(wrongRoleJ4.length, 0, "Jarvan IV top must not trigger Orianna+J4 jungle combo");
 
-  const ahriOne = oneCore.find(c => c.championId === 103);
-  assert.equal(ahriOne.allyBadges.length, 1);
-  assert.equal(ahriOne.score.combo, 3.0);
+  // 2) Style gives nothing: Rumble+Vi+Ahri and Ambessa+Lee Sin are style now -> no badge, no points, no candidate.
+  const styleMid = computeDraftPicks(baseInput({
+    role: "mid",
+    allies: [{ championId: 68, role: "top", locked: true }],
+    combos,
+    tierRows: [tierRow(103, 50.5, 5.0)],
+    names: namesOf([[103, "Ahri"], [68, "Rumble"]]),
+  }));
+  assert.equal(styleMid.length, 0, "style variation must not add a candidate");
+  const styleTop = computeDraftPicks(baseInput({
+    role: "top",
+    allies: [{ championId: 64, role: "jungle", locked: true }],
+    combos,
+    tierRows: [tierRow(799, 50.5, 5.0)],
+    curated: [{ championId: 799, winRate: 50.5, games: 20000, flex: false }],
+    names: namesOf([[799, "Ambessa"], [64, "Lee Sin"]]),
+  }));
+  assert.equal(styleTop[0].allyBadges.length, 0, "style variation gives no badge");
+  assert.equal(styleTop[0].score.combo, 0, "style variation gives 0 points");
 
-  const ahriTwo = twoCores.find(c => c.championId === 103);
-  assert.equal(ahriTwo.allyBadges.length, 2, "shows one badge per matching core ally");
-  assert.equal(ahriTwo.score.combo, 4.5, "locked Vi (+3) + hovering Rumble (+1.5)");
+  // 3) Poke: Ezreal + Karma gives half combo points (+1.5 locked / +0.75 hovering) in both directions.
+  const supWithEzLocked = computeDraftPicks(baseInput({
+    role: "support",
+    allies: [{ championId: 81, role: "adc", locked: true }],
+    combos,
+    tierRows: [tierRow(43, 50.5, 5.0), tierRow(147, 50.5, 5.0)],
+    names: namesOf([[81, "Ezreal"], [43, "Karma"], [147, "Seraphine"]]),
+  }));
+  const karma = supWithEzLocked.find(c => c.championId === 43);
+  assert.equal(karma.allyBadges[0].kind, "poke");
+  assert.equal(karma.score.combo, 1.5);
+  assert.equal(karma.shortReason, "Poke lane with Ezreal");
+  const seraphine = supWithEzLocked.find(c => c.championId === 147);
+  assert.equal(seraphine.shortReason, "Poke lane with Ezreal");
+
+  const botWithSeraHover = computeDraftPicks(baseInput({
+    role: "adc",
+    allies: [{ championId: 147, role: "support", locked: false }],
+    combos,
+    tierRows: [tierRow(81, 50.5, 5.0)],
+    names: namesOf([[81, "Ezreal"], [147, "Seraphine"]]),
+  }));
+  assert.equal(botWithSeraHover[0].allyBadges[0].kind, "poke");
+  assert.equal(botWithSeraHover[0].score.combo, 0.75);
+  assert.equal(botWithSeraHover[0].shortReason, "Poke lane with Seraphine");
+  assert.ok(botWithSeraHover[0].shortReason.length <= 24);
+
+  // 4) Weakside: Ziggs + Shen requires another ally in top/jungle/mid who is engage/dive (hovering counts; bot lane does not).
+  const supWithZiggs = (extraAllies) => computeDraftPicks(baseInput({
+    role: "support",
+    allies: [{ championId: 115, role: "adc", locked: true }, ...extraAllies],
+    combos,
+    tierRows: [tierRow(98, 50.5, 5.0)],
+    names: namesOf([[115, "Ziggs"], [98, "Shen"], [59, "Jarvan IV"], [950, "Naafiri"], [164, "Camille"]]),
+  }));
+  assert.equal(supWithZiggs([]).length, 0, "weakside does not trigger without an engage ally");
+  assert.equal(supWithZiggs([{ championId: 164, role: "adc", locked: true }]).length, 0, "engage in bot lane does not count");
+  assert.equal(supWithZiggs([{ championId: 164, role: "support", locked: true }]).length, 0, "engage in support does not count");
+  const shenWithHoverEngage = supWithZiggs([{ championId: 950, role: "jungle", locked: false }]);
+  assert.equal(shenWithHoverEngage[0].championId, 98);
+  assert.equal(shenWithHoverEngage[0].allyBadges[0].kind, "weakside");
+  assert.equal(shenWithHoverEngage[0].score.combo, 1.5);
+  assert.equal(shenWithHoverEngage[0].shortReason, "Weakside with Ziggs");
+  const ziggsWithShenAndEngage = computeDraftPicks(baseInput({
+    role: "adc",
+    allies: [{ championId: 98, role: "support", locked: false }, { championId: 59, role: "jungle", locked: true }],
+    combos,
+    tierRows: [tierRow(115, 50.5, 5.0)],
+    names: namesOf([[115, "Ziggs"], [98, "Shen"], [59, "Jarvan IV"]]),
+  }));
+  assert.equal(ziggsWithShenAndEngage[0].allyBadges[0].kind, "weakside");
+  assert.equal(ziggsWithShenAndEngage[0].score.combo, 0.75);
+  assert.equal(ziggsWithShenAndEngage[0].shortReason, "Weakside with Shen");
+
+  // A listed pair ignores the pick-rate minimum (Shen support is under 1%) but still needs a tier row.
+  const rareShen = (tierRows) => computeDraftPicks(baseInput({
+    role: "support",
+    allies: [{ championId: 115, role: "adc", locked: true }, { championId: 59, role: "jungle", locked: true }],
+    combos,
+    tierRows,
+    names: namesOf([[115, "Ziggs"], [98, "Shen"], [59, "Jarvan IV"]]),
+  }));
+  assert.equal(rareShen([tierRow(98, 50.5, 0.64)])[0]?.championId, 98);
+  assert.equal(rareShen([]).length, 0);
+
+  // 5) Cap of 2 covers all kinds (combo + poke + weakside -> only top 2 counted) and reason precedence: combo > poke > weakside.
+  const multiCombos = [
+    { pickId: 10, pickRole: "support", allyId: 1, allyRole: "top", kind: "weakside", text: "Weak {a:1:R}." },
+    { pickId: 10, pickRole: "support", allyId: 2, allyRole: "mid", kind: "poke", text: "Poke {a:2:Q}." },
+    { pickId: 10, pickRole: "support", allyId: 3, allyRole: "adc", kind: "combo", text: "Combo {a:3:R}." },
+  ];
+  const capped = computeDraftPicks(baseInput({
+    role: "support",
+    allies: [
+      { championId: 1, role: "top", locked: true },
+      { championId: 2, role: "mid", locked: true },
+      { championId: 3, role: "adc", locked: true },
+      { championId: 59, role: "jungle", locked: true },
+    ],
+    combos: multiCombos,
+    tierRows: [tierRow(10, 50.5, 5.0)],
+    names: namesOf([[10, "Pick"], [1, "TopA"], [2, "MidB"], [3, "BotC"], [59, "Jarvan IV"]]),
+  }));
+  assert.equal(capped[0].allyBadges.length, 3);
+  assert.equal(capped[0].score.combo, 4.5, "cap of 2 counts combo (+3) and poke (+1.5), not the 3rd");
+  assert.equal(capped[0].shortReason, "Combo with BotC");
 });
 
-test("pro lane counters add a red badge when stats are thin and skip draft entries", () => {
-  // Arrange
+test("pro lane counters show games without a win rate and skip draft entries", () => {
+  // Arrange: Rumble into K'Sante (25 games) from real ANSWERS.
   const proCounters = extractProLaneCounters(ANSWERS, CHAMPION_IDS);
-  assert.ok(proCounters.some(c => c.role === "top" && c.threatId === 126 && c.answerId === 897));
+  const rumbleVsKsante = proCounters.find(c => c.role === "top" && c.threatId === 897 && c.answerId === 68);
+  assert.ok(rumbleVsKsante);
+  assert.equal("wins" in rumbleVsKsante, false, "wins is dropped from ProLaneCounter");
   const input = baseInput({
     role: "top",
-    enemies: [{ championId: 126, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }],
+    enemies: [{ championId: 897, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }],
     tables: new Map(), // no soloq stats loaded / thin stats
-    tierRows: [tierRow(897, 50.0, 5.0)],
+    tierRows: [tierRow(68, 50.0, 5.0)],
     proCounters,
-    names: namesOf([[897, "K'Sante"], [126, "Jayce"]]),
+    names: namesOf([[68, "Rumble"], [897, "K'Sante"]]),
   });
 
   // Act
-  const [ksante] = computeDraftPicks(input);
+  const [rumble] = computeDraftPicks(input);
 
   // Assert
-  assert.equal(ksante.championId, 897);
-  assert.equal(ksante.score.proCounter, 1.5);
-  assert.equal(ksante.enemyBadges.length, 1);
-  assert.equal(ksante.enemyBadges[0].tooltip, "K'Sante won 18 of 27 pro games into Jayce.");
+  assert.equal(rumble.championId, 68);
+  assert.equal(rumble.score.proCounter, 1.5);
+  assert.equal(rumble.enemyBadges.length, 1);
+  assert.equal(rumble.enemyBadges[0].tooltip, `Pros picked Rumble into K'Sante in ${rumbleVsKsante.games} games.`);
+  assert.equal(rumble.enemyBadges[0].tooltip.includes("won"), false);
+  assert.equal(rumble.enemyBadges[0].tooltip.includes("%"), false);
+});
+
+test("K'Sante (897) is only recommended in top with a stat lane counter and known tank data showing no ally tank", () => {
+  // Arrange: enemy Jayce (126) top; stat table where K'Sante (897) beats Jayce in lane.
+  const jayceTable = {
+    championId: 126, role: "top", vsRole: "top", avgWinPct: 51.66,
+    rows: [{ championId: 897, winPct: 47.0, games: 1500, delta: -4.0 }],
+  };
+  const crossTable = {
+    championId: 157, role: "mid", vsRole: "top", avgWinPct: 51.66,
+    rows: [{ championId: 897, winPct: 44.0, games: 1500, delta: -7.0 }],
+  };
+  const tanks = new Set([516, 113, 201, 897]); // Ornn, Sejuani, Braum, K'Sante
+  const common = {
+    role: "top",
+    tierRows: [tierRow(897, 48.0, 5.0)],
+    curated: [{ championId: 897, winRate: 48.0, games: 20000, flex: false, reason: "Blind K'Sante." }],
+    combos: [{ pickId: 897, pickRole: "top", allyId: 59, allyRole: "jungle", kind: "combo", text: "{a:59:R} {a:897:E}" }],
+    proCounters: extractProLaneCounters(ANSWERS, CHAMPION_IDS),
+    names: namesOf([[897, "K'Sante"], [126, "Jayce"], [59, "Jarvan IV"], [113, "Sejuani"], [201, "Braum"], [103, "Ahri"], [157, "Yasuo"]]),
+  };
+  const jayceEnemy = [{ championId: 126, locked: true, assignedRole: "top", roles: [{ role: "top", weight: 1 }] }];
+
+  // Act & Assert 1: curated + combo + pro counter without stat lane counter -> excluded.
+  assert.equal(computeDraftPicks(baseInput({ ...common, allies: [{ championId: 59, role: "jungle", locked: true }], enemies: jayceEnemy, tanks })).length, 0);
+
+  // Act & Assert 2: stat lane counter present, but tanks unknown (null / omitted) -> excluded.
+  assert.equal(computeDraftPicks(baseInput({ ...common, enemies: jayceEnemy, tables: new Map([[matchupTableKey(126, "top", "top"), jayceTable]]), tanks: null })).length, 0);
+  assert.equal(computeDraftPicks(baseInput({ ...common, enemies: jayceEnemy, tables: new Map([[matchupTableKey(126, "top", "top"), jayceTable]]) })).length, 0);
+
+  // Act & Assert 3: stat lane counter present, but locked or hovering ally tank -> excluded.
+  assert.equal(computeDraftPicks(baseInput({ ...common, allies: [{ championId: 113, role: "jungle", locked: true }], enemies: jayceEnemy, tables: new Map([[matchupTableKey(126, "top", "top"), jayceTable]]), tanks })).length, 0);
+  assert.equal(computeDraftPicks(baseInput({ ...common, allies: [{ championId: 201, role: "support", locked: false }], enemies: jayceEnemy, tables: new Map([[matchupTableKey(126, "top", "top"), jayceTable]]), tanks })).length, 0);
+
+  // Act & Assert 4: cross-lane stat counter only (no own-lane counter) -> excluded.
+  assert.equal(computeDraftPicks(baseInput({
+    ...common,
+    enemies: [{ championId: 157, locked: true, assignedRole: "mid", roles: [{ role: "mid", weight: 1 }] }],
+    tables: new Map([[matchupTableKey(157, "mid", "top"), crossTable]]),
+    tanks,
+  })).length, 0);
+
+  // Act & Assert 5: wrong role (mid) even with stat lane counter and no ally tank -> excluded.
+  const midTable = { championId: 126, role: "mid", vsRole: "mid", avgWinPct: 51.66, rows: [{ championId: 897, winPct: 47.0, games: 1500, delta: -4.0 }] };
+  assert.equal(computeDraftPicks(baseInput({
+    ...common, role: "mid",
+    enemies: [{ championId: 126, locked: true, assignedRole: "mid", roles: [{ role: "mid", weight: 1 }] }],
+    tables: new Map([[matchupTableKey(126, "mid", "mid"), midTable]]),
+    tanks,
+  })).length, 0);
+
+  // Act & Assert 6: top + stat lane counter + no other ally tank (even when you hover K'Sante) -> included with "Team needs frontline" and enemy badge.
+  const qualified = computeDraftPicks(baseInput({
+    ...common,
+    allies: [{ championId: 103, role: "mid", locked: true }, { championId: 897, role: "top", locked: false }],
+    myChampionId: 897,
+    enemies: jayceEnemy,
+    tables: new Map([[matchupTableKey(126, "top", "top"), jayceTable]]),
+    tanks,
+  }));
+  assert.equal(qualified.length, 1);
+  assert.equal(qualified[0].championId, 897);
+  assert.equal(qualified[0].shortReason, "Team needs frontline");
+  assert.equal(qualified[0].enemyBadges.length, 1);
+  assert.equal(qualified[0].enemyBadges[0].targetName, "Jayce");
+  assert.equal(qualified[0].allyBadges.length, 0, "combo badges are not applied to restricted pick");
 });
 
 test("deny badge fires for Malphite top / Sylas mid with real numbers and obeys rank, games, edge, and WR gates", () => {
@@ -334,7 +501,7 @@ test("warning sinks below every clean pick, caps at 2, and only keeps combo/deny
     ]),
     tierRows: [1, 2, 3, 4, 5].map(id => tierRow(id, 51.0, 5.0)),
     curated: [1, 3, 5].map(id => ({ championId: id, winRate: 51, games: 20000, flex: false })),
-    combos: [{ pickId: 2, pickRole: "mid", allyId: 59, allyRole: "jungle", winCondition: "Wombo combo.", coreSize: 2 }],
+    combos: [{ pickId: 2, pickRole: "mid", allyId: 59, allyRole: "jungle", kind: "combo", text: "Wombo combo." }],
     names: namesOf([[1, "WarnA"], [2, "WarnCombo"], [3, "WarnB"], [4, "WarnDropped"], [5, "Clean"], [59, "Jarvan IV"], [157, "Yasuo"], [54, "Malphite"]]),
   });
 
@@ -415,19 +582,26 @@ test("taken, unowned, low pick-rate non-curated, determinism, and max 3 badges w
       { championId: 2, winRate: 51, games: 10000, flex: false, reason: "Blind 2." },
       { championId: 3, winRate: 51, games: 10000, flex: false, reason: "Blind 3." },
     ],
-    combos: [{ pickId: 4, pickRole: "mid", allyId: 59, allyRole: "jungle", winCondition: "Combo.", coreSize: 2 }],
-    allies: [{ championId: 59, role: "jungle", locked: true }],
     taken: new Set([1]),
     pickable: new Set([1, 2, 4]), // 3 is unowned
-    names: namesOf([[1, "Taken"], [2, "Owned"], [3, "Unowned"], [4, "TooLowPickRate"], [59, "Jarvan IV"]]),
+    names: namesOf([[1, "Taken"], [2, "Owned"], [3, "Unowned"], [4, "TooLowPickRate"], [54, "Malphite"]]),
   });
 
   // Act
   const first = computeDraftPicks(input);
+  const countered = {
+    ...input,
+    enemies: [{ championId: 54, locked: true, assignedRole: "mid", roles: [{ role: "mid", weight: 1 }] }],
+    tables: new Map([["54:mid:mid", { championId: 54, role: "mid", vsRole: "mid", avgWinPct: 50, rows: [{ championId: 4, winPct: 40, games: 20000, delta: -10 }] }]]),
+  };
+  const lowPickRate = computeDraftPicks(countered);
+  const normalPickRate = computeDraftPicks({ ...countered, tierRows: [...input.tierRows.slice(0, 3), tierRow(4, 51, 5, 1000)] });
   const second = computeDraftPicks(input);
 
   // Assert
   assert.deepEqual(first.map(c => c.championId), [2]);
+  assert.ok(!lowPickRate.some(c => c.championId === 4), "a counter below the pick-rate minimum stays hidden");
+  assert.ok(normalPickRate.some(c => c.championId === 4), "the same counter shows above the minimum");
   assert.deepEqual(first, second, "results are deterministic");
   assert.equal(first[0].shortReason, "Safe blind pick");
   assert.equal(first[0].ariaDescription, "Blind 2.");
@@ -449,7 +623,7 @@ test("requiredMatchupKeys orders in-lane enemies, then allies, then cross-lane, 
 test("solo queue win rate costs a curated, combo or pro pick at most one point", () => {
   // Arrange: both win 44% of games in a lane that averages about 51%.
   const tierRows = [tierRow(1, 44), tierRow(2, 44), tierRow(3, 54, 10, 400000)];
-  const combos = [{ pickId: 2, pickRole: "mid", allyId: 59, allyRole: "jungle", winCondition: "Together.", coreSize: 2 }];
+  const combos = [{ pickId: 2, pickRole: "mid", allyId: 59, allyRole: "jungle", kind: "combo", text: "Together." }];
   const enemies = [{ championId: 99, locked: true, assignedRole: "mid", roles: [{ role: "mid", weight: 1 }] }];
   const table = { championId: 99, role: "mid", vsRole: "mid", avgWinPct: 51.66, rows: [1, 2].map(championId => ({ championId, winPct: 44, games: 5000, delta: -4 })) };
   // Act

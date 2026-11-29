@@ -4,19 +4,41 @@ import type { RunesView } from "../runes/types";
 import type { Draft } from "./champ-select-model";
 
 /** hidden-roles: ranked hides enemy positions, so two revealed enemies could be your laner. */
-export type FixtureName = "planning" | "hover" | "locked" | "locked-blind" | "hidden-roles" | "locked-guide";
+export type FixtureName = "planning" | "planning-poke" | "planning-weakside" | "hover" | "locked" | "locked-blind" | "hidden-roles" | "locked-guide";
 
 const member = (championId: number, position: string, locked: boolean, local = false) => ({ championId, position, local, locked });
 const selection = { primaryPageId: 8000, secondaryPageId: 8300, keystone: 8010, primaryRunes: [9111, 9104, 8299], secondaryRunes: [8304, 8347], shards: [5005, 5008, 5001] };
 
 export function fixtureDraft(name: FixtureName): Draft {
+  if (name === "planning-poke" || name === "planning-weakside") {
+    const botId = name === "planning-poke" ? 81 : 115; // Ezreal (poke) or Ziggs (weakside + combo)
+    return {
+      allies: [
+        member(150, "top", true),
+        member(59, "jungle", true),
+        member(61, "middle", false),
+        member(botId, "bottom", true),
+        member(0, "utility", false, true),
+      ],
+      enemies: [
+        member(122, "top", true),
+        member(113, "jungle", false),
+        member(103, "middle", true),
+        member(145, "bottom", true),
+        member(111, "utility", true),
+      ],
+      bans: [157, 777, 893, 875, 233, 902],
+      allyBans: [157, 893, 233], enemyBans: [777, 875, 902], canLock: true,
+      timer: { phase: "BAN_PICK", remainingMs: 24_000 },
+    };
+  }
   const guide = name === "locked-guide";
   const planning = name === "planning";
   const own = guide ? 103 : planning ? 0 : 266;
   const enemyMid = guide ? 238 : name === "locked-blind" ? 0 : 103;
   return {
     allies: [
-      member(64, "jungle", true),
+      member(planning ? 59 : 64, "jungle", true),
       member(guide ? 266 : own, "top", name.startsWith("locked"), !guide),
       member(guide ? own : planning ? 84 : 0, "middle", guide, guide),
       member(222, "bottom", true),
@@ -39,13 +61,14 @@ export function fixtureDraft(name: FixtureName): Draft {
 
 export function fixtureView(name: FixtureName): RunesView {
   const guide = name === "locked-guide";
+  const supportPlan = name === "planning-poke" || name === "planning-weakside";
   const locked = name.startsWith("locked");
-  const own = guide ? 103 : name === "planning" ? 0 : 266;
-  const enemy = guide ? 238 : name === "locked-blind" ? 0 : 122;
-  const enemyName = guide ? "Zed" : "Darius";
+  const own = guide ? 103 : name.startsWith("planning") ? 0 : 266;
+  const enemy = guide ? 238 : supportPlan ? 111 : name === "locked-blind" ? 0 : 122;
+  const enemyName = guide ? "Zed" : supportPlan ? "Nautilus" : "Darius";
   const runes = guide ? { primaryPageId: 8100, keystone: 8112, primaryRunes: [8126, 8138, 8106], secondaryPageId: 8200, secondaryRunes: [8226, 8210], shards: [5008, 5008, 5001] } : selection;
   return {
-    phase: "ChampSelect", championId: own, championName: guide ? "Ahri" : own ? "Aatrox" : "", position: guide ? "mid" : "top", mode: "ranked",
+    phase: "ChampSelect", championId: own, championName: guide ? "Ahri" : own ? "Aatrox" : "", position: guide ? "mid" : supportPlan ? "support" : "top", mode: "ranked",
     source: "lolalytics", sourceLabel: "lolalytics", message: null,
     presets: own ? [{ index: 0, title: guide ? "Electrocute" : "Conqueror", ...runes, winPct: 51.2, play: 41000, spells: [4, 12] }] : [],
     trees: [], shards: [],

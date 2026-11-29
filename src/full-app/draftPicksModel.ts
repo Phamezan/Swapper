@@ -5,7 +5,9 @@ import type { Draft, EnemyRoleInfo } from "./champ-select-model";
 import { roleSlug } from "./champ-select-model.ts";
 import { assignRoles, ROLES } from "./championsModel.ts";
 import type { Answer } from "./compsData";
-import type { Variation } from "./compsModel";
+import { CHAMPION_NAMES, COMBO_TEXT_BY_ID } from "./compsData.ts";
+import type { ComboText, Variation } from "./compsModel";
+import { comboTextToPlain } from "./comboTextModel.ts";
 
 /** Minimum matchup sample for own-lane and cross-lane counter badges and warnings. */
 export const MIN_COUNTER_GAMES = 500;
@@ -49,8 +51,29 @@ export const PRO_COUNTER_BONUS = 1.5;
 /** Score bonus for a locked core combo ally (hovering gets half). */
 export const COMBO_LOCKED_BONUS = 3.0;
 export const COMBO_HOVER_BONUS = 1.5;
-/** Maximum number of combo bonuses counted toward a pick's score. */
+/** Score bonus for poke and weakside pairs (half the combo bonus). */
+export const POKE_LOCKED_BONUS = COMBO_LOCKED_BONUS / 2;
+export const POKE_HOVER_BONUS = COMBO_HOVER_BONUS / 2;
+export const WEAKSIDE_LOCKED_BONUS = COMBO_LOCKED_BONUS / 2;
+export const WEAKSIDE_HOVER_BONUS = COMBO_HOVER_BONUS / 2;
+/** Roles where an engage/dive ally unlocks a weakside bot/support badge. */
+export const WEAKSIDE_ENGAGE_ROLES: ReadonlySet<string> = new Set(["top", "jungle", "mid"]);
+/** Engage/dive champions in top, jungle or mid that give a weakside bot pair a fight to play into. */
+export const WEAKSIDE_ENGAGE_IDS: ReadonlySet<number> = new Set([950, 59, 254, 80, 3, 56, 164, 240, 777, 62]);
+/** Maximum number of combo bonuses counted toward a pick's score (across combo, poke and weakside). */
 export const MAX_COMBO_BONUSES = 2;
+
+export type RestrictedPickRule = {
+  role: string;
+  needsStatLaneCounter: boolean;
+  needsNoAllyTank: boolean;
+  reason: string;
+};
+
+/** Champions withheld from blind, combo and pro-counter suggestions and only offered when the draft calls for them. */
+export const RESTRICTED_PICKS: ReadonlyMap<number, RestrictedPickRule> = new Map([
+  [897, { role: "top", needsStatLaneCounter: true, needsNoAllyTank: true, reason: "Team needs frontline" }],
+]);
 /** Score bonus for denying a locked ally's worst matchup (hovering gets half). */
 export const DENY_LOCKED_BONUS = 1.0;
 export const DENY_HOVER_BONUS = 0.5;
@@ -79,13 +102,14 @@ export const MAX_CARD_BADGES = 3;
 /** Maximum character target for a card's single short reason line. */
 export const MAX_REASON_CHARS = 24;
 
+export type ActiveComboKind = "combo" | "poke" | "weakside";
 export type DraftAlly = { championId: number; role: string; locked: boolean };
-export type ProCombo = { pickId: number; pickRole: string; allyId: number; allyRole: string; winCondition: string; coreSize: number };
-export type ProLaneCounter = { role: string; threatId: number; answerId: number; wins: number; games: number };
+export type ProCombo = { pickId: number; pickRole: string; allyId: number; allyRole: string; kind: ActiveComboKind; text: string };
+export type ProLaneCounter = { role: string; threatId: number; answerId: number; games: number };
 export type MatchupRequest = { key: string; championId: number; role: string; vsRole: string };
 
 export type DraftBadge = {
-  kind: "counter" | "combo" | "deny";
+  kind: "counter" | "combo" | "poke" | "weakside" | "deny";
   team: "ally" | "enemy";
   targetId: number;
   targetName: string;
@@ -96,6 +120,7 @@ export type DraftBadge = {
   winPct?: number;
   games?: number;
   tooltip: string;
+  tooltipTokens?: string;
 };
 
 export type DraftWarning = {
@@ -152,6 +177,8 @@ export type DraftPicksInput = {
   taken: ReadonlySet<number>;
   pickable: ReadonlySet<number>;
   names: ReadonlyMap<number, string>;
+  /** Tank champion IDs from game data; null/undefined when unreadable (hides tank-gated picks). */
+  tanks?: ReadonlySet<number> | null;
   myChampionId?: number;
   banning?: boolean;
 };
@@ -184,22 +211,25 @@ export function draftAllies(draft: Draft | null, lists: Record<string, TierRow[]
     .map(({ championId, role, locked }) => ({ championId, role, locked }));
 }
 
-/** Extracts curated pro combos from `VARIATIONS`, using only core champions named in each variation. */
-export function extractProCombos(variations: readonly Variation[]): ProCombo[] {
+/** Extracts active draft pairs (combo, poke, weakside) from `VARIATIONS` and `comboTexts`, skipping `style`. */
+export function extractProCombos(
+  variations: readonly Variation[],
+  texts: ReadonlyMap<string, ComboText> = COMBO_TEXT_BY_ID,
+): ProCombo[] {
   const out: ProCombo[] = [];
   for (const variation of variations) {
+    const entry = texts.get(variation.id);
+    if (!entry || entry.kind === "style") continue;
     const named = new Set(variation.name.split("+").map(s => s.trim().toLowerCase()));
     const cores = variation.slots.flatMap(slot =>
       slot.options
         .filter(opt => opt.core && named.has(opt.name.trim().toLowerCase()))
         .map(opt => ({ id: opt.championId, role: COMP_ROLE_TO_SWAPPER[slot.role] ?? slot.role })),
     );
-    if (cores.length < 2) continue;
-    for (const pick of cores) {
-      for (const ally of cores) {
-        if (pick.id === ally.id) continue;
-        out.push({ pickId: pick.id, pickRole: pick.role, allyId: ally.id, allyRole: ally.role, winCondition: variation.winCondition, coreSize: cores.length });
-      }
+    if (cores.length !== 2) continue;
+    for (const [pick, ally] of [[cores[0], cores[1]], [cores[1], cores[0]]] as const) {
+      if (pick.id === ally.id) continue;
+      out.push({ pickId: pick.id, pickRole: pick.role, allyId: ally.id, allyRole: ally.role, kind: entry.kind, text: entry.text });
     }
   }
   return out;
@@ -211,14 +241,13 @@ export function extractProLaneCounters(answers: readonly Answer[], championIds: 
   for (const entry of answers) {
     if (entry.kind !== "lane" || entry.games <= 0) continue;
     const role = COMP_ROLE_TO_SWAPPER[entry.role] ?? entry.role;
-    const wins = Math.round(entry.winRate * entry.games);
     for (const threatName of entry.threat) {
       const threatId = championIds[threatName];
       if (!threatId) continue;
       for (const answerName of entry.answer) {
         const answerId = championIds[answerName];
         if (!answerId || answerId === threatId) continue;
-        out.push({ role, threatId, answerId, wins, games: entry.games });
+        out.push({ role, threatId, answerId, games: entry.games });
       }
     }
   }
@@ -299,29 +328,58 @@ function buildDenyIndex(role: string, allies: readonly DraftAlly[], tables: Read
   return byPick;
 }
 
-function buildComboIndex(role: string, allies: readonly DraftAlly[], combos: readonly ProCombo[], myChampionId: number): Map<number, { ally: DraftAlly; winCondition: string }[]> {
+const COMBO_KIND_RANK: Record<ActiveComboKind, number> = { combo: 0, poke: 1, weakside: 2 };
+
+type ComboHit = { ally: DraftAlly; kind: ActiveComboKind; text: string };
+
+function comboBonus(kind: ActiveComboKind, locked: boolean): number {
+  if (kind === "combo") return locked ? COMBO_LOCKED_BONUS : COMBO_HOVER_BONUS;
+  if (kind === "poke") return locked ? POKE_LOCKED_BONUS : POKE_HOVER_BONUS;
+  return locked ? WEAKSIDE_LOCKED_BONUS : WEAKSIDE_HOVER_BONUS;
+}
+
+function hasWeaksideEngage(allies: readonly DraftAlly[], partnerId: number): boolean {
+  return allies.some(
+    a => a.championId !== partnerId && WEAKSIDE_ENGAGE_ROLES.has(a.role) && WEAKSIDE_ENGAGE_IDS.has(a.championId),
+  );
+}
+
+function restrictedPickAllowed(
+  rule: RestrictedPickRule,
+  role: string,
+  tanks: ReadonlySet<number> | null | undefined,
+  otherAllies: readonly DraftAlly[],
+): boolean {
+  if (role !== rule.role) return false;
+  if (rule.needsNoAllyTank && (!tanks || otherAllies.some(a => tanks.has(a.championId)))) return false;
+  return true;
+}
+
+function buildComboIndex(role: string, allies: readonly DraftAlly[], combos: readonly ProCombo[], myChampionId: number): Map<number, ComboHit[]> {
   const allyByKey = new Map<string, DraftAlly>();
   for (const ally of allies) {
     if (ally.championId !== myChampionId) allyByKey.set(`${ally.championId}:${ally.role}`, ally);
   }
-  const byPick = new Map<number, Map<number, { ally: DraftAlly; winCondition: string; coreSize: number }>>();
+  const byPick = new Map<number, Map<number, ComboHit>>();
   for (const combo of combos) {
     if (combo.pickRole !== role) continue;
     const ally = allyByKey.get(`${combo.allyId}:${combo.allyRole}`);
     if (!ally || combo.pickId === ally.championId) continue;
-    const pickMap = byPick.get(combo.pickId) ?? new Map();
+    if (combo.kind === "weakside" && !hasWeaksideEngage(allies, ally.championId)) continue;
+    const pickMap = byPick.get(combo.pickId) ?? new Map<number, ComboHit>();
     const existing = pickMap.get(ally.championId);
-    // Prefer the direct 2-champion variation when a champion appears in both a pair and a trio.
-    if (!existing || combo.coreSize < existing.coreSize) {
-      pickMap.set(ally.championId, { ally, winCondition: combo.winCondition, coreSize: combo.coreSize });
+    if (!existing || COMBO_KIND_RANK[combo.kind] < COMBO_KIND_RANK[existing.kind]) {
+      pickMap.set(ally.championId, { ally, kind: combo.kind, text: combo.text });
     }
     byPick.set(combo.pickId, pickMap);
   }
   return new Map([...byPick].map(([pickId, map]) => [
     pickId,
-    [...map.values()]
-      .sort((a, b) => Number(b.ally.locked) - Number(a.ally.locked) || a.ally.championId - b.ally.championId)
-      .map(({ ally, winCondition }) => ({ ally, winCondition })),
+    [...map.values()].sort(
+      (a, b) => comboBonus(b.kind, b.ally.locked) - comboBonus(a.kind, a.ally.locked)
+        || COMBO_KIND_RANK[a.kind] - COMBO_KIND_RANK[b.kind]
+        || a.ally.championId - b.ally.championId,
+    ),
   ]));
 }
 
@@ -338,17 +396,34 @@ export function splitCardBadges(allyBadges: readonly DraftBadge[], enemyBadges: 
   return { shownAlly, shownEnemy, overflow, overflowSide };
 }
 
-function buildShortReason(pickName: string, allyBadges: readonly DraftBadge[], enemyBadges: readonly DraftBadge[], warning: DraftWarning | null, isCurated: boolean, laneKnown: boolean, laneScore: number): string {
+function fitReason(full: string, fallback: string): string {
+  return full.length <= MAX_REASON_CHARS ? full : fallback;
+}
+
+function buildShortReason(
+  pickName: string,
+  allyBadges: readonly DraftBadge[],
+  enemyBadges: readonly DraftBadge[],
+  warning: DraftWarning | null,
+  isCurated: boolean,
+  laneKnown: boolean,
+  laneScore: number,
+  restrictedReason?: string,
+): string {
   if (warning) return "";
+  if (restrictedReason) return restrictedReason;
   const laneEnemies = enemyBadges.filter(b => b.isLane);
   if (laneEnemies.length === 1) return `Beats ${laneEnemies[0].targetName}`;
   if (laneEnemies.length === 2) {
-    const joined = `Beats ${laneEnemies[0].targetName} and ${laneEnemies[1].targetName}`;
-    return joined.length <= MAX_REASON_CHARS ? joined : "Beats 2 likely laners";
+    return fitReason(`Beats ${laneEnemies[0].targetName} and ${laneEnemies[1].targetName}`, "Beats 2 likely laners");
   }
   if (laneEnemies.length >= 3) return `Beats ${laneEnemies.length} likely laners`;
   const combos = allyBadges.filter(b => b.kind === "combo");
-  if (combos.length > 0) return `Combo with ${combos[0].targetName}`;
+  if (combos.length > 0) return fitReason(`Combo with ${combos[0].targetName}`, "Core combo");
+  const pokes = allyBadges.filter(b => b.kind === "poke");
+  if (pokes.length > 0) return fitReason(`Poke lane with ${pokes[0].targetName}`, `Poke with ${pokes[0].targetName}`);
+  const weaksides = allyBadges.filter(b => b.kind === "weakside");
+  if (weaksides.length > 0) return fitReason(`Weakside with ${weaksides[0].targetName}`, "Weakside lane");
   const denies = allyBadges.filter(b => b.kind === "deny");
   if (denies.length > 0) return `Denies their ${pickName}`;
   if (enemyBadges.length === 1) return `Beats ${enemyBadges[0].targetName}`;
@@ -414,10 +489,12 @@ function collectCandidateIds(
   denyIndex: ReadonlyMap<number, unknown>,
   proLaneMap: ReadonlyMap<number, { probe: LaneProbe; counter: ProLaneCounter }[]>,
 ): Set<number> {
-  const ids = new Set<number>(curated.map(p => p.championId));
-  for (const id of comboIndex.keys()) ids.add(id);
-  for (const id of denyIndex.keys()) ids.add(id);
-  for (const id of proLaneMap.keys()) ids.add(id);
+  const ids = new Set<number>();
+  const addGeneral = (id: number) => { if (!RESTRICTED_PICKS.has(id)) ids.add(id); };
+  for (const p of curated) addGeneral(p.championId);
+  for (const id of comboIndex.keys()) addGeneral(id);
+  for (const id of denyIndex.keys()) addGeneral(id);
+  for (const id of proLaneMap.keys()) addGeneral(id);
   for (const probe of probes) {
     const table = tables.get(matchupTableKey(probe.enemyId, probe.enemyRole, role));
     if (!table) continue;
@@ -425,8 +502,10 @@ function collectCandidateIds(
       if (row.games < MIN_COUNTER_GAMES) continue;
       const edge = shrunkEdge(row.delta, row.games);
       const fairWr = fairPickWinRate(row.winPct, table.avgWinPct);
-      if (probe.isLane ? (fairWr >= OWN_LANE_COUNTER_MIN_WR && edge >= OWN_LANE_COUNTER_MIN_EDGE) : edge >= CROSS_LANE_COUNTER_MIN_EDGE) {
-        ids.add(row.championId);
+      if (probe.isLane) {
+        if (fairWr >= OWN_LANE_COUNTER_MIN_WR && edge >= OWN_LANE_COUNTER_MIN_EDGE) ids.add(row.championId);
+      } else if (edge >= CROSS_LANE_COUNTER_MIN_EDGE) {
+        addGeneral(row.championId);
       }
     }
   }
@@ -435,15 +514,18 @@ function collectCandidateIds(
 
 /** Computes the ranked adaptive Recommended pick list (at most 14 picks, at most 2 warned at the end). */
 export function computeDraftPicks(input: DraftPicksInput): DraftPickCard[] {
-  const { role, enemies, tables, tierRows, curated, combos, proCounters, taken, pickable, names, banning = false } = input;
+  const { role, enemies, tables, tierRows, curated, combos, proCounters, taken, pickable, names, tanks = null, banning = false } = input;
   const myChampionId = input.myChampionId ?? 0;
-  const allies = banning ? [] : input.allies.filter(a => a.championId > 0 && a.championId !== myChampionId);
+  const otherAllies = input.allies.filter(a => a.championId > 0 && a.championId !== myChampionId);
+  const allies = banning ? [] : otherAllies;
   const { probes, knownLaneWeight } = buildEnemyProbes(role, enemies);
   const tierById = new Map(tierRows.map(row => [row.championId, row]));
   const curatedById = new Map(curated.map((pick, index) => [pick.championId, { pick, index }]));
   const laneAvg = laneAverageWinRate(tierRows);
   const comboIndex = buildComboIndex(role, allies, combos, myChampionId);
   const denyIndex = buildDenyIndex(role, allies, tables);
+  const resolvedNames = new Map(CHAMPION_NAMES);
+  for (const [id, name] of names) resolvedNames.set(id, name);
 
   const directLaneByEnemy = new Map<number, LaneProbe>();
   for (const probe of probes) if (probe.directLane) directLaneByEnemy.set(probe.enemyId, probe);
@@ -463,17 +545,27 @@ export function computeDraftPicks(input: DraftPicksInput): DraftPickCard[] {
 
   for (const id of candidateIds) {
     if (!canPick(id)) continue;
-    const curatedEntry = curatedById.get(id);
+    const restricted = RESTRICTED_PICKS.get(id);
+    if (restricted && !restrictedPickAllowed(restricted, role, tanks, otherAllies)) continue;
+    const curatedEntry = restricted ? undefined : curatedById.get(id);
     const tierRow = tierById.get(id);
-    if (!curatedEntry && (!tierRow || tierRow.pickPct < MIN_CANDIDATE_PICK_PCT)) continue;
+    // A listed pair is hand-picked, so a rarely played partner (Shen support) still counts.
+    const listedPair = !restricted && comboIndex.has(id);
+    if (!curatedEntry && (!tierRow || (!listedPair && tierRow.pickPct < MIN_CANDIDATE_PICK_PCT))) continue;
     const name = names.get(id) ?? tierRow?.name ?? `Champion ${id}`;
-    const card = scoreCandidate({ id, name, role, curatedEntry, curatedLen: curated.length, tierRow, laneAvg, knownLaneWeight, probes, tables, comboHits: comboIndex.get(id) ?? [], denyHits: denyIndex.get(id) ?? [], proHits: proLaneMap.get(id) ?? [], names });
-    cards.push(card);
+    const card = scoreCandidate({
+      id, name, role, curatedEntry, curatedLen: curated.length, tierRow, laneAvg, knownLaneWeight, probes, tables,
+      comboHits: restricted ? [] : (comboIndex.get(id) ?? []),
+      denyHits: restricted ? [] : (denyIndex.get(id) ?? []),
+      proHits: restricted ? [] : (proLaneMap.get(id) ?? []),
+      names, resolvedNames, restricted,
+    });
+    if (card) cards.push(card);
   }
 
   const clean = applyLaneFirst(cards.filter(c => !c.warning).sort(compareCards));
   const warned = cards
-    .filter(c => !!c.warning && (curatedById.has(c.championId) || c.allyBadges.length > 0))
+    .filter(c => !!c.warning && ((!RESTRICTED_PICKS.has(c.championId) && curatedById.has(c.championId)) || c.allyBadges.length > 0))
     .sort(compareCards)
     .slice(0, MAX_WARNED);
   return [...clean.slice(0, MAX_RECOMMENDED - warned.length), ...warned];
@@ -484,12 +576,14 @@ function scoreCandidate(args: {
   curatedEntry?: { pick: RecommendedPick; index: number }; curatedLen: number;
   tierRow?: TierRow; laneAvg: number; knownLaneWeight: number;
   probes: readonly LaneProbe[]; tables: ReadonlyMap<string, DraftMatchupTable>;
-  comboHits: readonly { ally: DraftAlly; winCondition: string }[];
+  comboHits: readonly ComboHit[];
   denyHits: readonly DenyHit[];
   proHits: readonly { probe: LaneProbe; counter: ProLaneCounter }[];
   names: ReadonlyMap<number, string>;
-}): DraftPickCard {
-  const { id, name, role, curatedEntry, curatedLen, tierRow, laneAvg, knownLaneWeight, probes, tables, comboHits, denyHits, proHits, names } = args;
+  resolvedNames: ReadonlyMap<number, string>;
+  restricted?: RestrictedPickRule;
+}): DraftPickCard | null {
+  const { id, name, role, curatedEntry, curatedLen, tierRow, laneAvg, knownLaneWeight, probes, tables, comboHits, denyHits, proHits, names, resolvedNames, restricted } = args;
   const trusted = !!curatedEntry || comboHits.length > 0 || proHits.length > 0;
   const strength = tierRow && tierRow.games > 0
     ? clamp(((tierRow.winPct * tierRow.games + laneAvg * STRENGTH_PRIOR_GAMES) / (tierRow.games + STRENGTH_PRIOR_GAMES)) - laneAvg, trusted ? CURATED_STRENGTH_FLOOR : -STRENGTH_CAP, STRENGTH_CAP)
@@ -503,9 +597,17 @@ function scoreCandidate(args: {
   let comboCount = 0;
   for (const hit of comboHits) {
     const allyName = names.get(hit.ally.championId) ?? `Champion ${hit.ally.championId}`;
-    allyBadges.push({ kind: "combo", team: "ally", targetId: hit.ally.championId, targetName: allyName, locked: hit.ally.locked, tooltip: hit.winCondition });
+    allyBadges.push({
+      kind: hit.kind,
+      team: "ally",
+      targetId: hit.ally.championId,
+      targetName: allyName,
+      locked: hit.ally.locked,
+      tooltip: comboTextToPlain(hit.text, resolvedNames),
+      tooltipTokens: hit.text,
+    });
     if (comboCount < MAX_COMBO_BONUSES) {
-      comboScore += hit.ally.locked ? COMBO_LOCKED_BONUS : COMBO_HOVER_BONUS;
+      comboScore += comboBonus(hit.kind, hit.ally.locked);
       comboCount++;
     }
   }
@@ -528,6 +630,7 @@ function scoreCandidate(args: {
   let crossLaneScore = 0;
   let warnPenalty = 0;
   let warning: DraftWarning | null = null;
+  let hasStatLaneCounter = false;
 
   const sortedProbes = [...probes].sort((a, b) => Number(b.isLane) - Number(a.isLane) || b.weight - a.weight);
   const seenCrossEnemy = new Set<number>();
@@ -544,6 +647,7 @@ function scoreCandidate(args: {
     if (probe.isLane) {
       laneScore += probe.weight * clamp(edge, -MAX_LANE_EDGE, MAX_LANE_EDGE);
       if (probe.weight >= MIN_LANE_BADGE_WEIGHT && fairWr >= OWN_LANE_COUNTER_MIN_WR && edge >= OWN_LANE_COUNTER_MIN_EDGE) {
+        hasStatLaneCounter = true;
         const existing = enemyBadgeById.get(probe.enemyId);
         if (!existing || !existing.isLane || (existing.edge ?? 0) < edge) {
           enemyBadgeById.set(probe.enemyId, {
@@ -573,6 +677,8 @@ function scoreCandidate(args: {
     }
   }
 
+  if (restricted?.needsStatLaneCounter && !hasStatLaneCounter) return null;
+
   // With several possible laners, a pick that beats all of them is safe whoever shows up.
   const laners = new Set(probes.filter(p => p.isLane && p.enemyId !== id && p.weight >= MIN_LANE_BADGE_WEIGHT).map(p => p.enemyId));
   if (laners.size >= 2 && [...laners].every(enemyId => enemyBadgeById.get(enemyId)?.isLane)) laneScore += COVERS_ALL_BONUS;
@@ -586,7 +692,7 @@ function scoreCandidate(args: {
       enemyBadgeById.set(hit.probe.enemyId, {
         kind: "counter", team: "enemy", targetId: hit.probe.enemyId, targetName: enemyName, locked: hit.probe.locked,
         isLane: true, weight: hit.probe.weight, edge: 0, games: hit.counter.games,
-        tooltip: `${name} won ${hit.counter.wins} of ${hit.counter.games} pro games into ${enemyName}.`,
+        tooltip: `Pros picked ${name} into ${enemyName} in ${hit.counter.games} ${hit.counter.games === 1 ? "game" : "games"}.`,
       });
     }
   }
@@ -595,7 +701,7 @@ function scoreCandidate(args: {
     (a, b) => Number(!!b.isLane) - Number(!!a.isLane) || (b.weight ?? 0) - (a.weight ?? 0) || (b.edge ?? 0) - (a.edge ?? 0) || a.targetId - b.targetId,
   );
   const { shownAlly, shownEnemy, overflow, overflowSide } = splitCardBadges(allyBadges, enemyBadges);
-  const shortReason = buildShortReason(name, allyBadges, enemyBadges, warning, !!curatedEntry, knownLaneWeight >= KNOWN_LANE_WEIGHT, laneScore);
+  const shortReason = buildShortReason(name, allyBadges, enemyBadges, warning, !!curatedEntry, knownLaneWeight >= KNOWN_LANE_WEIGHT, laneScore, restricted?.reason);
   const sentences = [
     ...allyBadges.map(b => b.tooltip),
     ...enemyBadges.map(b => b.tooltip),

@@ -154,26 +154,34 @@ fn cached_catalog() -> Option<perks::PerkCatalog> {
         .map(|(_, catalog)| catalog.clone())
 }
 
-pub async fn champion_names() -> Result<HashMap<i64, String>, RuneError> {
-    if let Some(names) = cached_champion_names() {
-        return Ok(names);
+pub async fn champion_summaries() -> Result<Vec<session::ChampionSummary>, RuneError> {
+    if let Some(champions) = cached_champion_summaries() {
+        return Ok(champions);
     }
     let _guard = names_lock().lock().await;
-    if let Some(names) = cached_champion_names() {
-        return Ok(names);
+    if let Some(champions) = cached_champion_summaries() {
+        return Ok(champions);
     }
     let text = super::game_data::text(CHAMPIONS_PATH).await?;
-    let names = session::parse_champion_summary(&text)?;
-    super::shared().names = Some((Instant::now(), names.clone()));
-    Ok(names)
+    let champions = session::parse_champion_summaries(&text)?;
+    super::shared().champions = Some((Instant::now(), champions.clone()));
+    Ok(champions)
 }
 
-fn cached_champion_names() -> Option<HashMap<i64, String>> {
+fn cached_champion_summaries() -> Option<Vec<session::ChampionSummary>> {
     super::shared()
-        .names
+        .champions
         .as_ref()
         .filter(|(at, _)| at.elapsed() < CATALOG_TTL)
-        .map(|(_, names)| names.clone())
+        .map(|(_, champions)| champions.clone())
+}
+
+pub async fn champion_names() -> Result<HashMap<i64, String>, RuneError> {
+    Ok(champion_summaries()
+        .await?
+        .into_iter()
+        .map(|entry| (entry.id, entry.name))
+        .collect())
 }
 
 /// The session cache key for an op.gg lookup. The rank bracket is part of the
