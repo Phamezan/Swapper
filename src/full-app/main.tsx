@@ -285,7 +285,10 @@ function App() {
     afterGame.current = null;
     if (currentRef.current === pending.from) go(`Match:${pending.id}`);
   }, [snapshot, ended, go]);
+  const [detailGame, setDetailGame] = useState<Game | null>(null);
+  useEffect(() => { setDetailGame(null); }, [page]);
   const selectedMatch = matchId == null ? null : visitedMatches.current.get(page) ?? snapshot?.games.find(game => game.id === matchId) ?? (ended?.id === matchId ? ended : undefined);
+  const headerMatch = selectedMatch && detailGame?.id === selectedMatch.id ? detailGame : selectedMatch;
   const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId);
   const openActive = openLabel(activeAccount?.launchTarget, accounts?.launchTarget);
   // Mid-switch the sidebar shows the account being signed into; a snapshot of another account never shows.
@@ -359,8 +362,8 @@ function App() {
       <main className={page === "app" ? "mv-background-host" : "dashboard-main dash-scope"}>
         {page !== "app" && <>
         {/* Champion and result show once, in the Overview hero and the location trail; the header carries the match facts. */}
-        {selectedMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
-            {queueLabels[selectedMatch.queue] ?? selectedMatch.queue} · {Math.floor(selectedMatch.duration / 60)}:{String(selectedMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(selectedMatch.createdAt).toISOString()} title={new Date(selectedMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(selectedMatch.createdAt).toISOString())}</time>
+        {headerMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
+            {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
           : page !== "VODs" && page !== "Comps" && page !== "Custom mods" && <PageHeader title={playerId != null ? 'Player profile' : matchId != null ? "Match detail" : pageLabel(page)}
             actions={page === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
@@ -374,7 +377,7 @@ function App() {
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={game => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); go(target); }} /></Suspense>
-          : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={page} game={selectedMatch} riotId={matchPlayer} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} /></Suspense>
+          : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={page} game={selectedMatch} riotId={matchPlayer} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
           : page === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} /></Suspense>
           : page === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
           : page === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(() => refresh()); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(() => refresh()); }} />

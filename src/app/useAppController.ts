@@ -102,6 +102,7 @@ export function useAppController(fullApp?: FullAppBridge) {
 
   useEffect(() => {
     if (!native) return;
+    let champSelectReceived = false;
     invoke<AppState>("get_state").then(sync).catch(showError);
     const unlisteners = Promise.all([
       listen<string>("client_health", ({ payload }) => setClientHealth(payload)),
@@ -118,9 +119,10 @@ export function useAppController(fullApp?: FullAppBridge) {
           }
         }
         invoke<AppState>("get_state").then(sync).catch(showError);
-        invoke<ChampSelectStatus>("champ_select_status").then(handleChampSelect).catch(() => {});
+        invoke<ChampSelectStatus>("champ_select_status").then(status => { champSelectReceived = true; handleChampSelect(status); }).catch(() => {});
       }),
       listen<ChampSelectStatus>("champ_select", ({ payload }) => {
+        champSelectReceived = true;
         handleChampSelect(payload);
       }),
       listen("runes_changed", () => {
@@ -172,6 +174,10 @@ export function useAppController(fullApp?: FullAppBridge) {
     let live = true;
     void unlisteners.then(() => invoke<string>("client_health")).then(health => {
       if (live) setClientHealth(health);
+    }).catch(() => {});
+    // Query current champion select state on mount (mirroring live_game_active) so opening mid-draft shows Draft immediately.
+    void unlisteners.then(() => invoke<ChampSelectStatus>("champ_select_status")).then(status => {
+      if (live && !champSelectReceived) handleChampSelect(status);
     }).catch(() => {});
     // Listeners exist now; a newly created window is shown (and sent its
     // destination) only after this.

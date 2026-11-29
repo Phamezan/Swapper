@@ -11,7 +11,7 @@
 /* League's level frame: the 512px art's ring is ~38% of its width and centred at 46% height, so the 82px icon sits in
    it at 216px. The level sits on the frame's bottom plate, the spotlight of the header. */
 .player-level-frame { position: relative; flex-shrink: 0; display: grid; place-items: center; width: 82px; height: 82px; }
-.player-level-frame.has-border { margin: 30px 46px 22px; }
+.player-level-frame.has-border, .player-level-frame.is-framed { margin: 30px 46px 22px; }
 .player-level-frame > .search-profile-icon { border-radius: var(--ui-radius-md); box-shadow: 0 0 0 1px var(--ui-line-3), var(--ui-elev-2); }
 .player-level-frame.has-border > .search-profile-icon { border-radius: 50%; border: 0; box-shadow: none; }
 .player-level-border { position: absolute; left: 50%; top: 50%; z-index: 1; width: 216px; height: 216px; max-width: none; transform: translate(-50%, -46%); pointer-events: none; }

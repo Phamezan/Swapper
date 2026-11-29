@@ -20,7 +20,7 @@ export function DuoTable({ tier, query }: { tier: string; query: string }) {
   const [limit, setLimit] = useState(ROW_STEP);
   useEffect(() => {
     let live = true; setView(null); setError("");
-    void invoke<DuoListView>("get_duo_list", { tier }).then(value => { if (live) setView(value); }).catch(reason => { if (live) setError(String(reason)); });
+    void invoke<DuoListView>("get_duo_list", { tier }).then(value => { if (live) setView(value); }).catch(reason => { if (live) setError(String(reason).replace(/^Error: /, "")); });
     return () => { live = false; };
   }, [tier]);
   const rows = useMemo(() => {

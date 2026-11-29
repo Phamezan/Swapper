@@ -28,7 +28,7 @@ const participation = (p: Player, total: number | null) => percent(p.kills != nu
 const ROLE_NAMES: Record<string, string> = { top: "Top", jungle: "Jungle", mid: "Mid", middle: "Mid", adc: "Bot", bottom: "Bot", support: "Support", utility: "Support" };
 const roleName = (role: string) => ROLE_NAMES[role.toLowerCase()] ?? titleCase(role);
 
-export default function MatchDetail({ game, names, riotId, onOpenPlayer }: { game: Game; names: Snapshot["championNames"]; riotId?: string; onOpenPlayer: (riotId: string) => void }) {
+export default function MatchDetail({ game, names, riotId, onOpenPlayer, onGameLoaded }: { game: Game; names: Snapshot["championNames"]; riotId?: string; onOpenPlayer: (riotId: string) => void; onGameLoaded?: (game: Game) => void }) {
   const [detail, setDetail] = useState<MatchView | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -58,14 +58,14 @@ export default function MatchDetail({ game, names, riotId, onOpenPlayer }: { gam
     scrollRequest.current = false;
     const expected = riotId ?? game.players.find(p => p.me)?.riotId;
     const stop = listen<MatchView>("match_detail", ({ payload }) => {
-      if (live && payload.game.id === game.id && (!expected || payload.players.some(p => p.me && p.riotId.toLowerCase() === expected.toLowerCase()))) setDetail(payload);
+      if (live && payload.game.id === game.id && (!expected || payload.players.some(p => p.me && p.riotId.toLowerCase() === expected.toLowerCase()))) { setDetail(payload); onGameLoaded?.(payload.game); }
     });
     void stop.then(() => live ? invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId }) : undefined)
-      .then(value => { if (live && value) setDetail(value); }).catch(reason => { if (live) setError(String(reason)); })
+      .then(value => { if (live && value) { setDetail(value); onGameLoaded?.(value.game); } }).catch(reason => { if (live) setError(String(reason)); })
       .finally(() => { if (live) setRankPending(false); });
     // A just-ended game opens from the end-of-game stats; swap in the full details once League files it (a failure keeps what is shown).
     const filed = listen<number>("game_finished", ({ payload }) => {
-      if (live && payload === game.id) void invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId }).then(value => { if (live) setDetail(value); }).catch(() => undefined);
+      if (live && payload === game.id) void invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId }).then(value => { if (live) { setDetail(value); onGameLoaded?.(value.game); } }).catch(() => undefined);
     });
     return () => { live = false; void stop.then(unlisten => unlisten()); void filed.then(unlisten => unlisten()); };
   }, [game.id, riotId, attempt]);

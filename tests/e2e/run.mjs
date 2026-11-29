@@ -79,10 +79,15 @@ function cleanup() {
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
   void cleanup().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
 });
+const SUITE_TIMEOUT_MS = 310_000;
+let timedOut = false;
+const cap = new AbortController();
 const watchdog = setTimeout(() => {
-  console.error(`FAIL suite exceeded 180 seconds during ${current}`);
-  void cleanup().finally(() => process.exit(1));
-}, 180_000);
+  timedOut = true;
+  cap.abort();
+  console.error(`TIMEOUT suite exceeded ${Math.round(SUITE_TIMEOUT_MS / 1000)} seconds during ${current}`);
+  for (const connection of connections) connection.close();
+}, SUITE_TIMEOUT_MS);
 
 async function audit() {
   await page.settle();
@@ -108,12 +113,17 @@ async function screenshot(name, width = 1280, height = 820) {
 
 async function check(name, work) {
   if (match && !match.test(name)) return;
+  if (timedOut) {
+    results.push({ name, passed: false, notRun: true, ms: 0 });
+    console.log(`NOT RUN ${name}`);
+    return;
+  }
   current = name;
   const start = performance.now();
   let failure;
-  try { await work(); } catch (error) { failure = error.message; }
-  try { await audit(); } catch (error) { failure = [failure, error.message].filter(Boolean).join("\n"); }
-  try { await screenshot(name); } catch (error) { failure = [failure, `Screenshot: ${error.message}`].filter(Boolean).join("\n"); }
+  try { await work(); } catch (error) { failure = timedOut ? `Suite exceeded ${Math.round(SUITE_TIMEOUT_MS / 1000)}s cap` : error.message; }
+  if (!timedOut) try { await audit(); } catch (error) { failure = [failure, error.message].filter(Boolean).join("\n"); }
+  if (!timedOut) try { await screenshot(name); } catch (error) { failure = [failure, `Screenshot: ${error.message}`].filter(Boolean).join("\n"); }
   results.push({ name, passed: !failure, ms: Math.round(performance.now() - start), ...(failure && { failure }) });
   console.log(`${failure ? "FAIL" : "PASS"} ${name} (${results.at(-1).ms}ms)`);
   if (failure) console.error(`  ${failure.replaceAll("\n", "\n  ")}`);
@@ -180,7 +190,11 @@ async function searchPillFocus(box = '.search-pill') {
 
 const flyout = "/src/flyout-preview.html";
 const emitEvent = (event, payload = null) => page.evaluate(`window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: ${JSON.stringify(event)}, payload: ${JSON.stringify(payload)} })`);
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const pause = ms => new Promise(resolve => {
+  if (cap.signal.aborted) return resolve();
+  const timer = setTimeout(resolve, ms);
+  cap.signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+});
 // Replaces Tauri commands for this page load only; every call is recorded in window.__calls.
 const stubInvoke = stubs => page.evaluate(`(() => {
   const t = window.__TAURI_INTERNALS__, stubs = ${JSON.stringify(stubs)};
@@ -434,15 +448,17 @@ async function main() {
     assert.equal(await page.evaluate("document.querySelector('.title-spacer').hasAttribute('data-tauri-drag-region')"), true);
     assert.ok(await page.evaluate("document.querySelector('.title-spacer').getBoundingClientRect().width >= 32"));
   });
-  if (capture) {
+  if (capture && !timedOut) {
     await screenshot("dashboard-evidence", 1440, 900);
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   }
   await check("Title bar offers a waiting update on every page", async () => {
-    // The page from the previous checks has no update waiting; one navigation avoids a harness interception race.
+    await navigate(fullApp, ".title-bar");
     assert.equal(await page.evaluate("document.querySelector('.title-bar') !== null && document.querySelector('.update-pill') === null"), true);
     await navigate(`${fullApp}?update`, ".update-pill");
-    await page.text(".update-pill", "Update to v1.0.4");
+    const version = await page.evaluate("window.__TAURI_INTERNALS__.invoke('update_status').then(status => status.availableVersion)");
+    assert.ok(version, "mock update_status must expose availableVersion");
+    await page.text(".update-pill", `Update to v${version}`);
   });
   await check("LP graph shows gains, tier crests and a hover tooltip", async () => {
     await navigate(`${fullApp}?lp=month`, ".lp-graph svg");
@@ -470,7 +486,7 @@ async function main() {
     await page.text(".lp-graph-tip", "PLATINUM");
     await page.text(".lp-graph-tip", "Recorded rank");
     await key("ArrowRight", 39);
-    await page.text(".lp-graph-tip", "1 game");
+    await page.text(".lp-graph-tip", "2 games");
     await key("ArrowLeft", 37);
     await page.text(".lp-graph-tip", "Recorded rank");
     await key("End", 35);
@@ -496,10 +512,12 @@ async function main() {
     await page.evaluate("document.querySelector('.lp-graph-plot').blur()");
   });
   await check("Dashboard match opens and returns", async () => {
+    await navigate(fullApp, ".match-row");
     await page.click(".match-champ");
     // ---- matchdetail: Overview is the default; context stays above every tab ----
     await page.visible(".md-page .md-comparison");
-    await page.text(".ui-page-header h1", "Victory");
+    await page.text(".ui-page-header h1", "Match detail");
+    await page.text(".md-outcome h2", "Victory");
     await page.text('.location-trail button', 'Dashboard');
     await page.text('.location-trail [aria-current="page"]', 'Aatrox · Victory');
     assert.equal(await page.evaluate("document.querySelector('.ui-crumbs')"), null);
@@ -712,7 +730,9 @@ async function main() {
   });
   await check("Shared search pill focuses its rounded container", searchPillFocus);
   await check("Tierlist champion overview and build", async () => {
-    await page.click(".tier-champ", "Aatrox");
+    await navigate(fullApp, ".match-row");
+    await nav("Tierlist", ".tier-table tbody tr");
+    await page.click(".tier-champ strong", "Aatrox");
     await page.text(".champion-hero h2", "Aatrox");
     await page.text(".champion-hero .fa-eyebrow", "Patch 26.21");
     await page.text('.location-trail button', 'Tierlist');
@@ -829,7 +849,10 @@ async function main() {
         await page.visible('.fa-duo-table tbody tr');
       } else if (state === 'empty') await page.text('.panel-empty', 'No bot-lane duo data for this rank yet.');
       else if (state === 'unavailable') await page.text('.ui-notice', 'Duos unavailable');
-      else if (state === 'error') await page.text('[role="alert"]', 'Could not load bot-lane duos');
+      else if (state === 'error') {
+        await page.text('[role="alert"]', "Couldn't load bot duos.");
+        assert.equal(await page.evaluate("document.querySelector('[role=\"alert\"]').textContent.includes('Error:')"), false, 'raw Error: prefix must not reach users');
+      }
       else { await page.visible('.fa-duo-table tbody tr'); await page.text('.cached-badge', 'Cached'); }
       await audit();
     }
@@ -1256,6 +1279,9 @@ async function main() {
     assert.equal(await page.evaluate("document.querySelector('.fa-champion-card[data-champion-id=\"222\"]')"), null);
   });
   await check("Matchups opponent selection shows your champion versus an empty role slot", async () => {
+    await navigate(fullApp + "?matchup-roles", ".match-row");
+    await nav("Matchups", ".fa-matchup-empty");
+    await page.click(".fa-quick-pick");
     await page.visible(".fa-matchup-picks .cs-slot.is-you");
     await page.text(".fa-matchup-picks .cs-slot.is-you", "LeBlanc");
     await page.text(".fa-matchup-picks .cs-slot.is-empty", "Mid");
@@ -1350,6 +1376,7 @@ async function main() {
     await navigate(fullApp, ".match-row");
   });
   await check("Sidebar Patch notes", async () => {
+    await navigate(fullApp, ".match-row");
     await page.text('nav[aria-label="Swapper pages"] .nav-badge.new', "NEW!");
     await page.click('nav[aria-label="Swapper pages"] button', "Patch notesNEW!");
     await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', "Patch notes");
@@ -1359,7 +1386,8 @@ async function main() {
     await page.text(".pn-entry", "50/Level");
     await page.text(".pn-patch-line h2", "Patch 26.21");
     await page.text(".pn-summary", "2 buffs");
-    await page.text(".pn-summary", "2 nerfs");
+    await page.text(".pn-summary", "1 nerf");
+    await page.text(".pn-summary", "1 adjustment");
     // The overview groups champions by verdict and jumps to a card.
     await page.text(".pov-group.is-buff", "Azir");
     await page.click(".pov-group.is-buff .pov-champion");
@@ -1480,6 +1508,8 @@ async function main() {
     await page.cdp.send("Emulation.setEmulatedMedia", { features: [] });
   });
   await check("Patch notes current and previous", async () => {
+    await navigate(fullApp, ".match-row");
+    await nav("Patch notes", ".pn-entry");
     assert.equal(await page.evaluate("document.querySelectorAll('.pn-patch-switch button').length"), 2);
     await page.text('.pn-patch-switch [aria-pressed="true"]', "26.21");
     await page.click('.pn-patch-switch [aria-label="Patch 26.20, Previous"]');
@@ -1553,10 +1583,12 @@ async function main() {
   await check("Sidebar Settings", () => nav("Settings", ".fa-settings-content"));
   // Deceive only applies after a client restart; the backend plan decides (mocked via ?restart=).
   await check("Deceive toggle restarts the client", async () => {
+    await navigate(fullApp, ".nav-group");
+    await nav("Settings", ".fa-settings-content");
     await page.click('#deceive-switch');
     await page.text('.switch-overlay h2', 'Restarting client');
     await page.wait("!document.querySelector('.switch-overlay')");
-    for (const [plan, text, screenshotName] of [["ask", "Restart the client now", "deceive-confirm"], ["defer", "applies after the game", "deceive-deferred"]]) {
+    for (const [plan, text, screenshotName] of [["ask", "Restart now to apply this?", "deceive-confirm"], ["defer", "applies after your game", "deceive-deferred"]]) {
       await navigate(`${fullApp}?restart=${plan}`, ".nav-group");
       await nav("Settings", ".fa-settings-content");
       await page.click('#deceive-switch');
@@ -1691,7 +1723,7 @@ async function main() {
     await navigate(fullApp, '.match-row');
   });
   await check('Palette player profile, match details and back', async () => {
-    await nav('Dashboard', '.match-row');
+    await navigate(fullApp, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
     await page.visible('.palette-option .search-profile-icon');
@@ -1708,7 +1740,7 @@ async function main() {
     // ---- profile round9: aggregates, progressive history and responsive layout ----
     assert.equal(await page.evaluate("document.querySelectorAll('.player-metric').length"), 5);
     assert.equal(await page.evaluate("document.querySelectorAll('.player-champions li').length"), 3);
-    await page.text('.player-champions', '12 loaded games');
+    await page.text('.player-champions', 'Last 12 games');
     await page.text('.player-together', '12 games');
     assert.equal(await page.evaluate("document.querySelectorAll('.player-roles .role-strip > div').length"), 5);
     assert.equal(await page.evaluate("document.querySelector('.player-roles [data-tooltip=\"Jungle: 7W 5L\"] b').textContent"), '58%');
@@ -1743,6 +1775,7 @@ async function main() {
     await nav('Dashboard', '.match-row');
   });
   await check('Location history supports compact buttons and Alt left/right', async () => {
+    await navigate(fullApp, '.match-row');
     await nav('Accounts', '.fa-account-card');
     await key('ArrowLeft', 1);
     await page.text('.location-trail [aria-current="page"]', 'Dashboard');
@@ -1856,7 +1889,7 @@ async function main() {
     await page.type(searchInput, 'Player 1#DEMO');
     await page.visible('.palette-player-copy');
     await key('Enter');
-    await page.text('.player-page .ui-notice', 'This profile is unavailable');
+    await page.text('.player-page .ui-notice', "Couldn't load this profile");
     await page.visible('.player-games .match-row');
     await page.click('.player-page .ui-notice button', 'Try again');
     await page.visible('.player-page .ui-notice button:not(:disabled)');
@@ -2109,7 +2142,9 @@ async function main() {
   })()`);
   let draftLayout;
   await check("Roleless draft keeps its main lane and loads other main runes", async () => {
-    await navigate(`${fullApp}?draft-guide`, '.match-row');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await page.evaluate("window.previewGamePhase('None')");
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(async () => {
       localStorage.setItem('cs-role', 'mid');
       const invoke = window.__TAURI_INTERNALS__.invoke;
@@ -2126,6 +2161,7 @@ async function main() {
         return invoke(cmd,args,options);
       };
     })()`);
+    await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-build-row');
     await page.text('.cs-list-tabs', 'Builds · Top');
     await page.visible('button[aria-label="Top"][aria-pressed="true"]');
@@ -2166,6 +2202,8 @@ async function main() {
     assert.equal(await page.evaluate("document.querySelector('.dashboard-main').scrollHeight <= document.querySelector('.dashboard-main').clientHeight + 1"), true);
   });
   await check("Draft shows Lock in only after clicking a champion", async () => {
+    await navigate(`${draft}?fixture=planning`, ".cs-pick");
+    await page.click('.cs-picks .fa-seg[aria-label="Suggestions"] button', 'All');
     await page.type('input[aria-label="Search champion"]', "Aatrox");
     await page.text(".cs-pick strong", "Aatrox");
     assert.equal(await page.evaluate("document.querySelector('.cs-pick-select').getAttribute('aria-pressed')"), "false", "locking must also work before declaring intent");
@@ -2266,7 +2304,9 @@ async function main() {
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   });
   await check("General guide fallback renders in Draft and the Matchups carousel", async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await page.evaluate("window.previewGamePhase('None')");
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(() => {
       const invoke = window.__TAURI_INTERNALS__.invoke;
       const tip = { scope: "champion", text: "General Ahri advice." };
@@ -2276,6 +2316,7 @@ async function main() {
       window.__TAURI_INTERNALS__.invoke = (cmd, args, options) => cmd === "get_matchup_guide"
         ? Promise.resolve({ guide, record: null }) : invoke(cmd, args, options);
     })()`);
+    await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-matchup-guide');
     await page.text('.cs-matchup-guide > summary', 'General Ahri guide · no Zed matchup guide yet');
     assert.equal(await page.evaluate("!!document.querySelector('.cs-guide-difficulty, .cs-guide-outlook')"), false);
@@ -2303,7 +2344,9 @@ async function main() {
     await page.visible('.mg-tabs');
   });
   await check("Guide tips inline listed items and rune names without duplicate reference chips", async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await page.evaluate("window.previewGamePhase('None')");
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(() => {
       const invoke = window.__TAURI_INTERNALS__.invoke;
       const tip = { scope: "champion", text: "Take Conqueror or Second Wind. Open Black Cleaver with Triumph, Alacrity and Haste; ability haste and Eclipse stay plain.", itemIds: [3071] };
@@ -2313,6 +2356,7 @@ async function main() {
       window.__TAURI_INTERNALS__.invoke = (cmd, args, options) => cmd === "get_matchup_guide"
         ? Promise.resolve({ guide, record: null }) : invoke(cmd, args, options);
     })()`);
+    await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-matchup-guide');
     await page.click('.cs-matchup-guide > summary');
     await page.wait("document.querySelectorAll('.cs-guide-reading .mg-tips li:first-child .mg-inline-reference img').length === 6", 'inline item, utility runes and short aliases');
@@ -2542,12 +2586,14 @@ catch (error) {
   catch (error) { results.push({ name: "cleanup", passed: false, failure: error.message }); console.error(`FAIL cleanup: ${error.message}`); }
   clearTimeout(watchdog);
 }
-const failed = results.filter(result => !result.passed).length;
+const passed = results.filter(result => result.passed).length;
+const notRun = results.filter(result => result.notRun).length;
+const failed = results.length - passed - notRun;
 const seconds = ((performance.now() - started) / 1000).toFixed(2);
-console.log(`\n${results.length - failed} passed, ${failed} failed | ${seconds}s (including startup and cleanup)`);
+console.log(`\n${passed} passed, ${failed} failed${notRun ? `, ${notRun} not run` : ""} | ${seconds}s (including startup and cleanup)`);
 for (const [reason, count] of allowed) console.log(`ALLOW ${count}x: ${reason}`);
 if (screenshots) {
   await writeFile(path.join(screenshots, "report.json"), JSON.stringify({ seconds: Number(seconds), results, issues, allowances: [...allowed] }, null, 2));
   console.log(`Screenshots and report: ${screenshots}`);
 }
-process.exitCode = failed ? 1 : 0;
+process.exitCode = failed || notRun || timedOut ? 1 : 0;

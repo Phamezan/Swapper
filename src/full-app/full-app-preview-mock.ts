@@ -123,11 +123,17 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
 
   const lpHistory = [[1, 2, 40, 70, 60], [1, 2, 62, 71, 60], [1, 2, 44, 71, 61], [1, 2, 71, 72, 61], [1, 1, 20, 73, 61], [1, 1, 41, 74, 61], [1, 1, 23, 74, 62], [1, 2, 64, 75, 62]]
     .map(([, , lp, wins, losses], i) => ({ at: now - (8 - i) * 36e5, tier: "EMERALD", division: "II", lp, wins, losses }));
-  if (params.get("lp") === "month") lpHistory.splice(0, lpHistory.length, ...Array.from({ length: 60 }, (_, i) => {
-    const score = Math.round(1870 + i * 10 + 38 * Math.sin(i / 2.2));
-    const tier = score >= 2400 ? "DIAMOND" : score >= 2000 ? "EMERALD" : "PLATINUM";
-    return { at: now - (59 - i) * 12 * 36e5, tier, division: ["IV", "III", "II", "I"][Math.floor(score % 400 / 100)], lp: score % 100, wins: 40 + Math.floor(i * 0.7), losses: 30 + i - Math.floor(i * 0.7) };
-  }));
+  if (params.get("lp") === "month") {
+    // Anchor points to local calendar days so daily grouping never shifts with the clock (day 0: 1 baseline point, days 1..28: 2 games each, today: latest).
+    const today = new Date(now);
+    const atDay = (daysAgo: number, hour: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo, hour, 0, 0, 0).getTime();
+    lpHistory.splice(0, lpHistory.length, ...Array.from({ length: 58 }, (_, i) => {
+      const score = Math.round(1870 + i * 10 + 38 * Math.sin(i / 2.2));
+      const tier = score >= 2400 ? "DIAMOND" : score >= 2000 ? "EMERALD" : "PLATINUM";
+      const at = i === 0 ? atDay(29, 12) : i === 57 ? now : atDay(28 - Math.floor((i - 1) / 2), (i - 1) % 2 === 0 ? 8 : 20);
+      return { at, tier, division: ["IV", "III", "II", "I"][Math.floor(score % 400 / 100)], lp: score % 100, wins: 40 + Math.floor(i * 0.7), losses: 30 + i - Math.floor(i * 0.7) };
+    }));
+  }
 
   const defaultSummary = {
     metrics: [],

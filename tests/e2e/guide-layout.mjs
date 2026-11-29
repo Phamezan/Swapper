@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 
 export async function guideLayoutChecks({ check, navigate, fullApp, page, nav, cdp }) {
   await check('Guide layout keeps credits, unused references, overview and timeline readable', async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await page.evaluate("window.previewGamePhase('None')");
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(() => {
       const invoke = window.__TAURI_INTERNALS__.invoke;
       const sources = ['First author', 'Second author'].map((author, i) => ({ id: 's' + i, author, kind: 'web', rankClaim: 'Guide contributor', url: 'https://example.com/' + i }));
@@ -17,6 +19,7 @@ export async function guideLayoutChecks({ check, navigate, fullApp, page, nav, c
       window.__TAURI_INTERNALS__.invoke = (cmd, args, options) => cmd === 'get_matchup_guide'
         ? Promise.resolve({ guide, record: null }) : invoke(cmd, args, options);
     })()`);
+    await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-matchup-guide');
     await page.click('.cs-matchup-guide > summary');
     await page.click('.cs-guide-footer button', 'Open full guide');

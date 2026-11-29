@@ -20,6 +20,7 @@ import { PatchOverview } from "./PatchOverview";
 const KIND_LABEL: Record<ChangeKind, string> = { buff: "Buff", nerf: "Nerf", adjust: "Adjustment" };
 const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adjust: "↔" };
 type Checkpoint = { id: string; label: string; championId: number | null; kind?: ChangeKind; itemIds?: number[] };
+const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const entryId = (section: string, index: number) => `${sectionId(section)}-${index}`;
 
 export default function PatchNotes() {
@@ -78,7 +79,7 @@ export default function PatchNotes() {
         <div className="pn-patch-line"><h2>Patch {displayPatch(notes.patch)}</h2>{date && <time className="pn-edition" dateTime={notes.date ?? undefined}>{date}</time>}</div>
         <p className="pn-summary">
           {counts && <span className="pn-summary-counts">
-            <span className="is-buff">{counts.buffs} buffs</span><span className="is-nerf">{counts.nerfs} nerfs</span><span>{counts.adjusts} adjustments</span>
+            <span className="is-buff">{countLabel(counts.buffs, "buff")}</span><span className="is-nerf">{countLabel(counts.nerfs, "nerf")}</span><span>{countLabel(counts.adjusts, "adjustment")}</span>
           </span>}
         </p>
       </div>

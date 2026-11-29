@@ -164,7 +164,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
       <section className="player-hero ui-card is-raised" aria-label="Player profile">
         {splash && <img className="player-hero-art" src={splash} alt="" draggable={false} />}
         <div className="player-hero-content">
-          <div className="player-hero-identity"><LevelFrame player={player} />
+          <div className="player-hero-identity"><LevelFrame player={player} loading={loading} />
             <div className="player-identity"><h2>{name}{tag && <span>{tag}</span>}{live?.live && <button className="nav-badge live player-live-badge" aria-label="Open live game" onClick={() => setShowLive(true)}><i aria-hidden />LIVE</button>}</h2>
               {(!player.level || profile?.region) && <p>{player.level ? profile?.region : <>Level unavailable{profile?.region && <span> · {profile.region}</span>}</>}</p>}
               <small>{loading ? 'Loading profile…' : profile?.live ? 'From League Client · just now' : profile?.source === 'ugg' ? 'From u.gg · just now' : `Saved data${profile?.fetchedAt ? ` · ${fmtAgo(profile.fetchedAt)}` : ''}`}</small>
@@ -244,7 +244,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
 }
 
 /** The profile icon inside League's level frame (it changes every 25 levels), with the level on the frame's plate. */
-function LevelFrame({ player }: { player: { riotId: string; icon: string | null; level: number | null } }) {
+function LevelFrame({ player, loading }: { player: { riotId: string; icon: string | null; level: number | null }; loading: boolean }) {
   const [border, setBorder] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -252,7 +252,9 @@ function LevelFrame({ player }: { player: { riotId: string; icon: string | null;
     if (player.level) void invoke<string>('level_border', { level: player.level }).then(url => { if (live) setBorder(url); }).catch(() => {});
     return () => { live = false; };
   }, [player.level]);
-  return <span className={`player-level-frame${border ? ' has-border' : ''}`}>
+  // Reserve the border's margin while the profile and border load so the header and LIVE badge never jump mid-click.
+  const framed = Boolean(border || loading || player.level);
+  return <span className={`player-level-frame${border ? ' has-border' : ''}${framed ? ' is-framed' : ''}`}>
     {border && <img className="player-level-border" src={border} alt="" draggable={false} />}
     <ProfileIcon player={player} size={82} />
     {player.level ? <Tooltip label={`Level ${player.level}`}><b className="player-level-plate">{player.level}</b></Tooltip> : null}

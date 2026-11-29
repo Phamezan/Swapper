@@ -5,7 +5,7 @@ export async function poll(label, check, timeout = 3500, interval = 25) {
   let last;
   do {
     try { const value = await check(); if (value) return value; }
-    catch (error) { last = error; }
+    catch (error) { if (error.message?.includes("CDP connection closed")) throw error; last = error; }
     await delay(interval);
   } while (performance.now() < end);
   throw new Error(`Timed out waiting for ${label}${last ? `: ${last.message}` : ""}`);
