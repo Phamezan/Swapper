@@ -175,6 +175,23 @@ pub(crate) fn set_ready_check_notifications(
     ))
 }
 
+/// Persists whether Ranked 5s enemies are looked up on OP.GG and u.gg.
+#[tauri::command]
+pub(crate) fn set_ranked5s_lookup(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<AppView, String> {
+    state.set_ranked5s_lookup(enabled)?;
+    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    Ok(view(
+        &config,
+        &state.bundled_deceive,
+        &state.remote.status(),
+        false,
+        state.hotkey_active.load(Ordering::SeqCst),
+    ))
+}
+
 /// Whether the first-run setup should open: true only for a new install.
 #[tauri::command]
 pub(crate) fn onboarding_pending(state: State<'_, AppState>) -> Result<bool, String> {

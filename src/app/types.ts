@@ -80,6 +80,8 @@ export type AppState = {
   hotkeyActive: boolean;
   notificationsEnabled: boolean;
   readyCheckNotifications: boolean;
+  /** Whether Ranked 5s enemies are looked up on OP.GG and u.gg. */
+  ranked5sLookup: boolean;
   koreanFont: boolean;
   customMods: boolean;
   customModsPaused: boolean;

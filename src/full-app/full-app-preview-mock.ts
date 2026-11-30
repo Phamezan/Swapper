@@ -201,7 +201,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
     activeId: options.initialActiveId !== undefined ? options.initialActiveId : (params.has("no-active") ? null : initialAccounts[0]?.id ?? null),
     isSwitching: false,
     useDeceive: false, riotExe: null, riotDetected: true, deceiveDetected: true, autoApplyTopPreset: false, runeTier: "emerald_plus",
-    applySpellsWithRunes: true, importItemsWithRunes: true, hotkey: initialHotkey, hotkeyActive: Boolean(initialHotkey), notificationsEnabled: true, readyCheckNotifications: true,
+    applySpellsWithRunes: true, importItemsWithRunes: true, hotkey: initialHotkey, hotkeyActive: Boolean(initialHotkey), notificationsEnabled: true, readyCheckNotifications: true, ranked5sLookup: true,
     koreanFont: false, customMods: shellState.has("mods"), customModsPaused: false, customModsRiskAck: shellState.has("mods"), modsRegionBlocked: false, ltkInstalled: shellState.has("mods"),
     ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null,
     remote: {
@@ -592,6 +592,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         return { ...state };
       }
       case "set_notifications_enabled": state.notificationsEnabled = Boolean(a.enabled); return { ...state };
+      case "set_ranked5s_lookup": state.ranked5sLookup = Boolean(a.enabled); return { ...state };
       case "set_ready_check_notifications": state.readyCheckNotifications = Boolean(a.enabled); return { ...state };
       case "set_korean_font": state.koreanFont = Boolean(a.enabled); return { ...state };
       case "set_hotkey": state.hotkey = a.shortcut ?? null; return { ...state };

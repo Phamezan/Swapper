@@ -60,7 +60,7 @@ fn save(path: &Path, store: &Store) -> Result<(), String> {
     result.map_err(|_| "Could not save matchup records.".into())
 }
 
-fn saved_accounts(app: &tauri::AppHandle) -> Vec<String> {
+pub(crate) fn saved_accounts(app: &tauri::AppHandle) -> Vec<String> {
     app.state::<crate::AppState>().config.lock().map(|c| c.accounts.iter().filter_map(|a| a.puuid.clone()).collect()).unwrap_or_default()
 }
 
@@ -82,7 +82,7 @@ pub(crate) fn record(app: &tauri::AppHandle, champion: i64, enemy: i64, lane: &s
     aggregate(&load(&path()?).ok()?, &saved_accounts(app), champion, enemy, lane)
 }
 
-fn position(player: &Value) -> Option<&'static str> {
+pub(crate) fn position(player: &Value) -> Option<&'static str> {
     for key in ["teamPosition", "individualPosition"] {
         match player[key].as_str() {
             Some("TOP") => return Some("top"),
@@ -148,6 +148,7 @@ fn merge_at(path: &Path, puuid: &str, seen: &[u64], games: &[(u64, MatchRecord)]
 
 pub(crate) fn remember(app: &tauri::AppHandle, game: &Value, puuid: &str) {
     if !saved_accounts(app).iter().any(|p| p == puuid) { return; }
+    if let Some(path) = path() { crate::ranked5s::store::import(&path, puuid, &[game]); }
     if let (Some(path), Some(id), Some(record)) = (path(), game["gameId"].as_u64(), record_from_game(game, puuid)) {
         // EOG roles may be provisional. History can replace this same game id later.
         if merge_at(&path, puuid, &[], &[(id, record)], None).is_ok() {
@@ -192,6 +193,7 @@ where F: Fn(String) -> Fut, Fut: std::future::Future<Output = Result<Value,Strin
         let rows = history["games"]["games"].as_array().ok_or("Unexpected match history.")?;
         let mut seen = vec![];
         let mut games = vec![];
+        let mut ranked5s = vec![];
         let mut finished = rows.len() < PAGE_SIZE;
         // Some clients ignore pagination and repeat their latest 20 forever.
         let repeated = !rows.is_empty() && rows.iter().all(|r| r["gameId"].as_u64().is_some_and(|id| visited.contains(&id)));
@@ -212,11 +214,13 @@ where F: Fn(String) -> Fut, Fut: std::future::Future<Output = Result<Value,Strin
             } else { row.clone() };
             if let Some(record) = record_from_game(&detail, puuid) { games.push((id,record)); }
             seen.push(id);
+            if detail["queueId"] == 710 { ranked5s.push(detail); }
         }
         // The explicit PUUID URL and switch guard keep accounts separate even during a switch.
         let verified = get("/lol-summoner/v1/current-summoner".into()).await?;
         verify(&verified)?;
         merge_at(path, puuid, &seen, &games, finished.then_some(newest))?;
+        crate::ranked5s::store::import(path, puuid, &ranked5s.iter().collect::<Vec<_>>());
         held.seen.extend(seen);
         if finished { return Ok(()); }
         begin += rows.len();

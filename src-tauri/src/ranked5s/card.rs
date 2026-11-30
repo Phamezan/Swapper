@@ -1,0 +1,168 @@
+//! Riot's own scouting card. Its response is unverified, so every field is optional.
+use super::{Enemy, Game, GameSource, Mastery, Queue, Rank, Role, TopChampion};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+const PATH: &str = "/lol-summoner-profiles/v1/ranked-scouting-view";
+const READ_FOR: Duration = Duration::from_secs(3);
+const READ_EVERY: Duration = Duration::from_millis(300);
+const MAX_ROWS: usize = 100;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Card {
+    icon: Option<u64>,
+    solo: Option<Rank>,
+    flex: Option<Rank>,
+    position_games: BTreeMap<Role, u64>,
+    top_champions: Vec<TopChampion>,
+    masteries: Vec<Mastery>,
+    games: Vec<Game>,
+}
+
+impl Card {
+    pub(super) fn apply(self, enemy: &mut Enemy) {
+        enemy.profile_icon_id = self.icon;
+        enemy.solo = self.solo;
+        enemy.flex = self.flex;
+        enemy.position_games = self.position_games;
+        enemy.top_champions = self.top_champions;
+        enemy.masteries = self.masteries;
+        enemy.add_games(self.games);
+    }
+}
+
+fn rows(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten().take(MAX_ROWS)
+}
+
+fn champion(row: &Value) -> Option<i64> {
+    row["championId"].as_i64().filter(|id| *id > 0)
+}
+
+fn rank(value: &Value) -> Option<Rank> {
+    const APEX: [&str; 3] = ["MASTER", "GRANDMASTER", "CHALLENGER"];
+    const TIERS: [&str; 7] = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
+    let tier = value["tier"].as_str()?.to_ascii_uppercase();
+    let apex = APEX.contains(&tier.as_str());
+    if !apex && !TIERS.contains(&tier.as_str()) {
+        return None;
+    }
+    let division = value["division"].as_str().filter(|d| !apex && matches!(*d, "I" | "II" | "III" | "IV")).unwrap_or("");
+    Some(Rank { division: division.into(), lp: value["leaguePoints"].as_u64().unwrap_or(0), tier })
+}
+
+/// A recent match with a time, queue and id is a game; without them it only counts for the champion.
+fn recent_game(row: &Value) -> Option<Game> {
+    let at = ["gameCreation", "gameStartTimestamp", "timestamp"].iter().find_map(|key| row[*key].as_u64());
+    Some(Game {
+        id: row["gameId"].as_u64().filter(|id| *id > 0)?.to_string(),
+        at: at.filter(|at| *at > 1_000_000_000_000)?,
+        queue: Queue::from_id(row["queueId"].as_u64()?)?,
+        role: Role::parse(row["position"].as_str().unwrap_or("")),
+        champion_id: champion(row)?,
+        win: row["win"].as_bool(),
+        source: GameSource::Card,
+    })
+}
+
+/// `None` when nothing in it is recognizable yet (the client may answer before the data is there).
+fn parse(value: &Value) -> Option<Card> {
+    let mut card = Card {
+        icon: value["summonerIconId"].as_u64(),
+        solo: rank(&value["soloRank"]),
+        flex: rank(&value["flexRank"]),
+        ..Card::default()
+    };
+    for row in rows(&value["positionStats"]) {
+        let role = Role::parse(row["position"].as_str().unwrap_or(""));
+        if let (true, Some(games)) = (role != Role::Unknown, row["games"].as_u64()) {
+            *card.position_games.entry(role).or_default() += games;
+        }
+    }
+    card.top_champions = rows(&value["topChampions"]).filter_map(|row| {
+        let games = row["gameCount"].as_u64()?;
+        Some(TopChampion { champion_id: champion(row)?, games, wins: row["winCount"].as_u64().unwrap_or(0).min(games) })
+    }).collect();
+    card.masteries = rows(&value["topMasteries"])
+        .filter_map(|row| Some(Mastery { champion_id: champion(row)?, points: row["championPoints"].as_u64()? })).collect();
+    let mut recent: Vec<TopChampion> = vec![];
+    for row in rows(&value["recentMatches"]) {
+        if let Some(game) = recent_game(row) {
+            card.games.push(game);
+            continue;
+        }
+        // The season totals already include recent games on a listed champion.
+        let Some(id) = champion(row).filter(|id| card.top_champions.iter().all(|c| c.champion_id != *id)) else { continue };
+        let wins = u64::from(row["win"] == true);
+        match recent.iter_mut().find(|c| c.champion_id == id) {
+            Some(known) => {
+                known.games += 1;
+                known.wins += wins;
+            }
+            None => recent.push(TopChampion { champion_id: id, games: 1, wins }),
+        }
+    }
+    card.top_champions.extend(recent);
+    let empty = Card { icon: card.icon, ..Card::default() };
+    (card != empty).then_some(card)
+}
+
+/// Asks the client to load the cards; [`read`] then picks each one up.
+pub(super) async fn request(puuids: &[&str]) -> bool {
+    let Ok(client) = crate::runes::lcu().await else { return false };
+    crate::runes::lcu_send(&client, reqwest::Method::POST, &format!("{PATH}/request"), Some(json!(puuids))).await.is_ok()
+}
+
+pub(super) async fn read(puuid: &str) -> Option<Card> {
+    let client = crate::runes::lcu().await.ok()?;
+    tokio::time::timeout(READ_FOR, async {
+        loop {
+            let value = crate::runes::lcu_get::<Value>(&client, &format!("{PATH}/{puuid}")).await.unwrap_or_default();
+            // Never show one player's card as another's.
+            if value["puuid"].as_str().is_none_or(|p| p == puuid) {
+                if let Some(card) = parse(&value) {
+                    return card;
+                }
+            }
+            tokio::time::sleep(READ_EVERY).await;
+        }
+    }).await.ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_every_documented_field_and_invents_nothing() {
+        let card = parse(&json!({
+            "summonerIconId": 7,
+            "soloRank": {"tier": "DIAMOND", "division": "II", "leaguePoints": 40},
+            "flexRank": {"tier": "MASTER", "division": "I", "leaguePoints": 120},
+            "positionStats": [{"position": "MIDDLE", "games": 30}, {"position": "UTILITY", "games": 2}, {"position": "BOTTOM", "games": 1}, {"position": "NONE", "games": 9}],
+            "topChampions": [{"championId": 103, "gameCount": 20, "winCount": 12}, {"championId": 0, "gameCount": 9}],
+            "topMasteries": [{"championId": 103, "championLevel": 20, "championPoints": 300000}],
+            "recentMatches": [
+                {"championId": 103, "win": true, "kills": 1}, {"championId": 99, "win": true}, {"championId": 99, "win": false},
+                {"championId": 61, "win": false, "gameCreation": 1_790_000_000_000u64, "queueId": 710, "gameId": 5},
+                {"championId": 62, "win": false, "gameCreation": 1_790_000_000_000u64}]
+        })).unwrap();
+        assert_eq!(card.icon, Some(7));
+        assert_eq!(card.solo, Some(Rank { tier: "DIAMOND".into(), division: "II".into(), lp: 40 }));
+        assert_eq!(card.flex, Some(Rank { tier: "MASTER".into(), division: "".into(), lp: 120 }));
+        assert_eq!(card.position_games, BTreeMap::from([(Role::Mid, 30), (Role::Support, 2), (Role::Adc, 1)]));
+        assert_eq!(card.top_champions, [(103, 20, 12), (99, 2, 1), (62, 1, 0)].map(|(champion_id, games, wins)| TopChampion { champion_id, games, wins }));
+        assert_eq!(card.masteries, [Mastery { champion_id: 103, points: 300000 }]);
+        assert_eq!(card.games.len(), 1);
+        assert_eq!((card.games[0].role, card.games[0].queue), (Role::Unknown, Queue::Ranked5s));
+    }
+
+    #[test]
+    fn an_empty_or_unexpected_card_is_not_an_answer() {
+        for value in [json!(null), json!({}), json!([]), json!("x"), json!({"summonerIconId": 7}),
+            json!({"positionStats": {"TOP": 1}, "soloRank": {"tier": "NONE"}, "topChampions": null})] {
+            assert_eq!(parse(&value), None, "{value}");
+        }
+    }
+}

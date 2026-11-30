@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useRef } from "react";
 import type { AppState } from "../App";
 import type { LaunchTarget } from "../app/types";
+import { Switch } from "../components/ui/switch";
 import { GeneralSettings } from "../settings/GeneralSettings";
 import { FullRuneSettings as RuneSettings } from "./FullRuneSettings";
 import { OverlayCards as OverlaySettings } from "./OverlayCards";
@@ -37,6 +38,7 @@ type Props = {
   onSetHotkey: (value: string | null) => Promise<void>;
   onNotificationsChange: (enabled: boolean) => void;
   onReadyCheckChange: (enabled: boolean) => void;
+  onRanked5sLookupChange: (enabled: boolean) => void;
   onLaunchTargetChange: (target: LaunchTarget) => void;
   koreanFont: boolean;
   customMods: boolean;
@@ -155,6 +157,10 @@ export function SettingsPage(props: Props) {
           ltkInstallError={props.ltkInstallError}
           onInstallLtk={props.onInstallLtk}
         />}
+        {tab === "general" && <div className="setting-row">
+          <div className="setting-copy"><strong>Look up enemies in Ranked 5s</strong><p>Reads their recent games from OP.GG and u.gg.</p></div>
+          <Switch aria-label="Look up enemies in Ranked 5s" checked={props.state.ranked5sLookup} disabled={props.busy} onCheckedChange={props.onRanked5sLookupChange} />
+        </div>}
         {tab === "runes" && <RuneSettings
           autoApply={props.state.autoApplyTopPreset}
           onAutoApplyChange={props.onAutoApplyChange}

@@ -67,6 +67,7 @@ fn replace_draft(
 ) -> bool {
     if let Some(draft) = next.as_mut() {
         draft.set_supported(draft.supported.or_else(|| last.as_ref().and_then(|draft| draft.supported)));
+        draft.keep_queue(last.as_ref());
     }
     if *last == next {
         return false;
@@ -121,6 +122,7 @@ impl WatchState {
         crate::lifecycle::observe(app, previous.as_deref(), phase);
         crate::live_game::observe(app, phase);
         crate::overlay::observe(app, phase);
+        crate::ranked5s::observe(phase);
         if phase != "ChampSelect" {
             self.emit_draft(app, None);
             set_applied_key(None);

@@ -100,7 +100,7 @@ pub fn summarize_ugg(rows: &[Value], champion_id: i64) -> History {
     from_games(rows.iter().filter_map(ugg_game).collect(), champion_id)
 }
 
-fn ugg_game(row: &Value) -> Option<Game> {
+pub(crate) fn ugg_game(row: &Value) -> Option<Game> {
     let queue = match row["queueType"].as_str()? {
         "ranked_solo_5x5" => "solo",
         "ranked_flex_sr" => "flex",

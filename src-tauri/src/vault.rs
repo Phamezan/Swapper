@@ -163,6 +163,10 @@ pub struct Config {
     /// select. `None` means the default (on) has never been changed.
     #[serde(default)]
     pub ready_check_notifications: Option<bool>,
+    /// Whether Ranked 5s enemies are looked up on OP.GG and u.gg. `None` means
+    /// the default (on) has never been changed.
+    #[serde(default)]
+    pub ranked5s_lookup: Option<bool>,
     /// Whether the optional Korean font is on. Off by default; when on, Swapper
     /// patches League's in-game UI while a game runs.
     #[serde(default)]
@@ -1201,6 +1205,7 @@ mod tests {
         let legacy: Config = serde_json::from_str(r#"{"accounts":[],"use_deceive":false}"#).unwrap();
         assert_eq!(legacy.notifications_enabled, None);
         assert_eq!(legacy.ready_check_notifications, None);
+        assert_eq!(legacy.ranked5s_lookup, None);
 
         let config = Config {
             notifications_enabled: Some(true),

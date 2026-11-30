@@ -27,7 +27,7 @@ const empty: AppState = {
   riotExe: null, riotDetected: false, deceiveDetected: false,
   autoApplyTopPreset: false, runeTier: "emerald_plus", applySpellsWithRunes: true, importItemsWithRunes: true,
   hotkey: null, hotkeyActive: false,
-  notificationsEnabled: true, readyCheckNotifications: true, koreanFont: false, customMods: false, customModsPaused: false, customModsRiskAck: false, modsRegionBlocked: false, ltkInstalled: false, ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null, remote: emptyRemote,
+  notificationsEnabled: true, readyCheckNotifications: true, ranked5sLookup: true, koreanFont: false, customMods: false, customModsPaused: false, customModsRiskAck: false, modsRegionBlocked: false, ltkInstalled: false, ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null, remote: emptyRemote,
 };
 
 /** Polls (2 s apart) of "unavailable" in a row before the add flow gives up: about 30 s. */
@@ -519,6 +519,8 @@ export function useAppController(fullApp?: FullAppBridge) {
     action("notifications", () => invoke<AppState>("set_notifications_enabled", { enabled }));
   const setReadyCheckNotifications = (enabled: boolean) =>
     action("ready-check-notifications", () => invoke<AppState>("set_ready_check_notifications", { enabled }));
+  const setRanked5sLookup = (enabled: boolean) =>
+    action("ranked5s-lookup", () => invoke<AppState>("set_ranked5s_lookup", { enabled }));
   const setLaunchTarget = (id: string | null, target: LaunchTarget | null) =>
     action("launch-target", () => invoke<AppState>("set_launch_target", { id, target }));
   const setKoreanFontSetting = (enabled: boolean) =>
@@ -837,7 +839,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     runes, runesLoading, runesBusy, runesError, shopNotice, runeSession, native, sync, showError, reorderAccounts,
     loadRunes, importItemBuild, applyRunes, pickSpell, allowLanFirewall, setImportItemsWithRunes,
     setApplySpellsWithRunes, loadProBuilds, loadKeystoneBuild, loadMatchup, championApi, setAutoApply,
-    setRuneTier, setNotifications, setReadyCheckNotifications, setLaunchTarget, setKoreanFontSetting, setCustomModsSetting, installLtkManager,
+    setRuneTier, setNotifications, setReadyCheckNotifications, setRanked5sLookup, setLaunchTarget, setKoreanFontSetting, setCustomModsSetting, installLtkManager,
     setRemote, showRemoteQr, dismissReconnect, setStartOnStartupSetting, action, navigate, isBusy,
     openAccountMenu, menuAccount, switchToAccount, startRepair, visibleDetectedPrompt, displayedActiveId,
     pageTitle, footerText, footerLoggedIn, conflictingSavedAccount, saveDetected, manualPath,
