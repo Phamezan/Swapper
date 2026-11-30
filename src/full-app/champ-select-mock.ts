@@ -7,6 +7,7 @@ import { fixtureDraft, fixtureView, type FixtureName } from "./champ-select-fixt
 import { takenIds } from "./champ-select-model";
 import { guideAbilities } from "./fixtures/guideAbilities";
 import { previewAbilities } from "./fixtures/previewAbilities";
+import { inventedScout } from "./ranked5s/simulatorEnemies";
 import blindPicks from "../../src-tauri/resources/guides/blind-picks.json";
 
 const DD = "https://ddragon.leagueoflegends.com/cdn";
@@ -122,7 +123,8 @@ export const listeners = new Set<() => void>();
 export const current = (): RunesView => ({ ...fixtureView(fixture), championId: selectedChampion, championName: CHAMPIONS[selectedChampion]?.[0] ?? "", trees: catalog?.trees ?? [], shards: catalog?.shards ?? [], applied, spells });
 const currentDraft = () => {
   const draft = fixtureDraft(fixture);
-  draft.allies = draft.allies.map(member => member.local ? { ...member, championId: selectedChampion } : member);
+  draft.allies = draft.allies.map(member => member.local ? { ...member, championId: selectedChampion, hoverId: member.locked ? 0 : selectedChampion } : member);
+  if (fixture === "ranked5s") draft.banTurn = banHover;
   const params = new URLSearchParams(location.search);
   if (params.has("turn")) draft.canLock = false;
   if (params.get("turn") === "ban") draft.banTurn = banHover;
@@ -131,6 +133,16 @@ const currentDraft = () => {
   return draft;
 };
 const change = (next: FixtureName, championId = selectedChampion) => { fixture = next; selectedChampion = championId; applied = fixtureView(next).applied; spells = fixtureView(next).spells; listeners.forEach(listener => listener()); void emit("draft_changed", currentDraft()); };
+function previewScout(state: string | null) {
+  if (state === "error") throw new Error("Preview: scouting unavailable");
+  if (state === "null") return null;
+  const scout = inventedScout(Date.now());
+  if (state === "pending") return { ...scout, enemies: [], sources: { card: "pending", opgg: "pending", ugg: "pending", client: "pending" } };
+  if (state === "empty") return { ...scout, enemies: [] };
+  if (state === "off") return { ...scout, sources: { ...scout.sources, opgg: "off", ugg: "off" } };
+  if (state === "failed") return { ...scout, sources: { ...scout.sources, opgg: "failed" } };
+  return scout;
+}
 let catalog: { trees: RuneTree[]; shards: { kind: string; label: string; runes: { id: number; name: string; winPct: null; pickPct: null; play: number }[] }[] } | null = null;
 const runeIcons = new Map<number, string>(Object.entries({ 5008: "AdaptiveForce", 5005: "AttackSpeed", 5007: "CDRScaling", 5010: "MovementSpeed", 5001: "HealthPlus", 5011: "HealthScaling", 5013: "Tenacity" }).map(([id, name]) => [Number(id), `${DD}/img/perk-images/StatMods/StatMods${name}Icon.png`]));
 const ready = fetch(`${DD}/${VERSION}/data/en_US/runesReforged.json`).then(r => r.json()).then((trees: { id: number; name: string; slots: { runes: { id: number; name: string; icon: string }[] }[] }[]) => {
@@ -223,6 +235,9 @@ mockIPC(async (cmd, args) => {
     case "apply_rune_page": if (new URLSearchParams(location.search).has("rune-fail")) throw new Error("Your rune pages are full. Remove one in League, then try again."); applied = { name: "Swapper", championId: 266, ...a.selection, presetIndex: null }; if (a.spells) spells = { ...spells, spell1Id: a.spells[0], spell2Id: a.spells[1] }; return null;
     case "apply_spell": spells = a.slot === "d" ? { ...spells, spell1Id: a.spellId } : { ...spells, spell2Id: a.spellId }; return null;
     case "import_full_item_build": return null;
+    // No private fixture file here, so the simulator invents its players. ?scout=error|null|pending|off|empty covers the scouting column.
+    case "ranked5s_fixture": return null;
+    case "ranked5s_scout": return previewScout(new URLSearchParams(location.search).get("scout"));
     case "get_rune_presets": return runePresets;
     case "save_rune_preset": runePresets = [...runePresets.filter(p => p.name.toLowerCase() !== a.name.trim().toLowerCase()), { name: a.name.trim(), selection: a.selection }]; return runePresets;
     case "delete_rune_preset": runePresets = runePresets.filter(p => p.name !== a.name); return runePresets;

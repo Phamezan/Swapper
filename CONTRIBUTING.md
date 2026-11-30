@@ -9,7 +9,7 @@ npm ci
 npm run tauri dev
 ```
 
-`npm run build` checks and bundles the frontend. `node --test src/full-app/*.test.mjs src/onboarding/*.test.mjs` runs the frontend unit tests and `npm run test:e2e` runs the end-to-end checks against the preview pages with mocked data. `node tests/perf/scroll.mjs` measures scroll frame times. Set `SWAPPER_DATA_DIR` to keep a test build's own data out of `%LOCALAPPDATA%\Swapper`; Riot paths are unaffected. See [docs/RELEASING.md](docs/RELEASING.md) for publishing a release. `cargo test --manifest-path src-tauri/Cargo.toml --locked` runs native tests. To make a Windows installer locally, run `npm run tauri -- build`; a release also needs a manual test with Riot Client and multiple accounts.
+`npm run build` checks and bundles the frontend. `node --test src/full-app/*.test.mjs src/full-app/ranked5s/*.test.mjs src/onboarding/*.test.mjs` runs the frontend unit tests and `npm run test:e2e` runs the end-to-end checks against the preview pages with mocked data. `node tests/perf/scroll.mjs` measures scroll frame times. Set `SWAPPER_DATA_DIR` to keep a test build's own data out of `%LOCALAPPDATA%\Swapper`; Riot paths are unaffected. See [docs/RELEASING.md](docs/RELEASING.md) for publishing a release. `cargo test --manifest-path src-tauri/Cargo.toml --locked` runs native tests. To make a Windows installer locally, run `npm run tauri -- build`; a release also needs a manual test with Riot Client and multiple accounts.
 
 During `npm run tauri dev`, the phone page is proxied to the Vite dev server instead of being served from the bundled `dist/` assets, so it stays in step with the desktop UI on every reload. Release builds serve the bundled assets as usual.
 

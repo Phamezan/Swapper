@@ -7,7 +7,7 @@ import { ComboText, warmChampionAssets } from "./ComboText";
 import { comboTextChampionIds } from "./comboTextModel";
 import { ChampionArt } from "./MatchupStrip";
 import { NearViewport } from "./NearViewport";
-import { fmtCount } from "./ui/format";
+import { fmtCompact } from "./ui/format";
 import { PokeIcon, WeaksideIcon } from "./ui/icons";
 import { Tooltip } from "./ui/Tooltip";
 import type { DraftBadge, DraftWarning } from "./draftPicksModel";
@@ -31,7 +31,6 @@ type Props = {
   pick: PickCardData;
   names?: ReadonlyMap<number, string>;
   hovered: boolean;
-  pending: boolean;
   locking: boolean;
   takenFrozen: boolean;
   busy: boolean;
@@ -82,7 +81,7 @@ function OverflowBadge({ overflow, side, names, onClick }: { overflow: DraftBadg
   </Tooltip>;
 }
 
-export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locking, takenFrozen, busy, onSelect }: Props) {
+export function PickCard({ pick, names = CHAMPION_NAMES, hovered, locking, takenFrozen, busy, onSelect }: Props) {
   const warmKey = [...new Set(
     [...pick.shownAlly, ...pick.shownEnemy, ...pick.overflow].flatMap(b => b.tooltipTokens ? comboTextChampionIds(b.tooltipTokens) : []),
   )].join(",");
@@ -135,13 +134,7 @@ export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locki
     <div className="cs-pick-copy">
       <div className="cs-pick-name-row">
         <strong>{pick.name}</strong>
-        {takenFrozen
-          ? <span className="cs-pick-state-inline is-taken">Taken</span>
-          : pending
-            ? <span className="cs-pick-state-inline">Hovering…</span>
-            : hovered
-              ? <span className="cs-pick-state-inline">Hovered</span>
-              : null}
+        {takenFrozen && <span className="cs-pick-state-inline">Taken</span>}
       </div>
       {pick.warning ? (
         <span className="cs-pick-warn" onClick={triggerSelect}>
@@ -155,7 +148,7 @@ export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locki
         {stats ? (
           <>
             <span className={`cs-pick-wr ${wrTone(pick.winPct)}`}>{fmtPct(pick.winPct)}</span>
-            <span className="cs-pick-games">{fmtCount(pick.games)} games</span>
+            <span className="cs-pick-games">{fmtCompact(pick.games)}</span>
           </>
         ) : pick.curatedReason ? (
           <span className="cs-pick-nodata">Curated blind pick</span>

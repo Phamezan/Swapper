@@ -14,6 +14,7 @@ import { Switch } from "../components/ui/switch";
 import { TIER_OPTIONS, fmtPct, selectionFromPreset, shopNoticeFrom, togglePrimary, toggleSecondary, selectShard, shardChosen, wrTone } from "../runes/types";
 import type { ChampionBuild, HighestWinView, ItemsImported, MatchupView, PresetBuildView, Preset, ProBuild, ProBuildsView, RuneRow, RuneTree, RunesView, Selection } from "../runes/types";
 import { overviewSelection, spellLayout, type FlashKey } from "./buildLogic";
+import { CLIENT_BUILD, type BuildActions } from "./draftActions";
 import { applyStatus, itemSetKey, maxOrder, skillGrid, type ApplyStatus } from "./champ-select-model";
 import { positionLabels } from "../runes/runesPanelModel";
 import { NearViewport } from "./NearViewport";
@@ -38,7 +39,7 @@ const PRO_STEP = 6;
 /** The auto-apply setting, shown inline on the champion select page. */
 export type AutoApply = { checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void };
 
-export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize, loading, laneInferred = false, enemyNames, matchupChip, children }: {
+export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize, loading, laneInferred = false, enemyNames, matchupChip, actions = CLIENT_BUILD, children }: {
   championId: number; name: string; lane: string; tier: string; build: ChampionBuild | null; liveView?: RunesView | null;
   /** The lane matchup, or each possible one; adds a "vs <enemy>" tab for each with its own build. */
   matchups?: MatchupView[]; autoApply?: AutoApply;
@@ -53,6 +54,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   loading?: boolean;
   /** Draft header context and right-side controls (role, rank, spells); omitted on champion pages. */
   enemyNames?: string; matchupChip?: ReactNode; children?: ReactNode;
+  /** Reads and writes in League Client; the draft simulator passes its own. */
+  actions?: BuildActions;
 }) {
   const [catalog, setCatalog] = useState<RuneCatalog | null>(null);
   const [details, setDetails] = useState<PresetBuildView | null>(null);
@@ -109,7 +112,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     setImported(null);
     void invoke<RuneCatalog>("full_app_rune_catalog").then(value => { if (live) setCatalog(value); }).catch(() => {});
     void invoke<Ability[]>("full_app_abilities", { championId }).then(value => { if (live) setAbilities(value); }).catch(() => {});
-    const update = () => invoke<RunesView>("get_runes").then(value => { if (live) setClient(value); }).catch(() => {});
+    const update = () => actions.read().then(value => { if (live) setClient(value); }).catch(() => {});
     if (!liveView) void update();
     const events = listen("champ_select", () => { void update(); });
     const items = listen<ItemsImported>("items_imported", ({ payload }) => { if (live && !payload.ok) setNotice(shopNoticeFrom(payload).message); });
@@ -277,14 +280,14 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       const spells = section === "spells" || (section === "all" && ready.spells && !status.spells);
       const items = section === "items" || (section === "all" && ready.items && !status.items);
       if (runes || spells) {
-        const current = await invoke<RunesView>("get_runes");
+        const current = await actions.read();
         setClient(current);
         if (current.phase !== "ChampSelect" || current.championId !== championId) throw new Error(`Pick ${name} in League first, then apply this build.`);
       }
-      if (runes) await invoke("apply_rune_page", { selection: chosenSelection, presetIndex: null, spells: null, position: lane, enemyChampionId: null, highestWin: false });
-      if (spells) for (const [index, slot] of (["d", "f"] as const).entries()) await invoke("apply_spell", { slot, spellId: chosenSpells[index] });
-      if (items) { await invoke("import_full_item_build", { championId, championName: name, build: chosen.items }); setImported(itemsKey); }
-      if (runes || spells) setClient(await invoke<RunesView>("get_runes"));
+      if (runes) await actions.runes(chosenSelection!, lane);
+      if (spells) for (const [index, slot] of (["d", "f"] as const).entries()) await actions.spell(slot, chosenSpells[index]);
+      if (items) { await actions.items(championId, name, chosen.items); setImported(itemsKey); }
+      if (runes || spells) setClient(await actions.read());
     } catch (error) { setFailed({ section, message: String(error).replace(/^Error: /, "") }); }
     finally { setBusy(null); }
   };

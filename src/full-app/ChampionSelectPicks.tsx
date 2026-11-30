@@ -8,12 +8,17 @@ import { EmptyState, Notice, Skeleton } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
 import { allChampions, enemyRoleWeights, searchChampions, type Draft, type SuggestionTab } from "./champ-select-model";
 import { ANSWERS, CHAMPION_IDS, VARIATIONS } from "./compsData";
-import { computeDraftPicks, draftAllies, extractProCombos, extractProLaneCounters, requiredMatchupKeys, type DraftPickCard } from "./draftPicksModel";
+import { computeDraftPicks, draftAllies, extractProCombos, extractProLaneCounters, matchupTableKey, MIN_COUNTER_GAMES, requiredMatchupKeys, type DraftPickCard } from "./draftPicksModel";
 import { PickCard, type PickCardData } from "./PickCard";
 import { useDraftMatchups } from "./useDraftMatchups";
+import type { DraftSelect } from "./useDraftSelect";
+import { percent, playerName } from "./ranked5s/draft";
+import type { Scouting } from "./ranked5s/useScouting";
 
 type CuratedState = { key: string; picks: RecommendedPick[]; message: string; ready: boolean };
 const TABS: [SuggestionTab, string][] = [["recommended", "Recommended"], ["all", "All"]];
+const SCOUTED_TABS: [SuggestionTab, string][] = [["all", "All"], ["recommended", "Best"], ["counters", "Counters"]];
+const MAX_COUNTERS = 14;
 const PRO_COMBOS = extractProCombos(VARIATIONS);
 const PRO_LANE_COUNTERS = extractProLaneCounters(ANSWERS, CHAMPION_IDS);
 
@@ -43,19 +48,19 @@ function captureRects(grid: HTMLElement | null): Map<number, DOMRect> {
   return rects;
 }
 
-/** A card click declares intent; its separate Lock in button selects and locks. */
-export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, tanks = null, hovered: pickHover, tierList, controls, canLock, banTurn, pickable }: {
+/** A card click declares intent; the separate Lock in (or Ban) button confirms it. */
+export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, tanks = null, hovered: pickHover, tierList, controls, rank, canLock, banTurn, pickable, select, scouted = false, scouting = null }: {
   role: string; tier: string; draft?: Draft | null; roleLists?: Record<string, TierRow[]>; enemyIds?: number[];
   taken: Set<number>; names: Map<number, string>; tanks?: ReadonlySet<number> | null; hovered: number;
   tierList: (position: string, tier: string) => Promise<TierListView>;
-  controls: ReactNode; canLock: boolean; banTurn?: number; pickable: Set<number>;
+  controls: ReactNode; rank?: ReactNode; canLock: boolean; banTurn?: number; pickable: Set<number>; select: DraftSelect;
+  /** A Ranked 5s draft: opens on All, offers Counters, and the scouting decides who is in your lane. */
+  scouted?: boolean; scouting?: Scouting | null;
 }) {
-  const [tab, setTab] = useState<SuggestionTab>("recommended");
+  const { pending, locking, notice } = select;
+  const [chosenTab, setTab] = useState<SuggestionTab | null>(null);
+  const tab = chosenTab ?? (scouted ? "all" : "recommended");
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState(0);
-  const [locking, setLocking] = useState(0);
-  const [notice, setNotice] = useState("");
-  const acting = useRef(false);
 
   const [curatedCache] = useState(() => new Map<string, CuratedState>());
   const [curated, setCurated] = useState<CuratedState | null>(null);
@@ -102,9 +107,10 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
   const allies = useMemo(() => (validRole ? draftAllies(draft, roleLists) : []), [draft, roleLists, validRole]);
   const enemies = useMemo(() => {
     if (!validRole) return [];
+    if (scouting) return scouting.enemyInfo;
     if (draft) return enemyRoleWeights(draft, roleLists);
     return enemyIds.filter(id => id > 0).map(id => ({ championId: id, locked: true, assignedRole: role, roles: [{ role, weight: 1 / Math.max(1, enemyIds.length) }] }));
-  }, [draft, roleLists, enemyIds, role, validRole]);
+  }, [scouting?.enemyInfo, draft, roleLists, enemyIds, role, validRole]);
 
   const matchupReqs = useMemo(() => requiredMatchupKeys(role, allies, enemies, banning), [role, allies, enemies, banning]);
   const tables = useDraftMatchups(tier, matchupReqs);
@@ -123,6 +129,14 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
     allChampions(names, roleTierRows, taken).filter(c => ownedOrFree(c.championId))
       .map(c => recById.get(c.championId) ?? toPlainCard(c))
   ), [names, roleTierRows, taken, pickable, banning, recById]);
+
+  const counterId = scouted && enemyIds.length === 1 ? enemyIds[0] : 0;
+  // The opponent's own table, so its lowest win rates are the best picks into it.
+  const counterCards = useMemo<PickCardData[]>(() => (tables.get(matchupTableKey(counterId, role, role))?.rows ?? [])
+    .filter(row => row.games >= MIN_COUNTER_GAMES && row.delta < 0 && !taken.has(row.championId) && ownedOrFree(row.championId))
+    .sort((a, b) => a.delta - b.delta).slice(0, MAX_COUNTERS)
+    .map(row => ({ ...(recById.get(row.championId) ?? toPlainCard({ championId: row.championId, name: names.get(row.championId) ?? "Champion" })), winPct: 100 - row.winPct, games: row.games })),
+  [tables, counterId, role, taken, pickable, banning, recById, names]);
 
   const trimmedQuery = query.trim();
   const foundCards = useMemo<PickCardData[]>(() => {
@@ -214,33 +228,18 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
     return () => window.cancelAnimationFrame(raf);
   }, [shownRec]);
 
-  const hover = async (id: number) => {
-    if (acting.current || taken.has(id) || !ownedOrFree(id)) return;
-    acting.current = true;
-    setPending(id); setNotice("");
-    try { await invoke(banning ? "full_app_hover_ban" : "full_app_hover_champion", { championId: id }); }
-    catch (reason) { setNotice(String(reason)); }
-    finally { setPending(0); acting.current = false; }
-  };
-
-  const lock = async (id: number) => {
-    if (acting.current || !(banning || (canLock && pickable.has(id))) || id <= 0 || taken.has(id)) return;
-    acting.current = true;
-    setLocking(id); setNotice("");
-    try {
-      await invoke(banning ? "full_app_hover_ban" : "full_app_hover_champion", { championId: id });
-      await invoke(banning ? "full_app_ban" : "full_app_lock_in", { championId: id });
-    } catch (reason) { setNotice(String(reason)); }
-    finally { setLocking(0); acting.current = false; }
-  };
-
-  const lockable = hovered > 0 && !taken.has(hovered) && (banning || (canLock && pickable.has(hovered)));
+  const lockable = select.canCommit(hovered);
   const action = banning ? "Ban" : "Lock in";
+  const actionName = lockable ? `${action} ${names.get(hovered) ?? "this champion"}` : action;
   const busy = pending > 0 || locking > 0;
-  const visibleCards = trimmedQuery ? foundCards : tab === "all" ? allCards : shownRec;
+  const visibleCards = trimmedQuery ? foundCards : tab === "all" ? allCards : tab === "counters" ? counterCards : shownRec;
   const loading = !trimmedQuery && tab === "recommended" && validRole && !activeCurated && visibleCards.length === 0;
-  const summary = banning
-    ? "Ban phase: select a champion to ban"
+  const lane = scouting?.lane ?? null;
+  const laneName = lane ? playerName(lane.enemy) : "";
+  const summary = tab === "counters" && !trimmedQuery
+    ? counterId ? `Counters for ${names.get(counterId) ?? "your opponent"}${laneName && `, played by ${laneName}`}` : lane ? `Lane opponent likely ${laneName}, ${percent(lane.probability, lane.pinned)}%` : ""
+    : banning
+    ? scouted ? "Pick a champion here or in Best bans" : "Ban phase: select a champion to ban"
     : tab === "all" && !trimmedQuery
       ? "Every champion in this role, A to Z"
       : enemies.length > 0 || allies.length > 0
@@ -250,21 +249,21 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
   return <section className="fa-card cs-picks">
     <div className="fa-section-heading cs-picks-head">
       <div className="cs-picks-tools is-left">{controls}</div>
-      <Tooltip label={lockable ? `${action} ${names.get(hovered) ?? "this champion"}` : banning ? "Select a champion to ban" : canLock ? "Select a champion to lock in" : "Wait for your pick turn"}>
+      <Tooltip label={lockable ? actionName : banning ? "Select a champion to ban" : canLock ? "Select a champion to lock in" : "Wait for your pick turn"}>
         <button type="button" className={`cs-lock-in${banning ? " is-ban" : ""}`} disabled={!lockable || busy} aria-busy={!!locking}
-          onClick={() => void lock(hovered)}>
+          onClick={() => void select.commit(hovered)}>
           {banning ? <Ban size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
-          <span>{locking ? (banning ? "Banning…" : "Locking…") : action}</span>
+          <span>{locking ? (banning ? "Banning…" : "Locking…") : actionName}</span>
         </button>
       </Tooltip>
       <div className="cs-picks-tools">
         <label className="cs-search">
           <SearchIcon size={15} aria-hidden />
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search champion" aria-label="Search champion" />
+          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search" aria-label="Search champion" />
           {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
         </label>
         <div className="fa-seg" role="group" aria-label="Suggestions">
-          {TABS.map(([value, label]) => (
+          {(scouted ? SCOUTED_TABS : TABS).map(([value, label]) => (
             <button key={value} type="button" aria-pressed={tab === value && !trimmedQuery} onClick={() => { setTab(value); setQuery(""); }}>{label}</button>
           ))}
         </div>
@@ -287,6 +286,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
             <span className="cs-legend-item"><span className="cs-legend-ring is-hover" aria-hidden="true" />Hovering</span>
           </div>
         ) : null}
+        {rank}
       </div>
     </div>
 
@@ -297,10 +297,10 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
     ) : !visibleCards.length ? (
       <EmptyState
         icon={<Sparkles size={20} aria-hidden />}
-        title={trimmedQuery ? `No champion matches "${trimmedQuery}"` : activeCurated?.message || "No suggestions right now"}
+        title={trimmedQuery ? `No champion matches "${trimmedQuery}"` : tab === "counters" ? counterId ? "No counter data for this matchup" : "Waiting for your lane opponent" : activeCurated?.message || "No suggestions right now"}
         action={tab === "recommended" && !trimmedQuery && validRole ? <button type="button" className="fa-secondary" onClick={() => setTab("all")}>Open All champions</button> : undefined}
       >
-        {trimmedQuery ? "Try a different name or clear the search box." : validRole ? "Switch to All to browse every available champion in this role." : undefined}
+        {trimmedQuery ? "Try a different name or clear the search box." : tab === "counters" ? undefined : validRole ? "Switch to All to browse every available champion in this role." : undefined}
       </EmptyState>
     ) : (
       <div
@@ -321,11 +321,10 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
             pick={pick}
             names={names}
             hovered={pick.championId === hovered}
-            pending={pick.championId === pending}
             locking={pick.championId === locking}
             takenFrozen={frozen && (taken.has(pick.championId) || !ownedOrFree(pick.championId))}
             busy={busy}
-            onSelect={hover}
+            onSelect={id => void select.hover(id)}
           />
         ))}
       </div>

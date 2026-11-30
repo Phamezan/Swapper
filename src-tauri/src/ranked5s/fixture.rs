@@ -1,6 +1,7 @@
 //! Debug builds only: the simulator's enemies, from a private file that is never committed.
-use super::{opgg, Enemy, Scout, SourceState, Sources};
-use serde_json::Value;
+use super::{opgg, Enemy, Game, Met, Queue, Rank, Role, Scout, SourceState, Sources, SAME_GAME_MS};
+use serde::Deserialize;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const DEFAULT_TEAM: usize = 1;
@@ -10,29 +11,70 @@ fn path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/private/ranked5s-enemy-teams.json"))
 }
 
+#[derive(Deserialize)]
+struct SavedRank { tier: String, division: String, lp: u64 }
+
+impl From<SavedRank> for Rank {
+    fn from(saved: SavedRank) -> Self {
+        Self { tier: saved.tier, division: saved.division, lp: saved.lp }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedMet { champion_id: i64, role: String, you_won: bool, at: u64, queue: Queue }
+
+impl From<SavedMet> for Met {
+    fn from(saved: SavedMet) -> Self {
+        Self { champion_id: saved.champion_id, role: Role::parse(&saved.role), you_won: saved.you_won, at: saved.at, queue: saved.queue }
+    }
+}
+
+/// An optional field of the private file; missing or odd values are nothing.
+fn field<T: serde::de::DeserializeOwned>(player: &Value, name: &str) -> Option<T> {
+    serde_json::from_value(player[name].clone()).ok()
+}
+
+/// The simulated draft is the draft of the met game, so that game is not evidence yet.
+fn is_own_game(game: &Game, met: &[Met]) -> bool {
+    met.iter().any(|own| own.champion_id == game.champion_id && own.at.abs_diff(game.at) < SAME_GAME_MS)
+}
+
 fn scout(teams: &Value, team: usize) -> Option<Scout> {
     let mut parsed = vec![];
     let enemies = teams[team]["players"].as_array()?.iter().filter_map(|p| {
         let riot_id = format!("{}#{}", p["gameName"].as_str()?, p["tagLine"].as_str()?);
         let mut enemy = Enemy::new(p["puuid"].as_str()?, riot_id, p["cellId"].as_i64()?);
+        enemy.solo = field::<SavedRank>(p, "solo").map(Rank::from);
+        enemy.flex = field::<SavedRank>(p, "flex").map(Rank::from);
+        enemy.met = field::<Vec<SavedMet>>(p, "met").unwrap_or_default().into_iter().map(Met::from).collect();
         let games = p["opgg"].as_str().and_then(opgg::parse);
         parsed.push(games.is_some());
-        enemy.add_games(games.unwrap_or_default());
+        enemy.add_games(games.unwrap_or_default().into_iter().filter(|game| !is_own_game(game, &enemy.met)).collect::<Vec<_>>());
         Some(enemy)
     }).collect();
     let off = SourceState::Off;
     Some(Scout { game_id: team as u64 + 1, enemies, sources: Sources { card: off, opgg: SourceState::of(&parsed), ugg: off, client: off } })
 }
 
+/// The scout, plus the champion each player really locked (`championId`), which only the simulator reads.
+fn fixture(teams: &Value, team: usize) -> Option<Value> {
+    let mut value = serde_json::to_value(scout(teams, team)?).ok()?;
+    for enemy in value["enemies"].as_array_mut()? {
+        let saved = teams[team]["players"].as_array()?.iter().find(|p| p["puuid"] == enemy["puuid"])?;
+        enemy["championId"] = json!(saved["championId"].as_i64().unwrap_or(0));
+    }
+    Some(value)
+}
+
 #[tauri::command]
-pub async fn ranked5s_fixture(team: Option<usize>) -> Option<Scout> {
+pub async fn ranked5s_fixture(team: Option<usize>) -> Option<Value> {
     let teams = serde_json::from_slice(&std::fs::read(path()).ok()?).ok()?;
-    scout(&teams, team.unwrap_or(DEFAULT_TEAM))
+    fixture(&teams, team.unwrap_or(DEFAULT_TEAM))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::Queue;
     use super::*;
 
     #[test]
@@ -44,6 +86,35 @@ mod tests {
         assert_eq!(value["enemies"][0]["games"][0]["queue"], "ranked5s");
         assert_eq!(value["sources"]["opgg"], "ok");
         assert!(scout(&teams, 1).is_none());
+        assert_eq!(value["enemies"][0]["solo"], Value::Null, "the added fields are optional");
+        assert_eq!(value["enemies"][0]["met"], json!([]));
+        assert_eq!(fixture(&teams, 0).unwrap()["enemies"][0]["championId"], 0);
+    }
+
+    #[test]
+    fn rank_and_met_pass_through_and_the_met_game_is_not_evidence() {
+        let opgg = concat!("class R: data
+class D: game_history
+class G: id,created_at,game_type,participants
+class P: champion_id,position,stats
+class S: result
+
+",
+            "R(D([G(\"own\",\"2026-11-30T10:00:00+00:00\",\"RANKED\",[P(101,\"MID\",S(\"WIN\"))]),",
+            "G(\"other-champion\",\"2026-11-30T10:00:00+00:00\",\"RANKED\",[P(102,\"MID\",S(\"WIN\"))]),",
+            "G(\"earlier\",\"2026-11-30T09:00:00+00:00\",\"RANKED\",[P(101,\"MID\",S(\"WIN\"))])]))");
+        let at = 1_796_032_800_000_u64;
+        let teams = json!([{"players": [{"puuid": "invented-1", "gameName": "Example", "tagLine": "TAG", "cellId": 3, "opgg": opgg, "championId": 101,
+            "solo": {"tier": "DIAMOND", "division": "II", "lp": 40}, "flex": null,
+            "met": [{"championId": 101, "role": "mid", "youWon": true, "at": at, "queue": "ranked5s"}]}]}]);
+        let value = fixture(&teams, 0).unwrap();
+        let enemy = &value["enemies"][0];
+        assert_eq!(enemy["solo"], json!({"tier": "DIAMOND", "division": "II", "lp": 40}));
+        assert_eq!(enemy["flex"], Value::Null);
+        assert_eq!(enemy["met"], teams[0]["players"][0]["met"]);
+        assert_eq!(enemy["championId"], 101);
+        let ids: Vec<_> = enemy["games"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["other-champion", "earlier"]);
     }
 
     /// Needs the private file, or `SWAPPER_RANKED5S_FIXTURE`.
@@ -51,7 +122,8 @@ mod tests {
     #[ignore = "private fixture file"]
     async fn private_teams_parse() {
         for team in 0..3 {
-            let scout = ranked5s_fixture(Some(team)).await.expect("fixture missing");
+            let teams: Value = serde_json::from_slice(&std::fs::read(path()).expect("fixture missing")).unwrap();
+            let scout = scout(&teams, team).unwrap();
             assert_eq!((scout.enemies.len(), scout.sources.opgg), (5, SourceState::Ok));
             for (i, enemy) in scout.enemies.iter().enumerate() {
                 let count = |q| enemy.games.iter().filter(|g| g.queue == q).count();

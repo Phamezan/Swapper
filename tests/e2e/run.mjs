@@ -2121,6 +2121,47 @@ async function main() {
     await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   });
 
+  await check("Ranked 5s simulator bans, pins, locks and keeps scouting beside the build", async () => {
+    await navigate(`${draft}?fixture=idle`, '.fa-draft-empty button');
+    await page.click('.fa-draft-empty button');
+    await page.visible('.sim-bar');
+    await page.click('.sim-bar button', 'Skip to my turn');
+    await page.text('.cs-draft-clock', 'Your ban');
+    assert.equal(await page.evaluate("document.querySelectorAll('.r5-cell').length"), 25);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[aria-label=\"Suggestions\"] button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))"), ['All:true', 'Best:false', 'Counters:false']);
+    await page.click('.r5-cell[aria-label^="Example Two Bot"]');
+    await page.wait("document.querySelector('.r5-cell[aria-label^=\"Example Three Mid\"]').getAttribute('aria-label').endsWith('99%')", 'the pin to move the other player');
+    const before = await page.evaluate("[...document.querySelectorAll('.r5-bans li')].map(li => li.dataset.champId)");
+    await page.click('.r5-ban');
+    await page.text('.cs-lock-in', 'Ban ');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.r5-bans li')].map(li => li.dataset.champId)"), before, 'the list stays still on your ban turn');
+    await page.click('.cs-lock-in');
+    await page.wait("document.querySelectorAll('.cs-bans [aria-label^=Banned]').length === 1", 'the ban');
+    await page.click('.sim-bar button', 'Skip to my turn');
+    await page.click('.cs-pick-select');
+    await page.visible('.cs-lock-in:not(:disabled)');
+    await page.click('.cs-lock-in');
+    await page.visible('.fa-build-section');
+    await page.visible('.r5-bans');
+    await page.click('.sim-bar button', 'Skip to my turn');
+    await page.visible('.r5-lane');
+    await page.click('.sim-bar button', 'Close simulator');
+    await page.visible('.fa-draft-empty');
+  });
+  await check("A real draft closes the simulator", async () => {
+    await navigate(fullApp, ".nav-group");
+    await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75 });
+    await page.type('.palette-input input', 'Draft');
+    await page.click('.palette-option', 'DraftPage');
+    await page.click('.fa-draft-empty button');
+    await page.visible('.sim-bar');
+    await page.evaluate("window.previewGamePhase('ChampSelect')");
+    await page.visible('.cs-band');
+    await page.wait("!document.querySelector('.sim-bar')", 'the simulator to close');
+    await page.evaluate("window.previewGamePhase('None')");
+    await page.wait("!document.querySelector('.cs-band, .sim-bar')", 'it stays closed afterwards');
+  });
+
   await check("Draft follows champ select, loading, live, reconnect and game end", async () => {
     await navigate(fullApp, ".nav-group");
     await page.evaluate("window.previewGamePhase('ChampSelect')");

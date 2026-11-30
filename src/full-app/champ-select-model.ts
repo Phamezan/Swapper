@@ -2,10 +2,11 @@ import type { Applied, RunesView, Selection, TierRow } from "../runes/types";
 import type { RecommendedPick } from "./types";
 import { assignRoles, ROLES, roleShares } from "./championsModel.ts";
 
-export type DraftMember = { championId: number; position: string; local: boolean; locked: boolean };
-export type Draft = { supported?: boolean | null; allies: DraftMember[]; enemies: DraftMember[]; bans: number[]; allyBans?: number[]; enemyBans?: number[]; canLock?: boolean; /** On your ban turn: the champion hovered to ban, 0 for none yet. */ banTurn?: number; pickable?: number[]; timer: { phase: string; remainingMs: number } | null };
+export type DraftMember = { championId: number; position: string; local: boolean; locked: boolean; cellId?: number; /** The pick intent or an unlocked hover; 0 if none. */ hoverId?: number };
+export type DraftTurn = { id: number; cellId: number; ally: boolean; kind: "ban" | "pick"; championId: number; completed: boolean; inProgress: boolean };
+export type Draft = { supported?: boolean | null; queueId?: number; localCellId?: number; /** Every ban and pick, in draft order. */ turns?: DraftTurn[]; allies: DraftMember[]; enemies: DraftMember[]; bans: number[]; allyBans?: number[]; enemyBans?: number[]; canLock?: boolean; /** On your ban turn: the champion hovered to ban, 0 for none yet. */ banTurn?: number; pickable?: number[]; timer: { phase: string; remainingMs: number } | null };
 export type PageMode = "idle" | "planning" | "build";
-export type SuggestionTab = "recommended" | "all";
+export type SuggestionTab = "recommended" | "all" | "counters";
 export type Suggestion = { championId: number; name: string; winPct: number; games: number; flex?: boolean; reason?: string };
 export type ApplyStatus = { runes: boolean; spells: boolean; items: boolean };
 type Skill = "Q" | "W" | "E" | "R";
@@ -181,6 +182,18 @@ export function maxOrder(order: string | string[] | null | undefined, priority?:
   if (steps.length < 9) return [];
   const stats = (["Q", "W", "E"] as Skill[]).map(skill => ({ skill, count: steps.filter(step => step === skill).length, last: steps.lastIndexOf(skill) }));
   return stats.sort((a, b) => b.count - a.count || a.last - b.last).map(stat => stat.skill);
+}
+
+const PHASES: Record<string, string> = { PLANNING: "Declare intent", FINALIZATION: "Finalizing", GAME_STARTING: "Game starting" };
+/** What the draft waits for, under the clock. */
+export function turnLabel(draft: Draft | null): string {
+  const phase = draft?.timer?.phase ?? "";
+  if (PHASES[phase]) return PHASES[phase];
+  if (draft?.banTurn !== undefined) return "Your ban";
+  if (draft?.canLock) return "Your pick";
+  const turn = draft?.turns?.find(turn => turn.inProgress);
+  if (turn) return `${turn.ally ? "Your team" : "Enemy"} ${turn.kind === "ban" ? "bans" : "picks"}`;
+  return phase === "BAN_PICK" ? "Picks and bans" : "Waiting for draft";
 }
 
 /** Whole seconds left in the draft phase, counting down from when the draft was read. */

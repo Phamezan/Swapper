@@ -12,6 +12,7 @@ import * as cooldownModel from "./cooldownModel.ts";
 import * as proBuilds from "./champ-select-pro.ts";
 import * as runesPanelModel from "../runes/runesPanelModel.ts";
 import * as patchDisplay from "../patchDisplay.ts";
+import * as scoutDraft from "./ranked5s/draft.ts";
 import { fixtureView, fixtureDraft } from "./champ-select-fixtures.ts";
 
 // Execute the actual components with deterministic hooks and command/event boundaries.
@@ -71,13 +72,20 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
     "../patchDisplay": patchDisplay,
     "../settingsEvents": { useSettingsVersion: () => 0 },
+    "./ranked5s/draft": scoutDraft, "./ranked5s/useScouting": { useScouting: () => null },
+    "./ranked5s/useRankedScout": { useRankedScout: () => ({ scout: null, failed: false }) },
     ...environment.modules,
   };
-  const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const exports = {};
-  new Function("require", "exports", "document", "window", ...Object.keys(environment.globals ?? {}), code)(name => modules[name] ?? {}, exports, document, window, ...Object.values(environment.globals ?? {}));
+  const load = path => {
+    const code = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports = {};
+    new Function("require", "exports", "document", "window", ...Object.keys(environment.globals ?? {}), code)(name => modules[name] ?? {}, exports, document, window, ...Object.values(environment.globals ?? {}));
+    return exports;
+  };
+  for (const name of ["./draftActions", "./useDraftState", "./useDraftBuild", "./useDraftSelect"]) modules[name] = load(`${name}.ts`);
+  const exports = load(file);
   const render = value => { props = value ?? props; cursor = 0; result = exports[exportName](props); pending.splice(0).forEach(fn => fn()); return result; };
   return {
     render, calls, timers, document,
@@ -90,6 +98,8 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
 function nodes(tree) {
   if (!tree || typeof tree !== "object") return [];
   if (Array.isArray(tree)) return tree.flatMap(nodes);
+  // The hook-free parts of the champion select page.
+  if (["BuildWorkspace", "RoleButtons"].includes(tree.type?.name)) return nodes(tree.type(tree.props));
   return [tree, ...nodes(tree.props?.children)];
 }
 function textOf(tree) {
