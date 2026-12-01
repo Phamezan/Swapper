@@ -20,6 +20,7 @@ import { positionLabels } from "../runes/runesPanelModel";
 import { NearViewport } from "./NearViewport";
 import { AbilityHover } from "./AbilityHover";
 import { Picker } from "./Picker";
+import { pageStart, useProRows } from "./proRows";
 import { isBoots, mergeProPage, mixPro, proVariant, suggestionCaption, type ProPart, type BuildVariant as Variant } from "./champ-select-pro";
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
@@ -39,14 +40,14 @@ const PRO_STEP = 6;
 /** The auto-apply setting, shown inline on the champion select page. */
 export type AutoApply = { checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void };
 
-export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize, loading, laneInferred = false, enemyNames, matchupChip, actions = CLIENT_BUILD, children }: {
+export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize: proPages, loading, laneInferred = false, enemyNames, matchupChip, actions = CLIENT_BUILD, children }: {
   championId: number; name: string; lane: string; tier: string; build: ChampionBuild | null; liveView?: RunesView | null;
   /** The lane matchup, or each possible one; adds a "vs <enemy>" tab for each with its own build. */
   matchups?: MatchupView[]; autoApply?: AutoApply;
   /** Browsing only (champion pages, Matchups): no apply controls and no rune editing; champion select applies. */
   preview?: boolean;
   /** Draft pages through pro builds to fit the window without a scrolling list. */
-  proPageSize?: number;
+  proPageSize?: number | "fit";
   laneInferred?: boolean;
   /** Open on the matchup build instead of the most played one, when there is one. */
   preferMatchup?: boolean;
@@ -87,6 +88,13 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const [proLimit, setProLimit] = useState(PRO_STEP);
   const [proOffset, setProOffset] = useState(0);
   const [proError, setProError] = useState("");
+  const isFit = proPages === "fit";
+  const list = useRef<HTMLElement>(null);
+  const fitRows = useProRows(list, isFit && !!build, pros?.matches.length ?? 0, !!pros?.hasMore);
+  const proPageSize = isFit ? fitRows : proPages;
+  const proStart = isFit ? pageStart(proOffset, fitRows, pros?.matches.length ?? 0) : proOffset;
+  // Games known when the last page was asked for by itself: one that brought nothing new is not asked for again.
+  const filledFrom = useRef(0);
   const [flashKey, setFlashKey] = useState<FlashKey>("keep");
   useEffect(() => {
     let live = true;
@@ -157,6 +165,12 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
     setPros(null); setProLimit(PRO_STEP); setProOffset(0); setOtp(next);
   };
+  useEffect(() => {
+    const known = pros?.matches.length ?? 0;
+    if (!isFit || !pros?.hasMore || proLoading || proError || proStart + fitRows <= known || known <= filledFrom.current) return;
+    filledFrom.current = known;
+    void loadPros(pros.page + 1);
+  }, [isFit, pros, proLoading, proError, proStart, fitRows]);
   useEffect(() => () => { proRequest.current++; extraRequest.current++; }, []);
   // With auto-apply on, switching to another build (or editing its runes) applies it; set each render below.
   const autoRun = useRef<() => void>(() => {});
@@ -171,6 +185,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const loadPros = async (page: number) => {
     if (proBusy.current) return false;
     const request = ++proRequest.current;
+    if (page === 1) filledFrom.current = 0;
     proBusy.current = true; setProLoading(true);
     setProError("");
     try {
@@ -307,8 +322,9 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     {notice && <Notice>{notice}</Notice>}
   </>;
 
+  const proRows = pros?.matches.slice(proStart, proStart + (proPageSize ?? proLimit)) ?? [];
   return <div className={`fa-build-section cs-build-browser${hasToolbar ? " has-toolbar" : ""}`}>
-    <aside className="cs-build-list" aria-label="Browse builds">
+    <aside ref={list} className={`cs-build-list${isFit && proRows.length < fitRows ? " is-short" : ""}`} aria-label="Browse builds">
       {!preview && <div className="cs-list-tabs" role="group" aria-label="Build list">
         <button aria-pressed={listTab === "builds"} onClick={() => setListTab("builds")}>Builds · {laneLabel}</button>
         <button aria-pressed={listTab === "presets"} onClick={() => setListTab("presets")}>My presets{presets.length > 0 && <small>{presets.length}</small>}</button>
@@ -341,7 +357,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
           <button type="button" aria-pressed={!otp} onClick={() => showOtp(false)}>Pro</button>
           <button type="button" aria-pressed={otp} onClick={() => showOtp(true)}>OTP</button>
         </span></h3>
-      <div className="cs-build-entries">{pros?.matches.slice(proOffset, proOffset + (proPageSize ?? proLimit)).map(match => <Tooltip key={match.matchId} label={`${[match.team, match.league].filter(Boolean).join(" · ")} · ${match.kills}/${match.deaths}/${match.assists}`}><button className="cs-build-row is-pro" disabled={!!busy} aria-pressed={pro?.matchId === match.matchId} onClick={() => { extraRequest.current++; setExtraLoading(false); setPro(match); setProPart("all"); setCustom(null); setNotice(""); setFailed(null); }}>
+      <div className={`cs-build-entries${isFit ? " cs-pro-entries" : ""}`}>{proRows.map(match => <Tooltip key={match.matchId} label={`${[match.team, match.league].filter(Boolean).join(" · ")} · ${match.kills}/${match.deaths}/${match.assists}`}><button className="cs-build-row is-pro" disabled={!!busy} aria-pressed={pro?.matchId === match.matchId} onClick={() => { extraRequest.current++; setExtraLoading(false); setPro(match); setProPart("all"); setCustom(null); setNotice(""); setFailed(null); }}>
         <TeamLogo team={match.team} size={30} mode="desktop" className="cs-row-logo" />
         <span className="cs-row-text"><strong>{match.proName}</strong><small>{match.playedAgo}</small></span>
         <BuildIcons keystone={match.keystone} secondary={match.secondaryPageId} items={proVariant(match).items.items} />
@@ -350,11 +366,11 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       {pros?.stale && <CachedBadge stale updatedAt={pros.updatedAt} />}
       {proError && <p role="alert">{proError}</p>}
       {proLoading && (!pros || !proPageSize) ? <Skeleton label="Loading pro builds" rows={proPageSize ?? 4} height={46} /> : proError ? <button className="fa-text-button" onClick={() => void loadPros((pros?.page ?? 0) + 1)}>Retry</button>
-        : pros && !pros.matches.length ? <p>{otp ? "No recent OTP builds for this role." : "No recent pro builds for this role."}</p> : proPageSize && pros ? <nav className="cs-pro-pages" aria-label="Pro build pages">
-          <button className="fa-text-button" disabled={proOffset === 0 || proLoading} onClick={() => setProOffset(offset => Math.max(0, offset - proPageSize))}>Previous</button>
-          <span>{Math.floor(proOffset / proPageSize) + 1}</span>
-          <button className="fa-text-button" disabled={proLoading || (proOffset + proPageSize >= pros.matches.length && !pros.hasMore)} onClick={async () => {
-            const next = proOffset + proPageSize;
+        : pros && !pros.matches.length ? <p>{otp ? "No recent OTP builds for this role." : "No recent pro builds for this role."}</p> : proPageSize && pros ? (!isFit || pros.hasMore || pros.matches.length > proPageSize) && <nav className="cs-pro-pages" aria-label="Pro build pages">
+          <button className="fa-text-button" disabled={proStart === 0 || proLoading} onClick={() => setProOffset(Math.max(0, proStart - proPageSize))}>Previous</button>
+          <span>{Math.floor(proStart / proPageSize) + 1}</span>
+          <button className="fa-text-button" disabled={proLoading || (proStart + proPageSize >= pros.matches.length && !pros.hasMore)} onClick={async () => {
+            const next = proStart + proPageSize;
             if (next + proPageSize > pros.matches.length && pros.hasMore && !await loadPros(pros.page + 1)) return;
             setProOffset(next);
           }}>{proLoading ? "Loading…" : "Next"}</button>

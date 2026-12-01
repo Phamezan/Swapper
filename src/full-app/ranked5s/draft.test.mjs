@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, heat, isScoutQueue, isSecondPhase, matrixRows, percent, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
+import { existsSync } from "node:fs";
+import { frameTier, canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, heat, isScoutQueue, isSecondPhase, matrixRows, percent, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
 import { playedThere } from "./history.ts";
 import { NO_SCOUT, onAnswer, onCall, onEvent } from "./scoutState.ts";
 import { enemy, freeze, games, NOW, ROLES } from "./fixtures.mjs";
@@ -122,4 +123,16 @@ test("an answer that knows more players beats an older update, and a new call fo
   const state = onEvent(onCall(onAnswer(NO_SCOUT, scout(1, 3, "first"))), scout(1, 3, "old"));
   assert.equal(onAnswer(state, scout(1, 5, "more")).scout.label, "more");
   assert.equal(onAnswer(onCall(state), scout(1, 3, "again")).scout.label, "again");
+});
+
+test("the frame follows the solo rank, then flex, for every tier; unranked has none", () => {
+  const rank = tier => tier && { tier, division: "I", lp: 0 };
+  const frame = (solo, flex) => frameTier(enemy("a", [], { solo: rank(solo), flex: rank(flex) }));
+  for (const tier of ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]) {
+    assert.equal(frame(tier, "WOOD"), tier.toLowerCase());
+    assert.equal(frame(null, tier), tier.toLowerCase());
+    assert.ok(existsSync(new URL(`./frames/${tier.toLowerCase()}.webp`, import.meta.url)), tier);
+  }
+  assert.equal(frame(null, null), "");
+  assert.equal(frame("WOOD", null), "");
 });

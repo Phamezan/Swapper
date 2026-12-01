@@ -1,9 +1,10 @@
 import { ChampionIcon } from "../../runes/ChampionIcon";
+import { RankCrest } from "../../runes/RankCrest";
 import { ROLES } from "../championsModel";
 import { ChampionArt } from "../MatchupStrip";
 import { Tooltip } from "../ui/Tooltip";
-import { heat, playerName, rankText, ROLE_NAMES, sharePercent, type MatrixRow } from "./draft";
-import { EnemyFlyout } from "./EnemyFlyout";
+import { heat, playerName, rankCrest, rankText, ROLE_NAMES, sharePercent, type MatrixRow } from "./draft";
+import { EnemyFlyout, RoleFlyout } from "./EnemyFlyout";
 import { FitText } from "./FitText";
 import { HelmetIcon } from "./HelmetIcon";
 import { limitMet } from "./history";
@@ -17,13 +18,13 @@ const QUEUE_NAMES: Record<ScoutMet["queue"], string> = { ranked5s: "Ranked 5s", 
 const MIN_OPACITY = 0.4;
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-/** Where each player's games were. Nothing in the cells follows the draft. */
+/** Where each player's games were; a cell opens its champions. Nothing in the cells follows the draft. */
 export function RoleMatrix({ scouting, names }: { scouting: Scouting; names: Names }) {
   return <section className="fa-card r5-matrix" aria-label="Enemy roles">
     <div className="r5-row is-head" aria-hidden="true"><span>Enemy</span>{ROLES.map(role => <span key={role}>{HEADINGS[role]}</span>)}</div>
     {scouting.matrix.map(row => <div key={row.enemy.puuid} className="r5-row" role="group" aria-label={playerName(row.enemy)}>
       <Player enemy={row.enemy} scouting={scouting} names={names} />
-      {ROLES.map(role => <Cell key={role} row={row} role={role} names={names} />)}
+      {ROLES.map(role => <Cell key={role} row={row} role={role} scouting={scouting} names={names} />)}
     </div>)}
   </section>;
 }
@@ -32,7 +33,7 @@ function Player({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scout
   const { shown, more } = limitMet(enemy.met);
   return <div className="r5-player">
     <EnemyFlyout enemy={enemy} scouting={scouting} names={names} side="left">
-      <button type="button" className="r5-name"><b><FitText>{playerName(enemy)}</FitText></b><small><FitText>{rankText(enemy)}</FitText></small></button>
+      <button type="button" className="r5-name"><b><FitText>{playerName(enemy)}</FitText></b><small><RankCrest tier={rankCrest(enemy)} size={16} mode="desktop" /><FitText>{rankText(enemy)}</FitText></small></button>
     </EnemyFlyout>
     {shown.length > 0 && <div className="r5-met" role="list" aria-label="Played before">
       {shown.map((met, i) => <MetBadge key={`${met.at}-${i}`} met={met} names={names} />)}
@@ -49,13 +50,17 @@ function MetBadge({ met, names }: { met: ScoutMet; names: Names }) {
   </Tooltip>;
 }
 
-function Cell({ row: { enemy, shares, champions, main }, role, names }: { row: MatrixRow; role: ScoutRole; names: Names }) {
+function Cell({ row: { enemy, shares, champions, main }, role, scouting, names }: { row: MatrixRow; role: ScoutRole; scouting: Scouting; names: Names }) {
   const share = shares[role], champion = champions[role], value = sharePercent(share);
   const label = [`${playerName(enemy)} ${ROLE_NAMES[role]} ${value}`, champion && names.get(champion)].filter(Boolean).join(", ");
   const classes = ["r5-cell", share ? heat(share) : "is-empty", role === main && "is-best"].filter(Boolean).join(" ");
-  return <span role="img" aria-label={label} className={classes}>
+  const content = <>
     {champion ? <span className="r5-cell-art" style={{ opacity: MIN_OPACITY + share * (1 - MIN_OPACITY) }}><ChampionArt id={champion} name="" kind="loading" /></span> : <HelmetIcon />}
     <b aria-hidden="true">{value}</b>
     <u aria-hidden="true" style={{ transform: `scaleX(${share})` }} />
-  </span>;
+  </>;
+  if (!share) return <span role="img" aria-label={label} className={classes}>{content}</span>;
+  return <RoleFlyout enemy={enemy} role={role} share={share} scouting={scouting} names={names}>
+    <button type="button" aria-label={label} className={classes}>{content}</button>
+  </RoleFlyout>;
 }

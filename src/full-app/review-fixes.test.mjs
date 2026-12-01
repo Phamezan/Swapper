@@ -68,7 +68,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "radix-ui": { HoverCard: { Root: "hover-root", Trigger: "hover-trigger", Portal: "hover-portal", Content: "hover-content" } },
     "@tauri-apps/api/event": { listen: async (name, fn) => { handlers.set(name, fn); return () => handlers.delete(name); } },
     "../runes/types": runeTypes, "./champ-select-model": model, "./buildLogic": buildLogic, "./championsModel": championsModel, "./ui/format": format,
-    "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds,
+    "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { useProRows: () => 3, pageStart: offset => offset },
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
     "../patchDisplay": patchDisplay,
     "../settingsEvents": { useSettingsVersion: () => 0 },

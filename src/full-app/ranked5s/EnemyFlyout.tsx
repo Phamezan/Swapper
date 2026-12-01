@@ -1,11 +1,10 @@
-import { useRef, useState, type ReactElement, type Ref } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { HoverCard } from "radix-ui";
 import { ChampionIcon } from "../../runes/ChampionIcon";
 import { RankCrest } from "../../runes/RankCrest";
 import { RoleIcon } from "../../runes/RoleIcon";
-import { crestForTier } from "../buildLogic";
 import { ROLES } from "../championsModel";
-import { playerName, rankText, ROLE_NAMES, sharePercent } from "./draft";
+import { playerName, rankCrest, rankText, ROLE_NAMES, sharePercent } from "./draft";
 import { FitText } from "./FitText";
 import { sortMet, winRate } from "./history";
 import type { ScoutEnemy, ScoutMet, ScoutRole } from "./types";
@@ -17,6 +16,7 @@ type Played = { championId: number; role: ScoutRole | ""; games: number; rate: n
 const PLAYED_ROWS = 8;
 /** Below this the card fits on neither side of a name. */
 const MIN_SIDE_WIDTH = 640;
+const KEY_SCROLL: Record<string, number> = { ArrowDown: 60, ArrowUp: -60 };
 
 /** Most played first, one row per champion and role; the player card fills in while no game history is here. */
 export function mostPlayed(scouting: Pick<Scouting, "pools">, { puuid, topChampions }: ScoutEnemy): Played[] {
@@ -25,25 +25,47 @@ export function mostPlayed(scouting: Pick<Scouting, "pools">, { puuid, topChampi
   return (played.length ? played : card).sort((a, b) => b.games - a.games);
 }
 
-/** Hovering or focusing `children` (one button) shows everything known about the player; a click keeps it open
- *  until the next click, a click elsewhere or Escape. */
-export function EnemyFlyout({ enemy, scouting, names, side = "bottom", children }: {
-  enemy: ScoutEnemy; scouting: Scouting; names: Names; side?: "bottom" | "left"; children: ReactElement;
-}) {
+/** Hovering or focusing `children` (one button) shows `content`; a click keeps it open until the next click,
+ *  a click elsewhere or Escape. Focus stays on the button, so its arrow keys scroll the content. */
+function Flyout({ label, side = "bottom", content, children }: { label: string; side?: "bottom" | "left"; content: ReactNode; children: ReactElement }) {
   const [hovered, setHovered] = useState(false);
   const [kept, setKept] = useState(false);
   const trigger = useRef<HTMLElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const placed = window.innerWidth < MIN_SIDE_WIDTH ? "bottom" : side;
   const close = () => { setKept(false); setHovered(false); };
+  const scroll = (event: KeyboardEvent) => {
+    if (!card.current || !KEY_SCROLL[event.key]) return;
+    event.preventDefault();
+    card.current.scrollBy(0, KEY_SCROLL[event.key]);
+  };
   return <HoverCard.Root open={kept || hovered} onOpenChange={setHovered} openDelay={120} closeDelay={120}>
-    <HoverCard.Trigger asChild ref={trigger as Ref<HTMLAnchorElement>} aria-expanded={kept || hovered} onClick={() => (kept ? close() : setKept(true))}>{children}</HoverCard.Trigger>
+    <HoverCard.Trigger asChild ref={trigger as Ref<HTMLAnchorElement>} aria-expanded={kept || hovered} onKeyDown={scroll} onClick={() => (kept ? close() : setKept(true))}>{children}</HoverCard.Trigger>
     <HoverCard.Portal>
-      <HoverCard.Content className="r5-flyout" side={placed} align={placed === "left" ? "start" : "center"} sideOffset={8} collisionPadding={8} aria-label={`${playerName(enemy)}'s champions`}
+      <HoverCard.Content ref={card} className="r5-flyout" side={placed} align={placed === "left" ? "start" : "center"} sideOffset={8} collisionPadding={8} aria-label={label}
         onEscapeKeyDown={close} onPointerDownOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); else close(); }}>
-        <Content enemy={enemy} scouting={scouting} names={names} />
+        {content}
       </HoverCard.Content>
     </HoverCard.Portal>
   </HoverCard.Root>;
+}
+
+/** Everything known about the player. */
+export function EnemyFlyout({ enemy, scouting, names, side, children }: {
+  enemy: ScoutEnemy; scouting: Scouting; names: Names; side?: "bottom" | "left"; children: ReactElement;
+}) {
+  return <Flyout label={`${playerName(enemy)}'s champions`} side={side} content={<Content enemy={enemy} scouting={scouting} names={names} />}>{children}</Flyout>;
+}
+
+/** Every champion the player played in one role, most played first. */
+export function RoleFlyout({ enemy, role, share, scouting, names, children }: {
+  enemy: ScoutEnemy; role: ScoutRole; share: number; scouting: Scouting; names: Names; children: ReactElement;
+}) {
+  const rows = (scouting.pools[enemy.puuid]?.[role] ?? []).map(({ championId, games, winRate: rate }): Played => ({ championId, role: "", games, rate }));
+  return <Flyout label={`${playerName(enemy)}'s ${ROLE_NAMES[role].toLowerCase()} champions`} content={<>
+    <header className="is-role"><strong><FitText>{playerName(enemy)}</FitText></strong><span className="r5-fly-role"><Role role={role} />{sharePercent(share)}</span></header>
+    <PlayedList rows={rows} scouting={scouting} names={names} />
+  </>}>{children}</Flyout>;
 }
 
 const Role = ({ role }: { role: ScoutRole }) => <span role="img" aria-label={ROLE_NAMES[role]}><RoleIcon role={role} size={15} mode="desktop" /></span>;
@@ -53,12 +75,16 @@ function Content({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scou
   const rows = mostPlayed(scouting, enemy).slice(0, PLAYED_ROWS);
   return <>
     <header><strong><FitText>{playerName(enemy)}</FitText></strong>
-      <span className="r5-fly-rank"><RankCrest tier={crestForTier((enemy.solo ?? enemy.flex)?.tier)} size={30} mode="desktop" />{rankText(enemy)}</span></header>
+      <span className="r5-fly-rank"><RankCrest tier={rankCrest(enemy)} size={30} mode="desktop" />{rankText(enemy)}</span></header>
     <div className="r5-fly-roles">{shares && ROLES.filter(role => shares[role] > 0).map(role => <span key={role}><Role role={role} />{sharePercent(shares[role])}</span>)}</div>
-    {rows.length ? <ul>{rows.map(row => <PlayedRow key={`${row.championId}-${row.role}`} row={row} most={rows[0].games} name={names.get(row.championId) ?? "Champion"} gone={scouting.gone.has(row.championId)} />)}</ul>
-      : <p>No games found.</p>}
+    <PlayedList rows={rows} scouting={scouting} names={names} />
     {enemy.met.length > 0 && <Met met={sortMet(enemy.met)} names={names} />}
   </>;
+}
+
+function PlayedList({ rows, scouting, names }: { rows: Played[]; scouting: Scouting; names: Names }) {
+  if (!rows.length) return <p>No games found.</p>;
+  return <ul>{rows.map(row => <PlayedRow key={`${row.championId}-${row.role}`} row={row} most={rows[0].games} name={names.get(row.championId) ?? "Champion"} gone={scouting.gone.has(row.championId)} />)}</ul>;
 }
 
 function PlayedRow({ row: { championId, role, games, rate }, most, name, gone }: { row: Played; most: number; name: string; gone: boolean }) {

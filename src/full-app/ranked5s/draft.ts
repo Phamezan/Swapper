@@ -1,5 +1,6 @@
 import type { Draft, EnemyRoleInfo } from "../champ-select-model";
 import type { TierRow } from "../../runes/types";
+import { crestForTier } from "../buildLogic.ts";
 import { ROLES } from "../championsModel.ts";
 import { cleanHistories, type playedThere } from "./history.ts";
 import { freezeRows, type LikelyRow } from "./likely.ts";
@@ -97,8 +98,19 @@ export const canBanRow = (championId: number, allyHovers: ReadonlySet<number>) =
 export const chanceText = (value: number) => (value < 0.005 ? "<1%" : `${Math.min(99, Math.round(value * 100))}%`);
 
 /** Solo before Flex: one rank fits the row. */
-export function rankText({ solo, flex }: ScoutEnemy): string {
-  const rank = solo ?? flex;
+const shownRank = ({ solo, flex }: ScoutEnemy) => solo ?? flex;
+
+/** The crest of the shown rank, `all` when unranked. */
+export const rankCrest = (enemy: ScoutEnemy) => crestForTier(shownRank(enemy)?.tier);
+
+/** The loading screen frame of the shown rank; empty when unranked. */
+export function frameTier(enemy: ScoutEnemy): string {
+  const crest = rankCrest(enemy);
+  return crest === "all" ? "" : crest;
+}
+
+export function rankText(enemy: ScoutEnemy): string {
+  const rank = shownRank(enemy);
   if (!rank) return "Unranked";
   const tier = rank.tier.charAt(0) + rank.tier.slice(1).toLowerCase();
   return APEX_TIERS.includes(rank.tier) ? `${tier} ${rank.lp} LP` : `${tier} ${rank.division}`;

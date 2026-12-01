@@ -2129,7 +2129,9 @@ async function main() {
     await page.text('.r5-clock', 'Your ban');
     assert.equal(await page.evaluate("document.querySelectorAll('.r5-cell').length"), 25);
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[aria-label=\"Suggestions\"] button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))"), ['All:true', 'Best:false', 'Counters:false']);
-    assert.equal(await page.evaluate("document.querySelectorAll('button.r5-cell, .r5-cell[tabindex]').length"), 0, 'the matrix is display only');
+    assert.ok(await page.evaluate("[...document.querySelectorAll('.r5-cell')].every(cell => (cell.tagName === 'BUTTON') === (cell.querySelector('b').textContent !== '0%'))"), 'only cells with games open');
+    assert.ok(await page.evaluate("[...document.querySelectorAll('.r5-band .cs-slot')].every(slot => !!slot.querySelector('.r5-helmet') === slot.classList.contains('is-empty'))"), 'a helmet in every empty card');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.r5-card')].map(card => card.querySelector('.r5-frame')?.className.split('is-')[1] ?? '')"), ['master', 'diamond', 'grandmaster', 'emerald', '']);
     const cells = () => page.evaluate("JSON.stringify([...document.querySelectorAll('.r5-cell')].map(cell => cell.getAttribute('aria-label')))");
     const firstCells = await cells();
     // A click keeps the flyout open; the second click, Escape and a click elsewhere close it.
@@ -2150,6 +2152,24 @@ async function main() {
     await page.wait(opened, "the matrix name's flyout");
     await page.click('.r5-likely h2');
     await page.wait(shut, 'a click elsewhere closes the flyout');
+    // A matrix cell's dropdown behaves the same.
+    const cell = 'button.r5-cell';
+    const spot = await page.evaluate(`(box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }))(document.querySelector('${cell}').getBoundingClientRect())`);
+    await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...spot });
+    await page.wait(opened, 'hover opens the cell');
+    await moveAway();
+    await page.wait(shut, 'leaving closes the cell');
+    await page.click(cell);
+    await moveAway();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.ok(await page.evaluate(opened), 'a clicked cell stays after the pointer left');
+    await page.click(cell);
+    await page.wait(shut, 'the second click closes the cell');
+    await page.evaluate("document.activeElement.blur()");
+    await page.evaluate(`document.querySelector('${cell}').focus()`);
+    await page.wait(opened, 'focus opens the cell');
+    await press("Escape");
+    await page.wait(shut, 'Escape closes the cell');
     await page.evaluate("document.querySelector('.r5-card').focus()");
     await page.wait(opened, 'focus opens the flyout');
     await press("Escape");
@@ -2173,6 +2193,59 @@ async function main() {
     assert.equal(await cells(), firstCells, 'the draft changes nothing in the matrix');
     await page.click('.sim-bar button', 'Close simulator');
     await page.visible('.fa-draft-empty');
+  });
+  await check("Ranked 5s pro builds fill the list, page through every game and follow a resize", async () => {
+    const tallWindow = { width: 1920, height: 1300, deviceScaleFactor: 1, mobile: false };
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', tallWindow);
+    await navigate(`${draft}?fixture=idle&pro-pages=6`, '.fa-draft-empty button');
+    await page.click('.fa-draft-empty button');
+    await page.click('.sim-bar button', 'Skip to my turn');
+    await page.click('.r5-pick:not([aria-disabled=true])');
+    await page.click('.cs-lock-in');
+    await page.wait("document.querySelectorAll('.r5-ban-row [aria-label^=Banned]').length === 1", 'the ban');
+    await page.click('.sim-bar button', 'Skip to my turn');
+    await page.click('.cs-pick-select');
+    await page.visible('.cs-lock-in:not(:disabled)');
+    await page.click('.cs-lock-in');
+    const names = () => page.evaluate("[...document.querySelectorAll('.cs-pro-entries strong')].map(node => node.textContent)");
+    const room = () => page.evaluate(`(() => {
+      const list = document.querySelector('.cs-build-list');
+      return { rows: document.querySelectorAll('.cs-pro-entries > *').length, scrolls: list.scrollHeight > list.clientHeight,
+        short: Math.round(document.querySelector('.cs-build-grid').getBoundingClientRect().bottom - list.getBoundingClientRect().bottom) };
+    })()`);
+    const loaded = "![...document.querySelectorAll('.cs-pro-pages button')].some(button => button.textContent === 'Loading…')";
+    await page.wait(`document.querySelectorAll('.cs-pro-entries > *').length > 4 && ${loaded}`, 'more than the normal rows');
+    await page.settle();
+    const tall = await room();
+    assert.deepEqual([tall.scrolls, tall.short], [false, 0], 'the list ends with the build and does not scroll');
+    assert.equal(await page.evaluate("new Promise(done => { let changes = 0; const watch = new MutationObserver(list => { changes += list.length; }); watch.observe(document.querySelector('.cs-build-list'), { subtree: true, childList: true, attributes: true }); setTimeout(() => { watch.disconnect(); done(changes); }, 500); })"), 0, 'the rows are still');
+    const seen = await names();
+    while (seen.length < 24) {
+      const before = (await names())[0];
+      await page.click('.cs-pro-pages button', 'Next');
+      await page.wait(`document.querySelector('.cs-pro-entries strong').textContent !== ${JSON.stringify(before)} && ${loaded}`, 'the next page');
+      await page.settle();
+      seen.push(...await names());
+    }
+    assert.deepEqual(seen, Array.from({ length: 24 }, (_, i) => `Pro player ${String.fromCharCode(65 + i)}`), 'every game once, in order');
+    assert.ok(await page.evaluate("[...document.querySelectorAll('.cs-pro-pages button')].at(-1).disabled"), 'no page after the last');
+    if (seen.length % tall.rows) assert.ok((await room()).short > 0, 'a short page ends after its last row');
+    const first = (await names())[0];
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { ...tallWindow, height: 1000 });
+    await page.settle();
+    assert.ok((await names()).includes(first), 'the game shown first stays');
+    await page.click('.cs-pro-pages button', 'Previous');
+    await page.wait(`!document.querySelector('.cs-build-list.is-short') && document.querySelector('.cs-pro-entries strong').textContent !== ${JSON.stringify(first)}`, 'a full page in a smaller window');
+    await page.settle();
+    const small = await room();
+    assert.ok(small.rows >= 3 && small.rows < tall.rows, 'fewer rows in a smaller window');
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', tallWindow);
+    await page.click('.cs-pro-kind button', 'OTP');
+    await page.wait(`document.querySelectorAll('.cs-pro-entries > *').length === ${tall.rows} && ${loaded}`, 'as many OTP rows');
+    await navigate(`${draft}?fixture=locked`, '.cs-build-list');
+    await page.wait("document.querySelectorAll('.cs-build-row.is-pro').length === 3", 'three rows in other queues');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cs-pro-entries, .is-short').length"), 0);
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   });
   await check("A real draft closes the simulator", async () => {
     await navigate(fullApp, ".nav-group");

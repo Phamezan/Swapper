@@ -2,7 +2,7 @@
 .r5-rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .fa-frame .r5-rail h2 { margin: 0; padding-bottom: 8px; font-size: 16px; font-weight: 600; }
 .fa-frame .r5-quiet { margin: 0; color: var(--ui-text-2); font-size: 13px; }
-.fa-frame .dashboard-shell .fa-draft-page.r5-page .r5-rail > .fa-card { padding: 12px 14px; background: linear-gradient(180deg, rgb(105 8 26 / .62), rgb(20 17 23 / .92) 62%); }
+.fa-frame .dashboard-shell .fa-draft-page.r5-page .r5-rail > .fa-card { padding: 12px 14px; background: linear-gradient(180deg, #520918, #141117 62%); }
 .r5-rail .is-loss { color: var(--ui-loss); }
 
 /* ---------- Role matrix ---------- */
@@ -11,7 +11,10 @@
 .r5-row.is-head > :first-child { text-align: left; }
 .r5-player { display: flex; flex-direction: column; justify-content: center; min-width: 0; height: var(--r5-cell); }
 .fa-frame .r5-name { display: block; width: 100%; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; text-align: left; cursor: pointer; }
-.r5-name b, .r5-name small { display: block; }
+.r5-name b { display: block; }
+.fa-frame .r5-name small { display: flex; align-items: center; gap: 4px; }
+.r5-name .r5-fit { flex: 1; }
+.r5-name :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 16px; height: 16px; margin-block: -1px; }
 .r5-name b { font-size: 16px; font-weight: 600; line-height: 18px; }
 .fa-frame .r5-name small { color: #e5c786; font-size: 13px; line-height: 15px; font-variant-numeric: tabular-nums; }
 .r5-met { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
@@ -19,7 +22,7 @@
 .r5-met-badge.is-lost { border-color: var(--ui-loss); }
 .r5-met-badge :is(.champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; object-fit: cover; }
 .r5-met-more { color: var(--ui-text-2); font-size: 12px; }
-.fa-frame .r5-cell { --heat: #f7c948; position: relative; height: var(--r5-cell); overflow: hidden; border: 1px solid rgb(255 255 255 / .075); border-radius: 10px; background: rgb(8 8 11 / .45); color: #fff; }
+.fa-frame .r5-cell { --heat: #f7c948; position: relative; min-width: 0; padding: 0; font: inherit; height: var(--r5-cell); overflow: hidden; border: 1px solid rgb(255 255 255 / .075); border-radius: 10px; background: rgb(8 8 11 / .45); color: #fff; }
 .fa-frame .r5-cell.is-warm { --heat: #f4803c; }
 .fa-frame .r5-cell.is-hot { --heat: #e5484d; }
 .r5-cell-art { position: absolute; inset: 0; }
@@ -29,6 +32,8 @@
 .r5-cell > u { position: absolute; inset: auto 0 0; z-index: 2; height: 3px; background: var(--heat); transform-origin: 0; }
 .fa-frame .r5-cell.is-best { border: 2px solid var(--heat); }
 .r5-cell.is-empty > b { color: #8d8d97; font-weight: 500; }
+.fa-frame button.r5-cell { cursor: pointer; }
+.fa-frame button.r5-cell:is(:hover, [data-state="open"]) { border-color: var(--heat); }
 .r5-helmet { position: absolute; left: 0; right: 0; top: 12%; width: 100%; height: 50%; color: #4d5a63; }
 
 /* ---------- Likely enemy picks ---------- */

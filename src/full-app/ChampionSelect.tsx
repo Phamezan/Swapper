@@ -125,7 +125,7 @@ export function ChampionSelect(props: Props) {
       {mode === "planning" ? <div className="cs-planning">
         <PickSuggestions role={role} tier={view.tier} draft={draft} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} tanks={tanks} hovered={view.championId} tierList={props.championApi.tierList}
           controls={scouted ? roles : <>{roles}{rank}</>} rank={scouted ? rank : undefined} canLock={!!draft?.canLock} banTurn={banTurn} pickable={pickable} select={select} scouted={scouted} scouting={scouting} />
-      </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} pickers={<>{roles}{rank}</>} />}
+      </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} scouted={scouted} pickers={<>{roles}{rank}</>} />}
       {props.shopNotice && !props.shopNotice.ok && <Notice>{props.shopNotice.message}</Notice>}
     </div>
     {scouted && <ScoutRail scout={scout} failed={lookup.failed} scouting={scouting} names={names} banTurn={banTurn} busy={select.pending > 0 || select.locking > 0} onSelectBan={id => void select.hover(id)} />}
@@ -147,8 +147,8 @@ function RoleButtons({ role, onChange }: { role: string; onChange: (role: string
     aria-pressed={role === value} aria-label={label} onClick={() => onChange(value)}><RoleIcon role={value} size={18} mode="desktop" /></button></Tooltip>)}</div>;
 }
 
-function BuildWorkspace({ props, view, work, enemyIds, names, role, inferred, pickers }: {
-  props: Props; view: RunesView; work: ReturnType<typeof useDraftBuild>; enemyIds: number[]; names: Map<number, string>; role: string; inferred: boolean; pickers: ReactNode;
+function BuildWorkspace({ props, view, work, enemyIds, names, role, inferred, scouted, pickers }: {
+  props: Props; view: RunesView; work: ReturnType<typeof useDraftBuild>; enemyIds: number[]; names: Map<number, string>; role: string; inferred: boolean; scouted: boolean; pickers: ReactNode;
 }) {
   // One known laner drives counters and cooldowns; several candidates each get a build tab to choose from.
   const enemyId = enemyIds.length === 1 ? enemyIds[0] : 0;
@@ -158,7 +158,7 @@ function BuildWorkspace({ props, view, work, enemyIds, names, role, inferred, pi
   return <>
     {enemyId > 0 && view.championId > 0 && <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
       champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}
-    <BuildPanel championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={work.build} loading={work.loading} liveView={view} matchups={work.matchups} proPageSize={3} laneInferred={inferred}
+    <BuildPanel championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={work.build} loading={work.loading} liveView={view} matchups={work.matchups} proPageSize={scouted ? "fit" : 3} laneInferred={inferred}
       enemyNames={enemyIds.map(enemyNameOf).filter(Boolean).join(" or ")} actions={props.source?.build ?? CLIENT_BUILD}
       matchupChip={enemyId > 0 && stats ? <Tooltip label={`${fmtCount(stats.games)} games`}><span className="cs-matchup-chip">{fmtPct(stats.winPct)} in this lane</span></Tooltip> : undefined}
       autoApply={{ checked: view.autoApply, disabled: props.busy, onChange: props.onToggleAutoApply }}>

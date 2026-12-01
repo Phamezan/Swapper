@@ -14,7 +14,6 @@
 }
 .fa-frame .dashboard-shell :is(.dashboard-main, .full-app-embedded .main-panel):has(.r5-page) {
   container: r5 / inline-size; padding: 14px 16px;
-  background: radial-gradient(1100px 680px at 0 0, #0c3360, transparent 72%), radial-gradient(1200px 800px at 100% 0, #690014, transparent 70%), #0b0d12;
 }
 .fa-frame .r5-page :is(.r5-band, .cs-planning, .r5-rail) :is(button, input, [tabindex]):focus-visible { outline: 2px solid #cdfafa; outline-offset: 2px; }
 .fa-frame .r5-page .cs-search input:focus-visible { outline: 0; }
@@ -30,7 +29,7 @@
 /* ---------- Band ---------- */
 .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band {
   display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); gap: 10px; padding: 12px 14px;
-  background: linear-gradient(90deg, rgb(12 70 125 / .72), rgb(18 20 27 / .88) 47%, rgb(18 20 27 / .88) 53%, rgb(150 24 44 / .6));
+  background: linear-gradient(90deg, #0c4073, #11141a 47%, #11141a 53%, #820f23);
 }
 .r5-side { display: grid; gap: 8px; min-width: 0; }
 .r5-side.is-ally { --r5-side: var(--r5-ally); --r5-line: rgb(10 150 170 / .65); }
@@ -41,11 +40,13 @@
 .r5-ban-row > .is-now { border: 2px solid var(--r5-side); }
 .r5-ban-row :is(.champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 7px; object-fit: cover; }
 .r5-ban-row > .is-banned::after { content: ""; position: absolute; left: -4px; right: -4px; top: 13px; height: 2px; background: #fe5a4e; transform: rotate(-45deg); }
+.r5-side.is-enemy > .r5-team { column-gap: 14px; }
 .r5-team { display: grid; align-items: start; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; min-width: 0; }
 .fa-frame .r5-page .r5-band .cs-slot { height: clamp(150px, 21vh, 250px); border: 1px solid var(--r5-line); border-radius: 12px; background: linear-gradient(180deg, #1d1d22, #131317); box-shadow: none; }
 .fa-frame .r5-page .r5-band .cs-slot-art::after { inset: 35% 0 0; background: linear-gradient(transparent, rgb(8 8 11 / .92)); }
 .fa-frame .r5-page .r5-band .cs-slot.is-hover .fa-card-art { opacity: 1; filter: saturate(.9) brightness(.72); }
 .r5-page .r5-band .cs-slot-placeholder { display: none; }
+.r5-band .r5-helmet { z-index: -1; top: 16%; height: 48%; color: rgb(255 255 255 / .1); }
 .fa-frame .r5-page .r5-band .cs-slot-role { top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 8px; color: #dcdce2; }
 .fa-frame .r5-page .r5-band .cs-slot-locked { top: 15px; right: 9px; width: 12px; }
 .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 10px 9px; grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -55,16 +56,35 @@
 .r5-fit > span { display: inline-block; }
 .fa-frame .r5-page .r5-card { display: block; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .fa-frame .r5-page .r5-band .cs-slot-copy > small { color: #c9c9d1; font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.fa-frame .r5-page .r5-band .cs-slot.is-laner { border: 2px solid var(--r5-gold); }
+.fa-frame .r5-page .r5-band .cs-slot.is-laner { border-color: var(--r5-line); }
 .fa-frame .r5-page .r5-band .cs-slot.is-laner .cs-slot-state { color: #e3bd6b; }
 .fa-frame .r5-page .r5-band .cs-slot.is-you { border: 2px solid var(--r5-you); }
 .fa-frame .r5-page .r5-band .cs-slot.is-you :is(.cs-slot-state, .cs-slot-role) { color: var(--r5-you); }
 .fa-frame .r5-page .r5-band .cs-slot::after { content: none; }
 .fa-frame .r5-page .r5-band .cs-slot.is-now { border-color: var(--r5-side); }
 .fa-frame .r5-page .r5-band .cs-slot.is-now::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; background: var(--r5-side); box-shadow: none; }
-.fa-frame .r5-page .r5-side.is-enemy .r5-card:is(:hover, [data-state="open"]) .cs-slot { border-color: var(--r5-enemy); }
-.r5-top { position: absolute; top: 46px; left: 8px; right: 8px; display: flex; gap: 5px; }
-.r5-page .r5-top :is(.champion-icon, .champion-icon-fallback) { flex: 0 1 30px; min-width: 0; width: 30px; height: auto; aspect-ratio: 1; border: 1px solid var(--r5-edge); border-radius: 8px; object-fit: cover; }
+.fa-frame .r5-page .r5-side.is-enemy .r5-card:not(.is-framed):is(:hover, [data-state="open"]) .cs-slot { border-color: var(--r5-enemy); }
+
+/* ---------- Rank frames ---------- */
+/* League's own art, every crop 448x758 with its rails 24px in. All pieces scale with the card's width and only
+   the plain rails stretch, so the ornaments keep their shape at any card size. */
+.fa-frame .r5-page .r5-card { position: relative; container-type: inline-size; }
+.fa-frame .r5-page .r5-band .r5-card.is-framed .cs-slot { border-color: transparent; border-radius: 4px; }
+.fa-frame .r5-page .r5-band .r5-card .cs-slot-role { top: 12cqi; left: 6cqi; }
+.fa-frame .r5-page .r5-band .r5-card .cs-slot-locked { top: calc(12cqi + 7px); right: 7cqi; }
+.fa-frame .r5-page .r5-band .r5-card .cs-slot-copy { inset: auto 7cqi 16cqi; }
+.r5-frame { position: absolute; inset: -5.5cqi -6cqi -2.5cqi; z-index: 1; border: 0 solid transparent; border-width: 37.5cqi 20cqi 27.5cqi; border-image: 150 80 110 / 1; pointer-events: none; }
+.r5-card:is(:hover, [data-state="open"]) > .r5-frame { filter: brightness(1.25); }
+.r5-frame.is-iron { border-image-source: url("./frames/iron.webp"); }
+.r5-frame.is-bronze { border-image-source: url("./frames/bronze.webp"); }
+.r5-frame.is-silver { border-image-source: url("./frames/silver.webp"); }
+.r5-frame.is-gold { border-image-source: url("./frames/gold.webp"); }
+.r5-frame.is-platinum { border-image-source: url("./frames/platinum.webp"); }
+.r5-frame.is-emerald { border-image-source: url("./frames/emerald.webp"); }
+.r5-frame.is-diamond { border-image-source: url("./frames/diamond.webp"); }
+.r5-frame.is-master { border-image-source: url("./frames/master.webp"); }
+.r5-frame.is-grandmaster { border-image-source: url("./frames/grandmaster.webp"); }
+.r5-frame.is-challenger { border-image-source: url("./frames/challenger.webp"); }
 .r5-clock { display: grid; place-content: center; gap: 4px; text-align: center; }
 .r5-clock > strong { font-size: 58px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
 .r5-clock > span { color: #c9c9d1; font-size: 15px; font-weight: 500; }
@@ -117,11 +137,39 @@
 .r5-page .cs-pick-games { color: #c9c9d1; font-size: 13px; }
 .r5-page .cs-corners { inset: 6px 6px auto; }
 
+/* ---------- Build ---------- */
+/* Only layout and spacing differ from the normal build panel. The list is out of flow: the build sets the height, the list fits its rows to it. */
+.r5-page .cs-workspace > .fa-build-section.cs-build-browser { position: relative; flex: 1 0 auto; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: absolute; grid-area: 2 / 1 / 3 / 2; inset: 0 0 auto; display: flex; flex-direction: column; height: 100%; min-height: 0; max-height: 100%; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > * { flex: none; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list.is-short { height: auto; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-pro-entries { flex: 1 0 auto; align-content: space-between; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-grid { grid-template-rows: minmax(auto, 1fr) minmax(auto, 1.6fr); }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-area { grid-template-rows: auto auto 1fr; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-area > div:last-child > .cs-skill-grid { align-self: stretch; align-content: space-evenly; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-item-area { display: flex; flex-direction: column; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items-wrap { display: flex; flex: 1; flex-direction: column; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items { flex: 1; align-content: space-evenly; }
+/* Beside the runes in a tall window, everything grows a little with it and the items stand in two columns. */
+@media (min-height: 1000px) {
+  @container draft (min-width: 861px) {
+    .fa-frame .fa-draft-page.r5-page .fa-build-section { --r5-more: calc(100vh - 1000px); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items .ui-slot { width: clamp(32px, 32px + var(--r5-more) * .06, 58px); height: clamp(32px, 32px + var(--r5-more) * .06, 58px); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-row > b { height: clamp(16px, 16px + var(--r5-more) * .05, 36px); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.fa-spells :is(img, .spell-icon-fallback), .fa-ability) { width: clamp(32px, 32px + var(--r5-more) * .05, 52px); height: clamp(32px, 32px + var(--r5-more) * .05, 52px); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row { --rune: clamp(28px, min(20cqi, 5.6vh), 78px); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: clamp(34px, min(20cqi, 6.6vh), 88px); }
+    .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { --rune: clamp(24px, min(14cqi, 3.6vh), 48px); }
+  }
+}
+
 /* ---------- Widths ---------- */
 @media (max-width: 1500px) {
   .fa-frame .fa-draft-page.r5-page:not(.is-idle) { grid-template-columns: minmax(0, 1fr) 400px; }
   .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.2fr); padding: 8px 10px; }
   .r5-team { gap: 5px; }
+  .r5-side.is-enemy > .r5-team { column-gap: 9px; }
   .fa-frame .r5-page .r5-band .cs-slot { height: clamp(116px, 15.5vh, 190px); }
   .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 4px 6px; }
   .fa-frame .r5-page .r5-band .cs-slot-copy strong { font-size: 15px; }
@@ -157,7 +205,7 @@
 @container draft (max-width: 560px) {
   .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-build-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.cs-build-list, .cs-build-grid) { grid-column: 1; grid-row: auto; }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { height: auto; min-height: 0; max-height: 320px; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: static; height: auto; max-height: none; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-controls .cs-apply-bar { flex-wrap: wrap; }
 }
 @container draft (max-width: 680px) {
@@ -173,7 +221,6 @@
   .fa-frame .r5-page .r5-band .cs-slot-copy strong { font-size: 12px; letter-spacing: -.02em; }
   .fa-frame .r5-page .r5-band .cs-slot { height: 164px; }
   .fa-frame .r5-page .r5-band .cs-slot-role { top: 5px; left: 5px; width: 24px; height: 24px; }
-  .r5-top { top: 34px; left: 5px; right: 5px; gap: 2px; }
   .fa-frame .r5-page .cs-picks .cs-picks-head { grid-template-columns: minmax(0, 1fr); }
   .fa-frame .r5-page .cs-lock-in { width: calc(100% - 10px); max-width: none; justify-self: center; }
   .r5-page .cs-picks-head > .cs-picks-tools { flex-wrap: wrap; }
