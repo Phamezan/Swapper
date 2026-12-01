@@ -29,7 +29,7 @@
 /* ---------- Band ---------- */
 .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band {
   display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); gap: 10px; padding: 12px 14px;
-  background: linear-gradient(90deg, #0c4073, #11141a 47%, #11141a 53%, #820f23);
+  background: linear-gradient(90deg, #0c4073, #11141a 47%, #11141a 53%, #820f23) border-box;
 }
 .r5-side { display: grid; gap: 8px; min-width: 0; }
 .r5-side.is-ally { --r5-side: var(--r5-ally); --r5-line: rgb(10 150 170 / .65); }

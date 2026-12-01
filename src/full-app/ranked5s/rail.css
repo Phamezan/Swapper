@@ -2,7 +2,7 @@
 .r5-rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .fa-frame .r5-rail h2 { margin: 0; padding-bottom: 8px; font-size: 16px; font-weight: 600; }
 .fa-frame .r5-quiet { margin: 0; color: var(--ui-text-2); font-size: 13px; }
-.fa-frame .dashboard-shell .fa-draft-page.r5-page .r5-rail > .fa-card { padding: 12px 14px; background: linear-gradient(180deg, #520918, #141117 62%); }
+.fa-frame .dashboard-shell .fa-draft-page.r5-page .r5-rail > .fa-card { padding: 12px 14px; background: linear-gradient(180deg, #520918, #141117 62%) border-box; }
 .r5-rail .is-loss { color: var(--ui-loss); }
 
 /* ---------- Role matrix ---------- */
