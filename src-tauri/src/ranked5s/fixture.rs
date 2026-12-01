@@ -1,5 +1,5 @@
 //! Debug builds only: the simulator's enemies, from a private file that is never committed.
-use super::{opgg, Enemy, Game, Met, Queue, Rank, Role, Scout, SourceState, Sources, SAME_GAME_MS};
+use super::{history, opgg, Enemy, Game, Met, Queue, Rank, Role, Scout, SourceState, Sources, SAME_GAME_MS};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -41,7 +41,7 @@ fn is_own_game(game: &Game, met: &[Met]) -> bool {
 }
 
 fn scout(teams: &Value, team: usize) -> Option<Scout> {
-    let mut parsed = vec![];
+    let (mut parsed, mut ugg) = (vec![], vec![]);
     let enemies = teams[team]["players"].as_array()?.iter().filter_map(|p| {
         let riot_id = format!("{}#{}", p["gameName"].as_str()?, p["tagLine"].as_str()?);
         let mut enemy = Enemy::new(p["puuid"].as_str()?, riot_id, p["cellId"].as_i64()?);
@@ -50,11 +50,14 @@ fn scout(teams: &Value, team: usize) -> Option<Scout> {
         enemy.met = field::<Vec<SavedMet>>(p, "met").unwrap_or_default().into_iter().map(Met::from).collect();
         let games = p["opgg"].as_str().and_then(opgg::parse);
         parsed.push(games.is_some());
-        enemy.add_games(games.unwrap_or_default().into_iter().filter(|game| !is_own_game(game, &enemy.met)).collect::<Vec<_>>());
+        let rows = p["ugg"].as_array().map(|rows| history::ugg_games(rows));
+        ugg.push(rows.is_some());
+        let evidence: Vec<Game> = games.into_iter().chain(rows).flatten().filter(|game| !is_own_game(game, &enemy.met)).collect();
+        enemy.add_games(evidence);
         Some(enemy)
     }).collect();
     let off = SourceState::Off;
-    Some(Scout { game_id: team as u64 + 1, enemies, sources: Sources { card: off, opgg: SourceState::of(&parsed), ugg: off, client: off } })
+    Some(Scout { game_id: team as u64 + 1, enemies, sources: Sources { card: off, opgg: SourceState::of(&parsed), ugg: if ugg.contains(&true) { SourceState::of(&ugg) } else { off }, client: off } })
 }
 
 /// The scout, plus the champion each player really locked (`championId`), which only the simulator reads.
@@ -115,6 +118,21 @@ class S: result
         assert_eq!(enemy["championId"], 101);
         let ids: Vec<_> = enemy["games"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();
         assert_eq!(ids, ["other-champion", "earlier"]);
+    }
+
+    #[test]
+    fn ugg_rows_are_read_through_the_real_parser_without_the_own_game() {
+        let at = 1_796_032_800_000_u64;
+        let row = |id: u64, champion: i64, at: u64| json!({"matchId": id, "matchCreationTime": at, "matchDuration": 1800, "queueType": "ranked_solo_5x5",
+            "role": 5, "championId": champion, "win": true, "kills": 1, "deaths": 1, "assists": 1, "cs": 1, "jungleCs": 1});
+        let met = json!([{"championId": 101, "role": "mid", "youWon": true, "at": at, "queue": "ranked5s"}]);
+        let teams = json!([{"players": [{"puuid": "invented-1", "gameName": "Example", "tagLine": "TAG", "cellId": 3, "met": met,
+            "ugg": [row(1, 101, at + 20_000), row(2, 102, at), row(3, 101, at - 86_400_000), {"odd": true}]}]}]);
+        let value = fixture(&teams, 0).unwrap();
+        let games = value["enemies"][0]["games"].as_array().unwrap();
+        assert_eq!(games.iter().map(|g| g["id"].as_str().unwrap()).collect::<Vec<_>>(), ["2", "3"]);
+        assert!(games.iter().all(|g| g["source"] == "ugg" && g["queue"] == "solo" && g["role"] == "mid"));
+        assert_eq!(value["sources"]["ugg"], "ok");
     }
 
     /// Needs the private file, or `SWAPPER_RANKED5S_FIXTURE`.

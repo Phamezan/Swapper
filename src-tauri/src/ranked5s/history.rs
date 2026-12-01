@@ -9,7 +9,11 @@ use std::time::Duration;
 const DETAILS_FOR: Duration = Duration::from_secs(8);
 
 pub(super) async fn ugg(riot_id: &str) -> Option<Vec<Game>> {
-    Some(crate::live_game::quick_history(riot_id).await?.iter().filter_map(ugg_game).collect())
+    Some(ugg_games(&crate::live_game::quick_history(riot_id).await?))
+}
+
+pub(super) fn ugg_games(rows: &[Value]) -> Vec<Game> {
+    rows.iter().filter_map(ugg_game).collect()
 }
 
 fn ugg_game(row: &Value) -> Option<Game> {

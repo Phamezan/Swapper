@@ -1,8 +1,8 @@
 import { ChampionArt } from "../MatchupStrip";
 import { Skeleton } from "../ui/States";
-import { BanList } from "./BanList";
-import { isPending, percent, playerName, ROLE_NAMES, sourceNote } from "./draft";
-import { expectedChampion, rankText, RoleMatrix } from "./RoleMatrix";
+import { isPending, percent, playerName, rankText, ROLE_NAMES, sourceNote } from "./draft";
+import { LikelyPicks } from "./LikelyPicks";
+import { expectedChampion, RoleMatrix } from "./RoleMatrix";
 import type { RankedScout } from "./types";
 import type { LaneOpponent, Scouting } from "./useScouting";
 import "./rail.css";
@@ -21,8 +21,8 @@ export function ScoutRail({ scout, failed, scouting, names, banTurn, busy, onSel
   const note = scout ? sourceNote(scout) : "";
   return <aside className="r5-rail" aria-label="Enemy scouting">
     <RoleMatrix scouting={scouting} names={names} />
-    {scouting.bansOver ? <LaneCard lane={scouting.lane} scouting={scouting} names={names} />
-      : <BanList scouting={scouting} names={names} banTurn={banTurn} busy={busy} onSelect={onSelectBan} />}
+    {scouting.picksOver ? <LaneCard lane={scouting.lane} scouting={scouting} names={names} />
+      : <LikelyPicks scouting={scouting} names={names} banTurn={banTurn} busy={busy} onSelect={onSelectBan} />}
     {note && <p className="r5-quiet r5-note" role="status">{note}</p>}
   </aside>;
 }

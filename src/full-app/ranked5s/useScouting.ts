@@ -2,8 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import type { Draft, EnemyRoleInfo } from "../champ-select-model";
 import type { TierRow } from "../../runes/types";
 import { ROLES } from "../championsModel";
-import { banList, type BanRow } from "./bans";
-import { championRoles, draftFacts, enemyChampions, enemyRoles, isSecondPhase, pinsOf, roleAssignment, rowOrder, shownBans, TOTAL_BANS, type DraftFacts } from "./draft";
+import { likelyPicks, type LikelyRow } from "./likely";
+import { bestRoles, championRoles, draftFacts, enemyChampions, enemyRoles, isSecondPhase, pinsOf, rowOrder, shownRows, unavailableIds, type DraftFacts } from "./draft";
 import { playedThere } from "./history";
 import { laneOpponent, pinRole, roleOdds, type ChampionByPlayer, type ChampionRoles, type Pins, type TeamOdds } from "./roles";
 import type { RankedScout, ScoutEnemy, ScoutRole } from "./types";
@@ -11,12 +11,13 @@ import type { RankedScout, ScoutEnemy, ScoutRole } from "./types";
 export type Pool = ReturnType<typeof playedThere>;
 export type LaneOpponent = { enemy: ScoutEnemy; role: ScoutRole; probability: number; pinned: boolean; championId: number };
 export type Scouting = {
-  enemies: ScoutEnemy[]; odds: TeamOdds; assignment: Record<string, ScoutRole>; locks: ChampionByPlayer;
+  enemies: ScoutEnemy[]; odds: TeamOdds; best: Record<string, ScoutRole>; locks: ChampionByPlayer;
   pools: Record<string, Record<ScoutRole, Pool>>; pins: Pins; pin: (puuid: string, role: ScoutRole) => void;
-  bans: BanRow[]; gone: ReadonlySet<number>; bansOver: boolean; enemyInfo: EnemyRoleInfo[]; lane: LaneOpponent | null;
+  likely: LikelyRow[]; gone: ReadonlySet<number>; /** Hovered by your team: listed, but not yours to ban. */ allyHovers: ReadonlySet<number>; picksOver: boolean;
+  enemyInfo: EnemyRoleInfo[]; lane: LaneOpponent | null;
 };
 
-type Team = { enemies: ScoutEnemy[]; locks: ChampionByPlayer; odds: TeamOdds; assignment: Record<string, ScoutRole> };
+type Team = { enemies: ScoutEnemy[]; locks: ChampionByPlayer; odds: TeamOdds; best: Record<string, ScoutRole> };
 const NO_ENEMIES: ScoutEnemy[] = [];
 
 /** The same object until its content changes, so an event that only moves the timer recomputes nothing. */
@@ -33,37 +34,36 @@ function useTeam(scout: RankedScout | null, facts: DraftFacts, pins: Pins, roles
   const enemies = scout?.enemies ?? NO_ENEMIES;
   const { locks, hovers } = useStable(enemyChampions(facts, enemies));
   const odds = useMemo(() => roleOdds(enemies, locks, hovers, pins, now, roles), [enemies, locks, hovers, pins, now, roles]);
-  const assignment = useMemo(() => roleAssignment(odds), [odds]);
-  return { enemies, locks, odds, assignment };
+  const best = useMemo(() => bestRoles(odds), [odds]);
+  return { enemies, locks, odds, best };
 }
 
-function useBans({ enemies, locks, odds }: Team, facts: DraftFacts, roles: ChampionRoles, now: number, gameId: number): BanRow[] {
-  const shown = useRef<{ gameId: number; rows: BanRow[] }>({ gameId: 0, rows: [] });
+function useLikely({ enemies, locks, odds }: Team, facts: DraftFacts, roles: ChampionRoles, now: number, gameId: number): LikelyRow[] {
+  const shown = useRef<{ gameId: number; rows: LikelyRow[] }>({ gameId: 0, rows: [] });
   return useMemo(() => {
-    if (facts.bansDone >= TOTAL_BANS) return [];
-    const fresh = banList({ enemies, odds, locks, bans: facts.bans, locked: facts.locked, allyHovers: facts.allyHovers, secondPhase: isSecondPhase(facts), now, championRoles: roles });
-    const rows = shownBans(shown.current.gameId === gameId ? shown.current.rows : [], fresh, facts);
+    if (facts.enemiesLocked) return [];
+    const fresh = likelyPicks({ enemies, odds, locks, bans: facts.bans, locked: facts.locked, secondPhase: isSecondPhase(facts), now, championRoles: roles });
+    const rows = shownRows(shown.current.gameId === gameId ? shown.current.rows : [], fresh, facts);
     shown.current = { gameId, rows };
     return rows;
   }, [enemies, odds, locks, facts, now, roles, gameId]);
 }
 
-function useRows(assignment: Record<string, ScoutRole>, frozen: boolean, gameId: number): string[] {
+function useRows(best: Record<string, ScoutRole>, frozen: boolean, gameId: number): string[] {
   const order = useRef<{ gameId: number; rows: string[] }>({ gameId: 0, rows: [] });
   return useMemo(() => {
-    const rows = rowOrder(order.current.gameId === gameId ? order.current.rows : [], assignment, frozen);
+    const rows = rowOrder(order.current.gameId === gameId ? order.current.rows : [], best, frozen);
     order.current = { gameId, rows };
     return rows;
-  }, [assignment, frozen, gameId]);
+  }, [best, frozen, gameId]);
 }
 
-/** The player the matrix puts in the lane; a short team may have nobody assigned there. */
-function findLane({ enemies, odds, assignment, locks }: Team, role: string, pins: Pins): LaneOpponent | null {
+/** The player with the highest chance in your lane. */
+function findLane({ enemies, odds, locks }: Team, role: string, pins: Pins): LaneOpponent | null {
   const lane = ROLES.find(known => known === role);
-  if (!lane) return null;
-  const puuid = Object.keys(assignment).find(id => assignment[id] === lane) ?? laneOpponent(odds, lane)?.puuid;
-  const enemy = enemies.find(enemy => enemy.puuid === puuid);
-  return enemy ? { enemy, role: lane, probability: odds[enemy.puuid][lane], pinned: pins[enemy.puuid] === lane, championId: locks[enemy.puuid] ?? 0 } : null;
+  const found = lane && laneOpponent(odds, lane);
+  const enemy = found && enemies.find(enemy => enemy.puuid === found.puuid);
+  return enemy ? { enemy, role: lane, probability: found.probability, pinned: pins[enemy.puuid] === lane, championId: locks[enemy.puuid] ?? 0 } : null;
 }
 
 /** Everything the scouting column shows, and what it tells the rest of the page. Null while no enemy is known. */
@@ -74,16 +74,17 @@ export function useScouting({ draft, scout, roleLists, role }: { draft: Draft | 
   const roles = useMemo(() => championRoles(roleLists), [roleLists]);
   const { pins, pin } = usePins(gameId);
   const team = useTeam(scout, facts, pins, roles, now);
-  const { enemies, odds, assignment, locks } = team;
-  const bans = useBans(team, facts, roles, now, gameId);
-  const rows = useRows(assignment, facts.bansStarted, gameId);
+  const { enemies, odds, best, locks } = team;
+  const likely = useLikely(team, facts, roles, now, gameId);
+  const rows = useRows(best, facts.bansStarted, gameId);
   const pools = useMemo(() => Object.fromEntries(enemies.map(enemy => [enemy.puuid,
     Object.fromEntries(ROLES.map(role => [role, playedThere(enemy, role)])) as Record<ScoutRole, Pool>])), [enemies]);
-  const enemyInfo = useMemo(() => enemyRoles(facts, enemies, odds, assignment), [facts, enemies, odds, assignment]);
-  const gone = useMemo(() => new Set([...facts.bans, ...facts.locked]), [facts]);
+  const enemyInfo = useMemo(() => enemyRoles(facts, enemies, odds, best), [facts, enemies, odds, best]);
+  const gone = useMemo(() => new Set(unavailableIds(facts)), [facts]);
+  const allyHovers = useMemo(() => new Set(facts.allyHovers), [facts]);
   if (!enemies.length) return null;
   return {
-    enemies: rows.flatMap(puuid => enemies.find(enemy => enemy.puuid === puuid) ?? []), odds, assignment, locks, pools, pins, pin, bans, gone,
-    bansOver: facts.bansDone >= TOTAL_BANS, enemyInfo, lane: findLane(team, role, pins),
+    enemies: rows.flatMap(puuid => enemies.find(enemy => enemy.puuid === puuid) ?? []), odds, best, locks, pools, pins, pin, likely, gone, allyHovers,
+    picksOver: facts.enemiesLocked, enemyInfo, lane: findLane(team, role, pins),
   };
 }

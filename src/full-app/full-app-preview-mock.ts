@@ -66,6 +66,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
   const startsInDraft = !live && (params.has("draft") || params.has("draft-guide") || params.has("glass-draft"));
   let gamePhase = live ? "InProgress" : startsInDraft ? "ChampSelect" : "None";
   let gameSupported = !params.has("unsupported");
+  let gameQueue = 420;
 
   const previewMod = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
     id, name, author: "Ada", version: "1.0.0", category: "champion-skin", champion: "Ahri",
@@ -296,7 +297,8 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
   const liveChecks: boolean[] = [];
   Object.assign(window, {
     searchCalls, liveChecks, previewNavigate: (target: string) => emit("navigate", target),
-    async previewGamePhase(phase: string, supported = true) {
+    async previewGamePhase(phase: string, supported = true, queueId = 420) {
+      gameQueue = queueId;
       gamePhase = phase;
       gameSupported = supported;
       live = ["GameStart", "InProgress", "Reconnect"].includes(phase);
@@ -322,7 +324,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
     if ((shellState.has("glass-draft") || shellState.has("draft-guide") || gamePhase === "ChampSelect") && (cmd === "get_runes" || cmd === "full_app_draft")) {
       const { fixtureView, fixtureDraft } = await import("./champ-select-fixtures");
       const fixture = shellState.has("draft-guide") ? "locked-guide" : "locked";
-      return cmd === "get_runes" ? fixtureView(fixture) : { ...fixtureDraft(fixture), supported: gameSupported };
+      return cmd === "get_runes" ? fixtureView(fixture) : { ...fixtureDraft(fixture), queueId: gameQueue, supported: gameSupported };
     }
     switch (cmd) {
       case "mods_list": return { mods: previewMods, regionBlocked: false, inGame: false, appliesNextGame: false, needsClose: false };

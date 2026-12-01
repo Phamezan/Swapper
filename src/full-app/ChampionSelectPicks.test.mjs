@@ -57,7 +57,7 @@ function createHarness(commands = {}) {
       Link2: iconStub("Link2"), LockKeyhole: iconStub("LockKeyhole"), Sparkles: iconStub("Sparkles"), X: iconStub("X"),
     },
     "./ui/icons": { SearchIcon: iconStub("SearchIcon"), PokeIcon: iconStub("PokeIcon"), WeaksideIcon: iconStub("WeaksideIcon") },
-    "./ui/format": { fmtCompact: String },
+    "./ui/format": { fmtCount: String },
     "./ui/Tooltip": { Tooltip: props => ({ type: "tooltip", props }) },
     "./ui/States": {
       EmptyState: props => ({ type: "empty", props }),
@@ -90,7 +90,7 @@ function createHarness(commands = {}) {
     lastProps = props;
     cursor = 0;
     const { banTurn, taken, pickable, canLock } = props;
-    const select = useDraftSelect({ actions: draftActions.CLIENT_DRAFT, banning: banTurn !== undefined, taken, pickable, canLock });
+    const select = useDraftSelect({ actions: draftActions.CLIENT_DRAFT, banning: banTurn !== undefined, taken, pickable, canLock, picking: true });
     tree = picksMod.PickSuggestions({ ...props, select });
     pending.splice(0).forEach(fn => fn());
     return tree;

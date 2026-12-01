@@ -66,7 +66,7 @@ export function useSimulator(world: World, initial: SimConfig) {
   const actions = useMemo<DraftActions>(() => ({
     hover: async id => apply(hover(clock.current, id)),
     commit: async id => {
-      if (!myTurn(clock.current)) throw new Error("It is not your turn.");
+      if (!myTurn(clock.current)) throw "It is not your turn.";
       apply(commit(clock.current, id));
     },
   }), []);

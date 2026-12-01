@@ -1,7 +1,7 @@
 import { TooltipProvider } from "./ui/Tooltip";
 // Dev-only preview of the champion select page from fixtures, with a mocked
 // Tauri IPC: `npm run dev`, then open /src/full-app/champ-select-preview.html
-// (?fixture=planning|hover|locked|locked-blind|locked-guide|ranked5s; ?fixture=idle for the Ranked 5s simulator; add &rune-fail to make Apply fail). Never part of the app build.
+// (?fixture=planning|hover|locked|locked-blind|locked-guide|ranked5s; ?fixture=idle or practice for the Ranked 5s simulator; add &rune-fail to make Apply fail). Never part of the app build.
 // Icons and the rune catalog come from Data Dragon; everything else is fixture
 // data, and hover/lock/apply only change the fixture, never a League client.
 import { useEffect, useState } from "react";

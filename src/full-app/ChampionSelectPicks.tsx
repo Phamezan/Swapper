@@ -48,7 +48,7 @@ function captureRects(grid: HTMLElement | null): Map<number, DOMRect> {
   return rects;
 }
 
-/** A card click declares intent; the separate Lock in (or Ban) button confirms it. */
+/** A card click declares intent; its separate Lock in button selects and locks. */
 export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, tanks = null, hovered: pickHover, tierList, controls, rank, canLock, banTurn, pickable, select, scouted = false, scouting = null }: {
   role: string; tier: string; draft?: Draft | null; roleLists?: Record<string, TierRow[]>; enemyIds?: number[];
   taken: Set<number>; names: Map<number, string>; tanks?: ReadonlySet<number> | null; hovered: number;
@@ -230,7 +230,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
 
   const lockable = select.canCommit(hovered);
   const action = banning ? "Ban" : "Lock in";
-  const actionName = lockable ? `${action} ${names.get(hovered) ?? "this champion"}` : action;
+  const actionName = scouted && lockable ? `${action} ${names.get(hovered) ?? "this champion"}` : action;
   const busy = pending > 0 || locking > 0;
   const visibleCards = trimmedQuery ? foundCards : tab === "all" ? allCards : tab === "counters" ? counterCards : shownRec;
   const loading = !trimmedQuery && tab === "recommended" && validRole && !activeCurated && visibleCards.length === 0;
@@ -239,17 +239,17 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
   const summary = tab === "counters" && !trimmedQuery
     ? counterId ? `Counters for ${names.get(counterId) ?? "your opponent"}${laneName && `, played by ${laneName}`}` : lane ? `Lane opponent likely ${laneName}, ${percent(lane.probability, lane.pinned)}%` : ""
     : banning
-    ? scouted ? "Pick a champion here or in Best bans" : "Ban phase: select a champion to ban"
+    ? scouted ? "Choose a champion here or in Likely enemy picks" : "Ban phase: select a champion to ban"
     : tab === "all" && !trimmedQuery
       ? "Every champion in this role, A to Z"
       : enemies.length > 0 || allies.length > 0
         ? ""
         : "Safe blind picks for your role";
 
-  return <section className="fa-card cs-picks">
+  return <section className={`fa-card cs-picks${scouted && banning ? " is-banning" : ""}`}>
     <div className="fa-section-heading cs-picks-head">
       <div className="cs-picks-tools is-left">{controls}</div>
-      <Tooltip label={lockable ? actionName : banning ? "Select a champion to ban" : canLock ? "Select a champion to lock in" : "Wait for your pick turn"}>
+      <Tooltip label={lockable ? `${action} ${names.get(hovered) ?? "this champion"}` : banning ? "Select a champion to ban" : canLock ? "Select a champion to lock in" : "Wait for your pick turn"}>
         <button type="button" className={`cs-lock-in${banning ? " is-ban" : ""}`} disabled={!lockable || busy} aria-busy={!!locking}
           onClick={() => void select.commit(hovered)}>
           {banning ? <Ban size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
@@ -259,7 +259,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
       <div className="cs-picks-tools">
         <label className="cs-search">
           <SearchIcon size={15} aria-hidden />
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search" aria-label="Search champion" />
+          <input value={query} onChange={event => setQuery(event.target.value)} placeholder={scouted ? "Search" : "Search champion"} aria-label="Search champion" />
           {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
         </label>
         <div className="fa-seg" role="group" aria-label="Suggestions">
@@ -321,9 +321,11 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
             pick={pick}
             names={names}
             hovered={pick.championId === hovered}
+            pending={pick.championId === pending}
             locking={pick.championId === locking}
             takenFrozen={frozen && (taken.has(pick.championId) || !ownedOrFree(pick.championId))}
             busy={busy}
+            compact={scouted}
             onSelect={id => void select.hover(id)}
           />
         ))}

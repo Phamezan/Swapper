@@ -8,7 +8,7 @@
    Layers, darkest to brightest: frame < canvas < card < raised. Translucent
    chrome (title bar, sidebar, popovers) blurs what is behind it; nothing that
    scrolls or repeats gets backdrop-filter. No looping animation. */
-.fa-frame, .fa-picker-popover, .fa-account-menu, .palette-backdrop, .ui-popover, .ob-page, .ob-theme {
+.fa-frame, .fa-picker-popover, .fa-account-menu, .palette-backdrop, .ui-popover {
   /* Surfaces */
   --fa-frame: var(--ui-surface-0);
   --fa-side: var(--ui-surface-0);

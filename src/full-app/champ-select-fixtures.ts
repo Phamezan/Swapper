@@ -4,9 +4,9 @@ import type { RunesView } from "../runes/types";
 import type { Draft, DraftMember, DraftTurn } from "./champ-select-model";
 import { newDraft, toDraft } from "./ranked5s/simDraft.ts";
 
-/** idle: no draft, for the simulator. ranked5s: a Ranked 5s draft on your ban turn, in the third ban slot.
+/** idle: no draft, for the simulator. ranked5s: a Ranked 5s draft on your ban turn, in the third ban slot. practice: a Practice Tool draft.
  *  hidden-roles: ranked hides enemy positions, so two revealed enemies could be your laner. */
-export type FixtureName = "planning" | "planning-poke" | "planning-weakside" | "hover" | "locked" | "locked-blind" | "hidden-roles" | "locked-guide" | "idle" | "ranked5s";
+export type FixtureName = "planning" | "planning-poke" | "planning-weakside" | "hover" | "locked" | "locked-blind" | "hidden-roles" | "locked-guide" | "idle" | "ranked5s" | "practice";
 
 const member = (championId: number, position: string, locked: boolean, local = false) => ({ championId, position, local, locked });
 const selection = { primaryPageId: 8000, secondaryPageId: 8300, keystone: 8010, primaryRunes: [9111, 9104, 8299], secondaryRunes: [8304, 8347], shards: [5005, 5008, 5001] };
@@ -21,7 +21,7 @@ export function fixtureDraft(name: FixtureName): Draft {
     id: k * 10 + i, cellId: entry.cellId, ally: entry.cellId >= 5, kind, championId: kind === "pick" && entry.locked ? entry.championId : 0,
     completed: kind === "ban" || entry.locked, inProgress: false,
   })));
-  return { ...draft, allies, enemies, queueId: 420, localCellId: allies.find(entry => entry.local)?.cellId ?? -1, turns };
+  return { ...draft, allies, enemies, queueId: name === "practice" ? 3140 : 420, localCellId: allies.find(entry => entry.local)?.cellId ?? -1, turns };
 }
 
 function ranked5sDraft(): Draft {
@@ -54,7 +54,7 @@ function baseDraft(name: FixtureName): Draft {
     };
   }
   const guide = name === "locked-guide";
-  const planning = name === "planning";
+  const planning = name === "planning" || name === "practice";
   const own = guide ? 103 : planning ? 0 : 266;
   const enemyMid = guide ? 238 : name === "locked-blind" ? 0 : 103;
   return {
@@ -84,7 +84,7 @@ export function fixtureView(name: FixtureName): RunesView {
   const guide = name === "locked-guide";
   const supportPlan = name === "planning-poke" || name === "planning-weakside";
   const locked = name.startsWith("locked");
-  const own = guide || name === "ranked5s" ? 103 : name.startsWith("planning") ? 0 : 266;
+  const own = guide || name === "ranked5s" ? 103 : name.startsWith("planning") || name === "practice" ? 0 : 266;
   const enemy = guide ? 238 : supportPlan ? 111 : name === "locked-blind" ? 0 : 122;
   const enemyName = guide ? "Zed" : supportPlan ? "Nautilus" : "Darius";
   const runes = guide ? { primaryPageId: 8100, keystone: 8112, primaryRunes: [8126, 8138, 8106], secondaryPageId: 8200, secondaryRunes: [8226, 8210], shards: [5008, 5008, 5001] } : selection;

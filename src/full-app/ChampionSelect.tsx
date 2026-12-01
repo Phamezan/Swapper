@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import "@fontsource-variable/geist/wght.css";
 import { DraftIcon } from "./ui/icons";
 import { useAmbientChampion } from './AmbientArt';
 import type { RunesPanelProps } from "../runes/RunesPanelProps";
@@ -9,7 +8,7 @@ import { SpellIcon } from "../runes/SpellIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { BuildPanel } from "./BuildPanel";
 import { ChampionSelectMatchup } from "./ChampionSelectMatchup";
-import { DraftBand, type SeatPlayers } from "./ChampionSelectDraft";
+import { DraftBand } from "./ChampionSelectDraft";
 import { PickSuggestions } from "./ChampionSelectPicks";
 import { enemyLaners, pageMode, roleSlug, takenIds, type Draft, type PageMode } from "./champ-select-model";
 import { ROLES } from "./championsModel";
@@ -22,13 +21,14 @@ import { Tooltip } from "./ui/Tooltip";
 import { useDraftBuild } from "./useDraftBuild";
 import { useDraftSelect } from "./useDraftSelect";
 import { useDraftState } from "./useDraftState";
-import { isScoutQueue, playerName } from "./ranked5s/draft";
+import { isScoutQueue } from "./ranked5s/draft";
+import { ScoutBand } from "./ranked5s/ScoutBand";
 import { ScoutRail } from "./ranked5s/ScoutRail";
 import { useRankedScout } from "./ranked5s/useRankedScout";
 import { useScouting, type Scouting } from "./ranked5s/useScouting";
 import type { RankedScout } from "./ranked5s/types";
 import "./champ-select.css";
-import "./draft-page.css";
+import "./ranked5s/ranked5s.css";
 
 /** A draft that is not League's: the simulator's. Its actions replace every write to League Client. */
 export type DraftSource = { draft: Draft; at: number; scout: RankedScout; actions: DraftActions; build: BuildActions };
@@ -90,9 +90,6 @@ function laners(scouting: Scouting | null, draft: Draft | null, role: string, li
   return view?.enemyChampionId ? [view.enemyChampionId] : [];
 }
 
-const seatPlayers = (scouting: Scouting | null): SeatPlayers =>
-  new Map(scouting?.enemies.map(enemy => [enemy.cellId, { name: playerName(enemy), role: scouting.assignment[enemy.puuid] }]));
-
 /** Pick suggestions until lock-in, then the build workspace; in Ranked 5s with the scouting column. */
 export function ChampionSelect(props: Props) {
   const { view, source } = props;
@@ -109,29 +106,29 @@ export function ChampionSelect(props: Props) {
   const scouting = useScouting({ draft, scout: isScoutQueue(draft) ? scout : null, roleLists, role });
   const taken = useMemo(() => takenIds(draft), [draft]);
   const banTurn = draft?.banTurn;
-  const select = useDraftSelect({ actions: source?.actions ?? CLIENT_DRAFT, banning: banTurn !== undefined, taken, pickable, canLock: !!draft?.canLock });
+  const select = useDraftSelect({ actions: source?.actions ?? CLIENT_DRAFT, banning: banTurn !== undefined, taken, pickable, canLock: !!draft?.canLock, picking: mode === "planning" });
   const enemyIds = laners(scouting, draft, role, roleLists, view);
   const work = useDraftBuild(props, mode === "build", enemyIds);
   const notices = <>{props.error && <Notice tone="error">{props.error}</Notice>}{work.error && <Notice tone="error">{work.error}</Notice>}</>;
 
-  if (mode !== "idle" && real.supported === false) return <div className="fa-draft-page dash-scope"><Notice>{UNSUPPORTED_GAME}</Notice></div>;
+  if (!source && mode !== "idle" && real.supported === false) return <div className="fa-draft-page dash-scope"><Notice>{UNSUPPORTED_GAME}</Notice></div>;
   if (!view || mode === "idle") return <div className="fa-draft-page dash-scope is-idle">{notices}<Waiting loading={props.loading} action={props.idleAction} /></div>;
   const scouted = isScoutQueue(draft);
   const roles = <RoleButtons role={role} onChange={change} />;
   const rank = <RankPicker value={view.tier} onChange={props.onTierChange} />;
-  return <div className={`fa-draft-page ob-page dash-scope is-${mode}${scouted ? " is-scouted" : ""}`}>
-    <DraftBand draft={draft} readAt={source?.at ?? real.at} names={names} enemyIds={enemyIds} roleLists={roleLists} players={seatPlayers(scouting)} />
-    <div className="cs-work">
-      <div className="cs-workspace">
-        {notices}
-        {mode === "planning" ? <div className="cs-planning">
-          <PickSuggestions role={role} tier={view.tier} draft={draft} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} tanks={tanks} hovered={view.championId} tierList={props.championApi.tierList}
-            controls={roles} rank={rank} canLock={!!draft?.canLock} banTurn={banTurn} pickable={pickable} select={select} scouted={scouted} scouting={scouting} />
-        </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} pickers={<>{roles}{rank}</>} />}
-        {props.shopNotice && !props.shopNotice.ok && <Notice>{props.shopNotice.message}</Notice>}
-      </div>
-      {scouted && <ScoutRail scout={scout} failed={lookup.failed} scouting={scouting} names={names} banTurn={banTurn} busy={select.pending > 0 || select.locking > 0} onSelectBan={id => void select.hover(id)} />}
+  const readAt = source?.at ?? real.at;
+  return <div className={`fa-draft-page dash-scope is-${mode}${scouted ? " r5-page" : ""}`}>
+    {scouted ? <ScoutBand draft={draft} readAt={readAt} names={names} scouting={scouting} />
+      : <DraftBand draft={draft} readAt={readAt} names={names} enemyIds={enemyIds} roleLists={roleLists} />}
+    <div className="cs-workspace">
+      {notices}
+      {mode === "planning" ? <div className="cs-planning">
+        <PickSuggestions role={role} tier={view.tier} draft={draft} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} tanks={tanks} hovered={view.championId} tierList={props.championApi.tierList}
+          controls={scouted ? roles : <>{roles}{rank}</>} rank={scouted ? rank : undefined} canLock={!!draft?.canLock} banTurn={banTurn} pickable={pickable} select={select} scouted={scouted} scouting={scouting} />
+      </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} pickers={<>{roles}{rank}</>} />}
+      {props.shopNotice && !props.shopNotice.ok && <Notice>{props.shopNotice.message}</Notice>}
     </div>
+    {scouted && <ScoutRail scout={scout} failed={lookup.failed} scouting={scouting} names={names} banTurn={banTurn} busy={select.pending > 0 || select.locking > 0} onSelectBan={id => void select.hover(id)} />}
   </div>;
 }
 
@@ -160,7 +157,7 @@ function BuildWorkspace({ props, view, work, enemyIds, names, role, inferred, pi
   const stats = work.matchups[0]?.stats;
   return <>
     {enemyId > 0 && view.championId > 0 && <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
-      champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={enemyNameOf(enemyId) || "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}
+      champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}
     <BuildPanel championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={work.build} loading={work.loading} liveView={view} matchups={work.matchups} proPageSize={3} laneInferred={inferred}
       enemyNames={enemyIds.map(enemyNameOf).filter(Boolean).join(" or ")} actions={props.source?.build ?? CLIENT_BUILD}
       matchupChip={enemyId > 0 && stats ? <Tooltip label={`${fmtCount(stats.games)} games`}><span className="cs-matchup-chip">{fmtPct(stats.winPct)} in this lane</span></Tooltip> : undefined}

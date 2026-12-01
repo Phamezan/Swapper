@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from "react";
+import { ChampionIcon } from "../../runes/ChampionIcon";
+import { ChampionAbilitiesHover } from "../AbilityHover";
+import { ChampionSlot } from "../ChampionSlot";
+import { secondsLeft, roleSlug, turnLabel, type Draft, type DraftMember, type DraftTurn } from "../champ-select-model";
+import { ROLES } from "../championsModel";
+import { Tooltip } from "../ui/Tooltip";
+import { percent, playerName, ROLE_NAMES } from "./draft";
+import { EnemyFlyout, mostPlayed } from "./EnemyFlyout";
+import type { ScoutEnemy } from "./types";
+import type { Scouting } from "./useScouting";
+
+type Names = Map<number, string>;
+const EMPTY: DraftMember = { championId: 0, position: "", local: false, locked: false };
+const TEAM = 5;
+const TOP_ICONS = 3;
+
+/** The draft band of a Ranked 5s draft: everyone in their seat, the enemies with what scouting knows. */
+export function ScoutBand({ draft, readAt, names, scouting }: { draft: Draft | null; readAt: number; names: Names; scouting: Scouting | null }) {
+  const active = (draft?.turns ?? []).filter(turn => turn.inProgress);
+  const isNow = (member: DraftMember) => active.some(turn => turn.kind === "pick" && turn.cellId === member.cellId);
+  const banning = (ally: boolean) => active.filter(turn => turn.kind === "ban" && turn.ally === ally).length;
+  const seats = (members: DraftMember[] | undefined) => Array.from({ length: Math.max(TEAM, members?.length ?? 0) }, (_, i) => members?.[i] ?? EMPTY);
+  return <section className="fa-card r5-band" aria-label="Draft">
+    <div className="r5-side is-ally">
+      <Bans ids={draft?.allyBans ?? []} hovered={draft?.banTurn ?? 0} active={banning(true)} names={names} label="Your team's bans" />
+      <div className="r5-team" aria-label="Your team's picks">{seats(draft?.allies).map((member, i) => <AllySlot key={i} member={member} name={names.get(member.championId)} now={isNow(member)} />)}</div>
+    </div>
+    <Clock draft={draft} readAt={readAt} active={active} />
+    <div className="r5-side is-enemy">
+      <Bans ids={draft?.enemyBans ?? []} hovered={0} active={banning(false)} names={names} label="Enemy team's bans" />
+      <div className="r5-team" aria-label="Enemy team's picks">{seats(draft?.enemies).map((member, i) => {
+        const enemy = scouting?.enemies.find(enemy => enemy.cellId === member.cellId);
+        return enemy && scouting ? <EnemySlot key={i} member={member} enemy={enemy} scouting={scouting} names={names} now={isNow(member)} />
+          : <ChampionSlot key={i} championId={member.championId} name={names.get(member.championId)} role="" state={stateOf(member)} locked={member.locked} className={classesOf(member, isNow(member))} />;
+      })}</div>
+    </div>
+  </section>;
+}
+
+const isHovering = ({ championId, locked }: DraftMember) => championId > 0 && !locked;
+const stateOf = (member: DraftMember) => (member.local ? "Your pick" : isHovering(member) ? "Hovering" : "");
+const classesOf = (member: DraftMember, now: boolean) =>
+  [member.local && "is-you", isHovering(member) && "is-hover", now && "is-now"].filter(Boolean).join(" ");
+
+function AllySlot({ member, name, now }: { member: DraftMember; name?: string; now: boolean }) {
+  return <ChampionAbilitiesHover championId={member.championId} name={name}>
+    <ChampionSlot championId={member.championId} name={name} role={roleSlug(member.position)} state={stateOf(member)} locked={member.locked} className={classesOf(member, now)} />
+  </ChampionAbilitiesHover>;
+}
+
+/** Until they lock, the player's most played champions stand in for the portrait. */
+function EnemySlot({ member, enemy, scouting, names, now }: { member: DraftMember; enemy: ScoutEnemy; scouting: Scouting; names: Names; now: boolean }) {
+  const role = scouting.best[enemy.puuid];
+  const isLane = scouting.lane?.enemy.puuid === enemy.puuid;
+  const picked = member.championId > 0;
+  const share = `${ROLE_NAMES[role]} ${percent(scouting.odds[enemy.puuid][role], scouting.pins[enemy.puuid] === role)}%`;
+  const state = isLane ? "Your matchup" : stateOf(member);
+  const top = [...new Set(mostPlayed(scouting, enemy).map(entry => entry.championId))].slice(0, TOP_ICONS);
+  return <EnemyFlyout enemy={enemy} scouting={scouting} names={names}>
+    <ChampionSlot tabIndex={0} championId={member.championId} name={names.get(member.championId)} role={role} state={state} locked={member.locked} emptyLabel={playerName(enemy)}
+      className={[classesOf(member, now), isLane && "is-laner"].filter(Boolean).join(" ")} label={[playerName(enemy), picked ? names.get(member.championId) : "Not picked", state, share].filter(Boolean).join(", ")}
+      caption={<>{picked && <span>{playerName(enemy)}</span>}<span>{share}</span></>}>
+      {!member.locked && !picked && top.length > 0 && <span className="r5-top" aria-hidden="true">{top.map(id => <ChampionIcon key={id} id={id} mode="desktop" />)}</span>}
+    </ChampionSlot>
+  </EnemyFlyout>;
+}
+
+/** The next `active` empty slots are being banned now; your hovered ban shows in the first. */
+function Bans({ ids, hovered, active, names, label }: { ids: number[]; hovered: number; active: number; names: Names; label: string }) {
+  return <div className="r5-ban-row" role="list" aria-label={label}>{ROLES.map((slot, index) => {
+    const id = ids[index];
+    const shown = id || (index === ids.length ? hovered : 0);
+    const text = id ? `Banned: ${names.get(id) ?? "Champion"}` : undefined;
+    const now = index >= ids.length && index < ids.length + active;
+    return <Tooltip key={slot} label={text}>
+      <span role="listitem" className={[id ? "is-banned" : "", now && "is-now"].filter(Boolean).join(" ")} aria-label={text ?? "Empty ban slot"}>{shown > 0 && <ChampionIcon id={shown} mode="desktop" />}</span>
+    </Tooltip>;
+  })}</div>;
+}
+
+/** One tick a second, only while a draft timer is counting down. Nothing else on the page renders with it. */
+function Clock({ draft, readAt, active }: { draft: Draft | null; readAt: number; active: DraftTurn[] }) {
+  const timer = draft?.timer ?? null;
+  const [now, setNow] = useState(() => Date.now());
+  const running = !!timer && timer.remainingMs > 0;
+  useEffect(() => {
+    if (!running) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [running, readAt]);
+  const seconds = secondsLeft(timer, readAt, now);
+  const mine = draft?.banTurn !== undefined || !!draft?.canLock;
+  const label = turnLabel(draft);
+  // League never says how long a turn is, so the bar is full at the most time this turn was seen with.
+  const turn = `${timer?.phase} ${active.map(({ id }) => id).join()}`;
+  const full = useRef({ turn: "", seconds: 0 });
+  if (full.current.turn !== turn) full.current = { turn, seconds: 0 };
+  full.current.seconds = Math.max(full.current.seconds, seconds ?? 0);
+  const left = seconds !== null && full.current.seconds > 0 ? seconds / full.current.seconds : 1;
+  const side = mine ? "is-yours" : active.length && active.every(entry => !entry.ally) ? "is-enemy" : "";
+  return <div className={`r5-clock ${side}`}>
+    <strong role="timer" aria-label={seconds !== null ? `${seconds} seconds remaining` : "Waiting for draft timer"}>{seconds ?? "–"}</strong>
+    <span aria-live="polite">{label}</span>
+    <i key={turn} aria-hidden="true"><u style={{ transform: `scaleX(${left})` }} /></i>
+  </div>;
+}

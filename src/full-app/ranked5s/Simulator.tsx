@@ -39,7 +39,7 @@ function Bar({ sim, onClose }: { sim: ReturnType<typeof useSimulator>; onClose: 
   const { config, phase } = sim.state;
   const change = (patch: Partial<SimConfig>) => sim.restart({ ...config, ...patch });
   const picker = (props: ComponentProps<typeof Picker>) => <Picker key={props.label} {...props} />;
-  return <section className="sim-bar ob-theme" aria-label="Draft simulator">
+  return <section className="sim-bar" aria-label="Draft simulator">
     <Button variant="outline" size="lg" disabled={phase !== "idle"} onClick={sim.start}>Start draft</Button>
     <Button variant="outline" size="lg" disabled={!!myTurn(sim.state) || phase === "final"} onClick={sim.skip}>Skip to my turn</Button>
     <Button variant="outline" size="lg" onClick={() => sim.restart()}>Restart</Button>

@@ -2126,23 +2126,23 @@ async function main() {
     await page.click('.fa-draft-empty button');
     await page.visible('.sim-bar');
     await page.click('.sim-bar button', 'Skip to my turn');
-    await page.text('.cs-draft-clock', 'Your ban');
+    await page.text('.r5-clock', 'Your ban');
     assert.equal(await page.evaluate("document.querySelectorAll('.r5-cell').length"), 25);
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[aria-label=\"Suggestions\"] button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))"), ['All:true', 'Best:false', 'Counters:false']);
     await page.click('.r5-cell[aria-label^="Example Two Bot"]');
     await page.wait("document.querySelector('.r5-cell[aria-label^=\"Example Three Mid\"]').getAttribute('aria-label').endsWith('99%')", 'the pin to move the other player');
-    const before = await page.evaluate("[...document.querySelectorAll('.r5-bans li')].map(li => li.dataset.champId)");
-    await page.click('.r5-ban');
+    const before = await page.evaluate("[...document.querySelectorAll('.r5-likely li')].map(li => li.dataset.champId)");
+    await page.click('.r5-pick:not([aria-disabled=true])');
     await page.text('.cs-lock-in', 'Ban ');
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.r5-bans li')].map(li => li.dataset.champId)"), before, 'the list stays still on your ban turn');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.r5-likely li')].map(li => li.dataset.champId)"), before, 'the list stays still on your ban turn');
     await page.click('.cs-lock-in');
-    await page.wait("document.querySelectorAll('.cs-bans [aria-label^=Banned]').length === 1", 'the ban');
+    await page.wait("document.querySelectorAll('.r5-ban-row [aria-label^=Banned]').length === 1", 'the ban');
     await page.click('.sim-bar button', 'Skip to my turn');
     await page.click('.cs-pick-select');
     await page.visible('.cs-lock-in:not(:disabled)');
     await page.click('.cs-lock-in');
     await page.visible('.fa-build-section');
-    await page.visible('.r5-bans');
+    await page.visible('.r5-likely');
     await page.click('.sim-bar button', 'Skip to my turn');
     await page.visible('.r5-lane');
     await page.click('.sim-bar button', 'Close simulator');
@@ -2160,6 +2160,17 @@ async function main() {
     await page.wait("!document.querySelector('.sim-bar')", 'the simulator to close');
     await page.evaluate("window.previewGamePhase('None')");
     await page.wait("!document.querySelector('.cs-band, .sim-bar')", 'it stays closed afterwards');
+    // Entering the Practice Tool opens it; closing it keeps the normal draft until the next champion select.
+    await page.evaluate("window.previewGamePhase('ChampSelect', true, 3140)");
+    await page.visible('.sim-bar');
+    assert.ok(await page.evaluate("!!document.querySelector('.r5-page') && !document.querySelector('.cs-band')"));
+    await page.click('.sim-bar button', 'Close simulator');
+    await page.visible('.cs-band');
+    await page.evaluate("window.previewGamePhase('None')");
+    await page.wait("!document.querySelector('.cs-band, .sim-bar')", 'the draft to end');
+    await page.evaluate("window.previewGamePhase('ChampSelect', true, 3140)");
+    await page.visible('.sim-bar');
+    await page.evaluate("window.previewGamePhase('None')");
   });
 
   await check("Draft follows champ select, loading, live, reconnect and game end", async () => {
