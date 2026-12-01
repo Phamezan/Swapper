@@ -1,9 +1,12 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactElement, type Ref } from "react";
 import { HoverCard } from "radix-ui";
 import { ChampionIcon } from "../../runes/ChampionIcon";
+import { RankCrest } from "../../runes/RankCrest";
 import { RoleIcon } from "../../runes/RoleIcon";
+import { crestForTier } from "../buildLogic";
 import { ROLES } from "../championsModel";
-import { MIN_SHOWN, percent, playerName, rankText, ROLE_NAMES } from "./draft";
+import { playerName, rankText, ROLE_NAMES, sharePercent } from "./draft";
+import { FitText } from "./FitText";
 import { sortMet, winRate } from "./history";
 import type { ScoutEnemy, ScoutMet, ScoutRole } from "./types";
 import type { Scouting } from "./useScouting";
@@ -15,36 +18,43 @@ const PLAYED_ROWS = 8;
 /** Below this the card fits on neither side of a name. */
 const MIN_SIDE_WIDTH = 640;
 
-/** Most played first; the player card fills in while no game history is here. */
-export function mostPlayed(scouting: Scouting, { puuid, topChampions }: ScoutEnemy): Played[] {
+/** Most played first, one row per champion and role; the player card fills in while no game history is here. */
+export function mostPlayed(scouting: Pick<Scouting, "pools">, { puuid, topChampions }: ScoutEnemy): Played[] {
   const played = ROLES.flatMap(role => (scouting.pools[puuid]?.[role] ?? []).map(({ championId, games, winRate: rate }): Played => ({ championId, role, games, rate })));
   const card = topChampions.map(({ championId, games, wins }): Played => ({ championId, role: "", games, rate: winRate(wins, games) }));
   return (played.length ? played : card).sort((a, b) => b.games - a.games);
 }
 
-/** Hovering or focusing `children` shows everything known about the player. `children` must accept a ref and props. */
+/** Hovering or focusing `children` (one button) shows everything known about the player; a click keeps it open
+ *  until the next click, a click elsewhere or Escape. */
 export function EnemyFlyout({ enemy, scouting, names, side = "bottom", children }: {
-  enemy: ScoutEnemy; scouting: Scouting; names: Names; side?: "bottom" | "left"; children: ReactNode;
+  enemy: ScoutEnemy; scouting: Scouting; names: Names; side?: "bottom" | "left"; children: ReactElement;
 }) {
+  const [hovered, setHovered] = useState(false);
+  const [kept, setKept] = useState(false);
+  const trigger = useRef<HTMLElement>(null);
   const placed = window.innerWidth < MIN_SIDE_WIDTH ? "bottom" : side;
-  return <HoverCard.Root openDelay={120} closeDelay={120}>
-    <HoverCard.Trigger asChild>{children}</HoverCard.Trigger>
+  const close = () => { setKept(false); setHovered(false); };
+  return <HoverCard.Root open={kept || hovered} onOpenChange={setHovered} openDelay={120} closeDelay={120}>
+    <HoverCard.Trigger asChild ref={trigger as Ref<HTMLAnchorElement>} aria-expanded={kept || hovered} onClick={() => (kept ? close() : setKept(true))}>{children}</HoverCard.Trigger>
     <HoverCard.Portal>
-      <HoverCard.Content className="r5-flyout" side={placed} align={placed === "left" ? "start" : "center"} sideOffset={8} collisionPadding={8} aria-label={`${playerName(enemy)}'s champions`}>
+      <HoverCard.Content className="r5-flyout" side={placed} align={placed === "left" ? "start" : "center"} sideOffset={8} collisionPadding={8} aria-label={`${playerName(enemy)}'s champions`}
+        onEscapeKeyDown={close} onPointerDownOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); else close(); }}>
         <Content enemy={enemy} scouting={scouting} names={names} />
       </HoverCard.Content>
     </HoverCard.Portal>
   </HoverCard.Root>;
 }
 
+const Role = ({ role }: { role: ScoutRole }) => <span role="img" aria-label={ROLE_NAMES[role]}><RoleIcon role={role} size={15} mode="desktop" /></span>;
+
 function Content({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scouting; names: Names }) {
-  const odds = scouting.odds[enemy.puuid];
-  const roles = ROLES.filter(role => odds[role] >= MIN_SHOWN);
+  const shares = scouting.matrix.find(row => row.enemy.puuid === enemy.puuid)?.shares;
   const rows = mostPlayed(scouting, enemy).slice(0, PLAYED_ROWS);
   return <>
-    <header><strong>{playerName(enemy)}</strong><span>{rankText(enemy)}</span></header>
-    <div className="r5-fly-roles">{roles.map(role => <span key={role} role="img" aria-label={`${ROLE_NAMES[role]} ${percent(odds[role], scouting.pins[enemy.puuid] === role)}%`}>
-      <RoleIcon role={role} size={15} mode="desktop" />{percent(odds[role], scouting.pins[enemy.puuid] === role)}%</span>)}</div>
+    <header><strong><FitText>{playerName(enemy)}</FitText></strong>
+      <span className="r5-fly-rank"><RankCrest tier={crestForTier((enemy.solo ?? enemy.flex)?.tier)} size={30} mode="desktop" />{rankText(enemy)}</span></header>
+    <div className="r5-fly-roles">{shares && ROLES.filter(role => shares[role] > 0).map(role => <span key={role}><Role role={role} />{sharePercent(shares[role])}</span>)}</div>
     {rows.length ? <ul>{rows.map(row => <PlayedRow key={`${row.championId}-${row.role}`} row={row} most={rows[0].games} name={names.get(row.championId) ?? "Champion"} gone={scouting.gone.has(row.championId)} />)}</ul>
       : <p>No games found.</p>}
     {enemy.met.length > 0 && <Met met={sortMet(enemy.met)} names={names} />}
@@ -54,7 +64,8 @@ function Content({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scou
 function PlayedRow({ row: { championId, role, games, rate }, most, name, gone }: { row: Played; most: number; name: string; gone: boolean }) {
   return <li className={gone ? "is-gone" : ""}>
     <ChampionIcon id={championId} mode="desktop" />
-    <span className="r5-fly-name"><b>{name}</b>{role && <small>{ROLE_NAMES[role]}</small>}</span>
+    <b>{name}</b>
+    {role ? <Role role={role} /> : <span />}
     <i aria-hidden="true"><u style={{ transform: `scaleX(${most > 0 ? games / most : 0})` }} /></i>
     <span>{games} {games === 1 ? "game" : "games"}</span>
     <strong className={rate === null ? "" : rate < 0.5 ? "is-loss" : "is-win"}>{rate === null ? "" : `${Math.round(rate * 100)}%`}</strong>

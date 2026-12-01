@@ -4,12 +4,34 @@ use super::{Game, GameSource, Queue, Role};
 use futures_util::{stream, StreamExt};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::time::Duration;
 
+/// 20 games each.
+const UGG_PAGES: usize = 3;
 const DETAILS_FOR: Duration = Duration::from_secs(8);
 
-pub(super) async fn ugg(riot_id: &str) -> Option<Vec<Game>> {
-    Some(ugg_games(&crate::live_game::quick_history(riot_id).await?))
+/// Nothing more is requested once the draft is over.
+pub(super) async fn ugg(riot_id: &str, generation: u64) -> Option<Vec<Game>> {
+    let rows = ugg_pages(|page| async move {
+        if super::is_current(generation) { crate::live_game::quick_page(riot_id, page).await } else { None }
+    }).await?;
+    Some(ugg_games(&rows))
+}
+
+/// Page after page until one is short. A later page that fails keeps the earlier ones.
+async fn ugg_pages<F: Future<Output = Option<Vec<Value>>>>(fetch: impl Fn(usize) -> F) -> Option<Vec<Value>> {
+    let mut rows = fetch(1).await?;
+    let mut last = rows.len();
+    for page in 2..=UGG_PAGES {
+        if last < crate::live_game::QUICK_PAGE_SIZE {
+            break;
+        }
+        let Some(more) = fetch(page).await else { break };
+        last = more.len();
+        rows.extend(more);
+    }
+    Some(rows)
 }
 
 pub(super) fn ugg_games(rows: &[Value]) -> Vec<Game> {
@@ -108,6 +130,26 @@ mod tests {
         assert_eq!(ugg_game(&row("ranked_flex_sr", 1)).unwrap().queue, Queue::Flex);
         assert_eq!(ugg_game(&row("normal_draft_5x5", 1)).unwrap().queue, Queue::Normal);
         assert!(ugg_game(&row("normal_aram", 1)).is_none());
+    }
+
+    #[tokio::test]
+    async fn ugg_pages_stop_at_a_short_page_and_keep_what_loaded_before_a_failure() {
+        // Each entry is a page's row count, `None` a failed page.
+        async fn load(pages: &[Option<usize>]) -> (Option<usize>, usize) {
+            let asked = std::cell::Cell::new(0);
+            let rows = ugg_pages(|page| {
+                asked.set(page);
+                async move { pages[page - 1].map(|n| vec![json!(page); n]) }
+            }).await;
+            (rows.map(|rows| rows.len()), asked.get())
+        }
+        assert_eq!(load(&[Some(20), Some(20), Some(20), Some(20)]).await, (Some(60), 3));
+        assert_eq!(load(&[Some(20), Some(7), Some(20)]).await, (Some(27), 2));
+        assert_eq!(load(&[Some(20), Some(0), Some(20)]).await, (Some(20), 2));
+        assert_eq!(load(&[Some(7), Some(20)]).await, (Some(7), 1));
+        assert_eq!(load(&[Some(20), None, Some(20)]).await, (Some(20), 2));
+        assert_eq!(load(&[Some(20), Some(20), None]).await, (Some(40), 3));
+        assert_eq!(load(&[None, Some(20)]).await, (None, 1));
     }
 
     #[test]

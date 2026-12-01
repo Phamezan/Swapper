@@ -5,9 +5,10 @@ import { ChampionSlot } from "../ChampionSlot";
 import { secondsLeft, roleSlug, turnLabel, type Draft, type DraftMember, type DraftTurn } from "../champ-select-model";
 import { ROLES } from "../championsModel";
 import { Tooltip } from "../ui/Tooltip";
-import { percent, playerName, ROLE_NAMES } from "./draft";
+import { enemyCards, playerName, ROLE_NAMES } from "./draft";
 import { EnemyFlyout, mostPlayed } from "./EnemyFlyout";
-import type { ScoutEnemy } from "./types";
+import { FitText } from "./FitText";
+import type { ScoutEnemy, ScoutRole } from "./types";
 import type { Scouting } from "./useScouting";
 
 type Names = Map<number, string>;
@@ -29,11 +30,9 @@ export function ScoutBand({ draft, readAt, names, scouting }: { draft: Draft | n
     <Clock draft={draft} readAt={readAt} active={active} />
     <div className="r5-side is-enemy">
       <Bans ids={draft?.enemyBans ?? []} hovered={0} active={banning(false)} names={names} label="Enemy team's bans" />
-      <div className="r5-team" aria-label="Enemy team's picks">{seats(draft?.enemies).map((member, i) => {
-        const enemy = scouting?.enemies.find(enemy => enemy.cellId === member.cellId);
-        return enemy && scouting ? <EnemySlot key={i} member={member} enemy={enemy} scouting={scouting} names={names} now={isNow(member)} />
-          : <ChampionSlot key={i} championId={member.championId} name={names.get(member.championId)} role="" state={stateOf(member)} locked={member.locked} className={classesOf(member, isNow(member))} />;
-      })}</div>
+      <div className="r5-team" aria-label="Enemy team's picks">{enemyCards(seats(draft?.enemies), scouting?.enemies ?? [], scouting?.roles ?? {}).map(({ seat, enemy, role }, i) =>
+        enemy && role && scouting ? <EnemySlot key={enemy.puuid} member={seat} enemy={enemy} role={role} scouting={scouting} names={names} now={isNow(seat)} />
+          : <ChampionSlot key={i} championId={seat.championId} name={names.get(seat.championId)} heading={seat.championId > 0 ? <FitText>{names.get(seat.championId) ?? "Champion"}</FitText> : undefined} role="" state={stateOf(seat)} locked={seat.locked} className={classesOf(seat, isNow(seat))} />)}</div>
     </div>
   </section>;
 }
@@ -45,24 +44,24 @@ const classesOf = (member: DraftMember, now: boolean) =>
 
 function AllySlot({ member, name, now }: { member: DraftMember; name?: string; now: boolean }) {
   return <ChampionAbilitiesHover championId={member.championId} name={name}>
-    <ChampionSlot championId={member.championId} name={name} role={roleSlug(member.position)} state={stateOf(member)} locked={member.locked} className={classesOf(member, now)} />
+    <ChampionSlot championId={member.championId} name={name} heading={name ? <FitText>{name}</FitText> : undefined} role={roleSlug(member.position)} state={stateOf(member)} locked={member.locked} className={classesOf(member, now)} />
   </ChampionAbilitiesHover>;
 }
 
 /** Until they lock, the player's most played champions stand in for the portrait. */
-function EnemySlot({ member, enemy, scouting, names, now }: { member: DraftMember; enemy: ScoutEnemy; scouting: Scouting; names: Names; now: boolean }) {
-  const role = scouting.best[enemy.puuid];
+function EnemySlot({ member, enemy, role, scouting, names, now }: { member: DraftMember; enemy: ScoutEnemy; role: ScoutRole; scouting: Scouting; names: Names; now: boolean }) {
   const isLane = scouting.lane?.enemy.puuid === enemy.puuid;
   const picked = member.championId > 0;
-  const share = `${ROLE_NAMES[role]} ${percent(scouting.odds[enemy.puuid][role], scouting.pins[enemy.puuid] === role)}%`;
   const state = isLane ? "Your matchup" : stateOf(member);
+  const player = <FitText>{playerName(enemy)}</FitText>;
   const top = [...new Set(mostPlayed(scouting, enemy).map(entry => entry.championId))].slice(0, TOP_ICONS);
   return <EnemyFlyout enemy={enemy} scouting={scouting} names={names}>
-    <ChampionSlot tabIndex={0} championId={member.championId} name={names.get(member.championId)} role={role} state={state} locked={member.locked} emptyLabel={playerName(enemy)}
-      className={[classesOf(member, now), isLane && "is-laner"].filter(Boolean).join(" ")} label={[playerName(enemy), picked ? names.get(member.championId) : "Not picked", state, share].filter(Boolean).join(", ")}
-      caption={<>{picked && <span>{playerName(enemy)}</span>}<span>{share}</span></>}>
-      {!member.locked && !picked && top.length > 0 && <span className="r5-top" aria-hidden="true">{top.map(id => <ChampionIcon key={id} id={id} mode="desktop" />)}</span>}
-    </ChampionSlot>
+    <button type="button" className="r5-card" aria-label={[playerName(enemy), picked ? names.get(member.championId) : "Not picked", ROLE_NAMES[role], state, member.locked && "locked in"].filter(Boolean).join(", ")}>
+      <ChampionSlot championId={member.championId} name={names.get(member.championId)} role={role} state={state} locked={member.locked} heading={picked ? <FitText>{names.get(member.championId) ?? "Champion"}</FitText> : player}
+        className={[classesOf(member, now), isLane && "is-laner"].filter(Boolean).join(" ")} caption={picked ? player : ""}>
+        {!picked && top.length > 0 && <span className="r5-top" aria-hidden="true">{top.map(id => <ChampionIcon key={id} id={id} mode="desktop" />)}</span>}
+      </ChampionSlot>
+    </button>
   </EnemyFlyout>;
 }
 

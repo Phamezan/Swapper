@@ -99,7 +99,7 @@ impl Run {
     }
 
     async fn ugg(&self) {
-        let results = join_all(self.enemies.iter().map(|e| self.games(&UGG, e, history::ugg(&e.riot_id)))).await;
+        let results = join_all(self.enemies.iter().map(|e| self.games(&UGG, e, history::ugg(&e.riot_id, self.generation)))).await;
         self.change(|s| s.sources.ugg = SourceState::of(&results));
     }
 

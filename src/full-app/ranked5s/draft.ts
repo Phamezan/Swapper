@@ -1,16 +1,16 @@
 import type { Draft, EnemyRoleInfo } from "../champ-select-model";
 import type { TierRow } from "../../runes/types";
 import { ROLES } from "../championsModel.ts";
+import { cleanHistories, type playedThere } from "./history.ts";
 import { freezeRows, type LikelyRow } from "./likely.ts";
-import type { ChampionByPlayer, ChampionRoles, Pins, TeamOdds } from "./roles.ts";
+import { perRole, roleShares, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
 import type { RankedScout, ScoutEnemy, ScoutRole, ScoutSourceState } from "./types";
 
 /** The queues with the scouting column (710 is Ranked 5s). */
 export const SCOUT_QUEUES: readonly number[] = [710];
 const SECOND_PHASE_BANS = 6;
-/** Role percentages below this stay hidden. */
-export const MIN_SHOWN = 0.05;
-const NO_PINS: Pins = {};
+/** Roles below this do not count for the pick suggestions. */
+const MIN_SHOWN = 0.05;
 const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 
 export const ROLE_NAMES: Record<ScoutRole, string> = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" };
@@ -21,7 +21,7 @@ export const playerName = (enemy: ScoutEnemy) => enemy.riotId.split("#")[0];
 export type DraftFacts = {
   enemies: { cellId: number; locked: number; hovered: number }[];
   bans: number[]; locked: number[]; allyHovers: number[];
-  bansDone: number; bansStarted: boolean; banning: boolean; enemiesLocked: boolean;
+  bansDone: number; banning: boolean;
 };
 
 export function draftFacts(draft: Draft | null): DraftFacts {
@@ -34,9 +34,7 @@ export function draftFacts(draft: Draft | null): DraftFacts {
     locked: members.filter(member => member.locked && member.championId > 0).map(member => member.championId),
     allyHovers: (draft?.allies ?? []).filter(member => !member.locked).map(member => member.hoverId ?? 0).filter(id => id > 0),
     bansDone: banTurns.filter(turn => turn.completed).length,
-    bansStarted: banTurns.some(turn => turn.completed || turn.inProgress),
     banning: draft?.banTurn !== undefined,
-    enemiesLocked: !!draft?.enemies.length && draft.enemies.every(member => member.locked),
   };
 }
 
@@ -58,20 +56,36 @@ export function championRoles(lists: Record<string, TierRow[]>): ChampionRoles {
   return entries.reduce<ChampionRoles>((all, { id, role, games }) => Object.assign(all, { [id]: { ...all[id], [role]: games } }), {});
 }
 
-/** Every player's most likely role. Two players may share one: the highlight never shows a lower percentage. */
-export const bestRoles = (odds: TeamOdds): Record<string, ScoutRole> =>
-  Object.fromEntries(Object.entries(odds).map(([puuid, roles]) => [puuid, ROLES.reduce((best, role) => (roles[role] > roles[best] ? role : best))]));
+export type Pools = Record<string, Record<ScoutRole, ReturnType<typeof playedThere>>>;
+/** One player's own games: the share and the most played champion per role (0 without games), and the role played most. */
+export type MatrixRow = { enemy: ScoutEnemy; shares: RoleOdds; champions: Record<ScoutRole, number>; main: ScoutRole | null };
 
-/** Rows by role until the first ban turn, then fixed; someone who appears later goes last. */
-export function rowOrder(previous: string[], best: Record<string, ScoutRole>, frozen: boolean): string[] {
-  const players = Object.keys(best).sort((a, b) => ROLES.indexOf(best[a]) - ROLES.indexOf(best[b]));
-  if (!frozen) return players;
-  const kept = previous.filter(puuid => players.includes(puuid));
-  return [...kept, ...players.filter(puuid => !kept.includes(puuid))];
+/** Top mains first, players without games last. */
+export function matrixRows(enemies: ScoutEnemy[], pools: Pools, now: number): MatrixRow[] {
+  const histories = cleanHistories(enemies);
+  const rows = enemies.map((enemy): MatrixRow => {
+    const shares = roleShares(histories.get(enemy.puuid) ?? [], now);
+    const most = ROLES.reduce<ScoutRole>((best, role) => (shares[role] > shares[best] ? role : best), ROLES[0]);
+    return { enemy, shares, champions: perRole(role => pools[enemy.puuid]?.[role][0]?.championId ?? 0), main: shares[most] > 0 ? most : null };
+  });
+  const place = ({ main }: MatrixRow) => (main ? ROLES.indexOf(main) : ROLES.length);
+  return rows.sort((a, b) => place(a) - place(b));
 }
 
-/** Whole percent; only a pin is certain. */
-export const percent = (value: number, pinned: boolean) => (pinned ? 100 : Math.min(99, Math.round(value * 100)));
+export const sharePercent = (share: number) => (share > 0 && share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`);
+
+/** The enemy cards from top to support. Seats whose player is unknown take the places that are left, without a role. */
+export function enemyCards<T extends { cellId?: number }>(seats: T[], enemies: ScoutEnemy[], roles: Record<string, ScoutRole>): { seat: T; enemy?: ScoutEnemy; role?: ScoutRole }[] {
+  const cards = seats.map(seat => {
+    const enemy = enemies.find(({ puuid, cellId }) => cellId === seat.cellId && roles[puuid]);
+    return { seat, enemy, role: enemy && roles[enemy.puuid] };
+  });
+  const unknown = cards.filter(({ role }) => !role);
+  return [...ROLES.flatMap(role => cards.find(card => card.role === role) ?? unknown.shift() ?? []), ...unknown];
+}
+
+/** Whole percent; nothing solved is certain. */
+export const percent = (value: number) => Math.min(99, Math.round(value * 100));
 
 /** The cell's colour step: yellow, orange from 40%, red from 75%. */
 export const heat = (chance: number) => (chance >= 0.75 ? "is-hot" : chance >= 0.4 ? "is-warm" : "");
@@ -90,21 +104,18 @@ export function rankText({ solo, flex }: ScoutEnemy): string {
   return APEX_TIERS.includes(rank.tier) ? `${tier} ${rank.lp} LP` : `${tier} ${rank.division}`;
 }
 
-/** Pins belong to one draft: another game id starts without any. */
-export const pinsOf = (saved: { gameId: number; pins: Pins }, gameId: number): Pins => (saved.gameId === gameId ? saved.pins : NO_PINS);
-
 /** The list to show: frozen on your own ban turn, else fresh. */
 export const shownRows = (previous: LikelyRow[], fresh: LikelyRow[], facts: DraftFacts): LikelyRow[] =>
   (facts.banning && previous.length ? freezeRows(previous, fresh, unavailableIds(facts)) : fresh);
 
-/** The matrix's odds in the shape the pick suggestions use, so both tell the same story. */
-export function enemyRoles(facts: DraftFacts, enemies: ScoutEnemy[], odds: TeamOdds, best: Record<string, ScoutRole>): EnemyRoleInfo[] {
+/** The solved roles in the shape the pick suggestions use, so they and the cards tell the same story. */
+export function enemyRoles(facts: DraftFacts, enemies: ScoutEnemy[], odds: TeamOdds, assigned: Record<string, ScoutRole>): EnemyRoleInfo[] {
   return facts.enemies.flatMap(({ cellId, locked, hovered }) => {
     const player = enemies.find(enemy => enemy.cellId === cellId);
     const championId = locked || hovered;
     if (!player || !odds[player.puuid] || championId <= 0) return [];
     const roles = ROLES.map(role => ({ role, weight: odds[player.puuid][role] })).filter(({ weight }) => weight >= MIN_SHOWN).sort((a, b) => b.weight - a.weight);
-    return [{ championId, locked: locked > 0, assignedRole: best[player.puuid], roles }];
+    return [{ championId, locked: locked > 0, assignedRole: assigned[player.puuid], roles }];
   });
 }
 

@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestRoles, canBanRow, chanceText, draftFacts, enemyChampions, enemyRoles, heat, isScoutQueue, isSecondPhase, percent, pinsOf, rowOrder, shownRows, sourceNote, unavailableIds } from "./draft.ts";
-import { pinRole, roleOdds } from "./roles.ts";
+import { canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, heat, isScoutQueue, isSecondPhase, matrixRows, percent, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
+import { playedThere } from "./history.ts";
 import { NO_SCOUT, onAnswer, onCall, onEvent } from "./scoutState.ts";
 import { enemy, freeze, games, NOW, ROLES } from "./fixtures.mjs";
 
 const turn = (id, kind, extra = {}) => ({ id, cellId: id % 10, ally: id % 10 >= 5, kind, championId: 0, completed: false, inProgress: false, ...extra });
 const member = (cellId, extra = {}) => ({ cellId, championId: 0, hoverId: 0, position: "", local: false, locked: false, ...extra });
 const draft = (extra = {}) => freeze({ queueId: 710, allies: [], enemies: [], bans: [], turns: [], timer: null, ...extra });
-const row = championId => ({ championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance: 0 });
+const row = championId => ({ championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance: 0, picked: false });
 const ids = rows => rows.map(entry => entry.championId);
 const odds = (top, jungle, mid, adc, support) => ({ top, jungle, mid, adc, support });
 
@@ -45,40 +45,35 @@ test("a draft event that only moves the timer leaves the facts unchanged", () =>
   assert.equal(at(30_000), at(29_000));
 });
 
-test("the highlight is a player's highest percentage, also where two players share a role", () => {
-  assert.deepEqual(bestRoles({ a: odds(0, 0, .55, .45, 0), b: odds(0, 0, .6, .1, .3), c: odds(.98, .02, 0, 0, 0) }), { a: "mid", b: "mid", c: "top" });
+test("cards run from top to support; seats without a known player take the places left", () => {
+  const seats = [member(3), member(1), member(0), member(4), member(2)], team = ["a", "b", "c", "d", "e"].map((id, cellId) => enemy(id, [], { cellId }));
+  const card = list => list.map(({ seat, enemy: player, role }) => [seat.cellId, player?.puuid, role]);
+  assert.deepEqual(card(enemyCards(seats, team, { a: "support", b: "top", c: "adc", d: "mid", e: "jungle" })),
+    [[1, "b", "top"], [4, "e", "jungle"], [3, "d", "mid"], [2, "c", "adc"], [0, "a", "support"]]);
+  assert.deepEqual(card(enemyCards(seats, team.slice(0, 2), { a: "support", b: "jungle" })),
+    [[3, undefined, undefined], [1, "b", "jungle"], [4, undefined, undefined], [2, undefined, undefined], [0, "a", "support"]]);
+  assert.deepEqual(card(enemyCards(seats, [], {})).map(([cell]) => cell), [3, 1, 0, 4, 2]);
 });
 
-test("the highlight equals the maximum after every pin", () => {
-  const team = [enemy("a", [...games(9, "mid", 1), ...games(6, "adc", 2)]), enemy("b", [...games(7, "mid", 3), ...games(6, "adc", 4)]), enemy("c", games(8, "top", 5))];
-  for (const { puuid } of team) for (const role of ROLES) {
-    const found = roleOdds(team, {}, {}, pinRole({}, puuid, role), NOW), best = bestRoles(found);
-    for (const id of Object.keys(found)) assert.equal(found[id][best[id]], Math.max(...Object.values(found[id])));
-    assert.equal(best[puuid], role);
-  }
+const matrix = team => matrixRows(freeze(team), Object.fromEntries(team.map(e => [e.puuid, Object.fromEntries(ROLES.map(role => [role, playedThere(e, role)]))])), NOW);
+
+test("a matrix row has the player's own shares and the most played champion in each role", () => {
+  const [row] = matrix([enemy("a", [...games(2, "mid", 1, { at: 0 }), ...games(4, "mid", 2, { at: 0 }), ...games(2, "adc", 115, { at: 0 })], { positionGames: { top: 90 } })]);
+  assert.deepEqual(row.shares, { top: 0, jungle: 0, mid: 0.75, adc: 0.25, support: 0 });
+  assert.deepEqual(row.champions, { top: 0, jungle: 0, mid: 2, adc: 115, support: 0 });
+  assert.equal(row.main, "mid");
 });
 
-test("the list ends once all five enemies have locked", () => {
-  const over = locks => draftFacts(draft({ enemies: Array.from({ length: 5 }, (_, i) => member(i, { championId: i + 1, locked: i < locks })) })).enemiesLocked;
-  assert.deepEqual([0, 4, 5].map(over), [false, false, true]);
-  assert.equal(draftFacts(draft()).enemiesLocked, false);
+test("a player without games has five empty cells, and goes last", () => {
+  const rows = matrix([enemy("none"), enemy("sup", games(1, "support")), enemy("top", games(1, "top"))]);
+  assert.deepEqual(rows.map(row => row.enemy.puuid), ["top", "sup", "none"]);
+  assert.deepEqual([rows[2].shares, rows[2].champions, rows[2].main], [odds(0, 0, 0, 0, 0), odds(0, 0, 0, 0, 0), null]);
+  assert.deepEqual([0, 0.001, 0.005, 0.625, 1].map(sharePercent), ["0%", "<1%", "1%", "63%", "100%"]);
 });
 
 test("cells turn orange at 40% and red at 75%; a chance is never 0% or 100%", () => {
   assert.deepEqual([.05, .399, .4, .749, .75, 1].map(heat), ["", "", "is-warm", "is-warm", "is-hot", "is-hot"]);
   assert.deepEqual([.001, .006, .48, .999].map(chanceText), ["<1%", "1%", "48%", "99%"]);
-});
-
-test("rows follow the roles until the first ban turn starts, then stay", () => {
-  const first = { a: "mid", b: "top", c: "jungle" }, later = { a: "top", b: "mid", c: "jungle", d: "adc" };
-  assert.deepEqual(rowOrder([], first, false), ["b", "c", "a"]);
-  assert.deepEqual(rowOrder(["b", "c", "a"], later, false), ["a", "c", "b", "d"]);
-  assert.deepEqual(rowOrder(["b", "c", "a"], later, true), ["b", "c", "a", "d"], "a late player goes last");
-  assert.deepEqual(rowOrder([], first, true), ["b", "c", "a"], "opened mid-draft");
-  const started = turns => draftFacts(draft({ turns })).bansStarted;
-  assert.equal(started([turn(0, "ban")]), false);
-  assert.equal(started([turn(0, "ban", { inProgress: true })]), true);
-  assert.equal(started([turn(10, "pick", { inProgress: true })]), false);
 });
 
 test("the list keeps its order on your own ban turn, minus what became unavailable", () => {
@@ -89,18 +84,11 @@ test("the list keeps its order on your own ban turn, minus what became unavailab
   assert.deepEqual(ids(shownRows([], fresh, facts({ banTurn: 0 }))), [3, 4, 1], "nothing to keep yet");
 });
 
-test("pins belong to one draft", () => {
-  const saved = { gameId: 7, pins: { a: "mid" } };
-  assert.deepEqual(pinsOf(saved, 7), { a: "mid" });
-  assert.deepEqual(pinsOf(saved, 8), {});
-  assert.equal(pinsOf(saved, 8), pinsOf(saved, 9), "a stable empty object, so nothing recomputes");
+test("nothing solved shows 100%", () => {
+  assert.deepEqual([percent(0.999), percent(1), percent(0.046)], [99, 99, 5]);
 });
 
-test("only a pin shows 100%", () => {
-  assert.deepEqual([percent(0.999, false), percent(1, false), percent(1, true), percent(0.046, false)], [99, 99, 100, 5]);
-});
-
-test("the pick suggestions get the matrix's roles", () => {
+test("the pick suggestions get the cards' roles", () => {
   const team = [enemy("a", [], { cellId: 0 }), enemy("b", [], { cellId: 1 })];
   const facts = draftFacts(draft({ enemies: [member(0, { championId: 11, locked: true }), member(1)] }));
   assert.deepEqual(enemyRoles(facts, team, { a: odds(0, .04, .36, .6, 0), b: odds(1, 0, 0, 0, 0) }, { a: "adc", b: "top" }),

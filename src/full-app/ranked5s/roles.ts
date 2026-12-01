@@ -7,7 +7,6 @@ export type RoleOdds = Record<ScoutRole, number>;
 export type TeamOdds = Record<string, RoleOdds>;
 /** puuid to champion id; 0 or missing means none. */
 export type ChampionByPlayer = Record<string, number>;
-export type Pins = Record<string, ScoutRole>;
 /** Champion id to how its games split over the roles, as games or shares. */
 export type ChampionRoles = Record<number, Partial<RoleOdds>>;
 
@@ -51,6 +50,13 @@ function cardWeights(enemy: ScoutEnemy, games: ScoutGame[]): RoleOdds {
     Math.max(0, count(enemy.positionGames[role]) - games.filter(game => game.role === role).length) * CARD_GAME_WEIGHT);
   const scale = Math.min(1, CARD_MAX_WEIGHT / (sum(Object.values(extra)) || 1));
   return perRole(role => extra[role] * scale);
+}
+
+/** How a player's own games split over the roles: no prior and no teammates, zeros without games. */
+export function roleShares(games: ScoutGame[], now: number): RoleOdds {
+  const weight = perRole(role => roleWeight(games, role, now));
+  const total = sum(Object.values(weight)) || 1;
+  return perRole(role => weight[role] / total);
 }
 
 function habits(enemy: ScoutEnemy, games: ScoutGame[], now: number): RoleOdds {
@@ -99,25 +105,16 @@ function jointFactor(assignment: ScoutRole[], shared: SharedGame[]): number {
   }));
 }
 
-/** The latest valid pin per role; pins on players who are not here are ignored. */
-function validPins(pins: Pins, puuids: string[]): Pins {
-  const valid = Object.entries(pins).filter(([puuid, role]) => puuids.includes(puuid) && isRole(role));
-  const byRole = new Map(valid.map(([puuid, role]) => [role, puuid]));
-  return Object.fromEntries([...byRole].map(([role, puuid]) => [puuid, role]));
-}
-
 /** Joint role probabilities. Enemies beyond five and repeats of one player are ignored. With fewer than five
  *  enemies the missing seats are unknown, so each player still sums to 1 but a role may sum to less. */
 export function roleOdds(
-  enemies: ScoutEnemy[], locks: ChampionByPlayer, hovers: ChampionByPlayer, pins: Pins, now: number, championRoles: ChampionRoles = {},
+  enemies: ScoutEnemy[], locks: ChampionByPlayer, hovers: ChampionByPlayer, now: number, championRoles: ChampionRoles = {},
 ): TeamOdds {
   const team = enemies.filter((enemy, i) => enemies.findIndex(other => other.puuid === enemy.puuid) === i).slice(0, ROLES.length);
   const byPlayer = cleanHistories(team);
   const histories = team.map(enemy => byPlayer.get(enemy.puuid) ?? []);
-  const pinned = validPins(pins, team.map(enemy => enemy.puuid));
   const weights = team.map((enemy, i) => {
-    const { puuid } = enemy, pin = pinned[puuid], lock = locks[puuid], hover = hovers[puuid];
-    if (pin) return perRole(role => Number(role === pin));
+    const { puuid } = enemy, lock = locks[puuid], hover = hovers[puuid];
     const habit = habits(enemy, histories[i], now);
     if (!lock && !hover) return habit;
     const { odds, ownShare } = championOdds(lock || hover, histories[i], championRoles, now);
@@ -130,10 +127,12 @@ export function roleOdds(
   return Object.fromEntries(team.map((enemy, i) => [enemy.puuid, marginal(i)]));
 }
 
-/** Pins the player to the role, taking it from whoever had it; the same pin again removes it. */
-export function pinRole(pins: Pins, puuid: string, role: ScoutRole): Pins {
-  const others = Object.fromEntries(Object.entries(pins).filter(([other, taken]) => other !== puuid && taken !== role));
-  return pins[puuid] === role ? others : { ...others, [puuid]: role };
+/** Every player in a role of their own: the assignment whose chances add up highest. */
+export function assignRoles(odds: TeamOdds): Record<string, ScoutRole> {
+  const players = Object.entries(odds);
+  const total = (roles: ScoutRole[]) => sum(players.map(([, chances], i) => chances[roles[i]]));
+  const best = ASSIGNMENTS.reduce((found, roles) => (total(roles) > total(found) ? roles : found));
+  return Object.fromEntries(players.map(([puuid], i) => [puuid, best[i]]));
 }
 
 /** The enemy most likely in the role; null when nobody can be. */

@@ -36,7 +36,7 @@ export function useSimWorld({ championApi }: RunesPanelProps, tier: string): Wor
   return useMemo(() => scout && names && tiers ? { scout, names, tiers, enemies: scout.enemies, champions: [...names.keys()] } : null, [scout, names, tiers]);
 }
 
-/** A run counts as a new draft: its game id differs, so pins and frozen orders start over. */
+/** A run counts as a new draft: its game id differs, so a frozen order starts over. */
 type Run = { state: SimState; at: number; number: number };
 
 export function useSimulator(world: World, initial: SimConfig) {

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { laneOpponent, pinRole, roleOdds } from "./roles.ts";
+import { assignRoles, laneOpponent, roleOdds, roleShares } from "./roles.ts";
 import { DAY, enemy, freeze, game, games, NOW, ROLES } from "./fixtures.mjs";
 
-const solve = (enemies, { locks = {}, hovers = {}, pins = {}, roles } = {}) =>
-  roleOdds(freeze(enemies), freeze(locks), freeze(hovers), freeze(pins), NOW, roles);
+const solve = (enemies, { locks = {}, hovers = {}, roles } = {}) =>
+  roleOdds(freeze(enemies), freeze(locks), freeze(hovers), NOW, roles);
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 const sumsToOne = odds => {
   for (const roles of Object.values(odds)) close(Object.values(roles).reduce((a, b) => a + b, 0), 1);
@@ -25,41 +25,36 @@ test("the joint solve gives the last free role to a player who seldom plays it",
   assert.ok(odds.flex.support > 0.9, `support was ${odds.flex.support}`);
 });
 
-test("any number of enemies, bad pins and empty or broken data stay finite", () => {
+test("any number of enemies, empty or broken data stay finite", () => {
   for (let n = 0; n <= 6; n++) {
     const team = Array.from({ length: n }, (_, i) => enemy(`p${i}`));
-    for (const pins of [{}, { p0: "mid", p1: "mid", p2: "nowhere", ghost: "top" }, Object.fromEntries(team.map(e => [e.puuid, "top"]))]) {
-      const odds = solve(team, { pins, locks: { p0: 999, p9: 1 }, hovers: { p1: 998 } });
-      assert.equal(Object.keys(odds).length, Math.min(n, 5));
-      sumsToOne(odds);
-    }
+    const odds = solve(team, { locks: { p0: 999, p9: 1 }, hovers: { p1: 998 } });
+    assert.equal(Object.keys(odds).length, Math.min(n, 5));
+    sumsToOne(odds);
   }
   sumsToOne(solve([enemy("a"), enemy("a")]));
   sumsToOne(solve([enemy("a", [game("", 1, { at: NaN }), game("mid", 1, { at: 0 }), game("mid", 1, { queue: "aram" })], { positionGames: { top: NaN, mid: -3, adc: Infinity } })]));
   close(solve([enemy("a")]).a.top, 0.2);
 });
 
-test("a pin is certain and pushes the others out of the role", () => {
-  const odds = solve(fillers(ROLES), { pins: { "main-top": "support" } });
-  sumsToOne(odds);
-  assert.equal(odds["main-top"].support, 1);
-  assert.equal(odds["main-top"].top, 0);
-  assert.equal(odds["main-support"].support, 0);
+test("a raw share is the player's own weighted games: no smoothing, no teammates, summing to 1", () => {
+  const shares = list => roleShares(freeze(list), NOW), none = { at: 0 };
+  const split = shares([...games(3, "mid", 1, none), ...games(1, "adc", 2, none)]);
+  assert.deepEqual(split, { top: 0, jungle: 0, mid: 0.75, adc: 0.25, support: 0 });
+  // Saved 3, Ranked 5s 2, Flex 1, Solo 0.5, normal 0.25; a month halves; ARAM-like games without a role do not count.
+  const weighed = shares([game("top", 1, { source: "local", at: NOW }), game("jungle", 1, { at: NOW }), game("mid", 1, { queue: "flex", at: NOW }), game("adc", 1, { queue: "solo", at: NOW }),
+    game("support", 1, { queue: "normal", at: NOW }), game("", 1, { at: NOW })]);
+  ROLES.forEach((role, i) => close(weighed[role], [3, 2, 1, 0.5, 0.25][i] / 6.75));
+  close(shares([game("top", 1, { at: NOW }), game("mid", 1, { at: NOW - 30 * DAY })]).top, 2 / 3);
+  assert.deepEqual(shares([]), { top: 0, jungle: 0, mid: 0, adc: 0, support: 0 });
 });
 
-test("a duplicate pin keeps the later one only", () => {
-  const odds = solve(fillers(ROLES), { pins: { "main-top": "mid", "main-adc": "mid" } });
-  assert.equal(odds["main-adc"].mid, 1);
-  assert.equal(odds["main-top"].mid, 0);
-  sumsToOne(odds);
-});
-
-test("pinRole takes a role over, moves, toggles off and leaves its input alone", () => {
-  const pins = freeze({ a: "mid" });
-  assert.deepEqual(pinRole(pins, "b", "mid"), { b: "mid" });
-  assert.deepEqual(pinRole(pins, "a", "top"), { a: "top" });
-  assert.deepEqual(pinRole(pins, "a", "mid"), {});
-  assert.deepEqual(pinRole(pins, "b", "top"), { a: "mid", b: "top" });
+test("every player gets a role of their own, the assignment with the highest chances", () => {
+  const odds = (top, jungle, mid, adc, support) => ({ top, jungle, mid, adc, support });
+  // Both are likeliest mid; b loses less by moving to support.
+  assert.deepEqual(assignRoles({ a: odds(0, 0, 0.6, 0.4, 0), b: odds(0, 0, 0.55, 0, 0.45) }), { a: "mid", b: "support" });
+  assert.equal(new Set(Object.values(assignRoles(solve(fillers(Array(5).fill("mid")).map((e, i) => ({ ...e, puuid: `p${i}` })))))).size, 5);
+  assert.deepEqual(assignRoles({}), {});
 });
 
 test("evidence order is saved games, Ranked 5s, Flex, Solo, normals; newer beats older", () => {
@@ -129,5 +124,5 @@ test("a lock without own games follows the general prior, a hover only a little"
 test("the lane opponent is the likeliest enemy, or nobody", () => {
   assert.equal(laneOpponent(solve(fillers(ROLES)), "adc").puuid, "main-adc");
   assert.equal(laneOpponent({}, "adc"), null);
-  assert.equal(laneOpponent(solve([enemy("a")], { pins: { a: "mid" } }), "adc"), null);
+  assert.equal(laneOpponent({ a: { top: 0, jungle: 0, mid: 1, adc: 0, support: 0 } }, "adc"), null);
 });

@@ -237,7 +237,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
   const lane = scouting?.lane ?? null;
   const laneName = lane ? playerName(lane.enemy) : "";
   const summary = tab === "counters" && !trimmedQuery
-    ? counterId ? `Counters for ${names.get(counterId) ?? "your opponent"}${laneName && `, played by ${laneName}`}` : lane ? `Lane opponent likely ${laneName}, ${percent(lane.probability, lane.pinned)}%` : ""
+    ? counterId ? `Counters for ${names.get(counterId) ?? "your opponent"}${laneName && `, played by ${laneName}`}` : lane ? `Lane opponent likely ${laneName}, ${percent(lane.probability)}%` : ""
     : banning
     ? scouted ? "Choose a champion here or in Likely enemy picks" : "Ban phase: select a champion to ban"
     : tab === "all" && !trimmedQuery
