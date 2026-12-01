@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Popover } from "radix-ui";
 import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, SearchIcon, SettingsIcon, SwitchIcon } from "./icons";
 import { Tooltip } from "./Tooltip";
@@ -80,18 +80,16 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
       <input type="text" value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter accounts" aria-label="Filter accounts" />
     </label>}
     <div className="picker-list">
-      {shown.map((account, index) => {
+      {shown.map(account => {
           const isCurrent = account.id === activeId;
           const rank = (isCurrent ? activeRank : null) ?? cards[account.id]?.rank ?? null;
           const slug = crestOf(rank);
           const [gameName, tag] = account.riotId?.split("#") ?? [];
           const name = account.nickname || gameName || account.name;
           const region = account.region ?? account.platform;
-          // --i staggers the entrance (capped in CSS); --tier tints stripe, crest glow and tier name, unset when unranked.
-          const style = { "--i": index, "--tier": slug ? `var(--ui-tier-${slug})` : undefined } as CSSProperties;
           const action = closed ? openLabel : "Restart client";
-          // The current account is a card that also holds its client action.
-          return <div key={account.id} className={isCurrent ? "picker-current" : "picker-other"} style={style}><button type="button" className={`picker-row${isCurrent ? " is-current" : ""}`} disabled={disabled || isCurrent} onClick={() => onSwitch(account.id)}>
+          // The current account's row also holds its client action.
+          return <div key={account.id} className={isCurrent ? "picker-current" : "picker-other"}><button type="button" className={`picker-row${isCurrent ? " is-current" : ""}`} disabled={disabled || isCurrent} onClick={() => onSwitch(account.id)}>
             <span className="picker-avatar">
               {account.iconDataUrl ? <img src={account.iconDataUrl} alt="" loading="lazy" /> : <span className="picker-initial">{name[0]?.toUpperCase()}</span>}
               {isCurrent && <span className="picker-check" aria-label="Current account"><CheckIcon size={12} /></span>}
@@ -99,11 +97,11 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
             <span className="picker-copy"><b>{name}</b>
               {(tag || region) && <span className="picker-meta">{[tag ? `#${tag}` : null, region].filter(Boolean).join(" · ")}</span>}
             </span>
-            <span className="picker-tier">{slug && <RankCrest tier={slug} size={30} mode="desktop" />}<span>{rank ? rankLabel(rank) : "Unranked"}</span></span>
+            <span className="picker-tier">{slug && <RankCrest tier={slug} size={24} mode="desktop" />}<span>{rank ? rankLabel(rank) : "Unranked"}</span></span>
             {!isCurrent && <span className="picker-go" aria-hidden><SwitchIcon size={16} /></span>}
           </button>
           {isCurrent && <Tooltip label={action}><button type="button" className="picker-restart" disabled={disabled} onClick={onRestart}>
-            <RefreshIcon size={17} aria-hidden /><span className="sr-only">{action}</span></button></Tooltip>}</div>;
+            <RefreshIcon size={16} aria-hidden /><span className="sr-only">{action}</span></button></Tooltip>}</div>;
       })}
       {!shown.length && <p className="picker-empty">{accounts.length ? "No matches." : "No saved accounts yet."}</p>}
     </div>
