@@ -43,6 +43,12 @@ const LAN_LAST_SEEN_SAVE_INTERVAL: Duration = Duration::from_secs(60);
 // A phone is reported as connected while it keeps hitting Swapper: the remote
 // page's WebSocket re-checks its session every second.
 const LAN_DEVICE_CONNECTED_WINDOW: Duration = Duration::from_secs(45);
+/// LAN runs over plain HTTP (phone browsers reject self-signed certificates on
+/// a bare IP or `.local` name). Phones that stay inactive for this long are
+/// unpaired automatically; active requests renew `last_seen` and the cookie, so
+/// revoking the device (or resetting LAN access) is what invalidates an
+/// actively reused or copied session.
+pub(super) const LAN_SESSION_IDLE_LIMIT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 pub(super) fn paired_devices_path() -> Result<PathBuf, String> {
     Ok(crate::vault::data_root()?.join("lan-paired-devices.bin"))
@@ -118,7 +124,7 @@ fn clear_paired_devices_at(path: &Path) -> Result<(), String> {
     }
 }
 
-fn unix_timestamp() -> u64 {
+pub(super) fn unix_timestamp() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -202,6 +208,11 @@ pub(super) fn lan_reconnect_change(
         return None;
     }
     Some((previous, next))
+}
+
+/// Drops devices idle longer than [`LAN_SESSION_IDLE_LIMIT`] at `now`.
+pub(super) fn drop_idle_devices(devices: &mut Vec<PairedLanDevice>, now: u64) -> usize {
+    apply_remove_stale(devices, now.saturating_sub(LAN_SESSION_IDLE_LIMIT.as_secs()))
 }
 
 /// Drops devices last seen before `since`, returning how many were removed.
@@ -407,6 +418,14 @@ impl RemoteCore {
 
     pub(crate) fn has_lan_session(&self, session: &str) -> bool {
         let mut access = lock(&self.lan_access);
+        let now = unix_timestamp();
+        if drop_idle_devices(&mut access.devices, now) > 0 {
+            if let Ok(path) = paired_devices_path() {
+                // Best effort: the expired phones are already rejected in memory.
+                let _ = save_paired_devices_at(&path, &access.devices);
+            }
+            let _ = self.app.emit("lan_devices_changed", ());
+        }
         let Some(index) = access
             .devices
             .iter()
@@ -415,7 +434,6 @@ impl RemoteCore {
             return false;
         };
         access.devices[index].last_activity = Some(Instant::now());
-        let now = unix_timestamp();
         if now.saturating_sub(access.devices[index].last_seen)
             >= LAN_LAST_SEEN_SAVE_INTERVAL.as_secs()
         {
@@ -637,5 +655,21 @@ mod tests {
         assert_eq!(devices.len(), 1);
         assert_eq!(devices[0].name, "Current phone");
         assert_eq!(apply_remove_stale(&mut devices, since), 0);
+    }
+
+    #[test]
+    fn phones_idle_past_the_session_limit_are_unpaired() {
+        let limit = LAN_SESSION_IDLE_LIMIT.as_secs();
+        let now = 10 * limit;
+        let mut idle = device("Idle phone");
+        idle.last_seen = now - limit - 1;
+        let mut active = device("Active phone");
+        active.last_seen = now - limit;
+        let mut devices = vec![idle, active];
+        assert_eq!(drop_idle_devices(&mut devices, now), 1);
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].name, "Active phone");
+        // A clock before the limit never underflows into dropping everything.
+        assert_eq!(drop_idle_devices(&mut devices, 0), 0);
     }
 }

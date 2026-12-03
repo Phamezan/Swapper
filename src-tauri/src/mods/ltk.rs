@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -34,6 +34,9 @@ const RESERVED_NAMES: [&str; 22] = [
 ];
 /// How often queued changes are retried.
 const TICK: Duration = Duration::from_secs(3);
+/// With nothing queued the worker sleeps until [`wake`]; this fallback only
+/// notices LTK Manager being installed or moved outside Swapper.
+const IDLE_TICK: Duration = Duration::from_secs(60);
 
 pub const NEXT_GAME: &str = "Applies next game.";
 pub const CLOSE_TO_APPLY: &str = "Close LTK Manager to apply this.";
@@ -600,6 +603,25 @@ pub fn queue(op: Op) {
     let mut pending = lock(&PENDING);
     pending.retain(|o| o.key() != op.key());
     pending.push(op);
+    drop(pending);
+    wake();
+}
+
+/// Set by [`wake`] and cleared by the worker when it runs.
+static WAKE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+
+/// Runs the worker now instead of at its next tick: a change was queued, or
+/// settings or accounts changed what custom mods are allowed.
+pub fn wake() {
+    *lock(&WAKE.0) = true;
+    WAKE.1.notify_all();
+}
+
+/// Waits up to `timeout` for [`wake`], consuming the wake-up.
+fn wait_for_wake(timeout: Duration) {
+    let guard = lock(&WAKE.0);
+    let (mut woken, _) = WAKE.1.wait_timeout_while(guard, timeout, |woken| !*woken).unwrap_or_else(|e| e.into_inner());
+    *woken = false;
 }
 
 pub fn status() -> Status {
@@ -701,10 +723,17 @@ fn close(pid: u32) -> Result<(), String> {
 
 // ---- Applying ----
 
-/// Starts setup now or as soon as LTK Manager can be edited.
-pub fn request_setup(app: &AppHandle) -> Result<(), String> {
+/// Marks LTK setup as pending and wakes a sleeping worker so it switches from
+/// its idle wait to the short retry cadence if setup cannot finish immediately.
+fn mark_setup_pending() {
     SETUP_PENDING.store(true, Ordering::SeqCst);
     SETUP_LAUNCHED.store(false, Ordering::SeqCst);
+    wake();
+}
+
+/// Starts setup now or as soon as LTK Manager can be edited.
+pub fn request_setup(app: &AppHandle) -> Result<(), String> {
+    mark_setup_pending();
     apply(app)
 }
 
@@ -889,25 +918,55 @@ fn requeue_incoming() {
 
 /// Retries queued changes every few seconds: after a game ends, and once the
 /// user closes LTK Manager. Also suspends or restores Swapper's mods when
-/// Custom mods stop or start being allowed.
+/// Custom mods stop or start being allowed. With nothing queued it sleeps
+/// until [`wake`] or the slow idle fallback.
 pub fn spawn_worker(app: AppHandle) {
     requeue_incoming();
+    let has_work = || SETUP_PENDING.load(Ordering::SeqCst) || !lock(&PENDING).is_empty();
     std::thread::spawn(move || loop {
-        std::thread::sleep(TICK);
         super::sync_custom(&app);
-        let idle = !SETUP_PENDING.load(Ordering::SeqCst) && lock(&PENDING).is_empty();
-        if idle {
-            continue;
+        if has_work() {
+            if let Err(error) = apply(&app) {
+                eprintln!("LTK Manager: {error}");
+            }
         }
-        if let Err(error) = apply(&app) {
-            eprintln!("LTK Manager: {error}");
-        }
+        wait_for_wake(if has_work() { TICK } else { IDLE_TICK });
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static WAKE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_wake_ends_the_wait_early() {
+        let _guard = lock(&WAKE_TEST_LOCK);
+        wake();
+        let started = std::time::Instant::now();
+        wait_for_wake(Duration::from_secs(5));
+        assert!(started.elapsed() < Duration::from_secs(1), "woken wait must return at once");
+    }
+
+    #[test]
+    fn marking_setup_pending_wakes_a_sleeping_worker() {
+        let _guard = lock(&WAKE_TEST_LOCK);
+        // Drain any prior wake signal so the worker thread actually sleeps.
+        *lock(&WAKE.0) = false;
+        let started = std::time::Instant::now();
+        let waiter = std::thread::spawn(|| {
+            wait_for_wake(Duration::from_secs(5));
+        });
+        std::thread::sleep(Duration::from_millis(30));
+        mark_setup_pending();
+        waiter.join().unwrap();
+        SETUP_PENDING.store(false, Ordering::SeqCst);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "pending setup must wake a sleeping worker promptly"
+        );
+    }
 
     #[test]
     fn removal_refuses_names_that_escape_the_mods_folder() {

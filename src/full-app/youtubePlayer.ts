@@ -24,3 +24,25 @@ export function embedUrl(videoId: string, origin: string, segment?: { start?: nu
   if (typeof end === 'number' && Number.isFinite(end) && end > 0) params.set('end', String(Math.floor(end)));
   return `${YOUTUBE_ORIGIN}/embed/${videoId}?${params}`;
 }
+
+export type HandshakeTimers = {
+  setInterval: (cb: () => void, ms?: number) => unknown;
+  clearInterval: (id: any) => void;
+  setTimeout: (cb: () => void, ms?: number) => unknown;
+  clearTimeout: (id: any) => void;
+};
+
+/** Pings the player now and every `intervalMs` until `stop` (its first answer) or `timeoutMs`, which calls `onTimeout`. */
+export function startHandshake(
+  ping: () => void,
+  onTimeout: () => void,
+  intervalMs = 500,
+  timeoutMs = 20000,
+  timers: HandshakeTimers = globalThis,
+): () => void {
+  const timer = timers.setInterval(ping, intervalMs);
+  const timeout = timers.setTimeout(() => { stop(); onTimeout(); }, timeoutMs);
+  function stop() { timers.clearInterval(timer); timers.clearTimeout(timeout); }
+  ping();
+  return stop;
+}

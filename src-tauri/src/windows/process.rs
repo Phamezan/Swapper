@@ -180,8 +180,12 @@ pub fn image_for_pid(pid: u32) -> Result<Option<String>, SnapshotError> {
     // several milliseconds with a few hundred processes and this runs every
     // few seconds while League is open. The snapshot stays as the fallback
     // for processes Windows will not let us open.
-    match image_for_pid_direct(pid) {
-        Some(answer) => Ok(answer),
+    match executable_path_for_pid_direct(pid) {
+        Some(path) => Ok(path.map(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.to_string_lossy().into_owned())
+        })),
         None => Ok(snapshot()?
             .into_iter()
             .find(|process| process.pid == pid)
@@ -189,9 +193,15 @@ pub fn image_for_pid(pid: u32) -> Result<Option<String>, SnapshotError> {
     }
 }
 
-/// `Some(None)` when no live process has this pid, `Some(Some(image))` for a
+/// Full executable path of a live PID, or `None` if the process exited or
+/// Windows refused to query its image path.
+pub fn executable_path_for_pid(pid: u32) -> Option<std::path::PathBuf> {
+    executable_path_for_pid_direct(pid).flatten()
+}
+
+/// `Some(None)` when no live process has this pid, `Some(Some(path))` for a
 /// live one, and `None` when Windows refused to open it.
-fn image_for_pid_direct(pid: u32) -> Option<Option<String>> {
+fn executable_path_for_pid_direct(pid: u32) -> Option<Option<std::path::PathBuf>> {
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, STILL_ACTIVE,
     };
@@ -217,9 +227,7 @@ fn image_for_pid_direct(pid: u32) -> Option<Option<String>> {
             return None;
         }
         let path = String::from_utf16_lossy(&buffer[..length as usize]);
-        Some(Some(
-            path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string(),
-        ))
+        Some(Some(std::path::PathBuf::from(path)))
     }
 }
 

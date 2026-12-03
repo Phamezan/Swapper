@@ -9,7 +9,7 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::{
-    connect_async_tls_with_config, Connector, MaybeTlsStream, WebSocketStream,
+    client_async_tls_with_config, Connector, MaybeTlsStream, WebSocketStream,
 };
 
 static LOCKFILE_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -123,10 +123,256 @@ pub async fn connect(
         .build()
         .map_err(|e| format!("League client TLS setup failed: {e}"))?;
     let connector = Connector::NativeTls(tls);
-    connect_async_tls_with_config(request, None, false, Some(connector))
+
+    // Connect the TCP socket first, verify the exact established peer process
+    // and its Riot Authenticode signature, and only then run the authenticated
+    // TLS/WebSocket handshake on that same socket (eliminating listener-swap
+    // TOCTOU and basename-only spoofing).
+    let stream = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, endpoint.port))
+        .await
+        .map_err(|e| format!("League client connection failed: {e}"))?;
+    let client_port = stream
+        .local_addr()
+        .map_err(|e| format!("League client connection failed: {e}"))?
+        .port();
+    verify_league_peer(client_port, endpoint.port)?;
+    client_async_tls_with_config(request, stream, None, Some(connector))
         .await
         .map(|(socket, _)| socket)
         .map_err(|e| format!("League client connection failed: {e}"))
+}
+
+/// Fails unless the peer owning the established loopback TCP connection on
+/// `server_port` (connected from `client_port`) is a Riot-signed League client
+/// executable, so another process can never receive the League password.
+fn verify_league_peer(client_port: u16, server_port: u16) -> Result<(), String> {
+    let peer_pid = peer_pid_for_connection(client_port, server_port)?
+        .ok_or_else(|| "League client isn't the process on its port. Restart League.".to_string())?;
+    let Some(exe_path) = crate::windows::process::executable_path_for_pid(peer_pid) else {
+        return Err("League client isn't the process on its port. Restart League.".into());
+    };
+    if is_league_executable_path(&exe_path) && verify_riot_signature(&exe_path) {
+        Ok(())
+    } else {
+        Err("League client isn't the process on its port. Restart League.".into())
+    }
+}
+
+fn is_league_executable_path(path: &std::path::Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            name.eq_ignore_ascii_case("LeagueClientUx.exe")
+                || name.eq_ignore_ascii_case("LeagueClient.exe")
+        })
+}
+
+/// Verifies that `path` carries a Windows-trusted Authenticode signature whose
+/// verified signer belongs to Riot Games, Inc. Runs offline using cached/local
+/// trust data so revocation checks never stall loopback connections.
+fn verify_riot_signature(path: &std::path::Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Security::Cryptography::{
+        CertCloseStore, CertFindCertificateInStore, CertFreeCertificateContext, CryptMsgClose,
+        CryptMsgGetParam, CryptQueryObject, CERT_FIND_SUBJECT_CERT, CERT_INFO,
+        CERT_NAME_ATTR_TYPE, CERT_NAME_SIMPLE_DISPLAY_TYPE,
+        CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED, CERT_QUERY_FORMAT_FLAG_BINARY,
+        CERT_QUERY_OBJECT_FILE, CMSG_SIGNER_INFO, CMSG_SIGNER_INFO_PARAM, PKCS_7_ASN_ENCODING,
+        X509_ASN_ENCODING, szOID_ORGANIZATION_NAME,
+    };
+    use windows_sys::Win32::Security::WinTrust::{
+        WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
+        WINTRUST_FILE_INFO, WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE,
+        WTD_REVOCATION_CHECK_NONE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE,
+        WTD_STATEACTION_VERIFY, WTD_UI_NONE,
+    };
+
+    if !path.is_file() {
+        return false;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut file_info = WINTRUST_FILE_INFO {
+        cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: wide.as_ptr(),
+        hFile: std::ptr::null_mut(),
+        pgKnownSubject: std::ptr::null_mut(),
+    };
+    let mut data: WINTRUST_DATA = unsafe { std::mem::zeroed() };
+    data.cbStruct = std::mem::size_of::<WINTRUST_DATA>() as u32;
+    data.dwUIChoice = WTD_UI_NONE;
+    data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    data.dwUnionChoice = WTD_CHOICE_FILE;
+    data.Anonymous = WINTRUST_DATA_0 {
+        pFile: &mut file_info,
+    };
+    data.dwStateAction = WTD_STATEACTION_VERIFY;
+    data.dwProvFlags = WTD_REVOCATION_CHECK_NONE | WTD_CACHE_ONLY_URL_RETRIEVAL;
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+
+    let status = unsafe {
+        WinVerifyTrust(
+            INVALID_HANDLE_VALUE,
+            &mut action,
+            std::ptr::addr_of_mut!(data).cast(),
+        )
+    };
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    unsafe {
+        WinVerifyTrust(
+            INVALID_HANDLE_VALUE,
+            &mut action,
+            std::ptr::addr_of_mut!(data).cast(),
+        );
+    }
+    if status != 0 {
+        return false;
+    }
+
+    // `WinVerifyTrust` confirmed the PE's embedded Authenticode signature is
+    // intact and chains to a Windows-trusted root; now inspect the signer cert.
+    unsafe {
+        let mut store = std::ptr::null_mut();
+        let mut msg = std::ptr::null_mut();
+        let queried = CryptQueryObject(
+            CERT_QUERY_OBJECT_FILE,
+            wide.as_ptr().cast(),
+            CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
+            CERT_QUERY_FORMAT_FLAG_BINARY,
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut store,
+            &mut msg,
+            std::ptr::null_mut(),
+        );
+        if queried == 0 || store.is_null() || msg.is_null() {
+            if !store.is_null() {
+                CertCloseStore(store, 0);
+            }
+            if !msg.is_null() {
+                CryptMsgClose(msg);
+            }
+            return false;
+        }
+
+        let mut size = 0u32;
+        let mut trusted = false;
+        if CryptMsgGetParam(msg, CMSG_SIGNER_INFO_PARAM, 0, std::ptr::null_mut(), &mut size) != 0
+            && size as usize >= std::mem::size_of::<CMSG_SIGNER_INFO>()
+        {
+            let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+            if CryptMsgGetParam(msg, CMSG_SIGNER_INFO_PARAM, 0, buf.as_mut_ptr().cast(), &mut size) != 0 {
+                let signer = &*(buf.as_ptr().cast::<CMSG_SIGNER_INFO>());
+                let mut cert_info: CERT_INFO = std::mem::zeroed();
+                cert_info.Issuer = signer.Issuer;
+                cert_info.SerialNumber = signer.SerialNumber;
+                let cert = CertFindCertificateInStore(
+                    store,
+                    X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+                    0,
+                    CERT_FIND_SUBJECT_CERT,
+                    std::ptr::addr_of!(cert_info).cast(),
+                    std::ptr::null(),
+                );
+                if !cert.is_null() {
+                    let cn = cert_name_string(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, std::ptr::null());
+                    let org = cert_name_string(
+                        cert,
+                        CERT_NAME_ATTR_TYPE,
+                        szOID_ORGANIZATION_NAME.cast(),
+                    );
+                    trusted = is_riot_signer(cn.as_deref(), org.as_deref());
+                    CertFreeCertificateContext(cert);
+                }
+            }
+        }
+        CertCloseStore(store, 0);
+        CryptMsgClose(msg);
+        trusted
+    }
+}
+
+unsafe fn cert_name_string(
+    cert: *const windows_sys::Win32::Security::Cryptography::CERT_CONTEXT,
+    kind: u32,
+    param: *const std::ffi::c_void,
+) -> Option<String> {
+    use windows_sys::Win32::Security::Cryptography::CertGetNameStringW;
+    let needed = CertGetNameStringW(cert, kind, 0, param, std::ptr::null_mut(), 0);
+    if needed <= 1 {
+        return None;
+    }
+    let mut buf = vec![0u16; needed as usize];
+    let written = CertGetNameStringW(cert, kind, 0, param, buf.as_mut_ptr(), needed);
+    if written <= 1 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&buf[..(written as usize - 1)]))
+}
+
+fn is_riot_signer(cn: Option<&str>, org: Option<&str>) -> bool {
+    const RIOT_SIGNER: &str = "Riot Games, Inc.";
+    cn.is_some_and(|v| v.eq_ignore_ascii_case(RIOT_SIGNER))
+        && org.is_some_and(|v| v.eq_ignore_ascii_case(RIOT_SIGNER))
+}
+
+/// PID owning the established IPv4 loopback server-side socket matching
+/// `(127.0.0.1:server_port <-> 127.0.0.1:client_port)`.
+fn peer_pid_for_connection(client_port: u16, server_port: u16) -> Result<Option<u32>, String> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, MIB_TCP_STATE_ESTAB,
+        TCP_TABLE_OWNER_PID_CONNECTIONS,
+    };
+    use windows_sys::Win32::Networking::WinSock::AF_INET;
+    const NO_ERROR: u32 = 0;
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+    let loopback = u32::from_ne_bytes([127, 0, 0, 1]);
+    let mut size = 0u32;
+    let mut buffer: Vec<u64> = Vec::new();
+    // The table can grow between the size query and the read, so retry a few times.
+    for _ in 0..4 {
+        // SAFETY: `buffer` holds at least `size` bytes, 8-byte aligned.
+        let result = unsafe {
+            GetExtendedTcpTable(
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+                0,
+                AF_INET as u32,
+                TCP_TABLE_OWNER_PID_CONNECTIONS,
+                0,
+            )
+        };
+        match result {
+            NO_ERROR if !buffer.is_empty() => {
+                // SAFETY: the call succeeded, so the buffer starts with a
+                // MIB_TCPTABLE_OWNER_PID followed by `dwNumEntries` rows.
+                let rows = unsafe {
+                    let table = buffer.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
+                    std::slice::from_raw_parts(
+                        std::ptr::addr_of!((*table).table).cast::<MIB_TCPROW_OWNER_PID>(),
+                        (*table).dwNumEntries as usize,
+                    )
+                };
+                return Ok(rows
+                    .iter()
+                    .find(|row| {
+                        row.dwState == MIB_TCP_STATE_ESTAB as u32
+                            && row.dwLocalAddr == loopback
+                            && u16::from_be(row.dwLocalPort as u16) == server_port
+                            && row.dwRemoteAddr == loopback
+                            && u16::from_be(row.dwRemotePort as u16) == client_port
+                    })
+                    .map(|row| row.dwOwningPid));
+            }
+            NO_ERROR | ERROR_INSUFFICIENT_BUFFER => {
+                buffer = vec![0u64; (size as usize).div_ceil(8).max(1)];
+            }
+            error => return Err(format!("Couldn't read the League client's port (error {error}).")),
+        }
+    }
+    Err("Couldn't read the League client's port. Try again.".into())
 }
 
 pub fn scheme(endpoint: &LcuEndpoint) -> &'static str {
@@ -347,6 +593,41 @@ mod tests {
                 .any(|process| !process.cmd().is_empty()),
             "no process reported a command line"
         );
+    }
+
+    #[test]
+    fn finds_the_peer_process_for_an_established_loopback_connection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server_port = listener.local_addr().unwrap().port();
+        let client = std::net::TcpStream::connect(("127.0.0.1", server_port)).unwrap();
+        let client_port = client.local_addr().unwrap().port();
+        let _server = listener.accept().unwrap();
+        assert_eq!(
+            peer_pid_for_connection(client_port, server_port).unwrap(),
+            Some(std::process::id())
+        );
+        // Our own test binary is neither named League nor signed by Riot.
+        assert!(verify_league_peer(client_port, server_port).is_err());
+    }
+
+    #[test]
+    fn league_peer_requires_expected_image_and_riot_signature() {
+        use std::path::Path;
+        assert!(is_league_executable_path(Path::new(r"C:\Riot Games\League of Legends\LeagueClientUx.exe")));
+        assert!(is_league_executable_path(Path::new(r"D:\Games\LeagueClient.exe")));
+        assert!(!is_league_executable_path(Path::new(r"C:\Temp\evil.exe")));
+        assert!(is_riot_signer(Some("Riot Games, Inc."), Some("Riot Games, Inc.")));
+        assert!(!is_riot_signer(Some("Microsoft Windows"), Some("Microsoft Corporation")));
+        assert!(!is_riot_signer(Some("Riot Games, Inc."), None));
+        // Unsigned current test executable and Microsoft-signed cmd.exe must both be rejected.
+        assert!(!verify_riot_signature(&std::env::current_exe().unwrap()));
+        assert!(!verify_riot_signature(Path::new(r"C:\Windows\System32\cmd.exe")));
+        assert!(!verify_riot_signature(Path::new(r"C:\nonexistent-swapper-test.exe")));
+        // When League is installed locally, verify against the real Riot-signed binary.
+        let league_ux = Path::new(r"C:\Riot Games\League of Legends\LeagueClientUx.exe");
+        if league_ux.is_file() {
+            assert!(verify_riot_signature(league_ux));
+        }
     }
 
     #[test]

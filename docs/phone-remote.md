@@ -7,7 +7,7 @@
 3. Press **Pair a phone** and scan the QR code with the phone. Pairing links work once and expire after five minutes. The phone stays paired, also after Swapper or the PC restarts, until you revoke it in the paired devices list or use **Advanced → Reset LAN access…** and confirm **Reset and unpair all**, which unpairs every phone and shows a fresh QR code.
 4. The phone opens the existing remote page. League Client must be running for queue and champion-select controls to be available.
 
-LAN uses HTTP and is meant for trusted private networks. Do not use it on public or untrusted Wi-Fi. No router configuration, IP entry, or pairing code is needed.
+LAN uses unencrypted HTTP and is meant for trusted private networks. Do not use it on public or untrusted Wi-Fi: anyone who can watch that network's traffic could copy a paired phone's session. Phone browsers refuse the self-signed certificates a LAN address or `swapper.local` would need, so use Tailscale when you need an encrypted connection. Idle pairings are removed automatically after 30 days without use; active sessions stay renewed while in use, so revoke the device in **Settings → Remote** (or use **Reset and unpair all**) to invalidate a copied session immediately. No router configuration, IP entry, or pairing code is needed.
 
 A paired phone is tied to the PC's local address. If that address changes (for example after a router restart), Swapper shows **Your phone needs to reconnect** with the new QR code; scan it once and remove the old entry. Swapper also advertises itself as `swapper.local`, and an iPhone can switch to that name from the phone page so it keeps working when the address changes. Android browsers can't open `.local` addresses.
 
