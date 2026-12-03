@@ -17,6 +17,7 @@ mod mods;
 mod match_detail;
 mod notify;
 mod overlay;
+mod ranked5s;
 mod remote;
 mod repair;
 mod riot;
@@ -336,6 +337,9 @@ Your settings file was not changed. Close programs that may be using it and star
                 full_app::ui_data::full_app_rune_catalog,
                 full_app::ui_data::full_app_item_names,
                 full_app::ui_data::full_app_draft,
+                ranked5s::ranked5s_scout,
+                #[cfg(debug_assertions)]
+                ranked5s::fixture::ranked5s_fixture,
                 full_app::champ_select::full_app_hover_champion,
                 full_app::champ_select::full_app_lock_in,
                 full_app::champ_select::full_app_hover_ban,
@@ -388,6 +392,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 commands::settings::set_notifications_enabled,
                 commands::remote::allow_lan_firewall,
                 commands::settings::set_ready_check_notifications,
+                commands::settings::set_ranked5s_lookup,
                 commands::settings::set_launch_target,
                 client_restart::restart_plan,
                 client_health::client_health,

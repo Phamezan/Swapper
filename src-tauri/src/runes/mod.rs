@@ -362,7 +362,7 @@ pub(crate) async fn lcu_get_bytes(lcu: &Lcu, path: &str) -> Result<Vec<u8>, Rune
     Ok(bytes.to_vec())
 }
 
-async fn lcu_send(
+pub(crate) async fn lcu_send(
     lcu: &Lcu,
     method: Method,
     path: &str,
@@ -370,7 +370,7 @@ async fn lcu_send(
 ) -> Result<Option<Value>, RuneError> {
     let response = lcu.send(method, path, body.as_ref()).await?;
     if !response.status().is_success() {
-        eprintln!("League refused rune page: HTTP {}", response.status().as_u16());
+        eprintln!("League refused a request: HTTP {}", response.status().as_u16());
         return Err(RuneError::conflict("League refused that rune page. Try again."));
     }
     let text = response
@@ -409,7 +409,7 @@ async fn rune_context() -> Result<RuneContext, RuneError> {
     let mut draft = serde_json::from_str(&text).ok().map(|value| crate::full_app::ui_data::draft_from(&value));
     let gameflow = lcu_get_text(&lcu, GAMEFLOW_PATH).await.ok();
     if let (Some(draft), Some(gameflow)) = (draft.as_mut(), gameflow.as_deref().and_then(|text| serde_json::from_str::<Value>(text).ok())) {
-        draft.set_supported(Some(crate::game_mode::supports_rift(&gameflow)));
+        draft.set_gameflow(&gameflow);
     }
     let Some(mut context) = session::parse_champ_select(&text)? else {
         return Ok(RuneContext {

@@ -95,6 +95,21 @@ fn storage_merges_pages_and_end_of_game_without_losing_accounts() {
 }
 
 #[tokio::test]
+async fn imported_ranked_5s_games_are_kept_for_scouting() {
+    let dir=std::env::temp_dir().join(format!("swapper-ranked5s-import-{}",uuid::Uuid::new_v4()));
+    let get=|url: String| async move {
+        let rows:Vec<_>=[(8,710),(7,420)].map(|(id,queue)| {let mut g=game();g["gameId"]=json!(id);g["queueId"]=json!(queue);g["gameCreation"]=json!(5);
+            g["participantIdentities"]=(1..=10).map(|i| json!({"participantId":i,"player":{"puuid":if i==3 {"own".into()} else {format!("invented-{i}")}}})).collect();g}).into();
+        Ok(if url.contains("current-summoner") {json!({"puuid":"own"})} else {json!({"games":{"games":rows}})})
+    };
+    backfill(&dir.join("matchup-records.json"),"own",get,|_| Ok(())).await.unwrap();
+    let saved: Value=serde_json::from_slice(&std::fs::read(dir.join("ranked5s-games.json")).unwrap()).unwrap();
+    assert_eq!(saved["accounts"]["own"].as_object().unwrap().keys().collect::<Vec<_>>(),["8"]);
+    assert_eq!(saved["accounts"]["own"]["8"]["enemies"][2],json!({"puuid":"invented-8","champion":238,"role":"mid"}));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
 async fn backfill_pages_then_incremental_only_and_retries_a_failed_page() {
     use std::cell::RefCell;
     let path=std::env::temp_dir().join(format!("swapper-backfill-test-{}.json",uuid::Uuid::new_v4()));

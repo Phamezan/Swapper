@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as scoutDraft from "./ranked5s/draft.ts";
 import * as model from "./champ-select-model.ts";
 import * as draftModel from "./draftPicksModel.ts";
 import * as compsData from "./compsData.ts";
@@ -69,6 +70,7 @@ function createHarness(commands = {}) {
     "../runes/types": runeTypes,
     "./champ-select-model": model,
     "./draftPicksModel": draftModel,
+    "./ranked5s/draft": scoutDraft,
     "./compsData": compsData,
     "./comboTextModel": comboTextModel,
     "./ComboText": { ComboText: props => ({ type: "combo-text", props }), warmChampionAssets: ids => warmed.push(...ids) },
@@ -76,6 +78,8 @@ function createHarness(commands = {}) {
   const resolve = key => baseModules[key] ?? {};
   const useDraftMatchupsMod = compileModule("./useDraftMatchups.ts", resolve);
   const pickCardMod = compileModule("./PickCard.tsx", resolve);
+  const draftActions = compileModule("./draftActions.ts", resolve);
+  const { useDraftSelect } = compileModule("./useDraftSelect.ts", resolve);
   const picksMod = compileModule("./ChampionSelectPicks.tsx", key => (
     key === "./useDraftMatchups" ? useDraftMatchupsMod
       : key === "./PickCard" ? pickCardMod
@@ -85,7 +89,9 @@ function createHarness(commands = {}) {
   const render = (props = lastProps) => {
     lastProps = props;
     cursor = 0;
-    tree = picksMod.PickSuggestions(props);
+    const { banTurn, taken, pickable, canLock } = props;
+    const select = useDraftSelect({ actions: draftActions.CLIENT_DRAFT, banning: banTurn !== undefined, taken, pickable, canLock, picking: true });
+    tree = picksMod.PickSuggestions({ ...props, select });
     pending.splice(0).forEach(fn => fn());
     return tree;
   };

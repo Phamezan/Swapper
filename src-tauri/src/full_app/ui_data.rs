@@ -83,6 +83,22 @@ pub struct DraftMember {
     local: bool,
     /// The pick is completed; otherwise `champion_id` is a hover or pick intent.
     locked: bool,
+    /// -1 when League does not say.
+    cell_id: i64,
+    /// The pick intent or an unlocked hover; 0 if none.
+    hover_id: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftTurn {
+    id: i64,
+    cell_id: i64,
+    ally: bool,
+    kind: &'static str,
+    champion_id: i64,
+    completed: bool,
+    in_progress: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -96,6 +112,11 @@ pub struct DraftTimer {
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
     pub supported: Option<bool>,
+    /// 0 until the gameflow session has named it.
+    queue_id: i64,
+    local_cell_id: i64,
+    /// Every ban and pick, in draft order.
+    turns: Vec<DraftTurn>,
     allies: Vec<DraftMember>,
     enemies: Vec<DraftMember>,
     bans: Vec<i64>,
@@ -121,6 +142,11 @@ pub(crate) fn draft_from(value: &Value) -> Draft {
             .flatten()
     };
     let picks = || actions().filter(|action| action["type"] == "pick");
+    let locked = |member: &Value| picks().any(|action| {
+        action["completed"] == true
+            && member["cellId"].as_i64().is_some()
+            && action["actorCellId"] == member["cellId"]
+    });
     let members = |field: &str| {
         value[field]
             .as_array()
@@ -137,14 +163,36 @@ pub(crate) fn draft_from(value: &Value) -> Draft {
                     .unwrap_or("")
                     .to_string(),
                 local: field == "myTeam" && local.is_some() && member["cellId"].as_i64() == local,
-                locked: picks().any(|action| {
-                    action["completed"] == true
-                        && member["cellId"].as_i64().is_some()
-                        && action["actorCellId"] == member["cellId"]
-                }),
+                locked: locked(member),
+                cell_id: member["cellId"].as_i64().unwrap_or(-1),
+                hover_id: [&member["championPickIntent"], &member["championId"]]
+                    .into_iter()
+                    .find_map(|id| id.as_i64().filter(|id| *id > 0 && !locked(member)))
+                    .unwrap_or(0),
             })
             .collect()
     };
+    let turns = actions()
+        .filter_map(|action| {
+            let kind = match action["type"].as_str()? {
+                "ban" => "ban",
+                "pick" => "pick",
+                _ => return None,
+            };
+            let cell_id = action["actorCellId"].as_i64()?;
+            let on_my_team = || value["myTeam"].as_array().into_iter().flatten()
+                .any(|member| member["cellId"].as_i64() == Some(cell_id));
+            Some(DraftTurn {
+                id: action["id"].as_i64().unwrap_or(0),
+                cell_id,
+                ally: action["isAllyAction"].as_bool().unwrap_or_else(on_my_team),
+                kind,
+                champion_id: action["championId"].as_i64().unwrap_or(0).max(0),
+                completed: action["completed"] == true,
+                in_progress: action["isInProgress"] == true,
+            })
+        })
+        .collect();
     let bans = actions()
         .filter(|action| action["type"] == "ban" && action["completed"] == true)
         .filter_map(|action| action["championId"].as_i64())
@@ -179,6 +227,9 @@ pub(crate) fn draft_from(value: &Value) -> Draft {
     });
     Draft {
         supported: None,
+        queue_id: value["queueId"].as_i64().unwrap_or(0).max(0),
+        local_cell_id: local.unwrap_or(-1),
+        turns,
         allies: members("myTeam"),
         enemies: members("theirTeam"),
         bans,
@@ -192,9 +243,26 @@ pub(crate) fn draft_from(value: &Value) -> Draft {
 }
 
 impl Draft {
+    /// The parts of a draft only the gameflow session knows.
+    pub(crate) fn set_gameflow(&mut self, gameflow: &Value) {
+        self.set_supported(Some(crate::game_mode::supports_rift(gameflow)));
+        let queue = crate::ranked5s::queue_of(gameflow);
+        if queue > 0 {
+            self.queue_id = queue;
+        }
+    }
+
+    /// A pushed session may not name its queue; it is still the draft seen before.
+    pub(crate) fn keep_queue(&mut self, last: Option<&Draft>) {
+        if self.queue_id == 0 {
+            self.queue_id = last.map_or(0, |draft| draft.queue_id);
+        }
+    }
+
     pub(crate) fn set_supported(&mut self, supported: Option<bool>) {
         self.supported = supported;
         if supported == Some(false) {
+            self.turns.clear();
             self.allies.clear();
             self.enemies.clear();
             self.bans.clear();
@@ -217,7 +285,7 @@ pub async fn full_app_draft() -> Result<Draft, String> {
     draft.pickable = crate::runes::lcu_get(&client, "/lol-champ-select/v1/pickable-champion-ids")
         .await.ok();
     if let Ok(gameflow) = crate::runes::lcu_get::<Value>(&client, "/lol-gameflow/v1/session").await {
-        draft.set_supported(Some(crate::game_mode::supports_rift(&gameflow)));
+        draft.set_gameflow(&gameflow);
     }
     Ok(draft)
 }
@@ -370,6 +438,49 @@ mod tests {
             .allies
             .iter()
             .all(|member| !member.local));
+    }
+    #[test]
+    fn a_ranked_5s_session_lists_every_turn_with_its_side() {
+        // Your team sits on cells 5-9; League leaves every position empty.
+        let member = |cell: i64| json!({"cellId": cell, "championId": 0, "championPickIntent": 0, "assignedPosition": "",
+            "nameVisibilityType": "VISIBLE", "puuid": format!("invented-{cell}"), "gameName": "Example", "tagLine": "TAG"});
+        let action = |id: i64, kind: &str| json!({"id": id, "actorCellId": id % 10, "type": kind, "championId": 0, "completed": false,
+            "isInProgress": false, "isAllyAction": id % 10 >= 5});
+        let mut session = json!({"localPlayerCellId": 7, "queueId": 0,
+            "myTeam": (5..10).map(member).collect::<Vec<_>>(), "theirTeam": (0..5).map(member).collect::<Vec<_>>(),
+            "actions": [
+                (0..10).map(|id| action(id, "ban")).collect::<Vec<_>>(),
+                [json!({"id": 100, "actorCellId": -1, "type": "ten_bans_reveal"}), json!({"id": 101, "actorCellId": -1, "type": "phase_transition"})],
+                (10..20).map(|id| action(id, "pick")).collect::<Vec<_>>(),
+            ]});
+        let before = draft_from(&session);
+        assert_eq!(before.turns.iter().map(|t| t.id).collect::<Vec<_>>(), (0..20).collect::<Vec<_>>());
+        assert!(before.turns.iter().all(|t| t.ally == (t.cell_id >= 5)));
+        assert_eq!(before.turns.iter().filter(|t| t.kind == "ban").count(), 10);
+        assert_eq!(before.enemies.iter().map(|m| m.cell_id).collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
+        session["theirTeam"][1]["championPickIntent"] = json!(103);
+        let intent = draft_from(&session);
+        assert_ne!(before, intent, "a hover change is emitted");
+        session["actions"][0][0]["isInProgress"] = json!(true);
+        assert_ne!(intent, draft_from(&session), "a turn change is emitted");
+        session["theirTeam"][2]["championId"] = json!(64);
+        session["actions"][0][0].as_object_mut().unwrap().remove("isAllyAction");
+        session["actions"][0][6].as_object_mut().unwrap().remove("isAllyAction");
+        let mut draft = draft_from(&session);
+        assert_eq!(draft.enemies.iter().map(|m| m.hover_id).collect::<Vec<_>>(), [0, 103, 64, 0, 0]);
+        assert!(!draft.turns[0].ally && draft.turns[6].ally, "cell membership decides without isAllyAction");
+        session["actions"][2][2]["completed"] = json!(true);
+        assert_eq!(draft_from(&session).enemies[2].hover_id, 0, "a locked pick is not a hover");
+        assert_eq!((draft.queue_id, draft.local_cell_id), (0, 7));
+        draft.set_gameflow(&json!({"gameData": {"queue": {"id": 710, "mapId": 11}}}));
+        let mut pushed = draft_from(&session);
+        pushed.keep_queue(Some(&draft));
+        let value = serde_json::to_value(&pushed).unwrap();
+        assert_eq!(value["queueId"], 710);
+        assert_eq!(value["localCellId"], 7);
+        assert_eq!(value["turns"][0], json!({"id": 0, "cellId": 0, "ally": false, "kind": "ban", "championId": 0, "completed": false, "inProgress": true}));
+        assert_eq!(value["enemies"][1]["hoverId"], 103);
+        assert_eq!(value["enemies"][1]["cellId"], 1);
     }
     #[test]
     fn ability_paths_stay_in_game_data() {

@@ -328,7 +328,7 @@ mod tests {
 }
 
 // Shared with the player-search live rosters.
-pub(crate) use source::{history, profile, quick_history};
+pub(crate) use source::{history, profile, quick_history, quick_page, QUICK_PAGE_SIZE};
 
 mod source {
     use super::*;
@@ -404,6 +404,13 @@ mod source {
     /// about a second, though u.gg may not have seen the newest game yet.
     /// `None` when u.gg does not know the player or cannot be reached.
     pub async fn quick_history(riot_id: &str) -> Option<Vec<Value>> {
+        quick_page(riot_id, 1).await
+    }
+
+    pub const QUICK_PAGE_SIZE: usize = 20;
+
+    /// One page of u.gg's match summaries, from 1; a page past the last game is empty.
+    pub async fn quick_page(riot_id: &str, page: usize) -> Option<Vec<Value>> {
         #[cfg(any(debug_assertions, feature = "live-fixture"))]
         if fixture::bundle().is_some() {
             return None;
@@ -412,7 +419,7 @@ mod source {
         let locale = get("/riotclient/region-locale").await.ok()?;
         let region_id = crate::runes::ugg_record::region_id(locale["region"].as_str()?)?;
         let body = serde_json::json!({ "query": UGG_HISTORY, "variables": {
-            "page": 1, "queueType": [], "regionId": region_id, "riotUserName": name, "riotTagLine": tag,
+            "page": page, "queueType": [], "regionId": region_id, "riotUserName": name, "riotTagLine": tag,
             "seasonIds": [crate::runes::ugg_record::SEASON_ID] } });
         let client = UGG_CLIENT.get_or_init(|| {
             reqwest::Client::builder().connect_timeout(REQUEST_TIMEOUT).timeout(REQUEST_TIMEOUT).build().ok()

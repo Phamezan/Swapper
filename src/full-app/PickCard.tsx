@@ -7,7 +7,7 @@ import { ComboText, warmChampionAssets } from "./ComboText";
 import { comboTextChampionIds } from "./comboTextModel";
 import { ChampionArt } from "./MatchupStrip";
 import { NearViewport } from "./NearViewport";
-import { fmtCount } from "./ui/format";
+import { fmtCompact, fmtCount } from "./ui/format";
 import { PokeIcon, WeaksideIcon } from "./ui/icons";
 import { Tooltip } from "./ui/Tooltip";
 import type { DraftBadge, DraftWarning } from "./draftPicksModel";
@@ -35,6 +35,8 @@ type Props = {
   locking: boolean;
   takenFrozen: boolean;
   busy: boolean;
+  /** Short game counts. */
+  compact?: boolean;
   onSelect: (championId: number) => void;
 };
 
@@ -82,7 +84,7 @@ function OverflowBadge({ overflow, side, names, onClick }: { overflow: DraftBadg
   </Tooltip>;
 }
 
-export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locking, takenFrozen, busy, onSelect }: Props) {
+export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locking, takenFrozen, busy, compact, onSelect }: Props) {
   const warmKey = [...new Set(
     [...pick.shownAlly, ...pick.shownEnemy, ...pick.overflow].flatMap(b => b.tooltipTokens ? comboTextChampionIds(b.tooltipTokens) : []),
   )].join(",");
@@ -155,7 +157,7 @@ export function PickCard({ pick, names = CHAMPION_NAMES, hovered, pending, locki
         {stats ? (
           <>
             <span className={`cs-pick-wr ${wrTone(pick.winPct)}`}>{fmtPct(pick.winPct)}</span>
-            <span className="cs-pick-games">{fmtCount(pick.games)} games</span>
+            <span className="cs-pick-games">{compact ? fmtCompact(pick.games) : <>{fmtCount(pick.games)} games</>}</span>
           </>
         ) : pick.curatedReason ? (
           <span className="cs-pick-nodata">Curated blind pick</span>

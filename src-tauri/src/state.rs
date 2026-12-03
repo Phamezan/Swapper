@@ -260,6 +260,20 @@ impl AppState {
         vault::save(&config)
     }
 
+    /// Whether Ranked 5s enemies are looked up on OP.GG and u.gg. On until the user changes it.
+    pub(crate) fn ranked5s_lookup(&self) -> bool {
+        self.config.lock().ok().and_then(|config| config.ranked5s_lookup).unwrap_or(true)
+    }
+
+    pub(crate) fn set_ranked5s_lookup(&self, enabled: bool) -> Result<(), String> {
+        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut next = config.clone();
+        next.ranked5s_lookup = Some(enabled);
+        vault::save(&next)?;
+        *config = next;
+        Ok(())
+    }
+
     pub(crate) fn set_korean_font_enabled(&self, enabled: bool) -> Result<(), String> {
         let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
         if config.korean_font == enabled {
@@ -318,6 +332,7 @@ pub(crate) struct AppView {
     hotkey_active: bool,
     notifications_enabled: bool,
     ready_check_notifications: bool,
+    ranked5s_lookup: bool,
     korean_font: bool,
     custom_mods: bool,
     custom_mods_paused: bool,
@@ -380,6 +395,7 @@ pub(crate) fn view(
         hotkey_active,
         notifications_enabled: config.notifications_enabled.unwrap_or(true),
         ready_check_notifications: config.ready_check_notifications.unwrap_or(true),
+        ranked5s_lookup: config.ranked5s_lookup.unwrap_or(true),
         korean_font: config.korean_font,
         custom_mods: effective_custom_mods(config.custom_mods),
         custom_mods_paused: CUSTOM_MODS_PAUSED,

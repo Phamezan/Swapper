@@ -116,7 +116,7 @@ fn reusable(saved: &[model::Game], id: u64) -> Option<&model::Game> {
     })
 }
 
-fn riot_id(value: &str) -> Result<(&str, &str), String> {
+pub(crate) fn riot_id(value: &str) -> Result<(&str, &str), String> {
     let (name, tag) = value
         .trim()
         .split_once('#')
@@ -133,7 +133,7 @@ fn riot_id(value: &str) -> Result<(&str, &str), String> {
     Ok((name.trim(), tag.trim()))
 }
 
-fn valid_puuid(value: &str) -> bool {
+pub(crate) fn valid_puuid(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && value

@@ -33,7 +33,7 @@ export function installFlyoutMock(options: FlyoutMockOptions = {}) {
     isSwitching: false,
     useDeceive: false, riotExe: null, riotDetected: true, deceiveDetected: true, autoApplyTopPreset: true, runeTier: "emerald_plus",
     applySpellsWithRunes: true, importItemsWithRunes: true, hotkey: initialHotkey, hotkeyActive: Boolean(initialHotkey), notificationsEnabled: true,
-    readyCheckNotifications: true, koreanFont: false, customMods: false, customModsPaused: false, customModsRiskAck: false, modsRegionBlocked: false,
+    readyCheckNotifications: true, ranked5sLookup: true, koreanFont: false, customMods: false, customModsPaused: false, customModsRiskAck: false, modsRegionBlocked: false,
     ltkInstalled: false, ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null, remote,
   };
   const none = () => null;
@@ -56,6 +56,7 @@ export function installFlyoutMock(options: FlyoutMockOptions = {}) {
     set_remote_enabled: (a) => ({ ...state.remote, enabled: Boolean(a.enabled), state: a.enabled ? "available" : "disabled" }),
     set_notifications_enabled: (a) => { state.notificationsEnabled = Boolean(a.enabled); return { ...state }; },
     set_ready_check_notifications: (a) => { state.readyCheckNotifications = Boolean(a.enabled); return { ...state }; },
+    set_ranked5s_lookup: (a) => { state.ranked5sLookup = Boolean(a.enabled); return { ...state }; },
     set_auto_apply_top_preset: (a) => { state.autoApplyTopPreset = Boolean(a.enabled); return { ...state }; },
     set_apply_spells_with_runes: (a) => { state.applySpellsWithRunes = Boolean(a.enabled); return { ...state }; },
     set_import_items_with_runes: (a) => { state.importItemsWithRunes = Boolean(a.enabled); return { ...state }; },
