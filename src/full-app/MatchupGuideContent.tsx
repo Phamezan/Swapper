@@ -10,7 +10,7 @@ import type { GuideSource, GuideTip, GuideSectionId, AuthoredGuide } from "./mat
 
 export type GuideAbilities = Record<number, { key: string; name: string; icon: string | null }[]>;
 
-const AUTHOR_COLORS = ["var(--ui-brand)", "var(--ui-win)", "var(--ui-loss)", "var(--ui-warn)"];
+const AUTHOR_COLORS = ["var(--ui-champ)", "var(--ui-win)", "var(--ui-gold)", "var(--ui-loss)"];
 const SOURCE_KINDS = { mobafire: "MOBAFire guide", sheet: "Matchup sheet", youtube: "YouTube guide", web: "Web guide" };
 const guideAuthors = (sources: GuideSource[]) => sources.filter((source, i) => sources.findIndex(other => other.author === source.author) === i);
 const authorColor = (index: number) => AUTHOR_COLORS[index] ?? `hsl(${index * 137.508 % 360} 65% 70%)`;

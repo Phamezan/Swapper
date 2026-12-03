@@ -31,8 +31,8 @@
 .fa-frame .fa-build-section .cs-build-selected strong { font-size: 20px; }
 .fa-frame .fa-build-section .cs-build-selected small { font-size: 13px; }
 .fa-frame .fa-build-section .cs-apply-bar { gap: 8px; margin: 10px 0 14px; }
-/* Apply all is the one real action: bold uppercase, pushed to the right of the bar. */
-.fa-frame .fa-build-section .cs-apply-bar .fa-primary { margin-left: auto; min-height: 38px; padding: 8px 18px; font-size: 12.5px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+/* Apply all is the one real action: pushed to the right of the bar. */
+.fa-frame .fa-build-section .cs-apply-bar .fa-primary { margin-left: auto; }
 .fa-frame .fa-build-section .cs-auto-apply { margin-left: 8px; font-size: 13px; }
 .fa-frame .fa-build-section .cs-build-head > .ui-notice b { font-weight: 650; }
 .fa-frame .fa-build-section .cs-build-head > .ui-notice .fa-secondary { min-height: 34px; padding: 5px 14px; font-size: 13px; }

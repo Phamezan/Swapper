@@ -43,32 +43,74 @@
 .cs-toolbar { padding: 1px 0 0; }
 .cs-matchup-chip { padding: 3px 9px; border: 1px solid rgb(233 194 122 / .35); border-radius: var(--fa-radius-xs); background: rgb(233 194 122 / .08); color: var(--fa-gold); font-size: 12.5px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Collapsed by default; expanded tips scroll within their own bounded reading area. */
-.cs-matchup-guide { flex: none; min-width: 0; border: 1px solid var(--fa-line); border-radius: var(--fa-radius-sm); background: var(--fa-panel); }
-.cs-matchup-guide > summary { padding: 10px 14px; cursor: pointer; list-style-position: inside; }
-.cs-guide-heading { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; width: calc(100% - 22px); font-size: 13px; font-weight: 600; }
-.cs-guide-difficulty { color: var(--fa-gold); font-size: 12px; font-weight: 450; }
-.cs-guide-outlook { display: block; margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
-.cs-guide-record { display: inline-flex; align-items: baseline; gap: 8px; margin-left: auto; font-variant-numeric: tabular-nums; }
-.cs-guide-record small { color: var(--text-muted); font-size: 11px; font-weight: 400; }
-.cs-guide-record strong { color: var(--text-primary); font-size: 13px; font-weight: 600; }
+/* Draft Guide card (Design 1 · Splash banner): champion splash fills the left of the collapsed bar and fades into the card;
+   expanded tips span full width; authors and CTA share a slim credits bar at the foot. */
+.cs-matchup-guide { position: relative; isolation: isolate; container: guide / inline-size; flex: none; min-width: 0; overflow: hidden; border: 1px solid var(--ui-line-2); border-top-color: var(--ui-line-3); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); box-shadow: var(--ui-elev-1); color: var(--ui-text-1); }
+.cs-matchup-guide > summary { position: relative; z-index: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 22px; min-height: 62px; padding: 10px 14px 10px 20px; list-style: none; cursor: pointer; transition: background-color var(--ui-fast); }
+.cs-matchup-guide > summary::-webkit-details-marker { display: none; }
+.cs-matchup-guide > summary::before { content: ""; position: absolute; inset: 0 auto 0 0; z-index: -1; width: min(58%, 620px); background: var(--guide-art, none) var(--art-pos, 50% 25%) / cover no-repeat; opacity: .7; -webkit-mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / .55) 45%, transparent); mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / .55) 45%, transparent); }
+.cs-matchup-guide > summary::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(25 25 29 / .55), rgb(25 25 29 / .2) 40%, transparent 60%); }
+.cs-matchup-guide > summary:hover { background-color: rgb(255 255 255 / .025); }
+.cs-matchup-guide > summary:focus-visible, .cs-matchup-guide button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.cs-guide-main { display: grid; gap: 3px; min-width: 0; text-shadow: 0 1px 10px rgb(0 0 0 / .75); }
+.cs-guide-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 15px; font-weight: 650; letter-spacing: -.005em; }
+.cs-guide-sub { color: var(--ui-text-2); font-weight: 450; }
+.cs-guide-difficulty { padding: 1px 8px; border: 1px solid rgb(233 194 122 / .42); border-radius: var(--ui-radius-xs); background: rgb(11 11 13 / .5); color: var(--ui-gold); font-size: 12px; font-weight: 600; line-height: 18px; text-shadow: none; }
+.cs-guide-outlook { overflow: hidden; color: #d4d4da; font-size: 13px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.cs-matchup-guide[open] .cs-guide-outlook { white-space: normal; }
+.cs-guide-record { display: grid; justify-items: end; gap: 1px; flex: none; font-variant-numeric: tabular-nums; }
+.cs-guide-record small { color: var(--ui-text-3); font-size: 12px; }
+.cs-guide-record strong { font-size: 15px; font-weight: 650; white-space: nowrap; }
+.cs-guide-record .w { color: var(--ui-win); } .cs-guide-record .l { color: var(--ui-loss); }
+.cs-guide-chevron { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--ui-line-2); border-radius: 50%; background: rgb(255 255 255 / .04); box-shadow: var(--ui-inner-hi); color: var(--ui-text-2); transition: transform var(--ui-base) var(--ui-ease), color var(--ui-fast), border-color var(--ui-fast), background-color var(--ui-fast); }
+.cs-guide-chevron svg { width: 16px; height: 16px; }
+.cs-matchup-guide[open] .cs-guide-chevron { transform: rotate(180deg); }
+.cs-matchup-guide > summary:hover .cs-guide-chevron { border-color: var(--ui-line-3); background: rgb(255 255 255 / .08); color: var(--ui-text-1); }
+
 .cs-guide-record-only { flex: none; display: flex; padding: 0 2px; }
-.cs-guide-record-only .cs-guide-record { margin-left: 0; }
-.cs-guide-reading { max-height: min(180px, 22vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px; border-top: 1px solid var(--fa-line); }
-.cs-matchup-guide .mg-summary { grid-template-columns: minmax(180px, .7fr) minmax(0, 1.5fr); gap: 18px; font-size: 13px; }
-.cs-matchup-guide .mg-summary h3 { margin: 0 0 8px; font-size: 13px; }
-.cs-matchup-guide .mg-summary-outlook { padding-right: 18px; }
-.cs-matchup-guide .mg-summary-outlook p, .cs-matchup-guide .mg-tips p { font-size: 13px; line-height: 1.5; }
-.cs-matchup-guide .mg-summary-outlook small { margin-top: 12px; font-size: 11px; }
-.cs-matchup-guide .mg-difficulty { margin-bottom: 10px; padding: 3px 7px; font-size: 12px; }
-.cs-matchup-guide .mg-tips > li { padding: 8px 0; }
-.cs-matchup-guide .mg-tip-meta, .cs-matchup-guide .mg-references { margin-top: 6px; }
-.cs-guide-footer { display: flex; justify-content: flex-end; padding: 8px 14px; border-top: 1px solid var(--fa-line); }
-.fa-frame .cs-guide-footer > button { padding: 6px 10px; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-xs); background: var(--fa-panel-2); color: var(--fa-you); font: inherit; font-size: 12px; cursor: pointer; }
-.cs-matchup-guide :is(summary, button):focus-visible { outline: 2px solid var(--fa-you); outline-offset: 2px; }
-@container draft (max-width: 700px) {
-  .cs-matchup-guide .mg-summary { grid-template-columns: 1fr; }
-  .cs-matchup-guide .mg-summary-outlook { padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--fa-line); }
+.cs-guide-record-only .cs-guide-record { display: inline-flex; align-items: baseline; gap: 8px; }
+
+.cs-guide-body { border-top: 1px solid var(--ui-line-1); }
+.cs-guide-reading { min-width: 0; padding: 15px 20px 16px; }
+.cs-matchup-guide .mg-summary { display: block; background: none; font-size: 13px; }
+.cs-matchup-guide .mg-summary-outlook { display: none; }
+.cs-matchup-guide .mg-summary > div > h3 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cs-matchup-guide .mg-tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.cs-matchup-guide .mg-tips > li { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0 20px; border: 0; border-left: 1px solid var(--ui-line-1); }
+.cs-matchup-guide .mg-tips > li:first-child { padding-left: 0; border-left: 0; }
+.cs-matchup-guide .mg-tips > li:last-child { padding-right: 0; }
+.cs-matchup-guide .mg-tip-number { padding: 0; color: var(--ui-text-3); font-size: 30px; line-height: .9; font-weight: 200; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cs-matchup-guide .mg-tips li:has(.ui-notice) .mg-tip-number { color: var(--ui-warn); }
+/* Meta ("Written 14.3") and spell chips share one line under the tip; notices take a full row. */
+.cs-matchup-guide .mg-tip-content { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.cs-matchup-guide .mg-tip-content > :is(p, .mg-tip-heading, .ui-notice) { flex-basis: 100%; }
+.cs-matchup-guide .mg-tips p { color: var(--ui-text-1); font-size: 14px; line-height: 1.45; }
+.cs-matchup-guide .mg-tip-meta { margin-top: 8px; color: var(--ui-text-3); font-size: 12px; }
+.cs-matchup-guide .mg-references { margin-top: 8px; }
+.cs-matchup-guide .mg-tips .mg-tip-content .ui-notice { margin-top: 8px; padding: 6px 9px 6px 8px; gap: 7px; border: 1px solid var(--ui-line-2); border-left: 3px solid var(--ui-warn); border-radius: var(--ui-radius-xs); background: var(--ui-surface-1); box-shadow: none; color: var(--ui-text-2); font-size: 12px; line-height: 1.4; }
+.cs-matchup-guide .mg-tips .mg-tip-content .ui-notice > svg { flex: none; width: 18px; height: 18px; padding: 2px; }
+
+.cs-guide-credits { display: flex; align-items: center; gap: 10px 20px; padding: 8px 14px 8px 20px; border-top: 1px solid var(--ui-line-1); background: rgb(11 11 13 / .38); }
+.cs-guide-credits .mg-author-credits { flex: 1; margin-bottom: 0; gap: 8px 26px; min-width: 0; }
+.cs-guide-credits .mg-author-credits .mg-author-credit { flex: 0 1 auto; gap: 9px; padding: 0; border: 0; border-radius: 0; background: none; }
+.cs-guide-credits .mg-author-crest { flex: none; width: 26px; height: 26px; }
+.cs-guide-credits .mg-author-heading strong { font-size: 13.5px; font-weight: 650; }
+.cs-guide-credits .mg-author-details small { color: var(--ui-text-3); font-size: 12px; line-height: 1.35; }
+.cs-guide-credits .mg-original-link { padding: 4px 6px; border-radius: var(--ui-radius-xs); transition: color var(--ui-fast), background-color var(--ui-fast); }
+.cs-guide-credits .mg-original-link:hover { background: rgb(255 255 255 / .05); }
+.cs-guide-footer { display: flex; flex: none; margin-left: auto; }
+.cs-guide-footer > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ui-btn-h); padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-secondary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); letter-spacing: var(--ui-btn-ls); text-transform: none; white-space: nowrap; cursor: pointer; box-shadow: none; }
+.cs-guide-footer > button > svg { width: 14px; height: 14px; flex: none; }
+.cs-guide-footer > button:hover:not(:disabled) { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
+.cs-guide-footer > button:active:not(:disabled) { background: var(--ui-btn-secondary-press); }
+.cs-guide-footer > button:disabled { opacity: 1; border: 1px dashed var(--ui-btn-disabled-border); background: transparent; color: var(--ui-text-3); cursor: not-allowed; }
+
+/* Narrow Draft (< 900px): tips stack, credits wrap. */
+@container draft (max-width: 900px) {
+  .cs-matchup-guide .mg-tips { grid-template-columns: 1fr; gap: 12px; }
+  .cs-matchup-guide .mg-tips > li { flex-direction: row; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--ui-line-1); }
+  .cs-matchup-guide .mg-tips > li:first-child { padding-top: 0; border-top: 0; }
+  .cs-guide-credits { flex-wrap: wrap; }
 }
 
 /* ---------- Planning mode ---------- */

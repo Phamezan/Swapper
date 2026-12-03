@@ -1,24 +1,45 @@
+import type { CSSProperties } from "react";
 import type { ChampionOption } from "../runes/types";
 import type { RunesPanelProps } from "../runes/RunesPanelProps";
 import { MatchupGuideSummary } from "./MatchupGuideSummary";
 import { useMatchupGuide } from "./useMatchupGuide";
+import { useChampionArt } from "./art";
+import { GuideAuthorCredits } from "./MatchupGuideContent";
 
 export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOpenMatchupGuide }: {
   champion: ChampionOption; enemyId: number; enemyName: string; lane: string;
   onOpenMatchupGuide?: RunesPanelProps["onOpenMatchupGuide"];
 }) {
   const { guide, record, abilities } = useMatchupGuide(champion.id, enemyId, lane);
+  // Optional call: the hoisted render test stubs this module.
+  const splash = useChampionArt?.(champion.id, "splash") ?? null;
   const hasRecord = record && record.wins + record.losses > 0;
   if (!guide && !hasRecord) return null;
   const recordLine = hasRecord && <span className="cs-guide-record" aria-label="Your matchup record">
-    <small>Your record</small><strong>{record.wins}W – {record.losses}L</strong>
+    <small>Your record</small><strong><span className="w">{record.wins}W</span> – <span className="l">{record.losses}L</span></strong>
   </span>;
   if (!guide) return <div className="cs-guide-record-only">{recordLine}</div>;
-  return <details className="cs-matchup-guide">
-    <summary><span className="cs-guide-heading">{guide.enemy === undefined ? `General ${champion.name} guide · no ${enemyName} matchup guide yet` : <>Matchup guide <span className="cs-guide-difficulty">{guide.difficulty}</span></>}{recordLine}</span>
-      {guide.enemy !== undefined && <span className="cs-guide-outlook">{guide.favoredWhen}</span>}</summary>
-    <div className="cs-guide-reading"><MatchupGuideSummary guide={guide} abilities={abilities} /></div>
-    <div className="cs-guide-footer"><button type="button" disabled={!onOpenMatchupGuide}
-      onClick={() => onOpenMatchupGuide?.(champion, enemyId, lane)}>Open full guide</button></div>
+  const general = guide.enemy === undefined;
+  return <details className="cs-matchup-guide" style={splash ? { "--guide-art": `url("${splash}")` } as CSSProperties : undefined}>
+    <summary>
+      <span className="cs-guide-main">
+        <span className="cs-guide-heading">{general
+          ? <>General {champion.name} guide<span className="cs-guide-sub"> · no {enemyName} matchup guide yet</span></>
+          : <>Matchup guide <span className="cs-guide-difficulty">{guide.difficulty}</span></>}</span>
+        {!general && <span className="cs-guide-outlook" title={guide.favoredWhen}>{guide.favoredWhen}</span>}
+      </span>
+      {recordLine}
+      <span className="cs-guide-chevron" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+      </span>
+    </summary>
+    <div className="cs-guide-body">
+      <div className="cs-guide-reading"><MatchupGuideSummary guide={guide} abilities={abilities} showAuthors={false} /></div>
+      <div className="cs-guide-credits">
+        <GuideAuthorCredits sources={guide.sources} />
+        <div className="cs-guide-footer"><button type="button" disabled={!onOpenMatchupGuide}
+          onClick={() => onOpenMatchupGuide?.(champion, enemyId, lane)}>Open full guide<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button></div>
+      </div>
+    </div>
   </details>;
 }
