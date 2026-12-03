@@ -6,7 +6,6 @@ export const DAY_MS = 86_400_000;
 const SAME_GAME_MS = 10 * 60_000;
 const TRUST = { local: 4, opgg: 3, client: 2, ugg: 1, card: 0 };
 const QUEUE_ORDER = { ranked5s: 0, flex: 1, solo: 1, normal: 2 };
-const MET_SHOWN = 4;
 
 type Kept = { game: ScoutGame; sources: ScoutGame["source"][]; ids: string[] };
 
@@ -73,7 +72,3 @@ export function playedThere(enemy: ScoutEnemy, role: ScoutRole): { championId: n
 /** Ranked 5s first, then the other ranked queues, then normals; newest first in each. */
 export const sortMet = (met: ScoutMet[]): ScoutMet[] =>
   [...met].sort((a, b) => QUEUE_ORDER[a.queue] - QUEUE_ORDER[b.queue] || b.at - a.at);
-
-/** The badges to show and how many more there are. */
-export const limitMet = (met: ScoutMet[]): { shown: ScoutMet[]; more: number } =>
-  ({ shown: sortMet(met).slice(0, MET_SHOWN), more: Math.max(0, met.length - MET_SHOWN) });

@@ -1,22 +1,19 @@
-/* The Ranked 5s draft: League's blue and red around the normal draft's cards. Every rule is scoped to
-   `.r5-page`, so no other page or queue changes, and the build after your lock keeps the normal colours. Nothing loops; only transform and opacity animate. */
+/* The Ranked 5s draft: Swapper's graphite cards, with League's blue and red only as signals (turn, ban, selection, heat).
+   Every rule is scoped to `.r5-page`, so no other page or queue changes, and the build after your lock keeps the normal
+   colours. Spacing sits on a 4px grid. Nothing loops; only transform, opacity and colours animate. */
 
 /* ---------- Tokens ---------- */
 .fa-frame .r5-page :is(.r5-band, .cs-planning, .r5-rail) {
-  --r5-ally: #0a96aa; --r5-enemy: #fe5a4e; --r5-you: #f0e6d2; --r5-gold: #c89b3c; --r5-edge: rgb(255 255 255 / .16);
-  --r5-well: rgb(8 8 11 / .55);
-  --r5-ally-fill: linear-gradient(90deg, #005a82, #0a96aa 70%, #cdfafa); --r5-enemy-fill: linear-gradient(90deg, #690014, #be1e37 60%, #fe7350);
-  --ui-brand: #0a96aa; --ui-brand-strong: #cdfafa; --ui-brand-ink: #f4feff; --ui-brand-tint: rgb(10 150 170 / .16); --ui-brand-line: rgb(10 150 170 / .65);
-  --ui-gold: #c89b3c; --ui-win: #62d6a5; --ui-loss: #ff8078;
-  --fa-you: #0a96aa; --fa-you-strong: #cdfafa; --fa-you-ink: #f4feff; --fa-you-tint: rgb(10 150 170 / .16);
-  --fa-gold: #c89b3c; --fa-win: #62d6a5; --fa-loss: #ff8078; --ring: #0a96aa;
-  --ui-text-2: #c9c9d1; --text-secondary: #c9c9d1;
+  --r5-ally: #0a96aa; --r5-enemy: #e5484d; --r5-ink: #080c0e;
+  --ui-brand: #0a96aa; --ui-brand-strong: #cdfafa; --ui-brand-ink: #080c0e; --ui-brand-tint: rgb(10 150 170 / .16); --ui-brand-line: rgb(10 150 170 / .65);
+  --fa-you: #0a96aa; --fa-you-strong: #cdfafa; --fa-you-ink: #080c0e; --fa-you-tint: rgb(10 150 170 / .16); --ring: #0a96aa;
 }
 .fa-frame .dashboard-shell :is(.dashboard-main, .full-app-embedded .main-panel):has(.r5-page) {
-  container: r5 / inline-size; padding: 14px 16px;
+  container: r5 / inline-size; padding: 16px;
 }
-.fa-frame .r5-page :is(.r5-band, .cs-planning, .r5-rail) :is(button, input, [tabindex]):focus-visible { outline: 2px solid #cdfafa; outline-offset: 2px; }
-.fa-frame .r5-page .cs-search input:focus-visible { outline: 0; }
+.fa-frame .r5-page :is(.r5-band, .cs-planning, .r5-rail) :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--ui-brand-strong); outline-offset: 2px; }
+/* The search box shows focus once, by its own border: no ring on the input, none around the box. */
+.fa-frame .r5-page .cs-planning .cs-search input:focus-visible { outline: 0; }
 
 /* ---------- Page ---------- */
 .fa-frame .fa-draft-page.r5-page:not(.is-idle) { display: grid; grid-template: "band band" auto "work rail" minmax(0, 1fr) / minmax(0, 1fr) 452px; gap: 12px; height: 100%; }
@@ -24,45 +21,54 @@
 .r5-page > .r5-rail { grid-area: rail; }
 /* The build and the picker answer their own column, as they answer the page in other queues. */
 .r5-page > .cs-workspace { grid-area: work; container: draft / inline-size; }
-.fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card:where(.r5-band, .cs-picks, .r5-rail > *) { border-color: rgb(255 255 255 / .1); border-radius: 14px; background: linear-gradient(180deg, rgb(24 27 35 / .84), rgb(14 16 21 / .9)); }
+/* Dense data: the card fill over an opaque surface, so ambient art never shows through the figures. */
+.fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card:where(.r5-band, .cs-picks) { border-color: var(--ui-line-1); border-radius: var(--ui-radius-lg); background: var(--ui-card-fill), var(--ui-surface-1); background-origin: border-box; }
 
 /* ---------- Band ---------- */
 .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band {
-  display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); gap: 10px; padding: 12px 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); gap: 12px; padding: 12px;
   background: linear-gradient(90deg, #0c4073, #11141a 47%, #11141a 53%, #820f23) border-box;
 }
-.r5-side { display: grid; gap: 8px; min-width: 0; }
+.r5-side { position: relative; display: grid; gap: 12px; min-width: 0; }
 .r5-side.is-ally { --r5-side: var(--r5-ally); --r5-line: rgb(10 150 170 / .65); }
 .r5-side.is-enemy { --r5-side: var(--r5-enemy); --r5-line: rgb(190 30 55 / .75); }
-.r5-ban-row { display: flex; gap: 6px; height: 30px; }
-.r5-side.is-enemy > .r5-ban-row { justify-content: flex-end; }
-.r5-ban-row > span { position: relative; width: 30px; height: 30px; border: 1px solid var(--r5-edge); border-radius: 8px; background: #101011; }
-.r5-ban-row > .is-now { border: 2px solid var(--r5-side); }
-.r5-ban-row :is(.champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 7px; object-fit: cover; }
-.r5-ban-row > .is-banned::after { content: ""; position: absolute; left: -4px; right: -4px; top: 13px; height: 2px; background: #fe5a4e; transform: rotate(-45deg); }
-.r5-side.is-enemy > .r5-team { column-gap: 14px; }
-.r5-team { display: grid; align-items: start; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; min-width: 0; }
-.fa-frame .r5-page .r5-band .cs-slot { height: clamp(150px, 21vh, 250px); border: 1px solid var(--r5-line); border-radius: 12px; background: linear-gradient(180deg, #1d1d22, #131317); box-shadow: none; }
-.fa-frame .r5-page .r5-band .cs-slot-art::after { inset: 35% 0 0; background: linear-gradient(transparent, rgb(8 8 11 / .92)); }
-.fa-frame .r5-page .r5-band .cs-slot.is-hover .fa-card-art { opacity: 1; filter: saturate(.9) brightness(.72); }
+.r5-team { display: grid; align-items: start; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+/* Bans sit clumped at the band's outer edge and fill inwards, with a wider gap where the second ban phase starts. */
+.r5-ban-row { --ban: 36px; display: flex; justify-content: flex-start; gap: 4px; min-width: 0; }
+.r5-side.is-enemy > .r5-ban-row { flex-direction: row-reverse; }
+.r5-side.is-ally > .r5-ban-row > :nth-child(4) { margin-left: 4px; }
+.r5-side.is-enemy > .r5-ban-row > :nth-child(4) { margin-right: 4px; }
+.r5-ban-row > span { position: relative; flex: none; width: var(--ban); height: var(--ban); border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: color-mix(in srgb, var(--r5-side) 14%, var(--ui-surface-1)); }
+.r5-ban-row > .is-now { border: 2px solid var(--r5-side); background: color-mix(in srgb, var(--r5-side) 32%, var(--ui-surface-1)); }
+.r5-ban-row :is(.champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 4px; object-fit: cover; }
+.r5-ban-row > .is-banned :is(.champion-icon, .champion-icon-fallback) { filter: brightness(.78); }
+.r5-ban-row > :is(:empty, .is-banned)::after { content: ""; position: absolute; inset: 6px; pointer-events: none; }
+.r5-ban-row > :empty::after { background: linear-gradient(to top right, transparent calc(50% - .75px), var(--ui-text-1) calc(50% - .25px) calc(50% + .25px), transparent calc(50% + .75px)); opacity: .22; }
+.r5-ban-row > .is-banned::after { background: linear-gradient(to top right, transparent calc(50% - 1.5px), rgb(0 0 0 / .35) calc(50% - 1px), rgb(255 255 255 / .82) calc(50% - .5px) calc(50% + .5px), rgb(0 0 0 / .35) calc(50% + 1px), transparent calc(50% + 1.5px)); }
+.fa-frame .r5-page .r5-band .cs-slot { height: clamp(152px, 21vh, 248px); border: 1px solid var(--r5-line); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); box-shadow: none; transition: border-color var(--ui-fast) var(--ui-ease); }
+.fa-frame .r5-page .r5-band .cs-slot-art::after { inset: 35% 0 0; background: linear-gradient(transparent, rgb(8 8 10 / .92)); }
+.fa-frame .r5-page .r5-band .cs-slot.is-hover .fa-card-art { opacity: .42; filter: brightness(.78); }
 .r5-page .r5-band .cs-slot-placeholder { display: none; }
 .r5-band .r5-helmet { z-index: -1; top: 16%; height: 48%; color: rgb(255 255 255 / .1); }
-.fa-frame .r5-page .r5-band .cs-slot-role { top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 8px; color: #dcdce2; }
-.fa-frame .r5-page .r5-band .cs-slot-locked { top: 15px; right: 9px; width: 12px; }
-.fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 10px 9px; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.fa-frame .r5-page .r5-band .cs-slot-state { margin: 0; color: #d6d6dd; font-size: 13px; line-height: 1.4; }
-.fa-frame .r5-page .r5-band .cs-slot-copy strong { overflow: visible; color: #fff; font-size: 17px; font-weight: 600; line-height: 1.2; white-space: normal; }
+.fa-frame .r5-page .r5-band .cs-slot-role { top: 8px; left: 8px; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); color: var(--ui-text-2); }
+.fa-frame .r5-page .r5-band .cs-slot-locked { top: 16px; right: 8px; width: 12px; }
+.fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 12px 8px; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.fa-frame .r5-page .r5-band .cs-slot-state { margin: 0; color: var(--ui-text-2); font-size: 13px; font-weight: 500; line-height: 16px; }
+.fa-frame .r5-page .r5-band .cs-slot-copy strong { overflow: visible; color: var(--ui-text-1); font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 20px; text-shadow: none; white-space: normal; }
 .r5-fit { display: block; min-width: 0; white-space: nowrap; }
 .r5-fit > span { display: inline-block; }
-.fa-frame .r5-page .r5-card { display: block; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.fa-frame .r5-page .r5-band .cs-slot-copy > small { color: #c9c9d1; font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.fa-frame .r5-page .r5-band .cs-slot.is-laner { border-color: var(--r5-line); }
-.fa-frame .r5-page .r5-band .cs-slot.is-laner .cs-slot-state { color: #e3bd6b; }
-.fa-frame .r5-page .r5-band .cs-slot.is-you { border: 2px solid var(--r5-you); }
-.fa-frame .r5-page .r5-band .cs-slot.is-you :is(.cs-slot-state, .cs-slot-role) { color: var(--r5-you); }
+.fa-frame .r5-page .r5-card { display: block; min-width: 0; padding: 0; border: 0; border-radius: var(--ui-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fa-frame .r5-page .r5-band .cs-slot-copy > small { color: var(--ui-text-2); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.fa-frame .r5-page .r5-band .cs-slot.is-you .cs-slot-state { color: var(--ui-text-1); font-weight: 600; }
+.fa-frame .r5-page .r5-band .cs-slot.is-laner .cs-slot-state { color: var(--ui-gold); font-weight: 600; }
+.fa-frame .r5-page .r5-band .cs-slot.is-you { border: 2px solid var(--ui-text-1); }
+/* A hover is not a pick yet: dashed, see-through and softer until it locks. */
+.fa-frame .r5-page .r5-band .cs-slot.is-hover { border-style: dashed; }
+.fa-frame .r5-page .r5-band .cs-slot.is-hover .cs-slot-copy strong { color: var(--ui-text-2); }
+.fa-frame .r5-page .r5-band .cs-slot.is-you .cs-slot-role { color: var(--ui-text-1); }
 .fa-frame .r5-page .r5-band .cs-slot::after { content: none; }
 .fa-frame .r5-page .r5-band .cs-slot.is-now { border-color: var(--r5-side); }
-.fa-frame .r5-page .r5-band .cs-slot.is-now::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; background: var(--r5-side); box-shadow: none; }
+.fa-frame .r5-page .r5-band .cs-slot.is-now::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--r5-side); box-shadow: none; }
 .fa-frame .r5-page .r5-side.is-enemy .r5-card:not(.is-framed):is(:hover, [data-state="open"]) .cs-slot { border-color: var(--r5-enemy); }
 
 /* ---------- Rank frames ---------- */
@@ -71,7 +77,7 @@
 .fa-frame .r5-page .r5-card { position: relative; container-type: inline-size; }
 .fa-frame .r5-page .r5-band .r5-card.is-framed .cs-slot { border-color: transparent; border-radius: 4px; }
 .fa-frame .r5-page .r5-band .r5-card .cs-slot-role { top: 12cqi; left: 6cqi; }
-.fa-frame .r5-page .r5-band .r5-card .cs-slot-locked { top: calc(12cqi + 7px); right: 7cqi; }
+.fa-frame .r5-page .r5-band .r5-card .cs-slot-locked { top: calc(12cqi + 8px); right: 7cqi; }
 .fa-frame .r5-page .r5-band .r5-card .cs-slot-copy { inset: auto 7cqi 16cqi; }
 .r5-frame { position: absolute; inset: -5.5cqi -6cqi -2.5cqi; z-index: 1; border: 0 solid transparent; border-width: 37.5cqi 20cqi 27.5cqi; border-image: 150 80 110 / 1; pointer-events: none; }
 .r5-card:is(:hover, [data-state="open"]) > .r5-frame { filter: brightness(1.25); }
@@ -85,98 +91,128 @@
 .r5-frame.is-master { border-image-source: url("./frames/master.webp"); }
 .r5-frame.is-grandmaster { border-image-source: url("./frames/grandmaster.webp"); }
 .r5-frame.is-challenger { border-image-source: url("./frames/challenger.webp"); }
-.r5-clock { display: grid; place-content: center; gap: 4px; text-align: center; }
-.r5-clock > strong { font-size: 58px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
-.r5-clock > span { color: #c9c9d1; font-size: 15px; font-weight: 500; }
-.r5-clock.is-yours > span { color: var(--r5-you); font-weight: 600; }
-.r5-clock.is-enemy > span { color: var(--r5-enemy); }
-.r5-clock > i { height: 5px; overflow: hidden; border-radius: 3px; }
-.r5-clock > i > u { display: block; height: 100%; border-radius: inherit; background: var(--r5-ally-fill); transform-origin: 0; transition: transform 1s linear; }
-.r5-clock.is-enemy > i > u { background: var(--r5-enemy-fill); }
+
+/* ---------- Clock ---------- */
+.r5-clock { display: grid; align-content: center; gap: 8px; text-align: center; }
+.r5-clock > strong { font-size: 40px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.r5-clock > span { color: var(--ui-text-2); font-size: 13px; font-weight: 500; line-height: 16px; }
+.r5-clock.is-yours > span { color: var(--ui-text-1); font-weight: 600; }
+.r5-clock > i { height: 3px; overflow: hidden; border-radius: 2px; background: var(--ui-line-1); }
+/* Linear: the bar tracks a clock, and an eased step would make every second lurch. */
+.r5-clock > i > u { display: block; height: 100%; background: var(--r5-ally); transform-origin: 0; transition: transform 1s linear; }
+.r5-clock.is-enemy > i > u { background: var(--r5-enemy); }
 
 /* ---------- Champion picker ---------- */
-.fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.cs-picks { --team-ally: #0a96aa; --team-enemy: #fe5a4e; gap: 0; padding: 0; overflow: hidden; }
-.fa-frame .r5-page .cs-picks .cs-picks-head { gap: 10px; padding: 12px 14px 6px; border: 0; }
+.fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.cs-picks { --team-ally: var(--r5-ally); --team-enemy: var(--r5-enemy); gap: 0; padding: 0; overflow: hidden; }
+/* Every control in the toolbar is 40px high. */
+.fa-frame .r5-page .cs-picks .cs-picks-head { gap: 12px; padding: 16px 16px 8px; border: 0; }
 .r5-page .cs-picks-tools { flex-wrap: nowrap; min-width: 0; }
-.fa-frame .r5-page .cs-planning .fa-seg { padding: 3px; border: 1px solid rgb(255 255 255 / .075); border-radius: 9px; background: var(--r5-well); box-shadow: none; }
-.fa-frame .r5-page .cs-planning .fa-seg button { height: 38px; padding: 0 10px; border-radius: 6px; font-size: 14px; }
-.fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: #3a3a43; box-shadow: none; color: #fff; }
-.fa-frame .r5-page .cs-planning .cs-role-buttons button { width: 38px; padding: 0; }
-.r5-page .cs-search { width: 190px; min-width: 84px; height: 46px; border-radius: 9px; background: var(--r5-well); }
-.r5-page .cs-search:focus-within { border-color: #0a96aa; }
-.fa-frame .r5-page .cs-lock-in { min-width: 220px; max-width: 260px; height: 50px; padding: 0 16px; border: 0; border-radius: 3px; outline: 1px solid #0a96aa; outline-offset: 4px; background: linear-gradient(180deg, #0a96aa, #005a82); box-shadow: none; color: #f4feff; font-size: 16px; font-weight: 700; letter-spacing: .02em; text-transform: none; }
+.fa-frame .r5-page .cs-planning .fa-seg { flex: none; padding: 4px; border: 0; border-radius: var(--ui-radius-sm); background: var(--ui-well); box-shadow: inset 0 0 0 1px var(--ui-line-1); }
+.fa-frame .r5-page .cs-planning .fa-seg button { height: 32px; min-height: 0; padding: 0 8px; border-radius: 4px; font-size: 14px; font-weight: 500; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
+.fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-hover); box-shadow: none; color: var(--ui-text-1); }
+.fa-frame .r5-page .cs-planning .cs-role-buttons button { width: 36px; padding: 0; }
+.fa-frame .r5-page .cs-picks-tools .fa-picker { flex: none; height: 40px; min-height: 40px; padding: 0 12px 0 8px; border-color: var(--ui-line-1); background: var(--ui-well); box-shadow: none; font-size: 14px; font-weight: 500; }
+.fa-frame .r5-page .cs-picks-tools .fa-picker:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--ui-line-2); background: var(--ui-surface-hover); }
+.r5-page .cs-search { width: 192px; min-width: 84px; height: 40px; padding: 0 12px; border-color: var(--ui-line-1); background: var(--ui-well); transition: border-color var(--ui-fast) var(--ui-ease); }
+.fa-frame .r5-page .cs-search:focus-within { border-color: var(--r5-ally); outline: 0; box-shadow: 0 0 0 1px var(--r5-ally); }
+.fa-frame .r5-page .cs-lock-in { gap: 8px; min-width: 200px; max-width: 260px; height: 40px; padding: 0 16px; border: 0; border-radius: var(--ui-radius-sm); background: var(--r5-ally); box-shadow: none; color: var(--r5-ink); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease), transform var(--ui-fast) var(--ui-ease); }
 .fa-frame .r5-page .cs-lock-in::before { content: none; }
 .fa-frame .r5-page .cs-lock-in > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fa-frame .r5-page .cs-lock-in > svg { flex: none; }
-.fa-frame .r5-page .cs-lock-in:is(:hover, :active):not(:disabled) { background: linear-gradient(180deg, #14abc0, #006a98); box-shadow: none; }
-.fa-frame .r5-page .cs-lock-in.is-ban { outline-color: #be1e37; background: linear-gradient(180deg, #d92b45, #8f1329); color: #fff; }
-.fa-frame .r5-page .cs-lock-in.is-ban:is(:hover, :active):not(:disabled) { background: linear-gradient(180deg, #ea3a55, #a5172f); }
-.fa-frame .r5-page .cs-lock-in:is(:disabled, .is-ban:disabled) { outline-color: transparent; background: rgb(255 255 255 / .06); color: #85858f; }
-.fa-frame .r5-page .cs-lock-in:focus-visible { outline: 2px solid #cdfafa; outline-offset: 4px; }
-.r5-page .cs-status-strip { min-height: 40px; padding: 0 14px 6px; font-size: 13px; }
-.fa-frame .r5-page .cs-status-right .fa-picker { min-height: 32px; padding: 2px 10px; background: var(--r5-well); font-size: 13px; box-shadow: none; }
-.r5-page .cs-picks > .ui-notice { flex: none; margin: 0 14px 10px; }
-.r5-page .cs-picks > :is(.ui-skeleton, .ui-empty) { margin: 0 14px 14px; }
-.r5-page .cs-pick-grid { flex: 1; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; padding: 4px 14px 14px; scrollbar-color: #3a3a43 transparent; }
-.fa-frame .r5-page .cs-pick { max-width: none; height: 186px; aspect-ratio: auto; border-color: var(--r5-edge); border-radius: 11px; background: #16161a; transition: transform .12s; }
-.fa-frame .r5-page .cs-pick:is(:hover, :focus-within) { border-color: rgb(255 255 255 / .4); box-shadow: none; }
+.fa-frame .r5-page .cs-lock-in:is(:hover, :active):not(:disabled) { background: color-mix(in srgb, var(--r5-ally) 88%, #fff); box-shadow: none; }
+.fa-frame .r5-page .cs-lock-in:hover:not(:disabled, :active) { transform: none; }
+.fa-frame .r5-page .cs-lock-in.is-ban { background: var(--r5-enemy); }
+.fa-frame .r5-page .cs-lock-in.is-ban:is(:hover, :active):not(:disabled) { background: color-mix(in srgb, var(--r5-enemy) 88%, #fff); }
+.fa-frame .r5-page .cs-lock-in:is(:disabled, .is-ban:disabled) { background: var(--ui-surface-3); box-shadow: inset 0 0 0 1px var(--ui-line-1); color: var(--ui-text-3); opacity: 1; }
+.fa-frame .r5-page .cs-lock-in:disabled > * { opacity: .6; }
+.fa-frame .r5-page .cs-lock-in:focus-visible { outline: 2px solid var(--ui-brand-strong); outline-offset: 2px; }
+.r5-page .cs-status-strip { min-height: 32px; padding: 0 16px 4px; font-size: 13px; }
+/* Kept while the suggestions show their key, so the update chip never moves the cards. */
+.r5-page .cs-status-strip:has(> .cs-status-summary:empty):not(:has(.cs-freeze-chip, .cs-legend)) { display: none; }
+.r5-page .cs-legend-item { gap: 4px; }
+.r5-page .cs-legend-ring { width: 12px; height: 12px; }
+.r5-page .cs-freeze-chip { padding: 0 4px 0 8px; border-radius: var(--ui-radius-sm); }
+.r5-page .cs-freeze-dot { width: 8px; height: 8px; }
+.fa-frame .r5-page .cs-freeze-refresh { height: 20px; padding: 0 8px; border-radius: 4px; font-weight: 600; }
+.r5-page .cs-picks > .ui-notice { flex: none; margin: 0 16px 12px; padding: 12px; }
+.r5-page .cs-picks > :is(.ui-skeleton, .ui-empty) { margin: 0 16px 16px; }
+.r5-page .cs-picks > .ui-empty { border-radius: var(--ui-radius-sm); }
+.r5-page .cs-picks .ui-empty-icon { margin-bottom: 4px; padding: 12px; border-color: var(--ui-line-1); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); color: var(--ui-text-2); }
+.r5-page .cs-picks .ui-empty h2 { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.r5-page .cs-pick-grid { flex: 1; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; padding: 4px 16px 16px; scrollbar-color: var(--ui-line-2) transparent; }
+.fa-frame .r5-page .cs-pick { max-width: none; height: 184px; aspect-ratio: auto; border-color: var(--ui-line-1); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); transition: transform var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease), opacity var(--ui-fast) var(--ui-ease); }
+.fa-frame .r5-page .cs-pick:is(:hover, :focus-within) { border-color: var(--ui-line-3); box-shadow: none; }
 .fa-frame .r5-page .cs-pick:hover { transform: translateY(-2px); }
-.fa-frame .r5-page .cs-pick.is-hovered { border-color: #cdfafa; box-shadow: 0 0 0 2px #0a96aa; }
-.fa-frame .r5-page .is-banning .cs-pick.is-hovered { border-color: #fe7350; box-shadow: 0 0 0 2px #be1e37; }
+.fa-frame .r5-page .cs-pick.is-hovered { border-color: var(--r5-ally); box-shadow: 0 0 0 1px var(--r5-ally); }
+.fa-frame .r5-page .is-banning .cs-pick.is-hovered { border-color: var(--r5-enemy); box-shadow: 0 0 0 1px var(--r5-enemy); }
 .fa-frame .r5-page .cs-pick.is-taken-frozen { filter: none; }
 .fa-frame .r5-page .cs-pick.is-warned .fa-card-art { filter: none; }
 .fa-frame .r5-page .cs-pick:is(:hover, :focus-within) .fa-card-art { transform: none; }
-.r5-page .cs-pick-art { background: #16161a; }
-.r5-page .cs-pick-art::after { inset: 40% 0 0; background: linear-gradient(transparent, rgb(8 8 11 / .94)); }
-.r5-page .cs-pick-copy { gap: 0; padding: 0 10px 8px; }
-.r5-page .cs-pick-name-row strong { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.r5-page .cs-pick-art { background: var(--ui-surface-2); }
+.r5-page .cs-pick-art::after { inset: 40% 0 0; background: linear-gradient(transparent, rgb(8 8 10 / .94)); }
+.r5-page .cs-pick-copy { gap: 0; padding: 0 8px 8px; }
+.r5-page .cs-pick-name-row { gap: 4px; }
+.r5-page .cs-pick-name-row strong { font-size: 16px; font-weight: 600; letter-spacing: 0; text-shadow: none; }
 /* The frame already shows the hover. */
 .r5-page .cs-pick-state-inline:not(.is-taken) { display: none; }
-.r5-page .cs-pick-wr { color: var(--ui-win); font-weight: 650; }
+.r5-page .cs-pick-state-inline { padding: 0 4px; border-radius: 4px; font-weight: 600; }
+.r5-page .cs-pick-warn { padding: 2px 4px; border-radius: 4px; }
+.r5-page .cs-pick-stats { gap: 4px; }
+.r5-page .cs-pick-wr { color: var(--ui-win); font-weight: 600; }
 .r5-page .cs-pick-wr.is-low { color: var(--ui-loss); }
-.r5-page .cs-pick-games { color: #c9c9d1; font-size: 13px; }
-.r5-page .cs-corners { inset: 6px 6px auto; }
+.r5-page .cs-pick-games { color: var(--ui-text-2); font-size: 13px; }
+.r5-page .cs-corners { inset: 8px 8px auto; }
+.r5-page .cs-badge { box-shadow: 0 0 0 2px var(--ui-surface-2); }
+.r5-page .cs-badge-more { padding: 0 4px; box-shadow: 0 0 0 2px var(--ui-surface-2); font-weight: 600; }
 
 /* ---------- Build ---------- */
-/* Only layout and spacing differ from the normal build panel. The list is out of flow: the build sets the height, the list fits its rows to it. */
-.r5-page .cs-workspace > .fa-build-section.cs-build-browser { position: relative; flex: 1 0 auto; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: absolute; grid-area: 2 / 1 / 3 / 2; inset: 0 0 auto; display: flex; flex-direction: column; height: 100%; min-height: 0; max-height: 100%; }
+/* Only layout and spacing differ from the normal build panel. The card takes its content's height, or the list's with three pro rows; the list fits its rows to that. */
+.r5-page .cs-workspace > .fa-build-section.cs-build-browser { position: relative; flex: none; }
+/* A fixed rhythm: the card is as tall as its content, and rune rows never spread over spare height. */
+.fa-frame .fa-draft-page.r5-page .cs-build-grid .fa-rune-tree { justify-content: flex-start; gap: 16px; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > :is(.fa-picker, .fa-rune-row, .fa-rune-row:first-of-type) { margin: 0; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-shards { display: grid; gap: 8px; margin: 0; padding-top: 16px; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { margin: 0; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: relative; top: 0; display: flex; flex-direction: column; height: auto; min-height: 0; max-height: none; }
 .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > * { flex: none; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list.is-short { height: auto; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-pro-entries { flex: 1 0 auto; align-content: space-between; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-grid { grid-template-rows: minmax(auto, 1fr) minmax(auto, 1.6fr); }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-area { grid-template-rows: auto auto 1fr; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-area > div:last-child > .cs-skill-grid { align-self: stretch; align-content: space-evenly; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-item-area { display: flex; flex-direction: column; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items-wrap { display: flex; flex: 1; flex-direction: column; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items { flex: 1; align-content: space-evenly; }
-/* Beside the runes in a tall window, everything grows a little with it and the items stand in two columns. */
-@media (min-height: 1000px) {
-  @container draft (min-width: 861px) {
-    .fa-frame .fa-draft-page.r5-page .fa-build-section { --r5-more: calc(100vh - 1000px); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items .ui-slot { width: clamp(32px, 32px + var(--r5-more) * .06, 58px); height: clamp(32px, 32px + var(--r5-more) * .06, 58px); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-row > b { height: clamp(16px, 16px + var(--r5-more) * .05, 36px); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.fa-spells :is(img, .spell-icon-fallback), .fa-ability) { width: clamp(32px, 32px + var(--r5-more) * .05, 52px); height: clamp(32px, 32px + var(--r5-more) * .05, 52px); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row { --rune: clamp(28px, min(20cqi, 5.6vh), 78px); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: clamp(34px, min(20cqi, 6.6vh), 88px); }
-    .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { --rune: clamp(24px, min(14cqi, 3.6vh), 48px); }
-  }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list.is-short { align-self: start; }
+/* Three rows count towards the card's height and the rest fill what is left, so paging never resizes the card. */
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-pro-entries:not(:empty) { flex: 1 0 160px; min-height: 0; grid-auto-rows: 52px; align-content: start; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list.is-short > .cs-pro-entries:not(:empty) { flex-grow: 0; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .is-presets { flex: 1 0 0; min-height: 0; overflow-y: auto; align-content: start; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-more-runes-list { max-height: 148px; overflow-y: auto; scrollbar-width: thin; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list .cs-keystone-hero { width: 36px; height: 36px; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list .cs-keystone-hero > :is(img, .rune-icon-fallback):not(.cs-keystone-hero-sub) { width: 32px; height: 32px; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list .cs-keystone-hero > .cs-keystone-hero-sub { right: 0; bottom: 0; width: 16px !important; height: 16px !important; }
+@container draft (min-width: 861px) {
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > .fa-rune-row { --rune: clamp(28px, 24cqi, 60px); }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > .fa-rune-row:first-of-type { --rune: clamp(32px, 23cqi, 64px); gap: clamp(2px, 2cqi, 20px); }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > .fa-shards .fa-rune-row { --rune: clamp(24px, 18cqi, 44px); }
+}
+/* A wide card has room for larger icons. Width decides, never height, so a tall window cannot stretch the card. */
+@container draft (min-width: 1200px) {
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items .ui-slot { width: 44px; height: 44px; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-row > b { height: 24px; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.fa-spells :is(img, .spell-icon-fallback), .fa-ability) { width: 40px; height: 40px; }
+}
+@container draft (min-width: 1600px) {
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items { --item-gap: 16px; gap: 16px 0; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items .ui-slot { width: 56px; height: 56px; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-skill-row > b { height: 36px; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.fa-spells :is(img, .spell-icon-fallback), .fa-ability) { width: 52px; height: 52px; }
 }
 
 /* ---------- Widths ---------- */
 @media (max-width: 1500px) {
   .fa-frame .fa-draft-page.r5-page:not(.is-idle) { grid-template-columns: minmax(0, 1fr) 400px; }
-  .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.2fr); padding: 8px 10px; }
-  .r5-team { gap: 5px; }
-  .r5-side.is-enemy > .r5-team { column-gap: 9px; }
-  .fa-frame .r5-page .r5-band .cs-slot { height: clamp(116px, 15.5vh, 190px); }
-  .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 4px 6px; }
-  .fa-frame .r5-page .r5-band .cs-slot-copy strong { font-size: 15px; }
+  .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band { grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr); padding: 12px; }
+  .r5-ban-row { --ban: 32px; }
+  .r5-team { gap: 8px; }
+  .fa-frame .r5-page .r5-band .cs-slot { height: clamp(116px, 15.5vh, 192px); }
+  .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 8px 8px; }
+  .fa-frame .r5-page .r5-band .cs-slot-copy strong { font-size: 14px; line-height: 16px; }
   .fa-frame .r5-page .r5-band .cs-slot-copy :is(.cs-slot-state, small) { font-size: 12px; }
-  .r5-clock > strong { font-size: 44px; }
-  .r5-page .cs-search { width: 110px; }
-  .fa-frame .r5-page .cs-lock-in { min-width: 150px; max-width: 190px; }
+  .r5-clock > strong { font-size: 32px; }
   .r5-page .cs-pick-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
   .fa-frame .r5-page .cs-pick { height: 164px; }
 }
@@ -189,8 +225,39 @@
   .r5-page.is-planning > .cs-workspace { flex: none; height: 620px; }
   .r5-page.is-build > .cs-workspace { flex: none; overflow: visible; }
 }
+/* The picker's toolbar takes a second row before its controls have to shrink. */
+@container draft (max-width: 1060px) {
+  .r5-page .cs-search { width: 112px; }
+  .fa-frame .r5-page .cs-lock-in { min-width: 160px; max-width: 200px; }
+}
+@container draft (max-width: 900px) {
+  .fa-frame .r5-page .cs-picks .cs-picks-head { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .r5-page .cs-picks-head > .cs-picks-tools:last-child { grid-column: 1 / -1; justify-content: space-between; margin: 0; }
+  .r5-page .cs-search { flex: 1; width: auto; }
+}
+/* The build header tightens before it takes a second row. */
+@container draft (max-width: 1000px) {
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-head-row { column-gap: 8px; }
+  .r5-page .cs-build-identity { gap: 8px; }
+  .r5-page .cs-build-identity > :is(.champion-icon, .champion-icon-fallback) { width: 36px; height: 36px; }
+  .fa-frame .r5-page .fa-build-section .cs-build-title-line { column-gap: 8px; }
+  .fa-frame .r5-page .fa-build-section .cs-build-title-line h2 { font-size: 18px; }
+  .fa-frame .r5-page .fa-build-section .cs-build-title-line h2 small { font-size: 14px; }
+  .r5-page .cs-build-title-line .cs-matchup-chip { padding: 4px; font-size: 12px; }
+  .r5-page .cs-build-controls { gap: 8px; }
+  .fa-frame .r5-page .cs-build-controls .cs-role-buttons { padding: 4px; }
+  .fa-frame .r5-page .cs-build-controls .cs-role-buttons button { width: 32px; min-width: 0; padding: 0; }
+  .fa-frame .fa-draft-page.r5-page .cs-build-controls .fa-picker { gap: 4px; padding: 4px 8px; }
+  .fa-frame .r5-page .fa-build-section.has-toolbar .cs-build-controls .cs-apply-bar { gap: 8px; }
+  .fa-frame .r5-page .fa-build-section.has-toolbar .cs-build-controls .cs-auto-apply { gap: 4px; margin-left: 0; }
+  .fa-frame .r5-page .fa-build-section .cs-apply-bar .fa-primary { padding: 8px 12px; letter-spacing: 0; }
+}
+/* The band already shows the champion. */
+@container draft (max-width: 820px) {
+  .r5-page .cs-build-identity > :is(.champion-icon, .champion-icon-fallback) { display: none; }
+  .fa-frame .r5-page .cs-build-controls .cs-role-buttons button { width: 28px; }
+}
 @container draft (max-width: 860px) {
-  .r5-page .cs-legend { display: none; }
   /* Beside the scouting column the build stacks: list left, then runes, skills and items in one column. */
   .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-build-browser { grid-template-columns: 236px minmax(0, 1fr); }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "runes" "skill" "items"; grid-template-rows: none; }
@@ -199,35 +266,31 @@
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.has-keystone { grid-template-columns: auto minmax(0, 1fr) auto; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.has-keystone.is-matchup { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.is-pro .cs-build-icons > :last-child { display: none; }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row { --rune: clamp(26px, 19cqi, 40px); }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: clamp(30px, 21cqi, 46px); gap: 4px; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row { --rune: clamp(28px, 19cqi, 40px); }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: clamp(32px, 21cqi, 48px); gap: 4px; }
 }
 @container draft (max-width: 560px) {
   .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-build-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.cs-build-list, .cs-build-grid) { grid-column: 1; grid-row: auto; }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: static; height: auto; max-height: none; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: static; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-controls .cs-apply-bar { flex-wrap: wrap; }
 }
-@container draft (max-width: 680px) {
-  .fa-frame .r5-page .cs-picks .cs-picks-head { grid-template-columns: minmax(0, 1fr) auto; }
-  .r5-page .cs-picks-head > .cs-picks-tools:last-child { grid-column: 1 / -1; justify-content: space-between; margin: 0; }
-  .r5-page .cs-search { flex: 1; width: auto; }
+@container draft (max-width: 560px) {
+  .fa-frame .r5-page .cs-picks .cs-picks-head { grid-template-columns: minmax(0, 1fr); }
+  .fa-frame .r5-page .cs-lock-in { width: 100%; max-width: none; }
 }
 @container r5 (max-width: 700px) {
   .fa-frame .dashboard-shell .fa-draft-page.r5-page .fa-card.r5-band { grid-template-columns: minmax(0, 1fr); }
   .r5-clock { order: -1; }
-  .r5-side.is-enemy > .r5-ban-row { justify-content: flex-start; }
-  .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 3px 5px; }
-  .fa-frame .r5-page .r5-band .cs-slot-copy strong { font-size: 12px; letter-spacing: -.02em; }
+  .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 4px 4px; }
+  .fa-frame .r5-page .r5-band .cs-slot-copy strong { font-size: 12px; }
   .fa-frame .r5-page .r5-band .cs-slot { height: 164px; }
-  .fa-frame .r5-page .r5-band .cs-slot-role { top: 5px; left: 5px; width: 24px; height: 24px; }
-  .fa-frame .r5-page .cs-picks .cs-picks-head { grid-template-columns: minmax(0, 1fr); }
-  .fa-frame .r5-page .cs-lock-in { width: calc(100% - 10px); max-width: none; justify-self: center; }
+  .fa-frame .r5-page .r5-band .cs-slot-role { top: 4px; left: 4px; width: 24px; height: 24px; }
   .r5-page .cs-picks-head > .cs-picks-tools { flex-wrap: wrap; }
   .fa-frame .r5-page .cs-planning .cs-role-buttons { display: flex; width: 100%; }
-  .fa-frame .r5-page .cs-planning .fa-seg button { flex: 1; height: 44px; }
+  .fa-frame .r5-page .cs-planning .fa-seg button { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .r5-clock > i > u, .fa-frame .r5-page .cs-pick { transition: none; }
-  .fa-frame .r5-page .cs-pick:hover { transform: none; }
+  .r5-clock > i > u, .fa-frame .r5-page :is(.cs-pick, .cs-slot, .cs-lock-in, .fa-seg button, .cs-search, .r5-cell, .r5-pick) { transition: none; }
+  .fa-frame .r5-page .cs-pick:hover, .fa-frame .r5-page .cs-lock-in:active:not(:disabled) { transform: none; }
 }

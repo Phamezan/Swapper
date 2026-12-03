@@ -2127,9 +2127,12 @@ async function main() {
     await page.visible('.sim-bar');
     await page.click('.sim-bar button', 'Skip to my turn');
     await page.text('.r5-clock', 'Your ban');
-    assert.equal(await page.evaluate("document.querySelectorAll('.r5-cell').length"), 25);
+    const shares = await page.evaluate("[...document.querySelectorAll('.r5-strip')].map(strip => [...strip.querySelectorAll('button.r5-cell b')].map(b => parseFloat(b.textContent)))");
+    assert.equal(shares.length, 5);
+    assert.ok(shares.every(row => row.length > 0 && row.length < 5 && row.every((share, i) => share > 0 && (!i || share <= row[i - 1]))), `played roles only, most played first: ${JSON.stringify(shares)}`);
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[aria-label=\"Suggestions\"] button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))"), ['All:true', 'Best:false', 'Counters:false']);
-    assert.ok(await page.evaluate("[...document.querySelectorAll('.r5-cell')].every(cell => (cell.tagName === 'BUTTON') === (cell.querySelector('b').textContent !== '0%'))"), 'only cells with games open');
+    assert.ok(await page.evaluate("[...document.querySelectorAll('.r5-cell')].every(cell => cell.tagName === 'BUTTON')"), 'every cell opens');
+    assert.equal(await page.evaluate("document.querySelectorAll('.r5-matrix [data-tooltip], .r5-matrix .r5-helmet').length"), 0);
     assert.ok(await page.evaluate("[...document.querySelectorAll('.r5-band .cs-slot')].every(slot => !!slot.querySelector('.r5-helmet') === slot.classList.contains('is-empty'))"), 'a helmet in every empty card');
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.r5-card')].map(card => card.querySelector('.r5-frame')?.className.split('is-')[1] ?? '')"), ['master', 'diamond', 'grandmaster', 'emerald', '']);
     const cells = () => page.evaluate("JSON.stringify([...document.querySelectorAll('.r5-cell')].map(cell => cell.getAttribute('aria-label')))");
@@ -2152,6 +2155,37 @@ async function main() {
     await page.wait(opened, "the matrix name's flyout");
     await page.click('.r5-likely h2');
     await page.wait(shut, 'a click elsewhere closes the flyout');
+    // An earlier game's tooltip shows over the open flyout, for the pointer and the keyboard.
+    const met = '.r5-row:nth-of-type(3) .r5-name', tip = "document.querySelector('.ui-tooltip')", games = '.r5-flyout > footer > [data-tooltip]';
+    await page.click(met);
+    await page.visible(games);
+    assert.equal(await page.evaluate("document.querySelector('.r5-flyout > footer').innerText.trim()"), 'Played against you');
+    const game = await page.evaluate(`(box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }))(document.querySelector('${games}').getBoundingClientRect())`);
+    await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...game });
+    await page.wait(`!!${tip}`, "the earlier game's tooltip");
+    assert.match(await page.evaluate(`${tip}.innerText`), /, you (won|lost), [A-Z][a-z]{2} \d{1,2}, Ranked 5s/);
+    assert.ok(await page.evaluate(`+getComputedStyle(${tip}.parentElement).zIndex > +getComputedStyle(document.querySelector('.r5-flyout').parentElement).zIndex`), 'the tooltip is above the flyout');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.ok(await page.evaluate(opened), 'hovering an earlier game keeps the flyout');
+    await moveAway();
+    await page.wait(`!${tip}`, 'the tooltip closes');
+    const tabKey = async (modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await page.cdp.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers }); };
+    const focused = selector => page.evaluate(`document.activeElement === document.querySelector('${selector}')`);
+    await tabKey();
+    assert.ok(await focused(games), 'Tab reaches the earlier game');
+    await page.wait(`!!${tip}`, 'focus opens the tooltip');
+    await tabKey(8);
+    assert.ok(await focused(met), 'Shift+Tab returns to the name');
+    await tabKey();
+    await page.wait(`!!${tip}`, 'the tooltip again');
+    await press("Escape");
+    await page.wait(`!${tip}`, 'Escape closes the tooltip');
+    await press("Escape");
+    await page.wait(shut, 'Escape closes the flyout');
+    assert.ok(await focused(met), 'and focus is back on the name');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.ok(await page.evaluate(shut), 'without opening it again');
+    await page.evaluate("document.activeElement.blur()");
     // A matrix cell's dropdown behaves the same.
     const cell = 'button.r5-cell';
     const spot = await page.evaluate(`(box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }))(document.querySelector('${cell}').getBoundingClientRect())`);
@@ -2188,7 +2222,16 @@ async function main() {
     await page.visible('.fa-build-section');
     await page.visible('.r5-likely');
     await page.click('.sim-bar button', 'Skip to my turn');
-    await page.wait("document.querySelectorAll('.r5-pick').length === 5 && document.querySelectorAll('.r5-pick.is-picked').length === 5", 'only the five picks');
+    await page.text('.r5-likely .r5-quiet', 'All five enemies locked in');
+    assert.equal(await page.evaluate("document.querySelectorAll('.r5-pick').length"), 0, 'locked champions leave the list');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cs-build-controls .fa-picker').length"), 1, 'only the rank picker in the toolbar');
+    await page.click('.fa-spells > .cs-spell-tile');
+    await page.click('.fa-picker-popover .fa-picker-option', 'Teleport');
+    await page.visible('.fa-spells > [aria-label="Summoner D: Teleport"]');
+    await page.click('.fa-spells > .cs-spell-tile');
+    await page.visible('.fa-picker-popover.cs-spell-tile');
+    await press("Escape");
+    await page.wait("!document.querySelector('.fa-picker-popover')", 'Escape closes the spells');
     await page.visible('.fa-build-section');
     assert.equal(await cells(), firstCells, 'the draft changes nothing in the matrix');
     await page.click('.sim-bar button', 'Close simulator');
@@ -2214,7 +2257,7 @@ async function main() {
         short: Math.round(document.querySelector('.cs-build-grid').getBoundingClientRect().bottom - list.getBoundingClientRect().bottom) };
     })()`);
     const loaded = "![...document.querySelectorAll('.cs-pro-pages button')].some(button => button.textContent === 'Loading…')";
-    await page.wait(`document.querySelectorAll('.cs-pro-entries > *').length > 4 && ${loaded}`, 'more than the normal rows');
+    await page.wait(`document.querySelectorAll('.cs-pro-entries > *').length >= 3 && ${loaded}`, 'at least three rows');
     await page.settle();
     const tall = await room();
     assert.deepEqual([tall.scrolls, tall.short], [false, 0], 'the list ends with the build and does not scroll');
@@ -2238,7 +2281,7 @@ async function main() {
     await page.wait(`!document.querySelector('.cs-build-list.is-short') && document.querySelector('.cs-pro-entries strong').textContent !== ${JSON.stringify(first)}`, 'a full page in a smaller window');
     await page.settle();
     const small = await room();
-    assert.ok(small.rows >= 3 && small.rows < tall.rows, 'fewer rows in a smaller window');
+    assert.equal(small.rows, tall.rows, 'the window height does not stretch the build or change its rows');
     await page.cdp.send('Emulation.setDeviceMetricsOverride', tallWindow);
     await page.click('.cs-pro-kind button', 'OTP');
     await page.wait(`document.querySelectorAll('.cs-pro-entries > *').length === ${tall.rows} && ${loaded}`, 'as many OTP rows');
@@ -2320,7 +2363,7 @@ async function main() {
       localStorage.setItem('cs-role', 'mid');
       const invoke = window.__TAURI_INTERNALS__.invoke;
       const base = await invoke('get_runes');
-      const extra = {index:1,title:'Conqueror',primaryPageId:8000,secondaryPageId:8300,keystone:8010,
+      const extra = {index:1,title:'Lethal Tempo',primaryPageId:8000,secondaryPageId:8300,keystone:8008,
         primaryRunes:[9111,9104,8299],secondaryRunes:[8304,8347],shards:[5005,5008,5001],play:250,winPct:52,spells:[4,12]};
       const view = {...base,championId:126,championName:'Jayce',position:'top',applied:null,enemyChampionId:0,enemies:[],keystonePresets:[...base.presets,extra]};
       window.__draftBuildCalls=[];
@@ -2342,14 +2385,14 @@ async function main() {
     assert.equal(await page.evaluate("!!document.querySelector('.cs-more-rune-row')"), false, 'more runes start folded');
     assert.equal(await page.evaluate("window.__draftBuildCalls.some(c=>c.cmd==='get_runes' && c.args?.position==='mid')"), false);
     await page.click('.cs-more-runes-toggle');
-    await page.text('.cs-more-rune-row', 'Conqueror');
+    await page.text('.cs-more-rune-row', 'Lethal Tempo');
     assert.ok(await page.evaluate("(() => { const row = document.querySelector('.cs-more-rune-row'); const hero = row.querySelector('.cs-keystone-hero').getBoundingClientRect(); const text = row.querySelector('.cs-row-text').getBoundingClientRect(); const gap = text.left - hero.right; return gap >= 0 && gap <= 16; })()"), 'other keystone text sits beside its icon');
-    await page.click('.cs-more-rune-row');
-    await page.text('.cs-build-selected', 'Conqueror');
-    assert.ok(await page.evaluate("window.__draftBuildCalls.some(c=>c.cmd==='get_keystone_build' && c.args?.championId===126 && c.args.position==='top' && c.args.keystone===8010)"));
-    assert.equal(await page.evaluate("!!document.querySelector('.cs-more-runes-toggle')"), false, 'no more runes left to expand');
+    await page.click('.cs-more-rune-row strong', 'Lethal Tempo');
+    await page.text('.cs-build-entries > .cs-build-row[aria-pressed="true"]', 'Lethal Tempo');
+    assert.ok(await page.evaluate("window.__draftBuildCalls.some(c=>c.cmd==='get_keystone_build' && c.args?.championId===126 && c.args.position==='top' && c.args.keystone===8008)"));
+    await page.text('.cs-more-runes-count', '1');
     await page.click('.cs-apply-bar .fa-primary');
-    await page.wait("window.__draftBuildCalls.some(c=>c.cmd==='apply_rune_page' && c.args.selection.keystone===8010)", 'chosen main rune applies');
+    await page.wait("window.__draftBuildCalls.some(c=>c.cmd==='apply_rune_page' && c.args.selection.keystone===8008)", 'chosen main rune applies');
   });
   await check("Draft planning fits the viewport", async () => {
     await navigate(`${draft}?fixture=planning`, ".cs-pick");

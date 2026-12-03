@@ -35,11 +35,13 @@
 .flyout-themed .main-panel { padding: 16px 16px 12px; }
 
 /* ---------- Buttons, inputs, toggles ---------- */
-.flyout-themed button[data-slot="button"] { border-radius: var(--ui-radius-sm); font-size: var(--ui-label); font-weight: 650; letter-spacing: 0; text-transform: none; }
-.flyout-themed button[data-slot="button"][data-variant="default"] { border: 1px solid #d8f0b9; background: var(--ui-brand-gradient); color: var(--ui-brand-ink); box-shadow: inset 0 1px rgb(255 255 255 / .5); }
-.flyout-themed button[data-slot="button"][data-variant="default"]:hover:not(:disabled) { background: var(--ui-brand-gradient-hover); }
-.flyout-themed button[data-slot="button"][data-variant="outline"] { border-color: var(--ui-line-2); background: var(--ui-hover); box-shadow: var(--ui-inner-hi); }
-.flyout-themed button[data-slot="button"][data-variant="outline"]:hover:not(:disabled) { border-color: var(--ui-line-3); background: var(--ui-press); }
+.flyout-themed button[data-slot="button"] { border-radius: var(--ui-btn-r); font-size: var(--ui-label); font-weight: 650; letter-spacing: 0; text-transform: none; }
+.flyout-themed button[data-slot="button"][data-variant="default"] { border: 1px solid var(--ui-btn-primary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font-size: var(--ui-btn-fs); font-weight: 600; letter-spacing: var(--ui-btn-ls); text-transform: none; box-shadow: none; }
+.flyout-themed button[data-slot="button"][data-variant="default"]:hover:not(:disabled) { border-color: var(--ui-btn-primary-border-hover); background: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-ink-hover); }
+.flyout-themed button[data-slot="button"][data-variant="default"]:active:not(:disabled) { background: var(--ui-btn-primary-press); }
+.flyout-themed button[data-slot="button"][data-variant="default"]:disabled { opacity: 1; border: 1px dashed var(--ui-btn-disabled-border); background: transparent; color: var(--ui-text-3); box-shadow: none; }
+.flyout-themed button[data-slot="button"][data-variant="outline"] { border-color: var(--ui-btn-secondary-border); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); box-shadow: none; }
+.flyout-themed button[data-slot="button"][data-variant="outline"]:hover:not(:disabled) { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
 .flyout-themed button:focus-visible, .flyout-themed input:focus-visible, .flyout-themed select:focus-visible, .flyout-themed summary:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .flyout-themed .settings-content input, .flyout-themed .runes-panel input[type="text"], .flyout-themed .runes-panel input[type="search"] { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); font-size: var(--ui-label); }
 .flyout-themed [data-slot="switch"][data-state="checked"] { background: var(--ui-brand); }
@@ -108,10 +110,11 @@
 .flyout-themed .runes-role-picker button.is-active { color: var(--ui-brand); background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
 .flyout-themed .runes-source.is-fallback { color: var(--ui-brand); background: var(--ui-brand-tint); }
 .flyout-themed .matchup-toggle button, .flyout-themed .pro-otp-toggle button { font-size: var(--ui-caption); letter-spacing: 0; text-transform: none; }
-/* Actions: Apply is a real action (bold uppercase, brand gradient); the rest read as quiet buttons. */
-.flyout-themed :is(.runes-apply, .pro-card-apply) { border: 1px solid #d8f0b9; border-radius: var(--ui-radius-sm); background: var(--ui-brand-gradient); color: var(--ui-brand-ink); font-size: 12.5px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; box-shadow: inset 0 1px rgb(255 255 255 / .5); }
-.flyout-themed :is(.runes-apply, .pro-card-apply):hover:not(:disabled) { background: var(--ui-brand-gradient-hover); }
-.flyout-themed :is(.runes-apply, .pro-card-apply):disabled { background: var(--ui-surface-3); border-color: var(--ui-line-2); color: var(--text-muted); box-shadow: none; opacity: 1; }
+/* Actions: Apply is the one real action (hairline sage plate, sentence case); the rest read as quiet buttons. */
+.flyout-themed :is(.runes-apply, .pro-card-apply) { border: 1px solid var(--ui-btn-primary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font-size: var(--ui-btn-fs); font-weight: 600; letter-spacing: var(--ui-btn-ls); text-transform: none; box-shadow: none; }
+.flyout-themed :is(.runes-apply, .pro-card-apply):hover:not(:disabled) { border-color: var(--ui-btn-primary-border-hover); background: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-ink-hover); }
+.flyout-themed :is(.runes-apply, .pro-card-apply):active:not(:disabled) { background: var(--ui-btn-primary-press); }
+.flyout-themed :is(.runes-apply, .pro-card-apply):disabled { border: 1px dashed var(--ui-btn-disabled-border); background: transparent; color: var(--ui-text-3); box-shadow: none; opacity: 1; }
 .flyout-themed :is(.runes-reset, .pro-card-toggle, .runes-back, .overview-toggle) { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); }
 .flyout-themed .runes-auto input[role="switch"]:checked { border-color: var(--ui-brand-line); background: var(--ui-brand); }
 .flyout-themed .runes-auto input[role="switch"]:checked::after { background: var(--ui-brand-ink); }

@@ -12,9 +12,9 @@ type Names = ReadonlyMap<number, string>;
 export function ScoutRail({ scout, failed, scouting, names, banTurn, busy, onSelectBan }: {
   scout: RankedScout | null; failed: boolean; scouting: Scouting | null; names: Names; banTurn?: number; busy: boolean; onSelectBan: (id: number) => void;
 }) {
-  if (!scouting) return <aside className="r5-rail" aria-label="Enemy scouting"><section className="fa-card r5-empty">
-    {failed ? <p className="r5-quiet">Enemy scouting isn't available for this draft.</p>
-      : scout && !isPending(scout) ? <p className="r5-quiet">Waiting for the enemies' names.</p>
+  if (!scouting) return <aside className="r5-rail" aria-label="Enemy scouting"><section className="r5-empty">
+    {failed ? <p className="r5-quiet">Enemy scouting isn't available for this draft</p>
+      : scout && !isPending(scout) ? <p className="r5-quiet">Waiting for the enemies' names</p>
       : <Skeleton label="Looking up the enemies" rows={5} height={54} />}
   </section></aside>;
   const note = scout ? sourceNote(scout) : "";

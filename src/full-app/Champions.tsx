@@ -60,7 +60,9 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
   useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
   useEffect(() => () => onSelectionChange(null), [onSelectionChange]);
   useAmbientChampion('champion', selected?.id);
+  const allySplash = useChampionArt(matchups ? selected?.id : null, "splash");
   const [enemy, setEnemy] = useState(initialMatchup?.enemy ?? 0);
+  const enemySplash = useChampionArt(matchups && enemy > 0 ? enemy : null, "splash");
   const hasEnemy = enemy > 0;
   const [matchupTab, setMatchupTab] = useState<MatchupTab>(initialMatchup ? "guide" : "build");
   const [guideSection, setGuideSection] = useState<GuideSectionId | undefined>(initialMatchup?.section);
@@ -227,16 +229,27 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
     else if (query) setQuery("");
     else clearPick();
   };
+  const opponentName = champions.find(c => c.id === enemy)?.name ?? detail?.enemyName ?? "Opponent";
   const vodEntry = matchups && selected && enemy > 0 && !picking && onOpenVods && <MatchupVodEntry champion={selected}
-    enemy={{ id: enemy, name: champions.find(c => c.id === enemy)?.name ?? detail?.enemyName ?? "Opponent" }} lane={role} compact={matchupTab !== "build"} onWatch={onOpenVods} />;
+    enemy={{ id: enemy, name: opponentName }} lane={role} compact={matchupTab !== "build"} onWatch={onOpenVods} />;
   const viewTabs = matchups && !picking && <MatchupTabs value={matchupTab} onChange={tab => { setGuideSection(undefined); setMatchupTab(tab); }} />;
   if (matchups && selected && !picking && matchupTab !== "build") return <div className={`champion-tools runes-panel is-matchup-workspace is-matchup-${matchupTab}`} onKeyDown={onKeyDown}>
     {viewTabs}
-      <header className="mg-context"><strong>{selected.name} vs {champions.find(c => c.id === enemy)?.name ?? detail?.enemyName ?? "Opponent"}</strong><span>{laneLabel(role)}</span>
-        {guideState.guide && <>{guideState.guide.enemy !== undefined && <span>{guideState.guide.difficulty}</span>}<span>Patch {guideState.guide.patch}</span>{guideState.guide.fixture && <span className="mg-fixture">Fixture content</span>}<GuideSourcesPopover sources={guideState.guide.sources} /></>}
-        {vodEntry}
+      <header className="mg-context mg-hero" style={{ "--ally-art": allySplash ? `url("${allySplash}")` : undefined, "--enemy-art": enemySplash ? `url("${enemySplash}")` : undefined } as CSSProperties}>
+        <div className="mg-hero-copy">
+          <div className="mg-hero-title">
+            <strong>{selected.name}<span className="mg-vs"> vs </span>{opponentName}</strong>
+            <p className="mg-hero-meta"><span>{laneLabel(role)}{guideState.guide && <> · Patch {guideState.guide.patch}</>}</span>
+              {guideState.guide?.enemy !== undefined && <span className="mg-difficulty">{guideState.guide.difficulty}</span>}
+              {guideState.guide?.fixture && <span className="mg-fixture">Fixture content</span>}</p>
+          </div>
+          <div className="mg-hero-actions">
+            {guideState.guide && <GuideSourcesPopover sources={guideState.guide.sources} />}
+            {vodEntry && <div className="mg-hero-vod">{vodEntry}</div>}
+          </div>
+        </div>
       </header>
-    {matchupTab === "guide" && <div id="matchup-view" role="tabpanel" aria-label="Guide" className="mg-guide-view"><MatchupGuideCarousel key={`${selected.id}-${enemy}-${role}`} {...guideState} champion={selected} enemy={{ id: enemy, name: champions.find(c => c.id === enemy)?.name ?? detail?.enemyName ?? "Opponent" }} lane={role} tier={tier} matchup={detail} initialSection={guideSection} /></div>}
+    {matchupTab === "guide" && <div id="matchup-view" role="tabpanel" aria-label="Guide" className="mg-guide-view"><MatchupGuideCarousel key={`${selected.id}-${enemy}-${role}`} {...guideState} champion={selected} enemy={{ id: enemy, name: opponentName }} lane={role} tier={tier} matchup={detail} initialSection={guideSection} /></div>}
   </div>;
   return <div className="champion-tools runes-panel" onKeyDown={onKeyDown}>
     {viewTabs}

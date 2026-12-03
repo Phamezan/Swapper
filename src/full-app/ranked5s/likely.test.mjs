@@ -6,7 +6,7 @@ import { DAY, enemy, freeze, game, games, NOW, ROLES } from "./fixtures.mjs";
 const certain = role => Object.fromEntries(ROLES.map(r => [r, Number(r === role)]));
 const rank = (tier, division = "I", lp = 0) => ({ tier, division, lp });
 const list = (enemies, odds, extra = {}) =>
-  likelyPicks(freeze({ enemies, odds, roles: {}, locks: {}, picked: [], bans: [], locked: [], secondPhase: false, now: NOW, ...extra }));
+  likelyPicks(freeze({ enemies, odds, locks: {}, bans: [], locked: [], secondPhase: false, now: NOW, ...extra }));
 const ids = rows => rows.map(row => row.championId);
 const chanceOf = (rows, id) => rows.find(row => row.championId === id)?.chance;
 const one = (champions, extra) => [enemy("a", champions.flatMap(([id, n, more]) => games(n, "mid", id, more)), extra)];
@@ -67,7 +67,7 @@ test("row data carries contributors, games and win rates, null when unknown", ()
   near(row.chance, chance);
   assert.deepEqual({ ...row, chance, contributors: [{ ...row.contributors[0], chance }] }, {
     championId: 1, contributors: [{ puuid: "a", role: "mid", probability: 1, chance, games: 9, winRate: 0.75 }],
-    games: 9, winRate: 0.75, strong: true, comfort: true, chance, picked: false,
+    games: 9, winRate: 0.75, strong: true, comfort: true, chance,
   });
   assert.equal(list(one([[1, 6, { win: null }]]), mid)[0].winRate, null);
 });
@@ -78,21 +78,15 @@ test("banned and locked champions and locked players are left out", () => {
   assert.deepEqual(ids(list([...team, enemy("b", games(3, "top", 9))], { ...mid, b: certain("top") }, { locks: { b: 2 } })), [1, 3], "an enemy lock takes the champion from everyone");
 });
 
-test("a locked champion moves to the bottom as picked; when all five are locked only those five are left", () => {
-  const team = ROLES.map((role, i) => enemy(role, [...games(4, role, i + 1), ...games(1, role, i + 1, { win: false }), ...games(9, role, i + 11)]));
-  const roles = Object.fromEntries(ROLES.map(role => [role, role])), odds = Object.fromEntries(ROLES.map(role => [role, certain(role)]));
-  const at = n => {
-    const locks = Object.fromEntries(ROLES.map((role, i) => [role, i < n ? i + 1 : 0])), picked = [1, 2, 3, 4, 5].slice(0, n);
-    return list(team, odds, { roles, locks, picked, locked: picked });
-  };
-  const two = at(2);
-  assert.deepEqual(two.map(row => row.picked), [...Array(6).fill(false), true, true]);
-  assert.deepEqual(ids(two).slice(-2), [1, 2]);
-  assert.deepEqual(two.at(-1), { championId: 2, contributors: [{ puuid: "jungle", role: "jungle", probability: 1, chance: 1, games: 5, winRate: 0.8 }], games: 5, winRate: 0.8, strong: false, comfort: false, chance: 1, picked: true });
-  assert.deepEqual(at(5).map(row => [row.championId, row.picked]), [1, 2, 3, 4, 5].map(id => [id, true]));
-  assert.deepEqual(list([], {}, { picked: [9] }).map(row => [row.championId, row.contributors, row.picked]), [[9, [], true]], "an unknown player's lock");
-  const later = freezeRows(two, freeze([...two].reverse()), [1, 2, 13]);
-  assert.deepEqual(later.map(row => row.picked), [...Array(5).fill(false), true, true], "also while the order is frozen");
+test("a lock removes the champion and the player; when all five are locked nothing is left", () => {
+  const team = ROLES.map((role, i) => enemy(role, [...games(4, role, i + 1), ...games(9, role, i + 11)]));
+  const odds = Object.fromEntries(ROLES.map(role => [role, certain(role)]));
+  const at = n => list(team, odds, { locks: Object.fromEntries(ROLES.map((role, i) => [role, i < n ? i + 1 : 0])), locked: [1, 2, 3, 4, 5].slice(0, n) });
+  const two = at(2), sorted = rows => ids(rows).sort((a, b) => a - b);
+  assert.deepEqual(sorted(two), [3, 4, 5, 13, 14, 15]);
+  assert.ok(two.every(row => row.contributors.every(({ puuid }) => !ROLES.slice(0, 2).includes(puuid))));
+  assert.deepEqual(at(5), []);
+  assert.deepEqual(sorted(freezeRows(two, at(3), [1, 2, 3])), [4, 5, 14, 15], "also when the order freezes with the lock");
 });
 
 test("crown means the strongest player only, and nobody when all are unranked", () => {
@@ -137,9 +131,9 @@ test("no enemies, no odds and empty or broken histories give no NaN", () => {
 });
 
 test("freezeRows keeps the order with fresh numbers, drops unavailable rows and adds new ones last", () => {
-  const row = (championId, chance) => ({ championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance, picked: false });
+  const row = (championId, chance) => ({ championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance });
   const previous = freeze([row(1, 0.3), row(2, 0.2), row(3, 0.1)]), next = freeze([row(3, 0.9), row(1, 0.8), row(4, 0.7), row(5, 0.6)]);
   assert.deepEqual(freezeRows(previous, next, [2, 5]).map(r => [r.championId, r.chance]), [[1, 0.8], [3, 0.9], [4, 0.7]]);
   assert.deepEqual(ids(freezeRows([], next, [])), [3, 1, 4, 5]);
-  assert.deepEqual(ids(freezeRows(previous, [], [])), [1, 2, 3]);
+  assert.deepEqual(freezeRows(previous, [], []), [], "nobody left who could pick them");
 });

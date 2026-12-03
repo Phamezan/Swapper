@@ -49,11 +49,11 @@ function captureRects(grid: HTMLElement | null): Map<number, DOMRect> {
 }
 
 /** A card click declares intent; its separate Lock in button selects and locks. */
-export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, tanks = null, hovered: pickHover, tierList, controls, rank, canLock, banTurn, pickable, select, scouted = false, scouting = null }: {
+export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enemyIds = [], taken, names, tanks = null, hovered: pickHover, tierList, controls, canLock, banTurn, pickable, select, scouted = false, scouting = null }: {
   role: string; tier: string; draft?: Draft | null; roleLists?: Record<string, TierRow[]>; enemyIds?: number[];
   taken: Set<number>; names: Map<number, string>; tanks?: ReadonlySet<number> | null; hovered: number;
   tierList: (position: string, tier: string) => Promise<TierListView>;
-  controls: ReactNode; rank?: ReactNode; canLock: boolean; banTurn?: number; pickable: Set<number>; select: DraftSelect;
+  controls: ReactNode; canLock: boolean; banTurn?: number; pickable: Set<number>; select: DraftSelect;
   /** A Ranked 5s draft: opens on All, offers Counters, and the scouting decides who is in your lane. */
   scouted?: boolean; scouting?: Scouting | null;
 }) {
@@ -286,7 +286,6 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
             <span className="cs-legend-item"><span className="cs-legend-ring is-hover" aria-hidden="true" />Hovering</span>
           </div>
         ) : null}
-        {rank}
       </div>
     </div>
 
@@ -296,7 +295,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
       <Skeleton label="Loading suggestions" rows={3} height={64} />
     ) : !visibleCards.length ? (
       <EmptyState
-        icon={<Sparkles size={20} aria-hidden />}
+        icon={scouted ? <SearchIcon size={20} aria-hidden /> : <Sparkles size={20} aria-hidden />}
         title={trimmedQuery ? `No champion matches "${trimmedQuery}"` : tab === "counters" ? counterId ? "No counter data for this matchup" : "Waiting for your lane opponent" : activeCurated?.message || "No suggestions right now"}
         action={tab === "recommended" && !trimmedQuery && validRole ? <button type="button" className="fa-secondary" onClick={() => setTab("all")}>Open All champions</button> : undefined}
       >

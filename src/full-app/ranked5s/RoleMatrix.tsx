@@ -1,66 +1,59 @@
 import { ChampionIcon } from "../../runes/ChampionIcon";
 import { RankCrest } from "../../runes/RankCrest";
+import { RoleIcon } from "../../runes/RoleIcon";
 import { ROLES } from "../championsModel";
 import { ChampionArt } from "../MatchupStrip";
-import { Tooltip } from "../ui/Tooltip";
-import { heat, playerName, rankCrest, rankText, ROLE_NAMES, sharePercent, type MatrixRow } from "./draft";
+import { NearViewport } from "../NearViewport";
+import { playerName, rankCrest, rankText, ROLE_NAMES, sharePercent, type MatrixRow } from "./draft";
 import { EnemyFlyout, RoleFlyout } from "./EnemyFlyout";
 import { FitText } from "./FitText";
-import { HelmetIcon } from "./HelmetIcon";
-import { limitMet } from "./history";
-import type { ScoutEnemy, ScoutMet, ScoutRole } from "./types";
+import type { ScoutEnemy, ScoutRole } from "./types";
 import type { Scouting } from "./useScouting";
 
 type Names = ReadonlyMap<number, string>;
-const HEADINGS: Record<ScoutRole, string> = { top: "Top", jungle: "Jng", mid: "Mid", adc: "Bot", support: "Sup" };
-const QUEUE_NAMES: Record<ScoutMet["queue"], string> = { ranked5s: "Ranked 5s", flex: "Flex", solo: "Solo queue", normal: "Normal" };
-/** A cell's art at no share at all; it reaches full brightness at 100%. */
-const MIN_OPACITY = 0.4;
-const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-/** Where each player's games were; a cell opens its champions. Nothing in the cells follows the draft. */
+/** The roles each player played, most played first, as slanted slices; a cell opens its champions. Nothing in the cells follows the draft. */
 export function RoleMatrix({ scouting, names }: { scouting: Scouting; names: Names }) {
-  return <section className="fa-card r5-matrix" aria-label="Enemy roles">
-    <div className="r5-row is-head" aria-hidden="true"><span>Enemy</span>{ROLES.map(role => <span key={role}>{HEADINGS[role]}</span>)}</div>
+  return <section className="r5-matrix" aria-label="Enemy roles">
+    <h2>Enemy roles</h2>
     {scouting.matrix.map(row => <div key={row.enemy.puuid} className="r5-row" role="group" aria-label={playerName(row.enemy)}>
       <Player enemy={row.enemy} scouting={scouting} names={names} />
-      {ROLES.map(role => <Cell key={role} row={row} role={role} scouting={scouting} names={names} />)}
+      <div className="r5-strip"><Cells row={row} scouting={scouting} names={names} /></div>
     </div>)}
   </section>;
 }
 
 function Player({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scouting; names: Names }) {
-  const { shown, more } = limitMet(enemy.met);
-  return <div className="r5-player">
-    <EnemyFlyout enemy={enemy} scouting={scouting} names={names} side="left">
-      <button type="button" className="r5-name"><b><FitText>{playerName(enemy)}</FitText></b><small><RankCrest tier={rankCrest(enemy)} size={16} mode="desktop" /><FitText>{rankText(enemy)}</FitText></small></button>
-    </EnemyFlyout>
-    {shown.length > 0 && <div className="r5-met" role="list" aria-label="Played before">
-      {shown.map((met, i) => <MetBadge key={`${met.at}-${i}`} met={met} names={names} />)}
-      {more > 0 && <span role="listitem" className="r5-met-more">+{more}</span>}
-    </div>}
-  </div>;
+  return <EnemyFlyout enemy={enemy} scouting={scouting} names={names} side="left">
+    <button type="button" className="r5-name"><b><FitText>{playerName(enemy)}</FitText></b><small><RankCrest tier={rankCrest(enemy)} size={16} mode="desktop" /><FitText>{rankText(enemy)}</FitText></small></button>
+  </EnemyFlyout>;
 }
 
-function MetBadge({ met, names }: { met: ScoutMet; names: Names }) {
-  const where = met.role ? ` ${ROLE_NAMES[met.role].toLowerCase()}` : "";
-  const label = `${names.get(met.championId) ?? "Champion"}${where}, ${met.youWon ? "you won" : "you lost"}, ${date.format(met.at)}, ${QUEUE_NAMES[met.queue]}`;
-  return <Tooltip label={label}>
-    <span role="listitem" tabIndex={0} aria-label={label} className={`r5-met-badge ${met.youWon ? "is-won" : "is-lost"}`}><ChampionIcon id={met.championId} mode="desktop" /></span>
-  </Tooltip>;
+function Cells({ row, scouting, names }: { row: MatrixRow; scouting: Scouting; names: Names }) {
+  const [hero, ...off] = ROLES.filter(role => row.shares[role] > 0).sort((a, b) => row.shares[b] - row.shares[a]);
+  if (!hero) return <p className="r5-none">No role history</p>;
+  const cell = (role: ScoutRole, kind: CellKind) => <Cell key={role} row={row} role={role} kind={kind} scouting={scouting} names={names} />;
+  // Up to two off-roles stand full height; beyond that they stack in pairs, read column by column.
+  const tall = off.length > 2 ? off.length % 2 : off.length;
+  const pairs = [off.slice(tall, tall + 2), off.slice(tall + 2)].filter(pair => pair.length);
+  return <>
+    {cell(hero, "is-hero")}
+    {off.slice(0, tall).map(role => cell(role, "is-tall"))}
+    {pairs.map(pair => <span key={pair[0]} className="r5-pair">{pair.map(role => cell(role, "is-stacked"))}</span>)}
+  </>;
 }
 
-function Cell({ row: { enemy, shares, champions, main }, role, scouting, names }: { row: MatrixRow; role: ScoutRole; scouting: Scouting; names: Names }) {
+type CellKind = "is-hero" | "is-tall" | "is-stacked";
+
+function Cell({ row: { enemy, shares, champions }, role, kind, scouting, names }: { row: MatrixRow; role: ScoutRole; kind: CellKind; scouting: Scouting; names: Names }) {
   const share = shares[role], champion = champions[role], value = sharePercent(share);
   const label = [`${playerName(enemy)} ${ROLE_NAMES[role]} ${value}`, champion && names.get(champion)].filter(Boolean).join(", ");
-  const classes = ["r5-cell", share ? heat(share) : "is-empty", role === main && "is-best"].filter(Boolean).join(" ");
-  const content = <>
-    {champion ? <span className="r5-cell-art" style={{ opacity: MIN_OPACITY + share * (1 - MIN_OPACITY) }}><ChampionArt id={champion} name="" kind="loading" /></span> : <HelmetIcon />}
-    <b aria-hidden="true">{value}</b>
-    <u aria-hidden="true" style={{ transform: `scaleX(${share})` }} />
-  </>;
-  if (!share) return <span role="img" aria-label={label} className={classes}>{content}</span>;
   return <RoleFlyout enemy={enemy} role={role} share={share} scouting={scouting} names={names}>
-    <button type="button" aria-label={label} className={classes}>{content}</button>
+    <button type="button" aria-label={label} className={`r5-cell ${kind}`}>
+      {champion > 0 && (kind === "is-stacked" ? <span className="r5-cell-art"><ChampionIcon id={champion} mode="desktop" /></span>
+        : <NearViewport className="r5-cell-art"><ChampionArt id={champion} name="" /></NearViewport>)}
+      <span className="r5-cell-role"><RoleIcon role={role} size={kind === "is-hero" ? 16 : 14} mode="desktop" /><b aria-hidden="true">{value}</b></span>
+      {kind === "is-hero" && <u aria-hidden="true" style={{ transform: `scaleX(${share})` }} />}
+    </button>
   </RoleFlyout>;
 }

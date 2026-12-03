@@ -40,7 +40,14 @@ const PRO_STEP = 6;
 /** The auto-apply setting, shown inline on the champion select page. */
 export type AutoApply = { checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void };
 
-export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize: proPages, loading, laneInferred = false, enemyNames, matchupChip, actions = CLIENT_BUILD, children }: {
+/** League's D and F spells as tiles that open the spell list. */
+function SpellPickers({ spells, fallback, disabled, onPick }: { spells: RunesView["spells"]; /** Shown while League has no spell yet. */ fallback: number[]; disabled: boolean; onPick: (slot: "d" | "f", spellId: number) => void }) {
+  const options = spells.available.map(spell => ({ value: String(spell.id), label: spell.name, icon: <SpellIcon id={spell.id} mode="desktop" /> }));
+  return ([["d", spells.spell1Id || fallback[0]], ["f", spells.spell2Id || fallback[1]]] as const).map(([slot, id = 0]) => <Picker key={slot} className="cs-spell-tile" label={`Summoner ${slot.toUpperCase()}`}
+    value={String(id)} options={options} disabled={disabled} onChange={value => onPick(slot, Number(value))} trigger={<><SpellIcon id={id} mode="desktop" /><kbd aria-hidden="true">{slot.toUpperCase()}</kbd></>} />);
+}
+
+export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize: proPages, loading, laneInferred = false, enemyNames, matchupChip, spellPicker, actions = CLIENT_BUILD, children }: {
   championId: number; name: string; lane: string; tier: string; build: ChampionBuild | null; liveView?: RunesView | null;
   /** The lane matchup, or each possible one; adds a "vs <enemy>" tab for each with its own build. */
   matchups?: MatchupView[]; autoApply?: AutoApply;
@@ -55,6 +62,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   loading?: boolean;
   /** Draft header context and right-side controls (role, rank, spells); omitted on champion pages. */
   enemyNames?: string; matchupChip?: ReactNode; children?: ReactNode;
+  /** Makes the D and F tiles under Summoners spell pickers. */
+  spellPicker?: { disabled: boolean; onPick: (slot: "d" | "f", spellId: number) => void };
   /** Reads and writes in League Client; the draft simulator passes its own. */
   actions?: BuildActions;
 }) {
@@ -217,8 +226,12 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     {extras}
   </div>;
 
-  if (!build && loading) return hasToolbar ? <div className="fa-build-section is-empty-draft">{renderDraftHead()}<Skeleton label="Loading build" rows={4} height={64} /></div> : <Skeleton label="Loading build" rows={4} height={64} />;
-  if (!build) return hasToolbar ? <div className="fa-build-section is-empty-draft">{renderDraftHead()}<section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section></div> : <section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section>;
+  const spellTiles = (fallback: number[]) => spellPicker && liveView && <SpellPickers spells={liveView.spells} fallback={fallback} disabled={spellPicker.disabled || !!busy} onPick={spellPicker.onPick} />;
+  // Spells stay pickable while there is no build to show them in.
+  const looseSpells = spellTiles([]);
+  const emptyHead = () => <>{renderDraftHead()}{looseSpells && <section className="fa-card cs-loose-spells"><h4>Summoners</h4><div className="fa-spells">{looseSpells}</div></section>}</>;
+  if (!build && loading) return hasToolbar ? <div className="fa-build-section is-empty-draft">{emptyHead()}<Skeleton label="Loading build" rows={4} height={64} /></div> : <Skeleton label="Loading build" rows={4} height={64} />;
+  if (!build) return hasToolbar ? <div className="fa-build-section is-empty-draft">{emptyHead()}<section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section></div> : <section className="fa-card fa-build-empty"><h3>Build unavailable</h3><p>Try another role or rank.</p></section>;
   const variants: Variant[] = [{ label: "Most played", selection, items: details ?? build.items, spells: build.spells, order: build.skillOrder, winPct: (details ?? build.items).coreWinPct, games: (details ?? build.items).coreGames }];
   if (details?.highestWin && !details.highestWinMatchesPick) {
     const high = details.highestWin;
@@ -309,10 +322,13 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const allDone = (!ready.runes || status.runes) && (!ready.spells || status.spells) && (!ready.items || status.items);
   autoRun.current = () => { if (autoApply?.checked && !preview && inSelect && !busy && !allDone) void apply("all"); };
   const sections: [Section, string][] = [["runes", "Runes"], ["spells", "Spells"], ["items", "Item set"]];
-  const fromTier = build.fromTier ? ` · from ${TIER_OPTIONS.find(option => option.value === build.fromTier)?.label ?? build.fromTier} games` : "";
+  const fromGames = build.fromTier ? `from ${TIER_OPTIONS.find(option => option.value === build.fromTier)?.label ?? build.fromTier} games` : "";
   const proTitle = pro ? `${pro.proName}’s ${proPart === "runes" ? "runes" : proPart === "build" ? "items" : "build"}` : "";
   const proMeta = pro ? (proPart === "all" ? `${pro.team} · ${pro.playedAgo} · Patch ${displayPatch(pro.patch)}` : `with ${base.label} ${proPart === "runes" ? "items" : "runes"}`) : "";
   const proPartControl = pro && <div className="fa-seg cs-pro-part" role="group" aria-label="Use from this pro build"><small>Use</small>{([["all", "Everything"], ["runes", "Runes only"], ["build", "Items only"]] as const).map(([value, label]) => <button key={value} aria-pressed={proPart === value} disabled={!!busy} onClick={() => { setProPart(value); setCustom(null); }}>{label}</button>)}</div>;
+  // The champion, lane and chosen build already show in the header, the controls and the list; only a pro build or a rank fallback adds a line.
+  const selectedNote = pro ? <div className="cs-build-selected"><strong>{proTitle}</strong><small>{proMeta}</small>{!hasToolbar && proPartControl}</div>
+    : fromGames ? <div className="cs-build-selected"><small>{fromGames.replace(/^f/, "F")}</small></div> : undefined;
   const applyBar = !preview && <div className="cs-apply-bar" aria-label="Apply to League Client">
     {autoApply && <label className="cs-auto-apply">Auto-apply<Switch aria-label="Auto-apply runes" checked={autoApply.checked} disabled={autoApply.disabled} onCheckedChange={autoApply.onChange} /></label>}
     <button className="fa-primary" disabled={!!busy || allDone || !(ready.runes || ready.spells || ready.items)} onClick={() => void apply("all")}><CheckIcon size={16} />{busy === "all" ? "Applying…" : allDone ? "All applied" : "Apply all"}</button>
@@ -378,14 +394,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       </>}
     </aside>
     <div className="cs-build-content">
-    {hasToolbar ? renderDraftHead(
-      <div className="cs-build-selected">{pro ? <><strong>{proTitle}</strong><small>{proMeta}</small></> : <small>{[laneLabel, chosen.label].filter(Boolean).join(" · ")}{fromTier}</small>}</div>,
-      applyBar,
-      <>{proPartControl && <div className="cs-build-subrow">{proPartControl}</div>}{notices}</>,
-    ) : <div className="cs-build-head">
-      <div className="cs-build-selected"><strong>{pro ? proTitle : chosen.label}</strong><small>{pro ? proMeta : `${[name, laneLabel].filter(Boolean).join(" · ")}${fromTier}`}</small>{proPartControl}</div>
-      {applyBar}{notices}
-    </div>}
+    {hasToolbar ? renderDraftHead(selectedNote, applyBar, <>{proPartControl && <div className="cs-build-subrow">{proPartControl}</div>}{notices}</>)
+      : (selectedNote || !preview) && <div className="cs-build-head">{selectedNote}{applyBar}{notices}</div>}
     <section className="fa-card fa-build-grid cs-build-grid">
       <div className="fa-rune-area"><div className="fa-section-heading"><h4>{shownPreset ? shownPreset.name : custom ? "Custom runes" : "Runes"}</h4>{preview ? null : custom ? <span className="cs-rune-actions">
         {!shownPreset && naming === null && presets.some(preset => preset.name === presetName) && <button className="fa-text-button" disabled={!!busy} onClick={() => void savePreset(presetName!)}>Update {presetName}</button>}
@@ -396,7 +406,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
           <button className="fa-secondary" type="submit" disabled={!naming.trim()}>Save</button>
           <button className="fa-text-button" type="button" onClick={() => setNaming(null)}>Cancel</button>
         </form>}{catalog && chosenSelection ? <RunePage catalog={catalog} selection={chosenSelection} onChange={busy || preview ? undefined : setCustom} /> : <div className="fa-rune-fallback"><p>Rune catalog unavailable</p>{chosenSelection && [chosenSelection.keystone, ...chosenSelection.primaryRunes, ...chosenSelection.secondaryRunes, ...chosenSelection.shards].map((id, index) => <RuneIcon key={index} id={id} mode="desktop" />)}</div>}</div>
-      <div className="fa-spell-area cs-skill-area"><div><h4>Summoners</h4><div className="fa-spells">{chosenSpells.map((id, index) => <span key={index}><SpellIcon id={id} mode="desktop" /><kbd>{index ? "F" : "D"}</kbd></span>)}</div></div>
+      <div className="fa-spell-area cs-skill-area"><div><h4>Summoners</h4><div className="fa-spells">{spellTiles(chosenSpells) ?? chosenSpells.map((id, index) => <span key={index}><SpellIcon id={id} mode="desktop" /><kbd>{index ? "F" : "D"}</kbd></span>)}</div></div>
         <div><h4>Skill order</h4>
         {order.length ? <div className="fa-skill-priority" aria-label={`Max order ${order.join(", ")}`}>{order.map((key, index) => <span key={key}>{index > 0 && <ChevronRight size={14} />}<AbilityBadge championId={championId} ability={abilities.find(ability => ability.key === key)} skill={key} /></span>)}</div> : <p>Max order unavailable</p>}
         {chosen.order ? <SkillOrderGrid order={chosen.order} abilities={abilities} /> : <p>Level order unavailable</p>}</div>

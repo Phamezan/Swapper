@@ -104,7 +104,11 @@ export function useSimView(real: RunesView | null, tier: string, sim: ReturnType
   }), [championId, locked, local.position, local.applied, local.spells[0], local.spells[1], local.autoApply, tier, names]);
   const viewRef = useRef(view);
   viewRef.current = view;
-  const setSpell = (slot: "d" | "f", id: number) => change(({ spells }) => ({ spells: slot === "d" ? [id, spells[1]] : [spells[0], id] }));
+  const setSpell = (slot: "d" | "f", id: number) => change(({ spells: [d, f] }) => {
+    // Like League, picking the other key's spell swaps the two.
+    if (slot === "d") return { spells: [id, id === f ? d : f] };
+    return { spells: [id === d ? f : d, id] };
+  });
   const build: BuildActions = {
     read: async () => viewRef.current,
     runes: async (selection: Selection) => { update({ applied: { name: "Simulated", championId, ...selection, presetIndex: null } }); },

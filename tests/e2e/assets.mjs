@@ -6,7 +6,7 @@ const trees = [
   [8400, "Resolve", [[8437, 8439, 8465], [8446, 8463, 8401], [8429, 8444, 8473], [8451, 8453, 8242]]],
   [8300, "Inspiration", [[8351, 8360, 8369], [8306, 8304, 8313], [8321, 8316, 8345], [8347, 8410, 8352]]],
 ];
-const names = { 8010: "Conqueror", 8437: "Grasp of the Undying", 9111: "Triumph", 9104: "Legend: Alacrity", 9105: "Legend: Haste", 8299: "Last Stand", 8304: "Magical Footwear", 8347: "Cosmic Insight", 8444: "Second Wind", 8242: "Unflinching" };
+const names = { 8010: "Conqueror", 8008: "Lethal Tempo", 8437: "Grasp of the Undying", 9111: "Triumph", 9104: "Legend: Alacrity", 9105: "Legend: Haste", 8299: "Last Stand", 8304: "Magical Footwear", 8347: "Cosmic Insight", 8444: "Second Wind", 8242: "Unflinching" };
 export const runes = trees.map(([id, name, rows]) => ({ id, name, key: name, icon: `e2e/${id}.svg`,
   slots: rows.map(row => ({ runes: row.map(id => ({ id, name: names[id] ?? `Rune ${id}`, key: `Rune${id}`, icon: `e2e/${id}.svg` })) })) }));
 

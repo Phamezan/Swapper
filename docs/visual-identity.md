@@ -16,7 +16,7 @@ app's real behaviour disagree, the real behaviour wins and is restyled.
 
 ## 2. Type rules
 
-1. **Bold uppercase is for real actions only** (Switch account, Open Riot Client, Save account, Apply all, Start League, Replace). It is 12.5px, weight 750, `.07em` tracking. Everything else is quiet sentence case: filters, tabs, dropdowns, section labels, secondary links, table headers. **No ALL-CAPS eyebrow labels.**
+1. **Buttons are sentence case, drawn not filled.** Primary actions (Switch account, Open Riot Client, Save account, Apply all, Start League, Replace) are 13px/600 with `.005em` tracking, a `3px` radius and a hairline sage plate (`rgb(197 227 158 / .13)` fill, `rgb(197 227 158 / .6)` border). Secondary actions are a crisp 1px hairline outline (`rgb(255 255 255 / .2)`), 13px/550 with the same tracking and radius; disabled buttons use a dashed hairline. **No ALL-CAPS labels.**
 2. **Readable floor.** 13–14px for useful supporting information, 12px only for genuinely secondary metadata (timestamps, counts, kbd hints). Nothing under 12px, including decorative separators.
 3. Outfit throughout. Page title 24px/750, section title 16px/650, body 14.5px, label 13px, caption 12px. Numbers use tabular figures.
 

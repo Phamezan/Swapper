@@ -4,6 +4,7 @@ import { ChampionIcon } from "../../runes/ChampionIcon";
 import { RankCrest } from "../../runes/RankCrest";
 import { RoleIcon } from "../../runes/RoleIcon";
 import { ROLES } from "../championsModel";
+import { Tooltip } from "../ui/Tooltip";
 import { playerName, rankCrest, rankText, ROLE_NAMES, sharePercent } from "./draft";
 import { FitText } from "./FitText";
 import { sortMet, winRate } from "./history";
@@ -13,6 +14,8 @@ import "./flyout.css";
 
 type Names = ReadonlyMap<number, string>;
 type Played = { championId: number; role: ScoutRole | ""; games: number; rate: number | null };
+const QUEUE_NAMES: Record<ScoutMet["queue"], string> = { ranked5s: "Ranked 5s", flex: "Flex", solo: "Solo queue", normal: "Normal" };
+const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const PLAYED_ROWS = 8;
 /** Below this the card fits on neither side of a name. */
 const MIN_SIDE_WIDTH = 640;
@@ -26,7 +29,7 @@ export function mostPlayed(scouting: Pick<Scouting, "pools">, { puuid, topChampi
 }
 
 /** Hovering or focusing `children` (one button) shows `content`; a click keeps it open until the next click,
- *  a click elsewhere or Escape. Focus stays on the button, so its arrow keys scroll the content. */
+ *  a click elsewhere or Escape. The arrow keys scroll the content and Tab goes through its tooltips. */
 function Flyout({ label, side = "bottom", content, children }: { label: string; side?: "bottom" | "left"; content: ReactNode; children: ReactElement }) {
   const [hovered, setHovered] = useState(false);
   const [kept, setKept] = useState(false);
@@ -34,16 +37,39 @@ function Flyout({ label, side = "bottom", content, children }: { label: string; 
   const card = useRef<HTMLDivElement>(null);
   const placed = window.innerWidth < MIN_SIDE_WIDTH ? "bottom" : side;
   const close = () => { setKept(false); setHovered(false); };
-  const scroll = (event: KeyboardEvent) => {
+  // Radix takes everything in a hover card out of the tab order, so Tab is moved by hand.
+  const returning = useRef(false);
+  const focusTrigger = () => {
+    returning.current = true;
+    trigger.current?.focus();
+    returning.current = false;
+  };
+  const tab = (event: KeyboardEvent) => {
+    const stops = [trigger.current, ...(card.current?.querySelectorAll<HTMLElement>("[data-tooltip]") ?? [])];
+    const next = stops.findIndex(stop => stop === document.activeElement) + (event.shiftKey ? -1 : 1);
+    if (stops.length < 2 || next < 0) return;
+    // Past the last one: from the button, the browser goes on to the page's next control.
+    if (next === stops.length) { close(); focusTrigger(); return; }
+    event.preventDefault();
+    setKept(next > 0);
+    setHovered(true);
+    stops[next]?.focus();
+  };
+  const escape = () => {
+    close();
+    if (card.current?.contains(document.activeElement)) focusTrigger();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Tab") return tab(event);
     if (!card.current || !KEY_SCROLL[event.key]) return;
     event.preventDefault();
     card.current.scrollBy(0, KEY_SCROLL[event.key]);
   };
   return <HoverCard.Root open={kept || hovered} onOpenChange={setHovered} openDelay={120} closeDelay={120}>
-    <HoverCard.Trigger asChild ref={trigger as Ref<HTMLAnchorElement>} aria-expanded={kept || hovered} onKeyDown={scroll} onClick={() => (kept ? close() : setKept(true))}>{children}</HoverCard.Trigger>
+    <HoverCard.Trigger asChild ref={trigger as Ref<HTMLAnchorElement>} aria-expanded={kept || hovered} onKeyDown={onKeyDown} onFocus={event => { if (returning.current) event.preventDefault(); }} onClick={() => (kept ? close() : setKept(true))}>{children}</HoverCard.Trigger>
     <HoverCard.Portal>
       <HoverCard.Content ref={card} className="r5-flyout" side={placed} align={placed === "left" ? "start" : "center"} sideOffset={8} collisionPadding={8} aria-label={label}
-        onEscapeKeyDown={close} onPointerDownOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); else close(); }}>
+        onKeyDown={onKeyDown} onEscapeKeyDown={escape} onPointerDownOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); else close(); }}>
         {content}
       </HoverCard.Content>
     </HoverCard.Portal>
@@ -68,14 +94,14 @@ export function RoleFlyout({ enemy, role, share, scouting, names, children }: {
   </>}>{children}</Flyout>;
 }
 
-const Role = ({ role }: { role: ScoutRole }) => <span role="img" aria-label={ROLE_NAMES[role]}><RoleIcon role={role} size={15} mode="desktop" /></span>;
+const Role = ({ role }: { role: ScoutRole }) => <span role="img" aria-label={ROLE_NAMES[role]}><RoleIcon role={role} size={16} mode="desktop" /></span>;
 
 function Content({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scouting; names: Names }) {
   const shares = scouting.matrix.find(row => row.enemy.puuid === enemy.puuid)?.shares;
   const rows = mostPlayed(scouting, enemy).slice(0, PLAYED_ROWS);
   return <>
     <header><strong><FitText>{playerName(enemy)}</FitText></strong>
-      <span className="r5-fly-rank"><RankCrest tier={rankCrest(enemy)} size={30} mode="desktop" />{rankText(enemy)}</span></header>
+      <span className="r5-fly-rank"><RankCrest tier={rankCrest(enemy)} size={32} mode="desktop" />{rankText(enemy)}</span></header>
     <div className="r5-fly-roles">{shares && ROLES.filter(role => shares[role] > 0).map(role => <span key={role}><Role role={role} />{sharePercent(shares[role])}</span>)}</div>
     <PlayedList rows={rows} scouting={scouting} names={names} />
     {enemy.met.length > 0 && <Met met={sortMet(enemy.met)} names={names} />}
@@ -83,7 +109,7 @@ function Content({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scou
 }
 
 function PlayedList({ rows, scouting, names }: { rows: Played[]; scouting: Scouting; names: Names }) {
-  if (!rows.length) return <p>No games found.</p>;
+  if (!rows.length) return <p>No games found</p>;
   return <ul>{rows.map(row => <PlayedRow key={`${row.championId}-${row.role}`} row={row} most={rows[0].games} name={names.get(row.championId) ?? "Champion"} gone={scouting.gone.has(row.championId)} />)}</ul>;
 }
 
@@ -99,7 +125,11 @@ function PlayedRow({ row: { championId, role, games, rate }, most, name, gone }:
 }
 
 function Met({ met, names }: { met: ScoutMet[]; names: Names }) {
-  return <footer>Played against you{met.slice(0, PLAYED_ROWS).map(({ championId, youWon, at }, i) =>
-    <span key={`${at}-${i}`} className={youWon ? "is-win" : "is-loss"}><ChampionIcon id={championId} mode="desktop" />
-      <span className="sr-only">{names.get(championId) ?? "Champion"}, you {youWon ? "won" : "lost"}</span><b aria-hidden="true">{youWon ? "W" : "L"}</b></span>)}</footer>;
+  return <footer>Played against you{met.slice(0, PLAYED_ROWS).map(({ championId, role, youWon, at, queue }, i) => {
+    const where = role ? ` ${ROLE_NAMES[role].toLowerCase()}` : "";
+    const label = `${names.get(championId) ?? "Champion"}${where}, you ${youWon ? "won" : "lost"}, ${date.format(at)}, ${QUEUE_NAMES[queue]}`;
+    return <Tooltip key={`${at}-${i}`} label={label}>
+      <span role="img" tabIndex={0} aria-label={label} className={youWon ? "is-win" : "is-loss"}><ChampionIcon id={championId} mode="desktop" /></span>
+    </Tooltip>;
+  })}</footer>;
 }

@@ -88,9 +88,6 @@ export function enemyCards<T extends { cellId?: number }>(seats: T[], enemies: S
 /** Whole percent; nothing solved is certain. */
 export const percent = (value: number) => Math.min(99, Math.round(value * 100));
 
-/** The cell's colour step: yellow, orange from 40%, red from 75%. */
-export const heat = (chance: number) => (chance >= 0.75 ? "is-hot" : chance >= 0.4 ? "is-warm" : "");
-
 /** Your own ban may not take a champion your team wants. */
 export const canBanRow = (championId: number, allyHovers: ReadonlySet<number>) => !allyHovers.has(championId);
 
@@ -137,8 +134,8 @@ const isMissing = (state: ScoutSourceState) => state === "failed" || state === "
 /** One quiet line when a source failed or is off; empty otherwise. */
 export function sourceNote({ sources }: RankedScout): string {
   const missing = SOURCE_NAMES.filter(([key]) => isMissing(sources[key])).map(([, name]) => name);
-  if (missing.length) return `Some data is missing: ${missing.join(", ")}.`;
-  return sources.opgg === "off" && sources.ugg === "off" ? "Enemy lookup is off in Settings." : "";
+  if (missing.length) return `Some data is missing: ${missing.join(", ")}`;
+  return sources.opgg === "off" && sources.ugg === "off" ? "Enemy lookup is off in Settings" : "";
 }
 
 export const isPending = ({ sources }: RankedScout) => Object.values(sources).includes("pending");

@@ -7,16 +7,12 @@ import type { ScoutEnemy, ScoutGame, ScoutRank, ScoutRole } from "./types";
 export type LikelyContributor = { puuid: string; role: ScoutRole; probability: number; chance: number; games: number; winRate: number | null };
 /** `strong` is the crown (the strongest enemy plays it), `comfort` the target (it takes someone off comfort).
  *  `chance` is the probability that at least one enemy picks the champion. */
-export type LikelyRow = { championId: number; contributors: LikelyContributor[]; games: number; winRate: number | null; strong: boolean; comfort: boolean; chance: number; /** An enemy locked it. */ picked: boolean };
+export type LikelyRow = { championId: number; contributors: LikelyContributor[]; games: number; winRate: number | null; strong: boolean; comfort: boolean; chance: number };
 export type LikelyInput = {
   enemies: ScoutEnemy[];
   odds: TeamOdds;
-  /** The role each player's card shows. */
-  roles: Record<string, ScoutRole>;
   /** Enemy locks: these players pick nothing more. */
   locks: ChampionByPlayer;
-  /** Enemy locks by seat, also those whose player is unknown. */
-  picked: number[];
   bans: number[];
   /** Champions locked by either team. */
   locked: number[];
@@ -140,7 +136,6 @@ function mergeRow(championId: number, own: Entry[]): LikelyRow {
     strong: own.some(entry => entry.strong),
     comfort: own.some(entry => entry.comfort),
     chance: 1 - contributors.reduce((none, { chance }) => none * (1 - chance), 1),
-    picked: false,
   };
 }
 
@@ -153,17 +148,7 @@ function mergeRows(entries: Entry[]): LikelyRow[] {
     .sort((a, b) => b.chance - a.chance || mastery(b) - mastery(a));
 }
 
-/** A locked champion, with the record of the player who locked it. */
-function pickedRow(championId: number, enemies: ScoutEnemy[], season: (enemy: ScoutEnemy) => ScoutGame[], input: LikelyInput): LikelyRow {
-  const enemy = enemies.find(({ puuid }) => input.locks[puuid] === championId && input.roles[puuid]);
-  const row = { championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance: 1, picked: true };
-  if (!enemy) return row;
-  const role = input.roles[enemy.puuid], used = championUsage(championId, enemy, season(enemy), input);
-  const record = { games: used.games, winRate: winRate(used.wins, used.known) };
-  return { ...row, ...record, contributors: [{ puuid: enemy.puuid, role, probability: input.odds[enemy.puuid][role], chance: 1, ...record }] };
-}
-
-/** Every champion an enemy may still pick, likeliest first, then the ones they locked. */
+/** Every champion an enemy may still pick, likeliest first. */
 export function likelyPicks(input: LikelyInput): LikelyRow[] {
   const gone = new Set([...input.bans, ...input.locked, ...Object.values(input.locks)]);
   const enemies = input.enemies.filter((enemy, i) => input.enemies.findIndex(other => other.puuid === enemy.puuid) === i);
@@ -171,16 +156,14 @@ export function likelyPicks(input: LikelyInput): LikelyRow[] {
   const season = (enemy: ScoutEnemy) => (histories.get(enemy.puuid) ?? []).filter(game => inSeason(game, input.now));
   const strengths = enemies.map(rankStrength).filter(value => value !== null);
   const strongest = strengths.length ? Math.max(...strengths) : null;
-  const open = mergeRows(enemies.filter(enemy => !input.locks[enemy.puuid])
+  return mergeRows(enemies.filter(enemy => !input.locks[enemy.puuid])
     .flatMap(enemy => playerEntries(enemy, season(enemy), strongest, gone, input)));
-  return [...open, ...input.picked.map(id => pickedRow(id, enemies, season, input))];
 }
 
-/** During your own ban turn: the same order with fresh numbers, without champions that became unavailable.
- *  New ones go after them and the enemies' locked champions last. */
+/** During your own ban turn: the same order with fresh numbers, without rows nobody can pick any more; new ones go last. */
 export function freezeRows(previous: LikelyRow[], next: LikelyRow[], unavailable: Iterable<number>): LikelyRow[] {
   const gone = new Set(unavailable);
-  const isOpen = (row: LikelyRow) => !row.picked && !gone.has(row.championId);
-  const kept = previous.filter(isOpen).map(row => next.find(fresh => fresh.championId === row.championId) ?? row);
-  return [...kept, ...next.filter(row => isOpen(row) && !kept.some(old => old.championId === row.championId)), ...next.filter(row => row.picked)];
+  const open = next.filter(row => !gone.has(row.championId));
+  const kept = previous.flatMap(row => open.find(fresh => fresh.championId === row.championId) ?? []);
+  return [...kept, ...open.filter(row => !kept.includes(row))];
 }

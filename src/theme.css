@@ -77,6 +77,34 @@
   --ui-brand-line: rgb(197 227 158 / .45);
   --ui-brand-gradient: linear-gradient(180deg, #d4eeae, #b3d886);
   --ui-brand-gradient-hover: linear-gradient(180deg, #e0f5c3, #c2e299);
+  /* Buttons (Hairline Architect) */
+  --ui-btn-h: 34px;
+  --ui-btn-px: 14px;
+  --ui-btn-r: 3px;
+  --ui-btn-fs: 13px;
+  --ui-btn-fw: 550;
+  --ui-btn-ls: .005em;
+  --ui-btn-primary: rgb(197 227 158 / .13);
+  --ui-btn-primary-hover: rgb(197 227 158 / .2);
+  --ui-btn-primary-press: rgb(197 227 158 / .09);
+  --ui-btn-primary-ink: #d6eeb5;
+  --ui-btn-primary-ink-hover: #e6f5d0;
+  --ui-btn-primary-border: rgb(197 227 158 / .6);
+  --ui-btn-primary-border-hover: #c5e39e;
+  --ui-btn-secondary: transparent;
+  --ui-btn-secondary-hover: rgb(255 255 255 / .05);
+  --ui-btn-secondary-press: rgb(255 255 255 / .03);
+  --ui-btn-secondary-ink: #e6e6ea;
+  --ui-btn-secondary-border: rgb(255 255 255 / .2);
+  --ui-btn-secondary-border-hover: rgb(255 255 255 / .36);
+  --ui-btn-danger: transparent;
+  --ui-btn-danger-hover: rgb(255 125 118 / .1);
+  --ui-btn-danger-press: rgb(255 125 118 / .06);
+  --ui-btn-danger-ink: #ff9e98;
+  --ui-btn-danger-ink-hover: #ffb8b3;
+  --ui-btn-danger-border: rgb(255 125 118 / .55);
+  --ui-btn-danger-border-hover: #ff7d76;
+  --ui-btn-disabled-border: rgb(255 255 255 / .14);
   /* Semantic and data */
   --ui-win: #5fcfb4;
   --ui-loss: #ef8f89;

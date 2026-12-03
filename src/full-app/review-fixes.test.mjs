@@ -108,6 +108,7 @@ function textOf(tree) {
   return Array.isArray(tree) ? tree.map(textOf).join("") : textOf(tree.props?.children);
 }
 const button = (h, text) => nodes(h.tree()).find(n => n.type === "button" && textOf(n) === text);
+const pressedBuild = h => nodes(h.tree()).find(n => n.props.className?.startsWith("cs-build-row") && n.props["aria-pressed"] === true);
 async function openMoreRunes(h) {
   nodes(h.tree()).find(n => n.props.className === "cs-more-runes-toggle").props.onClick();
   await h.flush();
@@ -473,7 +474,7 @@ test("draft more main runes excludes shown keystones and loads a chosen full bui
   assert.deepEqual(h.calls.findLast(c => c.name === "get_keystone_build").args, {
     championId: 266, position: "top", tier: "diamond_plus", keystone: 8128, mostPlayed: runeTypes.selectionFromPreset(preset),
   });
-  assert.ok(nodes(h.tree()).some(n => n.props.className === "cs-build-selected" && /Dark Harvest/.test(textOf(n))));
+  assert.match(textOf(pressedBuild(h)), /Dark Harvest/);
   assert.ok(!nodes(h.tree()).some(n => n.props.className === "cs-more-runes-toggle"), "hide when no other keystones remain");
   button(h, "Apply all").props.onClick(); await h.flush();
   assert.equal(h.calls.find(c => c.name === "apply_rune_page").args.selection.keystone, 8128);
@@ -488,7 +489,7 @@ test("other main rune failures preserve the current build and stale responses ca
   await openMoreRunes(failed.h);
   await failed.h.flush();
   assert.match(textOf(failed.h.tree()), /No build for this rune/);
-  assert.match(textOf(nodes(failed.h.tree()).find(n => n.props.className === "cs-build-selected")), /Most played/);
+  assert.match(textOf(pressedBuild(failed.h)), /Most played/);
   let finish;
   const waiting = new Promise(resolve => { finish = resolve; });
   const { h, props } = panel({ liveView }, { get_keystone_build: ({ keystone }) => keystone === 8128 ? waiting : null });
@@ -496,7 +497,7 @@ test("other main rune failures preserve the current build and stale responses ca
   await openMoreRunes(h);
   h.render({ ...props, lane: "mid" }); await h.flush();
   finish(itemBuild()); await h.flush();
-  assert.match(textOf(nodes(h.tree()).find(n => n.props.className === "cs-build-selected")), /Most played/);
+  assert.match(textOf(pressedBuild(h)), /Most played/);
   assert.equal(nodes(h.tree()).some(n => n.props.className === "cs-build-row" && /Dark Harvest/.test(textOf(n))), false);
 });
 
@@ -514,9 +515,7 @@ test("draft BuildPanel combines champion identity, capitalized lane and controls
   assert.match(textOf(head), /Wukong vs Darius/);
   assert.match(textOf(head), /51\.0% in this lane/);
   assert.match(textOf(head), /Role pickers/);
-  const selected = nodes(head).find(n => n.props.className === "cs-build-selected");
-  assert.equal(textOf(selected), "Jungle · Most played");
-  assert.doesNotMatch(textOf(selected), /Wukong/);
+  assert.equal(nodes(head).find(n => n.props.className === "cs-build-selected"), undefined, "a standard build repeats neither lane nor build name");
   nodes(h.tree()).find(n => n.props.className === "cs-build-row is-pro").props.onClick();
   await h.flush();
   const proHead = nodes(h.tree()).find(n => n.props.className === "cs-build-head cs-toolbar");
@@ -527,5 +526,74 @@ test("draft BuildPanel combines champion identity, capitalized lane and controls
   const champ = panel({ name: "Jinx", lane: "adc", preview: true });
   await champ.h.flush();
   assert.equal(nodes(champ.h.tree()).some(n => n.props.className === "cs-build-identity"), false, "champion preview does not duplicate the hero header");
-  assert.match(textOf(nodes(champ.h.tree()).find(n => n.props.className === "cs-build-selected")), /Jinx · Bot/);
+  assert.equal(nodes(champ.h.tree()).some(n => n.props.className === "cs-build-head"), false, "a standard champion-page build has no header bar");
+});
+
+test("a champion-page build header shows only for a pro build or a rank fallback", async () => {
+  const headIn = h => nodes(h.tree()).find(n => n.props.className === "cs-build-head");
+  const { h, props } = panel({ name: "Jinx", lane: "adc", preview: true }, {
+    get_pro_builds: () => ({ championId: 266, page: 1, hasMore: false, matches: [{ ...proBuild(), team: "G2", playedAgo: "2h ago", patch: "16.21" }] }),
+  });
+  await h.flush();
+  assert.equal(headIn(h), undefined);
+  h.render({ ...props, build: { ...props.build, fromTier: "emerald_plus" } }); await h.flush();
+  assert.equal(textOf(headIn(h)), "From Emerald+ games");
+  nodes(h.tree()).find(n => n.props.className === "cs-build-row is-pro").props.onClick(); await h.flush();
+  assert.match(textOf(headIn(h)), /Demo Pro’s build.*G2.*2h ago/);
+  assert.ok(nodes(headIn(h)).some(n => n.props.className === "fa-seg cs-pro-part"));
+});
+
+test("a draft build header names only a pro build or a rank fallback", async () => {
+  const selectedIn = h => nodes(h.tree()).find(n => n.props.className === "cs-build-selected");
+  const props = { name: "Ahri", lane: "mid", children: { type: "span", props: { children: "Role pickers" } } };
+  const { h, props: full } = panel(props, {
+    get_pro_builds: () => ({ championId: 266, page: 1, hasMore: false, matches: [{ ...proBuild(), team: "G2", playedAgo: "2h ago", patch: "16.21" }] }),
+  });
+  await h.flush();
+  assert.equal(selectedIn(h), undefined);
+  h.render({ ...full, build: { ...full.build, fromTier: "emerald_plus" } }); await h.flush();
+  assert.equal(textOf(selectedIn(h)), "From Emerald+ games");
+  nodes(h.tree()).find(n => n.props.className === "cs-build-row is-pro").props.onClick(); await h.flush();
+  assert.match(textOf(selectedIn(h)), /Demo Pro’s build.*G2.*2h ago/);
+});
+
+test("Draft shows the champion page's build and falls back to the client's top page without it", async () => {
+  const view = fixtureView("locked"), draft = fixtureDraft("locked");
+  const tierlist = { ...build(), runes: { ...view.presets[0], keystone: 8010, title: "Conqueror" } };
+  const items = { ...build().items, skillOrder: "QEW" };
+  const render = async overview => {
+    const loads = [];
+    const h = harness("./ChampionSelect.tsx", "ChampionSelect", { full_app_draft: draft }, "visible", { modules: { "./BuildPanel": { BuildPanel: "build-panel" } } });
+    let finish;
+    h.render({ view, championApi: { list: async () => [], overview: () => new Promise(resolve => { finish = resolve; }), tierList: async () => ({ rows: [] }) },
+      onPositionChange() {}, onLoadBuild: async (...args) => { loads.push(args); return items; }, onLoadMatchup: async () => null });
+    await h.flush();
+    const panelProps = () => nodes(h.tree()).find(n => n.type === "build-panel").props;
+    assert.deepEqual([panelProps().build, panelProps().loading], [null, true], "nothing shows before the champion page's build is known");
+    finish(overview); await h.flush();
+    return { props: panelProps(), loads };
+  };
+  const same = await render({ build: tierlist });
+  assert.equal(same.props.build, tierlist);
+  assert.equal(same.props.loading, false);
+  assert.deepEqual(same.loads, [], "the client's top page is not loaded when the champion page has a build");
+  const fallback = await render({ build: null });
+  assert.equal(fallback.props.build.runes, view.presets[0]);
+  assert.equal(fallback.props.build.items, items);
+  assert.equal(fallback.props.build.skillOrder, "QEW");
+  assert.equal(fallback.loads[0][3], view.presets[0].keystone);
+});
+
+test("Normal Draft picks spells on the D and F tiles, not toolbar pickers", async () => {
+  const view = fixtureView("locked"), draft = fixtureDraft("locked");
+  const h = harness("./ChampionSelect.tsx", "ChampionSelect", { full_app_draft: { ...draft, queueId: 420 } }, "visible", { modules: { "./BuildPanel": { BuildPanel: "build-panel" } } });
+  const picks = [];
+  h.render({ view, busy: false, championApi: { list: async () => [], overview: async () => null, tierList: async () => ({ rows: [] }) },
+    onPositionChange() {}, onPickSpell: (...args) => picks.push(args), onLoadBuild: async () => null, onLoadMatchup: async () => null });
+  await h.flush();
+  const panel = nodes(h.tree()).find(n => n.type === "build-panel");
+  assert.equal(panel.props.spellPicker.disabled, false);
+  panel.props.spellPicker.onPick("f", 4);
+  assert.deepEqual(picks, [["f", 4]]);
+  assert.equal(nodes(panel.props.children).some(n => /^Summoner/.test(n.props?.label ?? "")), false);
 });

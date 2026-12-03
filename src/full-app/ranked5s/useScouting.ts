@@ -11,12 +11,14 @@ import type { RankedScout, ScoutEnemy, ScoutRole } from "./types";
 export type LaneOpponent = { enemy: ScoutEnemy; probability: number; championId: number };
 export type Scouting = {
   enemies: ScoutEnemy[]; /** The role each player's card shows. */ roles: Record<string, ScoutRole>; matrix: MatrixRow[]; pools: Pools;
-  likely: LikelyRow[]; gone: ReadonlySet<number>; /** Hovered by your team: listed, but not yours to ban. */ allyHovers: ReadonlySet<number>;
+  likely: LikelyRow[]; /** Every enemy has locked a champion. */ allLocked: boolean; gone: ReadonlySet<number>; /** Hovered by your team: listed, but not yours to ban. */ allyHovers: ReadonlySet<number>;
   enemyInfo: EnemyRoleInfo[]; lane: LaneOpponent | null;
 };
 
 type Team = { enemies: ScoutEnemy[]; locks: ChampionByPlayer; odds: TeamOdds; assigned: Record<string, ScoutRole> };
 const NO_ENEMIES: ScoutEnemy[] = [];
+
+const isAllLocked = ({ enemies }: DraftFacts) => enemies.length === ROLES.length && enemies.every(({ locked }) => locked > 0);
 
 /** The same object until its content changes, so an event that only moves the timer recomputes nothing. */
 const useStable = <T,>(value: T): T => useMemo(() => value, [JSON.stringify(value)]);
@@ -29,15 +31,15 @@ function useTeam(scout: RankedScout | null, facts: DraftFacts, roles: ChampionRo
   return { enemies, locks, odds, assigned };
 }
 
-function useLikely({ enemies, locks, odds, assigned }: Team, facts: DraftFacts, roles: ChampionRoles, now: number, gameId: number): LikelyRow[] {
+function useLikely({ enemies, locks, odds }: Team, facts: DraftFacts, roles: ChampionRoles, now: number, gameId: number): LikelyRow[] {
   const shown = useRef<{ gameId: number; rows: LikelyRow[] }>({ gameId: 0, rows: [] });
   return useMemo(() => {
-    const picked = facts.enemies.map(({ locked }) => locked).filter(id => id > 0);
-    const fresh = likelyPicks({ enemies, odds, roles: assigned, locks, picked, bans: facts.bans, locked: facts.locked, secondPhase: isSecondPhase(facts), now, championRoles: roles });
+    // Also when a lock could not be matched to its player.
+    const fresh = isAllLocked(facts) ? [] : likelyPicks({ enemies, odds, locks, bans: facts.bans, locked: facts.locked, secondPhase: isSecondPhase(facts), now, championRoles: roles });
     const rows = shownRows(shown.current.gameId === gameId ? shown.current.rows : [], fresh, facts);
     shown.current = { gameId, rows };
     return rows;
-  }, [enemies, odds, assigned, locks, facts, now, roles, gameId]);
+  }, [enemies, odds, locks, facts, now, roles, gameId]);
 }
 
 /** The player with the highest chance in your lane. */
@@ -65,5 +67,5 @@ export function useScouting({ draft, scout, roleLists, role }: { draft: Draft | 
   const gone = useMemo(() => new Set(unavailableIds(facts)), [facts]);
   const allyHovers = useMemo(() => new Set(facts.allyHovers), [facts]);
   if (!enemies.length) return null;
-  return { enemies, roles: assigned, matrix, pools, likely, gone, allyHovers, enemyInfo, lane: findLane(team, role) };
+  return { enemies, roles: assigned, matrix, pools, likely, allLocked: isAllLocked(facts), gone, allyHovers, enemyInfo, lane: findLane(team, role) };
 }

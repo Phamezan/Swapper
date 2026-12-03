@@ -1,28 +1,32 @@
-/* A player's flyout: portalled out of the page, so it carries its own colours. */
-.r5-flyout { z-index: 60; width: min(400px, calc(100vw - 16px)); max-height: var(--radix-hover-card-content-available-height); overflow-y: auto; padding: 16px; border: 1px solid rgb(255 255 255 / .2); border-radius: 14px; background: #222228; box-shadow: 0 14px 30px -10px #050505; color: #f0efec; font: 400 14px/1.35 "Outfit", sans-serif; font-variant-numeric: tabular-nums; }
-.r5-flyout > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 8px; }
-.r5-flyout > header > strong { flex: 1; min-width: 0; font-size: 19px; font-weight: 650; }
-.r5-flyout > header.is-role { position: sticky; top: -16px; z-index: 1; margin-top: -16px; padding-top: 16px; background: inherit; }
-.r5-fly-role { display: flex; flex: none; align-items: center; gap: 6px; font-weight: 600; }
-.r5-flyout:has(> .is-role) { max-height: min(440px, var(--radix-hover-card-content-available-height)); scrollbar-width: thin; scrollbar-color: #4a4a54 transparent; }
-.r5-flyout:has(> .is-role) li { grid-template-columns: 38px 108px minmax(0, 1fr) 66px 40px; }
+/* A player's flyout: portalled out of the page, so it carries its own colours. Opaque, because it scrolls. */
+.r5-flyout { --r5-enemy: #e5484d; z-index: 60; width: min(400px, calc(100vw - 16px)); max-height: var(--radix-hover-card-content-available-height); overflow-y: auto; padding: 0 16px 16px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); box-shadow: var(--ui-elev-3); color: var(--ui-text-1); font: 400 14px/20px "Outfit", sans-serif; font-variant-numeric: tabular-nums; }
+/* The header owns the top padding, so a long list scrolls away under it. */
+.r5-flyout > header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0 8px; background: inherit; }
+.r5-flyout > header > strong { flex: 1; min-width: 0; font-size: 18px; font-weight: 600; }
+.r5-fly-role { display: flex; flex: none; align-items: center; gap: 8px; font-weight: 500; }
+.r5-flyout:has(> .is-role) { max-height: min(440px, var(--radix-hover-card-content-available-height)); scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
+.r5-flyout:has(> .is-role) li { grid-template-columns: 36px 108px minmax(0, 1fr) 68px 40px; }
 .r5-flyout:has(> .is-role) li > span:empty { display: none; }
-.r5-fly-rank { display: flex; flex: none; align-items: center; gap: 6px; color: #e5c786; }
-.r5-fly-roles { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / .1); }
-.r5-fly-roles > span { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.r5-fly-rank { display: flex; flex: none; align-items: center; gap: 8px; color: var(--ui-text-2); }
+.r5-fly-roles { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line-1); }
+.r5-fly-roles > span { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .r5-flyout ul { margin: 0; padding: 0; list-style: none; }
-.r5-flyout li { display: grid; grid-template-columns: 38px 108px 16px minmax(0, 1fr) 66px 40px; gap: 10px; align-items: center; padding: 4px 0; }
+.r5-flyout li { display: grid; grid-template-columns: 36px 108px 16px minmax(0, 1fr) 68px 40px; gap: 8px; align-items: center; padding: 4px 0; }
 .r5-flyout li.is-gone { opacity: .38; }
-.r5-flyout li > :is(.champion-icon, .champion-icon-fallback) { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; }
-.r5-flyout li > b { min-width: 0; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
-.r5-flyout [role="img"] { display: flex; color: #c9c9d1; }
-.r5-flyout li > i { height: 6px; overflow: hidden; border-radius: 3px; background: rgb(255 255 255 / .1); }
-.r5-flyout li > i > u { display: block; height: 100%; border-radius: inherit; background: #f4803c; transform-origin: 0; }
-.r5-flyout li > span:not([role]) { color: #c9c9d1; text-align: right; }
-.r5-flyout li > strong { font-weight: 650; text-align: right; }
-.r5-flyout .is-win { color: #62d6a5; }
-.r5-flyout .is-loss { color: #ff8078; }
-.r5-flyout > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / .1); color: #c9c9d1; }
-.r5-flyout > footer > span { display: flex; align-items: center; gap: 5px; font-weight: 650; }
-.r5-flyout > footer :is(.champion-icon, .champion-icon-fallback) { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
-@media (max-width: 420px) { .r5-flyout li { grid-template-columns: 34px minmax(0, 1fr) 16px 30px 60px 36px; gap: 8px; } }
+.r5-flyout li > :is(.champion-icon, .champion-icon-fallback) { width: 36px; height: 36px; border-radius: var(--ui-radius-sm); object-fit: cover; }
+.r5-flyout li > b { min-width: 0; font-weight: 500; line-height: 16px; overflow-wrap: anywhere; }
+.r5-flyout [role="img"] { display: flex; color: var(--ui-text-2); }
+.r5-flyout li > i { height: 3px; overflow: hidden; border-radius: 2px; background: var(--ui-line-1); }
+.r5-flyout li > i > u { display: block; height: 100%; background: var(--r5-enemy); transform-origin: 0; }
+.r5-flyout li > span:not([role]) { color: var(--ui-text-2); text-align: right; }
+.r5-flyout li > strong { font-weight: 600; text-align: right; }
+.r5-flyout .is-win { color: var(--ui-win); }
+.r5-flyout .is-loss { color: var(--ui-loss); }
+.r5-flyout > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--ui-line-1); color: var(--ui-text-2); }
+.r5-flyout > footer > span { border-radius: 4px; }
+.r5-flyout > footer > span:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.r5-flyout > footer :is(.champion-icon, .champion-icon-fallback) { box-sizing: border-box; width: 24px; height: 24px; border: 2px solid currentColor; border-radius: 4px; object-fit: cover; }
+@media (max-width: 420px) {
+  .r5-flyout li { grid-template-columns: 32px minmax(0, 1fr) 16px 28px 60px 36px; }
+  .r5-flyout li > :is(.champion-icon, .champion-icon-fallback) { width: 32px; height: 32px; }
+}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { frameTier, canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, heat, isScoutQueue, isSecondPhase, matrixRows, percent, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
+import { frameTier, canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, isScoutQueue, isSecondPhase, matrixRows, percent, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
 import { playedThere } from "./history.ts";
 import { NO_SCOUT, onAnswer, onCall, onEvent } from "./scoutState.ts";
 import { enemy, freeze, games, NOW, ROLES } from "./fixtures.mjs";
@@ -9,7 +9,7 @@ import { enemy, freeze, games, NOW, ROLES } from "./fixtures.mjs";
 const turn = (id, kind, extra = {}) => ({ id, cellId: id % 10, ally: id % 10 >= 5, kind, championId: 0, completed: false, inProgress: false, ...extra });
 const member = (cellId, extra = {}) => ({ cellId, championId: 0, hoverId: 0, position: "", local: false, locked: false, ...extra });
 const draft = (extra = {}) => freeze({ queueId: 710, allies: [], enemies: [], bans: [], turns: [], timer: null, ...extra });
-const row = championId => ({ championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance: 0, picked: false });
+const row = championId => ({ championId, contributors: [], games: 0, winRate: null, strong: false, comfort: false, chance: 0 });
 const ids = rows => rows.map(entry => entry.championId);
 const odds = (top, jungle, mid, adc, support) => ({ top, jungle, mid, adc, support });
 
@@ -72,8 +72,7 @@ test("a player without games has five empty cells, and goes last", () => {
   assert.deepEqual([0, 0.001, 0.005, 0.625, 1].map(sharePercent), ["0%", "<1%", "1%", "63%", "100%"]);
 });
 
-test("cells turn orange at 40% and red at 75%; a chance is never 0% or 100%", () => {
-  assert.deepEqual([.05, .399, .4, .749, .75, 1].map(heat), ["", "", "is-warm", "is-warm", "is-hot", "is-hot"]);
+test("a chance is never 0% or 100%", () => {
   assert.deepEqual([.001, .006, .48, .999].map(chanceText), ["<1%", "1%", "48%", "99%"]);
 });
 

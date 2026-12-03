@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanHistories, limitMet, playedThere, sortMet } from "./history.ts";
+import { cleanHistories, playedThere, sortMet } from "./history.ts";
 import { DAY, enemy, freeze, game, games, NOW } from "./fixtures.mjs";
 
 const clean = list => cleanHistories([freeze(enemy("a", list))]).get("a");
@@ -39,12 +39,8 @@ test("playedThere lists a role's champions with games and known win rate", () =>
   assert.deepEqual(playedThere(e, "adc"), []);
 });
 
-test("met games put Ranked 5s first, other ranked by date, normals last, four shown", () => {
+test("met games put Ranked 5s first, other ranked by date, normals last", () => {
   const met = (queue, day) => ({ championId: day, role: "", youWon: true, at: NOW - day * DAY, queue });
   const list = freeze([met("normal", 1), met("solo", 3), met("flex", 2), met("ranked5s", 9), met("ranked5s", 8), met("solo", 4)]);
   assert.deepEqual(sortMet(list).map(m => m.championId), [8, 9, 2, 3, 4, 1]);
-  const { shown, more } = limitMet(list);
-  assert.deepEqual(shown.map(m => m.championId), [8, 9, 2, 3]);
-  assert.equal(more, 2);
-  assert.deepEqual(limitMet([]), { shown: [], more: 0 });
 });

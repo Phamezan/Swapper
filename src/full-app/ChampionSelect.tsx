@@ -4,7 +4,6 @@ import { useAmbientChampion } from './AmbientArt';
 import type { RunesPanelProps } from "../runes/RunesPanelProps";
 import type { RunesView, TierRow } from "../runes/types";
 import { fmtPct } from "../runes/types";
-import { SpellIcon } from "../runes/SpellIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { BuildPanel } from "./BuildPanel";
 import { ChampionSelectMatchup } from "./ChampionSelectMatchup";
@@ -13,7 +12,7 @@ import { PickSuggestions } from "./ChampionSelectPicks";
 import { enemyLaners, pageMode, roleSlug, takenIds, type Draft, type PageMode } from "./champ-select-model";
 import { ROLES } from "./championsModel";
 import { CLIENT_BUILD, CLIENT_DRAFT, type BuildActions, type DraftActions } from "./draftActions";
-import { Picker, RankPicker, ROLES as ROLE_OPTIONS } from "./Picker";
+import { RankPicker, ROLES as ROLE_OPTIONS } from "./Picker";
 import { Notice } from "./ui/States";
 import { UNSUPPORTED_GAME } from "./LiveGameModel";
 import { fmtCount } from "./ui/format";
@@ -124,7 +123,7 @@ export function ChampionSelect(props: Props) {
       {notices}
       {mode === "planning" ? <div className="cs-planning">
         <PickSuggestions role={role} tier={view.tier} draft={draft} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} tanks={tanks} hovered={view.championId} tierList={props.championApi.tierList}
-          controls={scouted ? roles : <>{roles}{rank}</>} rank={scouted ? rank : undefined} canLock={!!draft?.canLock} banTurn={banTurn} pickable={pickable} select={select} scouted={scouted} scouting={scouting} />
+          controls={<>{roles}{rank}</>} canLock={!!draft?.canLock} banTurn={banTurn} pickable={pickable} select={select} scouted={scouted} scouting={scouting} />
       </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} scouted={scouted} pickers={<>{roles}{rank}</>} />}
       {props.shopNotice && !props.shopNotice.ok && <Notice>{props.shopNotice.message}</Notice>}
     </div>
@@ -161,9 +160,9 @@ function BuildWorkspace({ props, view, work, enemyIds, names, role, inferred, sc
     <BuildPanel championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={work.build} loading={work.loading} liveView={view} matchups={work.matchups} proPageSize={scouted ? "fit" : 3} laneInferred={inferred}
       enemyNames={enemyIds.map(enemyNameOf).filter(Boolean).join(" or ")} actions={props.source?.build ?? CLIENT_BUILD}
       matchupChip={enemyId > 0 && stats ? <Tooltip label={`${fmtCount(stats.games)} games`}><span className="cs-matchup-chip">{fmtPct(stats.winPct)} in this lane</span></Tooltip> : undefined}
+      spellPicker={{ disabled: props.busy, onPick: props.onPickSpell }}
       autoApply={{ checked: view.autoApply, disabled: props.busy, onChange: props.onToggleAutoApply }}>
       {pickers}
-      {(["d", "f"] as const).map((slot, i) => <Picker key={slot} label={`Summoner ${slot.toUpperCase()}`} value={String(i ? view.spells.spell2Id : view.spells.spell1Id)} options={view.spells.available.map(spell => ({ value: String(spell.id), label: spell.name, icon: <SpellIcon id={spell.id} mode="desktop" /> }))} disabled={props.busy} onChange={value => props.onPickSpell(slot, Number(value))} />)}
     </BuildPanel>
   </>;
 }

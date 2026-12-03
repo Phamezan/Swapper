@@ -18,8 +18,8 @@ const outerHeight = (node: HTMLElement) => {
   return heightOf(node) + parseFloat(marginTop) + parseFloat(marginBottom);
 };
 
-/** Rows that fit the list beside the build. The build alone decides the height: the list is out of its grid row's
- *  flow, so changing the rows never changes the space. Stacked above the build the list takes its own height. */
+/** Rows that fit the list beside the build. The card's height counts a fixed three rows of
+ *  the list, so changing the rows never changes the space. Stacked above the build the list takes its own height. */
 export function useProRows(list: RefObject<HTMLElement | null>, active: boolean, total: number, hasMore: boolean): number {
   const [rows, setRows] = useState(MIN_PRO_ROWS);
   const pager = useRef(0);
@@ -34,7 +34,7 @@ export function useProRows(list: RefObject<HTMLElement | null>, active: boolean,
     const { position, paddingTop, paddingBottom } = getComputedStyle(card);
     const others = [...card.children].filter(node => node instanceof HTMLElement).filter(node => node !== entries && node !== nav);
     const used = others.reduce((sum, node) => sum + outerHeight(node), parseFloat(paddingTop) + parseFloat(paddingBottom) + card.offsetHeight - card.clientHeight);
-    const space = position === "absolute" ? heightOf(build) - used : 0;
+    const space = position === "relative" ? heightOf(build) - used : 0;
     setRows(rowsThatFit({ space, row: heightOf(first), gap: parseFloat(getComputedStyle(entries).rowGap) || 0, pager: pager.current, total, hasMore }));
   };
   const latest = useRef(measure);
