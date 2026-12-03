@@ -384,6 +384,8 @@ pub fn save(config: &Config) -> Result<(), String> {
         let _ = fs::remove_file(&pending);
         eprintln!("Settings save failed: {e}"); return Err("Couldn't save. Try again.".into());
     }
+    // Custom mods and the active account's region decide what LTK may load.
+    crate::mods::ltk::wake();
     Ok(())
 }
 

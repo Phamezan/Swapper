@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Check, Pencil, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { coalesce } from "@/lib/coalesce";
 
 type PairedDevice = {
   id: string;
@@ -48,19 +49,21 @@ export function PairedDevices({ staleSince = null }: Props) {
   useEffect(() => {
     if (!native) return;
     let live = true;
-    const load = () => {
-      // The hidden flyout keeps this tab mounted; refresh only while visible.
-      if (document.hidden) return;
-      invoke<PairedDevice[]>("list_paired_lan_devices")
-        .then((next) => {
-          if (!live) return;
-          setDevices(next);
-          setError(null);
-        })
-        .catch((reason) => {
-          if (live) setError(revokeMessage(reason));
-        });
-    };
+    // Timer, events and mount can fire together; one list call runs at a time
+    // so a slow older answer never overwrites a newer one.
+    const load = coalesce(async () => {
+      // The hidden flyout keeps this tab mounted; skip unmounted or hidden runs
+      // before starting a trailing IPC call.
+      if (!live || document.hidden) return;
+      try {
+        const next = await invoke<PairedDevice[]>("list_paired_lan_devices");
+        if (!live) return;
+        setDevices(next);
+        setError(null);
+      } catch (reason) {
+        if (live) setError(revokeMessage(reason));
+      }
+    });
     load();
     const timer = window.setInterval(load, REFRESH_INTERVAL_MS);
     const unlisten = listen("lan_devices_changed", load);

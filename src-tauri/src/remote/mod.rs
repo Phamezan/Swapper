@@ -224,7 +224,12 @@ impl RemoteCore {
         };
         let (devices, storage_available) =
             match paired_devices_path().and_then(|path| load_paired_devices_at(&path)) {
-                Ok(devices) => (devices, true),
+                Ok(mut devices) => {
+                    // Unpair phones idle past the LAN session limit, including
+                    // ones paired before the limit existed.
+                    pairing::drop_idle_devices(&mut devices, pairing::unix_timestamp());
+                    (devices, true)
+                }
                 Err(_) => (Vec::new(), false),
             };
         let core = Arc::new(Self {

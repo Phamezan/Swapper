@@ -6,7 +6,7 @@ import ts from 'typescript';
 const exports = {};
 const code = ts.transpileModule(readFileSync(new URL('./youtubePlayer.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 new Function('exports', code)(exports);
-const { embedUrl, playerMessage } = exports;
+const { embedUrl, playerMessage, startHandshake } = exports;
 
 test('player messages accept only the iframe window and exact YouTube origins', () => {
   const frame = {};
@@ -35,4 +35,30 @@ test('embed URL adds segment start and end only when a segment is set', () => {
   assert.equal(segmented.searchParams.get('end'), '7510');
   const fromVod = new URL(embedUrl('A_b-cD12345', 'http://tauri.localhost', { startSec: 100, endSec: 900 }));
   assert.deepEqual([fromVod.searchParams.get('start'), fromVod.searchParams.get('end')], ['100', '900']);
+});
+
+test('the handshake stops pinging on the first answer, on timeout, and on cleanup', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let pings = 0, timeouts = 0;
+  const answered = startHandshake(() => pings++, () => timeouts++);
+  assert.equal(pings, 1, 'pings at once');
+  t.mock.timers.tick(1000);
+  assert.equal(pings, 3);
+  answered();
+  t.mock.timers.tick(30000);
+  assert.deepEqual([pings, timeouts], [3, 0], 'an answer ends pinging and the timeout');
+
+  pings = 0;
+  startHandshake(() => pings++, () => timeouts++);
+  t.mock.timers.tick(20000);
+  const atTimeout = pings;
+  t.mock.timers.tick(5000);
+  assert.deepEqual([pings, timeouts], [atTimeout, 1], 'a timeout ends pinging');
+
+  // A retry starts a fresh handshake that pings again.
+  pings = 0;
+  const retry = startHandshake(() => pings++, () => timeouts++);
+  t.mock.timers.tick(500);
+  assert.equal(pings, 2);
+  retry();
 });

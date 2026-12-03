@@ -7,7 +7,7 @@ import { adjacentMoment, currentMomentIndex, formatVodTime, groupMarkers, player
 import { VodMomentArt } from './VodMomentArt';
 import { GuideSourceButton } from './GuideSourceButton';
 import type { ChampionOption } from '../runes/types';
-import { embedUrl, playerMessage, YOUTUBE_ORIGIN, type PlayerInfo } from './youtubePlayer';
+import { embedUrl, playerMessage, startHandshake, YOUTUBE_ORIGIN, type PlayerInfo } from './youtubePlayer';
 
 import { clampMini, resizeMini, parseMini, serializeMini, MINI_KEY, type MiniPlacement, type MiniCorner } from './miniPlayer';
 import { Tooltip } from './ui/Tooltip';
@@ -111,6 +111,8 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
   const [info, setInfo] = useState<PlayerInfo>({});
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Each iframe load restarts the player handshake from scratch.
+  const [frameLoads, setFrameLoads] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
   const [collapsed, setCollapsed] = useState(sidebarHidden);
@@ -176,10 +178,10 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
   };
   useEffect(() => {
     if (!vodUrl(vod)) return;
-    let connected = false;
+    const stopHandshake = startHandshake(() => send({ event: 'listening', id: 1 }), () => setFailed(true), 500, 20000, window);
     const receive = (event: MessageEvent) => {
       const next = playerMessage(event, frame.current?.contentWindow ?? null);
-      if (next) { connected = true; setReady(true); setFailed(false); setInfo(previous => ({ ...previous, ...next })); }
+      if (next) { stopHandshake(); setReady(true); setFailed(false); setInfo(previous => ({ ...previous, ...next })); }
       if (event.source === frame.current?.contentWindow && [YOUTUBE_ORIGIN, 'https://www.youtube.com'].includes(event.origin)) {
         try {
           const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
@@ -188,10 +190,8 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
       }
     };
     window.addEventListener('message', receive);
-    const timer = window.setInterval(() => { if (!connected) send({ event: 'listening', id: 1 }); }, 500);
-    const timeout = window.setTimeout(() => { if (!connected) setFailed(true); }, 20000);
-    return () => { window.removeEventListener('message', receive); window.clearInterval(timer); window.clearTimeout(timeout); };
-  }, [vod.videoId, vod.startSec, vod.endSec, vod.fixture]);
+    return () => { window.removeEventListener('message', receive); stopHandshake(); };
+  }, [vod.videoId, vod.startSec, vod.endSec, vod.fixture, frameLoads]);
   useEffect(() => { if (ready && seek) jump(seek.moment.atSec); }, [ready, seek]);
   useEffect(() => {
     const time = info.currentTime;
@@ -263,7 +263,7 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
       {url ? <div className="mv-frame mv-embed" onClick={mini ? onReopen : undefined}><iframe ref={frame} title={vod.title} src={src}
         tabIndex={mini ? -1 : undefined} style={mini ? { pointerEvents: 'none' } : undefined}
         allow="autoplay; encrypted-media; picture-in-picture"
-        onLoad={() => { setFailed(false); send({ event: 'listening', id: 1 }); }} /></div>
+        onLoad={() => { setFailed(false); setFrameLoads(loads => loads + 1); }} /></div>
         : <div className="mv-frame mv-preview-frame"><span className="mv-preview">Preview, no video</span><p>Preview only · no video linked</p></div>}
       {!fullscreen && segmentDone && !released && <div className="mv-game-over" role="status"><strong>Game over</strong>{onNextGame && <button onClick={onNextGame}>Next game</button>}<button onClick={() => { setReleased(true); setSegmentDone(false); command('playVideo'); }}>Keep watching</button></div>}
       {!fullscreen && notice && <div className="mv-notice" role="status"><span>{notice}</span>

@@ -1,7 +1,8 @@
+use super::super::pairing::LAN_SESSION_IDLE_LIMIT;
 use super::super::{control, mdns, RemoteCore};
 use super::actions::action_allowed;
 use axum::extract::{Query, Request, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
@@ -53,8 +54,27 @@ pub(super) async fn authorize_lan(
     let Some(session) = session.filter(|session| core.has_lan_session(session)) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    request.extensions_mut().insert(LanSession(session));
-    next.run(request).await
+    request.extensions_mut().insert(LanSession(session.clone()));
+    let mut response = next.run(request).await;
+    // Slide the cookie's lifetime with the server-side idle limit, so an active
+    // phone stays paired and an old one-year cookie shrinks on its next use.
+    if !response.headers().contains_key(header::SET_COOKIE) {
+        response
+            .headers_mut()
+            .insert(header::SET_COOKIE, session_cookie(&session));
+    }
+    response
+}
+
+/// The paired-device cookie. It cannot be `Secure`: LAN is plain HTTP because
+/// phone browsers reject self-signed certificates on a LAN IP or `.local`.
+fn session_cookie(session: &str) -> HeaderValue {
+    format!(
+        "swapper_lan_session={session}; Max-Age={}; HttpOnly; SameSite=Strict; Path=/",
+        LAN_SESSION_IDLE_LIMIT.as_secs()
+    )
+    .parse()
+    .expect("valid session cookie")
 }
 
 #[derive(Deserialize, Default)]
@@ -87,14 +107,9 @@ pub(super) async fn pair_lan_device(
         }
     };
     let mut response = axum::response::Redirect::to("/").into_response();
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        format!(
-            "swapper_lan_session={session}; Max-Age=31536000; HttpOnly; SameSite=Strict; Path=/"
-        )
-        .parse()
-        .expect("valid pairing cookie"),
-    );
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, session_cookie(&session));
     response.headers_mut().insert(
         header::REFERRER_POLICY,
         "no-referrer".parse().expect("valid referrer policy"),
@@ -159,14 +174,9 @@ pub(super) async fn consume_handoff(
         axum::response::Html(HANDOFF_CONTINUE_PAGE),
     )
         .into_response();
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        format!(
-            "swapper_lan_session={credential}; Max-Age=31536000; HttpOnly; SameSite=Strict; Path=/"
-        )
-        .parse()
-        .expect("valid handoff cookie"),
-    );
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, session_cookie(&credential));
     response.headers_mut().insert(
         header::REFERRER_POLICY,
         "no-referrer".parse().expect("valid referrer policy"),
@@ -210,7 +220,16 @@ fn infer_lan_device_name(user_agent: &str) -> &'static str {
 
 #[cfg(test)]
 mod name_tests {
-    use super::infer_lan_device_name;
+    use super::{infer_lan_device_name, session_cookie};
+
+    #[test]
+    fn session_cookie_expires_with_the_idle_limit() {
+        let cookie = session_cookie("abc");
+        let cookie = cookie.to_str().unwrap();
+        assert!(cookie.starts_with("swapper_lan_session=abc;"));
+        assert!(cookie.contains("Max-Age=2592000;"), "{cookie}");
+        assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
+    }
 
     #[test]
     fn names_phones_and_computers_from_the_user_agent() {
