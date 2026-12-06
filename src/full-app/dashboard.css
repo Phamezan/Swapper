@@ -355,6 +355,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .match-result strong { font-size: 17px; font-weight: 700; color: var(--tone); }
 .match-result p b { font-size: 17px; font-weight: 700; }
 .match-result small { font-size: 13px; color: var(--ui-text-2); white-space: nowrap; }
+.match-result .match-meta { display: flex; gap: 10px; }
 .match-seen { justify-self: start; margin-top: 3px; padding: 1px 9px; border-radius: 99px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 12px; font-style: normal; font-weight: 600; }
 .match-kda { display: grid; gap: 2px; min-width: 0; }
 .match-kda strong { font-size: 20px; font-weight: 700; white-space: nowrap; }
@@ -508,31 +509,37 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 
 /* The record beside the KDA: games count bold and near-white, wins green,
    losses red — same up/down language as the rest of the dashboard. */
-.dash-v2 .champ-card .champ-record { white-space: nowrap; }
+.dash-v2 .champ-card .champ-record { display: inline-flex; gap: 6px; white-space: nowrap; }
 .dash-v2 .champ-card .champ-record b { font-weight: 700; color: var(--ui-text-1); font-variant-numeric: tabular-nums; }
 .dash-v2 .champ-card .champ-record b.up { color: var(--wr-good); }
 .dash-v2 .champ-card .champ-record b.down { color: var(--fa-loss); }
 
 /* ---------- Top panel: Today, rank and Performance share one sheet ----------
-   One graphite surface with hairline dividers between its three regions, a brand light in
-   the top-left corner, the tier light behind the rank, a fine dot grid fading in toward the
-   bottom-right, a soft sheen along the top edge and a light that follows the pointer.
+   One near-black charcoal surface with hairline dividers between its three regions, a neutral
+   shader light behind the Today and rank header (DashBackdrop) that fades out above Performance,
+   a soft sheen along the top edge and a light that follows the pointer. No hue in the surface:
+   green stays on actions, selection and LP.
    .dash-v2 is doubled to outrank the opaque-card rules in full-app.css, which loads later. */
 .dash-hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--ui-line-2); border-top-color: var(--ui-line-3); border-radius: var(--ui-radius-lg);
-  background:
-    radial-gradient(60% 70% at 0% 0%, color-mix(in srgb, var(--ui-brand) 13%, transparent), transparent 70%),
-    linear-gradient(135deg, var(--ui-surface-2) 40%, transparent 96%),
-    radial-gradient(rgb(255 255 255 / .09) 1px, transparent 1.5px) 0 0 / 18px 18px,
-    linear-gradient(180deg, var(--ui-surface-3), var(--ui-surface-2) 40%, #141417);
+  background: #0e0e10;
   box-shadow: var(--ui-inner-hi), 0 1px 2px rgb(0 0 0 / .4), 0 22px 48px -26px rgb(0 0 0 / .95); }
 /* Top edge sheen: brightest in the middle, gone at the corners. */
 .dash-hero::before { content: ""; position: absolute; inset: 0 12% auto; z-index: 1; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .34), transparent); }
 .dash-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 260ms;
   background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / .055), transparent 70%); }
 .dash-hero:hover::after { opacity: 1; }
+/* The shader-rendered still (DashShader preset) over a CSS sketch of the same light, which shows only if
+   the image fails. Cropped from the right on narrow sheets; the light comes from the top-left. */
+.dash-backdrop { position: absolute; inset: 0 0 auto; z-index: -2; height: min(100%, 470px); pointer-events: none;
+  background:
+    url("./dash-hero-light.webp") 0 0 / cover no-repeat,
+    radial-gradient(90% 120% at 4% -30%, rgb(244 244 246 / .07), transparent 60%),
+    linear-gradient(160deg, #18181b, #0c0c0e 70%);
+  -webkit-mask-image: linear-gradient(180deg, #000 50%, transparent); mask-image: linear-gradient(180deg, #000 50%, transparent); }
+.dash-backdrop-gpu { display: block; opacity: 0; transition: opacity 400ms ease-out; }
+.dash-backdrop[data-status="webgpu"] .dash-backdrop-gpu { opacity: 1; }
 .dash-hero .dash-top { gap: 0; }
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero :is(.today-card, .rank-card, .performance) { border: 0; border-radius: 0; background: none; box-shadow: none; }
-.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero .rank-card { background: radial-gradient(70% 90% at 22% 0%, color-mix(in srgb, var(--ui-rank-tone) 16%, transparent), transparent 75%); }
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero .today-card { border-right: 1px solid var(--ui-line-1); }
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero .performance { border-top: 1px solid var(--ui-line-1); }
 .dash-hero .tiles { padding-bottom: 0; border-bottom: 0; }

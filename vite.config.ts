@@ -6,9 +6,23 @@ import path from "node:path";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
+// Builds with the live Dashboard shader (VITE_DASH_SHADER=live) bundle TypeGPU inside `shaders`, which probes
+// `new Function` once to JIT its buffer writers. The CSP has no unsafe-eval, so the probe only logs a
+// violation; with the JIT off the probe never runs and the plain writers are used. shaders 5.0.1 has no
+// public switch for this. Fails the build if an upgrade moves the line.
+const shadersWithoutJit = {
+  name: "shaders-without-jit",
+  transform(code: string, id: string) {
+    if (!id.replace(/\\/g, "/").includes("/node_modules/shaders/dist/core/index.js")) return;
+    const auto = 'var jitPreference = "auto";';
+    if (!code.includes(auto)) throw new Error("shaders: TypeGPU jitPreference moved; update shadersWithoutJit in vite.config.ts");
+    return code.replace(auto, 'var jitPreference = "disabled";');
+  },
+};
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), shadersWithoutJit],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
 
   build: {

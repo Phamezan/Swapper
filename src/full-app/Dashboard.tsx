@@ -24,6 +24,7 @@ const EMPTY_ROLES: RoleRecord[] = Object.keys(roleLabels).map(role => ({ role, w
 export { crestForTier as crestSlug } from "./buildLogic";
 import { crestForTier as crestSlug } from "./buildLogic";
 import { LpGraph } from "./LpGraph";
+import { DashBackdrop } from "./DashBackdrop";
 import { MmrLine } from "./MmrLine";
 
 export function titleCase(text: string) {
@@ -98,6 +99,7 @@ export function Dashboard(props: Props) {
   const tier = snapshot.rank?.tier ?? "";
   const picks = [...new Set(snapshot.games.filter(g => g.role).map(benchKey))].sort().join(",");
   const openMatch = (game: Game) => { lastOpenedMatch = game.id; props.onOpenMatch(game); };
+  const count = `${games.length}${queue === "all" ? "" : ` ${queueLabels[queue]}`} ${games.length === 1 ? "game" : "games"}${queue === "all" ? " in all queues" : ""}`;
   useEffect(() => {
     if (!isTauri() || !picks) return;
     let live = true;
@@ -109,6 +111,7 @@ export function Dashboard(props: Props) {
   useEffect(() => { document.querySelector(".match-row.is-last")?.scrollIntoView({ block: "nearest" }); }, []);
   return <div className={`dash-v2${stale ? " is-stale" : ""}`} onPointerMove={spotlight}>
     <div className="dash-hero">
+    <DashBackdrop />
     <div className="dash-top">
       <TodayCard games={snapshot.games} rank={snapshot.rank} history={snapshot.lpHistory} mmr={snapshot.mmr} live={inGamePhases.has(props.phase)} onOpenLive={props.onOpenLive} />
       <RankCard snapshot={snapshot} stale={stale} />
@@ -117,7 +120,7 @@ export function Dashboard(props: Props) {
     </div>
     <div className="dash-columns">
       <section className="panel matches-panel" aria-labelledby="matches-title">
-        <div className="panel-head"><h2 id="matches-title">Recent games</h2><small>{games.length} {games.length === 1 ? "game" : "games"} · {queue === "all" ? "all queues" : queueLabels[queue]}</small></div>
+        <div className="panel-head"><h2 id="matches-title">Recent games</h2><small>{count}</small></div>
         {!games.length ? <NoMatches queue={queue} hasOthers={snapshot.games.length > 0} onShowAll={() => setQueue("all")} />
           : <ol className="match-list">{listed.map((game, i) => <Fragment key={game.id}>
             {(i === 0 || dayOf(listed[i - 1].createdAt) !== dayOf(game.createdAt)) && <DayHeader games={listed.filter(g => dayOf(g.createdAt) === dayOf(game.createdAt))} />}
@@ -125,7 +128,7 @@ export function Dashboard(props: Props) {
           </Fragment>)}</ol>}
       </section>
       <section className="panel" aria-labelledby="champions-title">
-        <div className="panel-head"><h2 id="champions-title">Champions &amp; roles</h2><small>{queueLabels[queue]} · {games.length} {games.length === 1 ? "game" : "games"}</small></div>
+        <div className="panel-head"><h2 id="champions-title">Champions &amp; roles</h2><small>{count}</small></div>
         {!summary.champions.length ? <p className="panel-empty">Play a game in this queue to see champions.</p> : <ul className="champ-perf">
           {summary.champions.map(c => <ChampCard key={c.id} c={c} name={name(c.id)} onOpen={() => onOpenChampion(c.id, name(c.id))} />)}
         </ul>}
@@ -164,7 +167,7 @@ function ChampCard({ c, name, onOpen }: { c: ChampionRecord; name: string; onOpe
   return <li ref={item}><Tooltip label={`Open ${name} build`}><button className={`ui-row champ-card${art ? " has-art" : ""}`} onClick={onOpen}>
     {art && <img className="champ-art" src={art} alt="" aria-hidden />}
     {!art && <ChampionIcon id={c.id} mode="desktop" />}
-    <span className="champ-perf-copy"><strong>{name}</strong><small><b className={`champ-kda ${c.kda >= 3 ? "up" : c.kda >= 2 ? "mid" : "down"}`}>{c.kda.toFixed(2)} KDA</b><span className="champ-record"><b>{total} {total === 1 ? "game" : "games"}</b> · <b className="up">{c.wins}W</b> <b className="down">{c.losses}L</b></span></small></span>
+    <span className="champ-perf-copy"><strong>{name}</strong><small><b className={`champ-kda ${c.kda >= 3 ? "up" : c.kda >= 2 ? "mid" : "down"}`}>{c.kda.toFixed(2)} KDA</b><span className="champ-record"><b>{total} {total === 1 ? "game" : "games"}</b> <b className="up">{c.wins}W</b> <b className="down">{c.losses}L</b></span></small></span>
     <span className="champ-perf-rate"><b className={rate >= 50 ? "up" : "down"}>{rate}%</b><i style={{ "--rate": `${rate}%` } as CSSProperties} aria-hidden /></span>
   </button></Tooltip></li>;
 }
@@ -231,7 +234,7 @@ function useRankEmblem(tier: string) {
 function RankCard({ snapshot, stale }: { snapshot: Snapshot; stale: boolean }) {
   const rank = snapshot.rank;
   const total = rank ? rank.wins + rank.losses : 0;
-  const queue = <small>Ranked Solo/Duo{stale && ` · saved ${fmtAgo(snapshot.fetchedAt)}`}</small>;
+  const queue = <small>Ranked Solo/Duo{stale && `, saved ${fmtAgo(snapshot.fetchedAt)}`}</small>;
   if (!rank) return <section className="panel rank-card" aria-label="Ranked progress">
     <div className="card-head"><h2>Unranked</h2>{queue}</div>
     <p className="rank-empty">Finish placements to see progress.</p>
@@ -291,7 +294,7 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
         {Object.entries(queueLabels).map(([value, label]) => <button key={value} aria-pressed={queue === value} onClick={() => onQueue(value)}>{label}</button>)}
       </div>
       <div className="wl-strip" aria-label={`${wins} wins, ${games.length - wins} losses, newest first`}>
-        <div className="form-portraits">{recent.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} · ${name(g.championId)} · ${g.kills}/${g.deaths}/${g.assists} · ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
+        <div className="form-portraits">{recent.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} on ${name(g.championId)}, ${g.kills}/${g.deaths}/${g.assists}, ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
           <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}</div>
         {games.length > 0 && <span className="wl-ring" style={{ "--rate": `${pct(wins, games.length)}%` } as CSSProperties} aria-label={`Win rate ${pct(wins, games.length)}%`}>{pct(wins, games.length)}%</span>}
         <small>{wins}W {games.length - wins}L</small>
@@ -333,7 +336,7 @@ export function MatchRow({ game, name, isLast, onOpen }: { game: Game; name: (id
     <div className="match-result">
       <p><strong>{game.win ? "Victory" : "Defeat"}</strong>{game.lpChange != null &&
         <b className={game.lpChange >= 0 ? "up" : "down"}>{game.lpChange >= 0 ? "+" : "−"}{Math.abs(game.lpChange)} LP</b>}</p>
-      <small>{queueLabels[game.queue]} · {fmtAgo(game.createdAt)} · <b>{clock(game.duration)}</b></small>
+      <small className="match-meta"><span>{queueLabels[game.queue]}</span><span>{fmtAgo(game.createdAt)}</span><b>{clock(game.duration)}</b></small>
       {isLast && <em className="match-seen">Last opened</em>}
     </div>
     <div className="match-kda">
