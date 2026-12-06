@@ -124,11 +124,47 @@ button[data-slot="button"].add-inline:hover { border-color: var(--line-strong); 
 .empty-state button:hover, .primary-action:hover { background: var(--action-hover); }
 
 .support-text { max-width: 300px; margin: 0 0 20px; color: var(--text-secondary); font-size: 12px; line-height: 1.52; text-wrap: pretty; }
-.flow-progress { display: flex; align-items: center; gap: 9px; margin: 0 0 16px; }
-.flow-progress-item { display: flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 10px; font-weight: 600; white-space: nowrap; }
-.flow-progress-item.is-active { color: var(--text-primary); }
-.flow-progress-item.is-complete { color: var(--positive); }
-.flow-divider { flex: 1; height: 1px; min-width: 12px; background: var(--line-subtle); }
+/* Add account (AddAccountFlow.tsx): 3-step bar, current step, screenshot guide. One column in the flyout;
+   two columns once the card is wide enough (the Fullsized App). */
+.add-flow { container-type: inline-size; }
+.add-steps { display: flex; gap: 6px; margin: 0 0 18px; padding: 0; list-style: none; }
+.add-step { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding-top: 9px; border-top: 2px solid var(--line-subtle); color: var(--text-muted); font-size: 12px; font-weight: 600; transition: color .16s ease, border-color .16s ease; }
+.add-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-step-mark { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.add-step.is-active { border-top-color: var(--ui-brand); color: var(--text-primary); }
+.add-step.is-active .add-step-mark { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); color: var(--ui-brand); }
+.add-step.is-complete { border-top-color: var(--ui-brand-line); color: var(--text-secondary); }
+.add-step.is-complete .add-step-mark { border-color: var(--ui-brand); background: var(--ui-brand); color: var(--ui-brand-ink); }
+.add-flow-body { display: grid; gap: 16px; align-items: start; }
+.add-flow-body > * { min-width: 0; }
+@container (min-width: 700px) { .add-flow-body { grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 28px; } }
+.add-checklist { display: grid; gap: 9px; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: add-check; }
+.add-checklist li { counter-increment: add-check; display: flex; align-items: flex-start; gap: 10px; color: var(--text-primary); font-size: 12px; line-height: 1.5; }
+.add-checklist li::before { content: counter(add-check); width: 22px; height: 22px; flex: none; display: grid; place-items: center; margin-top: -1px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text-secondary); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.add-checklist strong { font-weight: 680; }
+.add-checklist small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 12px; }
+.add-status { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--line-subtle); border-radius: 8px; background: var(--surface-raised); color: var(--text-primary); font-size: 12px; }
+.add-status svg { flex: none; color: var(--ui-brand); }
+.add-hint { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line-subtle); border-left: 3px solid var(--ui-info); border-radius: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.add-hint strong { color: var(--text-primary); font-weight: 650; }
+button[data-slot="button"].add-secondary { width: 100%; height: 38px; gap: 8px; font-size: 12px; }
+.add-guide { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line-subtle); border-radius: 10px; background: var(--surface-panel); transition: border-color .18s ease; }
+.add-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.add-guide h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.add-guide-ok { display: inline-flex; align-items: center; gap: 5px; color: var(--ui-brand); font-size: 12px; font-weight: 600; }
+.add-guide-shot { justify-self: center; width: min(100%, 210px); margin: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; background: #f9f9f9; box-shadow: 0 12px 26px -16px rgb(0 0 0 / .9); }
+.add-guide-bar { display: block; padding: 5px 10px; border-bottom: 1px solid var(--line-subtle); background: var(--surface-raised); color: var(--text-secondary); font-size: 12px; }
+.add-guide-image { position: relative; display: block; }
+.add-guide-image img { display: block; width: 100%; height: auto; }
+/* Sits over the screenshot's "Stay signed in" row (x 60-181, y 432-449 of 404x465). */
+.add-guide-ring { position: absolute; left: 12%; top: 91%; width: 36%; height: 7.6%; border: 2px solid var(--ui-brand); border-radius: 6px; box-shadow: 0 0 0 1px rgb(21 32 13 / .75), 0 0 0 5px rgb(197 227 158 / .28); }
+.add-guide-callout { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line-subtle); border-radius: 8px; background: var(--surface-raised); }
+.add-guide-callout img { width: 105px; height: auto; flex: none; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; }
+.add-guide-callout strong { display: block; color: var(--text-primary); font-size: 12px; font-weight: 650; }
+.add-guide-callout p { margin: 2px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.add-guide.is-done { border-color: var(--ui-brand-line); }
+.add-guide.is-done :is(.add-guide-shot, .add-guide-callout) { opacity: .5; transition: opacity .18s ease; }
+@media (prefers-reduced-motion: reduce) { .add-flow .spin { animation: none; } .add-step, .add-guide, .add-guide-shot, .add-guide-callout { transition: none; } }
 .add-stage { padding-top: 1px; }
 .add-stage .step-number { margin-bottom: 12px; }
 .add-stage h2 { margin: 0 0 6px; font-size: 19px; font-weight: 750; letter-spacing: -.025em; line-height: 1.2; }
@@ -204,7 +240,11 @@ button[data-slot="button"].add-inline:hover { border-color: var(--line-strong); 
 /* Launch target: each game's mark, muted until picked; the pick takes the game's accent. */
 .launch-picker [data-game="riot_client"] { --game-accent: #eb4b4e; }
 .launch-picker [data-game="league"] { --game-accent: #c8aa6e; }
+.launch-picker [data-game="tft"] { --game-accent: #f0b45a; }
 .launch-picker [data-game="valorant"] { --game-accent: #ff4655; }
+.launch-picker-fit { container-type: inline-size; flex: 1 1 200px; min-width: 0; }
+.segmented.launch-picker { max-width: 100%; }
+.segmented.launch-picker button[data-game] { min-width: 0; padding: 0 10px; }
 .segmented.launch-picker button[data-game] { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .segmented.launch-picker button[data-game] svg { flex: none; filter: grayscale(1); opacity: .5; transition: opacity .15s, filter .15s; }
 .segmented.launch-picker button[data-game]:hover:not(:disabled) svg { opacity: .8; }
@@ -212,6 +252,13 @@ button[data-slot="button"].add-inline:hover { border-color: var(--line-strong); 
 .segmented.launch-picker button[data-game="valorant"] span { font-weight: 800; letter-spacing: .06em; }
 .segmented.launch-picker button[data-game].is-on { color: var(--game-accent); background: color-mix(in srgb, var(--game-accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game-accent) 45%, transparent); }
 .segmented.launch-picker button[data-game].is-on svg { filter: none; opacity: 1; }
+/* Red text on a red tint is hard to read: these two keep their red mark, tint and edge with white text. */
+.segmented.launch-picker button:is([data-game="riot_client"], [data-game="valorant"]).is-on { color: #f5f5f5; }
+@container (max-width: 400px) {
+  .launch-picker-fit .segmented.launch-picker button[data-game]:not(.is-on) { flex: 0 0 auto; padding: 0 9px; }
+  .launch-picker-fit .segmented.launch-picker button[data-game]:not(.is-on) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .launch-picker-fit .segmented.launch-picker button[data-game].is-on { flex: 1 1 auto; }
+}
 .path-input { display: flex; gap: 8px; }
 .path-input input { flex: 1; min-width: 0; }
 .path-input button { height: 36px; flex: none; padding: 0 13px; font-size: 11px; }

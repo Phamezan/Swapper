@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::data::{keystone_fetches, keystone_gate};
+use super::data::{counter_fetches, keystone_gate};
 use super::lolalytics::{self, as_i64, as_u64, number, resolve, LolalyticsClient, Qwik};
 use super::patch::{self, blend_rate, PatchInfo};
 use super::provider::{DataKind, Provider, ProviderError, Sourced};
@@ -18,8 +18,8 @@ use super::RuneError;
 
 use std::sync::OnceLock;
 
-const LAST_GOOD_MAX_ENTRIES: usize = 128;
-const LAST_GOOD_MAX_BYTES: usize = 2 * 1024 * 1024;
+const LAST_GOOD_MAX_ENTRIES: usize = 256;
+const LAST_GOOD_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CounterRow {
@@ -203,7 +203,7 @@ async fn load_lolalytics(
         super::shared().counters.store(key.clone(), found.value);
         return Ok(stale(&key));
     }
-    let _permit = keystone_fetches()
+    let _permit = counter_fetches()
         .acquire()
         .await
         .expect("the fetch semaphore is never closed");

@@ -396,6 +396,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 commands::settings::set_launch_target,
                 client_restart::restart_plan,
                 client_health::client_health,
+                client_health::running_clients,
                 commands::settings::set_korean_font,
                 commands::settings::onboarding_pending,
                 commands::settings::set_onboarded,

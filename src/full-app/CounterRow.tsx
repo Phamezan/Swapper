@@ -10,7 +10,7 @@ const ROLE_NAME: Record<Role, string> = { top: "Top", jungle: "Jungle", mid: "Mi
 const profileIcon = (id: number) => `https://cdn.communitydragon.org/latest/profile-icon/${id}`;
 
 export type CounterRowPick = { championId: number; name: string };
-export type CounterRowPlayer = { player: TeamPlayer; sub?: boolean };
+export type CounterRowPlayer = { player: TeamPlayer; sub?: boolean; champions?: readonly string[] };
 
 export type CounterRowProps = {
   id: string;
@@ -84,7 +84,7 @@ export function CounterRow({
             {role && i === picks.length - 1 && picks.length === 1 && (
               <Tooltip label={ROLE_NAME[role]}>
                 <span className="pc-role-badge" aria-label={ROLE_NAME[role]}>
-                  <RoleIcon role={role === "bot" ? "adc" : role} size={11} mode="desktop" />
+                  <RoleIcon role={role === "bot" ? "adc" : role} size={12} mode="desktop" />
                 </span>
               </Tooltip>
             )}
@@ -94,20 +94,27 @@ export function CounterRow({
       <div className="pc-main">
         <div className="pc-head">
           <strong className="pc-name">{title}</strong>
-          {who.map(({ player, sub }) => {
+          {condition && <span className="cp-pill cond">{condition}</span>}
+          {who.map(({ player, sub, champions }) => {
             const label = playerLabel(player);
-            return (
+            const champNote = champions && champions.length > 0 && picks.length > 1 ? ` (${champions.join(" + ")})` : "";
+            const display = sub ? `${label} (sub)` : label;
+            const chip = (
               <span key={player.puuid} className={`pc-who-chip${sub ? " is-sub" : ""}`}>
                 {player.profileIconId != null ? (
                   <img src={profileIcon(player.profileIconId)} alt="" />
                 ) : (
                   <i aria-hidden="true">{label.charAt(0).toUpperCase()}</i>
                 )}
-                <span>{sub ? `${label} (sub)` : label}</span>
+                <span>{display}{champNote}</span>
               </span>
             );
+            return champions && champions.length > 0 && picks.length > 1 ? (
+              <Tooltip key={player.puuid} label={`${label} plays ${champions.join(" and ")}`}>
+                {chip}
+              </Tooltip>
+            ) : chip;
           })}
-          {condition && <span className="cp-pill cond">{condition}</span>}
           {hasInto && (
             <div className="pc-into" aria-label={`Applies into ${into.map(t => t.name).join(", ")}`}>
               <span className="pc-into-icons">

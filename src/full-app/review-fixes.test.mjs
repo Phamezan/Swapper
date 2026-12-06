@@ -14,6 +14,8 @@ import * as runesPanelModel from "../runes/runesPanelModel.ts";
 import * as patchDisplay from "../patchDisplay.ts";
 import * as scoutDraft from "./ranked5s/draft.ts";
 import { fixtureView, fixtureDraft } from "./champ-select-fixtures.ts";
+import * as championsCache from "./championsCache.ts";
+import * as playerModel from "./playerModel.ts";
 
 // Execute the actual components with deterministic hooks and command/event boundaries.
 function harness(file, exportName, commands = {}, visibility = "visible", environment = {}) {
@@ -65,7 +67,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "./LiveGameModel": liveGameModel,
     "./Picker": { ROLES: [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bot"], ["support", "Support"]] },
     "./cooldownModel": cooldownModel,
-    "radix-ui": { HoverCard: { Root: "hover-root", Trigger: "hover-trigger", Portal: "hover-portal", Content: "hover-content" } },
+    "radix-ui": { Popover: { Root: "popover", Trigger: "popover-trigger", Portal: "popover-portal", Content: "popover-content" }, HoverCard: { Root: "hover-root", Trigger: "hover-trigger", Portal: "hover-portal", Content: "hover-content" } },
     "@tauri-apps/api/event": { listen: async (name, fn) => { handlers.set(name, fn); return () => handlers.delete(name); } },
     "../runes/types": runeTypes, "./champ-select-model": model, "./buildLogic": buildLogic, "./championsModel": championsModel, "./ui/format": format,
     "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { useProRows: () => 3, pageStart: offset => offset },
@@ -93,6 +95,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     async emit(name, payload) { handlers.get(name)?.({ payload }); return this.flush(); },
     async visible(value) { document.visibilityState = value; handlers.get("visibilitychange")?.(); return this.flush(); },
     tree: () => result,
+    exports,
   };
 }
 function nodes(tree) {
@@ -100,7 +103,7 @@ function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   // The hook-free parts of the champion select page.
   if (["BuildWorkspace", "RoleButtons"].includes(tree.type?.name)) return nodes(tree.type(tree.props));
-  return [tree, ...nodes(tree.props?.children)];
+  return [tree, ...nodes(tree.props?.guide), ...nodes(tree.props?.children)];
 }
 function textOf(tree) {
   if (typeof tree === "string" || typeof tree === "number") return String(tree);
@@ -108,9 +111,13 @@ function textOf(tree) {
   return Array.isArray(tree) ? tree.map(textOf).join("") : textOf(tree.props?.children);
 }
 const button = (h, text) => nodes(h.tree()).find(n => n.type === "button" && textOf(n) === text);
+const openPro = async h => {
+  nodes(h.tree()).find(n => n.type === "button" && /^Pro & OTP/.test(textOf(n))).props.onClick();
+  await h.flush();
+};
 const pressedBuild = h => nodes(h.tree()).find(n => n.props.className?.startsWith("cs-build-row") && n.props["aria-pressed"] === true);
 async function openMoreRunes(h) {
-  nodes(h.tree()).find(n => n.props.className === "cs-more-runes-toggle").props.onClick();
+  nodes(h.tree()).find(n => n.type === "popover" && n.props.onOpenChange).props.onOpenChange(true);
   await h.flush();
   nodes(h.tree()).find(n => n.props.className?.includes("cs-more-rune-row")).props.onClick();
 }
@@ -119,6 +126,96 @@ const catalog = { trees: [
   { id: 8000, name: "Precision", keystones: [{ id: 8010 }], rows: [9111, 9104, 8299].map(id => ({ runes: [{ id }] })) },
   { id: 8300, name: "Inspiration", keystones: [], rows: [8304, 8347].map(id => ({ runes: [{ id }] })) },
 ], shards: [] };
+const withDomination = { ...catalog, trees: [...catalog.trees, { id: 8100, name: "Domination", keystones: [{ id: 8112 }], rows: [] }] };
+
+test("the public build panel uses the read-only layout without loading client controls", async () => {
+  const h = harness("./BuildPanel.tsx", "BuildPanel", {}, "visible", {
+    modules: { "./ChampionBuildPreview": { ChampionBuildPreview: "champion-build-preview" } },
+  });
+  h.render({
+    championId: 266, name: "Aatrox", lane: "top", tier: "emerald_plus", build: build(), preview: true,
+    championPreview: { abilities: [], catalog }, actions: { read: () => assert.fail("read-only builds never load live client controls") },
+  });
+  await h.flush();
+  assert.equal(h.tree().type, "champion-build-preview");
+  assert.deepEqual(h.calls, []);
+});
+
+test("the public build switcher puts an icon-only keystone trigger beside the alternative", async () => {
+  const other = { preset: { ...fixtureView("locked").presets[0], title: "Alternative item" }, build: build().items };
+  const h = harness("./ChampionBuildPreview.tsx", "ChampionBuildPreview", { get_other_build: other }, "visible", {
+    modules: {
+      "radix-ui": { Popover: { Root: "popover", Trigger: "trigger", Portal: "portal", Content: "content" } },
+      "./ChampionBuildParts": { runeNames: () => new Map([[8112, "Electrocute"]]) },
+      "./ui/Tooltip": { Tooltip: "tooltip" },
+    },
+  });
+  h.render({
+    championId: 266, lane: "top", tier: "emerald_plus", build: build(),
+    data: { abilities: [], catalog: withDomination, keystones: [{ id: 8112, games: 600 }] },
+  });
+  await h.flush();
+  const rail = nodes(h.tree()).find(node => node.props.className === "cv-build-switcher");
+  const [main, alternate, menu] = rail.props.children.filter(Boolean);
+  assert.match(textOf(main), /^Most played/);
+  assert.match(textOf(alternate), /^Alternative item/);
+  const tooltip = nodes(menu).find(node => node.type === "tooltip");
+  const trigger = nodes(tooltip).find(node => node.type === "button");
+  assert.equal(tooltip.props.label, "Other keystones");
+  assert.equal(trigger.props["aria-label"], "Other keystones");
+  assert.equal(textOf(trigger), "");
+  assert.equal(nodes(trigger.props.children).length, 1);
+  // With room in the row the keystones slide out inline BEFORE the collapse arrow instead of opening a menu.
+  trigger.props.onClick();
+  await h.flush();
+  const expandedRail = nodes(h.tree()).find(node => node.props.className === "cv-build-switcher");
+  const visible = expandedRail.props.children.filter(Boolean);
+  const stripIndex = visible.findIndex(node => node.props?.className === "cv-build-extra");
+  const arrowIndex = visible.findIndex(node => nodes(node).some(child => child.props?.className === "cv-build-more"));
+  assert.ok(stripIndex > 1 && stripIndex < arrowIndex, "extended keystones sit before the collapse arrow");
+  assert.match(textOf(visible[stripIndex]), /Electrocute600/);
+});
+
+test("read-only ChampionBuildPreview renders icon-only summoners with accessible tooltip labels", async () => {
+  const h = harness("./ChampionBuildPreview.tsx", "ChampionBuildPreview", {}, "visible", {
+    modules: {
+      "./ChampionBuildParts": { runeNames: () => new Map(), spellName: id => ({ 4: "Flash", 14: "Ignite" }[id] ?? "Summoner spell"), ChampionSkill: "skill", SkillPriority: "priority" },
+      "./ui/Slot": { Slot: "slot" },
+      "./ui/Tooltip": { Tooltip: "tooltip" },
+    },
+  });
+  h.render({
+    championId: 266, lane: "mid", tier: "emerald_plus", build: { ...build(), spells: [4, 14] },
+    data: { abilities: [], catalog },
+  });
+  await h.flush();
+  const buildSkills = nodes(h.tree()).find(node => node.type?.name === "BuildSkills");
+  const skillsTree = buildSkills.type(buildSkills.props);
+  const summoners = nodes(skillsTree).find(node => node.props?.className === "cv-summoners");
+  assert.equal(summoners.props["aria-label"], "Summoner spells");
+  assert.equal(textOf(summoners), "");
+  assert.equal(nodes(summoners).filter(node => node.type === "kbd" || node.type === "small").length, 0);
+  const slots = nodes(summoners).filter(node => node.type === "slot");
+  assert.deepEqual(slots.map(s => [s.props.kind, s.props.id, s.props.label]), [
+    ["spell", 4, "Flash (D)"],
+    ["spell", 14, "Ignite (F)"],
+  ]);
+});
+
+test("other keystones list real keystones only, most played first, without tiny samples or shown ones", async () => {
+  const { otherKeystones } = harness("./ChampionBuildPreview.tsx", "otherKeystones", {}, "visible", {
+    modules: { "./ChampionBuildParts": {}, "./ui/Tooltip": {} },
+  }).exports;
+  const shares = [
+    { id: 5001, games: 184600 }, // Adaptive Force shard
+    { id: 8226, games: 9000 }, // Manaflow Band, a minor rune
+    { id: 8010, games: 20 }, { id: 8112, games: 2000 }, { id: 8128, games: 30000 }, { id: 8214, games: 60000 },
+  ];
+  const keystones = { trees: [{ id: 8000, keystones: [{ id: 8010 }] }, { id: 8100, keystones: [{ id: 8112 }, { id: 8128 }] }, { id: 8200, keystones: [{ id: 8214 }] }], shards: [] };
+  assert.deepEqual(otherKeystones(shares, keystones, [8214, undefined]).map(rune => rune.id), [8128, 8112]);
+  assert.deepEqual(otherKeystones(shares, null, []), []);
+});
+
 function panel(overrides = {}, commands = {}) {
   const view = { ...fixtureView("locked"), applied: null, spells: { ...fixtureView("locked").spells, spell1Id: 14, spell2Id: 4, applyWithRunes: false } };
   const props = { championId: 266, name: "Aatrox", lane: "top", tier: "diamond_plus", build: build(), liveView: view, ...overrides };
@@ -444,9 +541,10 @@ test("locked roleless draft keeps the champion main lane instead of the saved pl
   assert.deepEqual(changes, [], "planning must not overwrite the inferred backend lane");
   h.render({ ...props, view }); await h.flush();
   assert.deepEqual(changes, [], "saved Mid must not replace Jayce Top");
-  assert.equal(nodes(h.tree()).find(n => n.props["aria-label"] === "Top").props["aria-pressed"], true);
+  const rolePicker = () => nodes(h.tree()).find(n => n.props.label === "Role").props;
+  assert.equal(rolePicker().value, "top");
   assert.equal(nodes(h.tree()).find(n => n.type === "build-panel").props.laneInferred, true);
-  nodes(h.tree()).find(n => n.props["aria-label"] === "Mid").props.onClick();
+  rolePicker().onChange("mid");
   await h.flush();
   assert.equal(changes.at(-1), "mid", "manual lane still wins");
   assert.equal(nodes(h.tree()).find(n => n.type === "build-panel").props.laneInferred, false);
@@ -460,15 +558,14 @@ test("draft more main runes excludes shown keystones and loads a chosen full bui
   await h.flush();
   const toggle = nodes(h.tree()).find(n => n.props.className === "cs-more-runes-toggle");
   assert.ok(toggle, "more runes stay folded into the list");
-  assert.equal(toggle.props["aria-label"], "Show 1 more main runes");
-  assert.match(textOf(toggle), /Other keystones/);
+  assert.equal(toggle.props["aria-label"], "Keystones and presets");
   assert.ok(!nodes(h.tree()).some(n => n.props.className?.includes("cs-more-rune-row")), "rows stay hidden until opened");
-  toggle.props.onClick(); await h.flush();
+  nodes(h.tree()).find(n => n.type === "popover" && n.props.onOpenChange).props.onOpenChange(true); await h.flush();
   const moreRow = nodes(h.tree()).find(n => n.props.className?.includes("cs-more-rune-row"));
   assert.ok(moreRow, "opening shows the other keystone as a build row");
   assert.match(textOf(moreRow), /Dark Harvest/);
   assert.match(textOf(moreRow), /250 games/);
-  assert.match(textOf(h.tree()), /Builds · Top/);
+  assert.ok(nodes(h.tree()).some(n => n.props["aria-label"] === "Builds · Top"));
   assert.match(textOf(h.tree()), /Inferred/);
   moreRow.props.onClick(); await h.flush();
   assert.deepEqual(h.calls.findLast(c => c.name === "get_keystone_build").args, {
@@ -478,6 +575,20 @@ test("draft more main runes excludes shown keystones and loads a chosen full bui
   assert.ok(!nodes(h.tree()).some(n => n.props.className === "cs-more-runes-toggle"), "hide when no other keystones remain");
   button(h, "Apply all").props.onClick(); await h.flush();
   assert.equal(h.calls.find(c => c.name === "apply_rune_page").args.selection.keystone, 8128);
+});
+
+test("named presets share the overflow menu with eight keystones", async () => {
+  const keystonePresets = [8005, 8008, 8021, 8112, 8124, 8128, 8214, 8230].map(keystone => ({ ...build().runes, keystone, title: `Rune ${keystone}` }));
+  const liveView = { ...fixtureView("locked"), keystonePresets };
+  const { h } = panel({ liveView }, { get_rune_presets: [{ name: "My Akali page", selection: runeTypes.selectionFromPreset(build().runes) }] });
+  await h.flush();
+  nodes(h.tree()).find(n => n.type === "popover" && n.props.onOpenChange).props.onOpenChange(true);
+  await h.flush();
+  assert.equal(nodes(h.tree()).filter(n => n.props.className === "cs-build-option cs-more-rune-row").length, 8);
+  button(h, "My Akali page").props.onClick();
+  await h.flush();
+  assert.ok(nodes(h.tree()).some(n => n.props["aria-label"] === "Keystones and presets, My Akali page selected"));
+  assert.ok(!nodes(h.tree()).some(n => n.props.className?.includes("cs-build-options")));
 });
 
 
@@ -516,9 +627,8 @@ test("draft BuildPanel combines champion identity, capitalized lane and controls
   assert.match(textOf(head), /51\.0% in this lane/);
   assert.match(textOf(head), /Role pickers/);
   assert.equal(nodes(head).find(n => n.props.className === "cs-build-selected"), undefined, "a standard build repeats neither lane nor build name");
-  nodes(h.tree()).find(n => n.props.className === "cs-build-row is-pro").props.onClick();
-  await h.flush();
-  const proHead = nodes(h.tree()).find(n => n.props.className === "cs-build-head cs-toolbar");
+  await openPro(h);
+  const proHead = nodes(h.tree()).find(n => n.props.className === "cs-pro-sheet-head");
   assert.match(textOf(nodes(proHead).find(n => n.props.className === "cs-build-selected")), /Demo Pro’s build.*G2.*2h ago/);
   assert.ok(nodes(proHead).some(n => n.props.className === "fa-seg cs-pro-part"));
   h.render({ ...props, lane: "adc", build: null, loading: false });
@@ -553,7 +663,7 @@ test("a draft build header names only a pro build or a rank fallback", async () 
   assert.equal(selectedIn(h), undefined);
   h.render({ ...full, build: { ...full.build, fromTier: "emerald_plus" } }); await h.flush();
   assert.equal(textOf(selectedIn(h)), "From Emerald+ games");
-  nodes(h.tree()).find(n => n.props.className === "cs-build-row is-pro").props.onClick(); await h.flush();
+  await openPro(h);
   assert.match(textOf(selectedIn(h)), /Demo Pro’s build.*G2.*2h ago/);
 });
 
@@ -596,4 +706,330 @@ test("Normal Draft picks spells on the D and F tiles, not toolbar pickers", asyn
   panel.props.spellPicker.onPick("f", 4);
   assert.deepEqual(picks, [["f", 4]]);
   assert.equal(nodes(panel.props.children).some(n => /^Summoner/.test(n.props?.label ?? "")), false);
+});
+
+test("tier list row counters run two at a time and drop queued lookups when cancelled", async () => {
+  const { counterQueue } = harness("./ChampionTierList.tsx", "counterQueue", {}, "visible", {
+    modules: { "./MatchupStrip": {}, "./NearViewport": {}, "./ui/Tooltip": {}, "./ui/States": {}, "../runes/CachedBadge": {} },
+  }).exports;
+  const enqueue = counterQueue(2);
+  const started = [], finish = [];
+  const job = id => () => { started.push(id); return new Promise(resolve => finish.push(resolve)); };
+  enqueue(job(1)); enqueue(job(2));
+  const cancelThird = enqueue(job(3));
+  enqueue(job(4));
+  assert.deepEqual(started, [1, 2]);
+  cancelThird();
+  finish[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [1, 2, 4], "a cancelled row never fetches");
+});
+
+test("pro and OTP rows load collapsed with the pro's team and a full skill matrix when opened", async () => {
+  const match = {
+    matchId: 1, region: "KR", proName: "Faker", team: "T1", league: "LCK", otp: false, win: false, playedAgo: "1d ago", patch: "16.23",
+    keystone: 8112, primaryPageId: 8100, secondaryPageId: 8300, primaryRunes: [], secondaryRunes: [], shards: [], kills: 1, deaths: 2, assists: 3,
+    spells: [4, 14], finalItems: [], completedItems: [], itemPath: [], skillOrder: [..."QWEQQRQEQEREEWWRWW"],
+  };
+  const view = { matches: [match], hasMore: false, stale: false, unavailable: false };
+  const h = harness("./ChampionProBuilds.tsx", "ChampionProBuilds", { get_pro_builds: ({ isOtp }) => isOtp ? { ...view, matches: [] } : view }, "visible", {
+    modules: {
+      "./ChampionBuildParts": { runeNames: () => new Map(), spellName: () => "", SkillPriority: "skill-priority", ChampionSkill: "skill" },
+      "./PlayerPhoto": { usePlayerPhoto: () => null }, "../runes/TeamLogo": { TeamLogo: "team-logo" },
+      "./champ-select-pro": { mergeProPage: (_, next) => next },
+    },
+  });
+  h.render({ championId: 7, lane: "mid", champions: [], abilities: [], catalog: null });
+  await h.flush();
+  const row = nodes(h.tree()).find(node => node.type?.name === "ProRow");
+  assert.equal(row.props.open, false, "no row opens on load");
+  const card = row.type({ ...row.props, open: true });
+  assert.equal(card.props["data-win"], false);
+  assert.equal(nodes(card).find(node => node.type === "team-logo").props.team, "T1");
+  const matrix = nodes(card).find(node => node.type === "table");
+  const cells = nodes(matrix).filter(node => node.type === "td");
+  assert.equal(cells.length, 4 * 18);
+  assert.equal(cells.filter(cell => cell.props["data-filled"]).length, 18);
+});
+
+const tierRow = (championId, name, games) => ({ championId, name, tier: "S", winPct: 52, pickPct: 8, banPct: 4, games });
+const counterView = (championId, beats) => ({ championId, championName: "", position: "top", bestInto: [], beats, unavailable: false, stale: false, updatedAt: null });
+const counterRow = (championId, name, delta) => ({ championId, name, winPct: 50 + delta, delta, games: 900, lowSample: false });
+
+test("returning to the tier list renders cached rows and fetched counters at once without new IPC", async () => {
+  championsCache.clearChampionsCache();
+  const lists = { top: [tierRow(266, "Aatrox", 900)], jungle: [tierRow(64, "Lee Sin", 800)], mid: [tierRow(103, "Ahri", 700)], adc: [tierRow(222, "Jinx", 600)], support: [tierRow(412, "Thresh", 500)] };
+  const counters = counterView(266, [counterRow(24, "Jax", -3)]);
+  const commands = {
+    get_champion_list: [{ id: 266, name: "Aatrox" }],
+    get_tier_list: ({ position }) => ({ rows: lists[position], unavailable: false, stale: false, updatedAt: null }),
+    full_app_matchups: counters,
+  };
+  const environment = { modules: {
+    "./championsCache": championsCache, "./art": { useChampionArt: () => null }, "./useMatchupGuide": { useMatchupGuide: () => ({}) },
+    "./ChampionTierList": { ChampionTierList: "tier-list" },
+  } };
+  const props = { matchups: false, onSelectionChange() {} };
+  const first = harness("./Champions.tsx", "default", commands, "visible", environment);
+  assert.equal(first.render(props).props.list, null, "a cold visit loads");
+  const loaded = (await first.flush()).props;
+  assert.equal(loaded.list.rows.length, 5);
+  assert.equal(await loaded.loadCounters(266, "top", "emerald_plus"), counters);
+  assert.equal(first.calls.filter(call => call.name === "get_tier_list").length, 5);
+
+  // Switching pages unmounts Champions; the next mount renders from the session cache.
+  const second = harness("./Champions.tsx", "default", commands, "visible", environment);
+  const remounted = second.render(props).props;
+  assert.deepEqual(remounted.list.rows, loaded.list.rows, "no skeleton on return");
+  assert.equal(await remounted.loadCounters(266, "top", "emerald_plus"), counters);
+  await second.flush();
+  assert.deepEqual(second.calls, []);
+});
+
+test("tier list counters fetched this session render at once without queuing again", async () => {
+  championsCache.clearChampionsCache();
+  await championsCache.counterViews.load(championsCache.championKey(266, "top", "emerald_plus"),
+    async () => counterView(266, [counterRow(24, "Jax", -3), counterRow(122, "Darius", -1), counterRow(86, "Garen", 2)]));
+  const h = harness("./ChampionTierList.tsx", "TierCounters", {}, "visible", {
+    modules: { "./championsCache": championsCache, "./MatchupStrip": {}, "./NearViewport": {}, "./ui/Tooltip": { Tooltip: "tooltip" }, "./ui/States": {}, "../runes/CachedBadge": {} },
+  });
+  const queued = [];
+  const tree = h.render({ id: 266, role: "top", tier: "emerald_plus", enqueue: job => { queued.push(job); return () => {}; },
+    loadCounters: () => assert.fail("cached counters are not fetched again") });
+  assert.deepEqual(tree.map(node => node.props.label.split(":")[0]), ["Jax", "Darius"]);
+  await h.flush();
+  assert.deepEqual(queued, []);
+
+  championsCache.clearChampionsCache();
+  assert.equal(championsCache.counterViews.peek(championsCache.championKey(266, "top", "emerald_plus")), undefined);
+});
+
+test("the champions session cache never keeps failed or unavailable results", async () => {
+  championsCache.clearChampionsCache();
+  await assert.rejects(championsCache.tierLists.load("top|gold", async () => { throw new Error("offline"); }));
+  assert.equal(championsCache.tierLists.peek("top|gold"), undefined);
+  await championsCache.tierLists.load("mid|gold", async () => ({ rows: [], unavailable: true, stale: false, updatedAt: null }));
+  assert.equal(championsCache.tierLists.peek("mid|gold"), undefined);
+  let loads = 0;
+  const load = async () => { loads++; return { rows: [], unavailable: false, stale: false, updatedAt: null }; };
+  await Promise.all([championsCache.tierLists.load("adc|gold", load), championsCache.tierLists.load("adc|gold", load)]);
+  assert.equal(loads, 1, "concurrent loads share one request");
+  assert.ok(championsCache.tierLists.peek("adc|gold"));
+  championsCache.clearChampionsCache();
+});
+
+const livePlayer = (key, side, overrides = {}) => ({
+  key, side, championId: side === "blue" ? 103 : 238, championName: side === "blue" ? "Ahri" : "Zed", riotId: `${key}#TEST`,
+  isSelf: false, isBot: false, position: "MIDDLE", spells: [4, 14], keystone: 8112, primaryStyle: 8100, secondaryStyle: 8300,
+  summonerLevel: 100, profileIcon: 1, solo: { tier: "GOLD", division: "II", lp: 40, wins: 30, losses: 20 }, flex: null,
+  history: { form: { games: 20, wins: 12, kills: 100, deaths: 50, assists: 80 }, onChampion: { games: 5, wins: 3, kills: 30, deaths: 10, assists: 20 }, mainRole: ["mid", 15], streak: 0, recent: [] },
+  badges: [{ kind: "streak-win", label: "3 win streak", detail: "Won the last 3 games" }], damage: "magic", status: "ready", live: null, ...overrides,
+});
+const liveView = () => ({
+  gameId: 1, queueId: 420, queue: "Ranked Solo/Duo", mapId: 11, gameTime: 600,
+  players: [livePlayer("Ally", "blue", { isSelf: true }), livePlayer("Enemy", "red", { live: { level: 9, kills: 3, deaths: 1, assists: 2, cs: 80, wardScore: 4, items: [], dead: false } })],
+  blue: { averageTier: "GOLD", averageDivision: "II", ranked: 1, physical: 40 }, red: { averageTier: "GOLD", averageDivision: "II", ranked: 1, physical: 70 },
+});
+function liveHarness() {
+  const damageIcon = harness("./ui/DamageIcon.tsx", "DamageIcon").exports;
+  return harness("./LiveGame.tsx", "LiveGameContent", {}, "visible", { modules: {
+    "./ui/DamageIcon": damageIcon, "./AbilityHover": { ChampionAbilitiesHover: function ChampionAbilitiesHover() {} },
+    "./LiveGamePlayer": { LiveGamePlayer: function LiveGamePlayer() {} }, "./ui/Tooltip": { Tooltip: "tooltip" }, "./ui/Slot": { Slot: "slot" },
+  } });
+}
+// Team, Row and DamageBar are hook-free, so the test expands them in place.
+const expand = (tree, name) => nodes(tree).filter(n => n.type?.name === name).map(n => ({ props: n.props, tree: n.type(n.props) }));
+
+test("live game tables show AD and AP in Swapper's damage colours and marks", () => {
+  const h = liveHarness();
+  h.render({ view: liveView(), error: "", loaded: true, championNames: new Map() });
+  const teams = expand(h.tree(), "Team");
+  assert.deepEqual(teams.map(t => t.props.side), ["blue", "red"]);
+  const bar = expand(teams[1].tree, "DamageBar")[0];
+  assert.equal(bar.props.physical, 70);
+  assert.match(textOf(bar.tree), /AD 70%.*30% AP/);
+  const icons = nodes(bar.tree).filter(n => n.type?.name === "DamageIcon").map(n => n.type(n.props));
+  assert.deepEqual(icons.map(svg => svg.props.children.props.d), [
+    "M1 12 11 2l-1 4 5-2-2 5-5 5-4 1 4-5-7 4Zm1-3 6-7 1 1-7 8Z",
+    "M13.9 1.8c1.6 1.5 1.6 3.9.2 5.4L8 13.3l.7-3.1-3.5 3.5.6-2.1L1 15l2.7-4.9-2 .7 3.8-4-.7-1.6 3.5-.8L11 1.7c.8-.8 2-.7 2.9.1Z",
+  ]);
+  const css = readFileSync(new URL("./live-game.css", import.meta.url), "utf8");
+  assert.match(css, /--lg-ad: #e06c4e;/);
+  assert.match(css, /--lg-ap: #4ea8de;/);
+});
+
+test("live game rows wrap the champion in the abilities hover and open the cooldown drawer on click", async () => {
+  const h = liveHarness();
+  h.render({ view: liveView(), error: "", loaded: true, championNames: new Map() });
+  const rows = expand(h.tree(), "Team").flatMap(t => expand(t.tree, "Row"));
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    const button = row.tree.props.children;
+    assert.equal(button.type, "button");
+    // No full-row tooltip: nested hovers (abilities, lane, badges) own their own popovers.
+    assert.notEqual(row.tree.type, "tooltip");
+    const hover = nodes(button).find(n => n.type?.name === "ChampionAbilitiesHover");
+    assert.equal(hover.props.championId, row.props.player.championId);
+    assert.equal(hover.props.name, row.props.player.championName);
+    assert.equal(nodes(hover.props.children).some(n => n.props?.className === "lg-portrait"), true);
+  }
+  const enemyButton = rows[1].tree.props.children;
+  assert.equal(nodes(enemyButton).some(n => n.props?.className === "lg-live"), true);
+  enemyButton.props.onClick();
+  h.render();
+  const drawer = nodes(h.tree()).find(n => n.type?.name === "LiveGamePlayer");
+  assert.equal(drawer.props.player.key, "Enemy");
+  assert.equal(drawer.props.enemy, true);
+
+  const panel = harness("./LiveGamePlayer.tsx", "LiveGamePlayer", {}, "visible", { effects: false, modules: {
+    "./art": { useChampionArt: () => null }, "./CooldownSheet": { CooldownSheet: "cooldown-sheet" },
+  } });
+  const enemy = liveView().players[1];
+  panel.render({ player: enemy, championNames: new Map(), enemy: true, onClose() {} });
+  const sheet = nodes(panel.tree()).find(n => n.type === "cooldown-sheet");
+  assert.deepEqual([sheet.props.championId, sheet.props.spells], [238, [4, 14]]);
+  assert.equal(textOf(panel.tree()).includes("·"), false);
+  panel.render({ player: enemy, championNames: new Map(), enemy: false, onClose() {} });
+  assert.equal(nodes(panel.tree()).some(n => n.type === "cooldown-sheet"), false);
+});
+
+test("player match history filters by queue and resets paging", async () => {
+  const game = (id, queue) => ({ id, queue, championId: 103, createdAt: id, duration: 1500, win: id % 2 === 0, kills: 5, deaths: 2, assists: 7,
+    metrics: [6, 50, 7, 500, 1, 1], items: [1001], spells: [], keystone: 0, cs: 180, level: 15, role: "mid", placement: 0, players: [], opponent: null });
+  const games = [...Array.from({ length: 12 }, (_, i) => game(i + 1, "solo")), game(13, "flex"), game(14, "normal")];
+  const profile = { player: { riotId: "Example#TEST", icon: null, level: 30 }, region: null, solo: null, flex: null, games, live: true, source: null, fetchedAt: 0, message: null };
+  const h = harness("./PlayerPage.tsx", "default", { full_app_player_profile: profile, full_app_player_live: { live: false, view: null, message: null } }, "visible", {
+    globals: { setInterval: () => 0, clearInterval: () => {} },
+    modules: { "./playerModel": playerModel, "./art": { useChampionArt: () => null },
+      "./Dashboard": { queueLabels: { solo: "Solo/Duo", flex: "Flex", normal: "Normal" }, RoleStrip: "role-strip", splitRiotId: liveGameModel.splitRiotId, titleCase: liveGameModel.titleCase } },
+  });
+  h.render({ riotId: "Example#TEST", snapshot: null, names: { 103: "Ahri" }, onBack() {}, onOpenMatch() {}, onOpenPlayer() {} });
+  await h.flush();
+  const pills = () => nodes(nodes(h.tree()).find(n => n.props?.role === "group")).filter(n => n.type === "button");
+  const shown = () => nodes(h.tree()).filter(n => n.type?.name === "MatchRow").map(n => n.props.game.queue);
+  assert.deepEqual(pills().map(textOf), ["All queues", "Solo/Duo", "Flex", "Normal"]);
+  assert.equal(pills()[0].props["aria-pressed"], true);
+  assert.equal(shown().length, 10);
+  nodes(h.tree()).find(n => n.props?.className === "player-more").props.onClick();
+  await h.flush();
+  assert.equal(shown().length, 14);
+  pills()[2].props.onClick();
+  await h.flush();
+  assert.deepEqual(shown(), ["flex"]);
+  assert.equal(pills()[2].props["aria-pressed"], true);
+  pills()[1].props.onClick();
+  await h.flush();
+  assert.equal(shown().length, 10);
+  assert.equal(nodes(h.tree()).find(n => n.props?.className === "player-more")?.type, "button");
+});
+
+test("player profile and live game copy and styles follow the anti-slop rules", () => {
+  for (const file of ["./PlayerPage.tsx", "./LiveGame.tsx", "./LiveGamePlayer.tsx"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.equal(/[·—]/.test(source), false, `${file} uses a middle dot or em dash`);
+    assert.equal(/<[a-z][\w-]*\s[^>]*\btitle=/.test(source), false, `${file} uses a native title tooltip`);
+  }
+  for (const file of ["./PlayerPage.css", "./live-game.css"]) {
+    const css = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.equal(/font-weight:\s*[789]00/.test(css), false, `${file} uses a heavy weight`);
+    assert.equal(/text-transform:\s*uppercase/.test(css), false, `${file} uses uppercase labels`);
+    assert.equal(/font-size:\s*(?:[0-9]|1[01])(?:\.\d+)?px/.test(css), false, `${file} has text under 12px`);
+  }
+});
+
+const liveRows = view => {
+  const h = liveHarness();
+  h.render({ view, error: "", loaded: true, championNames: new Map() });
+  return expand(h.tree(), "Team").flatMap(t => expand(t.tree, "Row"));
+};
+const expandAll = tree => nodes(tree).flatMap(n => ["Record", "RateBar"].includes(n.type?.name) ? [n, ...expandAll(n.type(n.props))] : [n]);
+
+test("live game lane cells show only the role; the main-role breakdown stays in the tooltip", () => {
+  const [row] = liveRows(liveView());
+  const lane = nodes(row.tree).find(n => n.props?.className === "lg-lane");
+  assert.equal(textOf(lane), "Mid");
+  assert.equal(nodes(lane).some(n => n.type === "small"), false);
+  const tooltip = nodes(row.tree).find(n => n.type === "tooltip" && n.props.children === lane);
+  assert.match(tooltip.props.label, /^Usually Mid \(15 of 20, estimated\)/);
+  const css = readFileSync(new URL("./live-game.css", import.meta.url), "utf8");
+  assert.match(css, /\.lg-lane \{[^}]*min-width: 0; overflow: hidden;/);
+});
+
+test("live game rates carry micro bars, framed loadout tiles and quiet empty slots", () => {
+  const [ranked] = liveRows(liveView());
+  const all = expandAll(ranked.tree);
+  const bars = all.filter(n => n.props?.className?.startsWith("lg-rate-bar"));
+  // Solo/Duo record (30W 20L), latest 20 (12 of 20) and on champion (3 of 5).
+  assert.deepEqual(bars.map(n => [n.props.className, n.props.style["--rate"]]), [["lg-rate-bar is-up", "60%"], ["lg-rate-bar is-up", "60%"], ["lg-rate-bar is-up", "60%"]]);
+  assert.deepEqual(all.filter(n => n.type === "slot").map(n => [n.props.kind, n.props.id, n.props.size]), [["spell", 4, 24], ["spell", 14, 24], ["rune", 8112, 24], ["rune", 8300, 24]]);
+  const newcomer = livePlayer("New", "blue", { solo: null, history: { ...livePlayer("x", "blue").history, onChampion: { games: 0, wins: 0, kills: 0, deaths: 0, assists: 0 } } });
+  const [row] = liveRows({ ...liveView(), players: [newcomer] });
+  const quiet = expandAll(row.tree).filter(n => n.props?.className === "lg-quiet").map(textOf);
+  assert.deepEqual(quiet, ["First game", "Waiting"]);
+  assert.equal(expandAll(row.tree).filter(n => n.props?.className?.startsWith("lg-rate-bar")).length, 1);
+});
+
+test("live game KDA ratios are tiered", async () => {
+  const h = liveHarness();
+  const { kdaTier } = h.exports;
+  assert.deepEqual([4.2, 3, 2.5, 1.9].map(kdaTier), ["is-great", "is-good", "", "is-low"]);
+});
+
+test("clicks inside the portalled abilities card never open the player drawer", () => {
+  const [row] = liveRows(liveView());
+  const player = nodes(row.tree).find(n => n.props?.className === "lg-player");
+  let stopped = 0;
+  const click = inside => player.props.onClick({ target: {}, currentTarget: { contains: () => inside }, stopPropagation: () => stopped++ });
+  click(false);
+  assert.equal(stopped, 1);
+  click(true);
+  assert.equal(stopped, 1);
+});
+
+test("player profiles use a solid matte canvas without ambient champion art", () => {
+  const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
+  assert.match(main, /activeBackdropSrc = playerId != null \? null :/);
+  const page = readFileSync(new URL("./PlayerPage.tsx", import.meta.url), "utf8");
+  assert.equal(/useAmbientChampion|useChampionArt|player-head-art/.test(page), false);
+  const css = readFileSync(new URL("./PlayerPage.css", import.meta.url), "utf8");
+  assert.match(css, /\.dashboard-main:has\(> :is\(\.player-page, \.player-live-game\)\) \{\s*background:\s*radial-gradient/);
+  assert.match(page, /className="nav-badge live player-live-badge"[\s\S]*?<i aria-hidden \/>LIVE<\/button>/);
+  assert.equal(/backdrop-filter|player-head-art/.test(css), false);
+});
+
+test("player profile: plain stat labels, aligned history columns, one header and horizontal role bars", async () => {
+  const page = readFileSync(new URL("./PlayerPage.tsx", import.meta.url), "utf8");
+  assert.equal(/\b(Swords|Crosshair|Wheat|Flame|Eye)\b/.test(page), false);
+  const css = readFileSync(new URL("./PlayerPage.css", import.meta.url), "utf8");
+  const tracks = [...css.matchAll(/--pm-cols: ([^;]+);/g)].map(m => m[1]);
+  assert.equal(tracks.length, 3);
+  assert.equal(tracks.some(t => /\bauto\b/.test(t)), false, "header and rows are separate grids, so no track may be auto");
+  assert.match(tracks[0], / 186px /);
+  for (const block of [".player-metrics {", ".player-history {", ".player-dossier {"]) {
+    const rule = css.slice(css.indexOf(block), css.indexOf("}", css.indexOf(block)));
+    assert.match(rule, /background: var\(--ui-surface-2\)/, block);
+  }
+  const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
+  assert.match(main, /playerId == null && <PageHeader/);
+
+  const game = (id, role, win) => ({ id, queue: "solo", championId: 103, createdAt: id, duration: 2176, win, kills: 1, deaths: 1, assists: 1,
+    metrics: [2, 50, 7, 500, 1, 1], items: [], spells: [], keystone: 0, cs: 100, level: 10, role, placement: 0, players: [], opponent: null });
+  const profile = { player: { riotId: "Example#TEST", icon: null, level: 30 }, region: null, solo: null, flex: null, live: true, source: null, fetchedAt: 0, message: null,
+    games: [game(1, "mid", true), game(2, "mid", false), game(3, "jungle", true)] };
+  const h = harness("./PlayerPage.tsx", "default", { full_app_player_profile: profile, full_app_player_live: { live: false, view: null, message: null } }, "visible", {
+    globals: { setInterval: () => 0, clearInterval: () => {} },
+    modules: { "./playerModel": playerModel, "./Dashboard": { queueLabels: { solo: "Solo/Duo" }, splitRiotId: liveGameModel.splitRiotId, titleCase: liveGameModel.titleCase } },
+  });
+  h.render({ riotId: "Example#TEST", snapshot: null, names: { 103: "Ahri" }, onBack() {}, onOpenMatch() {}, onOpenPlayer() {} });
+  await h.flush();
+  const bars = nodes(h.tree()).find(n => n.type?.name === "RoleBars");
+  const items = nodes(bars.type(bars.props)).filter(n => n.type === "li");
+  assert.deepEqual(items.map(li => textOf(li.props.children[0])), ["Mid", "Jungle", "Top", "Bot", "Support"]);
+  assert.equal(items[0].props.children[1].props.children.props.style.width, `${100 * 2 / 3}%`);
+  assert.deepEqual(items.map(li => textOf(li.props.children[2])), ["50%", "100%", "–", "–", "–"]);
+  assert.equal(items[2].props.className, "is-empty");
+  const row = nodes(h.tree()).find(n => n.type?.name === "MatchRow");
+  const result = nodes(row.type(row.props)).find(n => n.props?.className === "player-match-result");
+  assert.equal(textOf(result.props.children[0]), "Win36:16");
+  assert.equal(textOf(result.props.children[1]), "Solo/Duo" + runeTypes.fmtAgo(1));
 });

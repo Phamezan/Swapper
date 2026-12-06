@@ -23,7 +23,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use super::provider::{now_ms, DataKind};
 
-/// A cache file larger than this is ignored rather than loaded.
+/// A cache file larger than this (or the cache's own byte cap) is ignored rather than loaded.
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 /// The compact JSON frame around the entries: `{"entries":[]}`.
 const WRAPPER_LEN: usize = 14;
@@ -96,7 +96,10 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
     /// Opens the cache at `path`, loading whatever was persisted before. A
     /// missing or invalid file simply starts empty.
     pub fn open(path: Option<PathBuf>, ttl: Duration, max_entries: usize, max_bytes: usize) -> Self {
-        let entries = path.as_deref().and_then(load_file).unwrap_or_default();
+        let entries = path
+            .as_deref()
+            .and_then(|path| load_file(path, max_bytes))
+            .unwrap_or_default();
         Self {
             inner: Mutex::new(Inner { entries }),
             writer: Arc::new(Mutex::new(Writer::default())),
@@ -284,9 +287,10 @@ fn sorted_entries<T: Clone>(entries: &HashMap<String, Stored<T>>) -> Vec<StoredE
     sorted
 }
 
-fn load_file<T: DeserializeOwned>(path: &Path) -> Option<HashMap<String, Stored<T>>> {
+fn load_file<T: DeserializeOwned>(path: &Path, max_bytes: usize) -> Option<HashMap<String, Stored<T>>> {
     let metadata = std::fs::metadata(path).ok()?;
-    if metadata.len() > MAX_FILE_BYTES {
+    // A cache larger than 2 MB may legitimately persist up to its own cap.
+    if metadata.len() > MAX_FILE_BYTES.max(max_bytes as u64) {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;

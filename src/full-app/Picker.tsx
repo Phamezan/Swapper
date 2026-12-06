@@ -48,6 +48,7 @@ export const ROLES = [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["ad
 export function RankPicker({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
   return <Picker label="Rank" value={value} onChange={onChange} disabled={disabled} grid options={TIER_OPTIONS.map(option => ({ ...option, icon: <RankCrest tier={option.value} size={28} mode="desktop" /> }))} />;
 }
-export function ChampionPicker({ label, value, champions, onChange }: { label: string; value: number; champions: ChampionOption[]; onChange: (value: number) => void }) {
-  return <Picker label={label} value={String(value)} onChange={value => onChange(Number(value))} searchable options={[{ value: "0", label }, ...champions.map(champion => ({ value: String(champion.id), label: champion.name, icon: <ChampionIcon id={champion.id} name={champion.name} mode="desktop" /> }))]} />;
+export function ChampionPicker({ label, value, champions, onChange, allowClear = true }: { label: string; value: number; champions: ChampionOption[]; onChange: (value: number) => void; allowClear?: boolean }) {
+  const items = champions.map(champion => ({ value: String(champion.id), label: champion.name, icon: <ChampionIcon id={champion.id} name={champion.name} mode="desktop" /> }));
+  return <Picker label={label} value={String(value)} onChange={value => onChange(Number(value))} searchable options={allowClear ? [{ value: "0", label }, ...items] : items} />;
 }

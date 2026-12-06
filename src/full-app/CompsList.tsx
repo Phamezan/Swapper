@@ -1,10 +1,15 @@
+import { useMemo } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import { ChampionIcon } from "../runes/ChampionIcon";
+import { RoleIcon } from "../runes/RoleIcon";
+import { ComboChain } from "./ComboText";
 import { ChampionArt } from "./MatchupStrip";
 import { compCounterCountLabel, compCountersFor } from "./compCountersModel";
-import { STYLES, VARIATIONS, championId } from "./compsData";
+import { CHAMPION_NAMES, COMBO_TEXT_BY_ID, STYLES, VARIATIONS } from "./compsData";
 import {
   ROLES,
   partitionPlayable,
+  peakLabel,
   playerLabel,
   type CompOption,
   type Coverage,
@@ -17,6 +22,14 @@ import { Tooltip } from "./ui/Tooltip";
 
 const profileIcon = (id: number) => `https://cdn.communitydragon.org/latest/profile-icon/${id}`;
 const styleAnchorId = (name: string) => `cp-style-${name.toLowerCase().replace(/\s+/g, "-")}`;
+const ROLE_SHORT: Record<Role, string> = { top: "Top", jungle: "Jng", mid: "Mid", bot: "Bot", support: "Sup" };
+const STYLE_SHORT: Record<string, string> = {
+  Engage: "Engage",
+  Pick: "Pick",
+  Poke: "Poke",
+  "Protect the carry": "Protect",
+};
+const MAX_COUNTER_AVATARS = 3;
 
 export function ChampTip({ name, player }: { name: string; player?: TeamPlayer | null }) {
   return (
@@ -51,6 +64,7 @@ export function CompsList({
   includedTeam,
   tailored,
   canJudgeComps,
+  poolsLoadedCount,
   loadingPools,
   hasTeam,
   hideRest,
@@ -59,6 +73,7 @@ export function CompsList({
   onPeekLane,
   isPlayableComp,
   playableCount,
+  names,
   onSelect,
   onApplySwap,
   filter,
@@ -69,6 +84,7 @@ export function CompsList({
   includedTeam: TeamPlayer[];
   tailored: boolean;
   canJudgeComps: boolean;
+  poolsLoadedCount: number;
   loadingPools: boolean;
   hasTeam: boolean;
   hideRest: boolean;
@@ -77,12 +93,21 @@ export function CompsList({
   onPeekLane: (styleName: string) => void;
   isPlayableComp: (v: Variation) => boolean;
   playableCount: number;
+  names: ReadonlyMap<number, string>;
   onSelect: (v: Variation) => void;
   onApplySwap: (outPuuid: string, inPuuid: string) => void;
   filter: string;
   onFilterChange: (filter: string) => void;
 }) {
   const solo = !tailored && includedTeam.length === 1 && includedTeam[0].isSelf;
+  const partialPools = canJudgeComps && includedTeam.length > 1 && poolsLoadedCount < includedTeam.length;
+
+  const resolvedNames = useMemo(() => {
+    if (!names.size) return CHAMPION_NAMES;
+    const merged = new Map(CHAMPION_NAMES);
+    for (const [id, name] of names) merged.set(id, name);
+    return merged;
+  }, [names]);
 
   const sections = STYLES.map(style => {
     const sorted = VARIATIONS.filter(v => v.style === style.name).sort(
@@ -107,81 +132,152 @@ export function CompsList({
   const renderCard = (v: Variation, dim: boolean) => {
     const c = cover.get(v.id)!;
     const hint = hints.get(v.id);
-    const cores = v.slots.filter(s => s.options.some(o => o.core));
-    const coreRoles = new Set(cores.map(s => s.role));
-    const lead = (cores[0] ?? v.slots[2]).options[0];
-    const counterLabel = compCounterCountLabel(compCountersFor(v.id).length);
+    const coreSlots = v.slots.filter(s => s.options.some(o => o.core));
+    const coreRoles = new Set(coreSlots.map(s => s.role));
+    const coreChamps = coreSlots.flatMap(s => s.options.filter(o => o.core)).slice(0, 2);
+    const art = coreChamps.length ? coreChamps : [v.slots[2].options[0]];
+    const combo = COMBO_TEXT_BY_ID.get(v.id);
+    const counters = compCountersFor(v.id);
+    const counterLabel = compCounterCountLabel(counters.length);
+    const visibleCounters = counters.slice(0, MAX_COUNTER_AVATARS);
+    const extraCounters = Math.max(0, counters.length - MAX_COUNTER_AVATARS);
+    const peak = Math.max(v.power.early, v.power.mid, v.power.late);
+    const showCoverage = tailored && canJudgeComps;
 
     const renderSlot = (role: Role) => {
       const { champion, assignment } = slotPick(v, role, c);
+      const isCore = coreRoles.has(role);
       const stateCls = !assignment ? (hint ? "sub" : undefined) : assignment.player.isSelf ? "lit me" : "lit";
-      const cls = [coreRoles.has(role) ? "core" : null, stateCls].filter(Boolean).join(" ") || undefined;
+      const cls = [isCore ? "core" : null, stateCls].filter(Boolean).join(" ") || undefined;
       return (
-        <span key={role} className={cls}>
-          <ChampionIcon
-            id={champion.championId}
-            name={champion.name}
-            mode="desktop"
-            tip={<ChampTip name={champion.name} player={assignment?.player} />}
-          />
+        <span key={role} className="cp-slot-col">
+          <span className={cls}>
+            <ChampionIcon
+              id={champion.championId}
+              name={champion.name}
+              mode="desktop"
+              tip={<ChampTip name={champion.name} player={assignment?.player} />}
+            />
+          </span>
+          <span className={isCore ? "cp-slot-role is-core" : "cp-slot-role"}>
+            <RoleIcon role={role} size={12} mode="desktop" />
+            <span>{ROLE_SHORT[role]}</span>
+          </span>
         </span>
       );
     };
 
-    const footLeft =
-      hint && !dim ? (
-        <Tooltip label={`Swap ${playerLabel(hint.out)} for ${playerLabel(hint.inn)} to play this`}>
-          <span
-            className="cp-subhint"
-            role="button"
-            tabIndex={0}
-            onClick={e => {
-              e.stopPropagation();
-              onApplySwap(hint.out.puuid, hint.inn.puuid);
-            }}
-            onKeyDown={e => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                e.stopPropagation();
-                onApplySwap(hint.out.puuid, hint.inn.puuid);
-              }
-            }}
-          >
-            ⇄
-            <span>
-              Swap <b>{playerLabel(hint.out)}</b> → <b>{playerLabel(hint.inn)}</b>
-            </span>
-          </span>
-        </Tooltip>
-      ) : solo ? (
-        <small className="cp-card-solo">{soloNote(c)}</small>
-      ) : null;
+    const showSwap = Boolean(hint && !dim && canJudgeComps);
+    const showSolo = Boolean(solo && canJudgeComps && !showSwap);
 
     return (
-      <button key={v.id} type="button" className={`cp-var${dim ? " dim" : ""}`} onClick={() => onSelect(v)}>
-        <span className="cp-var-art" aria-hidden="true">
-          <ChampionArt id={lead.championId} name={lead.name} kind="splash" />
-        </span>
-        <span className="cp-var-h">
-          <strong>{v.name}</strong>
-          {tailored ? (
-            <span className={`cp-cv${c.count === 5 ? " full" : c.count === 4 ? " near" : ""}`}>{c.count}/5</span>
-          ) : null}
-        </span>
-        <span className="cp-lineup">{ROLES.map(renderSlot)}</span>
-        <span className="cp-var-foot">
-          {footLeft ?? <span />}
-          {counterLabel ? <span className="cp-counter-count">{counterLabel}</span> : <span />}
-        </span>
-      </button>
+      <article key={v.id} className={`cp-var${dim ? " dim" : ""}`}>
+        <button type="button" className="cp-var-open" onClick={() => onSelect(v)}>
+          <span className={`cp-var-hero${art.length > 1 ? " duo" : ""}`}>
+            <span className="cp-var-hero-art" aria-hidden="true">
+              {art.map(o => (
+                <ChampionArt key={o.championId} id={o.championId} name={o.name} kind="splash" />
+              ))}
+            </span>
+            {showCoverage && (
+              <span className={`cp-cv${c.count === 5 ? " full" : c.count === 4 ? " near" : ""}`}>
+                {c.count}/5
+              </span>
+            )}
+            {v.tags.length > 0 && <span className="cp-var-tags">{v.tags.slice(0, 2).join(" · ")}</span>}
+          </span>
+
+          <span className="cp-var-body">
+            <span className="cp-var-h">
+              <strong>{v.name}</strong>
+              {combo?.chain?.length ? (
+                <span className="cp-var-combo">
+                  <ComboChain chain={combo.chain} names={resolvedNames} />
+                </span>
+              ) : null}
+            </span>
+
+            <span className="cp-lineup">{ROLES.map(renderSlot)}</span>
+          </span>
+        </button>
+
+        <div className="cp-var-bottom">
+          {(showSwap || showSolo) && (
+            <div className="cp-var-covrow">
+              {showSwap && hint ? (
+                <Tooltip label={`Swap ${playerLabel(hint.out)} for ${playerLabel(hint.inn)} to play this`}>
+                  <button
+                    type="button"
+                    className="cp-subhint"
+                    onClick={() => onApplySwap(hint.out.puuid, hint.inn.puuid)}
+                  >
+                    <ArrowLeftRight size={14} aria-hidden="true" />
+                    <span>
+                      Swap in <b>{playerLabel(hint.inn)}</b> for <b>{playerLabel(hint.out)}</b>
+                    </span>
+                  </button>
+                </Tooltip>
+              ) : showSolo ? (
+                <small className="cp-card-solo">{soloNote(c)}</small>
+              ) : null}
+            </div>
+          )}
+
+          <div className="cp-var-foot">
+            <span className="cp-var-spike" aria-label={`Power curve: ${peakLabel(v)}`}>
+              <span className="cp-spike-bars" aria-hidden="true">
+                {[v.power.early, v.power.mid, v.power.late].map((val, i) => (
+                  <i key={i} className={val === peak ? "peak" : undefined} style={{ height: `${Math.max(24, val)}%` }} />
+                ))}
+              </span>
+              <span>{peakLabel(v)}</span>
+            </span>
+            {counters.length > 0 && counterLabel && (
+              <Tooltip
+                label={counterLabel}
+                content={
+                  <span className="cp-counter-tip">
+                    <b>{counterLabel}</b>
+                    {counters.slice(0, 6).map(entry => {
+                      const name = resolvedNames.get(entry.pick) ?? `Champion ${entry.pick}`;
+                      return (
+                        <span key={entry.id} className="cp-counter-tip-row">
+                          <ChampionIcon id={entry.pick} name={name} mode="desktop" />
+                          <span>{name}</span>
+                        </span>
+                      );
+                    })}
+                    {counters.length > 6 && <small>+{counters.length - 6} more</small>}
+                  </span>
+                }
+              >
+                <span className="cp-counter-stack" aria-label={counterLabel}>
+                  {visibleCounters.map(entry => (
+                    <span key={entry.id} className="cp-counter-av">
+                      <ChampionIcon id={entry.pick} name={resolvedNames.get(entry.pick) ?? `Champion ${entry.pick}`} mode="desktop" />
+                    </span>
+                  ))}
+                  {extraCounters > 0 && <span className="cp-counter-more">+{extraCounters}</span>}
+                </span>
+              </Tooltip>
+            )}
+          </div>
+        </div>
+      </article>
     );
   };
 
   return (
     <>
-      <div className="cp-filter-bar ans-bar">
-        <div className="ans-roles" role="tablist" aria-label="Filter comp styles">
-          <button type="button" role="tab" aria-selected={filter === "All"} className={filter === "All" ? "on" : ""} onClick={() => onFilterChange("All")}>
+      <div className="cp-filter-bar">
+        <div className="cp-archetypes" role="tablist" aria-label="Filter comp styles">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "All"}
+            className={`cp-arch-tab${filter === "All" ? " on" : ""}`}
+            onClick={() => onFilterChange("All")}
+          >
             <span>All</span>
             <em>{allCount}</em>
           </button>
@@ -191,10 +287,11 @@ export function CompsList({
               type="button"
               role="tab"
               aria-selected={filter === style.name}
-              className={filter === style.name ? "on" : ""}
+              className={`cp-arch-tab${filter === style.name ? " on" : ""}`}
+              style={{ "--tone": style.tone } as React.CSSProperties}
               onClick={() => onFilterChange(style.name)}
             >
-              <span>{style.name}</span>
+              <span>{STYLE_SHORT[style.name] ?? style.name}</span>
               <em>{count}</em>
             </button>
           ))}
@@ -210,20 +307,26 @@ export function CompsList({
             >
               <i aria-hidden="true" />
               {tailored
-                ? "Only comps our five can play"
+                ? "Playable with our roster"
                 : solo
-                  ? "Only comps I can play"
-                  : "Only comps we can play"}
+                  ? "Uses a pick I play"
+                  : "Uses one of our picks"}
               <em>{playableCount}</em>
             </button>
           </Tooltip>
         )}
       </div>
 
+      {partialPools && (
+        <Notice tone="info">
+          {poolsLoadedCount} of {includedTeam.length} pools available. Cards show confirmed matches only until the remaining pools load.
+        </Notice>
+      )}
+
       {loadingPools && hasTeam && <Skeleton label="Loading champion pools" rows={2} height={56} />}
 
       <div className="cp-styles-stack">
-        {shown.map(({ style, sorted, playable, rest, peek, showRest, vars }) => (
+        {shown.map(({ style, playable, rest, peek, showRest, vars }) => (
           <section
             key={style.name}
             id={styleAnchorId(style.name)}
@@ -232,46 +335,38 @@ export function CompsList({
             aria-label={style.name}
           >
             <div className="cp-style-hdr">
-              <ChampionArt id={championId(style.art)} name={style.art} kind="splash" />
-              <div>
-                {filter === "All" && <h2>{style.name}</h2>}
-                <p>{style.desc}</p>
-              </div>
-              <span className="cp-pill">
-                {hideRest && canJudgeComps && rest.length
-                  ? `${playable.length} of ${sorted.length} comps`
-                  : `${sorted.length} ${sorted.length === 1 ? "comp" : "comps"}`}
-              </span>
+              <h2>{style.name}</h2>
+              <p>{style.desc}</p>
             </div>
 
-            {hideRest && canJudgeComps && !peek && !playable.length && rest.length ? (
-              <Notice
-                tone="info"
-                action={
-                  <button type="button" className="cp-btn" onClick={() => onPeekLane(style.name)}>
-                    Show the {rest.length} anyway
-                  </button>
-                }
-              >
-                <b>No {style.name} comp here.</b> None of the {rest.length}{" "}
-                {tailored
-                  ? "is covered by your five"
-                  : includedTeam.length === 1
-                    ? "uses a champion you play"
-                    : "uses a champion one of you plays"}
-                .
-              </Notice>
-            ) : (
-              <div className="cp-cards-grid">
-                {vars.map(v => renderCard(v, canJudgeComps && showRest && rest.some(r => r.id === v.id)))}
-              </div>
-            )}
+              {hideRest && canJudgeComps && !peek && !playable.length && rest.length ? (
+                <Notice
+                  tone="info"
+                  action={
+                    <button type="button" className="cp-btn" onClick={() => onPeekLane(style.name)}>
+                      Show the {rest.length} anyway
+                    </button>
+                  }
+                >
+                  <b>No {style.name} comp here.</b> None of the {rest.length}{" "}
+                  {tailored
+                    ? "is covered by your five"
+                    : includedTeam.length === 1
+                      ? "uses a champion you play"
+                      : "uses a champion one of you plays"}
+                  .
+                </Notice>
+              ) : (
+                <div className="cp-cards-grid">
+                  {vars.map(v => renderCard(v, canJudgeComps && !partialPools && showRest && rest.some(r => r.id === v.id)))}
+                </div>
+              )}
 
-            {hideRest && canJudgeComps && !peek && playable.length > 0 && rest.length > 0 && (
-              <button type="button" className="f-more" onClick={() => onPeekLane(style.name)}>
-                +{rest.length} hidden · show
-              </button>
-            )}
+              {hideRest && canJudgeComps && !peek && playable.length > 0 && rest.length > 0 && (
+                <button type="button" className="f-more" onClick={() => onPeekLane(style.name)}>
+                  +{rest.length} hidden · show
+                </button>
+              )}
           </section>
         ))}
       </div>

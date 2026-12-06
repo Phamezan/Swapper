@@ -2,7 +2,7 @@
 //! champion's overview with its most common build. Shared by the desktop
 //! flyout and the phone remote.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::data;
 use super::duos::{self, DuoList};
@@ -12,7 +12,7 @@ use super::overview::{self, Damage, Overview};
 use super::provider::Sourced;
 use super::tier_history;
 use super::tierlist::{self, TierList, TierRow};
-use super::view::{self, KeystoneBuildView};
+use super::view::{self, ItemView, KeystoneBuildView};
 
 // ---------------------------------------------------------------------------
 // Tier list
@@ -206,6 +206,44 @@ pub struct ChampionBuildView {
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SlotItemStatView {
+    pub id: i64,
+    pub name: String,
+    pub win_pct: f64,
+    pub pick_pct: f64,
+    pub games: u64,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CorePathView {
+    pub items: Vec<ItemView>,
+    pub first_item_id: i64,
+    pub win_pct: f64,
+    pub pick_pct: f64,
+    pub games: u64,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChampionItemStatsView {
+    pub cores2: Vec<CorePathView>,
+    pub cores3: Vec<CorePathView>,
+    pub first_items: Vec<ItemView>,
+    pub boots: Vec<SlotItemStatView>,
+    pub slots: [Vec<SlotItemStatView>; 5],
+    pub from_tier: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildKeystoneView {
+    pub id: i64,
+    pub games: u64,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChampionOverviewView {
     pub champion_id: i64,
     /// The Swapper role the page is for, or empty if unknown.
@@ -213,6 +251,8 @@ pub struct ChampionOverviewView {
     pub stats: Option<OverviewStatsView>,
     pub damage: Option<DamageView>,
     pub build: Option<ChampionBuildView>,
+    pub item_stats: Option<ChampionItemStatsView>,
+    pub keystones: Vec<BuildKeystoneView>,
     /// True when no overview could be loaded.
     pub unavailable: bool,
 }
@@ -240,7 +280,7 @@ pub async fn champion_overview_view(
     };
     let placement = placed.as_ref().and_then(|list| placement(&list.value, champion_id, &names));
     let item_names = match &found {
-        Some(sourced) if sourced.value.build.is_some() => items::names().await,
+        Some(sourced) if sourced.value.build.is_some() || sourced.value.item_stats.is_some() || !sourced.value.core_sets.is_empty() => items::names().await,
         _ => Default::default(),
     };
     build_overview(champion_id, found, placement, &item_names)
@@ -279,6 +319,103 @@ fn percent_split(damage: &Damage) -> DamageView {
     }
 }
 
+#[derive(Default)]
+struct CoreTotals {
+    order_games: HashMap<Vec<i64>, u64>,
+    weighted_wins: f64,
+    pick_pct: f64,
+    games: u64,
+}
+
+/// LoLalytics uses `9999` as a placeholder sentinel (e.g. "No boots"); drop it
+/// and any item missing from a loaded Data Dragon catalog.
+fn is_real_item(id: i64, names: &HashMap<i64, String>) -> bool {
+    id > 0 && id != 9999 && (names.len() <= 20 || names.contains_key(&id))
+}
+
+fn core_paths(
+    rows: &[lolalytics::CoreBuildRow],
+    strip_boots: bool,
+    names: &HashMap<i64, String>,
+) -> Vec<CorePathView> {
+    let mut groups = HashMap::<Vec<i64>, CoreTotals>::new();
+    for row in rows {
+        if row.games == 0 || !row.win_pct.is_finite() || !row.pick_pct.is_finite()
+            || row.items.iter().any(|id| !is_real_item(*id, names))
+        {
+            continue;
+        }
+        let order: Vec<_> = row.items.iter().copied()
+            .filter(|id| !strip_boots || !items::is_known_boots(*id))
+            .collect();
+        let mut key = order.clone();
+        key.sort_unstable();
+        key.dedup();
+        let expected = if strip_boots { 2 } else { 3 };
+        if order.len() != expected || key.len() != expected {
+            continue;
+        }
+        let totals = groups.entry(key).or_default();
+        *totals.order_games.entry(order).or_default() += row.games;
+        totals.weighted_wins += row.win_pct * row.games as f64;
+        totals.pick_pct += row.pick_pct;
+        totals.games += row.games;
+    }
+
+    let mut paths: Vec<_> = groups.into_iter().collect();
+    paths.sort_by(|(left_key, left), (right_key, right)| {
+        right.games.cmp(&left.games).then_with(|| left_key.cmp(right_key))
+    });
+    if !strip_boots && paths.first().is_some_and(|(_, row)| row.games >= 30) {
+        paths.retain(|(_, row)| row.games >= 30);
+    }
+    paths.into_iter().filter_map(|(_, row)| {
+        let (order, _) = row.order_games.into_iter().max_by(|(left, left_games), (right, right_games)| {
+            left_games.cmp(right_games).then_with(|| right.cmp(left))
+        })?;
+        Some(CorePathView {
+            first_item_id: *order.iter().find(|id| !items::is_known_boots(**id))?,
+            items: order.iter().map(|id| named_item(*id, names)).collect(),
+            win_pct: row.weighted_wins / row.games as f64,
+            pick_pct: row.pick_pct,
+            games: row.games,
+        })
+    }).take(24).collect()
+}
+
+fn named_item(id: i64, names: &HashMap<i64, String>) -> ItemView {
+    ItemView { id, name: names.get(&id).cloned().unwrap_or_default() }
+}
+
+fn champion_item_stats(overview: &Overview, names: &HashMap<i64, String>) -> Option<ChampionItemStatsView> {
+    let cores2 = core_paths(&overview.core_sets, true, names);
+    let cores3 = core_paths(&overview.core_sets, false, names);
+    if overview.item_stats.is_none() && cores2.is_empty() && cores3.is_empty() {
+        return None;
+    }
+
+    let openings: Vec<_> = cores3.iter().chain(&cores2).map(|row| row.first_item_id).collect();
+    let mut by_share: Vec<_> = overview.first_items.iter().filter(|row| openings.contains(&row.id)).collect();
+    by_share.sort_by(|a, b| b.pick_pct.total_cmp(&a.pick_pct).then_with(|| b.games.cmp(&a.games)).then_with(|| a.id.cmp(&b.id)));
+    let mut seen = HashSet::new();
+    let first_items = by_share.into_iter().map(|row| row.id).chain(openings)
+        .filter(|id| seen.insert(*id)).take(6).map(|id| named_item(id, names)).collect();
+    let slots_view = |rows: &[lolalytics::SlotItemRow]| rows.iter()
+        .filter(|row| is_real_item(row.id, names))
+        .map(|row| SlotItemStatView {
+            id: row.id,
+            name: names.get(&row.id).cloned().unwrap_or_default(),
+            win_pct: row.win_pct,
+            pick_pct: row.pick_pct,
+            games: row.games,
+        })
+        .collect();
+    let (boots, slots) = overview.item_stats.as_ref().map(|stats| {
+        (slots_view(&stats.boots), std::array::from_fn(|index| slots_view(&stats.slots[index])))
+    }).unwrap_or_default();
+    Some(ChampionItemStatsView { cores2, cores3, first_items, boots, slots, from_tier: overview.item_stats_tier.clone() })
+}
+
 fn build_overview(
     champion_id: i64,
     found: Option<Sourced<Overview>>,
@@ -292,6 +429,8 @@ fn build_overview(
             stats: None,
             damage: None,
             build: None,
+            item_stats: None,
+            keystones: Vec::new(),
             unavailable: true,
         };
     };
@@ -302,6 +441,11 @@ fn build_overview(
         ..
     } = sourced;
     let stats = &overview.stats;
+    let item_stats = champion_item_stats(&overview, item_names);
+    let keystones = overview.keystones.iter().map(|rune| BuildKeystoneView {
+        id: rune.id,
+        games: rune.games,
+    }).collect();
     let build = overview.build.map(|build| ChampionBuildView {
         runes: overview.runes.map(|runes| ChampionRunesView {
             keystone: runes.keystone,
@@ -331,6 +475,8 @@ fn build_overview(
         }),
         damage: overview.damage.as_ref().map(percent_split),
         build,
+        item_stats,
+        keystones,
         unavailable: false,
     }
 }
@@ -444,6 +590,10 @@ mod tests {
             win: None,
             build_tier: None,
             keystones: Vec::new(),
+            first_items: Vec::new(),
+            core_sets: Vec::new(),
+            item_stats: None,
+            item_stats_tier: None,
             runes: Some(MatchupRunes {
                 keystone: 8112,
                 ..MatchupRunes::default()
@@ -469,6 +619,43 @@ mod tests {
         assert_eq!(build.spells, vec![4, 14]);
         assert_eq!(build.items.items.len(), 3);
         assert_eq!(build.runes.expect("runes").keystone, 8112);
+    }
+
+    #[test]
+    fn core_paths_merge_orders_before_the_floor_and_strip_boots_across_choices() {
+        let mut overview = overview();
+        let core = |items, games, win_pct, pick_pct| lolalytics::CoreBuildRow { items, games, win_pct, pick_pct };
+        overview.core_sets = vec![
+            core([3009, 3083, 3742], 20, 60.0, 2.0),
+            core([3742, 3083, 3009], 10, 30.0, 1.0),
+            core([3742, 3047, 3083], 40, 50.0, 4.0),
+            core([3047, 3083, 3742], 35, 50.0, 3.5),
+            core([3009, 3047, 4401], 40, 60.0, 4.0),
+            core([3009, 3083, 4401], 4, 25.0, 0.4),
+        ];
+        overview.first_items = vec![
+            lolalytics::FirstItemShare { id: 3742, pick_pct: 10.0, win_pct: None, games: 100 },
+            lolalytics::FirstItemShare { id: 3083, pick_pct: 40.0, win_pct: None, games: 400 },
+        ];
+        overview.item_stats = Some(lolalytics::ItemStats {
+            boots: vec![
+                lolalytics::SlotItemRow { id: 9999, win_pct: 40.0, pick_pct: 1.0, games: 500 },
+                lolalytics::SlotItemRow { id: 3009, win_pct: 55.0, pick_pct: 50.0, games: 5000 },
+            ],
+            slots: Default::default(),
+        });
+        let stats = champion_item_stats(&overview, &HashMap::from([(3083, "Heartsteel".into())])).unwrap();
+        assert_eq!(stats.boots.iter().map(|b| b.id).collect::<Vec<_>>(), [3009]);
+        let swift = stats.cores3.iter().find(|row| row.games == 30).unwrap();
+        assert_eq!(swift.items.iter().map(|item| item.id).collect::<Vec<_>>(), [3009, 3083, 3742]);
+        assert_eq!((swift.first_item_id, swift.win_pct, swift.pick_pct), (3083, 50.0, 3.0));
+        assert!(!stats.cores3.iter().any(|row| row.games == 4));
+        assert_eq!(stats.cores2.len(), 2);
+        let pair = &stats.cores2[0];
+        assert_eq!(pair.items.iter().map(|item| item.id).collect::<Vec<_>>(), [3083, 3742]);
+        assert_eq!((pair.first_item_id, pair.games, pair.win_pct, pair.pick_pct), (3083, 105, 50.0, 10.5));
+        assert_eq!(stats.first_items.iter().map(|item| item.id).collect::<Vec<_>>(), [3083, 3742, 4401]);
+        assert_eq!(stats.first_items[0].name, "Heartsteel");
     }
 
     #[test]

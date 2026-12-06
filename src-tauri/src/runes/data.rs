@@ -47,6 +47,15 @@ pub(super) fn keystone_fetches() -> &'static tokio::sync::Semaphore {
     KEYSTONE_FETCHES.get_or_init(|| tokio::sync::Semaphore::new(3))
 }
 
+/// Matchup tables (u.gg per-champion matchups, lolalytics counters pages) get
+/// their own permits: the tier list asks for dozens of rows at once, and they
+/// must never queue tier lists or a champion's overview behind them.
+static COUNTER_FETCHES: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+
+pub(super) fn counter_fetches() -> &'static tokio::sync::Semaphore {
+    COUNTER_FETCHES.get_or_init(|| tokio::sync::Semaphore::new(2))
+}
+
 fn catalog_lock() -> &'static tokio::sync::Mutex<()> {
     CATALOG_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }

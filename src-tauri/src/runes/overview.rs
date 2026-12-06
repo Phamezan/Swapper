@@ -19,8 +19,8 @@ use super::RuneError;
 
 use std::sync::OnceLock;
 
-const LAST_GOOD_MAX_ENTRIES: usize = 64;
-const LAST_GOOD_MAX_BYTES: usize = 1024 * 1024;
+const LAST_GOOD_MAX_ENTRIES: usize = 128;
+const LAST_GOOD_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OverviewStats {
@@ -60,6 +60,17 @@ pub struct Overview {
     /// How often each rune is played here; see [`lolalytics::keystone_shares`].
     #[serde(default)]
     pub keystones: Vec<lolalytics::KeystoneShare>,
+    /// First-item pick shares on this page; see [`lolalytics::first_item_shares`].
+    #[serde(default)]
+    pub first_items: Vec<lolalytics::FirstItemShare>,
+    /// Jointly observed 3-item cores; see [`lolalytics::core_build_rows`].
+    #[serde(default)]
+    pub core_sets: Vec<lolalytics::CoreBuildRow>,
+    #[serde(default)]
+    pub item_stats: Option<lolalytics::ItemStats>,
+    /// Only set when the item tables and core rows are borrowed from a wider bracket.
+    #[serde(default)]
+    pub item_stats_tier: Option<String>,
     pub runes: Option<MatchupRunes>,
     pub spells: Option<[i64; 2]>,
     pub skill_order: Option<String>,
@@ -150,6 +161,10 @@ pub fn parse_overview(html: &str, champion_id: i64) -> Option<Overview> {
         win: builds.and_then(|builds| builds.win),
         build_tier: None,
         keystones: lolalytics::keystone_shares(objs),
+        first_items: lolalytics::first_item_shares(objs),
+        core_sets: lolalytics::core_build_rows(objs),
+        item_stats: lolalytics::item_stats(objs),
+        item_stats_tier: None,
         runes: details.runes,
         spells: details.spells,
         skill_order: details.skill_order,
@@ -261,6 +276,7 @@ fn with_wider_build(merged: Option<Sourced<Overview>>, wider: Sourced<Overview>,
     let Some(mut merged) = merged else {
         let mut wider = wider;
         wider.value.build_tier = Some(tier.to_string());
+        wider.value.item_stats_tier = Some(tier.to_string());
         return wider;
     };
     merged.value.build = wider.value.build;
@@ -269,6 +285,12 @@ fn with_wider_build(merged: Option<Sourced<Overview>>, wider: Sourced<Overview>,
     merged.value.spells = wider.value.spells;
     merged.value.skill_order = wider.value.skill_order;
     merged.value.keystones = wider.value.keystones;
+    if merged.value.item_stats.is_none() {
+        merged.value.first_items = wider.value.first_items;
+        merged.value.core_sets = wider.value.core_sets;
+        merged.value.item_stats = wider.value.item_stats;
+        merged.value.item_stats_tier = Some(tier.to_string());
+    }
     merged.value.build_tier = Some(tier.to_string());
     merged
 }
@@ -289,6 +311,10 @@ fn merge_sources(
             stats.value.spells = details.value.spells;
             stats.value.skill_order = details.value.skill_order.clone();
             stats.value.keystones = details.value.keystones.clone();
+            stats.value.first_items = details.value.first_items.clone();
+            stats.value.core_sets = details.value.core_sets.clone();
+            stats.value.item_stats = details.value.item_stats.clone();
+            stats.value.item_stats_tier = details.value.item_stats_tier.clone();
             // Build consumers use this metadata to decide whether to trust it.
             stats.stale |= details.stale;
             stats.fetched_at = details.fetched_at;
@@ -314,8 +340,11 @@ async fn load_lolalytics(
         return Ok(cached);
     }
     if let Some(found) = last_good().fresh(&key) {
-        super::shared().overviews.store(key.clone(), found.value);
-        return Ok(stale(&key));
+        if found.value.build.is_none() || has_item_tables(&found.value) {
+            super::shared().overviews.store(key.clone(), found.value.clone());
+            // A disk hit within the TTL is current data, not a fallback.
+            return Ok(Some(Sourced { value: found.value, provider: Provider::Lolalytics, stale: false, fetched_at: Some(found.fetched_at) }));
+        }
     }
     let _permit = keystone_fetches()
         .acquire()
@@ -354,6 +383,15 @@ async fn load_lolalytics(
             Ok(stale(&key))
         }
     }
+}
+
+/// Whether a cached overview carries the item tables the Items and Build pages
+/// need; entries saved before they were parsed (or with every table empty) refetch.
+fn has_item_tables(overview: &Overview) -> bool {
+    !overview.first_items.is_empty()
+        && overview.item_stats.as_ref().is_some_and(|stats| {
+            !stats.boots.is_empty() || stats.slots.iter().any(|rows| !rows.is_empty())
+        })
 }
 
 fn cached(key: &str) -> Option<Option<Sourced<Overview>>> {
@@ -450,6 +488,50 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!((merged.value.stats.games, merged.value.win), (1000, Some(win)));
+    }
+
+    #[test]
+    fn wider_item_stats_keep_their_source_bracket_only_when_borrowed() {
+        let html = include_str!("../../tests/fixtures/lolalytics-ahri-mid-overview.html");
+        let wider = parse_overview(html, 103).unwrap();
+        let tables = wider.item_stats.as_ref().unwrap();
+        assert_eq!((tables.boots[0].id, tables.boots[0].games), (3020, 9847));
+        assert!(tables.slots[2..].iter().all(Vec::is_empty));
+        assert!(!wider.first_items.is_empty() && !wider.core_sets.is_empty());
+
+        let source = Sourced::fresh(wider.clone(), Provider::Lolalytics);
+        let current = Sourced::fresh(Overview::default(), Provider::Ugg);
+        let merged = with_wider_build(Some(current), source.clone(), "emerald_plus").value;
+        assert_eq!(merged.item_stats_tier.as_deref(), Some("emerald_plus"));
+        assert_eq!(merged.item_stats, wider.item_stats);
+        assert_eq!(merged.core_sets, wider.core_sets);
+
+        let mut current = wider.clone();
+        current.core_sets.clear();
+        let merged = with_wider_build(Some(Sourced::fresh(current, Provider::Lolalytics)), source, "emerald_plus").value;
+        assert!(merged.item_stats_tier.is_none() && merged.core_sets.is_empty());
+        assert_eq!(merged.item_stats, wider.item_stats);
+    }
+
+    #[test]
+    fn cached_overviews_without_item_tables_refetch() {
+        // Row shape from a live lolalytics build page (Ekko jungle, Emerald+, 2026-12-05):
+        // [id, win %, pick %, games, average purchase time].
+        let objs = vec![
+            serde_json::json!({"boots":"1","item1":"2","item2":"2","item3":"2","item4":"2","item5":"2","builtBootSet3":[]}),
+            serde_json::json!([[3020, 52.76, 74.21, 113008, 15], [3111, 53.77, 13.59, 20695, 18]]),
+            serde_json::json!([[2510, 52.84, 61.21, 93209, 11], [3115, 52.43, 25.22, 38401, 10]]),
+        ];
+        let stats = lolalytics::item_stats(&objs).expect("live-shaped tables parse");
+        assert!(stats.slots.iter().all(|rows| rows.len() == 2) && stats.boots[0].games == 113008);
+
+        let first = lolalytics::FirstItemShare { id: 2510, pick_pct: 61.2, win_pct: Some(52.8), games: 93209 };
+        let mut overview = Overview { first_items: vec![first], item_stats: Some(stats), ..Default::default() };
+        assert!(has_item_tables(&overview));
+        overview.item_stats = Some(lolalytics::ItemStats { boots: vec![], slots: Default::default() });
+        assert!(!has_item_tables(&overview), "all-empty tables are as good as none");
+        overview.item_stats = None;
+        assert!(!has_item_tables(&overview));
     }
 
     #[test]

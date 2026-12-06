@@ -181,12 +181,12 @@ pub fn build_pool(history: &Value, mastery: &Value, puuid: &str, now_ms: u64) ->
 }
 
 
-/// Allies in 3+ deduped Flex/Clash games, most-shared first (max 4 before PUUID resolution).
+/// Allies in 3+ deduped Flex/Ranked 5s/Clash games, most-shared first (max 4 before PUUID resolution).
 pub fn count_allies(games: &[super::model::Game]) -> Vec<(String, u64)> {
     let mut seen: Vec<u64> = Vec::new();
     let mut counts: Vec<(String, u64)> = Vec::new();
     for game in games {
-        if !matches!(game.queue.as_str(), "flex" | "clash") || seen.contains(&game.id) { continue; }
+        if !matches!(game.queue.as_str(), "flex" | "ranked5s" | "clash") || seen.contains(&game.id) { continue; }
         seen.push(game.id);
         for p in &game.players {
             if p.me || !p.ally || p.riot_id.is_empty() { continue; }

@@ -15,7 +15,7 @@ export type Account = {
   /** What opens after switching to this account; null follows Settings. */
   launchTarget?: LaunchTarget | null;
 };
-export type LaunchTarget = "riot_client" | "league" | "valorant";
+export type LaunchTarget = "riot_client" | "league" | "tft" | "valorant";
 export type DetectedIdentity = {
   puuid: string;
   gameName: string;
@@ -117,6 +117,8 @@ export type FullAppBridge = {
   signedIn?: string | null;
   /** Restart the client behind the shared safety check; Accounts falls back to a plain switch without it. */
   onRestart?: () => void;
+  /** The shell's own "client closed" for the active account's launch target (the title bar dock's view). */
+  clientClosed?: boolean;
   onViewChange: (view: View) => void;
   onChampSelectChange: (active: boolean, phase: string) => void;
 };

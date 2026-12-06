@@ -64,3 +64,42 @@
 /* The open search box is already the obvious focus: a neutral edge instead of the brand ring. */
 .fa-frame .title-location.is-searching, .fa-frame .title-location.is-searching:focus-within { border-color: var(--ui-line-3); box-shadow: var(--ui-inner-hi); outline: none; }
 .fa-frame .title-location.is-searching :is(.location-search, .palette-input, input) { outline: none; }
+
+/* ---------- Title bar, 46px (ADR 2026-12-05-titlebar-client-dock) ----------
+   Brand zone as wide as the sidebar, flat history buttons, a recessed breadcrumb omnibox centred between two
+   drag spacers, the client dock in a fixed-width slot so nothing shifts between its states, then flush window buttons. */
+.fa-frame { grid-template-rows: 46px minmax(0, 1fr); }
+.fa-frame .title-bar { gap: 8px; padding: 0; }
+.fa-frame .title-brand { width: 260px; padding-left: 16px; font-size: 22px; }
+.fa-frame .title-location { flex: 0 1 560px; height: 30px; border: 1px solid rgb(255 255 255 / .06); border-radius: 8px; background: rgb(255 255 255 / .032); box-shadow: inset 0 1px 2px rgb(0 0 0 / .3); }
+.fa-frame .title-location:hover { border-color: rgb(255 255 255 / .1); }
+.fa-frame .title-location:focus-within { border-color: rgb(255 255 255 / .1); box-shadow: inset 0 1px 2px rgb(0 0 0 / .3); }
+.fa-frame .title-location:has(:focus-visible) { border-color: var(--ui-brand); box-shadow: 0 0 0 2px var(--ui-brand-tint); }
+.fa-frame .location-search-button kbd { padding: 0; border: 0; color: var(--ui-text-3); font-size: var(--ui-caption); }
+.fa-frame .location-refresh { width: 24px; height: 24px; margin-right: 2px; border-radius: 6px; }
+.title-dock { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 212px; padding-right: 8px; }
+.title-dock:last-child { padding-right: 12px; }
+.fa-frame .title-bar .update-pill { flex: none; }
+
+/* Dimmed page under the open palette; it never takes clicks, so outside pointer-down still lands on the page. */
+.palette-scrim { position: fixed; inset: 46px 0 0; background: rgb(0 0 0 / .32); pointer-events: none; animation: location-appear var(--ui-base) var(--ui-ease); }
+
+/* ---------- Empty query: the wide three-column sheet ---------- */
+.fa-frame .location-search .palette.is-wide { left: 50%; width: min(880px, calc(100vw - 32px)); translate: -50% 0; }
+#palette-results.palette-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; padding: 4px 8px 10px; }
+.palette-column { min-width: 0; padding: 0 6px; }
+.palette-column + .palette-column { border-left: 1px solid var(--ui-line-1); }
+.palette-column-hint { margin: 4px 10px; color: var(--ui-text-3); font-size: var(--ui-label); line-height: 1.5; }
+.palette-page-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; gap: 2px 4px; }
+.palette-columns .palette-option { min-height: 40px; gap: 10px; }
+.palette-columns .palette-option > span:not(.palette-nav-icon):not(.palette-player-copy) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-page-grid .palette-option[aria-selected="true"]::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .palette-scrim { animation: none; } }
+
+/* Wide sheet rows stay one line each: name and subline truncate, never wrap; the footer already says Enter opens. */
+.fa-frame .location-search .palette.is-wide { width: min(920px, calc(100vw - 32px)); }
+#palette-results.palette-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.35fr) minmax(0, .9fr); }
+.palette-player-copy { flex: 1; gap: 2px; }
+.palette-columns .palette-player-copy { overflow-wrap: normal; }
+.palette-columns .palette-player-copy > :is(span, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-columns .palette-option[aria-selected="true"]::after { display: none; }

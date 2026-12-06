@@ -44,6 +44,16 @@ const ORDER_CLASS: Record<CompSlot["draftOrder"], string> = {
 const profileIcon = (id: number) => `https://cdn.communitydragon.org/latest/profile-icon/${id}`;
 const MAX_PRO_GAMES = 3;
 
+function formatStartSec(sec?: number): string | null {
+  if (!sec || sec <= 0) return null;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 export function CompDetail({
   variation: v,
   cov,
@@ -52,6 +62,7 @@ export function CompDetail({
   names,
   onBack,
   onOpenVods,
+  initialScrollTop,
 }: {
   variation: Variation;
   cov: Coverage;
@@ -60,6 +71,7 @@ export function CompDetail({
   names: ReadonlyMap<number, string>;
   onBack: () => void;
   onOpenVods?: (request: VodRequest) => void;
+  initialScrollTop?: number;
 }) {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [onlyMine, setOnlyMine] = useState(false);
@@ -73,8 +85,11 @@ export function CompDetail({
     setOnlyMine(false);
     setSwap({});
     setShowAllGames(false);
-    railRef.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
-  }, [v.id]);
+    const scroller = railRef.current?.closest(".dashboard-main");
+    if (scroller) {
+      scroller.scrollTo({ top: initialScrollTop ?? 0 });
+    }
+  }, [v.id, initialScrollTop]);
 
   // Keep the left rail sticky only when it fits inside the scroll viewport.
   useEffect(() => {
@@ -105,6 +120,7 @@ export function CompDetail({
   const art = (cores.length ? cores : [v.slots[2].options[0]]).slice(0, 2);
   const peak = Math.max(v.power.early, v.power.mid, v.power.late);
   const browse = teamMode(team) !== "team";
+  const hasLocalSwap = Object.keys(swap).length > 0;
 
   useEffect(() => {
     if (!comboText) return;
@@ -173,15 +189,26 @@ export function CompDetail({
         leading={
           <span className="cp-head">
             <button type="button" className="cp-head-back" onClick={onBack} aria-label="Back to all comps">
-              <ChevronLeft size={18} aria-hidden />
+              <ChevronLeft size={16} aria-hidden />
               Comps
             </button>
-            <span className="cp-pill lime">{v.style}</span>
+            <span className="cp-pill">{v.style}</span>
           </span>
         }
         actions={
-          !browse ? (
-            <span className={`cp-pill ${cov.count === 5 ? "lime" : "gold"}`}>{cov.count}/5 on your team</span>
+          !browse && poolsLoaded ? (
+            <span className="cp-detail-cov">
+              {hasLocalSwap && <span className="cp-cv-meta">Recommended lineup</span>}
+              <span className={`cp-cv${cov.count === 5 ? " full" : cov.count === 4 ? " near" : ""}`}>
+                {cov.count}/5
+              </span>
+              {!hasLocalSwap && <span className="cp-cv-meta">on your team</span>}
+              {hasLocalSwap && (
+                <button type="button" className="cp-link" onClick={() => setSwap({})}>
+                  Reset swaps
+                </button>
+              )}
+            </span>
           ) : undefined
         }
       />
@@ -201,7 +228,7 @@ export function CompDetail({
                 <ComboText text={comboText.text} names={resolvedNames} />
               </p>
             ) : null}
-            <div className="cp-curve-sm" style={{ "--tone": tone } as React.CSSProperties} role="img" aria-label={`Power curve: ${peakLabel(v)}`}>
+            <div className="cp-curve-sm" role="img" aria-label={`Power curve: ${peakLabel(v)}`}>
               <header>
                 <span>Power</span>
                 <b>{peakLabel(v)}</b>
@@ -226,14 +253,14 @@ export function CompDetail({
                   <div className={`cp-rail-slot${who ? " lit" : ""}`}>
                     <Tooltip label={ROLE_NAME[slot.role]}>
                       <span className="cp-rail-role" aria-label={ROLE_NAME[slot.role]}>
-                        <RoleIcon role={slot.role === "bot" ? "adc" : slot.role} size={15} mode="desktop" />
+                        <RoleIcon role={slot.role === "bot" ? "adc" : slot.role} size={16} mode="desktop" />
                       </span>
                     </Tooltip>
                     <ChampionIcon id={shown.championId} name={shown.name} mode="desktop" />
                     <div className="cp-rail-slot-mid">
                       <div className="cp-rail-slot-name">
                         <strong>{shown.name}</strong>
-                        {isCore && <span className="cp-core-mark">★ Core</span>}
+                        {isCore && <span className="cp-core-mark">Core</span>}
                       </div>
                       <div className="cp-rail-slot-sub">
                         {who ? (
@@ -242,7 +269,7 @@ export function CompDetail({
                             <span>{playerLabel(who)}</span>
                           </span>
                         ) : (
-                          !browse && <span>Nobody plays this yet</span>
+                          !browse && poolsLoaded && <span>Nobody plays this yet</span>
                         )}
                         <span className={`cp-order ${ORDER_CLASS[slot.draftOrder]}`}>{slot.draftOrder}</span>
                       </div>
@@ -278,22 +305,39 @@ export function CompDetail({
               </div>
               <div className="cp-rail-pro-list">
                 {proGames.map(g => {
-                  const teams = g.title.split(" · ")[0];
+                  const parts = g.title.split(" · ");
+                  const teams = parts[0];
+                  const sub = parts[1];
+                  const stamp = formatStartSec(g.vodStart);
+                  const meta = [sub, stamp].filter(Boolean).join(" · ");
                   const play = g.vod
                     ? { videoId: g.vod, title: g.title, rankClaim: "Pro play", patch: CURRENT_PATCH, durationSec: 0, startSec: g.vodStart, moments: [] }
                     : null;
                   return (
                     <div key={`${g.title}|${g.detail}`} className="cp-rail-pro-row">
-                      <span className="cp-rail-pro-teams">{teams}</span>
+                      <span className="cp-rail-pro-copy">
+                        <span className="cp-rail-pro-teams">{teams}</span>
+                        {meta && <small className="cp-rail-pro-meta">{meta}</small>}
+                      </span>
                       {play && onOpenVods && (
                         <button
                           type="button"
                           className="cp-vod-btn"
-                          aria-label={`Watch ${g.title}`}
-                          onClick={() => onOpenVods({ champion: null, play })}
+                          aria-label={`Watch ${teams}${meta ? ` (${meta})` : ""}`}
+                          onClick={() => {
+                            const scrollTop = railRef.current?.closest(".dashboard-main")?.scrollTop ?? 0;
+                            onOpenVods({
+                              champion: null,
+                              play,
+                              returnTo: {
+                                label: `Back to ${v.name}`,
+                                comps: { tab: "comps", compId: v.id, scrollTop },
+                              },
+                            });
+                          }}
                         >
-                          <Play size={10} fill="currentColor" aria-hidden />
-                          VOD
+                          <Play size={12} fill="currentColor" aria-hidden />
+                          {stamp ? stamp : "Watch"}
                         </button>
                       )}
                     </div>
@@ -317,7 +361,7 @@ export function CompDetail({
           <header className="cp-counters-head">
             <h2>
               Potential counters
-              <span className="cp-pill">{allCounters.length}</span>
+              <span className="cp-head-count">{allCounters.length}</span>
             </h2>
             {allCounters.length > 0 && (
               <div className="cp-counters-controls">
@@ -340,7 +384,7 @@ export function CompDetail({
                       className={roleFilter === r ? "on" : ""}
                       onClick={() => setRoleFilter(r)}
                     >
-                      <RoleIcon role={r === "bot" ? "adc" : r} size={13} mode="desktop" />
+                      <RoleIcon role={r === "bot" ? "adc" : r} size={14} mode="desktop" />
                       <span>{ROLE_NAME[r]}</span>
                       <em>{roleCounts[r]}</em>
                     </button>
@@ -355,7 +399,7 @@ export function CompDetail({
                     onClick={() => setOnlyMine(prev => !prev)}
                   >
                     <i aria-hidden="true" />
-                    Your team plays
+                    Active players&apos; picks
                     <em>{teamCounterTotal}</em>
                   </button>
                 )}

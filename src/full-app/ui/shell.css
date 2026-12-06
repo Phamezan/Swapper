@@ -128,6 +128,7 @@ button[aria-current="page"] .nav-badge.patch { background: #ece9e2; color: #141a
 /* ---------- Switching accounts: the page dims, one card says what is happening ---------- */
 .switch-overlay { position: absolute; inset: 0 0 0 260px; z-index: 40; display: grid; place-items: start center; padding-top: 96px; background: var(--ui-scrim); }
 .switching-card { width: min(460px, 86%); padding: 24px 26px; }
+.switching-card .ui-motion-slot { display: flex; margin: -8px 0 10px; }
 .switching-card .who { display: flex; align-items: center; gap: 16px; }
 .switching-card .who > img, .switching-card .picker-initial { width: 56px; height: 56px; flex: none; border-radius: 14px; }
 .switching-card h2 { margin: 0; color: var(--ui-text-1); font-size: var(--ui-title); font-weight: 700; letter-spacing: -.02em; }
@@ -137,13 +138,6 @@ button[aria-current="page"] .nav-badge.patch { background: #ece9e2; color: #141a
 @keyframes switch-slide { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
 @media (prefers-reduced-motion: reduce) { .switch-bar > i { width: 100%; animation: none; opacity: .55; } }
 
-/* ---------- PLAY: League is closed, the sidebar foot opens it (quiet, like the tray's "Add account") ---------- */
-.sidebar-play { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; padding: 0 16px; border: 1px solid var(--ui-line-2); border-radius: 14px; background: transparent; color: var(--ui-text-1); font: inherit; font-size: 22px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
-.sidebar-play > img { flex: none; width: 24px; height: 24px; border-radius: 5px; }
-.sidebar-play > svg { flex: none; color: var(--ui-brand); }
-.sidebar-play > svg .ic-duo { fill: currentColor; }
-.sidebar-play:hover { border-color: var(--ui-line-3); background: var(--ui-surface-hover); }
-.sidebar-play:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 
 /* ---------- Account popover, flat roster ----------
    One aligned list on a solid sheet: icons and rank crests carry all the color, and the brand lime

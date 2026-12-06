@@ -5,7 +5,7 @@ import { ROLES } from "../championsModel.ts";
 import { cleanHistories, type playedThere } from "./history.ts";
 import { freezeRows, type LikelyRow } from "./likely.ts";
 import { perRole, roleShares, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
-import type { RankedScout, ScoutEnemy, ScoutRole, ScoutSourceState } from "./types";
+import type { RankedScout, ScoutEnemy, ScoutRank, ScoutRole, ScoutSourceState } from "./types";
 
 /** The queues with the scouting column (710 is Ranked 5s). */
 export const SCOUT_QUEUES: readonly number[] = [710];
@@ -108,9 +108,16 @@ export function frameTier(enemy: ScoutEnemy): string {
 
 export function rankText(enemy: ScoutEnemy): string {
   const rank = shownRank(enemy);
-  if (!rank) return "Unranked";
-  const tier = rank.tier.charAt(0) + rank.tier.slice(1).toLowerCase();
-  return APEX_TIERS.includes(rank.tier) ? `${tier} ${rank.lp} LP` : `${tier} ${rank.division}`;
+  if (!rank) {
+    if (enemy.rankChecked === null) return "Loading rank…";
+    return enemy.rankChecked === false ? "Rank unavailable" : "Unranked";
+  }
+  return formatScoutRank(rank);
+}
+
+export function formatScoutRank({ tier, division, lp }: ScoutRank): string {
+  const name = tier.charAt(0) + tier.slice(1).toLowerCase();
+  return APEX_TIERS.includes(tier) ? `${name} ${lp} LP` : `${name} ${division}`.trim();
 }
 
 /** The list to show: frozen on your own ban turn, else fresh. */

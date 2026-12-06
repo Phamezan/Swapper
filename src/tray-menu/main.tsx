@@ -4,6 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pencil, Power, Trash2 } from "lucide-react";
 import { AddAccountIcon, DashboardIcon, RefreshIcon, SettingsIcon } from "../full-app/ui/icons";
+import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import "../theme.css";
 import "./tray-menu.css";
 
@@ -71,4 +72,5 @@ function TrayMenu() {
   );
 }
 
+disableDefaultContextMenu();
 createRoot(document.getElementById("root")!).render(<TrayMenu />);

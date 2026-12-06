@@ -15,7 +15,6 @@ import {
   roleFilterCounts,
   teamPlayersForChampion,
 } from "./compCountersModel.ts";
-import { answerCountsByTab, filterRows, groupAnswers } from "./answersModel.ts";
 
 const FORBIDDEN = /\d+(\.\d+)?%|\d+ of \d+|\bgames?\b|win ?rate|—/i;
 const BANNED_PICKS = new Set([27, 17, 25, 897]); // Singed, Teemo, Morgana, K'Sante
@@ -191,7 +190,7 @@ test("card counter labels show singular, plural, and omit when zero", () => {
   assert.equal(compCounterCountLabel(0), null);
 });
 
-test("Counters tab includes only the 14 reviewed lane counters plus 3 kept draft counters with matching tab counts", () => {
+test("REVIEWED_ANSWERS includes only the 14 reviewed lane counters plus 3 kept draft counters with clean coach text", () => {
   assert.equal(REVIEWED_ANSWERS.length, 17, "14 reviewed lane + 3 kept draft");
   const draftIds = REVIEWED_ANSWERS.filter(a => a.kind === "draft").map(a => a.id).sort();
   assert.deepEqual(draftIds, [
@@ -205,19 +204,6 @@ test("Counters tab includes only the 14 reviewed lane counters plus 3 kept draft
     assert.equal(a.text, ct.text, `${a.id}: text must come from counterTexts.json`);
     assert.doesNotMatch(a.text, FORBIDDEN, `${a.id}: clean text`);
   }
-  const counts = answerCountsByTab(REVIEWED_ANSWERS, "", false, []);
-  assert.equal(counts.all, 17);
-  assert.equal(counts.top + counts.jungle + counts.mid + counts.bot + counts.support + counts.draft, 17);
-  assert.equal(counts.draft, 3);
-  assert.equal(counts.top, 6);
-  assert.equal(counts.jungle, 1);
-  assert.equal(counts.mid, 1);
-  assert.equal(counts.bot, 2);
-  assert.equal(counts.support, 4);
-
-  // Grouping for "all" returns all 17 counters across threat rows
-  const allRows = filterRows(groupAnswers(REVIEWED_ANSWERS, "all"), "", false, []);
-  assert.equal(allRows.reduce((s, r) => s + r.answers.length, 0), 17);
 });
 
 test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Countered by", () => {
@@ -278,7 +264,7 @@ test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Count
   assert.equal(emptyStates[0].action, undefined);
 
   // Verify Comps UI source invariants
-  for (const file of ["./Comps.tsx", "./CompsList.tsx", "./CompDetail.tsx", "./CounterRow.tsx", "./CompsAnswers.tsx"]) {
+  for (const file of ["./Comps.tsx", "./CompsList.tsx", "./CompDetail.tsx", "./CounterRow.tsx"]) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.equal(src.includes("Countered by"), false, `${file} must omit Countered by`);
     assert.equal(src.includes("No clear counter yet"), false, `${file} must omit No clear counter yet`);

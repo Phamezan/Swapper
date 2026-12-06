@@ -13,6 +13,7 @@ import { ChampionIcon } from "../runes/ChampionIcon";
 import type { ChampionOption } from "../runes/types";
 import { PageHeader } from "./ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
+import { Puffball } from "./ui/Puffball";
 import { SearchIcon } from "./ui/icons";
 import { fmtCompact, fmtCount } from "./ui/format";
 import {
@@ -75,7 +76,7 @@ function ThumbArt({ load }: { load: () => Promise<string | null> }) {
 }
 
 function Badge({ tone, title, children }: { tone?: "brand" | "warn" | "danger"; title?: string; children: ReactNode }) {
-  return <span className={`cm-badge${tone ? ` is-${tone}` : ""}`} title={title}>{children}</span>;
+  return <Tooltip label={title}><span className={`cm-badge${tone ? ` is-${tone}` : ""}`}>{children}</span></Tooltip>;
 }
 
 /** One mod as a card (grid) or a row (list): thumbnail with corner badges, title, author, actions pinned to the bottom. */
@@ -105,9 +106,9 @@ function ModCard({ name, author, meta, note, ask, thumb, badges, actions, aside,
         {badges && <span className="cm-badges">{badges}</span>}
       </div>
       <div className="cm-body">
-        <strong className="cm-title" title={name}>
+        <Tooltip label={name}><strong className="cm-title">
           {onOpen ? <button type="button" className="cm-open" aria-label={`View previews of ${name}`} onClick={onOpen}>{name}</button> : name}
-        </strong>
+        </strong></Tooltip>
         <small className="cm-by">By {author || "Unknown author"}</small>
         {meta && <small className="cm-meta">{meta}</small>}
         {note && <small className="cm-note">{note}</small>}
@@ -318,13 +319,13 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
       ) : (
         <>
           {mod.pageUrl && (
-            <Button variant="ghost" size="icon-sm" aria-label={`Open ${mod.name} on RuneForge`} title="Open on RuneForge" onClick={() => openLink(mod.pageUrl!)}>
+            <Tooltip label="Open on RuneForge"><Button variant="ghost" size="icon-sm" aria-label={`Open ${mod.name} on RuneForge`} onClick={() => openLink(mod.pageUrl!)}>
               <ExternalLink aria-hidden />
-            </Button>
+            </Button></Tooltip>
           )}
-          <Button variant="ghost" size="icon-sm" aria-label={`Remove ${mod.name}`} title="Remove" onClick={() => setPendingRemove(mod.id)}>
+          <Tooltip label="Remove"><Button variant="ghost" size="icon-sm" aria-label={`Remove ${mod.name}`} onClick={() => setPendingRemove(mod.id)}>
             <Trash2 aria-hidden />
-          </Button>
+          </Button></Tooltip>
         </>
       )}
       aside={<ModSwitch mod={mod} onToggle={toggle} />}
@@ -334,9 +335,9 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
   const installButton = (mod: RfMod, owned: LibraryMod | undefined, size: "icon-sm" | "default") => {
     const installing = installingId === mod.id;
     return owned ? <ModSwitch mod={owned} onToggle={toggle} /> : (
-      <Button variant="outline" size={size} disabled={installing || installingId !== null} aria-label={installing ? `Installing ${mod.name}` : `Install ${mod.name}`} title="Install" onClick={() => install(mod)}>
+      <Tooltip label="Install"><Button variant="outline" size={size} disabled={installing || installingId !== null} aria-label={installing ? `Installing ${mod.name}` : `Install ${mod.name}`} onClick={() => install(mod)}>
         {installing ? <Loader2 className="cm-spin" aria-hidden /> : <Plus aria-hidden />}{size === "default" && (installing ? "Installing…" : "Install")}
-      </Button>
+      </Button></Tooltip>
     );
   };
 
@@ -362,15 +363,15 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
         </>}
         actions={
           <span className="cm-stats">
-            <span title={`${fmtCount(mod.downloadCount)} downloads`}><Download size={14} aria-hidden /><span className="cm-sr">Downloads: </span>{fmtCompact(mod.downloadCount)}</span>
-            {mod.likeCount > 0 && <span title={mod.likeCount === 1 ? "1 like" : `${fmtCount(mod.likeCount)} likes`}><Heart size={14} aria-hidden /><span className="cm-sr">Likes: </span>{fmtCompact(mod.likeCount)}</span>}
-            {date && <span title={published && published !== date ? `Updated ${date} · first posted ${published}` : `Updated ${date}`}><span className="cm-sr">Updated </span>{date}</span>}
+            <Tooltip label={`${fmtCount(mod.downloadCount)} downloads`}><span><Download size={14} aria-hidden /><span className="cm-sr">Downloads: </span>{fmtCompact(mod.downloadCount)}</span></Tooltip>
+            {mod.likeCount > 0 && <Tooltip label={mod.likeCount === 1 ? "1 like" : `${fmtCount(mod.likeCount)} likes`}><span><Heart size={14} aria-hidden /><span className="cm-sr">Likes: </span>{fmtCompact(mod.likeCount)}</span></Tooltip>}
+            {date && <Tooltip label={published && published !== date ? `Updated ${date}, first posted ${published}` : `Updated ${date}`}><span><span className="cm-sr">Updated </span>{date}</span></Tooltip>}
           </span>
         }
         aside={<>
-          <Button variant="ghost" size="icon-sm" aria-label={`Open ${mod.name} on RuneForge`} title="Open on RuneForge" onClick={() => openLink(mod.pageUrl)}>
+          <Tooltip label="Open on RuneForge"><Button variant="ghost" size="icon-sm" aria-label={`Open ${mod.name} on RuneForge`} onClick={() => openLink(mod.pageUrl)}>
             <ExternalLink aria-hidden />
-          </Button>
+          </Button></Tooltip>
           {installButton(mod, owned, "icon-sm")}
         </>}
       />
@@ -469,7 +470,7 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
               )}
               {native && !view && !error && <Skeleton label="Loading your library" rows={3} height={64} />}
               {view && library.length === 0 && (
-                <EmptyState title="No mods yet">Add a .fantome or .modpkg file, or install one from Browse.</EmptyState>
+                <EmptyState artwork={<Puffball state="empty" size={104} />} title="No mods yet">Add a .fantome or .modpkg file, or install one from Browse.</EmptyState>
               )}
               {library.length > 0 && <>
                 <div className="cm-filters">
@@ -491,8 +492,8 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
                     ))}
                   </div>
                   <div className="cm-seg is-icons" role="group" aria-label="Layout">
-                    <button type="button" aria-pressed={layout === "grid"} aria-label="Grid view" title="Grid view" className={layout === "grid" ? "on" : ""} onClick={() => chooseLayout("grid")}><LayoutGrid size={16} aria-hidden /></button>
-                    <button type="button" aria-pressed={layout === "list"} aria-label="List view" title="List view" className={layout === "list" ? "on" : ""} onClick={() => chooseLayout("list")}><List size={16} aria-hidden /></button>
+                    <Tooltip label="Grid view"><button type="button" aria-pressed={layout === "grid"} aria-label="Grid view" className={layout === "grid" ? "on" : ""} onClick={() => chooseLayout("grid")}><LayoutGrid size={16} aria-hidden /></button></Tooltip>
+                    <Tooltip label="List view"><button type="button" aria-pressed={layout === "list"} aria-label="List view" className={layout === "list" ? "on" : ""} onClick={() => chooseLayout("list")}><List size={16} aria-hidden /></button></Tooltip>
                   </div>
                 </div>
                 {libShown.length === 0 ? (

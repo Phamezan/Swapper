@@ -67,7 +67,7 @@ test("row data carries contributors, games and win rates, null when unknown", ()
   near(row.chance, chance);
   assert.deepEqual({ ...row, chance, contributors: [{ ...row.contributors[0], chance }] }, {
     championId: 1, contributors: [{ puuid: "a", role: "mid", probability: 1, chance, games: 9, winRate: 0.75 }],
-    games: 9, winRate: 0.75, strong: true, comfort: true, chance,
+    games: 9, knownResults: 8, winRate: 0.75, strong: true, comfort: true, chance,
   });
   assert.equal(list(one([[1, 6, { win: null }]]), mid)[0].winRate, null);
 });

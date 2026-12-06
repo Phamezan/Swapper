@@ -2,7 +2,7 @@
   {
     "id": "jayce-ksante",
     "verdict": "keep",
-    "text": "While charging {a:897:W}, K'Sante takes less damage and cannot be displaced, so hammer {a:126:E} does not push him back."
+    "text": "K'Sante farms through Jayce's poke and wins the long trades once his resists are in. Charge {a:897:W} into the hammer all-in so {a:126:E} cannot knock you off the wave."
   },
   {
     "id": "ksante-rumble",
@@ -15,7 +15,7 @@
   {
     "id": "olaf-kled",
     "verdict": "keep",
-    "text": "On foot, {a:240:Q} recoils Kled away from Olaf. {a:2:R} only makes Olaf immune to CC, so it does nothing about that."
+    "text": "Kled has Skaarl as a second health bar against Olaf's all-in. Once dismounted, fire {a:240:Q} to recoil out of the duel while {a:2:R} is up, then turn when Skaarl comes back."
   },
   {
     "id": "yorick-jayce",
@@ -32,7 +32,7 @@
   {
     "id": "rumble-galio",
     "verdict": "keep",
-    "text": "{a:3:W} absorbs and reduces magic damage, so {a:68:Q} and {a:68:E} are weak into it. Rumble only has slows, so he cannot cut its charge short."
+    "text": "Galio's magic shield from {a:3:W} soaks {a:68:Q} and {a:68:E}, so Rumble cannot win the short trades. He only has slows to break the charge, so taunt him when he overheats or your jungler arrives."
   },
   {
     "id": "ambessa-olaf",
@@ -49,7 +49,7 @@
   {
     "id": "olaf-trundle",
     "verdict": "keep",
-    "text": "{a:2:R} only blocks CC. {a:48:R} still steals Olaf's armor and magic resist through it, and {a:48:Q} still cuts his attack damage."
+    "text": "Cast {a:48:R} the moment Olaf uses {a:2:R}: his CC immunity does not stop it, so you steal his armor and magic resist for the duel. Every {a:48:Q} bite also cuts his attack damage."
   },
   {
     "id": "olaf-camille",
@@ -58,7 +58,7 @@
   {
     "id": "ksante-gwen",
     "verdict": "keep",
-    "text": "{a:897:Q} cannot pull Gwen from outside {a:887:W}. The middle of {a:887:Q} is half true damage, which ignores his resists."
+    "text": "Gwen cuts through K'Sante's resists: land the center of {a:887:Q} every trade for the true damage. Stand in {a:887:W} when he looks for {a:897:Q}, since he cannot pull you from outside the mist."
   },
   {
     "id": "ambessa-camille",
@@ -71,7 +71,7 @@
   {
     "id": "gnar-twisted-fate",
     "verdict": "keep",
-    "text": "Mini Gnar's range from {a:150:P} starts at 400 and Twisted Fate has 525, so the gold card from {a:4:W} stuns from outside it."
+    "text": "Twisted Fate outranges Mini Gnar early, so lock a gold card with {a:4:W} and stun him the moment he steps up or uses {a:150:E}. Match his push with {a:4:Q} and punish him with {a:4:R} while he is still Mini."
   },
   {
     "id": "aatrox-ambessa",
@@ -104,7 +104,7 @@
   {
     "id": "vi-naafiri",
     "verdict": "keep",
-    "text": "Timed on {a:254:R}, {a:950:W} makes Naafiri untargetable and Vi's dash ends early. Vi may still knock her up, but deals no damage."
+    "text": "Hold {a:950:W} for Vi's {a:254:R}: Naafiri goes untargetable, so the dash ends early and the knockup deals no damage. Turn on Vi once her ult is spent."
   },
   {
     "id": "vi-pantheon",
@@ -189,7 +189,7 @@
   {
     "id": "orianna-galio",
     "verdict": "keep",
-    "text": "{a:3:W} has a magic shield that soaks {a:61:Q} and {a:61:W}. Only {a:61:R} can cut its taunt charge short."
+    "text": "Galio's magic shield from {a:3:W} soaks {a:61:Q} and {a:61:W}, so Orianna cannot poke him off the wave. Only {a:61:R} can stop the taunt charge, so walk in on her when it is down."
   },
   {
     "id": "viktor-orianna",
@@ -274,7 +274,7 @@
   {
     "id": "ezreal-sivir",
     "verdict": "keep",
-    "text": "{a:15:E} blocks the {a:81:Q} that would set off {a:81:W}. The mark does not detonate, and Sivir heals from the block."
+    "text": "Hold {a:15:E} for the {a:81:Q} that would detonate {a:81:W}: the mark never pops and the block heals Sivir. Shove every wave so Ezreal farms under tower instead of poking."
   },
   {
     "id": "caitlyn-ezreal",
@@ -290,7 +290,7 @@
     "need": {
       "support": 497
     },
-    "text": "{a:498:R} is untargetable for half of a full {a:236:R}. If {a:236:E} brings him in, three feathers on {a:498:E} root him."
+    "text": "Xayah dodges Lucian's kill window: cast {a:498:R} into a full {a:236:R} and you are untargetable for half of it. Keep feathers behind you so {a:498:E} roots him when {a:236:E} brings him in."
   },
   {
     "id": "jhin-corki",
@@ -367,7 +367,7 @@
   {
     "id": "milio-rakan",
     "verdict": "keep",
-    "text": "{a:902:R} cannot cleanse airborne targets. It removes the charm from {a:497:R}, but not the knockup from {a:497:W}."
+    "text": "Rakan's knockup is the lock Milio cannot undo: {a:902:R} cleanses the {a:497:R} charm but not the {a:497:W} airborne. Make {a:497:W} the engage that decides the fight."
   },
   {
     "id": "alistar-shen",
@@ -380,12 +380,12 @@
   {
     "id": "milio-nautilus",
     "verdict": "keep",
-    "text": "{a:902:R} takes off the root from {a:111:P}, but it cannot cleanse the knockup when {a:111:R} reaches its target."
+    "text": "Nautilus chains more CC than Milio can cleanse: {a:902:R} removes the {a:111:P} root but not the {a:111:R} knockup. Open with {a:111:R}, then follow with {a:111:Q} so one cleanse never erases the chain."
   },
   {
     "id": "camille-shen",
     "verdict": "keep",
-    "text": "{a:98:W} blocks basic attacks, and {a:164:Q} is one. A blocked attack does not give her the {a:164:P} shield either."
+    "text": "Shen breaks Camille's lockdown: drop {a:98:W} the moment she lands so her {a:164:Q} hits are blocked. A blocked hit gives her no {a:164:P} shield either, so she loses the all-in."
   },
   {
     "id": "lulu-renata-glasc",
@@ -398,7 +398,7 @@
   {
     "id": "nautilus-leona",
     "verdict": "keep",
-    "text": "Minions block {a:111:Q}, which stops on the first enemy. {a:89:E} goes through them and takes her to the last champion hit."
+    "text": "Leona reaches the carry Nautilus hides behind: {a:89:E} passes through the wave that blocks {a:111:Q}. Bait the hook onto you, then blade his carry while the anchor is down."
   },
   {
     "id": "karma-lulu",
@@ -455,16 +455,16 @@
   {
     "id": "lucian-milio-xayah-rakan-draft",
     "verdict": "keep",
-    "text": "{a:902:R} cannot cleanse the {a:497:W} knockup. Xayah is untargetable for half of a full {a:236:R} with {a:498:R}, and if {a:236:E} brings him in, {a:498:E} roots him."
+    "text": "Xayah and Rakan beat both halves: {a:902:R} cannot cleanse the {a:497:W} knockup, and {a:498:R} dodges half of a full {a:236:R}. Keep feathers down so {a:498:E} roots Lucian when {a:236:E} brings him in."
   },
   {
     "id": "nocturne-ahri-draft",
     "verdict": "keep",
-    "text": "{a:56:R} cannot be stopped on the way, but {a:103:R} is three dashes, so she can break the {a:56:E} tether before the fear."
+    "text": "Keep one {a:103:R} dash in reserve while Nocturne has {a:56:R}: dash out of the {a:56:E} tether before the fear lands. His dive cannot be stopped mid-flight, so plan the escape, not the interrupt."
   },
   {
     "id": "gnar-sylas-draft",
     "verdict": "keep",
-    "text": "{a:517:R} takes {a:150:R} from either form, and Sylas needs no rage to use it. Gnar has to wait for his bar to fill."
+    "text": "Sylas turns Gnar's teamfight on him: {a:517:R} takes {a:150:R} and casts it without rage, while Gnar waits for his bar to fill. Steal it before fights near walls and land the stun first."
   }
 ]

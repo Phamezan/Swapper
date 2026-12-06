@@ -163,6 +163,7 @@ pub struct KeystoneBuildView {
 pub struct PresetBuildView {
     #[serde(flatten)]
     pub pick: KeystoneBuildView,
+    pub pick_preset: Option<PresetView>,
     pub highest_win: Option<HighestWinView>,
     pub highest_win_matches_pick: bool,
 }
@@ -247,6 +248,9 @@ async fn build_spells(
 #[serde(rename_all = "camelCase")]
 pub struct ProBuildView {
     pub match_id: i64,
+    pub match_timestamp: i64,
+    pub opponent_champion_id: Option<i64>,
+    pub match_duration: Option<u64>,
     pub pro_name: String,
     pub team: String,
     pub league: String,

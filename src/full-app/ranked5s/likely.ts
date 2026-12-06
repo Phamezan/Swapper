@@ -7,7 +7,7 @@ import type { ScoutEnemy, ScoutGame, ScoutRank, ScoutRole } from "./types";
 export type LikelyContributor = { puuid: string; role: ScoutRole; probability: number; chance: number; games: number; winRate: number | null };
 /** `strong` is the crown (the strongest enemy plays it), `comfort` the target (it takes someone off comfort).
  *  `chance` is the probability that at least one enemy picks the champion. */
-export type LikelyRow = { championId: number; contributors: LikelyContributor[]; games: number; winRate: number | null; strong: boolean; comfort: boolean; chance: number };
+export type LikelyRow = { championId: number; contributors: LikelyContributor[]; games: number; knownResults: number; winRate: number | null; strong: boolean; comfort: boolean; chance: number };
 export type LikelyInput = {
   enemies: ScoutEnemy[];
   odds: TeamOdds;
@@ -129,10 +129,12 @@ function playerEntries(enemy: ScoutEnemy, history: ScoutGame[], strongest: numbe
 
 function mergeRow(championId: number, own: Entry[]): LikelyRow {
   const contributors = own.map(entry => entry.contributor).sort((a, b) => b.chance - a.chance);
+  const knownResults = sum(own.map(entry => entry.known));
   return {
     championId, contributors,
     games: sum(contributors.map(({ games }) => games)),
-    winRate: winRate(sum(own.map(entry => entry.wins)), sum(own.map(entry => entry.known))),
+    knownResults,
+    winRate: winRate(sum(own.map(entry => entry.wins)), knownResults),
     strong: own.some(entry => entry.strong),
     comfort: own.some(entry => entry.comfort),
     chance: 1 - contributors.reduce((none, { chance }) => none * (1 - chance), 1),

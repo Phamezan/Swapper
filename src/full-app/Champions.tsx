@@ -2,7 +2,7 @@ import { displayPatch } from "../patchDisplay";
 import { AbilityHover } from "./AbilityHover";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { SearchIcon } from "./ui/icons";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { MatchupGuideCarousel } from "./MatchupGuideCarousel";
@@ -13,19 +13,21 @@ import { useMatchupGuide } from "./useMatchupGuide";
 import { MatchupTabs, type MatchupTab } from "./MatchupTabs";
 import { MatchupItemization } from "./MatchupItemization";
 import { BuildPanel } from "./BuildPanel";
+import { ChampionDetail } from "./ChampionDetail";
+import { ChampionTierList, type TierSort } from "./ChampionTierList";
 import { DuoTable } from "./DuoTable";
 import { MatchupStrip, ChampionArt } from "./MatchupStrip";
 import { ChampionSlot } from "./ChampionSlot";
 import { RankPicker, ChampionPicker } from "./Picker";
-import { GlowOnce, NearEnd, NearViewport } from "./NearViewport";
-import { PresetBuild } from "../runes/PresetBuild";
+import { NearViewport } from "./NearViewport";
 import { CachedBadge } from "../runes/CachedBadge";
 import { RoleIcon } from "../runes/RoleIcon";
 import { TIER_OPTIONS, fmtPct, isLowSample, tierClass, wrTone } from "../runes/types";
 import type { ChampionOption, ChampionOverviewView, ChampionCountersView, TierListView, TierRow, MatchupView } from "../runes/types";
 import { useChampionArt } from "./art";
 import { useAmbientChampion } from './AmbientArt';
-import { autoRows, championPool, mainRoles, mostPlayed, ROLES, tierMove, weekMove, type AutoRow } from "./championsModel";
+import { autoRows, championPool, mainRoles, mostPlayed, ROLES } from "./championsModel";
+import { championKey, championList, counterViews, overviews, roleLists, tierLists } from "./championsCache";
 import type { DashboardView } from "./types";
 import { Notice, Skeleton } from "./ui/States";
 import { fmtCount } from "./ui/format";
@@ -37,29 +39,49 @@ const lanes = [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bo
 const laneLabel = (lane: string) => lane === "auto" ? "Auto" : lanes.find(([value]) => value === lane)?.[1] ?? lane;
 const tierLabel = (tier: string) => TIER_OPTIONS.find(option => option.value === tier)?.label ?? tier;
 const loadMatchup = (championId: number, enemyChampionId: number, position: string, tier: string) => invoke<MatchupView | null>("get_matchup", { championId, enemyChampionId, position, tier });
+// The five role tier lists share one cached u.gg file per rank, so loading all of them is cheap.
+const loadRoleLists = (tier: string) => roleLists.load(tier, () => Promise.all(ROLES.map(role =>
+  invoke<TierListView>("get_tier_list", { position: role, tier }).then(view => [role, view.rows] as const).catch(() => [role, []] as const)))
+  .then(entries => Object.fromEntries(entries)));
+const autoList = (lists: Record<string, TierRow[]>): TierListView =>
+  ({ rows: autoRows(lists), unavailable: !Object.values(lists).some(rows => rows.length), stale: false, updatedAt: null });
+const peekList = (lane: string, tier: string) => {
+  if (lane !== "auto") return tierLists.peek(`${lane}|${tier}`) ?? null;
+  const lists = roleLists.peek(tier);
+  return lists ? autoList(lists) : null;
+};
+const loadList = (lane: string, tier: string) => lane === "auto" ? loadRoleLists(tier).then(autoList)
+  : tierLists.load(`${lane}|${tier}`, () => invoke<TierListView>("get_tier_list", { position: lane, tier }));
+const loadOverview = (championId: number, position: string, tier: string) =>
+  overviews.load(championKey(championId, position, tier), () => invoke<ChampionOverviewView>("get_champion_overview", { championId, position, tier }));
+const loadCounters = (championId: number, position: string, tier: string) =>
+  counterViews.load(championKey(championId, position, tier), () => invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier }));
 // The tier list renders this many rows at first, then more as the page is scrolled.
 const ROW_STEP = 40;
-type SortKey = "rank" | "winPct" | "pickPct" | "banPct" | "games";
-const columns: [SortKey | null, string, string][] = [["rank", "Rank", "col-rank"], [null, "Champion", "col-champ"], [null, "Tier", "col-tier"], ["winPct", "Win rate", "col-wr"], ["pickPct", "Pick rate", "col-num"], ["banPct", "Ban rate", "col-num"], ["games", "Games", "col-num"]];
+const shortRole = { top: "Top", jungle: "Jng", mid: "Mid", adc: "Bot", support: "Sup" };
 
 export type ChampionFocus = { champion: ChampionOption | null; matchup?: { enemy: number; lane: string; section?: GuideSectionId } };
 
-export default function Champions({ matchups, focus, onSelectionChange, onOpenVods }: { matchups: boolean; focus?: ChampionFocus | null; onSelectionChange: (champion: ChampionOption | null) => void; onOpenVods?: (request: VodRequest) => void }) {
+export default function Champions({ matchups, focus, patch, onSelectionChange, onOpenVods, onOpenMatchup }: {
+  matchups: boolean; focus?: ChampionFocus | null; patch?: string | null;
+  onSelectionChange: (champion: ChampionOption | null) => void; onOpenVods?: (request: VodRequest) => void;
+  onOpenMatchup?: (champion: ChampionOption, enemy: number, lane: string) => void;
+}) {
   const initialMatchup = matchups ? focus?.matchup : undefined;
   // The list's role filter; "auto" lists every champion at its main role.
   const [lane, setLane] = useState("auto");
+  const [duos, setDuos] = useState(false);
   // The opened champion's role: the filter's, or its main role under Auto.
   const [role, setRole] = useState(initialMatchup?.lane ?? "mid");
-  const roleLists = useRef(new Map<string, Promise<Record<string, TierRow[]>>>());
   const [tier, setTier] = useState("emerald_plus");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("rank");
-  const [list, setList] = useState<TierListView | null>(null);
-  const [champions, setChampions] = useState<ChampionOption[]>([]);
+  const [sort, setSort] = useState<TierSort>("rank");
+  const [list, setList] = useState<TierListView | null>(() => matchups ? null : peekList(lane, tier));
+  const [champions, setChampions] = useState<ChampionOption[]>(() => championList.peek("all") ?? []);
   const [selected, setSelected] = useState<ChampionOption | null>(initialMatchup ? focus?.champion ?? null : null);
   useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
   useEffect(() => () => onSelectionChange(null), [onSelectionChange]);
-  useAmbientChampion('champion', selected?.id);
+  useAmbientChampion('champion', matchups ? selected?.id : null);
   const allySplash = useChampionArt(matchups ? selected?.id : null, "splash");
   const [enemy, setEnemy] = useState(initialMatchup?.enemy ?? 0);
   const enemySplash = useChampionArt(matchups && enemy > 0 ? enemy : null, "splash");
@@ -86,41 +108,36 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(ROW_STEP);
   const [recent, setRecent] = useState<{ championId: number; role: string }[]>([]);
-  const [matchupRoles, setMatchupRoles] = useState<Record<string, TierRow[]> | null>(null);
+  const [matchupRoles, setMatchupRoles] = useState<Record<string, TierRow[]> | null>(() => matchups ? roleLists.peek(tier) ?? null : null);
   const [showAll, setShowAll] = useState(false);
   const selectionRequest = useRef(0);
-  // The five role tier lists share one cached u.gg file per rank, so loading all of them is cheap.
-  const loadRoleLists = (forTier: string) => {
-    let lists = roleLists.current.get(forTier);
-    if (!lists) {
-      lists = Promise.all(ROLES.map(r => invoke<TierListView>("get_tier_list", { position: r, tier: forTier }).then(view => [r, view.rows] as const).catch(() => [r, []] as const)))
-        .then(entries => Object.fromEntries(entries));
-      roleLists.current.set(forTier, lists);
-    }
-    return lists;
+  // A recently opened champion renders from the session cache without a skeleton.
+  const showCached = (championId: number, forRole: string, forTier: string) => {
+    const key = championKey(championId, forRole, forTier), cached = overviews.peek(key);
+    setOverview(cached ?? null); setCounters(counterViews.peek(key) ?? null); setLoading(!cached);
   };
   const open = async (champion: ChampionOption | null, filter = lane, forTier = tier) => {
     const request = ++selectionRequest.current;
-    if (!champion) { setSelected(null); setEnemy(0); setQuery(""); return; }
-    const next = filter !== "auto" && filter !== "duos" ? filter : mainRoles(await loadRoleLists(forTier)).get(champion.id) ?? "mid";
+    if (!champion) { setSelected(null); setEnemy(0); setQuery(""); setDuos(false); return; }
+    const next = filter !== "auto" ? filter : mainRoles(await loadRoleLists(forTier)).get(champion.id) ?? "mid";
     if (request !== selectionRequest.current) return;
+    if (!matchups && (selected?.id !== champion.id || role !== next)) showCached(champion.id, next, forTier);
     setRole(next); setSelected(champion);
     if (matchups && !enemy) { setShowAll(false); setQuery(""); }
+    if (!matchups) document.querySelector(".dashboard-main")?.scrollTo({ top: 0 });
   };
   useEffect(() => () => { ++selectionRequest.current; }, []);
   useEffect(() => { if (focus && !initialMatchup) void open(focus.champion); }, [focus]);
-  // Hovering a row starts its downloads; the backend caches them, so the click finds them ready.
-  const prefetched = useRef(new Set<string>());
+  // Hovering a row starts its downloads; the session cache dedupes them, so the click finds them ready.
   const prefetch = (championId: number, role: string) => {
-    const key = `${championId}|${role}|${tier}`;
-    if (role === "auto" || prefetched.current.has(key)) return;
-    prefetched.current.add(key);
-    void invoke("get_champion_overview", { championId, position: role, tier }).catch(() => {});
-    void invoke("full_app_matchups", { championId, position: role, tier }).catch(() => {});
+    if (role === "auto") return;
+    void loadOverview(championId, role, tier).catch(() => {});
+    void loadCounters(championId, role, tier).catch(() => {});
   };
   useEffect(() => {
     let live = true;
-    void invoke<ChampionOption[]>("get_champion_list").then(value => { if (live) setChampions(value); }).catch(reason => { if (live) setError(String(reason)); });
+    void championList.load("all", () => invoke<ChampionOption[]>("get_champion_list"))
+      .then(value => { if (live) setChampions(value); }).catch(reason => { if (live) setError(String(reason)); });
     return () => { live = false; };
   }, []);
   // Quick picks on the Matchups page come from the champions in the player's own recent games.
@@ -135,23 +152,25 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
     return () => { live = false; };
   }, [matchups]);
   useEffect(() => {
-    let live = true; setList(null); setError("");
+    let live = true; setError("");
     if (matchups) {
-      setMatchupRoles(null);
+      setList(null); setMatchupRoles(roleLists.peek(tier) ?? null);
       void loadRoleLists(tier).then(lists => { if (live) setMatchupRoles(lists); });
+      return () => { live = false; };
     }
-    else if (lane === "auto") void loadRoleLists(tier).then(lists => { if (live) setList({ rows: autoRows(lists), unavailable: !Object.values(lists).some(rows => rows.length), stale: false, updatedAt: null }); });
-    else if (lane !== "duos") void invoke<TierListView>("get_tier_list", { position: lane, tier }).then(value => { if (live) setList(value); }).catch(reason => { if (live) setError(String(reason)); });
+    const cached = peekList(lane, tier);
+    setList(cached);
+    if (!cached) void loadList(lane, tier).then(value => { if (live) setList(value); }).catch(reason => { if (live) setError(String(reason)); });
     return () => { live = false; };
   }, [lane, tier, matchups]);
   useEffect(() => {
     let live = true; setOverview(null); setCounters(null); setError("");
     if (selected && (!matchups || hasEnemy)) {
-      setLoading(true);
-      // The build shows as soon as it arrives; the matchup strip fills in on its own.
-      void invoke<ChampionOverviewView>("get_champion_overview", { championId: selected.id, position: role, tier })
+      showCached(selected.id, role, tier);
+      // The build shows as soon as it arrives; the matchup strip fills in on its own. Cached loads resolve without IPC.
+      void loadOverview(selected.id, role, tier)
         .then(overview => { if (live) setOverview(overview); }).catch(reason => { if (live) setError(String(reason)); }).finally(() => { if (live) setLoading(false); });
-      void invoke<ChampionCountersView>("full_app_matchups", { championId: selected.id, position: role, tier })
+      void loadCounters(selected.id, role, tier)
         .then(counters => { if (live) setCounters(counters); }).catch(reason => { if (live) setError(String(reason)); });
     }
     return () => { live = false; };
@@ -162,16 +181,6 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
     return () => { live = false; };
   }, [selected, enemy, role, tier]);
 
-  // Each row's win rate is compared with its own role's average.
-  const averages = useMemo(() => {
-    const sums = new Map<string, [number, number]>();
-    for (const row of list?.rows ?? []) {
-      const key = (row as Partial<AutoRow>).role ?? lane;
-      const [total, count] = sums.get(key) ?? [0, 0];
-      sums.set(key, [total + row.winPct, count + 1]);
-    }
-    return new Map([...sums].map(([key, [total, count]]) => [key, total / count]));
-  }, [list, lane]);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const ranked = (list?.rows ?? []).map((row, index) => ({ row, rank: index + 1 }));
@@ -182,10 +191,24 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
   // Pick and ban bars are drawn against the highest rate in the list.
   const peak = useMemo(() => ({ pick: Math.max(1, ...(list?.rows ?? []).map(row => row.pickPct)), ban: Math.max(1, ...(list?.rows ?? []).map(row => row.banPct)) }), [list]);
 
-  // A champion page carries its own filters in its header, like a game client's champion screen.
-  const inHeader = !!selected && !matchups;
-  const pickLane = (value: string) => { ++selectionRequest.current; setLane(value); if (selected) void open(selected, value); };
-  const pickTier = (value: string) => { ++selectionRequest.current; setTier(value); if (matchups && selected) void open(selected, lane, value); };
+  const pickLane = (value: string) => {
+    ++selectionRequest.current;
+    if (duos) { setDuos(false); setQuery(""); }
+    setLane(value);
+    if (selected) void open(selected, value);
+  };
+  const pickTier = (value: string) => {
+    if (value === tier) return;
+    ++selectionRequest.current;
+    if (!matchups && selected) showCached(selected.id, role, value);
+    setTier(value);
+    if (matchups && selected) void open(selected, lane, value);
+  };
+  const pickDetailRole = (value: string) => {
+    if (value === role) return;
+    if (selected) showCached(selected.id, value, tier);
+    setRole(value);
+  };
   const picking = matchups && (!selected || !enemy);
   const suggested = new Set((matchupRoles?.[role] ?? []).map(row => row.championId));
   const cards = champions.filter(champion => champion.id !== selected?.id && champion.name.toLowerCase().includes(query.trim().toLowerCase())
@@ -194,12 +217,37 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
   const pickOpponent = () => { setEnemy(0); setQuery(""); setShowAll(false); };
   const filters = <>
     <div className="fa-seg role-tabs" role="group" aria-label="Role">
-      {!inHeader && <Tooltip label="Auto: each champion at its most played role"><button aria-pressed={lane === "auto"} onClick={() => pickLane("auto")}><RoleIcon role="auto" size={16} mode="desktop" />Auto</button></Tooltip>}
-      {lanes.map(([value, label]) => <button key={value} aria-pressed={(inHeader ? role : lane) === value} onClick={() => inHeader ? setRole(value) : pickLane(value)}><RoleIcon role={value} size={16} mode="desktop" />{label}</button>)}
-      {!matchups && !inHeader && <button aria-pressed={lane === "duos"} onClick={() => pickLane("duos")}>Duos</button>}
+      <Tooltip label="Auto: each champion at its most played role"><button aria-pressed={lane === "auto"} onClick={() => pickLane("auto")}><RoleIcon role="auto" size={16} mode="desktop" />Auto</button></Tooltip>
+      {lanes.map(([value, label]) => <button key={value} aria-pressed={lane === value} onClick={() => pickLane(value)}><RoleIcon role={value} size={16} mode="desktop" />{label}</button>)}
     </div>
     <RankPicker value={tier} onChange={pickTier} />
   </>;
+  const v4Filters = (inDetail: boolean) => <>
+    <div className="cv-role-tabs" role="group" aria-label="Role">
+      {!inDetail && <button type="button" aria-pressed={lane === "auto"} onClick={() => pickLane("auto")}>All</button>}
+      {lanes.map(([value, label]) => <button type="button" key={value} aria-label={label} aria-pressed={(inDetail ? role : lane) === value}
+        onClick={() => inDetail ? pickDetailRole(value) : pickLane(value)}><RoleIcon role={value} size={15} mode="desktop" />{shortRole[value]}</button>)}
+    </div>
+    {!inDetail && (lane === "adc" || lane === "support") && <button type="button" className="cv-duos-toggle" aria-pressed={duos}
+      onClick={() => { setDuos(!duos); setQuery(""); }}>Duos</button>}
+    <RankPicker value={tier} onChange={pickTier} />
+  </>;
+  if (!matchups) {
+    if (selected) return <ChampionDetail key={selected.id} champion={selected} roleLabel={laneLabel(role)} filters={v4Filters(true)}
+      {...{ champions, role, tier, patch, overview, counters, loading, error }}
+      onBack={() => { void open(null); document.querySelector(".dashboard-main")?.scrollTo({ top: 0 }); }} onMatchup={id => {
+        if (onOpenMatchup) onOpenMatchup(selected, id, role);
+        else {
+          const champion = champions.find(champion => champion.id === id);
+          if (champion) void open(champion, role);
+        }
+      }} />;
+    return <ChampionTierList {...{ list, lane, tier, patch, query, sort, peak, error, loadCounters }}
+      duos={duos ? <div className="champion-tools runes-panel"><DuoTable tier={tier} query={query} /></div> : null}
+      rows={rows.slice(0, limit)} filters={v4Filters(false)} onQuery={setQuery} onSort={setSort}
+      onOpen={(champion, lane) => void open(champion, lane)} onIntent={prefetch}
+      onMore={limit < rows.length ? () => setLimit(current => current + ROW_STEP) : undefined} />;
+  }
   const statContent = <>{loading && !overview ? <TableSkeleton /> : overview?.stats ? <>
         <div className={`fa-stat-strip ${tierClass(overview.stats.tier ?? "")}`}>
           <div><strong className="fa-tier-big">{overview.stats.tier ?? "–"}</strong><small>Tier</small></div>
@@ -214,14 +262,7 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
     <BuildPanel key={`build-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} build={overview?.build ?? null} loading={loading && !overview} matchups={matchups && detail ? [detail] : []} preferMatchup={matchups} preview />
   </>;
   const counterContent = selected && <>{counters?.stale && <CachedBadge stale updatedAt={counters.updatedAt} />}
-      <MatchupStrip key={`matchups-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} counters={counters} onPick={matchups ? setEnemy : id => {
-        // On a champion page a matchup card opens that champion's page, in the same lane; on Matchups it picks the opponent.
-        const champion = champions.find(c => c.id === id);
-        if (!champion) return;
-        setEnemy(0);
-        void open(champion, role);
-        document.querySelector(".dashboard-main")?.scrollTo({ top: 0, behavior: "smooth" });
-      }} /></>;
+      <MatchupStrip key={`matchups-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} counters={counters} onPick={setEnemy} /></>;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!matchups || event.key !== "Escape" || event.defaultPrevented || (event.target as HTMLElement).closest('[data-radix-popper-content-wrapper]')) return;
     event.preventDefault(); event.stopPropagation();
@@ -254,18 +295,18 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
   return <div className="champion-tools runes-panel" onKeyDown={onKeyDown}>
     {viewTabs}
     <div className="tool-bar">
-      {!inHeader && filters}
+      {filters}
       {matchups && !picking ? <div className="mg-pickers">
         <ChampionPicker label="Your champion" value={selected?.id ?? 0} champions={champions} onChange={id => { void open(champions.find(c => c.id === id) ?? null); if (enemy === id) setEnemy(0); }} />
         <span className="versus">vs</span>
         <ChampionPicker label="Opponent" value={enemy} champions={champions.filter(c => c.id !== selected?.id)} onChange={setEnemy} />
-      </div> : (!selected || picking) && <label className="search-pill"><SearchIcon size={14} aria-hidden /><input ref={search} placeholder={!matchups && lane === "duos" ? "Search duo" : selected ? "Search opponent" : "Search champion"} aria-label={!matchups && lane === "duos" ? "Search duo" : "Search champion"} value={query} onChange={e => setQuery(e.target.value)} /></label>}
+      </div> : <label className="search-pill"><SearchIcon size={14} aria-hidden /><input ref={search} placeholder={selected ? "Search opponent" : "Search champion"} aria-label="Search champion" value={query} onChange={e => setQuery(e.target.value)} /></label>}
     </div>
     {error && <Notice tone="error">{error}</Notice>}
     {selected && !picking && <section className="selected-champion" id={matchups ? "matchup-view" : undefined} role={matchups ? "tabpanel" : undefined} aria-label={matchups ? "Build" : undefined}>
       {matchups && <button ref={backToOpponents} className="back-to-list" onClick={pickOpponent}>← Back to opponents</button>}
       {/* On Matchups the versus banner is the hero once both champions are picked; the pickers above change or clear them. */}
-      {!(matchups && enemy > 0 && enemy !== selected.id) && <ChampionHeader champion={selected} lane={role} tier={tier} onBack={() => setSelected(null)} backLabel={matchups ? "Clear champion" : "Back to tier list"} patch={overview?.stats?.patch}>{inHeader && filters}</ChampionHeader>}
+      {!(enemy > 0 && enemy !== selected.id) && <ChampionHeader champion={selected} lane={role} tier={tier} onBack={() => setSelected(null)} backLabel="Clear champion" patch={overview?.stats?.patch} />}
       {matchups && enemy > 0 && enemy !== selected.id && (detail ? <section className="matchup-banner fa-versus" aria-label="Matchup">
         <VersusFrame />
         <VersusSide id={selected.id} name={selected.name} label="Your champion" />
@@ -280,7 +321,6 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
       {matchups && guideState.record && guideState.record.wins + guideState.record.losses > 0 && <div className="mg-record" aria-label="Your matchup record"><small>Your record</small><strong><span>{guideState.record.wins}W</span> – <span>{guideState.record.losses}L</span></strong>{guideState.guide?.fixture && <small>Fixture</small>}</div>}
       {vodEntry}
       {statContent}{buildContent}{counterContent}
-      {!matchups && enemy > 0 && detail && <section className="fa-card fa-inline-matchup"><h3>{selected.name} vs {detail.enemyName}</h3><p>{detail.stats ? `${fmtPct(detail.stats.winPct)} win rate · ${fmtCount(detail.stats.games)} games · ${detail.stats.delta >= 0 ? "+" : ""}${detail.stats.delta.toFixed(1)}% versus champion average` : "Not enough games for this matchup."}</p><PresetBuild mode="desktop" build={detail.build} loading={false} matchupOnly /></section>}
     </section>}
     {picking && <section className="fa-matchup-empty">
       {selected ? <div className="fa-matchup-selection">
@@ -316,49 +356,7 @@ export default function Champions({ matchups, focus, onSelectionChange, onOpenVo
       </div>
       {!cards.length && <p>No {selected ? "opponent" : "champion"} matches{query ? ` “${query}”` : " this role"}.{selected && !showAll && " Try Show all champions."}</p>}
     </section>}
-    {!selected && !matchups && (lane === "duos" ? <DuoTable tier={tier} query={query} /> : <>
-      {list && !query && <div className="fa-featured-picks">{list.rows.slice(0, 3).map((row, index) => <button className={`fa-featured-pick ${tierClass(row.tier)}`} key={row.championId} onClick={() => void open({ id: row.championId, name: row.name })}><NearViewport className="fa-featured-art"><ChampionArt id={row.championId} name={row.name} /></NearViewport><i className="fa-featured-rank" aria-hidden>{index + 1}</i><span className={`fa-tier ${tierClass(row.tier)}`}>{row.tier}</span><span><small>{index === 0 ? "Leading" : `#${index + 1}`} {laneLabel((row as Partial<AutoRow>).role ?? lane).toLowerCase()} pick</small><strong>{row.name}</strong><b>{fmtPct(row.winPct)} <small>win rate</small></b><small className="fa-featured-meta">{fmtPct(row.pickPct)} pick · {fmtPct(row.banPct)} ban · {fmtCount(row.games)} games</small></span></button>)}</div>}
-      {list?.stale && <CachedBadge stale updatedAt={list.updatedAt} />}
-      {list?.unavailable ? <Notice tone="warn">Tier list unavailable. Try another role or rank.</Notice> : !list ? <TableSkeleton /> : <div className="tier-table-wrap">
-        <table className="tier-table fa-solo-table">
-          <thead><tr>{columns.map(([key, label, className]) => <th key={label} className={className} aria-sort={key && key === sort ? (key === "rank" ? "ascending" : "descending") : undefined}>
-            {key ? <button className={key === sort ? "is-sorted" : undefined} onClick={() => setSort(key)}>{label}</button> : label}</th>)}</tr></thead>
-          {/* Tier separators only make sense in rank order; other sorts interleave the tiers. */}
-          <tbody>{rows.slice(0, limit).map(({ row, rank }, index, shown) => <TierLine key={row.championId} row={row} rank={rank} lane={(row as Partial<AutoRow>).role ?? lane} showRole={lane === "auto"}
-            tierStart={sort === "rank" && index > 0 && shown[index - 1].row.tier !== row.tier}
-            average={averages.get((row as Partial<AutoRow>).role ?? lane) ?? 0} peak={peak} onOpen={() => void open({ id: row.championId, name: row.name })} onIntent={() => prefetch(row.championId, (row as Partial<AutoRow>).role ?? lane)} />)}</tbody>
-        </table>
-        {limit < rows.length && <NearEnd onNear={() => setLimit(current => current + ROW_STEP)} />}
-        {!rows.length && <p className="panel-empty">No champion matches “{query}”.</p>}
-      </div>}
-    </>)}
   </div>;
-}
-
-/** Win-rate cell tint strength: full at 4 points above the role average, or 2 below. */
-const heat = (delta: number) => `${Math.round(Math.min(1, delta >= 0 ? delta / 4 : -delta / 2) * 26)}%`;
-
-function TierLine({ row, rank, lane, showRole, tierStart, average, peak, onOpen, onIntent }: { row: TierRow; rank: number; lane: string; showRole: boolean; tierStart: boolean; average: number; peak: { pick: number; ban: number }; onOpen: () => void; onIntent: () => void }) {
-  const delta = row.winPct - average;
-  const move = tierMove(row.tier, row.prevTier), week = weekMove(row.weekWinDelta);
-  // A short dwell, so sweeping the pointer across the table does not start a download per row.
-  const dwell = useRef<number>(0);
-  return <tr className={`${tierClass(row.tier)}${tierStart ? " is-tier-start" : ""}`} onClick={onOpen} onPointerEnter={() => { dwell.current = window.setTimeout(onIntent, 120); }} onPointerLeave={() => window.clearTimeout(dwell.current)} onFocus={onIntent}>
-    <td className={`col-rank${rank <= 3 ? ` is-top-${rank}` : ""}`}>{tierStart && <span className="fa-tier-rule">{row.tier} tier</span>}{rank}</td>
-    <td className="col-champ"><button className="tier-champ" onClick={event => { event.stopPropagation(); onOpen(); }}><NearViewport className="fa-tier-portrait"><ChampionIcon id={row.championId} name={row.name} mode="desktop" /></NearViewport><strong>{row.name}</strong>{showRole && <span className="fa-role-chip"><RoleIcon role={lane} size={14} mode="desktop" />{laneLabel(lane)}</span>}</button></td>
-    <td className="col-tier"><span className={`fa-tier ${tierClass(row.tier)}`}>{row.tier}</span>{move && <GlowOnce className={`fa-tier-move ${move.up ? "up" : "down"}`}><Tooltip label={move.label}><span aria-label={move.label}><i aria-hidden>{move.up ? "▲" : "▼"}</i> {move.was}</span></Tooltip></GlowOnce>}</td>
-    <td className={`col-wr${delta < 0 ? " is-below" : ""}`} style={{ "--heat": heat(delta) } as CSSProperties}><div>
-      <strong>{fmtPct(row.winPct)}{week && <Tooltip label={week.label}><i className={`fa-week-move ${week.up ? "up" : "down"}`} aria-label={week.label}>{week.up ? <TrendingUp size={14} aria-hidden /> : <TrendingDown size={14} aria-hidden />}</i></Tooltip>}</strong>
-      <Tooltip label="Compared with this role’s average"><small className={delta >= 0 ? "up" : "down"}>{delta >= 0 ? "+" : "−"}{Math.abs(delta).toFixed(1)}</small></Tooltip>
-    </div></td>
-    <td className="col-num"><RateBar value={row.pickPct} peak={peak.pick} /></td>
-    <td className="col-num ban"><RateBar value={row.banPct} peak={peak.ban} /></td>
-    <td className="col-num col-games">{fmtCount(row.games)}</td>
-  </tr>;
-}
-
-function RateBar({ value, peak }: { value: number; peak: number }) {
-  return <><span>{fmtPct(value)}</span><i className="fa-rate-bar" style={{ "--rate": `${Math.min(100, (value / peak) * 100)}%` } as CSSProperties} aria-hidden /></>;
 }
 
 const VERSUS_PANELS = [["2,2 522,2 472,98 2,98", "blue", "#51a2e6"], ["528,2 998,2 998,98 478,98", "red", "#e83d32"]] as const;

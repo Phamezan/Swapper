@@ -1,26 +1,26 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowDownRight, ArrowUpRight, Crosshair, Eye, Flame, Minus, Swords, Wheat } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { BackIcon } from './ui/icons';
 import { ProfileIcon } from './ProfileIcon';
-import { queueLabels, RoleStrip, splitRiotId, titleCase } from './Dashboard';
+import { queueLabels, splitRiotId, titleCase } from './Dashboard';
 import { EmptyState, Notice, Skeleton } from './ui/States';
+import { Puffball } from './ui/Puffball';
 import { Tooltip } from './ui/Tooltip';
 import { Slot } from './ui/Slot';
 import { RankCrest } from '../runes/RankCrest';
 import { ChampionIcon } from '../runes/ChampionIcon';
+import { RoleIcon } from '../runes/RoleIcon';
 import { crestForTier } from './buildLogic';
 import { MmrLine } from './MmrLine';
-import { useChampionArt } from './art';
-import { useAmbientChampion } from './AmbientArt';
 import { fmtAgo } from '../runes/types';
 import type { Game, Mmr, Snapshot } from './types';
-import { profileGame, profileStats, type PlayerProfile, type PlayerLive, type SeasonSummary } from './playerModel';
+import { gamesInQueue, profileGame, profileStats, queueFilters, type PlayerProfile, type PlayerLive, type SeasonSummary } from './playerModel';
 import { LiveGameContent } from './LiveGame';
 import './PlayerPage.css';
 
 const roleNames: Record<string, string> = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Bot', support: 'Support' };
-const metrics = [['KDA', 2, '', Swords, '--ui-champ'], ['Kill participation', 0, '%', Crosshair, '--ui-win'], ['CS / min', 1, '', Wheat, '--ui-gold'], ['Damage / min', 0, '', Flame, '--ui-loss'], ['Vision / min', 2, '', Eye, '--ui-tier-s']] as const;
+const metrics = [['KDA', 2, '', '--ui-champ'], ['Kill participation', 0, '%', '--ui-win'], ['CS / min', 1, '', '--ui-gold'], ['Damage / min', 0, '', '--ui-loss'], ['Vision / min', 2, '', '--ui-tier-s']] as const;
 const metricIndexes = [0, 1, 2, 3, 5];
 const rate = (wins: number, games: number) => games ? `${Math.round(100 * wins / games)}%` : '–';
 /** Sparklines show the latest games only; a season of points is unreadable. */
@@ -49,21 +49,43 @@ function RecordBar({ wins, games }: { wins: number; games: number }) {
 function Ranks({ profile, loading, mmr }: { profile: PlayerProfile | null; loading: boolean; mmr: Mmr | null }) {
   const rank = profile?.solo;
   const record = rank?.recordAvailable === true;
-  return <section className="player-ranks panel" aria-labelledby="player-ranks-title">
-    <div className="panel-head"><h2 id="player-ranks-title">Ranked standing</h2></div>
+  return <section className="player-standing player-dossier-section" aria-labelledby="player-ranks-title">
+    <h2 id="player-ranks-title">Ranked standing</h2>
     <div className="player-rank">
-        <RankCrest tier={rank ? crestForTier(rank.tier) : 'unranked'} size={88} mode="desktop" />
-        <div><small>Solo/Duo</small>
-          <strong>{rank ? `${titleCase(rank.tier)} ${rank.division}`.trim() : loading ? 'Loading…' : profile?.live && !profile.message ? 'Unranked' : 'Unavailable'}</strong>
-          {rank && <p><b>{rank.lp} <small>LP</small></b></p>}
-        </div>
+      <RankCrest tier={rank ? crestForTier(rank.tier) : 'unranked'} size={64} mode="desktop" />
+      <div><small>Solo/Duo</small>
+        <strong>{rank ? `${titleCase(rank.tier)} ${rank.division}`.trim() : loading ? 'Loading…' : profile?.live && !profile.message ? 'Unranked' : 'Unavailable'}</strong>
+        {rank && <b className="player-rank-lp">{rank.lp} LP</b>}
+      </div>
+      {rank && record && <div className="player-rank-rate"><strong className={rank.wins >= rank.losses ? 'up' : 'down'}>{rate(rank.wins, rank.wins + rank.losses)}</strong><small><b className="up">{rank.wins}W</b> <b className="down">{rank.losses}L</b></small></div>}
     </div>
     {rank && <div className="player-rank-progress">
       {rank.division && <><div className="player-lp-caption"><span>Division progress</span><span>{rank.lp} / 100 LP</span></div><meter min={0} max={100} value={Math.min(100, rank.lp)} aria-label="LP toward next division" /></>}
-      {record ? <><div className="player-rank-record"><span><b className="up">{rank.wins}W</b> · <b className="down">{rank.losses}L</b></span><b>{rate(rank.wins, rank.wins + rank.losses)} <small>win rate</small></b></div>{rank.recordSource === 'ugg' && <Tooltip label={profile?.source === 'ugg' ? 'League Client is closed, so this rank comes from u.gg.' : "Your League Client didn't return this player's season record."}><small className="player-record-source">via u.gg</small></Tooltip>}<RecordBar wins={rank.wins} games={rank.wins + rank.losses} /></>
+      {record ? rank.recordSource === 'ugg' && <Tooltip label={profile?.source === 'ugg' ? 'League Client is closed, so this rank comes from u.gg.' : "Your League Client didn't return this player's season record."}><small className="player-record-source" tabIndex={0}>Season record from u.gg</small></Tooltip>
         : <p className="player-record-unavailable">Season record unavailable</p>}
     </div>}
     {mmr && <div className="player-rank-mmr"><MmrLine mmr={mmr} explain={`Swapper's estimate, not Riot's: the average current Solo/Duo rank of the other players in this player's last ${mmr.games} ranked ${mmr.games === 1 ? "game" : "games"}.`} /></div>}
+  </section>;
+}
+
+function Performance({ stats }: { stats: ReturnType<typeof profileStats> }) {
+  return <section className="player-perf" aria-labelledby="player-performance-title">
+    <div className="player-section-head"><h2 id="player-performance-title">Performance</h2><small>Per-game averages, last {stats.recentGames} games{stats.season ? ', KDA from the season' : ''}</small></div>
+    <div className="player-metrics">{metrics.map(([label, digits, unit, accent], i) => {
+      const metric = stats.metrics[metricIndexes[i]];
+      const delta = metric.delta == null ? null : Number(metric.delta.toFixed(digits));
+      const trend = delta == null || delta === 0 ? 'flat' : delta > 0 ? 'up' : 'down';
+      const Arrow = trend === 'up' ? ArrowUpRight : trend === 'down' ? ArrowDownRight : Minus;
+      const base = i === 0 && stats.season ? `season (${stats.games}-game)` : `${metric.samples}-game observed`;
+      return <div className={`player-metric trend-${trend}`} key={label} style={{ '--metric-accent': `var(${accent})` } as CSSProperties}>
+        <span className="player-metric-label">{label}</span>
+        <strong>{metric.average == null ? '–' : metric.average.toFixed(digits)}<small>{metric.average == null ? '' : unit}</small></strong>
+        <Trend points={metric.points} average={metric.average} />
+        <Tooltip label={`Recent five games versus the ${base} average. ${metric.samples} of ${stats.recentGames} recent games observed.`}><span className="player-metric-delta" tabIndex={0}>
+          {delta != null ? <><Arrow size={14} aria-hidden="true" />{delta > 0 ? '+' : ''}{delta.toFixed(digits)}{unit} <small>vs avg</small></> : 'Unavailable'}
+        </span></Tooltip>
+      </div>;
+    })}</div>
   </section>;
 }
 
@@ -76,6 +98,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [visible, setVisible] = useState(10);
+  const [queue, setQueue] = useState('all');
   const [mmr, setMmr] = useState<Mmr | null>(null);
   const [live, setLive] = useState<PlayerLive | null>(null);
   const [showLive, setShowLive] = useState(false);
@@ -141,106 +164,122 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const saved = useMemo(() => (snapshot?.games ?? []).map(game => profileGame(game, riotId)).filter((g): g is Game => g !== null), [snapshot, riotId]);
   const games = useMemo(() => [...(fallback.length ? fallback : profile?.games ?? saved)].sort((a, b) => b.createdAt - a.createdAt), [profile, saved, fallback]);
   const stats = useMemo(() => profileStats(games, profile?.profileIcons, summary), [games, profile?.profileIcons, summary]);
-  const scope = stats.season ? `Season · ${stats.games} games` : `Last ${stats.recentGames} games`;
-  const splash = useChampionArt(stats.champions[0]?.id, 'splash');
-  useAmbientChampion('player', stats.champions[0]?.id);
-  const secondSplash = useChampionArt(stats.champions[1]?.id, 'splash');
-  const thirdSplash = useChampionArt(stats.champions[2]?.id, 'splash');
-  const championArt = [splash, secondSplash, thirdSplash];
+  const scope = stats.season ? 'This season' : `Last ${stats.recentGames} games`;
+  const filters = useMemo(() => queueFilters(games), [games]);
+  const activeQueue = filters.includes(queue) ? queue : 'all';
+  const listed = useMemo(() => gamesInQueue(games, activeQueue), [games, activeQueue]);
   const player = profile?.player ?? { riotId, icon: null, level: null };
   const [name, tag] = splitRiotId(player.riotId);
   const championName = (id: number) => names[id] ?? `Champion ${id}`;
+  const queueName = (queue: string) => queue === 'all' ? 'All queues' : queueLabels[queue] ?? titleCase(queue);
   const knownRoles = stats.roles.reduce((total, role) => total + role.games, 0);
+  const pickQueue = (next: string) => { setQueue(next); setVisible(10); };
   if (showLive) return <div className="player-live-game">
     <button className="player-back" onClick={() => setShowLive(false)}><BackIcon size={16} />Back to {name}</button>
-    <h2>{name}{tag} · Live game</h2>
+    <h2>{name}{tag} <span>Live game</span></h2>
     {liveLoading ? <Skeleton label="Loading live players" rows={10} height={54} />
       : live?.view ? <LiveGameContent view={live.view} error="" loaded championNames={new Map(Object.entries(names).map(([id, name]) => [Number(id), name]))} readOnly />
-        : <EmptyState title={live?.message?.includes("aren't supported") ? 'Game mode not supported' : 'Live players unavailable'}>{live?.message ?? 'The game may have ended. Try again shortly.'}</EmptyState>}
+        : <EmptyState artwork={<Puffball state="empty" size={104} />} title={live?.message?.includes("aren't supported") ? 'Game mode not supported' : 'Live players unavailable'}>{live?.message ?? 'The game may have ended. Try again shortly.'}</EmptyState>}
   </div>;
   return <div className="player-page dash-v2">
-    <button className="player-back" onClick={onBack}><BackIcon size={16} />Back</button>
-    <div className="player-layout">
-      <section className="player-hero ui-card is-raised" aria-label="Player profile">
-        {splash && <img className="player-hero-art" src={splash} alt="" draggable={false} />}
-        <div className="player-hero-content">
-          <div className="player-hero-identity"><LevelFrame player={player} loading={loading} />
-            <div className="player-identity"><h2>{name}{tag && <span>{tag}</span>}{live?.live && <button className="nav-badge live player-live-badge" aria-label="Open live game" onClick={() => setShowLive(true)}><i aria-hidden />LIVE</button>}</h2>
-              {(!player.level || profile?.region) && <p>{player.level ? profile?.region : <>Level unavailable{profile?.region && <span> · {profile.region}</span>}</>}</p>}
-              <small>{loading ? 'Loading profile…' : profile?.live ? 'From League Client · just now' : profile?.source === 'ugg' ? 'From u.gg · just now' : `Saved data${profile?.fetchedAt ? ` · ${fmtAgo(profile.fetchedAt)}` : ''}`}</small>
-            </div>
-          </div>
-          <div className="player-hero-record"><div><strong>{rate(stats.wins, stats.games)}</strong><span>Win rate</span></div>
-            <div><b className="up">{stats.wins}W</b><span> / </span><b className="down">{stats.games - stats.wins}L</b><small>{scope}</small></div>
-            {stats.champions[0] && <p>Most played <strong>{championName(stats.champions[0].id)}</strong></p>}
+    <header className="player-head" aria-label="Player profile">
+      <button className="player-back" onClick={onBack}><BackIcon size={16} />Back</button>
+      <div className="player-head-row">
+        <div className="player-hero-identity"><LevelFrame player={player} loading={loading} />
+          <div className="player-identity">
+            <h2>{name}{tag && <span>{tag}</span>}{live?.live && <button className="nav-badge live player-live-badge" aria-label="Open live game" onClick={() => setShowLive(true)}><i aria-hidden />LIVE</button>}</h2>
+            <p className="player-identity-meta">
+              {!player.level && <span>Level unavailable</span>}
+              {profile?.region && <span>{profile.region}</span>}
+            </p>
+            <small>{loading ? 'Loading profile…' : profile?.live ? 'From League Client just now' : profile?.source === 'ugg' ? 'From u.gg just now' : `Saved data${profile?.fetchedAt ? `, ${fmtAgo(profile.fetchedAt)}` : ''}`}</small>
           </div>
         </div>
-      </section>
-      <div className="player-notices">
-        {!loading && !profile?.live && profile?.source !== 'ugg' && <Notice>Open League Client to load this profile. Saved games show what Swapper recorded.</Notice>}
-        {profile?.message && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{profile.message}</Notice>}
-        {error && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{error}</Notice>}
+        <dl className="player-head-record">
+          <div><dt>Win rate</dt><dd className={stats.games ? stats.wins * 2 >= stats.games ? 'up' : 'down' : ''}>{rate(stats.wins, stats.games)}</dd></div>
+          <div><dt>Games</dt><dd>{stats.games}</dd></div>
+          <div><dt>{scope}</dt><dd><b className="up">{stats.wins}W</b> <b className="down">{stats.games - stats.wins}L</b></dd></div>
+        </dl>
       </div>
-      <section className="player-performance panel" aria-labelledby="player-performance-title">
-        <div className="panel-head"><h2 id="player-performance-title">Performance</h2><small>{stats.season ? 'KDA: season · rest: ' : ''}last {stats.recentGames} games · per-game averages</small></div>
-        <div className="player-metrics">{metrics.map(([label, digits, unit, Icon, accent], i) => {
-          const metric = stats.metrics[metricIndexes[i]];
-          const delta = metric.delta == null ? null : Number(metric.delta.toFixed(digits));
-          const trend = delta == null || delta === 0 ? 'flat' : delta > 0 ? 'up' : 'down';
-          const Arrow = trend === 'up' ? ArrowUpRight : trend === 'down' ? ArrowDownRight : Minus;
-          return <div className={`player-metric trend-${trend}`} key={label} style={{ '--metric-accent': `var(${accent})` } as CSSProperties}>
-            <span className="player-metric-icon"><Icon size={19} aria-hidden="true" /></span>
-            <span className="player-metric-label">{label}</span><strong>{metric.average == null ? '–' : metric.average.toFixed(digits)}<small>{metric.average == null ? '' : unit}</small></strong>
-            <Trend points={metric.points} average={metric.average} />
-            <Tooltip label={`Recent five games versus the ${i === 0 && stats.season ? `season (${stats.games}-game)` : `${metric.samples}-game observed`} average`}><span className="player-metric-delta">
-              {delta != null ? <><Arrow size={16} aria-hidden="true" />{delta > 0 ? '+' : ''}{delta.toFixed(digits)}{unit} <small>vs avg</small></> : 'Unavailable in these games'}
-            </span></Tooltip><small className="player-coverage">{i === 0 && stats.season ? `Season avg · last 5 trend` : `Last 5 · ${metric.samples}/${stats.recentGames} observed`}</small>
-          </div>;
-        })}</div>
-      </section>
-      <aside className="player-side">
+    </header>
+    <div className="player-notices">
+      {!loading && !profile?.live && profile?.source !== 'ugg' && <Notice>Open League Client to load this profile. Saved games show what Swapper recorded.</Notice>}
+      {profile?.message && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{profile.message}</Notice>}
+      {error && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{error}</Notice>}
+    </div>
+    <div className="player-body">
+      <aside className="player-dossier" aria-label="Scouting dossier">
         <Ranks profile={profile} loading={loading} mmr={mmr} />
-        <section className="player-champions panel" aria-labelledby="player-champions-title">
-          <div className="panel-head"><h2 id="player-champions-title">Top champions</h2><small>{scope}</small></div>
-          {stats.champions.length ? <ol>{stats.champions.map((c, i) => <li key={c.id}>
-            {championArt[i] && <img className="player-champion-art" src={championArt[i]!} alt="" loading="lazy" />}
-            <div><strong>{championName(c.id)}</strong><small>{c.games} games · {c.kda.toFixed(2)} KDA</small></div>
-            <div className="player-champion-record"><b className={c.wins >= c.losses ? 'up' : 'down'}>{rate(c.wins, c.games)}</b><small>{c.wins}W · {c.losses}L</small></div>
-            <RecordBar wins={c.wins} games={c.games} />
+        <section className="player-dossier-section" aria-labelledby="player-champions-title">
+          <div className="player-section-head"><h2 id="player-champions-title">Top champions</h2><small>{scope}</small></div>
+          {stats.champions.length ? <ol className="player-top-champs">{stats.champions.map(c => <li key={c.id}>
+            <ChampionIcon id={c.id} name={championName(c.id)} mode="desktop" />
+            <span className="player-top-champ-name"><strong>{championName(c.id)}</strong><small><span>{c.games} {c.games === 1 ? 'game' : 'games'}</span><span>{c.kda.toFixed(2)} KDA</span></small></span>
+            <span className="player-top-champ-rate"><b className={c.wins >= c.losses ? 'up' : 'down'}>{rate(c.wins, c.games)}</b><RecordBar wins={c.wins} games={c.games} /></span>
           </li>)}</ol> : <p className="player-empty-copy">Champion performance appears after games load.</p>}
         </section>
-        <section className="player-together panel" aria-labelledby="player-together-title">
-          <div className="panel-head"><h2 id="player-together-title">Played with</h2><small>2+ games together</small></div>
+        <section className="player-dossier-section" aria-labelledby="player-roles-title">
+          <div className="player-section-head"><h2 id="player-roles-title">Role split</h2><small>Estimated from {knownRoles} of {stats.recentGames} recent games</small></div>
+          <RoleBars roles={stats.roles} known={knownRoles} />
+        </section>
+        <section className="player-dossier-section player-teammates" aria-labelledby="player-together-title">
+          <div className="player-section-head"><h2 id="player-together-title">Played with</h2><small>2+ games together</small></div>
           {stats.playedWith.length ? <ul>{stats.playedWith.map(p => <li key={p.riotId.toLowerCase()}><button onClick={() => onOpenPlayer(p.riotId)}>
-            <ProfileIcon player={p} size={40} />
-            <span className="player-together-name"><strong>{splitRiotId(p.riotId)[0]}</strong><small>{splitRiotId(p.riotId)[1]} · {p.games} games</small></span>
-            <span className="player-together-record"><b className={p.wins * 2 >= p.games ? 'up' : 'down'}>{rate(p.wins, p.games)}</b><small>{p.wins}W · {p.games - p.wins}L</small><RecordBar wins={p.wins} games={p.games} /></span>
+            <ProfileIcon player={p} size={32} />
+            <span className="player-together-name"><strong>{splitRiotId(p.riotId)[0]}<span>{splitRiotId(p.riotId)[1]}</span></strong><small>{p.games} games together</small></span>
+            <span className="player-together-record"><b className={p.wins * 2 >= p.games ? 'up' : 'down'}>{rate(p.wins, p.games)}</b><small>{p.wins}W {p.games - p.wins}L</small></span>
           </button></li>)}</ul> : <p className="player-empty-copy">No recurring teammates in these {stats.recentGames} games.</p>}
         </section>
-        <section className="player-roles panel" aria-labelledby="player-roles-title">
-          <div className="panel-head"><h2 id="player-roles-title">Role split</h2><small>Estimated · {knownRoles}/{stats.recentGames} recent games</small></div>
-          <RoleStrip roles={stats.roles} />
-        </section>
       </aside>
-      {loading && !games.length ? <div className="player-games"><Skeleton label="Loading player games" rows={5} height={54} /></div> : <section className="panel player-games" aria-labelledby="player-games-title">
-        <div className="panel-head"><h2 id="player-games-title">Recent games</h2><small>{Math.min(visible, games.length)} of {games.length}{fallback.length ? ' · from u.gg' : profile?.live || profile?.source === 'ugg' ? '' : ' · saved'}{summaryStatus === 'loading' ? ' · loading season…' : summaryStatus === 'error' ? ' · season stats unavailable' : ''}</small></div>
-        {games.length ? <ol className="player-match-list">{games.slice(0, visible).map(game => {
-          const opponent = game.opponent == null ? null : game.players[game.opponent];
-          return <li className={`player-match match-row ${game.win ? 'is-win' : 'is-loss'}`} key={game.id}>
-            <button className="player-match-open" onClick={() => onOpenMatch(game)} aria-label={`Open ${championName(game.championId)} ${game.win ? 'victory' : 'defeat'} match`}>
-              <span className="match-champ"><ChampionIcon id={game.championId} name={championName(game.championId)} mode="desktop" /></span>
-              <span className="player-match-result"><strong>{game.win ? 'Victory' : 'Defeat'}</strong><small>{queueLabels[game.queue] ?? game.queue} · {fmtAgo(game.createdAt)} · {Math.floor(game.duration / 60)}:{String(game.duration % 60).padStart(2, '0')}</small></span>
-              <span className="player-match-kda"><strong>{game.kills} / {game.deaths} / {game.assists}</strong><small>{((game.kills + game.assists) / Math.max(1, game.deaths)).toFixed(2)} KDA</small></span>
-              <span className="player-match-cs"><strong>{game.cs} CS</strong><small>{game.metrics[2]?.toFixed(1) ?? '–'} / min</small></span>
-              {game.items.length > 0 && <span className="player-match-items" aria-label="Items">{Array.from({ length: 7 }, (_, i) => <Slot key={i} kind="item" id={game.items[i] ?? 0} />)}</span>}
-              <span className="player-match-opponent"><small>{opponent ? `vs ${championName(opponent.championId)}` : 'Opponent unknown'}</small><small>{roleNames[game.role] ?? 'Role unknown'} <span aria-hidden>›</span></small></span>
-            </button>
-          </li>;
-        })}</ol> : <EmptyState title="No games available">Recent Rift games appear here when League Client can provide them.</EmptyState>}
-        {visible < games.length && <button className="player-more" onClick={() => setVisible(n => n + 10)}>Show more <span>{games.length - visible} remaining</span></button>}
-      </section>}
+      <div className="player-main">
+        <Performance stats={stats} />
+        {loading && !games.length ? <div className="player-history"><Skeleton label="Loading player games" rows={5} height={54} /></div> : <section className="player-history" aria-labelledby="player-games-title">
+          <div className="player-history-head">
+            <div className="player-section-head"><h2 id="player-games-title">Match history</h2>
+              <small><span>{Math.min(visible, listed.length)} of {listed.length}</span>{fallback.length ? <span>From u.gg</span> : profile?.live || profile?.source === 'ugg' ? null : <span>Saved</span>}{summaryStatus === 'loading' ? <span>Loading season…</span> : summaryStatus === 'error' ? <span>Season stats unavailable</span> : null}</small>
+            </div>
+            <div className="player-queue-pills" role="group" aria-label="Filter by queue">{filters.map(q =>
+              <button key={q} type="button" aria-pressed={q === activeQueue} onClick={() => pickQueue(q)}>{queueName(q)}</button>)}</div>
+          </div>
+          {listed.length ? <>
+            <div className="player-match-cols" aria-hidden><span>Result</span><span>Champion</span><span>KDA</span><span>CS</span><span className="player-match-items">Items</span><span>Lane opponent</span></div>
+            <ol className="player-match-list">{listed.slice(0, visible).map(game => <MatchRow key={game.id} game={game} championName={championName} queueName={queueName} onOpen={() => onOpenMatch(game)} />)}</ol>
+          </> : games.length ? <EmptyState artwork={<Puffball state="empty" size={104} />} title={`No ${queueName(activeQueue)} games`}>Pick All queues to see every recent game.</EmptyState>
+            : <EmptyState artwork={<Puffball state="empty" size={104} />} title="No games available">Recent Rift games appear here when League Client can provide them.</EmptyState>}
+          {visible < listed.length && <button className="player-more" onClick={() => setVisible(n => n + 10)}>Show more <span>{listed.length - visible} remaining</span></button>}
+        </section>}
+      </div>
     </div>
   </div>;
+}
+
+/** Role split as one horizontal bar per role: share of the recent games with a known role, then win rate. */
+function RoleBars({ roles, known }: { roles: { role: string; games: number; wins: number }[]; known: number }) {
+  const rows = Object.keys(roleNames).map(role => roles.find(r => r.role === role) ?? { role, games: 0, wins: 0 })
+    .sort((a, b) => b.games - a.games);
+  return <ul className="player-role-bars" aria-label="Role split, estimated from spells, items and lane">{rows.map(r => <li key={r.role} className={r.games ? '' : 'is-empty'}>
+    <span className="player-role-name"><RoleIcon role={r.role} size={16} mode="desktop" />{roleNames[r.role]}</span>
+    <i className="player-role-track" aria-hidden><i style={{ width: `${known ? 100 * r.games / known : 0}%` }} /></i>
+    <b className={r.games ? r.wins * 2 >= r.games ? 'up' : 'down' : ''}>{r.games ? rate(r.wins, r.games) : '–'}</b>
+    <small>{r.games} {r.games === 1 ? 'game' : 'games'}</small>
+  </li>)}</ul>;
+}
+
+function MatchRow({ game, championName, queueName, onOpen }: { game: Game; championName: (id: number) => string; queueName: (queue: string) => string; onOpen: () => void }) {
+  const opponent = game.opponent == null ? null : game.players[game.opponent];
+  return <li className={`player-match ${game.win ? 'is-win' : 'is-loss'}`}>
+    <button className="player-match-open" onClick={onOpen} aria-label={`Open ${championName(game.championId)} ${game.win ? 'victory' : 'defeat'} match`}>
+      <span className="player-match-result"><strong><span>{game.win ? 'Win' : 'Loss'}</span><small>{Math.floor(game.duration / 60)}:{String(game.duration % 60).padStart(2, '0')}</small></strong>
+        <small><span>{queueName(game.queue)}</span><span>{fmtAgo(game.createdAt)}</span></small></span>
+      <span className="player-match-champ"><ChampionIcon id={game.championId} name={championName(game.championId)} mode="desktop" /><strong>{championName(game.championId)}</strong></span>
+      <span className="player-match-kda"><strong>{game.kills} <i>/</i> <em>{game.deaths}</em> <i>/</i> {game.assists}</strong><small>{((game.kills + game.assists) / Math.max(1, game.deaths)).toFixed(2)} KDA</small></span>
+      <span className="player-match-cs"><strong>{game.cs}</strong><small>{game.metrics[2]?.toFixed(1) ?? '–'} / min</small></span>
+      <span className="player-match-items" aria-label="Items">{game.items.length > 0 ? Array.from({ length: 7 }, (_, i) => <Slot key={i} kind="item" id={game.items[i] ?? 0} />) : <small>Items not recorded</small>}</span>
+      <span className="player-match-opponent">{opponent ? <><ChampionIcon id={opponent.championId} name={championName(opponent.championId)} mode="desktop" /><span><strong>{championName(opponent.championId)}</strong><small>{roleNames[game.role] ?? 'Role unknown'}</small></span></>
+        : <span><strong className="is-muted">Unknown</strong><small>{roleNames[game.role] ?? 'Role unknown'}</small></span>}</span>
+      <span className="player-match-chevron" aria-hidden>›</span>
+    </button>
+  </li>;
 }
 
 /** The profile icon inside League's level frame (it changes every 25 levels), with the level on the frame's plate. */
@@ -256,7 +295,7 @@ function LevelFrame({ player, loading }: { player: { riotId: string; icon: strin
   const framed = Boolean(border || loading || player.level);
   return <span className={`player-level-frame${border ? ' has-border' : ''}${framed ? ' is-framed' : ''}`}>
     {border && <img className="player-level-border" src={border} alt="" draggable={false} />}
-    <ProfileIcon player={player} size={82} />
+    <ProfileIcon player={player} size={72} />
     {player.level ? <Tooltip label={`Level ${player.level}`}><b className="player-level-plate">{player.level}</b></Tooltip> : null}
   </span>;
 }

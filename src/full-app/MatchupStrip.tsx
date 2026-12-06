@@ -1,18 +1,73 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BackIcon, ForwardIcon, SearchIcon } from "./ui/icons";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
-import { fmtDelta, fmtPct, type ChampionCountersView, type DuoListView } from "../runes/types";
+import { fmtDelta, fmtPct, type ChampionCountersView, type CounterRow, type DuoListView } from "../runes/types";
 import { useChampionArt } from "./art";
 import { Notice, Skeleton } from "./ui/States";
-import { fmtCount } from "./ui/format";
+import { fmtCompact, fmtCount } from "./ui/format";
+import { NearViewport } from "./NearViewport";
 import { artWindow, stripRows, MIN_STRIP_GAMES } from "./buildLogic";
 import { Tooltip } from "./ui/Tooltip";
 
 export function ChampionArt({ id, name, kind = "tile" }: { id: number; name: string; kind?: "tile" | "loading" | "splash" }) {
   const art = useChampionArt(id, kind);
   return art ? <img className="fa-card-art" src={art} alt="" loading="lazy" /> : <ChampionIcon id={id} name={name} mode="desktop" />;
+}
+
+const MATCHUP_PAGE = 4;
+
+export function ChampionMatchupStrip({ counters, onPick }: { counters: ChampionCountersView | null; onPick: (id: number) => void }) {
+  const [query, setQuery] = useState("");
+  const rows = stripRows(counters).filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()));
+  return <section className="cv-matchups">
+    <header className="cv-section-head"><h2>Matchups</h2>
+      <label className="cv-search"><SearchIcon size={16} aria-hidden /><input type="search" aria-label="Search matchups" placeholder="Search matchups…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    </header>
+    {!counters ? <Skeleton label="Loading matchups" rows={1} height={130} /> : <div className="cv-matchup-sides" key={query.trim().toLowerCase()}>
+      <MatchupSide label="Strong against" positive rows={rows.filter(row => row.delta >= 0)} onPick={onPick} />
+      <MatchupSide label="Weak against" positive={false} rows={rows.filter(row => row.delta < 0).reverse()} onPick={onPick} />
+    </div>}
+  </section>;
+}
+
+function MatchupSide({ label, positive, rows, onPick }: { label: string; positive: boolean; rows: CounterRow[]; onPick: (id: number) => void }) {
+  const [page, setPage] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const side = useRef<HTMLElement>(null);
+  const start = page * MATCHUP_PAGE;
+  // Collapsing removes dozens of cards below the toggle; keep this side's header where it was on screen.
+  const toggle = () => {
+    const node = side.current;
+    const before = node?.getBoundingClientRect().top;
+    setExpanded(!expanded);
+    if (!expanded || !node || before === undefined) return;
+    requestAnimationFrame(() => node.closest(".dashboard-main")?.scrollBy({ top: node.getBoundingClientRect().top - before }));
+  };
+  const end = Math.min(start + MATCHUP_PAGE, rows.length);
+  return <section className="cv-matchup-side" data-positive={positive} ref={side}>
+    <header><h3>{label}</h3>{rows.length > 0 && <div className="cv-matchup-controls">
+      {!expanded && <>
+        <button type="button" aria-label={`Previous: ${label.toLowerCase()}`} disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft size={16} aria-hidden /></button>
+        <small aria-live="polite">{start + 1}–{end} of {rows.length}</small>
+        <button type="button" aria-label={`Next: ${label.toLowerCase()}`} disabled={end === rows.length} onClick={() => setPage(page + 1)}><ChevronRight size={16} aria-hidden /></button>
+      </>}
+      {rows.length > MATCHUP_PAGE && <button type="button" className="cv-all-matchups" aria-expanded={expanded} onClick={toggle}>
+        {expanded ? `All ${MATCHUP_PAGE}` : `All ${rows.length}`}{!expanded && <ArrowRight size={14} aria-hidden />}
+      </button>}
+    </div>}</header>
+    <div className="cv-matchup-cards">{(expanded ? rows : rows.slice(start, end)).map(row => <Tooltip key={row.championId}
+      label={`${row.name}: ${fmtPct(row.winPct)} win rate, ${fmtCount(row.games)} games this patch`}>
+      <button type="button" className="cv-matchup-card" onClick={() => onPick(row.championId)}>
+        <NearViewport className="cv-matchup-art"><ChampionArt id={row.championId} name={row.name} kind="loading" /></NearViewport>
+        <span><strong>{row.name}</strong><span><b data-positive={row.delta >= 0}>{fmtDelta(row.delta)}%</b>
+          <small>{fmtCompact(row.games + (row.prevGames ?? 0))} games</small></span></span>
+      </button>
+    </Tooltip>)}</div>
+    {!rows.length && <p className="cv-muted">No matchups to show.</p>}
+  </section>;
 }
 const laneName = (lane: string) => ({ top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" } as Record<string, string>)[lane] ?? lane;
 /** Card width + gap in px; must match `.fa-matchup-card` and `.fa-matchup-strip` in full-app.css. */

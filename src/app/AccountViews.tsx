@@ -1,7 +1,7 @@
 import { Tooltip } from "../full-app/ui/Tooltip";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, ChevronRight, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
-import { AddAccountIcon, AddIcon, CheckIcon, RefreshIcon, SettingsIcon, WarningIcon } from "../full-app/ui/icons";
+import { AddAccountIcon, AddIcon, CheckIcon, SettingsIcon, WarningIcon } from "../full-app/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RepairPanel } from "../accounts/RepairPanel";
@@ -9,8 +9,8 @@ import { CreateShortcutButton } from "../accounts/CreateShortcutButton";
 import { UpdateBanner } from "../settings/UpdateSection";
 import { LiveGameCompact } from "../full-app/LiveGameCompact";
 import { PageHeader } from "../full-app/ui/PageHeader";
-import { RiotClientIcon } from "../riotIcon";
 import { IdentityCard } from "./IdentityCard";
+import { AddAccountFlow } from "./AddAccountFlow";
 import { LaunchTargetPicker } from "../settings/LaunchTargetPicker";
 import { openLabel } from "./launchTarget";
 import type { AppState, FullAppBridge } from "./types";
@@ -48,7 +48,7 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                 </Button>
               </section>
             )}
-            {AccountsSurface ? <AccountsSurface accounts={data.accounts} activeId={displayedActiveId} switchingId={switchingAccountId} repairableId={repairableId} busy={isBusy} closed={clientHealth === "closed"}
+            {AccountsSurface ? <AccountsSurface accounts={data.accounts} activeId={displayedActiveId} switchingId={switchingAccountId} repairableId={repairableId} busy={isBusy} closed={fullApp?.clientClosed ?? clientHealth === "closed"}
               defaultLaunchTarget={data.launchTarget} onLaunchTarget={(id, target) => void setLaunchTarget(id, target)}
               onSwitch={id => void switchToAccount(id)} onRestart={fullApp?.onRestart} onAdd={() => navigate("add")} onRepair={startRepair} onError={showError} onReorder={ids => void reorderAccounts(ids)}
               onRename={account => { navigate("edit"); setEditing(account.id); setName(account.nickname ?? ""); }}
@@ -112,9 +112,8 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
 
 export function AccountForms({ controller }: { controller: AppController; fullApp?: FullAppBridge }) {
   const {
-    data, view, busy, setError, name, setName, editing, setEditing, pendingRemove, setPendingRemove,
-    repairingId, setRepairingId, addStage, setAddStage, detect, setDetectRound, sync, showError, action,
-    navigate, conflictingSavedAccount, saveDetected, setLaunchTarget,
+    data, view, busy, name, setName, editing, setEditing, pendingRemove, setPendingRemove,
+    repairingId, setRepairingId, sync, showError, action, navigate, setLaunchTarget,
   } = controller;
   return (
           <>
@@ -124,63 +123,7 @@ export function AccountForms({ controller }: { controller: AppController; fullAp
               onCancel={() => { setRepairingId(null); navigate("accounts"); }}
             />}
 
-            {view === "add" && <div className="form-content add-flow">
-              <div className="flow-progress" aria-label={`Step ${addStage === "signIn" ? 1 : 2} of 2`}>
-                <span className={`flow-progress-item ${addStage === "signIn" ? "is-active" : "is-complete"}`}>01 · Sign in</span>
-                <span className="flow-divider" />
-                <span className={`flow-progress-item ${addStage === "identify" ? "is-active" : ""}`}>02 · Save</span>
-              </div>
-              {addStage === "signIn" ? <section className="add-stage">
-                <span className="step-number">01</span>
-                <h2>Sign in to Riot Client</h2>
-                <p>Turn on “Stay signed in” in Riot Client. Swapper never asks for your password.</p>
-                <Button className="primary-action riot-launch" disabled={busy !== null} onClick={() => action("launch", async () => {
-                  return data.accounts.length > 0 ? invoke<AppState>("begin_add") : invoke<void>("open_riot");
-                }, () => setAddStage("identify"))}>
-                  {busy === "launch" ? <LoaderCircle className="spin" size={16} /> : <RiotClientIcon />}
-                  {data.accounts.length > 0 ? "Sign in to another account" : "Open Riot Client"}
-                </Button>
-                <button className="text-action" onClick={() => setAddStage("identify")}>Already signed in? Detect account</button>
-              </section> : <section className="add-stage">
-                <span className="step-number">02</span>
-                {detect.phase === "found" && conflictingSavedAccount ? <>
-                  <h2>Account name already saved</h2>
-                  <p>This Riot ID is already saved differently. Swapper can't copy or update it.</p>
-                  <IdentityCard identity={detect.identity} />
-                  <button className="text-action" onClick={() => navigate("accounts")}>Back to accounts</button>
-                </> : detect.phase === "found" && detect.savedAccountId === null ? <>
-                  <h2>Account detected</h2>
-                  <IdentityCard identity={detect.identity} />
-                  <Button className="primary-action" disabled={busy !== null} onClick={() => saveDetected(detect.identity, "save", () => navigate("accounts"))}>
-                    {busy === "save" ? <LoaderCircle className="spin" size={16} /> : <CheckIcon size={16} />} Save Account
-                  </Button>
-                  <button className="text-action" onClick={() => setAddStage("signIn")}>Use a different account</button>
-                </> : detect.phase === "found" ? <>
-                  <h2>Account already saved</h2>
-                  <p>This Riot account is already saved in Swapper.</p>
-                  <IdentityCard identity={detect.identity} />
-                  <Button className="primary-action" disabled={busy !== null} onClick={() => saveDetected(detect.identity, "update", () => navigate("accounts"))}>
-                    {busy === "update" ? <LoaderCircle className="spin" size={16} /> : <RefreshIcon size={16} />} Update Saved Account
-                  </Button>
-                  <button className="text-action" onClick={() => setAddStage("signIn")}>Use a different account</button>
-                </> : detect.phase === "failed" ? <>
-                  <h2>Couldn't read your account</h2>
-                  <p>Open Riot Client, sign in, then try again.</p>
-                  <Button className="primary-action" disabled={busy !== null} onClick={() => { setError(null); setDetectRound((round) => round + 1); }}>
-                    <RefreshIcon size={16} /> Try Again
-                  </Button>
-                  <button className="text-action" onClick={() => setAddStage("signIn")}>Back to sign-in</button>
-                </> : detect.phase === "waiting" && detect.reason === "noClient" ? <>
-                  <h2>Open Riot Client</h2>
-                  <p>Sign in with “Stay signed in”. Swapper detects the account automatically.</p>
-                  <div className="detect-status"><LoaderCircle className="spin" size={14} /> Looking for Riot Client…</div>
-                </> : <>
-                  <h2>Waiting for Riot sign-in…</h2>
-                  <p>Keep Riot Client open. Swapper detects the account automatically.</p>
-                  <div className="detect-status"><LoaderCircle className="spin" size={14} /> Watching for your account…</div>
-                </>}
-              </section>}
-            </div>}
+            {view === "add" && <AddAccountFlow controller={controller} />}
 
             {(view === "edit" || view === "remove") && <div className="manage-list">
               {data.accounts.length === 0 && <p className="support-text">No saved accounts.</p>}

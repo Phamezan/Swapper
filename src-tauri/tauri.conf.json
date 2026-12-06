@@ -52,6 +52,12 @@
   },
   "bundle": {
     "active": true,
+    "windows": {
+      "nsis": {
+        "headerImage": "icons/installer-header.bmp",
+        "sidebarImage": "icons/installer-sidebar.bmp"
+      }
+    },
     "targets": ["nsis"],
     "resources": {
       "resources/Deceive.exe": "Deceive.exe",

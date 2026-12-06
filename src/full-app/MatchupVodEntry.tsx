@@ -6,10 +6,26 @@ import { Button } from "../components/ui/button";
 import { Play } from "lucide-react";
 import "./matchup-vods.css";
 
+export type CompsReturnState = {
+  tab: "comps" | "meta";
+  compId?: string;
+  compsFilter?: string;
+  scrollTop?: number;
+};
+
+export type VodReturnOrigin = {
+  label: string;
+  comps?: CompsReturnState;
+};
 
 /** `play` opens that video straight in the VODs page player (e.g. a pro game from Comps). */
-export type VodRequest = { champion: ChampionOption | null; enemy?: ChampionOption; lane?: string; play?: MatchupVod };
-
+export type VodRequest = {
+  champion: ChampionOption | null;
+  enemy?: ChampionOption;
+  lane?: string;
+  play?: MatchupVod;
+  returnTo?: VodReturnOrigin;
+};
 
 export function MatchupVodEntry({ champion, enemy, lane, onWatch, compact = false }: VodRequest & { champion: ChampionOption; enemy: ChampionOption; lane: string; compact?: boolean; onWatch: (request: VodRequest) => void }) {
   const key = `${champion.id}-${enemy.id}-${lane}`;

@@ -55,3 +55,10 @@
 .ui-notice.is-error { --tone: var(--ui-error); color: var(--ui-text-1); }
 
 @media (prefers-reduced-motion: reduce) { .ui-row, .ui-lift { transition: none; } .ui-lift:hover { transform: none; } }
+
+.ui-motion-slot { display: inline-flex; align-items: center; justify-content: center; }
+.ui-empty .ui-motion-slot { margin-bottom: 2px; }
+.puffball-svg { display: block; overflow: visible; user-select: none; }
+.ui-motion-slot[data-paused="true"] *,
+.ui-motion-slot[data-paused="true"] *::before,
+.ui-motion-slot[data-paused="true"] *::after { animation-play-state: paused !important; }

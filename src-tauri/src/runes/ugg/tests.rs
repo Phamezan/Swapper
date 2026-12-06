@@ -400,3 +400,37 @@ async fn prints_live_gold_plus_audit() {
         counters.value.rows.len(),duos.value.duos.len(),matchup.value.win_pct,matchup.value.games
     );
 }
+
+#[test]
+fn matchup_tables_have_their_own_cache_and_never_evict_tier_lists_or_versions() {
+    assert!(!std::ptr::eq(last_good("matchups"), last_good("versions map")));
+    assert!(std::ptr::eq(last_good("champion ranking"), last_good("versions map")));
+
+    // Same caps as production, in memory only.
+    let core: LastGoodCache<Value> =
+        LastGoodCache::open(None, lolalytics::SUCCESS_TTL, LAST_GOOD_MAX_ENTRIES, LAST_GOOD_MAX_BYTES);
+    let matchups: LastGoodCache<Value> =
+        LastGoodCache::open(None, lolalytics::SUCCESS_TTL, MATCHUP_MAX_ENTRIES, MATCHUP_MAX_BYTES);
+    core.store_at("ugg-v1|versions".into(), json!({"16_21": {}}), 1);
+    core.store_at("ugg-v1|ranking".into(), bulk(), 2);
+
+    // A full upstream row is trimmed to id, wins and games.
+    let raw_row = json!([266, 520, 1000, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    let raw: Value = ["1", "2", "3", "4", "5"]
+        .iter()
+        .map(|role| (role.to_string(), json!([vec![raw_row.clone(); 170], "t"])))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    let table = trim_matchups(&raw).unwrap();
+    assert_eq!(table["4"][0][0], json!([266, 520, 1000]));
+    assert_eq!(table["4"].as_array().unwrap().len(), 1);
+
+    // 170 champions on both patches: every table stays, nothing in the core cache moves.
+    for (index, key) in (0..340).map(|i| (i, format!("ugg-v1|matchups|{i}"))) {
+        matchups.store_at(key, table.clone(), 10 + index);
+    }
+    assert_eq!(matchups.len(), 340);
+    assert!(matchups.lookup("ugg-v1|matchups|0").is_some());
+    assert!(core.lookup("ugg-v1|versions").is_some());
+    assert!(core.lookup("ugg-v1|ranking").is_some());
+}

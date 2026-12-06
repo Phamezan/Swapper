@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { frameTier, canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, isScoutQueue, isSecondPhase, matrixRows, percent, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
+import { frameTier, canBanRow, chanceText, draftFacts, enemyCards, enemyChampions, enemyRoles, isScoutQueue, isSecondPhase, matrixRows, percent, rankText, sharePercent, shownRows, sourceNote, unavailableIds } from "./draft.ts";
 import { playedThere } from "./history.ts";
 import { NO_SCOUT, onAnswer, onCall, onEvent } from "./scoutState.ts";
 import { enemy, freeze, games, NOW, ROLES } from "./fixtures.mjs";
@@ -16,6 +16,13 @@ const odds = (top, jungle, mid, adc, support) => ({ top, jungle, mid, adc, suppo
 test("only queue 710 is scouted", () => {
   assert.deepEqual([710, 420, 440, 450, 700, 0].map(queueId => isScoutQueue(draft({ queueId }))), [true, false, false, false, false, false]);
   assert.equal(isScoutQueue(null), false);
+});
+
+test("rank labels distinguish an incomplete lookup from a confirmed unranked player", () => {
+  assert.equal(rankText(enemy("a", [], { rankChecked: null })), "Loading rank…");
+  assert.equal(rankText(enemy("a", [], { rankChecked: false })), "Rank unavailable");
+  assert.equal(rankText(enemy("a", [], { rankChecked: true })), "Unranked");
+  assert.equal(rankText(enemy("a", [], { rankChecked: false, flex: { tier: "DIAMOND", division: "II", lp: 22 } })), "Diamond II");
 });
 
 test("enemy locks and hovers follow the seat, not the order the players arrived in", () => {

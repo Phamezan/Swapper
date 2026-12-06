@@ -46,6 +46,8 @@ query ChampionMatchList($championId: Int!, $role: String, $pageNumber: Int, $isO
       version
       win
       matchTimestamp
+      opponentChampionId
+      matchDuration
       totalKills
       totalDeaths
       totalAssists
@@ -128,6 +130,11 @@ pub struct ProMatch {
     /// Milliseconds since the Unix epoch.
     #[serde(default)]
     pub match_timestamp: i64,
+    #[serde(default)]
+    pub opponent_champion_id: Option<i64>,
+    /// Game length in seconds.
+    #[serde(default)]
+    pub match_duration: Option<u64>,
     #[serde(default)]
     pub total_kills: i64,
     #[serde(default)]
@@ -540,6 +547,19 @@ mod tests {
         assert_eq!(first.display_name(), "TTV ROSEHAN LOL");
         assert!(first.match_timestamp > 0);
         assert_eq!(first.runes.perk0, Some(8112));
+        assert_eq!(first.opponent_champion_id, None);
+        assert_eq!(first.match_duration, None);
+    }
+
+    #[test]
+    fn reads_reported_opponent_and_game_duration() {
+        let mut body: Value = serde_json::from_str(FIXTURE).unwrap();
+        let first = &mut body["data"]["getProChampionMatchList"]["matchList"][0];
+        first["opponentChampionId"] = json!(157);
+        first["matchDuration"] = json!(1417);
+        let matches = parse(&body.to_string()).unwrap();
+        assert_eq!(matches[0].opponent_champion_id, Some(157));
+        assert_eq!(matches[0].match_duration, Some(1417));
     }
 
     #[test]

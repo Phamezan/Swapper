@@ -1,7 +1,7 @@
 use crate::state::{view, AppView};
 use crate::{hotkey, mods, riot, vault, AppState};
 use std::sync::atomic::Ordering;
-use tauri::State;
+use tauri::{Emitter, State};
 
 #[tauri::command]
 pub(crate) fn get_state(state: State<'_, AppState>) -> Result<AppView, String> {
@@ -36,6 +36,7 @@ pub(crate) fn save_settings(
 /// else that account's override (`target: None` follows the global setting).
 #[tauri::command]
 pub(crate) fn set_launch_target(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: Option<uuid::Uuid>,
     target: Option<vault::LaunchTarget>,
@@ -52,13 +53,16 @@ pub(crate) fn set_launch_target(
     }
     vault::save(&next)?;
     *config = next;
-    Ok(view(
+    let updated = view(
         &config,
         &state.bundled_deceive,
         &state.remote.status(),
         false,
         state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    );
+    drop(config);
+    let _ = app.emit("accounts_changed", ());
+    Ok(updated)
 }
 
 /// Sets or clears the global hotkey. `None` disables it. Validation and

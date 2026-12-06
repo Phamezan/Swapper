@@ -20,9 +20,10 @@ export const winRate = (wins: number, known: number) => (known > 0 ? wins / know
 function isSameGame({ game, sources, ids }: Kept, other: ScoutGame): boolean {
   if (other.id && ids.includes(other.id)) return true;
   if (sources.includes(other.source) || game.championId !== other.championId) return false;
-  if (isDated(game) && isDated(other)) return Math.abs(game.at - other.at) <= SAME_GAME_MS;
+  if (game.win !== null && other.win !== null && game.win !== other.win) return false;
+  if (isDated(game) && isDated(other)) return game.queue === other.queue && Math.abs(game.at - other.at) <= SAME_GAME_MS;
   // Undated card games match by result, one for one.
-  return game.win === null || other.win === null || game.win === other.win;
+  return true;
 }
 
 function merge({ game, sources, ids }: Kept, other: ScoutGame): Kept {

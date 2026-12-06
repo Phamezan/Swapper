@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, ChevronRight, Flag, Play, Plus, Scissors, Glob
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VodMomentArt } from "./VodMomentArt";
-import type { VodRequest } from "./MatchupVodEntry";
+import type { VodRequest, VodReturnOrigin } from "./MatchupVodEntry";
 import type { ChampionOption } from "../runes/types";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RankCrest } from "../runes/RankCrest";
@@ -58,9 +58,10 @@ function VodFacts({ vod }: { vod: MatchupVod }) {
   </span>;
 }
 
-export function MatchupVods({ request, onChampionChange, onGuideSection, active = true, onReopen, onPlaybackChange }: {
+export function MatchupVods({ request, onChampionChange, onGuideSection, onReturn, active = true, onReopen, onPlaybackChange }: {
   request: VodRequest;
   onChampionChange?: (champion: ChampionOption | null) => void; onGuideSection: (section: GuideSectionId, watch: VodRequest) => void;
+  onReturn?: (origin: VodReturnOrigin) => void;
   active?: boolean; onReopen?: () => void; onPlaybackChange?: (open: boolean) => void;
 }) {
   const { champion, enemy, lane } = request;
@@ -226,15 +227,21 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, active 
   const watch = selection!.watch;
   const sameMatchup = !selection?.fromOtherSide && !!watch.champion && !!watch.enemy && selected.champion === watch.champion.id && selected.enemy === watch.enemy.id && selected.lane === watch.lane;
   const close = () => { setSelection(null); setSeek(null); };
+  const returnOrigin = watch.returnTo && onReturn ? watch.returnTo : null;
+  const goBack = () => {
+    close();
+    if (returnOrigin) onReturn!(returnOrigin);
+  };
   return <div className={`mv-player-view${active ? "" : " is-mini"}`} aria-label={active ? "VOD player" : "Mini player"} onKeyDown={event => {
     if (event.key !== "Escape" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault(); event.stopPropagation(); close();
+    event.preventDefault(); event.stopPropagation();
+    if (active) goBack(); else close();
   }}>
     {active && <h1 className="sr-only">VOD player</h1>}
 
     <YoutubeVodPlayer key={vodKey(selected)} vod={selected} seek={seek} mini={!active} miniName={vodPlayerName(selected.player) ?? `${selected.rankClaim} replay`} onReopen={onReopen} onClose={close} onNextGame={(() => { const next = (all ?? []).filter(v => v.videoId === selected.videoId && (v.startSec ?? 0) > (selected.startSec ?? 0)).sort((a,b) => (a.startSec ?? 0) - (b.startSec ?? 0))[0]; return next ? () => { setSelection({ ...selection!, vod: next }); setSeek(null); } : undefined; })()} champions={champions} onMomentChange={setActiveMoment}
       header={<>
-        <button type="button" className="mv-back" ref={backButton} onClick={close}><ArrowLeft size={15} aria-hidden />Back to VODs</button>
+        <button type="button" className="mv-back" ref={backButton} onClick={goBack}><ArrowLeft size={15} aria-hidden />{returnOrigin ? returnOrigin.label : "Back to VODs"}</button>
         <Tooltip label={selected.title}><span className="mv-game-info">
           <span className="mv-header-game">
             {selected.champion == null ? <strong className="mv-header-title">{selected.title}</strong> : <><span className="mv-header-length" aria-label="Video length">{formatVodTime(segmentOf(selected).end - segmentOf(selected).start)}</span>

@@ -12,7 +12,7 @@ import { PickSuggestions } from "./ChampionSelectPicks";
 import { enemyLaners, pageMode, roleSlug, takenIds, type Draft, type PageMode } from "./champ-select-model";
 import { ROLES } from "./championsModel";
 import { CLIENT_BUILD, CLIENT_DRAFT, type BuildActions, type DraftActions } from "./draftActions";
-import { RankPicker, ROLES as ROLE_OPTIONS } from "./Picker";
+import { Picker, RankPicker, ROLES as ROLE_OPTIONS } from "./Picker";
 import { Notice } from "./ui/States";
 import { UNSUPPORTED_GAME } from "./LiveGameModel";
 import { fmtCount } from "./ui/format";
@@ -124,7 +124,7 @@ export function ChampionSelect(props: Props) {
       {mode === "planning" ? <div className="cs-planning">
         <PickSuggestions role={role} tier={view.tier} draft={draft} roleLists={roleLists} enemyIds={enemyIds} taken={taken} names={names} tanks={tanks} hovered={view.championId} tierList={props.championApi.tierList}
           controls={<>{roles}{rank}</>} canLock={!!draft?.canLock} banTurn={banTurn} pickable={pickable} select={select} scouted={scouted} scouting={scouting} />
-      </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} scouted={scouted} pickers={<>{roles}{rank}</>} />}
+      </div> : <BuildWorkspace props={props} view={view} work={work} enemyIds={enemyIds} names={names} role={role} inferred={inferred} scouted={scouted} pickers={<><Picker label="Role" value={role} onChange={change} options={ROLE_OPTIONS.map(([value, label]) => ({ value, label, icon: <RoleIcon role={value} size={18} mode="desktop" /> }))} />{rank}</>} />}
       {props.shopNotice && !props.shopNotice.ok && <Notice>{props.shopNotice.message}</Notice>}
     </div>
     {scouted && <ScoutRail scout={scout} failed={lookup.failed} scouting={scouting} names={names} banTurn={banTurn} busy={select.pending > 0 || select.locking > 0} onSelectBan={id => void select.hover(id)} />}
@@ -154,15 +154,13 @@ function BuildWorkspace({ props, view, work, enemyIds, names, role, inferred, sc
   const enemyNameOf = (id: number) => names.get(id) || (id === view.enemyChampionId ? view.enemyChampionName : "") || "";
   const championName = view.championName || names.get(view.championId) || "";
   const stats = work.matchups[0]?.stats;
-  return <>
-    {enemyId > 0 && view.championId > 0 && <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
-      champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} />}
-    <BuildPanel championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={work.build} loading={work.loading} liveView={view} matchups={work.matchups} proPageSize={scouted ? "fit" : 3} laneInferred={inferred}
+  const guide = enemyId > 0 && view.championId > 0 ? <ChampionSelectMatchup key={`${view.championId}-${enemyId}-${role}`}
+    champion={{ id: view.championId, name: championName }} enemyId={enemyId} enemyName={names.get(enemyId) ?? view.enemyChampionName ?? "opponent"} lane={role} onOpenMatchupGuide={props.onOpenMatchupGuide} /> : undefined;
+  return <BuildPanel guide={guide} championId={view.championId} name={championName} lane={view.position} tier={view.tier} build={work.build} loading={work.loading} liveView={view} matchups={work.matchups} proPageSize={scouted ? "fit" : 4} laneInferred={inferred}
       enemyNames={enemyIds.map(enemyNameOf).filter(Boolean).join(" or ")} actions={props.source?.build ?? CLIENT_BUILD}
       matchupChip={enemyId > 0 && stats ? <Tooltip label={`${fmtCount(stats.games)} games`}><span className="cs-matchup-chip">{fmtPct(stats.winPct)} in this lane</span></Tooltip> : undefined}
       spellPicker={{ disabled: props.busy, onPick: props.onPickSpell }}
       autoApply={{ checked: view.autoApply, disabled: props.busy, onChange: props.onToggleAutoApply }}>
       {pickers}
-    </BuildPanel>
-  </>;
+    </BuildPanel>;
 }

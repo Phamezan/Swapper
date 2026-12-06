@@ -1,6 +1,6 @@
 .mv-view { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; container: matchup-vods / inline-size; }
 .mv-library, .mv-player-view { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 16px; }
-.mv-eyebrow { display: block; color: var(--ui-text-3); font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.mv-eyebrow { display: block; color: var(--ui-text-3); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .mv-scope { display: flex; align-items: center; gap: 10px; }
 .mv-segment button { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; white-space: nowrap; }
 .mv-segment small { color: var(--ui-text-3); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -47,7 +47,7 @@
 .mv-table:not(.is-wide) { --mv-cols: var(--mv-thumb) minmax(250px, 1fr) 188px 108px; }
 .mv-table:not(.is-wide).has-result { --mv-cols: var(--mv-thumb) minmax(250px, 1fr) 188px 108px 76px; }
 .mv-vod-head, .mv-vod-row { display: grid; grid-template-columns: var(--mv-cols); align-items: center; gap: var(--mv-gap); padding: 0 20px 0 10px; }
-.mv-vod-head { flex-shrink: 0; height: 32px; border-bottom: 1px solid var(--ui-line-2); color: var(--ui-text-3); font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; scrollbar-gutter: stable; overflow: hidden; }
+.mv-vod-head { flex-shrink: 0; height: 32px; border-bottom: 1px solid var(--ui-line-2); color: var(--ui-text-3); font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; scrollbar-gutter: stable; overflow: hidden; }
 .mv-vod-head > .is-end { text-align: right; }
 .mv-vod-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 .mv-vod-list > li + li { border-top: 1px solid var(--ui-line-1); }
@@ -86,12 +86,12 @@
 .mv-pair { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .mv-pair .champion-icon, .mv-any { display: block; width: 36px; height: 36px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 1px var(--ui-line-3); }
 .mv-any { display: grid; place-items: center; box-shadow: none; border: 1px dashed var(--ui-line-3); color: var(--ui-text-3); font-size: 13px; font-weight: 600; }
-.mv-vs { color: var(--ui-text-3); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.mv-vs { color: var(--ui-text-3); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
 .mv-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mv-lines > strong { overflow: hidden; color: var(--ui-text-1); font-size: 17px; font-weight: 740; letter-spacing: -.015em; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .mv-lines > strong .mv-vs-word { color: var(--ui-text-3); font-weight: 500; }
 .mv-lines > strong .is-any { color: var(--ui-text-3); font-weight: 500; }
-.mv-cell-matchup .mv-lines > small { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-text-3); }
+.mv-cell-matchup .mv-lines > small { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ui-text-3); }
 
 /* Player: avatar (photo, initials or a muted glyph for anonymous replays), name, team, Streamer badge. */
 .mv-cell-who { display: flex; align-items: center; gap: 10px; }

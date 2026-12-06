@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ChevronRight } from "lucide-react";
-import { MatchupsIcon } from "./ui/icons";
 import type { Account } from "../App";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RankCrest } from "../runes/RankCrest";
@@ -10,15 +9,17 @@ import { RuneIcon } from "../runes/RuneIcon";
 import { SpellIcon } from "../runes/SpellIcon";
 import { fmtAgo } from "../runes/types";
 import { useChampionArt } from "./art";
-import { benchKey, defaultQueue, deltaText, formatStat, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, smoothPath, opponent, playTime, rankProgress, supportVision, tierLabel, tiles, today, tone, visionGap } from "./dashboardModel";
+import { benchKey, defaultQueue, deltaText, formatStat, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, opponent, playTime, rankProgress, supportVision, tierLabel, tiles, today, tone, visionGap } from "./dashboardModel";
 import type { AccountCard, Bench, Game, LpPoint, Mmr, RoleRecord, Snapshot } from "./types";
 type ChampionRecord = Snapshot["summaries"][string]["champions"][number];
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 import { EmptyState, Skeleton } from "./ui/States";
+import { Puffball } from "./ui/Puffball";
 import { fmtCompact } from "./ui/format";
-export const queueLabels: Record<string, string> = { all: "All", solo: "Solo/Duo", flex: "Flex", normal: "Normal", clash: "Clash" };
+export const queueLabels: Record<string, string> = { all: "All", solo: "Solo/Duo", flex: "Flex", ranked5s: "Ranked 5s", normal: "Normal", clash: "Clash" };
 const roleLabels: Record<string, string> = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" };
+const EMPTY_ROLES: RoleRecord[] = Object.keys(roleLabels).map(role => ({ role, wins: 0, games: 0 }));
 
 export { crestForTier as crestSlug } from "./buildLogic";
 import { crestForTier as crestSlug } from "./buildLogic";
@@ -92,7 +93,7 @@ export function Dashboard(props: Props) {
   const [queue, setQueue] = useState(() => defaultQueue(snapshot.games));
   const [benches, setBenches] = useState<Record<string, Bench>>({});
   const games = newestFirst(snapshot.games).filter(game => queue === "all" || game.queue === queue);
-  const summary = snapshot.summaries[queue] ?? snapshot.summaries.all;
+  const summary = snapshot.summaries[queue] ?? (queue === "all" ? snapshot.summaries.all : { metrics: [], champions: [], roles: EMPTY_ROLES });
   const name = (id: number) => snapshot.championNames[id] ?? `Champion ${id}`;
   const tier = snapshot.rank?.tier ?? "";
   const picks = [...new Set(snapshot.games.filter(g => g.role).map(benchKey))].sort().join(",");
@@ -168,16 +169,6 @@ function ChampCard({ c, name, onOpen }: { c: ChampionRecord; name: string; onOpe
   </button></Tooltip></li>;
 }
 
-/** A stat's game-by-game line, oldest to newest; drawn only with three or more games. */
-function Spark({ values }: { values: number[] }) {
-  if (values.length < 3) return null;
-  const min = Math.min(...values), span = Math.max(...values) - min || 1;
-  const line = smoothPath(values.map((v, i) => ({ x: 100 * i / (values.length - 1), y: 3 + 22 * (1 - (v - min) / span) })));
-  return <svg className="tile-spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden>
-    <path className="tile-spark-area" d={`${line} L100,28 L0,28 Z`} /><path d={line} />
-  </svg>;
-}
-
 /** Placeholder shaped like the Dashboard while the first snapshot loads. */
 export function DashboardSkeleton() {
   // Same shape as the loaded page: one hero card (today, rank and graph over five stat tiles), then the match list.
@@ -192,7 +183,7 @@ export function DashboardSkeleton() {
 
 function NoMatches({ queue, hasOthers, onShowAll }: { queue: string; hasOthers: boolean; onShowAll: () => void }) {
   const filtered = queue !== "all" && hasOthers;
-  return <EmptyState icon={<MatchupsIcon size={22} />} title={filtered ? `No ${queueLabels[queue]} games in your latest 100` : "No games yet"}
+  return <EmptyState artwork={<Puffball state="empty" size={112} />} title={filtered ? `No ${queueLabels[queue]} games in your latest 100` : "No games yet"}
     action={filtered ? <button className="fa-text-button" onClick={onShowAll}>Show all queues</button> : undefined}>
     Games appear a minute after the end screen.
   </EmptyState>;
@@ -209,14 +200,14 @@ function TodayCard({ games, rank, history, mmr, live, onOpenLive }: { games: Gam
   const run = results.findIndex(win => win !== results[0]);
   const streak = run < 0 ? results.length : run;
   return <section className="panel today-card" aria-label="Today">
-    <div className="card-head"><h2>Today</h2><small>{since}</small>{live && <button className="fa-primary live-button" onClick={onOpenLive}>Open live game</button>}</div>
-    <dl className="today-stats">
+    <div className="card-head"><h2>Today</h2>{!none && <small>{since}</small>}{live && <button className="fa-primary live-button" onClick={onOpenLive}>Open live game</button>}</div>
+    {none ? <p className="today-empty">No games played today</p> : <dl className="today-stats">
       <div><dt>{day.games === 1 ? "game" : "games"}</dt><dd>{day.games}</dd></div>
       <div><dt>wins–losses</dt><dd>{none ? "–" : <><span className="up">{day.wins}</span>–<span className="down">{day.losses}</span></>}</dd></div>
       <Tooltip label={day.lp == null ? "No Solo/Duo LP change could be worked out for today" : "Ranked Solo/Duo only, from your recorded LP"}><div>
         <dt>{day.lp != null && day.lp < 0 ? "LP lost" : "LP gained"}</dt><dd className={day.lp == null ? "" : day.lp >= 0 ? "up" : "down"}>{day.lp == null ? "–" : `${day.lp >= 0 ? "+" : "−"}${Math.abs(day.lp)}`}</dd></div></Tooltip>
       <div><dt>played</dt><dd>{none ? "–" : playTime(day.seconds)}</dd></div>
-    </dl>
+    </dl>}
     {!none && <div className="today-form" aria-label={`Today's results, oldest first: ${[...results].reverse().map(win => win ? "win" : "loss").join(", ")}`}>
       {[...results].reverse().map((win, i) => <i key={i} className={win ? "" : "is-loss"} />)}
       {streak >= 2 && <small className={results[0] ? "up" : "down"}>{streak} {results[0] ? "win" : "loss"} streak</small>}
@@ -285,11 +276,14 @@ function RankGauge({ rank, name }: { rank: NonNullable<Snapshot["rank"]>; name: 
   </div>;
 }
 
+const FORM_GAMES = 20;
+
 function Performance({ games, queue, onQueue, benches, tier, name }: {
   games: Game[]; queue: string; onQueue: (queue: string) => void; benches: Record<string, Bench>; tier: string; name: (id: number) => string;
 }) {
   const rows = tiles(games, benches, tierLabel(tier), name);
   const wins = games.filter(g => g.win).length;
+  const recent = games.slice(0, FORM_GAMES);
   return <section className="panel performance" aria-labelledby="performance-title">
     <div className="performance-head">
       <h2 id="performance-title">Performance</h2>
@@ -297,9 +291,9 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
         {Object.entries(queueLabels).map(([value, label]) => <button key={value} aria-pressed={queue === value} onClick={() => onQueue(value)}>{label}</button>)}
       </div>
       <div className="wl-strip" aria-label={`${wins} wins, ${games.length - wins} losses, newest first`}>
-        {games.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} · ${name(g.championId)} · ${g.kills}/${g.deaths}/${g.assists} · ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
-          <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}
-        {games.length > 0 && <span className="wl-ring" style={{ "--rate": `${pct(wins, games.length)}%` } as CSSProperties} aria-hidden>{pct(wins, games.length)}</span>}
+        <div className="form-portraits">{recent.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} · ${name(g.championId)} · ${g.kills}/${g.deaths}/${g.assists} · ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
+          <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}</div>
+        {games.length > 0 && <span className="wl-ring" style={{ "--rate": `${pct(wins, games.length)}%` } as CSSProperties} aria-label={`Win rate ${pct(wins, games.length)}%`}>{pct(wins, games.length)}%</span>}
         <small>{wins}W {games.length - wins}L</small>
       </div>
     </div>
@@ -313,7 +307,6 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
         {versus && <i className={`tile-meter${m < 0 ? " is-neg" : ""}`} style={{ "--w": `${Math.abs(m) * 50}%` } as CSSProperties} aria-hidden />}
         <p className="tile-foot">{versus ? deltaText({ ...tile, versus }) : tile.value == null ? `Needs ${MIN_COMPARED} games`
           : games.length < MIN_COMPARED ? `Needs ${MIN_COMPARED} games to compare` : "Not enough comparable games"}</p>
-        <Spark values={[...tile.series].reverse()} />
       </article>
       </Tooltip>;
     })}</div>

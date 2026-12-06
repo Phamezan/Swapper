@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readRecents, remember, matchesPrefix, profileGame, profileStats, rankPlayers } from './playerModel.ts';
+import { gamesInQueue, queueFilters, readRecents, remember, matchesPrefix, profileGame, profileStats, rankPlayers } from './playerModel.ts';
 
 test('player search ranks exact names before prefixes, merges metadata and caps results', () => {
   const hit = (riotId, lastPlayed = null) => ({ riotId, lastPlayed, icon: null, level: null, ally: null });
@@ -140,4 +140,13 @@ test('an offline player row uses their perspective without inventing hidden stat
   assert.equal(result.metrics[2], 5);
   assert.deepEqual(result.spells, []);
   assert.equal(profileGame(game, 'Missing#TEST'), null);
+});
+
+test('match history queue filters always offer Solo/Duo and Flex, and other queues only when played', () => {
+  assert.deepEqual(queueFilters([]), ['all', 'solo', 'flex']);
+  const games = [{ queue: 'normal' }, { queue: 'solo' }, { queue: 'aram' }, { queue: 'clash' }, { queue: 'normal' }, { queue: '' }];
+  assert.deepEqual(queueFilters(games), ['all', 'solo', 'flex', 'clash', 'normal', 'aram']);
+  assert.deepEqual(gamesInQueue(games, 'normal'), [games[0], games[4]]);
+  assert.equal(gamesInQueue(games, 'all'), games);
+  assert.deepEqual(gamesInQueue(games, 'flex'), []);
 });

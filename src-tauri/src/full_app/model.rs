@@ -271,8 +271,8 @@ pub fn game(value: &Value, player: &Summoner) -> Option<Game> {
         id: value["gameId"].as_u64()?,
         queue: match value["queueId"].as_u64()? {
             420 => "solo",
-            // 710 = Ranked 5s (premade ranked team queue); no own tab yet.
-            440 | 710 => "flex",
+            440 => "flex",
+            710 => "ranked5s",
             700 => "clash",
             _ => "normal",
         }
@@ -566,7 +566,7 @@ pub fn summarize(games: &[Game]) -> Summary {
 }
 
 pub fn summaries(games: &[Game]) -> BTreeMap<String, Summary> {
-    ["all", "solo", "flex", "normal"]
+    ["all", "solo", "flex", "ranked5s", "normal", "clash"]
         .into_iter()
         .map(|queue| {
             let filtered: Vec<_> = games

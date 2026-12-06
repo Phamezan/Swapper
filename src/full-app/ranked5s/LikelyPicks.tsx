@@ -68,20 +68,20 @@ export function LikelyPicks({ scouting, names, banTurn, busy, onSelect }: {
     <h2>Likely enemy picks</h2>
     {likely.length ? <ol ref={list}>{likely.map((row, i) => <li key={row.championId} data-champ-id={row.championId}>
       <Row championId={row.championId} place={i + 1} move={moves.get(row.championId) ?? 0} name={names.get(row.championId) ?? "Champion"} players={playersOf(row, scouting)}
-        chance={row.chance} winRate={row.winRate} games={row.games} strong={row.strong} comfort={row.comfort} own={allyHovers.has(row.championId)}
+        chance={row.chance} winRate={row.winRate} games={row.games} knownResults={row.knownResults} strong={row.strong} comfort={row.comfort} own={allyHovers.has(row.championId)}
         enabled={banning && !busy && canBanRow(row.championId, allyHovers)} selected={banTurn === row.championId} onSelect={choose} />
     </li>)}</ol> : <p className="r5-quiet">{allLocked ? "All five enemies locked in" : "Waiting for the enemies' champions"}</p>}
   </section>;
 }
 
-type RowProps = Pick<LikelyRow, "championId" | "chance" | "winRate" | "games" | "strong" | "comfort"> & {
+type RowProps = Pick<LikelyRow, "championId" | "chance" | "winRate" | "games" | "knownResults" | "strong" | "comfort"> & {
   place: number; move: number; name: string; players: Player[]; /** Hovered by your team. */ own: boolean; enabled: boolean; selected: boolean; onSelect: (id: number) => void;
 };
 
-const Row = memo(function Row({ championId, place, move, name, players, chance, winRate, games, strong, comfort, own, enabled, selected, onSelect }: RowProps) {
+const Row = memo(function Row({ championId, place, move, name, players, chance, winRate, games, knownResults, strong, comfort, own, enabled, selected, onSelect }: RowProps) {
   const reasons = [own && "your team's hover", strong && "strongest player", comfort && "off comfort"].filter(Boolean).join(", ");
   // Stays focusable outside your turn, so its reasons can be read; a click then does nothing.
-  return <button type="button" className={`r5-pick${own ? " is-own" : ""}${strong ? " is-strong" : ""}`} aria-disabled={!enabled} aria-pressed={selected} aria-label={[name, chanceText(chance), reasons, ...players.map(player => `${player.name} ${ROLE_NAMES[player.role].toLowerCase()}`)].filter(Boolean).join(", ")}
+  return <button type="button" className={`r5-pick${own ? " is-own" : ""}${strong ? " is-strong" : ""}`} aria-disabled={!enabled} aria-pressed={selected} aria-label={[name, `${chanceText(chance)} pick chance`, reasons, ...players.map(player => `${player.name} ${ROLE_NAMES[player.role].toLowerCase()}`)].filter(Boolean).join(", ")}
     onClick={() => { if (enabled) onSelect(championId); }}>
     <NearViewport className="r5-pick-art"><ChampionArt id={championId} name="" /></NearViewport>
     <span className="r5-pick-place">{place}</span>
@@ -95,13 +95,16 @@ const Row = memo(function Row({ championId, place, move, name, players, chance, 
       </b>
       <small>{players.map(player => <span key={player.puuid}><FitText>{player.name}</FitText><RoleIcon role={player.role} size={16} mode="desktop" /></span>)}</small>
     </span>
-    <span className="r5-pick-stats"><b>{chanceText(chance)}</b><Record winRate={winRate} games={games} /></span>
+    <span className="r5-pick-stats"><b>{chanceText(chance)}</b><Record winRate={winRate} games={games} knownResults={knownResults} /></span>
     <u aria-hidden="true" style={{ transform: `scaleX(${chance})` }} />
   </button>;
 }, (before, after) => JSON.stringify(before) === JSON.stringify(after));
 
-function Record({ winRate, games }: { winRate: number | null; games: number }) {
+function Record({ winRate, games, knownResults }: { winRate: number | null; games: number; knownResults: number }) {
   if (!games) return <small>Mastery</small>;
-  const rate = winRate === null ? null : Math.round(winRate * 100);
-  return <small>{rate !== null && <em className={rate < 50 ? "is-loss" : ""}>{rate}%</em>} in {games}</small>;
+  if (winRate === null) return <small>{games} games</small>;
+  const rate = Math.round(winRate * 100);
+  return <Tooltip label={`Win rate across available results from multiple queues (${knownResults} of ${games} games)`}>
+    <small><em className={rate < 50 ? "is-loss" : ""}>{rate}%</em> in {knownResults}</small>
+  </Tooltip>;
 }

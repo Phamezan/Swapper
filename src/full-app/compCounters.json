@@ -4,7 +4,7 @@
       "id": "taric-jarvan-rumble",
       "pick": 44,
       "role": "support",
-      "text": "Cast as {a:59:R} closes, {a:44:R} lands 2.5 seconds later. Everyone trapped is then invulnerable through the last of the walls and the rest of {a:68:R}.",
+      "text": "Cast {a:44:R} the moment {a:59:R} lands, so your trapped team turns invulnerable before {a:68:R} finishes burning. Their whole plan is that one combo, and Taric turns it into your counter-engage.",
       "against": [
         59,
         68
@@ -14,7 +14,7 @@
       "id": "kindred-jarvan-rumble",
       "pick": 203,
       "role": "jungle",
-      "text": "Nobody can die inside {a:203:R} for 4 seconds. Put it down in {a:59:R} and the walls are gone before it ends, so the team can walk out of {a:68:R}. Enemies inside cannot die either.",
+      "text": "Drop {a:203:R} on your team inside {a:59:R} and nobody dies to {a:68:R}. The walls fall before it ends, so you fight them back at full health. Cover your carries, not their divers.",
       "against": [
         59,
         68
@@ -24,7 +24,7 @@
       "id": "tahm-jarvan-rumble",
       "pick": 223,
       "role": "support",
-      "text": "{a:223:R} swallows the ally {a:59:R} landed on. They are untargetable for up to 3 seconds, so the {a:68:R} fire they are standing in does nothing to them.",
+      "text": "{a:223:R} swallows the carry {a:59:R} trapped, so {a:68:R} and the follow-up hit nothing. Both enemy ultimates are wasted on one save.",
       "against": [
         59,
         68
@@ -33,8 +33,8 @@
     {
       "id": "poppy-jarvan-orianna",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:78:W} stops the {a:59:Q} pull to the flag and drops him there, so the ball he carries for {a:61:R} never arrives. It cannot stop {a:59:R}.",
+      "role": "support",
+      "text": "Jarvan's {a:59:E} into {a:59:Q} is how the ball gets in, and {a:78:W} knocks him down mid-dash. With the flag dash denied, {a:61:R} never lands on your team.",
       "against": [
         59,
         61
@@ -44,7 +44,7 @@
       "id": "lissandra-jarvan-orianna",
       "pick": 127,
       "role": "mid",
-      "text": "{a:59:R} traps her, but {a:127:R} on herself is 2.5 seconds of stasis. {a:61:R} inside the walls then does nothing to her.",
+      "text": "Self-cast {a:127:R} when {a:59:R} traps her and the {a:61:R} combo whiffs. If she is outside the walls, cast it on Jarvan instead and their engage stops on him.",
       "against": [
         59,
         61
@@ -54,7 +54,7 @@
       "id": "olaf-jarvan-ksante",
       "pick": 2,
       "role": "top",
-      "text": "{a:2:R} ignores the {a:897:W} stun, the {a:897:R} push and the {a:59:Q} knockup, so the frontline they bring cannot hold him off the carries.",
+      "text": "{a:2:R} walks through the {a:897:W} stun, the {a:897:R} kick and the {a:59:Q} knockup. Their double frontline has no tool left to keep him off your targets.",
       "against": [
         59,
         897
@@ -64,7 +64,7 @@
       "id": "gwen-jarvan-ksante",
       "pick": 887,
       "role": "top",
-      "text": "{a:897:Q} cannot pull Gwen from outside {a:887:W}. {a:59:R} walls her in with two tanks, and the middle of {a:887:Q} is half true damage, which ignores their resists.",
+      "text": "Gwen shreds two-tank comps with the true damage center of {a:887:Q}, and {a:887:W} blanks {a:897:Q} from outside. Survive the early side lane and she outscales both tanks.",
       "against": [
         59,
         897
@@ -74,7 +74,7 @@
       "id": "olaf-jarvan-cassiopeia",
       "pick": 2,
       "role": "top",
-      "text": "{a:2:R} is one of the few effects that removes the ground and slow from {a:69:W}, and {a:69:R} cannot stun him, so {a:59:R} traps him next to his targets.",
+      "text": "{a:2:R} cleanses the {a:69:W} ground and ignores the {a:69:R} stun, so Cassiopeia cannot kite him. Even when {a:59:R} walls him in, it traps him next to their only damage.",
       "against": [
         59,
         69
@@ -84,7 +84,7 @@
       "id": "tahm-jarvan-cassiopeia",
       "pick": 223,
       "role": "support",
-      "text": "{a:69:W} inside {a:59:R} takes away the dash and Flash out. {a:223:R} needs neither: the swallowed ally is untargetable for up to 3 seconds.",
+      "text": "{a:59:R} plus {a:69:W} takes away every dash and Flash, but {a:223:R} saves the trapped carry anyway. Their one catch tool becomes worthless.",
       "against": [
         59,
         69
@@ -93,8 +93,8 @@
     {
       "id": "poppy-naafiri-orianna",
       "pick": 78,
-      "role": "jungle",
-      "text": "The ball travels on {a:950:R}, and that dash can be stopped. {a:78:W} knocks her up short of the target, so {a:61:R} goes off in front of the team and not on it.",
+      "role": "support",
+      "text": "{a:78:W} knocks Naafiri down mid-dive on {a:950:R}, so the ball drops short and {a:61:R} hits in front of your team. In tight jungle and river fights, {a:78:E} into a wall punishes her for diving at all.",
       "against": [
         950,
         61
@@ -104,7 +104,7 @@
       "id": "taliyah-naafiri-orianna",
       "pick": 163,
       "role": "mid",
-      "text": "{a:950:R} over the stones of {a:163:E} ends in a stun. She can still carry {a:61:R} in, but she is stuck there once it is used.",
+      "text": "Taliyah's waveclear, range and low cooldowns take mid priority from Orianna, who cannot follow her roams without losing the wave. In fights, {a:163:E} in front of your carries stuns Naafiri when she dives in with the ball.",
       "against": [
         950,
         61
@@ -113,8 +113,8 @@
     {
       "id": "poppy-xin-orianna",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:5:E} is the only dash that brings the ball in. {a:78:W} knocks him up before he arrives, so {a:61:R} has nobody under it.",
+      "role": "support",
+      "text": "{a:5:E} is the only way the ball gets in, and {a:78:W} knocks Xin Zhao down before he lands. Without that dash, Orianna has to walk up for {a:61:R} and gets punished.",
       "against": [
         5,
         61
@@ -124,7 +124,7 @@
       "id": "taliyah-xin-orianna",
       "pick": 163,
       "role": "mid",
-      "text": "{a:163:E} stuns Xin Zhao as {a:5:E} ends and deals damage on the way. The ball still gets there, but he cannot follow {a:61:R} up at once.",
+      "text": "Taliyah takes mid priority from Orianna and beats Xin Zhao to every river skirmish. In fights, {a:163:E} under your backline stuns him off {a:5:E}, so the ball lands with no follow-up.",
       "against": [
         5,
         61
@@ -133,8 +133,8 @@
     {
       "id": "poppy-xayah-rakan",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:78:W} stops {a:497:W} before the knockup and leaves him grounded for 2 seconds. {a:497:E} back to Xayah cannot be cast in that time, even at its longer range.",
+      "role": "support",
+      "text": "{a:78:W} stops {a:497:W} before the knockup and grounds him, so he cannot {a:497:E} back to Xayah. Every Rakan all-in becomes a free kill for your bot lane.",
       "against": [
         498,
         497
@@ -144,7 +144,7 @@
       "id": "cassiopeia-xayah-rakan",
       "pick": 69,
       "role": "mid",
-      "text": "Rakan goes in and leaves with {a:497:E} to Xayah. If {a:69:W} is under him after {a:497:W}, he is grounded and cannot cast it, so he stays in.",
+      "text": "Rakan engages knowing {a:497:E} pulls him back to Xayah. Drop {a:69:W} on him after {a:497:W} and he is stuck inside your team with no way out.",
       "against": [
         498,
         497
@@ -154,7 +154,7 @@
       "id": "yasuo-ezreal-karma",
       "pick": 157,
       "role": "mid",
-      "text": "{a:81:Q}, {a:81:W} and {a:43:Q} are all projectiles, so {a:157:W} turns off the poke from both for 4 seconds. {a:43:W} is the part it does not stop.",
+      "text": "This lane is pure poke, and {a:157:W} eats {a:81:Q} and {a:43:Q} through a whole siege window. Without poke they have no answer when your team walks forward to fight.",
       "against": [
         81,
         43
@@ -164,7 +164,7 @@
       "id": "sivir-ezreal-karma",
       "pick": 15,
       "role": "bot",
-      "text": "{a:15:E} blocks the {a:81:Q} that would set off {a:81:W}, or the {a:43:Q} that slows her for it. The block heals her, so poking into it gives health back.",
+      "text": "{a:15:E} blocks the {a:81:Q} or {a:43:Q} that starts every trade and heals her for it. Her waveclear stops their siege before it starts, and she outscales the lane.",
       "against": [
         81,
         43
@@ -174,7 +174,7 @@
       "id": "yasuo-ezreal-seraphine",
       "pick": 157,
       "role": "mid",
-      "text": "{a:157:W} destroys {a:81:Q} and {a:81:R}, and {a:147:R} too. Her ultimate gets longer with each champion it hits, but the wall ends it.",
+      "text": "{a:157:W} blocks {a:81:Q}, {a:81:R} and {a:147:R}, so their poke and their only engage die on the same wall. Hold it for the charm.",
       "against": [
         81,
         147
@@ -184,7 +184,7 @@
       "id": "sivir-ezreal-seraphine",
       "pick": 15,
       "role": "bot",
-      "text": "{a:15:E} on {a:147:R} stops the charm on her, and the wave does not extend off a blocked hit. It can also block the {a:81:Q} that sets off {a:81:W}.",
+      "text": "Hold {a:15:E} for {a:147:R}: a blocked charm does not extend through her to the rest of your team. Sivir clears faster than they poke, and {a:15:R} lets your team engage first.",
       "against": [
         81,
         147
@@ -194,7 +194,7 @@
       "id": "sivir-ezreal-bard",
       "pick": 15,
       "role": "bot",
-      "text": "{a:432:Q} needs a second target or a wall to stun, and otherwise slows her for {a:81:Q}. {a:15:E} blocks either one, and a blocked Q leaves {a:81:W} unused.",
+      "text": "{a:15:E} blocks {a:432:Q}, so Bard cannot set up the stun or slow for {a:81:Q}. With their catch gone, Sivir shoves them under tower and owns the lane.",
       "against": [
         81,
         432
@@ -204,7 +204,7 @@
       "id": "yasuo-ezreal-leona",
       "pick": 157,
       "role": "mid",
-      "text": "{a:89:E} is a projectile before it is a dash. {a:157:W} destroys the sword so she never gets pulled in, and {a:81:Q} behind it stops at the same wall.",
+      "text": "{a:157:W} destroys {a:89:E} before it pulls her in, which kills Leona's whole engage, and blocks {a:81:Q} behind it. Leona has to walk in, and your team gets the first hit.",
       "against": [
         81,
         89
@@ -214,7 +214,7 @@
       "id": "milio-ezreal-leona",
       "pick": 902,
       "role": "support",
-      "text": "Nothing Leona does puts anyone in the air, so {a:902:R} removes the stun from {a:89:Q} and {a:89:R}. Ezreal is left without a target held still for {a:81:R}.",
+      "text": "{a:902:R} cleanses the {a:89:Q} and {a:89:R} stuns, since Leona has no knockup. Every engage she lands turns into a free trade for your bot lane, and Ezreal loses his target for {a:81:R}.",
       "against": [
         81,
         89
@@ -224,7 +224,7 @@
       "id": "sivir-ezreal-leona",
       "pick": 15,
       "role": "bot",
-      "text": "{a:15:E} blocks {a:89:E}, the spell this lane starts with, so Leona is not brought to her. Holding it for that means {a:81:Q} into {a:81:W} gets through.",
+      "text": "Save {a:15:E} for {a:89:E} and Leona cannot start a fight on Sivir. Without the lock, Ezreal's poke is their only plan, and Sivir clears and outscales it.",
       "against": [
         81,
         89
@@ -234,7 +234,7 @@
       "id": "milio-caitlyn-lux",
       "pick": 902,
       "role": "support",
-      "text": "{a:99:Q} roots for 2 seconds and {a:51:W} under it would hold longer. {a:902:R} removes both roots before the rest of the combo, and leaves tenacity for the next one.",
+      "text": "Their kill pattern is {a:99:Q} into {a:51:W} for a headshot. {a:902:R} cleanses both roots before the burst lands, so the lane stops getting kills off catches.",
       "against": [
         51,
         99
@@ -244,7 +244,7 @@
       "id": "milio-caitlyn-karma",
       "pick": 902,
       "role": "support",
-      "text": "{a:43:W} roots late and {a:51:W} is placed under it. Both are roots, so {a:902:R} takes them off together and the headshot has nobody to land on.",
+      "text": "{a:43:W} with a {a:51:W} trap under it is their only kill setup. {a:902:R} cleanses both roots at once, so Caitlyn loses the free headshot.",
       "against": [
         51,
         43
@@ -254,7 +254,7 @@
       "id": "gwen-jayce-ziggs",
       "pick": 887,
       "role": "top",
-      "text": "{a:126:Q} and {a:115:Q} are fired from far outside {a:887:W}, and for 4 seconds she cannot be hit from there. She can walk through the poke with the mist.",
+      "text": "{a:887:W} blocks every {a:126:Q} and {a:115:Q} fired from outside, so Gwen walks through their poke and starts the fight on her terms. Survive Jayce's early lane and she outscales him.",
       "against": [
         126,
         115
@@ -264,7 +264,7 @@
       "id": "yasuo-jayce-ziggs",
       "pick": 157,
       "role": "mid",
-      "text": "{a:157:W} destroys {a:126:Q} even when it goes through the gate, and {a:115:Q} as well. Only {a:115:R} still gets over it, so there is little poke left.",
+      "text": "{a:157:W} destroys {a:126:Q}, gate boost included, and {a:115:Q}. That leaves only {a:115:R} for poke, so their siege falls apart.",
       "against": [
         126,
         115
@@ -274,7 +274,7 @@
       "id": "braum-jayce-ziggs",
       "pick": 201,
       "role": "support",
-      "text": "{a:201:E} catches {a:126:Q} and {a:115:Q} and cancels the damage of the first. They explode on him, so allies have to stay behind and not beside him.",
+      "text": "{a:201:E} catches {a:126:Q} and {a:115:Q} before they reach your backline, so their poke stops on Braum. Keep allies directly behind him, not beside him, since the explosions still splash.",
       "against": [
         126,
         115
@@ -284,7 +284,7 @@
       "id": "yasuo-sivir-karma",
       "pick": 157,
       "role": "mid",
-      "text": "Both sides of {a:15:Q} and each bounce from {a:15:W} are projectiles, and so is {a:43:Q}. {a:157:W} takes away the lane's range for 4 seconds.",
+      "text": "{a:15:Q}, the {a:15:W} bounces and {a:43:Q} are all projectiles, so {a:157:W} takes away their range during the push. Fight them while the wall is up.",
       "against": [
         15,
         43
@@ -294,7 +294,7 @@
       "id": "olaf-yunara-lulu",
       "pick": 2,
       "role": "top",
-      "text": "Lulu protects Yunara with CC: {a:117:W} to polymorph and {a:117:R} to knock up. {a:2:R} is immune to both, so he stays on Yunara through {a:804:Q}.",
+      "text": "Lulu keeps Yunara alive with the {a:117:W} polymorph and {a:117:R} knockup, and {a:2:R} ignores both. He runs through the peel and kills Yunara during {a:804:Q}.",
       "against": [
         804,
         117
@@ -304,7 +304,7 @@
       "id": "mordekaiser-yunara-lulu",
       "pick": 82,
       "role": "top",
-      "text": "{a:82:R} takes Yunara away for 7 seconds. {a:117:E} and {a:117:R} cannot be cast on her in there, so she fights alone against a melee champion.",
+      "text": "{a:82:R} pulls Yunara into his realm where {a:117:E} and {a:117:R} cannot reach her. She has to duel a melee juggernaut with no peel, and usually loses.",
       "against": [
         804,
         117
@@ -314,7 +314,7 @@
       "id": "shen-yunara-lulu",
       "pick": 98,
       "role": "support",
-      "text": "{a:804:Q} lasts 5 seconds and all of it, with Pix's bolts from {a:117:E}, rides on basic attacks. {a:98:W} blocks those for 1.75 seconds on everyone in it.",
+      "text": "Yunara's {a:804:Q} damage and the {a:117:E} bolts all ride on basic attacks, and {a:98:W} blocks them for every ally inside. Drop it on her steroid and the damage window passes with nothing.",
       "against": [
         804,
         117
@@ -324,7 +324,7 @@
       "id": "rakan-lucian-milio",
       "pick": 497,
       "role": "support",
-      "text": "{a:902:R} cannot cleanse anyone in the air. It removes the charm from {a:497:R} but not the {a:497:W} knockup, which also ends {a:236:E} if it catches him on the way.",
+      "text": "{a:902:R} cannot cleanse knockups, so the {a:497:W} engage sticks even with the cleanse up. Rakan can catch Lucian mid {a:236:E} and lock him for your team.",
       "against": [
         236,
         902
@@ -334,7 +334,7 @@
       "id": "nautilus-lucian-milio",
       "pick": 111,
       "role": "support",
-      "text": "{a:902:R} takes off the root from {a:111:P}, but it cannot cleanse the knockup when {a:111:R} reaches Lucian. {a:236:E} does not shake it off either, since it chases.",
+      "text": "{a:902:R} cleanses the {a:111:P} root but not the {a:111:R} knockup, and Lucian cannot dash out of a point-and-click ult. Nautilus gets a reliable catch through the cleanse.",
       "against": [
         236,
         902
@@ -344,7 +344,7 @@
       "id": "shen-lucian-milio",
       "pick": 98,
       "role": "support",
-      "text": "{a:902:E} loads Lucian's autos, and {a:98:W} blocks autos. The extra shot from {a:236:P} is blocked as well, so the burst goes into nothing for 1.75 seconds.",
+      "text": "Lucian's burst is {a:236:P} double shots buffed by {a:902:E}, and {a:98:W} blocks every one. Drop it on his all-in and the lane's damage window is gone.",
       "against": [
         236,
         902
@@ -354,7 +354,7 @@
       "id": "yasuo-lucian-milio",
       "pick": 157,
       "role": "mid",
-      "text": "{a:157:W} lasts 4 seconds and {a:236:R} at most 3, so the whole channel goes into the wall. Longer autos from Milio do not help: they are projectiles too.",
+      "text": "{a:157:W} outlasts {a:236:R}, so the whole ult goes into the wall, and Lucian's autos are projectiles too. Block it and Lucian has no damage left for the fight.",
       "against": [
         236,
         902
@@ -364,7 +364,7 @@
       "id": "xayah-lucian-milio",
       "pick": 498,
       "role": "bot",
-      "text": "{a:498:R} is untargetable for half of a full {a:236:R}. If {a:236:E} brings him in, three feathers on {a:498:E} root him, unless {a:902:R} is up to cleanse it.",
+      "text": "Time {a:498:R} on {a:236:R} to dodge most of it, then root him with {a:498:E} when he dashes in. With Rakan she wins the all-ins, but bait {a:902:R} first or the root gets cleansed.",
       "against": [
         236,
         902
@@ -377,7 +377,7 @@
       "id": "yasuo-lucian-nami",
       "pick": 157,
       "role": "mid",
-      "text": "{a:267:W}, {a:267:R} and {a:236:R} are all projectiles, so {a:157:W} stops the engage and the follow-up. If the bounce is cut off, Lucian does not get his empowered autos from it.",
+      "text": "{a:267:W}, {a:267:R} and {a:236:R} are all projectiles, so {a:157:W} cuts both the engage and the follow-up. Blocking the bounce also denies Lucian his empowered autos.",
       "against": [
         236,
         267
@@ -387,7 +387,7 @@
       "id": "shen-lucian-nami",
       "pick": 98,
       "role": "support",
-      "text": "{a:267:E} sits on Lucian's next 3 hits, and he spends them on the double shots from {a:236:P}. {a:98:W} blocks those autos for everyone standing in it.",
+      "text": "{a:267:E} buffs Lucian's next hits and he spends them on {a:236:P} double shots. {a:98:W} blocks all of them, so every trade they start ends in nothing.",
       "against": [
         236,
         267
@@ -397,7 +397,7 @@
       "id": "yasuo-zeri-yuumi",
       "pick": 157,
       "role": "mid",
-      "text": "{a:221:Q} is a burst of projectiles and {a:350:Q} is one too, so {a:157:W} cuts off her damage and the on-hit that Yuumi gives her for 4 seconds.",
+      "text": "{a:221:Q} and {a:350:Q} are projectiles, so {a:157:W} turns off Zeri's damage and Yuumi's on-hit. Wall them while your team commits and Zeri deals nothing that fight.",
       "against": [
         221,
         350
@@ -407,7 +407,7 @@
       "id": "jax-zeri-yuumi",
       "pick": 24,
       "role": "top",
-      "text": "{a:221:Q} counts as a basic attack, so {a:24:E} dodges it for 2 seconds, and the on-hit damage {a:350:Q} adds goes with it.",
+      "text": "{a:221:Q} counts as a basic attack, so {a:24:E} dodges her whole rotation and the {a:350:Q} on-hit with it. Jump her with {a:24:Q} once {a:221:E} is down.",
       "against": [
         221,
         350
@@ -417,7 +417,7 @@
       "id": "shen-zeri-yuumi",
       "pick": 98,
       "role": "support",
-      "text": "{a:98:W} blocks {a:221:Q}, which counts as a basic attack. With the hit blocked, Zeri gets neither the on-hit from {a:350:Q} nor the heal that comes with landing it.",
+      "text": "{a:98:W} blocks {a:221:Q}, so Zeri gets no damage and no {a:350:Q} on-hit through it. Drop it on whoever she is chasing and her fight stops.",
       "against": [
         221,
         350
@@ -427,7 +427,7 @@
       "id": "cassiopeia-aphelios-thresh",
       "pick": 69,
       "role": "mid",
-      "text": "Aphelios has no dash, so {a:412:W} is his way out, and grounded champions cannot take the lantern. {a:69:W} under him leaves Thresh nothing to save him with.",
+      "text": "Aphelios has no dash, so {a:412:W} is his only escape, and grounded champions cannot take the lantern. {a:69:W} under him leaves Thresh nothing to save him with.",
       "against": [
         523,
         412
@@ -437,7 +437,7 @@
       "id": "malzahar-aphelios-thresh",
       "pick": 90,
       "role": "mid",
-      "text": "Immobilized champions cannot take {a:412:W}. {a:90:R} suppresses Aphelios for up to 2.5 seconds, so the lantern can lie next to him and he still cannot use it.",
+      "text": "{a:90:R} suppresses Aphelios through the lantern, so {a:412:W} cannot save him. Malzahar also shoves mid fast and arrives first to bot side fights.",
       "against": [
         523,
         412
@@ -447,7 +447,7 @@
       "id": "vi-aphelios-thresh",
       "pick": 254,
       "role": "jungle",
-      "text": "Thresh cannot stop {a:254:R}, which is displacement immune, and Aphelios cannot click {a:412:W} while he is in the air for 1.3 seconds. He has no dash of his own.",
+      "text": "Thresh cannot peel {a:254:R}, and Aphelios cannot click {a:412:W} while he is in the air. With no dash of his own, he dies to the dive.",
       "against": [
         523,
         412
@@ -457,7 +457,7 @@
       "id": "skarner-aphelios-thresh",
       "pick": 72,
       "role": "jungle",
-      "text": "{a:72:R} suppresses Aphelios for 1.5 seconds and drags him along. He cannot take {a:412:W} while suppressed, and he ends up away from where it was thrown.",
+      "text": "{a:72:R} suppresses Aphelios and drags him away from the lantern, so {a:412:W} is useless. Skarner turns their immobile carry into a free pick.",
       "against": [
         523,
         412
@@ -467,7 +467,7 @@
       "id": "yasuo-ashe-seraphine",
       "pick": 157,
       "role": "mid",
-      "text": "{a:22:R}, {a:147:E} and {a:147:R} are all projectiles. One {a:157:W} in front of the arrow cancels the stun and everything Seraphine would chain onto it.",
+      "text": "{a:22:R}, {a:147:E} and {a:147:R} are all projectiles. One {a:157:W} in front of the arrow cancels the engage and everything Seraphine chains after it.",
       "against": [
         22,
         147
@@ -477,7 +477,7 @@
       "id": "olaf-ashe-seraphine",
       "pick": 2,
       "role": "top",
-      "text": "Ashe and Seraphine keep people away with slows, {a:22:R}, {a:147:E} and {a:147:R}. {a:2:R} is immune to all of them, and neither of the two has a dash.",
+      "text": "They keep you away with slows, the {a:22:R} stun and the {a:147:R} charm. {a:2:R} ignores all of it, and neither carry has a dash to escape him.",
       "against": [
         22,
         147
@@ -487,7 +487,7 @@
       "id": "tahm-vi-ahri",
       "pick": 223,
       "role": "support",
-      "text": "{a:254:R} ends early when its target becomes untargetable. {a:223:R} on that ally does it, and they stay out of reach of {a:103:E} for up to 3 seconds.",
+      "text": "{a:254:R} ends early when its target turns untargetable, so {a:223:R} on the marked ally cancels the dive. Inside Tahm, the ally is safe from the {a:103:E} follow-up.",
       "against": [
         254,
         103
@@ -497,7 +497,7 @@
       "id": "xayah-vi-ahri",
       "pick": 498,
       "role": "bot",
-      "text": "Timed on the dash, {a:498:R} makes her untargetable and {a:254:R} ends early. Vi may still knock her up if she is close, but deals no damage, and {a:103:E} passes by while she is gone.",
+      "text": "Time {a:498:R} on {a:254:R}: she goes untargetable, Vi's dive deals no damage and {a:103:E} flies past. She lands with feathers out to root both divers.",
       "against": [
         254,
         103
@@ -506,8 +506,8 @@
     {
       "id": "naafiri-vi",
       "pick": 950,
-      "role": "jungle",
-      "text": "Timed on {a:254:R}, {a:950:W} makes Naafiri untargetable and Vi's dash ends early. Vi may still knock her up, but deals no damage.",
+      "role": "mid",
+      "text": "Time {a:950:W} on {a:254:R}: Naafiri goes untargetable and Vi's ult ends early with no damage. She then turns on Vi with the full pack.",
       "against": [
         254
       ]
@@ -516,7 +516,7 @@
       "id": "elise-vi",
       "pick": 60,
       "role": "jungle",
-      "text": "{a:60:E} in spider form makes her untargetable, and {a:254:R} ends early when that happens during the dash. If Vi is already close she can still knock her up, without damage.",
+      "text": "Spider {a:60:E} goes untargetable, so {a:254:R} ends early and deals no damage. Elise also out-skirmishes Vi early and can invade her.",
       "against": [
         254
       ]
@@ -525,7 +525,7 @@
       "id": "olaf-vi-taliyah",
       "pick": 2,
       "role": "top",
-      "text": "The combo has to move Olaf over {a:163:E}. During {a:2:R} neither {a:254:Q} nor {a:163:W} can, so he walks through the stones and is not stunned.",
+      "text": "This comp needs to push Olaf over {a:163:E} with {a:254:Q} or {a:163:W}. During {a:2:R} neither can move him, so he walks through the stones.",
       "against": [
         254,
         163
@@ -535,7 +535,7 @@
       "id": "sivir-varus-nautilus",
       "pick": 15,
       "role": "bot",
-      "text": "{a:111:Q} and {a:110:R} are the two ways this lane starts, and both stop on {a:15:E}. {a:111:Q} still brings him partway, so she should block it near her team.",
+      "text": "Their lane starts with {a:111:Q} or {a:110:R}, and {a:15:E} blocks both. Block the hook close to your team, since it still pulls Nautilus partway in.",
       "against": [
         110,
         111
@@ -545,7 +545,7 @@
       "id": "yasuo-varus-nautilus",
       "pick": 157,
       "role": "mid",
-      "text": "{a:157:W} destroys {a:111:Q}, {a:110:Q} and {a:110:R}, so neither the engage nor the poke gets through for 4 seconds. {a:111:R} is the one that still does.",
+      "text": "{a:157:W} destroys {a:111:Q}, {a:110:Q} and {a:110:R}, so their engage and poke both die. Only {a:111:R} still gets through.",
       "against": [
         110,
         111
@@ -555,7 +555,7 @@
       "id": "yasuo-jhin-shen",
       "pick": 157,
       "role": "mid",
-      "text": "{a:98:E} and {a:98:R} bring the fight, and {a:202:R} is the damage from far away. Every shot is a projectile, so {a:157:W} leaves Shen in there without it.",
+      "text": "Shen brings the fight with {a:98:E} and {a:98:R}, and {a:202:R} does the damage from range. Every Jhin shot is a projectile, so {a:157:W} leaves Shen alone inside your team.",
       "against": [
         202,
         98
@@ -565,7 +565,7 @@
       "id": "yasuo-jhin-leona",
       "pick": 157,
       "role": "mid",
-      "text": "{a:89:E} is a projectile before it is a dash, so {a:157:W} destroys it and she does not get in. {a:202:W} and {a:202:R}, the follow-up, stop at the same wall.",
+      "text": "{a:157:W} destroys {a:89:E} before it pulls her in, and stops {a:202:W} and {a:202:R} too. Their engage and follow-up die on the same wall.",
       "against": [
         202,
         89
@@ -575,7 +575,7 @@
       "id": "milio-jhin-leona",
       "pick": 902,
       "role": "support",
-      "text": "Leona holds people with roots and stuns, and Jhin shoots at whoever is held. {a:902:R} removes {a:89:Q}, {a:89:R} and the {a:202:W} root, since none of them is airborne.",
+      "text": "Leona locks someone down and Jhin shoots whoever is held. {a:902:R} cleanses {a:89:Q}, {a:89:R} and the {a:202:W} root, so the lane never gets its kill setup.",
       "against": [
         202,
         89
@@ -585,7 +585,7 @@
       "id": "yasuo-jhin-bard",
       "pick": 157,
       "role": "mid",
-      "text": "{a:432:Q} and every shot of {a:202:R} are projectiles, so {a:157:W} stops the catch and the follow-up. {a:432:R} is not one and still lands behind the wall.",
+      "text": "{a:432:Q} and every {a:202:R} shot are projectiles, so {a:157:W} stops the catch and the follow-up. Watch for {a:432:R}, which still lands behind the wall.",
       "against": [
         202,
         432
@@ -595,7 +595,7 @@
       "id": "yasuo-miss-nautilus",
       "pick": 157,
       "role": "mid",
-      "text": "{a:157:W} lasts 4 seconds, longer than all of {a:21:R}, and destroys every wave of it. {a:111:Q} stops at the wall too, only {a:111:R} goes past it.",
+      "text": "{a:157:W} outlasts {a:21:R} and destroys every wave, and stops {a:111:Q} too. Hold the wall for the ult, since {a:111:R} is the one engage it cannot stop.",
       "against": [
         21,
         111
@@ -605,7 +605,7 @@
       "id": "braum-miss-nautilus",
       "pick": 201,
       "role": "support",
-      "text": "{a:111:R} holds someone in place for {a:21:R}. Braum in front of them with {a:201:E} takes every bullet, and it reduces the damage he takes from that side.",
+      "text": "{a:111:R} locks someone in place for {a:21:R}. Step in front with {a:201:E} and Braum eats the whole channel for them.",
       "against": [
         21,
         111
@@ -614,8 +614,8 @@
     {
       "id": "poppy-ambessa-leesin",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:799:P} and the second cast of {a:64:Q} are ordinary dashes, so {a:78:W} knocks both up and grounds them for 2 seconds. {a:64:W} out is off as well while grounded.",
+      "role": "top",
+      "text": "Poppy wins the Ambessa lane: {a:78:W} stops every {a:799:P} dash and {a:78:E} pins her to walls. In fights the same W grounds {a:64:Q} so {a:64:W} cannot save him.",
       "against": [
         799,
         64
@@ -625,7 +625,7 @@
       "id": "taliyah-ambessa-leesin",
       "pick": 163,
       "role": "mid",
-      "text": "Ambessa dashes after every cast with {a:799:P}, so over {a:163:E} she gets stunned quickly. {a:64:Q} to someone behind the stones ends the same way.",
+      "text": "Ambessa dashes after every spell with {a:799:P}, so {a:163:E} stuns her almost instantly. {a:64:Q} into your backline over the stones ends the same way.",
       "against": [
         799,
         64
@@ -634,8 +634,8 @@
     {
       "id": "poppy-ambessa-akali",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:78:W} knocks both up as they come in with {a:799:P} and {a:84:E}, and grounds them after. {a:799:R} is not stopped, so it is for what comes before and after that.",
+      "role": "top",
+      "text": "Poppy wins the Ambessa lane, since every {a:799:P} dash walks into {a:78:W}. In fights the same W grounds Ambessa and {a:84:E} as they dive your carry.",
       "against": [
         799,
         84
@@ -645,7 +645,7 @@
       "id": "taliyah-ambessa-akali",
       "pick": 163,
       "role": "mid",
-      "text": "{a:84:R} is two dashes and {a:799:P} is one per cast. Over the stones of {a:163:E} the first dash from each ends in a stun, and the blink in {a:799:R} avoids it.",
+      "text": "{a:84:R} and {a:799:P} both dash, so {a:163:E} in front of your carry stuns whoever arrives first. Taliyah also clears faster than Akali and roams first.",
       "against": [
         799,
         84
@@ -654,8 +654,8 @@
     {
       "id": "poppy-akali-leesin",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:84:E}, {a:84:R} and {a:64:Q} are all dashes {a:78:W} stops, one from each of them per cast. Grounded after it, Akali cannot use her other dash to leave.",
+      "role": "support",
+      "text": "{a:84:E}, {a:84:R} and {a:64:Q} are all dashes {a:78:W} knocks down. Once grounded, Akali cannot use her other dash to escape.",
       "against": [
         84,
         64
@@ -665,7 +665,7 @@
       "id": "taliyah-akali-leesin",
       "pick": 163,
       "role": "mid",
-      "text": "{a:84:E} and {a:64:Q} both go in a straight line to their target. {a:163:E} in front of that target stuns whoever takes it, when the dash ends.",
+      "text": "{a:84:E} and {a:64:Q} both dash in a straight line to their target. Place {a:163:E} in front of your carry and whoever dives gets stunned on arrival.",
       "against": [
         84,
         64
@@ -674,8 +674,8 @@
     {
       "id": "poppy-naafiri-galio",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:3:R} lands where Naafiri was when he cast it, and {a:950:R} is the dash that makes that useful. {a:78:W} stops the dash, so she never reaches the one she marked.",
+      "role": "support",
+      "text": "{a:3:R} only works if Naafiri dives first with {a:950:R}. {a:78:W} stops that dash, so Galio lands short of your backline.",
       "against": [
         950,
         3
@@ -685,7 +685,7 @@
       "id": "kindred-naafiri-galio",
       "pick": 203,
       "role": "jungle",
-      "text": "{a:203:R} keeps its zone for 4 seconds, longer than the 2.75 seconds {a:3:R} takes to land. {a:950:R} cannot kill anyone in it until after he is down, and his taunt comes too early. Enemies in it cannot die either.",
+      "text": "Drop {a:203:R} under the target when {a:950:R} dives and {a:3:R} lands, and nobody inside dies. Their burst is spent by the time it ends, so your team turns the fight.",
       "against": [
         950,
         3
@@ -695,7 +695,7 @@
       "id": "janna-naafiri-galio",
       "pick": 40,
       "role": "support",
-      "text": "{a:40:R} sends Naafiri away after {a:950:R} and cuts the {a:3:W} taunt charge short if he has landed. It can knock back both, since neither is immune by then.",
+      "text": "{a:40:R} knocks Naafiri back after {a:950:R} and cancels the {a:3:W} taunt if he has landed. One cast undoes their whole dive.",
       "against": [
         950,
         3
@@ -704,8 +704,8 @@
     {
       "id": "poppy-kaisa-nautilus",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:111:P} puts Plasma on, then {a:145:R} follows. That is a plain dash, so {a:78:W} around the target knocks Kai'Sa up and grounds her in the middle of the team.",
+      "role": "support",
+      "text": "{a:111:P} marks the target and {a:145:R} follows. {a:78:W} stops that dash and grounds Kai'Sa in front of your team.",
       "against": [
         145,
         111
@@ -714,8 +714,8 @@
     {
       "id": "poppy-kaisa-alistar",
       "pick": 78,
-      "role": "jungle",
-      "text": "Both halves are dashes: {a:12:W} in and {a:145:R} after it. {a:78:W} catches one dash from each enemy, so a single cast can stop the engage and the follow-up.",
+      "role": "support",
+      "text": "{a:12:W} in and {a:145:R} after are both dashes. One well-placed {a:78:W} stops the engage and the follow-up together.",
       "against": [
         145,
         12
@@ -724,8 +724,8 @@
     {
       "id": "poppy-kaisa-shen",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:98:E} and {a:145:R} are both plain dashes, and {a:78:W} stops one from each enemy. {a:98:R} is a channel and still brings him in if the fight starts elsewhere.",
+      "role": "support",
+      "text": "{a:98:E} and {a:145:R} are both dashes {a:78:W} stops. Watch {a:98:R}, which still brings Shen in from another lane.",
       "against": [
         145,
         98
@@ -735,7 +735,7 @@
       "id": "yasuo-kalista-renata",
       "pick": 157,
       "role": "mid",
-      "text": "{a:429:Q} and her autos are projectiles, and so is {a:888:R}. {a:157:W} destroys the cloud after {a:429:R} set it up, and for 4 seconds no spears go through.",
+      "text": "{a:429:Q}, her autos and {a:888:R} are all projectiles. {a:157:W} destroys the wave after {a:429:R} sets it up and stops Kalista's damage for the fight.",
       "against": [
         429,
         888
@@ -745,7 +745,7 @@
       "id": "taliyah-kalista-renata",
       "pick": 163,
       "role": "mid",
-      "text": "Every hop of {a:429:P} is a dash, so the first one over {a:163:E} stuns Kalista. She has to attack standing still there, with only {a:888:Q} to keep people off.",
+      "text": "Every {a:429:P} hop is a dash, so {a:163:E} stuns her the first time she kites across it. Kalista then has to stand still to attack.",
       "against": [
         429,
         888
@@ -755,7 +755,7 @@
       "id": "cassiopeia-kalista-renata",
       "pick": 69,
       "role": "mid",
-      "text": "{a:69:W} grounds Kalista, so {a:429:P} stops working and she has to stand still to attack. The cleanse in {a:429:R} is for Renata Glasc only.",
+      "text": "{a:69:W} grounds Kalista, which turns off her {a:429:P} hops. Without kiting she is a stationary carry in front of Cassiopeia.",
       "against": [
         429,
         888
@@ -765,7 +765,7 @@
       "id": "olaf-naafiri-ksante",
       "pick": 2,
       "role": "top",
-      "text": "{a:897:W} and {a:897:R} are how K'Sante keeps people off Naafiri's target. {a:2:R} ignores both, and the slow at the end of {a:950:R} does nothing to him.",
+      "text": "{a:897:W} and {a:897:R} keep people off Naafiri's target, and {a:2:R} ignores both. The {a:950:R} slow does nothing to him either.",
       "against": [
         950,
         897
@@ -775,7 +775,7 @@
       "id": "milio-naafiri-ryze",
       "pick": 902,
       "role": "support",
-      "text": "The {a:13:W} root holds someone for {a:950:R}, which channels 0.75 seconds before the dash. {a:902:R} takes the root off in that time and the target can move again.",
+      "text": "The {a:13:W} root holds a target for {a:950:R}, which has a short windup. {a:902:R} cleanses the root in that window so the dive misses.",
       "against": [
         950,
         13
@@ -785,7 +785,7 @@
       "id": "olaf-qiyana-rumble",
       "pick": 2,
       "role": "top",
-      "text": "{a:246:R} pushes a team into the wall so that it stays in {a:68:R}. {a:2:R} ignores the knockback, the stun and the slow, so he leaves the fire or runs at them.",
+      "text": "{a:246:R} pins your team into a wall so {a:68:R} burns them. {a:2:R} ignores the knockback, stun and slow, so he walks out or runs at them.",
       "against": [
         246,
         68
@@ -795,7 +795,7 @@
       "id": "olaf-yone-rumble",
       "pick": 2,
       "role": "top",
-      "text": "Both ultimates lean on CC to keep people in: {a:777:R} pulls the line together and {a:68:R} slows them in the fire. {a:2:R} is immune to either part.",
+      "text": "{a:777:R} pulls your team together and {a:68:R} slows them in the fire. {a:2:R} ignores both and keeps running at their carries.",
       "against": [
         777,
         68
@@ -805,7 +805,7 @@
       "id": "kindred-yone-rumble",
       "pick": 203,
       "role": "jungle",
-      "text": "{a:777:R} gathers people in one spot and that spot burns with {a:68:R}. That spot is also where {a:203:R} goes, and nobody in it can die for 4 of the 4.5 seconds. That includes enemies inside.",
+      "text": "{a:777:R} groups your team in one spot and {a:68:R} burns it. Drop {a:203:R} there and nobody dies, then your team turns the fight.",
       "against": [
         777,
         68
@@ -815,7 +815,7 @@
       "id": "galio-ahri-rumble",
       "pick": 3,
       "role": "mid",
-      "text": "Ahri and Rumble both deal magic damage, which {a:3:W} absorbs and reduces, so {a:68:Q} and {a:68:R} are weak into him. Only {a:103:E} can cut its taunt charge short.",
+      "text": "Ahri and Rumble are both magic damage, which {a:3:W} cuts down, so their burst barely hurts him. He walks through {a:68:R} and only {a:103:E} can stop his taunt.",
       "against": [
         103,
         68
@@ -825,7 +825,7 @@
       "id": "lissandra-ziggs-camille",
       "pick": 127,
       "role": "mid",
-      "text": "{a:164:R} keeps her in place for {a:115:R}. {a:127:R} on herself is 2.5 seconds of stasis, so the bomb lands and does nothing to her.",
+      "text": "{a:164:R} traps her for {a:115:R}, but self-cast {a:127:R} makes her untouchable while it lands. If Camille dives your carry instead, cast it on Camille.",
       "against": [
         115,
         164
@@ -835,7 +835,7 @@
       "id": "kindred-ziggs-camille",
       "pick": 203,
       "role": "jungle",
-      "text": "Nobody can walk out of {a:164:R} before {a:115:R} lands, but nobody inside {a:203:R} can die to it. It lasts 4 seconds and can be placed after the bomb is on its way. Enemies inside cannot die either.",
+      "text": "Nobody escapes {a:164:R} before {a:115:R} lands, but nobody inside {a:203:R} dies. Cast it after the bomb is in the air.",
       "against": [
         115,
         164
@@ -845,7 +845,7 @@
       "id": "tahm-ziggs-camille",
       "pick": 223,
       "role": "support",
-      "text": "The {a:164:R} target cannot leave, but it can be swallowed. {a:223:R} makes it untargetable, so {a:115:R} on the zone passes without hitting it.",
+      "text": "The {a:164:R} target cannot leave, but Tahm can swallow them. {a:223:R} makes them untargetable, so {a:115:R} hits nothing.",
       "against": [
         115,
         164
@@ -855,7 +855,7 @@
       "id": "trundle-olaf",
       "pick": 48,
       "role": "jungle",
-      "text": "{a:2:R} only blocks CC. {a:48:R} still steals Olaf's armor and magic resist through it, and {a:48:Q} still cuts his attack damage.",
+      "text": "{a:2:R} stops CC, not stat theft. {a:48:R} drains Olaf's armor and magic resist and {a:48:Q} saps his attack damage, so he loses the duel.",
       "against": [
         2
       ]
@@ -864,7 +864,7 @@
       "id": "anivia-cassiopeia-olaf",
       "pick": 34,
       "role": "mid",
-      "text": "{a:2:R} makes him immune to CC, but not to terrain. {a:34:W} still shuts the path for 5 seconds, so he is cut off from his target and Cassiopeia has no frontline for {a:69:E}.",
+      "text": "{a:2:R} ignores CC but not terrain, so {a:34:W} still cuts him off from your carries. Without a frontline, Cassiopeia cannot get close enough for {a:69:E}.",
       "against": [
         69,
         2
@@ -874,7 +874,7 @@
       "id": "gwen-cassiopeia-olaf",
       "pick": 887,
       "role": "top",
-      "text": "{a:69:E} cannot target Gwen from outside {a:887:W}, so Olaf is left to fight her alone inside it. {a:2:R} does not bring Cassiopeia's damage in with him.",
+      "text": "{a:69:E} cannot hit Gwen from outside {a:887:W}. Olaf has to fight her alone inside the mist, where she wins.",
       "against": [
         69,
         2
@@ -884,7 +884,7 @@
       "id": "yasuo-cassiopeia-olaf",
       "pick": 157,
       "role": "mid",
-      "text": "{a:69:E} is a projectile, so for 4 seconds {a:157:W} takes away the damage of the comp. {a:2:Q} stops at the wall too, so Olaf has nothing to slow people with.",
+      "text": "{a:69:E} is a projectile, so {a:157:W} takes away their damage. It stops {a:2:Q} too, so Olaf cannot slow anyone.",
       "against": [
         69,
         2
@@ -894,7 +894,7 @@
       "id": "sivir-skarner-ambessa",
       "pick": 15,
       "role": "bot",
-      "text": "A spell shield stops the suppression, and without it nothing attaches. {a:15:E} makes both {a:799:R} and {a:72:R} fail on her, if she has it for the right one.",
+      "text": "{a:15:E} blocks {a:799:R} and {a:72:R}, the comp's only two pick tools. Hold it for whichever one comes first.",
       "against": [
         72,
         799
@@ -904,7 +904,7 @@
       "id": "olaf-skarner-ambessa",
       "pick": 2,
       "role": "top",
-      "text": "Suppression is all this comp has to take someone out, and {a:2:R} makes him immune to it. {a:72:R} cannot drag him and {a:799:R} does not attach.",
+      "text": "This comp picks people with suppression, and {a:2:R} is immune. {a:72:R} cannot drag him and {a:799:R} fails.",
       "against": [
         72,
         799
@@ -913,8 +913,8 @@
     {
       "id": "poppy-varus-rell",
       "pick": 78,
-      "role": "jungle",
-      "text": "Varus needs Rell for the hard engage, and {a:526:W} is a dash. {a:78:W} knocks her up before she lands, so what is left is {a:110:R} from range.",
+      "role": "support",
+      "text": "Varus needs {a:526:W} to start fights, and {a:78:W} knocks Rell down before she lands. Without it, they are left poking with {a:110:R} from range.",
       "against": [
         110,
         526
@@ -923,8 +923,8 @@
     {
       "id": "poppy-jhin-rell",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:202:R} waits for someone else to start, and {a:526:W} is the start. {a:78:W} stops the leap before the stun, so {a:202:W} has nobody held to follow up on.",
+      "role": "support",
+      "text": "{a:202:R} waits for {a:526:W} to start the fight. {a:78:W} stops the leap, so Jhin has nobody locked down to follow up on.",
       "against": [
         202,
         526
@@ -933,8 +933,8 @@
     {
       "id": "poppy-corki-rell",
       "pick": 78,
-      "role": "jungle",
-      "text": "Corki's area damage needs a grouped target, and {a:526:W} is what makes one. {a:78:W} stops the leap, so {a:42:R} is back to hitting one champion at a time.",
+      "role": "support",
+      "text": "{a:42:R} needs a grouped target, and {a:526:W} makes one. {a:78:W} stops the leap, so Corki is back to poking one champion at a time.",
       "against": [
         42,
         526
@@ -943,134 +943,134 @@
     {
       "id": "poppy-dashes",
       "pick": 78,
-      "role": "jungle",
-      "text": "{a:78:W} stops a dash in or into its aura, knocks the dasher up and grounds them. It catches one dash per enemy and does not stop blinks or displacement immune dashes.",
+      "role": "support",
+      "text": "Stand next to your carry with {a:78:W} and every dash into them gets knocked down and grounded. Divers lose their way in and mobile carries lose their way out.",
       "trait": "dashes"
     },
     {
       "id": "poppy-engage-dash",
       "pick": 78,
-      "role": "jungle",
-      "text": "When their engage has to dash in, {a:78:W} cuts it off and knocks them up before they arrive. It does not stop blinks or displacement immune dashes.",
+      "role": "support",
+      "text": "Poppy is a strong anti-dash pick: {a:78:W} denies their dash engage outright. In tight jungle and river skirmishes, {a:78:E} into a wall is a guaranteed stun on whoever dives.",
       "trait": "engage-dash"
     },
     {
       "id": "taliyah-dashes",
       "pick": 163,
       "role": "mid",
-      "text": "Dashing over the stones from {a:163:E} sets them off, and the stun lands when the dash ends. Blinks and untargetable dashes do not set them off.",
+      "text": "{a:163:E} under your carry turns every dash into a stun. Taliyah also takes mid priority with fast waveclear and roams first.",
       "trait": "dashes"
     },
     {
       "id": "taliyah-engage-dash",
       "pick": 163,
       "role": "mid",
-      "text": "{a:163:E} placed in front of her team punishes the dash that starts the fight. Dashing over it detonates the stones, and the stun lands when the dash ends.",
+      "text": "Lay {a:163:E} in front of your team and their dash engage stuns itself. Her priority and roams let your team pick where the fight happens.",
       "trait": "engage-dash"
     },
     {
       "id": "vex-mobility",
       "pick": 711,
       "role": "mid",
-      "text": "Every dash or blink near her marks that enemy with {a:711:P}. Hitting the mark deals extra damage and brings her fear back faster.",
+      "text": "Every dash or blink near Vex marks the user with {a:711:P}, so her burst and fear punish mobile champions harder than anyone. Divers become her easiest targets.",
       "trait": "mobility"
     },
     {
       "id": "cassiopeia-mobility",
       "pick": 69,
       "role": "mid",
-      "text": "{a:69:W} grounds everyone standing in it, so dashes and blinks cannot be cast there. A dash that is already moving is not stopped.",
+      "text": "Cassiopeia plays for mid priority and punishes anyone who overextends. {a:69:W} grounds them, so they cannot dash out or dash in to start their engage.",
       "trait": "mobility"
     },
     {
       "id": "lissandra-dashes",
       "pick": 127,
       "role": "mid",
-      "text": "{a:127:R} is point and click and knocks its target out of a dash before the stun, so a dive can be stopped halfway. Displacement immune dashes are the exception.",
+      "text": "Reliable CC in {a:127:R} and {a:127:W} shuts down hard divers like Jarvan IV, Vi or Naafiri the moment they land. The same lockdown pins hypercarries like Jinx or Zeri.",
       "trait": "dashes"
     },
     {
       "id": "yasuo-projectile-ult",
       "pick": 157,
       "role": "mid",
-      "text": "{a:157:W} destroys every projectile that touches it for 4 seconds, so the ultimate these picks fire stops at the wall.",
+      "text": "{a:157:W} destroys every projectile it touches, so their ultimate stops at the wall. Hold it for the ult, not for poke.",
       "trait": "projectile-ult"
     },
     {
       "id": "braum-projectile-ult",
       "pick": 201,
       "role": "support",
-      "text": "Braum takes the ultimate on {a:201:E} for whoever is behind him, and the shield cancels the damage of the first hit. Crowd control on it still lands on him.",
+      "text": "Braum stands in front of your carry and catches their ultimate on {a:201:E}. The damage is blocked, but any CC on it still lands on Braum.",
       "trait": "projectile-ult"
     },
     {
       "id": "samira-projectile-ult",
       "pick": 360,
       "role": "bot",
-      "text": "{a:360:W} destroys projectiles around her for 0.75 seconds, ultimates included. It has to be timed for the one shot or wave that matters.",
+      "text": "{a:360:W} destroys projectiles around her, ultimates included. Time it for the shot that matters, then go in.",
       "trait": "projectile-ult"
     },
     {
       "id": "mel-projectile-ult",
       "pick": 800,
       "role": "mid",
-      "text": "{a:800:W} destroys projectiles for 0.75 seconds, and the bolts it makes from them fly back at whoever fired. An ultimate that travels as a projectile can be answered.",
+      "text": "{a:800:W} reflects projectiles back at the caster, ultimates included. Time it on their ult and they eat their own damage.",
       "trait": "projectile-ult"
     },
     {
       "id": "jax-attacks",
       "pick": 24,
       "role": "top",
-      "text": "{a:24:E} dodges every basic attack for 2 seconds, which takes away most of what these picks do to him, and the stun at the end hits harder for each dodge.",
+      "text": "{a:24:E} dodges every basic attack, which shuts off these picks' damage, and the stun hits harder for each dodge. Jax wins side lanes and duels against auto attackers.",
       "trait": "attacks"
     },
     {
       "id": "shen-attacks",
       "pick": 98,
       "role": "support",
-      "text": "{a:98:W} blocks basic attacks on every ally standing in it for 1.75 seconds. Protecting the carry that way works against anyone who needs autos for damage.",
+      "text": "{a:98:W} blocks basic attacks for every ally standing in it. Drop it on the carry they jump and their auto damage does nothing.",
       "trait": "attacks"
     },
     {
       "id": "nilah-attacks",
       "pick": 895,
       "role": "bot",
-      "text": "{a:895:W} dodges all basic attacks for 2.25 seconds, and allies she touches get it too. The attack damage of these picks stops for that long.",
+      "text": "{a:895:W} dodges all basic attacks and shares it with allies she touches. Auto-based carries lose their damage during the window, and Nilah wins the all-in.",
       "trait": "attacks"
     },
     {
       "id": "rell-shields",
       "pick": 526,
       "role": "support",
-      "text": "{a:526:Q} destroys the shields of everyone it hits before its damage and stun. A shield cast on the target beforehand is simply gone.",
+      "text": "{a:526:Q} breaks every shield it hits before its damage and stun. Their enchanter's shields are gone the moment Rell engages.",
       "trait": "shields"
     },
     {
       "id": "blitzcrank-shields",
       "pick": 53,
       "role": "support",
-      "text": "{a:53:R} destroys the shields on every enemy around it before its damage, then silences them, so the next shield cannot be cast straight away.",
+      "text": "{a:53:R} breaks every enemy shield around him and silences them. Their enchanter cannot reshield, so your team bursts the carry.",
       "trait": "shields"
     },
     {
       "id": "olaf-soft-cc",
       "pick": 2,
       "role": "top",
-      "text": "{a:2:R} removes whatever crowd control is on him and keeps him immune while it lasts, so these picks have nothing to hold him with as he runs in.",
+      "text": "{a:2:R} removes and ignores all CC, so these picks have nothing to stop him. He runs straight at their carry.",
       "trait": "soft-cc"
     },
     {
       "id": "milio-soft-cc",
       "pick": 902,
       "role": "support",
-      "text": "{a:902:R} cleanses nearby allies after the catch lands. It removes stuns, roots, charms, taunts and berserk, but nothing that has someone in the air.",
+      "text": "Hold {a:902:R} for their catch: it cleanses stuns, roots, charms and taunts from everyone nearby so your team walks out. It does not remove knockups.",
       "trait": "soft-cc"
     },
     {
       "id": "sivir-catch",
       "pick": 15,
       "role": "bot",
-      "text": "{a:15:E} blocks the one ability these picks need to land on her, as long as it is timed inside 1.5 seconds. It protects only Sivir.",
+      "text": "{a:15:E} blocks the one spell these picks need to land on her. Save it for that, since it only protects Sivir.",
       "trait": "catch"
     }
   ],

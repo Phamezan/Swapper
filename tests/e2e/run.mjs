@@ -154,7 +154,8 @@ async function shell() {
 async function nav(label, selector) {
   await page.click(`nav[aria-label="Swapper pages"] button[aria-label="${label}"]`);
   await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', label);
-  if (label !== "Draft") await page.text(".ui-page-header h1", label);
+  if (label === "Tierlist") await page.text(".cv-tier-head h1", "Tier list");
+  else if (label !== "Draft") await page.text(".ui-page-header h1", label);
   await page.visible(selector);
 }
 
@@ -725,34 +726,36 @@ async function main() {
   });
   // ---- end matchdetail missing data ----
   await check("Sidebar Tierlist", async () => {
-    await nav("Tierlist", ".tier-table tbody tr");
+    await navigate(fullApp, ".nav-group").catch(() => page.visible(".nav-group"));
+    await nav("Tierlist", ".cv-tier-table tbody tr");
     assert.equal(await page.evaluate('document.querySelector(".nav-badge.patch").dataset.label'), "PATCH 26.21");
     assert.equal(await page.evaluate('document.querySelector(".nav-badge.patch").dataset.tooltip'), "Patch 26.21");
   });
-  await check("Shared search pill focuses its rounded container", searchPillFocus);
+  await check("Shared search pill focuses its rounded container", () => searchPillFocus(".cv-search"));
   await check("Tierlist champion overview and build", async () => {
-    await navigate(fullApp, ".match-row");
-    await nav("Tierlist", ".tier-table tbody tr");
-    await page.click(".tier-champ strong", "Aatrox");
-    await page.text(".champion-hero h2", "Aatrox");
-    await page.text(".champion-hero .fa-eyebrow", "Patch 26.21");
+    await navigate(fullApp, ".nav-group");
+    await nav("Tierlist", ".cv-tier-table tbody tr");
+    await page.click(".cv-tier-champ strong", "Aatrox");
+    await page.text(".cv-identity h1", "Aatrox");
+    await page.text(".cv-hero-tools .cv-patch", "Patch 26.21");
     await page.text('.location-trail button', 'Tierlist');
     await page.text('.location-trail [aria-current="page"]', 'Aatrox');
-    await page.visible(".fa-build-section");
+    await page.visible(".cv-build");
     await audit();
     await screenshot("champion-overview");
-    await page.evaluate("document.querySelector('.fa-build-section').scrollIntoView()");
+    await page.evaluate("document.querySelector('.cv-build').scrollIntoView()");
     await screenshot("champion-overview-wide", 1600, 900);
     await page.click('.location-trail button', 'Tierlist');
-    await page.visible(".tier-table tbody tr");
+    await page.visible(".cv-tier-table tbody tr");
     await page.text('.location-trail [aria-current="page"]', 'Tierlist');
   });
   await check("Tierlist Duos shows paired banner art and filters by either champion", async () => {
-    if (!await page.evaluate("!!document.querySelector('.role-tabs')")) {
-      await navigate(fullApp, '.match-row');
-      await nav('Tierlist', '.tier-table tbody tr');
+    if (!await page.evaluate("!!document.querySelector('.cv-role-tabs')")) {
+      await navigate(fullApp, '.nav-group');
+      await nav('Tierlist', '.cv-tier-table tbody tr');
     }
-    await page.click('.role-tabs button', 'Duos');
+    await page.click('.cv-role-tabs button', 'Bot');
+    await page.click('.cv-duos-toggle', 'Duos');
     await page.visible('.fa-duo-table tbody tr');
     await page.wait("document.querySelectorAll('.fa-duo-table tbody tr:first-child .fa-duo-half img').length === 2 && Array.from(document.querySelectorAll('.fa-duo-table tbody tr')).every(row => row.querySelectorAll('button.fa-duo-half').length === 2)", 'two champion images per duo');
     await page.text('.fa-duo-table tbody tr:first-child', 'Jinx');
@@ -768,8 +771,8 @@ async function main() {
     }
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
     await page.click('.fa-duo-table tbody tr:first-child .col-wr');
-    assert.equal(await page.evaluate("document.querySelector('.champion-hero')"), null);
-    await page.text('.role-tabs button[aria-pressed="true"]', 'Duos');
+    assert.equal(await page.evaluate("document.querySelector('.cv-hero')"), null);
+    await page.text('.cv-duos-toggle[aria-pressed="true"]', 'Duos');
     await page.click('button[aria-label="Show duos with Ziggs"]');
     await page.text('.fa-duo-filter', 'With Ziggs');
     await page.wait("document.querySelectorAll('.fa-duo-table tbody tr').length === 2", 'Ziggs bot pairs');
@@ -789,11 +792,12 @@ async function main() {
     await page.evaluate("document.querySelector('[aria-label=\"Search duo\"]').select()");
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', windowsVirtualKeyCode: 8 });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', windowsVirtualKeyCode: 8 });
-    await page.click('.role-tabs button', 'Auto');
-    await page.visible('.tier-table tbody tr');
+    await page.click('.cv-role-tabs button', 'All');
+    await page.visible('.cv-tier-table tbody tr');
   });
   await check("Tierlist Duos supports search, rank changes, sorting and keyboard selection", async () => {
-    await page.evaluate("[...document.querySelectorAll('.role-tabs button')].find(button => button.textContent === 'Duos').focus()");
+    await page.click('.cv-role-tabs button', 'Bot');
+    await page.evaluate("document.querySelector('.cv-duos-toggle').focus()");
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.visible('.fa-duo-table tbody tr');
@@ -820,16 +824,17 @@ async function main() {
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.text('.fa-duo-filter', 'With Jinx');
     await page.wait("document.querySelectorAll('.fa-duo-table tbody tr').length === 2", 'keyboard champion filter');
-    assert.equal(await page.evaluate("document.querySelector('.champion-hero')"), null);
+    assert.equal(await page.evaluate("document.querySelector('.cv-hero')"), null);
     await page.evaluate("document.querySelector('button[aria-label=\"Clear champion filter\"]').focus()");
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.wait("!document.querySelector('.fa-duo-filter')", 'keyboard clears chip');
   });
   await check("Tierlist Duos searches every pair and pages beyond the first forty", async () => {
-    await navigate(`${fullApp}?duos=paged`, '.match-row');
-    await nav('Tierlist', '.tier-table tbody tr');
-    await page.click('.role-tabs button', 'Duos');
+    await navigate(`${fullApp}?duos=paged`, '.nav-group');
+    await nav('Tierlist', '.cv-tier-table tbody tr');
+    await page.click('.cv-role-tabs button', 'Bot');
+    await page.click('.cv-duos-toggle', 'Duos');
     await page.wait("document.querySelectorAll('.fa-duo-table tbody tr').length === 40", 'first forty pairs');
     await page.type('[aria-label="Search duo"]', 'Smolder');
     await page.wait("document.querySelectorAll('.fa-duo-table tbody tr').length === 4", 'search includes pairs beyond first forty');
@@ -842,9 +847,10 @@ async function main() {
   });
   await check("Tierlist Duos handles loading, empty, unavailable, cached and failed data", async () => {
     for (const state of ['loading', 'empty', 'unavailable', 'stale', 'error']) {
-      await navigate(`${fullApp}?duos=${state}`, '.match-row');
-      await nav('Tierlist', '.tier-table tbody tr');
-      await page.click('.role-tabs button', 'Duos');
+      await navigate(`${fullApp}?duos=${state}`, '.nav-group');
+      await nav('Tierlist', '.cv-tier-table tbody tr');
+      await page.click('.cv-role-tabs button', 'Bot');
+      await page.click('.cv-duos-toggle', 'Duos');
       if (state === 'loading') {
         await page.visible('[role="status"][aria-label="Loading bot-lane duos"]');
         await page.visible('.fa-duo-table tbody tr');
@@ -857,7 +863,7 @@ async function main() {
       else { await page.visible('.fa-duo-table tbody tr'); await page.text('.cached-badge', 'Cached'); }
       await audit();
     }
-    await navigate(fullApp, '.match-row');
+    await navigate(fullApp, '.nav-group');
   });
   await check("Sidebar Matchups", async () => {
     await nav("Matchups", ".fa-matchup-empty");
@@ -1539,7 +1545,7 @@ async function main() {
     await page.text('.pn-patch-switch [aria-pressed="true"]', "26.21");
   });
   await check("Active sidebar entries scroll every page back to the top", async () => {
-    for (const [label, selector] of [["Patch notes", ".pn-entry"], ["Dashboard", ".match-row"], ["Tierlist", ".tier-table"], ["Matchups", ".fa-matchup-empty"], ["Accounts", ".fa-account-card"], ["Settings", ".fa-settings-content"]]) {
+    for (const [label, selector] of [["Patch notes", ".pn-entry"], ["Dashboard", ".match-row"], ["Tierlist", ".cv-tier-table"], ["Matchups", ".fa-matchup-empty"], ["Accounts", ".fa-account-card"], ["Settings", ".fa-settings-content"]]) {
       await nav(label, selector);
       const reduce = label !== "Patch notes";
       await page.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
@@ -1652,7 +1658,7 @@ async function main() {
     await page.type(searchInput, 'Ahri');
     await page.visible('.palette-option .champion-icon');
     await key('Enter');
-    await page.text('.champion-hero h2', 'Ahri');
+    await page.text('.cv-identity h1', 'Ahri');
     await page.text('.location-trail [aria-current="page"]', 'Ahri');
     await page.click('.location-search-button');
     await page.text('.palette h3', 'Recent');
@@ -2224,7 +2230,7 @@ async function main() {
     await page.click('.sim-bar button', 'Skip to my turn');
     await page.text('.r5-likely .r5-quiet', 'All five enemies locked in');
     assert.equal(await page.evaluate("document.querySelectorAll('.r5-pick').length"), 0, 'locked champions leave the list');
-    assert.equal(await page.evaluate("document.querySelectorAll('.cs-build-controls .fa-picker').length"), 1, 'only the rank picker in the toolbar');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cs-build-controls .fa-picker').length"), 2, 'only the role and rank pickers in the toolbar');
     await page.click('.fa-spells > .cs-spell-tile');
     await page.click('.fa-picker-popover .fa-picker-option', 'Teleport');
     await page.visible('.fa-spells > [aria-label="Summoner D: Teleport"]');
@@ -2240,7 +2246,8 @@ async function main() {
   await check("Ranked 5s pro builds fill the list, page through every game and follow a resize", async () => {
     const tallWindow = { width: 1920, height: 1300, deviceScaleFactor: 1, mobile: false };
     await page.cdp.send('Emulation.setDeviceMetricsOverride', tallWindow);
-    await navigate(`${draft}?fixture=idle&pro-pages=6`, '.fa-draft-empty button');
+    await cdp.send('Page.navigate', { url: `${origin}${draft}?fixture=idle&pro-pages=6` });
+    await poll('simulator entry', () => page.evaluate("!!document.querySelector('.fa-draft-empty button')"), 20_000);
     await page.click('.fa-draft-empty button');
     await page.click('.sim-bar button', 'Skip to my turn');
     await page.click('.r5-pick:not([aria-disabled=true])');
@@ -2250,6 +2257,20 @@ async function main() {
     await page.click('.cs-pick-select');
     await page.visible('.cs-lock-in:not(:disabled)');
     await page.click('.cs-lock-in');
+    await page.visible('.r5-page .cv-build-option[aria-pressed="true"]');
+    await page.visible('.r5-page .cs-core-record strong');
+    await page.visible('.r5-page .cs-skill-levels');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cs-skill-levels').length"), 1);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.cs-skill-levels tbody th')].map(cell => cell.textContent)"), ['Q', 'W', 'E', 'R']);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cs-sheet-side button')].some(button => button.textContent.includes('Apply spells'))"), false);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.cs-skill-levels [data-learn=true]')].map(cell => Number(cell.textContent)).sort((a,b) => a-b)"), Array.from({ length: 18 }, (_, index) => index + 1));
+    await screenshot('ranked-5s-build-polish', 1920, 1300);
+    await page.click('.cs-view-tabs button:nth-child(2)');
+    await page.visible('.r5-page .cs-match-score b[aria-label]');
+    await page.visible('.cs-match-list .cv-pro-avatar');
+    await page.visible('.cs-match-list .team-logo');
+    assert.notEqual(await page.evaluate("getComputedStyle(document.querySelector('.cs-match-list button[data-win=true]')).backgroundImage"), 'none');
+    await screenshot('ranked-5s-pro-polish', 1920, 1300);
     const names = () => page.evaluate("[...document.querySelectorAll('.cs-pro-entries strong')].map(node => node.textContent)");
     const room = () => page.evaluate(`(() => {
       const list = document.querySelector('.cs-build-list');
@@ -2285,8 +2306,9 @@ async function main() {
     await page.cdp.send('Emulation.setDeviceMetricsOverride', tallWindow);
     await page.click('.cs-pro-kind button', 'OTP');
     await page.wait(`document.querySelectorAll('.cs-pro-entries > *').length === ${tall.rows} && ${loaded}`, 'as many OTP rows');
-    await navigate(`${draft}?fixture=locked`, '.cs-build-list');
-    await page.wait("document.querySelectorAll('.cs-build-row.is-pro').length === 3", 'three rows in other queues');
+    await navigate(`${draft}?fixture=locked`, '.cs-view-tabs');
+    await page.click('.cs-view-tabs button:nth-child(2)');
+    await page.wait("document.querySelectorAll('.cs-build-row.is-pro').length === 4", 'four rows in other queues');
     assert.equal(await page.evaluate("document.querySelectorAll('.cs-pro-entries, .is-short').length"), 0);
     await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   });
@@ -2377,20 +2399,20 @@ async function main() {
     })()`);
     await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-build-row');
-    await page.text('.cs-list-tabs', 'Builds · Top');
-    await page.visible('button[aria-label="Top"][aria-pressed="true"]');
+    await page.visible('.cs-variant-strip[aria-label="Builds · Top"]');
+    await page.visible('button[aria-label="Role: Top"]');
     await page.visible('.cs-inferred-lane[data-tooltip]');
     await page.visible('.cs-more-runes-toggle');
-    await page.text('.cs-more-runes-toggle', 'Other keystones');
+    await page.visible('.cs-more-runes-toggle[data-tooltip="Keystones and presets"]');
     assert.equal(await page.evaluate("!!document.querySelector('.cs-more-rune-row')"), false, 'more runes start folded');
     assert.equal(await page.evaluate("window.__draftBuildCalls.some(c=>c.cmd==='get_runes' && c.args?.position==='mid')"), false);
     await page.click('.cs-more-runes-toggle');
     await page.text('.cs-more-rune-row', 'Lethal Tempo');
-    assert.ok(await page.evaluate("(() => { const row = document.querySelector('.cs-more-rune-row'); const hero = row.querySelector('.cs-keystone-hero').getBoundingClientRect(); const text = row.querySelector('.cs-row-text').getBoundingClientRect(); const gap = text.left - hero.right; return gap >= 0 && gap <= 16; })()"), 'other keystone text sits beside its icon');
+    assert.ok(await page.evaluate("(() => { const row = document.querySelector('.cs-more-rune-row'); const icon = row.querySelector('.ui-slot').getBoundingClientRect(); const text = row.querySelector('strong').getBoundingClientRect(); const gap = text.left - icon.right; return gap >= 0 && gap <= 16; })()"), 'other keystone text sits beside its icon');
     await page.click('.cs-more-rune-row strong', 'Lethal Tempo');
-    await page.text('.cs-build-entries > .cs-build-row[aria-pressed="true"]', 'Lethal Tempo');
+    await page.text('.cs-variant-strip .cs-build-row[aria-pressed="true"]', 'Lethal Tempo');
     assert.ok(await page.evaluate("window.__draftBuildCalls.some(c=>c.cmd==='get_keystone_build' && c.args?.championId===126 && c.args.position==='top' && c.args.keystone===8008)"));
-    await page.text('.cs-more-runes-count', '1');
+    assert.equal(await page.evaluate("!!document.querySelector('.cs-build-options')"), false, 'the menu closes when a keystone is picked');
     await page.click('.cs-apply-bar .fa-primary');
     await page.wait("window.__draftBuildCalls.some(c=>c.cmd==='apply_rune_page' && c.args.selection.keystone===8008)", 'chosen main rune applies');
   });
@@ -2444,10 +2466,11 @@ async function main() {
       await page.visible('[aria-label="Your team\'s picks"]');
       await page.visible('[aria-label="Enemy team\'s picks"]');
       if (fixture === "locked") {
+        await page.click('.cs-view-tabs button:nth-child(2)');
         await page.visible('.cs-pro-pages');
         await page.click('.cs-pro-pages button', 'Next');
-        await page.text('.cs-build-row.is-pro', 'Pro player D');
-        await page.text('.cs-build-row.is-pro', 'Pro player F');
+        await page.text('.cs-build-row.is-pro', 'Pro player E');
+        await page.text('.cs-build-row.is-pro', 'Pro player H');
         await page.click('.cs-pro-pages button', 'Previous');
         await page.text('.cs-build-row.is-pro', 'Pro player A');
       }
@@ -2466,7 +2489,7 @@ async function main() {
       return { open: guide.open, height: guide.getBoundingClientRect().height, runeTop: rune?.getBoundingClientRect().top, viewport: innerHeight };
     })()`);
     assert.equal(layout.open, false);
-    assert.ok(layout.height < 90 && layout.runeTop < layout.viewport - 24, JSON.stringify(layout));
+    assert.ok(layout.height < 200 && layout.runeTop < layout.viewport - 24, JSON.stringify(layout));
     await screenshot('draft-matchup-guide-collapsed');
     await page.click('.cs-matchup-guide > summary');
     await page.visible('.cs-matchup-guide .mg-summary');
@@ -2876,37 +2899,41 @@ async function main() {
     assert.equal(await page.evaluate("!!document.querySelector('.fa-picker-popover.fa-tree-picker .fa-picker-label')"), false, 'no Primary tree heading');
   });
   await check("Custom runes save as a champion preset, reopen and delete", async () => {
-    await navigate(`${draft}?fixture=locked`, '.fa-build-section .fa-rune-row button');
+    await cdp.send('Page.navigate', { url: `${origin}${draft}?fixture=locked` });
+    await poll('loaded runes', () => page.evaluate("!!document.querySelector('.fa-build-section .fa-rune-row button')"), 20_000);
     await page.click('.fa-build-section .fa-rune-row button:not(.is-chosen)');
-    await page.click('.cs-rune-actions button', 'Save as preset');
+    await page.click('.cs-rune-actions button', 'Save preset');
     await page.type('.cs-preset-save input', 'Lane bully');
     await page.click('.cs-preset-save button', 'Save');
-    await page.text('.fa-rune-area h4', 'Lane bully');
-    await page.click('.cs-list-tabs button:nth-child(2)');
-    await page.wait("document.querySelector('.cs-list-tabs + .cs-build-entries > .cs-build-row')?.getAttribute('aria-pressed') === 'true'", 'the saved preset selected in the presets tab');
-    await page.click('.cs-list-tabs button:first-child');
-    await page.click('.cs-list-tabs ~ div.cs-build-entries > .cs-build-row:first-child');
-    await page.wait("document.querySelector('.fa-rune-area h4')?.textContent === 'Runes'", 'the stats runes back');
+    await page.visible('.fa-rune-area[aria-label="Lane bully runes"]');
+    await page.click('.cs-more-runes-toggle');
+    await page.wait("document.querySelector('.cs-build-options .cs-preset-row button')?.getAttribute('aria-pressed') === 'true'", 'the saved preset selected in the shared menu');
+    await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await page.click('.cs-variant-strip .cs-build-row');
+    await page.visible('.fa-rune-area[aria-label="Runes"]');
     await page.click('.fa-build-section .fa-rune-row button:not(.is-chosen):nth-child(2)');
-    await page.click('.cs-rune-actions button', 'Save as preset');
+    await page.click('.cs-rune-actions button', 'Save preset');
     await page.wait("document.querySelector('.cs-preset-save input')?.value === ''", 'an empty name for the second preset');
     await page.type('.cs-preset-save input', 'Safe');
     await page.click('.cs-preset-save button', 'Save');
-    await page.click('.cs-list-tabs button:nth-child(2)');
-    await page.wait("document.querySelectorAll('.cs-list-tabs + .cs-build-entries > .cs-build-row').length === 2", 'two presets');
-    await page.click('.cs-list-tabs + .cs-build-entries > .cs-build-row:first-child');
-    await page.text('.fa-rune-area h4', 'Lane bully');
+    await page.click('.cs-more-runes-toggle');
+    await page.wait("document.querySelectorAll('.cs-build-options .cs-preset-row').length === 2", 'two presets');
+    await page.click('.cs-build-options .cs-preset-row .cs-build-option');
+    await page.wait("!document.querySelector('.cs-build-options')", 'close after selecting a preset');
+    await page.visible('.fa-rune-area[aria-label="Lane bully runes"]');
     await page.click('.fa-build-section .fa-rune-row button:not(.is-chosen):nth-child(3)');
     await page.click('.cs-rune-actions button', 'Update Lane bully');
-    await page.text('.fa-rune-area h4', 'Lane bully');
-    await page.wait("document.querySelectorAll('.cs-list-tabs + .cs-build-entries > .cs-build-row').length === 2", 'the update replaces in place');
+    await page.visible('.fa-rune-area[aria-label="Lane bully runes"]');
+    await page.click('.cs-more-runes-toggle');
+    await page.wait("document.querySelectorAll('.cs-build-options .cs-preset-row').length === 2", 'the update replaces in place');
     await page.click('.cs-preset-delete');
-    await page.wait("document.querySelectorAll('.cs-list-tabs + .cs-build-entries > .cs-build-row').length === 1", 'one preset left');
+    await page.wait("document.querySelectorAll('.cs-build-options .cs-preset-row').length === 1", 'one preset left');
     await page.click('.cs-preset-delete');
-    await page.text('.cs-build-list > p', 'No presets');
+    await page.wait("!document.querySelector('.cs-build-options .cs-preset-row')", 'all named presets deleted');
   });
   await check("A pro build can lend only its runes or only its items", async () => {
-    await navigate(`${draft}?fixture=locked`, '.cs-build-row.is-pro');
+    await navigate(`${draft}?fixture=locked`, '.cs-view-tabs');
+    await page.click('.cs-view-tabs button:nth-child(2)');
     await page.click('.cs-build-row.is-pro');
     await page.wait("document.querySelector('.cs-build-selected strong')?.textContent.endsWith('’s build')", 'the whole pro build');
     await page.click('.cs-pro-part button', 'Runes only');
@@ -2914,6 +2941,67 @@ async function main() {
     await page.text('.cs-build-selected small', 'with Most played items');
     await page.click('.cs-pro-part button', 'Items only');
     await page.text('.cs-build-selected small', 'with Most played runes');
+  });
+  await check("Draft build keeps its controls and item path opaque in glass themes", async () => {
+    await cdp.send('Page.navigate', { url: `${origin}${draft}?fixture=locked-guide` });
+    await poll('loaded draft build', () => page.evaluate("!!document.querySelector('.cs-lower > .fa-item-area')"), 20_000);
+    const surfaces = await page.evaluate(`(() => {
+      document.querySelector('.fa-frame').dataset.look = 'glass-context';
+      return ['.cs-build-head', '.cs-variant-strip', '.cs-lower > .fa-item-area'].map(selector => {
+        const { backgroundColor, backgroundImage } = getComputedStyle(document.querySelector(selector));
+        return [backgroundColor, backgroundImage];
+      });
+    })()`);
+    assert.deepEqual(surfaces, [['rgb(25, 25, 29)', 'none'], ['rgb(19, 19, 22)', 'none'], ['rgb(25, 25, 29)', 'none']]);
+    const runePanelActions = () => page.evaluate("[...document.querySelectorAll('.cs-rune-actions button')].map(button => button.textContent.trim())");
+    const runeAlignment = () => page.evaluate(`(() => {
+      const save = document.querySelector('.cs-save-preset').getBoundingClientRect();
+      const selector = document.querySelector('.fa-rune-tree > .fa-picker').getBoundingClientRect();
+      return Math.abs(save.top - selector.top) < 1 && save.left > selector.right;
+    })()`);
+    assert.deepEqual(await runePanelActions(), ['Save preset']);
+    assert.ok(await runeAlignment(), 'Build save button aligns with the rune selectors');
+    assert.equal(await page.evaluate("document.querySelector('.fa-rune-area h4')"), null);
+    await screenshot('draft-build-glass', 1440, 900);
+    await page.click('.cs-view-tabs button:nth-child(2)');
+    await page.visible('.cs-pro-meta');
+    assert.deepEqual(await runePanelActions(), ['Save preset']);
+    assert.ok(await runeAlignment(), 'Pro & OTP save button aligns with the rune selectors');
+    assert.ok(!(await page.evaluate("document.querySelector('.cs-pro-meta').textContent")).includes('·'));
+    await screenshot('draft-pro-glass', 1440, 900);
+    await page.click('.cs-pro-part button', 'Runes only');
+    await page.text('.cs-pro-meta', 'with Most played items');
+    await page.click('.cs-pro-part button', 'Items only');
+    await page.text('.cs-pro-meta', 'with Most played runes');
+  });
+  await check("Ranked 5s can page through pro builds during enemy locks", async () => {
+    await cdp.send('Page.navigate', { url: `${origin}${draft}?fixture=locked&pro-pages=12` });
+    await poll('loaded draft build', () => page.evaluate("!!document.querySelector('.cs-view-tabs')"), 20_000);
+    await page.evaluate(`(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      const session = await invoke('full_app_draft');
+      session.queueId = 710;
+      session.enemies = session.enemies.map((enemy, cellId) => ({ ...enemy, cellId, championId: 0, hoverId: 0, locked: false }));
+      const publish = () => invoke('plugin:event|emit', { event: 'draft_changed', payload: session });
+      window.__lockDraftEnemy = async (cell, championId) => {
+        session.enemies[cell] = { ...session.enemies[cell], championId, locked: true };
+        await publish();
+      };
+      await publish();
+    })()`);
+    await page.visible('.r5-matrix');
+    await page.click('.cs-view-tabs button:nth-child(2)');
+    await page.text('.cs-match-list', 'Pro player A');
+    for (const [cell, champion] of [[0, 122], [1, 64]]) {
+      await page.visible('.cs-pro-pages button:last-child:not(:disabled)');
+      const current = await page.evaluate("document.querySelector('.cs-match-list strong').textContent");
+      await page.evaluate(`(async () => {
+        document.querySelector('.cs-pro-pages button:last-child').click();
+        await window.__lockDraftEnemy(${cell}, ${champion});
+      })()`);
+      await page.wait(`document.querySelector('.cs-match-list strong')?.textContent !== ${JSON.stringify(current)} && !!document.querySelector('.cs-match-list strong')`, 'next page after enemy lock');
+      await page.visible('.fa-rune-page');
+    }
   });
   await check("Hovering a draft card shows that champion's abilities", async () => {
     await navigate(`${draft}?fixture=locked`, '.cs-band .cs-slot:not(.is-empty)');

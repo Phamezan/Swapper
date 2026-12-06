@@ -2,10 +2,9 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronDown, ChevronUp, MoreHorizontal, ShieldCheck, Wrench } from "lucide-react";
-import { AddAccountIcon, GripIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./ui/icons";
+import { AddAccountIcon, GripIcon, PlayIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./ui/icons";
 import type { Account } from "../App";
 import type { LaunchTarget } from "../app/types";
-import { openLabel } from "../app/launchTarget";
 import { LaunchTargetPicker } from "../settings/LaunchTargetPicker";
 import { Notice } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
@@ -151,20 +150,21 @@ export function AccountCards(props: AccountCardsProps) {
             </DropdownMenu.Content></DropdownMenu.Portal>
           </DropdownMenu.Root>}
         </div>
-        <div className="fa-account-identity">{account.iconDataUrl ? <img src={account.iconDataUrl} alt="" loading="lazy" /> : <span className="fa-account-initial">{account.name[0]?.toUpperCase()}</span>}<span><h2 title={account.name}>{account.name}</h2><p title={account.riotId ?? undefined}>{account.riotId ?? "Riot ID unavailable"}</p></span></div>
+        <div className="fa-account-identity">{account.iconDataUrl ? <img src={account.iconDataUrl} alt="" loading="lazy" /> : <span className="fa-account-initial">{account.name[0]?.toUpperCase()}</span>}<span><Tooltip label={account.name}><h2>{account.name}</h2></Tooltip><Tooltip label={account.riotId ?? undefined}><p>{account.riotId ?? "Riot ID unavailable"}</p></Tooltip></span></div>
         <div className="fa-account-meta"><span>Region<strong>{account.region ?? account.platform ?? "Unknown"}</strong></span><span>Session<strong>{switching ? "Switching…" : active ? "In use" : "Saved securely"}</strong></span></div>
-        {props.onLaunchTarget && <div className="fa-account-launch"><span>Opens</span>
-          <LaunchTargetPicker label={`What opens after switching to ${account.name}`} perAccount global={props.defaultLaunchTarget} value={account.launchTarget ?? null} disabled={props.busy || editing}
-            onChange={target => props.onLaunchTarget?.(account.id, target)} /></div>}
         {/* The "Active session" badge already names the signed-in account, so its one action is the restart:
             switching to the signed-in account restarts the client with it (same as the tray flyout). */}
         {editing
           ? <button type="button" className="fa-account-grip" disabled={!canReorder}
             aria-label={`Reorder ${account.name}, position ${index + 1} of ${ids.length}`} aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={event => { event.stopPropagation(); onKey(event, account.id, true); }}><GripIcon size={20} /> Drag to reorder</button>
-          : active
-          ? <button className="fa-secondary fa-switch fa-restart" disabled={props.busy} onClick={() => (props.onRestart ?? (() => props.onSwitch(account.id)))()}>{props.closed ? openLabel(account.launchTarget, props.defaultLaunchTarget) : "Restart client"}<RefreshIcon size={16} /></button>
-          : <button className="fa-secondary fa-switch" disabled={props.busy} onClick={() => props.onSwitch(account.id)}>{switching ? "Signing in…" : "Switch account"}<SwitchIcon size={16} /></button>}
+          : <div className="fa-account-footer">
+            {props.onLaunchTarget && <LaunchTargetPicker iconOnly label={`What opens after switching to ${account.name}`} perAccount global={props.defaultLaunchTarget} value={account.launchTarget ?? null} disabled={props.busy}
+              onChange={target => props.onLaunchTarget?.(account.id, target)} />}
+            {active
+              ? <button className="fa-secondary fa-switch fa-restart" disabled={props.busy} onClick={() => (props.onRestart ?? (() => props.onSwitch(account.id)))()}>{props.closed ? <><PlayIcon size={16} aria-hidden />Launch</> : <><RefreshIcon size={16} aria-hidden />Reload</>}</button>
+              : <button className="fa-secondary fa-switch" disabled={props.busy} aria-label={switching ? undefined : `Swap to ${account.name}`} onClick={() => props.onSwitch(account.id)}><SwitchIcon size={16} aria-hidden />{switching ? "Signing in…" : "Swap"}</button>}
+          </div>}
       </article>;
     })}<button className="fa-add-account" disabled={props.busy || editing} onClick={props.onAdd}><AddAccountIcon size={22} /><span className="fa-add-copy"><strong>{props.accounts.length ? "Add another account" : "Save your first account"}</strong><span>Sign in once through Riot Client.</span></span></button></div>
   </div>;

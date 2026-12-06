@@ -51,6 +51,7 @@ fn win_preset_maps_tree_ids_and_carries_its_own_apply_payload() {
     assert_eq!(win.build.updated_at, Some(123));
     let view = PresetBuildView {
         pick: keystone_build_view(builds.pick, false, None, &HashMap::new()),
+        pick_preset: None,
         highest_win: Some(win),
         highest_win_matches_pick: false,
     };
@@ -96,7 +97,14 @@ fn win_view_dedupes_against_the_displayed_preset_and_omits_invalid_runes() {
         project(&builds, &most_played),
         Err(HighestWinOmission::Duplicate)
     ));
+    // Changing only a minor rune still dedupes when keystone and 3-item core match.
     most_played.primary_runes[1] = 8140;
+    assert!(matches!(
+        project(&builds, &most_played),
+        Err(HighestWinOmission::Duplicate)
+    ));
+    // A different core item makes Highest WR distinct.
+    builds.pick.items[0] = 3118;
     assert!(project(&builds, &most_played).is_ok());
     builds.win.as_mut().unwrap().runes.secondary_runes[1] = 99999;
     assert!(matches!(

@@ -70,7 +70,15 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .ui-ambient { position: absolute; inset: 0 0 0 260px; z-index: -1; overflow: hidden; pointer-events: none; background: var(--ui-canvas-fill); }
 .fa-frame[data-look] .ui-ambient > img { position: absolute; inset: calc(-3 * var(--ui-ambient-blur)); width: calc(100% + 6 * var(--ui-ambient-blur)); height: calc(100% + 6 * var(--ui-ambient-blur)); object-fit: cover; object-position: 65% 35%; opacity: var(--ui-ambient-opacity); filter: blur(var(--ui-ambient-blur)) saturate(var(--ui-ambient-saturation)); transform: translateZ(0); }
 .fa-frame[data-look] .ui-ambient::after { content: ''; position: absolute; inset: 0; background: var(--ui-ambient-scrim); }
-.fa-frame[data-look] .ui-ambient:not(:has(> img:not([hidden])))::after { display: none; }
+.fa-frame[data-look] .ui-ambient.is-crisp > img { inset: 0; width: 100%; height: 100%; object-position: 50% 42%; opacity: .62; filter: saturate(1.08); }
+.fa-frame[data-look] .ui-ambient.is-crisp::after {
+  background: linear-gradient(95deg, rgb(14 15 18 / .58) 0%, rgb(14 15 18 / .24) 55%, rgb(14 15 18 / .18) 100%),
+    linear-gradient(180deg, rgb(14 15 18 / .18) 0%, rgb(14 15 18 / .28) 55%, rgb(14 15 18 / .52) 100%);
+}
+.fa-frame[data-look] .ui-ambient:not(:has(> img:not([hidden])))::after {
+  background: radial-gradient(ellipse at 12% 0%, rgb(197 227 158 / .055), transparent 56%),
+    linear-gradient(147deg, transparent 26%, rgb(255 255 255 / .025) 26.1%, transparent 47%);
+}
 .fa-frame[data-look] .dashboard-shell :is(.dashboard-main, .full-app-embed) { background: transparent; }
 .fa-frame[data-look] .dashboard-shell :is(.panel, .ui-card, .fa-card, .tier-table-wrap, .md-header, .md-team, .fa-settings-group, .fa-settings-tabs, .fa-overlay-card, .fa-stat-strip, .cs-build-list) {
   background: var(--ui-card-fill);
@@ -78,10 +86,10 @@ body { background: var(--ui-surface-0); }
   border-top-color: var(--ui-line-3);
   box-shadow: var(--ui-elev-1);
 }
-.fa-frame[data-look] .dashboard-shell :is(.matches-panel, .player-games) { --ui-card-accent: var(--ui-champ); --ui-section-icon: var(--ui-history-icon); }
-.fa-frame[data-look] .dashboard-shell :is(.performance, .player-performance) { --ui-card-accent: var(--ui-win); --ui-section-icon: var(--ui-chart-icon); }
-.fa-frame[data-look] .dashboard-shell :is(.rank-card, .player-ranks) { --ui-card-accent: var(--ui-gold); --ui-section-icon: var(--ui-rank-icon); }
-.fa-frame[data-look] .dashboard-shell :is(.today-card, .player-champions) { --ui-card-accent: var(--ui-brand); }
+.fa-frame[data-look] .dashboard-shell .matches-panel { --ui-card-accent: var(--ui-champ); --ui-section-icon: var(--ui-history-icon); }
+.fa-frame[data-look] .dashboard-shell .performance { --ui-card-accent: var(--ui-win); --ui-section-icon: var(--ui-chart-icon); }
+.fa-frame[data-look] .dashboard-shell .rank-card { --ui-card-accent: var(--ui-gold); --ui-section-icon: var(--ui-rank-icon); }
+.fa-frame[data-look] .dashboard-shell .today-card { --ui-card-accent: var(--ui-brand); }
 .fa-frame[data-look] .dashboard-shell :is(.panel-head, .card-head, .performance-head, .fa-section-heading) { border-bottom-color: var(--ui-line-1); }
 .fa-frame[data-look] .dashboard-shell :is(.panel-head, .card-head, .performance-head) > h2 { display: flex; align-items: center; gap: var(--ui-heading-gap); }
 .fa-frame[data-look] .dashboard-shell :is(.panel-head, .performance-head) > h2::before,
@@ -92,14 +100,13 @@ body { background: var(--ui-surface-0); }
 /* Build card sections read as plain titles, no icon. */
 .fa-frame[data-look] .dashboard-shell .fa-build-grid h4 { color: var(--ui-text-1); font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
 .fa-frame[data-look] .dashboard-shell :is(.md-comparison > header > h2) { display: flex; align-items: center; gap: var(--ui-heading-gap); }
-.fa-frame[data-look] .dashboard-shell :is(.rank-card, .player-ranks, .md-header, .cs-build-grid) { --ui-hero-glow: 0 10px 34px -23px color-mix(in srgb, var(--ui-card-accent) 50%, transparent); border-top-color: color-mix(in srgb, var(--ui-card-accent) 55%, var(--ui-line-2)); box-shadow: var(--ui-elev-2), var(--ui-hero-glow); }
+.fa-frame[data-look] .dashboard-shell :is(.rank-card, .md-header, .cs-build-grid) { --ui-hero-glow: 0 10px 34px -23px color-mix(in srgb, var(--ui-card-accent) 50%, transparent); border-top-color: color-mix(in srgb, var(--ui-card-accent) 55%, var(--ui-line-2)); box-shadow: var(--ui-elev-2), var(--ui-hero-glow); }
 .fa-frame[data-look] .md-header.is-win { --ui-card-accent: var(--ui-win); }
 .fa-frame[data-look] .md-header.is-loss { --ui-card-accent: var(--ui-loss); }
 .fa-frame[data-look] .cs-build-grid { --ui-card-accent: var(--ui-brand); }
 .fa-frame[data-look] .dashboard-shell .cs-build-list { box-shadow: var(--ui-inner-hi); }
 .fa-frame[data-look] .dashboard-shell .cs-build-entries > button[aria-pressed="true"] { border-color: var(--ui-brand-line); box-shadow: inset 2px 0 var(--ui-brand); }
 .fa-frame[data-look] .dashboard-shell .champion-hero .fa-seg { background: var(--ui-control-on-art); }
-.fa-frame[data-look] .dashboard-shell .player-champions li::after { background: var(--ui-art-shade); }
 .fa-frame[data-look] .dashboard-shell .role-strip > .is-empty { opacity: 1; }
 .fa-frame[data-look] .dashboard-shell .role-strip > .is-empty :is(svg, img) { opacity: .4; }
 .fa-frame[data-look] .md-your-game i { opacity: 1; }
@@ -109,15 +116,13 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look^="glass-"] .dashboard-shell :is(.tool-bar .fa-picker, .fa-hero-filters .fa-picker, .cs-apply-chip, .md-tabs) { background: var(--ui-control-on-art); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero .hero-art { width: 100%; opacity: 1; mask-image: var(--ui-hero-fade); -webkit-mask-image: var(--ui-hero-fade); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero::after { background: linear-gradient(90deg, rgb(9 9 13 / .92) 0 22%, rgb(9 9 13 / .42) 40%, transparent 65%), linear-gradient(0deg, var(--ui-card), transparent 60%); }
-.fa-frame[data-look^="glass-"] .dashboard-shell .player-hero-art { opacity: 1; }
-.fa-frame[data-look^="glass-"] .dashboard-shell .player-hero::after { background: linear-gradient(90deg, rgb(9 9 13 / .92) 0 30%, rgb(9 9 13 / .4) 48%, transparent 70%), linear-gradient(0deg, rgb(9 9 13 / .92) 0 24%, transparent 70%); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .md-art { inset: 0; width: 100%; opacity: 1; z-index: -2; mask-image: var(--ui-hero-fade); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .md-header::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgb(9 9 13 / .94) 0 27%, transparent 43% 64%, rgb(9 9 13 / .94) 88%); }
 .fa-frame[data-look] .dashboard-shell .champion-hero .fa-picker { background: var(--ui-control-on-art); }
 .fa-frame[data-look] strong i { opacity: 1; }
 
 /* Dense data is opaque; artwork and decorative cards keep the glass fill. */
-.fa-frame[data-look] .dashboard-shell :is(.today-card, .performance, .dash-columns > .panel, .matches-panel, .md-team, .md-stats, .md-comparison, .md-fact, .tier-table-wrap, .fa-stat-strip, .cs-build-list, .cs-build-grid, .player-performance, .player-ranks, .player-games, .player-together, .player-roles, .fa-settings-group, .lg-team) { background: var(--ui-surface-2); }
+.fa-frame[data-look] .dashboard-shell :is(.today-card, .performance, .dash-columns > .panel, .matches-panel, .md-team, .md-stats, .md-comparison, .md-fact, .tier-table-wrap, .fa-stat-strip, .cs-build-list, .cs-build-grid, .fa-settings-group, .lg-team) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table, .tier-table) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table thead th, .tier-table th) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell .md-stats-table thead th.is-me { background: color-mix(in srgb, var(--ui-brand) 6%, var(--ui-surface-2)); }
@@ -489,10 +494,12 @@ body { background: var(--ui-surface-0); }
 .fa-account-meta span { display: grid; gap: 4px; color: var(--text-muted); font-size: var(--ui-label); }
 .fa-account-meta strong { color: var(--text-primary); font-size: var(--fa-body); font-weight: 600; }
 .fa-account-card > button { width: 100%; min-height: 44px; }
-.fa-account-launch { display: grid; gap: 6px; margin: -8px 0 20px; color: var(--text-muted); font-size: var(--ui-label); }
-.fa-account-launch .segmented { display: flex; }
-.fa-account-launch .segmented button { flex: 1; min-width: 0; padding: 0 4px; white-space: nowrap; }
-.fa-account-launch .segmented.launch-picker button[data-game] { flex: 1 1 auto; gap: 4px; font-size: 12px; }
+/* Card footer: the compact game picker on the left, the card's one action filling the rest of the row. */
+.fa-account-footer { display: flex; align-items: center; gap: 10px; }
+.fa-account-footer > .launch-picker-fit { container-type: normal; flex: none; }
+.fa-frame .fa-account-footer > .fa-switch { flex: 1; min-width: 0; min-height: 40px; }
+.segmented.launch-picker.is-icon-only { display: inline-flex; align-items: center; width: fit-content; height: 40px; gap: 2px; padding: 3px; }
+.launch-picker-fit .segmented.launch-picker.is-icon-only button[data-game] { flex: none; width: 32px; height: 32px; padding: 0; }
 .fa-frame .fa-add-account { grid-column: 1 / -1; min-height: 0; display: flex; align-items: center; justify-content: flex-start; gap: 16px; padding: 18px 22px; border: 1px dashed var(--fa-line-3); border-radius: var(--fa-radius); background: rgb(255 255 255 / .02); color: inherit; text-align: left; cursor: pointer; }
 .fa-frame .fa-add-account svg { flex: none; width: 42px; height: 42px; padding: 10px; border: 1px solid rgb(197 227 158 / .4); border-radius: var(--fa-radius-sm); background: var(--ui-brand-tint); color: var(--fa-you); }
 .fa-frame .fa-add-account:hover:not(:disabled) { border-color: var(--fa-you); background: var(--ui-brand-tint); }
@@ -629,11 +636,6 @@ body { background: var(--ui-surface-0); }
 .palette li[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px rgb(197 227 158 / .22); }
 .palette-page-dot { background: var(--ui-brand-tint) !important; box-shadow: inset 0 0 0 1px rgb(197 227 158 / .3); }
 
-/* Account cards: the switch button is a real action (bold uppercase); the rest of the card reads quietly. */
-.fa-frame .fa-switch { font-size: 12.5px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
-.fa-frame .fa-switch:hover:not(:disabled) { border-color: var(--ui-brand-line); color: var(--ui-brand-strong); }
-.fa-frame .fa-switch:disabled { background: none; box-shadow: none; color: var(--text-muted); font-size: var(--ui-label); font-weight: 600; letter-spacing: 0; text-transform: none; }
-
 /* ---------- Revision 3: Settings (quiet tab list, sentence-case labels, readable rows) ---------- */
 .fa-settings-tabs { padding: 0; border: 0; background: none; box-shadow: none; }
 .fa-frame .fa-settings-tabs .settings-tab { min-height: 40px; font-size: var(--ui-body); font-weight: 500; letter-spacing: 0; text-transform: none; }
@@ -649,8 +651,25 @@ body { background: var(--ui-surface-0); }
    The flyout's stepper becomes one centered card; text meets the 13px floor and the real actions are bold uppercase. */
 .fa-frame .full-app-embedded :is(.add-flow, .manage-list) { width: min(560px, 100%); margin: 28px auto 0; }
 .fa-frame .full-app-embedded .add-flow { padding: 26px 28px 22px; border: 1px solid; border-color: var(--ui-line-3) var(--ui-line-2) var(--ui-line-2); border-radius: var(--fa-radius); background: var(--ui-card-fill); box-shadow: var(--ui-elev-2); }
-.fa-frame .full-app-embedded .flow-progress-item { font-size: var(--ui-label); font-weight: 550; }
-.fa-frame .full-app-embedded .flow-progress-item.is-active { color: var(--ui-brand); }
+.fa-frame .full-app-embedded .add-flow { width: min(940px, 100%); }
+.fa-frame .full-app-embedded .add-steps { gap: 10px; margin-bottom: 26px; }
+.fa-frame .full-app-embedded .add-step { font-size: var(--ui-label); }
+.fa-frame .full-app-embedded .add-step-mark { width: 26px; height: 26px; font-size: var(--ui-caption); }
+.fa-frame .full-app-embedded .add-checklist { gap: 11px; margin-bottom: 18px; }
+.fa-frame .full-app-embedded .add-checklist li { font-size: var(--ui-body); }
+.fa-frame .full-app-embedded .add-checklist li::before { width: 24px; height: 24px; font-size: var(--ui-caption); }
+.fa-frame .full-app-embedded :is(.add-checklist small, .add-status, .add-hint, .add-guide-callout p) { font-size: var(--ui-label); }
+.fa-frame .full-app-embedded .add-status { border-color: var(--ui-line-2); background: var(--ui-surface-2); }
+.fa-frame .full-app-embedded .add-hint { border-color: var(--ui-line-2); border-left-color: var(--ui-info); border-radius: var(--fa-radius-sm); background: linear-gradient(90deg, color-mix(in srgb, var(--ui-info) 8%, transparent), transparent 38%), var(--ui-card); }
+.fa-frame .full-app-embedded button[data-slot="button"].add-secondary { height: 40px; font-size: var(--ui-btn-fs); }
+.fa-frame .full-app-embedded .add-guide { padding: 18px; border-color: var(--ui-line-2); border-radius: var(--fa-radius-sm); background: var(--ui-card); box-shadow: var(--ui-elev-1); }
+.fa-frame .full-app-embedded .add-guide.is-done { border-color: var(--ui-brand-line); }
+.fa-frame .full-app-embedded .add-guide h3 { font-size: var(--ui-body); }
+.fa-frame .full-app-embedded .add-guide-shot { width: min(100%, 290px); border-color: var(--ui-line-3); }
+.fa-frame .full-app-embedded .add-guide-bar { border-color: var(--ui-line-2); background: var(--ui-surface-3); font-size: var(--ui-caption); }
+.fa-frame .full-app-embedded .add-guide-callout { border-color: var(--ui-line-2); background: var(--ui-surface-2); }
+.fa-frame .full-app-embedded .add-guide-callout img { width: 120px; }
+.fa-frame .full-app-embedded .add-guide-callout strong { font-size: var(--ui-label); }
 .fa-frame .full-app-embedded .add-stage h2 { font-size: var(--ui-title); }
 .fa-frame .full-app-embedded .add-stage p { max-width: none; font-size: var(--ui-body); }
 .fa-frame .full-app-embedded .step-number { width: 32px; height: 32px; border-color: rgb(197 227 158 / .4); border-radius: 9px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: var(--ui-label); }

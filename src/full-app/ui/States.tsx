@@ -1,3 +1,4 @@
+import { MotionSlot } from "./MotionSlot";
 import type { CSSProperties, ReactNode } from "react";
 import { ErrorIcon, InfoIcon, WarningIcon } from "./icons";
 import "./ui.css";
@@ -10,9 +11,9 @@ export function Skeleton({ label, rows = 3, height = 44 }: { label: string; rows
 }
 
 /** Centered message for a page or card with nothing to show yet. */
-export function EmptyState({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ icon, title, children, action, artwork }: { artwork?: ReactNode; icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
   return <section className="ui-empty">
-    {icon && <span className="ui-empty-icon" aria-hidden>{icon}</span>}
+    {artwork != null ? <MotionSlot>{artwork}</MotionSlot> : icon && <span className="ui-empty-icon" aria-hidden>{icon}</span>}
     <h2>{title}</h2>
     {children && <p>{children}</p>}
     {action}

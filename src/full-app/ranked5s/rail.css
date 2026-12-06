@@ -9,7 +9,7 @@
 /* ---------- Role matrix ---------- */
 .fa-frame .r5-matrix { container: r5-matrix / inline-size; display: grid; flex: none; gap: 5px; padding: 0 4px 8px; }
 .fa-frame .r5-matrix > h2 { padding: 0 8px 3px; }
-.fa-frame .r5-row { --strip: 54px; --cut: 15px; --tall: 70px; --wide: 92px; --pair: 82px; position: relative; display: grid; grid-template-columns: 146px minmax(0, 1fr); grid-template-rows: 100%; height: var(--strip); overflow: hidden; border-radius: var(--ui-radius-sm); background: #17171b; }
+.fa-frame .r5-row { --strip: 54px; --cut: 14px; --name: 150px; --tall: 78px; --wide: 108px; --pair: 88px; --stack-art: 28px; position: relative; display: grid; grid-template-columns: var(--name) minmax(0, 1fr); grid-template-rows: 100%; height: var(--strip); overflow: hidden; border-radius: var(--ui-radius-sm); background: #17171b; }
 .r5-row::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(255 255 255 / .09); border-radius: inherit; pointer-events: none; }
 .fa-frame .r5-name { display: grid; align-content: center; min-width: 0; padding: 0 2px 0 10px; border: 0; border-radius: var(--ui-radius-sm); background: none; color: var(--ui-text-1); text-align: left; cursor: pointer; }
 .r5-name b { min-width: 0; font-size: 14px; font-weight: 600; line-height: 18px; }
@@ -35,44 +35,49 @@
 .r5-cell-art { position: absolute; inset: 0 0 0 auto; z-index: -1; }
 .r5-cell-art::after { content: ""; position: absolute; inset: 0; }
 .r5-cell-art :is(.fa-card-art, .champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 0; object-fit: cover; object-position: 50% 24%; }
-.fa-frame .r5-cell.is-hero { flex: 1; background: linear-gradient(90deg, #5c1623, #28141a 100px, #0e0e10 180px); }
-.r5-cell.is-hero .r5-cell-role { padding: 0 0 3px 19px; }
+.fa-frame .r5-cell.is-hero { flex: 1; background: linear-gradient(90deg, #5c1623, #28141a 55%, #16161b); }
+.r5-cell.is-hero .r5-cell-role { padding: 0 0 3px 18px; }
 .r5-cell.is-hero .r5-cell-role .role-icon { margin-left: 3px; }
 .r5-cell.is-hero b { margin-left: -2px; font-size: 22px; line-height: 24px; letter-spacing: -.025em; }
-.r5-cell.is-hero .r5-cell-art { width: min(100%, 144px); }
-.r5-cell.is-hero .r5-cell-art::after { background: linear-gradient(90deg, #4a1520, rgb(52 17 26 / .72) 32%, transparent 78%); }
-.r5-cell.is-hero:only-child .r5-cell-art { width: min(76%, 240px); }
-.r5-cell.is-hero:only-child .r5-cell-art::after { background: linear-gradient(90deg, #32151c, rgb(30 16 20 / .5) 36%, transparent 62% 78%, rgb(20 20 23 / .45)); }
+.r5-cell.is-hero .r5-cell-art { inset: 0; width: 100%; }
+.r5-cell.is-hero .r5-cell-art::after { background: linear-gradient(90deg, #5c1623 0%, rgb(68 18 28 / .84) min(44%, 56px), rgb(42 15 22 / .46) min(72%, 116px), rgb(20 14 18 / .12) 86%, rgb(16 16 20 / .28) 100%); }
+.r5-cell.is-hero:only-child .r5-cell-art::after { background: linear-gradient(90deg, #4b1520 0%, rgb(46 16 24 / .74) min(32%, 72px), rgb(24 14 18 / .24) 56%, rgb(18 18 22 / .2) 82%, rgb(18 18 22 / .42) 100%); }
 .r5-cell > u { position: absolute; inset: auto 0 0; height: 3px; background: linear-gradient(90deg, rgb(229 72 77 / .35), var(--r5-enemy)); transform-origin: 0; }
 .fa-frame .r5-cell.is-tall { width: var(--tall); }
 .fa-frame .r5-cell.is-tall:nth-child(2):last-child { width: var(--wide); }
-.r5-cell.is-tall .r5-cell-role { padding-left: 17px; }
+.r5-cell.is-tall .r5-cell-role { padding-left: 16px; }
 .r5-cell.is-tall b { margin-left: -3px; font-size: 15px; line-height: 17px; }
-.r5-cell.is-tall .r5-cell-art { width: calc(100% - 18px); }
-.r5-cell.is-tall .r5-cell-art::after { background: linear-gradient(90deg, #1d1d22, rgb(29 29 34 / .74) 45%, rgb(29 29 34 / .08)); }
+.r5-cell.is-tall .r5-cell-art { width: calc(100% - 16px); }
+.r5-cell.is-tall .r5-cell-art::after { background: linear-gradient(90deg, #1d1d22, rgb(29 29 34 / .76) min(46%, 36px), rgb(29 29 34 / .12) 84%); }
 /* A pair's two cells each lean half the cut, shifted so together they make one slant. */
 .r5-pair { display: grid; grid-template-rows: 1fr 1fr; gap: 2px; width: var(--pair); }
 .r5-pair > .r5-cell { --half: calc(var(--cut) / 2); --l: var(--half); --end: var(--half); --r: var(--half); }
 .r5-pair:last-child > .r5-cell { --end: 0px; --r: 0px; }
 .r5-pair > .r5-cell:first-child { margin-left: var(--half); }
 .r5-pair > .r5-cell:last-child { margin-right: var(--end); }
-.r5-cell.is-stacked .r5-cell-role { display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 5px 0 24px; }
+.r5-cell.is-stacked .r5-cell-role { display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 calc(var(--r) + 3px) 0 var(--stack-art); }
 .r5-cell.is-stacked b { font-size: 13px; line-height: 16px; }
-.r5-cell.is-stacked .r5-cell-art { right: auto; left: 0; width: 24px; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+.r5-cell.is-stacked .r5-cell-art { right: auto; left: 0; width: var(--stack-art); clip-path: polygon(0 0, 100% 0, calc(100% - var(--half)) 100%, 0 100%); }
 .r5-helmet { position: absolute; left: 0; right: 0; top: 12%; width: 100%; height: 50%; color: rgb(255 255 255 / .16); }
-@container r5-matrix (max-width: 359px) {
-  .fa-frame .r5-row { --cut: 13px; --tall: 64px; --wide: 80px; --pair: 76px; grid-template-columns: 136px minmax(0, 1fr); }
-  .r5-cell.is-stacked .r5-cell-role { gap: 2px; padding: 0 3px 0 19px; }
-  .r5-cell.is-stacked .r5-cell-art { width: 19px; }
-  .r5-cell.is-hero .r5-cell-role { padding-left: 16px; }
+@container r5-matrix (max-width: 399px) {
+  .fa-frame .r5-row { --cut: 12px; --name: 126px; --tall: 64px; --wide: 84px; --pair: 74px; --stack-art: 19px; }
+  .r5-cell.is-hero .r5-cell-role { padding-left: 15px; }
+  .r5-cell.is-hero b { font-size: 20px; line-height: 22px; }
+  .r5-cell.is-tall .r5-cell-role { padding-left: 14px; }
+  .r5-cell.is-stacked .r5-cell-role { gap: 2px; }
+  .r5-cell.is-stacked b { font-size: 12.5px; }
 }
-@container r5-matrix (min-width: 400px) {
-  .fa-frame .r5-row { --tall: 78px; --wide: 104px; --pair: 88px; grid-template-columns: 154px minmax(0, 1fr); }
-  .r5-cell.is-stacked .r5-cell-role { padding-left: 29px; }
-  .r5-cell.is-stacked .r5-cell-art { width: 30px; }
+@container r5-matrix (max-width: 344px) {
+  .fa-frame .r5-row { --cut: 10px; --name: 108px; --tall: 56px; --wide: 72px; --pair: 64px; --stack-art: 16px; }
+  .r5-cell.is-hero .r5-cell-role { padding-left: 13px; }
+  .r5-cell.is-hero b { font-size: 18px; line-height: 20px; }
+  .r5-cell.is-tall .r5-cell-role { padding-left: 12px; }
+  .r5-cell.is-tall b { font-size: 14px; }
+  .r5-cell.is-stacked .role-icon { width: 12px; height: 12px; }
+  .r5-cell.is-stacked b { font-size: 12px; }
 }
 @container r5-matrix (min-width: 560px) {
-  .fa-frame .r5-row { --tall: 96px; --wide: 128px; --pair: 104px; grid-template-columns: 200px minmax(0, 1fr); }
+  .fa-frame .r5-row { --cut: 16px; --name: clamp(176px, 26cqi, 224px); --tall: clamp(104px, 19cqi, 164px); --wide: clamp(150px, 28cqi, 240px); --pair: clamp(112px, 19.5cqi, 168px); --stack-art: clamp(32px, 5.2cqi, 44px); }
 }
 
 /* ---------- Likely enemy picks ---------- */

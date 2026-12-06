@@ -16,6 +16,9 @@ import type { LocationSegment } from './locationTrail';
 import './search.css';
 import { UpdatePill } from '../settings/UpdateSection';
 import { Tooltip } from './ui/Tooltip';
+import { ClientDock, type ClientDockProps } from './ClientDock';
+import { launchLabel } from './clientDockModel';
+import { paletteColumns, stepActive } from './paletteModel';
 
 type Props = {
   trail: LocationSegment[];
@@ -32,18 +35,22 @@ type Props = {
   onPickPage: (page: string) => void;
   onPickPlayer: (riotId: string) => void;
   snapshot?: Snapshot | null;
+  /** Launches the client when closed, restarts it otherwise. */
   onRestart: () => void;
-  closed?: boolean;
-  /** What the action says when the client is closed, e.g. "Open VALORANT". */
-  openLabel?: string;
-};
+} & Omit<ClientDockProps, "onLaunch">;
 
-type Result = ({ kind: "champion"; champion: ChampionOption } | { kind: "page"; page: string } | { kind: 'action' } | { kind: 'player'; player: PlayerHit }) & { group: string };
+type ActionId = 'launch' | 'switch' | 'refresh';
+type Result = ({ kind: "champion"; champion: ChampionOption } | { kind: "page"; page: string } | { kind: 'action'; action: ActionId; label: string } | { kind: 'player'; player: PlayerHit }) & { group: string };
 const pageIcons: Record<string, typeof DashboardIcon> = { Dashboard: DashboardIcon, 'Live Game': LiveGameIcon, 'Tier list & Builds': TierlistIcon, Matchups: MatchupsIcon, Comps: CompsIcon, VODs: PlayIcon, 'Patch notes': PatchNotesIcon, 'Champion select': DraftIcon, Accounts: AccountsIcon, Settings: SettingsIcon };
+// Empty query: a wide three-column sheet. Typing: one focused list.
+const WIDE_GROUPS = ['Recent', 'Pages', 'Actions'];
+const LIST_GROUPS = ['Champions', 'Players', 'Pages', 'Actions'];
 
-/** Frameless window chrome: drag region, history, Ctrl+K search and window buttons. */
+/** Frameless window chrome: brand, history, the breadcrumb omnibox (Ctrl+K search), the client dock and window buttons. */
 export function TitleBar(props: Props) {
   const [open, setOpen] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
   const searchButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   useEffect(() => {
@@ -56,7 +63,10 @@ export function TitleBar(props: Props) {
   useEffect(() => { if (native) void getVersion().then(setVersion).catch(() => {}); }, [native]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setOpen(true); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (openRef.current) closeSearch(true); else setOpen(true);
+      }
       if (event.altKey && event.key === "ArrowLeft" && props.canBack) { event.preventDefault(); setOpen(false); props.onBack(); }
       if (event.altKey && event.key === "ArrowRight" && props.canForward) { event.preventDefault(); setOpen(false); props.onForward(); }
     };
@@ -73,11 +83,13 @@ export function TitleBar(props: Props) {
   }, [native]);
   const win = native ? getCurrentWindow() : null;
   return <header className="title-bar" data-tauri-drag-region>
-    <div className="title-brand" data-tauri-drag-region><SwitchIcon size={30} /><span>Swapper</span>{version && <small className="title-version">v{version}</small>}</div>
+    {open && <div className="palette-scrim" aria-hidden />}
+    <div className="title-brand" data-tauri-drag-region><SwitchIcon size={28} /><span>Swapper</span>{version && <small className="title-version">v{version}</small>}</div>
     <div className="title-nav">
       <Tooltip label="Back (Alt+←)"><button className="title-icon" aria-label="Back" disabled={!props.canBack} onClick={props.onBack}><BackIcon size={16} /></button></Tooltip>
       <Tooltip label="Forward (Alt+→)"><button className="title-icon" aria-label="Forward" disabled={!props.canForward} onClick={props.onForward}><ForwardIcon size={16} /></button></Tooltip>
     </div>
+    <div className="title-spacer" data-tauri-drag-region />
     <nav className={`title-location${open ? ' is-searching' : ''}`} aria-label="Location">
       {open ? <Palette {...props} onClose={closeSearch} /> : <Tooltip label={props.trail.map(segment => segment.label).join(' › ')}><div className="location-view">
         <button ref={searchButton} className="location-search-button" onClick={() => setOpen(true)} aria-label="Search (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><kbd>Ctrl K</kbd></button>
@@ -91,6 +103,10 @@ export function TitleBar(props: Props) {
     </nav>
     <div className="title-spacer" data-tauri-drag-region />
     <UpdatePill />
+    <div className="title-dock" data-tauri-drag-region>
+      <ClientDock target={props.target} state={props.state} accountName={props.accountName} region={props.region} onLaunch={props.onRestart}
+        onSwitchAccount={props.onSwitchAccount} onOpenSettings={props.onOpenSettings} onOpenLive={props.onOpenLive} />
+    </div>
     {win && <div className="window-buttons">
       <button aria-label="Minimize" onClick={() => void win.minimize()}><Minus size={15} /></button>
       <button aria-label={maximized ? "Restore" : "Maximize"} onClick={() => void win.toggleMaximize()}>{maximized ? <Copy size={12} /> : <Square size={12} />}</button>
@@ -99,8 +115,11 @@ export function TitleBar(props: Props) {
   </header>;
 }
 
-function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPickPlayer, onRestart, closed, openLabel = "Open League", onClose }: Props & { onClose: (restoreFocus?: boolean) => void }) {
-  const restartAction = closed ? openLabel : "Restart client";
+const actionIcon = (action: ActionId, closed: boolean) => action === 'switch' ? SwitchIcon : action === 'launch' && closed ? PlayIcon : RefreshIcon;
+
+export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPickPlayer, onRestart, onRefresh, onSwitchAccount, target, state, onClose }: Props & { onClose: (restoreFocus?: boolean) => void }) {
+  const closed = state === 'closed';
+  const launchAction = closed ? launchLabel(target) : "Restart client";
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -110,6 +129,7 @@ function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPic
   const [localLookup, setLocalLookup] = useState<(PlayerSearch & { query: string }) | null>(null);
   const [pending, setPending] = useState(false);
   const q = query.trim();
+  const wide = !q;
   useEffect(() => {
     input.current?.focus();
     const outside = (event: PointerEvent) => { if (!dialog.current?.contains(event.target as Node)) onClose(); };
@@ -139,20 +159,32 @@ function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPic
       .map(r => ({ riotId: r.riotId, icon: null, level: null, ally: null, lastPlayed: null }));
     return rankPlayers([...remote, ...local, ...saved, ...recent], q);
   }, [snapshot, q, lookup, localLookup, recents]);
+  const groups = wide ? WIDE_GROUPS : LIST_GROUPS;
   const results = useMemo<Result[]>(() => {
     const q = query.trim().toLowerCase();
-    const pageHits = pages.filter(page => !q || pageLabel(page).toLowerCase().includes(q) || page.toLowerCase().includes(q)).map(page => ({ kind: "page", page, group: 'Pages' }) as Result);
-    const actionHits = !q || restartAction.toLowerCase().includes(q) || 'restart client'.includes(q) || 'restart riot client'.includes(q) ? [{ kind: 'action', group: 'Actions' } as Result] : [];
-    const championHits = q ? champions
-      .filter(c => c.name.toLowerCase().includes(q))
-      .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))
-      .slice(0, 8)
-      .map(champion => ({ kind: "champion", champion, group: 'Champions' }) as Result) : [];
-    const recentHits: Result[] = q ? [] : recents.map(r => r.kind === 'champion' ? { ...r, group: 'Recent' }
-      : { kind: 'player', player: localLookup?.query === '' ? localLookup.players.find(p => p.riotId.toLowerCase() === r.riotId.toLowerCase()) ?? { riotId: r.riotId, icon: null, level: null, ally: null, lastPlayed: null }
-        : { riotId: r.riotId, icon: null, level: null, ally: null, lastPlayed: null }, group: 'Recent' });
-    return [...recentHits, ...pageHits, ...actionHits, ...championHits, ...playerHits.map(player => ({ kind: 'player', player, group: 'Players' } as Result))];
-  }, [query, champions, pages, playerHits, recents, localLookup, restartAction]);
+    const actions: [ActionId, string, string[]][] = [
+      ['launch', launchAction, ['restart client', 'restart riot client', 'launch', 'open client']],
+      ['switch', 'Switch account', ['accounts']],
+      ['refresh', 'Refresh stats', ['reload']],
+    ];
+    const byGroup: Record<string, Result[]> = {
+      Pages: pages.filter(page => !q || pageLabel(page).toLowerCase().includes(q) || page.toLowerCase().includes(q)).map(page => ({ kind: "page", page, group: 'Pages' })),
+      Actions: actions.filter(([, label, words]) => !q || [label.toLowerCase(), ...words].some(word => word.includes(q)))
+        .map(([action, label]) => ({ kind: 'action', action, label, group: 'Actions' })),
+      Champions: q ? champions
+        .filter(c => c.name.toLowerCase().includes(q))
+        .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))
+        .slice(0, 8)
+        .map(champion => ({ kind: "champion", champion, group: 'Champions' })) : [],
+      Players: playerHits.map(player => ({ kind: 'player', player, group: 'Players' })),
+      Recent: q ? [] : recents.map(r => r.kind === 'champion' ? { ...r, group: 'Recent' }
+        : { kind: 'player', player: localLookup?.query === '' ? localLookup.players.find(p => p.riotId.toLowerCase() === r.riotId.toLowerCase()) ?? { riotId: r.riotId, icon: null, level: null, ally: null, lastPlayed: null }
+          : { riotId: r.riotId, icon: null, level: null, ally: null, lastPlayed: null }, group: 'Recent' }),
+    };
+    // Flat order matches render order, so one index drives both keys and aria-activedescendant.
+    return (q ? LIST_GROUPS : WIDE_GROUPS).flatMap(group => byGroup[group]);
+  }, [query, champions, pages, playerHits, recents, localLookup, launchAction]);
+  const columns = useMemo(() => paletteColumns(results.map(result => result.group), groups), [results, groups]);
   useEffect(() => setActive(0), [query, results.length]);
   useEffect(() => { document.getElementById(`palette-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
   function save(next: Recent[]) { setRecents(next); try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* Storage can be disabled; search still works. */ } }
@@ -160,9 +192,33 @@ function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPic
     if (!result) return;
     if (result.kind === "champion") { save(remember(recents, { kind: 'champion', champion: result.champion })); onPickChampion(result.champion); }
     else if (result.kind === 'player') { save(remember(recents, { kind: 'player', riotId: result.player.riotId })); onPickPlayer(result.player.riotId); }
-    else if (result.kind === 'action') onRestart();
+    else if (result.kind === 'action') {
+      // The account picker takes focus itself; returning it to the omnibox would close the picker again.
+      if (result.action === 'switch') { onClose(); onSwitchAccount(); return; }
+      if (result.action === 'refresh') onRefresh(); else onRestart();
+    }
     else onPickPage(result.page);
     onClose(true);
+  };
+  const option = (result: Result, i: number, group: string) => {
+    const Icon = result.kind === 'page' ? pageIcons[result.page] ?? DashboardIcon : result.kind === 'action' ? actionIcon(result.action, closed) : AccountsIcon;
+    const key = result.kind === 'page' ? result.page : result.kind === 'action' ? result.action : result.kind === 'champion' ? result.champion.id : result.player.riotId;
+    const player = result.kind === 'player' ? result.player : null;
+    const seen = player?.lastPlayed && player.ally != null ? `${player.ally ? 'Played with you' : 'Played against you'} ${fmtAgo(player.lastPlayed)}` : null;
+    // The wide sheet's columns are narrow: details fold into the subline so the name keeps the full row.
+    const playerLine = seen ?? (wide && player?.level != null ? `Level ${player.level}` : group === 'Recent' ? 'Recent search' : 'Player profile');
+    const row = <div className="palette-option" key={key} id={`palette-${i}`} role="option" aria-selected={i === active}
+      onPointerDown={event => event.preventDefault()}
+      onPointerEnter={() => setActive(i)} onClick={() => pick(result)}>
+      {result.kind === 'champion' ? wide
+          ? <><ChampionIcon id={result.champion.id} name={result.champion.name} mode="desktop" /><span className="palette-player-copy"><span>{result.champion.name}</span><small>Build and counters</small></span></>
+          : <><ChampionIcon id={result.champion.id} name={result.champion.name} mode="desktop" /><span>{result.champion.name}</span><small>Build and counters</small></>
+        : result.kind === 'action' ? <><span className="palette-nav-icon"><Icon size={19} aria-hidden /></span><span>{result.label}</span></>
+        : result.kind === 'page' ? <><span className="palette-nav-icon"><Icon size={19} aria-hidden /></span><span>{pageLabel(result.page)}</span>{!wide && <small>Page</small>}</>
+        : <><ProfileIcon player={result.player} /><span className="palette-player-copy"><span>{result.player.riotId}</span><small>{playerLine}</small></span>{result.player.live && <span className="nav-badge live"><i aria-hidden />LIVE</span>}{!wide && result.player.level != null && <small>Level {result.player.level}</small>}</>}
+    </div>;
+    // A truncated Riot ID stays readable on hover without wrapping the row.
+    return player && wide ? <Tooltip key={key} label={player.riotId}>{row}</Tooltip> : row;
   };
   return <div ref={dialog} className="location-search" onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onClose();
@@ -174,30 +230,24 @@ function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPic
           role="combobox" aria-autocomplete="list" autoComplete="off" spellCheck={false} aria-expanded aria-controls="palette-results" aria-activedescendant={results[active] ? `palette-${active}` : undefined}
           onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
-            if (event.key === "ArrowDown") { event.preventDefault(); setActive(i => Math.max(0, Math.min(i + 1, results.length - 1))); }
-            else if (event.key === "ArrowUp") { event.preventDefault(); setActive(i => Math.max(i - 1, 0)); }
+            const step = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] }[event.key];
+            // Left and right only switch columns in the wide sheet; while typing they move the caret.
+            if (step && (wide || step[0] === 0)) { event.preventDefault(); setActive(i => stepActive(wide ? columns : [results.map((_, index) => index)], i, step[0], step[1])); }
             else if (event.key === "Enter") { event.preventDefault(); pick(results[active]); }
           }} />
       </label>
-      <div className="palette">
+      <div className={`palette${wide ? ' is-wide' : ''}`}>
       <div className="palette-hint"><span>{q ? pending ? 'Searching players…' : playerHits.length ? 'Player suggestions via OP.GG' : 'Jump to a page, or type to search' : 'Jump to a page, or type to search'}</span>
-        <span className="palette-keys" aria-hidden><kbd>↑</kbd><kbd>↓</kbd>Move<kbd>↵</kbd>Open<kbd>Esc</kbd>Close</span>
+        <span className="palette-keys" aria-hidden>{wide && <><kbd>←</kbd><kbd>→</kbd>Column</>}<kbd>↑</kbd><kbd>↓</kbd>Move<kbd>↵</kbd>Open<kbd>Esc</kbd>Close</span>
         {recents.length > 0 && <button onClick={() => { save([]); input.current?.focus(); }}>Clear recent</button>}</div>
-      <div id="palette-results" role="listbox" aria-label="Search results">
-        {['Recent', 'Pages', 'Actions', 'Champions', 'Players'].map(group => {
+      <div id="palette-results" role="listbox" aria-label="Search results" className={wide ? 'palette-columns' : undefined}>
+        {groups.map(group => {
           const hits = results.map((result, index) => ({ result, index })).filter(({ result }) => result.group === group);
-          return hits.length > 0 && <div role="group" aria-label={group} key={group}><h3 aria-hidden="true">{group}</h3>
-            {hits.map(({ result, index: i }) => {
-              const Icon = result.kind === 'page' ? pageIcons[result.page] ?? DashboardIcon : result.kind === 'action' ? RefreshIcon : AccountsIcon;
-              return <div className="palette-option" key={result.kind === 'page' ? result.page : result.kind === 'action' ? 'restart' : result.kind === 'champion' ? result.champion.id : result.player.riotId} id={`palette-${i}`} role="option" aria-selected={i === active}
-                onPointerDown={event => event.preventDefault()}
-                onPointerEnter={() => setActive(i)} onClick={() => pick(result)}>
-                {result.kind === 'champion' ? <><ChampionIcon id={result.champion.id} name={result.champion.name} mode="desktop" /><span>{result.champion.name}</span><small>Build and counters</small></>
-                  : result.kind === 'action' ? <><span className="palette-nav-icon"><Icon size={19} aria-hidden /></span><span>{restartAction}</span></>
-                  : result.kind === 'page' ? <><span className="palette-nav-icon"><Icon size={19} aria-hidden /></span><span>{pageLabel(result.page)}</span><small>Page</small></>
-                  : <><ProfileIcon player={result.player} /><span className="palette-player-copy">{result.player.riotId}<small>{result.player.lastPlayed && result.player.ally != null ? `${result.player.ally ? 'Played with you' : 'Played against you'} · ${fmtAgo(result.player.lastPlayed)}` : group === 'Recent' ? 'Recent search' : 'Player profile'}</small></span>{result.player.live && <span className="nav-badge live"><i aria-hidden />LIVE</span>}{result.player.level != null && <small>Level {result.player.level}</small>}</>}
-              </div>;
-            })}</div>;
+          if (wide && !hits.length) return <div className="palette-column is-empty" role="presentation" key={group}><h3 aria-hidden="true">{group}</h3>
+            <p className="palette-column-hint">{group === 'Recent' ? 'Champions and players you open show up here' : 'Nothing here yet'}</p></div>;
+          return hits.length > 0 && <div role="group" aria-label={group} key={group} className={wide ? `palette-column is-${group.toLowerCase()}` : undefined}><h3 aria-hidden="true">{group}</h3>
+            {wide && group === 'Pages' ? <div className="palette-page-grid" style={{ gridTemplateRows: `repeat(${Math.ceil(hits.length / 2)}, auto)` }}>{hits.map(({ result, index }) => option(result, index, group))}</div>
+              : hits.map(({ result, index }) => option(result, index, group))}</div>;
         })}
       </div>
       {!results.length && <div className="palette-empty" role="status"><SearchIcon size={24} /><strong>{pending ? 'Searching…' : 'No results found'}</strong><span>Try a champion, page or a full Riot ID: Name#TAG.</span></div>}

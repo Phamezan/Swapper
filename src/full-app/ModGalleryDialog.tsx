@@ -97,8 +97,8 @@ export function ModGalleryDialog({ mod, footer, onClose }: { mod: RfMod; footer:
               <small>By {mod.author || "Unknown author"}</small>
               <small>{kind}</small>
               <span className="cm-stats">
-                <span title={`${fmtCount(mod.downloadCount)} downloads`}><Download size={14} aria-hidden /><span className="cm-sr">Downloads: </span>{fmtCompact(mod.downloadCount)}</span>
-                {mod.likeCount > 0 && <span title={mod.likeCount === 1 ? "1 like" : `${fmtCount(mod.likeCount)} likes`}><Heart size={14} aria-hidden /><span className="cm-sr">Likes: </span>{fmtCompact(mod.likeCount)}</span>}
+                <Tooltip label={`${fmtCount(mod.downloadCount)} downloads`}><span><Download size={14} aria-hidden /><span className="cm-sr">Downloads: </span>{fmtCompact(mod.downloadCount)}</span></Tooltip>
+                {mod.likeCount > 0 && <Tooltip label={mod.likeCount === 1 ? "1 like" : `${fmtCount(mod.likeCount)} likes`}><span><Heart size={14} aria-hidden /><span className="cm-sr">Likes: </span>{fmtCompact(mod.likeCount)}</span></Tooltip>}
                 {date && <span><span className="cm-sr">Updated </span>{date}</span>}
               </span>
             </div>

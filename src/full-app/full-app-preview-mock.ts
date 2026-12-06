@@ -599,6 +599,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "set_korean_font": state.koreanFont = Boolean(a.enabled); return { ...state };
       case "set_hotkey": state.hotkey = a.shortcut ?? null; return { ...state };
       case "client_health": return params.get("client") ?? "ok";
+      case "running_clients": return { riotClient: false, league: params.get("client") !== "closed", valorant: false };
       case "full_app_player_mmr": return { tier: "EMERALD", division: "I", lp: 18, games: 10, trend: -12 };
       case "update_status": return { state: params.has("update") ? "available" : "upToDate", currentVersion: "1.0.21", availableVersion: params.has("update") ? "1.0.22" : null, notes: null, message: null, lastCheck: null };
       case "level_border": { const level = Number(a.level); const theme = level < 30 ? 1 : level < 50 ? 2 : 3 + Math.floor((Math.min(level, 500) - 50) / 25); return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/uikit/themed-borders/theme-${theme}-border.png`; }

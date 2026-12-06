@@ -102,6 +102,9 @@ pub(super) fn pro_build_view(
     };
     Some(ProBuildView {
         match_id: matched.match_id,
+        match_timestamp: matched.match_timestamp,
+        opponent_champion_id: matched.opponent_champion_id.filter(|id| *id > 0),
+        match_duration: matched.match_duration.filter(|duration| *duration > 0),
         pro_name: matched.display_name().to_string(),
         team: team.to_string(),
         league: matched.pro_league.clone(),

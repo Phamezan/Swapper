@@ -8,8 +8,8 @@ import path from "node:path";
 // stylesheet's rules (border, padding, margin, grid) leak onto the other's elements, and which
 // rule wins depends on load order. Allowed list is for classes that are deliberately reused as
 // a single shared component (base rule in one file, a modifier/contextual rule in another).
-const FILES = ["comps.css", "comps-team.css", "comps-answers.css", "combo-text.css"];
-const ALLOWED_SHARED = new Set(["cp-btn", "cp-pill", "ans-roles", "cp-rail-hero"]);
+const FILES = ["comps.css", "comps-team.css", "combo-text.css"];
+const ALLOWED_SHARED = new Set(["cp-btn", "cp-pill", "cp-rail-hero"]);
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
 /** Split a selector-list string on top-level commas (not inside a pseudo-class function like :is(...)). */

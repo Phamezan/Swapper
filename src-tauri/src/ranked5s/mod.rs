@@ -100,6 +100,7 @@ pub struct Enemy {
     profile_icon_id: Option<u64>,
     solo: Option<Rank>,
     flex: Option<Rank>,
+    rank_checked: Option<bool>,
     position_games: BTreeMap<Role, u64>,
     top_champions: Vec<TopChampion>,
     masteries: Vec<Mastery>,
@@ -110,7 +111,7 @@ pub struct Enemy {
 impl Enemy {
     fn new(puuid: &str, riot_id: String, cell_id: i64) -> Self {
         Self {
-            puuid: puuid.into(), riot_id, cell_id, profile_icon_id: None, solo: None, flex: None,
+            puuid: puuid.into(), riot_id, cell_id, profile_icon_id: None, solo: None, flex: None, rank_checked: None,
             position_games: BTreeMap::new(), top_champions: vec![], masteries: vec![], games: vec![], met: vec![],
         }
     }

@@ -70,7 +70,7 @@ fn filters_modes_remakes_and_malformed_games() {
     }
     let mut v = fixture();
     v["queueId"] = json!(710);
-    assert_eq!(game(&v, &player()).unwrap().queue, "flex");
+    assert_eq!(game(&v, &player()).unwrap().queue, "ranked5s");
     for queue in [450, 1700, 3140, 1750] {
         let mut v = fixture();
         v["queueId"] = json!(queue);
@@ -117,6 +117,8 @@ fn aggregates_queues_champions_and_recent_delta_without_empty_nan() {
     assert_eq!(summary["flex"].champions[0].losses, 1);
     assert_eq!(summary["normal"].metrics[0].average, None);
     assert!(summary["normal"].champions.is_empty());
+    assert!(summary["ranked5s"].champions.is_empty());
+    assert!(summary["clash"].champions.is_empty());
 }
 
 #[test]

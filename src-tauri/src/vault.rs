@@ -52,6 +52,8 @@ pub enum LaunchTarget {
     RiotClient,
     #[default]
     League,
+    /// Teamfight Tactics: on PC it opens through League Client.
+    Tft,
     Valorant,
 }
 
@@ -60,7 +62,7 @@ impl LaunchTarget {
     pub fn product(self) -> Option<&'static str> {
         match self {
             Self::RiotClient => None,
-            Self::League => Some("league_of_legends"),
+            Self::League | Self::Tft => Some("league_of_legends"),
             Self::Valorant => Some("valorant"),
         }
     }
@@ -69,6 +71,7 @@ impl LaunchTarget {
         match self {
             Self::RiotClient => "Riot Client",
             Self::League => "League",
+            Self::Tft => "TFT",
             Self::Valorant => "VALORANT",
         }
     }
@@ -915,6 +918,10 @@ mod tests {
         assert_eq!(config.accounts[0].launch_target, None);
         assert_eq!(config.launch_target_for(id), LaunchTarget::League);
         assert_eq!(serde_json::to_string(&LaunchTarget::RiotClient).unwrap(), r#""riot_client""#);
+        assert_eq!(serde_json::to_string(&LaunchTarget::Tft).unwrap(), r#""tft""#);
+        assert_eq!(serde_json::from_str::<LaunchTarget>(r#""tft""#).unwrap(), LaunchTarget::Tft);
+        assert_eq!(LaunchTarget::Tft.product(), Some("league_of_legends"), "TFT opens through League Client");
+        assert_eq!(LaunchTarget::Tft.game_name(), "TFT");
     }
 
     #[test]

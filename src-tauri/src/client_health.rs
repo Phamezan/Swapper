@@ -93,7 +93,41 @@ impl Tracker {
     }
 }
 
+/// Which Riot clients have a process right now, for the title bar's client dock.
+/// League counts its client or a running game; Riot Client counts only its visible window
+/// process, not the background tray service.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningClients {
+    pub riot_client: bool,
+    pub league: bool,
+    pub valorant: bool,
+}
+
+const LEAGUE_IMAGES: [&str; 3] = ["LeagueClientUx.exe", "League of Legends.exe", "LeagueofLegends.exe"];
+const VALORANT_IMAGES: [&str; 1] = ["VALORANT-Win64-Shipping.exe"];
+const RIOT_CLIENT_IMAGES: [&str; 1] = ["RiotClientUx.exe"];
+
+impl RunningClients {
+    fn from_images<'a>(images: impl IntoIterator<Item = &'a str>) -> Self {
+        let any = |names: &[&str], image: &str| names.iter().any(|name| image.eq_ignore_ascii_case(name));
+        images.into_iter().fold(Self::default(), |seen, image| Self {
+            riot_client: seen.riot_client || any(&RIOT_CLIENT_IMAGES, image),
+            league: seen.league || any(&LEAGUE_IMAGES, image),
+            valorant: seen.valorant || any(&VALORANT_IMAGES, image),
+        })
+    }
+    fn code(self) -> u8 {
+        u8::from(self.riot_client) | u8::from(self.league) << 1 | u8::from(self.valorant) << 2
+    }
+    fn from_code(code: u8) -> Self {
+        Self { riot_client: code & 1 != 0, league: code & 2 != 0, valorant: code & 4 != 0 }
+    }
+}
+
 static API_OK: AtomicBool = AtomicBool::new(true);
+// u8::MAX: not sampled yet, so the first sample always emits.
+static RUNNING: AtomicU8 = AtomicU8::new(u8::MAX);
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 /// The champion-select watcher reports each LCU poll here, so no extra request is made.
@@ -104,6 +138,28 @@ pub fn note_api(ok: bool) {
 #[tauri::command]
 pub(crate) fn client_health() -> Health {
     Health::from_code(CURRENT.load(Ordering::Relaxed))
+}
+
+#[tauri::command]
+pub(crate) fn running_clients() -> RunningClients {
+    match RUNNING.load(Ordering::Relaxed) {
+        u8::MAX => sample_running().unwrap_or_default(),
+        code => RunningClients::from_code(code),
+    }
+}
+
+fn sample_running() -> Option<RunningClients> {
+    let names: Vec<&str> = [&LEAGUE_IMAGES[..], &VALORANT_IMAGES, &RIOT_CLIENT_IMAGES].concat();
+    let found = crate::windows::process::matching(&names).ok()?;
+    Some(RunningClients::from_images(found.iter().map(|p| p.image.as_str())))
+}
+
+/// Samples the running clients and emits `running_clients` when they changed.
+async fn publish_running(app: &tauri::AppHandle) {
+    let Ok(Some(running)) = tauri::async_runtime::spawn_blocking(sample_running).await else { return };
+    if RUNNING.swap(running.code(), Ordering::Relaxed) != running.code() {
+        let _ = app.emit("running_clients", running);
+    }
 }
 
 fn sample(app: &tauri::AppHandle) -> Input {
@@ -151,6 +207,8 @@ pub fn spawn(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut tracker = Tracker::default();
         loop {
+            // Sampled before the sleep, so the dock is right from startup.
+            publish_running(&app).await;
             tokio::time::sleep(TICK).await;
             let probe = app.clone();
             let Ok(input) = tauri::async_runtime::spawn_blocking(move || sample(&probe)).await
@@ -268,6 +326,20 @@ mod tests {
             ..up(0, false, true)
         };
         assert_eq!(run(&[(0, gone), (100, gone)]), [Health::Ok, Health::Ok]);
+    }
+
+    #[test]
+    fn running_clients_tell_league_valorant_and_the_visible_riot_client_apart() {
+        let seen = |images: &[&str]| RunningClients::from_images(images.iter().copied());
+        assert_eq!(seen(&[]), RunningClients::default());
+        assert_eq!(seen(&["LeagueClientUx.exe"]), RunningClients { league: true, ..Default::default() });
+        assert_eq!(seen(&["League of Legends.exe"]).league, true, "a running game counts as League");
+        assert_eq!(seen(&["valorant-win64-shipping.exe"]), RunningClients { valorant: true, ..Default::default() });
+        assert_eq!(seen(&["RiotClientServices.exe"]), RunningClients::default(), "the tray service is not the client");
+        let all = seen(&["RiotClientUx.exe", "LeagueClientUx.exe", "VALORANT-Win64-Shipping.exe"]);
+        assert_eq!(all, RunningClients { riot_client: true, league: true, valorant: true });
+        assert_eq!(RunningClients::from_code(all.code()), all);
+        assert_eq!(serde_json::to_string(&all).unwrap(), r#"{"riotClient":true,"league":true,"valorant":true}"#);
     }
 
     #[test]

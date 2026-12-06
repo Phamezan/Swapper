@@ -190,12 +190,21 @@ fn launch(path: &Path, args: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// Deceive's `LaunchGame` CLI argument (case-insensitive enum name in Deceive v1.18.0).
+/// `riotclient` starts only the Riot Client behind Deceive's chat proxy without auto-launching a game.
+fn deceive_arg(target: LaunchTarget) -> &'static str {
+    match target {
+        LaunchTarget::RiotClient => "riotclient",
+        LaunchTarget::League | LaunchTarget::Tft => "lol",
+        LaunchTarget::Valorant => "valorant",
+    }
+}
+
 fn launch_selected(config: &Config, target: LaunchTarget, bundled_deceive: &Path) -> Result<(), String> {
     if config.use_deceive {
         let path = deceive_path(config, bundled_deceive)
             .ok_or("Deceive is missing. Reinstall Swapper.")?;
-        // Deceive only proxies chat; the product itself is launched later through the Riot Client API.
-        launch(&path, &[if target == LaunchTarget::Valorant { "valorant" } else { "lol" }])
+        launch(&path, &[deceive_arg(target)])
     } else {
         let path =
             riot_path(config).ok_or("Riot Client wasn't found. Set its path in Settings.")?;
@@ -1211,5 +1220,13 @@ pub(crate) mod tests {
             let saved = vault::read_snapshot(config.accounts[0].vault_id).unwrap();
             assert_eq!(saved.puuid().as_deref(), Some(PUUID_A));
         });
+    }
+
+    #[test]
+    fn deceive_argument_respects_riot_client_league_and_valorant() {
+        assert_eq!(deceive_arg(LaunchTarget::RiotClient), "riotclient");
+        assert_eq!(deceive_arg(LaunchTarget::League), "lol");
+        assert_eq!(deceive_arg(LaunchTarget::Valorant), "valorant");
+        assert_eq!(deceive_arg(LaunchTarget::Tft), "lol", "TFT starts through League Client");
     }
 }

@@ -1,6 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { loadIcon } from '../runes/iconLoader';
+import { createContext, useContext, useEffect } from 'react';
 import { useChampionArt } from './art';
 import type { AmbientChampions } from './lookModel';
 
@@ -16,21 +14,11 @@ export function useAmbientChampion(kind: keyof AmbientChampions, id: number | nu
 }
 
 export function useAmbientArt(championId: number | null) {
-  const splash = useChampionArt(championId, 'splash');
-  const [neutral, setNeutral] = useState<string | null>(null);
-  const needsNeutral = !splash;
-  useEffect(() => {
-    if (!needsNeutral || !isTauri()) return;
-    let active = true;
-    void loadIcon('ambient:client-v1', () => invoke<string>('ambient_background', { name: 'client' }))
-      .then(src => { if (active) setNeutral(src); }).catch(() => {});
-    return () => { active = false; };
-  }, [needsNeutral]);
-  return splash || neutral;
+  return useChampionArt(championId, 'splash');
 }
 
-export function AmbientArt({ src }: { src: string | null }) {
-  return <div className="ui-ambient" aria-hidden="true">
+export function AmbientArt({ src, crisp = false }: { src: string | null; crisp?: boolean }) {
+  return <div className={crisp ? "ui-ambient is-crisp" : "ui-ambient"} aria-hidden="true">
     {src && <img key={src} src={src} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />}
   </div>;
 }

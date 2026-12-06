@@ -4,8 +4,9 @@ import { ChampionIcon } from "../../runes/ChampionIcon";
 import { RankCrest } from "../../runes/RankCrest";
 import { RoleIcon } from "../../runes/RoleIcon";
 import { ROLES } from "../championsModel";
+import { crestForTier } from "../buildLogic";
 import { Tooltip } from "../ui/Tooltip";
-import { playerName, rankCrest, rankText, ROLE_NAMES, sharePercent } from "./draft";
+import { formatScoutRank, playerName, rankCrest, rankText, ROLE_NAMES, sharePercent } from "./draft";
 import { FitText } from "./FitText";
 import { sortMet, winRate } from "./history";
 import type { ScoutEnemy, ScoutMet, ScoutRole } from "./types";
@@ -99,9 +100,12 @@ const Role = ({ role }: { role: ScoutRole }) => <span role="img" aria-label={ROL
 function Content({ enemy, scouting, names }: { enemy: ScoutEnemy; scouting: Scouting; names: Names }) {
   const shares = scouting.matrix.find(row => row.enemy.puuid === enemy.puuid)?.shares;
   const rows = mostPlayed(scouting, enemy).slice(0, PLAYED_ROWS);
+  const ranks = [["Solo/Duo", enemy.solo], ["Flex", enemy.flex]] as const;
   return <>
     <header><strong><FitText>{playerName(enemy)}</FitText></strong>
-      <span className="r5-fly-rank"><RankCrest tier={rankCrest(enemy)} size={32} mode="desktop" />{rankText(enemy)}</span></header>
+      {enemy.solo || enemy.flex ? <div className="r5-fly-ranks">{ranks.map(([queue, rank]) => rank && <span key={queue} className="r5-fly-rank">
+        <RankCrest tier={crestForTier(rank.tier)} size={24} mode="desktop" /><small>{queue}</small>{formatScoutRank(rank)}
+      </span>)}</div> : <span className="r5-fly-rank"><RankCrest tier={rankCrest(enemy)} size={32} mode="desktop" />{rankText(enemy)}</span>}</header>
     <div className="r5-fly-roles">{shares && ROLES.filter(role => shares[role] > 0).map(role => <span key={role}><Role role={role} />{sharePercent(shares[role])}</span>)}</div>
     <PlayedList rows={rows} scouting={scouting} names={names} />
     {enemy.met.length > 0 && <Met met={sortMet(enemy.met)} names={names} />}

@@ -5,8 +5,6 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Popover } from "radix-ui";
 import { listen } from "@tauri-apps/api/event";
 import { AccountsIcon, DashboardIcon, DraftIcon, MatchupsIcon, ModsIcon, CompsIcon, PatchNotesIcon, PlayIcon, SettingsIcon, TierlistIcon } from "./ui/icons";
-import { BrandIcon } from "../components/BrandIcon";
-import { useRiotClientIcon } from "../riotIcon";
 import type { ChampionOption } from "../runes/types";
 import type { DashboardView, Game } from "./types";
 import { Dashboard, DashboardSkeleton, crestSlug, queueLabels, splitRiotId } from "./Dashboard";
@@ -25,19 +23,23 @@ import { SettingsPage } from "./SettingsPage";
 import { CustomModsPage } from "./CustomModsPage";
 import { DraftPage } from "./DraftPage";
 import { MatchupVods } from "./MatchupVods";
-import type { VodRequest } from "./MatchupVodEntry";
+import type { CompsReturnState, VodRequest } from "./MatchupVodEntry";
 import type { ChampionFocus } from "./Champions";
 import { PageHeader } from "./ui/PageHeader";
 import { pageLabel } from "./ui/pageNames";
 import { AccountPicker, Podium, SwitchOverlay, type PodiumIdentity } from "./ui/Podium";
 import { useChampionArt } from "./art";
 import { AmbientArt, AmbientArtContext, useAmbientArt } from './AmbientArt';
+import compsClashArena from "../assets/comps-backdrops/landing.jpg";
 import { contextualChampion, sidebarChampion, type AmbientChampions } from './lookModel';
 import { EmptyState, Notice, Skeleton } from "./ui/States";
+import { Puffball } from "./ui/Puffball";
 import { useRestartClient } from "./restartClient";
-import { openLabel } from "../app/launchTarget";
+import { openLabel, resolveLaunchTarget } from "../app/launchTarget";
+import { clientState, type RunningClients } from "./clientDockModel";
 import { Tooltip, TooltipProvider } from "./ui/Tooltip";
 import { useUiScale } from "./uiScale";
+import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 
 const Champions = lazy(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
@@ -75,6 +77,8 @@ function App() {
   const [focus, setFocus] = useState<ChampionFocus | null>(null);
   const [locationChampion, setLocationChampion] = useState<ChampionOption | null>(null);
   const [vodRequest, setVodRequest] = useState<VodRequest>({ champion: null });
+  const [compsReturn, setCompsReturn] = useState<CompsReturnState | null>(null);
+  const consumeCompsReturn = useCallback(() => setCompsReturn(null), []);
   const current: Location = page === "app" ? appPageOf(appView) : page;
   const currentRef = useRef(current);
   currentRef.current = current;
@@ -198,7 +202,8 @@ function App() {
   const activeIdRef = useRef<string | null>(null);
   // Backend watch: League Client is closed, or runs but its API or window stopped answering.
   const [clientHealth, setClientHealth] = useState("ok");
-  const riotIcon = useRiotClientIcon();
+  // Which Riot clients run: VALORANT and Riot Client have no health watch of their own.
+  const [running, setRunning] = useState<RunningClients | null>(null);
   const clientClosed = useRef(false);
   clientClosed.current = clientHealth === "closed";
   // League came up after a failed launch: the "didn't start" banner is stale.
@@ -238,9 +243,11 @@ function App() {
       listen<{ error: string }>("launch_failed", ({ payload }) => { setError(payload.error); setLaunchError(true); }),
     ]) : Promise.resolve([]);
     const health = isTauri() ? listen<string>("client_health", ({ payload }) => setClientHealth(payload)) : Promise.resolve(() => {});
+    const runningClients = isTauri() ? listen<RunningClients>("running_clients", ({ payload }) => setRunning(payload)) : Promise.resolve(() => {});
     // A saved account's icon was refreshed: the picker shows it.
     const accountsChanged = isTauri() ? listen("accounts_changed", () => { void invoke<AppState>("get_state").then(state => { if (mounted.current) setAccounts(state); }).catch(() => {}); }) : Promise.resolve(() => {});
     if (isTauri()) void invoke<string>("client_health").then(state => { if (mounted.current) setClientHealth(state); }).catch(() => {});
+    if (isTauri()) void invoke<RunningClients>("running_clients").then(state => { if (mounted.current) setRunning(state); }).catch(() => {});
     if (isTauri()) void invoke<ChampionOption[]>("get_champion_list").then(list => { if (mounted.current) setChampions(list); }).catch(() => {});
     if (isTauri()) void invoke<string | null>("get_current_patch").then(p => { if (mounted.current) setPatch(p); }).catch(() => {});
     if (isTauri()) void invoke("window_ready").catch(() => {});
@@ -251,6 +258,7 @@ function App() {
       void navigate.then(unlisten => unlisten());
       void switches.then(stops => stops.forEach(unlisten => unlisten()));
       void health.then(unlisten => unlisten());
+      void runningClients.then(unlisten => unlisten());
       void accountsChanged.then(unlisten => unlisten());
       void stop.then(unlisten => unlisten());
     };
@@ -291,6 +299,11 @@ function App() {
   const headerMatch = selectedMatch && detailGame?.id === selectedMatch.id ? detailGame : selectedMatch;
   const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId);
   const openActive = openLabel(activeAccount?.launchTarget, accounts?.launchTarget);
+  const launchTarget = resolveLaunchTarget(activeAccount?.launchTarget, accounts?.launchTarget);
+  const dockState = clientState({ target: launchTarget, health: clientHealth, running, switching: Boolean(switching), inChampSelect, inGame });
+  // Account cards say Launch or Reload from the same state the dock shows.
+  const dockClosed = dockState === "closed";
+  const fullAppBridge = useMemo(() => ({ ...bridge, clientClosed: dockClosed }), [bridge, dockClosed]);
   // Mid-switch the sidebar shows the account being signed into; a snapshot of another account never shows.
   const shownAccount = (switching && accounts?.accounts.find(account => account.id === switching.id)) || activeAccount;
   const ownSnapshot = !switching && snapshot && (!shownAccount?.riotId || snapshot.summoner.riotId.toLowerCase() === shownAccount.riotId.toLowerCase()) ? snapshot : null;
@@ -304,7 +317,10 @@ function App() {
   const connected = Boolean(signedIn) && !error;
   // Keep the sidebar's profile art distinct from the contextual canvas when another champion is available.
   const mainChampion = contextualChampion(current, ambientIds, selectedMatch?.championId ?? null);
+  const isCompsBackdrop = current === "Comps";
   const pageArt = useAmbientArt(mainChampion);
+  // Player profiles sit on a solid matte canvas so their stats never compete with artwork.
+  const activeBackdropSrc = playerId != null ? null : isCompsBackdrop ? compsClashArena : pageArt;
   const profileChampions = snapshot?.summaries.all?.champions;
   const ambient = useChampionArt(sidebarChampion(profileChampions?.[0]?.id, profileChampions?.[1]?.id, mainChampion), "splash");
   activeIdRef.current = accounts?.activeId ?? null;
@@ -324,9 +340,12 @@ function App() {
       } : null })} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
       onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={allPages}
       onPickChampion={openChampion} onPickPage={page => go(page as Location)} snapshot={snapshot}
-      onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={() => void restartClient()} closed={clientHealth === "closed"} openLabel={openActive} />
+      onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={() => void restartClient()}
+      target={launchTarget} state={dockState}
+      accountName={signedIn ?? activeAccount?.riotId ?? activeAccount?.name} region={region}
+      onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenSettings={() => go("Settings")} onOpenLive={() => go(DRAFT_PAGE)} />
     <div className="dashboard-shell">
-      <AmbientArt src={pageArt} />
+      <AmbientArt src={activeBackdropSrc} crisp={isCompsBackdrop} />
       <aside className="sidebar dash-scope">
         <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
           <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
@@ -351,21 +370,17 @@ function App() {
             </Fragment>)}
           </div>)}
         </nav>
-        {/* The restart flow opens the client when none runs. */}
-        {clientHealth === "closed" && !switching && !inGame && <button type="button" className="sidebar-play" onClick={() => void restartClient()}>
-          {riotIcon ? <img src={riotIcon} alt="" /> : <PlayIcon size={22} aria-hidden />}<span>Play</span>
-        </button>}
       </aside>
       {restartDialog}
-      {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} />}
-      <div className="full-app-embed" style={page === "app" ? undefined : { display: "none" }}><FlyoutApp fullApp={bridge} /></div>
+      {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} artwork={<Puffball state={switching.restart ? "loading" : "switching"} size={112} />} />}
+      <div className="full-app-embed" style={page === "app" ? undefined : { display: "none" }}><FlyoutApp fullApp={fullAppBridge} /></div>
       <main className={page === "app" ? "mv-background-host" : "dashboard-main dash-scope"}>
         {page !== "app" && <>
         {/* Champion and result show once, in the Overview hero and the location trail; the header carries the match facts. */}
         {headerMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
             {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
-          : page !== "VODs" && page !== "Comps" && page !== "Custom mods" && <PageHeader title={playerId != null ? 'Player profile' : matchId != null ? "Match detail" : pageLabel(page)}
+          : page !== "VODs" && page !== "Comps" && page !== "Custom mods" && page !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(page)}
             actions={page === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {page === "VODs" ? null : page === "Dashboard"
@@ -373,21 +388,24 @@ function App() {
               onOpenChampion={(id, name) => openChampion({ id, name })}
               onOpenMatch={game => { const target = `Match:${game.id}` as const; visitedMatches.current.set(target, game); go(target); }} />
             : loading ? <DashboardSkeleton />
-            : <EmptyState icon={<BrandIcon size={40} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
+            : <EmptyState artwork={<Puffball state="sleeping" size={120} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={game => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); go(target); }} /></Suspense>
           : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={page} game={selectedMatch} riotId={matchPlayer} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
-          : page === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} /></Suspense>
+          : page === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
           : page === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
           : page === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(() => refresh()); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(() => refresh()); }} />
           : <Suspense fallback={<Skeleton label="Loading champion tools" rows={6} height={52} />}>
               <Champions key={page === "Matchups" && focus?.matchup ? `${page}-${focus.champion?.id}-${focus.matchup.enemy}-${focus.matchup.lane}` : page}
-                matchups={page === "Matchups"} focus={page === 'Matchups' && focus?.champion && !focus.matchup ? null : focus} onSelectionChange={setLocationChampion} onOpenVods={openVods} />
+                matchups={page === "Matchups"} focus={page === 'Matchups' && focus?.champion && !focus.matchup ? null : focus} patch={patch}
+                onSelectionChange={setLocationChampion} onOpenVods={openVods}
+                onOpenMatchup={(champion, enemy, lane) => { setFocus({ champion, matchup: { enemy, lane } }); go("Matchups"); }} />
             </Suspense>}
         </>}
         <div className={page === "VODs" ? "champion-tools runes-panel mv-view mv-section" : "mv-mini-host"}>
           {vodVisited.current && <MatchupVods request={vodRequest} active={page === "VODs"} onReopen={() => go("VODs")} onPlaybackChange={trackVodPlayback}
+            onReturn={origin => { if (origin.comps) { setCompsReturn(origin.comps); setPage("Comps"); } }}
             onChampionChange={champion => openVods({ champion })} onGuideSection={(section, watch) => {
               if (!watch.champion || !watch.enemy || !watch.lane) return;
               setFocus({ champion: watch.champion, matchup: { enemy: watch.enemy.id, lane: watch.lane, section } }); go("Matchups");
@@ -405,4 +423,5 @@ function fmtAgoShort(at: number) {
   return minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
 }
 
+disableDefaultContextMenu();
 createRoot(document.getElementById("root")!).render(<App />);

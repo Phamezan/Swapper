@@ -1,4 +1,25 @@
 use super::*;
+use serde_json::json;
+
+#[test]
+fn item_stats_resolve_slot_tables_independently_and_keep_the_top_ten() {
+    let rows: Vec<_> = (1..=12).rev().map(|id| json!([id, "51.5", 2.0, 100])).collect();
+    let objs = vec![
+        json!({"boots":"1", "item1":"2", "item2":"3", "item3":[], "item4":"3", "item5":"3"}),
+        json!([[3009, 55.0, 5.0, 120], [0, 70.0, 7.0, 500], [3047, null, 2.0, 60]]),
+        json!(rows),
+        json!([[3110, 52.0, 10.0, 60], [3083, 54.0, 12.0, 90], [3031, 50.0, 1.0, -1]]),
+    ];
+    let stats = item_stats(&objs).expect("item tables");
+    assert_eq!(stats.boots.len(), 1);
+    assert_eq!(stats.boots[0].id, 3009);
+    assert_eq!(stats.slots[0].iter().map(|row| row.id).collect::<Vec<_>>(), (1..=10).collect::<Vec<_>>());
+    assert_eq!(stats.slots[0][0].win_pct, 51.5);
+    assert_eq!(stats.slots[1].iter().map(|row| row.id).collect::<Vec<_>>(), vec![3083, 3110]);
+    assert!(stats.slots[2].is_empty());
+    assert_eq!(stats.slots[4][0].games, 90);
+    assert!(item_stats(&[]).is_none());
+}
 
 const AHRI: &str = include_str!("../../../tests/fixtures/lolalytics-ahri-mid-8112.html");
 const JINX: &str = include_str!("../../../tests/fixtures/lolalytics-jinx-adc-8008.html");
@@ -73,7 +94,7 @@ fn a_missing_or_unusable_win_summary_keeps_the_pick() {
 }
 
 #[test]
-fn win_dedupe_requires_the_same_runes_and_core_set() {
+fn win_dedupe_matches_on_same_keystone_and_core_set_regardless_of_minor_runes() {
     let mut builds = parse_builds(JINX).unwrap();
     let win = builds.win.as_ref().unwrap();
     let selection = super::super::RuneSelection {
@@ -86,16 +107,20 @@ fn win_dedupe_requires_the_same_runes_and_core_set() {
     };
     // The fixture cores have the same three items in different orders.
     assert!(win.matches_most_played(&selection, &builds.pick));
-    for field in ["keystone", "primary", "secondary", "shards"] {
-        let mut other = selection.clone();
+    // Secondary/minor rune or shard tweaks alone still count as the same build.
+    for field in ["primary", "secondary", "shards"] {
+        let mut tweaked = selection.clone();
         match field {
-            "keystone" => other.keystone += 1,
-            "primary" => other.primary_runes[0] += 1,
-            "secondary" => other.secondary_runes[0] += 1,
-            _ => other.shards[0] += 1,
+            "primary" => tweaked.primary_runes[0] += 1,
+            "secondary" => tweaked.secondary_runes[0] += 1,
+            _ => tweaked.shards[0] += 1,
         }
-        assert!(!win.matches_most_played(&other, &builds.pick), "{field}");
+        assert!(win.matches_most_played(&tweaked, &builds.pick), "{field}");
     }
+    // A different keystone or a different core item is a distinct build.
+    let mut different_keystone = selection.clone();
+    different_keystone.keystone += 1;
+    assert!(!win.matches_most_played(&different_keystone, &builds.pick));
     builds.pick.items[0] = 9999;
     assert!(!builds
         .win

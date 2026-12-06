@@ -1,6 +1,6 @@
 import type { LaunchTarget } from "./types";
 
-export const LAUNCH_TARGET_NAMES: Record<LaunchTarget, string> = { riot_client: "Riot Client", league: "League", valorant: "VALORANT" };
+export const LAUNCH_TARGET_NAMES: Record<LaunchTarget, string> = { riot_client: "Riot Client", league: "League", tft: "TFT", valorant: "VALORANT" };
 
 /** What a switch opens: the account's override, else the global setting (League when unknown). */
 export const resolveLaunchTarget = (override?: LaunchTarget | null, global?: LaunchTarget | null): LaunchTarget =>

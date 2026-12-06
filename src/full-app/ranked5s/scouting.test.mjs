@@ -162,6 +162,14 @@ test("the flyout shows the house crest for every tier, also unranked and Master 
   }
 });
 
+test("the enemy flyout shows Solo and Flex separately", () => {
+  const player = { ...team[0], solo: { tier: "EMERALD", division: "IV", lp: 84 }, flex: { tier: "DIAMOND", division: "II", lp: 14 } };
+  const { render } = load("./EnemyFlyout.tsx");
+  const all = nodes(render(({ EnemyFlyout }) => EnemyFlyout({ enemy: player, scouting: { pools: {}, matrix: [], gone: new Set() }, names: new Map(), children: "button" })));
+  assert.deepEqual(all.filter(node => node.type === "crest").map(node => node.props.tier), ["emerald", "diamond"]);
+  assert.deepEqual(all.filter(node => node.type === "small").map(node => node.props.children), ["Solo/Duo", "Flex"]);
+});
+
 const longPool = enemy("long", [
   ...games(3, "mid", 10, { win: false }), ...games(5, "mid", 20), ...games(9, "top", 30), ...Array.from({ length: 12 }, (_, i) => games(1, "mid", 40 + i)).flat(),
 ]);

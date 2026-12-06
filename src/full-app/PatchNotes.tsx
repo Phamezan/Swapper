@@ -9,6 +9,7 @@ import { useChampionArt } from "./art";
 import type { Abilities } from "./cooldownModel";
 import { RefreshIcon, WrenchIcon } from "./ui/icons";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
+import { Puffball } from "./ui/Puffball";
 import { Tooltip } from "./ui/Tooltip";
 import {
   abilityHeading, bugfixLines, championIdFor, championIdInText, changeSegments, classifyChange, formatPatchDate, patchCounts, riftSections, sectionId,
@@ -67,7 +68,7 @@ export default function PatchNotes() {
   ), [notes, champions]);
 
   if (!notes) return <div className="pn-page">
-    {error ? <EmptyState title="Couldn't load patch notes"><p>{error}</p>
+    {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
       <button className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
   </div>;

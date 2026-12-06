@@ -5,6 +5,7 @@ import { MatchupGuideSummary } from "./MatchupGuideSummary";
 import { useMatchupGuide } from "./useMatchupGuide";
 import { useChampionArt } from "./art";
 import { GuideAuthorCredits } from "./MatchupGuideContent";
+import { Tooltip } from "./ui/Tooltip";
 
 export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOpenMatchupGuide }: {
   champion: ChampionOption; enemyId: number; enemyName: string; lane: string;
@@ -26,7 +27,7 @@ export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOp
         <span className="cs-guide-heading">{general
           ? <>General {champion.name} guide<span className="cs-guide-sub"> · no {enemyName} matchup guide yet</span></>
           : <>Matchup guide <span className="cs-guide-difficulty">{guide.difficulty}</span></>}</span>
-        {!general && <span className="cs-guide-outlook" title={guide.favoredWhen}>{guide.favoredWhen}</span>}
+        {!general && <Tooltip label={guide.favoredWhen}><span className="cs-guide-outlook">{guide.favoredWhen}</span></Tooltip>}
       </span>
       {recordLine}
       <span className="cs-guide-chevron" aria-hidden="true">

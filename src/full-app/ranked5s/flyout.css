@@ -8,6 +8,9 @@
 .r5-flyout:has(> .is-role) li { grid-template-columns: 36px 108px minmax(0, 1fr) 68px 40px; }
 .r5-flyout:has(> .is-role) li > span:empty { display: none; }
 .r5-fly-rank { display: flex; flex: none; align-items: center; gap: 8px; color: var(--ui-text-2); }
+.r5-fly-ranks { display: grid; gap: 4px; }
+.r5-fly-ranks .r5-fly-rank { display: grid; grid-template-columns: 24px 54px auto; }
+.r5-fly-rank small { color: var(--ui-text-3); font-size: 12px; }
 .r5-fly-roles { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line-1); }
 .r5-fly-roles > span { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .r5-flyout ul { margin: 0; padding: 0; list-style: none; }

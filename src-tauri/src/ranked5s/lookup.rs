@@ -90,8 +90,19 @@ impl Run {
             // A refused request leaves only the cards that are already here.
             let found = if asked { CARDS.get_or(&enemy.puuid, card::read(&enemy.puuid)).await } else { CARDS.get(&enemy.puuid) };
             let ok = found.is_some();
+            let needs_rank = found.as_ref().is_none_or(|card| !card.has_both_ranks());
             if let Some(card) = found {
                 self.change_enemy(enemy, |e| card.apply(e));
+            }
+            if needs_rank && is_current(self.generation) {
+                let ranks = card::ranked(&enemy.puuid).await;
+                self.change_enemy(enemy, |e| {
+                    e.rank_checked = Some(ranks.is_some());
+                    if let Some((solo, flex)) = ranks {
+                        e.solo = e.solo.take().or(solo);
+                        e.flex = e.flex.take().or(flex);
+                    }
+                });
             }
             ok
         })).await;

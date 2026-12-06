@@ -333,58 +333,192 @@
 .fa-draft-page .fa-draft-empty p { font-size: 14px; }
 .fa-draft-page .fa-draft-empty h2 { font-size: 28px; }
 /* Draft header controls share one height. */
-.fa-frame .fa-draft-page .cs-toolbar .fa-picker { height: 38px; min-height: 38px; padding: 4px 10px; }
+.fa-frame .fa-draft-page .cs-toolbar .fa-picker { gap: 8px; height: 38px; min-height: 38px; padding: 4px 10px; }
 
-/* Draft keeps the complete build workspace within the remaining window height. */
-.fa-frame .fa-draft-page .fa-build-section.cs-build-browser { grid-template-columns: 300px minmax(0, 1fr); gap: 10px 14px; }
-.fa-frame .fa-draft-page .fa-build-section.cs-build-browser .cs-build-list { position: static; max-height: none; padding: 10px 6px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-entries > .cs-build-row { padding: 5px 6px; gap: 6px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-row .cs-row-text small { white-space: nowrap; font-size: 12px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-row .cs-build-icons { gap: 3px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-row .cs-build-icons img { width: 19px; height: 19px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-row-runes { width: 22px; height: 22px; margin-right: 0; }
-.fa-frame .fa-draft-page .fa-build-section .cs-row-runes img { width: 19px !important; height: 19px !important; }
-.fa-frame .fa-draft-page .fa-build-section .cs-row-runes .cs-row-sub { width: 11px !important; height: 11px !important; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-entries > .cs-build-row:is(.is-pro, .is-matchup) { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
-.fa-frame .fa-draft-page .fa-build-section .cs-row-logo { width: 24px; height: 24px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-row-chip { padding: 2px 5px; font-size: 12px; }
-.cs-pro-pages { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 8px 6px 0; color: var(--text-muted); font-size: 12px; }
-.fa-frame .cs-pro-pages button { min-height: 30px; font-size: 12px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
-.fa-frame .fa-draft-page .fa-build-section .cs-build-grid > div { padding: 10px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-skill-area { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; border-top: 0; border-left: 1px solid var(--fa-line); gap: 16px; }
-.fa-frame .fa-draft-page .fa-build-section .fa-spells img, .fa-frame .fa-draft-page .fa-build-section .fa-spells .spell-icon-fallback, .fa-frame .fa-draft-page .fa-build-section .fa-ability { width: 32px; height: 32px; }
-.fa-frame .fa-draft-page .fa-build-section .fa-skill-priority { margin-bottom: 10px; }
-.fa-frame .fa-draft-page .fa-build-section .fa-section-heading { gap: 6px; margin-bottom: 8px; }
-.fa-frame .fa-draft-page .fa-build-section .fa-build-grid h4 { margin-bottom: 8px; }
-.fa-frame .fa-draft-page .fa-build-section .fa-section-heading h4 { margin-bottom: 0; }
-.fa-frame .fa-draft-page .fa-rune-page { gap: 12px; }
-.fa-frame .fa-draft-page .fa-rune-tree > .fa-picker { margin-bottom: 8px; }
-/* Runes grow with their tree's width, capped by window height so the draft still fits. */
-.fa-frame .fa-draft-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row { --rune: clamp(28px, min(17cqi, 5.4vh), 58px); gap: clamp(6px, 5cqi, 22px); margin-bottom: clamp(4px, 1.1vh, 14px); }
-.fa-frame .fa-draft-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: clamp(34px, min(19cqi, 6.4vh), 68px); }
-.fa-frame .fa-draft-page .fa-rune-page .fa-shards { padding-top: 6px; }
-/* The rune column spans the card's height; spread the rows over it instead of leaving a gap below. */
-.fa-frame .fa-draft-page .cs-build-grid > .fa-rune-area { display: flex; flex-direction: column; }
-.fa-frame .fa-draft-page .cs-build-grid .fa-rune-page { flex: 1; }
-.fa-frame .fa-draft-page .cs-build-grid .fa-rune-tree { display: flex; flex-direction: column; justify-content: space-between; }
-.fa-frame .fa-draft-page .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { --rune: clamp(24px, min(12cqi, 3.6vh), 38px); gap: clamp(8px, 7cqi, 26px); margin-bottom: 4px; }
-.fa-frame .fa-draft-page .cs-items { --item-gap: 10px; gap: 12px 0; }
-.fa-frame .fa-draft-page .cs-items .ui-slot { width: 32px; height: 32px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-items h5 { margin-bottom: 6px; font-size: 12px; line-height: 18px; }
-.fa-frame .fa-draft-page .fa-build-section .cs-skill-row > b { height: 16px; aspect-ratio: auto; font-size: 10px; }
 .cs-workspace > .cd-sheet ul { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .cs-workspace > .cd-sheet { gap: 4px; }
 .cs-workspace > .cd-sheet li { grid-template-columns: 28px minmax(0, 1fr); gap: 2px 6px; padding: 4px 6px; }
 .cs-workspace > .cd-sheet .cd-icon, .cs-workspace > .cd-sheet .cd-icon img, .cs-workspace > .cd-sheet .cd-icon i { width: 26px; height: 26px; }
 .cs-workspace > .cd-sheet .cd-time { grid-column: 2; font-size: 11px; white-space: normal; }
-@container draft (max-width: 1050px) {
-  .fa-frame .fa-draft-page .fa-build-section .fa-rune-area .fa-section-heading { flex-wrap: wrap; }
-  .fa-frame .fa-draft-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: 32px; gap: 4px; }
-}
-@container draft (max-width: 850px) {
-  .fa-frame .fa-draft-page .fa-build-section.cs-build-browser { grid-template-columns: 214px minmax(0, 1fr); }
-}
 /* On your ban turn the same button bans, in the loss colour. */
 .fa-frame .cs-lock-in.is-ban { --accent: var(--fa-loss); }
 .fa-frame .cs-lock-in.is-ban:hover:not(:disabled) { border-color: var(--fa-loss); background-color: var(--fa-loss); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 10px 28px -10px rgb(239 143 137 / .9); }
+
+.cs-pro-pages { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 8px 6px 0; color: var(--text-muted); font-size: 12px; }
+.fa-frame .cs-pro-pages button { min-height: 30px; font-size: 12px; }
+
+/* ---------- Champion select build: header tabs, variant strip, rune sheet, items and guide, pro matches ---------- */
+.fa-frame .fa-build-section.cs-draft-build { container: draft-build / inline-size; display: flex; flex-direction: column; gap: 10px; }
+.fa-frame .dashboard-shell .cs-draft-build > .fa-card,
+.fa-frame .dashboard-shell .cs-draft-build :is(.cs-lower > .fa-card, .cs-pro-view > .fa-card) { margin: 0; background: var(--ui-surface-2); }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0; padding: 6px 12px 0; border-bottom: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0; background: var(--ui-surface-2); }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-head > .cs-build-identity { padding-bottom: 6px; }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-controls { margin-left: auto; padding-bottom: 6px; }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-controls .fa-picker { background: var(--ui-surface-3); box-shadow: none; }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-controls .fa-picker:hover:not(:disabled) { background: var(--ui-surface-hover); }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-controls .cs-apply-bar { margin: 0; gap: 12px; flex-wrap: nowrap; }
+.fa-frame .fa-build-section.cs-draft-build .cs-auto-apply { margin: 0; white-space: nowrap; font-size: 13px; }
+.cs-view-tabs { display: flex; align-self: stretch; gap: 20px; }
+.fa-frame .cs-view-tabs button { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted); font-size: 15px; font-weight: 600; }
+.fa-frame .cs-view-tabs button:hover { color: var(--text-primary); }
+.fa-frame .cs-view-tabs button[aria-pressed="true"] { border-bottom-color: var(--ui-brand); color: var(--text-primary); }
+.fa-frame .cs-view-tabs button:focus-visible { outline-offset: -3px; }
+
+.cs-variant-strip { --cv-line: var(--ui-line-2); --cv-focus: color-mix(in srgb, var(--fa-gold) 42%, transparent); --cv-gold: var(--fa-gold); display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; padding: 5px 8px; border-radius: var(--ui-radius-sm); background: var(--ui-surface-1); }
+.fa-frame .cs-variant-strip > :is(.cv-build-option, .cs-more-runes-toggle) { box-shadow: none; color: var(--text-primary); font-size: 14px; }
+.fa-frame .cs-variant-strip > .cs-more-runes-toggle { min-width: 42px; }
+.fa-frame .cs-variant-strip > .cs-more-runes-toggle[data-selected="true"] { max-width: 220px; border-color: var(--cv-focus); background: var(--ui-surface-3); }
+.cs-more-runes-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-more-runes-toggle svg { flex: none; }
+.cs-more-runes-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.cs-variant-champion :is(img, .champion-icon-fallback) { display: block; width: 26px; height: 26px; border-radius: var(--ui-radius-sm); }
+.cs-variant-strip strong { font-weight: 600; }
+.cs-variant-strip b { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cs-variant-strip small { color: var(--text-muted); font-size: 12px; }
+.cs-variant-note { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; }
+.cs-variant-note .cs-inferred-lane { padding: 0; }
+
+/* Runes and the loadout sit side by side only when both get the width their content needs (bases below);
+   otherwise the loadout wraps under the runes. Each half draws a top and left hairline and the clipped -1px
+   margin hides whichever edge meets the card, so the divider follows the wrap without a breakpoint. */
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet { display: flex; flex-wrap: wrap; overflow: hidden; }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-grid.cs-sheet { padding: 0; border-radius: var(--fa-radius); }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet > div { flex: 1 1 var(--cs-sheet-basis); min-width: 0; margin: -1px 0 0 -1px; padding: 14px 18px; border-top: 1px solid var(--ui-line-1); border-left: 1px solid var(--ui-line-1); }
+/* Runes: two tree selectors, the shard label and Save preset on one line. Loadout: the 18-level table at 20px cells. */
+.cs-sheet > .fa-rune-area { --cs-sheet-basis: 520px; }
+.cs-sheet > .cs-sheet-side { --cs-sheet-basis: 470px; }
+.fa-frame .fa-build-section.cs-draft-build .fa-section-heading { flex-wrap: wrap; gap: 6px 12px; margin: 0 0 10px; }
+.fa-frame .fa-build-section.cs-draft-build h4 { margin: 0; color: var(--text-primary); font-size: 14px; font-weight: 650; }
+.cs-draft-build .fa-rune-area { container: draft-runes / inline-size; }
+/* The three rune columns are items of this grid (their wrappers are display: contents), so Save preset takes a
+   fourth column on the selector line instead of narrowing every rune row. Spare width goes between the columns. */
+.cs-rune-layout { --cs-trees: minmax(128px, 212px) minmax(112px, 168px) minmax(86px, 120px); display: grid; grid-template-columns: var(--cs-trees); justify-content: space-between; align-items: start; gap: 8px 12px; }
+.cs-draft-build .cs-sheet :is(.cs-rune-choices, .fa-rune-page) { display: contents; }
+.cs-rune-choices > .fa-rune-fallback { grid-column: 1 / -1; }
+.cs-draft-build .cs-rune-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; grid-column: 1 / -1; }
+.cs-rune-actions:empty { display: none; }
+.cs-rune-layout > .cs-preset-save { grid-column: 1 / -1; }
+/* Save preset, or Reset beside it, takes that fourth column; while naming a preset, or with three actions, they get their own line. */
+.cs-rune-layout:not(:has(> .cs-preset-save)):has(> .cs-rune-actions:not(:empty, :has(> :nth-child(3)))) { grid-template-columns: var(--cs-trees) auto; }
+.cs-rune-layout:not(:has(> .cs-preset-save)) > .cs-rune-actions:not(:empty, :has(> :nth-child(3))) { grid-area: 1 / 4; }
+@container draft-runes (width < 560px) {
+  .cs-rune-layout { gap: 8px; }
+  .fa-frame .cs-draft-build .cs-rune-actions .cs-save-preset > svg { display: none; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-tree > .fa-picker { gap: 4px; padding-inline: 6px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-tree > .fa-picker img { width: 18px; height: 18px; }
+}
+/* Too narrow for four columns: Save preset gets its own line, right-aligned above the selectors. */
+@container draft-runes (width < 440px) {
+  .cs-rune-layout:not(:has(> .cs-preset-save)):has(> .cs-rune-actions:not(:empty, :has(> :nth-child(3)))) { grid-template-columns: var(--cs-trees); }
+  .cs-rune-layout:not(:has(> .cs-preset-save)) > .cs-rune-actions:not(:empty, :has(> :nth-child(3))) { grid-area: auto; grid-column: 1 / -1; }
+  .cs-rune-layout { --cs-trees: minmax(0, 1.25fr) minmax(0, 1.1fr) minmax(0, .9fr); }
+}
+.fa-frame .cs-draft-build .cs-rune-actions .cs-save-preset { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; box-shadow: none; }
+.cs-apply-one { display: inline-flex; }
+.fa-frame .fa-build-section.cs-draft-build .cs-apply-one button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+
+/* Three aligned columns: primary, secondary, shards. Names are in the tooltips. */
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-tree > :is(.fa-picker, strong) { display: flex; align-items: center; justify-content: center; width: 100%; height: 32px; margin: 0 0 8px; }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-tree > .fa-picker > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-tree .fa-shards { margin: 0; padding: 0; border: 0; }
+/* One row pitch in every column keeps rows level across trees. A keystone is never smaller than the runes under it:
+   three-keystone trees divide by three, four-keystone Precision by four, and its other rows follow that size. */
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-page .fa-rune-tree .fa-rune-row { --rune: min(38px, calc((100cqi - 10px) / 3)); align-items: center; justify-content: center; gap: 5px; height: 48px; margin: 0 0 2px; }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-page .fa-rune-tree:first-child > .fa-rune-row:first-of-type { --rune: min(46px, calc((100cqi - 10px) / 3)); }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-page .fa-rune-tree:first-child:has(> .fa-rune-row:first-of-type > :nth-child(4)) > .fa-rune-row { --rune: min(38px, calc((100cqi - 15px) / 4)); }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-page .fa-rune-tree:first-child:has(> .fa-rune-row:first-of-type > :nth-child(4)) > .fa-rune-row:first-of-type { --rune: min(46px, calc((100cqi - 15px) / 4)); }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-page .fa-rune-tree .fa-shards .fa-rune-row { --rune: min(30px, calc((100cqi - 12px) / 3)); }
+/* Unpicked runes stay legible as art; picked ones still lead with colour and the gold ring. */
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-row > button:not(.is-chosen) { opacity: .5; filter: grayscale(.85); }
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet .fa-rune-row > button:not(.is-chosen, :disabled):hover { opacity: .85; filter: none; }
+
+.fa-frame .fa-build-section.cs-draft-build .fa-spells :is(img, .spell-icon-fallback), .fa-frame .fa-build-section.cs-draft-build .fa-ability { width: 38px; height: 38px; }
+/* Summoners and Skill max beside the level table when it still gets its readable width, otherwise above it.
+   Both share one cap so Skill max ends where the table ends. */
+.fa-frame .fa-build-section.cs-draft-build .cs-sheet > .cs-sheet-side { --cs-board-max: 640px; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 14px 24px; }
+.cs-loadout-top { display: flex; flex: 1 0 auto; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; max-width: var(--cs-board-max, 610px); }
+.fa-frame .fa-build-section.cs-draft-build .cs-loadout-top h4 { margin-bottom: 8px; }
+.fa-frame .fa-build-section .cs-loadout-top .fa-skill-priority { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
+.cs-draft-build .fa-skill-priority > span { display: inline-flex; align-items: center; gap: 8px; }
+.cs-skill-matrix { flex: 999 1 452px; min-width: 0; max-width: var(--cs-board-max, 610px); overflow-x: auto; scrollbar-width: thin; }
+.cs-skill-matrix:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+.cs-skill-levels { width: 100%; min-width: 416px; table-layout: fixed; border-collapse: separate; border-spacing: 2px 3px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cs-skill-levels th { padding: 0; color: var(--ui-text-2); font-weight: 550; }
+.cs-skill-levels th:first-child { width: 16px; }
+.cs-skill-levels tbody th { position: sticky; left: 0; background: var(--ui-surface-2); }
+.cs-skill-levels td { height: 24px; padding: 0; border-radius: var(--ui-radius-xs); background: var(--ui-surface-1); }
+.cs-skill-levels td[data-learn="true"] { color: var(--ui-brand); background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); font-weight: 650; }
+.cs-skill-levels tr[data-skill="R"] td[data-learn="true"] { color: var(--fa-gold); background: color-mix(in srgb, var(--fa-gold) 18%, var(--ui-surface-1)); box-shadow: inset 0 0 0 1px var(--fa-gold); }
+.cs-core-record { margin: 6px 0 0; color: var(--ui-text-2); font-size: var(--ui-body); font-variant-numeric: tabular-nums; }
+.cs-core-record strong { color: var(--ui-text-1); font-size: 16px; font-weight: 650; }
+
+.cs-lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.cs-lower:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr) minmax(260px, 380px); }
+.cs-lower:has(details[open]) { grid-template-columns: minmax(0, 1fr); }
+.fa-frame .fa-build-section.cs-draft-build .fa-item-area { min-width: 0; padding: 14px 18px; border-left: 0; }
+.fa-frame .fa-build-section.cs-draft-build .cs-items { --item-gap: 12px; gap: 12px 0; }
+.fa-frame .fa-build-section.cs-draft-build .cs-items .ui-slot { width: 36px; height: 36px; }
+.cs-lower .cs-matchup-guide .cs-guide-outlook { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
+.cs-lower .cs-matchup-guide[open] .cs-guide-outlook { display: block; }
+/* Still tall portraits, short enough that the build fits under them; the same in planning, so lock-in moves nothing. */
+.fa-draft-page:not(.r5-page) .cs-slot { height: clamp(170px, 19vh, 280px); }
+.cs-lower > .cs-matchup-guide:not([open]) > summary { height: 100%; align-content: center; column-gap: 12px; }
+
+.cs-pro-view { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-list { display: flex; flex-direction: column; gap: 8px; position: static; grid-area: auto; height: auto; max-height: none; min-height: 0; padding: 14px 16px; }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-list h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; color: var(--text-primary); font-size: 14px; text-transform: none; letter-spacing: 0; }
+.cs-match-list { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; gap: 8px; align-content: start; }
+/* A full page beside the build shares the card's spare height between its rows instead of leaving it above the pager. */
+.cs-pro-view .cs-match-list:not(.cs-pro-entries):has(> :nth-child(4)) { max-height: calc(4 * 108px + 3 * 8px); align-content: stretch; }
+.cs-pro-view [data-win="true"] { --cs-match-result: var(--fa-win); }
+.cs-pro-view [data-win="false"] { --cs-match-result: var(--fa-loss); }
+.fa-frame .cs-match-list > button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 5px 8px; width: 100%; padding: 7px 10px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-sm); background: linear-gradient(to left, color-mix(in srgb, var(--cs-match-result) 13%, transparent), transparent 52%), var(--ui-surface-1); box-shadow: none; color: var(--text-primary); text-align: left; }
+.fa-frame .cs-match-list > button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--fa-gold) 42%, transparent); background-color: var(--ui-surface-3); }
+.fa-frame .cs-match-list > button:hover:not(:disabled) { border-color: var(--fa-gold); }
+.cs-pro-view .cv-pro-avatar { flex: none; place-items: center; background: var(--ui-surface-1); color: var(--ui-text-2); }
+.cs-match-list .cv-pro-avatar { grid-row: span 2; width: 30px; height: 30px; }
+.cs-match-list .cv-pro-avatar svg { width: 15px; height: 15px; margin: 0; }
+.cs-pro-view .cv-pro-avatar.is-otp { color: var(--fa-gold); letter-spacing: 0; }
+.cs-match-who, .cs-match-vs, .cs-match-score { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cs-match-who strong { flex: none; max-width: 72%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cs-match-list small, .cs-match-team { color: var(--ui-text-2); font-size: 12px; white-space: nowrap; }
+/* The player name wins the row: the team gives up its width first (full name in the tooltip). */
+.cs-match-team { display: inline-flex; align-items: center; gap: 4px; min-width: 16px; }
+.cs-match-team .team-logo { flex: none; }
+.cs-match-team > span:not(.team-logo) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-match-vs, .cs-match-score { justify-content: flex-end; }
+.cs-match-vs :is(img, .champion-icon-fallback) { width: 22px; height: 22px; border-radius: var(--ui-radius-xs); }
+.cs-match-score { font-size: 13px; font-variant-numeric: tabular-nums; }
+.cs-match-score b { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); font-size: 12px; }
+.cs-match-score b.up { color: var(--fa-win); }
+.cs-match-score b.down { color: var(--fa-loss); }
+.fa-frame .cs-match-list .cs-build-icons { display: flex; align-items: center; gap: 4px; margin: 0; }
+.fa-frame .cs-match-list .cs-build-icons img { width: 22px; height: 22px; border-radius: 4px; }
+.cs-draft-build .cs-pro-pages { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--ui-line-1); }
+.fa-frame .fa-build-section.cs-draft-build .cs-pro-sheet { display: block; grid-area: auto; min-width: 0; margin: 0; padding: 0; }
+.cs-pro-sheet-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 18px; border-bottom: 1px solid var(--ui-line-1); border-radius: var(--fa-radius) var(--fa-radius) 0 0; background: linear-gradient(to left, color-mix(in srgb, var(--cs-match-result) 9%, transparent), transparent 48%), var(--ui-surface-3); }
+.fa-frame .fa-build-section.cs-draft-build .cs-pro-sheet-head .cs-build-selected { display: grid; gap: 2px; padding: 0; }
+.cs-pro-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-variant-numeric: tabular-nums; }
+.cs-pro-sheet-head .cs-pro-part { margin-left: auto; }
+.fa-frame .fa-build-section.cs-draft-build .cs-pro-sheet > div { padding: 0; }
+.fa-frame .fa-build-section.cs-draft-build .cs-pro-sheet > .fa-item-area { padding: 14px 18px; border-top: 1px solid var(--ui-line-1); }
+.cs-pro-none { padding: 18px; color: var(--text-secondary); }
+
+.fa-picker-popover.cs-build-options { display: grid; gap: 3px; width: min(300px, var(--radix-popover-content-available-width)); max-height: min(356px, var(--radix-popover-content-available-height)); overflow-y: auto; padding: 6px; background: var(--ui-surface-2); backdrop-filter: none; scrollbar-width: thin; }
+.cs-preset-row { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 4px; }
+.cs-build-options .cs-build-option { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 38px; padding: 4px 6px; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: none; color: var(--ui-text-1); text-align: left; cursor: pointer; }
+.cs-build-options .cs-build-option:is(:hover, [aria-pressed="true"]) { border-color: var(--ui-line-2); background: var(--ui-surface-3); }
+.cs-build-options strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cs-build-options small { flex: none; margin-left: auto; color: var(--ui-text-2); font-size: 12px; }
+.cs-preset-row .cs-preset-delete { display: grid; place-items: center; height: 30px; padding: 0; border: 0; background: none; color: var(--ui-text-3); cursor: pointer; }
+.cs-preset-row .cs-preset-delete:is(:hover, :focus-visible) { color: var(--ui-loss); }
+.cs-build-options p { margin: 6px; font-size: 13px; color: var(--ui-text-2); }
+
+@container draft-build (max-width: 980px) {
+  .cs-lower:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
+  .cs-pro-view { grid-template-columns: 260px minmax(0, 1fr); }
+  .cs-pro-view .cs-match-list:not(.cs-pro-entries):has(> :nth-child(4)) { align-content: start; }
+}
+@container draft-build (max-width: 720px) {
+  .cs-pro-view { grid-template-columns: minmax(0, 1fr); }
+}

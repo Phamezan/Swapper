@@ -122,6 +122,65 @@ pub struct KeystoneShare {
     pub games: u64,
 }
 
+/// How often one first legendary item is built on an unfiltered champion page (`item1`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FirstItemShare {
+    pub id: i64,
+    pub pick_pct: f64,
+    pub win_pct: Option<f64>,
+    pub games: u64,
+}
+
+/// One jointly observed 3-item core (usually 2 legendaries + boots) from `builtBootSet3`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CoreBuildRow {
+    pub items: [i64; 3],
+    pub win_pct: f64,
+    pub pick_pct: f64,
+    pub games: u64,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotItemRow {
+    pub id: i64,
+    pub win_pct: f64,
+    pub pick_pct: f64,
+    pub games: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemStats {
+    pub boots: Vec<SlotItemRow>,
+    pub slots: [Vec<SlotItemRow>; 5],
+}
+
+pub(super) fn item_stats(objs: &[Value]) -> Option<ItemStats> {
+    let holder = objs.iter().find(|entry| {
+        entry.get("item1").is_some()
+            && (entry.get("boots").is_some() || entry.get("builtBootSet3").is_some())
+    })?;
+    let table = |key| {
+        // Resolve each slot with its own Qwik traversal budget.
+        let value = resolve(&holder[key], objs, 0);
+        let mut rows: Vec<_> = value.as_array().into_iter().flatten().filter_map(|row| {
+            let id = row.get(0)?.as_i64().filter(|id| *id > 0)?;
+            let win_pct = number(row.get(1)?).filter(|rate| (0.0..=100.0).contains(rate))?;
+            let pick_pct = number(row.get(2)?).filter(|rate| rate.is_finite() && *rate >= 0.0)?;
+            let count = row.get(3)?;
+            let games = count.as_u64().or_else(|| {
+                let games = number(count)?;
+                (games >= 0.0 && games < u64::MAX as f64 && games.fract() == 0.0).then_some(games as u64)
+            })?;
+            Some(SlotItemRow { id, win_pct, pick_pct, games })
+        }).collect();
+        rows.sort_by_key(|row| (std::cmp::Reverse(row.games), row.id));
+        rows.truncate(10);
+        rows
+    };
+    let boots = table("boots");
+    let slots = ["item1", "item2", "item3", "item4", "item5"].map(table);
+    (!boots.is_empty() || slots.iter().any(|rows| !rows.is_empty())).then_some(ItemStats { boots, slots })
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WinBuild {
     pub build: KeystoneBuild,
@@ -130,7 +189,8 @@ pub struct WinBuild {
 }
 
 impl WinBuild {
-    /// Compare with the actual op.gg preset, whose runes may differ from pick's.
+    /// True when the highest-win build uses the same keystone and 3-item core as
+    /// `Most played`; minor-rune or stat-shard tweaks alone are not a distinct build.
     pub fn matches_most_played(
         &self,
         selection: &super::RuneSelection,
@@ -144,10 +204,6 @@ impl WinBuild {
             left == right
         };
         self.runes.keystone == selection.keystone
-            && same_ids(&self.runes.primary_runes, &selection.primary_runes)
-            && same_ids(&self.runes.secondary_runes, &selection.secondary_runes)
-            // Shards belong to specific rows; their order matters.
-            && self.runes.shards == selection.shards
             && self.build.core_len == 3 && pick.core_len == 3
             && self.build.items.get(..3).zip(pick.items.get(..3))
                 .is_some_and(|(win, pick)| same_ids(win, pick))
@@ -358,6 +414,104 @@ pub(super) fn keystone_shares(objs: &[Value]) -> Vec<KeystoneShare> {
             })
         })
         .collect()
+}
+
+/// First-item shares on an unfiltered champion page (`item1`: [[id, wr, pick %, games, …]]).
+pub(super) fn first_item_shares(objs: &[Value]) -> Vec<FirstItemShare> {
+    let Some(holder) = objs.iter().find(|entry| {
+        entry.get("item1").is_some()
+            && (entry.get("builtBootSet3").is_some() || ["item3", "item4"].iter().all(|key| entry.get(*key).is_some()))
+    }) else {
+        return Vec::new();
+    };
+    let table = resolve(&holder["item1"], objs, 0);
+    let Some(rows) = table.as_array() else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter_map(|row| {
+            let row = row.as_array()?;
+            let id = as_i64(row.first()?)?;
+            (id > 0).then_some(FirstItemShare {
+                id,
+                win_pct: row.get(1).and_then(number),
+                pick_pct: number(row.get(2)?)?,
+                games: as_u64(row.get(3)?)?,
+            })
+        })
+        .collect()
+}
+
+/// Jointly observed 3-item core sets on an unfiltered champion page
+/// (`builtBootSet3`: [["id1_id2_id3", wr, pick %, games]]).
+pub(super) fn core_build_rows(objs: &[Value]) -> Vec<CoreBuildRow> {
+    let Some(holder) = objs.iter().find(|entry| {
+        entry.as_object().is_some_and(|map| map.contains_key("builtBootSet3") && map.contains_key("item1"))
+    }) else {
+        return Vec::new();
+    };
+    let table = resolve(&holder["builtBootSet3"], objs, 0);
+    let Some(rows) = table.as_array() else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter_map(|row| {
+            let row = row.as_array()?;
+            let mut parts = row.first()?.as_str()?.split('_').filter_map(|part| part.parse::<i64>().ok());
+            let a = parts.next()?;
+            let b = parts.next()?;
+            let c = parts.next()?;
+            if parts.next().is_some() || a <= 0 || b <= 0 || c <= 0 || a == b || b == c || a == c {
+                return None;
+            }
+            Some(CoreBuildRow {
+                items: [a, b, c],
+                win_pct: number(row.get(1)?)?,
+                pick_pct: number(row.get(2)?)?,
+                games: as_u64(row.get(3)?)?,
+            })
+        })
+        .collect()
+}
+
+/// Completes a 3-item core with the strongest unused supported choices for slots
+/// 4–6 from `slots`, skipping any item in `exclude_items` (such as the primary
+/// build's defining 1st item).
+pub(super) fn complete_core_path(
+    core: [i64; 3],
+    slots: &[ItemCandidate],
+    exclude_items: &[i64],
+) -> (Vec<i64>, Vec<ItemCandidate>) {
+    let mut items = core.to_vec();
+    let ranked: Vec<Vec<Ranked>> = [4u8, 5, 6]
+        .into_iter()
+        .map(|slot| {
+            let mut slot_rows: Vec<Ranked> = slots
+                .iter()
+                .filter(|c| c.slot == slot && !exclude_items.contains(&c.id))
+                .cloned()
+                .map(|candidate| Ranked {
+                    weight: candidate.games as f64,
+                    candidate,
+                })
+                .collect();
+            slot_rows.sort_by(|left, right| {
+                right
+                    .weight
+                    .total_cmp(&left.weight)
+                    .then_with(|| {
+                        right
+                            .candidate
+                            .win_pct
+                            .unwrap_or_default()
+                            .total_cmp(&left.candidate.win_pct.unwrap_or_default())
+                    })
+            });
+            slot_rows
+        })
+        .collect();
+    let options = select_path(&mut items, ranked);
+    (items, options)
 }
 
 /// The JSON string inside the page's Qwik state script.

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { MotionSlot } from "./MotionSlot";
+import { useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, SearchIcon, SettingsIcon, SwitchIcon } from "./icons";
 import { Tooltip } from "./Tooltip";
@@ -113,9 +114,10 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
 }
 
 /** Dims the page while a switch runs. The switch flow reports no stages, so the bar is an honest indeterminate one. */
-export function SwitchOverlay({ account, name, restart }: { account: Account | undefined; name: string; restart?: boolean }) {
+export function SwitchOverlay({ account, name, restart, artwork }: { artwork?: ReactNode; account: Account | undefined; name: string; restart?: boolean }) {
   return <div className="switch-overlay" role="status" aria-live="polite">
     <div className="switching-card ui-card is-raised">
+      {artwork != null && <MotionSlot>{artwork}</MotionSlot>}
       <div className="who">
         {account?.iconDataUrl ? <img src={account.iconDataUrl} alt="" /> : <span className="picker-initial">{name[0]?.toUpperCase()}</span>}
         <div><h2>{restart ? "Restarting client" : `Switching to ${name}`}</h2><p>{restart ? `Signing ${name} back in through Riot Client.` : "Signing in through Riot Client."}</p></div>

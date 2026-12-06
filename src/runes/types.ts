@@ -1,3 +1,5 @@
+import type { BuildKeystone, ChampionItemStats } from "../full-app/types";
+
 export type Rune = {
   id: number;
   name: string;
@@ -123,6 +125,7 @@ export type HighestWinView = {
 
 /** Both summaries are delivered by the same cached keystone lookup. */
 export type PresetBuildView = KeystoneBuildView & {
+  pickPreset?: Preset | null;
   highestWin: HighestWinView | null;
   highestWinMatchesPick: boolean;
 };
@@ -246,6 +249,8 @@ export type ChampionOverviewView = {
   stats: OverviewStats | null;
   damage: DamageSplit | null;
   build: ChampionBuild | null;
+  itemStats?: ChampionItemStats | null;
+  keystones?: BuildKeystone[];
   unavailable: boolean;
 };
 
@@ -346,6 +351,9 @@ export type RunesView = {
 
 export type ProBuild = {
   matchId: number;
+  matchTimestamp?: number;
+  opponentChampionId?: number | null;
+  matchDuration?: number | null;
   proName: string;
   team: string;
   league: string;

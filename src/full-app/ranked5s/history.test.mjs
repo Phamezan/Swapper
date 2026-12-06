@@ -21,6 +21,14 @@ test("the same id is one game and a less trusted copy fills a missing role", () 
   assert.deepEqual(kept.map(({ source, role }) => ({ source, role })), [{ source: "client", role: "mid" }]);
 });
 
+test("nearby cross-source matches need the same queue and compatible results", () => {
+  const first = game("jungle", 122, { at, source: "opgg", queue: "ranked5s" });
+  const flex = game("top", 122, { at, source: "client", queue: "flex" });
+  const loss = game("top", 122, { at, source: "client", queue: "ranked5s", win: false });
+  assert.equal(clean([first, flex]).length, 2);
+  assert.equal(clean([first, loss]).length, 2);
+});
+
 test("distinct games stay: other champion, other time, other result, or one source listing both", () => {
   assert.equal(clean([game("mid", 5), game("mid", 6, { source: "client" })]).length, 2);
   assert.equal(clean([game("mid", 5), game("mid", 5, { at: at + 30 * 60_000, source: "client" })]).length, 2);

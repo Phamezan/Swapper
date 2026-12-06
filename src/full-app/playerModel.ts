@@ -118,3 +118,13 @@ export function savedPlayers(snapshot: Snapshot | null | undefined, query: strin
   }
   return rankPlayers([...hits.values()], query);
 }
+
+const QUEUE_ORDER = ['solo', 'flex', 'ranked5s', 'clash', 'normal'];
+/** Match history filters: all, Solo/Duo and Flex always; any other queue only when a listed game was played in it. */
+export function queueFilters(games: Pick<Game, 'queue'>[]): string[] {
+  const order = (queue: string) => QUEUE_ORDER.includes(queue) ? QUEUE_ORDER.indexOf(queue) : QUEUE_ORDER.length;
+  const others = [...new Set(games.map(game => game.queue))].filter(queue => queue && queue !== 'solo' && queue !== 'flex')
+    .sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+  return ['all', 'solo', 'flex', ...others];
+}
+export const gamesInQueue = <T extends Pick<Game, 'queue'>>(games: T[], queue: string): T[] => queue === 'all' ? games : games.filter(game => game.queue === queue);

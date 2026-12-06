@@ -152,9 +152,9 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .performance-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .performance-head h2 { font-size: 15px; font-weight: 650; margin-right: 4px; }
 .wl-strip { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-.wl-strip > span { position: relative; width: 24px; height: 24px; border-radius: 7px; box-shadow: 0 0 0 2px var(--fa-win); }
-.wl-strip > span.is-loss { box-shadow: 0 0 0 2px var(--fa-loss); }
-.wl-strip > span.is-loss img { filter: grayscale(.6) brightness(.8); }
+.form-portraits > span { position: relative; width: 24px; height: 24px; border-radius: 7px; box-shadow: 0 0 0 2px var(--fa-win); }
+.form-portraits > span.is-loss { box-shadow: 0 0 0 2px var(--fa-loss); }
+.form-portraits > span.is-loss img { filter: grayscale(.6) brightness(.8); }
 :where(.dash-scope) .wl-strip .champion-icon, :where(.dash-scope) .wl-strip .champion-icon-fallback { width: 24px; height: 24px; border-radius: 7px; }
 .wl-strip small { margin-left: 8px; font-size: 12px; color: var(--text-secondary); }
 
@@ -327,7 +327,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
    and foot text: win colour above the benchmark, loss below, plain when
    within ±5% (tone-even) or unmeasured (tone-none). */
 .tile.tone-up .tile-value, .tile.tone-down .tile-value { color: var(--tone, var(--ui-text-1)); }
-.tile-foot { min-height: 2lh; font-size: 13px; color: var(--ui-text-3); } /* two lines, so every sparkline starts at the same height */
+.tile-foot { font-size: 13px; color: var(--ui-text-3); }
 .tile.tone-up .tile-foot { color: var(--ui-win); }
 .tile.tone-down .tile-foot { color: var(--ui-loss); }
 @media (max-width: 1240px) {
@@ -449,10 +449,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
   background: radial-gradient(closest-side, var(--ui-surface-2) calc(100% - var(--ring)), transparent calc(100% - var(--ring) + 1px)), conic-gradient(var(--ui-win) var(--rate), color-mix(in srgb, var(--ui-loss) 60%, transparent) 0); }
 .wl-strip .wl-ring + small { margin-left: 2px; }
 
-/* Each tile's stat game by game, oldest to newest, under its figure. */
-.tile-spark { width: min(190px, 92%); height: 30px; margin-top: 6px; overflow: visible; color: var(--tone, var(--ui-text-3)); }
-.tile-spark path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .85; }
-.tile-spark .tile-spark-area { stroke: none; fill: currentColor; opacity: .1; }
 
 /* Recent games are grouped by day; each day shows its record. */
 .match-day { display: flex; align-items: baseline; gap: 10px; padding: 12px 2px 2px; }
@@ -522,7 +518,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
    the top-left corner, the tier light behind the rank, a fine dot grid fading in toward the
    bottom-right, a soft sheen along the top edge and a light that follows the pointer.
    .dash-v2 is doubled to outrank the opaque-card rules in full-app.css, which loads later. */
-.dash-hero { position: relative; isolation: isolate; overflow: hidden; display: grid; border: 1px solid var(--ui-line-2); border-top-color: var(--ui-line-3); border-radius: var(--ui-radius-lg);
+.dash-hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--ui-line-2); border-top-color: var(--ui-line-3); border-radius: var(--ui-radius-lg);
   background:
     radial-gradient(60% 70% at 0% 0%, color-mix(in srgb, var(--ui-brand) 13%, transparent), transparent 70%),
     linear-gradient(135deg, var(--ui-surface-2) 40%, transparent 96%),
@@ -543,3 +539,28 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 @media (max-width: 1100px) {
   .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero .today-card { border-right: 0; border-bottom: 1px solid var(--ui-line-1); }
 }
+
+.dash-hero .today-empty { align-self: center; padding-block: 14px; font-size: 19px; font-weight: 550; color: var(--ui-text-2); }
+@container (min-width: 390px) {
+  .rank-layout:not(:has(.lp-graph)) .rank-summary {
+    grid-template-columns: minmax(112px, 162px) minmax(0, 360px);
+    justify-content: center;
+    align-items: center;
+    gap: clamp(18px, 4cqi, 48px);
+  }
+  .rank-layout:not(:has(.lp-graph)) .rank-gauge { width: 100%; }
+}
+.dash-hero > * { min-width: 0; }
+.dash-hero .performance-head { flex-wrap: wrap; gap: 10px 16px; min-width: 0; }
+.dash-hero .performance-head .wl-strip { flex: 1 1 280px; justify-content: flex-end; min-width: 0; margin-left: auto; }
+.form-portraits { display: flex; flex: 0 1 auto; min-width: 0; gap: 5px; overflow-x: auto; padding: 3px; scrollbar-width: none; }
+.form-portraits::-webkit-scrollbar { display: none; }
+.form-portraits > span { flex: none; }
+.dash-hero .wl-strip small { white-space: nowrap; }
+.dash-hero .tiles { padding: 14px 0 2px; }
+.fa-frame[data-look] .dashboard-shell .dash-v2 .dash-hero .tile { justify-items: start; text-align: left; gap: 6px; padding-block: 2px; font-variant-numeric: tabular-nums; }
+.dash-hero .tile-value { font-size: clamp(28px, 2.4vw, 38px); }
+
+.dash-hero .mmr-line-label small { font-size: var(--ui-caption); }
+.dash-hero .mmr-line-trend { margin-left: 0; font-size: var(--ui-label); }
+.dash-hero .rank-gauge-next em { font-size: var(--ui-caption); }

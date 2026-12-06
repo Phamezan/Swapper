@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::cache::{self, LastGoodCache};
 use super::counters::{self, CounterRow, Counters};
-use super::data::{keystone_fetches, keystone_gate};
+use super::data::{counter_fetches, keystone_fetches, keystone_gate};
 use super::lolalytics::{self, BuildCache, Cached};
 use super::overview::{Overview, OverviewStats};
 use super::patch::{PatchInfo, Patches};
@@ -210,17 +210,32 @@ pub(super) fn patch_names(versions: &Value) -> Option<Patches> {
     })
 }
 
+const LAST_GOOD_MAX_ENTRIES: usize = 64;
+const LAST_GOOD_MAX_BYTES: usize = 8 * 1024 * 1024;
+// One trimmed table per champion, patch and bucket: a full lane on both patches fits.
+const MATCHUP_MAX_ENTRIES: usize = 512;
+const MATCHUP_MAX_BYTES: usize = 16 * 1024 * 1024;
+
 static LAST_GOOD: OnceLock<LastGoodCache<Value>> = OnceLock::new();
+static MATCHUP_LAST_GOOD: OnceLock<LastGoodCache<Value>> = OnceLock::new();
 static FAILURES: OnceLock<Mutex<BuildCache<()>>> = OnceLock::new();
 
-fn last_good() -> &'static LastGoodCache<Value> {
+/// Per-champion matchup tables get their own cache so loading counters down
+/// the tier list never evicts the versions map or the bulk ranking.
+fn last_good(parser: &str) -> &'static LastGoodCache<Value> {
+    let path = cache::cache_path(DataKind::ChampionStats);
+    if parser == "matchups" {
+        return MATCHUP_LAST_GOOD.get_or_init(|| {
+            LastGoodCache::open(
+                path.map(|path| path.with_file_name("ugg-champion-matchups.json")),
+                lolalytics::SUCCESS_TTL,
+                MATCHUP_MAX_ENTRIES,
+                MATCHUP_MAX_BYTES,
+            )
+        });
+    }
     LAST_GOOD.get_or_init(|| {
-        LastGoodCache::open(
-            cache::cache_path(DataKind::ChampionStats),
-            lolalytics::SUCCESS_TTL,
-            96,
-            2 * 1024 * 1024,
-        )
+        LastGoodCache::open(path, lolalytics::SUCCESS_TTL, LAST_GOOD_MAX_ENTRIES, LAST_GOOD_MAX_BYTES)
     })
 }
 
@@ -235,7 +250,7 @@ async fn json_cached(
 ) -> Option<Sourced<Value>> {
     let gate = keystone_gate(&key);
     let _guard = gate.lock().await;
-    let cached = last_good().lookup(&key);
+    let cached = last_good(parser).lookup(&key);
     let stale = || {
         cached
             .clone()
@@ -260,7 +275,9 @@ async fn json_cached(
         return stale();
     }
     let found = async {
-        let _permit = keystone_fetches()
+        // Per-champion matchup files (~1.4 MB each) are the tier list's background work.
+        let permits = if parser == "matchups" { counter_fetches() } else { keystone_fetches() };
+        let _permit = permits
             .acquire()
             .await
             .map_err(|_| ProviderError::Unavailable)?;
@@ -290,7 +307,7 @@ async fn json_cached(
     health::record(Source::UggStats, parser, &found);
     match found {
         Ok(value) => {
-            last_good().store(key, value.clone());
+            last_good(parser).store(key, value.clone());
             Some(Sourced::fresh(value, Provider::Ugg))
         }
         Err(_) => {
@@ -398,13 +415,13 @@ async fn dataset_bucket(
                 Some(value)
             }
             "matchups" => {
-                let selected = value.get("12")?.get(rank_id)?;
+                let selected = trim_matchups(value.get("12")?.get(rank_id)?)?;
                 selected.as_object()?.values().find(|role| {
                     role.get(0)
                         .and_then(Value::as_array)
                         .is_some_and(|rows| !rows.is_empty())
                 })?;
-                Some(selected.clone())
+                Some(selected)
             }
             "duos" => {
                 super::duos::parse_value(&value)?;
@@ -416,6 +433,26 @@ async fn dataset_bucket(
     .await?;
     found.stale |= versions.stale;
     Some(found)
+}
+
+/// Keeps only the id, wins and games columns that `parse_counters` and the
+/// Gold+ merge read, so a cached table is a small fraction of the upstream row.
+fn trim_matchups(roles: &Value) -> Option<Value> {
+    let roles = roles
+        .as_object()?
+        .iter()
+        .map(|(role, value)| {
+            let rows: Vec<Value> = value
+                .get(0)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|row| Some(Value::from(row.as_array()?.get(..3)?.to_vec())))
+                .collect();
+            (role.clone(), serde_json::json!([rows]))
+        })
+        .collect();
+    Some(Value::Object(roles))
 }
 
 /// Shared by all five tier lists, overviews and counters: one bulk request per patch/bracket.

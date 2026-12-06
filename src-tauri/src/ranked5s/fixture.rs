@@ -47,6 +47,7 @@ fn scout(teams: &Value, team: usize) -> Option<Scout> {
         let mut enemy = Enemy::new(p["puuid"].as_str()?, riot_id, p["cellId"].as_i64()?);
         enemy.solo = field::<SavedRank>(p, "solo").map(Rank::from);
         enemy.flex = field::<SavedRank>(p, "flex").map(Rank::from);
+        enemy.rank_checked = Some(true);
         enemy.met = field::<Vec<SavedMet>>(p, "met").unwrap_or_default().into_iter().map(Met::from).collect();
         let games = p["opgg"].as_str().and_then(opgg::parse);
         parsed.push(games.is_some());

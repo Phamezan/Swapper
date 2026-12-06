@@ -1,3 +1,5 @@
+import type { ItemView } from "../runes/types";
+
 export type Metric = { average: number | null; delta: number | null; points: number[] };
 export type RoleRecord = { role: string; wins: number; games: number };
 export type Summary = {
@@ -62,3 +64,16 @@ export type MatchDetailTeam = { teamId: number; win: boolean | null; objectives:
   /** Banned champion ids in pick order; missing on matches saved before bans were kept. */
   bans?: number[] };
 export type MatchDetailView = { game: Game; players: MatchDetailPlayer[]; teams: MatchDetailTeam[] };
+
+export type SlotItemStat = ItemView & { winPct: number; pickPct: number; games: number };
+export type CorePath = { items: ItemView[]; firstItemId: number; winPct: number; pickPct: number; games: number };
+export type ChampionItemStats = {
+  cores2: CorePath[];
+  cores3: CorePath[];
+  firstItems: ItemView[];
+  boots: SlotItemStat[];
+  slots: [SlotItemStat[], SlotItemStat[], SlotItemStat[], SlotItemStat[], SlotItemStat[]];
+  fromTier?: string | null;
+};
+export type BuildKeystone = { id: number; games: number };
+export type ChampionAbility = { key: string; name: string; icon: string | null };

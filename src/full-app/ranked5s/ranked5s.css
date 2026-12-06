@@ -167,28 +167,13 @@
 
 /* ---------- Build ---------- */
 /* Only layout and spacing differ from the normal build panel. The card takes its content's height, or the list's with three pro rows; the list fits its rows to that. */
-.r5-page .cs-workspace > .fa-build-section.cs-build-browser { position: relative; flex: none; }
-/* A fixed rhythm: the card is as tall as its content, and rune rows never spread over spare height. */
-.fa-frame .fa-draft-page.r5-page .cs-build-grid .fa-rune-tree { justify-content: flex-start; gap: 16px; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > :is(.fa-picker, .fa-rune-row, .fa-rune-row:first-of-type) { margin: 0; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-shards { display: grid; gap: 8px; margin: 0; padding-top: 16px; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-shards .fa-rune-row { margin: 0; }
+.r5-page .cs-workspace > .fa-build-section.cs-draft-build { position: relative; flex: none; }
 .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: relative; top: 0; display: flex; flex-direction: column; height: auto; min-height: 0; max-height: none; }
 .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > * { flex: none; }
 .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list.is-short { align-self: start; }
 /* Three rows count towards the card's height and the rest fill what is left, so paging never resizes the card. */
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-pro-entries:not(:empty) { flex: 1 0 160px; min-height: 0; grid-auto-rows: 52px; align-content: start; }
+.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-pro-entries:not(:empty) { flex: 1 0 220px; min-height: 0; grid-auto-rows: 68px; align-content: start; }
 .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list.is-short > .cs-pro-entries:not(:empty) { flex-grow: 0; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .is-presets { flex: 1 0 0; min-height: 0; overflow-y: auto; align-content: start; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list > .cs-more-runes-list { max-height: 148px; overflow-y: auto; scrollbar-width: thin; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list .cs-keystone-hero { width: 36px; height: 36px; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list .cs-keystone-hero > :is(img, .rune-icon-fallback):not(.cs-keystone-hero-sub) { width: 32px; height: 32px; }
-.fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list .cs-keystone-hero > .cs-keystone-hero-sub { right: 0; bottom: 0; width: 16px !important; height: 16px !important; }
-@container draft (min-width: 861px) {
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > .fa-rune-row { --rune: clamp(28px, 24cqi, 60px); }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > .fa-rune-row:first-of-type { --rune: clamp(32px, 23cqi, 64px); gap: clamp(2px, 2cqi, 20px); }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page .fa-rune-tree > .fa-shards .fa-rune-row { --rune: clamp(24px, 18cqi, 44px); }
-}
 /* A wide card has room for larger icons. Width decides, never height, so a tall window cannot stretch the card. */
 @container draft (min-width: 1200px) {
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-items .ui-slot { width: 44px; height: 44px; }
@@ -259,18 +244,16 @@
 }
 @container draft (max-width: 860px) {
   /* Beside the scouting column the build stacks: list left, then runes, skills and items in one column. */
-  .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-build-browser { grid-template-columns: 236px minmax(0, 1fr); }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-draft-build { grid-template-columns: 236px minmax(0, 1fr); }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "runes" "skill" "items"; grid-template-rows: none; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-grid > div + div { border-top: 1px solid var(--ui-line-1); border-left: 0; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.has-keystone .cs-build-icons { display: none; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.has-keystone { grid-template-columns: auto minmax(0, 1fr) auto; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.has-keystone.is-matchup { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-entries > .cs-build-row.is-pro .cs-build-icons > :last-child { display: none; }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row { --rune: clamp(28px, 19cqi, 40px); }
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .fa-rune-page :not(.fa-shards) > .fa-rune-row:first-of-type { --rune: clamp(32px, 21cqi, 48px); gap: 4px; }
 }
 @container draft (max-width: 560px) {
-  .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-build-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .fa-frame .fa-draft-page.r5-page .fa-build-section.cs-draft-build { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section :is(.cs-build-list, .cs-build-grid) { grid-column: 1; grid-row: auto; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-list { position: static; }
   .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-controls .cs-apply-bar { flex-wrap: wrap; }

@@ -34,7 +34,7 @@ export function LiveGamePlayer({ player: p, championNames, enemy, onClose }: {
         <ChampionIcon id={p.championId} name={p.championName} mode="desktop" />
         <div>
           <h2><span className="riot-name">{name}</span><span className="riot-tag">{tag}</span></h2>
-          <p>{p.championName}{p.summonerLevel ? ` · Level ${p.summonerLevel}` : ""}{p.isSelf ? " · You" : ""}</p>
+          <p><span>{p.championName}</span>{p.summonerLevel ? <span>Level {p.summonerLevel}</span> : null}{p.isSelf && <em className="lg-you">You</em>}</p>
         </div>
       </header>
       <div className="lg-rank-cards">
@@ -45,7 +45,7 @@ export function LiveGamePlayer({ player: p, championNames, enemy, onClose }: {
       {h && h.form.games > 0 && <dl className="lg-facts">
         <div><dt>Latest {h.form.games}</dt><dd className={pct(h.form.wins, h.form.games) >= 50 ? "up" : "down"}>{pct(h.form.wins, h.form.games)}%</dd></div>
         <div><dt>KDA</dt><dd>{kda(h.form).toFixed(2)}</dd></div>
-        <div><dt>{p.championName || "Champion"}</dt><dd>{h.onChampion.games ? `${pct(h.onChampion.wins, h.onChampion.games)}% · ${h.onChampion.games}` : "–"}</dd></div>
+        <div><dt>{p.championName || "Champion"}</dt><dd>{h.onChampion.games ? <>{pct(h.onChampion.wins, h.onChampion.games)}% <small>{h.onChampion.games} {h.onChampion.games === 1 ? "game" : "games"}</small></> : "–"}</dd></div>
         <div><dt>Main role</dt><dd>{h.mainRole ? <><RoleIcon role={h.mainRole[0]} size={16} mode="desktop" /> {h.mainRole[1]}/{h.form.games}</> : "–"}</dd></div>
       </dl>}
       {p.badges.length > 0 && <ul className="lg-badge-list">{p.badges.map(b => <li key={b.kind}><span className={`lg-badge is-${b.kind}`}>{b.label}</span>{b.detail}</li>)}</ul>}
@@ -54,9 +54,9 @@ export function LiveGamePlayer({ player: p, championNames, enemy, onClose }: {
         : !h.recent.length ? <p className="panel-empty">No Summoner's Rift games in the latest 20 matches.</p>
         : <ol className="lg-recent">{h.recent.map(g => <li key={g.createdAt} className={g.win ? "is-win" : "is-loss"}>
             <ChampionIcon id={g.championId} name={championNames.get(g.championId)} mode="desktop" />
-            <span><strong>{g.win ? "Win" : "Loss"}</strong><small>{queueNames[g.queue] ?? g.queue} · {fmtAgo(g.createdAt)}</small></span>
+            <span><strong>{g.win ? "Win" : "Loss"}</strong><small><span>{queueNames[g.queue] ?? g.queue}</span><span>{fmtAgo(g.createdAt)}</span></small></span>
             <span><strong>{g.kills} <i>/</i> <em>{g.deaths}</em> <i>/</i> {g.assists}</strong><small>{kda(g).toFixed(2)} KDA</small></span>
-            <span><strong>{g.cs}</strong><small>CS · {clock(g.duration)}</small></span>
+            <span><strong>{g.cs} CS</strong><small>{clock(g.duration)}</small></span>
           </li>)}</ol>}
     </aside>
   </div>;
@@ -69,7 +69,7 @@ function RankCard({ label, rank }: { label: string; rank: Rank | null }) {
     <div>
       <small>{label}</small>
       <strong>{rankLabel(rank)}</strong>
-      {rank ? <p><b>{rank.lp} LP</b>{games > 0 && <><br />{rank.wins}W {rank.losses}L · {pct(rank.wins, games)}%</>}</p> : <p>No current rank</p>}
+      {rank ? <p><b>{rank.lp} LP</b>{games > 0 && <span>{rank.wins}W {rank.losses}L <span className={pct(rank.wins, games) >= 50 ? "up" : "down"}>{pct(rank.wins, games)}%</span></span>}</p> : <p>No current rank</p>}
     </div>
     {rank && games > 0 && <i style={{ "--rate": `${pct(rank.wins, games)}%` } as CSSProperties} aria-hidden />}
   </section>;

@@ -123,7 +123,7 @@ fn the_scout_serializes_exactly_as_the_contract() {
     enemy.met = vec![Met { champion_id: 1, role: Role::Unknown, you_won: true, at: 1, queue: Queue::Solo }];
     assert_eq!(serde_json::to_value(&value).unwrap(), json!({"gameId": 42, "enemies": [{
         "puuid": "invented-0", "riotId": "Example0#TAG", "cellId": 0, "profileIconId": 5,
-        "solo": {"tier": "GOLD", "division": "I", "lp": 3}, "flex": null, "positionGames": {"adc": 4},
+        "solo": {"tier": "GOLD", "division": "I", "lp": 3}, "flex": null, "rankChecked": null, "positionGames": {"adc": 4},
         "topChampions": [{"championId": 1, "games": 2, "wins": 1}], "masteries": [{"championId": 1, "points": 9}],
         "games": [{"id": "7", "at": 1, "queue": "flex", "role": "", "championId": 103, "win": true, "source": "local"}],
         "met": [{"championId": 1, "role": "", "youWon": true, "at": 1, "queue": "solo"}]}],
