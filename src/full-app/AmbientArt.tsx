@@ -17,8 +17,8 @@ export function useAmbientArt(championId: number | null) {
   return useChampionArt(championId, 'splash');
 }
 
-export function AmbientArt({ src, crisp = false }: { src: string | null; crisp?: boolean }) {
-  return <div className={crisp ? "ui-ambient is-crisp" : "ui-ambient"} aria-hidden="true">
-    {src && <img key={src} src={src} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />}
+export function AmbientArt({ src, kind }: { src: string; kind?: "comps" | "matchups" }) {
+  return <div className={kind ? `ui-ambient is-${kind}` : "ui-ambient"} aria-hidden="true">
+    <img key={src} src={src} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />
   </div>;
 }

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { turnLabel } from "../champ-select-model.ts";
+import { MASTERY_BADGE, masteryTier } from "./draft.ts";
 import { commit, currentTurn, hover, myTurn, newDraft, pickedBy, seatRole, skip, start, tick, toDraft, turnsOf } from "./simDraft.ts";
 import { choose, planned } from "./simulatorChoices.ts";
-import { inventedScout } from "./simulatorEnemies.ts";
+import { inventedScout, withSimulatedMasteries } from "./simulatorEnemies.ts";
 import { freeze, NOW } from "./fixtures.mjs";
 
 const config = (extra = {}) => ({ role: "mid", seat: 0, firstPick: true, ...extra });
@@ -120,4 +121,31 @@ test("teammates plan different champions and none of them yours", () => {
   const plans = [1, 2, 3, 4].map(seat => planned(state, world(), seat));
   assert.equal(new Set(plans).size, 4);
   assert.ok(!plans.includes(1));
+});
+
+test("simulated enemies carry mastery badges across every tier plus unbadged picks", () => {
+  const scout = inventedScout(NOW);
+  const all = scout.enemies.flatMap(enemy => enemy.masteries);
+  const badged = all.filter(entry => entry.points >= MASTERY_BADGE);
+  assert.deepEqual([...new Set(badged.map(entry => masteryTier(entry.points)))].sort(), ["", "is-mastery-apex", "is-mastery-high", "is-mastery-mid"]);
+  assert.ok(all.some(entry => entry.points < MASTERY_BADGE), "leaves some simulated picks without a badge");
+  for (const enemy of scout.enemies) {
+    const played = new Set(enemy.games.map(game => game.championId));
+    assert.ok(enemy.masteries.every(entry => played.has(entry.championId)), "simulated mastery stays on champions the player played");
+  }
+});
+
+test("withSimulatedMasteries fills fixtures that lack masteries and keeps recorded ones", () => {
+  const base = inventedScout(NOW);
+  const bare = {
+    ...base,
+    enemies: base.enemies.map((enemy, i) => (i === 4
+      ? { ...enemy, games: [], topChampions: [{ championId: 412, games: 9, wins: 5 }], masteries: [] }
+      : { ...enemy, masteries: [] })),
+  };
+  const filled = withSimulatedMasteries(bare);
+  assert.ok(filled.enemies.every(enemy => enemy.masteries.length > 0));
+  assert.deepEqual(filled.enemies[4].masteries.map(entry => entry.championId), [412]);
+  const recorded = { ...bare, enemies: bare.enemies.map((enemy, i) => (i === 0 ? { ...enemy, masteries: [{ championId: 59, points: 77_000 }] } : enemy)) };
+  assert.equal(withSimulatedMasteries(recorded), recorded, "fixtures with real masteries are untouched");
 });

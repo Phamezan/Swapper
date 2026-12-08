@@ -1,6 +1,6 @@
 use crate::state::{view, AppView};
 use crate::{
-    default_tray_tooltip, identity, notify, repair, riot, riot_icon, update_tray_tooltip, AppState,
+    default_tray_tooltip, identity, notify, repair, riot, riot_icon, update_tray_tooltip, vault, AppState,
 };
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -12,6 +12,7 @@ use uuid::Uuid;
 struct SwitchStartedPayload {
     id: Uuid,
     name: String,
+    target: vault::LaunchTarget,
 }
 
 #[derive(Clone, Serialize)]
@@ -111,7 +112,7 @@ pub(crate) async fn complete_add(
     // Saving closes the clients so the session file is captured whole; open
     // them again on the account just saved instead of leaving the user logged out.
     if let Some(id) = saved_id {
-        if let Err(reason) = start_switch(&app, &state, id) {
+        if let Err(reason) = start_switch(&app, &state, id, None, false) {
             notify::restart_skipped(&app, &reason);
         }
     }
@@ -184,23 +185,25 @@ pub(crate) fn start_switch(
     app: &tauri::AppHandle,
     state: &AppState,
     id: Uuid,
+    target: Option<vault::LaunchTarget>,
+    force: bool,
 ) -> Result<(), String> {
     // Acquire guard lease first
     let lease = state.switch_guard.acquire()?;
 
     let (name, use_deceive, expected_puuid, watch_epoch, launch_target) = {
         let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        let target = config
+        let account = config
             .accounts
             .iter()
             .find(|a| a.id == id)
             .ok_or_else(|| "That account was removed. Add it again to switch.".to_string())?;
         (
-            target.display_name(),
+            account.display_name(),
             config.use_deceive,
-            target.puuid.clone(),
+            account.puuid.clone(),
             state.switch_guard.epoch(),
-            config.launch_target_for(id),
+            target.unwrap_or_else(|| config.launch_target_for(id)),
         )
     };
 
@@ -234,10 +237,10 @@ pub(crate) fn start_switch(
                 update_tray_tooltip(&app_handle, &format!("Swapper · Switching to {name_for_switch}…"));
                 let _ = app_handle.emit(
                     "switch_started",
-                    SwitchStartedPayload { id, name: name_for_switch.clone() },
+                    SwitchStartedPayload { id, name: name_for_switch.clone(), target: launch_target },
                 );
             };
-            riot::switch_account(&mut config, id, &bundled_deceive, &detection, announce).map_err(
+            riot::switch_account(&mut config, id, &bundled_deceive, &detection, launch_target, force, announce).map_err(
                 |failure| {
                     let friendly =
                         notify::human_reason(&failure, &name_for_switch, use_deceive)
@@ -335,8 +338,10 @@ pub(crate) fn switch_account(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: Uuid,
+    target: Option<vault::LaunchTarget>,
+    force: Option<bool>,
 ) -> Result<(), String> {
-    start_switch(&app, &state, id)
+    start_switch(&app, &state, id, target, force.unwrap_or(false))
 }
 
 #[tauri::command]

@@ -4,7 +4,7 @@ import { assignRoles, ROLES, roleShares } from "./championsModel.ts";
 
 export type DraftMember = { championId: number; position: string; local: boolean; locked: boolean; cellId?: number; /** The pick intent or an unlocked hover; 0 if none. */ hoverId?: number };
 export type DraftTurn = { id: number; cellId: number; ally: boolean; kind: "ban" | "pick"; championId: number; completed: boolean; inProgress: boolean };
-export type Draft = { supported?: boolean | null; queueId?: number; localCellId?: number; /** Every ban and pick, in draft order. */ turns?: DraftTurn[]; allies: DraftMember[]; enemies: DraftMember[]; bans: number[]; allyBans?: number[]; enemyBans?: number[]; canLock?: boolean; /** On your ban turn: the champion hovered to ban, 0 for none yet. */ banTurn?: number; pickable?: number[]; timer: { phase: string; remainingMs: number } | null };
+export type Draft = { supported?: boolean | null; queueId?: number; scoutable?: boolean; localCellId?: number; /** Every ban and pick, in draft order. */ turns?: DraftTurn[]; allies: DraftMember[]; enemies: DraftMember[]; bans: number[]; allyBans?: number[]; enemyBans?: number[]; canLock?: boolean; /** On your ban turn: the champion hovered to ban, 0 for none yet. */ banTurn?: number; pickable?: number[]; timer: { phase: string; remainingMs: number } | null };
 export type PageMode = "idle" | "planning" | "build";
 export type SuggestionTab = "recommended" | "all" | "counters";
 export type Suggestion = { championId: number; name: string; winPct: number; games: number; flex?: boolean; reason?: string };

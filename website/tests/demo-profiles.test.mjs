@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { lpGraph } from "../../src/full-app/dashboardModel.ts";
+import { createRankedDraftDemo } from "../src/demo/rankedDraft.ts";
 import {
   CHAMP_SPECS,
   DEMO_VERSION,
@@ -171,6 +173,30 @@ const assertCleanText = (val, where) => {
 };
 
 const runtime = createRealisticDemoRuntime(Date.now());
+const now = Date.UTC(2026, 10, 24, 21, 30);
+const kestrel = createRealisticDemoRuntime(now).bundles.get("kestrel");
+const graph = lpGraph(kestrel.snapshot.lpHistory, now, 400, 210);
+assert.ok(graph.gaps.length, "Dashboard demo shows an idle break");
+assert.ok(graph.crossings.some(point => point.major), "Dashboard demo crosses a rank tier");
+assert.ok(graph.points.some(point => point.delta > 0) && graph.points.some(point => point.delta < 0), "Dashboard demo shows gains and losses");
+
+const ranked = createRankedDraftDemo(now);
+const draft = ranked.draft();
+const zedCounters = runtime.createSharedHandlers(() => "vesper").draft_matchups({ championId: 238, role: "mid", vsRole: "mid" });
+assert.ok(zedCounters.rows.some(row => row.delta < 0 && row.games >= 500), "Ranked 5s Counters has sample-backed answers to Zed");
+assert.equal(draft.queueId, 710);
+assert.equal(draft.banTurn, 0);
+assert.equal(draft.allies.length, 5);
+assert.deepEqual(draft.enemies.map(enemy => enemy.cellId), ranked.scout.enemies.map(enemy => enemy.cellId));
+assert.ok(draft.enemies.some(enemy => enemy.locked));
+const mastery = ranked.scout.enemies.flatMap(enemy => enemy.masteries.map(champion => champion.points));
+for (const [low, high] of [[50_000, 100_000], [100_000, 500_000], [500_000, 1_000_000], [1_000_000, Infinity]]) {
+  assert.ok(mastery.some(points => points >= low && points < high), `Ranked 5s demo includes ${low}+ mastery`);
+}
+assert.equal(ranked.hoverBan(59).banTurn, 59);
+assert.equal(ranked.ban(59).banTurn, undefined);
+assert.ok(ranked.draft().allyBans.includes(59));
+
 for (const cfg of REALISTIC_ACCOUNTS) {
   const b = runtime.bundles.get(cfg.account.id);
   assert.ok(b, `Missing bundle for ${cfg.account.id}`);
@@ -258,6 +284,8 @@ for (const cfg of REALISTIC_ACCOUNTS) {
     assertCleanText(pm.proName, "pro build name");
     assertCleanText(pm.team, "pro build team");
     for (const it of pm.finalItems) assertItem(it.id, `pro build ${pm.proName}`);
+    for (const it of pm.buyFirst) assertItem(it.id, `buy first for ${pm.proName}`);
+    assert.ok(pm.suggestion?.items.every(it => !pm.finalItems.some(bought => bought.id === it.id)) ?? true);
   }
   const vods = handlers.get_all_vods({});
   assert.ok(vods.length >= 8, "Expected realistic invented VOD list");

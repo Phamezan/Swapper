@@ -86,7 +86,7 @@
 .md-spells img, .md-spells .spell-icon-fallback { width: 18px; height: 18px; border-radius: 3px; }
 .md-spells.is-row { display: flex; }
 .md-identity { min-width: 0; display: grid; gap: 4px; }
-.md-identity > strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+.md-identity > strong { justify-self: start; max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
 .md-identity > small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; color: var(--ui-text-3); }
 .md-identity .riot-tag { font-weight: 400; font-size: 13px; }
 .md-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }

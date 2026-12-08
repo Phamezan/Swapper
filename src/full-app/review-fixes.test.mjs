@@ -379,17 +379,20 @@ test("draft events update taken picks during planning without a local view chang
   assert.ok(suggestions.props.taken.has(11));
   assert.equal(buildReads, before, "enemy reveals must not reload and reset the source build");
 });
-test("only Ranked 5s drafts get the scouting page; every other queue keeps the normal band, tabs and workspace", async () => {
-  for (const [queueId, scouted] of [[420, false], [400, false], [440, false], [700, false], [3140, false], [0, false], [710, true]]) {
-    const h = harness("./ChampionSelect.tsx", "ChampionSelect", { full_app_draft: { ...fixtureDraft("planning"), queueId } }, "visible", {
+test("Ranked 5s, Clash and scoutable custom/tournament drafts get the scouting page; every other queue keeps the normal band, tabs and workspace", async () => {
+  for (const [queueId, scoutable, expected] of [
+    [420, false, false], [400, false, false], [440, false, false], [3140, false, false], [0, false, false],
+    [700, false, true], [710, false, true], [0, true, true], [3130, true, true],
+  ]) {
+    const h = harness("./ChampionSelect.tsx", "ChampionSelect", { full_app_draft: { ...fixtureDraft("planning"), queueId, scoutable } }, "visible", {
       modules: { "./ChampionSelectDraft": { DraftBand: "normal-band" }, "./ranked5s/ScoutBand": { ScoutBand: "scout-band" }, "./ranked5s/ScoutRail": { ScoutRail: "scout-rail" } },
     });
     h.render({ view: fixtureView("planning"), championApi: { list: async () => [], tierList: async () => ({ rows: [] }) } });
     await h.flush();
     const all = nodes(h.tree()), has = type => all.some(n => n.type === type);
-    assert.deepEqual([has("normal-band"), has("scout-band"), has("scout-rail")], [!scouted, scouted, scouted], String(queueId));
-    assert.equal(h.tree().props.className, `fa-draft-page dash-scope is-planning${scouted ? " r5-page" : ""}`);
-    assert.equal(all.find(n => n.props?.taken).props.scouted, scouted);
+    assert.deepEqual([has("normal-band"), has("scout-band"), has("scout-rail")], [!expected, expected, expected], `${queueId}/${scoutable}`);
+    assert.equal(h.tree().props.className, `fa-draft-page dash-scope is-planning${expected ? " r5-page" : ""}`);
+    assert.equal(all.find(n => n.props?.taken).props.scouted, expected);
   }
 });
 test("unsupported draft shows a note instead of players, including after unclassified pushes", async () => {
@@ -767,7 +770,7 @@ test("returning to the tier list renders cached rows and fetched counters at onc
   };
   const environment = { modules: {
     "./championsCache": championsCache, "./art": { useChampionArt: () => null }, "./useMatchupGuide": { useMatchupGuide: () => ({}) },
-    "./ChampionTierList": { ChampionTierList: "tier-list" },
+    "./ChampionTierList": { ChampionTierList: "tier-list" }, "./MatchupTabs": { MatchupTabs: "matchup-tabs", useSlidingInk: () => () => {} },
   } };
   const props = { matchups: false, onSelectionChange() {} };
   const first = harness("./Champions.tsx", "default", commands, "visible", environment);

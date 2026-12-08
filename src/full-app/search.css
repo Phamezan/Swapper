@@ -80,6 +80,14 @@
 .title-dock { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 212px; padding-right: 8px; }
 .title-dock:last-child { padding-right: 12px; }
 .fa-frame .title-bar .update-pill { flex: none; }
+@media (max-width: 1040px) {
+  .fa-frame .title-spacer { min-width: 0; }
+}
+@media (max-width: 980px) {
+  .fa-frame .title-brand { width: auto; }
+  .fa-frame .title-location { min-width: 140px; }
+  .title-dock { width: auto; }
+}
 
 /* Dimmed page under the open palette; it never takes clicks, so outside pointer-down still lands on the page. */
 .palette-scrim { position: fixed; inset: 46px 0 0; background: rgb(0 0 0 / .32); pointer-events: none; animation: location-appear var(--ui-base) var(--ui-ease); }

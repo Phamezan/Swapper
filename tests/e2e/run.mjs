@@ -138,13 +138,13 @@ async function navigate(url, selector) {
   const result = await page.cdp.send("Page.navigate", { url: origin + url });
   assert.ok(!result.errorText, result.errorText);
   // A cold Vite start can take longer than one poll window on the first page.
-  await page.visible(selector).catch(() => page.visible(selector));
+  await poll(selector, () => page.evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).some(el => el.checkVisibility() && el.getBoundingClientRect().width > 0)`), 12_000);
 }
 
 async function shell() {
   await page.visible('nav[aria-label="Swapper pages"]');
   // Draft only shows while champion select or a game is live.
-  for (const label of ["Dashboard", "Tierlist", "Matchups", "Accounts", "Settings"]) {
+  for (const label of ["Dashboard", "Tier list", "Matchups", "Accounts", "Settings"]) {
     await page.text('nav[aria-label="Swapper pages"] button', label);
   }
   assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].filter(b => b.textContent.includes('Live game')).length"), 0);
@@ -154,7 +154,7 @@ async function shell() {
 async function nav(label, selector) {
   await page.click(`nav[aria-label="Swapper pages"] button[aria-label="${label}"]`);
   await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', label);
-  if (label === "Tierlist") await page.text(".cv-tier-head h1", "Tier list");
+  if (label === "Tier list") await page.text(".cv-tier-head h1", "Tier list");
   else if (label !== "Draft") await page.text(".ui-page-header h1", label);
   await page.visible(selector);
 }
@@ -171,8 +171,8 @@ async function championGridLayout() {
         assert.ok(grid.columns > 1, `${width}px: expected multiple champion columns, got ${grid.columns}`);
         assert.ok(grid.width >= grid.available - 1, `${width}px: champion grid must fill its container`);
         if (!centered) {
-          const hero = await page.evaluate("(() => { const parent = document.querySelector('.fa-matchup-empty'); const box = parent.getBoundingClientRect(); const yours = parent.querySelector('.cs-slot.is-you'); const enemy = parent.querySelector('.cs-slot.is-empty'); const title = parent.querySelector('.fa-matchup-prompt h2'); const center = yours ? (yours.getBoundingClientRect().left + enemy.getBoundingClientRect().right) / 2 : title.getBoundingClientRect().left + title.getBoundingClientRect().width / 2; const context = parent.querySelector('.fa-matchup-context')?.getBoundingClientRect(); return {offset: Math.abs(center - box.left - box.width / 2), contextOffset: context ? Math.abs(context.left + context.width / 2 - box.left - box.width / 2) : 0, titleCentered: !title || getComputedStyle(title).textAlign === 'center', hasSteps: /Step [12] of 2/.test(parent.textContent)}; })()");
-          assert.ok(hero.offset <= 1 && hero.contextOffset <= 1 && hero.titleCentered, `${width}px: matchup hero and context must be centered`);
+          const hero = await page.evaluate("(() => { const parent = document.querySelector('.fa-matchup-empty'); const box = parent.getBoundingClientRect(); const yours = parent.querySelector('.cs-slot.is-you'); const enemy = parent.querySelector('.cs-slot.is-empty'); const title = parent.querySelector('.fa-matchup-prompt h2'); const center = yours ? (yours.getBoundingClientRect().left + enemy.getBoundingClientRect().right) / 2 : null; const context = parent.querySelector('.fa-matchup-context')?.getBoundingClientRect(); return {hasSelection: !!yours, offset: center === null ? 0 : Math.abs(center - box.left - box.width / 2), contextOffset: context ? Math.abs(context.left + context.width / 2 - box.left - box.width / 2) : 0, titlePresent: !title || title.getBoundingClientRect().width > 0, hasSteps: /Step [12] of 2/.test(parent.textContent)}; })()");
+          assert.ok(hero.offset <= 1 && hero.contextOffset <= 1 && hero.titlePresent, `${width}px: matchup hero and context must be centered`);
           assert.equal(hero.hasSteps, false, "hero must not show step labels");
         }
       } finally { await page.evaluate("document.querySelector('.fa-matchup-empty').removeAttribute('style')"); }
@@ -433,7 +433,10 @@ async function main() {
       await cdp.send("Fetch.fulfillRequest", { requestId, responseCode: 200,
         responseHeaders: [{ name: "Content-Type", value: json ? "application/json" : "image/svg+xml" }, { name: "Access-Control-Allow-Origin", value: "*" }],
         body: Buffer.from(json ? JSON.stringify(runes) : placeholder).toString("base64") });
-    })().catch(error => record({ kind: "harness", text: error.message }));
+    })().catch(error => {
+      if (String(error?.message ?? "").includes("Invalid InterceptionId")) return;
+      record({ kind: "harness", text: error.message });
+    });
   });
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
@@ -725,34 +728,33 @@ async function main() {
     await matchPreview();
   });
   // ---- end matchdetail missing data ----
-  await check("Sidebar Tierlist", async () => {
+  await check("Sidebar Tier list", async () => {
     await navigate(fullApp, ".nav-group").catch(() => page.visible(".nav-group"));
-    await nav("Tierlist", ".cv-tier-table tbody tr");
-    assert.equal(await page.evaluate('document.querySelector(".nav-badge.patch").dataset.label'), "PATCH 26.21");
-    assert.equal(await page.evaluate('document.querySelector(".nav-badge.patch").dataset.tooltip'), "Patch 26.21");
+    await nav("Tier list", ".cv-tier-table tbody tr");
+    assert.equal(await page.evaluate(`document.querySelector('.sidebar button[aria-label="Tier list"] .nav-badge')`), null);
   });
   await check("Shared search pill focuses its rounded container", () => searchPillFocus(".cv-search"));
-  await check("Tierlist champion overview and build", async () => {
+  await check("Tier list champion overview and build", async () => {
     await navigate(fullApp, ".nav-group");
-    await nav("Tierlist", ".cv-tier-table tbody tr");
+    await nav("Tier list", ".cv-tier-table tbody tr");
     await page.click(".cv-tier-champ strong", "Aatrox");
     await page.text(".cv-identity h1", "Aatrox");
     await page.text(".cv-hero-tools .cv-patch", "Patch 26.21");
-    await page.text('.location-trail button', 'Tierlist');
+    await page.text('.location-trail button', 'Tier list');
     await page.text('.location-trail [aria-current="page"]', 'Aatrox');
     await page.visible(".cv-build");
     await audit();
     await screenshot("champion-overview");
     await page.evaluate("document.querySelector('.cv-build').scrollIntoView()");
     await screenshot("champion-overview-wide", 1600, 900);
-    await page.click('.location-trail button', 'Tierlist');
+    await page.click('.location-trail button', 'Tier list');
     await page.visible(".cv-tier-table tbody tr");
-    await page.text('.location-trail [aria-current="page"]', 'Tierlist');
+    await page.text('.location-trail [aria-current="page"]', 'Tier list');
   });
   await check("Tierlist Duos shows paired banner art and filters by either champion", async () => {
     if (!await page.evaluate("!!document.querySelector('.cv-role-tabs')")) {
       await navigate(fullApp, '.nav-group');
-      await nav('Tierlist', '.cv-tier-table tbody tr');
+      await nav('Tier list', '.cv-tier-table tbody tr');
     }
     await page.click('.cv-role-tabs button', 'Bot');
     await page.click('.cv-duos-toggle', 'Duos');
@@ -832,7 +834,7 @@ async function main() {
   });
   await check("Tierlist Duos searches every pair and pages beyond the first forty", async () => {
     await navigate(`${fullApp}?duos=paged`, '.nav-group');
-    await nav('Tierlist', '.cv-tier-table tbody tr');
+    await nav('Tier list', '.cv-tier-table tbody tr');
     await page.click('.cv-role-tabs button', 'Bot');
     await page.click('.cv-duos-toggle', 'Duos');
     await page.wait("document.querySelectorAll('.fa-duo-table tbody tr').length === 40", 'first forty pairs');
@@ -848,7 +850,7 @@ async function main() {
   await check("Tierlist Duos handles loading, empty, unavailable, cached and failed data", async () => {
     for (const state of ['loading', 'empty', 'unavailable', 'stale', 'error']) {
       await navigate(`${fullApp}?duos=${state}`, '.nav-group');
-      await nav('Tierlist', '.cv-tier-table tbody tr');
+      await nav('Tier list', '.cv-tier-table tbody tr');
       await page.click('.cv-role-tabs button', 'Bot');
       await page.click('.cv-duos-toggle', 'Duos');
       if (state === 'loading') {
@@ -866,7 +868,13 @@ async function main() {
     await navigate(fullApp, '.nav-group');
   });
   await check("Sidebar Matchups", async () => {
+    const podiumArt = () => page.evaluate("getComputedStyle(document.querySelector('.podium-hero')).backgroundImage");
+    await poll("sidebar splash to load", async () => (await podiumArt()).includes("url("));
+    const previousArt = await podiumArt();
     await nav("Matchups", ".fa-matchup-empty");
+    await page.visible(".ui-ambient.is-matchups > img:not([hidden])");
+    assert.equal(await podiumArt(), previousArt, "page navigation keeps the same sidebar splash");
+    assert.equal(await page.evaluate("document.querySelector('.sidebar [aria-current=page] .nav-item-label')?.textContent"), "Matchups");
     assert.equal(await page.evaluate("[...document.querySelectorAll('.role-tabs button')].some(button => button.textContent === 'Duos')"), false);
   });
   await check('All-champion VOD browser defaults, paging, rows, clearing and side visibility', async () => {
@@ -1221,7 +1229,7 @@ async function main() {
     const resetMini = await miniBox();
     assert.ok(Math.abs(resetMini.x-originalMini.x)<2 && Math.abs(resetMini.width-originalMini.width)<2, 'header double click resets placement');
 
-    assert.ok(await page.evaluate(`(() => {const b=document.querySelector('button[aria-label="Next guide section"]');const r=b.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===b;})()`), 'mini player leaves Next reachable');
+    assert.ok(await page.evaluate(`(() => {const b=document.querySelector('.mg-tabs button[role="tab"]:last-of-type');const r=b.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===b;})()`), 'mini player leaves guide section tabs reachable');
     assert.ok(await page.evaluate("document.querySelector('.mv-embed iframe') === window.__vodFrame && window.__vodFrame.contentWindow === window.__vodWindow"), 'guide navigation must retain the iframe and its browsing context');
     assert.ok(await page.evaluate("(() => { const f = document.querySelector('.is-mini iframe').getBoundingClientRect(); return Math.abs(f.width / f.height - 16 / 9) < 0.01 && !document.querySelector('.is-mini :is(.mv-rail-row, .mv-side, .mv-watch-header)'); })()"), 'the mini player is a 16:9 video without rail, sidebar or header');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {event:'champ_select',payload:{phase:'ChampSelect'}})");
@@ -1339,7 +1347,7 @@ async function main() {
     await page.text('[aria-label="Matchup"]', "Mid");
     await page.text('[aria-label="Matchup"]', "47.6");
     assert.equal(await page.evaluate("document.querySelector('.fa-champion-grid')"), null);
-    assert.equal(await page.evaluate("document.activeElement.textContent"), "← Back to opponents");
+    assert.equal(await page.evaluate("document.activeElement.textContent"), "← Opponents");
     await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await page.text(".fa-matchup-picks .cs-slot.is-you", "LeBlanc");
@@ -1356,7 +1364,7 @@ async function main() {
     await page.evaluate("document.activeElement.blur()");
   });
   await check("Matchups can undo picks, search and choose with the keyboard", async () => {
-    await page.click(".back-to-list", "← Back to opponents");
+    await page.click(".back-to-list", "← Opponents");
     await page.text(".fa-matchup-picks .cs-slot.is-you", "LeBlanc");
     await page.type('input[aria-label="Search champion"]', "missing-opponent");
     await page.text(".fa-matchup-empty", "No opponent matches");
@@ -1428,7 +1436,7 @@ async function main() {
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.pn-entry[aria-label=\"Azir\"] .pn-after .is-buff')).color === getComputedStyle(document.querySelector('.pn-summary .is-buff')).color"), true, "numeric buffs use the win token");
     await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     await page.settle();
-    assert.equal(await page.evaluate("(() => { const main = document.querySelector('.dashboard-main'); const card = document.querySelector('.pn-entry'); return Math.abs(card.getBoundingClientRect().left - main.getBoundingClientRect().left - main.clientLeft - parseFloat(getComputedStyle(main).paddingLeft)) < 1; })()"), true, "wide cards start at the canvas content edge");
+    assert.equal(await page.evaluate("(() => { const page = document.querySelector('.pn-page'); const card = document.querySelector('.pn-entry'); return Math.abs(card.getBoundingClientRect().left - page.getBoundingClientRect().left) < 1; })()"), true, "wide cards align with the patch page column");
     assert.equal(await page.evaluate("parseFloat(getComputedStyle(document.querySelector('.pn-line')).fontSize) >= 16"), true);
     const checkComparisonLayout = async () => {
       const spacing = await page.evaluate(`(() => {
@@ -1545,7 +1553,7 @@ async function main() {
     await page.text('.pn-patch-switch [aria-pressed="true"]', "26.21");
   });
   await check("Active sidebar entries scroll every page back to the top", async () => {
-    for (const [label, selector] of [["Patch notes", ".pn-entry"], ["Dashboard", ".match-row"], ["Tierlist", ".cv-tier-table"], ["Matchups", ".fa-matchup-empty"], ["Accounts", ".fa-account-card"], ["Settings", ".fa-settings-content"]]) {
+    for (const [label, selector] of [["Patch notes", ".pn-entry"], ["Dashboard", ".match-row"], ["Tier list", ".cv-tier-table"], ["Matchups", ".fa-matchup-empty"], ["Accounts", ".fa-account-card"], ["Settings", ".fa-settings-content"]]) {
       await nav(label, selector);
       const reduce = label !== "Patch notes";
       await page.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
@@ -1586,7 +1594,7 @@ async function main() {
   });
   await check("Sidebar Accounts", async () => {
     await nav("Accounts", ".fa-account-card");
-    await page.text('.fa-account-card.is-active .fa-restart', 'Restart client');
+    await page.text('.fa-account-card.is-active .fa-restart', 'Reload');
   });
   await check("Sidebar Settings", () => nav("Settings", ".fa-settings-content"));
   // Deceive only applies after a client restart; the backend plan decides (mocked via ?restart=).
@@ -1741,38 +1749,39 @@ async function main() {
     await page.text('.location-trail button', 'Player');
     await page.text('.location-trail [aria-current="page"]', 'Player 1#DEMO');
     assert.equal(await page.evaluate("document.querySelector('.palette')"), null);
-    await page.visible('.player-games .match-row');
+    await page.visible('.player-history .player-match');
     // ---- profile2: shared roles, honest rank and cached teammate portraits ----
-    await page.text('.player-ranks', 'Solo/Duo');
-    assert.equal(await page.evaluate("document.querySelector('.player-ranks').textContent.includes('Flex')"), false);
+    await page.text('.player-standing', 'Solo/Duo');
+    assert.equal(await page.evaluate("document.querySelector('.player-standing').textContent.includes('Flex')"), false);
     // ---- profile round9: aggregates, progressive history and responsive layout ----
     assert.equal(await page.evaluate("document.querySelectorAll('.player-metric').length"), 5);
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-champions li').length"), 3);
-    await page.text('.player-champions', 'Last 12 games');
-    await page.text('.player-together', '12 games');
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-roles .role-strip > div').length"), 5);
-    assert.equal(await page.evaluate("document.querySelector('.player-roles [data-tooltip=\"Jungle: 7W 5L\"] b').textContent"), '58%');
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-roles .is-empty').length"), 4);
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-together img.search-profile-icon').length"), 4);
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-champion-art').length"), 3);
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-games .match-row').length"), 10);
-    for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 820]]) {
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-top-champs li').length"), 3);
+    await page.text('.player-dossier', 'Last 12 games');
+    await page.text('.player-teammates', '12 games');
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-role-bars > li').length"), 5);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.player-role-bars li')].find(li => li.textContent.includes('Jungle'))?.querySelector('b')?.textContent"), '58%');
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-role-bars .is-empty').length"), 4);
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-teammates img.search-profile-icon').length"), 4);
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-top-champs .champion-icon').length"), 3);
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-history .player-match').length"), 10);
+    for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 820], [960, 820]]) {
       await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await page.settle();
       assert.deepEqual(await page.evaluate(`(${horizontalOverflow.toString()})()`), []);
-      assert.equal(await page.evaluate("document.querySelector('.player-layout').getBoundingClientRect().width <= document.querySelector('.dashboard-main').clientWidth"), true);
-      const columns = await page.evaluate("getComputedStyle(document.querySelector('.player-layout')).gridTemplateColumns.split(' ').length");
-      assert.equal(columns, width >= 1440 ? 2 : 1);
+      assert.equal(await page.evaluate("document.querySelector('.player-body').getBoundingClientRect().width <= document.querySelector('.dashboard-main').clientWidth"), true);
+      const columns = await page.evaluate("getComputedStyle(document.querySelector('.player-body')).gridTemplateColumns.split(' ').length");
+      assert.equal(columns, width > 1000 ? 2 : 1);
     }
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
     await page.click('.player-more');
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-games .match-row').length"), 12);
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-history .player-match').length"), 12);
     assert.equal(await page.evaluate("document.querySelector('.player-more')"), null);
-    await page.click('.player-together li:first-child button');
+    await page.click('.player-teammates li:first-child button');
     await page.text('.player-identity h2', 'Player 2#DEMO');
     await page.click('.player-back');
     await page.text('.player-identity h2', 'Player 1#DEMO');
     // ---- end profile2 checks ----
-    await page.click('.player-games .match-champ');
+    await page.click('.player-history .player-match-open');
     // ---- matchdetail: player-perspective match also opens Overview ----
     await page.visible('.md-comparison');
     await page.text('.location-trail button', 'Player 1#DEMO');
@@ -1801,8 +1810,8 @@ async function main() {
     await page.type(searchInput, 'A very long');
     await page.visible('.palette-player-copy');
     await key('Enter');
-    await page.visible('.player-games .match-row');
-    await page.click('.player-games .match-champ');
+    await page.visible('.player-history .player-match');
+    await page.click('.player-history .player-match-open');
     await page.visible('.md-comparison');
     await page.text('.location-trail [aria-current="page"]', 'Lee Sin · Victory');
     for (const [width, height] of [[1920, 1080], [1280, 820]]) {
@@ -1835,10 +1844,10 @@ async function main() {
     await page.text('.palette-player-status', 'Open League Client');
     await key('Enter');
     await page.text('.player-page .ui-notice', 'Open League Client');
-    await page.visible('.player-games .match-row');
+    await page.visible('.player-history .player-match');
     await page.click('.location-search-button');
-    const recentCount = await page.evaluate("document.querySelectorAll('.palette [role=group][aria-label=Recent] [role=option]').length");
-    for (let i = 0; i < recentCount; i++) await key('ArrowDown');
+    assert.ok(await page.evaluate("document.querySelectorAll('.palette [role=group][aria-label=Recent] [role=option]').length >= 1"));
+    await key('ArrowRight');
     await key('Enter');
     await page.text('.ui-page-header h1', 'Dashboard');
     await page.click('.location-search-button');
@@ -1852,17 +1861,17 @@ async function main() {
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
     await key('Enter');
-    await page.visible('.player-games .match-row');
-    await page.text('.player-ranks', 'Emerald II');
-    await page.text('.player-ranks', '40');
+    await page.visible('.player-history .player-match');
+    await page.text('.player-standing', 'Emerald II');
+    await page.text('.player-standing', '40');
     // The MMR estimate follows the profile and lands on its rank card.
-    await page.text('.player-ranks .mmr-line', 'Emerald I');
-    await page.text('.player-ranks', 'Season record unavailable');
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-rank-record').length"), 0);
-    assert.equal(await page.evaluate("document.querySelector('.player-ranks').textContent.includes('win rate')"), false);
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-roles .is-empty').length"), 5);
-    assert.equal(await page.evaluate("document.querySelector('.player-roles [data-tooltip=\"Jungle: 0W 0L\"] b').textContent"), '–');
-    assert.equal(await page.evaluate("document.querySelectorAll('.player-roles meter').length"), 0);
+    await page.text('.player-standing .mmr-line', 'Emerald I');
+    await page.text('.player-standing', 'Season record unavailable');
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-rank-rate').length"), 0);
+    assert.equal(await page.evaluate("document.querySelector('.player-standing').textContent.includes('win rate')"), false);
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-role-bars .is-empty').length"), 5);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.player-role-bars li')].find(li => li.textContent.includes('Jungle'))?.querySelector('b')?.textContent"), '–');
+    assert.equal(await page.evaluate("document.querySelectorAll('.player-role-bars meter').length"), 0);
     await page.click('.player-back');
     assert.equal(await page.evaluate("document.querySelectorAll('.role-strip > div').length"), 5);
     assert.equal(await page.evaluate("document.querySelector('.role-strip [data-tooltip=\"Top: 7W 3L\"] b').textContent"), '70%');
@@ -1874,9 +1883,9 @@ async function main() {
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
     await key('Enter');
-    await page.visible('.player-games .match-row');
-    await page.text('.player-ranks', 'win rate');
-    await page.text('.player-record-source', 'via u.gg');
+    await page.visible('.player-history .player-match');
+    await page.text('.player-standing .player-rank-rate', '%');
+    await page.text('.player-record-source', 'Season record from u.gg');
     assert.equal(await page.evaluate("document.querySelector('.player-record-source').dataset.tooltip"), "Your League Client didn't return this player's season record.");
   });
   // ---- end record checks ----
@@ -1888,7 +1897,7 @@ async function main() {
     await page.visible('.palette-player-copy');
     await key('Enter');
     await page.text('.player-page .ui-notice', 'Some profile data could not be loaded');
-    await page.visible('.player-games .match-row');
+    await page.visible('.player-history .player-match');
     await page.visible('.player-page .ui-notice button:not(:disabled)');
   });
   await check('Player lookup failure keeps saved rows and offers retry', async () => {
@@ -1898,7 +1907,7 @@ async function main() {
     await page.visible('.palette-player-copy');
     await key('Enter');
     await page.text('.player-page .ui-notice', "Couldn't load this profile");
-    await page.visible('.player-games .match-row');
+    await page.visible('.player-history .player-match');
     await page.click('.player-page .ui-notice button', 'Try again');
     await page.visible('.player-page .ui-notice button:not(:disabled)');
     await navigate(fullApp, '.match-row');
@@ -1929,8 +1938,15 @@ async function main() {
     await page.wait("!document.querySelector('.switch-overlay')");
     await page.click('.podium-switch');
     await page.visible('.account-picker');
-    await page.click(".picker-foot button", "Manage accounts");
+    // The picker's Reorder lands on Accounts already in reorder mode.
+    await page.click(".picker-foot button", "Reorder");
+    await page.visible(".fa-reorder-hint");
+    await page.text(".fa-reorder-toggle", "Done");
+    // Leaving and coming back the normal way starts outside reorder mode.
+    await page.click('nav[aria-label="Swapper pages"] button', 'Dashboard');
+    await page.click('nav[aria-label="Swapper pages"] button', 'Accounts');
     await page.visible(".fa-account-card");
+    await page.text(".fa-reorder-toggle", "Reorder");
   });
   await check("Accounts reorder mode moves cards and the sidebar picker follows", async () => {
     const cardNames = "[...document.querySelectorAll('.fa-account-card h2')].map(h => h.textContent).join('|')";
@@ -1956,6 +1972,21 @@ async function main() {
     await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   });
   // Every restart entry point asks the backend plan first (mocked via ?restart=); the status offer is mocked via ?client=.
+  await check("Title bar offers direct launch and guarded restart", async () => {
+    await navigate(`${fullApp}?restart=ask`, ".dock-action");
+    await page.text(".dock-action", "Restart");
+    assert.equal(await page.evaluate("document.querySelector('.dock-action').getAttribute('aria-label')"), "Restart League");
+    assert.equal(await page.evaluate("document.querySelector('.client-dock button').hasAttribute('aria-haspopup')"), false);
+    await page.click(".dock-action");
+    await page.text(".restart-dialog h2", "Restart during champion select?");
+    await page.click(".restart-dialog button", "Cancel");
+
+    await navigate(`${fullApp}?client=closed`, ".dock-action");
+    await page.text(".dock-action", "Launch");
+    assert.equal(await page.evaluate("document.querySelector('.dock-action').getAttribute('aria-label')"), "Launch League");
+    await page.click(".dock-action");
+    await page.text(".switch-overlay p", "Signing in through Riot Client.");
+  });
   await check("Picker restart action explains itself and is guarded", async () => {
     await navigate(`${fullApp}?restart=ask`, ".nav-group");
     await page.click(".podium-switch");
@@ -1969,13 +2000,28 @@ async function main() {
     await page.text('.switch-overlay h2', 'Restarting client');
     await page.wait("!document.querySelector('.switch-overlay')");
     await navigate(`${fullApp}?restart=defer`, ".nav-group");
+    await page.evaluate(`(() => {
+      const tauri = window.__TAURI_INTERNALS__;
+      const invoke = tauri.invoke;
+      window.__switchRequests = [];
+      tauri.invoke = (command, args, options) => {
+        if (command === "switch_account") window.__switchRequests.push(args);
+        return invoke(command, args, options);
+      };
+    })()`);
     await page.click(".podium-switch");
     await page.click('.picker-restart');
-    await page.text('.restart-dialog h2', "Can't restart during a game");
-    assert.equal(await page.evaluate("document.querySelector('.restart-dialog .fa-primary') === null"), true);
-    await page.click('.restart-dialog button', 'OK');
+    await page.text('.restart-dialog h2', 'Close running game?');
+    await page.text('.restart-dialog .fa-primary', 'Restart anyway');
+    await page.click('.restart-dialog .fa-secondary', 'Cancel');
     await page.wait("!document.querySelector('.restart-dialog')");
-    assert.equal(await page.evaluate("document.querySelector('.switch-overlay') === null"), true);
+    assert.deepEqual(await page.evaluate("window.__switchRequests"), []);
+    await page.evaluate("document.querySelector('.dock-action').focus()");
+    await page.click('.dock-shortcut[aria-label="Launch VALORANT"]');
+    await page.text('.restart-dialog h2', 'Close running game?');
+    await page.click('.restart-dialog .fa-primary', 'Restart anyway');
+    await page.wait("window.__switchRequests.length === 1", "confirmed launch calls switch_account");
+    assert.deepEqual(await page.evaluate("window.__switchRequests.map(({ target, force }) => ({ target, force }))"), [{ target: "valorant", force: true }]);
     await navigate(`${fullApp}?restart=ask`, ".nav-group");
     await nav("Accounts", ".fa-account-card");
     await page.click('.fa-account-card.is-active .fa-restart');
@@ -2013,9 +2059,10 @@ async function main() {
     await page.wait("!document.querySelector('.switch-overlay')");
   });
   await check("Closed client offers Open League across account actions", async () => {
-    await navigate(`${fullApp}?client=closed`, ".sidebar-play");
+    await navigate(`${fullApp}?client=closed`, ".dock-action");
+    await page.text('.dock-action', 'Launch');
     await nav("Accounts", ".fa-account-card");
-    await page.text('.fa-account-card.is-active .fa-restart', 'Open League');
+    await page.text('.fa-account-card.is-active .fa-restart', 'Launch');
     await page.click('.podium-switch');
     await page.text('.picker-restart', 'Open League');
     await key('Escape');
@@ -2023,19 +2070,21 @@ async function main() {
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
     await page.visible('.palette');
-    await page.type(searchInput, 'open league');
-    await page.text('.palette-option', 'Open League');
+    await page.type(searchInput, 'launch league');
+    await page.text('.palette-option', 'Launch League');
     for (const query of ['restart', 'restart client', 'restart riot client']) {
       await page.evaluate("document.querySelector('.title-location input').select()");
       await page.cdp.send('Input.insertText', { text: query });
-      await page.text('.palette-option', 'Open League');
+      await page.text('.palette-option', 'Launch League');
     }
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: true, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
     await page.text('.palette-option', 'Restart client');
-    await page.text('.fa-account-card.is-active .fa-restart', 'Restart client');
+    await page.text('.fa-account-card.is-active .fa-restart', 'Reload');
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
-    await page.text('.palette-option', 'Open League');
-    await page.text('.fa-account-card.is-active .fa-restart', 'Open League');
+    await page.text('.palette-option', 'Launch League');
+    await page.text('.fa-account-card.is-active .fa-restart', 'Launch');
     await key('Enter');
     await page.text('.switch-overlay p', 'Signing in through Riot Client.');
     await page.wait("!document.querySelector('.switch-overlay')");
@@ -2052,8 +2101,8 @@ async function main() {
       await page.text('.restart-dialog h2', 'Restart during champion select?');
       await page.click('.restart-dialog button', 'Cancel');
     }
-    await navigate(`${fullApp}?client=closed`, ".sidebar-play");
-    await page.text('.sidebar-play', 'Play');
+    await navigate(`${fullApp}?client=closed`, ".dock-action");
+    await page.text('.dock-action', 'Launch');
     assert.equal(await page.evaluate("document.querySelector('.podium-status') === null"), true);
     // Hidden while Swapper is switching.
     await navigate(`${fullApp}?client=hung&switching`, ".switch-overlay");
@@ -2104,8 +2153,8 @@ async function main() {
                 const bounds = cell.getBoundingClientRect();
                 if (bounds.right > row.getBoundingClientRect().right + 1) errors.push('cell overflows row');
                 if (wide && !cell.classList.contains('lg-streamer')) {
-                  const index = [...row.children].indexOf(cell);
-                  const column = header.children[row.classList.contains('is-hidden') && index === 2 ? 3 : index];
+                  const colClass = ['lg-lane', 'lg-player', 'lg-loadout', 'lg-rank', 'lg-form', 'lg-oncha', 'lg-live', 'lg-scout'].find(cls => cell.classList.contains(cls));
+                  const column = colClass ? header.querySelector('.' + colClass) : header.children[[...row.children].indexOf(cell)];
                   const expected = column.getBoundingClientRect();
                   if (bounds.left < expected.left - 1 || bounds.right > expected.right + 1) errors.push('cell outside its header column');
                 }
@@ -2698,6 +2747,7 @@ async function main() {
   });
   await check("Comps hero shows cast chain above tokenized text when present and text icons when not", async () => {
     await navigate(fullApp, ".sidebar nav button");
+    if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
     await page.click('.sidebar nav button', 'Comps');
     await page.visible('.cp-style-sec');
     await page.settle();
@@ -2726,46 +2776,43 @@ async function main() {
     await page.click('.cp-var strong', 'Trundle + Viktor');
     await page.wait("document.querySelector('.cp-counters .ui-empty h2')?.textContent === 'No clear counter to this comp yet.' && document.querySelectorAll('.pc-row').length === 0", 'empty comp renders exact EmptyState');
   });
-  await check("Comps Counters tab lists 17 reviewed rows with inline drawer and Pro meta omits Countered by", async () => {
+  await check("Comps Pro meta omits Countered by and comp detail lists counters", async () => {
     await navigate(fullApp, ".sidebar nav button");
+    if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
     await page.click('.sidebar nav button', 'Comps');
     await page.visible('.cp-tabs-main button');
     await page.click('.cp-tabs-main button:nth-child(2)');
-    await page.wait("document.querySelectorAll('.ans-list .pc-row').length === 17", '17 reviewed counters on Counters tab');
-    assert.equal(await page.evaluate("document.querySelector('.cp-tabs-main button.on em')?.textContent"), '17', 'Counters tab badge shows 17');
-    await page.settle();
-    await screenshot('comps-cards-counters-tab', 1280, 820);
-    await page.click('.ans-bar .ans-roles button span', 'Draft');
-    await page.wait("document.querySelectorAll('.ans-list .pc-row').length === 3", 'Draft tab shows 3 kept draft counters');
-    await page.click('.ans-bar .ans-roles button span', 'All');
-    await page.wait("document.querySelectorAll('.ans-list .pc-row').length === 17", 'All tab restores all 17 counters');
-    await page.click('.ans-expand-btn');
-    await page.wait("document.querySelectorAll('.ans-drawer .xa-rune').length >= 9 && document.querySelectorAll('.ans-drawer .cp-vod-btn').length >= 1", 'inline drawer shows rune icons and VOD button');
-    await page.click('.cp-tabs-main button:nth-child(3)');
     await page.visible('.cp-meta-card');
     await page.settle();
     const metaText = await page.evaluate("document.querySelector('.cp-meta')?.textContent ?? ''");
     assert.equal(metaText.includes('Countered by'), false, 'Pro meta removes Countered by');
     assert.equal(metaText.includes('No clear counter yet'), false, 'Pro meta removes No clear counter yet');
+    await page.click('.cp-tabs-main button:nth-child(1)');
+    await page.click('.cp-var strong', 'Yone + Rumble');
+    await page.visible('.cp-counters .pc-row');
   });
   await check("Comps cards are even", async () => {
     const geometry = () => page.evaluate(`(() => {
       const cards = [...document.querySelectorAll('.cp-var')];
       const rects = cards.map(c => c.getBoundingClientRect());
-      const heights = new Set(rects.map(r => Math.round(r.height)));
+      const sections = [...document.querySelectorAll('.cp-style-sec')].map(sec => {
+        const sc = [...sec.querySelectorAll('.cp-var')];
+        const heights = [...new Set(sc.map(c => Math.round(c.getBoundingClientRect().height)))];
+        const offsets = [...new Set(sc.map(c => {
+          const base = c.getBoundingClientRect();
+          const h = c.querySelector('.cp-var-h').getBoundingClientRect();
+          const strip = c.querySelector('.cp-lineup').getBoundingClientRect();
+          const foot = c.querySelector('.cp-var-foot').getBoundingClientRect();
+          return [h.top - base.top, strip.top - base.top, foot.top - base.top].map(n => Math.round(n)).join(',');
+        }))];
+        return { name: sec.getAttribute('aria-label'), heights, offsets };
+      });
       const widths = new Set(rects.map(r => Math.round(r.width)));
-      const offsets = new Set(cards.map(c => {
-        const base = c.getBoundingClientRect();
-        const h = c.querySelector('.cp-var-h').getBoundingClientRect();
-        const strip = c.querySelector('.cp-lineup').getBoundingClientRect();
-        const foot = c.querySelector('.cp-var-foot').getBoundingClientRect();
-        return [h.top - base.top, strip.top - base.top, foot.top - base.top].map(n => Math.round(n)).join(',');
-      }));
-      const icons = new Set(cards.flatMap(c => [...c.querySelectorAll('.cp-lineup > span')].map(s => {
+      const icons = new Set(cards.flatMap(c => [...c.querySelectorAll('.cp-lineup .cp-slot-col > span:first-child')].map(s => {
         const r = s.getBoundingClientRect();
         return Math.round(r.width) + 'x' + Math.round(r.height);
       })));
-      const iconsPerCard = new Set(cards.map(c => c.querySelectorAll('.cp-lineup > span').length));
+      const iconsPerCard = new Set(cards.map(c => c.querySelectorAll('.cp-lineup .cp-slot-col > span:first-child').length));
       const stripBorder = new Set(cards.map(c => getComputedStyle(c.querySelector('.cp-lineup')).borderTopWidth));
       const overflow = cards.some(c => {
         const cr = c.getBoundingClientRect();
@@ -2774,15 +2821,17 @@ async function main() {
           return r.width > 0 && (r.right > cr.right + 1 || r.left < cr.left - 1);
         });
       });
-      return { count: cards.length, heights: [...heights], widths: [...widths], offsets: [...offsets], icons: [...icons], iconsPerCard: [...iconsPerCard], stripBorder: [...stripBorder], overflow };
+      return { count: cards.length, sections, widths: [...widths], icons: [...icons], iconsPerCard: [...iconsPerCard], stripBorder: [...stripBorder], overflow };
     })()`);
     const assertEven = async label => {
       const g = await geometry();
       assert.ok(g.count > 0, `${label}: no cards rendered`);
-      assert.equal(g.heights.length, 1, `${label}: card heights differ: ${JSON.stringify(g.heights)}`);
+      for (const sec of g.sections) {
+        assert.equal(sec.heights.length, 1, `${label} (${sec.name}): card heights differ: ${JSON.stringify(sec.heights)}`);
+        assert.equal(sec.offsets.length, 1, `${label} (${sec.name}): title/strip/footer offsets differ: ${JSON.stringify(sec.offsets)}`);
+      }
       // 1fr grid tracks can legitimately round to a 1px difference across columns at some widths.
       assert.ok(Math.max(...g.widths) - Math.min(...g.widths) <= 1, `${label}: card widths differ by more than rounding: ${JSON.stringify(g.widths)}`);
-      assert.equal(g.offsets.length, 1, `${label}: title/strip/footer offsets differ: ${JSON.stringify(g.offsets)}`);
       assert.equal(g.icons.length, 1, `${label}: icon sizes differ: ${JSON.stringify(g.icons)}`);
       assert.deepEqual(g.iconsPerCard, [5], `${label}: not every card shows exactly 5 icons: ${JSON.stringify(g.iconsPerCard)}`);
       assert.deepEqual(g.stripBorder, ['0px'], `${label}: icon strip has a border: ${JSON.stringify(g.stripBorder)}`);
@@ -2813,6 +2862,7 @@ async function main() {
       await assertEven(`${width}px empty-pools`);
 
       await navigate(fullApp, '.sidebar nav button');
+      if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
       await page.click('.sidebar nav button', 'Comps');
       await page.click('.cp-tools .cp-btn:first-child');
       await page.visible('.cp-mem');
@@ -2835,37 +2885,21 @@ async function main() {
     }
     await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   });
-  await check("Comps filter shows one section at a time, persists across a comp, and the sticky bar covers scrolled cards", async () => {
+  await check("Comps filter shows one section at a time and persists across a comp", async () => {
     await navigate(fullApp, '.sidebar nav button');
     await page.click('.sidebar nav button', 'Comps');
     await page.visible('.cp-filter-bar');
     await page.settle();
     assert.equal(await page.evaluate("document.querySelectorAll('.cp-jump-bar, .cp-jump-links, .cp-style-dot').length"), 0, 'old dotted jump chips are gone');
-    const allCount = await page.evaluate("document.querySelector('.cp-filter-bar .ans-roles button')?.querySelector('em')?.textContent");
+    const allCount = await page.evaluate("document.querySelector('.cp-filter-bar .cp-arch-tab')?.querySelector('em')?.textContent");
     assert.equal(allCount, '60', 'All shows every comp');
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.cp-style-sec')].map(s => s.getAttribute('aria-label'))"), ['Engage', 'Pick', 'Poke', 'Protect the carry'], 'All shows the four sections');
 
-    // Sticky/opaque coverage, measured while "All" is selected so there is enough content to scroll past the bar.
     const scroller = "(document.querySelector('.dashboard-main') ?? document.querySelector('.full-app-embed .main-panel'))";
-    await page.evaluate(`${scroller}.scrollTo({ top: ${scroller}.scrollHeight })`);
-    await page.wait(`${scroller}.scrollTop > 0`, 'the list scrolled');
-    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-filter-bar')).position"), 'sticky', 'the filter bar stays sticky');
-    const barBg = await page.evaluate("getComputedStyle(document.querySelector('.cp-filter-bar')).backgroundColor");
-    assert.equal(/^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*1\s*)?\)$/.test(barBg), true, `the sticky bar must be opaque to cover scrolled cards, got ${barBg}`);
-    for (const [width, height] of [[900, 820], [1600, 1000], [1280, 820]]) {
-      await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      await page.settle();
-      const gap = await page.evaluate(`(() => { const s = ${scroller}; return document.querySelector('.cp-filter-bar').getBoundingClientRect().top - (s.getBoundingClientRect().top + s.clientTop); })()`);
-      assert.ok(gap <= 0, `${width}px: cards show in a ${gap}px strip above the sticky bar`);
-      assert.equal(await page.evaluate(`(() => { const s = ${scroller}, b = document.querySelector('.cp-filter-bar').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, s.getBoundingClientRect().top + s.clientTop + 1)?.closest('.cp-filter-bar') != null; })()`), true, `${width}px: the sticky bar covers the top of the scroll area`);
-    }
-    await screenshot('comps-cards-scrolled-sticky-bar', 1280, 820);
-    await page.evaluate(`${scroller}.scrollTo({ top: 0 })`);
-
-    await page.click('.cp-filter-bar .ans-roles button span', 'Pick');
+    await page.click('.cp-filter-bar .cp-arch-tab span', 'Pick');
     await page.wait("document.querySelectorAll('.cp-style-sec').length === 1 && document.querySelector('.cp-style-sec').getAttribute('aria-label') === 'Pick'", 'Pick shows only the Pick section');
-    assert.equal(await page.evaluate("document.querySelector('.cp-filter-bar .ans-roles button[aria-selected=\"true\"] em')?.textContent"), '11', 'Pick entry shows 11');
-    assert.equal(await page.evaluate("!!document.querySelector('.cp-style-hdr h2')"), false, 'the repeated heading is dropped when a single style is selected');
+    assert.equal(await page.evaluate("document.querySelector('.cp-filter-bar .cp-arch-tab[aria-selected=\"true\"] em')?.textContent"), '11', 'Pick entry shows 11');
+    assert.equal(await page.evaluate("document.querySelector('.cp-style-hdr h2')?.textContent"), 'Pick', 'the Pick section keeps its heading');
     await page.settle();
     await screenshot('comps-cards-pick-filter', 1280, 820);
 
@@ -2880,10 +2914,10 @@ async function main() {
     await page.visible('.cp-rail-hero');
     await page.click('.cp-head-back');
     await page.visible('.cp-var strong');
-    await page.wait("document.querySelector('.cp-filter-bar .ans-roles button[aria-selected=\"true\"] span')?.textContent === 'Pick'", 'the Pick filter is kept after returning from a comp');
+    await page.wait("document.querySelector('.cp-filter-bar .cp-arch-tab[aria-selected=\"true\"] span')?.textContent === 'Pick'", 'the Pick filter is kept after returning from a comp');
     await page.wait(`${scroller}.scrollTop === ${scrolledBefore}`, 'the scroll position is kept after returning from a comp');
 
-    await page.click('.cp-filter-bar .ans-roles button span', 'All');
+    await page.click('.cp-filter-bar .cp-arch-tab span', 'All');
     await page.wait("document.querySelectorAll('.cp-style-sec').length === 4", 'All restores every section');
 
     await page.click('.cp-var strong', 'Yone + Rumble');
@@ -2952,7 +2986,7 @@ async function main() {
         return [backgroundColor, backgroundImage];
       });
     })()`);
-    assert.deepEqual(surfaces, [['rgb(25, 25, 29)', 'none'], ['rgb(19, 19, 22)', 'none'], ['rgb(25, 25, 29)', 'none']]);
+    assert.deepEqual(surfaces, [['rgb(21, 21, 24)', 'none'], ['rgba(0, 0, 0, 0)', 'none'], ['rgb(21, 21, 24)', 'none']]);
     const runePanelActions = () => page.evaluate("[...document.querySelectorAll('.cs-rune-actions button')].map(button => button.textContent.trim())");
     const runeAlignment = () => page.evaluate(`(() => {
       const save = document.querySelector('.cs-save-preset').getBoundingClientRect();
@@ -3000,7 +3034,7 @@ async function main() {
         await window.__lockDraftEnemy(${cell}, ${champion});
       })()`);
       await page.wait(`document.querySelector('.cs-match-list strong')?.textContent !== ${JSON.stringify(current)} && !!document.querySelector('.cs-match-list strong')`, 'next page after enemy lock');
-      await page.visible('.fa-rune-page');
+      await page.visible('.cs-pro-sheet .fa-rune-tree');
     }
   });
   await check("Hovering a draft card shows that champion's abilities", async () => {

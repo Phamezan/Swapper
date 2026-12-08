@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ChevronRight } from "lucide-react";
 import type { Account } from "../App";
@@ -23,8 +23,7 @@ const EMPTY_ROLES: RoleRecord[] = Object.keys(roleLabels).map(role => ({ role, w
 
 export { crestForTier as crestSlug } from "./buildLogic";
 import { crestForTier as crestSlug } from "./buildLogic";
-import { LpGraph } from "./LpGraph";
-import { DashBackdrop } from "./DashBackdrop";
+import { LpGraph, useLpGraph } from "./LpGraph";
 import { MmrLine } from "./MmrLine";
 
 export function titleCase(text: string) {
@@ -93,7 +92,9 @@ export function Dashboard(props: Props) {
   const { snapshot, onOpenChampion, stale = false } = props;
   const [queue, setQueue] = useState(() => defaultQueue(snapshot.games));
   const [benches, setBenches] = useState<Record<string, Bench>>({});
-  const games = newestFirst(snapshot.games).filter(game => queue === "all" || game.queue === queue);
+  const allGames = newestFirst(snapshot.games);
+  const games = allGames.filter(game => queue === "all" || game.queue === queue);
+  const graph = useLpGraph(snapshot.lpHistory);
   const summary = snapshot.summaries[queue] ?? (queue === "all" ? snapshot.summaries.all : { metrics: [], champions: [], roles: EMPTY_ROLES });
   const name = (id: number) => snapshot.championNames[id] ?? `Champion ${id}`;
   const tier = snapshot.rank?.tier ?? "";
@@ -109,12 +110,11 @@ export function Dashboard(props: Props) {
   }, [picks, tier]);
   const listed = props.justEnded && !snapshot.games.some(game => game.id === props.justEnded!.id) ? [props.justEnded, ...games] : games;
   useEffect(() => { document.querySelector(".match-row.is-last")?.scrollIntoView({ block: "nearest" }); }, []);
-  return <div className={`dash-v2${stale ? " is-stale" : ""}`} onPointerMove={spotlight}>
+  return <div className={`dash-v2${stale ? " is-stale" : ""}`}>
     <div className="dash-hero">
-    <DashBackdrop />
     <div className="dash-top">
-      <TodayCard games={snapshot.games} rank={snapshot.rank} history={snapshot.lpHistory} mmr={snapshot.mmr} live={inGamePhases.has(props.phase)} onOpenLive={props.onOpenLive} />
-      <RankCard snapshot={snapshot} stale={stale} />
+      <RankCard snapshot={snapshot} stale={stale} graph={graph} queue={queue} />
+      <TodayCard games={allGames} name={name} rank={snapshot.rank} history={snapshot.lpHistory} graph={graph} mmr={snapshot.mmr} live={inGamePhases.has(props.phase)} onOpenLive={props.onOpenLive} />
     </div>
     <Performance games={games} queue={queue} onQueue={setQueue} benches={benches} tier={tier} name={name} />
     </div>
@@ -136,15 +136,6 @@ export function Dashboard(props: Props) {
       </section>
     </div>
   </div>;
-}
-
-/** Tells the top panel where the pointer is, for the light that follows it (dashboard.css). */
-function spotlight(event: PointerEvent<HTMLElement>) {
-  const card = (event.target as Element).closest<HTMLElement>(".dash-hero");
-  if (!card) return;
-  const box = card.getBoundingClientRect();
-  card.style.setProperty("--mx", `${event.clientX - box.left}px`);
-  card.style.setProperty("--my", `${event.clientY - box.top}px`);
 }
 
 const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
@@ -174,10 +165,10 @@ function ChampCard({ c, name, onOpen }: { c: ChampionRecord; name: string; onOpe
 
 /** Placeholder shaped like the Dashboard while the first snapshot loads. */
 export function DashboardSkeleton() {
-  // Same shape as the loaded page: one hero card (today, rank and graph over five stat tiles), then the match list.
+  // Same shape as the loaded page: one hero card (rank and graph, today, over five stat tiles), then the match list.
   return <div className="dash-v2">
     <div className="dash-hero">
-      <div className="dash-top"><Skeleton label="Loading today" rows={1} height={250} /><Skeleton label="Loading rank" rows={1} height={250} /></div>
+      <div className="dash-top"><Skeleton label="Loading rank" rows={1} height={250} /><Skeleton label="Loading today" rows={1} height={250} /></div>
       <Skeleton label="Loading performance" rows={1} height={150} />
     </div>
     <Skeleton label="Loading match history" rows={5} height={76} />
@@ -194,12 +185,15 @@ function NoMatches({ queue, hasOthers, onShowAll }: { queue: string; hasOthers: 
 
 const inGamePhases = new Set(["GameStart", "InProgress", "Reconnect"]);
 
-function TodayCard({ games, rank, history, mmr, live, onOpenLive }: { games: Game[]; rank: Snapshot["rank"]; history?: LpPoint[]; mmr?: Mmr | null; live: boolean; onOpenLive: () => void }) {
+function TodayCard({ games, name, rank, history, graph, mmr, live, onOpenLive }: {
+  games: Game[]; name: (id: number) => string; rank: Snapshot["rank"]; history?: LpPoint[];
+  graph: ReturnType<typeof useLpGraph>; mmr?: Mmr | null; live: boolean; onOpenLive: () => void;
+}) {
   const day = today(games, Date.now(), rank, history);
   const since = day.since == null ? "no games yet" : `since ${new Date(day.since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   const none = day.games === 0;
   // Today's results, newest first; `since` is today's first game.
-  const results = day.since == null ? [] : newestFirst(games).filter(g => g.createdAt >= day.since!).map(g => g.win);
+  const results = day.since == null ? [] : games.filter(g => g.createdAt >= day.since!).map(g => g.win);
   const run = results.findIndex(win => win !== results[0]);
   const streak = run < 0 ? results.length : run;
   return <section className="panel today-card" aria-label="Today">
@@ -216,7 +210,37 @@ function TodayCard({ games, rank, history, mmr, live, onOpenLive }: { games: Gam
       {streak >= 2 && <small className={results[0] ? "up" : "down"}>{streak} {results[0] ? "win" : "loss"} streak</small>}
     </div>}
     {mmr && <MmrLine mmr={mmr} explain={`Swapper's estimate, not Riot's: the average Solo/Duo rank of the other players in your last ${mmr.games} ranked ${mmr.games === 1 ? "game" : "games"}, as recorded when each game started (current ranks for games before Swapper recorded them).`} />}
+    {none && <TodayRecap lastGame={games[0]} name={name} rank={rank} graph={graph} />}
   </section>;
+}
+
+function TodayRecap({ lastGame, name, rank, graph }: {
+  lastGame?: Game; name: (id: number) => string; rank: Snapshot["rank"]; graph: ReturnType<typeof useLpGraph>;
+}) {
+  const progress = rank && rankProgress(rank);
+  const deltas = [
+    { label: "Last 7 days", lp: graph?.week },
+    { label: "Last 30 days", lp: graph?.month },
+  ];
+
+  return <>
+    {(lastGame || deltas.some(row => row.lp != null)) && <dl className="today-recap">
+      {lastGame && <div>
+        <dt>Last match</dt>
+        <dd><span>{name(lastGame.championId)}</span><b className={lastGame.win ? "up" : "down"}>{lastGame.win ? "Win" : "Loss"}</b><small>{fmtAgo(lastGame.createdAt)}</small></dd>
+      </div>}
+      {deltas.map(({ label, lp }) => lp != null && <div key={label}>
+        <dt>{label}</dt>
+        <dd className={lp === 0 ? "" : lp > 0 ? "up" : "down"}>{lp > 0 ? "+" : ""}{lp} LP</dd>
+      </div>)}
+    </dl>}
+    {rank && <div className="today-progress">
+      <div><span>{titleCase(rank.tier)} {rank.division} <b>{rank.lp} LP</b></span>
+        {progress?.next && <strong>{progress.toNext} LP to {progress.next}</strong>}
+      </div>
+      {progress?.next && <progress max={100} value={progress.lp} aria-label={`LP toward ${progress.next}`} />}
+    </div>}
+  </>;
 }
 
 /** The full ranked emblem art for a tier slug, or null until (or unless) it loads. */
@@ -231,12 +255,14 @@ function useRankEmblem(tier: string) {
   return url;
 }
 
-function RankCard({ snapshot, stale }: { snapshot: Snapshot; stale: boolean }) {
+function RankCard({ snapshot, stale, graph, queue }: {
+  snapshot: Snapshot; stale: boolean; graph: ReturnType<typeof useLpGraph>; queue: string;
+}) {
   const rank = snapshot.rank;
   const total = rank ? rank.wins + rank.losses : 0;
-  const queue = <small>Ranked Solo/Duo{stale && `, saved ${fmtAgo(snapshot.fetchedAt)}`}</small>;
+  const queueNote = <small>Ranked Solo/Duo{stale && `, saved ${fmtAgo(snapshot.fetchedAt)}`}</small>;
   if (!rank) return <section className="panel rank-card" aria-label="Ranked progress">
-    <div className="card-head"><h2>Unranked</h2>{queue}</div>
+    <div className="card-head"><h2>Unranked</h2>{queueNote}</div>
     <p className="rank-empty">Finish placements to see progress.</p>
   </section>;
   const name = `${titleCase(rank.tier)} ${rank.division}`.trim();
@@ -245,7 +271,7 @@ function RankCard({ snapshot, stale }: { snapshot: Snapshot; stale: boolean }) {
     <div className="rank-summary">
       <RankGauge rank={rank} name={name} />
       <div className="rank-id">
-        {queue}<h2>{name}</h2><b className="rank-lp">{rank.lp}<small>LP</small></b>
+        {queueNote}<h2>{name}</h2><b className="rank-lp">{rank.lp}<small>LP</small></b>
         {total > 0 && <div className="rank-record" aria-label={`${pct(rank.wins, total)}% win rate, ${rank.wins} wins, ${rank.losses} losses`}>
           <strong className={rank.wins * 2 >= total ? "up" : "down"}>{pct(rank.wins, total)}%<small>WR</small></strong>
           <span aria-hidden><b className="up">{rank.wins}W</b><em>{total} games</em><b className="down">{rank.losses}L</b></span>
@@ -253,7 +279,7 @@ function RankCard({ snapshot, stale }: { snapshot: Snapshot; stale: boolean }) {
         </div>}
       </div>
     </div>
-    <LpGraph history={snapshot.lpHistory} /></div>
+    <LpGraph key={queue} graph={graph} /></div>
   </section>;
 }
 
@@ -287,10 +313,24 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
   const rows = tiles(games, benches, tierLabel(tier), name);
   const wins = games.filter(g => g.win).length;
   const recent = games.slice(0, FORM_GAMES);
+  const queueBar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = queueBar.current!;
+    const active = bar.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (!active) return;
+    const measure = () => {
+      bar.style.setProperty("--queue-x", `${active.offsetLeft}px`);
+      bar.style.setProperty("--queue-width", `${active.offsetWidth}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const button of bar.children) observer.observe(button);
+    return () => observer.disconnect();
+  }, [queue]);
   return <section className="panel performance" aria-labelledby="performance-title">
     <div className="performance-head">
       <h2 id="performance-title">Performance</h2>
-      <div className="fa-seg" role="group" aria-label="Queue">
+      <div ref={queueBar} className="fa-seg performance-queue" role="group" aria-label="Queue">
         {Object.entries(queueLabels).map(([value, label]) => <button key={value} aria-pressed={queue === value} onClick={() => onQueue(value)}>{label}</button>)}
       </div>
       <div className="wl-strip" aria-label={`${wins} wins, ${games.length - wins} losses, newest first`}>

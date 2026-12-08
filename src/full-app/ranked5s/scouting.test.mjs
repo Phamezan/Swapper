@@ -71,22 +71,54 @@ test("the list says why it is empty: all five locked, or no champions yet", () =
   assert.deepEqual([note(true), note(false)], ["All five enemies locked in", "Waiting for the enemies' champions"]);
 });
 
-test("only a champion your team hovers wears the Team hover tag, read out once", () => {
-  const row = championId => ({ championId, chance: .5, winRate: null, games: 0, contributors: [] });
+test("your team's hover is read out once and cannot be banned, without a tag or dimming", () => {
+  const row = championId => ({ championId, chance: .5, winRate: null, games: 0, mastery: 0, contributors: [] });
   const { render } = load("./LikelyPicks.tsx");
   const rows = nodes(render(({ LikelyPicks }) => LikelyPicks({ scouting: { likely: [row(1), row(2)], enemies: [], allyHovers: new Set([1]) }, names: new Map([[1, "Ahri"], [2, "Zed"]]), banTurn: 0, busy: false, onSelect() {} }))).filter(node => node.type === "button");
-  const tags = rows.map(button => nodes(button).filter(node => node.props?.className === "r5-own-tag").map(({ props }) => [props.children, props["aria-hidden"]]));
-  assert.deepEqual(tags, [[["Team hover", "true"]], []]);
-  assert.deepEqual(rows.map(({ props }) => [props["aria-label"].split("your team's hover").length - 1, props["aria-disabled"]]), [[1, true], [0, false]]);
+  assert.deepEqual(rows.map(({ props }) => [props["aria-label"].split("your team's hover").length - 1, props["aria-disabled"], props.className]), [[1, true, "r5-pick"], [0, false, "r5-pick"]]);
 });
 
-test("only the strongest player's picks carry the brass class, also when your team hovers one", () => {
-  const row = (championId, strong) => ({ championId, strong, chance: .5, winRate: null, games: 0, contributors: [] });
+test("a pick shows a mastery badge from 50k, stepped by tier, and no Team hover, Crown or Target badge", () => {
+  const row = (championId, mastery) => ({ championId, mastery, strong: true, comfort: true, chance: .5, winRate: null, games: 0, contributors: [] });
   const { render } = load("./LikelyPicks.tsx");
-  const rows = nodes(render(({ LikelyPicks }) => LikelyPicks({ scouting: { likely: [row(1, true), row(2, true), row(3, false)], enemies: [], allyHovers: new Set([2]) }, names: new Map(), busy: false, onSelect() {} }))).filter(node => node.type === "button");
-  assert.deepEqual(rows.map(({ props }) => props.className), ["r5-pick is-strong", "r5-pick is-own is-strong", "r5-pick"]);
-  assert.deepEqual(rows.map(button => nodes(button).some(node => node.type === "tooltip" && node.props.label === "Strongest player")), [true, true, false]);
-  assert.deepEqual(rows.map(button => nodes(button).some(node => node.props?.className === "r5-own-tag")), [false, true, false]);
+  const all = nodes(render(({ LikelyPicks }) => LikelyPicks({ scouting: { likely: [row(1, 49_999), row(2, 85_000), row(3, 428_150), row(4, 620_000), row(5, 1_250_000)], enemies: [], allyHovers: new Set([1]) }, names: new Map(), busy: false, onSelect() {} })));
+  const badges = all.filter(node => node.props?.className?.startsWith("r5-mastery")).map(({ props }) => [props.className, props.children[1]]);
+  assert.deepEqual(badges, [["r5-mastery", "85k"], ["r5-mastery is-mastery-mid", "428k"], ["r5-mastery is-mastery-high", "620k"], ["r5-mastery is-mastery-apex", "1.2M"]]);
+  assert.ok(all.some(node => node.type === "tooltip" && node.props.label === "428,150 mastery points"));
+  assert.ok(!all.some(node => ["r5-own-tag", "r5-reason"].includes(node.props?.className) || node.props?.children === "Team hover"));
+  assert.ok(!all.some(node => node.type === "tooltip" && ["Strongest player", "Off comfort"].includes(node.props.label)));
+  const labels = all.filter(node => node.type === "button").map(({ props }) => props["aria-label"]);
+  assert.deepEqual(labels.map(label => label.match(/(\S+) mastery/)?.[1] ?? ""), ["", "85k", "428k", "620k", "1.2M"]);
+});
+
+test("hovering a pick lights its players' rows and the card with that champion; hovering a player lights their picks", () => {
+  const none = { top: 0, jungle: 0, mid: 0, adc: 0, support: 0 };
+  const matrix = [{ enemy: enemy("a"), shares: { ...none, mid: .7, top: .3 }, champions: { ...none, mid: 10, top: 11 }, main: "mid" }, { enemy: enemy("b"), shares: { ...none, adc: 1 }, champions: { ...none, adc: 20 }, main: "adc" }];
+  const { exports } = load("./RoleMatrix.tsx");
+  const links = [];
+  const show = link => nodes(exports.RoleMatrix({ scouting: { matrix, pools: {}, gone: new Set() }, names: new Map(), link, onLink: value => links.push(value) }));
+  const rowsOf = all => all.filter(node => node.props?.role === "group").map(({ props }) => props.className);
+  const lit = all => all.filter(node => node.type === "button" && node.props.className.includes("is-on")).map(({ props }) => props["aria-label"]);
+  assert.deepEqual(rowsOf(show(null)), ["r5-row", "r5-row"]);
+  const byChampion = show({ kind: "pick", championId: 11, contributors: [{ puuid: "a", role: "top" }] });
+  assert.deepEqual(rowsOf(byChampion), ["r5-row is-on", "r5-row is-dim"]);
+  assert.deepEqual(lit(byChampion), ["Example a Top 30%"]);
+  assert.deepEqual(lit(show({ kind: "pick", championId: 99, contributors: [{ puuid: "a", role: "mid" }] })), ["Example a Mid 70%"], "else the card of that role");
+  assert.deepEqual(rowsOf(show({ kind: "player", puuid: "a" })), ["r5-row", "r5-row"], "a hovered player changes nothing in the matrix");
+  const group = show(null).find(node => node.props?.role === "group").props;
+  group.onPointerEnter(); group.onPointerLeave();
+  assert.deepEqual(links, [{ kind: "player", puuid: "a" }, null]);
+  const row = (championId, puuid) => ({ championId, mastery: 0, chance: .5, winRate: null, games: 0, contributors: [{ puuid, role: "mid", chance: .5 }] });
+  const list = load("./LikelyPicks.tsx");
+  const picks = link => nodes(list.render(({ LikelyPicks }) => LikelyPicks({ scouting: { likely: [row(1, "a"), row(2, "b")], enemies: [], allyHovers: new Set() }, names: new Map(), busy: false, onSelect() {}, link, onLink: value => links.push(value) })));
+  const classes = all => all.filter(node => node.type === "button").map(({ props }) => props.className);
+  assert.deepEqual(classes(picks({ kind: "player", puuid: "b" })), ["r5-pick is-dim", "r5-pick is-on"]);
+  assert.deepEqual(classes(picks(null)), ["r5-pick", "r5-pick"]);
+  const item = picks(null).find(node => node.type === "li").props;
+  item.onPointerEnter();
+  assert.deepEqual(links.at(-1), { kind: "pick", championId: 1, contributors: [{ puuid: "a", role: "mid" }] });
+  item.onPointerLeave();
+  assert.equal(links.at(-1), null);
 });
 
 const flyout = kind => {
@@ -189,42 +221,25 @@ test("a cell lists every champion of that role, most played first, the gone ones
   assert.ok(all.some(node => node.props?.className === "r5-fly-role" && node.props.children.includes("40%")));
 });
 
-test("the matrix shows the played roles only, most played first, and no earlier games", () => {
+test("the matrix shows the main role, its off-roles and more of the main role, and no earlier games", () => {
   const { exports } = load("./RoleMatrix.tsx");
   const none = { top: 0, jungle: 0, mid: 0, adc: 0, support: 0 };
   const player = { ...longPool, met: [{ championId: 10, role: "mid", youWon: true, at, queue: "ranked5s" }] };
-  const show = shares => nodes(exports.RoleMatrix({ scouting: { pools, matrix: [{ enemy: player, shares: { ...none, ...shares }, champions: { ...none, mid: 20 }, main: "mid" }], gone: new Set() }, names: new Map() }));
+  const show = (shares, main = "mid") => nodes(exports.RoleMatrix({ scouting: { pools, matrix: [{ enemy: player, shares: { ...none, ...shares }, champions: { ...none, mid: 20, top: 30 }, main }], gone: new Set() }, names: new Map([[10, "Ten"], [20, "Ekko"]]) }));
   const all = show({ top: 0.25, mid: 0.75 });
   const open = all.filter(node => node.type === "role flyout").map(({ props }) => [props.role, props.share, props.children.type]);
-  assert.deepEqual(open, [["mid", 0.75, "button"], ["top", 0.25, "button"]]);
+  assert.deepEqual(open, [["mid", 0.75, "button"], ["top", 0.25, "button"], ["mid", 0.75, "button"], ["mid", 0.75, "button"], ["mid", 0.75, "button"]]);
+  assert.deepEqual(all.filter(node => node.type === "button" && node.props.className.startsWith("r5-cell")).map(({ props }) => [props.className, props["aria-label"]]), [
+    ["r5-cell is-hero", "Example long Mid 75%, Ekko"], ["r5-cell is-mini is-off-role", "Example long Top 25%"],
+    ["r5-cell is-mini is-main-pool", "Example long Mid, Ten, 3 games"], ["r5-cell is-mini is-main-pool", "Example long Mid, 1 game"], ["r5-cell is-mini is-main-pool", "Example long Mid, 1 game"],
+  ]);
+  assert.equal(nodes(all.find(node => node.props?.className === "r5-cell is-hero")).find(node => node.type === "small").props.children, "Mid", "the hero shows only the role name");
+  assert.equal(all.filter(node => node.type === "u").length, 0, "no share bar");
   assert.ok(!all.some(node => ["r5-none", "r5-met"].includes(node.props?.className) || node.type === "tooltip"));
   assert.equal(nodes(all.find(node => node.type === "enemy flyout").props.children).find(node => node.type === "crest").props.tier, "all", "the crest beside the rank");
-  const empty = show({});
+  const empty = show({}, null);
   assert.ok(!empty.some(node => node.type === "role flyout"));
   assert.equal(empty.find(node => node.props?.className === "r5-none").props.children, "No role history");
-});
-
-test("the hero, full-height slices and stacked pairs follow the number of played roles", () => {
-  const { exports } = load("./RoleMatrix.tsx");
-  const order = ["mid", "top", "adc", "jungle", "support"], dealt = [.4, .25, .2, .1, .05];
-  const deal = (count, values) => Object.fromEntries(order.map((role, i) => [role, i < count ? values[i] : 0]));
-  const show = count => nodes(exports.RoleMatrix({ scouting: { pools: {}, matrix: [{ enemy: enemy("slices"), shares: deal(count, dealt), champions: deal(count, [10, 11, 12, 13, 14]), main: "mid" }], gone: new Set() }, names: new Map([[10, "Ten"], [11, "Eleven"]]) }));
-  const layouts = [[], ["is-hero"], ["is-hero", "is-tall"], ["is-hero", "is-tall", "is-tall"], ["is-hero", "is-tall", "is-stacked", "is-stacked"], ["is-hero", "is-stacked", "is-stacked", "is-stacked", "is-stacked"]];
-  const pairs = [[], [], [], [], [["adc", "jungle"]], [["top", "adc"], ["jungle", "support"]]];
-  const labels = ["Mid 40%, Ten", "Top 25%, Eleven", "Bot 20%", "Jungle 10%", "Support 5%"].map(label => `Example slices ${label}`);
-  const rolesIn = all => all.filter(node => node.type === "role flyout").map(({ props }) => props.role);
-  for (const [count, kinds] of layouts.entries()) {
-    const all = show(count);
-    const cells = all.filter(node => node.props?.className?.startsWith("r5-cell "));
-    assert.deepEqual(cells.map(({ props }) => props.className), kinds.map(kind => `r5-cell ${kind}`));
-    assert.deepEqual(rolesIn(all), order.slice(0, count));
-    assert.deepEqual(all.filter(node => node.props?.className === "r5-pair").map(pair => rolesIn(nodes(pair))), pairs[count]);
-    assert.equal(all.filter(node => node.type === "u").length, count ? 1 : 0, "one share bar, in the hero");
-    assert.equal(all.filter(node => node.props?.className === "r5-cell-art").length, count);
-    assert.equal(all.some(node => node.props?.className === "r5-none"), count === 0);
-    assert.equal(all.find(node => node.props?.role === "group").props["aria-label"], "Example slices");
-    assert.deepEqual(cells.map(({ props }) => props["aria-label"]), labels.slice(0, count));
-  }
 });
 
 test("a role without a champion shows no art", () => {
@@ -232,6 +247,7 @@ test("a role without a champion shows no art", () => {
   const none = { top: 0, jungle: 0, mid: 0, adc: 0, support: 0 };
   const all = nodes(exports.RoleMatrix({ scouting: { pools: {}, matrix: [{ enemy: enemy("bare"), shares: { ...none, mid: 1 }, champions: none, main: "mid" }], gone: new Set() }, names: new Map() }));
   assert.ok(!all.some(node => node.props?.className === "r5-cell-art"));
+  assert.ok(!all.some(node => node.props?.className === "r5-off-grid"), "nothing to fill the small cards with");
   assert.equal(all.find(node => node.props?.className === "r5-cell is-hero").props["aria-label"], "Example bare Mid 100%");
 });
 

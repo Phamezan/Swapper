@@ -123,7 +123,7 @@ pub(super) fn saved(accounts: &[String]) -> BTreeMap<u64, PastGame> {
 
 /// Called with the finished games matchup records import, and their file, which this store's sits beside.
 pub(crate) fn import(records: &Path, own: &str, games: &[&Value]) {
-    let games = games.iter().filter_map(|g| past_game(g, own)).filter(|(_, g)| g.queue == Queue::Ranked5s).collect();
+    let games = games.iter().filter_map(|g| past_game(g, own)).filter(|(_, g)| matches!(g.queue, Queue::Ranked5s | Queue::Clash)).collect();
     if let Err(error) = remember_at(&records.with_file_name(FILE), own, games) {
         eprintln!("Ranked 5s games not saved: {error}");
     }

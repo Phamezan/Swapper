@@ -200,6 +200,7 @@ fn recipe_catalog(items: &[(i64, &[i64], &[i64], bool)]) -> items::Catalog {
                 to: to.to_vec(),
                 price_total: 3000,
                 categories: if *boots { vec!["Boots".into()] } else { vec![] },
+                ..Default::default()
             })
             .collect(),
     )

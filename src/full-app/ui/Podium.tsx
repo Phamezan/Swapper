@@ -1,7 +1,7 @@
 import { MotionSlot } from "./MotionSlot";
 import { useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, SearchIcon, SettingsIcon, SwitchIcon } from "./icons";
+import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, ReorderIcon, SearchIcon, SwitchIcon } from "./icons";
 import { Tooltip } from "./Tooltip";
 import type { Account } from "../../App";
 import { BrandIcon } from "../../components/BrandIcon";
@@ -65,11 +65,11 @@ export function Podium({ who, connected, open, crest, disabled, pending, trouble
 }
 
 /** Account rows keep identity and rank together; Popover owns placement and dismissal. */
-export function AccountPicker({ accounts, activeId, activeRank, cards, disabled, closed, openLabel = "Open League", onSwitch, onRestart, onManage }: {
+export function AccountPicker({ accounts, activeId, activeRank, cards, disabled, closed, openLabel = "Open League", onSwitch, onRestart, onReorder }: {
   accounts: Account[]; activeId: string | null; cards: Record<string, AccountCard>; disabled: boolean; closed?: boolean;
   /** What the current account's action says when the client is closed, e.g. "Open VALORANT". */
   openLabel?: string;
-  activeRank: Snapshot["rank"]; onSwitch: (id: string) => void; onRestart: () => void; onManage: () => void;
+  activeRank: Snapshot["rank"]; onSwitch: (id: string) => void; onRestart: () => void; onReorder: () => void;
 }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
@@ -107,7 +107,7 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
       {!shown.length && <p className="picker-empty">{accounts.length ? "No matches." : "No saved accounts yet."}</p>}
     </div>
     <div className="picker-foot">
-      <button type="button" onClick={onManage}><SettingsIcon size={18} aria-hidden />Manage accounts</button>
+      <button type="button" disabled={disabled || accounts.length < 2} onClick={onReorder}><ReorderIcon size={18} aria-hidden />Reorder</button>
       <Tooltip label={addHint}><button type="button" className="picker-info" aria-label={addHint}><InfoIcon size={17} aria-hidden /></button></Tooltip>
     </div>
   </Popover.Content></Popover.Portal>;

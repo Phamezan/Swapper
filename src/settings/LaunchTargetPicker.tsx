@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import type { LaunchTarget } from "../app/types";
 import { LAUNCH_TARGET_NAMES, launchOverride, resolveLaunchTarget } from "../app/launchTarget";
 import { Tooltip } from "../full-app/ui/Tooltip";
@@ -32,27 +32,30 @@ type Props = {
   global?: LaunchTarget;
   /** Marks only, each named by a Tooltip (needs the full app's TooltipProvider). */
   iconOnly?: boolean;
-};
+} & Omit<ComponentPropsWithRef<"div">, "onChange">;
 
 /** What a switch opens afterwards: the house segmented control, with each game's mark and accent. */
-export function LaunchTargetPicker({ label, value, onChange, disabled, global, perAccount, iconOnly }: Props) {
+// Extra div props and the ref land on the root, so a Radix `asChild` anchor (PuffballHint) can wrap the picker.
+export function LaunchTargetPicker({ label, value, onChange, disabled, global, perAccount, iconOnly, ...root }: Props) {
   const shown = resolveLaunchTarget(value, global);
   return (
     // The wrapper is the size container: when four labels don't fit, unpicked games show only their mark.
-    <div className="launch-picker-fit"><div className={`segmented launch-picker${iconOnly ? " is-icon-only" : ""}`} role="group" aria-label={label}>
+    <div {...root} className="launch-picker-fit"><div className={`segmented launch-picker${iconOnly ? " is-icon-only" : ""}`} role="group" aria-label={label}>
       {TARGETS.map(id => {
         const on = shown === id;
         const following = perAccount && on && value === null;
-        const name = following && iconOnly ? `${LAUNCH_TARGET_NAMES[id]} (default)` : LAUNCH_TARGET_NAMES[id];
+        const name = LAUNCH_TARGET_NAMES[id];
+        // Icons alone don't say what a click does, so their names do.
+        const action = !on ? `Open ${name} on swap` : following ? `Opens ${name} on swap (default)` : `Opens ${name} on swap`;
         const button = (
           <button key={id} type="button" data-game={id} disabled={disabled} className={on ? "is-on" : ""} aria-pressed={on}
-            aria-label={iconOnly ? name : undefined} title={!iconOnly && following ? "Following Settings" : undefined}
+            aria-label={iconOnly ? action : undefined} title={!iconOnly && following ? "Following Settings" : undefined}
             onClick={() => onChange(perAccount ? launchOverride(id, global) : id)}>
             <svg width={iconOnly ? 16 : 14} height={iconOnly ? 16 : 14} viewBox="0 0 24 24" aria-hidden focusable="false">{MARKS[id]}</svg>
             {!iconOnly && <span>{name}</span>}
           </button>
         );
-        return iconOnly ? <Tooltip key={id} label={name}>{button}</Tooltip> : button;
+        return iconOnly ? <Tooltip key={id} label={action}>{button}</Tooltip> : button;
       })}
     </div></div>
   );

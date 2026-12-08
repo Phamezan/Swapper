@@ -28,8 +28,10 @@ const FORCE_ONLY: &[&str] = &[
 const GAMES: &[&str] = &[
     "League of Legends.exe",
     "LeagueofLegends.exe",
+    "TFTClient-Win64-Shipping.exe",
     "VALORANT-Win64-Shipping.exe",
 ];
+const GAME_LAUNCHERS: &[&str] = &["TFTClient.exe", "VALORANT.exe"];
 
 /// Why a Riot process check refused to let a switch continue.
 ///
@@ -72,7 +74,14 @@ pub(crate) fn ensure_no_game() -> Result<(), ProcessStateError> {
 
 /// Display name for an image in [`GAMES`].
 fn game_name(image: &str) -> &'static str {
-    if image.to_ascii_uppercase().starts_with("VALORANT") { "VALORANT" } else { "League of Legends" }
+    let image = image.to_ascii_uppercase();
+    if image.starts_with("VALORANT") {
+        "VALORANT"
+    } else if image.starts_with("TFT") {
+        "TFT"
+    } else {
+        "League of Legends"
+    }
 }
 
 /// Whether any Riot client process is running; an unreadable process table
@@ -81,23 +90,35 @@ pub(crate) fn client_running() -> bool {
     process::any_running(CLIENTS).unwrap_or(false)
 }
 
-/// Stop every Riot client process so the accounts can be swapped.
+/// Stop the Riot clients, including games when the user confirms.
 ///
-/// The game check is part of the same snapshot that collects the kill
-/// targets, so a running game can never be terminated as a side effect of a
-/// switch. Processes are asked to close themselves first; only what survives
-/// is force killed, in parallel, with console windows hidden.
+/// Without confirmation, the snapshot that collects stop targets also checks
+/// for running games. Processes are asked to close themselves first; only what
+/// survives is force killed, in parallel, with console windows hidden.
 ///
 /// An unreadable process table aborts the switch instead of being treated as
 /// "no clients and no game".
-fn stop_clients() -> Result<StopReport, ProcessStateError> {
+fn stop_clients(force: bool) -> Result<StopReport, ProcessStateError> {
+    stop_clients_with(force, process::stop_images)
+}
+
+fn stop_clients_with(
+    force: bool,
+    stop: impl FnOnce(&[&str], &[&str], StopOptions) -> Result<StopReport, StopError>,
+) -> Result<StopReport, ProcessStateError> {
     let options = StopOptions {
         force_only: FORCE_ONLY,
         // The League client rarely closes on request; live swaps showed it needing the kill anyway.
         grace: std::time::Duration::from_millis(200),
         ..StopOptions::default()
     };
-    match process::stop_images(CLIENTS, GAMES, options) {
+    let result = if force {
+        let targets = [CLIENTS, GAMES, GAME_LAUNCHERS].concat();
+        stop(&targets, &[], options)
+    } else {
+        stop(CLIENTS, GAMES, options)
+    };
+    match result {
         Ok(report) => Ok(report),
         Err(StopError::ForbiddenPresent) => Err(ProcessStateError::GameRunning(None)),
         Err(StopError::StillRunning(_)) => Err(ProcessStateError::ClientStillRunning),
@@ -195,7 +216,8 @@ fn launch(path: &Path, args: &[&str]) -> Result<(), String> {
 fn deceive_arg(target: LaunchTarget) -> &'static str {
     match target {
         LaunchTarget::RiotClient => "riotclient",
-        LaunchTarget::League | LaunchTarget::Tft => "lol",
+        LaunchTarget::League => "lol",
+        LaunchTarget::Tft => "teamfighttactics",
         LaunchTarget::Valorant => "valorant",
     }
 }
@@ -381,7 +403,7 @@ pub fn begin_add(config: &mut Config, detection: &Detection) -> Result<(), Strin
     // Verify the live identity while Riot Client is still running, so a
     // manual Riot login change can never corrupt the active account's vault.
     verify_before_stop(config, detection)?;
-    stop_clients().map_err(|error| error.message())?;
+    stop_clients(false).map_err(|error| error.message())?;
     refresh_active(config, detection)?;
     vault::clear_live()?;
     let previous_active = config.active_id;
@@ -425,7 +447,7 @@ pub fn complete_add(config: &mut Config, identity: &DetectedIdentity) -> Result<
     {
         // Already saved: refresh that account's metadata and session in place
         // instead of creating a duplicate account or vault entry.
-        stop_clients().map_err(|error| error.message())?;
+        stop_clients(false).map_err(|error| error.message())?;
         let snapshot = vault::capture()?;
         let new_vault = vault::save_snapshot(&snapshot)?;
         let previous = config.accounts[index].clone();
@@ -446,7 +468,7 @@ pub fn complete_add(config: &mut Config, identity: &DetectedIdentity) -> Result<
     if conflicting_riot_id(config, identity) {
         return Err("That Riot ID is already saved differently. Remove one, then add again.".into());
     }
-    stop_clients().map_err(|error| error.message())?;
+    stop_clients(false).map_err(|error| error.message())?;
     let snapshot = vault::capture()?;
     let vault_id = vault::save_snapshot(&snapshot)?;
     let account = Account {
@@ -537,6 +559,8 @@ pub fn switch_account(
     id: Uuid,
     bundled_deceive: &Path,
     detection: &Detection,
+    launch_target: LaunchTarget,
+    force: bool,
     // Called once the instant refusals are out of the way, so a refused switch never announces itself.
     on_started: impl FnOnce(),
 ) -> Result<(), SwitchFailure> {
@@ -545,7 +569,9 @@ pub fn switch_account(
     if config.active_id.is_none() && vault::live_session_exists()? {
         return Err(SwitchFailure::new(SwitchFailureKind::Other, "Save your current sign-in first, then switch accounts."));
     }
-    ensure_no_game().map_err(switch_failure)?;
+    if !force {
+        ensure_no_game().map_err(switch_failure)?;
+    }
     let target = config
         .accounts
         .iter()
@@ -567,7 +593,7 @@ pub fn switch_account(
     on_started();
 
     let t_stop = Instant::now();
-    let stop_report = stop_clients().map_err(switch_failure)?;
+    let stop_report = stop_clients(force).map_err(switch_failure)?;
     let stop_ms = t_stop.elapsed();
 
     let t_capture = Instant::now();
@@ -609,7 +635,7 @@ pub fn switch_account(
     let restore_save_ms = t_restore.elapsed();
 
     let t_launch = Instant::now();
-    if let Err(e) = launch_selected(config, config.launch_target_for(id), bundled_deceive) {
+    if let Err(e) = launch_selected(config, launch_target, bundled_deceive) {
         let rolled_back = roll_back_live(previous.as_ref());
         config.active_id = previous_active;
         let _ = vault::save(config);
@@ -771,7 +797,7 @@ pub(crate) mod tests {
             let target = config.accounts[0].id;
             let live = root.join("Riot Games/Riot Client/Data/RiotGamesPrivateSettings.yaml");
             let before = std::fs::read(&live).unwrap();
-            let error = switch_account(&mut config, target, Path::new("Deceive.exe"), &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, target, Path::new("Deceive.exe"), &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert!(format!("{error:?}").contains("Save your current sign-in first"));
             assert_eq!(std::fs::read(&live).unwrap(), before);
         });
@@ -999,7 +1025,7 @@ pub(crate) mod tests {
         vault::with_test_data(|root| {
             let (mut config, _, deceive) = two_accounts(root);
             let before = std::fs::read(live_file(root)).unwrap();
-            let error = switch_account(&mut config, Uuid::new_v4(), &deceive, &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, Uuid::new_v4(), &deceive, &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert_eq!(error.kind, SwitchFailureKind::AccountMissing);
             assert_live_untouched(root, &before);
         });
@@ -1014,7 +1040,7 @@ pub(crate) mod tests {
             let active = config.active_id;
             let vault_id = config.accounts.iter().find(|a| a.id == target).unwrap().vault_id;
             vault::remove_snapshot(vault_id).unwrap();
-            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert_eq!(error.kind, SwitchFailureKind::SessionRestore);
             assert_eq!(config.active_id, active, "active account must not change");
             assert_live_untouched(root, &before);
@@ -1030,14 +1056,14 @@ pub(crate) mod tests {
             let vault_id = config.accounts.iter().find(|a| a.id == target).unwrap().vault_id;
             let blob = root.join("Swapper/vault").join(format!("{vault_id}.bin"));
             std::fs::write(&blob, b"not a dpapi blob").unwrap();
-            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert_eq!(error.kind, SwitchFailureKind::SessionRestore);
             assert_live_untouched(root, &before);
             // Truncated real blob: protected bytes cut in half.
             let good = vault::save_snapshot(&vault::Snapshot { entries: vec![] }).unwrap();
             let bytes = std::fs::read(root.join("Swapper/vault").join(format!("{good}.bin"))).unwrap();
             std::fs::write(&blob, &bytes[..bytes.len() / 2]).unwrap();
-            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert_eq!(error.kind, SwitchFailureKind::SessionRestore);
             assert_live_untouched(root, &before);
         });
@@ -1052,7 +1078,7 @@ pub(crate) mod tests {
             let hollow = vault::save_snapshot(&vault::Snapshot { entries: vec![] }).unwrap();
             config.accounts.iter_mut().find(|a| a.id == target).unwrap().vault_id = hollow;
             assert!(vault::read_snapshot(hollow).is_err());
-            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, target, &deceive, &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert_eq!(error.kind, SwitchFailureKind::SessionRestore);
             assert_eq!(error.detail, "Couldn't restore that sign-in. Try Repair account.");
             assert_live_untouched(root, &before);
@@ -1070,7 +1096,7 @@ pub(crate) mod tests {
                 return;
             }
             let before = std::fs::read(live_file(root)).unwrap();
-            let error = switch_account(&mut config, target, &missing, &Detection::NotRunning, || panic!("a refused switch must not announce itself")).unwrap_err();
+            let error = switch_account(&mut config, target, &missing, &Detection::NotRunning, LaunchTarget::League, false, || panic!("a refused switch must not announce itself")).unwrap_err();
             assert_eq!(error.kind, SwitchFailureKind::LauncherMissing);
             assert_live_untouched(root, &before);
         });
@@ -1097,6 +1123,35 @@ pub(crate) mod tests {
         let named = switch_failure(ProcessStateError::GameRunning(Some(game_name("VALORANT-Win64-Shipping.exe"))));
         assert_eq!(named.detail, "VALORANT is running. Close it first.");
         assert_eq!(game_name("League of Legends.exe"), "League of Legends");
+        assert_eq!(game_name("tftclient-win64-shipping.exe"), "TFT");
+        assert!(GAMES.contains(&"TFTClient-Win64-Shipping.exe"));
+    }
+
+    #[test]
+    fn normal_stop_refuses_a_running_game() {
+        let running_game = "TFTClient-Win64-Shipping.exe";
+        let error = stop_clients_with(false, |targets, forbidden, options| {
+            assert_eq!(targets, CLIENTS);
+            assert_eq!(forbidden, GAMES);
+            assert!(forbidden.contains(&running_game));
+            assert_eq!(options.force_only, FORCE_ONLY);
+            Err(StopError::ForbiddenPresent)
+        })
+        .unwrap_err();
+        assert_eq!(error, ProcessStateError::GameRunning(None));
+    }
+
+    #[test]
+    fn confirmed_stop_targets_clients_games_and_launcher_stubs() {
+        stop_clients_with(true, |targets, forbidden, options| {
+            assert!(CLIENTS.iter().chain(GAMES).all(|image| targets.contains(image)));
+            assert!(targets.contains(&"TFTClient.exe"));
+            assert!(targets.contains(&"VALORANT.exe"));
+            assert!(forbidden.is_empty());
+            assert_eq!(options.force_only, FORCE_ONLY);
+            Ok(StopReport::default())
+        })
+        .unwrap();
     }
 
     // edge cases 10/11: a different live login is refused whatever way it is detected.
@@ -1223,10 +1278,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn deceive_argument_respects_riot_client_league_and_valorant() {
+    fn deceive_argument_respects_each_launch_target() {
         assert_eq!(deceive_arg(LaunchTarget::RiotClient), "riotclient");
         assert_eq!(deceive_arg(LaunchTarget::League), "lol");
         assert_eq!(deceive_arg(LaunchTarget::Valorant), "valorant");
-        assert_eq!(deceive_arg(LaunchTarget::Tft), "lol", "TFT starts through League Client");
+        assert_eq!(deceive_arg(LaunchTarget::Tft), "teamfighttactics");
     }
 }

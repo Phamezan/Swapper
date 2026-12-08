@@ -178,12 +178,12 @@
 .fa-frame .champion-tools .fa-stat-strip strong.wr-low { color: var(--wr-low); }
 
 /* ---------- Matchups: empty state and the selected matchup ---------- */
-.fa-matchup-empty { display: block; min-width: 0; padding: 20px 0; text-align: left; }
+.fa-matchup-empty { display: block; min-width: 0; padding: 8px 0 20px; text-align: left; }
 .fa-frame .fa-matchup-empty h2 { font-size: 30px; font-weight: 750; letter-spacing: -.03em; }
 .fa-frame .fa-matchup-empty p { max-width: 460px; font-size: 14.5px; }
 .fa-frame .fa-matchup-empty h3 { margin-top: 18px; color: var(--text-primary); font-size: 14px; font-weight: 650; }
-/* Fixed-width cards, centred: a one-trick's single card sits as naturally as a full pool of ten. */
-.fa-quick-picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 24px; width: 100%; }
+/* Fixed-width cards from the left edge, directly under their heading. */
+.fa-quick-picks { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 12px; margin-bottom: 20px; width: 100%; }
 .fa-quick-picks > * { flex: none; }
 .fa-frame .fa-quick-pick { position: relative; isolation: isolate; display: flex; align-items: flex-end; width: 190px; height: 144px; padding: 14px 16px; overflow: hidden; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius); background: var(--fa-panel-2); color: var(--text-primary); text-align: left; cursor: pointer; box-shadow: var(--fa-shadow); }
 .fa-frame .fa-quick-pick:hover { border-color: var(--fa-line-3); transform: translateY(-2px); }
@@ -193,11 +193,11 @@
 .fa-frame .fa-quick-pick strong { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
 .fa-frame .fa-quick-pick small { font-size: 13px; color: var(--text-secondary); }
 /* The pick area and its grids fill the canvas, including inside a centered grid parent. */
-.fa-frame .champion-tools .fa-quick-pick { width: auto; height: 112px; padding: 12px; }
+.fa-frame .champion-tools .fa-quick-pick { width: 176px; height: 112px; padding: 12px; transition: border-color var(--ui-fast) var(--ui-ease), transform var(--ui-fast) var(--ui-ease); }
 .fa-frame .champion-tools .fa-quick-pick strong { font-size: 18px; }
-.fa-matchup-prompt { width: 100%; padding: 28px 20px 40px; margin-bottom: 20px; text-align: center; }
-.fa-frame .fa-matchup-prompt h2 { margin: 0 0 12px; font-size: clamp(32px, 3.2vw, 46px); }
-.fa-frame .fa-matchup-prompt p { margin-inline: auto; }
+.fa-matchup-prompt { width: 100%; padding: 4px 0 8px; margin-bottom: 16px; text-align: left; }
+.fa-frame .fa-matchup-prompt h2 { margin: 0 0 6px; font-size: clamp(30px, 2.6vw, 40px); }
+.fa-frame .fa-matchup-prompt p { margin: 0; }
 .fa-frame .champion-tools .fa-matchup-empty h3 { margin: 0 0 12px; }
 .fa-matchup-selection { width: 100%; padding: 24px 0 36px; margin-bottom: 12px; }
 .fa-frame .fa-matchup-context { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 16px auto 0; font-size: var(--ui-label); }
@@ -222,12 +222,12 @@
 .fa-frame .fa-champion-card { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 164px; padding: 12px; overflow: hidden; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-card); color: var(--ui-text-1); text-align: left; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease); }
 .fa-frame .fa-champion-card:hover { border-color: var(--ui-brand-line); }
 .fa-champion-card-art { position: absolute; inset: 0; z-index: -2; }
-.fa-champion-card-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.fa-champion-card-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; transition: transform 240ms var(--ui-ease); }
+.fa-frame .fa-champion-card:hover .fa-champion-card-art img { transform: scale(1.03); }
 .fa-champion-card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, var(--ui-surface-0), transparent 85%); }
 .fa-champion-card > span:last-child { display: grid; gap: 6px; }
 .fa-champion-card strong { font-size: var(--ui-body); }
 .fa-champion-grid + p { margin-top: 14px; }
-.fa-frame .selected-champion > .back-to-list { margin-bottom: 14px; }
 /* Selected matchup: your champion, the lane result, the opponent. */
 .fa-frame .champion-tools .fa-versus { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, auto) minmax(0, 1fr); align-items: stretch; gap: 0; padding: 0; overflow: hidden; border-color: transparent; background: none; box-shadow: none; }
 .fa-versus-side { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 150px; padding: 18px 22px; overflow: hidden; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius); background: var(--fa-panel); }
@@ -335,6 +335,8 @@
 .fa-frame .champion-tools .fa-featured-pick .fa-featured-art { inset: 0 0 0 34%; }
 .fa-frame .champion-tools .fa-featured-art img { transition: transform 420ms var(--ui-ease); }
 .fa-frame .champion-tools .fa-featured-pick:hover .fa-featured-art img { transform: scale(1.05); }
+.fa-frame .champion-tools .fa-quick-pick .fa-featured-art img { transition-duration: 240ms; }
+.fa-frame .champion-tools .fa-quick-pick:hover .fa-featured-art img { transform: scale(1.03); }
 .fa-frame .champion-tools .fa-featured-pick::after { background: linear-gradient(90deg, rgb(15 15 18 / .94) 0 30%, rgb(15 15 18 / .5) 56%, transparent 100%), linear-gradient(0deg, rgb(11 11 13 / .55), transparent 55%); }
 .fa-frame .champion-tools .fa-featured-pick strong { font-size: 28px; }
 .fa-frame .champion-tools .fa-featured-pick:first-child strong { font-size: 34px; }
@@ -452,6 +454,11 @@
 }
 .cv-tier-head .cv-role-tabs button, .cv-detail-tabs button { border-bottom-width: 2px; border-radius: 0; transition: none; }
 .cv-tier-head .cv-role-tabs button[aria-pressed="true"], .cv-detail-tabs button[aria-pressed="true"] { border-bottom-color: var(--cv-gold); color: var(--cv-ink); }
+/* The tier list's role bar draws its underline as one sliding ink (useSlidingInk) instead of per-button borders. */
+.cv-tier-head .cv-role-tabs { position: relative; }
+.cv-tier-head .cv-role-tabs button[aria-pressed="true"] { border-bottom-color: transparent; }
+.cv-role-tabs > .ink { position: absolute; left: 0; bottom: 0; width: var(--ink-w, 0); height: 2px; background: var(--cv-gold); transform: translateX(var(--ink-x, 0)); pointer-events: none; }
+.cv-role-tabs[data-ink] > .ink { transition: transform 220ms var(--ui-ease), width 220ms var(--ui-ease); }
 .cv-role-tabs button:hover, .cv-detail-tabs button:hover, .cv-segment button:hover { color: var(--cv-ink); }
 .cv-hero-tools .cv-role-tabs, .cv-segment { padding: 2px; border: 1px solid var(--cv-line); border-radius: 6px; background: #15161a; }
 .cv-hero-tools .cv-role-tabs button[aria-pressed="true"], .cv-segment button[aria-pressed="true"] {
@@ -506,7 +513,8 @@
 .cv-spotlight-art, .cv-spotlight-card::after, .cv-matchup-card::after, .cv-matchup-art { position: absolute; inset: 0; }
 .cv-spotlight-art, .cv-matchup-art { z-index: -2; }
 .cv-spotlight-art img, .cv-matchup-art img { width: 100%; height: 100%; object-fit: cover; }
-.cv-spotlight-art img { object-position: 64% 30%; }
+.cv-spotlight-art img { object-position: 64% 30%; transition: transform 240ms var(--ui-ease); }
+.cv-spotlight-card:hover .cv-spotlight-art img { transform: scale(1.03); }
 .cv-spotlight-card::after {
   content: "";
   z-index: -1;
@@ -664,4 +672,14 @@
   .cv-spotlight-card { min-height: 118px; }
   .cv-search { max-width: 100%; }
   .cv-matchup-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Matchups: a newly picked champion's ambient splash fades in rather than snapping (AmbientArt remounts the image per source). */
+.fa-frame[data-look] .ui-ambient.is-matchups > img { animation: fa-ambient-in 420ms var(--ui-ease) both; }
+@keyframes fa-ambient-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-frame .champion-tools .fa-quick-pick, .fa-frame .champion-tools .fa-quick-pick .fa-featured-art img, .fa-champion-card-art img, .cv-spotlight-art img, .cv-role-tabs[data-ink] > .ink { transition: none; }
+  .fa-frame .champion-tools .fa-quick-pick:hover, .fa-frame .champion-tools .fa-quick-pick:hover .fa-featured-art img, .fa-frame .fa-champion-card:hover .fa-champion-card-art img, .cv-spotlight-card:hover .cv-spotlight-art img { transform: none; }
+  .fa-frame[data-look] .ui-ambient.is-matchups > img { animation: none; }
 }

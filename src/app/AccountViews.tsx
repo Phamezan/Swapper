@@ -23,6 +23,8 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
     switchToAccount, startRepair, visibleDetectedPrompt, displayedActiveId, saveDetected, reorderAccounts, setLaunchTarget,
   } = controller;
   const AccountsSurface = fullApp?.Accounts;
+  const activeRiotId = data.accounts.find(account => account.id === displayedActiveId)?.riotId?.toLowerCase();
+  const activeRank = activeRiotId && activeRiotId === fullApp?.signedIn?.toLowerCase() ? fullApp.activeRank : null;
   return (
           <>
             {fullApp ? <PageHeader title="Accounts" /> : <div className="panel-heading">
@@ -49,8 +51,9 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
               </section>
             )}
             {AccountsSurface ? <AccountsSurface accounts={data.accounts} activeId={displayedActiveId} switchingId={switchingAccountId} repairableId={repairableId} busy={isBusy} closed={fullApp?.clientClosed ?? clientHealth === "closed"}
+              cards={fullApp?.cards} activeRank={activeRank}
               defaultLaunchTarget={data.launchTarget} onLaunchTarget={(id, target) => void setLaunchTarget(id, target)}
-              onSwitch={id => void switchToAccount(id)} onRestart={fullApp?.onRestart} onAdd={() => navigate("add")} onRepair={startRepair} onError={showError} onReorder={ids => void reorderAccounts(ids)}
+              onSwitch={id => void switchToAccount(id)} onRestart={fullApp?.onRestart} onAdd={() => navigate("add")} onRepair={startRepair} onError={showError} onReorder={ids => void reorderAccounts(ids)} startReorder={fullApp?.reorderAccounts} onReorderStarted={fullApp?.onReorderStarted} visible={fullApp?.active ?? true}
               onRename={account => { navigate("edit"); setEditing(account.id); setName(account.nickname ?? ""); }}
               onRemove={id => { navigate("remove"); setPendingRemove(id); }} /> : <div className="account-list">
               {data.accounts.length === 0 ? (

@@ -107,11 +107,16 @@ export type View = "accounts" | "add" | "edit" | "remove" | "repair" | "settings
  *  and Settings pages. The flyout passes nothing. */
 export type FullAppBridge = {
   Accounts?: ComponentType<AccountCardsProps>;
+  cards?: AccountCardsProps["cards"];
+  activeRank?: AccountCardsProps["activeRank"];
+  /** One-shot: open Accounts straight into reorder mode, then call onReorderStarted. */
+  reorderAccounts?: boolean;
+  onReorderStarted?: () => void;
   Runes?: ComponentType<ComponentProps<typeof RunesPanel>>;
   onOpenMatchupGuide?: ComponentProps<typeof RunesPanel>["onOpenMatchupGuide"];
   Settings?: ComponentType<ComponentProps<typeof SettingsView>>;
   /** A new object navigates once, e.g. from the sidebar. */
-  request: { view: View; switchId?: string } | null;
+  request: { view: View; switchId?: string; target?: LaunchTarget; force?: boolean } | null;
   /** Riot ID League Client is signed in with (null when unknown), so the status
    *  bar agrees with the Dashboard even when the login did not go through Swapper. */
   signedIn?: string | null;
@@ -119,6 +124,8 @@ export type FullAppBridge = {
   onRestart?: () => void;
   /** The shell's own "client closed" for the active account's launch target (the title bar dock's view). */
   clientClosed?: boolean;
+  /** Whether the hosted embed is currently visible (false while the shell shows another page). */
+  active?: boolean;
   onViewChange: (view: View) => void;
   onChampSelectChange: (active: boolean, phase: string) => void;
 };

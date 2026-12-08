@@ -3,25 +3,17 @@ import { LAUNCH_TARGET_NAMES } from "../app/launchTarget.ts";
 
 /** What the title bar's client dock shows: the resolved launch target. */
 export type DockTarget = LaunchTarget;
-export type ClientState = "closed" | "launching" | "connected" | "trouble" | "champ_select" | "in_game";
+export type ClientState = "closed" | "launching" | "restarting" | "connected" | "trouble" | "champ_select" | "in_game";
 /** Which Riot clients have a process, from the backend's `running_clients`. */
-export type RunningClients = { riotClient: boolean; league: boolean; valorant: boolean };
-
-export const DOCK_GAME_NAMES: Record<DockTarget, string> = {
-  league: "League of Legends", valorant: "VALORANT", tft: "Teamfight Tactics", riot_client: "Riot Client",
-};
+export type RunningClients = { riotClient: boolean; league: boolean; valorant: boolean; tft?: boolean };
 
 export const launchLabel = (target: DockTarget) => `Launch ${LAUNCH_TARGET_NAMES[target]}`;
+export const otherTargets = (target: DockTarget) =>
+  (Object.keys(LAUNCH_TARGET_NAMES) as DockTarget[]).filter(game => game !== target);
 
-/** One state for the target from the app's switch and game signals, then that target's own process.
- *  `health` watches League Client only, so it decides League and TFT (which runs inside League Client);
- *  VALORANT and Riot Client count as connected only while their own process runs. */
-export function clientState({ target, health, running, switching, inChampSelect, inGame }: {
-  target: DockTarget; health: string; running?: RunningClients | null; switching: boolean; inChampSelect: boolean; inGame: boolean;
-}): ClientState {
-  if (switching) return "launching";
-  if (inGame) return "in_game";
-  if (inChampSelect) return "champ_select";
+/** League uses `health`. TFT, VALORANT, and Riot Client use their own process state. */
+export function targetClientState(target: DockTarget, health: string, running?: RunningClients | null) {
+  if (target === "tft") return running?.tft ? "connected" : "closed";
   if (target === "valorant") return running?.valorant ? "connected" : "closed";
   if (target === "riot_client") return running?.riotClient ? "connected" : "closed";
   if (health === "dead" || health === "hung") return "trouble";
@@ -29,32 +21,36 @@ export function clientState({ target, health, running, switching, inChampSelect,
   return "connected";
 }
 
+/** Switch and live game signals take precedence over the target's own process. */
+export function clientState({ target, health, running, switching, restarting, inChampSelect, inGame }: {
+  target: DockTarget; health: string; running?: RunningClients | null; switching: boolean; restarting?: boolean; inChampSelect: boolean; inGame: boolean;
+}): ClientState {
+  if (switching) return restarting ? "restarting" : "launching";
+  if (inGame) return "in_game";
+  if (inChampSelect) return "champ_select";
+  return targetClientState(target, health, running);
+}
+
 /** Champion select and live games only exist in League, whatever the account launches. */
 export const shownTarget = (target: DockTarget, state: ClientState): DockTarget =>
   state === "champ_select" || state === "in_game" ? "league" : target;
 
-export function dockLabel(state: ClientState, target: DockTarget): string {
+export function dockLabel(state: ClientState): string {
   switch (state) {
-    case "closed": return launchLabel(target);
+    case "closed": return "Launch";
     case "launching": return "Launching…";
-    case "trouble": return "Client issue";
+    case "restarting": return "Restarting…";
     case "champ_select": return "Champion select";
     case "in_game": return "In game";
-    default: return "Connected";
+    default: return "Restart";
   }
 }
 
-export function dockSubline(state: ClientState, target: DockTarget, accountName?: string | null): string {
-  switch (state) {
-    case "closed": return "Client is not running";
-    case "launching": return "Starting client…";
-    case "trouble": return "Client is not responding";
-  }
-  // Only League Client reports who is signed in; the others just run.
-  if (state === "connected" && target === "valorant") return "VALORANT is running";
-  if (state === "connected" && target === "riot_client") return "Riot Client is open";
-  return accountName ? `Connected as ${accountName}` : "Connected";
+export function dockActionLabel(state: ClientState, target: DockTarget): string {
+  const game = LAUNCH_TARGET_NAMES[target];
+  if (state === "champ_select") return "Open champion select";
+  if (state === "in_game") return "Open live game";
+  if (state === "launching") return `Launching ${game}…`;
+  if (state === "restarting") return `Restarting ${game}…`;
+  return `${dockLabel(state)} ${game}`;
 }
-
-/** The popover's main client action: launch when nothing runs, otherwise restart. */
-export const primaryAction = (state: ClientState, target: DockTarget) => state === "closed" ? launchLabel(target) : "Restart client";

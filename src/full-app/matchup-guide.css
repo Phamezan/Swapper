@@ -1,11 +1,21 @@
 .fa-frame .dashboard-main:has(.champion-tools.is-matchup-workspace) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 20px; }
 .fa-frame .dashboard-main:has(.is-matchup-workspace) > .ui-page-header { display: none; }
+/* Once a matchup is open, the page title and the Build / Guide tabs share one row inside the page. */
+.fa-frame .dashboard-main:has(> .champion-tools > .mg-title-row) > .ui-page-header { display: none; }
+.mg-title-row { display: flex; flex-shrink: 0; align-items: center; gap: 28px; min-height: 40px; margin-bottom: 14px; }
+.fa-frame .champion-tools .mg-title-row h1 { margin: 0; color: var(--ui-text-1); font-size: 24px; font-weight: 750; letter-spacing: -.03em; line-height: 1.2; white-space: nowrap; }
+.mg-title-row .mg-workspace-tabs { margin: 0; }
 .fa-frame .champion-tools.is-matchup-workspace { --ui-card: var(--ui-surface-2); --ui-well: var(--ui-surface-1); --ui-card-fill: var(--ui-surface-2); display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; animation: none; padding: 16px 20px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
-.mg-workspace-tabs { display: flex; flex-shrink: 0; gap: 22px; padding: 0; margin-bottom: 14px; }
+.mg-workspace-tabs { position: relative; display: flex; flex-shrink: 0; gap: 22px; padding: 0; margin-bottom: 14px; }
 .mg-workspace-tabs button { min-width: 0; padding: 4px 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-3); font: inherit; font-size: 17px; cursor: pointer; transition: color var(--ui-fast), border-color var(--ui-fast); }
-.mg-workspace-tabs button[aria-selected="true"] { color: var(--ui-text-1); border-bottom-color: var(--ui-brand); }
+.mg-workspace-tabs button[aria-selected="true"] { color: var(--ui-text-1); }
+.mg-workspace-tabs > .ink { position: absolute; left: 0; bottom: 0; width: var(--ink-w, 0); height: 2px; border-radius: 2px; background: var(--ui-brand); transform: translateX(var(--ink-x, 0)); pointer-events: none; }
+.mg-workspace-tabs[data-ink] > .ink { transition: transform 220ms var(--ui-ease), width 220ms var(--ui-ease); }
 .mg-workspace-tabs button:hover { color: var(--ui-text-1); }
 .mg-pickers { display: flex; align-items: center; gap: 8px; }
+.fa-frame .champion-tools .back-to-list.mg-back { height: var(--ui-btn-h); margin-left: 8px; padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-secondary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); letter-spacing: var(--ui-btn-ls); white-space: nowrap; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease), background var(--ui-fast) var(--ui-ease); }
+.fa-frame .champion-tools .back-to-list.mg-back:hover { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
+.fa-frame .champion-tools .back-to-list.mg-back:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 .mg-context { flex-shrink: 0; margin-bottom: 12px; color: var(--ui-text-2); font-size: 14px; }
 .mg-hero { position: relative; isolation: isolate; display: grid; align-items: end; min-height: 250px; overflow: hidden; border-radius: var(--ui-radius-md); background: #111114; }
 .mg-hero::before, .mg-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background-size: 100% 100%, 100% 100%, cover; background-repeat: no-repeat; pointer-events: none; }
@@ -20,7 +30,7 @@
 .mg-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mg-hero-actions .mg-sources-trigger { margin-left: 0; height: var(--ui-btn-h); padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-secondary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); letter-spacing: var(--ui-btn-ls); text-transform: none; box-shadow: none; }
 .mg-hero-actions .mg-sources-trigger:hover:not(:disabled) { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
-.mg-hero-vod button { border: 1px solid var(--ui-btn-primary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font-size: var(--ui-btn-fs); font-weight: 600; letter-spacing: var(--ui-btn-ls); text-transform: none; box-shadow: none; }
+.mg-hero-vod button { height: var(--ui-btn-h); padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-primary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font-size: var(--ui-btn-fs); font-weight: 600; letter-spacing: var(--ui-btn-ls); text-transform: none; box-shadow: none; }
 .mg-hero-vod button:hover:not(:disabled) { border-color: var(--ui-btn-primary-border-hover); background: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-ink-hover); }
 .mg-hero-vod button:active:not(:disabled) { background: var(--ui-btn-primary-press); }
 .mg-hero-vod button:disabled { opacity: 1; border: 1px dashed var(--ui-btn-disabled-border); background: transparent; color: var(--ui-text-3); }
@@ -111,8 +121,18 @@
 .fa-frame .mg-deck .ui-empty { padding: 24px; margin: 0; background: var(--ui-surface-2); }
 .fa-frame .mg-itemization { padding: 22px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); font-size: 16px; line-height: 1.55; }
 .mg-build-diff { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--ui-line-2); }
-.mg-build-diff p { max-width: 75ch; margin-top: 8px; color: var(--ui-text-2); font-size: 16px; line-height: 1.55; }
-.mg-build-diff small { display: block; margin-top: 6px; color: var(--ui-text-3); font-size: 13px; }
+.mg-build-diff .mg-item-summary { max-width: 75ch; margin-top: 8px; color: var(--ui-text-2); font-size: 16px; line-height: 1.55; }
+.mg-build-diff .mg-item-source { margin-top: 6px; }
+.mg-item-source { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ui-text-3); font-size: 13px; }
+.mg-item-changes { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+/* No authored guide: the VOD line and the item comparison share one compact strip above the build. */
+.mg-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 46px; padding: 8px 18px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1); color: var(--ui-text-2); font-size: 14px; }
+.mg-strip > .mv-entry { flex: 0 1 auto; justify-content: flex-start; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; }
+.fa-frame .mg-strip > .mv-entry + .mg-itemization.is-compact { padding-left: 16px; border-left: 1px solid var(--ui-line-2); }
+.fa-frame .mg-itemization.is-compact { display: flex; flex: 1 1 320px; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; line-height: 1.4; }
+.fa-frame .champion-tools .mg-itemization.is-compact h3 { font-size: 14px; font-weight: 650; }
+.mg-itemization.is-compact .mg-item-summary { color: var(--ui-text-2); }
+.mg-itemization.is-compact .mg-item-source { margin-left: auto; }
 .mg-deck-content > .ui-notice { margin: 0 28px 14px; }
 @keyframes mg-enter { from { transform: translateX(4px); } to { transform: none; } }
 @media (max-width: 1200px) {
@@ -139,7 +159,7 @@
   .mg-tip-number { font-size: 42px; }
   .mg-tips p { font-size: 17px; }
 }
-@media (prefers-reduced-motion: reduce) { .mg-slide { animation: none; } .mg-tabs button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mg-slide { animation: none; } .mg-tabs button, .mg-workspace-tabs[data-ink] > .ink, .fa-frame .champion-tools .back-to-list.mg-back { transition: none; } }
 
 .mg-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 28px 12px; }
 .mg-card-header h2 { margin: 0; font-size: 18px; }

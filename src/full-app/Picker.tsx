@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Check, ChevronDown } from "lucide-react";
 import { SearchIcon } from "./ui/icons";
@@ -45,9 +45,100 @@ export function Picker({ label, value, options, onChange, grid = false, searchab
 }
 
 export const ROLES = [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bot"], ["support", "Support"]] as const;
+
+const TIER_ACCENT: Record<string, string> = {
+  all: "#d9dde4",
+  gold_plus: "#e6b45a",
+  platinum_plus: "#7fd4cf",
+  emerald_plus: "#4ee09e",
+  diamond_plus: "#a29bfe",
+  master_plus: "#c6a1e9",
+  challenger: "#f0c46c",
+};
+const tierAccent = (tier: string) => ({ "--tier-accent": TIER_ACCENT[tier] }) as CSSProperties;
+
 export function RankPicker({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
-  return <Picker label="Rank" value={value} onChange={onChange} disabled={disabled} grid options={TIER_OPTIONS.map(option => ({ ...option, icon: <RankCrest tier={option.value} size={28} mode="desktop" /> }))} />;
+  const [open, setOpen] = useState(false);
+  const selectedIndex = Math.max(0, TIER_OPTIONS.findIndex(option => option.value === value));
+  const selected = TIER_OPTIONS[selectedIndex];
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger className="fa-picker fa-rank-trigger" style={tierAccent(selected.value)} aria-label={`Rank: ${selected.label}`} disabled={disabled}>
+      <RankCrest key={selected.value} tier={selected.value} size={18} mode="desktop" /><span>{selected.label}</span><ChevronDown size={14} />
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content align="center" sideOffset={8} collisionPadding={12} className="fa-picker-popover fa-rank-dock" aria-label="Rank">
+        <RankDock selectedIndex={selectedIndex} onSelect={tier => { onChange(tier); setOpen(false); }} />
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>;
 }
+
+function RankDock({ selectedIndex, onSelect }: { selectedIndex: number; onSelect: (tier: string) => void }) {
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [keyboardIndex, setKeyboardIndex] = useState<number | null>(null);
+  const well = useRef<HTMLDivElement>(null);
+  const keys = useRef<(HTMLButtonElement | null)[]>([]);
+  const focusIndex = keyboardIndex ?? selectedIndex;
+  const previewIndex = hoveredIndex ?? focusIndex;
+  const preview = TIER_OPTIONS[previewIndex];
+
+  useLayoutEffect(() => {
+    const element = well.current;
+    const key = keys.current[previewIndex];
+    if (!element || !key) return;
+    const measure = () => {
+      element.style.setProperty("--spot-x", `${key.offsetLeft}px`);
+      element.style.setProperty("--spot-w", `${key.offsetWidth}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [previewIndex]);
+
+  useLayoutEffect(() => {
+    const element = well.current;
+    if (!element) return;
+    const frame = requestAnimationFrame(() => {
+      // Resolve the initial position before enabling transitions.
+      element.querySelector(".fa-rank-spot")?.getBoundingClientRect();
+      element.dataset.ready = "true";
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    let next;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = TIER_OPTIONS.length - 1; break;
+      case "ArrowRight":
+      case "ArrowDown": next = (focusIndex + 1) % TIER_OPTIONS.length; break;
+      case "ArrowLeft":
+      case "ArrowUp": next = (focusIndex + TIER_OPTIONS.length - 1) % TIER_OPTIONS.length; break;
+      default: return;
+    }
+    event.preventDefault();
+    setHoveredIndex(null);
+    setKeyboardIndex(next);
+    keys.current[next]?.focus();
+  }
+
+  return <div className="fa-rank-well" ref={well} role="radiogroup" aria-label="Rank bracket" onKeyDown={navigate}>
+    <span className="fa-rank-spot" style={tierAccent(preview.value)} aria-hidden />
+    {TIER_OPTIONS.map((option, index) => <Fragment key={option.value}>
+      {index === 1 && <span className="fa-rank-vsep" aria-hidden />}
+      <button type="button" ref={key => { keys.current[index] = key; }}
+        className={`fa-picker-option fa-rank-key${index > 0 && index < previewIndex ? " is-excluded" : ""}`}
+        style={tierAccent(option.value)} role="radio" aria-checked={index === selectedIndex} aria-label={option.label} title={option.label}
+        data-tier={option.value} data-preview={index === previewIndex} tabIndex={index === focusIndex ? 0 : -1}
+        onMouseEnter={() => setHoveredIndex(index)} onMouseLeave={() => setHoveredIndex(null)} onClick={() => onSelect(option.value)}>
+        <RankCrest tier={option.value} size={28} mode="desktop" /><span className="fa-sr-only">{option.label}</span>
+      </button>
+    </Fragment>)}
+  </div>;
+}
+
 export function ChampionPicker({ label, value, champions, onChange, allowClear = true }: { label: string; value: number; champions: ChampionOption[]; onChange: (value: number) => void; allowClear?: boolean }) {
   const items = champions.map(champion => ({ value: String(champion.id), label: champion.name, icon: <ChampionIcon id={champion.id} name={champion.name} mode="desktop" /> }));
   return <Picker label={label} value={String(value)} onChange={value => onChange(Number(value))} searchable options={allowClear ? [{ value: "0", label }, ...items] : items} />;

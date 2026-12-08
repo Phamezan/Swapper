@@ -10,7 +10,7 @@ test('top-level locations use the app page labels', () => {
 
 test('champion locations link back to their own tools page', () => {
   assert.deepEqual(locationTrail('Tier list & Builds', { champion: 'Aatrox' }), [
-    { label: 'Tierlist', page: 'Tier list & Builds' }, { label: 'Aatrox' },
+    { label: 'Tier list', page: 'Tier list & Builds' }, { label: 'Aatrox' },
   ]);
   assert.deepEqual(locationTrail('Matchups', { champion: 'Ahri' }), [
     { label: 'Matchups', page: 'Matchups' }, { label: 'Ahri' },

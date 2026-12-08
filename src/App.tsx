@@ -10,6 +10,7 @@ import { ChampionTab } from "./runes/ChampionTab";
 import { PairingNotice } from "./settings/PairedDevices";
 import { SettingsView } from "./settings/SettingsView";
 import { PageHeader } from "./full-app/ui/PageHeader";
+import { CLOSE_RUNNING_GAME } from "./full-app/restartClient";
 import { OnboardingGate } from "./onboarding/Onboarding";
 import { AccountsView, AccountForms, AccountMenu } from "./app/AccountViews";
 import { useAppController } from "./app/useAppController";
@@ -163,7 +164,14 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
       {/* The Fullsized App mounts its own, once, around this embedded copy. */}
       {!fullApp && <OnboardingGate />}
       <PairingNotice />
-      {switchAsk && <div className="error-banner" role="alert"><ErrorIcon size={16} /><span>You're in champion select. Switching now dodges it and can cost LP.</span><Button size="sm" variant="outline" className="repair-banner-action" onClick={() => void switchToAccount(switchAsk, true)}>Switch anyway</Button><button aria-label="Cancel switch" onClick={() => setSwitchAsk(null)}><X size={14} /></button></div>}
+      {switchAsk && <div className="error-banner" role="alert">
+        <ErrorIcon size={16} />
+        <span>{switchAsk.force ? <><strong>{CLOSE_RUNNING_GAME.title}</strong> {CLOSE_RUNNING_GAME.body}</> : "You're in champion select. Switching now dodges it and can cost LP."}</span>
+        <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => void switchToAccount(switchAsk.id, true, undefined, switchAsk.force)}>{switchAsk.force ? "Restart anyway" : "Switch anyway"}</Button>
+        {switchAsk.force
+          ? <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => setSwitchAsk(null)}>Cancel</Button>
+          : <button aria-label="Cancel switch" onClick={() => setSwitchAsk(null)}><X size={14} /></button>}
+      </div>}
       {error && <div className="error-banner" role="alert" {...errorTimer.hoverProps}>{!hasAction && <span key={error} className={`error-countdown${errorTimer.paused ? " is-paused" : ""}`} aria-hidden />}<ErrorIcon size={16} /><span>{error}</span>{repairableId && <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => startRepair(repairableId)}><Wrench size={14} /> Repair account</Button>}{launchFailed && <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => { void invoke("open_riot").catch(showError); }}>Open Riot Client</Button>}<button aria-label="Dismiss error" onClick={dismissError}><X size={14} /></button></div>}
       {/* The Fullsized App shows status in its sidebar podium instead. */}
       {!fullApp && <footer className="footer"><span className="footer-status"><span className={footerLoggedIn ? "status-dot good" : "status-dot idle"} /> {footerText}</span><span className="footer-mode">{data.useDeceive ? "DECEIVE" : "RIOT CLIENT"}</span></footer>}

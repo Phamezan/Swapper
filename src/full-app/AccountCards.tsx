@@ -5,13 +5,19 @@ import { Check, ChevronDown, ChevronUp, MoreHorizontal, ShieldCheck, Wrench } fr
 import { AddAccountIcon, GripIcon, PlayIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./ui/icons";
 import type { Account } from "../App";
 import type { LaunchTarget } from "../app/types";
+import { RankCrest } from "../runes/RankCrest";
 import { LaunchTargetPicker } from "../settings/LaunchTargetPicker";
+import { crestSlug, rankLabel } from "./LiveGameModel";
+import type { AccountCard, Snapshot } from "./types";
+import { PuffballHint, dismissHint } from "./ui/PuffballHint";
 import { Notice } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
 
 export type AccountCardsProps = {
   accounts: Account[]; activeId: string | null; switchingId: string | null; repairableId: string | null; busy: boolean;
   closed?: boolean;
+  cards?: Record<string, AccountCard>;
+  activeRank?: Snapshot["rank"];
   /** The global "after switching, open" setting; each card can override it. */
   defaultLaunchTarget?: LaunchTarget;
   onLaunchTarget?: (id: string, target: LaunchTarget | null) => void;
@@ -19,6 +25,11 @@ export type AccountCardsProps = {
   onRemove: (id: string) => void; onRepair: (id: string) => void; onError: (reason: unknown) => void;
   /** Saves a new account order (optimistic; the caller rolls back on failure). */
   onReorder?: (ids: string[]) => void;
+  /** One-shot request to open in reorder mode; acknowledged through onReorderStarted. */
+  startReorder?: boolean;
+  onReorderStarted?: () => void;
+  /** Whether the Accounts view is currently visible; leaving the page exits reorder mode. */
+  visible?: boolean;
 };
 
 /** `ids` with `id` moved to index `to`. */
@@ -27,6 +38,7 @@ export const movedTo = (ids: string[], id: string, to: number) => {
   return [...rest.slice(0, to), id, ...rest.slice(to)];
 };
 const DROP_MS = 160;
+const LAUNCH_HINT = "accounts-launch-target";
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 type Drag = { id: string; from: number; to: number; x: number; y: number; dx: number; dy: number; settling: boolean };
 
@@ -50,8 +62,15 @@ export function AccountCards(props: AccountCardsProps) {
     const target = el.matches(":disabled") ? el.closest(".fa-account-card")?.querySelector<HTMLElement>(".fa-account-grip") : el;
     if (target && document.activeElement !== target) target.focus();
   }, [props.accounts]);
-  // Leave reorder mode when a switch starts or an account is added or removed.
+  // Leave reorder mode when a switch starts, an account is added/removed, or the user leaves Accounts.
   useEffect(() => setEditing(false), [props.switchingId, ids.length]);
+  useEffect(() => { if (props.visible === false) setEditing(false); }, [props.visible]);
+  // Runs after the reset above so a request on mount wins; acknowledging it keeps Done and Escape final.
+  useEffect(() => {
+    if (!props.startReorder) return;
+    if (canReorder) setEditing(true);
+    props.onReorderStarted?.();
+  }, [props.startReorder]);
   useEffect(() => {
     if (!editing) return;
     const onEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setEditing(false); };
@@ -132,10 +151,14 @@ export function AccountCards(props: AccountCardsProps) {
       const switching = props.switchingId === account.id;
       const repair = props.repairableId === account.id;
       const dragging = drag?.id === account.id;
+      const rank = (active ? props.activeRank : null) ?? props.cards?.[account.id]?.rank;
+      const riotId = account.riotId;
+      const showRiotId = riotId && account.nickname?.trim() && riotId.toLowerCase() !== account.name.trim().toLowerCase();
       return <article className={`fa-card fa-account-card${active ? " is-active" : ""}${dragging ? " is-dragging" : ""}${dragging && drag.settling ? " is-settling" : ""}`}
         key={account.id} style={offset(account.id, index)} onKeyDown={event => onKey(event, account.id, false)}
         onPointerDown={event => startDrag(event, account.id)} onPointerMove={moveDrag}
         onPointerUp={() => endDrag(false)} onPointerCancel={() => endDrag(true)}>
+        {account.iconDataUrl && <img className="fa-account-wash" src={account.iconDataUrl} alt="" loading="lazy" />}
         <div className="fa-account-top"><span className={`fa-account-state${active ? " is-active" : ""}`}>{active ? <><Check size={12} /> Active session</> : repair ? <><Wrench size={12} /> Needs repair</> : "Ready"}</span>
           {editing ? <span className="fa-account-steps">
             <Tooltip label="Move up"><button type="button" className="fa-icon-button fa-account-step" disabled={!canReorder || index === 0} aria-label={`Move ${account.name} up`} onClick={event => step(event, account.id, -1)}><ChevronUp size={20} /></button></Tooltip>
@@ -150,8 +173,18 @@ export function AccountCards(props: AccountCardsProps) {
             </DropdownMenu.Content></DropdownMenu.Portal>
           </DropdownMenu.Root>}
         </div>
-        <div className="fa-account-identity">{account.iconDataUrl ? <img src={account.iconDataUrl} alt="" loading="lazy" /> : <span className="fa-account-initial">{account.name[0]?.toUpperCase()}</span>}<span><Tooltip label={account.name}><h2>{account.name}</h2></Tooltip><Tooltip label={account.riotId ?? undefined}><p>{account.riotId ?? "Riot ID unavailable"}</p></Tooltip></span></div>
-        <div className="fa-account-meta"><span>Region<strong>{account.region ?? account.platform ?? "Unknown"}</strong></span><span>Session<strong>{switching ? "Switching…" : active ? "In use" : "Saved securely"}</strong></span></div>
+        <div className="fa-account-identity">
+          {account.iconDataUrl ? <img src={account.iconDataUrl} alt="" loading="lazy" /> : <span className="fa-account-initial">{account.name[0]?.toUpperCase()}</span>}
+          <span>
+            <Tooltip label={account.name}><h2>{account.name}</h2></Tooltip>
+            {showRiotId && <Tooltip label={riotId}><p>{riotId}</p></Tooltip>}
+          </span>
+        </div>
+        <div className="fa-account-meta">
+          <span>Region<strong>{account.region ?? account.platform ?? "Unknown"}</strong></span>
+          <span>Session<strong>{switching ? "Switching…" : active ? "In use" : "Saved securely"}</strong></span>
+          {rank && <span>Rank<strong className="fa-account-rank"><RankCrest tier={crestSlug(rank.tier)} size={24} mode="desktop" />{rankLabel(rank)}</strong></span>}
+        </div>
         {/* The "Active session" badge already names the signed-in account, so its one action is the restart:
             switching to the signed-in account restarts the client with it (same as the tray flyout). */}
         {editing
@@ -159,13 +192,16 @@ export function AccountCards(props: AccountCardsProps) {
             aria-label={`Reorder ${account.name}, position ${index + 1} of ${ids.length}`} aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={event => { event.stopPropagation(); onKey(event, account.id, true); }}><GripIcon size={20} /> Drag to reorder</button>
           : <div className="fa-account-footer">
-            {props.onLaunchTarget && <LaunchTargetPicker iconOnly label={`What opens after switching to ${account.name}`} perAccount global={props.defaultLaunchTarget} value={account.launchTarget ?? null} disabled={props.busy}
-              onChange={target => props.onLaunchTarget?.(account.id, target)} />}
+            {props.onLaunchTarget && <PuffballHint id={LAUNCH_HINT} active={index === 0 && !props.busy && !props.switchingId}
+              title="Opens on swap" body="Choose which Riot game launches whenever you swap to this account.">
+              <LaunchTargetPicker iconOnly label={`What opens after switching to ${account.name}`} perAccount global={props.defaultLaunchTarget} value={account.launchTarget ?? null} disabled={props.busy}
+                onChange={target => { dismissHint(LAUNCH_HINT); props.onLaunchTarget?.(account.id, target); }} />
+            </PuffballHint>}
             {active
               ? <button className="fa-secondary fa-switch fa-restart" disabled={props.busy} onClick={() => (props.onRestart ?? (() => props.onSwitch(account.id)))()}>{props.closed ? <><PlayIcon size={16} aria-hidden />Launch</> : <><RefreshIcon size={16} aria-hidden />Reload</>}</button>
               : <button className="fa-secondary fa-switch" disabled={props.busy} aria-label={switching ? undefined : `Swap to ${account.name}`} onClick={() => props.onSwitch(account.id)}><SwitchIcon size={16} aria-hidden />{switching ? "Signing in…" : "Swap"}</button>}
           </div>}
       </article>;
-    })}<button className="fa-add-account" disabled={props.busy || editing} onClick={props.onAdd}><AddAccountIcon size={22} /><span className="fa-add-copy"><strong>{props.accounts.length ? "Add another account" : "Save your first account"}</strong><span>Sign in once through Riot Client.</span></span></button></div>
+    })}<button type="button" className="fa-add-account" disabled={props.busy || editing} onClick={props.onAdd}><AddAccountIcon size={22} /><span className="fa-add-copy"><strong>{props.accounts.length ? "Add another account" : "Save your first account"}</strong><span>Sign in once through Riot Client.</span></span></button></div>
   </div>;
 }

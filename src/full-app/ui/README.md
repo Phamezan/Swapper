@@ -15,7 +15,7 @@ Identity, type rules and banner recipe: `docs/visual-identity.md`.
 | `EmptyState` | `States.tsx` | `title`, `icon?`, `children?` (text), `action?` | Centered "nothing here yet" message for a page or card. |
 | `Notice` | `States.tsx` | `tone?: "info" \| "warn" \| "error"`, `children`, `action?` | Inline notice row with icon. `error` is `role="alert"`, the rest `role="status"`. |
 | `Podium` | `Podium.tsx` | `who`, `connected`, `open`, `crest`, `disabled` | Sidebar identity and its separate account selector. Render inside a controlled Radix `Popover.Root`. Shell only. |
-| `AccountPicker` | `Podium.tsx` | `accounts`, `activeId`, `activeRank`, `cards`, `disabled`, `onSwitch`, `onManage` | Flat account list anchored to the selector, with a check on the current account. Shell only. |
+| `AccountPicker` | `Podium.tsx` | `accounts`, `activeId`, `activeRank`, `cards`, `disabled`, `onSwitch`, `onReorder` | Flat account list anchored to the selector, with a check on the current account. Shell only. |
 | `SwitchOverlay` | `Podium.tsx` | `account`, `name` | Dimmed page with the switching card (indeterminate bar). Shell only. |
 | `fmtCount`, `fmtCompact` | `format.ts` | `value: number` | Numbers: counts as `183,275` (en-US on every locale), large stats as `22.4k` / `1.2M`. |
 

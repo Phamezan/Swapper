@@ -1,4 +1,5 @@
 // Dev only: invented players for when the private fixture file is missing. No real names or ids.
+import { cleanHistories } from "./history.ts";
 import type { SimEnemy, SimScout } from "./simulatorChoices";
 import type { ScoutGame, ScoutMet, ScoutRank, ScoutRole } from "./types";
 
@@ -47,10 +48,43 @@ function games(player: number, habits: Habit[], now: number): ScoutGame[] {
 
 const met = ([championId, role, youWon, daysAgo, queue = "ranked5s"]: Met, now: number): ScoutMet => ({ championId, role, youWon, at: now - daysAgo * DAY_MS, queue });
 
+/** Simulated mastery ladders per enemy seat: covers 50k+, 100k+, 500k+, 1M+ badges and unbadged (<50k) picks. */
+const SIMULATED_MASTERIES: readonly (readonly number[])[] = [
+  [1_240_000, 215_000, 68_000],
+  [640_000, 165_000, 32_000],
+  [310_000, 82_000],
+  [88_000, 540_000, 24_000],
+  [34_000, 128_000, 58_000],
+];
+
+/** Top played champions for one simulated enemy, deduplicated and sorted most played first. */
+function topPlayedIds(enemy: SimEnemy, games: ScoutGame[]): number[] {
+  const counts = new Map<number, number>();
+  for (const game of games) if (game.championId > 0) counts.set(game.championId, (counts.get(game.championId) ?? 0) + 1);
+  if (counts.size) return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id);
+  return [...enemy.topChampions].filter(top => top.championId > 0 && top.games > 0)
+    .sort((a, b) => b.games - a.games || a.championId - b.championId)
+    .map(top => top.championId)
+    .filter((id, i, list) => list.indexOf(id) === i);
+}
+
+/** Adds deterministic mastery points to a simulated scout when the fixture did not record any, so mastery badges show in the simulator. */
+export function withSimulatedMasteries(scout: SimScout): SimScout {
+  if (scout.enemies.some(enemy => enemy.masteries.length > 0)) return scout;
+  const histories = cleanHistories(scout.enemies);
+  const enemies = scout.enemies.map((enemy, i): SimEnemy => {
+    const ladder = SIMULATED_MASTERIES[i % SIMULATED_MASTERIES.length];
+    const masteries = topPlayedIds(enemy, histories.get(enemy.puuid) ?? []).slice(0, ladder.length)
+      .map((championId, rank) => ({ championId, points: ladder[rank] }));
+    return { ...enemy, masteries };
+  });
+  return { ...scout, enemies };
+}
+
 export function inventedScout(now: number): SimScout {
   const enemies = PLAYERS.map(({ name, solo, flex = null, habits, met: played = [] }, i): SimEnemy => ({
     puuid: `invented-${i}`, riotId: `${name}#TAG`, cellId: i, profileIconId: null, solo, flex,
     positionGames: {}, topChampions: [], masteries: [], games: games(i, habits, now), met: played.map(entry => met(entry, now)),
   }));
-  return { gameId: 1, enemies, sources: { card: "ok", opgg: "ok", ugg: "ok", client: "ok" } };
+  return withSimulatedMasteries({ gameId: 1, enemies, sources: { card: "ok", opgg: "ok", ugg: "ok", client: "ok" } });
 }

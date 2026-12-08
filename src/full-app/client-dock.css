@@ -1,68 +1,168 @@
-/* Title bar client dock (ADR 2026-12-05-titlebar-client-dock).
-   Closed is a matte neutral chip, never green; every running state is borderless, and the 24px orbital ring
-   around the game's mark carries the state: silver arc closed, segmented sage spinner launching,
-   sage corner dot connected, amber arc for trouble, a pulsing sage or coral ring in champion select and in game. */
-.client-dock { --dock-ink: #ece9e2; --dock-sage: var(--ui-brand); --dock-coral: #ef7f78; position: relative; display: flex; align-items: center; height: 30px; color: var(--ui-text-2); font-size: var(--ui-label); }
-.client-dock button { display: inline-flex; align-items: center; gap: 8px; height: 30px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 550; white-space: nowrap; cursor: pointer; }
-.client-dock button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.client-dock {
+  --dock-sage: var(--ui-brand);
+  --dock-coral: #ef7f78;
+  position: relative;
+  display: flex;
+  align-items: center;
+  font-size: var(--ui-label);
+}
 
-/* ---------- Closed: matte obsidian chip with a silver sheen on hover ---------- */
-.dock-chip { position: relative; display: flex; align-items: center; height: 30px; overflow: hidden; border: 1px solid rgb(255 255 255 / .12); border-radius: 8px; background: rgb(255 255 255 / .048); transition: border-color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
-.dock-chip::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .09) 48%, transparent 66%); transform: translateX(-110%); }
-.dock-chip:hover { border-color: rgb(255 255 255 / .2); background: rgb(255 255 255 / .07); }
-.dock-chip:hover::after { transform: translateX(110%); transition: transform 700ms var(--ui-ease); }
-.client-dock .dock-launch { height: 28px; padding: 0 4px 0 6px; color: var(--dock-ink); }
-.client-dock .dock-chevron { justify-content: center; width: 24px; height: 28px; padding: 0; color: var(--ui-text-3); }
-.client-dock .dock-chevron:hover, .client-dock .dock-chevron[aria-expanded="true"] { color: var(--dock-ink); }
+.client-dock .dock-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / .12);
+  border-radius: var(--ui-radius-sm);
+  background: rgb(255 255 255 / .048);
+  color: var(--ui-text-1);
+  font: inherit;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease), transform var(--ui-fast) var(--ui-ease);
+}
 
-/* ---------- Running states: borderless at rest ---------- */
-.client-dock .dock-status { padding: 0 8px 0 4px; border-radius: 8px; transition: background-color var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease); }
-.client-dock .dock-status:hover, .client-dock .dock-status[aria-expanded="true"] { background: var(--ui-hover); color: var(--ui-text-1); }
-.dock-caret { flex: none; color: var(--ui-text-3); }
-.client-dock.is-trouble .dock-status { color: var(--ui-text-1); }
-.client-dock:is(.is-champ_select, .is-in_game) .dock-status { color: var(--ui-text-1); font-variant-numeric: tabular-nums; }
+.dock-action:hover:not(:disabled) { background: rgb(255 255 255 / .07); }
+.client-dock.is-closed .dock-action:hover { border-color: rgb(255 255 255 / .25); }
+.client-dock .dock-action:active:not(:disabled) { transform: scale(.96); }
+.client-dock :is(.dock-action, .dock-shortcut):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.client-dock .dock-action:disabled { color: var(--ui-text-2); pointer-events: none; }
+.dock-action > span { animation: dock-enter var(--ui-base) var(--ui-ease) both; }
 
-/* ---------- Game emblem in its orbital ring ---------- */
-.game-emblem { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
-.emblem-ring { position: absolute; inset: 0; width: 24px; height: 24px; overflow: visible; transform: rotate(-90deg); }
-.emblem-ring circle { fill: none; stroke-width: 1.5; stroke-linecap: round; }
-.ring-track { stroke: rgb(255 255 255 / .08); }
-.ring-arc { stroke: transparent; stroke-dasharray: 100 0; transition: stroke var(--ui-base) var(--ui-ease), opacity var(--ui-base) var(--ui-ease); }
-.emblem-mark { position: relative; display: block; width: 15px; height: 15px; object-fit: contain; transition: filter var(--ui-base) var(--ui-ease), opacity var(--ui-base) var(--ui-ease); }
-.emblem-dot { position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--dock-sage); box-shadow: 0 0 0 2px var(--ui-surface-1); }
+.client-dock:is(.is-connected, .is-trouble, .is-restarting) .dock-action { gap: 16px; }
+.client-dock:is(.is-launching, .is-champ_select) .dock-action { border-color: color-mix(in srgb, var(--dock-sage) 34%, transparent); }
+.client-dock.is-restarting .dock-action { border-color: rgb(225 208 186 / .34); }
+.client-dock.is-trouble .dock-action { border-color: color-mix(in srgb, var(--ui-warn) 48%, transparent); }
+.client-dock.is-in_game .dock-action { border-color: color-mix(in srgb, var(--dock-coral) 46%, transparent); }
 
-.game-emblem.is-closed .ring-arc { stroke: #c9c9d1; stroke-dasharray: 28 72; opacity: .6; }
-.game-emblem.is-closed .emblem-mark { filter: grayscale(.55); opacity: .78; }
-.dock-chip:hover .game-emblem.is-closed .emblem-mark { filter: none; opacity: 1; }
-.dock-chip:hover .game-emblem.is-closed .ring-arc { opacity: 1; }
-.dock-chip:hover .game-emblem.is-closed .emblem-ring { animation: emblem-orbit 1.6s linear infinite; }
-.game-emblem.is-connected .ring-track { stroke: transparent; }
-.game-emblem.is-launching .ring-arc { stroke: var(--dock-sage); stroke-dasharray: 9 3.5; }
-.game-emblem.is-launching .emblem-ring { animation: emblem-orbit 1.1s linear infinite; }
-.game-emblem.is-trouble .ring-arc { stroke: var(--ui-warn); stroke-dasharray: 72 28; }
-.game-emblem.is-champ_select .ring-arc { stroke: var(--dock-sage); animation: emblem-pulse 1.6s ease-in-out infinite alternate; }
-.game-emblem.is-in_game .ring-arc { stroke: var(--dock-coral); animation: emblem-breathe 2.4s ease-in-out infinite alternate; }
-@keyframes emblem-orbit { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
-@keyframes emblem-pulse { from { opacity: 1; } to { opacity: .35; } }
-@keyframes emblem-breathe { from { opacity: 1; stroke-width: 1.5; } to { opacity: .45; stroke-width: 2.25; } }
+.client-dock:is(.is-closed, .is-launching) .dock-action::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--dock-sheen), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
 
-/* ---------- Popover: same solid sheet as the account picker ---------- */
-.account-picker.ui-popover.client-dock-menu { width: 300px; padding: 8px; }
-.dock-panel-head { display: flex; align-items: center; gap: 12px; padding: 6px 8px 12px; border-bottom: 1px solid var(--ui-line-1); }
-.dock-panel-copy { display: grid; gap: 2px; min-width: 0; }
-.dock-panel-copy > strong { display: flex; align-items: center; gap: 8px; color: var(--ui-text-1); font-size: 14.5px; font-weight: 600; line-height: 20px; }
-.dock-panel-copy > span { overflow: hidden; color: var(--ui-text-3); font-size: var(--ui-caption); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.dock-region { padding: 0 6px; border: 1px solid var(--ui-line-2); border-radius: 6px; color: var(--ui-text-2); font-size: var(--ui-caption); font-weight: 500; line-height: 18px; }
-.dock-panel-actions { display: grid; gap: 2px; padding-top: 8px; }
-.dock-panel-actions > button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 550; text-align: left; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast); }
-.dock-panel-actions > button:first-child { color: var(--ui-text-1); }
-.dock-panel-actions > button:hover:not(:disabled), .dock-panel-actions > button:focus-visible { background: var(--ui-press); color: var(--ui-text-1); }
-.dock-panel-actions > button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
-.dock-panel-actions > button:disabled { cursor: default; opacity: .5; }
+.is-closed .dock-action::before { --dock-sheen: rgb(239 239 242 / .42); }
+.is-closed .dock-action:hover::before { animation: dock-sweep 520ms ease-out; }
+.is-launching .dock-action::before { --dock-sheen: var(--dock-sage); animation: dock-sweep 2s ease-in-out infinite; }
+
+.game-emblem { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.emblem-mark { display: block; width: 18px; height: 18px; object-fit: contain; }
+.game-emblem .emblem-mark { transition: transform var(--ui-base) var(--ui-ease); }
+.is-closed .dock-action:is(:hover, :focus-visible) .emblem-mark { transform: translateY(-1px) scale(1.09); }
+.is-launching .game-emblem .emblem-mark { animation: dock-float 1.7s ease-in-out infinite; }
+
+.emblem-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dock-sage);
+  box-shadow: 0 0 0 1.5px var(--ui-surface-1);
+}
+
+.is-connected .emblem-dot { animation: dock-settle 260ms var(--ui-ease) both; }
+.is-trouble .emblem-dot { background: var(--ui-warn); animation: dock-beacon 2.8s ease-in-out infinite; }
+.is-champ_select .emblem-dot { animation: dock-beacon 1.8s ease-in-out infinite; }
+.is-in_game .emblem-dot { background: var(--dock-coral); animation: dock-beacon 3.2s ease-in-out infinite; }
+
+.emblem-refresh {
+  position: absolute;
+  right: calc(100% + 2px);
+  opacity: 0;
+  transform: rotate(-110deg);
+  transition: opacity var(--ui-fast) var(--ui-ease), transform var(--ui-base) var(--ui-ease);
+}
+
+.dock-action:is(:hover, :focus-visible) .emblem-refresh { opacity: .8; transform: none; }
+.is-restarting .emblem-refresh { opacity: .92; color: #e1d0ba; animation: dock-spin 1.1s linear infinite; }
+
+@keyframes dock-sweep {
+  from { transform: translateX(-100%); opacity: 0; }
+  35% { opacity: 1; }
+  to { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes dock-float {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes dock-enter {
+  from { transform: translateY(2px); opacity: .7; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes dock-settle {
+  from { transform: scale(.45); opacity: 0; }
+  65% { transform: scale(1.2); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes dock-spin { to { transform: rotate(250deg); } }
+@keyframes dock-beacon {
+  0%, 100% { transform: none; opacity: .92; }
+  50% { transform: scale(.8); opacity: .52; }
+}
+
+/* The padding bridges the pointer from the action to the pill. */
+.dock-shortcuts {
+  position: absolute;
+  z-index: 60;
+  top: 100%;
+  right: 0;
+  padding-top: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ui-fast) var(--ui-ease);
+  -webkit-app-region: no-drag;
+}
+
+.dock-shortcuts[data-open="true"] { opacity: 1; pointer-events: auto; }
+.dock-shortcut-pill {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 999px;
+  background: var(--ui-popover);
+  backdrop-filter: var(--ui-blur);
+  box-shadow: var(--ui-elev-3);
+  transform: translateY(-2px);
+  transition: transform var(--ui-fast) var(--ui-ease);
+}
+
+.dock-shortcuts[data-open="true"] .dock-shortcut-pill { transform: none; }
+.dock-shortcut {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--ui-fast) var(--ui-ease), transform var(--ui-fast) var(--ui-ease);
+}
+
+.dock-shortcut:is(:hover, :focus-visible) { background: rgb(255 255 255 / .09); }
+.dock-shortcut:active { transform: scale(.91); }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-chip::after { display: none; }
-  .dock-chip, .client-dock .dock-status, .ring-arc, .emblem-mark { transition: none; }
-  .dock-chip:hover .game-emblem.is-closed .emblem-ring, .game-emblem.is-launching .emblem-ring { animation: none; }
-  .game-emblem.is-champ_select .ring-arc, .game-emblem.is-in_game .ring-arc { animation: none; }
+  .client-dock *, .client-dock .dock-action::before {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  .client-dock .dock-action::before { display: none; }
 }

@@ -241,7 +241,7 @@ figure {
 
 /* The live app needs a wide screen; links that would start it hide below that. */
 @media (max-width: 1179px) {
-  [data-try].needs-wide {
+  .needs-wide {
     display: none;
   }
 }
@@ -464,6 +464,10 @@ figure {
   font-size: 17px;
 }
 
+.tour-intro .text-link {
+  margin-top: 12px;
+}
+
 /* Stacked steps (default): one legible crop per step at 0.8x real size, panned sideways, never shrunk. */
 .tour-list {
   display: grid;
@@ -520,7 +524,7 @@ figure {
 
 .tour-track.tc {
   position: relative;
-  height: calc(var(--marks) * 45vh + 100vh);
+  height: calc(var(--marks) * 34vh + 100vh);
   margin-top: 24px;
   view-timeline: --tour block;
 }
@@ -635,7 +639,7 @@ figure {
   height: 100%;
 }
 
-/* Spotlight on the draft screen: on the teams for "draft", slides down to the build for "build". */
+/* Spotlights frame the draft teams, build and scouting rail. */
 .tc-focus {
   position: absolute;
   left: var(--x);
@@ -648,7 +652,7 @@ figure {
   transition: left 650ms var(--ease-out), top 650ms var(--ease-out), width 650ms var(--ease-out), height 650ms var(--ease-out);
 }
 
-.tc-stage[data-step="build"] .tc-focus {
+.tc-stage[data-step="build"] .tc-screen[data-screen="draft"] .tc-focus {
   left: var(--bx);
   top: var(--by);
   width: var(--bw);
@@ -662,7 +666,7 @@ figure {
 .tc-dim {
   position: absolute;
   inset: 0;
-  background: rgb(8 9 10 / 0.72);
+  background: rgb(8 9 10 / 0.5);
   opacity: 0;
   transition: opacity 400ms ease;
 }
@@ -695,7 +699,7 @@ figure {
   transition: opacity 500ms ease, transform 700ms var(--ease-out);
 }
 
-/* The dashboard screen only shows for the tray step, so its tray is always out while it is on. */
+/* The accounts screen is the backdrop for the tray. */
 .tc-screen.is-on .tc-dim {
   opacity: 1;
   transition-delay: 150ms;

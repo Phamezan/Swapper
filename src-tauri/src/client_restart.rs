@@ -10,7 +10,7 @@ pub enum RestartPlan {
     Restart,
     /// Champion select or ready check: restarting costs a dodge, so ask first.
     Ask,
-    /// A game is running or wrapping up: never restart, apply afterwards.
+    /// A game is running or wrapping up: unattended restarts must wait.
     Defer,
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn tray_restart(app: &tauri::AppHandle) {
         let active = state.config.lock().ok().and_then(|config| config.active_id);
         match (tray_action(plan, active.is_some()), active) {
             (TrayRestart::Restart, Some(id)) => {
-                if let Err(reason) = crate::commands::accounts::start_switch(&app, &state, id) {
+                if let Err(reason) = crate::commands::accounts::start_switch(&app, &state, id, None, false) {
                     crate::notify::restart_skipped(&app, &reason);
                 }
             }

@@ -6,7 +6,7 @@ import type { Applied, RunesView, Selection, TierRow } from "../../runes/types";
 import { ROLES } from "../championsModel";
 import type { BuildActions, DraftActions } from "../draftActions";
 import { choose, planned, type SimScout, type SimWorld } from "./simulatorChoices";
-import { inventedScout } from "./simulatorEnemies";
+import { inventedScout, withSimulatedMasteries } from "./simulatorEnemies";
 import { commit, hover, myTurn, newDraft, pickedBy, skip, start, tick, toDraft, type SimConfig, type SimState } from "./simDraft";
 import { SCOUT_QUEUES } from "./draft";
 
@@ -23,7 +23,7 @@ export function useSimWorld({ championApi }: RunesPanelProps, tier: string): Wor
   const [tiers, setTiers] = useState<Record<string, TierRow[]> | null>(null);
   useEffect(() => {
     let live = true;
-    void invoke<SimScout | null>("ranked5s_fixture", {}).catch(() => null).then(found => { if (live) setScout(found?.enemies.length ? found : inventedScout(Date.now())); });
+    void invoke<SimScout | null>("ranked5s_fixture", {}).catch(() => null).then(found => { if (live) setScout(found?.enemies.length ? withSimulatedMasteries(found) : inventedScout(Date.now())); });
     void championApi.list().catch(() => []).then(list => { if (live) setNames(new Map(list.map(champion => [champion.id, champion.name]))); });
     return () => { live = false; };
   }, []);

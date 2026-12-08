@@ -4,13 +4,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import { RELEASES_API, RELEASES_PAGE, fmtDate, parseReleases, type Release } from "../scripts/changelog";
 import showcase from "../../scripts/showcase.json";
 import {
-  ArrowUpRight,
-  Key,
-  Plus,
-  ShieldWarning,
-  SignIn,
-  Swap,
-  WindowsLogo,
+  ArrowUpRightIcon as ArrowUpRight,
+  KeyIcon as Key,
+  PlusIcon as Plus,
+  ShieldWarningIcon as ShieldWarning,
+  SignInIcon as SignIn,
+  SwapIcon as Swap,
+  WindowsLogoIcon as WindowsLogo,
 } from "@phosphor-icons/react";
 
 type Box = [number, number, number, number];
@@ -28,36 +28,35 @@ const LATEST_PAGE = `${RELEASES_PAGE}/latest`;
 // Used when GitHub can't be reached at build time; the browser still asks for the newest releases.
 const FALLBACK_RELEASES: Release[] = [
   {
+    tag: "v1.0.24",
+    date: "2026-12-01T16:58:05Z",
+    url: `${RELEASES_PAGE}/tag/v1.0.24`,
+    download: `${RELEASES_PAGE}/download/v1.0.24/Swapper_1.0.24_x64-setup.exe`,
+    notes: [
+      "The account switcher has a flat list with aligned icons, names, ranks and actions.",
+      "A check marks the signed-in account. Profile icons and rank crests carry the color.",
+    ],
+  },
+  {
+    tag: "v1.0.23",
+    date: "2026-11-29T23:43:38Z",
+    url: `${RELEASES_PAGE}/tag/v1.0.23`,
+    download: `${RELEASES_PAGE}/download/v1.0.23/Swapper_1.0.23_x64-setup.exe`,
+    notes: [
+      "Recommended picks adapt to both teams, with combo and counter tips that show the relevant abilities.",
+      "Comps has style filters and a Counters tab for reviewed answers, runes and VODs.",
+      "Pro builds suggest missing items. Item sets show which components to buy first and when pros buy boots.",
+    ],
+  },
+  {
     tag: "v1.0.22",
     date: "2026-11-28T03:06:04Z",
     url: `${RELEASES_PAGE}/tag/v1.0.22`,
     download: `${RELEASES_PAGE}/download/v1.0.22/Swapper_1.0.22_x64-setup.exe`,
     notes: [
-      "Dashboard: no longer goes blank when League's match history comes back empty (for example right after logging in). It keeps your saved games, or shows your season games from u.gg, until the client catches up.",
+      "When League returns an empty match history, the Dashboard keeps your saved games or shows your season games from u.gg.",
       "Ranked 5s games now count on the Dashboard (under Flex), in Comps role pools and in matchup records.",
       "Builds and runes now work in tournament draft custom games and Practice Tool.",
-    ],
-  },
-  {
-    tag: "v1.0.21",
-    date: "2026-11-24T16:50:43Z",
-    url: `${RELEASES_PAGE}/tag/v1.0.21`,
-    download: `${RELEASES_PAGE}/download/v1.0.21/Swapper_1.0.21_x64-setup.exe`,
-    notes: [
-      "Choose what opens after a switch: Riot Client, League or VALORANT. Set it in Settings, or per account with the new \"Opens\" picker on each account.",
-      "\"Open ...\" buttons now name what the account opens, and a blocked switch tells you which game is running.",
-      "Dashboard: the rank card has a new gauge showing your progress toward the next rank.",
-    ],
-  },
-  {
-    tag: "v1.0.20",
-    date: "2026-11-22T17:23:03Z",
-    url: `${RELEASES_PAGE}/tag/v1.0.20`,
-    download: `${RELEASES_PAGE}/download/v1.0.20/Swapper_1.0.20_x64-setup.exe`,
-    notes: [
-      "Custom mods: browse and install RuneForge skins in the app. Mods go through LTK Manager, which Swapper now sets up and updates for you.",
-      "Counters (was Answers): rebuilt on pro games, with the pro rune page for each counter.",
-      "Comps: redesigned board, roster with your active five, and a new team bar.",
     ],
   },
 ];
@@ -103,27 +102,30 @@ const download = latest.download ?? LATEST_PAGE;
 
 // ---------- Tools Swapper reads from or ships with (uses and links from docs/credits.md) ----------
 const tools = [
-  { name: "u.gg", url: "https://u.gg", use: "Pro builds, and season records the client doesn't return" },
+  { name: "u.gg", url: "https://u.gg", use: "Pro builds, season records and Ranked 5s scouting" },
   { name: "probuildstats", url: "https://probuildstats.com", use: "Pros' solo queue games in the Pro builds tab" },
-  { name: "op.gg", url: "https://op.gg", use: "Champion statistics for rune recommendations" },
+  { name: "op.gg", url: "https://op.gg", use: "Rune recommendations and Ranked 5s match history" },
   { name: "lolalytics", url: "https://lolalytics.com", use: "Items, item options and skill order for each rune page" },
   { name: "CommunityDragon", url: "https://communitydragon.org", use: "Champion art and icons while League is closed" },
+  { name: "Data Dragon", url: "https://developer.riotgames.com/docs/lol#data-dragon", use: "Riot's champion, item and rune data" },
   { name: "Deceive", url: "https://github.com/molenzwiebel/Deceive", use: "Bundled unmodified, as its own program" },
   { name: "LTK Manager", url: "https://github.com/LeagueToolkit/ltk-manager", use: "Its signed patcher applies the Korean font mod" },
   { name: "League Toolkit", url: "https://crates.io/crates/ltk_overlay", use: "Its crates build the Korean font overlay" },
 ];
 
-// ---------- Tour: six moments of a session ----------
+// ---------- Tour ----------
 // Captions checked against docs/features.md, README.md and the matching components in src/full-app.
-type StepId = "draft" | "build" | "live" | "match" | "matchups" | "tray";
+type StepId = "draft" | "ranked5s" | "build" | "comps" | "live" | "match" | "matchups" | "tray";
 type Step = { id: StepId; screen: ScreenId; title: string; text: string; crop: CropId | "tray"; phone?: CropId };
 const tour: Step[] = [
-  { id: "draft", screen: "draft", title: "Champion select, live", text: "Both teams and bans as they come in, with your lane opponent marked. The window comes to the front when champion select starts.", crop: "draft-team", phone: "m-draft-picks" },
-  { id: "build", screen: "draft", title: "Your build, applied", text: "Runes, summoner spells, skill order and items for your matchup. Apply all sends them to the client in one click.", crop: "draft-build" },
-  { id: "live", screen: "live", title: "In game, know the lobby", text: "Both teams with each player's rank and recent form while you are in a game.", crop: "live-blue", phone: "m-live-rows" },
-  { id: "match", screen: "match", title: "After the game", text: "Every player's rank, items, KDA and score, with gold, objective and kill graphs one tab away.", crop: "match-score", phone: "m-match-rows" },
-  { id: "matchups", screen: "matchups", title: "Learn the matchup", text: "Pick your champion and the enemy for the win rate, the matchup build and, where one exists, a written lane guide with its sources.", crop: "mu-guide", phone: "m-mu-tips" },
-  { id: "tray", screen: "dashboard", title: "Switch from the tray", text: "Every saved account one click away from the Windows tray. No password, no login screen.", crop: "tray" },
+  { id: "draft", screen: "draft", title: "Champion select, live", text: "See both teams and bans as they come in. Pick suggestions update with the draft and show the abilities behind combos and lane counters.", crop: "draft-team", phone: "m-draft-picks" },
+  { id: "build", screen: "draft", title: "Your build, applied", text: "Apply runes, summoner spells and an item set in one click. See your skill order, which components pros buy first and when they buy boots.", crop: "draft-build" },
+  { id: "ranked5s", screen: "ranked5s", title: "Scout the Ranked 5s draft", text: "Read enemy ranks, likely roles, champion pools and mastery. See who you've played before and click a likely pick to hover a ban on your turn.", crop: "r5-scout", phone: "m-r5-scout" },
+  { id: "comps", screen: "comps", title: "Plan a comp for your five", text: "Filter by playstyle and see which comps fit your roster's champion pools. Open a comp to read its reviewed counters.", crop: "comps-board", phone: "m-comps-board" },
+  { id: "live", screen: "live", title: "In game, know the lobby", text: "See the rank and recent form of all ten players alongside their current items and stats.", crop: "live-blue", phone: "m-live-rows" },
+  { id: "match", screen: "match", title: "After the game", text: "Review the scoreboard, follow gold and objectives over time, and filter the kill map by player.", crop: "match-score", phone: "m-match-rows" },
+  { id: "matchups", screen: "matchups", title: "Learn the matchup", text: "Pick a champion from your mastery pool and choose an opponent. See the matchup win rate, build and a sourced lane guide where one is available.", crop: "mu-guide", phone: "m-mu-tips" },
+  { id: "tray", screen: "accounts", title: "Switch from the tray", text: "Find each saved account by its icon, name and region. Click to switch and open the game you chose for it.", crop: "tray" },
 ];
 const stageScreens = [...new Set(tour.map((s) => s.screen))];
 // The draft screen carries a spotlight that moves from the teams (draft) to the build (build).
@@ -148,9 +150,14 @@ const faq = [
     a: "Swapper never sees your password. It saves Riot Client's \"Stay signed in\" session in %LOCALAPPDATA%\\Swapper, encrypted with Windows DPAPI for your Windows user. Sessions are not sent to your phone or to a Swapper server.",
   },
   {
-    // README.md (intro); src-tauri/src/vault.rs (LaunchTarget: RiotClient, League, Valorant)
+    // README.md (intro); src/settings/LaunchTargetPicker.tsx
     q: "Which games and platforms does it support?",
-    a: "Swapper runs on Windows. Its stats, builds and draft tools are for League of Legends. After a switch, each account can open League, VALORANT or just Riot Client.",
+    a: "Swapper runs on Windows. Its stats, builds and draft tools are for League of Legends. Set Default game to League, TFT, VALORANT or Riot Client in Settings. Each account can override it, and the client dock lets you open another game for the active account.",
+  },
+  {
+    // src-tauri/src/ranked5s/lookup.rs; src-tauri/src/ranked5s/mod.rs; src/full-app/SettingsPage.tsx
+    q: "Where does enemy draft scouting get its data?",
+    a: "In Ranked 5s, Clash and custom or tournament drafts where enemy names are visible, Swapper uses op.gg, u.gg, Riot ranks and champion mastery, and your saved games against those players. It can also read match history from your League Client when the online lookup is unavailable. You can turn off the op.gg and u.gg lookup in Settings.",
   },
   {
     // docs/accounts.md (Add and switch accounts)
@@ -158,9 +165,9 @@ const faq = [
     a: "Open the flyout and choose Add account, then sign in through the official Riot Client with \"Stay signed in\" selected. League does not need to be open. Swapper detects the account and offers Save Account.",
   },
   {
-    // docs/accounts.md (Account features); docs/features.md (Restart client)
-    q: "What happens if I switch while I'm in a game?",
-    a: "Swapper refuses to switch while a game is running. It never restarts the client during a game, and in champion select it asks first, because a restart there means a dodge.",
+    // docs/accounts.md (Account features); src/full-app/restartClient.tsx
+    q: "What happens if I switch or restart while I'm in a game?",
+    a: "Swapper blocks unattended switches while a game is running. If you manually restart or launch another game from the app during a live match, it asks you to confirm before closing the game. In champion select, it asks first because restarting means a dodge.",
   },
   {
     // docs/accounts.md (Add and switch accounts)
@@ -203,7 +210,7 @@ const faq = [
     <section id="top" class="hero" aria-labelledby="hero-heading">
       <div class="wrap hero-head">
         <h1 id="hero-heading" class="hero-title">Swap accounts.<br />Skip the login screen.</h1>
-        <p class="hero-lead">Swapper restores Riot Client's own saved sign-ins, then keeps your rank, drafts and matchups one click away.</p>
+        <p class="hero-lead">Switch between saved Riot sign-ins. In League, track your LP, scout Ranked 5s opponents and bring your builds into champion select.</p>
         <div class="hero-actions">
           <a href={download} class="btn btn-download" data-rel-download>
             <WindowsLogo size={16} weight="fill" aria-hidden="true" />
@@ -232,7 +239,7 @@ const faq = [
             <img
               class="hero-still"
               src="/showcase/dashboard-2880.webp"
-              alt="The Swapper dashboard after a 10 win evening: rank, today's games, a 30 day LP graph and recent matches."
+              alt="Swapper's Dashboard with an Emerald II rank crest, a 30-day LP chart with gains, losses and breaks, and recent matches."
               width="2880"
               height="1800"
               fetchpriority="high"
@@ -260,6 +267,7 @@ const faq = [
       <div class="wrap tour-intro reveal">
         <h2 id="tour-heading" class="section-title">From queue to post-game, in one app.</h2>
         <p>Real screens from Swapper with invented players and real patch 26.23 data.</p>
+        <a href="/demo/full?ranked5s" class="text-link needs-wide">Try the Ranked 5s draft <ArrowUpRight size={14} weight="bold" aria-hidden="true" /></a>
       </div>
 
       <!-- Pinned stage: markers pick the step, a tiny script below turns it on; changes are time-based. -->
@@ -289,7 +297,8 @@ const faq = [
                   <img src={largest(screen)} alt="" width="1440" height="900" loading="lazy" decoding="async" data-app-w={APP_W} />
                 </picture>
                 {screen === "draft" && <div class="tc-focus" style={focusVars(box("draft-team"), box("draft-build"))}></div>}
-                {screen === "dashboard" && (
+                {screen === "ranked5s" && <div class="tc-focus" style={pct(box("r5-scout"))}></div>}
+                {screen === "accounts" && (
                   <>
                     <div class="tc-dim"></div>
                     <div class="tc-taskbar"><img src="/swapper.svg" alt="" width="20" height="20" /></div>
@@ -335,7 +344,7 @@ const faq = [
 
     <section id="how-it-works" class="section section-how" aria-labelledby="how-heading">
       <div class="wrap">
-        <h2 id="how-heading" class="section-title reveal">Sign in once per account. Then never again.</h2>
+        <h2 id="how-heading" class="section-title reveal">Save a sign-in. Switch when you need it.</h2>
 
         <ol class="how-rail">
           <li class="how-step reveal">
@@ -346,12 +355,12 @@ const faq = [
           <li class="how-step reveal">
             <span class="how-icon" aria-hidden="true"><Key size={20} /></span>
             <h3>Swapper keeps the session</h3>
-            <p>The session is encrypted on your PC with your Riot ID and icon. Your password never reaches Swapper.</p>
+            <p>Windows encrypts the session for your Windows user. Swapper keeps your Riot ID and icon so you can recognize the account.</p>
           </li>
           <li class="how-step reveal">
             <span class="how-icon" aria-hidden="true"><Swap size={20} /></span>
             <h3>Click to switch</h3>
-            <p>Swapper closes the Riot and League clients, restores the account you picked and opens League, VALORANT or just Riot Client, your choice per account.</p>
+            <p>Swapper restores the saved session and opens League, TFT, VALORANT or Riot Client. Use the default from Settings or choose a game for that account.</p>
             <a href="#try" class="text-link needs-wide" data-try>
               <span>Try Switch account in the live app</span>
               <ArrowUpRight size={14} weight="bold" aria-hidden="true" />

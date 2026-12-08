@@ -336,6 +336,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 full_app::art::ambient_background,
                 full_app::ui_data::full_app_rune_catalog,
                 full_app::ui_data::full_app_item_names,
+                full_app::ui_data::full_app_item_details,
                 full_app::ui_data::full_app_draft,
                 ranked5s::ranked5s_scout,
                 #[cfg(debug_assertions)]

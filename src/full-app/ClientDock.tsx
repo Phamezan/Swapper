@@ -1,23 +1,23 @@
-import { useRef, useState } from "react";
-import { Popover } from "radix-ui";
-import { ChevronDown } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRiotClientIcon } from "../riotIcon";
 import lolIcon from "../assets/client-icons/lol.png";
 import tftIcon from "../assets/client-icons/tft.svg";
-import { RefreshIcon, SettingsIcon, SwitchIcon, PlayIcon } from "./ui/icons";
-import { DOCK_GAME_NAMES, dockLabel, dockSubline, primaryAction, shownTarget, type ClientState, type DockTarget } from "./clientDockModel";
+import { dockActionLabel, dockLabel, launchLabel, otherTargets, shownTarget, type ClientState, type DockTarget } from "./clientDockModel";
+import { RefreshIcon } from "./ui/icons";
+import { PuffballHint, dismissHint } from "./ui/PuffballHint";
+import { Tooltip } from "./ui/Tooltip";
 import "./client-dock.css";
+
+const DOCK_HINT = "titlebar-client-dock";
 
 export type ClientDockProps = {
   target: DockTarget;
   state: ClientState;
-  accountName?: string | null;
-  region?: string | null;
   /** Launches the client when closed, restarts it otherwise (the shared restart flow). */
-  onLaunch: () => void;
-  onSwitchAccount: () => void;
-  onOpenSettings: () => void;
+  onLaunch: (target?: DockTarget) => void;
   onOpenLive: () => void;
+  /** Pause the first-run coachmark on pages showing their own PuffballHint. */
+  showHint?: boolean;
 };
 
 /** Original two-stroke V in VALORANT red; no bundled file needed. */
@@ -40,77 +40,69 @@ function EmblemMark({ target }: { target: DockTarget }) {
   return riotIcon ? <img className="emblem-mark" src={riotIcon} alt="" /> : <RiotFallbackMark />;
 }
 
-/** The game's mark inside a 24px orbital ring whose stroke tells the client state. */
-export function GameEmblem({ target, state }: { target: DockTarget; state: ClientState }) {
-  return <span className={`game-emblem is-${state}`} data-target={target} aria-hidden>
-    <svg className="emblem-ring" viewBox="0 0 24 24">
-      <circle className="ring-track" cx="12" cy="12" r="11" />
-      <circle className="ring-arc" cx="12" cy="12" r="11" pathLength={100} />
-    </svg>
-    <EmblemMark target={target} />
-    {state === "connected" && <i className="emblem-dot" />}
-  </span>;
-}
-
-/** Popover body: which game, who is signed in, and the three client actions. */
-export function DockPanel({ target, state, accountName, region, onAction }: Pick<ClientDockProps, "target" | "state" | "accountName" | "region"> & {
-  onAction: (action: "primary" | "switch" | "settings") => void;
-}) {
+/** Direct client action, with a shortcut to the live view during draft or play. */
+export function ClientDock({ target, state, onLaunch, onOpenLive, showHint = true }: ClientDockProps) {
   const game = shownTarget(target, state);
-  return <>
-    <div className="dock-panel-head">
-      <GameEmblem target={game} state={state} />
-      <div className="dock-panel-copy">
-        <strong>{DOCK_GAME_NAMES[game]}{region && <span className="dock-region">{region}</span>}</strong>
-        <span>{dockSubline(state, game, accountName)}</span>
-      </div>
-    </div>
-    <div className="dock-panel-actions">
-      <button type="button" disabled={state === "launching"} onClick={() => onAction("primary")}>
-        {state === "closed" ? <PlayIcon size={16} aria-hidden /> : <RefreshIcon size={16} aria-hidden />}{primaryAction(state, game)}
-      </button>
-      <button type="button" onClick={() => onAction("switch")}><SwitchIcon size={16} aria-hidden />Switch account</button>
-      <button type="button" onClick={() => onAction("settings")}><SettingsIcon size={16} aria-hidden />Client settings</button>
-    </div>
-  </>;
-}
-
-/** Title bar client dock: a quiet launch chip when closed, a borderless status otherwise. */
-export function ClientDock(props: ClientDockProps) {
-  const { target, state, onLaunch, onOpenLive } = props;
-  const [open, setOpen] = useState(false);
-  // A panel action moves focus elsewhere (the account picker, a page); don't pull it back to the trigger.
-  const acted = useRef(false);
-  const game = shownTarget(target, state);
-  const label = dockLabel(state, game);
+  const action = dockActionLabel(state, game);
   const live = state === "champ_select" || state === "in_game";
-  const run = (action: "primary" | "switch" | "settings") => {
-    acted.current = true;
-    setOpen(false);
-    if (action === "primary") onLaunch();
-    else if (action === "switch") props.onSwitchAccount();
-    else props.onOpenSettings();
-  };
-  return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Anchor asChild>
-      <div className={`client-dock is-${state}`} data-target={game}>
-        {state === "closed" ? <div className="dock-chip">
-            <button type="button" className="dock-launch" onClick={onLaunch}><GameEmblem target={game} state={state} /><span>{label}</span></button>
-            <Popover.Trigger asChild><button type="button" className="dock-chevron" aria-label="Client options"><ChevronDown size={15} aria-hidden /></button></Popover.Trigger>
-          </div>
-          : live ? <button type="button" className="dock-status" onClick={onOpenLive} aria-label={`${label}, open ${state === "in_game" ? "live game" : "champion select"}`}>
-            <GameEmblem target={game} state={state} /><span>{label}</span>
+  const busy = state === "launching" || state === "restarting";
+  const hasShortcuts = !live && !busy;
+  const canRestart = state === "connected" || state === "trouble";
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const intent = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const shortcuts = useRef<HTMLDivElement>(null);
+  const shortcutsId = useId();
+  const open = hasShortcuts && !dismissed && (hovered || focused);
+
+  const dismiss = useCallback(() => {
+    clearTimeout(intent.current);
+    if (shortcuts.current?.contains(document.activeElement)) mainButton.current?.focus();
+    setDismissed(true);
+  }, []);
+  useEffect(() => () => clearTimeout(intent.current), []);
+  useEffect(() => {
+    if (!open) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open, dismiss]);
+
+  const button = <button ref={mainButton} type="button" className="dock-action" disabled={busy}
+    aria-label={action} aria-expanded={hasShortcuts ? open : undefined} aria-controls={hasShortcuts ? shortcutsId : undefined}
+    onClick={() => { dismissHint(DOCK_HINT); if (live) onOpenLive(); else onLaunch(); }}>
+    <span key={state}>{dockLabel(state)}</span>
+    <span key={game} className="game-emblem" aria-hidden>
+      <EmblemMark target={game} />
+      {canRestart || live ? <i key={state} className="emblem-dot" /> : null}
+      {(canRestart || state === "restarting") && <RefreshIcon className="emblem-refresh" size={12} />}
+    </span>
+  </button>;
+
+  return <div className={`client-dock is-${state}`} data-target={game}
+    onPointerEnter={event => {
+      if (!hasShortcuts || event.pointerType === "touch") return;
+      intent.current = setTimeout(() => { dismissHint(DOCK_HINT); setDismissed(false); setHovered(true); }, 140);
+    }}
+    onPointerLeave={() => { clearTimeout(intent.current); setHovered(false); }}
+    onFocus={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) { setDismissed(false); setFocused(true); }
+    }}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
+    <PuffballHint id={DOCK_HINT} active={showHint && hasShortcuts && !open} side="bottom" align="end"
+      title="Quick game launcher" body="Click to launch or restart your default game, or hover to open another Riot game once.">
+      {button}
+    </PuffballHint>
+    {hasShortcuts && <div ref={shortcuts} id={shortcutsId} className="dock-shortcuts" data-open={open} inert={!open}>
+      <div className="dock-shortcut-pill" role="group" aria-label="Launch another game">
+        {otherTargets(target).map(game => <Tooltip key={game} label={launchLabel(game)} side="bottom">
+          <button type="button" className="dock-shortcut" aria-label={launchLabel(game)} onClick={() => { dismissHint(DOCK_HINT); dismiss(); onLaunch(game); }}>
+            <EmblemMark target={game} />
           </button>
-          : <Popover.Trigger asChild><button type="button" className="dock-status" aria-label={`${label}, client options`}>
-            <GameEmblem target={game} state={state} /><span>{label}</span><ChevronDown className="dock-caret" size={15} aria-hidden />
-          </button></Popover.Trigger>}
+        </Tooltip>)}
       </div>
-    </Popover.Anchor>
-    <Popover.Portal>
-      <Popover.Content className="account-picker ui-popover client-dock-menu" aria-label="Client" side="bottom" align="end" sideOffset={8} collisionPadding={12}
-        onCloseAutoFocus={event => { if (acted.current) { acted.current = false; event.preventDefault(); } }}>
-        <DockPanel {...props} onAction={run} />
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>;
+    </div>}
+  </div>;
 }

@@ -55,8 +55,7 @@ export function useAppController(fullApp?: FullAppBridge) {
   const [launchFailed, setLaunchFailed] = useState(false);
   // League came up after a failed launch: the "didn't start" banner is stale.
   useEffect(() => { if (clientHealth === "ok" && launchFailed) { setLaunchFailed(false); setError(null); } }, [clientHealth]);
-  // A switch waiting for "Switch anyway" because champion select is live.
-  const [switchAsk, setSwitchAsk] = useState<string | null>(null);
+  const [switchAsk, setSwitchAsk] = useState<{ id: string; force: boolean } | null>(null);
   const [repairingId, setRepairingId] = useState<string | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [useDeceive, setUseDeceive] = useState(false);
@@ -194,7 +193,9 @@ export function useAppController(fullApp?: FullAppBridge) {
     navigate(fullApp.request.view);
     if (fullApp.request.view === "runes") void loadRunes();
     // The Dashboard's Switch buttons reuse the Accounts page's switch flow.
-    if (fullApp.request.switchId) void switchToAccount(fullApp.request.switchId);
+    const { switchId, target, force } = fullApp.request;
+    // One-shot dock picks have already passed the shared restart dialog.
+    if (switchId) void switchToAccount(switchId, target !== undefined || force !== undefined, target, force);
   }, [fullApp?.request]);
 
   function sync(next: AppState) {
@@ -670,19 +671,22 @@ export function useAppController(fullApp?: FullAppBridge) {
     });
   };
   const menuAccount = data.accounts.find((account) => account.id === accountMenu?.id);
-  const switchToAccount = async (id: string, confirmed = false) => {
+  const switchToAccount = async (id: string, confirmed = false, target?: LaunchTarget, force = false) => {
     if (!native) {
       setError("Open the Swapper app on your PC to do this.");
       return;
     }
     if (isSwitching) { setError("Something else is running. Wait for it to finish."); return; }
-    // Any switch closes the client, so champion select asks first. The full app's
-    // restart of the signed-in account already asked through its own dialog.
+    // Switching closes the client, so ask before a game or champion select.
+    // The full app's restart flow already checked the plan.
     if (!confirmed && !(fullApp && id === data.activeId)) {
       // An unreadable plan asks instead of switching on a guess.
       const plan = await invoke<string>("restart_plan").catch(() => "ask");
-      if (plan === "defer") { setError(id === data.activeId ? "Can't restart during a game." : "Can't switch accounts during a game."); return; }
-      if (plan === "ask") { setError(null); setSwitchAsk(id); return; }
+      if (plan === "defer" || plan === "ask") {
+        setError(null);
+        setSwitchAsk({ id, force: plan === "defer" });
+        return;
+      }
     }
     setSwitchAsk(null);
     setError(null);
@@ -693,7 +697,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     setSwitchingAccountId(id);
     setData((prev) => ({ ...prev, activeId: id }));
     try {
-      await invoke("switch_account", { id });
+      await invoke("switch_account", { id, ...(target ? { target } : {}), ...(force ? { force: true } : {}) });
     } catch (reason) {
       setSwitchingAccountId(null);
       setData((prev) => ({ ...prev, activeId: previousActiveId.current }));

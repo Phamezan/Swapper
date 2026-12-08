@@ -1,63 +1,161 @@
-/* The plot shares the card's surface; only the tooltip needs its own panel. */
+/* Obsidian Ascent: a compact Start → Now → Next strip over a recessed obsidian plot well. */
 .fa-frame[data-look] .dashboard-shell .lp-graph {
+  --lp-well: #09090c;
+  --lp-hair: rgb(255 255 255 / .07);
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(206px, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
   min-width: 0;
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains {
+.fa-frame[data-look] .dashboard-shell .lp-graph .up { color: var(--ui-win); }
+.fa-frame[data-look] .dashboard-shell .lp-graph .down { color: var(--ui-loss); }
+
+/* Journey strip */
+.fa-frame[data-look] .dashboard-shell .lp-graph-journey { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8px, 28px) auto minmax(8px, 28px) minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-stop { display: grid; gap: 3px; min-width: 0; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-stop small { overflow: hidden; font-size: 11.5px; color: var(--ui-text-3); white-space: nowrap; text-overflow: ellipsis; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-stop > span:not(.lp-graph-progress) { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font-size: 12.5px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-stop.is-next { justify-items: end; text-align: right; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-link { position: relative; height: 1px; background: linear-gradient(90deg, var(--lp-hair), var(--ui-line-3)); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-link::after { content: ""; position: absolute; right: -1px; top: -3px; border: 3.5px solid transparent; border-left: 5px solid var(--ui-line-3); border-right: 0; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px 16px;
-  padding: 0;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 14px 6px 8px;
+  border-radius: 12px;
+  background: var(--lp-well);
+  box-shadow: inset 0 1px 0 rgb(0 0 0 / .7), inset 0 0 0 1px rgb(255 255 255 / .06);
 }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains > span {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 2px 0;
-  font-size: 12px;
-  color: var(--ui-text-2);
-  white-space: nowrap;
+.fa-frame[data-look] .dashboard-shell .lp-graph-now::before { content: ""; position: absolute; left: -8px; top: 50%; width: 60px; height: 60px; margin-top: -30px; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 32%, transparent), transparent); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now > :is(.rank-crest, .rank-crest-fallback) { position: relative; flex: none; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tone) 50%, transparent)); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now > div { position: relative; display: grid; min-width: 0; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now small { font-size: 11.5px; color: var(--ui-text-3); white-space: nowrap; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now b { font-size: 16px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now b em { font-style: normal; color: var(--ui-text-1); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-now div > span { font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-progress { display: block; width: 100%; max-width: 120px; height: 3px; overflow: hidden; border-radius: 2px; background: var(--lp-hair); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-progress i { display: block; height: 100%; border-radius: inherit; background: var(--tone); box-shadow: 0 0 6px var(--tone); }
+
+/* Recessed plot well; the left padding holds the rank rungs. */
+.fa-frame[data-look] .dashboard-shell .lp-graph-well {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(180px, 1fr) auto auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 14px 20px 10px 82px;
+  border-radius: 11px;
+  background: var(--lp-well);
+  box-shadow: inset 0 1px 0 rgb(0 0 0 / .7), inset 0 0 0 1px rgb(255 255 255 / .055), inset 0 14px 28px -14px rgb(0 0 0 / .9), 0 1px 0 rgb(255 255 255 / .05);
 }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains b { display: inline-flex; align-items: baseline; gap: 4px; font-size: 13px; font-weight: 650; color: var(--ui-text-1); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains b small { font-size: 12px; font-weight: 500; color: var(--ui-text-2); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains i { font-size: 9px; font-style: normal; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains .up { color: var(--ui-win); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-gains .down { color: var(--ui-loss); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-plot { position: relative; min-height: 180px; margin: 18px 5px 8px 42px; cursor: crosshair; outline: none; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-plot { position: relative; isolation: isolate; min-height: 180px; cursor: crosshair; outline: none; touch-action: pan-y; }
 .fa-frame[data-look] .dashboard-shell .lp-graph-plot:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 7px; border-radius: 2px; }
+/* Spotlight that follows the cursor (or the scrubbed point). */
+.fa-frame[data-look] .dashboard-shell .lp-graph-plot::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none; transition: opacity 260ms var(--ui-ease);
+  background: radial-gradient(240px circle at var(--mx, 80%) var(--my, 30%), rgb(255 255 255 / .05), transparent 70%); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-plot:is(:hover, :focus-visible)::before { opacity: 1; }
 .fa-frame[data-look] .dashboard-shell .lp-graph-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-guide { position: absolute; left: -38px; right: 0; display: flex; align-items: center; gap: 12px; height: 0; pointer-events: none; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-guide > :first-child { flex: none; width: 26px; text-align: center; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-guide i { font-size: 12px; font-style: normal; font-weight: 450; color: var(--ui-text-3); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-guide::after { content: ""; flex: 1; border-top: 1px dashed var(--ui-line-1); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-guide.is-tier::after { border-top-color: var(--ui-line-3); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-line { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-cross { stroke: var(--ui-line-3); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid var(--ui-surface-1); border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent); pointer-events: none; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-plot svg :is(line, path) { vector-effect: non-scaling-stroke; }
+
+/* Rank rungs */
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide { position: absolute; left: -82px; right: 0; display: flex; align-items: center; gap: 8px; height: 0; pointer-events: none; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide i { flex: 0 0 72px; display: flex; justify-content: flex-end; align-items: center; gap: 4px; white-space: nowrap; font-size: 11.5px; font-style: normal; color: var(--ui-text-3); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide.is-major i { font-weight: 600; color: var(--ui-text-2); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide::after { content: ""; flex: 1; border-top: 1px dashed rgb(255 255 255 / .06); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide.is-major::after { border-top-style: solid; border-top-color: rgb(255 255 255 / .1); }
+/* Promotion gate: a glowing horizon in the next rank's color. */
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide.is-gate i { color: inherit; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-guide.is-gate::after { border-top: 1px dotted currentColor; box-shadow: 0 0 10px 1px color-mix(in srgb, currentColor 45%, transparent); opacity: .85; }
+
+/* Plot marks */
+.fa-frame[data-look] .dashboard-shell .lp-graph-zone { opacity: .035; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-tick { stroke: rgb(255 255 255 / .14); stroke-width: 1; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-tick.is-major { stroke: rgb(255 255 255 / .3); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-envelope { opacity: .07; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-range { stroke-width: 3; stroke-linecap: round; stroke-opacity: .38; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-glow { opacity: .4; filter: blur(3px); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-glow path { fill: none; stroke-width: 6; stroke-linecap: round; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-bridge { stroke-width: 1.6; stroke-dasharray: 2 4; stroke-linecap: round; stroke-opacity: .6; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-packet { display: none; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-cross { stroke: var(--ui-line-3); stroke-width: 1; stroke-dasharray: 3 4; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-idle { position: absolute; top: 0; bottom: 0; pointer-events: none;
+  border-inline: 1px dashed rgb(255 255 255 / .06); background: repeating-linear-gradient(45deg, rgb(255 255 255 / .024) 0 1px, transparent 1px 8px); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-idle small { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 550; white-space: nowrap;
+  color: var(--ui-text-3); background: rgb(9 9 12 / .86); box-shadow: inset 0 0 0 1px var(--lp-hair); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-node { position: absolute; width: 3.5px; height: 3.5px; margin: -1.75px 0 0 -1.75px; border-radius: 50%; background: currentColor; opacity: .45; pointer-events: none; }
+.fa-frame[data-look] .dashboard-shell .lp-graph[data-density="sparse"] .lp-graph-node { width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box; border: 2px solid currentColor; background: var(--lp-well); opacity: 1; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-medal { position: absolute; z-index: 1; display: grid; place-items: center; box-sizing: border-box; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  border: 1.4px solid currentColor; background: #0c0c10; box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 13%, transparent); pointer-events: none; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-pip { position: absolute; box-sizing: border-box; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; rotate: 45deg; border: 1.3px solid currentColor; background: var(--lp-well); pointer-events: none; }
+.fa-frame[data-look] .dashboard-shell :is(.lp-graph-medal, .lp-graph-pip).is-down { border-color: var(--ui-loss); }
+/* Live endpoint: the current crest inside a glowing ring. */
+.fa-frame[data-look] .dashboard-shell .lp-graph-beacon { position: absolute; z-index: 1; display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
+  border: 1.5px solid currentColor; background: #0c0c10; pointer-events: none;
+  box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 11%, transparent), 0 0 12px color-mix(in srgb, currentColor 35%, transparent); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-beacon::after { content: ""; position: absolute; inset: -2px; border: 1px solid currentColor; border-radius: 50%; opacity: 0; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-dot { position: absolute; z-index: 2; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid var(--lp-well); border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent); pointer-events: none; }
+
+/* Frosted tooltip */
 .fa-frame[data-look] .dashboard-shell .lp-graph-tip {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   display: grid;
-  gap: 5px;
+  gap: 4px;
   box-sizing: border-box;
-  width: 140px;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-line-3);
-  border-radius: var(--ui-radius-xs);
-  background: var(--ui-surface-1);
-  box-shadow: var(--ui-elev-3);
+  width: 152px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgb(22 22 27 / .72);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 0 0 1px rgb(255 255 255 / .1), 0 14px 30px -14px rgb(0 0 0 / .95);
   pointer-events: none;
 }
 .fa-frame[data-look] .dashboard-shell .lp-graph-tip[hidden] { display: none; }
 .fa-frame[data-look] .dashboard-shell .lp-graph-tip small { font-size: 12px; color: var(--ui-text-3); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-tip small:is(.up, .down) { font-weight: 650; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-tip small.up { color: var(--ui-win); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-tip small.down { color: var(--ui-loss); }
 .fa-frame[data-look] .dashboard-shell .lp-graph-rank { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 650; white-space: nowrap; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-dates { display: flex; justify-content: space-between; gap: 12px; margin: 0 5px 8px 42px; font-size: 12px; color: var(--ui-text-3); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-peak { display: flex; align-items: center; gap: 9px; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--ui-line-1); font-size: 12px; font-weight: 550; letter-spacing: 0; text-transform: none; color: var(--ui-text-3); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-peak .lp-graph-rank { font-size: 13px; letter-spacing: 0; text-transform: none; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-peak > small { margin-left: auto; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+
+/* Per-point LP gain/loss numbers, then the date axis */
+.fa-frame[data-look] .dashboard-shell .lp-graph-deltas { position: relative; height: 18px; margin-top: 6px; border-top: 1px solid var(--lp-hair); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-deltas span { position: absolute; top: 3px; translate: -50% 0; font-size: 11px; font-weight: 600; line-height: 14px; white-space: nowrap; opacity: .82; transition: opacity var(--ui-fast); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-deltas span.is-active { opacity: 1; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-dates { position: relative; height: 16px; margin-top: 4px; font-size: 11.5px; color: var(--ui-text-3); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-dates span { position: absolute; top: 0; translate: -50% 0; white-space: nowrap; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-dates span:last-child:not(:first-child) { translate: -100% 0; margin-left: 10px; }
+
+/* Footer: peak and net gains */
+.fa-frame[data-look] .dashboard-shell .lp-graph-gains { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 0; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-gains > span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; font-size: 12px; color: var(--ui-text-2); white-space: nowrap; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-gains > .lp-graph-peak { gap: 8px; margin-right: auto; color: var(--ui-text-3); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-peak .lp-graph-rank { font-size: 13px; }
+.fa-frame[data-look] .dashboard-shell .lp-graph-gains b { display: inline-flex; align-items: baseline; gap: 4px; font-size: 13px; font-weight: 650; color: var(--ui-text-1); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-gains b small { font-size: 12px; font-weight: 500; color: var(--ui-text-2); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-gains b i { font-size: 9px; font-style: normal; }
 .fa-frame[data-look] .dashboard-shell .lp-graph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Draw-in, the traveling light packet, the beacon ripple and the gate's breathing glow: only with motion allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  .lp-graph .lp-graph-line { animation: lp-line-draw 900ms var(--ui-ease) backwards; }
+  .lp-graph :is(.lp-graph-area, .lp-graph-envelope, .lp-graph-glow, .lp-graph-node, .lp-graph-medal, .lp-graph-pip, .lp-graph-beacon) { animation: lp-line-fade 280ms 600ms var(--ui-ease) backwards; }
+  .fa-frame[data-look] .dashboard-shell .lp-graph-packet { display: inline; stroke-dasharray: 46 954; stroke-dashoffset: 46; animation: lp-packet 3.8s cubic-bezier(.55, .08, .3, 1) 1.2s infinite; }
+  .lp-graph .lp-graph-beacon::after { animation: lp-ripple 2.6s var(--ui-ease) 1.2s infinite; }
+  .lp-graph .lp-graph-guide.is-gate::after { animation: lp-breathe 3.2s var(--ui-ease) infinite alternate; }
+}
+@keyframes lp-line-draw {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+@keyframes lp-line-fade { from { opacity: 0; } }
+@keyframes lp-packet { from { stroke-dashoffset: 46; } 78%, to { stroke-dashoffset: -1000; } }
+@keyframes lp-ripple { from { transform: scale(1); opacity: .55; } to { transform: scale(1.75); opacity: 0; } }
+@keyframes lp-breathe { from { opacity: .55; } to { opacity: 1; } }

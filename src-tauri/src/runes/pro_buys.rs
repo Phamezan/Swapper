@@ -372,6 +372,7 @@ mod tests {
             to: to.to_vec(),
             price_total,
             categories: if boots { vec!["Boots".into()] } else { vec![] },
+            ..Default::default()
         }
     }
 

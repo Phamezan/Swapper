@@ -187,6 +187,7 @@ pub async fn launch_when_signed_in(target: LaunchTarget, cancelled: impl Fn() ->
 /// Processes that show the product has started.
 fn started_images(target: LaunchTarget) -> &'static [&'static str] {
     match target {
+        LaunchTarget::Tft => &crate::client_health::TFT_IMAGES,
         LaunchTarget::Valorant => &["VALORANT.exe", "VALORANT-Win64-Shipping.exe"],
         _ => &["LeagueClient.exe", "LeagueClientUx.exe"],
     }
@@ -311,6 +312,13 @@ fn launch_response(game: &str, status: u16) -> Result<LaunchPoll, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn started_images_match_the_selected_game() {
+        assert_eq!(started_images(LaunchTarget::League), &["LeagueClient.exe", "LeagueClientUx.exe"]);
+        assert_eq!(started_images(LaunchTarget::Tft), &["TFTClient.exe", "TFTClient-Win64-Shipping.exe"]);
+        assert_eq!(started_images(LaunchTarget::Valorant), &["VALORANT.exe", "VALORANT-Win64-Shipping.exe"]);
+    }
 
     #[test]
     fn riot_launch_refusals_describe_status_without_assuming_user_action() {

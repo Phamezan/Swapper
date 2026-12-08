@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
@@ -101,6 +101,26 @@ export function CompsList({
 }) {
   const solo = !tailored && includedTeam.length === 1 && includedTeam[0].isSelf;
   const partialPools = canJudgeComps && includedTeam.length > 1 && poolsLoadedCount < includedTeam.length;
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const tabs = tabsRef.current!;
+    const active = tabs.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (!active) {
+      tabs.style.removeProperty("--arch-width");
+      return;
+    }
+    const measure = () => {
+      tabs.style.setProperty("--arch-x", `${active.offsetLeft}px`);
+      tabs.style.setProperty("--arch-y", `${active.offsetTop + active.offsetHeight - 2}px`);
+      tabs.style.setProperty("--arch-width", `${active.offsetWidth}px`);
+      tabs.style.setProperty("--arch-tone", active.style.getPropertyValue("--tone") || "var(--ui-brand)");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(tabs);
+    for (const tab of tabs.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [filter]);
 
   const resolvedNames = useMemo(() => {
     if (!names.size) return CHAMPION_NAMES;
@@ -184,7 +204,7 @@ export function CompsList({
                 {c.count}/5
               </span>
             )}
-            {v.tags.length > 0 && <span className="cp-var-tags">{v.tags.slice(0, 2).join(" · ")}</span>}
+            {v.tags.length > 0 && <span className="cp-var-tags">{v.tags.slice(0, 2).map(tag => <span key={tag}>{tag}</span>)}</span>}
           </span>
 
           <span className="cp-var-body">
@@ -270,7 +290,7 @@ export function CompsList({
   return (
     <>
       <div className="cp-filter-bar">
-        <div className="cp-archetypes" role="tablist" aria-label="Filter comp styles">
+        <div ref={tabsRef} className="cp-archetypes" role="tablist" aria-label="Filter comp styles">
           <button
             type="button"
             role="tab"
@@ -364,7 +384,7 @@ export function CompsList({
 
               {hideRest && canJudgeComps && !peek && playable.length > 0 && rest.length > 0 && (
                 <button type="button" className="f-more" onClick={() => onPeekLane(style.name)}>
-                  +{rest.length} hidden · show
+                  Show {rest.length} hidden
                 </button>
               )}
           </section>

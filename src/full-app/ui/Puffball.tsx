@@ -177,19 +177,24 @@ function EyeGroup({ id, side }: { id: "eL" | "eR"; side: -1 | 1 }) {
   );
 }
 
-/** Animated Swapper Puffball mascot. Freezes cleanly when hidden or when reduced motion is preferred. */
-export function Puffball({ state, size = 112, className }: { state: PuffballState; size?: number; className?: string }) {
+type Gaze = { x: number; y: number };
+
+/** Animated Swapper Puffball mascot. Freezes cleanly when hidden or when reduced motion is preferred.
+ *  `gazeTarget` (each axis -1..1) makes it rest its eyes there instead of following the pointer, e.g. at a hinted control. */
+export function Puffball({ state, size = 112, className, gazeTarget }: { state: PuffballState; size?: number; className?: string; gazeTarget?: Gaze }) {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const stateRef = useRef<PuffballState>(state);
   const pausedRef = useRef(false);
   const hoverRef = useRef(false);
   const snapStillRef = useRef<(() => void) | null>(null);
+  const gazeTargetRef = useRef<Gaze | undefined>(gazeTarget);
 
   stateRef.current = state;
+  gazeTargetRef.current = gazeTarget;
   useLayoutEffect(() => {
     if (pausedRef.current) snapStillRef.current?.();
-  }, [state]);
+  }, [state, gazeTarget?.x, gazeTarget?.y]);
 
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -216,8 +221,8 @@ export function Puffball({ state, size = 112, className }: { state: PuffballStat
 
     const renderStill = () => {
       for (const s of PUFFBALL_STATES) weights[s] = s === stateRef.current ? 1 : 0;
-      gaze.x = 0;
-      gaze.y = 0;
+      gaze.x = gazeTargetRef.current?.x ?? 0;
+      gaze.y = gazeTargetRef.current?.y ?? 0;
       blink = 0;
       look = 0;
       applyPose(parts, blendPuffballPose(weights, PUFFBALL_STILL_T, 0, 0), gaze, 0, PUFFBALL_STILL_T);
@@ -263,14 +268,17 @@ export function Puffball({ state, size = 112, className }: { state: PuffballStat
         saccadeNext = elapsed + rnd(0.6, 2.4);
       }
 
-      const track = Math.max(look, clamp(weights.empty));
+      const fixed = gazeTargetRef.current;
+      // A gaze target is the resting point (with small saccades so it stays alive); hovering glances at the pointer.
+      const rest = fixed ? { x: fixed.x + saccade.x * 0.25, y: fixed.y + saccade.y * 0.25 } : saccade;
+      const track = fixed ? look : Math.max(look, clamp(weights.empty));
       const target =
         pointerDir() ??
-        (weights.empty > 0.5
+        (!fixed && weights.empty > 0.5
           ? { x: Math.sin(elapsed * 0.6) * 0.8, y: Math.sin(elapsed * 0.37) * 0.3 }
-          : saccade);
-      const tx = saccade.x + (target.x - saccade.x) * track;
-      const ty = saccade.y + (target.y - saccade.y) * track;
+          : rest);
+      const tx = rest.x + (target.x - rest.x) * track;
+      const ty = rest.y + (target.y - rest.y) * track;
       const gk = 1 - Math.exp(-dt * 16);
       gaze.x += (tx - gaze.x) * gk;
       gaze.y += (ty - gaze.y) * gk;

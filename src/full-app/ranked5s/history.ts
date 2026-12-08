@@ -5,7 +5,7 @@ export const DAY_MS = 86_400_000;
 /** Sources stamp creation or loading end differently, but two real games cannot start this close. */
 const SAME_GAME_MS = 10 * 60_000;
 const TRUST = { local: 4, opgg: 3, client: 2, ugg: 1, card: 0 };
-const QUEUE_ORDER = { ranked5s: 0, flex: 1, solo: 1, normal: 2 };
+const QUEUE_ORDER = { ranked5s: 0, clash: 0, flex: 1, solo: 1, normal: 2 };
 
 type Kept = { game: ScoutGame; sources: ScoutGame["source"][]; ids: string[] };
 

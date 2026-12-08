@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::RuneError;
 
@@ -45,6 +45,8 @@ pub struct Item {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub description: String,
+    #[serde(default)]
     pub icon_path: String,
     #[serde(default)]
     pub from: Vec<i64>,
@@ -54,6 +56,15 @@ pub struct Item {
     pub price_total: i64,
     #[serde(default)]
     pub categories: Vec<String>,
+}
+
+/// Compact item details returned to the UI for hover cards and names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemInfo {
+    pub name: String,
+    pub price: i64,
+    pub description: String,
 }
 
 impl Item {
@@ -126,6 +137,7 @@ type Links = (Vec<i64>, Vec<i64>);
 pub struct Catalog {
     icons: HashMap<i64, String>,
     names: Arc<HashMap<i64, String>>,
+    details: Arc<HashMap<i64, ItemInfo>>,
     finished: Arc<HashSet<i64>>,
     boots: HashSet<i64>,
     prices: HashMap<i64, i64>,
@@ -139,12 +151,18 @@ impl Catalog {
     pub fn build(items: Vec<Item>) -> Self {
         let mut icons = HashMap::new();
         let mut names = HashMap::new();
+        let mut details = HashMap::new();
         let mut finished = HashSet::new();
         let mut boots = HashSet::new();
         let mut prices = HashMap::new();
         let mut links = HashMap::new();
         for item in items.iter().filter(|item| item.is_playable()) {
             names.insert(item.id, item.name.clone());
+            details.insert(item.id, ItemInfo {
+                name: item.name.clone(),
+                price: item.price_total,
+                description: item.description.clone(),
+            });
             prices.insert(item.id, item.price_total);
             links.insert(item.id, (item.from.clone(), item.to.clone()));
             if item.is_finished() {
@@ -160,6 +178,7 @@ impl Catalog {
         Self {
             icons,
             names: Arc::new(names),
+            details: Arc::new(details),
             finished: Arc::new(finished),
             boots,
             prices,
@@ -175,6 +194,11 @@ impl Catalog {
     /// The id-to-name map, shared with the view layer without cloning it.
     pub fn names(&self) -> Arc<HashMap<i64, String>> {
         Arc::clone(&self.names)
+    }
+
+    /// The id-to-details map (name, price, raw description) for item hover cards.
+    pub fn details(&self) -> Arc<HashMap<i64, ItemInfo>> {
+        Arc::clone(&self.details)
     }
 
     /// The ids of last-tier items; see [`Item::is_finished`].
@@ -427,6 +451,24 @@ mod tests {
         assert_eq!(names.get(&1001).map(String::as_str), Some("Boots"));
         assert_eq!(names.get(&1056).map(String::as_str), Some("Doran's Ring"));
         assert!(names.get(&9999).is_none());
+    }
+
+    #[test]
+    fn catalog_details_keep_name_price_and_description() {
+        let parsed = parse(
+            r#"[
+              {"id": 4645, "name": "Shadowflame", "priceTotal": 3200, "description": "<mainText><stats><attention> 110</attention> Ability Power</stats></mainText>", "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/4645_Shadowflame.png"},
+              {"id": 0, "name": "Ignored", "priceTotal": 100, "description": "skip", "iconPath": "/lol-game-data/assets/skip.png"}
+            ]"#,
+        )
+        .unwrap();
+        let catalog = Catalog::build(parsed);
+        let details = catalog.details();
+        let sf = details.get(&4645).expect("Shadowflame indexed");
+        assert_eq!(sf.name, "Shadowflame");
+        assert_eq!(sf.price, 3200);
+        assert!(sf.description.contains("Ability Power"));
+        assert!(details.get(&0).is_none());
     }
 
     /// Live benchmark against a running League client. The first 10 ids are

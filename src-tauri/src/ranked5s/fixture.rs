@@ -1,5 +1,5 @@
 //! Debug builds only: the simulator's enemies, from a private file that is never committed.
-use super::{history, opgg, Enemy, Game, Met, Queue, Rank, Role, Scout, SourceState, Sources, SAME_GAME_MS};
+use super::{history, opgg, Enemy, Game, Mastery, Met, Queue, Rank, Role, Scout, SourceState, Sources, SAME_GAME_MS};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -30,6 +30,16 @@ impl From<SavedMet> for Met {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedMastery { champion_id: i64, points: u64 }
+
+impl From<SavedMastery> for Mastery {
+    fn from(saved: SavedMastery) -> Self {
+        Self { champion_id: saved.champion_id, points: saved.points }
+    }
+}
+
 /// An optional field of the private file; missing or odd values are nothing.
 fn field<T: serde::de::DeserializeOwned>(player: &Value, name: &str) -> Option<T> {
     serde_json::from_value(player[name].clone()).ok()
@@ -49,6 +59,7 @@ fn scout(teams: &Value, team: usize) -> Option<Scout> {
         enemy.flex = field::<SavedRank>(p, "flex").map(Rank::from);
         enemy.rank_checked = Some(true);
         enemy.met = field::<Vec<SavedMet>>(p, "met").unwrap_or_default().into_iter().map(Met::from).collect();
+        enemy.masteries = field::<Vec<SavedMastery>>(p, "masteries").unwrap_or_default().into_iter().map(Mastery::from).collect();
         let games = p["opgg"].as_str().and_then(opgg::parse);
         parsed.push(games.is_some());
         let rows = p["ugg"].as_array().map(|rows| history::ugg_games(rows));
@@ -92,6 +103,7 @@ mod tests {
         assert!(scout(&teams, 1).is_none());
         assert_eq!(value["enemies"][0]["solo"], Value::Null, "the added fields are optional");
         assert_eq!(value["enemies"][0]["met"], json!([]));
+        assert_eq!(value["enemies"][0]["masteries"], json!([]));
         assert_eq!(fixture(&teams, 0).unwrap()["enemies"][0]["championId"], 0);
     }
 
@@ -110,11 +122,13 @@ class S: result
         let at = 1_796_032_800_000_u64;
         let teams = json!([{"players": [{"puuid": "invented-1", "gameName": "Example", "tagLine": "TAG", "cellId": 3, "opgg": opgg, "championId": 101,
             "solo": {"tier": "DIAMOND", "division": "II", "lp": 40}, "flex": null,
+            "masteries": [{"championId": 102, "points": 640_000}],
             "met": [{"championId": 101, "role": "mid", "youWon": true, "at": at, "queue": "ranked5s"}]}]}]);
         let value = fixture(&teams, 0).unwrap();
         let enemy = &value["enemies"][0];
         assert_eq!(enemy["solo"], json!({"tier": "DIAMOND", "division": "II", "lp": 40}));
         assert_eq!(enemy["flex"], Value::Null);
+        assert_eq!(enemy["masteries"], teams[0]["players"][0]["masteries"]);
         assert_eq!(enemy["met"], teams[0]["players"][0]["met"]);
         assert_eq!(enemy["championId"], 101);
         let ids: Vec<_> = enemy["games"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();

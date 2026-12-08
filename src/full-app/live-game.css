@@ -137,17 +137,16 @@
 
 /* Mid widths: the lane keeps its icon, the loadout folds into a 2 by 2 block. */
 @container (max-width: 1180px) {
-  .lg-team { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) 88px minmax(100px, 1fr); }
-  .lg-team.is-pregame { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) minmax(120px, 1fr); }
+  .lg-cols, .lg-row { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) 88px minmax(100px, 1fr); gap: 10px; padding-left: 12px; padding-right: 12px; }
+  .is-pregame :is(.lg-cols, .lg-row) { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) minmax(120px, 1fr); }
   .lg-cols > .lg-lane { visibility: hidden; }
   .lg-row .lg-lane strong { display: none; }
   .lg-loadout { flex-direction: column; gap: 3px; }
-  .lg-cols, .lg-row { gap: 10px; padding-left: 12px; padding-right: 12px; }
 }
 /* Narrow: each row becomes a small card. */
 @container (max-width: 860px) {
   .lg-cols { display: none; }
-  .lg-team, .lg-team.is-pregame { --lg-columns: 24px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  .lg-row, .is-pregame .lg-row { --lg-columns: 24px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
     --lg-areas: "lane player player rank" ". loadout form champ" ". live scout scout"; }
   .lg-row { row-gap: 8px; padding-top: 10px; padding-bottom: 10px; }
   .lg-row > .lg-streamer { grid-area: rank; }

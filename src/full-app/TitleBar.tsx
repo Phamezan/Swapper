@@ -36,7 +36,8 @@ type Props = {
   onPickPlayer: (riotId: string) => void;
   snapshot?: Snapshot | null;
   /** Launches the client when closed, restarts it otherwise. */
-  onRestart: () => void;
+  onRestart: ClientDockProps["onLaunch"];
+  onSwitchAccount: () => void;
 } & Omit<ClientDockProps, "onLaunch">;
 
 type ActionId = 'launch' | 'switch' | 'refresh';
@@ -104,8 +105,7 @@ export function TitleBar(props: Props) {
     <div className="title-spacer" data-tauri-drag-region />
     <UpdatePill />
     <div className="title-dock" data-tauri-drag-region>
-      <ClientDock target={props.target} state={props.state} accountName={props.accountName} region={props.region} onLaunch={props.onRestart}
-        onSwitchAccount={props.onSwitchAccount} onOpenSettings={props.onOpenSettings} onOpenLive={props.onOpenLive} />
+      <ClientDock target={props.target} state={props.state} onLaunch={props.onRestart} onOpenLive={props.onOpenLive} showHint={props.showHint} />
     </div>
     {win && <div className="window-buttons">
       <button aria-label="Minimize" onClick={() => void win.minimize()}><Minus size={15} /></button>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { emit } from "@tauri-apps/api/event";
 import "./app-tailwind.css";
 import { installFullAppMock } from "../../../src/full-app/full-app-preview-mock";
+import { createRankedDraftDemo } from "./rankedDraft";
 import { createRealisticDemoRuntime } from "./realisticData";
 import { DEMO_PROFILES, type DemoSyncMessage } from "./profiles";
 
@@ -13,8 +14,10 @@ export function FullAppDemoHost() {
     if (!mounted) {
       mounted = true;
       const params = new URLSearchParams(location.search);
-      const initialActiveId = params.get("active") ?? (params.has("draft-guide") ? "vesper" : DEMO_PROFILES[0].account.id);
+      const ranked = params.has("ranked5s") && !params.has("live") ? createRankedDraftDemo(Date.now()) : null;
+      const initialActiveId = ranked ? "vesper" : params.get("active") ?? (params.has("draft-guide") ? "vesper" : DEMO_PROFILES[0].account.id);
       const runtime = createRealisticDemoRuntime();
+      const rankedRunes = ranked ? { ...runtime.bundles.get("vesper")!.draftView.runes, locked: false, applied: null, canApply: false } : null;
 
       controller = installFullAppMock({
         accounts: runtime.accounts,
@@ -40,8 +43,20 @@ export function FullAppDemoHost() {
             reset_lan_access: pairingUrl,
             live_game_view: (a) => (isLive() ? shared.live_game_view(a) : null),
             live_game_live: (a) => (isLive() ? shared.live_game_live(a) : null),
-            get_runes: (a) => (isDraft() ? shared.get_runes(a) : undefined),
-            full_app_draft: (a) => (isDraft() ? shared.full_app_draft(a) : undefined),
+            get_runes: (a) => rankedRunes ?? (isDraft() ? shared.get_runes(a) : undefined),
+            full_app_draft: (a) => ranked?.draft() ?? (isDraft() ? shared.full_app_draft(a) : undefined),
+            ...(ranked && {
+              champ_select_status: () => rankedRunes,
+              ranked5s_scout: () => ranked.scout,
+              full_app_hover_ban: async ({ championId }) => {
+                await emit("draft_changed", ranked.hoverBan(championId));
+                return null;
+              },
+              full_app_ban: async ({ championId }) => {
+                await emit("draft_changed", ranked.ban(championId));
+                return null;
+              },
+            }),
           };
         },
         onSwitch(id) {
@@ -53,7 +68,7 @@ export function FullAppDemoHost() {
       });
 
       void import("../../../src/full-app/main").then(() => {
-        if (params.has("draft") || params.has("draft-guide") || params.has("glass-draft")) {
+        if (!ranked && (params.has("draft") || params.has("draft-guide") || params.has("glass-draft"))) {
           const targetId = params.has("draft-guide") ? "vesper" : initialActiveId;
           const b = runtime.bundles.get(targetId) ?? runtime.bundles.get(DEMO_PROFILES[0].account.id)!;
           setTimeout(() => {

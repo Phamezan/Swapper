@@ -7,7 +7,8 @@ import type { PlayerHit } from "./playerModel";
 import { ahriVsZed } from "./fixtures/ahriVsZed";
 import { guideAbilities } from "./fixtures/guideAbilities";
 import { previewAbilities } from "./fixtures/previewAbilities";
-import type { Account } from "../app/types";
+import type { Account, LaunchTarget } from "../app/types";
+import { resolveLaunchTarget } from "../app/launchTarget";
 
 export const DEMO_DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
 export const DEMO_VERSION = "16.23.1";
@@ -183,8 +184,8 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
   }
 
   const profileSnapshots = new Map<string, typeof defaultSnapshot>();
-  const defaultAcc = (id: string, name: string, icon: number): Account => ({
-    id, name, riotId: `${name}#DEMO`, nickname: null, platform: "EUW1", region: "EUW", profileIconId: icon, iconDataUrl: `${DD}/${VERSION}/img/profileicon/${icon}.png`,
+  const defaultAcc = (id: string, name: string, icon: number, tag = "DEMO"): Account => ({
+    id, name, riotId: `${name}#${tag}`, nickname: null, platform: "EUW1", region: "EUW", profileIconId: icon, iconDataUrl: `${DD}/${VERSION}/img/profileicon/${icon}.png`,
   });
 
   const initialAccounts: Account[] = options.accounts
@@ -194,11 +195,12 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         profileSnapshots.set(p.account.id, makeProfileSnapshot(p, idx));
         return { ...p.account };
       })
-      : [defaultAcc("a", "Swapper Demo", 5367), defaultAcc("b", "Alt Account", 4658), defaultAcc("c", "Smurf Two", 29)];
+      : [defaultAcc("a", "Swapper Demo", 5367, "EUW"), defaultAcc("b", "Alt Account", 4658), defaultAcc("c", "Smurf Two", 29)];
 
   const initialHotkey = options.hotkey !== undefined ? options.hotkey : null;
   const state = {
     accounts: initialAccounts,
+    launchTarget: "league" as LaunchTarget,
     activeId: options.initialActiveId !== undefined ? options.initialActiveId : (params.has("no-active") ? null : initialAccounts[0]?.id ?? null),
     isSwitching: false,
     useDeceive: false, riotExe: null, riotDetected: true, deceiveDetected: true, autoApplyTopPreset: false, runeTier: "emerald_plus",
@@ -562,6 +564,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         return { enemyChampionId: a.enemyChampionId, enemyName: CHAMPIONS[a.enemyChampionId]?.[0] ?? "Darius", fallback: false, stats: { winPct: 47.6, avgWinPct: 50.4, delta: -2.8, games: 3150, patch: "16.21" }, preset: { index: 0, title: "Conqueror", ...runePage(8000, 8010, [9111, 9105, 8299], 8400, [8444, 8242]), winPct: 47.6, play: 3150, spells: [4, 12] }, build: buildOf([6692, 3111, 3053, 3071, 3065, 3026], 48.9, 3150, "QEQWQRQEQERWEEWRWW") };
       case "full_app_rune_catalog": await catalogReady; if (runeCatalog) return runeCatalog; throw new Error("Rune catalog unavailable");
       case "full_app_item_names": return Object.fromEntries(Object.entries(ITEM_NAMES).map(([id, name]) => [id, name.replace(/’/g, "'")]));
+      case "full_app_item_details": return Object.fromEntries(Object.entries(ITEM_NAMES).map(([id, name]) => [id, { name: name.replace(/’/g, "'"), price: 0, description: "" }]));
       case "champion_abilities":
         if (!params.has("patch-abilities-offline") && guideAbilities(a.championId, `${DD}/${VERSION}`)) return guideAbilities(a.championId, `${DD}/${VERSION}`);
         if (params.has("patch-abilities-offline")) throw new Error("Preview abilities unavailable");
@@ -599,7 +602,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "set_korean_font": state.koreanFont = Boolean(a.enabled); return { ...state };
       case "set_hotkey": state.hotkey = a.shortcut ?? null; return { ...state };
       case "client_health": return params.get("client") ?? "ok";
-      case "running_clients": return { riotClient: false, league: params.get("client") !== "closed", valorant: false };
+      case "running_clients": return { riotClient: false, league: params.get("client") !== "closed", valorant: false, tft: false };
       case "full_app_player_mmr": return { tier: "EMERALD", division: "I", lp: 18, games: 10, trend: -12 };
       case "update_status": return { state: params.has("update") ? "available" : "upToDate", currentVersion: "1.0.21", availableVersion: params.has("update") ? "1.0.22" : null, notes: null, message: null, lastCheck: null };
       case "level_border": { const level = Number(a.level); const theme = level < 30 ? 1 : level < 50 ? 2 : 3 + Math.floor((Math.min(level, 500) - 50) / 25); return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/uikit/themed-borders/theme-${theme}-border.png`; }
@@ -613,7 +616,9 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         return { ...state };
       }
       case "set_launch_target":
-        state.accounts = state.accounts.map(x => x.id === a.id ? { ...x, launchTarget: a.target } : x);
+        if (a.id == null) state.launchTarget = a.target ?? "league";
+        else state.accounts = state.accounts.map(x => x.id === a.id ? { ...x, launchTarget: a.target } : x);
+        setTimeout(() => void emit("accounts_changed"), 0);
         return { ...state };
       case "set_nickname": {
         const nick = String(a.name ?? "").trim() || null;
@@ -630,8 +635,9 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "switch_account": {
         const id = String(a.id);
         const account = state.accounts.find(x => x.id === id);
+        const target = (a.target as LaunchTarget | undefined) ?? resolveLaunchTarget(account?.launchTarget, state.launchTarget);
         const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 40 : 500;
-        setTimeout(() => void emit("switch_started", { id, name: account?.name ?? "" }), 0);
+        setTimeout(() => void emit("switch_started", { id, name: account?.name ?? "", target }), 0);
         setTimeout(() => {
           if (options.profiles || options.accounts) state.activeId = id;
           options.onSwitch?.(id);

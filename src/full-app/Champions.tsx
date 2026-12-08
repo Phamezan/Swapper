@@ -10,7 +10,7 @@ import { MatchupVodEntry, type VodRequest } from "./MatchupVodEntry";
 import type { GuideSectionId } from "./matchupGuide";
 import { GuideSourcesPopover } from "./GuideSourcesPopover";
 import { useMatchupGuide } from "./useMatchupGuide";
-import { MatchupTabs, type MatchupTab } from "./MatchupTabs";
+import { MatchupTabs, useSlidingInk, type MatchupTab } from "./MatchupTabs";
 import { MatchupItemization } from "./MatchupItemization";
 import { BuildPanel } from "./BuildPanel";
 import { ChampionDetail } from "./ChampionDetail";
@@ -222,11 +222,13 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
     </div>
     <RankPicker value={tier} onChange={pickTier} />
   </>;
+  const roleInk = useSlidingInk<HTMLDivElement>(lane);
   const v4Filters = (inDetail: boolean) => <>
-    <div className="cv-role-tabs" role="group" aria-label="Role">
+    <div ref={inDetail ? undefined : roleInk} className="cv-role-tabs" role="group" aria-label="Role">
       {!inDetail && <button type="button" aria-pressed={lane === "auto"} onClick={() => pickLane("auto")}>All</button>}
       {lanes.map(([value, label]) => <button type="button" key={value} aria-label={label} aria-pressed={(inDetail ? role : lane) === value}
         onClick={() => inDetail ? pickDetailRole(value) : pickLane(value)}><RoleIcon role={value} size={15} mode="desktop" />{shortRole[value]}</button>)}
+      {!inDetail && <span className="ink" aria-hidden />}
     </div>
     {!inDetail && (lane === "adc" || lane === "support") && <button type="button" className="cv-duos-toggle" aria-pressed={duos}
       onClick={() => { setDuos(!duos); setQuery(""); }}>Duos</button>}
@@ -257,8 +259,9 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
           <div><strong>{fmtCount(overview.stats.games)}</strong><small>Games</small></div>
         </div>
       </> : <Notice>No stats for this role and rank.</Notice>}</>;
+  const itemization = matchups && <MatchupItemization detail={detail} usual={overview?.build ?? null} guide={guideState.guide} abilities={guideState.abilities} />;
   const buildContent = selected && <>
-    {matchups && <MatchupItemization detail={detail} usual={overview?.build ?? null} guide={guideState.guide} abilities={guideState.abilities} />}
+    {guideState.guide && itemization}
     <BuildPanel key={`build-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} build={overview?.build ?? null} loading={loading && !overview} matchups={matchups && detail ? [detail] : []} preferMatchup={matchups} preview />
   </>;
   const counterContent = selected && <>{counters?.stale && <CachedBadge stale updatedAt={counters.updatedAt} />}
@@ -273,7 +276,9 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const opponentName = champions.find(c => c.id === enemy)?.name ?? detail?.enemyName ?? "Opponent";
   const vodEntry = matchups && selected && enemy > 0 && !picking && onOpenVods && <MatchupVodEntry champion={selected}
     enemy={{ id: enemy, name: opponentName }} lane={role} compact={matchupTab !== "build"} onWatch={onOpenVods} />;
-  const viewTabs = matchups && !picking && <MatchupTabs value={matchupTab} onChange={tab => { setGuideSection(undefined); setMatchupTab(tab); }} />;
+  // The tabs share the page title's row; matchup-guide.css hides the shell's own "Matchups" header while this row shows.
+  const viewTabs = matchups && !picking && <div className="mg-title-row"><h1>Matchups</h1>
+    <MatchupTabs value={matchupTab} onChange={tab => { setGuideSection(undefined); setMatchupTab(tab); }} /></div>;
   if (matchups && selected && !picking && matchupTab !== "build") return <div className={`champion-tools runes-panel is-matchup-workspace is-matchup-${matchupTab}`} onKeyDown={onKeyDown}>
     {viewTabs}
       <header className="mg-context mg-hero" style={{ "--ally-art": allySplash ? `url("${allySplash}")` : undefined, "--enemy-art": enemySplash ? `url("${enemySplash}")` : undefined } as CSSProperties}>
@@ -300,11 +305,11 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <ChampionPicker label="Your champion" value={selected?.id ?? 0} champions={champions} onChange={id => { void open(champions.find(c => c.id === id) ?? null); if (enemy === id) setEnemy(0); }} />
         <span className="versus">vs</span>
         <ChampionPicker label="Opponent" value={enemy} champions={champions.filter(c => c.id !== selected?.id)} onChange={setEnemy} />
+        <button ref={backToOpponents} type="button" className="back-to-list mg-back" aria-label="Back to opponents" onClick={pickOpponent}>← Opponents</button>
       </div> : <label className="search-pill"><SearchIcon size={14} aria-hidden /><input ref={search} placeholder={selected ? "Search opponent" : "Search champion"} aria-label="Search champion" value={query} onChange={e => setQuery(e.target.value)} /></label>}
     </div>
     {error && <Notice tone="error">{error}</Notice>}
     {selected && !picking && <section className="selected-champion" id={matchups ? "matchup-view" : undefined} role={matchups ? "tabpanel" : undefined} aria-label={matchups ? "Build" : undefined}>
-      {matchups && <button ref={backToOpponents} className="back-to-list" onClick={pickOpponent}>← Back to opponents</button>}
       {/* On Matchups the versus banner is the hero once both champions are picked; the pickers above change or clear them. */}
       {!(enemy > 0 && enemy !== selected.id) && <ChampionHeader champion={selected} lane={role} tier={tier} onBack={() => setSelected(null)} backLabel="Clear champion" patch={overview?.stats?.patch} />}
       {matchups && enemy > 0 && enemy !== selected.id && (detail ? <section className="matchup-banner fa-versus" aria-label="Matchup">
@@ -319,7 +324,8 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <VersusSide id={enemy} name={detail.enemyName} label="Opponent" end />
       </section> : <Skeleton label="Loading matchup" rows={2} height={72} />)}
       {matchups && guideState.record && guideState.record.wins + guideState.record.losses > 0 && <div className="mg-record" aria-label="Your matchup record"><small>Your record</small><strong><span>{guideState.record.wins}W</span> – <span>{guideState.record.losses}L</span></strong>{guideState.guide?.fixture && <small>Fixture</small>}</div>}
-      {vodEntry}
+      {/* Without an authored guide, the VOD line and the item comparison share one compact strip. */}
+      {guideState.guide ? vodEntry : <div className="mg-strip">{vodEntry}{itemization}</div>}
       {statContent}{buildContent}{counterContent}
     </section>}
     {picking && <section className="fa-matchup-empty">
@@ -338,7 +344,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
       </div>}
       {!selected && recent.length > 0 && <><h3>Your recent champions</h3><div className="fa-quick-picks">{recent.map(pick => {
         const champion = champions.find(c => c.id === pick.championId);
-        return champion && <button key={pick.championId} className="fa-quick-pick" onClick={() => void open(champion)}><NearViewport className="fa-featured-art"><ChampionArt id={pick.championId} name={champion.name} /></NearViewport><span><strong>{champion.name}</strong><small>Recently played</small></span></button>;
+        return champion && <button key={pick.championId} className="fa-quick-pick" onClick={() => void open(champion)}><NearViewport className="fa-featured-art"><ChampionArt id={pick.championId} name={champion.name} /></NearViewport><span><strong>{champion.name}</strong>{pick.role !== "auto" && <small>{laneLabel(pick.role)}</small>}</span></button>;
       })}</div></>}
       <div className="fa-opponent-options">
         <h3>{selected ? showAll || !suggested.size ? "All opponents" : `${laneLabel(role)} opponents` : "All champions"}</h3>

@@ -197,7 +197,7 @@ pub fn handle_switch_link(app: &AppHandle, raw: &str) {
             "That shortcut's account isn't saved anymore.".into(),
         );
     }
-    if let Err(reason) = crate::start_switch(app, &state, id) {
+    if let Err(reason) = crate::start_switch(app, &state, id, None, false) {
         notify(app, "Cannot switch now", reason);
     }
 }

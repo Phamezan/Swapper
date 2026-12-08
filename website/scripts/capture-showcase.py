@@ -1,9 +1,9 @@
 """Regenerate the landing page's product images from the live demo pages.
 
 Usage (from website/, with the site served, for example `npm run dev -- --port 4411`):
-    python scripts/capture-showcase.py http://127.0.0.1:4411 [screen ...]
+    uv run --with playwright --with pillow scripts/capture-showcase.py http://127.0.0.1:4411 [screen ...]
 
-Name screens (for example `remote mods`) to redo only those and their crops; the tray is then skipped.
+Name screens (for example `ranked5s comps`) to redo only those and their crops; the tray is then skipped.
 
 Needs Python Playwright (with Chromium) and Pillow with AVIF support.
 - Every screen renders the Fullsized App at 1440x900 (its real desktop layout) at DPR 2
@@ -52,10 +52,28 @@ def to_matchups(page: Page) -> None:
     page.get_by_text("Guide", exact=True).first.click()
 
 
+def open_page(page: Page, name: str) -> None:
+    open_app(page, "active=kestrel")
+    nav(page, name)
+
+
+def to_comps(page: Page) -> None:
+    open_page(page, "Comps")
+    roster = page.get_by_role("button", name="Roster 4")
+    roster.click()
+    inactive = page.locator(".cp-mem-toggle[aria-pressed=false]")
+    for _ in range(inactive.count()):
+        inactive.first.click()
+    roster.click()
+
+
 # name: (how to get there, text that must show, text that must not)
 SCREENS = {
-    "dashboard": (lambda p: open_app(p, "active=kestrel"), ["Champions & roles", "Recent games"], []),
+    "dashboard": (lambda p: open_app(p, "active=kestrel"), ["Champions & roles", "Recent games", "LP since start"], []),
     "draft": (lambda p: open_app(p, "draft-guide"), ["Most played", "Your matchup"], []),
+    "ranked5s": (lambda p: open_app(p, "ranked5s"), ["Enemy roles", "Likely enemy picks", "1.1M", "128k", "58k", "540k"], []),
+    "comps": (to_comps, ["5 of 5 playing", "Engage"], []),
+    "accounts": (lambda p: open_page(p, "Accounts"), ["Pick an account to sign in", "Active session", "Vesper"], []),
     "match": (to_match, ["Victory", "Defeat"], []),
     "live": (lambda p: open_app(p, "live"), ["Live game", "Red team"], []),
     "matchups": (to_matchups, ["Three things to remember", "Who has the edge?"], ["No written guide yet", "Fixture content"]),
@@ -80,16 +98,46 @@ def save(img: Image.Image, stem: str) -> None:
         print(f"  {path.name}: {img.width}x{img.height}, {path.stat().st_size // 1024} KB")
 
 
+def capture_page(browser, viewport, dpr):
+    page = browser.new_page(viewport=viewport, device_scale_factor=dpr)
+    page.clock.set_fixed_time(CLOCK)
+    page.add_init_script("""for (const id of ['titlebar-client-dock', 'accounts-launch-target']) {
+      localStorage.setItem('swapper.hint.' + id, '1');
+    }""")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+    return page, errors
+
+
+def photograph(page: Page, name: str, errors: list[str]) -> Image.Image:
+    page.mouse.move(0, page.viewport_size["height"] - 1)
+    time.sleep(2.5)  # let art and icons settle after the content check passes
+    if page.locator(".puffball-hint:visible").count():
+        sys.exit(f"FAIL {name}: an onboarding hint covers the capture")
+    broken = page.locator("img:visible").evaluate_all("""imgs => {
+      const unloaded = imgs.filter(img => !img.naturalWidth);
+      if (!unloaded.length) return [];
+      return new Promise(resolve => {
+        const observer = new IntersectionObserver(entries => {
+          observer.disconnect();
+          resolve(entries.filter(e => e.intersectionRatio > 0).map(e => e.target.src));
+        });
+        unloaded.forEach(img => observer.observe(img));
+      });
+    }""")
+    if errors or broken:
+        sys.exit(f"FAIL {name}: console errors {errors}; unloaded images {broken}")
+    return Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+
+
 def capture(browser, name: str) -> Image.Image:
     run, expect, forbid = SCREENS[name]
     dpr = SPEC["screens"][name]["dpr"]
-    page = browser.new_page(viewport=APP, device_scale_factor=dpr)
-    page.clock.set_fixed_time(CLOCK)
+    page, errors = capture_page(browser, APP, dpr)
     run(page)
     check(page, name, expect, forbid)
-    page.mouse.move(0, APP["height"] - 1)  # no hover or pressed state in the shot
-    time.sleep(2.5)  # art and icons settle after the content check passes
-    img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    img = photograph(page, name, errors)
     page.close()
     print(f"{name}: {img.width}x{img.height} at DPR {dpr}, content check passed")
     return img
@@ -123,12 +171,10 @@ def main() -> None:
 
 def capture_tray(browser) -> Image.Image:
     tray = SPEC["tray"]
-    page = browser.new_page(viewport={"width": tray["width"], "height": tray["height"]}, device_scale_factor=tray["dpr"])
-    page.clock.set_fixed_time(CLOCK)
+    page, errors = capture_page(browser, {"width": tray["width"], "height": tray["height"]}, tray["dpr"])
     page.goto(f"{BASE}/demo/tray?active=kestrel", wait_until="networkidle")
     check(page, "tray", ["Accounts", "Kestrel", "Vesper"], [])
-    time.sleep(2.5)
-    tray_img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    tray_img = photograph(page, "tray", errors)
     browser.close()
     return tray_img
 

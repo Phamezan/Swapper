@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { createElement } from "react";
+import { cloneElement, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as dockModel from "./clientDockModel.ts";
 import * as paletteModel from "./paletteModel.ts";
 import * as playerModel from "./playerModel.ts";
 import * as pageNames from "./ui/pageNames.ts";
+import * as liveGameModel from "./LiveGameModel.ts";
 
 const require = createRequire(import.meta.url);
 const transpile = file => ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
@@ -16,13 +17,20 @@ const transpile = file => ts.transpileModule(readFileSync(new URL(file, import.m
 }).outputText;
 // Every icon renders as a marked span so tests can see which one a row uses.
 const icons = new Proxy({}, { get: (_, name) => () => createElement("span", { "data-icon": String(name) }) });
+// Mirrors the real Tooltip's trigger attribute so the name is visible in markup.
+const tooltip = { Tooltip: ({ label, children }) => label ? cloneElement(children, { "data-tooltip": label }) : children };
+// The coachmark has its own tests (puffballHint.test.mjs); here it only passes the picker through.
+const puffballHint = { PuffballHint: ({ children }) => children, dismissHint: () => {} };
 
-function loadDock(riotIcon = null) {
+function loadDock(riotIcon = null, react = require("react")) {
   const stubs = {
+    react,
     "../riotIcon": { useRiotClientIcon: () => riotIcon },
     "../assets/client-icons/lol.png": { __esModule: true, default: "lol.png" },
     "../assets/client-icons/tft.svg": { __esModule: true, default: "tft.svg" },
     "./ui/icons": icons,
+    "./ui/PuffballHint": puffballHint,
+    "./ui/Tooltip": tooltip,
     "./clientDockModel": dockModel,
   };
   const exports = {};
@@ -31,7 +39,7 @@ function loadDock(riotIcon = null) {
 }
 
 const noop = () => {};
-const dockProps = { accountName: "Invented#DEMO", region: "EUW", onLaunch: noop, onSwitchAccount: noop, onOpenSettings: noop, onOpenLive: noop };
+const dockProps = { onLaunch: noop, onOpenLive: noop };
 const renderDock = (props, riotIcon) => renderToStaticMarkup(createElement(loadDock(riotIcon).ClientDock, { ...dockProps, ...props }));
 
 test("closed dock names every target with its own emblem and a neutral chip", () => {
@@ -39,65 +47,57 @@ test("closed dock names every target with its own emblem and a neutral chip", ()
   for (const [target, [label, mark]] of Object.entries(cases)) {
     const html = renderDock({ target, state: "closed" });
     assert.match(html, /class="client-dock is-closed"/);
-    assert.match(html, /class="dock-chip"/);
-    assert.match(html, new RegExp(`<span>${label}</span>`));
+    assert.match(html, /class="dock-action"/);
+    assert.match(html, new RegExp(`aria-label="${label}"`));
+    assert.doesNotMatch(html, new RegExp(`data-tooltip="${label}"`));
+    assert.match(html, /<span>Launch<\/span><span class="game-emblem"/);
     assert.match(html, mark, `${target} emblem`);
-    assert.match(html, /aria-label="Client options"/, "chevron opens the popover");
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /emblem-ring| title=/);
   }
   // The installed Riot Client icon wins over the fallback mark.
   assert.match(renderDock({ target: "riot_client", state: "closed" }, "data:image/png;base64,AA"), /src="data:image\/png;base64,AA"/);
 });
 
-test("closed chip CSS is never green", () => {
+test("the client action has a neutral chip and respects reduced motion", () => {
   const css = readFileSync(new URL("./client-dock.css", import.meta.url), "utf8");
-  const chip = css.match(/\.dock-chip \{[^}]*\}/)[0] + css.match(/\.dock-chip:hover \{[^}]*\}/)[0] + css.match(/\.client-dock \.dock-launch \{[^}]*\}/)[0];
+  const chip = css.match(/\.client-dock \.dock-action \{[^}]*\}/)[0];
   assert.doesNotMatch(chip, /brand|sage|197 227 158|#c5e39e|green/i);
   assert.match(chip, /rgb\(255 255 255 \/ \.048\)/);
   assert.match(chip, /rgb\(255 255 255 \/ \.12\)/);
-  assert.match(css, /prefers-reduced-motion: reduce/);
+  const reduced = css.split("@media (prefers-reduced-motion: reduce)")[1];
+  assert.match(reduced, /animation: none/);
+  assert.match(reduced, /transition: none/);
 });
 
-test("running states are borderless status buttons with the right label", () => {
-  const launching = renderDock({ target: "league", state: "launching" });
-  assert.match(launching, /class="dock-status"/);
-  assert.match(launching, /Launching…/);
-  assert.match(launching, /game-emblem is-launching/);
-  assert.doesNotMatch(launching, /dock-chip/);
+test("launch and restart progress disable the action and keep the target accessible name", () => {
+  for (const [state, label] of [["launching", "Launching"], ["restarting", "Restarting"]]) {
+    const html = renderDock({ target: "tft", state });
+    assert.match(html, /class="dock-action" disabled=""/);
+    assert.match(html, new RegExp(`aria-label="${label} TFT…"`));
+    assert.doesNotMatch(html, /data-tooltip=/);
+    assert.match(html, new RegExp(`<span>${label}…</span><span class="game-emblem"`));
+    assert.match(html, /src="tft.svg"/);
+    assert.doesNotMatch(html, /dock-shortcuts/);
+  }
   const connected = renderDock({ target: "valorant", state: "connected" });
-  assert.match(connected, /<span>Connected<\/span>/);
+  assert.match(connected, /aria-label="Restart VALORANT"/);
+  assert.doesNotMatch(connected, /data-tooltip="Restart VALORANT"/);
+  assert.match(connected, /<span>Restart<\/span><span class="game-emblem"/);
   assert.match(connected, /class="emblem-dot"/);
-  assert.match(connected, /aria-haspopup="dialog"/, "connected opens the client popover");
-  assert.match(renderDock({ target: "league", state: "trouble" }), /Client issue/);
+  assert.match(renderDock({ target: "league", state: "trouble" }), /is-trouble.*aria-label="Restart League"/s);
 });
 
 test("champion select and in game jump to the live page and always show League", () => {
-  for (const [state, label] of [["champ_select", "Champion select"], ["in_game", "In game"]]) {
+  for (const [state, label, action] of [["champ_select", "Champion select", "Open champion select"], ["in_game", "In game", "Open live game"]]) {
     const html = renderDock({ target: "valorant", state });
-    assert.match(html, new RegExp(`<span>${label}</span>`));
+    assert.match(html, new RegExp(`<span>${label}</span><span class="game-emblem"`));
+    assert.match(html, new RegExp(`aria-label="${action}"`));
+    assert.doesNotMatch(html, /data-tooltip=/);
     assert.match(html, /data-target="league"/);
     assert.match(html, /src="lol.png"/);
-    assert.doesNotMatch(html, /aria-haspopup/, "live states open the page, not the popover");
+    assert.doesNotMatch(html, /dock-shortcuts/);
   }
-});
-
-test("dock popover lists the client action, switch account and settings", () => {
-  const { DockPanel } = loadDock();
-  const panel = (state, target = "league") => renderToStaticMarkup(createElement(DockPanel, { ...dockProps, target, state, onAction: noop }));
-  const closed = panel("closed", "valorant");
-  assert.match(closed, /VALORANT<span class="dock-region">EUW<\/span>/);
-  assert.match(closed, /Client is not running/);
-  assert.match(closed, /Launch VALORANT/);
-  assert.match(closed, /Switch account/);
-  assert.match(closed, /Client settings/);
-  const connected = panel("connected", "tft");
-  assert.match(connected, /Teamfight Tactics/);
-  assert.match(connected, /Connected as Invented#DEMO/, "TFT runs in League Client, which reports the account");
-  assert.match(panel("connected", "valorant"), /VALORANT is running/);
-  assert.doesNotMatch(panel("connected", "valorant"), /Connected as/);
-  assert.match(panel("connected", "riot_client"), /Riot Client is open/);
-  assert.match(connected, /Restart client/);
-  assert.match(panel("launching"), /disabled="">.*Restart client/s);
-  assert.match(panel("trouble"), /Client is not responding/);
 });
 
 test("client state derivation puts switching and live states before health", () => {
@@ -107,10 +107,12 @@ test("client state derivation puts switching and live states before health", () 
   assert.equal(at("dead"), "trouble");
   assert.equal(at("hung"), "trouble");
   assert.equal(at("closed", { switching: true }), "launching");
+  assert.equal(at("ok", { switching: true, restarting: true }), "restarting");
   assert.equal(at("ok", { inChampSelect: true }), "champ_select");
   assert.equal(at("ok", { inGame: true, inChampSelect: true }), "in_game");
-  assert.equal(at("ok", { target: "tft" }), "connected", "TFT follows League Client health");
-  assert.equal(at("hung", { target: "tft" }), "trouble");
+  assert.equal(at("ok", { target: "tft" }), "closed");
+  assert.equal(at("ok", { target: "tft", running: { riotClient: false, league: true, valorant: false, tft: false } }), "closed");
+  assert.equal(at("hung", { target: "tft", running: { riotClient: false, league: false, valorant: false, tft: true } }), "connected");
   assert.equal(at("ok", { running: { riotClient: true, league: false, valorant: false } }), "closed", "no League process");
 });
 
@@ -122,7 +124,7 @@ test("VALORANT and Riot Client count as connected only while their own process r
   assert.equal(at("valorant", { ...none, valorant: true }), "connected");
   assert.equal(at("riot_client", none), "closed");
   assert.equal(at("riot_client", { ...none, riotClient: true }), "connected");
-  assert.equal(dockModel.dockLabel(at("valorant", none), "valorant"), "Launch VALORANT");
+  assert.equal(dockModel.dockLabel(at("valorant", none)), "Launch");
   assert.equal(dockModel.launchLabel("tft"), "Launch TFT");
 });
 
@@ -131,6 +133,9 @@ test("launch target picker offers TFT and keeps red picks readable", () => {
   assert.match(names, /tft: "TFT"/);
   const picker = readFileSync(new URL("../settings/LaunchTargetPicker.tsx", import.meta.url), "utf8");
   assert.match(picker, /\["riot_client", "league", "tft", "valorant"\]/);
+  assert.match(picker, /<svg[^>]*>\{MARKS\[id\]\}<\/svg>/);
+  const general = readFileSync(new URL("../settings/GeneralSettings.tsx", import.meta.url), "utf8");
+  assert.match(general, /<LaunchTargetPicker label="Default game"/);
   const css = readFileSync(new URL("../App.css", import.meta.url), "utf8");
   assert.match(css, /\[data-game="tft"\] \{ --game-accent: #f0b45a; \}/);
   assert.match(css, /:is\(\[data-game="riot_client"\], \[data-game="valorant"\]\)\.is-on \{ color: #f5f5f5; \}/);
@@ -168,6 +173,96 @@ const walk = (node, found = []) => {
   return found;
 };
 const text = node => typeof node === "string" || typeof node === "number" ? String(node) : Array.isArray(node) ? node.map(text).join("") : node?.props ? text(node.props.children) : "";
+
+test("shortcuts open after pointer intent or on focus, and launch the selected target", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const slots = [];
+  let cursor = 0;
+  const react = {
+    useState(initial) { const i = cursor++; return [slots[i] ?? initial, value => { slots[i] = value; }]; },
+    useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
+    useId: () => "shortcuts",
+    useCallback: callback => callback,
+    useEffect: noop,
+  };
+  const { ClientDock } = loadDock(null, react);
+  const launches = [];
+  const render = (state = "closed") => {
+    cursor = 0;
+    return ClientDock({ target: "tft", state, onLaunch: target => launches.push(target), onOpenLive: noop });
+  };
+  const shortcuts = root => walk(root).find(n => n.props.className === "dock-shortcuts");
+
+  render().props.onPointerEnter({ pointerType: "mouse" });
+  assert.equal(shortcuts(render()).props.inert, true);
+  render().props.onPointerLeave();
+  t.mock.timers.tick(150);
+  assert.equal(shortcuts(render()).props.inert, true);
+  render().props.onPointerEnter({ pointerType: "mouse" });
+  t.mock.timers.tick(150);
+  assert.equal(shortcuts(render()).props.inert, false);
+  render().props.onPointerLeave();
+  assert.equal(shortcuts(render()).props.inert, true);
+
+  render().props.onFocus({ currentTarget: { contains: () => false }, relatedTarget: null });
+  for (const state of ["closed", "connected", "trouble"]) {
+    const group = shortcuts(render(state));
+    assert.equal(group.props["data-open"], true);
+    const buttons = walk(group).filter(n => n.type === "button");
+    assert.deepEqual(buttons.map(n => n.props["aria-label"]), ["Launch Riot Client", "Launch League", "Launch VALORANT"]);
+    assert.deepEqual(walk(group).filter(n => n.type === tooltip.Tooltip).map(n => n.props.label), buttons.map(n => n.props["aria-label"]));
+  }
+  for (const state of ["launching", "restarting", "champ_select", "in_game"]) {
+    assert.equal(shortcuts(render(state)), undefined);
+  }
+  walk(shortcuts(render())).find(n => n.props["aria-label"] === "Launch VALORANT").props.onClick();
+  assert.deepEqual(launches, ["valorant"]);
+  assert.equal(shortcuts(render()).props.inert, true);
+  walk(render()).find(n => n.props.className === "dock-action").props.onClick();
+  assert.deepEqual(launches, ["valorant", undefined]);
+});
+
+test("the restart guard preserves shortcut targets and only forces confirmed game closures", async t => {
+  const document = globalThis.document;
+  globalThis.document = { querySelector: () => null };
+  t.after(() => { globalThis.document = document; });
+  let ask = null;
+  let plan = "ask";
+  const launches = [];
+  const stubs = {
+    react: {
+      useState: () => [ask, value => { ask = value; }],
+      useCallback: callback => callback,
+      useRef: current => ({ current }),
+    },
+    "@tauri-apps/api/core": { invoke: async command => { assert.equal(command, "restart_plan"); return plan; } },
+    "radix-ui": { Dialog: icons },
+  };
+  const exports = {};
+  new Function("require", "exports", transpile("./restartClient.tsx"))(name => stubs[name] ?? require(name), exports);
+  const render = () => exports.useRestartClient((target, force) => { launches.push({ target, force }); return true; });
+  const confirm = () => walk(render().dialog).find(n => n.type === "button" && text(n) === "Restart anyway");
+  await render().request("valorant");
+  assert.deepEqual(launches, []);
+  confirm().props.onClick();
+  assert.deepEqual(launches, [{ target: "valorant", force: false }]);
+  assert.equal(ask, null);
+
+  plan = "defer";
+  await render().request("league");
+  assert.match(text(render().dialog), /Close running game\?/);
+  assert.match(text(render().dialog), /Restarting now will close the running game and can disconnect an active match\./);
+  assert.ok(confirm());
+  assert.ok(walk(render().dialog).some(n => n.props.className === "fa-secondary is-compact" && text(n) === "Cancel"));
+  render().dialog.props.onOpenChange(false);
+  assert.equal(ask, null);
+  assert.equal(launches.length, 1);
+
+  await render().request("league");
+  confirm().props.onClick();
+  assert.deepEqual(launches.at(-1), { target: "league", force: true });
+  assert.equal(ask, null);
+});
 
 test("empty palette is a wide sheet of Recent, Pages and Actions with column keys", () => {
   const render = loadPalette();
@@ -235,10 +330,7 @@ test("the sidebar play button is retired", () => {
 });
 
 test("account cards pair an icon-only game picker with Swap, Launch or Reload", async () => {
-  const { cloneElement } = await import("react");
   const launchTarget = await import("../app/launchTarget.ts");
-  // Mirrors the real Tooltip's trigger attribute so the name is visible in markup.
-  const tooltip = { Tooltip: ({ label, children }) => label ? cloneElement(children, { "data-tooltip": label }) : children };
   const load = (file, stubs) => {
     const exports = {};
     new Function("require", "exports", transpile(file))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
@@ -246,22 +338,106 @@ test("account cards pair an icon-only game picker with Swap, Launch or Reload", 
   };
   const picker = load("../settings/LaunchTargetPicker.tsx", { "../app/launchTarget": launchTarget, "../full-app/ui/Tooltip": tooltip });
   const { AccountCards } = load("./AccountCards.tsx", {
-    "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip,
+    "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
+    "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: ({ tier }) => createElement("span", { "data-crest": tier }) },
   });
-  const account = (id, name) => ({ id, name, riotId: `${name}#DEMO`, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
-  const render = closed => renderToStaticMarkup(createElement(AccountCards, {
-    accounts: [account("a", "Invented One"), account("b", "Invented Two")], activeId: "a", switchingId: null, repairableId: null, busy: false, closed,
+  const account = (id, name) => ({ id, name, riotId: name, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
+  const accounts = [
+    { ...account("a", "Main"), nickname: "Main", riotId: "Invented One#DEMO", iconDataUrl: "data:image/png;base64,AAAA" },
+    account("b", "Invented Two#DEMO"), account("c", "Invented Three#DEMO"),
+  ];
+  const rank = (tier, division) => ({ tier, division, lp: 0, wins: 0, losses: 0 });
+  const cards = { a: { rank: rank("SILVER", "I") }, b: { rank: rank("GOLD", "II") } };
+  const render = (closed, activeRank = rank("DIAMOND", "IV")) => renderToStaticMarkup(createElement(AccountCards, {
+    accounts, cards, activeRank, activeId: "a", switchingId: null, repairableId: null, busy: false, closed,
     defaultLaunchTarget: "league", onLaunchTarget: noop, onSwitch: noop, onAdd: noop, onRename: noop, onRemove: noop, onRepair: noop, onError: noop,
   }));
   const html = render(false);
-  assert.equal((html.match(/class="segmented launch-picker is-icon-only"/g) ?? []).length, 2);
-  for (const name of ["Riot Client", "TFT", "VALORANT"]) assert.match(html, new RegExp(`aria-label="${name}"[^>]*data-tooltip="${name}"`));
-  assert.match(html, /aria-label="League \(default\)"[^>]*data-tooltip="League \(default\)"/, "following Settings stays clear");
+  assert.equal((html.match(/class="segmented launch-picker is-icon-only"/g) ?? []).length, 3);
+  for (const name of ["Riot Client", "TFT", "VALORANT"]) assert.match(html, new RegExp(`aria-label="Open ${name} on swap"[^>]*data-tooltip="Open ${name} on swap"`));
+  assert.match(html, /aria-label="Opens League on swap \(default\)"[^>]*data-tooltip="Opens League on swap \(default\)"/, "following Settings stays clear");
+  const picked = renderToStaticMarkup(createElement(picker.LaunchTargetPicker, { iconOnly: true, perAccount: true, label: "x", global: "league", value: "tft", onChange: noop }));
+  assert.match(picked, /aria-label="Opens TFT on swap"[^>]*data-tooltip="Opens TFT on swap"/, "an override drops (default)");
+  assert.match(picked, /aria-label="Open League on swap"/);
   assert.doesNotMatch(html, /launch-picker[^]*?<span>League<\/span>/, "no visible game labels");
   assert.doesNotMatch(html, / title=/);
   assert.doesNotMatch(html, /Opens</);
-  assert.match(html, /aria-label="Swap to Invented Two"[^>]*><span data-icon="SwitchIcon"><\/span>Swap<\/button>/);
+  assert.match(html, /aria-label="Swap to Invented Two#DEMO"[^>]*><span data-icon="SwitchIcon"><\/span>Swap<\/button>/);
   assert.match(html, /fa-restart"><span data-icon="RefreshIcon"><\/span>Reload<\/button>/);
   assert.match(render(true), /fa-restart"><span data-icon="PlayIcon"><\/span>Launch<\/button>/);
   assert.doesNotMatch(html, /Switch account|Restart client/);
+  assert.match(html, /<p[^>]*>Invented One#DEMO<\/p>/, "a nickname keeps the Riot ID visible");
+  assert.doesNotMatch(html, /<p[^>]*>Invented Two#DEMO<\/p>/, "the heading already shows this Riot ID");
+  assert.match(html, /class="fa-account-wash"[^>]*src="data:image\/png;base64,AAAA"/);
+  assert.match(html, /data-crest="diamond"[^]*Diamond IV/);
+  assert.match(html, /data-crest="gold"[^]*Gold II/);
+  assert.equal((html.match(/data-crest=/g) ?? []).length, 2, "missing rank adds no crest");
+  assert.match(render(false, null), /data-crest="silver"[^]*Silver I/, "active account falls back to its saved rank");
+  assert.match(html, /<\/article><button[^>]*class="fa-add-account"[^]*Add another account[^]*<\/button><\/div><\/div>$/);
+});
+
+test("the account picker footer offers Reorder, disabled below two accounts", () => {
+  const exports = {};
+  let content = null;
+  const stubs = {
+    "radix-ui": { Popover: { Portal: ({ children }) => children, Content: ({ children }) => { content = children; return createElement("div", null, children); } } },
+    "./MotionSlot": { MotionSlot: ({ children }) => children }, "./icons": icons, "./Tooltip": tooltip,
+    "../../components/BrandIcon": { BrandIcon: noop }, "../../runes/RankCrest": { RankCrest: noop },
+  };
+  new Function("require", "exports", transpile("./ui/Podium.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
+  const account = (id, name) => ({ id, name, riotId: `${name}#DEMO`, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
+  let reordered = 0;
+  const render = (accounts, disabled = false) => renderToStaticMarkup(createElement(exports.AccountPicker, {
+    accounts, activeId: "a", activeRank: null, cards: {}, disabled, onSwitch: noop, onRestart: noop, onReorder: () => reordered++,
+  }));
+  const two = [account("a", "Invented One"), account("b", "Invented Two")];
+  const html = render(two);
+  assert.match(html, /class="picker-foot"><button type="button"><span data-icon="ReorderIcon"><\/span>Reorder<\/button>/);
+  assert.match(html, /class="picker-info"/, "the add-account hint stays");
+  assert.doesNotMatch(html, /Manage accounts/);
+  assert.match(render([two[0]]), /<button type="button" disabled="">.*?Reorder<\/button>/, "one account cannot be reordered");
+  assert.match(render(two, true), /<button type="button" disabled="">.*?Reorder<\/button>/, "busy disables it");
+  // Click the footer button through the rendered element tree.
+  render(two);
+  const find = node => !node || typeof node !== "object" ? null : Array.isArray(node) ? node.map(find).find(Boolean) ?? null
+    : node.props?.className === "picker-foot" ? node : find(node.props?.children);
+  find(content).props.children[0].props.onClick();
+  assert.equal(reordered, 1);
+});
+
+test("account cards open in reorder mode once when asked", () => {
+  const React = require("react");
+  const load = () => {
+    // Server rendering skips effects; run each one once so the request can land.
+    const ran = new Set();
+    const react = { ...React, useEffect: fn => { const key = fn.toString(); if (!ran.has(key)) { ran.add(key); fn(); } } };
+    const exports = {};
+    const stubs = { react, "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "../settings/LaunchTargetPicker": { LaunchTargetPicker: noop }, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
+      "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: noop } };
+    new Function("require", "exports", transpile("./AccountCards.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
+    return exports.AccountCards;
+  };
+  const account = (id, name) => ({ id, name, riotId: `${name}#DEMO`, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
+  const two = [account("a", "Invented One"), account("b", "Invented Two")];
+  const render = props => {
+    let acknowledged = 0;
+    const html = renderToStaticMarkup(createElement(load(), {
+      accounts: two, activeId: "a", switchingId: null, repairableId: null, busy: false,
+      onSwitch: noop, onAdd: noop, onRename: noop, onRemove: noop, onRepair: noop, onError: noop, onReorder: noop,
+      onReorderStarted: () => acknowledged++, ...props,
+    }));
+    return { html, acknowledged };
+  };
+  const asked = render({ startReorder: true });
+  assert.match(asked.html, /fa-reorder-toggle"[^>]*>.*?Done<\/button>/);
+  assert.match(asked.html, /fa-reorder-hint/);
+  assert.equal(asked.acknowledged, 1, "the request is consumed so Done stays final");
+  const plain = render({});
+  assert.match(plain.html, /fa-reorder-toggle"[^>]*>.*?Reorder<\/button>/);
+  assert.equal(plain.acknowledged, 0);
+  const busy = render({ startReorder: true, busy: true });
+  assert.doesNotMatch(busy.html, /fa-reorder-hint/, "never while busy");
+  assert.equal(busy.acknowledged, 1);
+  const one = render({ startReorder: true, accounts: [two[0]] });
+  assert.doesNotMatch(one.html, /fa-reorder-hint/, "never with one account");
 });

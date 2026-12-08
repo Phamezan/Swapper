@@ -19,6 +19,8 @@ function ensureMock() {
     overrides({ getActiveId }) {
       const shared = runtime.createSharedHandlers(getActiveId);
       return {
+        update_status: shared.update_status,
+        update_check_now: shared.update_check_now,
         get_current_patch: shared.get_current_patch,
         get_tier_list: shared.get_tier_list,
         get_duo_list: shared.get_duo_list,
@@ -33,6 +35,7 @@ function ensureMock() {
         get_runes: shared.get_runes,
         full_app_draft: shared.full_app_draft,
         full_app_item_names: shared.full_app_item_names,
+        full_app_item_details: shared.full_app_item_details,
         champion_abilities: shared.champion_abilities,
         full_app_abilities: shared.full_app_abilities,
         ability_icon: shared.ability_icon,

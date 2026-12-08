@@ -8,6 +8,7 @@ const PATH: &str = "/lol-summoner-profiles/v1/ranked-scouting-view";
 const READ_FOR: Duration = Duration::from_secs(3);
 const READ_EVERY: Duration = Duration::from_millis(300);
 const MAX_ROWS: usize = 100;
+const MAX_MASTERIES: usize = 200;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Card {
@@ -20,7 +21,7 @@ pub(super) struct Card {
     games: Vec<Game>,
 }
 
-type RankedQueues = (Option<Rank>, Option<Rank>);
+pub(super) type RankedQueues = (Option<Rank>, Option<Rank>);
 
 impl Card {
     pub(super) fn has_both_ranks(&self) -> bool {
@@ -28,12 +29,12 @@ impl Card {
     }
 
     pub(super) fn apply(self, enemy: &mut Enemy) {
-        enemy.profile_icon_id = self.icon;
-        enemy.solo = self.solo;
-        enemy.flex = self.flex;
-        enemy.position_games = self.position_games;
-        enemy.top_champions = self.top_champions;
-        enemy.masteries = self.masteries;
+        if self.icon.is_some() { enemy.profile_icon_id = self.icon; }
+        if self.solo.is_some() { enemy.solo = self.solo; }
+        if self.flex.is_some() { enemy.flex = self.flex; }
+        if !self.position_games.is_empty() { enemy.position_games = self.position_games; }
+        if !self.top_champions.is_empty() { enemy.top_champions = self.top_champions; }
+        if self.masteries.len() > enemy.masteries.len() { enemy.masteries = self.masteries; }
         enemy.add_games(self.games);
     }
 }
@@ -80,6 +81,23 @@ pub(super) async fn ranked(puuid: &str) -> Option<RankedQueues> {
     let client = crate::runes::lcu().await.ok()?;
     let value = crate::runes::lcu_get(&client, &format!("/lol-ranked/v1/ranked-stats/{puuid}")).await.ok()?;
     parse_ranked(&value)
+}
+
+fn parse_masteries(value: &Value) -> Option<Vec<Mastery>> {
+    let mut list: Vec<Mastery> = value.as_array()?.iter().filter_map(|row| {
+        let points = row["championPoints"].as_u64().filter(|p| *p > 0)?;
+        Some(Mastery { champion_id: champion(row)?, points })
+    }).collect();
+    list.sort_by(|a, b| b.points.cmp(&a.points).then_with(|| a.champion_id.cmp(&b.champion_id)));
+    list.truncate(MAX_MASTERIES);
+    Some(list)
+}
+
+/// Full champion mastery from League Client, sorted highest first.
+pub(super) async fn masteries(puuid: &str) -> Option<Vec<Mastery>> {
+    let client = crate::runes::lcu().await.ok()?;
+    let value = crate::runes::lcu_get::<Value>(&client, &format!("/lol-champion-mastery/v1/{puuid}/champion-mastery")).await.ok()?;
+    parse_masteries(&value)
 }
 
 /// A recent match with a time, queue and id is a game; without them it only counts for the champion.
@@ -211,5 +229,30 @@ mod tests {
             json!({"positionStats": {"TOP": 1}, "soloRank": {"tier": "NONE"}, "topChampions": null})] {
             assert_eq!(parse(&value), None, "{value}");
         }
+    }
+
+    #[test]
+    fn reads_champion_mastery_sorted_highest_first_and_rejects_non_arrays() {
+        let parsed = parse_masteries(&json!([
+            {"championId": 103, "championPoints": 85_000},
+            {"championId": 0, "championPoints": 900_000},
+            {"championId": 245, "championPoints": 640_000},
+            {"championId": 111, "championPoints": 0}
+        ])).unwrap();
+        assert_eq!(parsed, [Mastery { champion_id: 245, points: 640_000 }, Mastery { champion_id: 103, points: 85_000 }]);
+        assert_eq!(parse_masteries(&json!([])), Some(vec![]));
+        assert_eq!(parse_masteries(&json!({"message": "unavailable"})), None);
+    }
+
+    #[test]
+    fn applying_a_partial_card_preserves_already_fetched_ranks_and_masteries() {
+        let mut enemy = Enemy::new("p1", "Example#EUW".into(), 1);
+        enemy.solo = Some(Rank { tier: "MASTER".into(), division: "".into(), lp: 992 });
+        enemy.masteries = vec![Mastery { champion_id: 245, points: 640_000 }, Mastery { champion_id: 103, points: 85_000 }];
+        let partial = Card { top_champions: vec![TopChampion { champion_id: 245, games: 19, wins: 8 }], ..Card::default() };
+        partial.apply(&mut enemy);
+        assert_eq!(enemy.solo.as_ref().map(|r| r.lp), Some(992));
+        assert_eq!(enemy.masteries.len(), 2);
+        assert_eq!(enemy.top_champions.len(), 1);
     }
 }

@@ -1,131 +1,115 @@
 /* The scouting column of a Ranked 5s draft: one sculpted card, the roster above a recessed well. Tokens and layout: ranked5s.css. */
-.fa-frame .r5-rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 6px 6px; border-radius: var(--ui-radius-lg); background: linear-gradient(#232328, #1b1b1f 320px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 0 0 1px rgb(255 255 255 / .04); }
+.fa-frame .r5-rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 6px 6px; border-radius: var(--ui-radius-lg); background: var(--ui-surface-1); box-shadow: inset 0 0 0 1px var(--ui-card-edge, var(--ui-line-1)); }
 .fa-frame .r5-rail h2 { margin: 0; padding: 0 12px; font-size: 16px; font-weight: 600; line-height: 20px; letter-spacing: 0; }
 .fa-frame .r5-quiet { margin: 0; color: var(--ui-text-2); font-size: 13px; }
 .fa-frame .r5-empty { padding: 4px 12px 12px; }
 .fa-frame .r5-note { padding: 8px 12px 4px; }
 .r5-rail .is-loss { color: var(--ui-loss); }
 
-/* ---------- Role matrix ---------- */
-.fa-frame .r5-matrix { container: r5-matrix / inline-size; display: grid; flex: none; gap: 5px; padding: 0 4px 8px; }
-.fa-frame .r5-matrix > h2 { padding: 0 8px 3px; }
-.fa-frame .r5-row { --strip: 54px; --cut: 14px; --name: 150px; --tall: 78px; --wide: 108px; --pair: 88px; --stack-art: 28px; position: relative; display: grid; grid-template-columns: var(--name) minmax(0, 1fr); grid-template-rows: 100%; height: var(--strip); overflow: hidden; border-radius: var(--ui-radius-sm); background: #17171b; }
-.r5-row::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(255 255 255 / .09); border-radius: inherit; pointer-events: none; }
+/* ---------- Role matrix: who | main role on art | four small cards ---------- */
+.fa-frame .r5-matrix { container: r5-matrix / inline-size; display: grid; flex: none; gap: 4px; padding: 0 4px 8px; }
+.fa-frame .r5-matrix > h2 { padding: 0 8px 4px; }
+.fa-frame .r5-row { --strip: 56px; --name: 132px; --grid: 172px; position: relative; display: grid; grid-template-columns: var(--name) minmax(0, 1fr); grid-template-rows: 100%; height: var(--strip); border-radius: var(--ui-radius-sm); background: #18181c; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07); transition: opacity 180ms var(--ui-ease), box-shadow var(--ui-fast) var(--ui-ease); }
+.fa-frame .r5-row.is-on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r5-ally) 70%, transparent); }
+.fa-frame .r5-row.is-dim { opacity: .4; }
 .fa-frame .r5-name { display: grid; align-content: center; min-width: 0; padding: 0 2px 0 10px; border: 0; border-radius: var(--ui-radius-sm); background: none; color: var(--ui-text-1); text-align: left; cursor: pointer; }
 .r5-name b { min-width: 0; font-size: 14px; font-weight: 600; line-height: 18px; }
 .fa-frame .r5-name:is(:hover, [data-state="open"]) b { text-decoration: underline; text-decoration-color: var(--ui-text-3); text-underline-offset: 3px; }
-.fa-frame .r5-name small { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--ui-text-2); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.fa-frame .r5-name small { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--ui-text-2); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .r5-name small > .r5-fit { flex: 1; min-width: 0; }
 .r5-name :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 16px; height: 16px; }
 .fa-frame .r5-page .r5-rail .r5-row .r5-name:focus-visible { outline-offset: -3px; }
-.r5-strip { display: flex; align-items: center; min-width: 0; }
-.fa-frame .r5-none { align-self: center; margin: 0 12px; color: var(--ui-text-3); font-size: 13px; line-height: 20px; }
-/* Every slice clips itself, so its hit area is its slant. --l and --r are how far its edges lean; the row's last edge is straight. */
-.r5-strip > * { align-self: stretch; --l: var(--cut); --r: var(--cut); }
-.r5-strip > :last-child { --r: 0px; }
-.r5-strip > * + * { flex: none; margin-left: calc(3px - var(--cut)); }
-.fa-frame .r5-cell { position: relative; isolation: isolate; display: block; min-width: 0; padding: 0; border: 0; border-radius: 0; background: #1d1d22; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; clip-path: polygon(var(--l) 0, 100% 0, calc(100% - var(--r)) 100%, 0 100%); transition: filter var(--ui-fast) var(--ui-ease); }
-.fa-frame .r5-cell:is(:hover, [data-state="open"]) { filter: brightness(1.2); }
-/* The slice's clip would cut an outline off, so the ring follows the slant inside it. */
-.fa-frame .r5-page .r5-rail .r5-strip .r5-cell:focus-visible { outline: 0; }
-.r5-cell:focus-visible::after { content: ""; position: absolute; inset: 0; background: var(--ui-brand-strong); clip-path: polygon(evenodd, var(--l) 0, 100% 0, calc(100% - var(--r)) 100%, 0 100%, var(--l) 0, calc(var(--l) + 1.5px) 2px, calc(100% - 2.6px) 2px, calc(100% - var(--r) - 1.5px) calc(100% - 2px), 2.6px calc(100% - 2px), calc(var(--l) + 1.5px) 2px); }
-.r5-cell-role { display: grid; align-content: center; box-sizing: border-box; height: 100%; color: #e2e2e6; }
-.r5-cell-role .role-icon { display: block; flex: none; }
-.r5-cell b { color: var(--ui-text-1); font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(0 0 0 / .55); }
-.r5-cell-art { position: absolute; inset: 0 0 0 auto; z-index: -1; }
-.r5-cell-art::after { content: ""; position: absolute; inset: 0; }
-.r5-cell-art :is(.fa-card-art, .champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 0; object-fit: cover; object-position: 50% 24%; }
-.fa-frame .r5-cell.is-hero { flex: 1; background: linear-gradient(90deg, #5c1623, #28141a 55%, #16161b); }
-.r5-cell.is-hero .r5-cell-role { padding: 0 0 3px 18px; }
-.r5-cell.is-hero .r5-cell-role .role-icon { margin-left: 3px; }
-.r5-cell.is-hero b { margin-left: -2px; font-size: 22px; line-height: 24px; letter-spacing: -.025em; }
-.r5-cell.is-hero .r5-cell-art { inset: 0; width: 100%; }
-.r5-cell.is-hero .r5-cell-art::after { background: linear-gradient(90deg, #5c1623 0%, rgb(68 18 28 / .84) min(44%, 56px), rgb(42 15 22 / .46) min(72%, 116px), rgb(20 14 18 / .12) 86%, rgb(16 16 20 / .28) 100%); }
-.r5-cell.is-hero:only-child .r5-cell-art::after { background: linear-gradient(90deg, #4b1520 0%, rgb(46 16 24 / .74) min(32%, 72px), rgb(24 14 18 / .24) 56%, rgb(18 18 22 / .2) 82%, rgb(18 18 22 / .42) 100%); }
-.r5-cell > u { position: absolute; inset: auto 0 0; height: 3px; background: linear-gradient(90deg, rgb(229 72 77 / .35), var(--r5-enemy)); transform-origin: 0; }
-.fa-frame .r5-cell.is-tall { width: var(--tall); }
-.fa-frame .r5-cell.is-tall:nth-child(2):last-child { width: var(--wide); }
-.r5-cell.is-tall .r5-cell-role { padding-left: 16px; }
-.r5-cell.is-tall b { margin-left: -3px; font-size: 15px; line-height: 17px; }
-.r5-cell.is-tall .r5-cell-art { width: calc(100% - 16px); }
-.r5-cell.is-tall .r5-cell-art::after { background: linear-gradient(90deg, #1d1d22, rgb(29 29 34 / .76) min(46%, 36px), rgb(29 29 34 / .12) 84%); }
-/* A pair's two cells each lean half the cut, shifted so together they make one slant. */
-.r5-pair { display: grid; grid-template-rows: 1fr 1fr; gap: 2px; width: var(--pair); }
-.r5-pair > .r5-cell { --half: calc(var(--cut) / 2); --l: var(--half); --end: var(--half); --r: var(--half); }
-.r5-pair:last-child > .r5-cell { --end: 0px; --r: 0px; }
-.r5-pair > .r5-cell:first-child { margin-left: var(--half); }
-.r5-pair > .r5-cell:last-child { margin-right: var(--end); }
-.r5-cell.is-stacked .r5-cell-role { display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 calc(var(--r) + 3px) 0 var(--stack-art); }
-.r5-cell.is-stacked b { font-size: 13px; line-height: 16px; }
-.r5-cell.is-stacked .r5-cell-art { right: auto; left: 0; width: var(--stack-art); clip-path: polygon(0 0, 100% 0, calc(100% - var(--half)) 100%, 0 100%); }
+.r5-strip { display: grid; grid-template-columns: minmax(0, 1fr) var(--grid); gap: 6px; min-width: 0; padding: 4px 6px 4px 0; }
+.fa-frame .r5-none { grid-column: 1 / -1; align-self: center; margin: 0 6px; color: var(--ui-text-3); font-size: 13px; line-height: 20px; }
+.fa-frame .r5-page .r5-rail .r5-strip .r5-cell:focus-visible { outline-offset: -2px; }
+.fa-frame .r5-cell { position: relative; isolation: isolate; min-width: 0; padding: 0; border: 0; border-radius: 6px; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease), box-shadow var(--ui-fast) var(--ui-ease); }
+.r5-cell .role-icon { display: block; flex: none; }
+.r5-cell b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The main role: its champion on art behind an obsidian scrim, strongest under the figures. */
+.fa-frame .r5-cell.is-hero { display: flex; flex-direction: column; justify-content: center; padding: 0 10px 1px; overflow: hidden; background: #101013; }
+.r5-cell-art { position: absolute; inset: 0 0 0 auto; z-index: -2; width: 80%; }
+.r5-cell-art :is(.fa-card-art, .champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 0; object-fit: cover; object-position: 50% 30%; }
+.r5-cell.is-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #101013 0%, rgb(16 16 19 / .94) 30%, rgb(16 16 19 / .5) 62%, rgb(16 16 19 / .15) 100%); }
+.fa-frame .r5-cell.is-hero:is(:hover, [data-state="open"]) .r5-cell-art { filter: brightness(1.2); }
+.r5-cell-role { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ui-text-2); }
+.r5-cell.is-hero b { color: var(--ui-text-1); font-size: 20px; line-height: 24px; letter-spacing: -.01em; }
+.fa-frame .r5-cell.is-hero > small { min-width: 0; overflow: hidden; color: var(--ui-text-2); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+/* Off-roles and more of the main role: one size, two by two. */
+.r5-off-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; min-width: 0; }
+.fa-frame .r5-cell.is-mini { display: flex; align-items: center; gap: 5px; padding: 0 6px 0 2px; background: #222228; color: var(--ui-text-2); font-size: 12px; line-height: 16px; }
+.fa-frame .r5-cell.is-mini:is(:hover, [data-state="open"]) { background: #2b2b32; color: var(--ui-text-1); }
+.r5-cell.is-mini > :is(.champion-icon, .champion-icon-fallback, .r5-mini-blank) { flex: none; width: 18px; height: 18px; border-radius: 4px; object-fit: cover; }
+.r5-cell.is-mini .role-icon { color: var(--ui-text-3); }
+.r5-cell.is-mini > :is(b, small) { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r5-cell.is-mini > b { color: var(--ui-text-1); font-weight: 500; }
+/* The card a hovered pick points at. */
+.fa-frame .r5-cell.is-mini.is-on { background: color-mix(in srgb, var(--r5-ally) 24%, #222228); box-shadow: inset 0 0 0 1.5px var(--r5-ally); color: #fff; }
+.r5-cell.is-hero.is-on::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--r5-ally); pointer-events: none; }
 .r5-helmet { position: absolute; left: 0; right: 0; top: 12%; width: 100%; height: 50%; color: rgb(255 255 255 / .16); }
 @container r5-matrix (max-width: 399px) {
-  .fa-frame .r5-row { --cut: 12px; --name: 126px; --tall: 64px; --wide: 84px; --pair: 74px; --stack-art: 19px; }
-  .r5-cell.is-hero .r5-cell-role { padding-left: 15px; }
-  .r5-cell.is-hero b { font-size: 20px; line-height: 22px; }
-  .r5-cell.is-tall .r5-cell-role { padding-left: 14px; }
-  .r5-cell.is-stacked .r5-cell-role { gap: 2px; }
-  .r5-cell.is-stacked b { font-size: 12.5px; }
+  .fa-frame .r5-row { --name: 108px; --grid: 140px; }
+  .r5-cell.is-hero b { font-size: 18px; line-height: 22px; }
+  .fa-frame .r5-cell.is-mini { gap: 3px; padding-right: 4px; }
 }
 @container r5-matrix (max-width: 344px) {
-  .fa-frame .r5-row { --cut: 10px; --name: 108px; --tall: 56px; --wide: 72px; --pair: 64px; --stack-art: 16px; }
-  .r5-cell.is-hero .r5-cell-role { padding-left: 13px; }
-  .r5-cell.is-hero b { font-size: 18px; line-height: 20px; }
-  .r5-cell.is-tall .r5-cell-role { padding-left: 12px; }
-  .r5-cell.is-tall b { font-size: 14px; }
-  .r5-cell.is-stacked .role-icon { width: 12px; height: 12px; }
-  .r5-cell.is-stacked b { font-size: 12px; }
+  .fa-frame .r5-row { --name: 96px; --grid: 124px; }
+  .fa-frame .r5-cell.is-hero { padding: 0 6px; }
+  .r5-cell.is-hero b { font-size: 16px; }
+  .r5-cell.is-mini .role-icon { display: none; }
 }
 @container r5-matrix (min-width: 560px) {
-  .fa-frame .r5-row { --cut: 16px; --name: clamp(176px, 26cqi, 224px); --tall: clamp(104px, 19cqi, 164px); --wide: clamp(150px, 28cqi, 240px); --pair: clamp(112px, 19.5cqi, 168px); --stack-art: clamp(32px, 5.2cqi, 44px); }
+  .fa-frame .r5-row { --name: clamp(150px, 26cqi, 224px); --grid: clamp(176px, 34cqi, 260px); }
 }
 
 /* ---------- Likely enemy picks ---------- */
-.fa-frame .r5-likely { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 10px 4px 4px; border-radius: 11px; background: #111114; box-shadow: inset 0 1px 0 #060607, inset 0 10px 14px -10px rgb(0 0 0 / .75), 0 1px 0 rgb(255 255 255 / .055); }
-.fa-frame .r5-likely > :is(h2, .r5-quiet) { padding: 0 8px 8px; }
-.r5-likely > ol { position: relative; display: grid; gap: 3px; flex: 1; align-content: start; grid-auto-rows: max-content; min-height: 0; margin: 0; padding: 0; overflow-y: auto; border-radius: var(--ui-radius-sm); list-style: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ui-line-2) transparent; }
-.fa-frame .r5-pick { position: relative; isolation: isolate; display: grid; grid-template-columns: 24px 38px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 53px; padding: 4px 12px 4px 4px; overflow: hidden; border: 0; border-radius: var(--ui-radius-sm); background: #17171a; color: var(--ui-text-1); text-align: left; cursor: pointer; }
+.fa-frame .r5-likely { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 8px 4px 4px; border-top: 1px solid var(--ui-card-edge, var(--ui-line-1)); }
+.fa-frame .r5-likely > :is(h2, .r5-quiet) { padding: 0 8px 6px; }
+.r5-likely > ol { --stats: 86px; position: relative; display: grid; gap: 4px; flex: 1; align-content: start; grid-auto-rows: max-content; min-height: 0; margin: 0; padding: 0; overflow-y: auto; border-radius: var(--ui-radius-sm); list-style: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ui-line-2) transparent; }
+.fa-frame .r5-pick { position: relative; isolation: isolate; display: grid; grid-template-columns: 22px 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; height: 52px; padding: 0 0 0 4px; overflow: hidden; border: 0; border-radius: var(--ui-radius-sm); background: #18181c; color: var(--ui-text-1); text-align: left; cursor: pointer; transition: opacity 180ms var(--ui-ease), box-shadow var(--ui-fast) var(--ui-ease); }
+.fa-frame .r5-pick.is-on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r5-ally) 70%, transparent); }
+/* The button dims, not the li: the move animation owns the li. */
+.fa-frame .r5-pick.is-dim:not([aria-pressed="true"]) { opacity: .4; }
 .fa-frame .r5-pick[aria-disabled="true"] { cursor: default; }
 .r5-pick:is(:hover:not([aria-disabled="true"]), [aria-pressed="true"]) > .r5-pick-art { filter: brightness(1.25); }
-.r5-pick.is-strong:not(.is-own) { --r5-mark: var(--ui-gold); }
-.r5-pick.is-strong:not(.is-own)::after { content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--r5-mark) 40%, transparent); border-radius: inherit; pointer-events: none; }
-.r5-pick.is-strong:not(.is-own) > :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--r5-mark) 70%, transparent); }
 .fa-frame .r5-pick[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--r5-enemy); border-radius: inherit; pointer-events: none; }
 .fa-frame .r5-page .r5-rail .r5-likely .r5-pick:focus-visible { outline-offset: -2px; }
-/* Dimmed by its parts: the move animation owns the row's own opacity, and the tag that says why stays readable. */
-.r5-pick.is-own > :not(.r5-pick-copy), .r5-pick.is-own > .r5-pick-copy > small, .r5-pick.is-own > .r5-pick-copy > b > :not(.r5-own-tag) { opacity: .5; }
-.r5-own-tag { flex: none; padding: 0 6px; border: 1px solid var(--r5-ally); border-radius: 4px; background: color-mix(in srgb, var(--r5-ally) 16%, #111114); color: var(--ui-brand-strong); font-size: 12px; font-weight: 500; line-height: 16px; }
-.r5-pick-art { position: absolute; inset: 0 0 0 28%; z-index: -2; }
+.r5-pick-art { position: absolute; inset: 0 var(--stats) 0 28%; z-index: -2; }
 .r5-pick-art :is(.fa-card-art, .champion-icon, .champion-icon-fallback) { display: block; width: 100%; height: 100%; border-radius: 0; object-fit: cover; object-position: 50% 24%; }
 /* A gradient of the well's own colour costs less to paint than a mask on 60 rows. It is strongest under the names and the figures. */
 .r5-pick-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #17171a, rgb(17 17 20 / .78) 40%, rgb(17 17 20 / .4) 62%, rgb(17 17 20 / .22) 70%, rgb(17 17 20 / .86) 86%); }
-.r5-pick > :is(.champion-icon, .champion-icon-fallback) { width: 38px; height: 38px; border-radius: var(--ui-radius-sm); object-fit: cover; }
-.r5-pick-place { color: var(--r5-mark, var(--ui-text-2)); font-size: 15px; font-weight: 500; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
-.r5-pick-copy { min-width: 0; }
-.r5-pick-copy > b { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 16px; font-weight: 600; line-height: 20px; }
-.r5-pick-copy > b > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.fa-frame .r5-pick-copy > small { display: flex; flex-wrap: wrap; gap: 0 12px; color: #cfcfd5; font-size: 13px; line-height: 16px; }
+.r5-pick > :is(.champion-icon, .champion-icon-fallback) { width: 34px; height: 34px; border-radius: var(--ui-radius-sm); object-fit: cover; }
+.r5-pick-place { color: var(--ui-text-2); font-size: 14px; font-weight: 500; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.r5-pick-copy { min-width: 0; text-shadow: 0 1px 2px rgb(0 0 0 / .55); }
+.r5-pick-copy > b { display: flex; align-items: center; gap: 0 6px; min-width: 0; font-size: 15px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.r5-pick-copy > b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fa-frame .r5-pick-copy > small { display: flex; gap: 0 10px; min-width: 0; overflow: hidden; color: #cfcfd5; font-size: 12.5px; line-height: 16px; white-space: nowrap; }
 .r5-pick-copy > small > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .r5-pick-copy .role-icon { flex: none; }
-.r5-reason { display: inline-flex; flex: none; color: var(--ui-text-2); }
-.r5-reason:has(> .lucide-crown) { color: var(--ui-gold); }
+/* Lifetime mastery: bare winged crest + number, no pill box. */
+.r5-mastery { display: inline-flex; flex: none; align-items: center; gap: 4px; color: #a8aab4; font-size: 12px; font-weight: 600; line-height: 16px; letter-spacing: .01em; font-variant-numeric: tabular-nums; text-shadow: none; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .65)); }
+.r5-mastery > svg { flex: none; }
+.r5-mastery.is-mastery-mid { color: #e4e5ec; }
+.r5-mastery.is-mastery-high { color: var(--ui-gold); }
+.r5-mastery.is-mastery-apex { color: #f6d78e; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .7)) drop-shadow(0 0 4px rgb(233 194 122 / .35)); }
 .r5-move { flex: none; color: var(--ui-win); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .r5-move.is-down { color: var(--ui-loss); }
-.r5-pick-stats { text-align: right; font-variant-numeric: tabular-nums; }
-.r5-pick-stats > b { display: block; color: var(--r5-mark, var(--ui-text-1)); font-size: 19px; font-weight: 600; line-height: 22px; letter-spacing: -.01em; }
-.fa-frame .r5-pick-stats > small { display: block; color: #cfcfd5; font-size: 13px; font-weight: 400; line-height: 16px; }
+/* A solid obsidian pad: the splash ends before the figures, so they never sit on bright art. */
+.r5-pick-stats { position: relative; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; min-width: var(--stats); padding: 0 10px 0 4px; background: #0e0e11; text-align: right; font-variant-numeric: tabular-nums; }
+.r5-pick-stats::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 18px; background: linear-gradient(90deg, rgb(14 14 17 / 0), #0e0e11); pointer-events: none; }
+.r5-pick-stats > b { display: block; color: var(--ui-text-1); font-size: 17px; font-weight: 600; line-height: 21px; letter-spacing: -.01em; }
+.fa-frame .r5-pick-stats > small { display: block; color: #cfcfd5; font-size: 12px; font-weight: 400; line-height: 15px; white-space: nowrap; }
 .r5-pick-stats em { color: var(--ui-win); font-style: normal; font-weight: 500; }
-.r5-pick > u { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(229 72 77 / .06), rgb(229 72 77 / .27)); transform-origin: 0; transition: transform 320ms var(--ui-ease); pointer-events: none; }
+.r5-pick > u { position: absolute; inset: auto var(--stats) 0 0; height: 2px; background: rgb(229 72 77 / .55); transform-origin: 0; transition: transform 320ms var(--ui-ease); pointer-events: none; }
 
-/* 50px is the shortest strip that keeps two 24px targets in a pair. */
 @media (max-height: 960px) {
   .fa-frame .r5-rail { padding-top: 8px; }
   .fa-frame .r5-matrix { gap: 3px; padding-bottom: 6px; }
   .fa-frame .r5-row { --strip: 50px; }
+  .fa-frame .r5-off-grid { gap: 3px; }
   .fa-frame .r5-likely { padding-top: 6px; }
   .fa-frame .r5-likely > h2 { padding-bottom: 4px; }
 }
 @container r5 (max-width: 900px) {
   .fa-frame .r5-likely { flex: none; height: 480px; }
 }
-@media (prefers-reduced-motion: reduce) { .r5-pick > u { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .r5-pick > u, .r5-pick, .r5-row, .r5-cell { transition: none; } }

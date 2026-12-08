@@ -159,7 +159,7 @@ export const REALISTIC_ACCOUNTS: RealisticAccountConfig[] = [
   {
     account: {
       id: "kestrel", name: "Kestrel", riotId: "Kestrel#EUW", nickname: null,
-      platform: "EUW1", region: "EUW", profileIconId: 5367, iconDataUrl: iconUrl(5367), launchTarget: "league",
+      platform: "EUW1", region: "EUW", profileIconId: 5367, iconDataUrl: iconUrl(5367), launchTarget: null,
     },
     level: 287,
     role: "top",
@@ -187,17 +187,18 @@ export const REALISTIC_ACCOUNTS: RealisticAccountConfig[] = [
       { queue: "solo", win: true, duration: 1738, lpChange: 21, myChamp: 875, oppChamp: 54,  myKda: [8, 3, 6] },
       // Yesterday evening (4 games: 3W 1L, 1 Flex)
       { queue: "solo", win: true,  duration: 2110, lpChange: 22,   myChamp: 875, oppChamp: 58,  myKda: [9, 4, 8] },
-      { queue: "flex", win: true,  duration: 1640, lpChange: null, myChamp: 266, oppChamp: 150, myKda: [7, 2, 6], withDuo: true },
+      { queue: "flex", win: true,  duration: 1640, lpChange: null, myChamp: 799, oppChamp: 150, myKda: [7, 2, 6], withDuo: true },
       { queue: "solo", win: false, duration: 1482, lpChange: -19,  myChamp: 164, oppChamp: 24,  myKda: [3, 5, 4] },
       { queue: "solo", win: true,  duration: 1866, lpChange: 24,   myChamp: 266, oppChamp: 897, myKda: [10, 3, 6] },
       // 2 days ago (1 game: 0W 1L)
       { queue: "solo", win: false, duration: 2034, lpChange: -17,  myChamp: 58,  oppChamp: 82,  myKda: [5, 7, 4] },
     ],
     priorLpAnchors: [
-      { daysAgo: 7, lpDeltaFromWindowStart: -22 },
-      { daysAgo: 12, lpDeltaFromWindowStart: -48 },
-      { daysAgo: 18, lpDeltaFromWindowStart: -68 },
-      { daysAgo: 25, lpDeltaFromWindowStart: -96 },
+      { daysAgo: 5, lpDeltaFromWindowStart: -22 },
+      { daysAgo: 8, lpDeltaFromWindowStart: -48 },
+      { daysAgo: 11, lpDeltaFromWindowStart: -29 },
+      { daysAgo: 23, lpDeltaFromWindowStart: -98 },
+      { daysAgo: 27, lpDeltaFromWindowStart: -70 },
     ],
     liveMatch: {
       gameTime: 862,
@@ -426,7 +427,7 @@ export type ExtendedPlayer = Player & {
   score: number;
 };
 
-export type BuiltMatch = Game & {
+export type BuiltMatch = Omit<Game, "players"> & {
   players: ExtendedPlayer[];
   bans: [number[], number[]];
 };
@@ -1043,16 +1044,23 @@ function sanitizeGuide(g: MatchupGuide): MatchupGuide {
   const cleanTip = <T extends { text: string; heading?: string }>(t: T): T => ({
     ...t, text: cleanDashes(t.text), ...(t.heading ? { heading: cleanDashes(t.heading) } : {}),
   });
+  const cleanSection = (sec: MatchupGuide["sections"]["overview"]) => ({
+    ...sec,
+    tips: sec.tips.map(cleanTip),
+    ...(sec.timeline ? { timeline: sec.timeline.map(row => ({ at: cleanDashes(row.at), champion: cleanDashes(row.champion), enemy: cleanDashes(row.enemy) })) } : {}),
+  });
+  const [first, second, third] = g.keyTips;
   return {
     ...g,
     favoredWhen: cleanDashes(g.favoredWhen),
-    keyTips: g.keyTips.map(cleanTip),
+    keyTips: [cleanTip(first), cleanTip(second), cleanTip(third)],
     enemyTips: Object.fromEntries(Object.entries(g.enemyTips).map(([k, v]) => [k, v?.map(cleanTip)])),
-    sections: Object.fromEntries(Object.entries(g.sections).map(([k, sec]) => [k, {
-      ...sec,
-      tips: sec.tips.map(cleanTip),
-      ...(sec.timeline ? { timeline: sec.timeline.map(row => ({ at: cleanDashes(row.at), champion: cleanDashes(row.champion), enemy: cleanDashes(row.enemy) })) } : {}),
-    }])),
+    sections: {
+      overview: cleanSection(g.sections.overview),
+      "early-lane": cleanSection(g.sections["early-lane"]),
+      "mid-lane": cleanSection(g.sections["mid-lane"]),
+      "win-condition": cleanSection(g.sections["win-condition"]),
+    },
     itemization: g.itemization.map(cleanTip),
   };
 }
@@ -1125,10 +1133,15 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
     (id && bundles.get(id)) || bundles.get(REALISTIC_ACCOUNTS[0].account.id)!;
 
   const namedItem = (id: number) => ({ id, name: ITEM_NAMES[id] ?? "Item" });
+  const purchaseOrder = (spec: ChampSpec) => ({
+    buyFirst: [namedItem(spec.earlyComp)],
+    bootsAfter: spec.boots ? 1 : null,
+  });
   const champNameOf = (id: number) => DD_CHAMPIONS[id]?.[0] ?? "Champion";
   const champKeyOf = (id: number) => DD_CHAMPIONS[id]?.[1] ?? "Aatrox";
 
   const formatRealBuild = (spec: ChampSpec) => ({
+    ...purchaseOrder(spec),
     starters: spec.starters.map(([id, count]) => ({ ...namedItem(id), count })),
     items: spec.items.map(namedItem),
     options: spec.options.map(([id, slot, wr, g]) => ({ ...namedItem(id), slot, winPct: wr, games: g })),
@@ -1145,6 +1158,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
   const formatAltBuild = (spec: ChampSpec) => {
     const alt = spec.altRunes!;
     return {
+      ...purchaseOrder(spec),
       starters: spec.starters.map(([id, count]) => ({ ...namedItem(id), count })),
       items: alt.items.map(namedItem),
       options: spec.options.map(([id, slot, wr, g]) => ({ ...namedItem(id), slot, winPct: wr, games: g })),
@@ -1178,6 +1192,8 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
       typeof pos === "string" && pos in UGG_TIERLIST_16_23 ? (pos as Role) : fallback;
 
     return {
+      update_status: () => ({ state: "upToDate", currentVersion: "1.0.24", availableVersion: null, notes: null, message: null, lastCheck: null }),
+      update_check_now: () => null,
       get_current_patch: () => REAL_DATA_PATCH,
       newest_patch_notes: () => REAL_NOTES_PATCH,
       patch_banner: (a) => a.version === "26.22" ? RIOT_PATCH_NOTES_26_22.bannerUrl : RIOT_PATCH_NOTES_26_23.bannerUrl,
@@ -1314,6 +1330,17 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
         const b = activeBundle(getActiveId());
         const draft = params.has("draft-guide") ? bundles.get("vesper")!.draftView.draft : b.draftView.draft;
         return { ...draft, supported: true };
+      },
+      draft_matchups: (a) => {
+        const championId = Number(a.championId);
+        const { role, vsRole } = a;
+        const knownRole = UGG_COUNTERS_16_23[championId]?.role;
+        const matchups = role === knownRole && vsRole === role ? UGG_MATCHUPS_16_23[championId] : undefined;
+        const rows = Object.entries(matchups ?? {}).map(([enemyId, [winPct, delta, games]]) => ({
+          championId: Number(enemyId), winPct, delta, games,
+        }));
+        const first = rows[0];
+        return { championId, role, vsRole, avgWinPct: first ? first.winPct - first.delta : 50, rows };
       },
       get_tier_list: (a) => {
         const pos = resolveRole(a.position, "top");
@@ -1492,6 +1519,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
               spells: featured.spells,
             },
             build: {
+              ...purchaseOrder(CHAMP_SPECS[cid]),
               starters: featured.starters.map(([id, count]) => ({ ...namedItem(id), count })),
               items: featured.items.map(namedItem),
               options: featured.options.map(([id, slot, wr, g]) => ({ ...namedItem(id), slot, winPct: wr, games: g })),
@@ -1531,7 +1559,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
         const cid = Number(a.championId);
         const eid = Number(a.enemyChampionId);
         const b = activeBundle(getActiveId());
-        const played = b.matches.filter(m => m.championId === cid && m.players[m.opponent]?.championId === eid);
+        const played = b.matches.filter(m => m.championId === cid && m.opponent != null && m.players[m.opponent]?.championId === eid);
         const actualRecord = played.length
           ? { wins: played.filter(m => m.win).length, losses: played.filter(m => !m.win).length }
           : null;
@@ -1565,6 +1593,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
             const rSetup = useAlt ? spec.altRunes!.runes : spec.runes;
             const sp = useAlt ? spec.altRunes!.spells : spec.spells;
             const itemsList = useAlt ? spec.altRunes!.items : spec.items;
+            const finalItems = i === 2 ? itemsList.slice(0, 3) : itemsList;
             return {
               matchId: spec.id * 100 + page * 10 + i,
               proName: pro.name,
@@ -1581,8 +1610,10 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
               deaths: 2 + i % 3,
               assists: spec.role === "support" ? 13 + i * 2 : 6 + i,
               spells: sp,
-              finalItems: itemsList.map(namedItem),
-              completedItems: spec.nonBoots.slice(0, 4).map(namedItem),
+              finalItems: finalItems.map(namedItem),
+              completedItems: finalItems.filter(id => id !== spec.boots).map(namedItem),
+              ...purchaseOrder(spec),
+              suggestion: i === 2 && itemsList.length > 3 ? { items: itemsList.slice(3).map(namedItem), alternatives: [], similarGames: 5 } : null,
               skillOrder: spec.skillOrder.split(""),
               itemPath: [{ minute: 0, items: spec.starters.map(([id, count]) => ({ ...namedItem(id), count })) }],
               otp: Boolean(a.isOtp),
@@ -1658,7 +1689,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
         const b = activeBundle(getActiveId());
         const selfId = `self-${b.config.account.id}`;
         const selfRole = b.config.role === "adc" ? "bot" : b.config.role;
-        const selfChamps = [...new Set(b.config.matchScripts.map(s => s.myChamp))].slice(0, 4);
+        const selfChamps = [...new Set(b.config.matchScripts.map(s => s.myChamp))].slice(0, 6);
         const byPuuid = new Map<string, unknown>();
         byPuuid.set(selfId, {
           puuid: selfId,
@@ -1685,6 +1716,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
         return ((a.puuids ?? []) as string[]).map(id => byPuuid.get(id) ?? { puuid: id, entries: [], error: "Pool unavailable" });
       },
       full_app_item_names: () => ITEM_NAMES,
+      full_app_item_details: () => Object.fromEntries(Object.entries(ITEM_NAMES).map(([id, name]) => [id, { name, price: 0, description: "" }])),
       champion_icon: (a) => `${DEMO_DDRAGON}/${DEMO_VERSION}/img/champion/${champKeyOf(Number(a.id))}.png`,
       champion_art: (a) => `${DEMO_DDRAGON}/img/champion/${a.kind === "splash" ? "splash" : a.kind === "loading" ? "loading" : "tiles"}/${champKeyOf(Number(a.id))}_0.jpg`,
       item_icon: (a) => `${DEMO_DDRAGON}/${DEMO_VERSION}/img/item/${Number(a.id)}.png`,

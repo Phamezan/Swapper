@@ -1,7 +1,7 @@
 //! Runs one draft's lookups: every source at once, each failing on its own.
-use super::card::{self, Card};
+use super::card::{self, Card, RankedQueues};
 use super::store::PastGame;
-use super::{history, is_current, opgg, publish, store, Enemy, Game, GameSource, Met, Queue, Scout, SourceState};
+use super::{history, is_current, opgg, publish, store, Enemy, Game, GameSource, Mastery, Met, Queue, Scout, SourceState};
 use crate::runes::Flights;
 use futures_util::future::{join_all, OptionFuture};
 use serde_json::Value;
@@ -45,6 +45,8 @@ impl<T: Clone> Cache<T> {
 }
 
 static CARDS: LazyLock<Cache<Card>> = LazyLock::new(Cache::new);
+static RANKS: LazyLock<Cache<RankedQueues>> = LazyLock::new(Cache::new);
+static MASTERIES: LazyLock<Cache<Vec<Mastery>>> = LazyLock::new(Cache::new);
 static OPGG: LazyLock<Cache<Vec<Game>>> = LazyLock::new(Cache::new);
 static UGG: LazyLock<Cache<Vec<Game>>> = LazyLock::new(Cache::new);
 static CLIENT: LazyLock<Cache<Vec<Game>>> = LazyLock::new(Cache::new);
@@ -87,24 +89,45 @@ impl Run {
             missing.is_empty() || (is_current(self.generation) && card::request(&missing).await)
         };
         let results = join_all(self.enemies.iter().map(|enemy| async move {
-            // A refused request leaves only the cards that are already here.
-            let found = if asked { CARDS.get_or(&enemy.puuid, card::read(&enemy.puuid)).await } else { CARDS.get(&enemy.puuid) };
-            let ok = found.is_some();
-            let needs_rank = found.as_ref().is_none_or(|card| !card.has_both_ranks());
-            if let Some(card) = found {
-                self.change_enemy(enemy, |e| card.apply(e));
-            }
-            if needs_rank && is_current(self.generation) {
-                let ranks = card::ranked(&enemy.puuid).await;
+            let cached = CARDS.get(&enemy.puuid);
+            // Fetch ranks and champion mastery immediately in parallel so an unavailable scouting card never delays or drops them.
+            let card_fut = async {
+                let found = if asked { CARDS.get_or(&enemy.puuid, card::read(&enemy.puuid)).await } else { cached.clone() };
+                let ok = found.is_some();
+                if let Some(card) = found {
+                    self.change_enemy(enemy, |e| card.apply(e));
+                }
+                ok
+            };
+            let rank_fut = async {
+                if cached.as_ref().is_some_and(Card::has_both_ranks) {
+                    return true;
+                }
+                let ranks = RANKS.get_or(&enemy.puuid, async { if is_current(self.generation) { card::ranked(&enemy.puuid).await } else { None } }).await;
+                let ok = ranks.is_some();
                 self.change_enemy(enemy, |e| {
-                    e.rank_checked = Some(ranks.is_some());
+                    e.rank_checked = Some(ok);
                     if let Some((solo, flex)) = ranks {
                         e.solo = e.solo.take().or(solo);
                         e.flex = e.flex.take().or(flex);
                     }
                 });
-            }
-            ok
+                ok
+            };
+            let mastery_fut = async {
+                let found = MASTERIES.get_or(&enemy.puuid, async { if is_current(self.generation) { card::masteries(&enemy.puuid).await } else { None } }).await;
+                let ok = found.is_some();
+                if let Some(list) = found {
+                    self.change_enemy(enemy, |e| {
+                        if list.len() > e.masteries.len() {
+                            e.masteries = list;
+                        }
+                    });
+                }
+                ok
+            };
+            let (card_ok, rank_ok, mastery_ok) = tokio::join!(card_fut, rank_fut, mastery_fut);
+            card_ok || (rank_ok && mastery_ok)
         })).await;
         self.change(|s| s.sources.card = SourceState::of(&results));
     }

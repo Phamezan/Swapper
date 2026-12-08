@@ -12,7 +12,7 @@ export type ChampionRoles = Record<number, Partial<RoleOdds>>;
 
 /** A saved game has the role as it was really played, so it outweighs any looked-up game. */
 const LOCAL_WEIGHT = 3;
-const QUEUE_WEIGHT = { ranked5s: 2, flex: 1, solo: 0.5, normal: 0.25 };
+const QUEUE_WEIGHT = { ranked5s: 2, clash: 2, flex: 1, solo: 0.5, normal: 0.25 };
 const HALF_LIFE_DAYS = 30;
 const UNDATED_WEIGHT = 0.5;
 /** Pseudo-games per role, so a role never played stays possible. */

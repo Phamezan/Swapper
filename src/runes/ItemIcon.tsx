@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
+import { resolveItemName, useItemInfo } from "../full-app/itemDetails";
+import { ItemTooltipContent } from "../full-app/ItemTooltip";
 import { Tooltip } from "../full-app/ui/Tooltip";
 
 type Props = {
@@ -8,16 +10,19 @@ type Props = {
   name?: string;
   mode: "desktop" | "remote";
   className?: string;
+  /** Omit the inner tooltip when an outer wrapper (like `Slot`) owns it. */
+  noTooltip?: boolean;
 };
 
 /** Item art from the League client's game data: proxied on the phone, fetched
- *  over IPC in the desktop flyout, like the rune and spell icons. The name is
- *  shown on hover (title) and to screen readers. */
-export function ItemIcon({ id, name, mode, className }: Props) {
+ *  over IPC in the desktop flyout, like the rune and spell icons. The name and
+ *  description are shown on hover and to screen readers. */
+export function ItemIcon({ id, name, mode, className, noTooltip }: Props) {
   const key = `item:${id}`;
   const [src, setSrc] = useState<string | null>(() =>
     mode === "remote" && id > 0 ? `/api/item/icon/${id}` : cachedIcon(key) ?? null,
   );
+  const info = useItemInfo(id, mode === "desktop" && !noTooltip && id > 0);
 
   useEffect(() => {
     if (id <= 0) {
@@ -46,27 +51,31 @@ export function ItemIcon({ id, name, mode, className }: Props) {
     };
   }, [id, key, mode]);
 
-  const label = name || `Item ${id}`;
+  const label = resolveItemName(id, name, info);
   if (id <= 0) return <span className={`item-icon-fallback ${className ?? ""}`} aria-hidden />;
-  if (!src) {
-    return (
-      <Tooltip label={label}>
-        <span
-          className={`item-icon-fallback ${className ?? ""}`}
-          role="img" aria-label={label}
-        />
-      </Tooltip>
-    );
-  }
+  const node = !src ? (
+    <span
+      className={`item-icon-fallback ${className ?? ""}`}
+      role="img" aria-label={label}
+    />
+  ) : (
+    <img
+      className={`item-icon ${className ?? ""}`}
+      src={src}
+      alt={label}
+      loading="lazy"
+      draggable={false}
+    />
+  );
+  if (noTooltip) return node;
+  const hasRich = mode === "desktop" && Boolean((info?.price ?? 0) > 0 || info?.description?.trim());
   return (
-    <Tooltip label={label}>
-      <img
-        className={`item-icon ${className ?? ""}`}
-        src={src}
-        alt={label}
-        loading="lazy"
-        draggable={false}
-      />
+    <Tooltip
+      label={label}
+      content={hasRich ? <ItemTooltipContent name={label} info={info} /> : undefined}
+      className={hasRich ? "is-item" : undefined}
+    >
+      {node}
     </Tooltip>
   );
 }

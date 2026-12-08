@@ -102,11 +102,13 @@ pub struct RunningClients {
     pub riot_client: bool,
     pub league: bool,
     pub valorant: bool,
+    pub tft: bool,
 }
 
 const LEAGUE_IMAGES: [&str; 3] = ["LeagueClientUx.exe", "League of Legends.exe", "LeagueofLegends.exe"];
 const VALORANT_IMAGES: [&str; 1] = ["VALORANT-Win64-Shipping.exe"];
 const RIOT_CLIENT_IMAGES: [&str; 1] = ["RiotClientUx.exe"];
+pub(crate) const TFT_IMAGES: [&str; 2] = ["TFTClient.exe", "TFTClient-Win64-Shipping.exe"];
 
 impl RunningClients {
     fn from_images<'a>(images: impl IntoIterator<Item = &'a str>) -> Self {
@@ -115,13 +117,14 @@ impl RunningClients {
             riot_client: seen.riot_client || any(&RIOT_CLIENT_IMAGES, image),
             league: seen.league || any(&LEAGUE_IMAGES, image),
             valorant: seen.valorant || any(&VALORANT_IMAGES, image),
+            tft: seen.tft || any(&TFT_IMAGES, image),
         })
     }
     fn code(self) -> u8 {
-        u8::from(self.riot_client) | u8::from(self.league) << 1 | u8::from(self.valorant) << 2
+        u8::from(self.riot_client) | u8::from(self.league) << 1 | u8::from(self.valorant) << 2 | u8::from(self.tft) << 3
     }
     fn from_code(code: u8) -> Self {
-        Self { riot_client: code & 1 != 0, league: code & 2 != 0, valorant: code & 4 != 0 }
+        Self { riot_client: code & 1 != 0, league: code & 2 != 0, valorant: code & 4 != 0, tft: code & 8 != 0 }
     }
 }
 
@@ -149,7 +152,7 @@ pub(crate) fn running_clients() -> RunningClients {
 }
 
 fn sample_running() -> Option<RunningClients> {
-    let names: Vec<&str> = [&LEAGUE_IMAGES[..], &VALORANT_IMAGES, &RIOT_CLIENT_IMAGES].concat();
+    let names: Vec<&str> = [&LEAGUE_IMAGES[..], &VALORANT_IMAGES, &RIOT_CLIENT_IMAGES, &TFT_IMAGES].concat();
     let found = crate::windows::process::matching(&names).ok()?;
     Some(RunningClients::from_images(found.iter().map(|p| p.image.as_str())))
 }
@@ -329,17 +332,23 @@ mod tests {
     }
 
     #[test]
-    fn running_clients_tell_league_valorant_and_the_visible_riot_client_apart() {
+    fn running_clients_tell_league_valorant_tft_and_the_visible_riot_client_apart() {
         let seen = |images: &[&str]| RunningClients::from_images(images.iter().copied());
         assert_eq!(seen(&[]), RunningClients::default());
         assert_eq!(seen(&["LeagueClientUx.exe"]), RunningClients { league: true, ..Default::default() });
         assert_eq!(seen(&["League of Legends.exe"]).league, true, "a running game counts as League");
         assert_eq!(seen(&["valorant-win64-shipping.exe"]), RunningClients { valorant: true, ..Default::default() });
         assert_eq!(seen(&["RiotClientServices.exe"]), RunningClients::default(), "the tray service is not the client");
-        let all = seen(&["RiotClientUx.exe", "LeagueClientUx.exe", "VALORANT-Win64-Shipping.exe"]);
-        assert_eq!(all, RunningClients { riot_client: true, league: true, valorant: true });
+        for image in ["TFTClient.exe", "tftclient-win64-shipping.exe"] {
+            let tft = seen(&[image]);
+            assert_eq!(tft, RunningClients { tft: true, ..Default::default() });
+            assert_eq!(tft.code(), 8);
+            assert_eq!(RunningClients::from_code(tft.code()), tft);
+        }
+        let all = seen(&["RiotClientUx.exe", "LeagueClientUx.exe", "VALORANT-Win64-Shipping.exe", "TFTClient.exe"]);
+        assert_eq!(all, RunningClients { riot_client: true, league: true, valorant: true, tft: true });
         assert_eq!(RunningClients::from_code(all.code()), all);
-        assert_eq!(serde_json::to_string(&all).unwrap(), r#"{"riotClient":true,"league":true,"valorant":true}"#);
+        assert_eq!(serde_json::to_string(&all).unwrap(), r#"{"riotClient":true,"league":true,"valorant":true,"tft":true}"#);
     }
 
     #[test]

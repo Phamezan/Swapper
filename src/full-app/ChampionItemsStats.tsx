@@ -2,6 +2,7 @@ import { useState } from "react";
 import { fmtPct, TIER_OPTIONS, type ItemView } from "../runes/types";
 import type { ChampionItemStats, SlotItemStat } from "./types";
 import { fmtCompact } from "./ui/format";
+import { resolveItemName, useItemInfo } from "./itemDetails";
 import { Slot } from "./ui/Slot";
 import { Notice, Skeleton } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
@@ -13,7 +14,9 @@ const TOP_PATHS = 6;
 const MIN_PATH_PICK_PCT = 0.5;
 
 function Item({ item, size = 28 }: { item: ItemView; size?: number }) {
-  return <span className="cv-stat-item"><Slot kind="item" id={item.id} size={size} label={itemName(item)} /><strong>{itemName(item)}</strong></span>;
+  const info = useItemInfo(item.id);
+  const name = resolveItemName(item.id, item.name, info);
+  return <span className="cv-stat-item"><Slot kind="item" id={item.id} size={size} label={name} /><strong>{name}</strong></span>;
 }
 
 export function ChampionItemsStats({ stats, loading }: { stats?: ChampionItemStats | null; loading: boolean }) {

@@ -50,6 +50,7 @@ type Props = {
   ltkInstalling: boolean;
   ltkInstallError: string | null;
   onInstallLtk: () => void;
+  riotClientExtras?: ReactNode;
 };
 
 export function GeneralSettings({
@@ -87,6 +88,7 @@ export function GeneralSettings({
   ltkInstalling,
   ltkInstallError,
   onInstallLtk,
+  riotClientExtras,
 }: Props) {
   const [openInfo, setOpenInfo] = useState<string | null>(null);
   const [confirmingMods, setConfirmingMods] = useState(false);
@@ -105,86 +107,102 @@ export function GeneralSettings({
 
   return (
     <>
-      <WindowModeSettings />
-      <div className="setting-row">
-        <div className="setting-copy">
-          <label htmlFor="startup-switch">Start on startup</label>
-          <button className="info-button" aria-label="About Start on startup" aria-expanded={openInfo === "startup"} onClick={() => toggle("startup")}><Info size={13} /></button>
-          {openInfo === "startup" && <p>Launch with Windows, in the tray.</p>}
+      <section className="general-settings-section" aria-labelledby="general-startup">
+        <h3 id="general-startup" className="general-settings-title">Startup</h3>
+        <WindowModeSettings />
+        <div className="setting-row">
+          <div className="setting-copy">
+            <label htmlFor="startup-switch">Start on startup</label>
+            <button className="info-button" aria-label="About Start on startup" aria-expanded={openInfo === "startup"} onClick={() => toggle("startup")}><Info size={13} /></button>
+            {openInfo === "startup" && <p>Launch with Windows, in the tray.</p>}
+          </div>
+          <Switch id="startup-switch" checked={startOnStartup} disabled={busy} onCheckedChange={onStartOnStartupChange} aria-label="Start on startup" />
         </div>
-        <Switch id="startup-switch" checked={startOnStartup} disabled={busy} onCheckedChange={onStartOnStartupChange} aria-label="Start on startup" />
-      </div>
+      </section>
 
-      <div className="setting-row">
-        <div className="setting-copy">
-          <label htmlFor="deceive-switch">Launch through Deceive</label>
-          <button className="info-button" aria-label="About Launch through Deceive" aria-expanded={openInfo === "deceive"} onClick={() => toggle("deceive")}><Info size={13} /></button>
-          {openInfo === "deceive" && <p>Start League with Deceive’s offline presence.</p>}
+      <section className="general-settings-section" aria-labelledby="general-riot-client">
+        <h3 id="general-riot-client" className="general-settings-title">Riot Client</h3>
+        <div className="setting-row">
+          <div className="setting-copy">
+            <label htmlFor="deceive-switch">Launch through Deceive</label>
+            <button className="info-button" aria-label="About Launch through Deceive" aria-expanded={openInfo === "deceive"} onClick={() => toggle("deceive")}><Info size={13} /></button>
+            {openInfo === "deceive" && <p>Start League with Deceive’s offline presence.</p>}
+          </div>
+          <Switch id="deceive-switch" checked={useDeceive} disabled={busy} onCheckedChange={onUseDeceiveChange} aria-label="Launch through Deceive" />
         </div>
-        <Switch id="deceive-switch" checked={useDeceive} disabled={busy} onCheckedChange={onUseDeceiveChange} aria-label="Launch through Deceive" />
-      </div>
-      {deceiveNotice}
+        {deceiveNotice}
 
-      <p className="field-label">After switching, open</p>
-      <LaunchTargetPicker label="After switching, open" value={launchTarget} disabled={busy} onChange={(target) => onLaunchTargetChange(target ?? "league")} />
-
-      <div className="setting-row">
-        <div className="setting-copy">
-          <label htmlFor="custom-mods-switch">Custom mods</label>
-          <p>{customModsPaused
-            ? "Custom mods are paused after a Vanguard update broke LTK Manager."
-            : "Enables a marketplace section where you can browse and install custom mods."}</p>
+        <div className="setting-row general-settings-launch">
+          <strong>Default game</strong>
+          <LaunchTargetPicker label="Default game" value={launchTarget} disabled={busy} onChange={(target) => onLaunchTargetChange(target ?? "league")} />
         </div>
-        <Switch id="custom-mods-switch" checked={customMods && !customModsPaused} disabled={busy || customModsPaused} onCheckedChange={changeCustomMods} aria-label="Custom mods" />
-      </div>
-      {confirmingMods && !customModsPaused && <div className="deceive-notice is-warn" role="alertdialog" aria-label="Custom mods warning">
-        <p>Mods can break after patches and are against Riot&apos;s rules. Use at your own risk.</p>
-        <div>
-          <Button variant="outline" onClick={() => setConfirmingMods(false)}>Cancel</Button>
-          <Button onClick={() => { setConfirmingMods(false); onCustomModsChange(true, true); }}>Turn on</Button>
+
+        <div className="setting-row general-settings-path">
+          <div className="setting-copy">
+            <strong>Riot Client path</strong>
+            {!manualPath && <p className="path-status" role="status"><span className={`status-dot ${riotDetected ? "good" : "idle"}`} />{riotDetected ? "Riot Client detected" : "Riot Client not found. Choose Manual to set its path."}</p>}
+          </div>
+          <div className="segmented riot-path-mode" role="group" aria-label="Riot Client path">
+            <button type="button" className={manualPath ? "" : "is-on"} aria-pressed={!manualPath} onClick={() => onPathModeChange("auto")}>Auto</button>
+            <button type="button" className={manualPath ? "is-on" : ""} aria-pressed={manualPath} onClick={() => onPathModeChange("manual")}>Manual</button>
+          </div>
+          {manualPath && (
+            <div className="path-input">
+              <Input id="riot-path" aria-label="Riot Client executable" placeholder="Path to RiotClientServices.exe" value={riotExe} onChange={(e) => onRiotExeChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => onRiotPathCommit(e.currentTarget.value.trim() || null)} />
+              <Button variant="outline" onMouseDown={(e) => e.preventDefault()} onClick={onBrowseRiotPath}>Browse…</Button>
+            </div>
+          )}
         </div>
-      </div>}
-      {ltkBox && <div className="deceive-notice is-warn" role="status">
-        {ltkNotice
-          ? <p>{ltkNotice}</p>
-          : <>
-            <p>{!ltkInstalled ? "LTK Manager applies the Korean font and custom mods." : ltkOutdated ? "LTK Manager is out of date." : "LTK Manager isn't set up yet."}</p>
-            <p>Swapper sets LTK Manager to run in the background and apply your mods every game.</p>
-            <div><Button variant="outline" disabled={ltkInstalling} onClick={onInstallLtk}>{ltkAction}</Button></div>
-          </>}
-        {ltkInstallError && <p>{ltkInstallError}</p>}
-      </div>}
 
-      <p className="field-label">Riot Client path</p>
-      <div className="segmented" role="group" aria-label="Riot Client path">
-        <button type="button" className={manualPath ? "" : "is-on"} aria-pressed={!manualPath} onClick={() => onPathModeChange("auto")}>Auto</button>
-        <button type="button" className={manualPath ? "is-on" : ""} aria-pressed={manualPath} onClick={() => onPathModeChange("manual")}>Manual</button>
-      </div>
-      {!manualPath && <p className="path-status" role="status"><span className={`status-dot ${riotDetected ? "good" : "idle"}`} />{riotDetected ? "Riot Client detected" : "Riot Client not found. Choose Manual to set its path."}</p>}
-      {manualPath && (
-        <div className="path-input">
-          <Input id="riot-path" placeholder="Path to RiotClientServices.exe" value={riotExe} onChange={(e) => onRiotExeChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => onRiotPathCommit(e.currentTarget.value.trim() || null)} />
-          <Button variant="outline" onMouseDown={(e) => e.preventDefault()} onClick={onBrowseRiotPath}>Browse…</Button>
+        <div className="setting-row">
+          <div className="setting-copy">
+            <label htmlFor="custom-mods-switch">Custom mods</label>
+            <p>{customModsPaused
+              ? "Custom mods are paused after a Vanguard update broke LTK Manager."
+              : "Enables a marketplace section where you can browse and install custom mods."}</p>
+          </div>
+          <Switch id="custom-mods-switch" checked={customMods && !customModsPaused} disabled={busy || customModsPaused} onCheckedChange={changeCustomMods} aria-label="Custom mods" />
         </div>
-      )}
+        {confirmingMods && !customModsPaused && <div className="deceive-notice is-warn" role="alertdialog" aria-label="Custom mods warning">
+          <p>Mods can break after patches and are against Riot&apos;s rules. Use at your own risk.</p>
+          <div>
+            <Button variant="outline" onClick={() => setConfirmingMods(false)}>Cancel</Button>
+            <Button onClick={() => { setConfirmingMods(false); onCustomModsChange(true, true); }}>Turn on</Button>
+          </div>
+        </div>}
+        {ltkBox && <div className="deceive-notice is-warn" role="status">
+          {ltkNotice
+            ? <p>{ltkNotice}</p>
+            : <>
+              <p>{!ltkInstalled ? "LTK Manager applies the Korean font and custom mods." : ltkOutdated ? "LTK Manager is out of date." : "LTK Manager isn't set up yet."}</p>
+              <p>Swapper sets LTK Manager to run in the background and apply your mods every game.</p>
+              <div><Button variant="outline" disabled={ltkInstalling} onClick={onInstallLtk}>{ltkAction}</Button></div>
+            </>}
+          {ltkInstallError && <p>{ltkInstallError}</p>}
+        </div>}
 
-      <div className="setting-row">
-        <div className="setting-copy">
-          <strong>Setup</strong>
-          <p>Choose again how you use Swapper, the overlay and the extras.</p>
+        <div className="setting-row">
+          <div className="setting-copy">
+            <strong>Setup</strong>
+            <p>Choose again how you use Swapper, the overlay and the extras.</p>
+          </div>
+          <Button variant="outline" onClick={() => window.dispatchEvent(new Event(RUN_EVENT))}>Run setup again</Button>
         </div>
-        <Button variant="outline" onClick={() => window.dispatchEvent(new Event(RUN_EVENT))}>Run setup again</Button>
-      </div>
+        {riotClientExtras}
+      </section>
 
-      <HotkeySetting hotkey={hotkey} active={hotkeyActive} disabled={busy} onSet={onSetHotkey} />
+      <section className="general-settings-section" aria-labelledby="general-alerts">
+        <h3 id="general-alerts" className="general-settings-title">Alerts</h3>
+        <HotkeySetting hotkey={hotkey} active={hotkeyActive} disabled={busy} onSet={onSetHotkey} />
 
-      <NotificationSettings
-        notifications={notifications}
-        readyCheck={readyCheck}
-        busy={busy}
-        onNotificationsChange={onNotificationsChange}
-        onReadyCheckChange={onReadyCheckChange}
-      />
+        <NotificationSettings
+          notifications={notifications}
+          readyCheck={readyCheck}
+          busy={busy}
+          onNotificationsChange={onNotificationsChange}
+          onReadyCheckChange={onReadyCheckChange}
+        />
+      </section>
     </>
   );
 }

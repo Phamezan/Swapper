@@ -1,11 +1,10 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { Crown, Target } from "lucide-react";
 import { ChampionIcon } from "../../runes/ChampionIcon";
 import { RoleIcon } from "../../runes/RoleIcon";
 import { ChampionArt } from "../MatchupStrip";
 import { NearViewport } from "../NearViewport";
 import { Tooltip } from "../ui/Tooltip";
-import { canBanRow, chanceText, playerName, ROLE_NAMES } from "./draft";
+import { canBanRow, chanceText, formatMastery, MASTERY_BADGE, masteryTier, playerName, ROLE_NAMES, type ScoutLink } from "./draft";
 import { FitText } from "./FitText";
 import type { LikelyRow } from "./likely";
 import type { ScoutRole } from "./types";
@@ -53,8 +52,13 @@ const playersOf = ({ contributors }: LikelyRow, { enemies }: Scouting) => contri
   return enemy ? [{ puuid, name: playerName(enemy), role }] : [];
 });
 
-export function LikelyPicks({ scouting, names, banTurn, busy, onSelect }: {
+/** Lit when the hovered player feeds the row, dimmed when not; plain otherwise. */
+const linkState = (row: LikelyRow, link: ScoutLink | null): RowProps["link"] =>
+  (link?.kind !== "player" ? "" : row.contributors.some(({ puuid }) => puuid === link.puuid) ? "on" : "dim");
+
+export function LikelyPicks({ scouting, names, banTurn, busy, onSelect, link = null, onLink = () => {} }: {
   scouting: Scouting; names: ReadonlyMap<number, string>; /** The champion hovered on your ban turn; undefined outside it. */ banTurn?: number; busy: boolean; onSelect: (id: number) => void;
+  link?: ScoutLink | null; onLink?: (link: ScoutLink | null) => void;
 }) {
   const { likely, allLocked, allyHovers } = scouting;
   const list = useSlide(likely);
@@ -66,31 +70,36 @@ export function LikelyPicks({ scouting, names, banTurn, busy, onSelect }: {
   const choose = useRef((id: number) => select.current(id)).current;
   return <section className={`r5-likely${banning ? " is-banning" : ""}`} aria-label="Likely enemy picks">
     <h2>Likely enemy picks</h2>
-    {likely.length ? <ol ref={list}>{likely.map((row, i) => <li key={row.championId} data-champ-id={row.championId}>
-      <Row championId={row.championId} place={i + 1} move={moves.get(row.championId) ?? 0} name={names.get(row.championId) ?? "Champion"} players={playersOf(row, scouting)}
-        chance={row.chance} winRate={row.winRate} games={row.games} knownResults={row.knownResults} strong={row.strong} comfort={row.comfort} own={allyHovers.has(row.championId)}
-        enabled={banning && !busy && canBanRow(row.championId, allyHovers)} selected={banTurn === row.championId} onSelect={choose} />
-    </li>)}</ol> : <p className="r5-quiet">{allLocked ? "All five enemies locked in" : "Waiting for the enemies' champions"}</p>}
+    {likely.length ? <ol ref={list}>{likely.map((row, i) => {
+      const enter = () => onLink({ kind: "pick", championId: row.championId, contributors: row.contributors.map(({ puuid, role }) => ({ puuid, role })) }), leave = () => onLink(null);
+      return <li key={row.championId} data-champ-id={row.championId} onPointerEnter={enter} onPointerLeave={leave} onFocus={enter} onBlur={leave}>
+        <Row championId={row.championId} place={i + 1} move={moves.get(row.championId) ?? 0} name={names.get(row.championId) ?? "Champion"} players={playersOf(row, scouting)}
+          chance={row.chance} winRate={row.winRate} games={row.games} knownResults={row.knownResults} mastery={row.mastery ?? 0} own={allyHovers.has(row.championId)} link={linkState(row, link)}
+          enabled={banning && !busy && canBanRow(row.championId, allyHovers)} selected={banTurn === row.championId} onSelect={choose} />
+      </li>;
+    })}</ol> : <p className="r5-quiet">{allLocked ? "All five enemies locked in" : "Waiting for the enemies' champions"}</p>}
   </section>;
 }
 
-type RowProps = Pick<LikelyRow, "championId" | "chance" | "winRate" | "games" | "knownResults" | "strong" | "comfort"> & {
-  place: number; move: number; name: string; players: Player[]; /** Hovered by your team. */ own: boolean; enabled: boolean; selected: boolean; onSelect: (id: number) => void;
+type RowProps = Pick<LikelyRow, "championId" | "chance" | "winRate" | "games" | "knownResults" | "mastery"> & {
+  place: number; move: number; name: string; players: Player[]; /** Hovered by your team: not yours to ban, but shown as is. */ own: boolean;
+  /** Linked to the player hovered in the matrix. */ link: "" | "on" | "dim"; enabled: boolean; selected: boolean; onSelect: (id: number) => void;
 };
 
-const Row = memo(function Row({ championId, place, move, name, players, chance, winRate, games, knownResults, strong, comfort, own, enabled, selected, onSelect }: RowProps) {
-  const reasons = [own && "your team's hover", strong && "strongest player", comfort && "off comfort"].filter(Boolean).join(", ");
+const Row = memo(function Row({ championId, place, move, name, players, chance, winRate, games, knownResults, mastery, own, link, enabled, selected, onSelect }: RowProps) {
+  const badge = mastery >= MASTERY_BADGE ? formatMastery(mastery) : "";
+  const reasons = [own && "your team's hover", badge && `${badge} mastery`].filter(Boolean).join(", ");
   // Stays focusable outside your turn, so its reasons can be read; a click then does nothing.
-  return <button type="button" className={`r5-pick${own ? " is-own" : ""}${strong ? " is-strong" : ""}`} aria-disabled={!enabled} aria-pressed={selected} aria-label={[name, `${chanceText(chance)} pick chance`, reasons, ...players.map(player => `${player.name} ${ROLE_NAMES[player.role].toLowerCase()}`)].filter(Boolean).join(", ")}
+  return <button type="button" className={`r5-pick${link ? ` is-${link}` : ""}`} aria-disabled={!enabled} aria-pressed={selected} aria-label={[name, `${chanceText(chance)} pick chance`, reasons, ...players.map(player => `${player.name} ${ROLE_NAMES[player.role].toLowerCase()}`)].filter(Boolean).join(", ")}
     onClick={() => { if (enabled) onSelect(championId); }}>
     <NearViewport className="r5-pick-art"><ChampionArt id={championId} name="" /></NearViewport>
     <span className="r5-pick-place">{place}</span>
     <ChampionIcon id={championId} mode="desktop" />
     <span className="r5-pick-copy">
       <b><span>{name}</span>
-        {own && <span className="r5-own-tag" aria-hidden="true">Team hover</span>}
-        {strong && <Tooltip label="Strongest player"><span className="r5-reason"><Crown size={16} aria-hidden /></span></Tooltip>}
-        {comfort && <Tooltip label="Off comfort"><span className="r5-reason"><Target size={16} aria-hidden /></span></Tooltip>}
+        {badge && <Tooltip label={`${mastery.toLocaleString("en-US")} mastery points`}>
+          <span className={["r5-mastery", masteryTier(mastery)].filter(Boolean).join(" ")} aria-hidden="true"><MasteryMark />{badge}</span>
+        </Tooltip>}
         {move !== 0 && <span className={`r5-move${move < 0 ? " is-down" : ""}`} aria-hidden="true">{move > 0 ? `+${move}` : move}</span>}
       </b>
       <small>{players.map(player => <span key={player.puuid}><FitText>{player.name}</FitText><RoleIcon role={player.role} size={16} mode="desktop" /></span>)}</small>
@@ -99,6 +108,11 @@ const Row = memo(function Row({ championId, place, move, name, players, chance, 
     <u aria-hidden="true" style={{ transform: `scaleX(${chance})` }} />
   </button>;
 }, (before, after) => JSON.stringify(before) === JSON.stringify(after));
+
+/** The winged mastery crest silhouette. */
+const MasteryMark = () => <svg viewBox="0 0 18 16" width="14" height="13" fill="currentColor" aria-hidden="true">
+  <path d="M7.3 2.2h3.4v10L9 14.9 7.3 12.2v-10ZM1 1.4l5 2.2v9.4l-2.5-1.1-.8-2.2 1.5-.7-1.8-.3-.6-2.6 1.8-.7-2.1-.5L1 1.4Zm16 0-5 2.2v9.4l2.5-1.1.8-2.2-1.5-.7 1.8-.3.6-2.6-1.8-.7 2.1-.5.5-3.5Z" />
+</svg>;
 
 function Record({ winRate, games, knownResults }: { winRate: number | null; games: number; knownResults: number }) {
   if (!games) return <small>Mastery</small>;

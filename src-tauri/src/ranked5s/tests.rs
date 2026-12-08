@@ -34,10 +34,30 @@ fn only_visible_enemies_with_valid_ids_are_scouted() {
 }
 
 #[test]
-fn only_queue_710_is_scouted() {
-    for (id, scouted) in [(710, true), (420, false), (440, false), (700, false), (0, false)] {
-        assert_eq!(QUEUES.contains(&queue_of(&json!({"gameData": {"queue": {"id": id}}}))), scouted, "{id}");
+fn ranked5s_clash_and_custom_drafts_with_visible_enemies_are_scouted() {
+    for (id, scouted) in [(710, true), (700, true), (420, false), (440, false), (400, false), (450, false), (3140, false)] {
+        assert_eq!(is_scoutable_draft(&json!({"gameData": {"queue": {"id": id, "mapId": 11}}}), id, false, true), scouted, "{id}");
     }
+    // Custom tournament draft (queue 3130 or queue 0 + isCustomGame) is scouted when visible human enemies exist.
+    let custom_3130 = json!({"gameData": {"isCustomGame": true, "queue": {"id": 3130, "mapId": 11, "gameMode": "CLASSIC"}}, "map": {"id": 11, "gameMode": "CLASSIC"}});
+    let custom_0 = json!({"gameData": {"isCustomGame": true, "queue": {"id": 0, "mapId": 11, "gameMode": "CLASSIC"}}, "map": {"id": 11, "gameMode": "CLASSIC"}});
+    assert!(is_scoutable_draft(&custom_3130, 3130, true, true));
+    assert!(is_scoutable_draft(&custom_0, 0, true, true));
+    assert!(!is_scoutable_draft(&custom_3130, 3130, true, false), "empty or bot-only custom lobby is not scouted");
+    assert!(!is_scoutable_draft(&custom_0, 0, true, false));
+    // Practice Tool and non-SR custom games are never scouted.
+    let practice = json!({"gameData": {"isCustomGame": true, "queue": {"id": 3140, "mapId": 11, "gameMode": "PRACTICETOOL"}}, "map": {"id": 11, "gameMode": "PRACTICETOOL"}});
+    let aram_custom = json!({"gameData": {"isCustomGame": true, "queue": {"id": 3130, "mapId": 12, "gameMode": "ARAM"}}, "map": {"id": 12, "gameMode": "ARAM"}});
+    assert!(!is_scoutable_draft(&practice, 3140, true, true));
+    assert!(!is_scoutable_draft(&aram_custom, 3130, true, true));
+    // Custom lobbies accept empty/missing nameVisibilityType while still respecting HIDDEN.
+    let mut custom_enemy = member(0);
+    custom_enemy["nameVisibilityType"] = json!("");
+    let custom_session = json!({"isCustomGame": true, "theirTeam": [custom_enemy]});
+    assert_eq!(visible_enemies(&custom_session).len(), 1);
+    let mut hidden_custom = member(0);
+    hidden_custom["nameVisibilityType"] = json!("HIDDEN");
+    assert!(visible_enemies(&json!({"isCustomGame": true, "theirTeam": [hidden_custom]})).is_empty());
 }
 
 #[test]

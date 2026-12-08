@@ -15,7 +15,7 @@ import "./flyout.css";
 
 type Names = ReadonlyMap<number, string>;
 type Played = { championId: number; role: ScoutRole | ""; games: number; rate: number | null };
-const QUEUE_NAMES: Record<ScoutMet["queue"], string> = { ranked5s: "Ranked 5s", flex: "Flex", solo: "Solo queue", normal: "Normal" };
+const QUEUE_NAMES: Record<ScoutMet["queue"], string> = { ranked5s: "Ranked 5s", clash: "Clash", flex: "Flex", solo: "Solo queue", normal: "Normal" };
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const PLAYED_ROWS = 8;
 /** Below this the card fits on neither side of a name. */

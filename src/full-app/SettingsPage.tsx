@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { AppState } from "../App";
 import type { LaunchTarget } from "../app/types";
 import { Switch } from "../components/ui/switch";
@@ -62,11 +62,15 @@ type Props = {
   onError: (reason: unknown) => void;
 };
 
-/** Only the tab content scrolls; the heading and tabs stay in place.
- *  Arrow keys follow the tabs pattern with a roving tabindex. */
+/** Arrow keys follow the tabs pattern with a roving tabindex. */
 export function SettingsPage(props: Props) {
   const { tab, onTabChange } = props;
   const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement | null>());
+  const layoutRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    layoutRef.current?.closest(".settings-panel")?.scrollTo({ top: 0 });
+  }, [tab]);
 
   const selectTab = (id: SettingsTab) => {
     onTabChange(id);
@@ -87,7 +91,7 @@ export function SettingsPage(props: Props) {
   };
 
   return (
-    <div className="fa-settings-layout">
+    <div ref={layoutRef} className="fa-settings-layout">
       <div className="fa-settings-nav">
         <div className="fa-settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
           {TABS.map(({ id, label }) => (
@@ -106,7 +110,7 @@ export function SettingsPage(props: Props) {
               onClick={() => onTabChange(id)}
               onKeyDown={onTabKeyDown}
             >
-              {label}
+              <span className="nav-item-label">{label}</span>
             </button>
           ))}
         </div>
@@ -119,7 +123,7 @@ export function SettingsPage(props: Props) {
         aria-labelledby={`settings-tab-${tab}`}
         tabIndex={0}
       >
-        <header className="fa-settings-heading"><h2>{TABS.find(item => item.id === tab)?.label}</h2><p>{({general: "Startup, Riot Client and alerts", runes: "Applied every draft", overlay: "In-game info", remote: "Draft from your phone", about: "Updates and diagnostics"})[tab]}</p></header>
+        <header className="fa-settings-heading"><h2>{TABS.find(item => item.id === tab)?.label}</h2></header>
         <div className={`fa-settings-group fa-settings-${tab}`}>
         {tab === "general" && <GeneralSettings
           useDeceive={props.useDeceive}
@@ -156,11 +160,11 @@ export function SettingsPage(props: Props) {
           ltkInstalling={props.ltkInstalling}
           ltkInstallError={props.ltkInstallError}
           onInstallLtk={props.onInstallLtk}
+          riotClientExtras={<div className="setting-row">
+            <div className="setting-copy"><strong>Look up enemies in Ranked 5s</strong><p>Reads their recent games from OP.GG and u.gg.</p></div>
+            <Switch aria-label="Look up enemies in Ranked 5s" checked={props.state.ranked5sLookup} disabled={props.busy} onCheckedChange={props.onRanked5sLookupChange} />
+          </div>}
         />}
-        {tab === "general" && <div className="setting-row">
-          <div className="setting-copy"><strong>Look up enemies in Ranked 5s</strong><p>Reads their recent games from OP.GG and u.gg.</p></div>
-          <Switch aria-label="Look up enemies in Ranked 5s" checked={props.state.ranked5sLookup} disabled={props.busy} onCheckedChange={props.onRanked5sLookupChange} />
-        </div>}
         {tab === "runes" && <RuneSettings
           autoApply={props.state.autoApplyTopPreset}
           onAutoApplyChange={props.onAutoApplyChange}

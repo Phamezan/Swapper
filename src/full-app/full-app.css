@@ -5,9 +5,8 @@
    The values live in theme.css (--ui-*); this block only maps the older
    --fa-*, --surface-*, --tier-* and shadcn names onto them, so every caller
    keeps working. New code reads --ui-* directly (see ui/README.md).
-   Layers, darkest to brightest: frame < canvas < card < raised. Translucent
-   chrome (title bar, sidebar, popovers) blurs what is behind it; nothing that
-   scrolls or repeats gets backdrop-filter. No looping animation. */
+   A shared frame sits behind page-specific art, cards and raised surfaces.
+   Backdrop blur is reserved for floating overlays. No looping animation. */
 .fa-frame, .fa-picker-popover, .fa-account-menu, .palette-backdrop, .ui-popover {
   /* Surfaces */
   --fa-frame: var(--ui-surface-0);
@@ -59,9 +58,17 @@
 @media (min-width: 1600px) {
   .fa-frame, .fa-picker-popover, .fa-account-menu { --fa-title: 34px; --fa-stat: 36px; --fa-heading: 20px; --fa-body: 15.5px; --fa-small: 14px; --fa-label: 12.5px; }
 }
-/* The frame carries the ambient light: graphite with a hint of brand green in the
-   top-left corner. Chrome is translucent over it; the canvas inset sits on top. */
-.fa-frame { font-size: var(--fa-body); background: radial-gradient(900px 520px at 0% 0%, rgb(197 227 158 / .075), transparent 65%), radial-gradient(1000px 700px at 100% 100%, rgb(255 255 255 / .025), transparent 60%), var(--ui-surface-0); }
+/* One static field behind the title bar, sidebar and page. Varied tile sizes
+   keep the faint points from lining up in a grid. */
+.fa-frame {
+  font-size: var(--fa-body);
+  background:
+    radial-gradient(circle at 23px 42px, rgb(192 184 218 / .23), transparent 1.1px) 0 0 / 139px 181px,
+    radial-gradient(circle at 91px 18px, rgb(162 153 204 / .25), transparent 1.3px) 0 0 / 197px 163px,
+    radial-gradient(circle at 51px 70px, rgb(208 207 218 / .17), transparent 1px) 0 0 / 101px 127px,
+    radial-gradient(circle at 159px 109px, rgb(146 132 195 / .22), transparent 1.6px) 0 0 / 241px 227px,
+    #070709;
+}
 body { background: var(--ui-surface-0); }
 
 /* Look prototype: the one ambient plane is a sibling of the scrollers. Its
@@ -70,21 +77,23 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .ui-ambient { position: absolute; inset: 0 0 0 260px; z-index: -1; overflow: hidden; pointer-events: none; background: var(--ui-canvas-fill); }
 .fa-frame[data-look] .ui-ambient > img { position: absolute; inset: calc(-3 * var(--ui-ambient-blur)); width: calc(100% + 6 * var(--ui-ambient-blur)); height: calc(100% + 6 * var(--ui-ambient-blur)); object-fit: cover; object-position: 65% 35%; opacity: var(--ui-ambient-opacity); filter: blur(var(--ui-ambient-blur)) saturate(var(--ui-ambient-saturation)); transform: translateZ(0); }
 .fa-frame[data-look] .ui-ambient::after { content: ''; position: absolute; inset: 0; background: var(--ui-ambient-scrim); }
-.fa-frame[data-look] .ui-ambient.is-crisp > img { inset: 0; width: 100%; height: 100%; object-position: 50% 42%; opacity: .62; filter: saturate(1.08); }
-.fa-frame[data-look] .ui-ambient.is-crisp::after {
+.fa-frame[data-look] .ui-ambient.is-comps > img { inset: 0; width: 100%; height: 100%; object-position: 50% 42%; opacity: .62; filter: saturate(1.08); }
+.fa-frame[data-look] .ui-ambient.is-comps::after {
   background: linear-gradient(95deg, rgb(14 15 18 / .58) 0%, rgb(14 15 18 / .24) 55%, rgb(14 15 18 / .18) 100%),
     linear-gradient(180deg, rgb(14 15 18 / .18) 0%, rgb(14 15 18 / .28) 55%, rgb(14 15 18 / .52) 100%);
 }
-.fa-frame[data-look] .ui-ambient:not(:has(> img:not([hidden])))::after {
-  background: radial-gradient(ellipse at 12% 0%, rgb(197 227 158 / .055), transparent 56%),
-    linear-gradient(147deg, transparent 26%, rgb(255 255 255 / .025) 26.1%, transparent 47%);
+.fa-frame[data-look] .ui-ambient.is-matchups { background: none; }
+.fa-frame[data-look] .ui-ambient.is-matchups > img {
+  inset: 0 0 auto auto; width: min(100%, 1120px); height: min(100%, 680px);
+  object-position: 70% 22%; opacity: .46; filter: saturate(.72);
+  mask-image: radial-gradient(ellipse 75% 100% at 75% 9%, #000 26%, transparent 92%);
 }
-.fa-frame[data-look] .dashboard-shell :is(.dashboard-main, .full-app-embed) { background: transparent; }
-.fa-frame[data-look] .dashboard-shell :is(.panel, .ui-card, .fa-card, .tier-table-wrap, .md-header, .md-team, .fa-settings-group, .fa-settings-tabs, .fa-overlay-card, .fa-stat-strip, .cs-build-list) {
+.fa-frame[data-look] .ui-ambient.is-matchups::after { content: none; }
+.fa-frame[data-look] .ui-ambient:not(:has(> img:not([hidden]))) { display: none; }
+.fa-frame[data-look] .dashboard-shell :is(.panel, .ui-card, .fa-card, .tier-table-wrap, .md-header, .md-team, .fa-overlay-card, .fa-stat-strip, .cs-build-list) {
   background: var(--ui-card-fill);
-  border-color: var(--ui-line-2);
-  border-top-color: var(--ui-line-3);
-  box-shadow: var(--ui-elev-1);
+  border-color: var(--ui-card-edge, var(--ui-line-2));
+  box-shadow: none;
 }
 .fa-frame[data-look] .dashboard-shell .matches-panel { --ui-card-accent: var(--ui-champ); --ui-section-icon: var(--ui-history-icon); }
 .fa-frame[data-look] .dashboard-shell .performance { --ui-card-accent: var(--ui-win); --ui-section-icon: var(--ui-chart-icon); }
@@ -112,7 +121,6 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .md-your-game i { opacity: 1; }
 
 /* Pass 2: leave the artwork exposed; protect the text at its own position. */
-.fa-frame[data-look^="glass-"] .dashboard-shell :is(.ui-page-header, .fa-settings-heading) { background: var(--ui-region-fill); border-radius: var(--ui-radius-md); padding: 12px var(--ui-card-pad); }
 .fa-frame[data-look^="glass-"] .dashboard-shell :is(.tool-bar .fa-picker, .fa-hero-filters .fa-picker, .cs-apply-chip, .md-tabs) { background: var(--ui-control-on-art); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero .hero-art { width: 100%; opacity: 1; mask-image: var(--ui-hero-fade); -webkit-mask-image: var(--ui-hero-fade); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero::after { background: linear-gradient(90deg, rgb(9 9 13 / .92) 0 22%, rgb(9 9 13 / .42) 40%, transparent 65%), linear-gradient(0deg, var(--ui-card), transparent 60%); }
@@ -121,8 +129,8 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .dashboard-shell .champion-hero .fa-picker { background: var(--ui-control-on-art); }
 .fa-frame[data-look] strong i { opacity: 1; }
 
-/* Dense data is opaque; artwork and decorative cards keep the glass fill. */
-.fa-frame[data-look] .dashboard-shell :is(.today-card, .performance, .dash-columns > .panel, .matches-panel, .md-team, .md-stats, .md-comparison, .md-fact, .tier-table-wrap, .fa-stat-strip, .cs-build-list, .cs-build-grid, .fa-settings-group, .lg-team) { background: var(--ui-surface-2); }
+/* Dense data uses a slightly raised solid surface. */
+.fa-frame[data-look] .dashboard-shell :is(.today-card, .performance, .dash-columns > .panel, .matches-panel, .md-team, .md-stats, .md-comparison, .md-fact, .tier-table-wrap, .fa-stat-strip, .cs-build-list, .cs-build-grid, .lg-team) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table, .tier-table) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table thead th, .tier-table th) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell .md-stats-table thead th.is-me { background: color-mix(in srgb, var(--ui-brand) 6%, var(--ui-surface-2)); }
@@ -148,29 +156,18 @@ body { background: var(--ui-surface-0); }
   .fa-frame[data-look] .dashboard-shell .rank-layout:has(.lp-graph) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 
-/* ---------- Frame, title bar, sidebar (fixed chrome: the only blurred surfaces besides popovers) ---------- */
-.fa-frame .title-bar { z-index: 2; background: var(--ui-chrome); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); border-bottom: 0; }
+/* ---------- Frame, title bar and sidebar ---------- */
+.fa-frame .title-bar { z-index: 2; background: transparent; }
 .fa-frame .title-search { height: 30px; background: rgb(255 255 255 / .04); border-color: var(--fa-line-2); border-radius: var(--fa-radius-sm); box-shadow: var(--ui-inner-hi); transition: border-color var(--ui-fast), background-color var(--ui-fast); }
 .fa-frame .title-search:hover { border-color: var(--fa-line-3); background: rgb(255 255 255 / .07); }
 .fa-frame .title-icon:hover:not(:disabled), .fa-frame .window-buttons button:hover { background: var(--ui-press); }
 .fa-frame .window-buttons .window-close:hover { background: #c42b1c; }
-.fa-frame .sidebar { background: var(--ui-chrome); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); }
+.fa-frame .sidebar { background: transparent; }
 .fa-frame .sidebar nav button { height: 40px; font-size: var(--fa-body); color: var(--text-secondary); border-radius: var(--fa-radius-sm); transition: background-color var(--ui-fast), color var(--ui-fast); }
 .fa-frame .sidebar nav button:hover { background: var(--ui-hover); color: var(--text-primary); }
-.fa-frame .sidebar nav button[aria-current="page"] { color: #fff; background: linear-gradient(90deg, rgb(197 227 158 / .16), rgb(197 227 158 / .03) 70%, transparent), rgb(255 255 255 / .03); box-shadow: inset 0 0 0 1px rgb(197 227 158 / .16), var(--ui-inner-hi); }
-.fa-frame .sidebar nav button[aria-current="page"]::before { left: -12px; background: var(--ui-brand-gradient); box-shadow: 0 0 10px rgb(197 227 158 / .45); }
+.fa-frame :is(.sidebar nav button[aria-current="page"], .fa-settings-tabs .settings-tab[aria-selected="true"]) { color: var(--ui-text-1); background: transparent; font-weight: 600; }
+.fa-frame .fa-settings-tabs .settings-tab[aria-selected="true"] > .nav-item-label { text-decoration: underline 2px var(--ui-brand); text-underline-offset: .42em; }
 
-/* The canvas: an inset sheet, slightly translucent over the frame, with its own
-   faint top-left light. The background sits on the scroller itself, so it never repaints on scroll. */
-.fa-frame .dashboard-main, .fa-frame .full-app-embed {
-  border-color: var(--fa-line-2) transparent transparent var(--fa-line-2);
-  /* Fit-all ambient: static brand-green and cool-blue glows on graphite, so the canvas never repeats the sidebar's champion art. */
-  background:
-    radial-gradient(900px 380px at 10% 0%, rgb(197 227 158 / .085), transparent 70%),
-    radial-gradient(760px 360px at 95% 0%, rgb(120 160 205 / .06), transparent 70%),
-    linear-gradient(180deg, rgb(23 23 27 / .94), rgb(19 19 22 / .97) 320px);
-  box-shadow: inset 0 1px 0 var(--ui-highlight);
-}
 .fa-frame .full-app-embedded { background: transparent; }
 .dashboard-shell { position: relative; }
 .fa-frame .dashboard-main { padding: 22px clamp(22px, 2.6vw, 44px) 48px; scrollbar-color: var(--fa-line-2) transparent; }
@@ -264,7 +261,7 @@ body { background: var(--ui-surface-0); }
 
 /* ---------- Cards ---------- */
 /* Elevation 1 for every card; the hairline is brighter on top, like the light. */
-.fa-card, .fa-frame .panel, .fa-frame .tier-table-wrap, .fa-frame .md-header, .fa-frame .md-team, .fa-frame .other-account, .fa-settings-group, .fa-settings-tabs, .fa-overlay-card, .fa-stat-strip { border: 1px solid; border-color: var(--ui-line-2) var(--ui-line-1) var(--ui-line-1); border-radius: var(--fa-radius); background: var(--ui-card-fill); box-shadow: var(--ui-elev-1); }
+.fa-card, .fa-frame .panel, .fa-frame .tier-table-wrap, .fa-frame .md-header, .fa-frame .md-team, .fa-frame .other-account, .fa-overlay-card, .fa-stat-strip { border: 1px solid; border-color: var(--ui-line-2) var(--ui-line-1) var(--ui-line-1); border-radius: var(--fa-radius); background: var(--ui-card-fill); box-shadow: var(--ui-elev-1); }
 /* Elevation 2: heroes and highlighted cards. */
 .fa-frame :is(.champion-hero, .fa-featured-pick) { border-top-color: var(--ui-line-3); }
 .fa-frame :is(.active-account, .champion-hero, .fa-featured-pick) { box-shadow: var(--ui-elev-2); }
@@ -455,19 +452,27 @@ body { background: var(--ui-surface-0); }
 .fa-frame .matchup-banner, .fa-inline-matchup { border-color: var(--fa-line-2); background: var(--fa-card-bg); }
 
 /* ---------- Accounts (launcher) ---------- */
-.fa-accounts { display: grid; gap: 22px; }
+.fa-accounts { display: grid; gap: 22px; container-type: inline-size; }
 .fa-launcher-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 4px 0 0; }
 .fa-launcher-intro > p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-secondary); font-size: var(--fa-small); }
 .fa-launcher-intro > p > svg { color: var(--fa-you); }
 .fa-launcher-intro > .fa-reorder-toggle { margin-left: auto; }
-.fa-account-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 20px; }
-.fa-account-card { position: relative; isolation: isolate; overflow: hidden; padding: 22px; }
-.fa-account-card::before { content: ""; position: absolute; inset: 0 0 auto; z-index: -1; height: 120px; background: radial-gradient(80% 120% at 85% -10%, rgb(255 255 255 / .05), transparent 70%); }
-.fa-account-card:hover { border-color: var(--fa-line-2); }
-/* The glass look's card border (line 75) outranks a plain .is-active and hid the green frame. */
-.fa-account-card.is-active, .fa-frame[data-look] .dashboard-shell .fa-account-card.is-active { border-color: rgb(197 227 158 / .55); box-shadow: inset 0 0 0 1px rgb(197 227 158 / .25), var(--fa-shadow); }
-.fa-account-card.is-active::before { background: linear-gradient(180deg, var(--fa-you-tint), transparent); }
-.fa-account-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.fa-account-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@container (width < 960px) { .fa-account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (width < 620px) { .fa-account-grid { grid-template-columns: minmax(0, 1fr); } }
+.fa-account-card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; padding: 16px; }
+.fa-frame[data-look] .dashboard-shell .fa-account-card { border-color: var(--ui-line-2); }
+.fa-frame[data-look] .dashboard-shell .fa-account-grid:not(.is-editing) .fa-account-card:not(.is-active):hover { border-color: var(--ui-line-3); }
+.fa-frame[data-look] .dashboard-shell .fa-account-card.is-active { border-color: var(--ui-brand-line); }
+.fa-account-wash {
+  position: absolute; z-index: -1; inset: 0 0 auto; width: 100%; height: 110px; object-fit: cover; object-position: center 45%;
+  opacity: .14; filter: blur(16px); mask-image: linear-gradient(#000, transparent); pointer-events: none;
+}
+.fa-account-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fa-account-grid:not(.is-editing) :is(.fa-account-card, .fa-add-account) { transition: transform 160ms var(--ui-ease), border-color 160ms, background-color 160ms; }
+  .fa-account-grid:not(.is-editing) :is(.fa-account-card, .fa-add-account:not(:disabled)):hover { transform: translateY(-2px); }
+}
 .fa-frame .fa-reorder-toggle { min-height: 34px; padding: 6px 12px; gap: 8px; }
 .fa-reorder-hint { margin: -10px 0 0; color: var(--ui-text-2); font-size: var(--ui-label); }
 /* Reorder mode: the whole card is the drag target; a dashed outline marks it as movable. */
@@ -484,23 +489,24 @@ body { background: var(--ui-surface-0); }
 .fa-account-grid.is-sorting .fa-account-card.is-settling { transition: transform 160ms var(--ui-ease); }
 .fa-account-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-xs); background: rgb(11 11 13 / .45); color: var(--text-secondary); font-size: var(--ui-label); font-weight: 550; }
 .fa-account-state.is-active { border-color: rgb(197 227 158 / .45); color: var(--fa-you); background: rgb(197 227 158 / .1); }
-.fa-account-identity { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
-.fa-account-identity img, .fa-account-initial { display: grid; place-items: center; width: 84px; height: 84px; flex: none; border: 2px solid var(--fa-line-3); border-radius: var(--fa-radius); background: linear-gradient(140deg, var(--fa-raised), var(--fa-panel)); font-size: 32px; font-weight: 750; box-shadow: 0 10px 24px -12px rgb(0 0 0 / .9); }
+.fa-account-identity { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.fa-account-identity img, .fa-account-initial { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border: 2px solid var(--fa-line-3); border-radius: var(--fa-radius); background: linear-gradient(140deg, var(--fa-raised), var(--fa-panel)); font-size: 24px; font-weight: 750; }
 .fa-account-card.is-active .fa-account-identity img, .fa-account-card.is-active .fa-account-initial { border-color: var(--fa-you); }
 .fa-account-identity > span { min-width: 0; }
-.fa-account-identity h2 { overflow: hidden; font-size: 24px; font-weight: 750; letter-spacing: -.025em; white-space: nowrap; text-overflow: ellipsis; }
+.fa-account-identity h2 { overflow: hidden; font-size: var(--ui-title); font-weight: 750; letter-spacing: -.025em; white-space: nowrap; text-overflow: ellipsis; }
 .fa-account-identity p { overflow: hidden; margin-top: 4px; font-size: var(--fa-small); white-space: nowrap; text-overflow: ellipsis; }
-.fa-account-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; padding-top: 16px; border-top: 1px solid var(--fa-line); }
-.fa-account-meta span { display: grid; gap: 4px; color: var(--text-muted); font-size: var(--ui-label); }
+.fa-account-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: auto; padding: 10px 0 14px; border-top: 1px solid var(--fa-line); }
+.fa-account-meta > span { display: grid; align-content: start; gap: 3px; color: var(--text-muted); font-size: var(--ui-label); }
 .fa-account-meta strong { color: var(--text-primary); font-size: var(--fa-body); font-weight: 600; }
+.fa-account-rank { display: flex; align-items: center; gap: 4px; }
 .fa-account-card > button { width: 100%; min-height: 44px; }
 /* Card footer: the compact game picker on the left, the card's one action filling the rest of the row. */
-.fa-account-footer { display: flex; align-items: center; gap: 10px; }
+.fa-account-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fa-account-footer > .launch-picker-fit { container-type: normal; flex: none; }
-.fa-frame .fa-account-footer > .fa-switch { flex: 1; min-width: 0; min-height: 40px; }
+.fa-frame .fa-account-footer > .fa-switch { flex: 1 1 84px; min-height: 40px; }
 .segmented.launch-picker.is-icon-only { display: inline-flex; align-items: center; width: fit-content; height: 40px; gap: 2px; padding: 3px; }
 .launch-picker-fit .segmented.launch-picker.is-icon-only button[data-game] { flex: none; width: 32px; height: 32px; padding: 0; }
-.fa-frame .fa-add-account { grid-column: 1 / -1; min-height: 0; display: flex; align-items: center; justify-content: flex-start; gap: 16px; padding: 18px 22px; border: 1px dashed var(--fa-line-3); border-radius: var(--fa-radius); background: rgb(255 255 255 / .02); color: inherit; text-align: left; cursor: pointer; }
+.fa-frame .fa-add-account { min-height: 224px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; border: 1px dashed var(--fa-line-3); border-radius: var(--fa-radius); background: rgb(255 255 255 / .02); color: inherit; text-align: center; cursor: pointer; }
 .fa-frame .fa-add-account svg { flex: none; width: 42px; height: 42px; padding: 10px; border: 1px solid rgb(197 227 158 / .4); border-radius: var(--fa-radius-sm); background: var(--ui-brand-tint); color: var(--fa-you); }
 .fa-frame .fa-add-account:hover:not(:disabled) { border-color: var(--fa-you); background: var(--ui-brand-tint); }
 .fa-add-copy { display: grid; gap: 3px; }
@@ -513,19 +519,28 @@ body { background: var(--ui-surface-0); }
 .fa-account-menu .is-danger { color: var(--fa-loss); }
 
 /* ---------- Settings ---------- */
-.fa-settings-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; min-height: 0; flex: 1; width: 100%; max-width: 1320px; margin-inline: auto; }
-.fa-settings-nav { padding: 6px 0; }
-.fa-settings-tabs { position: sticky; top: 0; display: grid; gap: 4px; padding: 8px; border: 1px solid var(--fa-line); border-radius: var(--fa-radius); background: var(--fa-card-bg); box-shadow: var(--fa-shadow); }
+.fa-frame .full-app-embedded .main-panel.settings-panel {
+  --settings-max-width: 980px;
+  --settings-gutter: clamp(16px, 3vw, 44px);
+  overflow: hidden auto; padding-inline: 0; scrollbar-gutter: stable; scrollbar-color: var(--fa-line-2) transparent;
+}
+.fa-frame .settings-panel > * {
+  flex: none; width: min(var(--settings-max-width), 100% - var(--settings-gutter) * 2); margin-inline: auto;
+}
+.fa-settings-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 32px; }
+.fa-settings-nav { padding: 4px 16px 0 0; border-right: 1px solid var(--ui-card-edge, var(--ui-line-1)); }
+.fa-settings-tabs { position: sticky; top: 12px; display: grid; gap: 4px; }
 .fa-frame .fa-settings-tabs .settings-tab { justify-content: flex-start; height: auto; min-height: 42px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--fa-radius-sm); background: transparent; color: var(--text-secondary); font-size: var(--fa-body); font-weight: 550; letter-spacing: 0; text-align: left; text-transform: none; }
 .fa-frame .fa-settings-tabs .settings-tab::after { display: none; }
-.fa-frame .fa-settings-tabs .settings-tab:hover { color: var(--text-primary); background: rgb(255 255 255 / .06); }
-.fa-frame .fa-settings-tabs .settings-tab[aria-selected="true"] { color: #fff; background: var(--fa-raised); border-color: rgb(197 227 158 / .3); box-shadow: inset 3px 0 var(--fa-you); }
-.fa-settings-content { min-width: 0; overflow-y: auto; padding: 0 8px 24px 0; scrollbar-width: thin; scrollbar-color: var(--fa-line-2) transparent; }
-.fa-settings-heading { margin: 4px 0 20px; }
+.fa-frame .fa-settings-tabs .settings-tab:not([aria-selected="true"]):hover { color: var(--text-primary); background: rgb(255 255 255 / .06); }
+.fa-settings-content { min-width: 0; overflow-x: clip; overflow-clip-margin: 4px; }
+.fa-settings-group .general-settings-section + .general-settings-section { margin-top: 22px; }
+.fa-settings-group .general-settings-title { font-size: var(--ui-body); }
+.fa-settings-group .general-settings-launch > .launch-picker-fit { display: flex; justify-content: flex-end; flex: 0 1 350px; }
+.fa-settings-heading { margin: 4px 0 12px; }
 .fa-settings-heading h2 { font-size: 26px; font-weight: 750; letter-spacing: -.025em; }
-.fa-settings-heading p { margin-top: 6px; }
-.fa-settings-group { padding: 4px 24px 12px; border: 1px solid var(--fa-line); border-radius: var(--fa-radius); background: var(--fa-card-bg); box-shadow: var(--fa-shadow); }
-.fa-settings-group .setting-row { min-height: 78px; gap: 24px; padding: 18px 0; border-color: var(--fa-line); }
+.fa-settings-group { padding-bottom: 12px; }
+.fa-settings-group .setting-row { min-height: 68px; gap: 24px; padding: 14px 0; border-color: var(--ui-card-edge, var(--ui-line-1)); }
 .fa-settings-group > .setting-row:last-child { border-bottom: 0; }
 .fa-settings-group .deceive-notice { display: grid; gap: 10px; margin: -6px 0 14px; padding: 12px 14px; border: 1px solid var(--fa-line); border-left: 3px solid var(--ui-accent, #c5e39e); border-radius: 8px; background: rgb(255 255 255 / .03); font-size: 13px; line-height: 1.5; }
 .fa-settings-group .deceive-notice p { margin: 0; }
@@ -587,7 +602,7 @@ body { background: var(--ui-surface-0); }
   .fa-build-grid > div { padding: 18px; }
   .fa-rune-page { gap: 10px; }
   .fa-stat-strip strong { font-size: 26px; }
-  .fa-settings-layout { grid-template-columns: 170px minmax(0, 1fr); gap: 22px; }
+  .fa-settings-layout { grid-template-columns: 140px minmax(0, 1fr); gap: 22px; }
   .fa-overlay-grid, .fa-pro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fa-frame .match-items .ui-slot { --slot: 23px; }
   .fa-hero-filters { position: static; justify-content: flex-start; max-width: none; margin-top: 16px; }
@@ -609,10 +624,6 @@ body { background: var(--ui-surface-0); }
 .fa-frame .selected-champion > *, .fa-frame .champion-tools > * { min-width: 0; }
 .fa-matchup-slot.is-noisy { margin-left: 34px; }
 .fa-matchup-slot.is-noisy::before { content: attr(data-label); position: absolute; left: -30px; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); color: var(--text-muted); font-size: 10.5px; font-weight: 650; letter-spacing: 0; text-transform: none; white-space: nowrap; }
-
-/* Navigation: pages fade in once on entry (180 ms), nothing loops. */
-@keyframes fa-enter { from { opacity: 0; transform: translateY(4px); } }
-.fa-frame .dashboard-main > *, .fa-frame .full-app-embedded .main-panel > * { animation: fa-enter var(--fa-base) ease-out; }
 
 .fa-frame .fa-rune-row > button:not(:disabled) { cursor: pointer; }
 :where(.dash-scope) .fa-rune-hint { color: var(--text-muted); font-size: 11.5px; }
@@ -637,9 +648,7 @@ body { background: var(--ui-surface-0); }
 .palette-page-dot { background: var(--ui-brand-tint) !important; box-shadow: inset 0 0 0 1px rgb(197 227 158 / .3); }
 
 /* ---------- Revision 3: Settings (quiet tab list, sentence-case labels, readable rows) ---------- */
-.fa-settings-tabs { padding: 0; border: 0; background: none; box-shadow: none; }
 .fa-frame .fa-settings-tabs .settings-tab { min-height: 40px; font-size: var(--ui-body); font-weight: 500; letter-spacing: 0; text-transform: none; }
-.fa-frame .fa-settings-tabs .settings-tab[aria-selected="true"] { color: var(--ui-text-1); background: var(--ui-surface-3); border-color: var(--ui-line-2); box-shadow: inset 3px 0 var(--fa-you); font-weight: 600; }
 .fa-settings-heading h2 { font-size: var(--ui-title); }
 .fa-frame .field-label { margin: 0 0 8px; color: var(--text-secondary); font-size: var(--ui-label); font-weight: 600; letter-spacing: 0; text-transform: lowercase; }
 .fa-frame .field-label::first-letter { text-transform: uppercase; }
@@ -709,3 +718,100 @@ body { background: var(--ui-surface-0); }
 /* The rank grid's options set their own background, so they need their own hover and selected states. */
 .fa-picker-popover.is-grid .fa-picker-option:hover:not(:disabled) { background: rgb(255 255 255 / .1); border-color: var(--ui-line-3); }
 .fa-picker-popover.is-grid .fa-picker-option[aria-pressed="true"] { background: var(--ui-brand-tint); border-color: var(--ui-brand-line); }
+
+.fa-frame button.fa-picker.fa-rank-trigger {
+  position: relative;
+  border-color: color-mix(in srgb, var(--tier-accent) 26%, var(--ui-line-2));
+  border-radius: var(--ui-radius-md);
+}
+.fa-frame .fa-picker.fa-rank-trigger:is(:hover:not(:disabled), :active, [data-state="open"]) {
+  border-color: color-mix(in srgb, var(--tier-accent) 44%, var(--ui-line-2));
+  background: linear-gradient(180deg, var(--ui-surface-3), var(--ui-surface-2));
+  box-shadow: var(--ui-inner-hi), 0 0 0 3px color-mix(in srgb, var(--tier-accent) 9%, transparent);
+}
+.fa-rank-trigger::after {
+  content: "";
+  position: absolute;
+  inset: auto 18% -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tier-accent), transparent);
+  opacity: .4;
+  pointer-events: none;
+}
+.fa-rank-trigger:is(:hover:not(:disabled), :active, [data-state="open"])::after { opacity: .8; }
+.fa-frame .fa-picker.fa-rank-trigger > :is(.rank-crest, .rank-crest-fallback) {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tier-accent) 45%, transparent));
+}
+.fa-frame .fa-picker.fa-rank-trigger > .rank-crest { border-radius: 0; }
+.fa-rank-trigger[data-state="open"] > svg:last-child { transform: rotate(180deg); }
+
+.fa-picker-popover.fa-rank-dock {
+  box-sizing: border-box;
+  width: min(421px, calc(100vw - 24px));
+  max-width: var(--radix-popover-content-available-width);
+  padding: 10px;
+}
+.fa-rank-well {
+  --key-height: 50px;
+  --well-padding: 6px;
+  --dock-spring: cubic-bezier(.34, 1.42, .5, 1);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--well-padding);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-well);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(0 0 0 / .6), 0 1px var(--ui-highlight);
+}
+.fa-rank-vsep { width: 1px; height: 30px; margin-inline: 4px; flex: none; background: var(--ui-line-2); }
+.fa-rank-spot {
+  box-sizing: border-box;
+  position: absolute;
+  top: var(--well-padding);
+  left: 0;
+  width: var(--spot-w, 0px);
+  height: var(--key-height);
+  border: 1px solid color-mix(in srgb, var(--tier-accent) 40%, transparent);
+  border-radius: var(--ui-radius-md);
+  background: radial-gradient(90% 90% at 50% 30%, color-mix(in srgb, var(--tier-accent) 26%, var(--ui-surface-3)), var(--ui-surface-2));
+  box-shadow: var(--ui-inner-hi), 0 6px 16px -4px color-mix(in srgb, var(--tier-accent) 35%, transparent);
+  transform: translateX(var(--spot-x, 0px));
+  pointer-events: none;
+}
+.fa-rank-well[data-ready="true"] .fa-rank-spot {
+  transition: transform .55s var(--dock-spring), border-color .4s, box-shadow .4s;
+}
+.fa-picker-option.fa-rank-key {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--key-height);
+  place-items: center;
+  padding: 0;
+  border-radius: var(--ui-radius-md);
+}
+.fa-picker-option.fa-rank-key:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.fa-rank-key > :is(.rank-crest, .rank-crest-fallback) {
+  transition: transform .5s var(--dock-spring), filter .4s var(--ui-ease), opacity .4s;
+}
+.fa-rank-key.is-excluded > :is(.rank-crest, .rank-crest-fallback) { filter: grayscale(.65) brightness(.65); opacity: .7; }
+.fa-rank-key[data-preview="true"] > :is(.rank-crest, .rank-crest-fallback) {
+  transform: translateY(-1px) scale(1.12);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tier-accent) 65%, transparent));
+}
+.fa-rank-key[data-tier="all"][data-preview="true"] > .rank-crest {
+  filter: brightness(2.4) drop-shadow(0 0 6px color-mix(in srgb, var(--tier-accent) 55%, transparent));
+}
+.fa-rank-dock .fa-sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+@media (max-width: 480px) {
+  .fa-picker-popover.fa-rank-dock { width: min(365px, calc(100vw - 24px)); }
+  .fa-rank-well { --key-height: 42px; gap: 3px; }
+  .fa-rank-vsep { margin-inline: 2px; }
+  .fa-rank-key > :is(.rank-crest, .rank-crest-fallback) { width: min(26px, 100%); height: auto; aspect-ratio: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fa-rank-key[data-preview="true"] > :is(.rank-crest, .rank-crest-fallback) { transform: none; }
+}

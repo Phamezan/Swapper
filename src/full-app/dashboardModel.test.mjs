@@ -1,6 +1,74 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import * as React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import * as dashboardModel from "./dashboardModel.ts";
 import { defaultQueue, deltaText, gaugeArc, gaugePoint, ladderScore, lpGraph, meter, newestFirst, smoothPath, playTime, rankProgress, supportVision, tiles, tierLabel, today, tone, visionGap } from "./dashboardModel.ts";
+
+function loadLpGraph() {
+  const { outputText } = ts.transpileModule(readFileSync(new URL("./LpGraph.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  });
+  const modules = {
+    react: React,
+    "react/jsx-runtime": jsxRuntime,
+    // A marker element, so the markup shows where real crests render.
+    "../runes/RankCrest": { RankCrest: ({ tier, mode }) => React.createElement("i", { className: "rank-crest", "data-tier": tier, "data-mode": mode }) },
+    "./buildLogic": { crestForTier: tier => tier.toLowerCase() },
+    "./dashboardModel": dashboardModel,
+    "./ui/Tooltip": { Tooltip: ({ children }) => children },
+    "./lp-graph.css": {},
+  };
+  const exports = {};
+  new Function("require", "exports", outputText)(name => {
+    assert.ok(Object.hasOwn(modules, name), `Unexpected LP graph import: ${name}`);
+    return modules[name];
+  }, exports);
+  return exports.LpGraph;
+}
+
+test("the LP graph renders rank rungs with real crests, the journey, the beacon and an accessible tooltip", () => {
+  const LpGraph = loadLpGraph();
+  const now = new Date(2026, 11, 6, 12).getTime();
+  const render = history => renderToStaticMarkup(React.createElement(LpGraph, { graph: lpGraph(history, now, 400, 210) }));
+  const point = (hoursAgo, tier, division, lp, games) => ({ at: now - hoursAgo * 36e5, tier, division, lp, wins: 10 + games, losses: 10 });
+  const guides = markup => [...markup.matchAll(/class="lp-graph-guide([^"]*)"[^>]*><i>(.*?)<\/i><\/span>/g)]
+    .map(([, kind, inner]) => [inner.replace(/<[^>]+>/g, ""), inner.match(/data-tier="(\w+)"/)?.[1] ?? null, kind.includes("is-gate")]);
+
+  const division = render([point(3, "DIAMOND", "I", 46, 0), point(2, "DIAMOND", "I", 68, 1), point(1, "DIAMOND", "I", 91, 2)]);
+  assert.deepEqual(guides(division), [["D1 · 0 LP", "diamond", false], ["50 LP", null, false], ["Master", "master", true]]);
+  assert.ok(!/class="rank-crest" data-tier="w+" data-mode="(?!desktop)/.test(division), "every crest is the desktop RankCrest");
+  const gradient = division.match(/<linearGradient[^>]*>(.*?)<\/linearGradient>/)[1];
+  assert.match(gradient, /stop-color:var\(--ui-tier-diamond\)/, "the first gradient is the tier gradient");
+  assert.match(division, /class="lp-graph-journey".*Start · .*D1 · 46 LP.*Now.*\+45 LP since start.*Next · 9 LP away.*Master/);
+  assert.match(division, /class="lp-graph-guide is-major is-gate"[^>]*><i><i class="rank-crest" data-tier="master"[^>]*><\/i>Master<\/i>/);
+  assert.match(division, /class="lp-graph-peak".*Diamond I · 91 LP/);
+  assert.match(division, /class="lp-graph-beacon"[^>]*><i class="rank-crest" data-tier="diamond"/);
+  assert.match(division, /class="lp-graph-plot" tabindex="0" role="group"/);
+  assert.match(division, /class="lp-graph-tip" role="status" aria-atomic="true" hidden=""/);
+  assert.match(division, /class="lp-graph-deltas"[^>]*><span class="up"[^>]*>\+22<\/span><span class="up"[^>]*>\+23<\/span>/);
+  assert.equal(division.match(/Last 30d/g).length, 1, "Last 30d appears once, in the gains");
+  assert.match(division, /class="lp-graph-gains".*Last 7d/);
+
+  // Platinum to Diamond: three ordered tier colors, tier medallions on the curve, rungs with crests.
+  const climb = render([point(60, "PLATINUM", "I", 50, 0), point(40, "EMERALD", "III", 30, 4), point(20, "EMERALD", "I", 60, 8), point(1, "DIAMOND", "IV", 40, 12)]);
+  const stops = [...climb.match(/<linearGradient[^>]*>(.*?)<\/linearGradient>/)[1].matchAll(/offset="([\d.]+)" style="stop-color:var\(--ui-tier-(\w+)\)"/g)]
+    .map(([, offset, tier]) => [+offset, tier]);
+  assert.deepEqual([...new Set(stops.map(([, tier]) => tier))], ["diamond", "emerald", "platinum"]);
+  assert.ok(stops.every(([offset], i) => !i || offset >= stops[i - 1][0]), "gradient stops are ordered");
+  assert.ok(guides(climb).filter(([, tier]) => tier).length >= 2);
+  assert.match(climb, /class="lp-graph-medal"[^>]*><i class="rank-crest" data-tier="emerald"/);
+
+  // Apex: plain LP rungs, the floor rung carries the recorded tier's crest, no promotion gate.
+  const apex = render([point(3, "MASTER", "", 140, 0), point(1, "GRANDMASTER", "", 380, 5)]);
+  assert.deepEqual(guides(apex).map(([label]) => label), ["100 LP", "200 LP", "300 LP", "400 LP"]);
+  assert.deepEqual(guides(apex).filter(([, tier]) => tier).map(([, tier]) => tier), ["master"]);
+  assert.ok(!apex.includes("lp-graph-gate"));
+  assert.match(apex, /Apex ladder/);
+});
 
 test("tiles carry the per-game series in the given order", () => {
   const games = [game({ cs: 100 }), game({ cs: 200 }), game({ cs: 300 })];
@@ -129,32 +197,34 @@ test("rank gauge runs 270 degrees clockwise from bottom left over the top to bot
   assert.equal(gaugeArc(0, .5), "M39.19 160.81A86 86 0 0 1 100 14");
 });
 
-test("the LP graph covers 30 days, frames the line with division guides and sums gains", () => {
+test("the LP graph covers 30 days, frames the line with rank rungs and sums gains", () => {
   const DAY = 864e5, now = 100 * DAY;
   const point = (daysAgo, tier, division, lp, games = 0) => ({ at: now - daysAgo * DAY, tier, division, lp, wins: games, losses: 0 });
   assert.equal(lpGraph(undefined, now, 100, 50), null);
   assert.equal(lpGraph([point(1, "GOLD", "II", 10)], now, 100, 50), null);
   const history = [point(40, "GOLD", "IV", 0), point(20, "GOLD", "II", 90, 10), point(5, "GOLD", "I", 12, 13), point(0, "PLATINUM", "IV", 40, 16)];
   const graph = lpGraph(history, now, 100, 50);
-  // Gold II 90 to Platinum IV 40: lines for the divisions it touched, none for Platinum III above it.
-  assert.deepEqual(graph.points.map(p => [p.x, +p.y.toFixed(2), p.games]), [[0, 35, 0], [75, 31.33, 3], [100, 10, 3]]);
-  assert.ok(graph.path.startsWith("M0.0,35.0 C") && graph.path.endsWith(" 100.0,10.0"));
-  assert.deepEqual(graph.guides.map(g => [g.label, g.tier]), [["II", null], ["I", null], ["IV", "PLATINUM"]]);
-  // Emerald I that never reached Diamond: no Diamond crest and no line above Emerald I.
+  assert.deepEqual(graph.points.map(p => p.games), [0, 3, 3]);
+  assert.ok(graph.path.startsWith(`M${graph.points[0].x.toFixed(1)},`));
+  // Gold II 90 to Platinum IV 40: a rung per division touched, crests on each, and Platinum III as the promotion gate.
+  assert.deepEqual(graph.guides.map(g => [g.label, g.tier, g.major, g.gate]),
+    [["G2", "GOLD", false, false], ["G1", "GOLD", false, false], ["P4", "PLATINUM", true, false], ["P3", "PLATINUM", false, true]]);
+  assert.deepEqual(graph.gate && [graph.gate.name, graph.gate.toGo], ["Platinum III", 60]);
+  // Emerald I that never reached Diamond: Diamond IV only appears as the gate above it.
   const below = lpGraph([point(2, "EMERALD", "II", 40), point(1, "EMERALD", "I", 88)], now, 100, 50);
-  assert.deepEqual(below.guides.map(g => [g.label, g.tier]), [["II", null], ["I", null]]);
-  assert.deepEqual(graph.tiers.map(t => [+t.from.toFixed(2), +t.to.toFixed(2), t.tier]), [[0, 0.33, "PLATINUM"], [0.33, 1, "GOLD"]]);
+  assert.deepEqual(below.guides.map(g => [g.label, g.gate]), [["E2", false], ["E1", false], ["D4", true]]);
+  assert.deepEqual(graph.tiers.map(t => t.tier), ["PLATINUM", "GOLD"]);
   assert.equal(graph.month, ladderScore(history[3]) - ladderScore(history[0]), "the 30-day gain starts from the point before the window");
   assert.equal(graph.week, 1640 - 1490);
   assert.equal(graph.peak, history[3]);
   // Only points from the last week: nothing earlier to compare the week with.
   assert.equal(lpGraph(history.slice(2), now, 100, 50).week, 128);
   const apex = lpGraph([point(2, "MASTER", "", 50), point(1, "MASTER", "", 250)], now, 100, 50);
-  assert.deepEqual(apex.guides[0], { y: 50, label: "0 LP", tier: "MASTER" });
+  assert.deepEqual(apex.guides[0], { y: apex.guides[0].y, label: "0 LP", tier: "MASTER", major: true, gate: false });
   assert.deepEqual(apex.tiers, [{ from: 0, to: 1, tier: "MASTER" }]);
   const boundary = lpGraph([point(3, "EMERALD", "IV", 0), point(1, "DIAMOND", "IV", 0)], now, 400, 200);
   assert.ok(boundary.points.every(p => p.y > 0 && p.y < 200), "tier boundaries leave breathing room above and below the series");
-  assert.deepEqual(boundary.guides.filter(g => g.tier).map(g => g.tier), ["EMERALD", "DIAMOND"]);
+  assert.deepEqual(boundary.guides.filter(g => g.major).map(g => g.tier), ["EMERALD", "DIAMOND"]);
   assert.ok(boundary.tiers.every((t, i, tiers) => t.from < t.to && (!i || t.from === tiers[i - 1].to)), "SVG color stops run from top to bottom without gaps");
   const unordered = [history[3], history[0], history[2], history[1], { ...history[2], lp: 20 }, point(-1, "PLATINUM", "I", 99), point(2, "NONE", "", 0)];
   const original = structuredClone(unordered);
@@ -167,16 +237,123 @@ test("the LP graph covers 30 days, frames the line with division guides and sums
   const flat = lpGraph([point(2, "IRON", "IV", 0), point(1, "IRON", "IV", 0)], now, 100, 50);
   assert.ok(flat.points.every(p => Number.isFinite(p.y)));
   assert.equal(flat.month, 0);
-  // Several games on one day draw one point: the day's last LP with the day's games summed.
-  const H = DAY / 24;
-  // Midday UTC, so every local timezone keeps the three games on one date.
-  const noon = (daysAgo, hour, lp, games) => ({ ...point(daysAgo, "GOLD", "I", lp, games), at: now - daysAgo * DAY - DAY / 2 + hour * H });
-  const busy = [noon(3, 0, 10, 0), noon(2, 0, 30, 1), noon(2, 1, 12, 2), noon(2, 2, 34, 3), noon(1, 0, 50, 4)];
-  const daily = lpGraph(busy, now, 100, 50);
-  assert.deepEqual(daily.points.map(p => [p.point.lp, p.games]), [[10, 0], [34, 3], [50, 1]]);
-  assert.equal(daily.peak.lp, 50);
-  // Within one day the graph keeps every game.
-  assert.equal(lpGraph(busy.slice(1, 4), now, 100, 50).points.length, 3);
+});
+
+// Local calendar times, so day grouping never shifts with the test machine's timezone.
+const lpNow = new Date(2026, 11, 6, 22).getTime();
+const lpAt = (daysAgo, hour) => new Date(2026, 11, 6 - daysAgo, hour).getTime();
+/** Records from [daysAgo, hour, ladder score] with one more win per record. */
+const lpRecords = rows => rows.map(([daysAgo, hour, score], i) => {
+  const tier = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"][Math.floor(score / 400)];
+  return { at: lpAt(daysAgo, hour), tier, division: ["IV", "III", "II", "I"][Math.floor(score % 400 / 100)], lp: score % 100, wins: 10 + i, losses: 10 };
+});
+
+test("small LP histories keep every recorded game with its delta", () => {
+  const graph = lpGraph(lpRecords([[1, 10, 2210], [1, 11, 2232], [1, 12, 2214], [1, 13, 2240], [0, 9, 2262]]), lpNow, 400, 210);
+  assert.equal(graph.mode, "games");
+  assert.equal(graph.recordedCount, 5);
+  assert.deepEqual(graph.points.map(p => p.delta), [null, 22, -18, 26, 22]);
+  assert.deepEqual(graph.points.map(p => [p.games, p.wins, p.losses]), [[0, 0, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]]);
+  assert.equal(graph.points[0].x, 400 * .05, "edge padding keeps the first node off the axis");
+  assert.ok(graph.points.every((p, i, all) => !i || p.x > all[i - 1].x));
+  assert.equal(graph.envelope, null);
+  assert.ok(graph.pills.length >= 2 && graph.pills.every((p, i, all) => !i || p.x - all[i - 1].x >= 400 * .14), "delta pills never crowd each other");
+  // Larger small-game histories keep the curve clean without sticker pills.
+  const fifteen = lpGraph(lpRecords(Array.from({ length: 15 }, (_, i) => [15 - i, 12, 2400 + i * 15])), lpNow, 400, 210);
+  assert.equal(fifteen.mode, "games");
+  assert.equal(fifteen.pills.length, 0);
+});
+
+test("an idle break over five days gets a capped corridor and splits the spline", () => {
+  const graph = lpGraph(lpRecords([[25, 10, 1450], [25, 11, 1470], [25, 12, 1460], [8, 10, 1440], [8, 11, 1475], [7, 10, 1490]]), lpNow, 400, 210);
+  assert.deepEqual(graph.gaps.map(g => g.days), [17]);
+  assert.deepEqual(graph.points.map(p => p.breakBefore), [false, false, false, true, false, false]);
+  const inner = 400 - 400 * .05 - 400 * .055, corridor = graph.points[3].x - graph.points[2].x;
+  assert.ok(corridor >= inner * .1 && corridor <= inner * .14, `corridor ${corridor} is 10–14% of the width`);
+  assert.deepEqual(graph.segments.map(s => [s.from, s.to]), [[0, 2], [3, 5]]);
+  assert.equal(graph.segments[0].path, smoothPath(graph.points.slice(0, 3)), "each play segment is smoothed on its own");
+  assert.ok(graph.path.includes(` L${graph.points[3].x.toFixed(1)},${graph.points[3].y.toFixed(1)}`), "a straight bridge spans the break");
+  // A 3-day weekend pause stays part of the continuous climb.
+  const weekend = lpGraph(lpRecords([[4, 10, 1450], [1, 10, 1475]]), lpNow, 400, 210);
+  assert.equal(weekend.gaps.length, 0);
+  // Four breaks over five days would exceed 40%; all corridors together stay capped at 30%.
+  const busy = lpGraph(lpRecords([29, 22, 15, 8, 1].flatMap(d => [[d, 10, 1450], [d, 11, 1460]])), lpNow, 400, 210);
+  const gaps = busy.points.slice(1).filter(p => p.breakBefore).map(p => p.x - busy.points[busy.points.indexOf(p) - 1].x);
+  assert.equal(gaps.length, 4);
+  assert.ok(Math.abs(gaps.reduce((a, b) => a + b) - (400 - 400 * .03 - 400 * .055) * .3) < 1e-9);
+});
+
+test("medium LP histories group into play sessions with their high and low", () => {
+  const rows = [6, 5, 4, 2, 1].flatMap(d => [10, 11, 12, 13, 14].map((h, i) => [d, h, 2000 + d * 20 + (i % 2 ? 15 : 0)]));
+  // A five-hour pause on day 3 splits it into two sessions.
+  rows.push([3, 10, 2050], [3, 11, 2072], [3, 16, 2060], [3, 17, 2041], [3, 18, 2066]);
+  rows.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  const graph = lpGraph(lpRecords(rows), lpNow, 400, 210);
+  assert.equal(graph.mode, "sessions");
+  assert.equal(graph.recordedCount, 30);
+  // The first record stays its own anchor, then day 6's other games, days 5 and 4, two sessions on day 3, days 2 and 1.
+  assert.equal(graph.points.length, 8);
+  assert.deepEqual(graph.points.map(p => p.games), [0, 4, 5, 5, 2, 3, 5, 5]);
+  const morning = graph.points[4], evening = graph.points[5];
+  assert.deepEqual(morning.range, [2050, 2080], "a session's range starts at the previous close");
+  assert.deepEqual(evening.range, [2041, 2072]);
+  assert.ok(graph.points.every(p => p.minY <= p.y && p.y <= p.maxY));
+  assert.match(graph.envelope, /^M.* Z$/);
+});
+
+test("heavy LP histories draw one point per day with a high/low envelope", () => {
+  const rows = Array.from({ length: 10 }, (_, d) => [0, 1, 2, 3, 4].map(i => [10 - d, 9 + 2 * i, 2000 + d * 25 + (i % 2 ? -12 : 12)])).flat();
+  const graph = lpGraph(lpRecords(rows), lpNow, 400, 210);
+  assert.equal(graph.mode, "daily");
+  assert.equal(graph.recordedCount, 50);
+  assert.equal(graph.points.length, 11, "the opening record plus one point per day");
+  assert.equal(graph.points[1].games, 4);
+  assert.deepEqual(graph.points[2].range, [2012, 2037], "the range starts at the previous day's close");
+  assert.ok(graph.envelope);
+  assert.equal(graph.pills.length, 0);
+});
+
+test("crossings mark tier medallions and division pips, keeping only the latest crossing per boundary", () => {
+  // Emerald III / II wobble: the 2200 boundary is crossed three times, one marker stays.
+  const wobble = lpGraph(lpRecords([[3, 10, 2190], [3, 11, 2210], [3, 12, 2195], [3, 13, 2220]]), lpNow, 400, 210);
+  assert.equal(wobble.crossings.length, 1);
+  assert.deepEqual([wobble.crossings[0].tier, wobble.crossings[0].division, wobble.crossings[0].up, wobble.crossings[0].major], ["EMERALD", "II", true, false]);
+  assert.equal(wobble.crossings[0].at, lpAt(3, 13));
+  // Platinum I to Emerald IV: a tier medallion on the curve at the boundary's height.
+  const promo = lpGraph(lpRecords([[3, 10, 1980], [3, 11, 2030], [3, 12, 2050]]), lpNow, 400, 210);
+  const medal = promo.crossings.find(c => c.major);
+  assert.deepEqual([medal.tier, medal.division, medal.up], ["EMERALD", "IV", true]);
+  assert.ok(Math.abs(medal.y - promo.guides.find(g => g.label === "E4").y) < .5);
+  assert.ok(medal.x > promo.points[0].x && medal.x < promo.points[1].x);
+  // Demotion reads as down into the lower rank.
+  const demo = lpGraph(lpRecords([[3, 10, 2030], [3, 11, 1980]]), lpNow, 400, 210);
+  assert.deepEqual([demo.crossings[0].tier, demo.crossings[0].division, demo.crossings[0].up], ["PLATINUM", "I", false]);
+  // A single division has nothing to cross.
+  assert.deepEqual(lpGraph(lpRecords([[3, 10, 2210], [3, 11, 2250]]), lpNow, 400, 210).crossings, []);
+});
+
+test("apex tiers frame plain LP rungs and only mark recorded tier changes", () => {
+  const rec = (hour, tier, lp) => ({ at: lpAt(2, hour), tier, division: "", lp, wins: hour, losses: 0 });
+  const graph = lpGraph([rec(10, "MASTER", 120), rec(11, "GRANDMASTER", 380), rec(12, "CHALLENGER", 650), rec(13, "CHALLENGER", 640)], lpNow, 400, 210);
+  assert.ok(graph.apex);
+  assert.equal(graph.gate, null, "apex cut-offs move daily, so there is no fixed gate");
+  assert.ok(graph.guides.every(g => /^\d+ LP$/.test(g.label)), "no invented Grandmaster or Challenger cut-off rungs");
+  assert.deepEqual(graph.guides.map(g => g.label), ["0 LP", "200 LP", "400 LP", "600 LP", "800 LP"]);
+  assert.deepEqual(graph.guides.filter(g => g.tier).map(g => g.tier), ["MASTER"]);
+  assert.deepEqual(graph.crossings.map(c => [c.tier, c.up, c.major]), [["GRANDMASTER", true, true], ["CHALLENGER", true, true]]);
+  assert.deepEqual(graph.tiers, [{ from: 0, to: 1, tier: "CHALLENGER" }]);
+  // Diamond I into Master still crosses the real Master floor.
+  const promo = lpGraph([{ ...rec(10, "DIAMOND", 90), division: "I" }, rec(11, "MASTER", 22)], lpNow, 400, 210);
+  assert.deepEqual(promo.crossings.map(c => c.tier), ["MASTER"]);
+  assert.equal(promo.gate, null);
+});
+
+test("a single division frames its crest, 50 LP and the promotion gate", () => {
+  const graph = lpGraph(lpRecords([[2, 10, 2746], [2, 11, 2768], [2, 12, 2791]]), lpNow, 400, 210);
+  assert.ok(graph.singleDivision);
+  assert.deepEqual(graph.guides.map(g => [g.label, g.tier, g.gate]), [["D1 · 0 LP", "DIAMOND", false], ["50 LP", null, false], ["Master", "MASTER", true]]);
+  assert.deepEqual(graph.gate, { tier: "MASTER", division: "", name: "Master", toGo: 9, y: graph.guides[2].y });
+  assert.deepEqual(graph.ticks.filter(t => t.major).length, 3);
 });
 
 test("the smooth LP path never overshoots a flat stretch", () => {

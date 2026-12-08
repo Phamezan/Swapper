@@ -275,7 +275,7 @@ export function Comps({
 /** Pro meta: the most present champions on the latest pro patch, as ranked cards with pick/ban split. */
 function ProMeta() {
   return <section className="cp-meta" aria-label="Pro meta">
-    <header className="cp-meta-head"><div><h2>Pro meta</h2><p>Most picked and banned champions in pro play · Patch {CURRENT_PATCH} · Worlds 2026, 94 games</p></div>
+    <header className="cp-meta-head"><div><h2>Pro meta</h2><p>Most picked and banned champions across 94 Worlds 2026 games (patch {CURRENT_PATCH}).</p></div>
       <span className="cp-meta-key"><i className="pick" />Pick<i className="ban" />Ban</span></header>
     <div className="cp-meta-grid">{PRO_META.map((e, i) => <article key={e.champion} className="cp-meta-card ui-card">
       <div className="cp-meta-art"><ChampionArt id={championId(e.champion)} name={e.champion} kind="splash" /><span className="cp-meta-rank">{i + 1}</span><strong>{e.champion}</strong></div>
@@ -413,7 +413,7 @@ function PoolsDrawer({
                         <small>{e.hidden ? "Hidden by you" : e.added ? "Added by you" : e.reason}</small>
                       </span>
                       {e.masteryLevel ? (
-                        <Tooltip label={`Mastery level ${e.masteryLevel}${e.masteryPoints ? ` · ${Math.round(e.masteryPoints / 1000)}k points` : ""}`}>
+                        <Tooltip label={`Mastery level ${e.masteryLevel}${e.masteryPoints ? `, ${Math.round(e.masteryPoints / 1000)}k points` : ""}`}>
                           <img className="cp-mastery" src={masteryCrest(e.masteryLevel)} alt={`Mastery ${e.masteryLevel}`} />
                         </Tooltip>
                       ) : <span />}
@@ -470,7 +470,7 @@ function PoolsDrawer({
             </div>
           )}
           <div className="cp-foot-row">
-            <span>{player.isSelf ? "Only your pool is editable." : "Read-only · automatic"}</span>
+            <span>{player.isSelf ? "Only your pool is editable." : "Pool updates automatically."}</span>
             {player.isSelf && hasPersonalOverrides && (
               <button type="button" className="cp-btn" onClick={() => saveOverrides({ added: [], hidden: [] })}>
                 Reset to automatic

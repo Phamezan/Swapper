@@ -64,6 +64,12 @@ pub async fn full_app_item_names() -> Result<std::collections::HashMap<i64, Stri
 }
 
 #[tauri::command]
+pub async fn full_app_item_details() -> Result<std::collections::HashMap<i64, crate::runes::items::ItemInfo>, String> {
+    let catalog = crate::runes::items::catalog().await.map_err(|e| e.to_string())?;
+    Ok((*catalog.details()).clone())
+}
+
+#[tauri::command]
 pub async fn full_app_rune_catalog() -> Result<RuneCatalog, String> {
     let catalog = crate::runes::data::catalog()
         .await
@@ -114,6 +120,13 @@ pub struct Draft {
     pub supported: Option<bool>,
     /// 0 until the gameflow session has named it.
     queue_id: i64,
+    /// True for Ranked 5s, Clash, and SR custom/tournament drafts with visible enemies.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    scoutable: bool,
+    #[serde(skip)]
+    is_custom: bool,
+    #[serde(skip)]
+    has_custom_enemies: bool,
     local_cell_id: i64,
     /// Every ban and pick, in draft order.
     turns: Vec<DraftTurn>,
@@ -225,9 +238,16 @@ pub(crate) fn draft_from(value: &Value) -> Draft {
             .unwrap_or(0)
             .max(0),
     });
+    let queue_id = value["queueId"].as_i64().unwrap_or(0).max(0);
+    let is_custom = value["isCustomGame"] == true || crate::ranked5s::is_custom_queue(queue_id);
+    let has_custom_enemies = crate::ranked5s::has_visible_enemies(value, true);
+    let scoutable = crate::ranked5s::is_scout_queue(queue_id) || (is_custom && has_custom_enemies);
     Draft {
         supported: None,
-        queue_id: value["queueId"].as_i64().unwrap_or(0).max(0),
+        queue_id,
+        scoutable,
+        is_custom,
+        has_custom_enemies,
         local_cell_id: local.unwrap_or(-1),
         turns,
         allies: members("myTeam"),
@@ -245,11 +265,16 @@ pub(crate) fn draft_from(value: &Value) -> Draft {
 impl Draft {
     /// The parts of a draft only the gameflow session knows.
     pub(crate) fn set_gameflow(&mut self, gameflow: &Value) {
-        self.set_supported(Some(crate::game_mode::supports_rift(gameflow)));
+        let supported = crate::game_mode::supports_rift(gameflow);
+        self.set_supported(Some(supported));
         let queue = crate::ranked5s::queue_of(gameflow);
         if queue > 0 {
             self.queue_id = queue;
         }
+        if gameflow["gameData"]["isCustomGame"] == true {
+            self.is_custom = true;
+        }
+        self.scoutable = supported && crate::ranked5s::is_scoutable_draft(gameflow, self.queue_id, self.is_custom, self.has_custom_enemies);
     }
 
     /// A pushed session may not name its queue; it is still the draft seen before.
@@ -257,11 +282,20 @@ impl Draft {
         if self.queue_id == 0 {
             self.queue_id = last.map_or(0, |draft| draft.queue_id);
         }
+        if !self.is_custom {
+            self.is_custom = last.is_some_and(|draft| draft.is_custom);
+        }
+        if self.supported != Some(false) {
+            self.scoutable = crate::ranked5s::is_scout_queue(self.queue_id)
+                || (self.is_custom && self.has_custom_enemies)
+                || (last.is_some_and(|draft| draft.scoutable) && self.queue_id == 0 && self.has_custom_enemies);
+        }
     }
 
     pub(crate) fn set_supported(&mut self, supported: Option<bool>) {
         self.supported = supported;
         if supported == Some(false) {
+            self.scoutable = false;
             self.turns.clear();
             self.allies.clear();
             self.enemies.clear();
@@ -477,10 +511,35 @@ mod tests {
         pushed.keep_queue(Some(&draft));
         let value = serde_json::to_value(&pushed).unwrap();
         assert_eq!(value["queueId"], 710);
+        assert_eq!(value["scoutable"], true);
         assert_eq!(value["localCellId"], 7);
         assert_eq!(value["turns"][0], json!({"id": 0, "cellId": 0, "ally": false, "kind": "ban", "championId": 0, "completed": false, "inProgress": true}));
         assert_eq!(value["enemies"][1]["hoverId"], 103);
         assert_eq!(value["enemies"][1]["cellId"], 1);
+    }
+    #[test]
+    fn clash_and_custom_tournament_drafts_mark_scoutable_without_affecting_soloq_or_practice_tool() {
+        let enemy = json!({"cellId": 0, "championId": 0, "nameVisibilityType": "", "puuid": "invented-0", "gameName": "Enemy", "tagLine": "EUW"});
+        let custom_session = json!({"localPlayerCellId": 5, "queueId": 0, "isCustomGame": true, "myTeam": [], "theirTeam": [enemy]});
+        let mut custom = draft_from(&custom_session);
+        assert!(custom.scoutable);
+        custom.set_gameflow(&json!({"gameData": {"isCustomGame": true, "queue": {"id": 0, "mapId": 11, "gameMode": "CLASSIC"}}, "map": {"id": 11, "gameMode": "CLASSIC"}}));
+        assert!(custom.scoutable);
+        let mut pushed = draft_from(&json!({"localPlayerCellId": 5, "queueId": 0, "myTeam": [], "theirTeam": [enemy]}));
+        pushed.keep_queue(Some(&custom));
+        assert!(pushed.scoutable, "pushed updates keep custom scoutability");
+
+        let mut clash = draft_from(&json!({"localPlayerCellId": 5, "queueId": 0, "myTeam": [], "theirTeam": []}));
+        clash.set_gameflow(&json!({"gameData": {"queue": {"id": 700, "mapId": 11, "gameMode": "CLASSIC"}}}));
+        assert!(clash.scoutable);
+
+        let mut solo = draft_from(&json!({"localPlayerCellId": 5, "queueId": 0, "myTeam": [], "theirTeam": []}));
+        solo.set_gameflow(&json!({"gameData": {"queue": {"id": 420, "mapId": 11, "gameMode": "CLASSIC"}}}));
+        assert!(!solo.scoutable);
+
+        let mut practice = draft_from(&custom_session);
+        practice.set_gameflow(&json!({"gameData": {"isCustomGame": true, "queue": {"id": 3140, "mapId": 11, "gameMode": "PRACTICETOOL"}}, "map": {"id": 11, "gameMode": "PRACTICETOOL"}}));
+        assert!(!practice.scoutable);
     }
     #[test]
     fn ability_paths_stay_in_game_data() {

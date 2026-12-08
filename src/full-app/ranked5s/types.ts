@@ -1,5 +1,5 @@
 export type ScoutRole = "top" | "jungle" | "mid" | "adc" | "support";
-export type ScoutQueue = "ranked5s" | "flex" | "solo" | "normal";
+export type ScoutQueue = "ranked5s" | "clash" | "flex" | "solo" | "normal";
 export type ScoutRank = { tier: string; division: string; lp: number };
 /** `id` is the source's game id; equal ids on two enemies mean they played that game together. */
 export type ScoutGame = { id: string; at: number; queue: ScoutQueue; role: ScoutRole | ""; championId: number; win: boolean | null; source: "local" | "opgg" | "ugg" | "client" | "card" };

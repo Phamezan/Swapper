@@ -67,7 +67,7 @@ test("row data carries contributors, games and win rates, null when unknown", ()
   near(row.chance, chance);
   assert.deepEqual({ ...row, chance, contributors: [{ ...row.contributors[0], chance }] }, {
     championId: 1, contributors: [{ puuid: "a", role: "mid", probability: 1, chance, games: 9, winRate: 0.75 }],
-    games: 9, knownResults: 8, winRate: 0.75, strong: true, comfort: true, chance,
+    games: 9, knownResults: 8, winRate: 0.75, strong: true, comfort: true, mastery: 0, chance,
   });
   assert.equal(list(one([[1, 6, { win: null }]]), mid)[0].winRate, null);
 });
@@ -119,6 +119,12 @@ test("mastery fills gaps after played champions and breaks ties", () => {
   assert.ok(rows[2].chance > 0 && rows[2].chance < rows[1].chance);
   assert.deepEqual([rows[2].games, rows[2].winRate, rows[2].strong, rows[2].comfort], [0, null, false, false]);
   assert.deepEqual(ids(list(one([[1, 6]], { masteries }), mid, { bans: [7, 2] })), [1]);
+});
+
+test("a row's mastery is its highest contributor's points, not their sum, and 0 when none", () => {
+  const team = [enemy("a", games(4, "mid", 1), { masteries: [{ championId: 1, points: 420_000 }] }), enemy("b", games(2, "top", 1), { masteries: [{ championId: 1, points: 90_000 }] }), enemy("c", games(2, "adc", 2))];
+  const rows = list(team, { a: certain("mid"), b: certain("top"), c: certain("adc") });
+  assert.deepEqual(rows.map(row => [row.championId, row.mastery]).sort(), [[1, 420_000], [2, 0]]);
 });
 
 test("no enemies, no odds and empty or broken histories give no NaN", () => {
