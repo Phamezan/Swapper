@@ -1,6 +1,6 @@
 [package]
 name = "swapper"
-version = "1.0.24"
+version = "1.0.25"
 license = "MIT"
 description = "Tiny Riot account switcher for the Windows tray"
 authors = ["Phamezan"]
