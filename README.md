@@ -4,9 +4,11 @@ Swapper is a free Windows app for League of Legends. It switches between saved R
 
 ## Demo
 
-https://github.com/user-attachments/assets/3b516b9b-e45b-488c-b0ab-df282f6b52c0
 
-A 21-second tour (also as an [MP4 file](docs/media/swapper-v2.mp4)): the account switcher, champion select, the Dashboard, match graphs, the tier list and the phone remote. All accounts and players are samples.
+
+https://github.com/user-attachments/assets/d69523d8-e1da-4bb1-b061-390b7d748cc2
+
+
 
 ## Download
 
