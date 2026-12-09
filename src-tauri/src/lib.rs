@@ -26,6 +26,7 @@ mod riot_icon;
 mod runes;
 mod shortcuts;
 mod state;
+mod tft_history;
 mod tray_menu;
 mod updater;
 mod vault;
@@ -179,6 +180,7 @@ Your settings file was not changed. Close programs that may be using it and star
             runes::spawn_watch(app.handle().clone());
             client_health::spawn(app.handle().clone());
             lifecycle::spawn_session_refresh(app.handle().clone());
+            tft_history::spawn_watch();
             app.handle().plugin(tauri_plugin_notification::init())?;
             app.handle().plugin(tauri_plugin_dialog::init())?;
             app.handle()
