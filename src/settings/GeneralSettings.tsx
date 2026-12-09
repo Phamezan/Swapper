@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Info } from "lucide-react";
+import { Info } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";

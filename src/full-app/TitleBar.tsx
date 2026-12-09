@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Square, X } from "@/components/icons/lucide";
+import { SearchField } from "@/components/ui/search-field";
 import { AccountsIcon, DashboardIcon, DraftIcon, LiveGameIcon, MatchupsIcon, CompsIcon, PatchNotesIcon, PlayIcon, SettingsIcon, TierlistIcon, BackIcon, ForwardIcon, RefreshIcon, SearchIcon, SwitchIcon } from "./ui/icons";
 
 import { ChampionIcon } from "../runes/ChampionIcon";
@@ -225,17 +226,28 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
     }} onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(true); }
     }}>
-      <label className="palette-input"><SearchIcon size={16} aria-hidden />
-        <input ref={input} value={query} maxLength={128} placeholder="Search champions, players, pages…" aria-label="Search champions, pages and players"
-          role="combobox" aria-autocomplete="list" autoComplete="off" spellCheck={false} aria-expanded aria-controls="palette-results" aria-activedescendant={results[active] ? `palette-${active}` : undefined}
-          onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => {
-            const step = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] }[event.key];
-            // Left and right only switch columns in the wide sheet; while typing they move the caret.
-            if (step && (wide || step[0] === 0)) { event.preventDefault(); setActive(i => stepActive(wide ? columns : [results.map((_, index) => index)], i, step[0], step[1])); }
-            else if (event.key === "Enter") { event.preventDefault(); pick(results[active]); }
-          }} />
-      </label>
+      <SearchField
+        ref={input}
+        variant="flush"
+        wrapperClassName="palette-input"
+        leading={<SearchIcon size={16} aria-hidden />}
+        value={query}
+        maxLength={128}
+        placeholder="Search champions, players, pages…"
+        aria-label="Search champions, pages and players"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded
+        aria-controls="palette-results"
+        aria-activedescendant={results[active] ? `palette-${active}` : undefined}
+        onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => {
+          const step = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] }[event.key];
+          // Left and right only switch columns in the wide sheet; while typing they move the caret.
+          if (step && (wide || step[0] === 0)) { event.preventDefault(); setActive(i => stepActive(wide ? columns : [results.map((_, index) => index)], i, step[0], step[1])); }
+          else if (event.key === "Enter") { event.preventDefault(); pick(results[active]); }
+        }}
+      />
       <div className={`palette${wide ? ' is-wide' : ''}`}>
       <div className="palette-hint"><span>{q ? pending ? 'Searching players…' : playerHits.length ? 'Player suggestions via OP.GG' : 'Jump to a page, or type to search' : 'Jump to a page, or type to search'}</span>
         <span className="palette-keys" aria-hidden>{wide && <><kbd>←</kbd><kbd>→</kbd>Column</>}<kbd>↑</kbd><kbd>↓</kbd>Move<kbd>↵</kbd>Open<kbd>Esc</kbd>Close</span>

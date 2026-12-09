@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { ChampionIcon } from "../../runes/ChampionIcon";
 import { buildStatGroups, filterStatGroups, type MatchPlayer, type StatRow, type StatValue } from "../MatchDetailModel";
-import { SearchIcon } from "../ui/icons";
+import { SearchField } from "@/components/ui/search-field";
 import { fmtCount } from "../ui/format";
 import { Tooltip } from "../ui/Tooltip";
 
@@ -24,7 +24,7 @@ export function Stats({ players, name }: { players: MatchPlayer[]; name: (id: nu
   return <section className="md-stats ui-card" aria-label="All player stats">
     <header className="md-view-heading">
       <div><h2>Player statistics</h2><p>Row leaders are marked · Higher totals, fewer deaths · “–” means unavailable</p></div>
-      <label className="md-stat-search"><SearchIcon size={18} /><input type="search" placeholder="Search a stat" aria-label="Search a stat" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <SearchField wrapperClassName="md-stat-search" placeholder="Search a stat" aria-label="Search a stat" value={search} onChange={e => setSearch(e.target.value)} onClear={() => setSearch("")} clearOnEscape />
     </header>
     <div className="md-stats-meta" aria-live="polite"><span>{count} {count === 1 ? "stat" : "stats"}{search.trim() ? ` matching “${search.trim()}”` : ` across ${groups.length} groups`}</span><span className="md-own-key">Your column</span></div>
     <div className="md-stats-scroll" tabIndex={0} role="region" aria-label="Player statistics table">
@@ -52,7 +52,8 @@ export function Stats({ players, name }: { players: MatchPlayer[]; name: (id: nu
           </tr>)}</tbody></Fragment>;
         })}
       </table>
-      {!filtered.length && <div className="md-stats-empty">No stats match “{search.trim()}”.<button className="fa-text-button" onClick={() => setSearch("")}>Clear search</button></div>}
+      {!groups.length ? <div className="md-stats-empty">Detailed player statistics aren't available for this match.</div>
+        : !filtered.length && <div className="md-stats-empty">No stats match “{search.trim()}”.<button className="fa-text-button" onClick={() => setSearch("")}>Clear search</button></div>}
     </div>
   </section>;
 }

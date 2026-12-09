@@ -25,7 +25,7 @@ function harness(file, component, command, sheets = {}, storage = { getItem: () 
     "./matchupGuide": guideModel,
     "./matchupVisuals": visuals, "./cooldownModel": { perRank },
     "./GuideItem": { GuideItem: "item" }, "./CooldownSheet": { AbilityIcon: "ability-icon" },
-    "./GuideVisual": { GuideVisual: "visual" }, "lucide-react": { ChevronDown: "chevron" },
+    "./GuideVisual": { GuideVisual: "visual" }, "@/components/icons/lucide": { ChevronDown: "chevron" },
     "./AbilityHover": { useAbilitySheet: id => ({ sheet: sheets[id] ?? null }) },
   };
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;

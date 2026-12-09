@@ -4841,7 +4841,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swapper"
-version = "1.0.25"
+version = "1.0.26"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4867,7 +4867,6 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-notification",
- "tauri-plugin-positioner",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
@@ -5299,21 +5298,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "url",
-]
-
-[[package]]
-name = "tauri-plugin-positioner"
-version = "2.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf96307aaa63410af903ba182b88454864efd7bfcf6659c8f72225e840687240"
-dependencies = [
- "log",
- "serde",
- "serde_json",
- "serde_repr",
- "tauri",
- "tauri-plugin",
- "thiserror 2.0.21",
 ]
 
 [[package]]

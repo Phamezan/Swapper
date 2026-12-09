@@ -63,7 +63,7 @@ export type MatchDetailPlayer = {
 export type MatchDetailTeam = { teamId: number; win: boolean | null; objectives: { label: string; kills: number }[];
   /** Banned champion ids in pick order; missing on matches saved before bans were kept. */
   bans?: number[] };
-export type MatchDetailView = { game: Game; players: MatchDetailPlayer[]; teams: MatchDetailTeam[] };
+export type MatchDetailView = { game: Game; players: MatchDetailPlayer[]; teams: MatchDetailTeam[]; source?: "ugg" | null };
 
 export type SlotItemStat = ItemView & { winPct: number; pickPct: number; games: number };
 export type CorePath = { items: ItemView[]; firstItemId: number; winPct: number; pickPct: number; games: number };

@@ -1,5 +1,5 @@
 import { Popover } from "radix-ui";
-import { BookOpen } from "lucide-react";
+import { BookOpen } from "@/components/icons/lucide";
 import { Button } from "../components/ui/button";
 import { GuideAuthorCredit } from "./MatchupGuideContent";
 import type { GuideSource } from "./matchupGuide";

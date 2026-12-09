@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Info } from "lucide-react";
+import { Info } from "@/components/icons/lucide";
 import { Switch } from "@/components/ui/switch";
 import { TIER_OPTIONS } from "../runes/types";
 

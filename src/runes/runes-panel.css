@@ -30,7 +30,8 @@
 /* Desktop flyout: the host is a fixed column. Pin everything above the body and
    let only .runes-body scroll, so the tabs and role selector never
    clip away. The phone keeps its single .remote-shell scroller (see above). */
-.runes-panel-host > .runes-desktop { flex: 1; min-height: 0; }
+.runes-panel-host > .runes-desktop,
+.runes-panel-host .tray-view-fill > .runes-desktop { flex: 1; min-height: 0; }
 .runes-desktop > .runes-head,
 .runes-desktop > .runes-tabs,
 .runes-desktop > .runes-role-picker,
@@ -38,6 +39,7 @@
 .runes-desktop > .runes-body {
   flex: 1;
   min-height: 0;
+  padding-right: 2px;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;
@@ -47,9 +49,141 @@
 
 .runes-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.runes-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.runes-title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.runes-title .champion-icon,
+.runes-title .champion-icon-fallback {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  object-fit: cover;
+  background: var(--surface-raised);
+}
+
+.runes-screen-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runes-auto-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex: none;
+}
+
+.runes-auto-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 7px;
+  background: var(--surface-panel);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.runes-auto-chip input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.runes-auto-chip i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line-strong);
+  transition: background-color .14s ease, box-shadow .14s ease;
+}
+.runes-auto-chip:hover { color: var(--text-primary); border-color: var(--line-strong); }
+.runes-auto-chip:has(input:focus-visible) { box-shadow: var(--ui-focus, 0 0 0 2px var(--brand-green)); }
+.runes-auto-chip.is-on {
+  border-color: var(--ui-brand-line, color-mix(in srgb, var(--brand-green) 42%, var(--line-subtle)));
+  background: var(--ui-brand-tint, rgb(197 227 158 / .12));
+  color: var(--text-primary);
+}
+.runes-auto-chip.is-on i {
+  background: var(--brand-green);
+  box-shadow: 0 0 0 2px rgb(197 227 158 / .22);
+}
+.runes-auto-chip:has(input:disabled) { opacity: .5; cursor: default; }
+
+.runes-status-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 9px;
+  border: 1px solid var(--ui-brand-line, color-mix(in srgb, var(--brand-green) 35%, var(--line-subtle)));
+  border-radius: 7px;
+  background: var(--ui-brand-tint, rgb(197 227 158 / .1));
+  color: var(--ui-brand, var(--brand-green));
+  font-size: 11.5px;
+  font-weight: 560;
+}
+.runes-status-pill > svg { flex: none; }
+.runes-status-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rune-preset-active-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  margin-top: 1px;
+  border-top: 1px solid var(--line-subtle);
+}
+.corner-badge.is-inline { position: static; }
+.rune-preset-edit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-brand-line, color-mix(in srgb, var(--brand-green) 40%, var(--line-subtle)));
+  border-radius: 6px;
+  background: var(--ui-brand-tint, rgb(197 227 158 / .12));
+  color: var(--brand-green);
+  font-size: 11px;
+  font-weight: 650;
+  transition: background-color .14s ease, color .14s ease;
+}
+.rune-preset.is-active:hover .rune-preset-edit-pill,
+.rune-preset.is-active:focus-visible .rune-preset-edit-pill {
+  background: var(--brand-green);
+  color: var(--brand-ink);
 }
 
 .runes-title p {

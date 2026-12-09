@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "@/components/icons/lucide";
 import { Popover } from "radix-ui";
 import { CachedBadge } from "../runes/CachedBadge";
 import { fmtPct, selectionFromPreset, TIER_OPTIONS, type ChampionBuild, type HighestWinView, type ItemView, type PresetBuildView, type Selection } from "../runes/types";

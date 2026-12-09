@@ -3,7 +3,7 @@ import { ChampionBuildPreview, type ChampionPreviewData } from "./ChampionBuildP
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowRight, Bookmark, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { ArrowRight, Bookmark, ChevronDown, ChevronRight, Trash2 } from "@/components/icons/lucide";
 import { Popover } from "radix-ui";
 import { CheckIcon } from "./ui/icons";
 import { ChampionIcon } from "../runes/ChampionIcon";

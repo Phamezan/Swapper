@@ -56,9 +56,12 @@
 .md-share-ring circle + circle { stroke: var(--fact-side); }
 .md-share-ring .md-share-center { fill: var(--fact-side); stroke: none; }
 
-.md-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--fa-line); }
+.md-tabs { display: flex; align-items: center; gap: 24px; border-bottom: 1px solid var(--fa-line); }
 .fa-frame .md-tabs > button { padding: 10px 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ui-text-2); border-radius: 0; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .fa-frame .md-tabs > button[aria-selected="true"] { border-bottom-color: var(--ui-brand); color: var(--ui-brand); }
+.md-source-badge { margin-left: auto; padding: 3px 10px; border: 1px solid var(--ui-line-2); border-radius: 99px; background: var(--ui-surface-2); color: var(--ui-text-2); font-size: 12px; font-weight: 500; cursor: help; white-space: nowrap; }
+.md-source-badge:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.md-runes.is-partial { align-items: center; }
 
 /* Teams: a band tinted by the result, objectives as icons with counts. */
 .md-team { --side: var(--ui-text-3); --bar: var(--md-blue); overflow: hidden; border: 1px solid var(--fa-line); border-radius: var(--ui-radius-md); background: var(--fa-panel); margin-bottom: 16px; }
@@ -169,9 +172,7 @@
 .md-view-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 22px 16px; }
 .md-view-heading p { margin-top: 7px !important; font-size: 13px; color: var(--ui-text-3); line-height: 1.5; }
 .md-stats { overflow: hidden; min-width: 0; }
-.md-stat-search { flex-shrink: 0; display: flex; align-items: center; gap: 9px; width: 228px; padding: 0 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); color: var(--ui-text-3); }
-.md-stat-search:focus-within { outline: 2px solid var(--ui-brand-line); border-color: var(--ui-brand); }
-.fa-frame .md-stat-search input { width: 100%; min-width: 0; height: 36px; padding: 0; border: none; outline: none; background: transparent; font-size: 14px; box-shadow: none; }
+.md-stat-search { flex-shrink: 0; width: 228px; height: 36px; }
 .md-stats-meta { display: flex; justify-content: space-between; gap: 16px; padding: 0 22px 12px; font-size: 13px; color: var(--ui-text-3); }
 .md-own-key { color: var(--ui-brand); }
 .md-own-key::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: var(--ui-brand-tint); border: 1px solid var(--ui-brand-line); }

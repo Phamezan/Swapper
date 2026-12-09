@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Info } from "lucide-react";
+import { Info } from "@/components/icons/lucide";
 import { Switch } from "@/components/ui/switch";
 
 // Modifier names in the canonical order the backend stores them.

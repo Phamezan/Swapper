@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown } from "@/components/icons/lucide";
 import { CachedBadge } from "../runes/CachedBadge";
 import { TeamLogo } from "../runes/TeamLogo";
 import type { ChampionOption, ProBuild, ProBuildsView } from "../runes/types";
@@ -10,7 +10,7 @@ import { mergeProPage } from "./champ-select-pro";
 import { ChampionSkill, runeNames, SkillPriority, spellName, type ChampionRuneCatalog } from "./ChampionBuildParts";
 import { ProAvatar } from "./ProAvatar";
 import type { ChampionAbility } from "./types";
-import { SearchIcon } from "./ui/icons";
+import { SearchField } from "@/components/ui/search-field";
 import { Slot } from "./ui/Slot";
 import { Notice, Skeleton } from "./ui/States";
 
@@ -68,7 +68,7 @@ export function ChampionProBuilds({ championId, lane, champions, abilities, cata
     <header className="cv-section-head">
       <div className="cv-segment" role="group" aria-label="Player type">{(["All", ...kinds] as const).map(value =>
         <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{value}</button>)}</div>
-      <label className="cv-search"><SearchIcon size={16} aria-hidden /><input type="search" aria-label="Search player or matchup" placeholder="Search player or matchup…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <SearchField wrapperClassName="cv-search" aria-label="Search player or matchup" placeholder="Search player or matchup…" value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />
     </header>
     {stale && <CachedBadge stale updatedAt={stale.updatedAt} />}
     <div className="cv-pro-list">{visible.map(match => <ProRow key={matchKey(match)} match={match} open={expanded === matchKey(match)}

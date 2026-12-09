@@ -20,7 +20,7 @@ function render(overrides = {}) {
   const modules = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "@tauri-apps/api/core": { invoke: async name => { calls.push(["invoke", name]); } },
-    "lucide-react": { LoaderCircle: "loader" },
+    "@/components/icons/lucide": { LoaderCircle: "loader" },
     "../full-app/ui/icons": { CheckIcon: "check", RefreshIcon: "refresh" },
     "@/components/ui/button": { Button: "Button" },
     "../riotIcon": { RiotClientIcon: "riot-icon" },

@@ -4,7 +4,7 @@ import { RankCrest } from "../runes/RankCrest";
 import { RoleIcon } from "../runes/RoleIcon";
 import { BrandIcon } from "../components/BrandIcon";
 import { useLiveGame } from "./LiveGameData";
-import { EyeOff } from "lucide-react";
+import { EyeOff } from "@/components/icons/lucide";
 import { clock, crestSlug, hasRecord, isHidden, kda, pct, rankLabel, roleOf, splitRiotId, titleCase, type Form, type Player, type TeamSummary, type LiveGameView } from "./LiveGameModel";
 import { LiveGamePlayer } from "./LiveGamePlayer";
 import { ChampionAbilitiesHover } from "./AbilityHover";

@@ -29,7 +29,7 @@ function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(
     "../components/ui/button": { Button: "shared-button" },
     "@tauri-apps/api/core": { isTauri: () => true, invoke: async () => [{ id: 103, name: "Ahri" }, { id: 238, name: "Zed" }, { id: 157, name: "Yasuo" }] },
     "../runes/ChampionIcon": { ChampionIcon: "champion-icon" }, "../runes/RoleIcon": { RoleIcon: "role-icon" }, "./VodMomentArt": { VodMomentArt: "event-art" },
-    react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" }, "lucide-react": { Play: "play", Flag: "flag", ChevronRight: "chevron", ArrowLeft: "back-icon", TriangleAlert: "triangle-alert" },
+    react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" }, "@/components/icons/lucide": { Play: "play", Flag: "flag", ChevronRight: "chevron", ArrowLeft: "back-icon", TriangleAlert: "triangle-alert" },
     "./matchupVodModel": logic, "./matchupGuide": guide, "./loadMatchupVods": { loadMatchupVods: async () => vods, loadChampionVods: async () => championVods, loadAllVods: async () => championVods.map(vod => ({ ...vod, champion: vod.champion ?? (vod.enemy === 103 ? 238 : 103) })) },
     "./Picker": { ChampionPicker: "champion-picker", Picker: "picker", ROLES: [["mid", "Mid"], ["top", "Top"]] }, "./NearViewport": { NearEnd: "near-end" },
     './miniPlayer': miniPlayer, './youtubePlayer': youtube, './YoutubeVodPlayer': { YoutubeVodPlayer: 'youtube-player' },

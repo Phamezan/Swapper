@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, type PointerEvent } from 'react';
-import { ArrowUpRight, Pause, Play, Volume2, VolumeX, Maximize, PanelRightOpen, SkipBack, SkipForward, X } from 'lucide-react';
+import { ArrowUpRight, Pause, Play, Volume2, VolumeX, Maximize, PanelRightOpen, SkipBack, SkipForward, X } from '@/components/icons/lucide';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 import type { MatchupVod } from './matchupGuide';

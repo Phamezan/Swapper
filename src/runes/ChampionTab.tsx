@@ -6,7 +6,7 @@ import { CardStrip } from "./CounterStrips";
 import { ChampionOverview } from "./ChampionOverview";
 import { RankPicker } from "./RankPicker";
 import { TierList } from "./TierList";
-import { Button } from "@/components/ui/button";
+import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../full-app/ui/Tooltip";
 import { TIER_OPTIONS } from "./types";
 import type {
@@ -201,13 +201,12 @@ export function ChampionTab({
         <RankPicker tiers={TIER_OPTIONS} value={tier} games={0} disabled={false} mode={mode} onChange={setTier} />
       </div>
       <div className="champion-search">
-        <input
+        <SearchField
           ref={searchRef}
-          type="search"
+          wrapperClassName="champion-search-field"
           value={query}
           placeholder="Search a champion"
           aria-label="Search a champion"
-          autoComplete="off"
           onChange={(event) => {
             setQuery(event.target.value);
             // Typing something else drops the champion (and its overview and
@@ -216,23 +215,13 @@ export function ChampionTab({
               setChampion(null);
             }
           }}
+          onClear={() => {
+            setQuery("");
+            setChampion(null);
+            searchRef.current?.focus();
+          }}
+          clearOnEscape
         />
-        {query.length > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="champion-search-clear"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              setQuery("");
-              setChampion(null);
-              searchRef.current?.focus();
-            }}
-          >
-            Clear
-          </Button>
-        )}
         {suggestions.length > 0 && (
           <ul className="champion-suggestions">
             {suggestions.map((option) => (

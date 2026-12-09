@@ -60,10 +60,7 @@
 /* ---------- Account popover, positioned from the selector by Radix ---------- */
 .account-picker { z-index: 55; display: flex; flex-direction: column; width: 336px; max-width: calc(100vw - 24px); max-height: min(480px, var(--radix-popover-content-available-height)); overflow: hidden; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); color: var(--ui-text-1); box-shadow: var(--ui-elev-3); font-family: inherit; }
 .account-picker:focus-visible { outline: none; }
-.picker-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 12px 12px 4px; padding: 7px 10px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: rgb(255 255 255 / .035); color: var(--ui-text-3); }
-.picker-search:focus-within { border-color: var(--ui-line-3); background: rgb(255 255 255 / .07); }
-.picker-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--ui-text-1); font: inherit; font-size: 12.5px; }
-.picker-search input:focus, .picker-search input:focus-visible { outline: none; box-shadow: none; }
+.picker-search { flex: none; width: calc(100% - 24px); margin: 12px 12px 4px; }
 .picker-list { flex: 1; min-height: 0; padding: 6px 0; overflow-y: auto; scrollbar-width: thin; }
 .picker-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-height: 70px; padding: 10px 16px; border: 0; background: transparent; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-fast); }
 .picker-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; row-gap: 2px; margin-top: 3px; color: var(--ui-text-3); font-size: 12.5px; line-height: 18px; }

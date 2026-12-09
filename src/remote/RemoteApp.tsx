@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Network, Search, Swords } from "lucide-react";
+import { Network, Swords } from "@/components/icons/lucide";
+import { SearchField } from "@/components/ui/search-field";
 import { BrandIcon } from "@/components/BrandIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { RunesPanel } from "../runes/RunesPanel";
@@ -691,7 +692,7 @@ export default function RemoteApp() {
               </div>
               {tab === "pick" && (
                 <div className="remote-picker-tools">
-                  <label className="remote-search"><Search size={16} /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search champions" aria-label="Search champions" /></label>
+                  <SearchField wrapperClassName="remote-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search champions" aria-label="Search champions" onClear={() => setSearch("")} clearOnEscape />
                   <div className="remote-role-row">
                     <div className="remote-roles" role="group" aria-label="Filter champions by position">
                       {positions.map((entry) => (

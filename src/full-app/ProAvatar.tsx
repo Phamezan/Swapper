@@ -1,4 +1,4 @@
-import { User } from "lucide-react";
+import { User } from "@/components/icons/lucide";
 import type { ProBuild } from "../runes/types";
 import { usePlayerPhoto } from "./PlayerPhoto";
 

@@ -3,7 +3,7 @@ import type { ChampionOption } from "../runes/types";
 import type { MatchupVod } from "./matchupGuide";
 import { loadMatchupVods } from "./loadMatchupVods";
 import { Button } from "../components/ui/button";
-import { Play } from "lucide-react";
+import { Play } from "@/components/icons/lucide";
 import "./matchup-vods.css";
 
 export type CompsReturnState = {

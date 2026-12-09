@@ -88,7 +88,6 @@
 @media (min-width: 1500px) { .pn-entry-head { padding: 28px 32px 24px; } .pn-entry-body { padding-inline: 32px; } }
 @media (max-width: 1100px) {
   .pn-layout { grid-template-columns: minmax(0, 1fr) 64px; gap: 22px; }
-  .pn-patch-switch { margin-right: 86px; }
   .pn-rail-heading, .pn-checkpoint-name { display: none; }
   .pn-page .pn-checkpoint { grid-template-columns: 40px; padding-right: 20px; }
   .pn-checkpoint-art { width: 40px; height: 36px; }
@@ -101,8 +100,9 @@
 }
 @media (max-width: 760px) {
   .pn-layout { display: block; }
-  .pn-patch-switch { margin-right: 0; }
   .pn-rail { display: none; }
+  .pn-hero-stage { min-height: 210px; padding: 20px 20px 18px; }
+  .pn-hero-backdrop { height: 280px; }
   .pn-patch-line h2 { font-size: 26px; }
   .pn-entry-identity h3 { font-size: 26px; }
   .pn-entry.is-champion .pn-context { max-width: 100%; }
@@ -113,20 +113,34 @@
   .pn-page, .pn-page *, .pn-page *::before, .pn-page *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* Patch picker: wide cards with Riot's key art for each patch. The 16:9 art keeps its own shape at full
-   card height on the right and fades into the card towards the number on the left: no crop, no zoom. */
-.pn-patch-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 22px calc(166px + clamp(24px, 2.5vw, 40px)) 4px 0; }
-.pn-patch-option { display: grid; gap: 8px; min-width: 0; }
-.pn-patch-label { color: var(--ui-text-3); font-size: 12px; font-weight: 700; letter-spacing: 0; text-align: center; text-transform: none; }
-.pn-patch-label.is-selected { color: var(--ui-brand); }
-.pn-page .pn-patch-card { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 112px; padding: 0 26px; overflow: hidden; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-lg); background: var(--ui-card-fill); color: var(--ui-text-1); cursor: pointer; transition: border-color 160ms, box-shadow 160ms; }
-.pn-patch-art { position: absolute; z-index: 0; top: 0; right: 0; bottom: 0; aspect-ratio: 16 / 9; max-width: 75%; background: var(--pn-art) center / cover no-repeat;
-  mask-image: linear-gradient(90deg, transparent, #000 55%); pointer-events: none; transition: opacity 160ms, filter 160ms; }
-.pn-page .pn-patch-card[aria-pressed="false"] .pn-patch-art { opacity: .45; filter: saturate(.4); }
-.pn-page .pn-patch-card:hover:not(:disabled) .pn-patch-art { opacity: .8; filter: none; }
-.pn-page .pn-patch-card[aria-pressed="true"] { border-color: var(--ui-brand-line); box-shadow: 0 0 0 1px var(--ui-brand-line), 0 14px 32px -18px rgb(197 227 158 / .55); }
-.pn-page .pn-patch-card:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
-.pn-page .pn-patch-card:disabled { cursor: wait; }
-.pn-page .pn-patch-card strong { position: relative; z-index: 1; font-size: clamp(44px, 5vw, 76px); font-weight: 850; letter-spacing: -.03em; line-height: 1; text-shadow: 0 4px 24px rgb(0 0 0 / .6); }
-.pn-page .pn-patch-card[aria-pressed="false"] strong { color: var(--ui-text-2); }
-@media (prefers-reduced-motion: reduce) { .pn-page .pn-patch-card, .pn-patch-art { transition: none; } }
+/* Combined patch hero + overview: full-bleed widescreen key art spanning 100% of the card width and
+   dissolving seamlessly into the dark overview below with no horizontal shelf or side cutoff. */
+.pn-hero { position: relative; isolation: isolate; overflow: hidden; margin: 0 0 28px; border: 1px solid var(--ui-line-2); border-top-color: var(--ui-line-3); border-radius: var(--ui-radius-lg); background: var(--ui-card-fill); box-shadow: var(--ui-elev-1); }
+.pn-hero-backdrop { position: absolute; z-index: 0; inset: 0 0 auto 0; height: clamp(340px, 34vw, 480px); max-height: 100%; overflow: hidden; pointer-events: none; will-change: transform, opacity; }
+.pn-hero-backdrop::after { content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 52% 68% at 14% 72%, rgb(13 14 19 / .78) 0%, rgb(13 14 19 / .38) 52%, transparent 82%),
+    linear-gradient(180deg, rgb(13 14 19 / .14) 0%, rgb(13 14 19 / .08) 32%, rgb(13 14 19 / .62) 68%, var(--ui-card-fill) 100%); }
+.pn-hero-art { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+.pn-hero-stage { position: relative; z-index: 1; display: flex; align-items: stretch; min-height: clamp(248px, 25vw, 325px); padding: 24px 28px 18px; }
+.pn-hero-copy { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; min-width: 0; max-width: 520px; }
+.pn-patch-tabs { display: inline-flex; flex-wrap: wrap; gap: 10px; }
+.pn-page .pn-patch-tab { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 12px; min-width: 162px; min-height: 58px; padding: 7px 18px 7px 8px; border: 1px solid rgb(255 255 255 / .12); border-radius: 12px; background: rgb(14 15 20 / .68); color: var(--ui-text-2); font: inherit; text-align: left; cursor: pointer; backdrop-filter: blur(14px); box-shadow: 0 6px 18px -10px rgb(0 0 0 / .65); transition: border-color 180ms, background-color 180ms, color 180ms, box-shadow 200ms; }
+.pn-page .pn-patch-tab:not(:has(.pn-patch-tab-thumb)) { padding-left: 16px; }
+.pn-page .pn-patch-tab:hover:not(:disabled) { border-color: rgb(255 255 255 / .26); background: rgb(24 26 35 / .84); color: var(--ui-text-1); box-shadow: 0 12px 26px -12px rgb(0 0 0 / .85); }
+.pn-page .pn-patch-tab[aria-pressed="true"] { border-color: transparent; color: var(--ui-text-1); box-shadow: 0 12px 28px -12px rgb(197 227 158 / .45); }
+.pn-page .pn-patch-tab:disabled { cursor: wait; opacity: .7; }
+.pn-patch-tab-bg { position: absolute; inset: -1px; z-index: 0; border: 1px solid var(--ui-brand-line); border-radius: inherit; background: color-mix(in srgb, var(--ui-brand) 16%, rgb(15 17 23 / .86)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 0 0 1px var(--ui-brand-line); pointer-events: none; }
+.pn-patch-tab-thumb { position: relative; z-index: 1; flex: none; width: 70px; height: 42px; overflow: hidden; border-radius: 7px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+.pn-patch-tab-thumb-img { display: block; width: 100%; height: 100%; background: var(--pn-art) center 25% / cover no-repeat; opacity: .76; filter: saturate(.65); transform: scale(1); transition: transform 280ms var(--ui-ease, cubic-bezier(.22, 1, .36, 1)), opacity 180ms, filter 180ms; }
+.pn-page .pn-patch-tab[aria-pressed="true"] .pn-patch-tab-thumb-img,
+.pn-page .pn-patch-tab:hover:not(:disabled) .pn-patch-tab-thumb-img { opacity: 1; filter: none; }
+.pn-page .pn-patch-tab:hover:not(:disabled) .pn-patch-tab-thumb-img { transform: scale(1.09); }
+.pn-patch-tab-copy { position: relative; z-index: 1; display: grid; gap: 2px; line-height: 1.1; }
+.pn-patch-tab-role { color: var(--ui-text-3); font-size: 11.5px; font-weight: 650; }
+.pn-page .pn-patch-tab[aria-pressed="true"] .pn-patch-tab-role { color: var(--ui-brand); }
+.pn-patch-tab-copy strong { font-size: 19px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pn-hero-number { display: grid; gap: 4px; }
+.pn-hero-kicker { color: var(--ui-brand); font-size: 12px; font-weight: 650; text-shadow: 0 2px 12px rgb(0 0 0 / .8); }
+.pn-hero-number strong { font-size: clamp(54px, 5.4vw, 84px); font-weight: 850; letter-spacing: -.035em; line-height: .95; font-variant-numeric: tabular-nums; text-shadow: 0 6px 28px rgb(0 0 0 / .75); }
+@media (prefers-reduced-motion: reduce) { .pn-hero-backdrop, .pn-page .pn-patch-tab, .pn-patch-tab-thumb-img { animation: none; transition: none; } }

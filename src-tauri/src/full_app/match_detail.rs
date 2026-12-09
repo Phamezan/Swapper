@@ -1,9 +1,10 @@
-use crate::full_app::{self, model};
+use crate::full_app::{self, model, search};
+use crate::runes::ugg_record::{self, SEASON_ID};
 use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::OnceLock, time::Duration};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,6 +120,9 @@ pub struct Detail {
     players: Vec<Player>,
     teams: Vec<Team>,
     timeline: Option<Timeline>,
+    /// Set to `"ugg"` when loaded via the online fallback instead of League Client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
 }
 
 fn extract_stats(stats: &Value) -> BTreeMap<String, Value> {
@@ -456,7 +460,750 @@ fn parse(value: &Value, summoner: &model::Summoner) -> Result<Detail, String> {
         players,
         teams,
         timeline: None,
+        source: None,
     })
+}
+
+const UGG_MATCH_QUERY: &str = "\
+query FetchMatchDetail($matchId: String!, $regionId: String!, $riotUserName: String!, $riotTagLine: String!, $version: String!) {
+  match(matchId: $matchId, regionId: $regionId, riotUserName: $riotUserName, riotTagLine: $riotTagLine, version: $version) {
+    winningTeam
+    matchSummary {
+      matchId queueType matchCreationTime matchDuration win championId
+      kills deaths assists cs jungleCs damage gold visionScore killParticipation
+      level role items summonerSpells runes primaryStyle subStyle
+    }
+    allPlayerRanks {
+      riotUserName riotTagLine
+      rankScores { queueType tier rank lp wins losses seasonId }
+    }
+    historicalData {
+      matchId queueType primaryStyle subStyle runes statShards
+      teamOneOverview { bans baronKills dragonKills gold inhibitorKills kills riftHeraldKills towerKills }
+      teamTwoOverview { bans baronKills dragonKills gold inhibitorKills kills riftHeraldKills towerKills }
+      postGameData {
+        teamId championId riotUserName riotTagLine summonerName role level
+        kills deaths assists cs jungleCs damage damageTaken gold
+        visionScore wardsPlaced items summonerSpells keystone subStyle
+      }
+      metricsData { pid timestamp totalGold riotUserName riotTagLine }
+      timelineData {
+        timestamp eventType teamId killerId victimId
+        buildingType monsterType monsterSubtype position
+        riotUserName riotTagLine victimRiotUserName victimRiotTagLine
+      }
+    }
+  }
+}";
+
+fn ugg_riot_id(row: &Value) -> String {
+    let name = row["riotUserName"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| row["summonerName"].as_str())
+        .unwrap_or("");
+    match row["riotTagLine"]
+        .as_str()
+        .filter(|t| !t.is_empty() && !name.is_empty())
+    {
+        Some(tag) => format!("{name}#{tag}"),
+        None => name.to_string(),
+    }
+}
+
+fn ugg_queue(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "ranked_solo_5x5" => "solo",
+        "ranked_flex_sr" => "flex",
+        "clash" => "clash",
+        "ranked_5s" => "ranked5s",
+        "normal_aram" | "aram" => "aram",
+        _ => "normal",
+    }
+}
+
+fn ugg_rank_for_match(scores: &[Value], game_queue: &str) -> Option<MatchRank> {
+    let solo = ("ranked_solo_5x5", "Solo/Duo");
+    let flex = ("ranked_flex_sr", "Flex");
+    let queues = if game_queue == "flex" {
+        [flex, solo]
+    } else {
+        [solo, flex]
+    };
+    queues.into_iter().find_map(|(key, queue)| {
+        let pick = |only_current: bool| {
+            scores.iter().find(|s| {
+                s["queueType"].as_str().is_some_and(|q| q.eq_ignore_ascii_case(key))
+                    && (!only_current || s["seasonId"].as_i64() == Some(SEASON_ID))
+            })
+        };
+        let ranked = pick(true).or_else(|| pick(false))?;
+        let tier = ranked["tier"].as_str()?.trim().to_ascii_uppercase();
+        if !matches!(
+            tier.as_str(),
+            "IRON"
+                | "BRONZE"
+                | "SILVER"
+                | "GOLD"
+                | "PLATINUM"
+                | "EMERALD"
+                | "DIAMOND"
+                | "MASTER"
+                | "GRANDMASTER"
+                | "CHALLENGER"
+        ) {
+            return None;
+        }
+        let division = if matches!(tier.as_str(), "MASTER" | "GRANDMASTER" | "CHALLENGER") {
+            ""
+        } else {
+            ranked["rank"]
+                .as_str()
+                .filter(|d| matches!(*d, "I" | "II" | "III" | "IV"))
+                .unwrap_or("")
+        };
+        Some(MatchRank {
+            tier,
+            division: division.into(),
+            lp: ranked["lp"].as_u64(),
+            queue: queue.into(),
+        })
+    })
+}
+
+fn ugg_timeline_position(value: &Value) -> Option<TimelinePosition> {
+    if let Some(pos) = timeline_position(value) {
+        return Some(pos);
+    }
+    let arr = value.as_array()?;
+    if let Some(first) = arr.first().and_then(timeline_position) {
+        return Some(first);
+    }
+    if arr.len() >= 2 {
+        let x = arr[0].as_u64().filter(|x| *x <= 15000)?;
+        let y = arr[1].as_u64().filter(|y| *y <= 15000)?;
+        return Some(TimelinePosition { x, y });
+    }
+    None
+}
+
+fn parse_ugg_timeline(historical: &Value, players: &[Player]) -> Option<Timeline> {
+    let sides: BTreeMap<u64, u64> = players
+        .iter()
+        .map(|p| (p.participant_id, p.team_id))
+        .collect();
+    if sides.len() != 10
+        || sides.values().filter(|&&side| side == 100).count() != 5
+        || sides.values().filter(|&&side| side == 200).count() != 5
+    {
+        return None;
+    }
+    let id_by_name: BTreeMap<String, u64> = players
+        .iter()
+        .filter(|p| !p.riot_id.is_empty())
+        .map(|p| (p.riot_id.to_lowercase(), p.participant_id))
+        .collect();
+    let metrics = historical["metricsData"].as_array()?;
+    let mut by_time: BTreeMap<u64, BTreeMap<u64, i64>> = BTreeMap::new();
+    for row in metrics {
+        let Some(ts) = row["timestamp"].as_u64() else { continue };
+        let Some(gold) = row["totalGold"].as_i64().filter(|g| *g >= 0) else { continue };
+        let pid = row["pid"]
+            .as_u64()
+            .filter(|id| sides.contains_key(id))
+            .or_else(|| id_by_name.get(&ugg_riot_id(row).to_lowercase()).copied());
+        if let Some(pid) = pid {
+            by_time.entry(ts).or_default().insert(pid, gold);
+        }
+    }
+    let mut frames = Vec::new();
+    for (timestamp, golds) in by_time {
+        if golds.len() != 10 {
+            continue;
+        }
+        let mut totals = [0i64; 2];
+        let mut complete = true;
+        for (&id, &side) in &sides {
+            let Some(&gold) = golds.get(&id) else {
+                complete = false;
+                break;
+            };
+            let idx = usize::from(side == 200);
+            let Some(sum) = totals[idx].checked_add(gold) else {
+                complete = false;
+                break;
+            };
+            totals[idx] = sum;
+        }
+        if !complete {
+            continue;
+        }
+        if let Some(gold_diff) = totals[0].checked_sub(totals[1]) {
+            frames.push(TimelineFrame {
+                timestamp,
+                gold_diff,
+                blue_gold: totals[0],
+                red_gold: totals[1],
+            });
+        }
+    }
+    if frames.len() < 2
+        || frames
+            .windows(2)
+            .any(|pair| pair[0].timestamp >= pair[1].timestamp)
+    {
+        return None;
+    }
+    let start = frames.first()?.timestamp;
+    let end = frames.last()?.timestamp;
+    let resolve_actor = |event: &Value, id_key: &str, name_key: &str, tag_key: &str| -> Option<u64> {
+        event[id_key]
+            .as_u64()
+            .filter(|id| sides.contains_key(id))
+            .or_else(|| {
+                let name = event[name_key].as_str().filter(|s| !s.is_empty())?;
+                let full = match event[tag_key].as_str().filter(|t| !t.is_empty()) {
+                    Some(tag) => format!("{name}#{tag}"),
+                    None => name.to_string(),
+                };
+                id_by_name.get(&full.to_lowercase()).copied()
+            })
+    };
+    let mut events: Vec<TimelineEvent> = historical["timelineData"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            let timestamp = event["timestamp"]
+                .as_u64()
+                .filter(|t| *t >= start && *t <= end)?;
+            let kind = event["eventType"].as_str()?.to_ascii_lowercase();
+            if kind == "champion_kill" {
+                let killer_id = resolve_actor(event, "killerId", "riotUserName", "riotTagLine")?;
+                let victim_id = resolve_actor(event, "victimId", "victimRiotUserName", "victimRiotTagLine")?;
+                let team_id = *sides.get(&killer_id)?;
+                if team_id == *sides.get(&victim_id)? {
+                    return None;
+                }
+                return Some(TimelineEvent {
+                    timestamp,
+                    team_id,
+                    label: "Champion kill".into(),
+                    killer_id: Some(killer_id),
+                    victim_id: Some(victim_id),
+                    position: ugg_timeline_position(&event["position"]),
+                });
+            }
+            if kind == "building_kill" {
+                let label = match event["buildingType"].as_str()?.to_ascii_lowercase().as_str() {
+                    "tower_building" => "Tower",
+                    "inhibitor_building" => "Inhibitor",
+                    _ => return None,
+                };
+                // On u.gg (as on LCU), teamId on a building_kill is the side that LOST the structure.
+                let team_id = match event["teamId"].as_u64() {
+                    Some(100) => 200,
+                    Some(200) => 100,
+                    _ => resolve_actor(event, "killerId", "riotUserName", "riotTagLine")
+                        .and_then(|id| sides.get(&id).copied())?,
+                };
+                return Some(TimelineEvent {
+                    timestamp,
+                    team_id,
+                    label: label.into(),
+                    killer_id: None,
+                    victim_id: None,
+                    position: None,
+                });
+            }
+            if kind == "monster_kill" || kind == "elite_monster_kill" {
+                let monster = event["monsterType"].as_str()?.to_ascii_lowercase();
+                let sub = event["monsterSubtype"].as_str().unwrap_or("").to_ascii_lowercase();
+                let label = match monster.as_str() {
+                    "dragon" if sub == "elder_dragon" => "Elder",
+                    "dragon" => "Dragon",
+                    "baron_nashor" => "Baron",
+                    "riftherald" => "Herald",
+                    "horde" => "Grub",
+                    _ => return None,
+                };
+                let team_id = event["teamId"]
+                    .as_u64()
+                    .filter(|&t| t == 100 || t == 200)
+                    .or_else(|| {
+                        resolve_actor(event, "killerId", "riotUserName", "riotTagLine")
+                            .and_then(|id| sides.get(&id).copied())
+                    })?;
+                return Some(TimelineEvent {
+                    timestamp,
+                    team_id,
+                    label: label.into(),
+                    killer_id: None,
+                    victim_id: None,
+                    position: None,
+                });
+            }
+            None
+        })
+        .collect();
+    events.sort_by_key(|event| event.timestamp);
+    Some(Timeline { frames, events })
+}
+
+fn ugg_team_objectives(overview: &Value) -> Vec<Objective> {
+    [
+        ("Dragons", "dragonKills"),
+        ("Heralds", "riftHeraldKills"),
+        ("Barons", "baronKills"),
+        ("Towers", "towerKills"),
+        ("Inhibitors", "inhibitorKills"),
+    ]
+    .into_iter()
+    .filter_map(|(label, key)| {
+        overview[key].as_u64().map(|kills| Objective {
+            label: label.into(),
+            kills,
+        })
+    })
+    .collect()
+}
+
+fn ugg_team_bans(overview: &Value) -> Vec<i64> {
+    overview["bans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_i64().filter(|n| *n > 0))
+        .collect()
+}
+
+/// Parses a u.gg `match` GraphQL response into Swapper's `Detail` structure.
+fn parse_ugg_detail(body: &Value, game_id: u64, perspective: &str) -> Result<Detail, String> {
+    if body["errors"]
+        .as_array()
+        .is_some_and(|errors| !errors.is_empty())
+    {
+        return Err("u.gg couldn't load this match. Try again shortly.".into());
+    }
+    let matched = body
+        .pointer("/data/match")
+        .filter(|v| v.is_object())
+        .ok_or("u.gg couldn't load this match. Try again shortly.")?;
+    let historical = matched
+        .get("historicalData")
+        .filter(|v| v.is_object())
+        .ok_or("Match details couldn't load from u.gg.")?;
+    let summary = &matched["matchSummary"];
+    let returned_id = summary["matchId"]
+        .as_u64()
+        .or_else(|| historical["matchId"].as_str().and_then(|s| s.parse::<u64>().ok()))
+        .or_else(|| historical["matchId"].as_u64());
+    if let Some(id) = returned_id {
+        if id != game_id {
+            return Err("That match changed. Go back and open it again.".into());
+        }
+    }
+    let post = historical["postGameData"]
+        .as_array()
+        .filter(|rows| !rows.is_empty())
+        .ok_or("Players couldn't load from u.gg. Try again.")?;
+    let queue_raw = summary["queueType"]
+        .as_str()
+        .or_else(|| historical["queueType"].as_str())
+        .unwrap_or("");
+    let queue = ugg_queue(queue_raw);
+    let duration = summary["matchDuration"]
+        .as_u64()
+        .filter(|d| *d > 0)
+        .ok_or("Match details couldn't load from u.gg.")?;
+    let created_at = summary["matchCreationTime"].as_u64().unwrap_or(0);
+    let winning_team = matched["winningTeam"]
+        .as_u64()
+        .filter(|&t| t == 100 || t == 200);
+
+    // Map Riot IDs to u.gg's 1..=10 participant IDs from metricsData so timeline events align.
+    let mut pid_by_name: BTreeMap<String, u64> = BTreeMap::new();
+    for row in historical["metricsData"].as_array().into_iter().flatten() {
+        if let Some(pid) = row["pid"].as_u64().filter(|id| (1..=10).contains(id)) {
+            let name = ugg_riot_id(row).to_lowercase();
+            if !name.is_empty() {
+                pid_by_name.entry(name).or_insert(pid);
+            }
+        }
+    }
+    let mut ranks_by_name: BTreeMap<String, Option<MatchRank>> = BTreeMap::new();
+    for entry in matched["allPlayerRanks"].as_array().into_iter().flatten() {
+        let name = ugg_riot_id(entry).to_lowercase();
+        if name.is_empty() {
+            continue;
+        }
+        let rank = entry["rankScores"]
+            .as_array()
+            .and_then(|scores| ugg_rank_for_match(scores, queue));
+        ranks_by_name.insert(name, rank);
+    }
+
+    // Identify the viewed player, falling back to champion + winning side if renamed.
+    let mut me_index = post
+        .iter()
+        .position(|p| ugg_riot_id(p).eq_ignore_ascii_case(perspective));
+    if me_index.is_none() {
+        if let Some(champ) = summary["championId"].as_i64() {
+            let expected_team = summary["win"]
+                .as_bool()
+                .zip(winning_team)
+                .map(|(win, w)| if win { w } else if w == 100 { 200 } else { 100 });
+            let matches: Vec<usize> = post
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| {
+                    p["championId"].as_i64() == Some(champ)
+                        && expected_team.is_none_or(|t| p["teamId"].as_u64() == Some(t))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            if matches.len() == 1 {
+                me_index = Some(matches[0]);
+            }
+        }
+    }
+    let me_index = me_index.ok_or("That player isn't in this match.")?;
+
+    // Compute performance scores using the exact same weighted formula as LCU matches.
+    let synthetic: Vec<Value> = post
+        .iter()
+        .map(|p| {
+            let mut stats = serde_json::Map::new();
+            for (dst, src) in [
+                ("kills", "kills"),
+                ("deaths", "deaths"),
+                ("assists", "assists"),
+                ("totalDamageDealtToChampions", "damage"),
+                ("totalMinionsKilled", "cs"),
+                ("neutralMinionsKilled", "jungleCs"),
+                ("visionScore", "visionScore"),
+            ] {
+                if let Some(v) = p[src].as_u64() {
+                    stats.insert(dst.into(), json!(v));
+                }
+            }
+            json!({ "stats": stats })
+        })
+        .collect();
+    let scores = model::performance_scores(&synthetic);
+
+    let me_runes: Vec<i64> = historical["runes"]
+        .as_array()
+        .or_else(|| summary["runes"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_i64().filter(|n| *n > 0))
+        .chain(
+            historical["statShards"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| id.as_i64().filter(|n| *n > 0)),
+        )
+        .collect();
+
+    let mut used_pids = std::collections::BTreeSet::new();
+    let mut players: Vec<Player> = post
+        .iter()
+        .enumerate()
+        .filter_map(|(index, p)| {
+            let team_id = p["teamId"].as_u64().filter(|&t| t == 100 || t == 200)?;
+            let champion_id = p["championId"].as_i64()?;
+            let riot_id = ugg_riot_id(p);
+            let me = index == me_index;
+            let pid = pid_by_name
+                .get(&riot_id.to_lowercase())
+                .copied()
+                .filter(|id| used_pids.insert(*id))
+                .unwrap_or_else(|| {
+                    let next = (1..=20u64).find(|id| !used_pids.contains(id)).unwrap_or(index as u64 + 1);
+                    used_pids.insert(next);
+                    next
+                });
+            let n = |key: &str| p[key].as_u64();
+            let lane_cs = n("cs");
+            let jungle_cs = n("jungleCs");
+            let cs = match (lane_cs, jungle_cs) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+            let mut items: Vec<i64> = p["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|id| id.as_i64().unwrap_or(0))
+                .collect();
+            items.resize(7, 0);
+            let spells: Vec<i64> = p["summonerSpells"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| id.as_i64().filter(|n| *n > 0))
+                .collect();
+            let mut keystone = p["keystone"].as_i64().filter(|id| *id > 0);
+            let mut secondary_style = p["subStyle"].as_i64().filter(|id| *id > 0);
+            let perks = if me {
+                if keystone.is_none() {
+                    keystone = me_runes.first().copied();
+                }
+                if secondary_style.is_none() {
+                    secondary_style = historical["subStyle"]
+                        .as_i64()
+                        .or_else(|| summary["subStyle"].as_i64())
+                        .filter(|id| *id > 0);
+                }
+                me_runes.clone()
+            } else {
+                Vec::new()
+            };
+            let score = scores.as_ref().map(|scores| scores[index]);
+            let placement = score.map(|own| {
+                1 + scores
+                    .as_ref()
+                    .unwrap()
+                    .iter()
+                    .filter(|s| **s > own + 1e-7)
+                    .count() as u8
+            });
+            let (rank, rank_loaded) = match ranks_by_name.get(&riot_id.to_lowercase()) {
+                Some(found) => (found.clone(), true),
+                None => (None, false),
+            };
+            let mut stats = BTreeMap::new();
+            for (dst, val) in [
+                ("kills", n("kills")),
+                ("deaths", n("deaths")),
+                ("assists", n("assists")),
+                ("champLevel", n("level")),
+                ("totalDamageDealtToChampions", n("damage")),
+                ("totalDamageTaken", n("damageTaken")),
+                ("visionScore", n("visionScore")),
+                ("wardsPlaced", n("wardsPlaced")),
+                ("goldEarned", n("gold")),
+                ("totalMinionsKilled", lane_cs),
+                ("neutralMinionsKilled", jungle_cs),
+            ] {
+                if let Some(v) = val {
+                    stats.insert(dst.into(), json!(v));
+                }
+            }
+            Some(Player {
+                participant_id: pid,
+                team_id,
+                champion_id,
+                riot_id,
+                me,
+                role: search::season::role(&p["role"]).into(),
+                level: n("level"),
+                spells,
+                perks,
+                keystone,
+                secondary_style,
+                kills: n("kills"),
+                deaths: n("deaths"),
+                assists: n("assists"),
+                cs,
+                damage: n("damage"),
+                gold: n("gold"),
+                vision: n("visionScore"),
+                damage_taken: n("damageTaken"),
+                wards_placed: n("wardsPlaced"),
+                wards_killed: None,
+                items,
+                placement,
+                score,
+                rank,
+                rank_loaded,
+                stats,
+            })
+        })
+        .collect();
+    players.sort_by_key(|p| (p.team_id, p.participant_id));
+
+    let own = players
+        .iter()
+        .find(|p| p.me)
+        .ok_or("That player isn't in this match.")?;
+    let own_win = winning_team
+        .map(|w| w == own.team_id)
+        .or_else(|| summary["win"].as_bool())
+        .unwrap_or(false);
+    let teams: Vec<Team> = [(100u64, "teamOneOverview"), (200u64, "teamTwoOverview")]
+        .into_iter()
+        .map(|(team_id, key)| {
+            let overview = &historical[key];
+            let win = winning_team
+                .map(|w| w == team_id)
+                .or_else(|| summary["win"].as_bool().map(|w| if team_id == own.team_id { w } else { !w }));
+            Team {
+                team_id,
+                win,
+                objectives: if players.len() == 10 {
+                    ugg_team_objectives(overview)
+                } else {
+                    Vec::new()
+                },
+                bans: ugg_team_bans(overview),
+            }
+        })
+        .collect();
+
+    let timeline = parse_ugg_timeline(historical, &players);
+
+    // Build the summary `model::Game` from the viewed player's perspective.
+    let minutes = duration as f64 / 60.0;
+    let own_team_players: Vec<&Player> = players.iter().filter(|p| p.team_id == own.team_id).collect();
+    let team_total = |extract: fn(&Player) -> Option<u64>| -> Option<f64> {
+        if own_team_players.len() != 5 {
+            return None;
+        }
+        let sum: u64 = own_team_players.iter().map(|p| extract(p)).sum::<Option<u64>>()?;
+        (sum > 0).then_some(sum as f64)
+    };
+    let kills = own.kills.unwrap_or(0);
+    let deaths = own.deaths.unwrap_or(0);
+    let assists = own.assists.unwrap_or(0);
+    let model_players: Vec<model::Player> = players
+        .iter()
+        .filter(|p| p.team_id == own.team_id)
+        .chain(players.iter().filter(|p| p.team_id != own.team_id))
+        .map(|p| model::Player {
+            champion_id: p.champion_id,
+            riot_id: p.riot_id.clone(),
+            puuid: String::new(),
+            me: p.me,
+            ally: p.team_id == own.team_id,
+            role: p.role.clone(),
+            kills: p.kills.unwrap_or(0),
+            deaths: p.deaths.unwrap_or(0),
+            assists: p.assists.unwrap_or(0),
+            cs: p.cs.unwrap_or(0),
+            damage: p.damage.unwrap_or(0),
+            gold: p.gold.unwrap_or(0),
+            vision: p.vision.unwrap_or(0),
+            items: p.items.clone(),
+        })
+        .collect();
+    let opponent = model::lane_opponent(&model_players);
+    let game = model::Game {
+        id: game_id,
+        queue: queue.into(),
+        champion_id: own.champion_id,
+        created_at,
+        duration,
+        win: own_win,
+        kills,
+        deaths,
+        assists,
+        metrics: [
+            Some((kills + assists) as f64 / deaths.max(1) as f64),
+            team_total(|p| p.kills).map(|total| (100.0 * (kills + assists) as f64 / total).min(100.0)),
+            own.cs.map(|c| c as f64 / minutes),
+            own.damage.map(|d| d as f64 / minutes),
+            own.damage
+                .zip(team_total(|p| p.damage))
+                .map(|(d, total)| 100.0 * d as f64 / total),
+            own.vision.map(|v| v as f64 / minutes),
+        ],
+        items: own.items.clone(),
+        spells: own.spells.clone(),
+        keystone: own.keystone.unwrap_or(0),
+        cs: own.cs.unwrap_or(0),
+        level: own.level.unwrap_or(0),
+        role: own.role.clone(),
+        placement: own.placement.unwrap_or(0),
+        lp_change: None,
+        opponent,
+        players: model_players,
+    };
+
+    Ok(Detail {
+        game,
+        players,
+        teams,
+        timeline,
+        source: Some("ugg".into()),
+    })
+}
+
+async fn resolve_ugg_region(
+    app: &tauri::AppHandle,
+    perspective: &str,
+    hint: Option<&str>,
+) -> Option<&'static str> {
+    if let Some(region) = hint.and_then(ugg_record::region_id) {
+        return Some(region);
+    }
+    let id_for_saved = perspective.to_string();
+    if let Ok(Some(saved)) = tokio::task::spawn_blocking(move || search::saved_region(&id_for_saved)).await {
+        if let Some(region) = ugg_record::region_id(&saved) {
+            return Some(region);
+        }
+    }
+    if let Ok(config) = app.state::<crate::AppState>().config.lock() {
+        for account in &config.accounts {
+            let matches = account
+                .riot_id()
+                .is_some_and(|id| id.eq_ignore_ascii_case(perspective));
+            if matches {
+                if let Some(region) = account.region.as_deref().and_then(ugg_record::region_id) {
+                    return Some(region);
+                }
+            }
+        }
+    }
+    let (name, tag) = search::riot_id(perspective).ok()?;
+    let found = search::season::identity(name, tag, None).await?;
+    ugg_record::region_id(found.region)
+}
+
+async fn fetch_ugg_detail(
+    app: &tauri::AppHandle,
+    game_id: u64,
+    perspective: &str,
+    region_hint: Option<&str>,
+) -> Result<Detail, String> {
+    let (name, tag) = search::riot_id(perspective)
+        .map_err(|_| "Open League Client to load this match.".to_string())?;
+    let region_id = resolve_ugg_region(app, perspective, region_hint)
+        .await
+        .ok_or_else(|| "Couldn't find this player's region on u.gg. Open League Client and try again.".to_string())?;
+    let version = search::season::match_version(name, tag, region_id, game_id)
+        .await
+        .ok_or_else(|| "This match isn't available on u.gg yet. Open League Client or try again shortly.".to_string())?;
+    let body = search::season::post(json!({
+        "query": UGG_MATCH_QUERY,
+        "variables": {
+            "matchId": game_id.to_string(),
+            "regionId": region_id,
+            "riotUserName": name,
+            "riotTagLine": tag,
+            "version": version,
+        }
+    }))
+    .await?;
+    parse_ugg_detail(&body, game_id, perspective)
+}
+
+async fn store_detail(key: (u64, String), detail: &Detail) {
+    {
+        let mut cache = CACHE.get_or_init(Default::default).lock().await;
+        if cache.matches.len() >= 20 {
+            cache.matches.clear();
+        }
+        cache.matches.insert(key.clone(), detail.clone());
+    }
+    if let Some(path) = saved_path() {
+        let detail = detail.clone();
+        let _ = tokio::task::spawn_blocking(move || save_detail_at(&path, &key, &detail)).await;
+    }
 }
 
 #[derive(Default)]
@@ -589,6 +1336,7 @@ pub async fn full_app_match_detail(
     window: tauri::WebviewWindow,
     game_id: u64,
     riot_id: Option<String>,
+    region: Option<String>,
 ) -> Result<Detail, String> {
     if window.label() != full_app::LABEL || !full_app::enabled(&app) {
         return Err("The full app is closed. Reopen it and try again.".into());
@@ -598,18 +1346,50 @@ pub async fn full_app_match_detail(
     let known = riot_id
         .clone()
         .or_else(|| full_app::read_cache().map(|snapshot| snapshot.summoner.riot_id));
-    if let Some(perspective) = known {
-        valid_perspective(&perspective)?;
+    if let Some(perspective) = known.as_deref() {
+        valid_perspective(perspective)?;
         let key = (game_id, perspective.to_lowercase());
         let remembered = CACHE.get_or_init(Default::default).lock().await.matches.get(&key).cloned();
         if let Some(detail) = remembered.or_else(|| saved_detail_at(&saved_path()?, &key)) {
             return Ok(detail);
         }
     }
-    let client = crate::runes::lcu().await.map_err(|e| e.to_string())?;
-    let current = get(&client, "/lol-summoner/v1/current-summoner").await?;
-    let owner =
-        model::summoner(&current).ok_or("Open League Client to load this match.")?;
+    let client = match crate::runes::lcu().await {
+        Ok(client) => client,
+        Err(lcu_err) => {
+            if let Some(perspective) = known {
+                let key = (game_id, perspective.to_lowercase());
+                let detail = fetch_ugg_detail(&app, game_id, &perspective, region.as_deref()).await?;
+                store_detail(key, &detail).await;
+                return Ok(detail);
+            }
+            return Err(lcu_err.to_string());
+        }
+    };
+    let current = match get(&client, "/lol-summoner/v1/current-summoner").await {
+        Ok(current) => current,
+        Err(lcu_err) => {
+            if let Some(perspective) = known {
+                let key = (game_id, perspective.to_lowercase());
+                let detail = fetch_ugg_detail(&app, game_id, &perspective, region.as_deref()).await?;
+                store_detail(key, &detail).await;
+                return Ok(detail);
+            }
+            return Err(lcu_err);
+        }
+    };
+    let owner = match model::summoner(&current) {
+        Some(owner) => owner,
+        None => {
+            if let Some(perspective) = known {
+                let key = (game_id, perspective.to_lowercase());
+                let detail = fetch_ugg_detail(&app, game_id, &perspective, region.as_deref()).await?;
+                store_detail(key, &detail).await;
+                return Ok(detail);
+            }
+            return Err("Open League Client to load this match.".into());
+        }
+    };
     let perspective = riot_id.unwrap_or_else(|| owner.riot_id.clone());
     valid_perspective(&perspective)?;
     let key = (game_id, perspective.to_lowercase());
@@ -624,10 +1404,21 @@ pub async fn full_app_match_detail(
     };
     let value = match get(&client, &format!("/lol-match-history/v1/games/{game_id}")).await {
         Ok(value) => value,
-        // Not filed yet: the end-of-game copy stands in, uncached so the full one replaces it.
+        // Not filed yet or on another shard: check the just-ended copy, then fall back to u.gg.
         Err(error) => {
-            let ended = ENDED.lock().ok().and_then(|ended| ended.clone()).filter(|detail| detail.game.id == game_id);
-            return ended.filter(|_| perspective.eq_ignore_ascii_case(&owner.riot_id)).ok_or(error);
+            let ended = ENDED
+                .lock()
+                .ok()
+                .and_then(|ended| ended.clone())
+                .filter(|detail| detail.game.id == game_id);
+            if let Some(detail) = ended.filter(|_| perspective.eq_ignore_ascii_case(&owner.riot_id)) {
+                return Ok(detail);
+            }
+            if let Ok(detail) = fetch_ugg_detail(&app, game_id, &perspective, region.as_deref()).await {
+                store_detail(key, &detail).await;
+                return Ok(detail);
+            }
+            return Err(error);
         }
     };
     if value["gameId"].as_u64() != Some(game_id) {
@@ -1013,5 +1804,210 @@ mod tests {
             .teams
             .iter()
             .all(|team| team.objectives.is_empty()));
+    }
+
+    fn ugg_fixture() -> Value {
+        let mut post = Vec::new();
+        let mut metrics = Vec::new();
+        let mut ranks = Vec::new();
+        // Deliberately order postGameData out of participantId order, just like live u.gg.
+        let roles = [4u64, 1, 5, 3, 2];
+        for i in 0..10usize {
+            let team_id = if i < 5 { 100 } else { 200 };
+            let pid = (i + 1) as u64;
+            let name = format!("Player{pid}");
+            let tag = "EUW";
+            let role = roles[i % 5];
+            let is_me = pid == 8;
+            post.push(json!({
+                "teamId": team_id,
+                "championId": 100 + pid as i64,
+                "riotUserName": name,
+                "riotTagLine": tag,
+                "summonerName": "",
+                "role": role,
+                "level": 14 + (pid % 4),
+                "kills": if is_me { 9 } else { 3 },
+                "deaths": if is_me { 2 } else { 4 },
+                "assists": if is_me { 8 } else { 5 },
+                "cs": 180 + pid * 5,
+                "jungleCs": if role == 1 { 110 } else { 4 },
+                "damage": if is_me { 28000 } else { 14000 },
+                "damageTaken": 19000,
+                "gold": 12000 + pid * 200,
+                "visionScore": 24,
+                "wardsPlaced": 9,
+                "items": [3152, 3020, 4645, 0, 0, 0, 3364],
+                "summonerSpells": [4, 12],
+                "keystone": 8230,
+                "subStyle": 8400,
+            }));
+            metrics.push(json!({
+                "pid": pid, "timestamp": 0, "totalGold": 500,
+                "riotUserName": name, "riotTagLine": tag
+            }));
+            metrics.push(json!({
+                "pid": pid, "timestamp": 60000, "totalGold": if team_id == 100 { 1200 } else { 1500 },
+                "riotUserName": name, "riotTagLine": tag
+            }));
+            if pid == 8 {
+                ranks.push(json!({
+                    "riotUserName": name, "riotTagLine": tag,
+                    "rankScores": [
+                        {"queueType": "ranked_solo_5x5", "tier": "challenger", "rank": "I", "lp": 1150, "wins": 90, "losses": 60, "seasonId": SEASON_ID},
+                        {"queueType": "ranked_flex_sr", "tier": "diamond", "rank": "II", "lp": 40, "wins": 10, "losses": 5, "seasonId": SEASON_ID}
+                    ]
+                }));
+            } else if pid == 1 {
+                ranks.push(json!({
+                    "riotUserName": name, "riotTagLine": tag,
+                    "rankScores": [
+                        {"queueType": "ranked_solo_5x5", "tier": "emerald", "rank": "III", "lp": 55, "wins": 20, "losses": 18, "seasonId": SEASON_ID}
+                    ]
+                }));
+            } else if pid == 2 {
+                // Present in allPlayerRanks with empty rankScores => Unranked, rank_loaded = true.
+                ranks.push(json!({
+                    "riotUserName": name, "riotTagLine": tag,
+                    "rankScores": []
+                }));
+            }
+        }
+        post.reverse();
+        json!({
+            "data": {
+                "match": {
+                    "winningTeam": 200,
+                    "matchSummary": {
+                        "matchId": 8421752997u64,
+                        "queueType": "ranked_solo_5x5",
+                        "matchCreationTime": 1792168583474u64,
+                        "matchDuration": 1800,
+                        "win": true,
+                        "championId": 108,
+                        "kills": 9, "deaths": 2, "assists": 8,
+                        "cs": 220, "jungleCs": 4, "damage": 28000, "gold": 13600,
+                        "visionScore": 24, "level": 14, "role": 5,
+                        "items": [3152, 3020, 4645, 0, 0, 0, 3364],
+                        "summonerSpells": [4, 12],
+                        "runes": [8230, 8226, 8210, 8237, 8444, 8242],
+                        "primaryStyle": 8200,
+                        "subStyle": 8400
+                    },
+                    "allPlayerRanks": ranks,
+                    "historicalData": {
+                        "matchId": "8421752997",
+                        "queueType": "ranked_solo_5x5",
+                        "primaryStyle": 8200,
+                        "subStyle": 8400,
+                        "runes": [8230, 8226, 8210, 8237, 8444, 8242],
+                        "statShards": [5008, 5008, 5011],
+                        "teamOneOverview": {
+                            "bans": [76, -1, 157, 111, -1],
+                            "baronKills": 0, "dragonKills": 1, "gold": 63000,
+                            "inhibitorKills": 0, "kills": 15, "riftHeraldKills": 0, "towerKills": 2
+                        },
+                        "teamTwoOverview": {
+                            "bans": [-1, 64, 78, 117, 236],
+                            "baronKills": 1, "dragonKills": 3, "gold": 68000,
+                            "inhibitorKills": 2, "kills": 21, "riftHeraldKills": 1, "towerKills": 9
+                        },
+                        "postGameData": post,
+                        "metricsData": metrics,
+                        "timelineData": [
+                            {"timestamp": 15000, "eventType": "ward_placed", "riotUserName": "Player8", "riotTagLine": "EUW"},
+                            {"timestamp": 30000, "eventType": "champion_kill", "riotUserName": "Player8", "riotTagLine": "EUW",
+                             "victimId": 3, "victimRiotUserName": "Player3", "victimRiotTagLine": "EUW",
+                             "position": [{"x": 7500, "y": 7500}]},
+                            {"timestamp": 40000, "eventType": "monster_kill", "monsterType": "dragon", "monsterSubtype": "elder_dragon",
+                             "riotUserName": "Player7", "riotTagLine": "EUW"},
+                            {"timestamp": 50000, "eventType": "building_kill", "buildingType": "tower_building",
+                             "teamId": 100, "killerId": 8}
+                        ]
+                    }
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn parses_full_ugg_match_detail_with_ranks_objectives_bans_and_timeline() {
+        let detail = parse_ugg_detail(&ugg_fixture(), 8421752997, "player8#euw").unwrap();
+        assert_eq!(detail.source.as_deref(), Some("ugg"));
+        assert_eq!(detail.game.id, 8421752997);
+        assert_eq!(detail.game.queue, "solo");
+        assert!(detail.game.win);
+        assert_eq!(detail.game.champion_id, 108);
+        assert_eq!(detail.game.role, "mid");
+        assert_eq!(detail.players.len(), 10);
+        // Players sorted by team (100 then 200), participant_id aligned with metricsData (1..=10).
+        assert_eq!(
+            detail.players.iter().map(|p| p.participant_id).collect::<Vec<_>>(),
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        );
+        let me = detail.players.iter().find(|p| p.me).unwrap();
+        assert_eq!(me.participant_id, 8);
+        assert_eq!(me.team_id, 200);
+        assert_eq!(me.perks, vec![8230, 8226, 8210, 8237, 8444, 8242, 5008, 5008, 5011]);
+        assert_eq!(me.keystone, Some(8230));
+        assert_eq!(me.secondary_style, Some(8400));
+        assert_eq!(me.placement, Some(1));
+        assert!(me.score.is_some());
+        assert!(me.rank_loaded);
+        let me_rank = me.rank.as_ref().unwrap();
+        assert_eq!((me_rank.tier.as_str(), me_rank.division.as_str(), me_rank.lp, me_rank.queue.as_str()),
+            ("CHALLENGER", "", Some(1150), "Solo/Duo"));
+        // Other players keep keystone/secondary_style for Scoreboard, empty perks, and proper rank_loaded state.
+        let p1 = &detail.players[0];
+        assert!(p1.perks.is_empty() && p1.keystone == Some(8230) && p1.secondary_style == Some(8400));
+        assert!(p1.rank_loaded);
+        assert_eq!(p1.rank.as_ref().unwrap().division, "III");
+        let p2 = &detail.players[1];
+        assert!(p2.rank_loaded && p2.rank.is_none());
+        let p3 = &detail.players[2];
+        assert!(!p3.rank_loaded && p3.rank.is_none());
+        // Stats map exposes observed fields without inventing missing LCU-only fields.
+        assert_eq!(me.stats["totalDamageDealtToChampions"], 28000);
+        assert_eq!(me.stats["goldEarned"], 13600);
+        assert!(!me.stats.contains_key("firstBloodKill"));
+        // Teams carry win, objectives and non-skipped bans.
+        assert_eq!(detail.teams[0].win, Some(false));
+        assert_eq!(detail.teams[0].bans, vec![76, 157, 111]);
+        assert_eq!(detail.teams[1].win, Some(true));
+        assert_eq!(detail.teams[1].bans, vec![64, 78, 117, 236]);
+        assert_eq!(detail.teams[1].objectives.iter().find(|o| o.label == "Towers").map(|o| o.kills), Some(9));
+        // Timeline gold frames and events (kill with position, elder dragon, tower flipped to killer side 200).
+        let tl = detail.timeline.as_ref().unwrap();
+        assert_eq!(tl.frames.len(), 2);
+        assert_eq!((tl.frames[1].blue_gold, tl.frames[1].red_gold, tl.frames[1].gold_diff), (6000, 7500, -1500));
+        assert_eq!(tl.events.len(), 3);
+        assert_eq!((tl.events[0].label.as_str(), tl.events[0].killer_id, tl.events[0].victim_id, tl.events[0].team_id),
+            ("Champion kill", Some(8), Some(3), 200));
+        assert_eq!(tl.events[0].position.as_ref().map(|p| (p.x, p.y)), Some((7500, 7500)));
+        assert_eq!((tl.events[1].label.as_str(), tl.events[1].team_id), ("Elder", 200));
+        assert_eq!((tl.events[2].label.as_str(), tl.events[2].team_id), ("Tower", 200));
+        // Lane opponent on summary game resolves to blue mid (Player3, champ 103).
+        let opp = detail.game.opponent.map(|i| detail.game.players[i as usize].champion_id);
+        assert_eq!(opp, Some(103));
+    }
+
+    #[test]
+    fn ugg_detail_degrades_gracefully_without_timeline_or_ranks_and_rejects_bad_payloads() {
+        let mut partial = ugg_fixture();
+        partial["data"]["match"]["historicalData"]["metricsData"] = Value::Null;
+        partial["data"]["match"]["historicalData"]["timelineData"] = Value::Null;
+        partial["data"]["match"]["allPlayerRanks"] = Value::Null;
+        let detail = parse_ugg_detail(&partial, 8421752997, "Player8#EUW").unwrap();
+        assert!(detail.timeline.is_none());
+        assert_eq!(detail.players.len(), 10);
+        assert!(detail.players.iter().all(|p| !p.rank_loaded && p.rank.is_none()));
+        assert!(detail.players.iter().any(|p| p.me));
+
+        // Mismatched match id, GraphQL errors, and missing player are cleanly rejected.
+        assert!(parse_ugg_detail(&ugg_fixture(), 999999, "Player8#EUW").is_err());
+        assert!(parse_ugg_detail(&json!({"errors": [{"message": "match_read_error"}]}), 8421752997, "Player8#EUW").is_err());
+        let mut no_me = ugg_fixture();
+        no_me["data"]["match"]["matchSummary"]["championId"] = json!(999);
+        assert!(parse_ugg_detail(&no_me, 8421752997, "Missing#EUW").is_err());
     }
 }

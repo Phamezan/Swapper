@@ -467,7 +467,7 @@
   border-color: var(--cv-focus);
   border-radius: 4px;
 }
-.cv-patch, .cv-back, .cv-search, .cv-duos-toggle {
+.cv-patch, .cv-back, .cv-duos-toggle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -483,12 +483,7 @@
 .cv-back:hover { border-color: var(--cv-focus); }
 .cv-duos-toggle { cursor: pointer; }
 .cv-duos-toggle[aria-pressed="true"] { border-color: var(--cv-focus); color: var(--cv-gold); }
-.cv-search { color: var(--cv-muted); width: clamp(155px, 20cqi, 255px); }
-.cv-search svg { flex: none; }
-.cv-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--cv-ink); font: inherit; }
-.cv-search input::placeholder { color: var(--cv-muted); opacity: 1; }
-.cv-search:focus-within { outline: 2px solid var(--cv-gold); outline-offset: 1px; }
-.fa-frame .cv-search input:focus-visible { outline: none; }
+.cv-search { width: clamp(155px, 20cqi, 255px); }
 .cv-spotlight { display: grid; gap: 11px; }
 .cv-spotlight > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .cv-page .cv-spotlight-card {

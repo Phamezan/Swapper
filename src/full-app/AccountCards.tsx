@@ -1,7 +1,7 @@
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, ChevronDown, ChevronUp, MoreHorizontal, ShieldCheck, Wrench } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, MoreHorizontal, ShieldCheck, Wrench } from "@/components/icons/lucide";
 import { AddAccountIcon, GripIcon, PlayIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./ui/icons";
 import type { Account } from "../App";
 import type { LaunchTarget } from "../app/types";

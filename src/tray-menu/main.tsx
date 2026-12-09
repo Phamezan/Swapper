@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { MotionConfig } from "motion/react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Pencil, Power, Trash2 } from "lucide-react";
+import { Pencil, Power, Trash2 } from "@/components/icons/lucide";
 import { AddAccountIcon, DashboardIcon, RefreshIcon, SettingsIcon } from "../full-app/ui/icons";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import "../theme.css";
@@ -73,4 +74,8 @@ function TrayMenu() {
 }
 
 disableDefaultContextMenu();
-createRoot(document.getElementById("root")!).render(<TrayMenu />);
+createRoot(document.getElementById("root")!).render(
+  <MotionConfig reducedMotion="user">
+    <TrayMenu />
+  </MotionConfig>,
+);

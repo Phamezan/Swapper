@@ -271,3 +271,15 @@ export function teamAverageDamage(players: { damage: number | null }[]): number 
 
 /** Share of `max` as a 0-100 bar width; 0 for a missing value. */
 export const barWidth = (value: number | null, max: number) => value == null || max <= 0 ? 0 : Math.min(100, value / max * 100);
+
+/** Subtle label and tooltip when match detail was fetched from u.gg instead of League Client. */
+export function matchSourceNote(detail: Pick<MatchView, "source" | "timeline">): { label: string; tooltip: string } | null {
+  if (detail.source !== "ugg") return null;
+  const extra = detail.timeline
+    ? "Minor runes for other players and some client-only stat breakdowns aren't included."
+    : "Timeline graphs and kill map aren't available for this match.";
+  return {
+    label: "Loaded from u.gg",
+    tooltip: `League Client wasn't available for this match, so Swapper loaded it from u.gg. ${extra}`,
+  };
+}

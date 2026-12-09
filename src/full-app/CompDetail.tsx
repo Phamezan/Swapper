@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Play } from "lucide-react";
+import { ChevronLeft, Play } from "@/components/icons/lucide";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { ComboChain, ComboText, warmChampionAssets } from "./ComboText";

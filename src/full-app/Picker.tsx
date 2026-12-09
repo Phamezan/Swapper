@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import { Check, ChevronDown } from "lucide-react";
-import { SearchIcon } from "./ui/icons";
+import { Check, ChevronDown } from "@/components/icons/lucide";
+import { SearchField } from "@/components/ui/search-field";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RankCrest } from "../runes/RankCrest";
 import { TIER_OPTIONS, type ChampionOption } from "../runes/types";
@@ -35,7 +35,7 @@ export function Picker({ label, value, options, onChange, grid = false, searchab
       buttons[next].focus();
     }}>
       {!hideLabel && <p className="fa-picker-label">{label}</p>}
-      {searchable && <label className="fa-picker-search"><SearchIcon size={15} /><input aria-label={`Search ${label.toLowerCase()}`} placeholder="Search champions…" value={query} onChange={e => setQuery(e.target.value)} /></label>}
+      {searchable && <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label={`Search ${label.toLowerCase()}`} placeholder="Search champions…" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} clearOnEscape />}
       <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} key={option.value} disabled={option.disabled} aria-pressed={value === option.value} onClick={() => { onChange(option.value); setOpen(false); }}>
         {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{value === option.value && <Check size={13} className="fa-picker-check" />}
       </button>)}</div>

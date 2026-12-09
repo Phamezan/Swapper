@@ -1,6 +1,6 @@
 import { PageHeader } from "./ui/PageHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronRight, Flag, Play, Plus, Scissors, Globe } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronRight, Flag, Play, Plus, Scissors, Globe } from "@/components/icons/lucide";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VodMomentArt } from "./VodMomentArt";

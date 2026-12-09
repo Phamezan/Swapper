@@ -127,21 +127,38 @@
 .player-trend-empty { display: flex; align-items: center; height: 32px; font-size: var(--ui-caption); color: var(--ui-text-3); }
 
 /* Match history table, in one matte panel. */
-.player-history { container: player-history / inline-size; overflow: hidden; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
-.player-history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; padding: 14px 16px 12px; }
+.player-history { container: player-history / inline-size; overflow: visible; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
+.player-history-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 14px 16px 12px; }
 .player-history-head .player-section-head { margin-bottom: 0; }
+.player-history-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .player-history > :is(.ui-skeleton, .ui-empty) { margin: 14px 16px 16px; }
 .player-queue-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .player-queue-pills button { min-height: 28px; padding: 3px 11px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease); }
 .player-queue-pills button:hover { color: var(--ui-text-1); border-color: var(--ui-line-3); }
 .player-queue-pills button[aria-pressed="true"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); color: var(--ui-brand); font-weight: 550; }
 
+/* Champion filter combobox with autocomplete dropdown and ChampionIcon rows. */
+.player-champ-filter { position: relative; min-width: 184px; width: 212px; max-width: 100%; }
+.player-champ-input-wrap { width: 100%; }
+.player-champ-filter.is-open .player-champ-input-wrap { border-color: var(--ui-line-3); background: rgb(255 255 255 / .05); box-shadow: var(--ui-inner-hi); color: var(--ui-text-2); }
+.player-champ-filter.is-selected .player-champ-input-wrap { border-color: var(--ui-line-3); background: rgb(255 255 255 / .06); }
+.player-champ-dropdown { position: absolute; top: calc(100% + 6px); right: 0; left: auto; z-index: 30; min-width: 240px; width: 100%; max-width: min(260px, 100cqi); max-height: 288px; overflow-y: auto; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); box-shadow: var(--ui-elev-3); scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
+.player-champ-option { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 9px; border-radius: var(--ui-radius-xs); cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease); }
+.player-champ-option[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
+.player-champ-option[data-picked="true"]:not([aria-selected="true"]) { background: var(--ui-hover); }
+.player-champ-option .champion-icon, .player-champ-option .champion-icon-fallback { flex: none; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); box-shadow: 0 0 0 1px var(--ui-line-2); }
+.player-champ-option-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.player-champ-option-copy strong { overflow: hidden; color: var(--ui-text-1); font-size: var(--ui-label); font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.player-champ-option-copy small { font-size: var(--ui-caption); color: var(--ui-text-3); }
+.player-champ-option-rate { flex: none; font-size: var(--ui-label); font-weight: 600; }
+.player-champ-empty { padding: 14px 10px; text-align: center; color: var(--ui-text-3); font-size: var(--ui-label); }
+
 /* Header and rows are separate grids, so every track is fixed or fractional; Items is exactly 7 x 24px slots + 6 x 3px gaps. */
 .player-history { --pm-cols: minmax(108px, .9fr) minmax(140px, 1.2fr) minmax(96px, .8fr) 64px 186px minmax(140px, 1fr) 12px; }
 .player-match-cols, .player-match-open { display: grid; grid-template-columns: var(--pm-cols); align-items: center; gap: 14px; padding: 0 14px 0 16px; }
 .player-match-cols { min-height: 30px; border-top: 1px solid var(--ui-line-1); border-bottom: 1px solid var(--ui-line-1); background: rgb(0 0 0 / .12); color: var(--ui-text-3); font-size: var(--ui-caption); }
 .player-match-cols > span:last-child { grid-column: span 2; }
-.player-match-list { margin: 0; padding: 0; list-style: none; }
+.player-match-list { margin: 0; padding: 0; list-style: none; overflow: hidden; border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
 .player-match + .player-match { border-top: 1px solid var(--ui-line-1); }
 .player-match-open { --wash: linear-gradient(90deg, color-mix(in srgb, var(--edge) 6%, transparent), transparent 40%); width: 100%; min-height: 54px; padding-top: 6px; padding-bottom: 6px; border: 0; background: var(--wash); color: inherit; font: inherit; text-align: left; cursor: pointer; box-shadow: inset 2px 0 0 var(--edge); transition: background-color var(--ui-fast) var(--ui-ease); }
 .player-match.is-win { --edge: var(--ui-win); }
@@ -171,11 +188,11 @@
 
 /* Narrow tables drop the item build, then CS and the opponent. */
 @container player-history (max-width: 860px) {
-  .player-history { --pm-cols: minmax(100px, .9fr) minmax(130px, 1.2fr) minmax(90px, .8fr) 60px minmax(120px, 1fr) 12px; }
+  .player-match-cols, .player-match-open { --pm-cols: minmax(84px, .9fr) minmax(108px, 1.2fr) minmax(76px, .8fr) 52px minmax(100px, 1fr) 12px; gap: 10px; }
   .player-match-items { display: none; }
 }
 @container player-history (max-width: 560px) {
-  .player-history { --pm-cols: minmax(90px, .9fr) minmax(110px, 1.2fr) minmax(80px, .8fr) 12px; }
+  .player-match-cols, .player-match-open { --pm-cols: minmax(90px, .9fr) minmax(110px, 1.2fr) minmax(80px, .8fr) 12px; }
   .player-match-cs, .player-match-opponent, .player-match-cols > span:is(:nth-child(4), :last-child) { display: none; }
   .player-match-cols > span:nth-child(3) { grid-column: span 2; }
 }
@@ -188,7 +205,7 @@
   .player-head-record { gap: 20px; }
   .player-head-record > div { justify-items: start; }
 }
-@media (prefers-reduced-motion: reduce) { .player-match-open, .player-teammates button, .player-queue-pills button, .player-live-badge { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .player-match-open, .player-teammates button, .player-queue-pills button, .player-live-badge, .player-champ-input-wrap, .player-champ-clear, .player-champ-option { transition: none; } }
 
 .player-live-game { display: grid; gap: 16px; min-width: 0; }
 .player-live-game > h2 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 20px; font-weight: 600; }

@@ -1,7 +1,8 @@
 import { MotionSlot } from "./MotionSlot";
 import { useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, ReorderIcon, SearchIcon, SwitchIcon } from "./icons";
+import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./icons";
+import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "./Tooltip";
 import type { Account } from "../../App";
 import { BrandIcon } from "../../components/BrandIcon";
@@ -77,9 +78,7 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
   return <Popover.Portal><Popover.Content className="account-picker ui-popover" aria-label="Switch account" side="bottom" align="start" sideOffset={8} collisionPadding={12}
     // Focus the filter or the sheet itself, not the restart icon, so its tooltip doesn't pop on every open.
     onOpenAutoFocus={event => { event.preventDefault(); const sheet = event.target as HTMLElement; (sheet.querySelector<HTMLElement>(".picker-search input") ?? sheet).focus(); }}>
-    {accounts.length > 5 && <label className="picker-search"><SearchIcon size={15} aria-hidden />
-      <input type="text" value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter accounts" aria-label="Filter accounts" />
-    </label>}
+    {accounts.length > 5 && <SearchField size="sm" wrapperClassName="picker-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter accounts" aria-label="Filter accounts" onClear={() => setQuery("")} clearOnEscape />}
     <div className="picker-list">
       {shown.map(account => {
           const isCurrent = account.id === activeId;

@@ -225,7 +225,7 @@ test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Count
   const compDetailMod = compileTsx("./CompDetail.tsx", key => ({
     react: hooks,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "lucide-react": { ChevronLeft: () => null, Play: () => null },
+    "@/components/icons/lucide": { ChevronLeft: () => null, Play: () => null },
     "../runes/ChampionIcon": { ChampionIcon: () => null },
     "../runes/RoleIcon": { RoleIcon: () => null },
     "./MatchupStrip": { ChampionArt: () => null },

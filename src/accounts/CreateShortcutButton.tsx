@@ -1,7 +1,7 @@
 import { Tooltip } from "../full-app/ui/Tooltip";
 import { useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Check, Link2, LoaderCircle } from "lucide-react";
+import { Check, Link2, LoaderCircle } from "@/components/icons/lucide";
 
 type Props = {
   accountId: string;

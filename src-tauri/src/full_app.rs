@@ -34,9 +34,10 @@ pub const FLYOUT: &str = "main";
 pub struct Runtime {
     cancel: tokio::sync::watch::Sender<u64>,
     gate: tokio::sync::Mutex<()>,
-    /// Destination each window shows once its page reports ready. `Some`
-    /// also means the window was created and has not reported ready yet.
-    pending_flyout: Mutex<Option<String>>,
+    /// Outer `Some` means the flyout page is loading. The inner value is
+    /// absent when the window was preloaded without an open request.
+    pending_flyout: Mutex<Option<Option<FlyoutRequest>>>,
+    /// Destination to show once the full app page reports ready.
     pending_full: Mutex<Option<String>>,
     /// The full app being created should appear minimized without taking
     /// focus (Live Game auto-open while a game has the foreground).
@@ -97,7 +98,7 @@ fn save_setting(
     Ok(())
 }
 
-fn clear(pending: &Mutex<Option<String>>) {
+fn clear<T>(pending: &Mutex<Option<T>>) {
     if let Ok(mut pending) = pending.lock() {
         *pending = None;
     }
@@ -229,26 +230,28 @@ pub fn flyout_config(app: &tauri::AppHandle) -> Option<tauri::utils::config::Win
         .cloned()
 }
 
-/// Records that a flyout was just created and is waiting for its page; it is
-/// shown at `destination` (if any) once the page reports ready.
-pub fn expect_flyout(app: &tauri::AppHandle, destination: Option<&str>) {
+pub(crate) struct FlyoutRequest {
+    pub destination: String,
+    pub anchor: Option<tauri::PhysicalPosition<f64>>,
+}
+
+/// Marks the hidden window as loading, with an optional request to show it.
+pub(crate) fn expect_flyout(app: &tauri::AppHandle, request: Option<FlyoutRequest>) {
     if let Ok(mut pending) = app.state::<Runtime>().pending_flyout.lock() {
-        *pending = Some(destination.unwrap_or_default().to_string());
+        *pending = Some(request);
     }
 }
 
-/// While a created flyout has not reported ready, a show request only
-/// updates where it lands. Returns whether the request was deferred.
-pub fn defer_flyout(app: &tauri::AppHandle, destination: &str) -> bool {
+/// Holds the latest open request until the page can receive navigation.
+pub(crate) fn defer_flyout(app: &tauri::AppHandle, request: FlyoutRequest) -> Option<FlyoutRequest> {
     let runtime = app.state::<Runtime>();
-    let Ok(mut pending) = runtime.pending_flyout.lock() else {
-        return false;
-    };
-    if pending.is_none() {
-        return false;
+    if let Ok(mut pending) = runtime.pending_flyout.lock() {
+        if pending.is_some() {
+            *pending = Some(Some(request));
+            return None;
+        }
     }
-    *pending = Some(destination.to_string());
-    true
+    Some(request)
 }
 
 #[tauri::command]
@@ -262,9 +265,20 @@ pub async fn open_full_app(app: tauri::AppHandle) -> Result<(), String> {
 pub async fn window_ready(app: tauri::AppHandle, window: tauri::WebviewWindow) {
     let runtime = app.state::<Runtime>();
     if window.label() == FLYOUT {
-        let destination = runtime.pending_flyout.lock().ok().and_then(|mut p| p.take());
-        if let Some(destination) = destination.filter(|d| !d.is_empty()) {
-            crate::show_flyout(&app, &destination);
+        let handle = app.clone();
+        if let Err(error) = app.run_on_main_thread(move || {
+            let request = handle
+                .state::<Runtime>()
+                .pending_flyout
+                .lock()
+                .ok()
+                .and_then(|mut pending| pending.take())
+                .flatten();
+            if let Some(request) = request {
+                crate::flyout::show_flyout_at(&handle, request);
+            }
+        }) {
+            eprintln!("Flyout readiness dispatch failed: {error}");
         }
     } else if window.label() == LABEL {
         let destination = runtime.pending_full.lock().ok().and_then(|mut p| p.take());

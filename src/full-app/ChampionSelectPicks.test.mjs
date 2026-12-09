@@ -52,7 +52,7 @@ function createHarness(commands = {}) {
     react: hooks,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "@tauri-apps/api/core": { invoke },
-    "lucide-react": {
+    "@/components/icons/lucide": {
       AlertTriangle: iconStub("AlertTriangle"), Ban: iconStub("Ban"), Crosshair: iconStub("Crosshair"),
       Link2: iconStub("Link2"), LockKeyhole: iconStub("LockKeyhole"), Sparkles: iconStub("Sparkles"), X: iconStub("X"),
     },

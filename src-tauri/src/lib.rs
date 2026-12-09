@@ -33,7 +33,7 @@ pub mod windows;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::{path::BaseDirectory, Emitter, Manager, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
 
@@ -179,7 +179,6 @@ Your settings file was not changed. Close programs that may be using it and star
             runes::spawn_watch(app.handle().clone());
             client_health::spawn(app.handle().clone());
             lifecycle::spawn_session_refresh(app.handle().clone());
-            app.handle().plugin(tauri_plugin_positioner::init())?;
             app.handle().plugin(tauri_plugin_notification::init())?;
             app.handle().plugin(tauri_plugin_dialog::init())?;
             app.handle()
@@ -191,7 +190,7 @@ Your settings file was not changed. Close programs that may be using it and star
                     .with_handler(|app, _shortcut, event| {
                         // Fire once per press; the Released half is ignored.
                         if event.state == ShortcutState::Pressed {
-                            toggle_flyout(app);
+                            toggle_flyout(app, windows::cursor_position().or_else(|| app.cursor_position().ok()));
                         }
                     })
                     .build(),
@@ -212,22 +211,12 @@ Your settings file was not changed. Close programs that may be using it and star
                     .app_name("Swapper")
                     .build(),
             )?;
-            TrayIconBuilder::with_id(TRAY_ID)
+            let tray = TrayIconBuilder::with_id(TRAY_ID)
                 .icon(app.default_window_icon().expect("Missing app icon").clone())
                 .tooltip(DEFAULT_TRAY_TOOLTIP)
-                .on_tray_icon_event(|tray, event| {
-                    tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
-                    if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
-                        flyout::remember_tray_click(position.x, position.y);
-                        match button {
-                            MouseButton::Left => toggle_flyout(tray.app_handle()),
-                            MouseButton::Right => tray_menu::show(tray.app_handle(), (position.x, position.y)),
-                            _ => {}
-                        }
-                    }
-                })
                 .build(app)?;
             app.manage(full_app::Runtime::new());
+            windows::tray_click::install(&tray)?;
             // Windows starts Swapper through the autostart entry with --autostart.
             // Startup never shows a window, so a login launch leaves the tray
             // icon as the only entry point. The flyout is created hidden on the
@@ -265,7 +254,7 @@ Your settings file was not changed. Close programs that may be using it and star
             }
             // Clicking away from the tray menu closes it.
             if window.label() == tray_menu::LABEL && matches!(event, WindowEvent::Focused(false)) {
-                tray_menu::hide(window.app_handle());
+                tray_menu::hide_on_focus_loss(window.app_handle());
                 return;
             }
             if window.label() != full_app::FLYOUT {

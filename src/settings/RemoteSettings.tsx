@@ -2,7 +2,7 @@ import { Tooltip } from "../full-app/ui/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { QRCodeSVG } from "qrcode.react";
-import { Info, LoaderCircle, QrCode, Settings2 } from "lucide-react";
+import { Info, LoaderCircle, QrCode, Settings2 } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";

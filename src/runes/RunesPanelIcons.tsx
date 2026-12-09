@@ -1,56 +1,42 @@
+import { adaptSnapIcon } from "@/components/icons/adapt";
+import { CheckIcon as SnapCheckIcon } from "@/components/icons/check-icon";
+import { EditIcon } from "@/components/icons/edit-icon";
+import { RotateCcwIcon } from "@/components/icons/rotate-ccw-icon";
+import { SwordsIcon as SnapSwordsIcon } from "@/components/icons/swords-icon";
+import { TrophyIcon as SnapTrophyIcon } from "@/components/icons/trophy-icon";
+import { UsersIcon } from "@/components/icons/users-icon";
+
+const SwordsSnap = adaptSnapIcon(SnapSwordsIcon, "SwordsIcon", { baseClassName: "rune-preset-swords", strokeWidth: 2, ariaHiddenByDefault: true });
+const CrowdSnap = adaptSnapIcon(UsersIcon, "CrowdIcon", { baseClassName: "preset-tab-icon", strokeWidth: 2, ariaHiddenByDefault: true });
+const TrophySnap = adaptSnapIcon(SnapTrophyIcon, "TrophyIcon", { baseClassName: "preset-tab-icon", strokeWidth: 2, ariaHiddenByDefault: true });
+const PencilSnap = adaptSnapIcon(EditIcon, "PencilIcon", { strokeWidth: 2.2, ariaHiddenByDefault: true });
+const CheckSnap = adaptSnapIcon(SnapCheckIcon, "CheckIcon", { strokeWidth: 2.6, ariaHiddenByDefault: true });
+const ResetSnap = adaptSnapIcon(RotateCcwIcon, "ResetIcon", { strokeWidth: 2.2, ariaHiddenByDefault: true });
+
 export function SwordsIcon() {
-  return (
-    <svg className="rune-preset-swords" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" />
-      <path d="M9.5 6.5 14 2h3v3l-4.5 4.5" /><path d="m5 13 6 6" /><path d="m8 16-4 4" /><path d="m3 19 2 2" />
-    </svg>
-  );
+  return <SwordsSnap size={15} />;
 }
 
-const lineIcon = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
-
 export function CrowdIcon() {
-  return (
-    <svg className="preset-tab-icon" {...lineIcon}>
-      <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6" />
-    </svg>
-  );
+  return <CrowdSnap size={16} />;
 }
 
 export function TrophyIcon() {
-  return (
-    <svg className="preset-tab-icon" {...lineIcon}>
-      <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a4 4 0 0 1-4 4M7 5H4v2a4 4 0 0 0 4 4" />
-    </svg>
-  );
+  return <TrophySnap size={16} />;
 }
 
 export function PencilIcon() {
-  return (
-    <svg {...lineIcon} width={14} height={14} strokeWidth={2.2}>
-      <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
-    </svg>
-  );
+  return <PencilSnap size={14} />;
 }
 
 export function CheckIcon({ size = 15 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
+  return <CheckSnap size={size} />;
 }
 
 export function ResetIcon({ size = 14 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" />
-      <path d="M3 4v5h5" />
-    </svg>
-  );
+  return <ResetSnap size={size} />;
 }
 
 export function Spinner() {
   return <span className="runes-spinner" aria-hidden />;
 }
-

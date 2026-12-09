@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode, Ref } from "react";
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "@/components/icons/lucide";
 import { RoleIcon } from "../runes/RoleIcon";
 import { ChampionArt } from "./MatchupStrip";
 import { NearViewport } from "./NearViewport";

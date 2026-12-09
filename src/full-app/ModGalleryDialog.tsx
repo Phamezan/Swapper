@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Dialog } from "radix-ui";
-import { Download, Heart, X } from "lucide-react";
+import { Download, Heart, X } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "./ui/Tooltip";
 import { EmptyState, Notice, Skeleton } from "./ui/States";

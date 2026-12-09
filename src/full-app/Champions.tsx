@@ -2,8 +2,8 @@ import { displayPatch } from "../patchDisplay";
 import { AbilityHover } from "./AbilityHover";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { RefreshCw } from "lucide-react";
-import { SearchIcon } from "./ui/icons";
+import { RefreshCw } from "@/components/icons/lucide";
+import { SearchField } from "@/components/ui/search-field";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { MatchupGuideCarousel } from "./MatchupGuideCarousel";
 import { MatchupVodEntry, type VodRequest } from "./MatchupVodEntry";
@@ -306,7 +306,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <span className="versus">vs</span>
         <ChampionPicker label="Opponent" value={enemy} champions={champions.filter(c => c.id !== selected?.id)} onChange={setEnemy} />
         <button ref={backToOpponents} type="button" className="back-to-list mg-back" aria-label="Back to opponents" onClick={pickOpponent}>← Opponents</button>
-      </div> : <label className="search-pill"><SearchIcon size={14} aria-hidden /><input ref={search} placeholder={selected ? "Search opponent" : "Search champion"} aria-label="Search champion" value={query} onChange={e => setQuery(e.target.value)} /></label>}
+      </div> : <SearchField ref={search} size="sm" wrapperClassName="search-pill" placeholder={selected ? "Search opponent" : "Search champion"} aria-label="Search champion" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} clearOnEscape />}
     </div>
     {error && <Notice tone="error">{error}</Notice>}
     {selected && !picking && <section className="selected-champion" id={matchups ? "matchup-view" : undefined} role={matchups ? "tabpanel" : undefined} aria-label={matchups ? "Build" : undefined}>

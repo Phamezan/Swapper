@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AlertTriangle, Ban, Crosshair, Link2 } from "lucide-react";
+import { AlertTriangle, Ban, Crosshair, Link2 } from "@/components/icons/lucide";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { fmtPct } from "../runes/types";
 import { CHAMPION_NAMES } from "./compsData";

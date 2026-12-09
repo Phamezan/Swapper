@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Pencil, Plus, RotateCcw, X } from "lucide-react";
+import { Pencil, Plus, RotateCcw, X } from "@/components/icons/lucide";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { lobbyCandidates, playerLabel, toggleActive, ROLES, type Role, type RosterMember, type TeamPlayer } from "./compsModel";
 import { Tooltip } from "./ui/Tooltip";

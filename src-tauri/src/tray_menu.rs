@@ -1,7 +1,12 @@
 //! The tray icon's right-click menu: a small borderless Swapper window instead
 //! of the native menu, which Windows 11 opens partly behind the taskbar.
 use crate::{client_restart, exit_app, full_app, set_flyout_memory, show_flyout};
-use tauri::{Emitter, Manager};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager, PhysicalPosition};
+
+static LAST_SHOWN: Mutex<Option<Instant>> = Mutex::new(None);
+const FOCUS_LOSS_GRACE: Duration = Duration::from_millis(220);
 
 pub const LABEL: &str = "tray_menu";
 /// Logical size of the visible menu; the window adds `SHADOW` on every side
@@ -61,43 +66,49 @@ fn create(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
     let window = builder
         .build()
         .map_err(|e| { eprintln!("Tray menu create failed: {e}"); "Swapper couldn't open its menu.".to_string() })?;
+    crate::windows::make_tool_window(&window);
     set_flyout_memory(&window, true);
     Ok(window)
 }
 
 /// Opens the menu at a physical screen position (the tray click).
-pub fn show(app: &tauri::AppHandle, cursor: (f64, f64)) {
+pub fn show(app: &tauri::AppHandle, cursor: PhysicalPosition<f64>) {
     let Some(window) = app.get_webview_window(LABEL).or_else(|| create(app).ok()) else {
         return;
     };
-    let (cx, cy) = (cursor.0 as i32, cursor.1 as i32);
-    let monitor = app
-        .monitor_from_point(cursor.0, cursor.1)
-        .ok()
-        .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return };
-    let scale = monitor.scale_factor();
+    let (cx, cy) = (cursor.x.round() as i32, cursor.y.round() as i32);
+    let Some(monitor) = crate::windows::monitor_for_point(cx, cy) else {
+        return;
+    };
+    let scale = monitor.scale_factor;
     let full = full_app::enabled(app);
     let phys = |logical: i32| (logical as f64 * scale).round() as i32;
     let (w, h) = (phys(MENU_WIDTH + SHADOW * 2), phys(window_height(full)));
-    let area = monitor.work_area();
+    let area = monitor.work_area;
     let work = Rect { x: area.position.x, y: area.position.y, w: area.size.width as i32, h: area.size.height as i32 };
     let (x, y) = place(cx, cy, w, h, work);
-    // Move first so the window is on the target monitor before it is sized in
-    // that monitor's pixels.
-    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-    let _ = window.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
-    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    if let Ok(mut last) = LAST_SHOWN.lock() {
+        *last = Some(Instant::now());
+    }
     set_flyout_memory(&window, false);
     let _ = app.emit_to(LABEL, "tray-menu-show", full);
-    let _ = window.show();
-    let _ = window.set_focus();
+    if let Err(error) = crate::windows::show_popup(&window, Some(((x, y), (w, h)))) {
+        eprintln!("Tray menu show failed: {error}");
+    }
+}
+
+pub fn hide_on_focus_loss(app: &tauri::AppHandle) {
+    if let Ok(last) = LAST_SHOWN.lock() {
+        if last.is_some_and(|at| at.elapsed() < FOCUS_LOSS_GRACE) {
+            return;
+        }
+    }
+    hide(app);
 }
 
 pub fn hide(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.hide();
+        let _ = crate::windows::hide_popup(&window);
         set_flyout_memory(&window, true);
     }
 }

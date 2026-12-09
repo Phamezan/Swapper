@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/lucide";
 import type { RuneRow, RuneTree } from "../runes/types";
 import { AbilityHover } from "./AbilityHover";
 import type { ChampionAbility } from "./types";

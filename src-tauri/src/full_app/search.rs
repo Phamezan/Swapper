@@ -185,6 +185,14 @@ fn read() -> Vec<Profile> {
     path().map(|p| read_at(&p)).unwrap_or_default()
 }
 
+/// Saved League Client region for `id`, when that profile was previously viewed.
+pub(crate) fn saved_region(id: &str) -> Option<String> {
+    read()
+        .into_iter()
+        .find(|p| p.player.riot_id.eq_ignore_ascii_case(id.trim()))
+        .and_then(|p| p.region)
+}
+
 fn saved_snapshot() -> Option<model::Snapshot> {
     let mut snapshot = super::read_cache()?;
     for game in crate::match_detail::cached_games() {

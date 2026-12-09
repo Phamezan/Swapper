@@ -23,7 +23,7 @@ function harness(file, name, command, cached = new Map()) {
   const jsx = (type, props) => typeof type === "function" ? type(props) : ({ type, props });
   const modules = {
     "../components/ui/button": { Button: "shared-button" },
-    "lucide-react": { BookOpen: "book-open" },
+    "@/components/icons/lucide": { BookOpen: "book-open" },
     react: hooks, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "@tauri-apps/api/core": { invoke: async (name, args) => { calls.push({ name, args }); return command(name, args); } },
     "../runes/iconLoader": {

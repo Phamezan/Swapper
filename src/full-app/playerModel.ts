@@ -128,3 +128,70 @@ export function queueFilters(games: Pick<Game, 'queue'>[]): string[] {
   return ['all', 'solo', 'flex', ...others];
 }
 export const gamesInQueue = <T extends Pick<Game, 'queue'>>(games: T[], queue: string): T[] => queue === 'all' ? games : games.filter(game => game.queue === queue);
+
+export type ProfileChampionOption = {
+  id: number;
+  name: string;
+  games: number;
+  wins: number;
+  losses: number;
+  kda: number;
+};
+
+const normalizeChampionText = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Unique champions played in `games`, filtered and ranked for the profile autocomplete. */
+export function championFilterOptions(
+  games: Pick<Game, 'championId' | 'win' | 'kills' | 'deaths' | 'assists'>[],
+  names: Record<string, string>,
+  query: string,
+): ProfileChampionOption[] {
+  const byId = new Map<number, { id: number; games: number; wins: number; losses: number; kills: number; deaths: number; assists: number }>();
+  for (const game of games) {
+    if (!Number.isSafeInteger(game.championId) || game.championId <= 0) continue;
+    const entry = byId.get(game.championId) ?? { id: game.championId, games: 0, wins: 0, losses: 0, kills: 0, deaths: 0, assists: 0 };
+    entry.games++;
+    entry.wins += Number(game.win);
+    entry.losses += Number(!game.win);
+    entry.kills += game.kills;
+    entry.deaths += game.deaths;
+    entry.assists += game.assists;
+    byId.set(game.championId, entry);
+  }
+  const options: ProfileChampionOption[] = [...byId.values()].map(entry => ({
+    id: entry.id,
+    name: names[entry.id] ?? `Champion ${entry.id}`,
+    games: entry.games,
+    wins: entry.wins,
+    losses: entry.losses,
+    kda: (entry.kills + entry.assists) / Math.max(1, entry.deaths),
+  }));
+  const q = query.trim().toLowerCase();
+  const nq = normalizeChampionText(q);
+  if (!q) {
+    return options.sort((a, b) => b.games - a.games || b.wins - a.wins || a.name.localeCompare(b.name));
+  }
+  const matchRank = (name: string): number => {
+    const lower = name.toLowerCase();
+    const norm = normalizeChampionText(name);
+    if (lower === q || (nq && norm === nq)) return 0;
+    if (lower.startsWith(q) || (nq && norm.startsWith(nq))) return 1;
+    if (lower.includes(q) || (nq && norm.includes(nq))) return 2;
+    return -1;
+  };
+  return options
+    .map(option => ({ option, rank: matchRank(option.name) }))
+    .filter(({ rank }) => rank >= 0)
+    .sort((a, b) => a.rank - b.rank || b.option.games - a.option.games || b.option.wins - a.option.wins || a.option.name.localeCompare(b.option.name))
+    .map(({ option }) => option);
+}
+
+/** Filters match history by both queue pill and optional selected champion. */
+export function filterPlayerGames<T extends Pick<Game, 'queue' | 'championId'>>(
+  games: T[],
+  queue: string,
+  championId: number | null,
+): T[] {
+  const byQueue = gamesInQueue(games, queue);
+  return championId == null ? byQueue : byQueue.filter(game => game.championId === championId);
+}

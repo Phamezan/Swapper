@@ -55,7 +55,7 @@ export function useAppController(fullApp?: FullAppBridge) {
   const [launchFailed, setLaunchFailed] = useState(false);
   // League came up after a failed launch: the "didn't start" banner is stale.
   useEffect(() => { if (clientHealth === "ok" && launchFailed) { setLaunchFailed(false); setError(null); } }, [clientHealth]);
-  const [switchAsk, setSwitchAsk] = useState<{ id: string; force: boolean } | null>(null);
+  const [switchAsk, setSwitchAsk] = useState<{ id: string; force: boolean; target?: LaunchTarget } | null>(null);
   const [repairingId, setRepairingId] = useState<string | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [useDeceive, setUseDeceive] = useState(false);
@@ -684,7 +684,7 @@ export function useAppController(fullApp?: FullAppBridge) {
       const plan = await invoke<string>("restart_plan").catch(() => "ask");
       if (plan === "defer" || plan === "ask") {
         setError(null);
-        setSwitchAsk({ id, force: plan === "defer" });
+        setSwitchAsk({ id, force: plan === "defer", target });
         return;
       }
     }
@@ -726,18 +726,25 @@ export function useAppController(fullApp?: FullAppBridge) {
   const visibleDetectedPrompt = detectedPrompt && !matchingDetectedAccount ? detectedPrompt : null;
   const displayedActiveId = detectedPrompt ? null : data.activeId;
   const pageTitle = view === "add" ? "Add account" : view === "settings" ? "Settings" : view === "edit" ? "Edit accounts" : view === "repair" ? "Repair account" : "Remove account";
+  const switchingAccount = switchingAccountId ? data.accounts.find((account) => account.id === switchingAccountId) : null;
   const footerUnsaved = Boolean(detectedPrompt && !matchingDetectedAccount);
   // The saved account Swapper switched to, else whoever League Client reports
   // (a login made outside Swapper is still a login).
   const clientName = fullApp?.signedIn ? data.accounts.find((account) => account.riotId?.toLowerCase() === fullApp.signedIn!.toLowerCase())?.name ?? fullApp.signedIn.split("#")[0] : null;
-  const footerText = footerUnsaved
-    ? "Unsaved account detected"
-    : active
-      ? `Logged in as ${active.name}`
-      : clientName
-        ? `Signed in as ${clientName}`
-        : "Not logged in";
-  const footerLoggedIn = !footerUnsaved && Boolean(active || clientName);
+  const footerAccountName = switchingAccount?.name ?? active?.name ?? clientName ?? null;
+  const footerState: "switching" | "active" | "unsaved" | "idle" = switchingAccount
+    ? "switching"
+    : footerUnsaved
+      ? "unsaved"
+      : footerAccountName
+        ? "active"
+        : "idle";
+  const footerText = footerState === "switching"
+    ? `Switching to ${switchingAccount!.name}…`
+    : footerState === "unsaved"
+      ? "Unsaved account"
+      : footerAccountName ?? "Not signed in";
+  const footerLoggedIn = footerState === "active" || footerState === "switching";
   const conflictingSavedAccount = detect.phase === "found" && detect.savedAccountId === null
     ? savedWithRiotId(detect.identity) : null;
   const saveDetected = (identity: DetectedIdentity, key: string, after?: () => void) =>
@@ -846,7 +853,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     setRuneTier, setNotifications, setReadyCheckNotifications, setRanked5sLookup, setLaunchTarget, setKoreanFontSetting, setCustomModsSetting, installLtkManager,
     setRemote, showRemoteQr, dismissReconnect, setStartOnStartupSetting, action, navigate, isBusy,
     openAccountMenu, menuAccount, switchToAccount, startRepair, visibleDetectedPrompt, displayedActiveId,
-    pageTitle, footerText, footerLoggedIn, conflictingSavedAccount, saveDetected, manualPath,
+    pageTitle, footerText, footerState, footerAccountName, footerLoggedIn, conflictingSavedAccount, saveDetected, manualPath,
     configuredPath, applySettings, changeDeceive, deceivePrompt, setDeceivePrompt, restartClientNow, changeRiotPathMode, commitRiotPath, applyHotkey, browseRiotPath,
     toolsOpen, brandMode, otherMode, switchLabel, themed, modeName,
   };

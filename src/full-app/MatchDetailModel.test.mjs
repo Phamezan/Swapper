@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { barWidth, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, percent } from './MatchDetailModel.ts';
+import { barWidth, matchSourceNote, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, percent } from './MatchDetailModel.ts';
 import { fmtCompact } from './ui/format.ts';
 import { bestValues, buildStatGroups, comparisonRows, recapRows, filterStatGroups, matchFacts, timelineChart, resolveTimelineEvents, groupKillEvents, timelineLanes, mapPosition, filterTimelineEvents } from './MatchDetailModel.ts';
 
@@ -198,4 +198,15 @@ test("the recap ladder splits elders out of drakes and marks the leading side", 
   // Without a timeline League's dragon count stands, elders included, and there is no elder row.
   assert.deepEqual(recapRows(players, teams).find(r => r.label === "Drakes").values, ["3", "1"]);
   assert.equal(recapRows(players, teams).some(r => r.label === "Elders"), false);
+});
+
+test("online fallback source note distinguishes u.gg matches with and without timeline data", () => {
+  assert.equal(matchSourceNote({ source: null, timeline: null }), null);
+  assert.equal(matchSourceNote({ timeline: null }), null);
+  const withTimeline = matchSourceNote({ source: "ugg", timeline: { frames: [], events: [] } });
+  assert.equal(withTimeline.label, "Loaded from u.gg");
+  assert.match(withTimeline.tooltip, /Minor runes/);
+  const withoutTimeline = matchSourceNote({ source: "ugg", timeline: null });
+  assert.equal(withoutTimeline.label, "Loaded from u.gg");
+  assert.match(withoutTimeline.tooltip, /Timeline graphs and kill map/);
 });

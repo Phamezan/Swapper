@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Ban, LockKeyhole, Sparkles, X } from "lucide-react";
+import { Ban, LockKeyhole, Sparkles } from "@/components/icons/lucide";
+import { SearchField } from "@/components/ui/search-field";
 import { SearchIcon } from "./ui/icons";
 import type { TierListView, TierRow } from "../runes/types";
 import type { RecommendedPick, RecommendedPicks } from "./types";
@@ -257,11 +258,15 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
         </button>
       </Tooltip>
       <div className="cs-picks-tools">
-        <label className="cs-search">
-          <SearchIcon size={15} aria-hidden />
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder={scouted ? "Search" : "Search champion"} aria-label="Search champion" />
-          {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
-        </label>
+        <SearchField
+          wrapperClassName="cs-search"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder={scouted ? "Search" : "Search champion"}
+          aria-label="Search champion"
+          onClear={() => setQuery("")}
+          clearOnEscape
+        />
         <div className="fa-seg" role="group" aria-label="Suggestions">
           {(scouted ? SCOUTED_TABS : TABS).map(([value, label]) => (
             <button key={value} type="button" aria-pressed={tab === value && !trimmedQuery} onClick={() => { setTab(value); setQuery(""); }}>{label}</button>

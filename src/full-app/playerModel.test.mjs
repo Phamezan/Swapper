@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gamesInQueue, queueFilters, readRecents, remember, matchesPrefix, profileGame, profileStats, rankPlayers } from './playerModel.ts';
+import { championFilterOptions, filterPlayerGames, gamesInQueue, queueFilters, readRecents, remember, matchesPrefix, profileGame, profileStats, rankPlayers } from './playerModel.ts';
 
 test('player search ranks exact names before prefixes, merges metadata and caps results', () => {
   const hit = (riotId, lastPlayed = null) => ({ riotId, lastPlayed, icon: null, level: null, ally: null });
@@ -149,4 +149,34 @@ test('match history queue filters always offer Solo/Duo and Flex, and other queu
   assert.deepEqual(gamesInQueue(games, 'normal'), [games[0], games[4]]);
   assert.equal(gamesInQueue(games, 'all'), games);
   assert.deepEqual(gamesInQueue(games, 'flex'), []);
+});
+
+test('champion filter autocomplete aggregates played champions, normalizes punctuation and ranks matches', () => {
+  const names = { 145: "Kai'Sa", 103: 'Ahri', 64: 'Lee Sin', 236: 'Lucian' };
+  const games = [
+    { ...sample(1, 145, true, 8, 2, 4), queue: 'solo' },
+    { ...sample(2, 145, false, 4, 4, 4), queue: 'solo' },
+    { ...sample(3, 145, true, 6, 1, 5), queue: 'flex' },
+    { ...sample(4, 103, true, 5, 1, 7), queue: 'solo' },
+    { ...sample(5, 64, false, 2, 5, 6), queue: 'solo' },
+    { ...sample(6, 236, true, 9, 2, 3), queue: 'normal' },
+  ];
+  // Empty query lists every played champion ordered by games played, then wins, then name.
+  const all = championFilterOptions(games, names, '');
+  assert.deepEqual(all.map(c => [c.id, c.name, c.games, c.wins, c.losses]), [
+    [145, "Kai'Sa", 3, 2, 1],
+    [103, 'Ahri', 1, 1, 0],
+    [236, 'Lucian', 1, 1, 0],
+    [64, 'Lee Sin', 1, 0, 1],
+  ]);
+  // Punctuation- and space-insensitive matching works for Kai'Sa and Lee Sin.
+  assert.deepEqual(championFilterOptions(games, names, 'kaisa').map(c => c.id), [145]);
+  assert.deepEqual(championFilterOptions(games, names, 'leesin').map(c => c.id), [64]);
+  // Prefix matches rank before substring matches.
+  assert.deepEqual(championFilterOptions(games, names, 'a').map(c => c.id), [103, 145, 236]);
+  // Combined queue + champion filtering works cleanly.
+  assert.deepEqual(filterPlayerGames(games, 'all', 145).map(g => g.id), [1, 2, 3]);
+  assert.deepEqual(filterPlayerGames(games, 'solo', 145).map(g => g.id), [1, 2]);
+  assert.deepEqual(filterPlayerGames(games, 'flex', 103), []);
+  assert.equal(filterPlayerGames(games, 'solo', null).length, 4);
 });

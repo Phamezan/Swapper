@@ -2,7 +2,7 @@ import { Tooltip } from "../full-app/ui/Tooltip";
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CircleAlert, Download, Info, LoaderCircle, RefreshCw } from "lucide-react";
+import { CircleAlert, Download, Info, LoaderCircle, RefreshCw } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import "./update.css";
 

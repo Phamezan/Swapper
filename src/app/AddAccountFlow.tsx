@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/icons/lucide";
 import { CheckIcon, RefreshIcon } from "../full-app/ui/icons";
 import { Button } from "@/components/ui/button";
 import { RiotClientIcon } from "../riotIcon";

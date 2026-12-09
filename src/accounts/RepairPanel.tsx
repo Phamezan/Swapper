@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { LoaderCircle, RefreshCw, Wrench } from "lucide-react";
+import { LoaderCircle, RefreshCw, Wrench } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import type { Account, AppState, DetectOutcome } from "../App";
 

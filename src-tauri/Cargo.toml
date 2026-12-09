@@ -1,6 +1,6 @@
 [package]
 name = "swapper"
-version = "1.0.25"
+version = "1.0.26"
 license = "MIT"
 description = "Tiny Riot account switcher for the Windows tray"
 authors = ["Phamezan"]
@@ -24,8 +24,8 @@ live-fixture = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
+# The Windows tray click handler uses Tauri's inner tray-icon 0.25 API.
+tauri = { version = "~2.12.0", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

@@ -1,7 +1,7 @@
 import { Tooltip } from "../full-app/ui/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Info, LoaderCircle, Play, RefreshCw } from "lucide-react";
+import { Info, LoaderCircle, Play, RefreshCw } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import "./doctor.css";
 

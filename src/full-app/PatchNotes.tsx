@@ -1,6 +1,7 @@
 import { displayPatch } from "../patchDisplay";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { motion } from "motion/react";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { ItemIcon } from "../runes/ItemIcon";
 import type { ChampionOption } from "../runes/types";
@@ -23,6 +24,7 @@ const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adju
 type Checkpoint = { id: string; label: string; championId: number | null; kind?: ChangeKind; itemIds?: number[] };
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const entryId = (section: string, index: number) => `${sectionId(section)}-${index}`;
+const bannerCache = new Map<string, string | null>();
 
 export default function PatchNotes() {
   const [notes, setNotes] = useState<Notes | null>(null);
@@ -90,16 +92,20 @@ export default function PatchNotes() {
         </button></Tooltip>
       </div>
     </header>
-    <div className="pn-patch-switch" role="group" aria-label="Patch version">
-      {notes.availablePatches.map(({ version }, i) => <PatchCard key={version} version={version} current={i === 0}
-        selected={version === notes.patch} disabled={refreshing} onSelect={() => { if (version !== notes.patch) void load(false, version); }} />)}
-    </div>
     {notes.stale && <Notice tone="warn">Showing saved notes. New notes couldn't load.</Notice>}
     {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
 
-    <div key={notes.patch} className="pn-layout">
+    <div className="pn-layout">
       <div className="pn-content">
-        <PatchOverview sections={notes.sections} champions={champions} />
+        <PatchHero
+          patch={notes.patch}
+          availablePatches={notes.availablePatches}
+          sections={notes.sections}
+          champions={champions}
+          refreshing={refreshing}
+          onSelect={version => { if (version !== notes.patch) void load(false, version); }}
+        />
+        <div key={notes.patch}>
         {notes.sections.map(section => {
           if (section.title === "Bugfixes") return <details key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
             <summary>Bugfixes</summary>
@@ -123,28 +129,116 @@ export default function PatchNotes() {
         })}
         {!notes.sections.length && <EmptyState title="No Rift changes found">Read Riot’s full notes for this patch.</EmptyState>}
         {notes.sections.length > 0 && <p className="pn-end">You’re up to date. <span>See you on the Rift.</span></p>}
+        </div>
       </div>
-      {checkpoints.length > 0 && <ScrollRail checkpoints={checkpoints} />}
+      {checkpoints.length > 0 && <ScrollRail key={notes.patch} checkpoints={checkpoints} />}
     </div>
   </div>;
 }
 
-/** One patch in the picker: Riot's key art for that patch behind its number. */
-function PatchCard({ version, current, selected, disabled, onSelect }: { version: string; current: boolean; selected: boolean; disabled: boolean; onSelect: () => void }) {
-  const [art, setArt] = useState<string | null>(null);
+function usePatchBanners(versions: string[]) {
+  const key = versions.join(",");
+  const [banners, setBanners] = useState<Record<string, string | null>>(() => {
+    const initial: Record<string, string | null> = {};
+    for (const v of versions) if (bannerCache.has(v)) initial[v] = bannerCache.get(v) ?? null;
+    return initial;
+  });
   useEffect(() => {
     let live = true;
-    void invoke<string | null>("patch_banner", { version }).then(url => { if (live) setArt(url); }).catch(() => {});
+    for (const version of versions) {
+      if (bannerCache.has(version)) {
+        const cached = bannerCache.get(version) ?? null;
+        setBanners(prev => prev[version] === cached ? prev : { ...prev, [version]: cached });
+        continue;
+      }
+      void invoke<string | null>("patch_banner", { version }).then(url => {
+        bannerCache.set(version, url);
+        if (live) setBanners(prev => prev[version] === url ? prev : { ...prev, [version]: url });
+      }).catch(() => {});
+    }
     return () => { live = false; };
-  }, [version]);
-  return <div className="pn-patch-option">
-    <span className={`pn-patch-label${selected ? " is-selected" : ""}`} aria-hidden>{current ? "Current" : "Previous"}</span>
-    <button type="button" className={`pn-patch-card${art ? " has-art" : ""}`} aria-pressed={selected} disabled={disabled} onClick={onSelect}
-      aria-label={`Patch ${displayPatch(version)}, ${current ? "Current" : "Previous"}`} style={art ? { "--pn-art": `url("${art}")` } as CSSProperties : undefined}>
-      {art && <span className="pn-patch-art" aria-hidden />}
-      <strong>{displayPatch(version)}</strong>
-    </button>
-  </div>;
+  }, [key]);
+  return banners;
+}
+
+/** Combined patch hero: full-width key art stage with version switcher on top and patch overview below. */
+function PatchHero({ patch, availablePatches, sections, champions, refreshing, onSelect }: {
+  patch: string;
+  availablePatches: { version: string }[];
+  sections: Notes["sections"];
+  champions: ChampionOption[];
+  refreshing: boolean;
+  onSelect: (version: string) => void;
+}) {
+  const versions = useMemo(() => {
+    const list = availablePatches.map(p => p.version);
+    return list.includes(patch) ? list : [patch, ...list];
+  }, [availablePatches, patch]);
+  const banners = usePatchBanners(versions);
+  const activeArt = banners[patch] ?? null;
+  const activeIndex = availablePatches.findIndex(p => p.version === patch);
+  const activeRole = activeIndex <= 0 ? "Current patch" : "Previous patch";
+
+  return <section className={`pn-hero${activeArt ? " has-art" : ""}`} aria-label={`Patch ${displayPatch(patch)} overview`}>
+    {activeArt && <motion.div
+      key={patch}
+      className="pn-hero-backdrop"
+      initial={{ opacity: 0.3, scale: 1.03 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+      aria-hidden
+    >
+      <img className="pn-hero-art" src={activeArt} alt="" draggable={false} />
+    </motion.div>}
+    <div className="pn-hero-stage">
+      <div className="pn-hero-copy">
+        {availablePatches.length > 0 && <div className="pn-patch-tabs pn-patch-switch" role="group" aria-label="Patch version">
+          {availablePatches.map(({ version }, i) => {
+            const selected = version === patch;
+            const thumb = banners[version];
+            const role = i === 0 ? "Current" : "Previous";
+            return <motion.button
+              key={version}
+              type="button"
+              className="pn-patch-tab"
+              aria-pressed={selected}
+              disabled={refreshing}
+              onClick={() => onSelect(version)}
+              aria-label={`Patch ${displayPatch(version)}, ${role}`}
+              whileHover={refreshing ? undefined : { y: -2, scale: 1.02 }}
+              whileTap={refreshing ? undefined : { scale: 0.97, y: 0 }}
+              transition={{ type: "spring", stiffness: 440, damping: 26 }}
+            >
+              {selected && <motion.span
+                layoutId="pn-patch-active"
+                className="pn-patch-tab-bg"
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                aria-hidden
+              />}
+              {thumb && <span className="pn-patch-tab-thumb" aria-hidden>
+                <span className="pn-patch-tab-thumb-img" style={{ "--pn-art": `url("${thumb}")` } as CSSProperties} />
+              </span>}
+              <span className="pn-patch-tab-copy">
+                <span className="pn-patch-tab-role">{role}</span>
+                <strong>{displayPatch(version)}</strong>
+              </span>
+            </motion.button>;
+          })}
+        </div>}
+        <motion.div
+          key={patch}
+          className="pn-hero-number"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <span className="pn-hero-kicker">{activeRole}</span>
+          <strong>{displayPatch(patch)}</strong>
+        </motion.div>
+      </div>
+    </div>
+    <PatchOverview sections={sections} champions={champions} embedded />
+  </section>;
 }
 
 function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {

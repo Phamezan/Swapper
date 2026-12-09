@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChampionIcon } from "./ChampionIcon";
 import { RuneIcon } from "./RuneIcon";
 import { RoleIcon } from "./RoleIcon";
 import { SpellIcon } from "./SpellIcon";
@@ -416,16 +418,46 @@ export function RunesPanel({
     : "No distinct highest win-rate builds are available for this champion and role.";
   const shownPresets = matchupActive && matchup?.preset ? [matchup.preset] : winActive ? winPresets : view.presets;
   const showLockHint = screen !== "pro" && screen !== "champion" && view.autoApply && !view.applied && view.phase === "ChampSelect" && !view.locked;
+  const desktopCompact = mode === "desktop";
+  const appliedStatusParts: string[] = [];
+  if (screen !== "pro" && screen !== "champion" && autoAppliedLabel) {
+    appliedStatusParts.push(`Applied ${appliedKeystone?.name ?? "recommended runes"}`);
+  }
+  if (shopNotice?.ok) {
+    appliedStatusParts.push("Shop items synced");
+  } else if (importNotice) {
+    appliedStatusParts.push("Item set added");
+  }
+  const combinedDesktopStatus = desktopCompact && appliedStatusParts.length > 0
+    ? appliedStatusParts.join(" · ")
+    : null;
 
   return (
     <div className={`runes-panel runes-${mode}`}>
       <div className="runes-head">
         <div className="runes-title">
-          <p className="runes-champ">
-            <RoleIcon role={view.position || view.mode} size={13} mode={mode} />
-            {view.championName || "Champion"} · {roleLabel}
-          </p>
-          <h2>Runes</h2>
+          {desktopCompact && (
+            <ChampionIcon id={view.championId} name={view.championName} mode={mode} />
+          )}
+          <div className="runes-title-copy">
+            {desktopCompact ? (
+              <>
+                <h2>{view.championName || "Champion"}</h2>
+                <p className="runes-champ">
+                  <RoleIcon role={view.position || view.mode} size={12} mode={mode} />
+                  {roleLabel}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="runes-champ">
+                  <RoleIcon role={view.position || view.mode} size={13} mode={mode} />
+                  {view.championName || "Champion"} · {roleLabel}
+                </p>
+                <h2>Runes</h2>
+              </>
+            )}
+          </div>
         </div>
         <div className="runes-head-right">
           {spellSlots}
@@ -462,7 +494,7 @@ export function RunesPanel({
                 onPositionChange(role.value);
               }}
             >
-              <RoleIcon role={role.value} size={20} mode={mode} />
+              <RoleIcon role={role.value} size={desktopCompact ? 18 : 20} mode={mode} />
             </button>
             </Tooltip>
           ))}
@@ -472,7 +504,7 @@ export function RunesPanel({
 
       <div className="runes-body">
         {screen !== "pro" && screen !== "champion" && (
-          <div className="runes-settings">
+          <div className={`runes-settings${desktopCompact ? " is-compact" : ""}`}>
             {view.tierSupported && (
               <RankPicker
                 tiers={view.tiers}
@@ -483,61 +515,123 @@ export function RunesPanel({
                 onChange={onTierChange}
               />
             )}
-            <Tooltip label="Apply the recommended runes when your champion locks in">
-              <label className="runes-auto">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={view.autoApply}
-                  disabled={busy}
-                  onChange={(event) => onToggleAutoApply(event.target.checked)}
-                />
-                <span>Auto-apply recommended runes</span>
-              </label>
-            </Tooltip>
-            <Tooltip label="Also set the recommended summoner spells when applying a page">
-              <label className="runes-auto">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={view.spells.applyWithRunes}
-                  disabled={busy}
-                  onChange={(event) => onToggleSpellsWithRunes(event.target.checked)}
-                />
-                <span>Apply summoner spells with runes</span>
-              </label>
-            </Tooltip>
-            <Tooltip label="Also add the preset's item build to the League shop when applying it; Swapper removes it after the game">
-              <label className="runes-auto">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={view.importItems}
-                  disabled={busy}
-                  onChange={(event) => onToggleImportItems(event.target.checked)}
-                />
-                <span>Import item build</span>
-              </label>
-            </Tooltip>
+            {desktopCompact ? (
+              <div className="runes-auto-chips" role="group" aria-label="Automation options">
+                <Tooltip label="Auto-apply recommended runes when your champion locks in">
+                  <label className={`runes-auto-chip${view.autoApply ? " is-on" : ""}`}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={view.autoApply}
+                      disabled={busy}
+                      onChange={(event) => onToggleAutoApply(event.target.checked)}
+                    />
+                    <i aria-hidden />
+                    <span>Auto</span>
+                  </label>
+                </Tooltip>
+                <Tooltip label="Apply recommended summoner spells with runes">
+                  <label className={`runes-auto-chip${view.spells.applyWithRunes ? " is-on" : ""}`}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={view.spells.applyWithRunes}
+                      disabled={busy}
+                      onChange={(event) => onToggleSpellsWithRunes(event.target.checked)}
+                    />
+                    <i aria-hidden />
+                    <span>Spells</span>
+                  </label>
+                </Tooltip>
+                <Tooltip label="Import item build into the League shop (removed after the game)">
+                  <label className={`runes-auto-chip${view.importItems ? " is-on" : ""}`}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={view.importItems}
+                      disabled={busy}
+                      onChange={(event) => onToggleImportItems(event.target.checked)}
+                    />
+                    <i aria-hidden />
+                    <span>Items</span>
+                  </label>
+                </Tooltip>
+              </div>
+            ) : (
+              <>
+                <Tooltip label="Apply the recommended runes when your champion locks in">
+                  <label className="runes-auto">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={view.autoApply}
+                      disabled={busy}
+                      onChange={(event) => onToggleAutoApply(event.target.checked)}
+                    />
+                    <span>Auto-apply recommended runes</span>
+                  </label>
+                </Tooltip>
+                <Tooltip label="Also set the recommended summoner spells when applying a page">
+                  <label className="runes-auto">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={view.spells.applyWithRunes}
+                      disabled={busy}
+                      onChange={(event) => onToggleSpellsWithRunes(event.target.checked)}
+                    />
+                    <span>Apply summoner spells with runes</span>
+                  </label>
+                </Tooltip>
+                <Tooltip label="Also add the preset's item build to the League shop when applying it; Swapper removes it after the game">
+                  <label className="runes-auto">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={view.importItems}
+                      disabled={busy}
+                      onChange={(event) => onToggleImportItems(event.target.checked)}
+                    />
+                    <span>Import item build</span>
+                  </label>
+                </Tooltip>
+              </>
+            )}
           </div>
         )}
 
         {error && <p className="runes-alert" role="alert">{error}</p>}
-        {importNotice && <p className="runes-note runes-import-note" role="status">{importNotice}</p>}
-        {shopNotice && (
-          <p
-            className={`runes-note ${shopNotice.ok ? "runes-import-note" : "runes-alert"}`}
-            role={shopNotice.ok ? "status" : "alert"}
-          >
-            {shopNotice.message}
-          </p>
+        {shopNotice && !shopNotice.ok && (
+          <p className="runes-alert" role="alert">{shopNotice.message}</p>
         )}
-        {screen !== "pro" && screen !== "champion" && autoAppliedLabel && (
-          <p className="runes-note runes-auto-note">Auto-applied {autoAppliedLabel}</p>
+        {combinedDesktopStatus ? (
+          <div className="runes-status-pill" role="status">
+            <CheckIcon size={13} />
+            <span>{combinedDesktopStatus}</span>
+          </div>
+        ) : (
+          <>
+            {importNotice && <p className="runes-note runes-import-note" role="status">{importNotice}</p>}
+            {shopNotice && shopNotice.ok && (
+              <p className="runes-note runes-import-note" role="status">{shopNotice.message}</p>
+            )}
+            {screen !== "pro" && screen !== "champion" && autoAppliedLabel && (
+              <p className="runes-note runes-auto-note">Auto-applied {autoAppliedLabel}</p>
+            )}
+          </>
         )}
         {showLockHint && <p className="runes-note runes-auto-note">Applies when you lock in.</p>}
         {screen !== "pro" && screen !== "champion" && view.message && !error && !view.tierEmpty && <p className="runes-note">{view.message}</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={screen}
+            className="runes-screen-stage"
+            initial={desktopCompact ? { opacity: 0, y: 4 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            exit={desktopCompact ? { opacity: 0, y: -3 } : undefined}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          >
         {screen === "champion" ? (
           <ChampionTab
             mode={mode}
@@ -695,7 +789,12 @@ export function RunesPanel({
                   >
                     {matchupActive ? "Use the general build instead" : `Use the build for ${matchup.enemyName}`}
                   </button>}
-                  {isActive ? <>
+                  {isActive ? desktopCompact ? (
+                    <div className="rune-preset-active-foot">
+                      <span className="corner-badge is-inline"><CheckIcon size={12} /> Applied</span>
+                      <span className="rune-preset-edit-pill" aria-hidden><PencilIcon /> Edit</span>
+                    </div>
+                  ) : <>
                     <span className="corner-badge"><CheckIcon size={12} /> Applied</span>
                     <span className="rune-preset-edit" aria-hidden><PencilIcon /><i>Edit</i></span>
                   </> : isPending && <span className="corner-badge is-pending">Applying…</span>}
@@ -715,6 +814,8 @@ export function RunesPanel({
         ) : (
           <p className="runes-note">Runes couldn't load.{view.message ? ` ${view.message}` : ""}</p>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {screen === "editor" && (

@@ -201,9 +201,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .remote-accept:disabled, .remote-picker-footer button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .remote-picker-tools { flex: none; padding: 8px 0 0; }
-.remote-search { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; color: var(--text-secondary); background: var(--surface-panel); }
-.remote-search input { width: 100%; border: 0; outline: 0; color: var(--text-primary); background: transparent; font-size: 13px; }
-.remote-search:focus-within { border-color: #52dfa6; box-shadow: 0 0 0 2px #52dfa633; }
+.remote-search { width: 100%; height: 40px; }
 
 .remote-role-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 /* The role row takes the full width so every button, including the last one's

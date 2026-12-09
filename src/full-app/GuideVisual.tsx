@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/lucide";
 
 export function GuideVisual({ title, preference, header, children }: {
   title: string; preference: "trades" | "spikes"; header?: ReactNode; children: ReactNode;

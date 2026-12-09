@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { DamageIcon } from "./ui/DamageIcon";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/icons/lucide";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { CachedBadge } from "../runes/CachedBadge";
 import { fmtPct, type ChampionCountersView, type ChampionOption, type ChampionOverviewView, type DamageSplit } from "../runes/types";

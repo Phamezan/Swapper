@@ -235,9 +235,9 @@ async function swapEvents() {
     await emitEvent("switch_failed", { id: "b", error: "Couldn't restore Smurf's sign-in. Try Repair account.", repairable: true });
     await page.text(".error-banner", "Couldn't restore Smurf's sign-in");
     await page.text(".error-banner .repair-banner-action", "Repair account");
-    assert.equal(await page.evaluate("document.querySelectorAll('.account-row .spin').length"), 0);
+    await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
     await page.text(".account-row.is-active", "Main account");
-    await page.text(".account-row:not(.is-active)", "Session needs repair");
+    await page.text(".account-row:not(.is-active)", "Needs repair");
     assert.equal(await page.evaluate("[...document.querySelectorAll('.account-row')].every(r => !r.disabled)"), true);
     await page.click(".error-banner .repair-banner-action");
     await page.wait("window.__calls.includes('begin_repair')", "begin_repair invoked");
@@ -249,7 +249,7 @@ async function swapEvents() {
     await emitEvent("switch_failed", { id: "b", error: "Close your game first, then switch accounts.", repairable: false });
     await page.text(".error-banner", "Close your game first");
     assert.equal(await page.evaluate("document.querySelectorAll('.error-banner .repair-banner-action').length"), 0);
-    assert.equal(await page.evaluate("document.querySelectorAll('.account-row .spin').length"), 0);
+    await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
   });
   await check("Swap events: launch_failed offers Open Riot Client and a new switch clears it", async () => {
     await navigate(flyout, ".account-row.is-active");
@@ -274,14 +274,14 @@ async function swapEvents() {
     await page.wait("!document.querySelector('.error-banner')", "banner dismissed");
     await emitEvent("session_expired", { id: "b", name: "Smurf", mismatch: true });
     await page.text(".error-banner", "Wrong account signed in, not Smurf");
-    await page.text(".account-row:not(.is-active)", "Session needs repair");
+    await page.text(".account-row:not(.is-active)", "Needs repair");
   });
   await check("Swap events: a rejected switch command (Something else is running) clears busy", async () => {
     await navigate(flyout, ".account-row.is-active");
     await stubInvoke({ switch_account: { reject: "Something else is running. Wait for it to finish." } });
     await page.click(".account-row:not(.is-active)");
     await page.text(".error-banner", "Something else is running");
-    assert.equal(await page.evaluate("document.querySelectorAll('.account-row .spin').length"), 0);
+    await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
     await page.text(".account-row.is-active", "Main account");
     assert.equal(await page.evaluate("[...document.querySelectorAll('.account-row')].every(r => !r.disabled)"), true);
   });
@@ -303,7 +303,7 @@ async function swapEvents() {
     await page.text(".error-banner .repair-banner-action", "Repair account");
     await pause(5600);
     await page.text(".error-banner .repair-banner-action", "Repair account");
-    await page.text(".account-row:not(.is-active)", "Session needs repair");
+    await page.text(".account-row:not(.is-active)", "Needs repair");
     await page.click('.error-banner button[aria-label="Dismiss error"]');
     await page.wait("!document.querySelector('.error-banner')", "banner dismissed by the X");
   });
@@ -448,7 +448,7 @@ async function main() {
   await check("Dashboard preview", async () => { await navigate(fullApp, ".match-row"); await shell(); });
   await check('Location bar shows Dashboard and keeps empty title space draggable', async () => {
     await page.text('nav[aria-label="Location"] [aria-current="page"]', 'Dashboard');
-    await page.text('.title-version', 'v1.0.25');
+    await page.text('.title-version', 'v1.0.26');
     assert.equal(await page.evaluate("document.querySelector('.title-location').hasAttribute('data-tauri-drag-region')"), false);
     assert.equal(await page.evaluate("document.querySelector('.title-spacer').hasAttribute('data-tauri-drag-region')"), true);
     assert.ok(await page.evaluate("document.querySelector('.title-spacer').getBoundingClientRect().width >= 32"));
@@ -2842,46 +2842,14 @@ async function main() {
     for (const [width, height] of [[1280, 900], [1600, 900], [1920, 1080]]) {
       await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
-      await navigate(`${fullApp}?comps=solo`, '.sidebar nav button');
-      await page.click('.sidebar nav button', 'Comps');
-      await page.visible('.cp-var');
-      await page.settle();
-      await assertEven(`${width}px only-you`);
-      assert.ok(await page.evaluate("!!document.querySelector('.cp-card-solo')"), `${width}px: the solo note did not render`);
-      await screenshot(`comps-cards-only-you`, width, height);
-
-      await page.click('button[aria-label^="You:"]');
-      await page.click('.cp-menu button', 'Sit out this session');
-      await page.wait("document.querySelectorAll('.cp-av').length === 0", 'no active players (no team)');
-      await assertEven(`${width}px no-team`);
-
-      await navigate(`${fullApp}?comps=empty-pools`, '.sidebar nav button');
-      await page.click('.sidebar nav button', 'Comps');
-      await page.visible('.cp-var');
-      await page.settle();
-      await assertEven(`${width}px empty-pools`);
-
       await navigate(fullApp, '.sidebar nav button');
       if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
       await page.click('.sidebar nav button', 'Comps');
-      await page.click('.cp-tools .cp-btn:first-child');
-      await page.visible('.cp-mem');
-      // A sixth, inactive bench roster member is required for a swap hint to exist at all.
-      await page.click('.cp-mem.add');
-      await page.visible('input[aria-label="Riot ID"]');
-      await page.type('input[aria-label="Riot ID"]', 'Bench#DEMO');
-      await page.click('.cp-mem.adding .cp-btn', 'Add');
-      await page.wait("document.querySelectorAll('.cp-mem:not(.add)').length === 6", 'the bench member joined the roster');
-      for (let i = 0; i < 4; i++) await page.click('.cp-mem:not(.on):not(.add)');
-      await page.wait("document.querySelectorAll('.cp-av').length === 5", 'five active players');
-      if (width === 1280) { await page.settle(); await screenshot('comps-cards-roster-panel-open', width, height); }
-      await page.click('.cp-tools .cp-btn:first-child');
       await page.visible('.cp-var');
       await page.settle();
-      const full = await assertEven(`${width}px full-team`);
-      assert.ok(full.count > 0);
-      assert.ok(await page.evaluate("document.querySelectorAll('.cp-subhint').length > 0"), `${width}px: no swap-hint card rendered with a full team`);
-      await screenshot(`comps-cards-full-team`, width, height);
+      await assertEven(`${width}px`);
+      assert.equal(await page.evaluate("!!document.querySelector('.cp-team')"), false, `${width}px: Your team bar stays removed`);
+      await screenshot('comps-cards', width, height);
     }
     await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   });
@@ -3060,13 +3028,13 @@ async function main() {
     await page.visible(".empty-state");
     await page.visible('button[aria-label="Settings"]');
   });
-  await check("Closed client offers Open League in the tray", async () => {
-    await navigate('/src/flyout-preview.html?client=closed', '.account-row.is-active');
-    await page.text('.account-row.is-active small', 'Open League');
+  await check("Closed client offers Launch League in the tray", async () => {
+    await navigate('/src/flyout-preview.html?client=closed', '.account-card.is-active .account-launch-btn');
+    await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
-    await page.text('.account-row.is-active small', 'Restart client');
+    await page.visible('.account-card.is-active .account-launch-btn[aria-label="Open League"]');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
-    await page.text('.account-row.is-active small', 'Open League');
+    await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
   });
   await swapEvents();
   if (existsSync(path.join(root, setup))) {

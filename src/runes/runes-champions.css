@@ -39,24 +39,7 @@
 
 .champion-tab { display: flex; flex-direction: column; gap: 10px; }
 .champion-search { position: relative; }
-.champion-search input {
-  width: 100%;
-  min-height: 36px;
-  padding: 0 64px 0 11px;
-  border: 1px solid var(--line-subtle);
-  border-radius: 9px;
-  color: var(--text-primary);
-  background: var(--surface-panel);
-  font-size: 12px;
-}
-/* The native search field's tiny blue × is hard to click; we show our own. */
-.champion-search input::-webkit-search-cancel-button { display: none; }
-.champion-search-clear {
-  position: absolute;
-  top: 50%;
-  right: 5px;
-  translate: 0 -50%;
-}
+.champion-search-field { width: 100%; height: 36px; }
 .champion-suggestions {
   position: absolute;
   z-index: 5;

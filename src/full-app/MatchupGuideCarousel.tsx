@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, TriangleAlert } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "@/components/icons/lucide";
 import type { ChampionOption, MatchupView } from "../runes/types";
 import { Skeleton } from "./ui/States";
 import { GuideAuthorCredits, GuideSectionContent } from "./MatchupGuideContent";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { CircleDot } from "lucide-react";
+import { CircleDot } from "@/components/icons/lucide";
 import { cachedIcon, loadIcon } from "../runes/iconLoader";
 import type { MomentKind } from "./matchupGuide";
 import { momentArt } from "./matchupVodModel";

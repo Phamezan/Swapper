@@ -1,0 +1,134 @@
+/* Shared command-palette-style search input used across Swapper.
+   Recessed matte well, neutral edge on hover/focus, never a green focus outline on the inner input. */
+.sw-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px 0 11px;
+  border: 1px solid rgb(255 255 255 / .08);
+  border-radius: 8px;
+  background: rgb(255 255 255 / .032);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .3);
+  color: var(--ui-text-3, #8f96a6);
+  transition: border-color var(--ui-fast, 120ms) var(--ui-ease, ease),
+    background-color var(--ui-fast, 120ms) var(--ui-ease, ease),
+    box-shadow var(--ui-fast, 120ms) var(--ui-ease, ease),
+    color var(--ui-fast, 120ms) var(--ui-ease, ease);
+}
+
+.sw-search.is-sm {
+  height: 30px;
+  gap: 7px;
+  padding: 0 8px 0 10px;
+}
+
+.sw-search:hover {
+  border-color: rgb(255 255 255 / .14);
+}
+
+.sw-search:focus-within {
+  border-color: var(--ui-line-3, rgb(255 255 255 / .24));
+  background: rgb(255 255 255 / .05);
+  box-shadow: var(--ui-inner-hi, inset 0 1px 0 rgb(255 255 255 / .08));
+  color: var(--ui-text-2, #b8bfcc);
+  outline: none;
+}
+
+/* Flush variant: fills a parent container that already draws the outer border (e.g. titlebar omnibox). */
+.sw-search.is-flush {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 9px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sw-search.is-flush:hover,
+.sw-search.is-flush:focus-within {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sw-search-leading {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.sw-search-leading > :is(.champion-icon, .champion-icon-fallback) {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.sw-search input,
+.sw-search input:focus,
+.sw-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent;
+  color: var(--ui-text-1, #f3f5f8);
+  font: inherit;
+  font-size: var(--ui-label, 13px);
+}
+
+.sw-search input::placeholder {
+  color: var(--ui-text-3, #8f96a6);
+}
+
+.sw-search input::-webkit-search-cancel-button,
+.sw-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.sw-search-clear {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-text-3, #8f96a6);
+  cursor: pointer;
+  transition: background-color var(--ui-fast, 120ms) var(--ui-ease, ease),
+    color var(--ui-fast, 120ms) var(--ui-ease, ease);
+}
+
+.sw-search-clear:hover {
+  background: rgb(255 255 255 / .08);
+  color: var(--ui-text-1, #f3f5f8);
+}
+
+.sw-search-clear:focus-visible {
+  outline: none !important;
+  background: rgb(255 255 255 / .12);
+  color: var(--ui-text-1, #f3f5f8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-search,
+  .sw-search-clear {
+    transition: none;
+  }
+}

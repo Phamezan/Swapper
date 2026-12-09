@@ -21,12 +21,7 @@
 
 /* Filters. */
 .cm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cm-search { position: relative; display: flex; align-items: center; flex: 1 1 220px; min-width: 180px; max-width: 420px; height: 34px; padding: 0 8px 0 10px; gap: 8px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); color: var(--ui-text-3); }
-.cm-search:focus-within { border-color: var(--ui-brand-line); box-shadow: 0 0 0 2px var(--ui-brand-tint); }
-.cm-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); }
-.cm-search input::placeholder { color: var(--ui-text-3); }
-.cm-search-clear { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--ui-text-3); cursor: pointer; }
-.cm-search-clear:hover { background: var(--ui-hover); color: var(--ui-text-1); }
+.cm-search { flex: 1 1 220px; min-width: 180px; max-width: 420px; }
 .cm-working { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--ui-text-2); font-size: var(--ui-label); cursor: pointer; }
 
 /* Segmented On/Off/Clashes and the layout toggle. */

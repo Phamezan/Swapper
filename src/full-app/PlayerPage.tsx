@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Minus } from '@/components/icons/lucide';
+import { SearchField } from '@/components/ui/search-field';
 import { BackIcon } from './ui/icons';
 import { ProfileIcon } from './ProfileIcon';
 import { queueLabels, splitRiotId, titleCase } from './Dashboard';
@@ -15,7 +16,7 @@ import { crestForTier } from './buildLogic';
 import { MmrLine } from './MmrLine';
 import { fmtAgo } from '../runes/types';
 import type { Game, Mmr, Snapshot } from './types';
-import { gamesInQueue, profileGame, profileStats, queueFilters, type PlayerProfile, type PlayerLive, type SeasonSummary } from './playerModel';
+import { championFilterOptions, filterPlayerGames, gamesInQueue, profileGame, profileStats, queueFilters, type PlayerProfile, type PlayerLive, type ProfileChampionOption, type SeasonSummary } from './playerModel';
 import { LiveGameContent } from './LiveGame';
 import './PlayerPage.css';
 
@@ -91,7 +92,7 @@ function Performance({ stats }: { stats: ReturnType<typeof profileStats> }) {
 
 export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatch, onOpenPlayer }: {
   riotId: string; snapshot: Snapshot | null | undefined; names: Record<string, string>; onBack: () => void;
-  onOpenMatch: (game: Game) => void; onOpenPlayer: (riotId: string) => void;
+  onOpenMatch: (game: Game, region?: string | null) => void; onOpenPlayer: (riotId: string) => void;
 }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,6 +100,13 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const [attempt, setAttempt] = useState(0);
   const [visible, setVisible] = useState(10);
   const [queue, setQueue] = useState('all');
+  const [championQuery, setChampionQuery] = useState('');
+  const [selectedChampion, setSelectedChampion] = useState<number | null>(null);
+  const [championOpen, setChampionOpen] = useState(false);
+  const [championActive, setChampionActive] = useState(0);
+  const champFilterRef = useRef<HTMLDivElement>(null);
+  const champInputRef = useRef<HTMLInputElement>(null);
+  const champListId = 'player-champ-list';
   const [mmr, setMmr] = useState<Mmr | null>(null);
   const [live, setLive] = useState<PlayerLive | null>(null);
   const [showLive, setShowLive] = useState(false);
@@ -106,6 +114,19 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const [summary, setSummary] = useState<SeasonSummary | null>(null);
   const [summaryStatus, setSummaryStatus] = useState<'loading' | 'done' | 'error' | null>(null);
   const [fallback, setFallback] = useState<Game[]>([]);
+  const [fallbackLoading, setFallbackLoading] = useState(false);
+  const [fallbackError, setFallbackError] = useState('');
+  useEffect(() => {
+    setQueue('all'); setSelectedChampion(null); setChampionQuery(''); setChampionOpen(false); setChampionActive(0); setVisible(10);
+  }, [riotId]);
+  useEffect(() => {
+    if (!championOpen) return;
+    const onOutside = (event: PointerEvent) => {
+      if (!champFilterRef.current?.contains(event.target as Node)) setChampionOpen(false);
+    };
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
+  }, [championOpen]);
   useEffect(() => {
     let active = true;
     setLive(null); setShowLive(false); setLiveLoading(false);
@@ -155,25 +176,51 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   // League Client has no games for this player (closed, another region, an error): u.gg's latest 20.
   const needsFallback = Boolean(region && profile && (!profile.live || !profile.games.length));
   useEffect(() => {
-    setFallback([]);
-    if (!needsFallback || !region) return;
+    setFallback([]); setFallbackError('');
+    if (!needsFallback || !region) { setFallbackLoading(false); return; }
     let active = true;
-    invoke<Game[]>('full_app_player_season', { riotId, region }).then(next => { if (active) setFallback(next); }).catch(() => {});
+    setFallbackLoading(true);
+    invoke<Game[]>('full_app_player_season', { riotId, region })
+      .then(next => { if (active) setFallback(next); })
+      .catch(() => { if (active) setFallbackError("Couldn't load recent games from u.gg."); })
+      .finally(() => { if (active) setFallbackLoading(false); });
     return () => { active = false; };
-  }, [riotId, region, needsFallback]);
+  }, [riotId, region, needsFallback, attempt]);
   const saved = useMemo(() => (snapshot?.games ?? []).map(game => profileGame(game, riotId)).filter((g): g is Game => g !== null), [snapshot, riotId]);
   const games = useMemo(() => [...(fallback.length ? fallback : profile?.games ?? saved)].sort((a, b) => b.createdAt - a.createdAt), [profile, saved, fallback]);
   const stats = useMemo(() => profileStats(games, profile?.profileIcons, summary), [games, profile?.profileIcons, summary]);
   const scope = stats.season ? 'This season' : `Last ${stats.recentGames} games`;
   const filters = useMemo(() => queueFilters(games), [games]);
   const activeQueue = filters.includes(queue) ? queue : 'all';
-  const listed = useMemo(() => gamesInQueue(games, activeQueue), [games, activeQueue]);
+  const queueGames = useMemo(() => gamesInQueue(games, activeQueue), [games, activeQueue]);
+  const championOptions = useMemo(() => championFilterOptions(queueGames, names, selectedChampion != null ? '' : championQuery), [queueGames, names, selectedChampion, championQuery]);
+  const listed = useMemo(() => filterPlayerGames(games, activeQueue, selectedChampion), [games, activeQueue, selectedChampion]);
+  useEffect(() => { setChampionActive(0); }, [championQuery, activeQueue, championOptions.length]);
+  useEffect(() => {
+    const activeOption = championOpen ? championOptions[championActive] : undefined;
+    if (activeOption && typeof document !== 'undefined') {
+      document.getElementById?.(`${champListId}-opt-${activeOption.id}`)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [championOpen, championActive, championOptions, champListId]);
   const player = profile?.player ?? { riotId, icon: null, level: null };
   const [name, tag] = splitRiotId(player.riotId);
   const championName = (id: number) => names[id] ?? `Champion ${id}`;
   const queueName = (queue: string) => queue === 'all' ? 'All queues' : queueLabels[queue] ?? titleCase(queue);
   const knownRoles = stats.roles.reduce((total, role) => total + role.games, 0);
   const pickQueue = (next: string) => { setQueue(next); setVisible(10); };
+  const selectChampion = (option: ProfileChampionOption) => {
+    setSelectedChampion(option.id);
+    setChampionQuery(option.name);
+    setChampionOpen(false);
+    setVisible(10);
+  };
+  const clearChampion = () => {
+    setSelectedChampion(null);
+    setChampionQuery('');
+    setChampionOpen(false);
+    setChampionActive(0);
+    setVisible(10);
+  };
   if (showLive) return <div className="player-live-game">
     <button className="player-back" onClick={() => setShowLive(false)}><BackIcon size={16} />Back to {name}</button>
     <h2>{name}{tag} <span>Live game</span></h2>
@@ -205,6 +252,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     <div className="player-notices">
       {!loading && !profile?.live && profile?.source !== 'ugg' && <Notice>Open League Client to load this profile. Saved games show what Swapper recorded.</Notice>}
       {profile?.message && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{profile.message}</Notice>}
+      {fallbackError && !games.length && <Notice action={<button disabled={loading || fallbackLoading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{fallbackError}</Notice>}
       {error && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{error}</Notice>}
     </div>
     <div className="player-body">
@@ -233,19 +281,95 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
       </aside>
       <div className="player-main">
         <Performance stats={stats} />
-        {loading && !games.length ? <div className="player-history"><Skeleton label="Loading player games" rows={5} height={54} /></div> : <section className="player-history" aria-labelledby="player-games-title">
+        {(loading || fallbackLoading) && !games.length ? <div className="player-history"><Skeleton label="Loading player games" rows={5} height={54} /></div> : <section className="player-history" aria-labelledby="player-games-title">
           <div className="player-history-head">
             <div className="player-section-head"><h2 id="player-games-title">Match history</h2>
               <small><span>{Math.min(visible, listed.length)} of {listed.length}</span>{fallback.length ? <span>From u.gg</span> : profile?.live || profile?.source === 'ugg' ? null : <span>Saved</span>}{summaryStatus === 'loading' ? <span>Loading season…</span> : summaryStatus === 'error' ? <span>Season stats unavailable</span> : null}</small>
             </div>
-            <div className="player-queue-pills" role="group" aria-label="Filter by queue">{filters.map(q =>
-              <button key={q} type="button" aria-pressed={q === activeQueue} onClick={() => pickQueue(q)}>{queueName(q)}</button>)}</div>
+            <div className="player-history-controls">
+              <div ref={champFilterRef} className={`player-champ-filter${championOpen ? ' is-open' : ''}${selectedChampion != null ? ' is-selected' : ''}`}
+                onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setChampionOpen(false); }}>
+                <SearchField
+                  ref={champInputRef}
+                  size="sm"
+                  wrapperClassName="player-champ-input-wrap"
+                  leading={selectedChampion != null
+                    ? <ChampionIcon id={selectedChampion} name={championName(selectedChampion)} mode="desktop" />
+                    : undefined}
+                  value={championQuery}
+                  maxLength={64}
+                  placeholder="Filter champion…"
+                  aria-label="Filter matches by champion"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={championOpen}
+                  aria-controls={champListId}
+                  aria-activedescendant={championOpen && championOptions[championActive] ? `${champListId}-opt-${championOptions[championActive].id}` : undefined}
+                  onFocus={() => setChampionOpen(true)}
+                  onClick={() => setChampionOpen(true)}
+                  onChange={event => {
+                    const next = event.target.value;
+                    setChampionQuery(next);
+                    if (selectedChampion != null) setSelectedChampion(null);
+                    setChampionOpen(true);
+                    setVisible(10);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      if (!championOpen) { setChampionOpen(true); setChampionActive(0); }
+                      else if (championOptions.length) setChampionActive(i => (i + 1) % championOptions.length);
+                    } else if (event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      if (!championOpen) { setChampionOpen(true); setChampionActive(Math.max(0, championOptions.length - 1)); }
+                      else if (championOptions.length) setChampionActive(i => (i - 1 + championOptions.length) % championOptions.length);
+                    } else if (event.key === 'Enter') {
+                      if (championOpen && championOptions[championActive]) {
+                        event.preventDefault();
+                        selectChampion(championOptions[championActive]);
+                      }
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault();
+                      if (championOpen) setChampionOpen(false);
+                      else if (championQuery || selectedChampion != null) clearChampion();
+                    }
+                  }}
+                  showClear={Boolean(championQuery || selectedChampion != null)}
+                  clearLabel="Clear champion filter"
+                  clearClassName="player-champ-clear"
+                  onClear={() => { clearChampion(); champInputRef.current?.focus(); }}
+                />
+                {championOpen && <div id={champListId} className="player-champ-dropdown" role="listbox" aria-label="Champion filter suggestions">
+                  {championOptions.length ? championOptions.map((option, index) => <div
+                    key={option.id}
+                    id={`${champListId}-opt-${option.id}`}
+                    className="player-champ-option"
+                    role="option"
+                    aria-selected={index === championActive}
+                    data-picked={selectedChampion === option.id ? 'true' : undefined}
+                    onPointerDown={event => event.preventDefault()}
+                    onPointerEnter={() => setChampionActive(index)}
+                    onClick={() => selectChampion(option)}>
+                    <ChampionIcon id={option.id} name={option.name} mode="desktop" />
+                    <span className="player-champ-option-copy">
+                      <strong>{option.name}</strong>
+                      <small>{option.games} {option.games === 1 ? 'game' : 'games'}</small>
+                    </span>
+                    <b className={`player-champ-option-rate ${option.wins >= option.losses ? 'up' : 'down'}`}>{rate(option.wins, option.games)}</b>
+                  </div>)
+                    : <div className="player-champ-empty" role="status">{queueGames.length ? 'No matching champions in these games' : 'No played champions in this queue'}</div>}
+                </div>}
+              </div>
+              <div className="player-queue-pills" role="group" aria-label="Filter by queue">{filters.map(q =>
+                <button key={q} type="button" aria-pressed={q === activeQueue} onClick={() => pickQueue(q)}>{queueName(q)}</button>)}</div>
+            </div>
           </div>
           {listed.length ? <>
             <div className="player-match-cols" aria-hidden><span>Result</span><span>Champion</span><span>KDA</span><span>CS</span><span className="player-match-items">Items</span><span>Lane opponent</span></div>
-            <ol className="player-match-list">{listed.slice(0, visible).map(game => <MatchRow key={game.id} game={game} championName={championName} queueName={queueName} onOpen={() => onOpenMatch(game)} />)}</ol>
-          </> : games.length ? <EmptyState artwork={<Puffball state="empty" size={104} />} title={`No ${queueName(activeQueue)} games`}>Pick All queues to see every recent game.</EmptyState>
-            : <EmptyState artwork={<Puffball state="empty" size={104} />} title="No games available">Recent Rift games appear here when League Client can provide them.</EmptyState>}
+            <ol className="player-match-list">{listed.slice(0, visible).map(game => <MatchRow key={game.id} game={game} championName={championName} queueName={queueName} onOpen={() => onOpenMatch(game, profile?.region ?? null)} />)}</ol>
+          </> : games.length && selectedChampion != null ? <EmptyState artwork={<Puffball state="empty" size={104} />} title={activeQueue === 'all' ? `No games on ${championName(selectedChampion)}` : `No ${queueName(activeQueue)} games on ${championName(selectedChampion)}`} action={<button type="button" className="player-more" onClick={clearChampion}>Clear champion filter</button>}>Clear the champion filter or pick All queues to see every recent game.</EmptyState>
+            : games.length ? <EmptyState artwork={<Puffball state="empty" size={104} />} title={`No ${queueName(activeQueue)} games`}>Pick All queues to see every recent game.</EmptyState>
+            : <EmptyState artwork={<Puffball state="empty" size={104} />} title="No games available">{profile?.source === 'ugg' ? 'No recent ranked games were found on u.gg for this player.' : 'Recent Rift games appear here when League Client or u.gg can provide them.'}</EmptyState>}
           {visible < listed.length && <button className="player-more" onClick={() => setVisible(n => n + 10)}>Show more <span>{listed.length - visible} remaining</span></button>}
         </section>}
       </div>

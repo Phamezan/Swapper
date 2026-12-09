@@ -155,7 +155,9 @@ function loadPalette(recents = []) {
   };
   const stubs = {
     react, "@tauri-apps/api/core": { invoke: () => new Promise(noop), isTauri: () => false }, "@tauri-apps/api/window": {}, "@tauri-apps/api/app": {},
-    "./ui/icons": icons, "../runes/ChampionIcon": { ChampionIcon: noop }, "./ProfileIcon": { ProfileIcon: noop }, "./playerModel": playerModel,
+    "./ui/icons": icons, "@/components/icons/lucide": icons,
+    "@/components/ui/search-field": { SearchField: ({ leading, trailing, onClear, showClear, clearLabel, clearClassName, clearOnEscape, wrapperClassName, variant, size, inputType, ...rest }) => createElement("label", { className: wrapperClassName }, leading, createElement("input", rest), trailing) },
+    "../runes/ChampionIcon": { ChampionIcon: noop }, "./ProfileIcon": { ProfileIcon: noop }, "./playerModel": playerModel,
     "../runes/types": { fmtAgo: () => "" }, "../settings/UpdateSection": { UpdatePill: noop }, "./ui/Tooltip": { Tooltip: ({ children }) => children },
     "./ClientDock": { ClientDock: noop }, "./clientDockModel": dockModel, "./paletteModel": paletteModel, "./ui/pageNames": pageNames,
   };
@@ -338,7 +340,7 @@ test("account cards pair an icon-only game picker with Swap, Launch or Reload", 
   };
   const picker = load("../settings/LaunchTargetPicker.tsx", { "../app/launchTarget": launchTarget, "../full-app/ui/Tooltip": tooltip });
   const { AccountCards } = load("./AccountCards.tsx", {
-    "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
+    "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
     "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: ({ tier }) => createElement("span", { "data-crest": tier }) },
   });
   const account = (id, name) => ({ id, name, riotId: name, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
@@ -382,6 +384,7 @@ test("the account picker footer offers Reorder, disabled below two accounts", ()
   const stubs = {
     "radix-ui": { Popover: { Portal: ({ children }) => children, Content: ({ children }) => { content = children; return createElement("div", null, children); } } },
     "./MotionSlot": { MotionSlot: ({ children }) => children }, "./icons": icons, "./Tooltip": tooltip,
+    "@/components/ui/search-field": { SearchField: ({ wrapperClassName, ...rest }) => createElement("label", { className: wrapperClassName }, createElement("input", { value: rest.value, onChange: rest.onChange })) },
     "../../components/BrandIcon": { BrandIcon: noop }, "../../runes/RankCrest": { RankCrest: noop },
   };
   new Function("require", "exports", transpile("./ui/Podium.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
@@ -412,7 +415,7 @@ test("account cards open in reorder mode once when asked", () => {
     const ran = new Set();
     const react = { ...React, useEffect: fn => { const key = fn.toString(); if (!ran.has(key)) { ran.add(key); fn(); } } };
     const exports = {};
-    const stubs = { react, "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "../settings/LaunchTargetPicker": { LaunchTargetPicker: noop }, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
+    const stubs = { react, "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": { LaunchTargetPicker: noop }, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
       "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: noop } };
     new Function("require", "exports", transpile("./AccountCards.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
     return exports.AccountCards;

@@ -9,6 +9,7 @@ use crate::runes::ugg_record::{self, SEASON_ID};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -23,9 +24,15 @@ const QUEUES: [u32; 2] = [420, 440];
 const MATCHES: &str = "\
 query FetchMatchSummaries($page: Int, $queueType: [Int], $regionId: String!, $riotUserName: String!, $riotTagLine: String!, $seasonIds: [Int]!) {
   fetchPlayerMatchSummaries(page: $page, queueType: $queueType, regionId: $regionId, riotUserName: $riotUserName, riotTagLine: $riotTagLine, seasonIds: $seasonIds) {
-    matchSummaries { matchId queueType championId win kills deaths assists cs jungleCs damage visionScore killParticipation
+    matchSummaries { matchId version queueType championId win kills deaths assists cs jungleCs damage visionScore killParticipation
       level matchDuration matchCreationTime role items summonerSpells runes
       teamA { championId riotUserName riotTagLine role } teamB { championId riotUserName riotTagLine role } }
+  }
+}";
+const MATCH_VERSIONS_QUERY: &str = "\
+query FetchMatchVersions($page: Int, $regionId: String!, $riotUserName: String!, $riotTagLine: String!, $seasonIds: [Int]!) {
+  fetchPlayerMatchSummaries(page: $page, regionId: $regionId, riotUserName: $riotUserName, riotTagLine: $riotTagLine, seasonIds: $seasonIds) {
+    matchSummaries { matchId version }
   }
 }";
 /// u.gg's per-champion season totals; role 7 is every role. One alias per queue.
@@ -40,6 +47,64 @@ query FetchPlayerStatistics($regionId: String!, $riotUserName: String!, $riotTag
 const SUMMARY_TTL_MS: i64 = 10 * 60 * 1000;
 const INFO_FIELDS: &str = "iconId summonerLevel riotUserName riotTagLine regionId";
 static FILES: Mutex<()> = Mutex::new(());
+static MATCH_VERSIONS: Mutex<Option<BTreeMap<(String, u64), String>>> = Mutex::new(None);
+const MATCH_VERSION_LIMIT: usize = 512;
+
+pub(crate) fn remember_version(region_id: &str, match_id: u64, version: &str) {
+    if version.chars().any(char::is_control) {
+        return;
+    }
+    let version = version.trim();
+    if version.is_empty() || version.len() > 32 {
+        return;
+    }
+    let mut guard = MATCH_VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = guard.get_or_insert_with(BTreeMap::new);
+    if map.len() >= MATCH_VERSION_LIMIT {
+        map.clear();
+    }
+    map.insert((region_id.to_ascii_lowercase(), match_id), version.to_string());
+}
+
+pub(crate) fn cached_version(region_id: &str, match_id: u64) -> Option<String> {
+    let guard = MATCH_VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    guard.as_ref()?.get(&(region_id.to_ascii_lowercase(), match_id)).cloned()
+}
+
+/// Finds the u.gg patch string (e.g. `"16_20"`) required by u.gg's `match` query.
+pub(crate) async fn match_version(name: &str, tag: &str, region_id: &str, match_id: u64) -> Option<String> {
+    if let Some(version) = cached_version(region_id, match_id) {
+        return Some(version);
+    }
+    for page in 1..=2u32 {
+        let body = post(json!({
+            "query": MATCH_VERSIONS_QUERY,
+            "variables": {
+                "page": page,
+                "regionId": region_id,
+                "riotUserName": name,
+                "riotTagLine": tag,
+                "seasonIds": [SEASON_ID]
+            }
+        }))
+        .await
+        .ok()?;
+        let rows = body["data"]["fetchPlayerMatchSummaries"]["matchSummaries"].as_array()?;
+        let mut found = None;
+        for row in rows {
+            if let (Some(id), Some(version)) = (row["matchId"].as_u64(), row["version"].as_str()) {
+                remember_version(region_id, id, version);
+                if id == match_id && !version.trim().is_empty() {
+                    found = Some(version.trim().to_string());
+                }
+            }
+        }
+        if found.is_some() || rows.len() < PAGE_SIZE {
+            return found;
+        }
+    }
+    None
+}
 
 /// Who u.gg knows by this Riot ID; `region` is the League Client's code ("EUW").
 pub struct Identity {
@@ -89,7 +154,7 @@ struct Saved {
     games: Vec<Game>,
 }
 
-async fn post(body: Value) -> Result<Value, String> {
+pub(crate) async fn post(body: Value) -> Result<Value, String> {
     let unavailable = |_| "Couldn't reach u.gg. Check your connection and try again.".to_string();
     let response = reqwest::Client::builder()
         .connect_timeout(REQUEST_TIMEOUT)
@@ -209,6 +274,11 @@ pub async fn page(name: &str, tag: &str, client_region: &str, page: u32) -> Resu
         None if unknown_player(&body) => Vec::new(),
         None => return Err("u.gg sent something unreadable. Try again shortly.".into()),
     };
+    for row in &rows {
+        if let (Some(id), Some(version)) = (row["matchId"].as_u64(), row["version"].as_str()) {
+            remember_version(region, id, version);
+        }
+    }
     let finished = rows.len() < PAGE_SIZE || page >= MAX_PAGES;
     let games: Vec<Game> = rows.iter().filter_map(|row| game(row, name, tag)).collect();
     let Some(path) = path("profile-seasons", region, name, tag) else {
@@ -266,7 +336,7 @@ fn write(path: &Path, saved: &impl Serialize) {
     }
 }
 
-fn role(value: &Value) -> &'static str {
+pub(crate) fn role(value: &Value) -> &'static str {
     match value.as_u64() {
         Some(1) => "jungle",
         Some(2) => "support",
@@ -365,6 +435,16 @@ mod tests {
             "summonerSpells": [4, 21], "runes": [8005, 8009],
             "teamA": team(&[("a", 43, 2), ("b", 91, 5), ("c", 120, 1), ("d", 22, 3), ("e", 13, 4)]),
             "teamB": team(&[("f", 902, 2), ("g", 64, 1), ("h", 112, 5), ("i", 777, 4), ("Me", 236, 3)])})
+    }
+
+    #[test]
+    fn caches_match_versions_and_rejects_control_characters() {
+        remember_version("EUW1", 424242, "16_20");
+        assert_eq!(cached_version("euw1", 424242).as_deref(), Some("16_20"));
+        remember_version("euw1", 424243, "");
+        remember_version("euw1", 424244, "16_20\n");
+        assert_eq!(cached_version("euw1", 424243), None);
+        assert_eq!(cached_version("euw1", 424244), None);
     }
 
     #[test]

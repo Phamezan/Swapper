@@ -7,7 +7,7 @@ import { SpellIcon } from "../runes/SpellIcon";
 import { RankCrest } from "../runes/RankCrest";
 import { crestSlug, splitRiotId, titleCase } from "./Dashboard";
 import { useChampionArt } from "./art";
-import { barWidth, matchFacts, percent, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, type MatchPlayer as Player, type MatchView } from "./MatchDetailModel";
+import { barWidth, matchFacts, matchSourceNote, percent, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, type MatchPlayer as Player, type MatchView } from "./MatchDetailModel";
 import type { Game, Snapshot } from "./types";
 import { Recap } from "./match/Recap";
 import { Stats } from "./match/Stats";
@@ -28,7 +28,7 @@ const participation = (p: Player, total: number | null) => percent(p.kills != nu
 const ROLE_NAMES: Record<string, string> = { top: "Top", jungle: "Jungle", mid: "Mid", middle: "Mid", adc: "Bot", bottom: "Bot", support: "Support", utility: "Support" };
 const roleName = (role: string) => ROLE_NAMES[role.toLowerCase()] ?? titleCase(role);
 
-export default function MatchDetail({ game, names, riotId, onOpenPlayer, onGameLoaded }: { game: Game; names: Snapshot["championNames"]; riotId?: string; onOpenPlayer: (riotId: string) => void; onGameLoaded?: (game: Game) => void }) {
+export default function MatchDetail({ game, names, riotId, region, onOpenPlayer, onGameLoaded }: { game: Game; names: Snapshot["championNames"]; riotId?: string; region?: string | null; onOpenPlayer: (riotId: string) => void; onGameLoaded?: (game: Game) => void }) {
   const [detail, setDetail] = useState<MatchView | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -60,15 +60,15 @@ export default function MatchDetail({ game, names, riotId, onOpenPlayer, onGameL
     const stop = listen<MatchView>("match_detail", ({ payload }) => {
       if (live && payload.game.id === game.id && (!expected || payload.players.some(p => p.me && p.riotId.toLowerCase() === expected.toLowerCase()))) { setDetail(payload); onGameLoaded?.(payload.game); }
     });
-    void stop.then(() => live ? invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId }) : undefined)
+    void stop.then(() => live ? invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId, region: region ?? undefined }) : undefined)
       .then(value => { if (live && value) { setDetail(value); onGameLoaded?.(value.game); } }).catch(reason => { if (live) setError(String(reason)); })
       .finally(() => { if (live) setRankPending(false); });
     // A just-ended game opens from the end-of-game stats; swap in the full details once League files it (a failure keeps what is shown).
     const filed = listen<number>("game_finished", ({ payload }) => {
-      if (live && payload === game.id) void invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId }).then(value => { if (live) { setDetail(value); onGameLoaded?.(value.game); } }).catch(() => undefined);
+      if (live && payload === game.id) void invoke<MatchView>("full_app_match_detail", { gameId: game.id, riotId, region: region ?? undefined }).then(value => { if (live) { setDetail(value); onGameLoaded?.(value.game); } }).catch(() => undefined);
     });
     return () => { live = false; void stop.then(unlisten => unlisten()); void filed.then(unlisten => unlisten()); };
-  }, [game.id, riotId, attempt]);
+  }, [game.id, riotId, region, attempt]);
   const match = detail?.game ?? game;
   const own = detail?.players.find(p => p.me);
   const teamRows = useMemo(() => detail?.teams.map(team => {
@@ -81,13 +81,15 @@ export default function MatchDetail({ game, names, riotId, onOpenPlayer, onGameL
   const minutes = match.duration / 60;
   const facts = useMemo(() => detail ? matchFacts(detail.players, detail.teams) : [], [detail]);
   const tabs = ["Overview", "Scoreboard", "Loadout", "Stats", ...(detail?.timeline ? ["Graphs"] : [])];
+  const sourceNote = detail ? matchSourceNote(detail) : null;
+  const heroLevel = own?.level ?? (match.level > 0 ? match.level : null);
   const maxDamage = useMemo(() => Math.max(1, ...(detail?.players.map(p => p.damage ?? 0) ?? [])), [detail]);
   const hero = <section className={`md-header ${match.win ? "is-win" : "is-loss"}`} aria-label="Your match performance">
       {splash && <img className="md-art" src={splash} alt="" draggable={false} loading="lazy" />}
       <div className="md-header-main">
         <div className="md-story">
           <div className="md-outcome"><h2>{match.win ? "Victory" : "Defeat"}</h2>{ownLabel !== "–" && <Placement label={ownLabel} long />}</div>
-          <div className="md-hero-champion"><ChampionIcon id={match.championId} name={name(match.championId)} mode="desktop" /><strong>{name(match.championId)}</strong><span>{roleName(own?.role ?? match.role)} · Level {own?.level ?? match.level}</span></div>
+          <div className="md-hero-champion"><ChampionIcon id={match.championId} name={name(match.championId)} mode="desktop" /><strong>{name(match.championId)}</strong><span>{[roleName(own?.role ?? match.role), heroLevel != null ? `Level ${heroLevel}` : ""].filter(Boolean).join(" · ")}</span></div>
         </div>
         <div className="md-your-game"><span>Your K / D / A{own && <> · <b className={own.teamId === 100 ? "is-blue" : "is-red"}>{own.teamId === 100 ? "Blue" : "Red"} side</b></>}</span><strong>{own ? stat(own.kills) : match.kills}<i> / </i><em>{own ? stat(own.deaths) : match.deaths}</em><i> / </i>{own ? stat(own.assists) : match.assists}</strong>
           <div><span>{stat(own ? kda(own) : match.metrics[0], 2)} KDA</span><span>{stat(own ? own.cs : match.cs)} CS</span>{own?.score != null && <span className="md-hero-score">Score <b>{Math.round(own.score)}</b><small>/100</small></span>}</div>
@@ -101,7 +103,7 @@ export default function MatchDetail({ game, names, riotId, onOpenPlayer, onGameL
         <div ref={tabBar} className="md-tabs" role="tablist" aria-label="Match views">{tabs.map((label, index) => <button key={label} id={`md-tab-${label}`} role="tab" tabIndex={tab === label ? 0 : -1} aria-selected={tab === label} aria-controls="md-panel" onClick={() => selectTab(label)} onKeyDown={event => {
           const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
           if (next != null) { event.preventDefault(); selectTab(tabs[next]); document.getElementById(`md-tab-${tabs[next]}`)?.focus({ preventScroll: true }); }
-        }}>{label}</button>)}</div>
+        }}>{label}</button>)}{sourceNote && <Tooltip label={sourceNote.tooltip}><span className="md-source-badge" tabIndex={0}>{sourceNote.label}</span></Tooltip>}</div>
         {detail.players.some(p => !p.rankLoaded) && <Notice tone={rankPending ? "info" : "warn"}>{rankPending ? "Loading ranks…" : "Some player ranks are unavailable."}</Notice>}
         {detail.players.length !== 10 && <Notice tone="warn">Only {detail.players.length} of 10 players loaded. Some stats are missing.</Notice>}
         <div id="md-panel" role="tabpanel" aria-labelledby={`md-tab-${tab}`}>
@@ -158,7 +160,18 @@ function Placement({ label, long }: { label: string; long?: boolean }) {
 function Items({ ids }: { ids: number[] }) { return <div className="md-items" aria-label="Final items">{Array.from({ length: ITEM_SLOTS }, (_, i) => <Slot kind="item" id={ids[i] ?? 0} key={i} className={i === ITEM_SLOTS - 1 ? "is-trinket" : undefined} />)}</div>; }
 /** Keystone and primary tree, then the secondary tree, each group on its own. perks are the six chosen runes, four primary then two secondary. */
 function Runes({ player }: { player: Player }) {
-  if (!player.perks.length) return <small className="md-runes-missing">Runes unavailable</small>;
+  if (!player.perks.length) {
+    if (player.keystone || player.secondaryStyle) {
+      return <div className="md-runes is-partial" aria-label="Primary keystone and secondary tree">
+        <div className="md-rune-group">
+          {player.keystone ? <Slot kind="rune" id={player.keystone} size={36} className="is-keystone" /> : null}
+          {player.secondaryStyle ? <Slot kind="rune" id={player.secondaryStyle} size={26} className="is-tree" /> : null}
+        </div>
+        <small className="md-runes-missing">Minor runes unavailable</small>
+      </div>;
+    }
+    return <small className="md-runes-missing">Runes unavailable</small>;
+  }
   const [keystone, ...primary] = player.perks.slice(0, 4);
   return <div className="md-runes" aria-label="Runes">
     <div className="md-rune-group"><Slot kind="rune" id={keystone} size={36} className="is-keystone" />{primary.map((id, i) => <Slot kind="rune" id={id} key={i} size={26} />)}</div>

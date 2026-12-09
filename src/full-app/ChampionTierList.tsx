@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/lucide";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { CachedBadge } from "../runes/CachedBadge";
@@ -13,7 +13,7 @@ import { NearEnd, NearViewport } from "./NearViewport";
 import { fmtCount } from "./ui/format";
 import { Notice, Skeleton } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
-import { SearchIcon } from "./ui/icons";
+import { SearchField } from "@/components/ui/search-field";
 
 export type TierSort = "rank" | "winPct" | "pickPct" | "banPct" | "games";
 const columns: [TierSort | null, string, string][] = [
@@ -55,7 +55,7 @@ export function ChampionTierList({ list, rows, lane, tier, filters, duos, patch,
     <header className="cv-tier-head">
       <h1>Tier list</h1>{filters}
       {patch && <span className="cv-patch"><span className="sr-only">Patch </span>{displayPatch(patch)}</span>}
-      <label className="cv-search"><SearchIcon size={16} aria-hidden /><input type="search" aria-label={duos ? "Search duo" : "Search champions"} placeholder={duos ? "Search duos…" : "Search champions…"} value={query} onChange={event => onQuery(event.target.value)} /></label>
+      <SearchField wrapperClassName="cv-search" aria-label={duos ? "Search duo" : "Search champions"} placeholder={duos ? "Search duos…" : "Search champions…"} value={query} onChange={event => onQuery(event.target.value)} onClear={() => onQuery("")} clearOnEscape />
     </header>
     {duos || <>
     {error && <Notice tone="error">{error}</Notice>}

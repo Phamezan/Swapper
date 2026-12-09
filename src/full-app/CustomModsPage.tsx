@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as browseForFile } from "@tauri-apps/plugin-dialog";
-import { Download, ExternalLink, Heart, Info, LayoutGrid, List, Loader2, Plus, Trash2, X } from "lucide-react";
+import { Download, ExternalLink, Heart, Info, LayoutGrid, List, Loader2, Plus, Trash2 } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { NearViewport } from "./NearViewport";
@@ -14,7 +14,7 @@ import type { ChampionOption } from "../runes/types";
 import { PageHeader } from "./ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
 import { Puffball } from "./ui/Puffball";
-import { SearchIcon } from "./ui/icons";
+import { SearchField as SharedSearchField } from "@/components/ui/search-field";
 import { fmtCompact, fmtCount } from "./ui/format";
 import {
   RF_CATEGORIES,
@@ -129,16 +129,15 @@ function ModSwitch({ mod, onToggle }: { mod: LibraryMod; onToggle: (mod: Library
 
 function SearchField({ value, label, onChange }: { value: string; label: string; onChange: (value: string) => void }) {
   return (
-    <label className="cm-search">
-      <SearchIcon size={16} />
-      <input type="text" value={value} placeholder={label} aria-label={label} onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Escape" && value) { e.preventDefault(); onChange(""); } }} />
-      {value && (
-        <button type="button" className="cm-search-clear" aria-label="Clear search" onClick={() => onChange("")}>
-          <X size={14} aria-hidden />
-        </button>
-      )}
-    </label>
+    <SharedSearchField
+      wrapperClassName="cm-search"
+      value={value}
+      placeholder={label}
+      aria-label={label}
+      onChange={(e) => onChange(e.target.value)}
+      onClear={() => onChange("")}
+      clearOnEscape
+    />
   );
 }
 

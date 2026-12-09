@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Clock3 } from "lucide-react";
+import { Clock3 } from "@/components/icons/lucide";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { ChampionAbilitiesHover } from "./AbilityHover";
 import { ChampionSlot } from "./ChampionSlot";

@@ -62,6 +62,11 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
   const jsx = (type, props) => ({ type, props });
   const modules = {
     react: hooks, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "motion/react": {
+      AnimatePresence: ({ children }) => children,
+      LayoutGroup: ({ children }) => children,
+      motion: new Proxy({}, { get: (_, tag) => String(tag) }),
+    },
     "@tauri-apps/api/core": { invoke, isTauri: () => true },
     "./AmbientArt": { useAmbientChampion: () => {} },
     "./LiveGameModel": liveGameModel,
@@ -74,6 +79,22 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
     "../patchDisplay": patchDisplay,
     "../settingsEvents": { useSettingsVersion: () => 0 },
+    "@/components/ui/search-field": {
+      SearchField: ({ leading, trailing, onClear, showClear, clearLabel, clearClassName, clearOnEscape, wrapperClassName, variant, size, inputType, ...rest }) => ({
+        type: "label",
+        props: {
+          className: wrapperClassName,
+          children: [
+            leading,
+            { type: "input", props: rest },
+            onClear && (showClear ?? Boolean(rest.value))
+              ? { type: "button", props: { type: "button", className: clearClassName || "sw-search-clear", "aria-label": clearLabel || "Clear search", onClick: onClear } }
+              : null,
+            trailing,
+          ],
+        },
+      }),
+    },
     "./ranked5s/draft": scoutDraft, "./ranked5s/useScouting": { useScouting: () => null },
     "./ranked5s/useRankedScout": { useRankedScout: () => ({ scout: null, failed: false }) },
     ...environment.modules,
@@ -101,8 +122,8 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
 function nodes(tree) {
   if (!tree || typeof tree !== "object") return [];
   if (Array.isArray(tree)) return tree.flatMap(nodes);
-  // The hook-free parts of the champion select page.
-  if (["BuildWorkspace", "RoleButtons"].includes(tree.type?.name)) return nodes(tree.type(tree.props));
+  // The hook-free parts of the champion select page and SearchField stub.
+  if (["BuildWorkspace", "RoleButtons", "SearchField"].includes(tree.type?.name)) return nodes(tree.type(tree.props));
   return [tree, ...nodes(tree.props?.guide), ...nodes(tree.props?.children)];
 }
 function textOf(tree) {
@@ -1035,4 +1056,53 @@ test("player profile: plain stat labels, aligned history columns, one header and
   const result = nodes(row.type(row.props)).find(n => n.props?.className === "player-match-result");
   assert.equal(textOf(result.props.children[0]), "Win36:16");
   assert.equal(textOf(result.props.children[1]), "Solo/Duo" + runeTypes.fmtAgo(1));
+});
+
+test("player profile champion filter shows ChampionIcon autocomplete, supports keyboard selection and clears cleanly", async () => {
+  const game = (id, championId, queue, win) => ({ id, queue, championId, createdAt: id, duration: 1500, win, kills: 5, deaths: 2, assists: 7,
+    metrics: [6, 50, 7, 500, 1, 1], items: [1001], spells: [], keystone: 0, cs: 180, level: 15, role: "mid", placement: 0, players: [], opponent: null });
+  const games = [game(1, 103, "solo", true), game(2, 103, "solo", false), game(3, 145, "solo", true), game(4, 236, "flex", true)];
+  const profile = { player: { riotId: "Example#TEST", icon: null, level: 30 }, region: "EUW", solo: null, flex: null, games, live: true, source: null, fetchedAt: 0, message: null };
+  const opened = [];
+  const h = harness("./PlayerPage.tsx", "default", { full_app_player_profile: profile, full_app_player_live: { live: false, view: null, message: null } }, "visible", {
+    globals: { setInterval: () => 0, clearInterval: () => {} },
+    modules: { "./playerModel": playerModel, "../runes/ChampionIcon": { ChampionIcon: "champion-icon" }, "./Dashboard": { queueLabels: { solo: "Solo/Duo", flex: "Flex" }, splitRiotId: liveGameModel.splitRiotId, titleCase: liveGameModel.titleCase } },
+  });
+  h.render({ riotId: "Example#TEST", snapshot: null, names: { 103: "Ahri", 145: "Kai'Sa", 236: "Lucian" }, onBack() {}, onOpenMatch: (g, r) => opened.push([g.id, r]), onOpenPlayer() {} });
+  await h.flush();
+  const combo = () => nodes(h.tree()).find(n => n.type === "input" && n.props?.role === "combobox");
+  const options = () => nodes(h.tree()).filter(n => n.props?.role === "option");
+  const shown = () => nodes(h.tree()).filter(n => n.type?.name === "MatchRow").map(n => n.props.game.championId);
+  assert.equal(shown().length, 4);
+  // Focusing opens the autocomplete list with ChampionIcon on every option.
+  combo().props.onFocus();
+  await h.flush();
+  assert.equal(options().length, 3);
+  assert.deepEqual(options().map(opt => nodes(opt).find(n => n.type === "champion-icon")?.props.id), [103, 145, 236]);
+  assert.equal(textOf(options()[0]).includes("Ahri") && textOf(options()[0]).includes("2 games"), true);
+  // ArrowDown moves selection, Escape dismisses.
+  combo().props.onKeyDown({ key: "ArrowDown", preventDefault() {} });
+  await h.flush();
+  assert.equal(options()[1].props["aria-selected"], true);
+  combo().props.onKeyDown({ key: "Escape", preventDefault() {} });
+  await h.flush();
+  assert.equal(options().length, 0);
+  // Typing filters suggestions; Enter selects Kai'Sa and filters matches.
+  combo().props.onChange({ target: { value: "kaisa" } });
+  await h.flush();
+  assert.equal(options().length, 1);
+  assert.equal(textOf(options()[0]).includes("Kai'Sa"), true);
+  combo().props.onKeyDown({ key: "Enter", preventDefault() {} });
+  await h.flush();
+  assert.deepEqual(shown(), [145]);
+  assert.equal(options().length, 0);
+  // Opening a match forwards the profile's region for the online fallback.
+  const firstRow = nodes(h.tree()).find(n => n.type?.name === "MatchRow");
+  firstRow.props.onOpen();
+  assert.deepEqual(opened, [[3, "EUW"]]);
+  // Clearing restores all matches.
+  nodes(h.tree()).find(n => n.props?.className === "player-champ-clear").props.onClick();
+  await h.flush();
+  assert.equal(shown().length, 4);
+  assert.equal(combo().props.value, "");
 });

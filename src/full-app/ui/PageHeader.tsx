@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/lucide";
 import "./ui.css";
 
 export type Crumb = { label: string; onClick?: () => void };

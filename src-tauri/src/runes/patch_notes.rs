@@ -176,9 +176,10 @@ async fn get_bytes(client: &reqwest::Client, url: &str, max_bytes: usize) -> Res
     Ok(bytes)
 }
 
-/// Key art for the patch picker, asked of Riot's image CDN at picker size.
-const BANNER_SIZE: &str = "w=800&fm=jpg&q=80";
-const MAX_BANNER_BYTES: usize = 512 * 1024;
+/// Key art for the patch hero, asked of Riot's image CDN at full HD width.
+const BANNER_SIZE: &str = "w=1920&fm=jpg&q=92";
+const MAX_BANNER_BYTES: usize = 2 * 1024 * 1024;
+const MIN_HD_BANNER_WIDTH: u16 = 1200;
 
 fn banner_path(version: &str) -> Option<std::path::PathBuf> {
     // Versions come from the listing as digits and one dot; anything else never becomes a path.
@@ -190,12 +191,52 @@ fn is_jpeg(bytes: &[u8]) -> bool {
     bytes.len() > 3 && bytes.len() <= MAX_BANNER_BYTES && bytes.starts_with(&[0xFF, 0xD8, 0xFF])
 }
 
+/// Reads the pixel width from a JPEG SOF marker so stale 800px disk caches upgrade to HD.
+fn jpeg_width(bytes: &[u8]) -> Option<u16> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut i = 2;
+    while i + 3 < bytes.len() {
+        while i < bytes.len() && bytes[i] != 0xFF {
+            i += 1;
+        }
+        while i < bytes.len() && bytes[i] == 0xFF {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let marker = bytes[i];
+        i += 1;
+        if matches!(marker, 0xD8 | 0xD9 | 0x01 | 0xD0..=0xD7) {
+            continue;
+        }
+        if i + 1 >= bytes.len() {
+            break;
+        }
+        let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+        if seg_len < 2 || i + seg_len > bytes.len() {
+            break;
+        }
+        let is_sof = matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF);
+        if is_sof && seg_len >= 7 {
+            return Some(u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]));
+        }
+        i += seg_len;
+    }
+    None
+}
+
 /// The listing's key art for one of the two selectable patches as a data URL
 /// (the app's CSP allows no remote images). Cached on disk; a patch's art never changes.
 pub async fn banner(version: &str) -> Result<String, String> {
     let to_url = |bytes: &[u8]| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
     let path = banner_path(version).ok_or("Unknown patch.")?;
-    if let Some(bytes) = std::fs::read(&path).ok().filter(|bytes| is_jpeg(bytes)) {
+    if let Some(bytes) = std::fs::read(&path)
+        .ok()
+        .filter(|bytes| is_jpeg(bytes) && jpeg_width(bytes).is_none_or(|w| w >= MIN_HD_BANNER_WIDTH))
+    {
         return Ok(to_url(&bytes));
     }
     let (links, _) = patch_links(false).await?;

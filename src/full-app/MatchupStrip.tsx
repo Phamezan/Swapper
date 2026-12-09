@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BackIcon, ForwardIcon, SearchIcon } from "./ui/icons";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { BackIcon, ForwardIcon } from "./ui/icons";
+import { ArrowRight, ChevronLeft, ChevronRight } from "@/components/icons/lucide";
+import { SearchField } from "@/components/ui/search-field";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { fmtDelta, fmtPct, type ChampionCountersView, type CounterRow, type DuoListView } from "../runes/types";
@@ -24,7 +25,7 @@ export function ChampionMatchupStrip({ counters, onPick }: { counters: ChampionC
   const rows = stripRows(counters).filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="cv-matchups">
     <header className="cv-section-head"><h2>Matchups</h2>
-      <label className="cv-search"><SearchIcon size={16} aria-hidden /><input type="search" aria-label="Search matchups" placeholder="Search matchups…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <SearchField wrapperClassName="cv-search" aria-label="Search matchups" placeholder="Search matchups…" value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />
     </header>
     {!counters ? <Skeleton label="Loading matchups" rows={1} height={130} /> : <div className="cv-matchup-sides" key={query.trim().toLowerCase()}>
       <MatchupSide label="Strong against" positive rows={rows.filter(row => row.delta >= 0)} onPick={onPick} />
@@ -154,7 +155,7 @@ export function MatchupStrip({ counters, championId, name, lane, tier, onPick }:
       <div><h3>Matchups as {name}</h3><Tooltip label={`${laneName(lane)} opponents with ${MIN_STRIP_GAMES}+ games, by win rate compared with ${name}’s average`}><p>{counters ? `${reliable.length} opponents · ` : ""}{toughest ? "Toughest" : "Best"} first</p></Tooltip></div>
       <div className="fa-actions">
         {tab === "matchups" && <div className="fa-seg" role="group" aria-label="Order"><button aria-pressed={!toughest} onClick={() => setToughest(false)}>Best</button><button aria-pressed={toughest} onClick={() => setToughest(true)}>Toughest</button></div>}
-        {tab === "matchups" && <label className="fa-strip-search"><SearchIcon size={14} aria-hidden /><input aria-label="Find opponent" placeholder="Find opponent" value={query} onChange={event => setQuery(event.target.value)} /></label>}
+        {tab === "matchups" && <SearchField size="sm" wrapperClassName="fa-strip-search" aria-label="Find opponent" placeholder="Find opponent" value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />}
         {["adc", "support"].includes(lane) && <div className="fa-seg"><button aria-pressed={tab === "matchups"} onClick={() => setTab("matchups")}>Matchups</button><button aria-pressed={tab === "synergies"} onClick={() => setTab("synergies")}>Duos</button></div>}
       </div>
     </div>

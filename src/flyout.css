@@ -32,7 +32,7 @@
 .flyout-topbar .icon-button { border-radius: var(--ui-radius-xs); }
 .flyout-topbar .icon-button:hover { background: var(--ui-hover); }
 .flyout-themed .footer { display: none; }
-.flyout-themed .main-panel { padding: 16px 16px 12px; }
+.flyout-themed .main-panel { padding: 12px 14px 10px; }
 
 /* ---------- Buttons, inputs, toggles ---------- */
 .flyout-themed button[data-slot="button"] { border-radius: var(--ui-btn-r); font-size: var(--ui-label); font-weight: 650; letter-spacing: 0; text-transform: none; }
@@ -79,18 +79,31 @@
 .flyout-themed :is(.update-actions, .doctor-actions) button { font-size: var(--ui-caption); }
 
 /* ---------- Runes and champion select ---------- */
-.flyout-themed .runes-panel { gap: 12px; }
-.flyout-themed .runes-title p, .flyout-themed .runes-champ { color: var(--text-secondary); font-size: var(--ui-caption); font-weight: 500; letter-spacing: 0; text-transform: none; }
-.flyout-themed .runes-title h2 { font-size: var(--ui-title); font-weight: 700; letter-spacing: -.01em; }
-.flyout-themed .rune-spell-key { font-size: var(--ui-caption); }
+.flyout-themed .runes-panel { gap: 8px; }
+.flyout-themed .runes-title p, .flyout-themed .runes-champ { margin: 0; color: var(--text-secondary); font-size: 11.5px; font-weight: 550; letter-spacing: 0; text-transform: none; }
+.flyout-themed .runes-title h2 { font-size: 17px; line-height: 1.15; font-weight: 720; letter-spacing: -.015em; }
+.flyout-themed .runes-role-picker button { height: 28px; }
+.flyout-themed .runes-settings.is-compact { gap: 6px; flex-wrap: nowrap; }
+.flyout-themed .runes-settings.is-compact .rank-trigger { min-height: 28px; padding: 0 7px 0 6px; gap: 5px; border-radius: 7px; font-size: 11.5px; }
+.flyout-themed .runes-settings.is-compact .rank-crest { width: 16px; height: 16px; }
+.flyout-themed .preset-build-tabs > button { min-height: 28px; padding: 4px 6px; font-size: 12px; }
+.flyout-themed .preset-build-tabs em { font-size: 11px; padding: 0 6px; }
+.flyout-themed .matchup-picker { gap: 5px; }
+.flyout-themed .matchup-picker > small { font-size: 11px; font-weight: 560; letter-spacing: 0; }
+.flyout-themed .matchup-picker-row { gap: 5px; }
+.flyout-themed .matchup-picker-row button, .flyout-themed .matchup-picker-tbd { padding: 5px 2px 4px; gap: 3px; border-radius: 9px; }
+.flyout-themed .matchup-picker-row .champion-icon,
+.flyout-themed .matchup-picker-row .champion-icon-fallback,
+.flyout-themed .matchup-silhouette { width: 34px; height: 34px; }
+.flyout-themed .matchup-picker-row small { font-size: 10.5px; font-weight: 560; }
+.flyout-themed .rune-spell-key { font-size: 9.5px; }
 /* Cards: the shared elevation-1 recipe. */
 .flyout-themed :is(.rune-preset, .pro-card, .matchup-banner, .counter-card, .tier-row, .overview, .runes-tier-empty, .runes-spell-sheet, .rank-sheet-body) { border-color: var(--ui-line-2) var(--ui-line-1) var(--ui-line-1); border-radius: var(--ui-radius-md); background: var(--ui-card-fill); box-shadow: var(--ui-elev-1); }
 .flyout-themed :is(.matchup-stat-tiles > div, .preset-spell-box) { border-radius: var(--ui-radius-sm); background: var(--ui-well); }
-.flyout-themed .matchup-picker-row button, .flyout-themed .matchup-picker-tbd { border-radius: var(--ui-radius-md); }
 .flyout-themed :is(.rune-preset, .tier-row, .counter-card):hover:not([aria-disabled="true"]) { border-color: var(--ui-line-3); background: var(--ui-surface-hover); }
 .flyout-themed .rune-preset.is-highest-win { border-color: var(--ui-line-2); }
 .flyout-themed .rune-preset:hover:not([aria-disabled="true"]), .flyout-themed .rune-preset:focus-visible { border-color: var(--ui-line-3); box-shadow: var(--ui-elev-2); }
-.flyout-themed .runes-presets .rune-preset.is-active, .flyout-themed .runes-presets .rune-preset.is-active:hover:not([aria-disabled="true"]) { border-color: var(--ui-brand-line); box-shadow: var(--ui-elev-1), inset 0 0 0 1px var(--ui-brand-line); }
+.flyout-themed .runes-presets .rune-preset.is-active, .flyout-themed .runes-presets .rune-preset.is-active:hover:not([aria-disabled="true"]) { padding: 11px 12px 9px; border-color: var(--ui-brand-line); box-shadow: var(--ui-elev-1), inset 0 0 0 1px var(--ui-brand-line); }
 .flyout-themed .pro-card.is-active { border-color: var(--ui-brand-line); background: linear-gradient(90deg, var(--ui-brand-tint), transparent 60%), var(--ui-card-fill); }
 .flyout-themed .rune-preset-copy small, .flyout-themed .pro-card-copy small, .flyout-themed .pro-card-meta, .flyout-themed .matchup-stat-tiles small, .flyout-themed .matchup-title small, .flyout-themed .matchup-loading, .flyout-themed .runes-note, .flyout-themed .runes-auto, .flyout-themed .runes-reset, .flyout-themed .pro-card-toggle { font-size: var(--ui-caption); }
 .flyout-themed .matchup-stat-tiles small { letter-spacing: 0; }
@@ -103,7 +116,7 @@
 .flyout-themed .runes-auto-note, .flyout-themed .runes-import-note { color: var(--ui-brand); }
 /* Tabs and the role picker: quiet well, selected = raised with a green edge (as in settings). */
 .flyout-themed .runes-tabs, .flyout-themed .runes-role-picker, .flyout-themed .matchup-toggle, .flyout-themed .pro-otp-toggle { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); }
-.flyout-themed .runes-tabs > button { min-height: 32px; border-radius: var(--ui-radius-xs); font-size: var(--ui-label); font-weight: 600; }
+.flyout-themed .runes-tabs > button { min-height: 29px; border-radius: var(--ui-radius-xs); font-size: 12px; font-weight: 600; }
 .flyout-themed .runes-tabs > button.is-active, .flyout-themed .preset-build-tabs > button.is-active { color: var(--ui-text-1); background: var(--ui-surface-3); box-shadow: var(--ui-inner-hi), inset 0 -2px var(--ui-brand); }
 .flyout-themed .preset-build-tabs em { background: var(--ui-surface-hover); font-weight: 700; }
 .flyout-themed .preset-build-tabs > button.is-active em, .flyout-themed .preset-build-tabs > button.is-active:last-child em { background: var(--ui-brand); color: var(--ui-brand-ink); }
@@ -124,7 +137,7 @@
 .flyout-themed .rune-spell-option.is-active { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); }
 .flyout-themed .runes-alert { --tone: var(--ui-error); border: 1px solid var(--ui-line-2); border-left: 3px solid var(--tone); border-radius: var(--ui-radius-sm); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 9%, transparent), transparent 38%), var(--ui-card); box-shadow: var(--ui-elev-1); color: var(--text-primary); font-size: var(--ui-label); }
 /* Champion lookup */
-.flyout-themed .champion-search input { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); font-size: var(--ui-label); }
+.flyout-themed .champion-search-field { height: 34px; }
 .flyout-themed .champion-tab > p, .flyout-themed .tier-list-note { font-size: var(--ui-label); }
 .flyout-themed .stat-blk i { font-size: var(--ui-caption); font-weight: 500; letter-spacing: 0; text-transform: none; }
 .flyout-themed :is(.stat-note, .counter-card small, .counter-card-name, .overview-toggle, .wr-stack small, .wr-stack span, .overview-note) { font-size: var(--ui-caption); }
