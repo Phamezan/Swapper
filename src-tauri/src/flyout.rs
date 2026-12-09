@@ -99,11 +99,67 @@ pub(crate) fn show_flyout(app: &tauri::AppHandle, destination: &str) {
         let _ = create_flyout(app, Some(destination));
         return;
     };
-    let _ = window.as_ref().window().move_window(Position::TrayCenter);
+    place_flyout(&window);
     let _ = app.emit_to(full_app::FLYOUT, "navigate", destination);
     set_flyout_memory(&window, false);
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+static TRAY_CLICK: std::sync::Mutex<Option<(f64, f64)>> = std::sync::Mutex::new(None);
+
+/// Physical cursor position of the latest tray click.
+pub(crate) fn remember_tray_click(x: f64, y: f64) {
+    *TRAY_CLICK.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y));
+}
+
+/// Third-party tray hosts (custom shells/docks) report no icon rect, so
+/// TrayCenter lands at the primary screen's origin. Open beside the last tray
+/// click instead: above it, or below it when the tray sits at the top.
+fn place_flyout(window: &tauri::WebviewWindow) {
+    let click = *TRAY_CLICK.lock().unwrap_or_else(|e| e.into_inner());
+    let placed = click.and_then(|(x, y)| {
+        let size = window.outer_size().ok()?;
+        let area = *window.monitor_from_point(x, y).ok()??.work_area();
+        Some(flyout_origin((x, y), (size.width as i32, size.height as i32), area))
+    });
+    match placed {
+        Some((x, y)) => { let _ = window.set_position(tauri::PhysicalPosition::new(x, y)); }
+        None => { let _ = window.as_ref().window().move_window(Position::TrayCenter); }
+    }
+}
+
+fn flyout_origin(click: (f64, f64), size: (i32, i32), area: tauri::PhysicalRect<i32, u32>) -> (i32, i32) {
+    const GAP: i32 = 12;
+    let (cx, cy) = (click.0 as i32, click.1 as i32);
+    let (left, top) = (area.position.x, area.position.y);
+    let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
+    let above = cy - GAP - size.1;
+    let y = if above >= top { above } else { cy + GAP };
+    let x = (cx - size.0 / 2).clamp(left, (right - size.0).max(left));
+    (x, y.clamp(top, (bottom - size.1).max(top)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::flyout_origin;
+    use tauri::{PhysicalPosition, PhysicalRect, PhysicalSize};
+
+    fn area() -> PhysicalRect<i32, u32> {
+        PhysicalRect { position: PhysicalPosition::new(-1920, 0), size: PhysicalSize::new(1920, 1080) }
+    }
+
+    #[test]
+    fn opens_above_a_bottom_tray_click_and_stays_on_its_monitor() {
+        assert_eq!(flyout_origin((-960.0, 1060.0), (400, 640), area()), (-1160, 408));
+        assert_eq!(flyout_origin((-5.0, 1060.0), (400, 640), area()), (-400, 408));
+        assert_eq!(flyout_origin((-1915.0, 1060.0), (400, 640), area()), (-1920, 408));
+    }
+
+    #[test]
+    fn opens_below_a_top_tray_click() {
+        assert_eq!(flyout_origin((-960.0, 10.0), (400, 640), area()), (-1160, 22));
+    }
 }
 
 // The flyout stays open until the tray icon or the close button hides it, so a

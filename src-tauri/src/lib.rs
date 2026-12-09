@@ -218,6 +218,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 .on_tray_icon_event(|tray, event| {
                     tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
                     if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
+                        flyout::remember_tray_click(position.x, position.y);
                         match button {
                             MouseButton::Left => toggle_flyout(tray.app_handle()),
                             MouseButton::Right => tray_menu::show(tray.app_handle(), (position.x, position.y)),
