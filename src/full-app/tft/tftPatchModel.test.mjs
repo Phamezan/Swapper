@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { entryIcon, isPrismatic, matchNamed, tftCounts, tftOverview } from "./tftPatchModel.ts";
 
 const assets = {
@@ -49,4 +50,26 @@ test("overview groups units by verdict and keeps the other buckets", () => {
   assert.equal(overview.items[0].icon, "sterak.webp");
   assert.deepEqual(overview.systems.map(row => row.name), ["Systems", "Bug fixes"]);
   assert.deepEqual(tftCounts(sections), { buffs: 1, nerfs: 1, adjusts: 1 });
+});
+
+test("every unit and trait listed in the saved Riot 19.1 HTML has catalog art", () => {
+  const html = readFileSync(new URL("../../../tests/fixtures/tft-patch-19-1.html", import.meta.url), "utf8");
+  const { 19: set19 } = JSON.parse(readFileSync(new URL("./previewPatchAssets.json", import.meta.url), "utf8"));
+  let count = 0;
+  for (const [, heading, body] of html.matchAll(/<h2>(.*?)<\/h2>([\s\S]*?)(?=<h2>|$)/g)) {
+    const section = heading.includes("TRAITS") ? "Traits" : "Units";
+    const entries = heading.includes("BALANCE")
+      ? [...body.matchAll(/<li>([^:<]+):/g)]
+      : [...body.matchAll(/<li>([^<]+)<ul>/g)];
+    for (const [, text] of entries) {
+      const name = text.replaceAll("&nbsp;", " ").trim();
+      const icon = entryIcon(section, entry(name, "", ""), set19);
+      assert.match(icon.url ?? "", /^https:\/\/assets\.tftacademy\.com\//, name);
+      count++;
+    }
+  }
+  assert.equal(count, 26);
+  assert.match(entryIcon("Units", entry("Akali (True Damage)", "", ""), set19).url, /DA_Akali_TrueDamage19/);
+  assert.match(entryIcon("Units", entry("Sona KDA", "", ""), set19).url, /DA_Sona19/);
+  assert.match(entryIcon("Augments", entry("Prismatic Tour", "", ""), set19).url, /PrismaticTour/);
 });

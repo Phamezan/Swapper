@@ -31,7 +31,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: https://i.ytimg.com https://raw.communitydragon.org https://cdn.communitydragon.org https://assets.tftacademy.com https://tftacademy.com https://www.metatft.com https://cdn.metatft.com https://tftflow.com https://www.riotgames.com https://tfthandbook.com https://www.pivottft.com; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.metatft.com"
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: https://i.ytimg.com https://raw.communitydragon.org https://cdn.communitydragon.org https://assets.tftacademy.com https://tftacademy.com https://www.metatft.com https://cdn.metatft.com https://tftflow.com https://www.riotgames.com https://tfthandbook.com https://www.pivottft.com https://cmsassets.rgpub.io; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.metatft.com"
     }
   },
   "plugins": {

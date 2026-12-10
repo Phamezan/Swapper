@@ -120,6 +120,14 @@
   --ui-tier-c: #9aaec4;
   --ui-tier-d: #8a7b6f;
   --ui-tier-prismatic: linear-gradient(100deg, #ff9ec8 0%, #c084fc 46%, #7dd3fc 100%);
+  --ui-tft-silver: #d5dee6;
+  --ui-tft-cost-1: #9ba3ad;
+  --ui-tft-cost-2: #3cc47c;
+  --ui-tft-cost-3: #3a8ff0;
+  --ui-tft-cost-4: #ca65ed;
+  --ui-tft-cost-5: #f5c04a;
+  --ui-tft-cost-7: #ff7ac8;
+  --ui-tft-lattice: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='108'%3E%3Cpath d='M31 0L62 18V54L31 72L0 54V18ZM31 72V108' fill='none' stroke='%23f2f2f4' stroke-opacity='.035' stroke-width='1'/%3E%3C/svg%3E");
   /* Geometry */
   --ui-radius-xs: 6px;
   --ui-radius-sm: 8px;

@@ -1,5 +1,6 @@
 import type { Asset, Assets, Comp, CompList, Unit } from "./model";
 import patchNotes from "./patchFixture.json";
+import patchAssets from "./previewPatchAssets.json";
 
 const icons = "https://assets.tftacademy.com";
 const asset = (directory: string, id: string, name: string): Asset =>
@@ -189,6 +190,10 @@ const metaComps: Comp[] = [
 
 export function tftPreview(params: URLSearchParams) {
   let pinned: string | null = academy[1].id;
+  const patchVersion = params.get("tft-patch") === "18.7" ? "18.7" : "19.1";
+  const previewRatings = Object.entries(patchAssets.academyTiers).flatMap(([tier, ids]) => ids.map(augment_api_name => ({
+    augment_api_name, tier, provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", avg_placement: null,
+  })));
   return {
     tft_comp_list: async ({ source }: Record<string, unknown>): Promise<CompList> => {
       if (params.get("tft-state") === "loading") await new Promise(resolve => setTimeout(resolve, 3000));
@@ -220,11 +225,13 @@ export function tftPreview(params: URLSearchParams) {
       const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
       return Object.fromEntries(wanted.filter(id => id in metaPositions).map(id => [id, metaPositions[id]]));
     },
-    tft_assets: () => catalog,
+    tft_assets: ({ set }: Record<string, unknown>) => {
+      if (set === 18 || set === 19) return patchAssets[set];
+      if (params.has("tft-tab")) return { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
+      return catalog;
+    },
     tft_augment_ratings: () => [
-      { augment_api_name: "DA_GlassCannon_Gold", provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier: "S", avg_placement: 4.12, pick_rate: 0.04 },
-      { augment_api_name: "DA_Staffsmith", provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier: "A", avg_placement: 4.35, pick_rate: 0.03 },
-      { augment_api_name: "DA_CasterApprentice", provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier: "B", avg_placement: 4.51, pick_rate: 0.02 },
+      ...previewRatings,
       { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
       { augment_api_name: "DA_CommerceCore", provider: "TFT Handbook", source_url: "https://tfthandbook.com/augments", tier: "A", avg_placement: 4.2, pick_rate: null },
     ],
@@ -234,7 +241,7 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_patch_notes: ({ version }: Record<string, unknown>) => {
       if (version != null && version !== "19.1" && version !== "18.7") throw new Error("Only the current and previous patches are available.");
-      return version === "18.7" ? patchNotes["18.7"] : patchNotes["19.1"];
+      return patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];
     },
     tft_pinned_comp_get: () => pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {

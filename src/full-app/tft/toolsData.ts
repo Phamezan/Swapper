@@ -1,13 +1,13 @@
-import { SOURCE_ICONS } from "./model";
+import { SOURCE_ICONS } from "./model.ts";
 
 export const TOOLS_PATCH = "19.1";
 
 export type FactSource = "TFTAcademy" | "MetaTFT" | "Riot" | "LittleBuddyBot" | "TFT Flow" | "PivotTFT";
-export const FACT_SOURCE_ICONS: Record<FactSource, string | null> = {
+export const FACT_SOURCE_ICONS: Record<FactSource, string> = {
   TFTAcademy: SOURCE_ICONS.TFTAcademy,
   MetaTFT: SOURCE_ICONS.MetaTFT,
-  Riot: "https://www.riotgames.com/favicon.ico",
-  LittleBuddyBot: null,
+  Riot: SOURCE_ICONS.Riot,
+  LittleBuddyBot: "/tft-sources/littlebuddy.png",
   "TFT Flow": "https://tftflow.com/favicon.ico",
   PivotTFT: "https://www.pivottft.com/favicon.ico",
 };
@@ -29,7 +29,7 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "xp", tab: "odds", title: "XP to level", blurb: "XP to the next level and the total.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "recipes", tab: "items", title: "Item recipes", blurb: "Match a component from each axis.", sources: ["PivotTFT"] },
   { id: "augment-odds", tab: "augments", title: "Augment tier odds", blurb: "Pick 2-1 and 3-2. The 4-2 odds update.", sources: ["TFTAcademy", "MetaTFT", "LittleBuddyBot"] },
-  { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Live tier list. Switch the source here.", sources: ["TFTAcademy", "MetaTFT"] },
+  { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Ranked augments by source.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "Hatches after 11 rounds. A player-combat win takes one round off. Since 19.1, a PvE win counts for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "orbs", tab: "loot", title: "Loot orb contents", blurb: "Open a tier and stage for its reward bundles.", sources: ["TFT Flow"] },
   { id: "pve", tab: "loot", title: "PvE loot distribution", blurb: "Loot rolls and boss checkpoints.", sources: ["TFT Flow"] },
@@ -1985,11 +1985,7 @@ export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
 
 export const RATING_SOURCES = ["TFTAcademy", "MetaTFT", "TFT Handbook"] as const;
 export type RatingSource = typeof RATING_SOURCES[number];
-export const RATING_ICONS: Record<RatingSource, string> = {
-  TFTAcademy: SOURCE_ICONS.TFTAcademy,
-  MetaTFT: SOURCE_ICONS.MetaTFT,
-  "TFT Handbook": "https://tfthandbook.com/favicon.ico",
-};
+export const RATING_ICONS: Record<RatingSource, string> = SOURCE_ICONS;
 
 export const COST_ICONS = [
   "https://assets.tftacademy.com/loot/DA_OneCost.png",

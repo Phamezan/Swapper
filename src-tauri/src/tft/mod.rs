@@ -89,22 +89,26 @@ async fn academy(path: &str) -> Result<Value, String> {
 }
 
 async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {
-    CATALOG
-        .load(root, refresh, now(), async {
-            let champions = academy("assets/champions").await?;
-            let set = parse::academy_set(&champions)?;
-            let items = format!("assets/items?set={set}");
-            let augments = format!("assets/augments?set={set}");
-            let traits = format!("assets/traits?set={set}");
-            let (items, augments, wisps, traits) = tokio::try_join!(
-                academy(&items),
-                academy(&augments),
-                academy("assets/wisps"),
-                academy(&traits),
-            )?;
-            parse::catalog(set, &champions, &items, &augments, &wisps, &traits)
-        })
-        .await
+    CATALOG.load(root, refresh, now(), fetch_catalog(None)).await
+}
+
+async fn fetch_catalog(set: Option<u32>) -> Result<Catalog, String> {
+    let path = set.map_or_else(|| "assets/champions".into(), |set| format!("assets/champions?set={set}"));
+    let champions = academy(&path).await?;
+    let found = parse::academy_set(&champions)?;
+    if set.is_some_and(|set| set != found) {
+        return Err(format!("TFTAcademy returned set {found} for a different set"));
+    }
+    let items = format!("assets/items?set={found}");
+    let augments = format!("assets/augments?set={found}");
+    let traits = format!("assets/traits?set={found}");
+    let (items, augments, wisps, traits) = tokio::try_join!(
+        academy(&items),
+        academy(&augments),
+        academy("assets/wisps"),
+        academy(&traits),
+    )?;
+    parse::catalog(found, &champions, &items, &augments, &wisps, &traits)
 }
 
 async fn academy_comps(
@@ -458,9 +462,17 @@ pub(crate) async fn tft_item_tiers() -> Result<Vec<ItemTier>, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn tft_assets() -> Result<BoardAssets, String> {
+pub(crate) async fn tft_assets(set: Option<u32>) -> Result<BoardAssets, String> {
+    let root = cache_root()?;
+    let live = catalog(&root, false).await;
+    let catalog = match set {
+        Some(set) if !live.as_ref().is_ok_and(|catalog| catalog.assets.set == set) => {
+            CATALOG.load(&root.join(format!("set-{set}")), false, now(), fetch_catalog(Some(set))).await?
+        }
+        _ => live?,
+    };
     let Catalog { assets, champion_traits, trait_breakpoints, item_traits, .. } =
-        catalog(&cache_root()?, false).await?;
+        catalog;
     Ok(BoardAssets { assets, champion_traits, trait_breakpoints, item_traits })
 }
 

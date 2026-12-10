@@ -25,21 +25,26 @@ export type TftOverview = {
   systems: { anchor: string; name: string }[];
 };
 
-const fold = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+const fold = (value: string) => value.normalize("NFKD").toLowerCase().replace(/\+/g, "plus").replace(/[^a-z0-9]/g, "");
 
 type Named = { name: string; icon_url: string | null };
 
-/** Longest catalog name that is the entry or its leading word. */
+/** Prefer a specific variant from the API name, then the catalog display name. */
 export function matchNamed(name: string, rows: Record<string, Named> | undefined): { id: string; asset: Named } | null {
   if (!rows) return null;
   const wanted = fold(name);
-  const head = fold(name.split(/[\s:]+/)[0] ?? "");
+  const prefixes = name.split(/[\s(:]+/).map((_, i, parts) => fold(parts.slice(0, i + 1).join(" ")));
+  if (!wanted) return null;
   let best: { id: string; asset: Named; score: number } | null = null;
   for (const [id, asset] of Object.entries(rows)) {
+    if (!asset.icon_url) continue;
     const key = fold(asset.name);
-    if (!key) continue;
-    const score = key === wanted ? 3 : key === head ? 2 : wanted.startsWith(key) && key.length >= 3 ? 1 : 0;
-    if (score && (!best || score > best.score || (score === best.score && key.length > fold(best.asset.name).length))) best = { id, asset, score };
+    const api = fold(id.replace(/^(?:DA_(?:\d+_)?|TFT\d*_)/i, "").replace(/(?<=[a-z])\d+(?=_|$)/ig, ""));
+    const score = key === wanted ? 4 : api === wanted || fold(id) === wanted ? 3
+      : key.length >= 3 && prefixes.includes(key) ? 2 : 0;
+    if (score && (!best || score > best.score || (score === best.score && key.length > fold(best.asset.name).length))) {
+      best = { id, asset, score };
+    }
   }
   return best ? { id: best.id, asset: best.asset } : null;
 }
@@ -49,9 +54,17 @@ export function entryIcon(section: string, entry: TftEntry, assets: {
   champion_costs?: Record<string, number>;
 } | null): TftIcon {
   const table = section === "Units" ? assets?.champions : section === "Traits" ? assets?.traits : section === "Items" ? assets?.items : section === "Augments" ? assets?.augments : null;
-  const hit = matchNamed(entry.name, table ?? undefined);
+  const name = fold(entry.name);
+  const label = entry.groups[0]?.lines[0]?.label;
+  const composite = section === "Augments" && label ? matchNamed(`${entry.name} ${label}`, table ?? undefined) : null;
+  const alias = section === "Items" && name.startsWith("thecollector") ? "Gold Collector"
+    : section === "Units" && name === "kruggs" ? "Krug"
+    : entry.name;
+  const hit = matchNamed(alias, table ?? undefined) ?? composite;
+  const quest = (section === "Traits" || section === "Augments") && /^(prismatictraitquests?|prismatictour)$/.test(name)
+    ? assets?.augments.DA_19_KDAPrismaticTour : undefined;
   const catalogCost = section === "Units" && hit ? assets?.champion_costs?.[hit.id] : undefined;
-  return { url: hit?.asset.icon_url ?? null, cost: catalogCost ?? entry.cost ?? null };
+  return { url: hit?.asset.icon_url ?? quest?.icon_url ?? null, cost: catalogCost ?? entry.cost ?? null };
 }
 
 export function isPrismatic(entry: TftEntry) {

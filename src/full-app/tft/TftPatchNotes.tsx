@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
+import { Collapsible } from "radix-ui";
+import { Button } from "@/components/ui/button";
 import { bugfixLines, changeSegments, classifyChange, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Puffball } from "../ui/Puffball";
+import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
-import type { Assets } from "./model";
+import { SOURCE_ICONS, type Assets } from "./model";
 import {
   entryAnchor, entryIcon, isPrismatic, tftCounts, tftOverview,
   type TftEntry, type TftNotes, type TftOverviewLink,
@@ -25,6 +28,10 @@ const GROUPS = [
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const bannerCache = new Map<string, string | null>();
 const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
+const PATCH_ART: Record<string, { name: string; url: string }> = {
+  "19.1": { name: "Prismatic Tour", url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/yone/skins/skin45/images/yone_splash_centered_45.jpg" },
+  "18.7": { name: "Enchanted Wilds", url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/kennen/skins/base/images/kennen_splash_centered_0.jpg" },
+};
 
 type RailIcon = { url: string | null; cost: number | null; trait: boolean };
 type Checkpoint = { id: string; label: string; icons: RailIcon[]; bug?: boolean };
@@ -52,61 +59,70 @@ export default function TftPatchNotes() {
   useEffect(() => {
     mounted.current = true;
     void load(false);
-    void invoke<Assets>("tft_assets").then(value => { if (mounted.current) setAssets(value); }).catch(() => {});
     return () => { mounted.current = false; };
   }, [load]);
+  const set = notes ? Number(notes.patch.split(".")[0]) : null;
+  useEffect(() => {
+    if (!set) return;
+    let active = true;
+    void invoke<Assets>("tft_assets", { set }).then(value => { if (active) setAssets(value); })
+      .catch(() => { if (active) setAssets(null); });
+    return () => { active = false; };
+  }, [set]);
+  const patchAssets = assets?.set === set ? assets : null;
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
   }, [notes?.patch]);
 
   const counts = useMemo(() => notes ? tftCounts(notes.sections) : null, [notes]);
-  const checkpoints = useMemo(() => railStops(notes, assets), [notes, assets]);
+  const checkpoints = useMemo(() => railStops(notes, patchAssets), [notes, patchAssets]);
 
   if (!notes) return <div className="pn-page tft-pn">
     {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
-      <button className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</button>
+      <Button variant="ghost" className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</Button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
   </div>;
 
   const date = formatPatchDate(notes.date);
   const sourceLabel = `Riot TFT patch ${notes.patch} notes`;
   return <div ref={page} className="pn-page tft-pn">
+    <PageHeader title="Patch notes" />
     <header className="pn-header">
       <div className="pn-header-copy">
         <div className="pn-patch-line"><h2>Patch {notes.patch}</h2>{date && <time className="pn-edition" dateTime={notes.date ?? undefined}>{date}</time>}</div>
         <p className="pn-summary">{counts && <span className="pn-summary-counts">
-          <span className="is-buff">{countLabel(counts.buffs, "buff")}</span>
-          <span className="is-nerf">{countLabel(counts.nerfs, "nerf")}</span>
-          <span>{countLabel(counts.adjusts, "adjustment")}</span>
+          {counts.buffs > 0 && <span className="is-buff">{countLabel(counts.buffs, "buff")}</span>}
+          {counts.nerfs > 0 && <span className="is-nerf">{countLabel(counts.nerfs, "nerf")}</span>}
+          {counts.adjusts > 0 && <span>{countLabel(counts.adjusts, "adjustment")}</span>}
         </span>}</p>
       </div>
       <div className="pn-header-actions">
         {notes.source && <Tooltip label={sourceLabel}>
           <span className="tft-pn-source" tabIndex={0} role="img" aria-label={sourceLabel}>
-            {notes.source.avatar ? <img src={notes.source.avatar} alt="" draggable={false} /> : <WrenchIcon size={16} />}
+            <img src={notes.source.avatar ?? SOURCE_ICONS.Riot} alt="" draggable={false} />
           </span>
         </Tooltip>}
-        <Tooltip label="Refresh patch notes"><button type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, notes.patch)} disabled={refreshing}>
+        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, notes.patch)} disabled={refreshing}>
           <RefreshIcon size={16} aria-hidden />
-        </button></Tooltip>
+        </Button></Tooltip>
       </div>
     </header>
     {notes.stale && <Notice tone="warn">Showing saved notes. New notes couldn't load.</Notice>}
     {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
     <div className="pn-layout">
       <div className="pn-content">
-        <PatchHero notes={notes} assets={assets} refreshing={refreshing} onSelect={version => { if (version !== notes.patch) void load(false, version); }} />
+        <PatchHero notes={notes} assets={patchAssets} refreshing={refreshing} onSelect={version => { if (version !== notes.patch) void load(false, version); }} />
         <div key={notes.patch}>
           {notes.sections.map(section => {
-            if (section.title === "Bugfixes") return <details key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
-              <summary>Bug fixes</summary>
-              <ul className="pn-bugfix-list">{bugfixLines(section).map((text, index) => <li key={index}><WrenchIcon size={18} className="pn-bugfix-wrench" /><span>{text}</span></li>)}</ul>
-            </details>;
+            if (section.title === "Bugfixes") return <Collapsible.Root key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
+              <Collapsible.Trigger asChild><Button variant="ghost" className="pn-bugfix-toggle">Bug fixes</Button></Collapsible.Trigger>
+              <Collapsible.Content><ul className="pn-bugfix-list">{bugfixLines(section).map((text, index) => <li key={index}><WrenchIcon size={18} className="pn-bugfix-wrench" /><span>{text}</span></li>)}</ul></Collapsible.Content>
+            </Collapsible.Root>;
             const named = section.entries.filter(entry => entry.name);
             return <section key={section.title} id={sectionId(section.title)} className="pn-section" aria-labelledby={`${sectionId(section.title)}-title`} tabIndex={-1}>
               <h2 id={`${sectionId(section.title)}-title`} className="pn-section-title">{section.title}<span>{named.length || ""}</span></h2>
               {section.paragraphs.map((para, index) => <p key={index} className="pn-prose">{para}</p>)}
-              <div className="pn-cards">{section.entries.map((entry, index) => <EntryCard key={index} id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={assets} />)}</div>
+              <div className="pn-cards">{section.entries.map((entry, index) => <EntryCard key={index} id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />)}</div>
             </section>;
           })}
         </div>
@@ -143,7 +159,8 @@ function PatchHero({ notes, assets, refreshing, onSelect }: { notes: TftNotes; a
     return list.includes(notes.patch) ? list : [notes.patch, ...list];
   }, [notes]);
   const banners = useBanners(versions);
-  const art = banners[notes.patch] === undefined ? null : banners[notes.patch] || SET_SPLASH;
+  const patchArt = PATCH_ART[notes.patch];
+  const art = patchArt?.url || notes.bannerUrl || banners[notes.patch] || SET_SPLASH;
   const overview = useMemo(() => tftOverview(notes.sections, assets), [notes.sections, assets]);
   const activeIndex = notes.availablePatches.findIndex(patch => patch.version === notes.patch);
   return <section className={`pn-hero${art ? " has-art" : ""}`} aria-label={`Patch ${notes.patch} overview`}>
@@ -153,17 +170,17 @@ function PatchHero({ notes, assets, refreshing, onSelect }: { notes: TftNotes; a
         {notes.availablePatches.length > 0 && <div className="pn-patch-tabs pn-patch-switch" role="group" aria-label="Patch version">
           {notes.availablePatches.map(({ version }, index) => {
             const selected = version === notes.patch;
-            const thumb = banners[version];
+            const thumb = PATCH_ART[version]?.url ?? banners[version] ?? notes.availablePatches[index].bannerUrl;
             const role = index === 0 ? "Current" : "Previous";
-            return <button key={version} type="button" className="pn-patch-tab" aria-pressed={selected} disabled={refreshing} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
+            return <Button variant="ghost" key={version} type="button" className="pn-patch-tab" aria-pressed={selected} disabled={refreshing} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
               {selected && <motion.span layoutId="tft-pn-patch-active" className="pn-patch-tab-bg" transition={{ type: "spring", stiffness: 380, damping: 30 }} aria-hidden />}
               {thumb && <span className="pn-patch-tab-thumb" aria-hidden><span className="pn-patch-tab-thumb-img" style={{ "--pn-art": `url("${thumb}")` } as CSSProperties} /></span>}
               <span className="pn-patch-tab-copy"><span className="pn-patch-tab-role">{role}</span><strong>{version}</strong></span>
-            </button>;
+            </Button>;
           })}
         </div>}
         <div className="pn-hero-number">
-          <span className="pn-hero-kicker">{activeIndex <= 0 ? "Current patch" : "Previous patch"}</span>
+          <span className="pn-hero-kicker">{activeIndex <= 0 ? "Current patch" : "Previous patch"}{patchArt && <> · {patchArt.name}</>}</span>
           <strong>{notes.patch}</strong>
         </div>
       </div>
@@ -174,8 +191,8 @@ function PatchHero({ notes, assets, refreshing, onSelect }: { notes: TftNotes; a
 
 function Mark({ icon, cost, trait }: { icon: string | null; cost: number | null; trait?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const show = Boolean(icon) && failed !== icon;
-  const art = show ? <img src={icon!} alt="" draggable={false} onError={() => setFailed(icon)} /> : <WrenchIcon size={16} />;
+  if (!icon || failed === icon) return null;
+  const art = <img src={icon} alt="" draggable={false} onError={() => setFailed(icon)} />;
   if (trait) return <span className="tft-pn-hex">{art}</span>;
   return <span className="tft-pn-face" data-cost={cost ?? undefined}>{art}</span>;
 }
@@ -216,26 +233,26 @@ function jump(anchor: string) {
   const target = document.getElementById(anchor);
   const scroller = target?.closest<HTMLElement>(".dashboard-main");
   if (!target || !scroller) return;
-  if (target instanceof HTMLDetailsElement) target.open = true;
+  target.querySelector<HTMLButtonElement>(".pn-bugfix-toggle[aria-expanded=false]")?.click();
   target.focus({ preventScroll: true });
   const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * .27;
   scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
 function UnitButton({ row }: { row: TftOverviewLink }) {
-  return <li><button type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
+  return <li><Tooltip label={row.name}><Button variant="ghost" type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
     <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>
     <span className="pov-name">{row.name}</span>
-  </button></li>;
+  </Button></Tooltip></li>;
 }
 
 function IconLinks({ title, rows }: { title: string; rows: TftOverviewLink[] }) {
   if (!rows.length) return null;
   return <div className="pov-links"><h3>{title}</h3><ul>{rows.map(row => <li key={row.anchor}>
-    <button type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
-      {title === "Traits" ? <Mark icon={row.icon} cost={null} trait /> : <Mark icon={row.icon} cost={null} />}
+    <Tooltip label={row.name}><Button variant="ghost" type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
+      <Mark icon={row.icon} cost={null} trait={title === "Traits" && !row.prismatic} />
       <span className={row.prismatic ? "ui-tier-prismatic" : undefined}>{row.name}</span>
-    </button>
+    </Button></Tooltip>
   </li>)}</ul></div>;
 }
 
@@ -255,7 +272,7 @@ function Overview({ overview }: { overview: ReturnType<typeof tftOverview> }) {
         <IconLinks title="Items" rows={overview.items} />
         <IconLinks title="Augments" rows={overview.augments} />
         {overview.systems.length > 0 && <div className="pov-links"><h3>Systems</h3><ul>{overview.systems.map(row => <li key={row.anchor}>
-          <button type="button" onClick={() => jump(row.anchor)}>{row.name}</button>
+          <Button variant="ghost" type="button" onClick={() => jump(row.anchor)}>{row.name}</Button>
         </li>)}</ul></div>}
       </div>}
     </div>
@@ -271,7 +288,7 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
   return <article id={id} className={`pn-entry is-${kind}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {entry.name && <header className="pn-entry-head">
       <div className="pn-entry-identity">
-        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits"} />
+        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} />
         <h3 className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</h3>
         {rated && <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>}
       </div>
@@ -340,7 +357,7 @@ function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
     const target = document.getElementById(point.id);
     const scroller = rail.current?.closest<HTMLElement>(".dashboard-main");
     if (!target || !scroller) return;
-    if (target instanceof HTMLDetailsElement) target.open = true;
+    target.querySelector<HTMLButtonElement>(".pn-bugfix-toggle[aria-expanded=false]")?.click();
     if (keyboard) target.focus({ preventScroll: true });
     const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - scroller.clientHeight * .27;
     scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
@@ -349,15 +366,15 @@ function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
     <p className="pn-rail-heading">In this patch</p>
     <div className="pn-rail-viewport"><div className="pn-rail-track">
       <span ref={marker} className="pn-rail-marker" aria-hidden />
-      {checkpoints.map((point, index) => <Tooltip key={point.id} label={point.label}><button type="button" className={`pn-checkpoint${index === active ? " is-current" : ""}`}
+      {checkpoints.map((point, index) => <Tooltip key={point.id} label={point.label}><Button variant="ghost" type="button" className={`pn-checkpoint${index === active ? " is-current" : ""}`}
         aria-label={`Read ${point.label} changes`} aria-controls={point.id} aria-current={index === active ? "location" : undefined}
         onClick={event => go(point, event.detail === 0)}>
         <span className="pn-checkpoint-art" aria-hidden>
-          {point.bug || !point.icons[0] ? <WrenchIcon size={18} /> : <Mark icon={point.icons[0].url} cost={point.icons[0].cost} trait={point.icons[0].trait} />}
+          {point.bug ? <WrenchIcon size={18} /> : point.icons[0] && <Mark icon={point.icons[0].url} cost={point.icons[0].cost} trait={point.icons[0].trait} />}
         </span>
         <span className="pn-checkpoint-name">{point.label}</span>
         <i className="pn-checkpoint-tick" aria-hidden />
-      </button></Tooltip>)}
+      </Button></Tooltip>)}
     </div></div>
     <p className="pn-rail-position"><span>{String(active + 1).padStart(2, "0")}</span> / {String(checkpoints.length).padStart(2, "0")}</p>
   </nav>;

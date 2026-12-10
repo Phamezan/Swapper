@@ -561,7 +561,11 @@ impl Doc {
         if lower.contains("<ul") || lower.contains("<ol") {
             self.bucket = Some(bucket);
             self.pending_title = None;
-            self.feed(html);
+            if matches!(bucket, Bucket::Augments | Bucket::Items) {
+                self.feed_named_lists(html);
+            } else {
+                self.feed(html);
+            }
             return;
         }
         let text = paragraphs_of(html);
@@ -578,6 +582,29 @@ impl Doc {
         self.flush_pending();
         self.sections.retain(|section| !section.entries.is_empty() || !section.paragraphs.is_empty());
         self.sections.sort_by_key(|section| ORDER.iter().position(|title| *title == section.title).unwrap_or(9));
+    }
+
+    fn feed_named_lists(&mut self, html: &str) {
+        let nodes = parse_nodes(html);
+        for (index, node) in nodes.iter().enumerate() {
+            if let Node::El { name, .. } = node {
+                if name == "p" && matches!(nodes.get(index + 1), Some(Node::El { name, .. }) if name == "ul" || name == "ol") {
+                    let label = patch_notes::clean_text(&text_in(node));
+                    let title = label.trim_end_matches(':').trim();
+                    // Some Riot blades use a short paragraph as the name above each flat list.
+                    if title.chars().count() <= 60
+                        && title.chars().next().is_some_and(char::is_uppercase)
+                        && !title.contains(['.', '!', '?', ':'])
+                        && !title.eq_ignore_ascii_case("returning")
+                    {
+                        self.pending_title = Some(title.to_string());
+                        continue;
+                    }
+                }
+            }
+            self.walk(node);
+        }
+        self.flush_pending();
     }
 
     fn walk(&mut self, node: &Node) {
@@ -1019,6 +1046,20 @@ fn cap(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flat_stat_lists_keep_riot_item_and_augment_names() {
+        let mut doc = Doc::default();
+        doc.prose_entry("AUGMENTS", "<p>Advanced Loan:&nbsp;</p><ul><li>Gold 22 → 24</li></ul>");
+        doc.prose_entry("ITEMS", "<p>Bloodthirster</p><ul><li>AD/AP: 18% → 15%</li><li>Shield HP Ratio: 30% → 25%</li></ul>");
+        let augment = &doc.sections[0].entries[0];
+        let item = &doc.sections[1].entries[0];
+        assert_eq!(augment.name, "Advanced Loan");
+        assert_eq!(augment.groups[0].lines[0].after.as_deref(), Some("24"));
+        assert_eq!(item.name, "Bloodthirster");
+        assert_eq!(item.groups[0].lines.len(), 2);
+        assert_eq!(item.groups[0].lines[1].before.as_deref(), Some("30%"));
+    }
 
     #[test]
     fn listing_keeps_the_first_two_patch_articles() {

@@ -1,0 +1,66 @@
+import { assetName, type Assets } from "./model.ts";
+import {
+  EIGHT_BIT, ENCOUNTERS, GOLDEN_EGG, ORB_GROUPS, PRISMATIC, PVE_GROUPS, RECIPE_COMPONENTS,
+  RECIPE_GRID, TOOL_TABLES, TRUE_DAMAGE, type ToolTable,
+} from "./toolsData.ts";
+
+export type ToolHit = { table: ToolTable; anchor?: string; label: string };
+
+function words(value: string) {
+  return value.toLowerCase().replace(/(?<=\d),(?=\d)/g, "").match(/\d+k?|[a-z]+/g) ?? [];
+}
+
+function normalizedWord(value: string) {
+  return /^\d+k$/.test(value) ? String(Number(value.slice(0, -1)) * 1000) : value;
+}
+
+export const rewardId = (group: string, index: number) => `${group}-reward-${index}`;
+export const encounterId = (band: string, index: number) => `encounter-${band}-${index}`;
+export const recipeId = (row: number, column: number) => `recipe-${row}-${column}`;
+export const augmentId = (id: string) => `augment-${id}`;
+
+export function searchTools(query: string, augments: Assets["augments"] = {}): ToolHit[] {
+  const tokens = words(query).map(normalizedWord);
+  if (!tokens.length) return [];
+  const match = (text: string) => {
+    const candidates = words(text).map(normalizedWord);
+    return tokens.every(token => candidates.some(word => /^\d/.test(token) ? word === token : word.startsWith(token)));
+  };
+  const hits: ToolHit[] = [];
+  for (const table of TOOL_TABLES) {
+    const add = (label: string, anchor?: string, context = label) => {
+      if (match(context)) hits.push({ table, label, anchor });
+    };
+    add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
+    const reward = (group: string, name: string, rows: typeof GOLDEN_EGG) => {
+      if (name !== table.title) add(name, group);
+      rows.forEach((row, i) => {
+        if (match(row.label) || (!match(name) && match(`${name} ${row.label}`))) {
+          hits.push({ table, label: `${name} · ${row.label}`, anchor: rewardId(group, i) });
+        }
+      });
+    };
+    if (table.id === "true-damage" || table.id === "eight-bit") {
+      const truth = table.id === "true-damage";
+      for (const row of truth ? TRUE_DAMAGE : EIGHT_BIT) reward(row.id, `${truth ? "True Damage" : "8-Bit"} ${row.value}`, row.rows);
+    }
+    if (table.id === "orbs" || table.id === "pve") {
+      for (const group of table.id === "orbs" ? ORB_GROUPS : PVE_GROUPS) reward(group.id, group.title, group.rows);
+    }
+    if (table.id === "golden-egg") reward(table.id, table.title, GOLDEN_EGG);
+    if (table.id === "prismatic") {
+      for (const quest of PRISMATIC) add(quest.name, quest.id, `${quest.name} ${quest.blurb} ${quest.bundles.map(bundle => bundle.note).join(" ")}`);
+    }
+    if (table.id === "encounters") {
+      for (const band of ENCOUNTERS) band.rows.forEach((row, i) => add(row.name, encounterId(band.chance, i)));
+    }
+    if (table.id === "recipes") {
+      RECIPE_GRID.forEach((row, r) => row.forEach((item, c) =>
+        add(item.name, recipeId(r, c), `${item.name} ${RECIPE_COMPONENTS[r].name} ${RECIPE_COMPONENTS[c].name}`)));
+    }
+    if (table.id === "augment-list") {
+      for (const [id, asset] of Object.entries(augments)) add(assetName(id, asset), augmentId(id));
+    }
+  }
+  return hits;
+}

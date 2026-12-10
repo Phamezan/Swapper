@@ -350,7 +350,7 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     }]});
     let items = json!({"items": [{"apiName": "DA_Jazz19_Emblem", "name": "Jazz Emblem", "trait": "DA_Jazz19"}]});
     let augments = json!({"augments": [
-        {"apiName": "DA_FlowingTears", "name": "Flowing Tears", "tier": 1},
+        {"apiName": "DA_FlowingTears", "name": "Flowing Tears", "tier": 1, "description": "Gain a Tear."},
         {"apiName": "DA_LegendExample", "name": "Legend Example", "tier": 1, "rarity": "Legend"}
     ]});
     let wisps = json!({"wisps": [{"apiName": "DA_MoonlightRitual18", "name": "Moonlight Ritual"}]});
@@ -358,6 +358,9 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
         json!({"traits": [{"apiName": "DA_Jazz19", "name": "Jazz", "breakpoints": [2, 4], "colors": [1, 5]}]});
     let set = parse::academy_set(&champions).unwrap();
     let catalog = parse::catalog(set, &champions, &items, &augments, &wisps, &traits).unwrap();
+    let augment = &catalog.assets.augments["DA_FlowingTears"];
+    assert_eq!(augment.description.as_deref(), Some("Gain a Tear."));
+    assert_eq!(augment.tier, Some(1));
     assert_eq!(catalog.assets.champion_costs["DA_Vayne19"], 4);
     let card = &catalog.assets.champion_cards["DA_Vayne19"];
     assert_eq!(card.mana, Some(50));
