@@ -441,7 +441,7 @@ pub fn latest_patch_links(listing_html: &str) -> Option<[PatchLink; 2]> {
 }
 
 /// The JSON inside the page's `__NEXT_DATA__` script tag.
-fn next_data(html: &str) -> Option<serde_json::Value> {
+pub(crate) fn next_data(html: &str) -> Option<serde_json::Value> {
     let marker = html.find("__NEXT_DATA__")?;
     let open = html[marker..].find('>')? + marker + 1;
     let close = html[open..].find("</script>")? + open;
@@ -783,7 +783,7 @@ fn push_group(sections: &mut [PatchSection], title: Option<String>) {
     }
 }
 
-fn parse_line(text: &str) -> PatchLine {
+pub(crate) fn parse_line(text: &str) -> PatchLine {
     let text = cap(text, 600);
     if let Some((left, right)) = text.split_once('⇒') {
         let (label, before) = split_label(left.trim());
@@ -846,7 +846,7 @@ fn split_paragraphs(raw: &str) -> Vec<String> {
         .collect()
 }
 
-fn clean_text(raw: &str) -> String {
+pub(crate) fn clean_text(raw: &str) -> String {
     let decoded = decode_entities(raw);
     let mut out = String::with_capacity(decoded.len());
     let mut last_space = true; // trims the left edge too

@@ -47,6 +47,7 @@ const Champions = lazy(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
 const TftComps = lazy(() => import("./tft/TftComps"));
+const TftPatchNotes = lazy(() => import("./tft/TftPatchNotes"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
 type HostedPage = AppPage | typeof DRAFT_PAGE;
@@ -75,7 +76,9 @@ function App() {
   const restoreScroll = useRef(false);
   const tftRef = useRef<HTMLElement>(null);
   const tftVisited = useRef(false);
+  const tftNotesVisited = useRef(false);
   if (page === "TFT Comps") tftVisited.current = true;
+  if (page === "TFT Patch notes") tftNotesVisited.current = true;
   const [appView, setAppView] = useState<View>("accounts");
   const [request, setRequest] = useState<FullAppBridge["request"]>(null);
   // Set by the account picker's Reorder; Accounts clears it once it enters reorder mode.
@@ -511,9 +514,14 @@ function App() {
         </div>
       </main>
       {tftVisited.current && <Activity mode={page === "TFT Comps" ? "visible" : "hidden"}>
-        <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
+        <main ref={page === "TFT Comps" ? tftRef : undefined} className="dashboard-main dash-scope" aria-label="TFT">
           {launchError && error && <Notice tone="error">{error}</Notice>}
           <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>
+        </main>
+      </Activity>}
+      {tftNotesVisited.current && <Activity mode={page === "TFT Patch notes" ? "visible" : "hidden"}>
+        <main ref={page === "TFT Patch notes" ? tftRef : undefined} className="dashboard-main dash-scope" aria-label="TFT patch notes">
+          <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
         </main>
       </Activity>}
     </div>

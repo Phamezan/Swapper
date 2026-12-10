@@ -220,6 +220,62 @@ export function tftPreview(params: URLSearchParams) {
       return Object.fromEntries(wanted.filter(id => id in metaPositions).map(id => [id, metaPositions[id]]));
     },
     tft_assets: () => catalog,
+    tft_patch_banner: () => "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg",
+    tft_patch_notes: ({ version }: Record<string, unknown>) => {
+      const line = (label: string, before: string, after: string) => ({ label, before, after, text: null });
+      const unit = (name: string, before: string, after: string, context: string) => ({
+        name, context, notes: [], cost: null, groups: [{ title: null, lines: [line("Damage", before, after)] }],
+      });
+      const current = {
+        patch: "19.1", title: "Teamfight Tactics patch 19.1", description: "",
+        date: "2026-12-08T00:00:00.000Z", bannerUrl: null,
+        articleUrl: "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+        availablePatches: [{ version: "19.1", bannerUrl: null }, { version: "18.7", bannerUrl: null }],
+        stale: false, fetchedAt: Date.now(),
+        source: { name: "Rodger \"Riot Prism\" Caudill", avatar: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/tftevent5yr_pengugarennpc/hud/tftevent5yr_pengugarennpc_square.png" },
+        sections: [
+          { title: "Traits", paragraphs: [], entries: [
+            { name: "K/DA", context: "The three-piece is carrying the line.", notes: [], groups: [{ title: null, lines: [line("Mana reduction", "10%", "8%")] }] },
+            { name: "Heartsteel", context: "The cashout needs another beat.", notes: [], groups: [{ title: null, lines: [line("Bonus health", "150", "180")] }] },
+          ] },
+          { title: "Units", paragraphs: [], entries: [
+            unit("Garen", "50%", "40%", "The shield lasts too long."),
+            unit("Vayne", "50%", "40%", "Too hard to take down."),
+            unit("Zeri", "120", "100", "The five-cost spike is early."),
+            unit("Ahri", "28", "36", "She falls out when the trait comes down."),
+            unit("Yone", "200", "235", "He needs to get through tanks."),
+            unit("Kayle", "42", "48", "She is not the star of the board."),
+            unit("Seraphine", "30", "30", "Held while the rest of the line moves."),
+          ] },
+          { title: "Augments", paragraphs: [], entries: [
+            { name: "Prismatic Tour", prismatic: true, context: "The capstone pays too slowly.", notes: [], groups: [{ title: null, lines: [line("Gold", "2", "4")] }] },
+          ] },
+          { title: "Items", paragraphs: [], entries: [
+            { name: "Sterak's Gage", context: "The shield is the whole comp.", notes: [], groups: [{ title: null, lines: [line("Shield", "400", "350")] }] },
+          ] },
+          { title: "Systems", paragraphs: [], entries: [
+            { name: "Pings", context: "Pings return with the set.", notes: ["The wheel is back on the board."], groups: [] },
+          ] },
+          { title: "Bugfixes", paragraphs: ["Vayne no longer keeps a ghost arrow after the dart lands."], entries: [] },
+        ],
+      };
+      if (version != null && version !== "19.1" && version !== "18.7") throw new Error("Only the current and previous patches are available.");
+      if (version === "18.7") return {
+        ...current, patch: "18.7", title: "Teamfight Tactics patch 18.7", date: "2026-11-17T19:00:00.000Z",
+        articleUrl: "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-18-7/",
+        sections: [
+          { title: "Traits", paragraphs: [], entries: [{ name: "K/DA", context: "The last breakpoint is too far.", notes: [], groups: [{ title: null, lines: [line("Bonus attack speed", "55%", "45%")] }] }] },
+          { title: "Units", paragraphs: [], entries: [
+            unit("Leona", "1.5", "1.8", "The front line can print a little more."),
+            unit("Kayle", "70", "80", "She was only there to star up."),
+          ] },
+          { title: "Augments", paragraphs: [], entries: [{ name: "Hold the Line", context: null, notes: [], groups: [{ title: null, lines: [line("Armor", "20", "30")] }] }] },
+          { title: "Items", paragraphs: [], entries: [{ name: "Sterak's Gage", context: null, notes: [], groups: [{ title: null, lines: [line("Health", "200", "250")] }] }] },
+          { title: "Bugfixes", paragraphs: ["Fixed a tooltip that listed the wrong mana."], entries: [] },
+        ],
+      };
+      return current;
+    },
     tft_pinned_comp_get: () => pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
       pinned = typeof id === "string" ? id : null;

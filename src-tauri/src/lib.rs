@@ -324,6 +324,8 @@ Your settings file was not changed. Close programs that may be using it and star
                 tft::tft_augment_ratings,
                 tft::tft_item_tiers,
                 tft::tft_assets,
+                tft::tft_patch_notes,
+                tft::tft_patch_banner,
                 tft::tft_pinned_comp_get,
                 tft::tft_pinned_comp_set,
                 tft::tft_refresh,
