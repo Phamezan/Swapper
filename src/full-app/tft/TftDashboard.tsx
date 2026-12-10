@@ -19,7 +19,10 @@ import {
 import "./tft-comps.css";
 import "./tft-dashboard.css";
 
-const LOLCHESS = "https://cdn.dak.gg/tft/images2/favicon/favicon-32x32.png";
+const SOURCES = {
+  lolchess: { icon: "https://cdn.dak.gg/tft/images2/favicon/favicon-32x32.png", label: "LoLCHESS.GG" },
+  metatft: { icon: "https://www.metatft.com/MetaTFTLogo.png", label: "MetaTFT" },
+} as const;
 // CommunityDragon has no TFT19 splash yet. This Ahri tile is the live set splash (HTTP 200).
 const SET_ART = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/tft18_ahri/skins/base/images/tft18_ahri_splash_tile_27.tft_set18.png";
 const TABS = ["comps", "traits", "units", "items", "augments"] as const;
@@ -33,9 +36,11 @@ const SHORT: Record<string, string> = {
 const DIVS = ["IV", "III", "II", "I"];
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
 
-function Source({ stale = false }: { stale?: boolean }) {
-  return <Tooltip label={stale ? "LoLCHESS.GG · saved earlier" : "LoLCHESS.GG"}>
-    <img className="tft-source-avatar" src={LOLCHESS} alt="" tabIndex={0} />
+function Source({ id, stale = false }: { id?: string | null; stale?: boolean }) {
+  const source = id === "metatft" ? SOURCES.metatft : id === "lolchess" ? SOURCES.lolchess : null;
+  if (!source) return null;
+  return <Tooltip label={stale ? `${source.label} · saved earlier` : source.label}>
+    <img className="tft-source-avatar" src={source.icon} alt="" tabIndex={0} />
   </Tooltip>;
 }
 
@@ -90,7 +95,7 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
   const lo = min - span * 0.08;
   const hi = max + span * 0.08;
   const yOf = (score: number) => 8 + (1 - (score - lo) / (hi - lo)) * 152;
-  const xOf = (index: number) => points.length === 1 ? 8 : 4 + (index / (points.length - 1)) * 392;
+  const xOf = (index: number) => points.length === 1 ? 200 : (index / (points.length - 1)) * 400;
   const line = scores.map((score, index) => `${xOf(index).toFixed(1)},${yOf(score).toFixed(1)}`).join(" ");
   const guides = TIERS.flatMap((tier, tierIndex) => DIVS.map((division, divisionIndex) => {
     const score = tierIndex * 400 + divisionIndex * 100;
@@ -123,13 +128,13 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
   </div>;
 }
 
-function RankBlock({ rank, region, stale }: { rank: NonNullable<Dashboard["ranked"]>; region?: string | null; stale: boolean }) {
+function RankBlock({ rank, region, source, stale }: { rank: NonNullable<Dashboard["ranked"]>; region?: string | null; source?: string | null; stale: boolean }) {
   const step = nextStep(rank);
   const standing = serverRank(rank);
   const mark = rank.server_percent != null ? percentileMark(rank.server_percent) : null;
   return <>
     <div className="tft-dash-rank">
-      <p className="tft-dash-kicker"><Source stale={stale} />Ranked TFT</p>
+      <p className="tft-dash-kicker"><Source id={source} stale={stale} />Ranked TFT</p>
       <div className="tft-dash-rank-line">
         <RankCrest tier={crestForTier(rank.tier)} size={64} mode="desktop" />
         <div>
@@ -277,12 +282,12 @@ export default function TftDashboard() {
     <PageHeader title="Dashboard" leading={<DashboardIcon />} />
     {(data.ranked || data.double_up) && <section className="tft-dash-hero">
       {art && <div className="tft-dash-art" aria-hidden><img src={SET_ART} alt="" onError={() => setArt(false)} /></div>}
-      {data.ranked && <RankBlock rank={data.ranked} region={data.region} stale={data.stale} />}
+      {data.ranked && <RankBlock rank={data.ranked} region={data.region} source={data.source} stale={data.stale} />}
       {data.double_up && <Duo rank={data.double_up} />}
     </section>}
     {points.length > 1 && <section className="tft-dash-graph">
       <div className="tft-dash-head">
-        <div className="tft-dash-kicker"><h2>Tier graph{data.set ? ` · Set ${data.set}` : ""}</h2><Source stale={data.stale} /></div>
+        <div className="tft-dash-kicker"><h2>Tier graph{data.set ? ` · Set ${data.set}` : ""}</h2><Source id={data.source} stale={data.stale} /></div>
         <div className="tft-dash-switch" role="group" aria-label="LP window">
           {([20, 50] as const).map(count => <Button key={count} type="button" variant="ghost" className="tft-button" aria-pressed={window === count} onClick={() => setWindow(count)}>Last {count}</Button>)}
         </div>

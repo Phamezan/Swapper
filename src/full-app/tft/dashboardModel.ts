@@ -48,6 +48,7 @@ export type Dashboard = {
   stale: boolean;
   set?: number | null;
   region?: string | null;
+  source?: "lolchess" | "metatft" | null;
   ranked?: Rank | null;
   double_up?: Rank | null;
   lp: LpPoint[];

@@ -291,6 +291,7 @@ function dashboardFixture() {
     stale: false,
     set: 19,
     region: "EUW",
+    source: "lolchess",
     ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
     double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 3.9 },
     lp, games,
