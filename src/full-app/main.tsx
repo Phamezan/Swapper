@@ -69,8 +69,9 @@ function App() {
   }, []);
   const visitedMatches = useRef(new Map<string, Game>());
   const visitedMatchRegions = useRef(new Map<string, string | null>());
-  const [game, setGame] = useState(readGame);
-  const [page, setPage] = useState<Location | "app">(() => gameEntry(game).home);
+  const toolsDeepLink = new URLSearchParams(location.search).has("tft-tab");
+  const [game, setGame] = useState<GameId>(toolsDeepLink ? "tft" : readGame());
+  const [page, setPage] = useState<Location | "app">(() => toolsDeepLink ? "TFT Tools" : gameEntry(readGame()).home);
   const gameRef = useRef(game);
   const lastPages = useRef<Partial<Record<GameId, Location>>>({});
   const savedScroll = useRef<Partial<Record<GameId, number>>>({});
