@@ -7,7 +7,7 @@ mod tests;
 use cache::{Cache, Entry};
 use futures_util::stream::{self, StreamExt};
 use model::{
-    AugmentRating, BoardAssets, Catalog, Comp, ItemTier, MetaComps, MetaPositionsCache,
+    AugmentRating, BoardAssets, Catalog, Comp, ItemTier, LevelBoard, MetaComps, MetaPositionsCache,
     PositionEntry, Source, Unit,
 };
 use serde_json::Value;
@@ -412,6 +412,33 @@ pub(crate) async fn tft_meta_positions(
         },
     )
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn tft_level_options(
+    id: String,
+    main: Option<String>,
+    units: Vec<String>,
+) -> Result<Vec<LevelBoard>, String> {
+    let root = cache_root()?;
+    let meta = meta_comps_raw(&root, false, None).await?.data;
+    let Some(cluster_id) = meta.cluster_id else {
+        return Ok(Vec::new());
+    };
+    let cluster = if let Some(cluster) = id.strip_prefix("metatft:") {
+        if cluster.parse::<u64>().is_err() {
+            return Ok(Vec::new());
+        }
+        cluster.to_owned()
+    } else {
+        let refs: Vec<&str> = units.iter().map(String::as_str).collect();
+        match parse::best_meta_cluster(main.as_deref(), &refs, &meta.comps) {
+            Some(cluster) => cluster.to_owned(),
+            None => return Ok(Vec::new()),
+        }
+    };
+    let detail = get_json(&format!("{META_COMP_DETAILS}?comp={cluster}&cluster_id={cluster_id}")).await?;
+    Ok(parse::meta_level_boards(&detail))
 }
 
 #[tauri::command]

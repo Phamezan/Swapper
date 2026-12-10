@@ -6,6 +6,7 @@ const asset = (directory: string, id: string, name: string): Asset =>
 const catalog: Assets = {
   set: 19, champions: {}, items: {}, augments: {}, traits: {},
   champion_costs: {}, champion_traits: {}, trait_breakpoints: {}, trait_colors: {}, item_traits: {},
+  champion_cards: {},
 };
 
 const unitIds = {
@@ -59,6 +60,11 @@ trait("DA_Prodigy19", "Prodigy", [2, 3, 4, 5], [1, 3, 3, 5], ["Ahri", "Malzahar"
 trait("DA_KDA19", "K/DA", [3, 5, 7], [1, 3, 5], ["Ahri", "Alune"]);
 trait("DA_Malzahar19_UniqueTrait", "Composer", [1], [4], ["Malzahar"]);
 trait("DA_Renegade19", "Renegade", [2, 3, 4, 5], [1, 3, 3, 5], ["Qiyana", "Gragas", "Evelynn"]);
+catalog.champion_cards![unitIds.Vayne] = {
+  role: "Attack Marksman", ability_name: "Darkest Hour", mana: 50,
+  ability: 'Tumble and deal <stat type="ad">175/265/400</stat> physical damage plus <stat type="true">20%</stat> of the target\'s max Health.',
+  recommended: ["DA_GuinsoosRageblade", "DA_KrakensFury", "DA_LastWhisper"],
+};
 
 function unit(name: Champion, board_index: number | null, ...items: string[]): Unit {
   return { api_name: unitIds[name], stars: 2, board_index, items: items.map(value => `DA_${value}`) };
@@ -84,6 +90,8 @@ function comp(id: string, name: string, tier: string, style: string, ...core: Un
 
 const academy = [
   comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac),
+  comp("ad-juggs", "AD Juggs (Vayne)", "A", "4-Cost Fast 8", vayne, graves, zac),
+  comp("jazz-vayne", "Jazz Vayne", "A", "Fast 9", vayne, graves, alune),
   comp("lucky-kayle", "Lucky Kayle", "A", "4-Cost Fast 8", kayle, garen, alune),
   {
     ...comp("ahri-alune", "Ahri Alune", "A", "4-Cost Fast 8", ahri, alune, garen),
@@ -95,6 +103,7 @@ const academy = [
     ],
     carousel: ["DA_JeweledGauntlet", "DA_GargoyleStoneplate", "DA_Component_TearOfTheGoddess", "DA_Component_NeedlesslyLargeRod"],
     augments: Object.keys(catalog.augments),
+    alt_builds: [unit("Ahri", null, "SpearOfShojin", "JeweledGauntlet")],
   },
   comp("jaxdd", "JAXDD", "A", "2-Cost Reroll",
     unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"), unit("Nasus", 1, "GargoyleStoneplate", "SteraksGage"),
@@ -148,6 +157,15 @@ export function tftPreview(params: URLSearchParams) {
         fetched_at: Math.floor(Date.now() / 1000) - 7200,
         stale: params.get("tft-state") === "stale",
       };
+    },
+    tft_level_options: ({ id }: Record<string, unknown>) => {
+      const key = String(id ?? "");
+      if (!key.includes("vayne") && !key.startsWith("metatft:")) return [];
+      return [
+        { level: 8, avg: 4.21, share: 0.363, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac], added: [] },
+        { level: 9, avg: 3.47, share: 0.517, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Kayle], added: [unitIds.Kayle] },
+        { level: 10, avg: 1.82, share: 0.118, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Kayle, unitIds["K'Sante"]], added: [unitIds.Kayle, unitIds["K'Sante"]] },
+      ];
     },
     tft_meta_positions: ({ ids }: Record<string, unknown>) => {
       const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];

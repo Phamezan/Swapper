@@ -99,6 +99,10 @@ pub(super) fn catalog(
                 ))
             })
             .collect(),
+        champion_cards: champions
+            .iter()
+            .filter_map(|row| Some((identifier(&row["apiName"])?.into(), champion_card(row))))
+            .collect(),
     };
     if assets.champions.is_empty()
         || assets.items.is_empty()
@@ -165,6 +169,24 @@ pub(super) fn catalog(
     })
 }
 
+fn clip(value: &Value, max_chars: usize) -> Option<String> {
+    let text = text(value)?;
+    let clipped: String = text.chars().take(max_chars).collect();
+    let clipped = clipped.trim().to_owned();
+    (!clipped.is_empty()).then_some(clipped)
+}
+
+fn champion_card(row: &Value) -> ChampionCard {
+    let mana = row["stats"]["mana"].as_f64().filter(|mana| mana.is_finite() && (0.0..=10_000.0).contains(mana));
+    ChampionCard {
+        role: clip(&row["role"], 80),
+        ability_name: clip(&row["abilityName"], 80),
+        ability: clip(&row["ability"], 2000),
+        mana: mana.map(|mana| mana.round() as u16),
+        recommended: ids(&row["recommendedItems"]).take(12).map(str::to_owned).collect(),
+    }
+}
+
 fn academy_units(value: &Value) -> Vec<Unit> {
     list(value)
         .iter()
@@ -224,6 +246,7 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                     .iter()
                     .filter_map(|item| identifier(&item["apiName"]).map(str::to_owned))
                     .collect(),
+                alt_builds: academy_units(&row["altBuilds"]),
             })
         })
         .collect();
@@ -398,6 +421,7 @@ pub(super) fn meta_comps(
                     .find_map(|part| identifier(&part["name"]).map(str::to_owned)),
                 early_units: Vec::new(),
                 carousel: Vec::new(),
+                alt_builds: Vec::new(),
             })
         })
         .collect();
@@ -476,6 +500,101 @@ pub(super) fn meta_positions(
         }
     }
     placed
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 160
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
+fn unit_list(value: &Value) -> Vec<String> {
+    value
+        .as_str()
+        .unwrap_or_default()
+        .split('&')
+        .map(str::trim)
+        .filter(|id| valid_id(id))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn level_number(value: &Value) -> Option<u8> {
+    value
+        .as_u64()
+        .and_then(|level| u8::try_from(level).ok())
+        .or_else(|| text(value)?.parse().ok())
+}
+
+/// Best board at levels 8, 9 and 10. Share comes from `final_levels` (players who
+/// end the game at that level). The board and its average placement come from the
+/// most-played row in `options`. Units added at 9 and 10 are those missing from
+/// the level 8 board.
+pub(super) fn meta_level_boards(detail: &Value) -> Vec<LevelBoard> {
+    let results = &detail["results"];
+    let finals = list(&results["final_levels"]);
+    let total: f64 = finals.iter().filter_map(|row| row["count"].as_f64()).sum();
+    let options = results["options"].as_object();
+    let mut base = BTreeSet::new();
+    let mut boards = Vec::new();
+    for level in [8u8, 9, 10] {
+        let key = level.to_string();
+        let rows = options
+            .and_then(|options| options.get(&key))
+            .map(list)
+            .unwrap_or(&[]);
+        let Some(best) = rows.iter().max_by(|left, right| {
+            let count = |row: &&Value| row["count"].as_f64().unwrap_or(0.0);
+            count(left).total_cmp(&count(right))
+        }) else {
+            continue;
+        };
+        let units = unit_list(&best["units_list"]);
+        if units.is_empty() {
+            continue;
+        }
+        let played = finals.iter().find(|row| level_number(&row["level"]) == Some(level));
+        let count = played.and_then(|row| row["count"].as_f64()).unwrap_or(0.0);
+        let avg = best["avg"]
+            .as_f64()
+            .or_else(|| played.and_then(|row| row["avg"].as_f64()))
+            .filter(|avg| avg.is_finite())
+            .unwrap_or(0.0) as f32;
+        let added = if level == 8 {
+            base = units.iter().cloned().collect();
+            Vec::new()
+        } else {
+            units.iter().filter(|id| !base.contains(*id)).cloned().collect()
+        };
+        boards.push(LevelBoard {
+            level,
+            avg,
+            share: if total > 0.0 { (count / total) as f32 } else { 0.0 },
+            units,
+            added,
+        });
+    }
+    boards
+}
+
+/// Same main carry, then the comp whose board shares the most units.
+/// Needs at least half of the smaller board and three units, so a shared carry alone does not match.
+pub(super) fn best_meta_cluster<'a>(main: Option<&str>, units: &[&str], comps: &'a [Comp]) -> Option<&'a str> {
+    let wanted: BTreeSet<&str> = units.iter().copied().collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    comps
+        .iter()
+        .filter(|comp| main.is_none_or(|main| comp.main_champion.as_deref() == Some(main)))
+        .filter_map(|comp| {
+            let theirs: BTreeSet<&str> = comp.units.iter().map(|unit| unit.api_name.as_str()).collect();
+            let shared = wanted.intersection(&theirs).count();
+            let smaller = wanted.len().min(theirs.len());
+            (shared >= 3 && shared * 2 >= smaller).then_some((shared, comp))
+        })
+        .max_by_key(|(shared, comp)| (*shared, std::cmp::Reverse(comp.id.as_str())))
+        .and_then(|(_, comp)| comp.id.strip_prefix("metatft:"))
 }
 
 fn legend_label(value: &Value) -> bool {

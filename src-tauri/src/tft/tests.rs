@@ -12,6 +12,7 @@ fn academy_comps_keep_valid_units_and_tips() {
         "finalComp": [null, {"apiName": "DA_Vayne19", "boardIndex": 27, "stars": 2, "items": ["DA_LastWhisper", null]}],
         "earlyComp": [{"apiName": "DA_Gnar19"}], "carousel": [{"apiName": "DA_Component_BFSword"}],
         "augments": [{"apiName": "DA_CheatCode", "disabled": false}, {"apiName": "Disabled", "disabled": true}],
+        "altBuilds": [{"apiName": "DA_Vayne19", "items": ["DA_LastWhisper", "nope space"]}],
         "tips": [false, {"stage": "Stage 2", "tip": " Play a strong opener.\n\nSave gold. "}]
     }, {"unknown": true}]});
     let comps = parse::academy_comps(&data, None).unwrap();
@@ -30,6 +31,72 @@ fn academy_comps_keep_valid_units_and_tips() {
     assert_eq!(comp.main_champion.as_deref(), Some("DA_Vayne19"));
     assert_eq!(comp.early_units[0].api_name, "DA_Gnar19");
     assert_eq!(comp.carousel, ["DA_Component_BFSword"]);
+    assert_eq!(comp.alt_builds[0].api_name, "DA_Vayne19");
+    assert_eq!(comp.alt_builds[0].items, ["DA_LastWhisper"]);
+}
+
+#[test]
+fn meta_level_boards_use_final_level_share_and_mark_additions() {
+    let detail = json!({"results": {
+        "final_levels": [
+            {"level": "8", "count": 100, "avg": 4.5},
+            {"level": "9", "count": 300, "avg": 3.2},
+            {"level": 10, "count": 100, "avg": 2.1}
+        ],
+        "options": {
+            "8": [{"units_list": "DA_A&DA_B", "avg": 4.4, "count": 80}],
+            "9": [
+                {"units_list": "DA_A&DA_B&DA_C", "avg": 3.9, "count": 10},
+                {"units_list": "DA_A&DA_B&DA_D", "avg": 3.0, "count": 50}
+            ],
+            "10": [{"units_list": "bad id&DA_A&DA_B&DA_D&DA_E", "avg": 2.0, "count": 5}],
+            "7": [{"units_list": "DA_A", "avg": 6.0, "count": 9}]
+        }
+    }});
+    let boards = parse::meta_level_boards(&detail);
+    assert_eq!(boards.len(), 3);
+    assert_eq!(boards[0].level, 8);
+    assert!(boards[0].added.is_empty());
+    assert!((boards[0].share - 0.2).abs() < 0.001);
+    assert_eq!(boards[1].units, ["DA_A", "DA_B", "DA_D"]);
+    assert_eq!(boards[1].added, ["DA_D"]);
+    assert!((boards[1].avg - 3.0).abs() < 0.001);
+    assert!((boards[1].share - 0.6).abs() < 0.001);
+    assert_eq!(boards[2].units, ["DA_A", "DA_B", "DA_D", "DA_E"]);
+    assert_eq!(boards[2].added, ["DA_D", "DA_E"]);
+    assert!(parse::meta_level_boards(&json!({"results": {}})).is_empty());
+}
+
+#[test]
+fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
+    let comp = |id: &str, main: &str, units: &[&str]| super::model::Comp {
+        id: format!("metatft:{id}"),
+        name: id.into(),
+        tier: None,
+        source: Source::MetaTft,
+        source_url: String::new(),
+        set: Some(19),
+        units: units.iter().map(|name| super::model::Unit {
+            api_name: (*name).into(), stars: None, items: Vec::new(), board_index: None,
+        }).collect(),
+        traits: Vec::new(),
+        augments: Vec::new(),
+        stage_tips: Vec::new(),
+        style: None,
+        difficulty: None,
+        main_champion: Some(main.into()),
+        early_units: Vec::new(),
+        carousel: Vec::new(),
+        alt_builds: Vec::new(),
+    };
+    let comps = vec![
+        comp("1", "DA_Vayne19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),
+        comp("2", "DA_Vayne19", &["DA_Vayne19", "DA_Other19"]),
+        comp("3", "DA_Kayle19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),
+    ];
+    let units = ["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19", "DA_Yone19"];
+    assert_eq!(parse::best_meta_cluster(Some("DA_Vayne19"), &units, &comps), Some("1"));
+    assert_eq!(parse::best_meta_cluster(Some("DA_Missing19"), &units, &comps), None);
 }
 
 #[test]

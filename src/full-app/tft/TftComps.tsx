@@ -1,19 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pin } from "lucide-react";
-import { ToggleGroup } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import { PageHeader } from "../ui/PageHeader";
+import { Tooltip } from "../ui/Tooltip";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { CompsIcon } from "../ui/icons";
-import { Board, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
+import { Art, Board, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { CompStyle, PinButton, TftCompDetail } from "./TftCompDetail";
 import {
-  applyBoardPositions, assetName, carries, dataAge, SOURCE_ICONS, SOURCES, styleGroup, tierGroup, tierLabel, TIERS, traitRows,
-  type Assets, type Comp, type CompList, type Source, type Tier,
+  applyBoardPositions, assetName, carries, dataAge, readStored, relatedComps, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, tierGroup, tierLabel, TIERS, traitRows, writeStored,
+  type Assets, type Comp, type CompList, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
 
@@ -23,19 +22,16 @@ function assetsFor(comp: Comp, assets?: Assets | null) {
   return assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
 }
 
-function Selector({ label, value, options, onChange }: {
-  label: string; value: string; options: { value: string; label: string; icon?: string }[]; onChange: (value: string) => void;
-}) {
-  return <ToggleGroup.Root type="single" className="tft-selector" aria-label={label} value={value}
-    onValueChange={next => { if (next) onChange(next); }}>
-    {options.map(option => <ToggleGroup.Item key={option.value} value={option.value} asChild>
-      <Button type="button" className="tft-button" variant="ghost">
-        {option.icon && <img className="tft-source-icon" src={option.icon} alt="" aria-hidden draggable={false}
-          onError={event => { event.currentTarget.hidden = true; }} />}
-        {option.label}
-      </Button>
-    </ToggleGroup.Item>)}
-  </ToggleGroup.Root>;
+const SOURCE_KEY = "swapper.tft.source";
+const VIEW_KEY = "swapper.tft.view";
+
+function storedSource(): Source {
+  const saved = readStored(SOURCE_KEY);
+  return SOURCES.find(source => source === saved) ?? "TFTAcademy";
+}
+
+function storedView(): "cards" | "compact" {
+  return readStored(VIEW_KEY) === "cards" ? "cards" : "compact";
 }
 
 function CompCard({ comp, assets, pinned, busy, onOpen, onPin }: {
@@ -65,6 +61,16 @@ function CompCard({ comp, assets, pinned, busy, onOpen, onPin }: {
   </article>;
 }
 
+function CompChip({ comp, assets, onOpen }: { comp: Comp; assets?: Assets; onOpen: () => void }) {
+  const main = comp.units.find(unit => unit.api_name === comp.main_champion) ?? carries(comp)[0] ?? comp.units[0];
+  const tier = tierGroup(comp);
+  return <button type="button" className="tft-chip" onClick={onOpen}>
+    {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
+    <span>{comp.name}</span>
+    <i data-tier={tier}>{tier === "X" ? "X" : tier}</i>
+  </button>;
+}
+
 function CompSkeleton() {
   return <div role="status" aria-label="Loading TFT comps">
     <div className="tft-card-grid" aria-hidden>
@@ -79,7 +85,9 @@ export default function TftComps() {
   const transition = useRef<ViewTransition | null>(null);
   const pinRevision = useRef(0);
   const pinPending = useRef(false);
-  const [source, setSource] = useState<Source>("TFTAcademy");
+  const [source, setSource] = useState<Source>(storedSource);
+  const [view, setView] = useState<"cards" | "compact">(storedView);
+  const [styles, setStyles] = useState<StyleFilter[]>([]);
   const [load, setLoad] = useState<LoadState>();
   const [assets, setAssets] = useState<Assets | null>();
   const [retry, setRetry] = useState(0);
@@ -87,7 +95,6 @@ export default function TftComps() {
   const [pinned, setPinned] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(true);
   const [query, setQuery] = useState("");
-  const [style, setStyle] = useState("all");
   const [expanded, setExpanded] = useState<Tier[]>([]);
   const [selected, setSelected] = useState<Comp | null>(null);
   const [metaPositions, setMetaPositions] = useState<Record<string, Record<string, number>>>({});
@@ -217,11 +224,14 @@ export default function TftComps() {
   const current = load?.source === source ? load : undefined;
   const result = current?.result;
   const search = query.trim().toLowerCase();
-  const styles = new Set((result?.data ?? []).map(comp => styleGroup(comp.style)).filter(Boolean));
-  const comps = (result?.data ?? []).map(comp =>
+  const placed = (result?.data ?? []).map(comp =>
     comp.source === "MetaTFT" ? applyBoardPositions(comp, metaPositions[comp.id]) : comp,
-  ).filter(comp => {
-    if (style !== "all" && styleGroup(comp.style) !== style) return false;
+  );
+  const comps = placed.filter(comp => {
+    if (styles.length) {
+      const cost = assetsFor(comp, assets)?.champion_costs[comp.main_champion ?? ""];
+      if (!styleKeys(comp, cost).some(key => styles.includes(key))) return false;
+    }
     if (!search) return true;
     const catalog = assetsFor(comp, assets);
     return [
@@ -239,7 +249,7 @@ export default function TftComps() {
   const visibleMetaIds: string[] = [];
   if (selectedComp?.source === "MetaTFT") {
     if (selectedComp.units.every(unit => unit.board_index == null)) visibleMetaIds.push(selectedComp.id);
-  } else if (source === "MetaTFT") {
+  } else if (view === "cards" && source === "MetaTFT") {
     for (const tier of TIERS) {
       const rows = comps.filter(comp => tierGroup(comp) === tier);
       const limit = tier === "S" || tier === "A" ? 6 : 3;
@@ -267,30 +277,73 @@ export default function TftComps() {
     );
   }, [missingPositionsKey]);
 
-  return <div className="tft-comps" ref={root}>
-    {!selectedComp && <>
-      <PageHeader title="Comps" actions={<Selector label="Comp source" value={source}
-        options={SOURCES.map(value => ({ value, label: value, icon: SOURCE_ICONS[value] }))} onChange={value => {
-          setSource(value as Source); setStyle("all"); setExpanded([]); setError("");
-        }} />} />
-      {result && <p className="tft-meta tft-updated">
-        {result.data[0]?.set != null && <span>Set {result.data[0].set}</span>}
-        {!result.stale && <span>Updated {age}</span>}
-      </p>}
-      <div className="tft-filters">
-        <SearchField wrapperClassName="tft-search" aria-label="Search comps, units, traits" placeholder="Search comps, units, traits"
-          value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />
-        {styles.size > 0 && <Selector label="Comp style" value={style} onChange={setStyle} options={[
-          { value: "all", label: "All styles" },
-          ...Array.from(styles).sort().map(value => ({ value, label: value })),
-        ]} />}
+  useEffect(() => {
+    const node = root.current;
+    if (!node || selected) return;
+    const align = () => {
+      const base = node.getBoundingClientRect();
+      node.querySelectorAll<HTMLElement>(".tft-tier-tint").forEach(tint => {
+        const box = tint.getBoundingClientRect();
+        const pos = `${(base.left - box.left).toFixed(1)}px ${(base.top - box.top).toFixed(1)}px, 0 0, 0 0`;
+        tint.style.maskPosition = pos;
+        tint.style.setProperty("-webkit-mask-position", pos);
+      });
+    };
+    align();
+    window.addEventListener("resize", align);
+    return () => window.removeEventListener("resize", align);
+  }, [selected, view, source, query, styles, result, expanded]);
+
+  const setNumber = result?.data.find(comp => comp.set != null)?.set;
+  const sourceHasS = (result?.data ?? []).some(comp => tierGroup(comp) === "S");
+  const pickSource = (value: Source) => {
+    setSource(value); setStyles([]); setExpanded([]); setError(""); writeStored(SOURCE_KEY, value);
+  };
+  const pickView = (value: "cards" | "compact") => { setView(value); writeStored(VIEW_KEY, value); };
+
+  return <div className="tft-comps" ref={root} data-view={view}>
+    {!selectedComp && <div className="tft-toolbar">
+      <div className="tft-toolbar-main">
+        <div className="tft-tabs" role="tablist" aria-label="TFT sections">
+          <button type="button" className="tft-tab" role="tab" aria-selected="true">Comps</button>
+        </div>
+        <div className="tft-toolbar-tools">
+          <SearchField wrapperClassName="tft-search" aria-label="Search comps, units, traits" placeholder="Search comps, units, traits"
+            value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />
+          <div className="tft-well" role="group" aria-label="Play style">
+            {STYLE_FILTERS.map(filter => <Tooltip key={filter.id} label={filter.hint}>
+              <button type="button" className="tft-glyph" aria-pressed={styles.includes(filter.id)} aria-label={filter.label}
+                onClick={() => setStyles(current => current.includes(filter.id) ? current.filter(id => id !== filter.id) : [...current, filter.id])}>
+                <img src={STYLE_ICONS[filter.icon]} alt="" />
+                <b>{filter.mark}</b>
+              </button>
+            </Tooltip>)}
+          </div>
+          <div className="tft-well" role="group" aria-label="View">
+            <Tooltip label="Cards"><button type="button" className="tft-glyph" aria-pressed={view === "cards"} aria-label="Cards" onClick={() => pickView("cards")}>
+              <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden><path d="M1 1h5v5H1zM9 1h5v5H9zM1 9h5v5H1zM9 9h5v5H9z" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+            </button></Tooltip>
+            <Tooltip label="Compact"><button type="button" className="tft-glyph" aria-pressed={view === "compact"} aria-label="Compact" onClick={() => pickView("compact")}>
+              <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden><path d="M1 2.5h13M1 7.5h13M1 12.5h13" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+            </button></Tooltip>
+          </div>
+          {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
+        </div>
       </div>
-    </>}
+      <div className="tft-sources" role="group" aria-label="Comp source">
+        {SOURCES.map(value => <button key={value} type="button" className="tft-source-chip" aria-pressed={value === source} onClick={() => pickSource(value)}>
+          <img src={SOURCE_ICONS[value]} alt="" onError={event => { event.currentTarget.hidden = true; }} />
+          {value}
+        </button>)}
+      </div>
+      {result && !result.stale && <p className="tft-meta tft-updated">Updated {age}</p>}
+    </div>}
     {result?.stale && <Notice tone="warn">Can't reach {source}. Showing comps from {age}.</Notice>}
     {assets === null && !!result?.data.length && <Notice tone="warn">TFT art and trait data are unavailable.</Notice>}
     {error && <Notice tone="error">{error}</Notice>}
-    {selectedComp ? <TftCompDetail comp={selectedComp} assets={selectedAssets} carries={carries(selectedComp)}
-      traits={traitRows(selectedComp, selectedAssets)} onBack={() => showComp(null)} onError={setError}
+    {selectedComp ? <TftCompDetail comp={selectedComp} assets={selectedAssets}
+      traits={traitRows(selectedComp, selectedAssets)} variants={relatedComps(selectedComp, placed)}
+      onOpen={showComp} onBack={() => showComp(null)} onError={setError}
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
       : !current ? <CompSkeleton />
       : !result ? <>
@@ -299,25 +352,29 @@ export default function TftComps() {
           <Button type="button" className="fa-secondary tft-button" onClick={() => { setLoad(undefined); setRetry(value => value + 1); }}>Retry</Button>
         }>Try again or switch sources.</EmptyState>
       </>
-      : comps.length === 0 ? <EmptyState icon={<CompsIcon />} title={result.data.length ? "No matching comps" : "No comps available"}>
-        {result.data.length ? "Try a different search or style." : `${source} has no comps to show.`}
-      </EmptyState>
       : TIERS.map(tier => {
         const rows = comps.filter(comp => tierGroup(comp) === tier);
-        if (!rows.length) return null;
+        if (!rows.length && tier !== "S") return null;
         const limit = tier === "S" || tier === "A" ? 6 : 3;
-        const showAll = expanded.includes(tier);
+        const showAll = expanded.includes(tier) || view === "compact";
         const label = tierLabel(tier, source);
+        const shown = showAll ? rows : rows.slice(0, limit);
         return <section className="tft-tier" data-tier={tier} key={tier} aria-labelledby={`tft-tier-${tier}`}>
+          <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
-            <small>{rows.length} {rows.length === 1 ? "comp" : "comps"}</small>
+            {rows.length > 0 && <small>{rows.length} {rows.length === 1 ? "comp" : "comps"}</small>}
           </header>
-          <div className="tft-card-grid" id={`tft-grid-${tier}`}>
-            {(showAll ? rows : rows.slice(0, limit)).map(comp => <CompCard key={comp.id} comp={comp} assets={assetsFor(comp, assets)}
+          {rows.length === 0 ? <div className="tft-tier-empty">
+            <b>{sourceHasS ? "No S tier comps match" : "No S tier comps this patch"}</b>
+            <p>{sourceHasS ? "Try another search or play style." : `${source} didn't rank any comp S tier${setNumber != null ? ` for Set ${setNumber}` : ""}.`}</p>
+          </div> : view === "compact" ? <div className="tft-chip-row">
+            {shown.map(comp => <CompChip key={comp.id} comp={comp} assets={assetsFor(comp, assets)} onOpen={() => showComp(comp)} />)}
+          </div> : <div className="tft-card-grid" id={`tft-grid-${tier}`}>
+            {shown.map(comp => <CompCard key={comp.id} comp={comp} assets={assetsFor(comp, assets)}
               pinned={pinned === comp.id} busy={pinBusy} onPin={() => void togglePin(comp.id)}
               onOpen={() => showComp(comp)} />)}
-          </div>
-          {rows.length > limit && <div className="tft-show-more">
+          </div>}
+          {view === "cards" && rows.length > limit && <div className="tft-show-more">
             <Button className="fa-secondary tft-button" type="button" aria-expanded={showAll} aria-controls={`tft-grid-${tier}`}
               onClick={() => setExpanded(values => showAll ? values.filter(value => value !== tier) : [...values, tier])}>
               {showAll ? "Show fewer comps" : `Show ${rows.length - limit} more`}
