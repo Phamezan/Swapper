@@ -1074,6 +1074,7 @@ mod tests {
             )
             .unwrap(),
             rank: None,
+            tft_rank: None,
             fetched_at: 2000,
             games: vec![newer, game],
             summaries: Default::default(),

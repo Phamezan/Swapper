@@ -580,6 +580,7 @@ async fn fresh(app: &tauri::AppHandle, previous: Option<&Snapshot>) -> Result<Sn
     .await;
     games.sort_by_key(|g| std::cmp::Reverse(g.created_at));
     let rank = model::rank(&ranked);
+    let tft_rank = model::tft_rank(&ranked);
     if let Some(id) = current["profileIconId"].as_u64() {
         if let Ok(bytes) = crate::runes::lcu_get_bytes(
             &client,
@@ -612,6 +613,7 @@ async fn fresh(app: &tauri::AppHandle, previous: Option<&Snapshot>) -> Result<Sn
         champion_names,
         summoner,
         rank,
+        tft_rank,
         fetched_at: crate::runes::provider::now_ms(),
         summaries: model::summaries(&games),
         games,
@@ -799,6 +801,7 @@ fn season_snapshot(
         champion_names,
         summoner,
         rank,
+        tft_rank: None,
         fetched_at: crate::runes::provider::now_ms(),
         summaries: model::summaries(&games),
         games,
@@ -954,6 +957,7 @@ mod tests {
             )
             .unwrap(),
             rank: None,
+            tft_rank: None,
             fetched_at: 1234,
             games: vec![],
             summaries: model::summaries(&[]),
@@ -999,6 +1003,7 @@ mod tests {
                 wins: 20,
                 losses: 15,
             }),
+            tft_rank: None,
             fetched_at: 5000,
             summaries: model::summaries(&games),
             games,

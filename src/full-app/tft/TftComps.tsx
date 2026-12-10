@@ -118,6 +118,7 @@ export default function TftComps() {
 
   useEffect(() => {
     let active = true;
+    setPinBusy(true);
     const stop = listen("tft_pinned_comp_cleared", () => { if (active) void readPin(); });
     const initialize = async () => {
       if (!active) return;

@@ -93,6 +93,8 @@ export function useAppController(fullApp?: FullAppBridge) {
   const native = isTauri();
   const onChampSelectChange = useRef(fullApp?.onChampSelectChange);
   onChampSelectChange.current = fullApp?.onChampSelectChange;
+  const autoOpenDraft = useRef(true);
+  autoOpenDraft.current = fullApp?.autoOpenDraft !== false;
   const settingsVersion = useSettingsVersion();
   // Settings changed elsewhere (first-run setup): reload what this window shows.
   useEffect(() => {
@@ -108,7 +110,7 @@ export function useAppController(fullApp?: FullAppBridge) {
       listen<string>("navigate", ({ payload }) => {
         if (["accounts", "add", "edit", "remove", "settings"].includes(payload)) {
           // Opening Swapper during champion select lands on the champ select page.
-          setView(payload === "accounts" && lastPhase.current === "ChampSelect" ? "runes" : payload as View);
+          setView(payload === "accounts" && lastPhase.current === "ChampSelect" && autoOpenDraft.current ? "runes" : payload as View);
           setAccountMenu(null);
           setError(null);
           if (payload === "add") {
@@ -560,7 +562,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     }
     if (payload.phase === "ChampSelect") {
       if (runeChampion.current !== payload.championId) runePosition.current = undefined;
-      if (lastPhase.current !== "ChampSelect") setView("runes");
+      if (lastPhase.current !== "ChampSelect" && autoOpenDraft.current) setView("runes");
       void loadRunes();
     } else {
       runeRequest.current++;

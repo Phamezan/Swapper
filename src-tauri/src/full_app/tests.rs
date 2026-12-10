@@ -1,4 +1,19 @@
 use super::*;
+
+#[test]
+fn tft_rank_reads_its_own_queue_from_either_lcu_shape() {
+    let solo = serde_json::json!({"tier":"EMERALD","division":"II","leaguePoints":64,"queueType":"RANKED_SOLO_5x5"});
+    let tft = serde_json::json!({"tier":"DIAMOND","division":"IV","leaguePoints":41,"queueType":"RANKED_TFT"});
+    for data in [
+        serde_json::json!({"queueMap":{"RANKED_SOLO_5x5":solo,"RANKED_TFT":tft}}),
+        serde_json::json!({"queues":[solo,tft]}),
+    ] {
+        assert_eq!(rank(&data).unwrap().lp, 64);
+        assert_eq!(tft_rank(&data).unwrap().lp, 41);
+    }
+    assert!(tft_rank(&serde_json::json!({"queues":[solo]})).is_none());
+    assert!(tft_rank(&serde_json::json!({"queueMap":{"RANKED_TFT":{"tier":"UNRANKED"}}})).is_none());
+}
 use serde_json::json;
 
 fn player() -> Summoner {

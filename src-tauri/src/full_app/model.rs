@@ -125,6 +125,8 @@ pub struct Snapshot {
     pub champion_names: BTreeMap<i64, String>,
     pub summoner: Summoner,
     pub rank: Option<Rank>,
+    #[serde(default)]
+    pub tft_rank: Option<Rank>,
     pub fetched_at: i64,
     pub games: Vec<Game>,
     pub summaries: BTreeMap<String, Summary>,
@@ -164,6 +166,10 @@ pub fn rank(value: &Value) -> Option<Rank> {
     rank_with_record(value).map(|(rank, _)| rank)
 }
 
+pub fn tft_rank(value: &Value) -> Option<Rank> {
+    queue_rank(value, "RANKED_TFT").map(|(rank, _)| rank)
+}
+
 /// Wins at which an all-win season stops being believable.
 const ZERO_LOSS_WIN_LIMIT: u64 = 10;
 
@@ -172,14 +178,18 @@ pub fn record_plausible(wins: u64, losses: u64) -> bool {
 }
 
 pub fn rank_with_record(value: &Value) -> Option<(Rank, bool)> {
-    let queue = value["queueMap"]["RANKED_SOLO_5x5"]
+    queue_rank(value, "RANKED_SOLO_5x5")
+}
+
+fn queue_rank(value: &Value, id: &str) -> Option<(Rank, bool)> {
+    let queue = value["queueMap"][id]
         .as_object()
-        .map(|_| &value["queueMap"]["RANKED_SOLO_5x5"])
+        .map(|_| &value["queueMap"][id])
         .or_else(|| {
             value["queues"]
                 .as_array()?
                 .iter()
-                .find(|q| q["queueType"] == "RANKED_SOLO_5x5")
+                .find(|q| q["queueType"] == id)
         })?;
     let tier = queue["tier"].as_str()?.to_string();
     if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" {

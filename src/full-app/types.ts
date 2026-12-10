@@ -31,6 +31,7 @@ export type Snapshot = {
   championNames: Record<string, string>;
   summoner: { riotId: string; level: number; icon: string | null };
   rank: { tier: string; division: string; lp: number; wins: number; losses: number } | null;
+  tftRank?: Snapshot["rank"];
   fetchedAt: number; games: Game[]; summaries: Record<string, Summary>;
   /** Solo/Duo rank points Swapper recorded, oldest first; absent in older caches. */
   lpHistory?: LpPoint[];

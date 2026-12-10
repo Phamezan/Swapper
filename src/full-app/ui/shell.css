@@ -12,6 +12,7 @@
 .podium-band:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 .podium-portrait { position: relative; width: 80px; height: 80px; display: grid; place-items: center; border: 2px solid var(--ui-brand); border-radius: var(--ui-radius-lg); background: var(--ui-surface-3); box-shadow: 0 8px 20px rgb(0 0 0 / .25); }
 .podium-portrait > img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.podium-portrait > svg { color: var(--ui-text-3); }
 .podium-level { position: absolute; left: 50%; bottom: -9px; padding: 1px 8px; border: 2px solid var(--ui-surface-2); border-radius: 99px; background: var(--ui-brand); color: var(--ui-brand-ink); font-size: var(--ui-caption); font-weight: 750; line-height: 18px; transform: translateX(-50%); white-space: nowrap; }
 .podium-dot { position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--ui-win); box-shadow: 0 0 0 3px var(--ui-surface-2); }
 .podium-dot.is-off { background: var(--ui-warn); }
@@ -35,6 +36,64 @@
 .podium-chev.is-open svg { transform: rotate(-90deg); }
 
 /* ---------- Navigation: badges for new patch notes and live draft ---------- */
+.game-rail {
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+  border-right: 1px solid var(--ui-line-1);
+  background: var(--ui-surface-0);
+}
+.game-rail-games, .game-rail-foot { display: grid; justify-items: center; gap: 8px; padding: 10px 0 12px; }
+.game-rail-games { overflow-y: auto; scrollbar-width: none; }
+.game-rail-foot { margin-inline: 8px; border-top: 1px solid var(--ui-line-1); }
+.fa-frame .game-rail-tile {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  color: var(--ui-text-3);
+  translate: none;
+}
+.game-rail-tile .game-emblem-mark { width: 24px; height: 24px; object-fit: contain; opacity: .72; }
+.game-rail-tile:hover .game-emblem-mark, .game-rail-tile[aria-current] .game-emblem-mark { opacity: 1; }
+.fa-frame .game-rail-tile:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+.fa-frame .game-rail-tile[aria-current] {
+  border-color: var(--ui-brand-line);
+  background: var(--ui-surface-3);
+  color: var(--ui-text-1);
+}
+.game-rail-tile[aria-current]::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -7.5px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ui-brand);
+}
+.fa-frame .game-rail-tile:focus-visible { box-shadow: none; }
+.fa-frame .game-rail-tile:focus-visible:not([aria-current]) { border-color: transparent; }
+.fa-frame button.game-rail-tile:not(:disabled):active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .fa-frame button.game-rail-tile:not(:disabled):active { transform: none; }
+}
+.nav-later-label { padding: 0 12px; color: var(--ui-text-3); font-size: var(--ui-caption); }
+.fa-frame .sidebar nav button:disabled {
+  height: 36px;
+  background: transparent;
+  color: var(--ui-text-3);
+  cursor: default;
+}
+
 .fa-frame .sidebar nav { position: relative; isolation: isolate; flex: 1; min-height: 0; align-content: start; gap: 0; padding: 2px 0; overflow-y: auto; scrollbar-width: thin; }
 .fa-frame .sidebar nav::before {
   content: ""; pointer-events: none; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--nav-active-height, 0px);

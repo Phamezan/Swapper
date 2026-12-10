@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { Copy, Minus, Square, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
-import { AccountsIcon, DashboardIcon, DraftIcon, LiveGameIcon, MatchupsIcon, CompsIcon, PatchNotesIcon, PlayIcon, SettingsIcon, TierlistIcon, BackIcon, ForwardIcon, RefreshIcon, SearchIcon, SwitchIcon } from "./ui/icons";
+import { AccountsIcon, DashboardIcon, PlayIcon, BackIcon, ForwardIcon, RefreshIcon, SearchIcon, SwitchIcon } from "./ui/icons";
 
 import { ChampionIcon } from "../runes/ChampionIcon";
 import type { ChampionOption } from "../runes/types";
@@ -20,6 +20,7 @@ import { Tooltip } from './ui/Tooltip';
 import { ClientDock, type ClientDockProps } from './ClientDock';
 import { launchLabel } from './clientDockModel';
 import { paletteColumns, stepActive } from './paletteModel';
+import { pageIcons } from "./gameNavigation";
 
 type Props = {
   trail: LocationSegment[];
@@ -43,7 +44,6 @@ type Props = {
 
 type ActionId = 'launch' | 'switch' | 'refresh';
 type Result = ({ kind: "champion"; champion: ChampionOption } | { kind: "page"; page: string } | { kind: 'action'; action: ActionId; label: string } | { kind: 'player'; player: PlayerHit }) & { group: string };
-const pageIcons: Record<string, typeof DashboardIcon> = { Dashboard: DashboardIcon, 'Live Game': LiveGameIcon, 'Tier list & Builds': TierlistIcon, Matchups: MatchupsIcon, Comps: CompsIcon, 'TFT Comps': CompsIcon, VODs: PlayIcon, 'Patch notes': PatchNotesIcon, 'Champion select': DraftIcon, Accounts: AccountsIcon, Settings: SettingsIcon };
 // Empty query: a wide three-column sheet. Typing: one focused list.
 const WIDE_GROUPS = ['Recent', 'Pages', 'Actions'];
 const LIST_GROUPS = ['Champions', 'Players', 'Pages', 'Actions'];
@@ -93,12 +93,12 @@ export function TitleBar(props: Props) {
     </div>
     <div className="title-spacer" data-tauri-drag-region />
     <nav className={`title-location${open ? ' is-searching' : ''}`} aria-label="Location">
-      {open ? <Palette {...props} onClose={closeSearch} /> : <Tooltip label={props.trail.map(segment => segment.label).join(' › ')}><div className="location-view">
+      {open ? <Palette {...props} onClose={closeSearch} /> : <Tooltip label={props.trail.map(segment => segment.label).join(' / ')}><div className="location-view">
         <button ref={searchButton} className="location-search-button" onClick={() => setOpen(true)} aria-label="Search (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><kbd>Ctrl K</kbd></button>
         <ol className="location-trail">{props.trail.map((segment, index) => <li key={`${index}-${segment.label}`}>
-          {index > 0 && <span className="location-separator" aria-hidden>›</span>}
+          {index > 0 && <span className="location-separator" aria-hidden>/</span>}
           {segment.page ? <button className="location-segment" onClick={() => props.onPickLocation(segment.page!)}>{segment.label}</button>
-            : <span className="location-segment" aria-current="page">{segment.label}</span>}
+            : <span className="location-segment" aria-current={index === props.trail.length - 1 ? "page" : undefined}>{segment.label}</span>}
         </li>)}</ol>
         <Tooltip label="Refresh stats"><button className="title-icon location-refresh" aria-label="Refresh stats" disabled={props.refreshing} onClick={props.onRefresh}><RefreshIcon size={14} className={props.refreshing ? "spin" : undefined} /></button></Tooltip>
       </div></Tooltip>}
@@ -202,7 +202,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
     onClose(true);
   };
   const option = (result: Result, i: number, group: string) => {
-    const Icon = result.kind === 'page' ? pageIcons[result.page] ?? DashboardIcon : result.kind === 'action' ? actionIcon(result.action, closed) : AccountsIcon;
+    const Icon = result.kind === 'page' ? pageIcons.get(result.page) ?? DashboardIcon : result.kind === 'action' ? actionIcon(result.action, closed) : AccountsIcon;
     const key = result.kind === 'page' ? result.page : result.kind === 'action' ? result.action : result.kind === 'champion' ? result.champion.id : result.player.riotId;
     const player = result.kind === 'player' ? result.player : null;
     const seen = player?.lastPlayed && player.ally != null ? `${player.ally ? 'Played with you' : 'Played against you'} ${fmtAgo(player.lastPlayed)}` : null;

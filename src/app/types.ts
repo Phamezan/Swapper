@@ -126,6 +126,8 @@ export type FullAppBridge = {
   clientClosed?: boolean;
   /** Whether the hosted embed is currently visible (false while the shell shows another page). */
   active?: boolean;
+  /** Automatic League draft navigation stays within the League workspace. */
+  autoOpenDraft?: boolean;
   onViewChange: (view: View) => void;
   onChampSelectChange: (active: boolean, phase: string) => void;
 };

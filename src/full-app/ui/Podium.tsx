@@ -2,6 +2,7 @@ import { MotionSlot } from "./MotionSlot";
 import { useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./icons";
+import { User } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "./Tooltip";
 import type { Account } from "../../App";
@@ -19,6 +20,8 @@ const rankLabel = (rank: NonNullable<Snapshot["rank"]>) => `${title(rank.tier)}$
 export type PodiumIdentity = {
   name: string; tag: string | null; icon: string | null; level: number | null; region: string | null;
   rank: Snapshot["rank"]; unranked: boolean;
+  hideUnranked?: boolean;
+  neutralArt?: boolean;
 };
 
 /** Sidebar identity, with a separate account selector anchored at its foot. */
@@ -36,7 +39,7 @@ export function Podium({ who, connected, open, crest, disabled, pending, trouble
     <span className="podium-hero" aria-hidden />
     <Tooltip label="Open your profile"><button type="button" className="podium-band" onClick={onOpenProfile} disabled={!onOpenProfile}>
       <span className="podium-portrait">
-        {who.icon ? <img src={who.icon} alt="" /> : <BrandIcon size={40} />}
+        {who.icon ? <img src={who.icon} alt="" /> : who.neutralArt ? <User size={40} aria-hidden /> : <BrandIcon size={40} />}
         {who.level != null && <span className="podium-level">Lv {who.level}</span>}
         <i className={`podium-dot${connected ? "" : " is-off"}`} aria-hidden />
       </span>
@@ -44,7 +47,7 @@ export function Podium({ who, connected, open, crest, disabled, pending, trouble
         <strong>{who.name}{who.tag && <span className="podium-tagpart">#{who.tag}</span>}</strong>
       </span>
     </button></Tooltip>
-    <span className="podium-standing">
+    {(rank || pending || !who.hideUnranked) && <span className="podium-standing">
       <span className="podium-rank">
         {rank && crest && <RankCrest tier={crest} size={40} mode="desktop" />}
         <span className="podium-rank-copy">
@@ -53,7 +56,7 @@ export function Podium({ who, connected, open, crest, disabled, pending, trouble
         </span>
       </span>
       {lp != null && <span className="podium-lp" role="img" aria-label={`${rank!.lp} of 100 LP to the next division`}><i style={{ width: `${lp}%` }} /></span>}
-    </span>
+    </span>}
     {trouble && <div className="podium-status" role="status"><span>League Client isn't responding</span>
       <button type="button" disabled={disabled} onClick={onRestart}><RefreshIcon size={14} aria-hidden />Restart client</button></div>}
     <Popover.Trigger asChild>

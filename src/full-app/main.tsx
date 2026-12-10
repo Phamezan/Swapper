@@ -1,11 +1,10 @@
 import { displayPatch } from "../patchDisplay";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { MotionConfig } from "motion/react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Popover } from "radix-ui";
 import { listen } from "@tauri-apps/api/event";
-import { AccountsIcon, DashboardIcon, DraftIcon, MatchupsIcon, ModsIcon, CompsIcon, PatchNotesIcon, PlayIcon, SettingsIcon, TierlistIcon } from "./ui/icons";
 import type { ChampionOption } from "../runes/types";
 import type { DashboardView, Game } from "./types";
 import { Dashboard, DashboardSkeleton, crestSlug, queueLabels, splitRiotId } from "./Dashboard";
@@ -41,6 +40,8 @@ import { clientState, targetClientState, type DockTarget, type RunningClients } 
 import { Tooltip, TooltipProvider } from "./ui/Tooltip";
 import { useUiScale } from "./uiScale";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
+import { GameRail } from "./GameRail";
+import { APP_PAGES, GAMES, appPage, gameEntry, gameGroups, gameOf, gamePages, readGame, rememberGame, type AppPage, type GameId, type Location } from "./gameNavigation";
 
 const Champions = lazy(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
@@ -48,23 +49,13 @@ const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps }))
 const TftComps = lazy(() => import("./tft/TftComps"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
-type MatchLocation = `Match:${number}` | `Match:${number}:${string}`;
-type Page = "Dashboard" | "Tier list & Builds" | "Matchups" | "Comps" | "TFT Comps" | "VODs" | "Patch notes" | "Custom mods" | MatchLocation | `Player:${string}`;
-type AppPage = "Accounts" | "Champion select" | "Settings";
-type Location = Page | AppPage;
+type HostedPage = AppPage | typeof DRAFT_PAGE;
 // Pages hosted by the flyout's own App component, and the App view each opens.
-const appViews: Record<AppPage, View> = { Accounts: "accounts", "Champion select": "runes", Settings: "settings" };
-const appPageOf = (view: View): AppPage => view === "runes" ? "Champion select" : view === "settings" ? "Settings" : "Accounts";
-const groups: { label: string; items: [Location, typeof DashboardIcon][] }[] = [
-  { label: "Overview", items: [["Dashboard", DashboardIcon]] },
-  { label: "Champions", items: [["Tier list & Builds", TierlistIcon], ["Matchups", MatchupsIcon], ["Comps", CompsIcon], ["VODs", PlayIcon], ["Patch notes", PatchNotesIcon], ["Champion select", DraftIcon]] },
-  { label: "TFT", items: [["TFT Comps", CompsIcon]] },
-  { label: "Swapper", items: [["Accounts", AccountsIcon], ["Settings", SettingsIcon]] },
-];
+const appViews: Record<HostedPage, View> = { Accounts: "accounts", "Champion select": "runes", Settings: "settings" };
+const appPageOf = (view: View): HostedPage => view === "runes" ? DRAFT_PAGE : view === "settings" ? "Settings" : "Accounts";
 const SEEN_PATCH_KEY = "pn-seen-patch";
 // The listing itself is cached for six hours by the backend; an hourly check is mostly a cache hit.
 const NOTES_CHECK_MS = 60 * 60 * 1000;
-const allPages = groups.flatMap(group => group.items.map(([label]) => label));
 
 function App() {
   useUiScale();
@@ -74,7 +65,15 @@ function App() {
   }, []);
   const visitedMatches = useRef(new Map<string, Game>());
   const visitedMatchRegions = useRef(new Map<string, string | null>());
-  const [page, setPage] = useState<Page | "app">("Dashboard");
+  const [game, setGame] = useState(readGame);
+  const [page, setPage] = useState<Location | "app">(() => gameEntry(game).home);
+  const gameRef = useRef(game);
+  const lastPages = useRef<Partial<Record<GameId, Location>>>({});
+  const savedScroll = useRef<Partial<Record<GameId, number>>>({});
+  const restoreScroll = useRef(false);
+  const tftRef = useRef<HTMLElement>(null);
+  const tftVisited = useRef(false);
+  if (page === "TFT Comps") tftVisited.current = true;
   const [appView, setAppView] = useState<View>("accounts");
   const [request, setRequest] = useState<FullAppBridge["request"]>(null);
   // Set by the account picker's Reorder; Accounts clears it once it enters reorder mode.
@@ -97,21 +96,50 @@ function App() {
   const trackVodPlayback = useCallback((open: boolean) => { vodOpen.current = open; }, []);
   // Where champion select interrupted the user; restored when it ends.
   const returnTo = useRef<Location | null>(null);
-  const go = useCallback((target: Location) => {
+  const go = useCallback((target: Location, context?: GameId) => {
     target = draftRoute(target) as Location;
-    if (target === "VODs")
+    const nextGame = gameOf(target) ?? context ?? gameRef.current;
+    const from = currentRef.current;
+    const restoringGame = nextGame !== gameRef.current || appPage(from);
+    if (restoringGame || appPage(target)) {
+      const scroller = gameRef.current === "tft" ? tftRef.current : mainRef.current;
+      if (!appPage(from) && from !== DRAFT_PAGE && scroller) savedScroll.current[gameRef.current] = scroller.scrollTop;
+      restoreScroll.current = true;
+    }
+    gameRef.current = nextGame;
+    setGame(nextGame);
+    if (target === "VODs" && !restoringGame)
       setVodRequest({ champion: null });
-    if (target in appViews) { setPage("app"); setRequest({ view: appViews[target as AppPage] }); }
-    else setPage(target as Page);
+    if (target in appViews) {
+      const view = appViews[target as HostedPage];
+      setPage("app");
+      setAppView(view);
+      setRequest({ view });
+    } else setPage(target);
   }, []);
-  const openVods = (request: VodRequest) => { if (request.champion && request.enemy && request.lane) setFocus({ champion: request.champion, matchup: { enemy: request.enemy.id, lane: request.lane } }); setVodRequest(request); setPage("VODs"); };
+  useLayoutEffect(() => {
+    if (gameOf(current) === game && current !== DRAFT_PAGE) lastPages.current[game] = current;
+    if (!restoreScroll.current) return;
+    restoreScroll.current = false;
+    const scroller = game === "tft" ? tftRef.current : mainRef.current;
+    if (page !== "app" && scroller) scroller.scrollTop = savedScroll.current[game] ?? 0;
+  }, [current, game, page]);
+  useEffect(() => rememberGame(game), [game]);
+
+  const chooseGame = (next: GameId) => {
+    if (game === next && !appPage(current)) return;
+    setPickerOpen(false);
+    const last = lastPages.current[next];
+    go(last && (last !== "Custom mods" || accounts?.customMods) ? last : gameEntry(next).home);
+  };
+  const openVods = (request: VodRequest) => { if (request.champion && request.enemy && request.lane) setFocus({ champion: request.champion, matchup: { enemy: request.enemy.id, lane: request.lane } }); go("VODs"); setVodRequest(request); };
   // Bumped by the sidebar's Comps button so an open comp returns to the overview.
   const [compsHome, setCompsHome] = useState(0);
   const sidebarGo = (target: Location) => {
     if (target === "Comps") setCompsHome(n => n + 1);
-    if (target !== currentRef.current) { setFocus(null); go(target); return; }
-    const scroller = document.querySelector<HTMLElement>(".dashboard-main")
-      ?? document.querySelector<HTMLElement>(".full-app-embed .main-panel");
+    if (target !== currentRef.current) { if (!appPage(target)) setFocus(null); go(target); return; }
+    const scroller = page === "app" ? embedRef.current?.querySelector<HTMLElement>(".main-panel")
+      : game === "tft" ? tftRef.current : mainRef.current;
     scroller?.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
 
@@ -124,7 +152,7 @@ function App() {
   const [ended, setEnded] = useState<Game | null>(null);
   useEffect(() => {
     if (inGame) {
-      if (vodOpen.current) return;
+      if (gameRef.current !== "league" || vodOpen.current) return;
       const next = enterLive(currentRef.current, liveReturn.current, returnTo.current);
       liveReturn.current = next.returnTo as Location;
       returnTo.current = null;
@@ -138,18 +166,21 @@ function App() {
   }, [inGame, go]);
 
   // Back/forward over visited pages, browser style.
-  const [history, setHistory] = useState<{ stack: Location[]; index: number }>({ stack: ["Dashboard"], index: 0 });
+  const [history, setHistory] = useState<{ stack: { page: Location; game: GameId }[]; index: number }>(() =>
+    ({ stack: [{ page: current, game }], index: 0 }));
   const travelling = useRef(false);
   useEffect(() => {
     if (travelling.current) { travelling.current = false; return; }
-    setHistory(h => h.stack[h.index] === current ? h : { stack: [...h.stack.slice(0, h.index + 1), current].slice(-50), index: Math.min(h.index + 1, 49) });
-  }, [current]);
+    setHistory(h => h.stack[h.index].page === current && h.stack[h.index].game === game ? h
+      : { stack: [...h.stack.slice(0, h.index + 1), { page: current, game }].slice(-50), index: Math.min(h.index + 1, 49) });
+  }, [current, game]);
   const travel = (step: number) => {
     const index = history.index + step;
     if (index < 0 || index >= history.stack.length) return;
     travelling.current = true;
     setHistory({ ...history, index });
-    go(history.stack[index]);
+    const target = history.stack[index];
+    go(target.page, target.game);
   };
 
   const [view, setView] = useState<DashboardView | null>(null);
@@ -164,15 +195,15 @@ function App() {
     onReorderStarted: () => setReorderAccounts(false),
     Settings: SettingsPage,
     Runes: DraftPage,
+    autoOpenDraft: game === "league",
     onOpenMatchupGuide: (champion, enemy, lane) => { setFocus({ champion, matchup: { enemy, lane } }); go("Matchups"); },
     onViewChange: setAppView,
     onChampSelectChange: (active, phase) => {
       setInChampSelect(active);
       if (active) {
-        if (vodOpen.current) return;
-        // App switches itself to its champion select view.
+        if (gameRef.current !== "league" || vodOpen.current) return;
         returnTo.current = currentRef.current;
-        setPage("app");
+        go(DRAFT_PAGE);
         return;
       }
       if (draftStage(phase) === "live") return;
@@ -180,7 +211,7 @@ function App() {
       returnTo.current = null;
       if (back && currentRef.current === "Champion select") go(back === "Champion select" ? "Accounts" : back);
     },
-  }), [request, go, signedIn, reorderAccounts]);
+  }), [request, go, signedIn, reorderAccounts, game]);
 
   const [region, setRegion] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AppState | null>(null);
@@ -244,7 +275,11 @@ function App() {
       if (lastPhase.current !== payload.phase) { lastPhase.current = payload.phase; setPhase(payload.phase); void refresh(); }
     }) : Promise.resolve(() => {});
     // Tray menu destinations (Add Account, Settings, ...) are App views.
-    const navigate = isTauri() ? listen<string>("navigate", ({ payload }) => payload === "live" || payload === "Live Game" ? go(DRAFT_PAGE) : setPage("app")) : Promise.resolve(() => {});
+    const navigate = isTauri() ? listen<string>("navigate", ({ payload }) => {
+      if (payload === "live" || payload === "Live Game") {
+        if (gameRef.current === "league") go(DRAFT_PAGE);
+      } else if (payload) setPage("app");
+    }) : Promise.resolve(() => {});
     const switches = isTauri() ? Promise.all([
       // Reusing the signed-in account restarts a client only if that target is already open.
       listen<{ id: string; name: string; target?: DockTarget }>("switch_started", ({ payload }) => { setPickerOpen(false); setError(""); setLaunchError(false); setSwitching({ ...payload, restart: payload.id === activeIdRef.current && !clientClosed.current(payload.target) }); }),
@@ -277,10 +312,12 @@ function App() {
   const championNames = useMemo(() => new Map(champions.map(c => [c.id, c.name])), [champions]);
   const snapshot = view?.snapshot;
   const rank = snapshot?.rank;
-  const matchParts = page.startsWith('Match:') ? page.split(':') : null;
+  const leagueVisible = game === "league" && page !== "app";
+  const leaguePage = leagueVisible ? page : lastPages.current.league ?? "Dashboard";
+  const matchParts = leaguePage.startsWith('Match:') ? leaguePage.split(':') : null;
   const matchId = matchParts ? Number(matchParts[1]) : null;
   const matchPlayer = matchParts?.[2] ? decodeURIComponent(matchParts[2]) : undefined;
-  const playerId = page.startsWith('Player:') ? page.slice(7) : null;
+  const playerId = leaguePage.startsWith('Player:') ? leaguePage.slice(7) : null;
   useEffect(() => {
     if (!isTauri()) return;
     // game_ended: the just-ended game from the end-of-game screen, before match history has it.
@@ -301,12 +338,12 @@ function App() {
     const pending = afterGame.current;
     if (!pending?.id || (ended?.id !== pending.id && !snapshot?.games.some(game => game.id === pending.id))) return;
     afterGame.current = null;
-    if (currentRef.current === pending.from) go(`Match:${pending.id}`);
+    if (gameRef.current === "league" && currentRef.current === pending.from) go(`Match:${pending.id}`);
   }, [snapshot, ended, go]);
   const [detailGame, setDetailGame] = useState<Game | null>(null);
-  useEffect(() => { setDetailGame(null); }, [page]);
-  const selectedMatch = matchId == null ? null : visitedMatches.current.get(page) ?? snapshot?.games.find(game => game.id === matchId) ?? (ended?.id === matchId ? ended : undefined);
-  const selectedMatchRegion = matchId == null ? null : visitedMatchRegions.current.get(page) ?? null;
+  useEffect(() => { setDetailGame(null); }, [leaguePage]);
+  const selectedMatch = matchId == null ? null : visitedMatches.current.get(leaguePage) ?? snapshot?.games.find(game => game.id === matchId) ?? (ended?.id === matchId ? ended : undefined);
+  const selectedMatchRegion = matchId == null ? null : visitedMatchRegions.current.get(leaguePage) ?? null;
   const headerMatch = selectedMatch && detailGame?.id === selectedMatch.id ? detailGame : selectedMatch;
   const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId);
   const activeRiotId = activeAccount?.riotId?.toLowerCase();
@@ -326,8 +363,11 @@ function App() {
   const [gameName, tag] = splitRiotId(ownSnapshot?.summoner.riotId ?? shownAccount?.riotId ?? "");
   const who: PodiumIdentity = {
     name: gameName || shownAccount?.name || "League Client", tag: tag.slice(1) || null,
-    icon: ownSnapshot?.summoner.icon ?? shownAccount?.iconDataUrl ?? null, level: ownSnapshot?.summoner.level ?? null,
-    region, rank: ownSnapshot ? rank ?? null : (shownAccount && view?.cards[shownAccount.id]?.rank) || null, unranked: Boolean(ownSnapshot),
+    icon: game === "tft" ? null : ownSnapshot?.summoner.icon ?? shownAccount?.iconDataUrl ?? null,
+    level: ownSnapshot?.summoner.level ?? null,
+    region, rank: game === "tft" ? ownSnapshot?.tftRank ?? null
+      : ownSnapshot ? rank ?? null : (shownAccount && view?.cards[shownAccount.id]?.rank) || null,
+    unranked: Boolean(ownSnapshot), hideUnranked: game === "tft", neutralArt: game === "tft",
   };
   // Connected = the client reported who is signed in (not saved stats, not an error).
   const connected = Boolean(signedIn) && !error;
@@ -336,12 +376,12 @@ function App() {
   const backdropKind = isCompsBackdrop ? "comps" : current === "Matchups" ? "matchups" : undefined;
   const pageArt = useAmbientArt(mainChampion);
   // Player profiles sit on a solid matte canvas so their stats never compete with artwork.
-  const activeBackdropSrc = playerId != null ? null : isCompsBackdrop ? compsClashArena : pageArt;
+  const activeBackdropSrc = game !== "league" || playerId != null ? null : isCompsBackdrop ? compsClashArena : pageArt;
   const profileChampions = snapshot?.summaries.all?.champions;
   const ambient = useChampionArt(profileChampions?.[0]?.id, "splash");
   activeIdRef.current = accounts?.activeId ?? null;
   const switchingAccount = switching ? accounts?.accounts.find(account => account.id === switching.id) : undefined;
-  const switchTo = (id: string, target?: DockTarget, force?: boolean) => { setPickerOpen(false); setPage("app"); setRequest({ view: "accounts", switchId: id, target, force }); };
+  const switchTo = (id: string, target?: DockTarget, force?: boolean) => { setPickerOpen(false); go("Accounts"); setRequest({ view: "accounts", switchId: id, target, force }); };
   // Every restart entry point (picker, Accounts card, Ctrl+K, status offer) comes through here.
   const { request: restartClient, dialog: restartDialog } = useRestartClient((target, force) => {
     const id = activeIdRef.current;
@@ -361,17 +401,17 @@ function App() {
     const observer = new ResizeObserver(alignIndicator);
     nav.querySelectorAll(".nav-group").forEach(group => observer.observe(group));
     return () => observer.disconnect();
-  }, [current, inChampSelect, inGame, accounts?.customMods]);
+  }, [current, game, inChampSelect, inGame, accounts?.customMods]);
 
   const hostedView = page === "app" ? appView : null;
   useLayoutEffect(() => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
-    const pane = page === "app" ? embedRef.current?.querySelector(".main-panel") : mainRef.current;
+    const pane = page === "app" ? embedRef.current?.querySelector(".main-panel") : leagueVisible ? mainRef.current : null;
     if (!pane) return;
     // Keep the hosted app and the VOD player mounted across navigation.
     const animations = Array.from(pane.children)
-      .filter(child => !child.classList.contains("mv-mini-host"))
+      .filter(child => !child.classList.contains("mv-mini-host") && (child as HTMLElement).style.display !== "none")
       .map(child => child.animate(
         [{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }],
         { duration: 160, easing: "cubic-bezier(.2, .7, .2, 1)" },
@@ -379,20 +419,30 @@ function App() {
     const cancel = () => animations.forEach(animation => animation.cancel());
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
-  }, [page, hostedView]);
+  }, [page, hostedView, leagueVisible]);
+  const globalPage = appPage(current) ? current as AppPage : undefined;
+  const gameInfo = gameEntry(game);
+  const trail = locationTrail(current, leagueVisible ? { champion: locationChampion?.name, matchPlayer, match: selectedMatch ? {
+    champion: snapshot?.championNames[selectedMatch.championId] ?? championNames.get(selectedMatch.championId) ?? 'Match', win: selectedMatch.win,
+  } : null } : undefined);
+  const pageName = gamePages(game).find(item => item.id === current)?.label;
+  if (pageName) trail[0].label = pageName;
+  if (!globalPage) trail.unshift({ label: gameInfo.label });
+  const palettePages = [...GAMES.flatMap(entry => gamePages(entry.id)
+    .filter(item => !item.later && (item.requires !== "mods" || accounts?.customMods)).map(item => item.id)),
+    ...APP_PAGES.map(item => item.id)];
 
-  return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={ambient ? { "--ambient-art": `url("${ambient}")` } as CSSProperties : undefined}>
+  return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={game === "league" && ambient ? { "--ambient-art": `url("${ambient}")` } as CSSProperties : undefined}>
     <TitleBar canBack={history.index > 0} canForward={history.index < history.stack.length - 1} onBack={() => travel(-1)} onForward={() => travel(1)}
-      trail={locationTrail(current, { champion: locationChampion?.name, matchPlayer, match: selectedMatch ? {
-        champion: snapshot?.championNames[selectedMatch.championId] ?? championNames.get(selectedMatch.championId) ?? 'Match', win: selectedMatch.win,
-      } : null })} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
-      onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={allPages}
+      trail={trail} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
+      onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages}
       onPickChampion={openChampion} onPickPage={page => go(page as Location)} snapshot={snapshot}
       onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
       target={dockTarget} state={dockState} showHint={current !== "Accounts"}
       onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenLive={() => go(DRAFT_PAGE)} />
     <div className="dashboard-shell">
       {activeBackdropSrc && <AmbientArt src={activeBackdropSrc} kind={backdropKind} />}
+      <GameRail game={game} app={globalPage} onGame={chooseGame} onApp={sidebarGo} />
       <aside className="sidebar dash-scope">
         <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
           <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
@@ -401,36 +451,34 @@ function App() {
               onSwitch={switchTo} onRestart={() => { setPickerOpen(false); void restartClient(); }} onReorder={() => { setPickerOpen(false); setReorderAccounts(true); go("Accounts"); }} />}
           </div>
         </Popover.Root>
-        <nav ref={navRef} aria-label="Swapper pages">
-          {groups.map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
-            {group.label === "TFT" && <span className="tft-nav-label" aria-hidden>TFT</span>}
-            {/* Champion select only shows while there is one (or its game) to show. */}
-            {group.items.filter(([label]) => label !== "Champion select" || inChampSelect || inGame).map(([label, Icon]) => <Fragment key={label}>
-              {group.label === "Swapper" && label === "Settings" && accounts?.customMods && <button aria-label="Custom mods" aria-current={current === "Custom mods" ? "page" : undefined} onClick={() => sidebarGo("Custom mods")}>
-                <ModsIcon size={19} aria-hidden /><span className="nav-item-label">Custom mods</span>
-              </button>}
-              <button key={label} aria-label={pageLabel(label)} aria-current={current === label ? "page" : undefined} onClick={() => sidebarGo(label)}>
-                <Icon size={19} aria-hidden /><span className="nav-item-label">{label === "TFT Comps" ? "Comps" : pageLabel(label)}</span>
-              {label === "Patch notes" && notesPatch && seenPatch !== notesPatch && current !== label && <Tooltip label={`Patch ${displayPatch(notesPatch)} notes are out`}><span className="nav-badge new">NEW!</span></Tooltip>}
-              {label === "Champion select" && (inChampSelect || inGame) && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
+        <nav ref={navRef} aria-label={`${gameInfo.label} pages`}>
+          {gameGroups(game).map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
+            {group.pages.every(item => item.later) && <span className="nav-later-label" aria-hidden>{group.label}</span>}
+            {group.pages.filter(item => item.requires === "draft" ? inChampSelect || inGame : item.requires !== "mods" || accounts?.customMods)
+              .map(({ id, label = pageLabel(id), icon: Icon, later }) =>
+              <button key={id} type="button" aria-label={label} disabled={later}
+                aria-current={current === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
+                <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
+                {id === "Patch notes" && notesPatch && seenPatch !== notesPatch && current !== id && <Tooltip label={`Patch ${displayPatch(notesPatch)} notes are out`}><span className="nav-badge new">NEW!</span></Tooltip>}
+                {id === DRAFT_PAGE && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
               </button>
-            </Fragment>)}
+            )}
           </div>)}
         </nav>
       </aside>
       {restartDialog}
       {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} artwork={<Puffball state={switching.restart ? "loading" : "switching"} size={112} />} />}
       <div ref={embedRef} className="full-app-embed" style={page === "app" ? undefined : { display: "none" }}><FlyoutApp fullApp={fullAppBridge} /></div>
-      <main ref={mainRef} className={page === "app" ? "mv-background-host" : "dashboard-main dash-scope"}>
-        {page !== "app" && <>
+      <main ref={mainRef} className={leagueVisible ? "dashboard-main dash-scope" : "mv-background-host"} aria-label="League">
+        <Activity mode={leagueVisible ? "visible" : "hidden"}>
         {/* Champion and result show once, in the Overview hero and the location trail; the header carries the match facts. */}
         {headerMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
             {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
-          : page !== "VODs" && page !== "Comps" && page !== "TFT Comps" && page !== "Custom mods" && page !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(page)}
-            actions={page === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
+          : leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
+            actions={leaguePage === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
-        {page === "VODs" ? null : page === "Dashboard"
+        {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
           ? snapshot ? <Dashboard snapshot={snapshot} phase={phase} justEnded={ended} onOpenLive={() => go(DRAFT_PAGE)}
               onOpenChampion={(id, name) => openChampion({ id, name })}
               onOpenMatch={game => { const target = `Match:${game.id}` as const; visitedMatches.current.set(target, game); go(target); }} />
@@ -439,27 +487,32 @@ function App() {
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={(game, region) => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); visitedMatchRegions.current.set(target, region ?? null); go(target); }} /></Suspense>
-          : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={page} game={selectedMatch} riotId={matchPlayer} region={selectedMatchRegion} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
-          : page === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
-          : page === "TFT Comps" ? <Suspense fallback={null}><TftComps /></Suspense>
-          : page === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
-          : page === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(() => refresh()); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(() => refresh()); }} />
+          : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={leaguePage} game={selectedMatch} riotId={matchPlayer} region={selectedMatchRegion} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
+          : leaguePage === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
+          : leaguePage === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
+          : leaguePage === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(() => refresh()); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(() => refresh()); }} />
           : <Suspense fallback={<Skeleton label="Loading champion tools" rows={6} height={52} />}>
-              <Champions key={page === "Matchups" && focus?.matchup ? `${page}-${focus.champion?.id}-${focus.matchup.enemy}-${focus.matchup.lane}` : page}
-                matchups={page === "Matchups"} focus={page === 'Matchups' && focus?.champion && !focus.matchup ? null : focus} patch={patch}
+              <Champions key={leaguePage === "Matchups" && focus?.matchup ? `${leaguePage}-${focus.champion?.id}-${focus.matchup.enemy}-${focus.matchup.lane}` : leaguePage}
+                matchups={leaguePage === "Matchups"} focus={leaguePage === 'Matchups' && focus?.champion && !focus.matchup ? null : focus} patch={patch}
                 onSelectionChange={setLocationChampion} onOpenVods={openVods}
                 onOpenMatchup={(champion, enemy, lane) => { setFocus({ champion, matchup: { enemy, lane } }); go("Matchups"); }} />
             </Suspense>}
-        </>}
+        </Activity>
         <div className={page === "VODs" ? "champion-tools runes-panel mv-view mv-section" : "mv-mini-host"}>
           {vodVisited.current && <MatchupVods request={vodRequest} active={page === "VODs"} onReopen={() => go("VODs")} onPlaybackChange={trackVodPlayback}
-            onReturn={origin => { if (origin.comps) { setCompsReturn(origin.comps); setPage("Comps"); } }}
+            onReturn={origin => { if (origin.comps) { setCompsReturn(origin.comps); go("Comps"); } }}
             onChampionChange={champion => openVods({ champion })} onGuideSection={(section, watch) => {
               if (!watch.champion || !watch.enemy || !watch.lane) return;
               setFocus({ champion: watch.champion, matchup: { enemy: watch.enemy.id, lane: watch.lane, section } }); go("Matchups");
             }} />}
         </div>
       </main>
+      {tftVisited.current && <Activity mode={page === "TFT Comps" ? "visible" : "hidden"}>
+        <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
+          {launchError && error && <Notice tone="error">{error}</Notice>}
+          <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>
+        </main>
+      </Activity>}
     </div>
     {/* Outside the shell: its isolation would put the title bar and sidebar above the setup scrim. */}
     <OnboardingGate />
