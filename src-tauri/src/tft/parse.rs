@@ -197,8 +197,20 @@ fn champion_stats(stats: &Value) -> Option<ChampionStats> {
     (parsed != ChampionStats::default()).then_some(parsed)
 }
 
+fn mana_stat(stats: &Value, key: &str) -> Option<u16> {
+    stats[key]
+        .as_f64()
+        .filter(|mana| mana.is_finite() && (0.0..=10_000.0).contains(mana))
+        .map(|mana| mana.round() as u16)
+}
+
+fn unlock_text(row: &Value) -> Option<String> {
+    ["unlockCondition", "unlock", "unlockText"]
+        .iter()
+        .find_map(|key| clip(&row[key], 400))
+}
+
 fn champion_card(row: &Value) -> ChampionCard {
-    let mana = row["stats"]["mana"].as_f64().filter(|mana| mana.is_finite() && (0.0..=10_000.0).contains(mana));
     let ability_name = clip(&row["abilityName"], 80);
     let ability = clip(&row["ability"], 2000);
     let ability_icon = (ability_name.is_some() || ability.is_some())
@@ -210,7 +222,9 @@ fn champion_card(row: &Value) -> ChampionCard {
         ability_name,
         ability,
         ability_icon,
-        mana: mana.map(|mana| mana.round() as u16),
+        mana: mana_stat(&row["stats"], "mana"),
+        mana_start: mana_stat(&row["stats"], "manaStart"),
+        unlock: unlock_text(row),
         recommended: ids(&row["recommendedItems"]).take(12).map(str::to_owned).collect(),
         stats: champion_stats(&row["stats"]),
     }

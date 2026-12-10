@@ -83,6 +83,11 @@ pub(crate) struct ChampionCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ability_icon: Option<String>,
     pub mana: Option<u16>,
+    /// Starting mana. Absent when the catalog only sends the pool size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana_start: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unlock: Option<String>,
     pub recommended: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stats: Option<ChampionStats>,

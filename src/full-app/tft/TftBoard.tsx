@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Tooltip } from "../ui/Tooltip";
-import { abilityParts, assetName, splashUrl, type Asset, type Assets, type Tier, type TraitRow, type Unit } from "./model";
+import { abilityParts, assetName, isBoardChampion, manaLabel, splashUrl, type Asset, type Assets, type Tier, type TraitRow, type Unit } from "./model";
 
 export function Art({ id, asset }: { id: string; asset?: Asset }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -32,12 +32,6 @@ function HexFace({ unit, assets, board, added = false }: {
   </span>;
 }
 
-function statLine(label: string, value: number | null | undefined, decimals = 0) {
-  if (value == null || !Number.isFinite(value)) return null;
-  const text = decimals ? value.toFixed(decimals).replace(/\.?0+$/, "") : String(Math.round(value));
-  return { label, text };
-}
-
 function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
   const champion = assets?.champions[unit.api_name];
   const name = assetName(unit.api_name, champion);
@@ -46,25 +40,24 @@ function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
   const [iconFailed, setIconFailed] = useState(false);
   const cost = assets?.champion_costs[unit.api_name];
   const traits = Object.keys(assets?.champion_traits[unit.api_name] ?? {});
-  const recommended = (card?.recommended ?? []).slice(0, 8);
+  const recommended = (card?.recommended ?? []).slice(0, 12);
   const ability = card?.ability ? abilityParts(card.ability) : [];
   const showAbility = Boolean(card?.ability_name) || ability.length > 0;
   const showIcon = Boolean(card?.ability_icon) && !iconFailed;
-  const stats = [
-    statLine("HP", card?.stats?.hp),
-    statLine("AD", card?.stats?.ad),
-    statLine("Armour", card?.stats?.armor),
-    statLine("MR", card?.stats?.mr),
-    statLine("AS", card?.stats?.as, 2),
-    statLine("Range", card?.stats?.range),
-  ].filter(row => row != null);
+  const mana = manaLabel(card?.mana_start, card?.mana);
   return <div className="tft-unit-card">
     <header className="tft-unit-splash">
       {splash && <img src={splash} alt="" onError={() => setSplash(null)} />}
       <div>
         <strong>{name}</strong>
-        {(cost != null || card?.role) && <span>
-          {cost != null && <b className="tft-unit-cost">{cost} cost</b>}
+        {(cost != null || card?.role) && <span className="tft-unit-role">
+          {cost != null && <b className="tft-unit-cost">
+            <svg className="tft-coin" viewBox="0 0 14 14" width="14" height="14" aria-hidden>
+              <circle cx="7" cy="7" r="6" fill="currentColor" />
+              <circle cx="7" cy="7" r="3.2" fill="none" stroke="var(--ui-surface-0)" strokeWidth="1.2" />
+            </svg>
+            {cost}
+          </b>}
           {card?.role}
         </span>}
       </div>
@@ -72,21 +65,27 @@ function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
     {traits.length > 0 && <div className="tft-unit-traits">
       {traits.map(id => <span key={id}><Art id={id} asset={assets?.traits[id]} />{assetName(id, assets?.traits[id])}</span>)}
     </div>}
-    {stats.length > 0 && <dl className="tft-unit-stats">
-      {stats.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.text}</dd></div>)}
-    </dl>}
     {showAbility && <div className="tft-unit-ability" data-icon={showIcon || undefined}>
       {showIcon && <img src={card!.ability_icon!} alt="" draggable={false} onError={() => setIconFailed(true)} />}
-      <div>
-        <strong>{card?.ability_name ?? "Ability"}{card?.mana != null && <em>{card.mana} mana</em>}</strong>
-        {ability.length > 0 && <p>{ability.map((part, index) =>
-          <span key={index} data-tone={part.tone}>{part.text}</span>)}</p>}
-      </div>
+      <strong>{card?.ability_name ?? "Ability"}</strong>
+      {mana && <em>{mana}</em>}
+      {ability.length > 0 && <p>{ability.map((part, index) =>
+        <span key={index} data-tone={part.tone}>{part.text}</span>)}</p>}
+    </div>}
+    {card?.unlock && <div className="tft-unit-unlock">
+      <strong>
+        <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
+          <rect x="2" y="6" width="10" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        </svg>
+        Unlock Condition
+      </strong>
+      <p>{card.unlock}</p>
     </div>}
     {recommended.length > 0 && <div className="tft-unit-rec">
-      <span>Recommended items</span>
+      <span>Recommended Items</span>
       <div>{recommended.map(id => <span className="tft-unit-item" key={id}>
-        <Art id={id} asset={assets?.items[id]} />{assetName(id, assets?.items[id])}
+        <Art id={id} asset={assets?.items[id]} />
       </span>)}</div>
     </div>}
   </div>;
@@ -103,6 +102,7 @@ function HexUnit({ unit, assets, board = false, focusable = false, added = false
     ...items.map(id => assetName(id, assets?.items[id])),
   ].filter(Boolean).join(", ");
   const face = <HexFace unit={unit} assets={assets} board={board} added={added} />;
+  if (!isBoardChampion(unit.api_name, assets)) return face;
   if (!focusable) return board ? <Tooltip label={description}>{face}</Tooltip> : face;
   return <UnitPopover label={description} face={face} side={side} card={<UnitCard unit={unit} assets={assets} />} />;
 }
@@ -111,6 +111,7 @@ const popupNow: { owner: { close: () => void } | null } = { owner: null };
 
 function UnitPopover({ label, face, card, side }: { label: string; face: ReactNode; card: ReactNode; side: "left" | "right" }) {
   const [open, setOpen] = useState(false);
+  const boundary = useRef<Element | null>(null);
   const pinnedRef = useRef(false);
   const held = useRef(0);
   const self = useRef({ close: () => {} });
@@ -133,6 +134,7 @@ function UnitPopover({ label, face, card, side }: { label: string; face: ReactNo
   }}>
     <Popover.Trigger asChild>
       <button type="button" className="tft-unit-hit" aria-label={label} aria-expanded={open}
+        ref={node => { boundary.current = node?.closest(".dashboard-main") ?? null; }}
         onPointerEnter={() => claim(false)}
         onPointerLeave={() => { if (!pinnedRef.current) self.current.close(); }}
         onClick={() => claim(true)}>
@@ -140,7 +142,8 @@ function UnitPopover({ label, face, card, side }: { label: string; face: ReactNo
       </button>
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content className="tft-unit-pop" side={side} sideOffset={10} collisionPadding={16} avoidCollisions
+      <Popover.Content className="tft-unit-pop" side={side} sideOffset={10} avoidCollisions
+        collisionBoundary={boundary.current ?? undefined} collisionPadding={12}
         onOpenAutoFocus={event => event.preventDefault()}
         onPointerEnter={() => setOpen(true)}
         onPointerLeave={() => { if (!pinnedRef.current) self.current.close(); }}
@@ -162,8 +165,8 @@ export function CarryLayer({ units, assets }: { units: Unit[]; assets?: Assets }
 
 const BOARD_CELLS = Array.from({ length: 28 }, (_, index) => index);
 
-export function Board({ units, assets, detail = false, echo = false, id, added }: {
-  units: Unit[]; assets?: Assets; detail?: boolean; echo?: boolean; id: string; added?: ReadonlySet<string>;
+export function Board({ units, assets, detail = false, id, added }: {
+  units: Unit[]; assets?: Assets; detail?: boolean; id: string; added?: ReadonlySet<string>;
 }) {
   const placed = new Map<number, Unit>();
   const unplaced = units.filter(unit => {
@@ -172,7 +175,7 @@ export function Board({ units, assets, detail = false, echo = false, id, added }
     placed.set(index, unit);
     return false;
   });
-  return <div className={echo ? "tft-board tft-board-echo" : "tft-board"} data-tft-board={echo ? undefined : id} aria-hidden={echo || undefined}>
+  return <div className="tft-board" data-tft-board={id}>
     {placed.size > 0 && <div className="tft-hex-grid" role={detail ? "group" : undefined}
       aria-label={detail ? "Final board, front row at the top" : undefined}>
       {BOARD_CELLS.map(index => {
@@ -180,11 +183,11 @@ export function Board({ units, assets, detail = false, echo = false, id, added }
         const row = Math.floor(index / 7);
         const column = index % 7 + (row % 2) / 2;
         return <div className="tft-hex-cell" key={index} style={{ "--row": row, "--column": column } as CSSProperties}>
-          {unit && !echo ? <HexUnit unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)} side={column >= 4 ? "left" : "right"} /> : <i aria-hidden data-filled={unit ? "" : undefined} />}
+          {unit ? <HexUnit unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)} side={column >= 4 ? "left" : "right"} /> : <i aria-hidden />}
         </div>;
       })}
     </div>}
-    {!echo && unplaced.length > 0 && <div className="tft-roster">
+    {unplaced.length > 0 && <div className="tft-roster">
       {unplaced.map((unit, index) => <HexUnit key={index} unit={unit} assets={assets} board focusable={detail} />)}
     </div>}
     {units.length === 0 && <span className="tft-board-empty">Board unavailable</span>}

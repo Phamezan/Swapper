@@ -17,6 +17,7 @@ const unitIds = {
   Jax: "DA_Jax19", Nasus: "DA_Nasus19", Seraphine: "DA_Seraphine19_Indie",
   Zeri: "DA_Zeri19", Mundo: "DA_DrMundo19", Nunu: "DA_Nunu19",
   Qiyana: "DA_Qiyana19", Gragas: "DA_Gragas19", Evelynn: "DA_Evelynn19",
+  Pyke: "DA_Pyke19", Maracas: "TFT19_Maracas",
 };
 type Champion = keyof typeof unitIds;
 for (const [name, id] of Object.entries(unitIds)) catalog.champions[id] = asset("champions/champion_icons", id, name);
@@ -25,7 +26,8 @@ for (const name of ["Ahri", "Alune", "Garen", "Yone", "Vayne", "Graves", "Kayle"
 }
 for (const name of ["K'Sante", "Viego", "Malzahar", "Ekko", "Evelynn"] as const) catalog.champion_costs[unitIds[name]] = 3;
 for (const name of ["Jax", "Nasus", "Seraphine", "Qiyana", "Gragas", "Lux", "Annie"] as const) catalog.champion_costs[unitIds[name]] = 2;
-for (const name of ["Zeri", "Mundo", "Nunu"] as const) catalog.champion_costs[unitIds[name]] = 5;
+for (const name of ["Zeri", "Mundo", "Nunu", "Pyke"] as const) catalog.champion_costs[unitIds[name]] = 5;
+catalog.champion_costs[unitIds.Maracas] = 0;
 catalog.champion_costs[unitIds.Leona] = 4;
 for (const [key, name] of [
   ["SpearOfShojin", "Spear of Shojin"], ["RabadonsDeathcap", "Rabadon's Deathcap"],
@@ -64,9 +66,12 @@ catalog.traits.DA_Jazz19 = asset("traits", "DA_Jazz19", "Jazz");
 catalog.champion_traits[unitIds.Vayne] = { DA_Jazz19: 1 };
 catalog.traits.DA_Marksman19 = asset("traits", "DA_Marksman19", "Marksman");
 catalog.champion_traits[unitIds.Graves] = { DA_Marksman19: 1 };
+catalog.traits.DA_DemonVision19 = asset("traits", "DA_DemonVision19", "Demon Vision");
+catalog.champion_traits[unitIds.Pyke] = { DA_Renegade19: 1, DA_DemonVision19: 1 };
 const abilityIcon = (id: string) => `${icons}/champions/champion_abilities/${id}.webp`;
 catalog.champion_cards![unitIds.Vayne] = {
-  role: "Attack Marksman", ability_name: "Darkest Hour", ability_icon: abilityIcon(unitIds.Vayne), mana: 50,
+  role: "Attack Marksman", ability_name: "Darkest Hour", ability_icon: abilityIcon(unitIds.Vayne), mana: 50, mana_start: 0,
+  unlock: "Field 3 Jazz, then buy Vayne.",
   ability: 'Tumble and deal <stat type="ad">175/265/400</stat> physical damage plus <stat type="true">20%</stat> of the target\'s max Health.',
   recommended: ["DA_GuinsoosRageblade", "DA_KrakensFury", "DA_LastWhisper"],
   stats: { hp: 850, ad: 62, armor: 40, mr: 40, as: 0.8, range: 5 },
@@ -76,6 +81,11 @@ catalog.champion_cards![unitIds.Graves] = {
   ability: 'Fire a shell that deals <stat type="ad">150/220/400</stat> physical damage and knocks the target back.',
   recommended: ["DA_GargoyleStoneplate", "DA_SteraksGage"],
   stats: { hp: 800, ad: 70, armor: 35, mr: 35, as: 0.75, range: 3 },
+};
+catalog.champion_cards![unitIds.Pyke] = {
+  role: "Attack Fighter", ability_name: "Execute Gon' Give it to Ya", ability_icon: abilityIcon(unitIds.Pyke), mana: 30,
+  ability: 'Passive: Whenever an enemy drops below <stat type="ap">8%</stat> max Health, instantly cast on them.\n\nActive: Deal <stat type="ad">300/470/4000</stat> physical damage to the target.',
+  recommended: ["DA_SteraksGage", "DA_Bloodthirster", "DA_GuinsoosRageblade", "DA_LastWhisper", "DA_GargoyleStoneplate"],
 };
 catalog.champion_cards![unitIds.Zac] = {
   role: "Tank", ability_name: "Stretch", ability_icon: abilityIcon(unitIds.Zac), mana: 60,
@@ -108,7 +118,7 @@ function comp(id: string, name: string, tier: string, style: string, ...core: Un
 
 const academy = [
   {
-    ...comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac),
+    ...comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac, unit("Pyke", 18), unit("Maracas", 11)),
     difficulty: "Medium",
     stage_tips: [
       { stage: "Stage 2", tip: "Open with a strong AD opener. Slam generic AD and tank items while you hold a win streak." },

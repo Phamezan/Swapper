@@ -39,7 +39,8 @@ static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
 static META_RATINGS: Cache = Cache::new("metatft-augments.json");
 static HANDBOOK_RATINGS: Cache = Cache::new("tfthandbook-augments.json");
 static ITEMS: Cache = Cache::new("tftacademy-items.json");
-static CATALOG: Cache = Cache::new("tftacademy-assets.json");
+// v2: champion cards. Older files deserialize with an empty card map for the TTL window.
+static CATALOG: Cache = Cache::new("tftacademy-assets-v2.json");
 
 fn cache_root() -> Result<PathBuf, String> {
     Ok(crate::vault::data_root()?.join("tft-cache"))

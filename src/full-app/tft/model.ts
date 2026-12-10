@@ -57,6 +57,8 @@ export type ChampionCard = {
   ability?: string | null;
   ability_icon?: string | null;
   mana?: number | null;
+  mana_start?: number | null;
+  unlock?: string | null;
   recommended?: string[];
   stats?: ChampionStats | null;
 };
@@ -197,6 +199,19 @@ export function abilityParts(source: string): AbilityPart[] {
   }
   if (cursor < source.length) parts.push({ text: source.slice(cursor).replace(/<[^>]+>/g, "") });
   return parts.filter(part => part.text.length > 0);
+}
+
+/** Cost or a trait means a real champion. Cost 0 with no traits is a board prop. */
+export function isBoardChampion(id: string, assets?: Assets) {
+  if ((assets?.champion_costs[id] ?? 0) > 0) return true;
+  return Object.keys(assets?.champion_traits[id] ?? {}).length > 0;
+}
+
+/** `0/30` when start is known, `/30` when the catalog only sends the pool. */
+export function manaLabel(start: number | null | undefined, total: number | null | undefined) {
+  if (total == null || !Number.isFinite(total)) return null;
+  if (start == null || !Number.isFinite(start)) return `/${total}`;
+  return `${start}/${total}`;
 }
 
 export function splashUrl(name: string) {
