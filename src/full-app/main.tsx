@@ -48,6 +48,7 @@ const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
 const TftComps = lazy(() => import("./tft/TftComps"));
 const TftTools = lazy(() => import("./tft/TftTools"));
+const TftPatchNotes = lazy(() => import("./tft/TftPatchNotes"));
 const TftOverlaySettings = lazy(() => import("./tft/TftOverlaySettings"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
@@ -523,7 +524,9 @@ function App() {
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
             : tftPage === "TFT Tools"
             ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
-            : <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>}
+            : tftPage === "TFT Patch notes"
+              ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
+              : <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>}
         </main>
       </Activity>}
     </div>

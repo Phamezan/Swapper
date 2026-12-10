@@ -1,0 +1,364 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { motion } from "motion/react";
+import { bugfixLines, changeSegments, classifyChange, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
+import { RefreshIcon, WrenchIcon } from "../ui/icons";
+import { EmptyState, Notice, Skeleton } from "../ui/States";
+import { Puffball } from "../ui/Puffball";
+import { Tooltip } from "../ui/Tooltip";
+import type { Assets } from "./model";
+import {
+  entryAnchor, entryIcon, isPrismatic, tftCounts, tftOverview,
+  type TftEntry, type TftNotes, type TftOverviewLink,
+} from "./tftPatchModel";
+import "../patch-notes.css";
+import "../patch-overview.css";
+import "./tft-patch-notes.css";
+
+const KIND_LABEL: Record<ChangeKind, string> = { buff: "Buff", nerf: "Nerf", adjust: "Adjustment" };
+const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adjust: "↔" };
+const GROUPS = [
+  { key: "nerfs", title: "Nerfs", mark: "▼", tone: "is-nerf" },
+  { key: "buffs", title: "Buffs", mark: "▲", tone: "is-buff" },
+  { key: "adjusted", title: "Adjusted", mark: "↻", tone: "is-adjust" },
+] as const;
+const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
+const bannerCache = new Map<string, string | null>();
+const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
+
+type RailIcon = { url: string | null; cost: number | null; trait: boolean };
+type Checkpoint = { id: string; label: string; icons: RailIcon[]; bug?: boolean };
+
+export default function TftPatchNotes() {
+  const [notes, setNotes] = useState<TftNotes | null>(null);
+  const [assets, setAssets] = useState<Assets | null>(null);
+  const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const mounted = useRef(false);
+  const page = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async (force: boolean, version?: string) => {
+    setRefreshing(true);
+    try {
+      const value = await invoke<TftNotes>("tft_patch_notes", { force, version });
+      if (mounted.current) { setNotes(value); setError(""); }
+    } catch (reason) {
+      if (mounted.current) setError(String(reason));
+    } finally {
+      if (mounted.current) setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    void load(false);
+    void invoke<Assets>("tft_assets").then(value => { if (mounted.current) setAssets(value); }).catch(() => {});
+    return () => { mounted.current = false; };
+  }, [load]);
+  useEffect(() => {
+    page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
+  }, [notes?.patch]);
+
+  const counts = useMemo(() => notes ? tftCounts(notes.sections) : null, [notes]);
+  const checkpoints = useMemo(() => railStops(notes, assets), [notes, assets]);
+
+  if (!notes) return <div className="pn-page tft-pn">
+    {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
+      <button className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</button>
+    </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
+  </div>;
+
+  const date = formatPatchDate(notes.date);
+  const sourceLabel = `Riot TFT patch ${notes.patch} notes`;
+  return <div ref={page} className="pn-page tft-pn">
+    <header className="pn-header">
+      <div className="pn-header-copy">
+        <div className="pn-patch-line"><h2>Patch {notes.patch}</h2>{date && <time className="pn-edition" dateTime={notes.date ?? undefined}>{date}</time>}</div>
+        <p className="pn-summary">{counts && <span className="pn-summary-counts">
+          <span className="is-buff">{countLabel(counts.buffs, "buff")}</span>
+          <span className="is-nerf">{countLabel(counts.nerfs, "nerf")}</span>
+          <span>{countLabel(counts.adjusts, "adjustment")}</span>
+        </span>}</p>
+      </div>
+      <div className="pn-header-actions">
+        {notes.source && <Tooltip label={sourceLabel}>
+          <span className="tft-pn-source" tabIndex={0} role="img" aria-label={sourceLabel}>
+            {notes.source.avatar ? <img src={notes.source.avatar} alt="" draggable={false} /> : <WrenchIcon size={16} />}
+          </span>
+        </Tooltip>}
+        <Tooltip label="Refresh patch notes"><button type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, notes.patch)} disabled={refreshing}>
+          <RefreshIcon size={16} aria-hidden />
+        </button></Tooltip>
+      </div>
+    </header>
+    {notes.stale && <Notice tone="warn">Showing saved notes. New notes couldn't load.</Notice>}
+    {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
+    <div className="pn-layout">
+      <div className="pn-content">
+        <PatchHero notes={notes} assets={assets} refreshing={refreshing} onSelect={version => { if (version !== notes.patch) void load(false, version); }} />
+        <div key={notes.patch}>
+          {notes.sections.map(section => {
+            if (section.title === "Bugfixes") return <details key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
+              <summary>Bug fixes</summary>
+              <ul className="pn-bugfix-list">{bugfixLines(section).map((text, index) => <li key={index}><WrenchIcon size={18} className="pn-bugfix-wrench" /><span>{text}</span></li>)}</ul>
+            </details>;
+            const named = section.entries.filter(entry => entry.name);
+            return <section key={section.title} id={sectionId(section.title)} className="pn-section" aria-labelledby={`${sectionId(section.title)}-title`} tabIndex={-1}>
+              <h2 id={`${sectionId(section.title)}-title`} className="pn-section-title">{section.title}<span>{named.length || ""}</span></h2>
+              {section.paragraphs.map((para, index) => <p key={index} className="pn-prose">{para}</p>)}
+              <div className="pn-cards">{section.entries.map((entry, index) => <EntryCard key={index} id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={assets} />)}</div>
+            </section>;
+          })}
+        </div>
+      </div>
+      {checkpoints.length > 0 && <ScrollRail key={notes.patch} checkpoints={checkpoints} />}
+    </div>
+  </div>;
+}
+
+function useBanners(versions: string[]) {
+  const key = versions.join(",");
+  const [banners, setBanners] = useState<Record<string, string | null>>(() => {
+    const initial: Record<string, string | null> = {};
+    for (const version of versions) if (bannerCache.has(version)) initial[version] = bannerCache.get(version) ?? null;
+    return initial;
+  });
+  useEffect(() => {
+    let live = true;
+    for (const version of versions) {
+      if (bannerCache.has(version)) continue;
+      void invoke<string>("tft_patch_banner", { version }).then(url => {
+        bannerCache.set(version, url);
+        if (live) setBanners(prev => ({ ...prev, [version]: url }));
+      }).catch(() => { bannerCache.set(version, null); });
+    }
+    return () => { live = false; };
+  }, [key]);
+  return banners;
+}
+
+function PatchHero({ notes, assets, refreshing, onSelect }: { notes: TftNotes; assets: Assets | null; refreshing: boolean; onSelect: (version: string) => void }) {
+  const versions = useMemo(() => {
+    const list = notes.availablePatches.map(patch => patch.version);
+    return list.includes(notes.patch) ? list : [notes.patch, ...list];
+  }, [notes]);
+  const banners = useBanners(versions);
+  const art = banners[notes.patch] === undefined ? null : banners[notes.patch] || SET_SPLASH;
+  const overview = useMemo(() => tftOverview(notes.sections, assets), [notes.sections, assets]);
+  const activeIndex = notes.availablePatches.findIndex(patch => patch.version === notes.patch);
+  return <section className={`pn-hero${art ? " has-art" : ""}`} aria-label={`Patch ${notes.patch} overview`}>
+    {art && <div className="pn-hero-backdrop" aria-hidden><img className="pn-hero-art" src={art} alt="" draggable={false} /></div>}
+    <div className="pn-hero-stage">
+      <div className="pn-hero-copy">
+        {notes.availablePatches.length > 0 && <div className="pn-patch-tabs pn-patch-switch" role="group" aria-label="Patch version">
+          {notes.availablePatches.map(({ version }, index) => {
+            const selected = version === notes.patch;
+            const thumb = banners[version];
+            const role = index === 0 ? "Current" : "Previous";
+            return <button key={version} type="button" className="pn-patch-tab" aria-pressed={selected} disabled={refreshing} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
+              {selected && <motion.span layoutId="tft-pn-patch-active" className="pn-patch-tab-bg" transition={{ type: "spring", stiffness: 380, damping: 30 }} aria-hidden />}
+              {thumb && <span className="pn-patch-tab-thumb" aria-hidden><span className="pn-patch-tab-thumb-img" style={{ "--pn-art": `url("${thumb}")` } as CSSProperties} /></span>}
+              <span className="pn-patch-tab-copy"><span className="pn-patch-tab-role">{role}</span><strong>{version}</strong></span>
+            </button>;
+          })}
+        </div>}
+        <div className="pn-hero-number">
+          <span className="pn-hero-kicker">{activeIndex <= 0 ? "Current patch" : "Previous patch"}</span>
+          <strong>{notes.patch}</strong>
+        </div>
+      </div>
+    </div>
+    <Overview overview={overview} />
+  </section>;
+}
+
+function Mark({ icon, cost, trait }: { icon: string | null; cost: number | null; trait?: boolean }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const show = Boolean(icon) && failed !== icon;
+  const art = show ? <img src={icon!} alt="" draggable={false} onError={() => setFailed(icon)} /> : <WrenchIcon size={16} />;
+  if (trait) return <span className="tft-pn-hex">{art}</span>;
+  return <span className="tft-pn-face" data-cost={cost ?? undefined}>{art}</span>;
+}
+
+function railStops(notes: TftNotes | null, assets: Assets | null): Checkpoint[] {
+  if (!notes) return [];
+  const iconFor = (section: string, entry: TftEntry): RailIcon => {
+    const icon = entryIcon(section, entry, assets);
+    return { url: icon.url, cost: icon.cost, trait: section === "Traits" };
+  };
+  const stops: Checkpoint[] = [];
+  const traits = notes.sections.find(section => section.title === "Traits");
+  const firstTrait = traits?.entries.find(entry => entry.name);
+  if (firstTrait) stops.push({ id: sectionId("Traits"), label: "Traits", icons: [iconFor("Traits", firstTrait)] });
+  const units = notes.sections.find(section => section.title === "Units");
+  const byCost = new Map<number, { id: string; icon: RailIcon }>();
+  units?.entries.forEach((entry, index) => {
+    if (!entry.name) return;
+    const icon = iconFor("Units", entry);
+    const bucket = icon.cost == null ? 5 : icon.cost >= 5 ? 5 : icon.cost;
+    if (!byCost.has(bucket)) byCost.set(bucket, { id: entryAnchor("Units", index), icon });
+  });
+  for (const cost of [1, 2, 3, 4, 5]) {
+    const group = byCost.get(cost);
+    if (!group) continue;
+    stops.push({ id: group.id, label: cost === 5 ? "5-cost + units" : `${cost}-cost units`, icons: [group.icon] });
+  }
+  for (const title of ["Augments", "Items"] as const) {
+    const section = notes.sections.find(item => item.title === title);
+    const first = section?.entries.find(entry => entry.name);
+    if (first) stops.push({ id: sectionId(title), label: title, icons: [iconFor(title, first)] });
+  }
+  if (notes.sections.some(section => section.title === "Bugfixes")) stops.push({ id: sectionId("Bugfixes"), label: "Bug fixes", icons: [], bug: true });
+  return stops;
+}
+
+function jump(anchor: string) {
+  const target = document.getElementById(anchor);
+  const scroller = target?.closest<HTMLElement>(".dashboard-main");
+  if (!target || !scroller) return;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+  target.focus({ preventScroll: true });
+  const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * .27;
+  scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}
+
+function UnitButton({ row }: { row: TftOverviewLink }) {
+  return <li><button type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
+    <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>
+    <span className="pov-name">{row.name}</span>
+  </button></li>;
+}
+
+function IconLinks({ title, rows }: { title: string; rows: TftOverviewLink[] }) {
+  if (!rows.length) return null;
+  return <div className="pov-links"><h3>{title}</h3><ul>{rows.map(row => <li key={row.anchor}>
+    <button type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
+      {title === "Traits" ? <Mark icon={row.icon} cost={null} trait /> : <Mark icon={row.icon} cost={null} />}
+      <span className={row.prismatic ? "ui-tier-prismatic" : undefined}>{row.name}</span>
+    </button>
+  </li>)}</ul></div>;
+}
+
+function Overview({ overview }: { overview: ReturnType<typeof tftOverview> }) {
+  const units = GROUPS.some(group => overview[group.key].length);
+  const side = overview.traits.length + overview.items.length + overview.augments.length + overview.systems.length > 0;
+  if (!units && !side) return null;
+  return <div className="pov is-embedded" aria-labelledby="tft-pov-title">
+    <h2 id="tft-pov-title" className="pov-title">Patch overview</h2>
+    <div className="pov-body">
+      {units && <div className="pov-champions">{GROUPS.map(group => overview[group.key].length > 0 && <div key={group.key} className={`pov-group ${group.tone}`}>
+        <h3><span aria-hidden>{group.mark}</span>{group.title}<small>{overview[group.key].length}</small></h3>
+        <ul>{overview[group.key].map(row => <UnitButton key={row.anchor} row={row} />)}</ul>
+      </div>)}</div>}
+      {side && <div className="pov-side">
+        <IconLinks title="Traits" rows={overview.traits} />
+        <IconLinks title="Items" rows={overview.items} />
+        <IconLinks title="Augments" rows={overview.augments} />
+        {overview.systems.length > 0 && <div className="pov-links"><h3>Systems</h3><ul>{overview.systems.map(row => <li key={row.anchor}>
+          <button type="button" onClick={() => jump(row.anchor)}>{row.name}</button>
+        </li>)}</ul></div>}
+      </div>}
+    </div>
+  </div>;
+}
+
+function EntryCard({ id, section, entry, assets }: { id: string; section: string; entry: TftEntry; assets: Assets | null }) {
+  if (!entry.name && entry.groups.length === 0) return null;
+  const icon = entryIcon(section, entry, assets);
+  const kind = classifyChange(entry);
+  const rated = entry.groups.some(group => group.lines.some(line => line.before != null || line.after != null));
+  const prismatic = isPrismatic(entry);
+  return <article id={id} className={`pn-entry is-${kind}`} tabIndex={-1} aria-label={entry.name || "Change"}>
+    {entry.name && <header className="pn-entry-head">
+      <div className="pn-entry-identity">
+        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits"} />
+        <h3 className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</h3>
+        {rated && <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>}
+      </div>
+      {entry.context && <p className="pn-context">{entry.context}</p>}
+    </header>}
+    <div className="pn-entry-body">
+      {entry.groups.map((group, index) => <div key={index} className="pn-group">
+        {group.title && <h4>{group.title}</h4>}
+        <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className="pn-line">
+          {line.label && <span className="pn-line-label">{line.label}</span>}
+          {line.before != null || line.after != null ? <span className="pn-change">
+            {line.before?.trim() && <span className="pn-before"><span className="pn-sr">Before: </span>{line.before}</span>}
+            {line.before?.trim() && line.after != null && <span className="pn-arrow" aria-hidden>→</span>}
+            {line.after != null && <strong className="pn-after"><span className="pn-sr">After: </span>{changeSegments(line).map((part, partIndex) =>
+              <span key={partIndex} className={`pn-number is-${part.tone}`}>{part.text}</span>
+            )}</strong>}
+          </span> : <span className="pn-line-text">{line.text}</span>}
+        </li>)}</ul>
+      </div>)}
+      {entry.notes.map((note, index) => <p key={index} className="pn-note">{note}</p>)}
+    </div>
+  </article>;
+}
+
+function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
+  const rail = useRef<HTMLElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    const nav = rail.current;
+    const page = nav?.closest<HTMLElement>(".pn-page");
+    const scroller = nav?.closest<HTMLElement>(".dashboard-main");
+    const track = nav?.querySelector<HTMLElement>(".pn-rail-track");
+    const viewport = nav?.querySelector<HTMLElement>(".pn-rail-viewport");
+    if (!page || !scroller || !track || !viewport) return;
+    const targets = checkpoints.map(point => document.getElementById(point.id));
+    const buttons = Array.from(track.querySelectorAll<HTMLButtonElement>("button"));
+    let frame = 0;
+    let last = -1;
+    const update = () => {
+      frame = 0;
+      const readingLine = scroller.getBoundingClientRect().top + scroller.clientTop + scroller.clientHeight * .4;
+      const tops = targets.map(target => (target?.getBoundingClientRect().top ?? Infinity) - readingLine);
+      let index = 0;
+      tops.forEach((top, i) => { if (top <= 0) index = i; });
+      if (scroller.scrollTop <= 1) index = 0;
+      else if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) index = checkpoints.length - 1;
+      if (!buttons[index]) return;
+      const start = buttons[index].offsetTop + buttons[index].offsetHeight / 2;
+      const next = buttons[index + 1];
+      const y = start + (next ? (next.offsetTop + next.offsetHeight / 2 - start) * Math.max(0, Math.min(1, index < tops.length - 1 ? -tops[index] / Math.max(1, tops[index + 1] - tops[index]) : 0)) : 0);
+      if (marker.current) marker.current.style.transform = `translateY(${y - 5}px)`;
+      if (index !== last) { setActive(index); last = index; }
+      if (y < viewport.scrollTop + 12 || y > viewport.scrollTop + viewport.clientHeight - 12) viewport.scrollTop = y - viewport.clientHeight / 2;
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const resize = new ResizeObserver(schedule);
+    resize.observe(page);
+    resize.observe(scroller);
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    schedule();
+    return () => { resize.disconnect(); scroller.removeEventListener("scroll", schedule); cancelAnimationFrame(frame); };
+  }, [checkpoints]);
+
+  const go = (point: Checkpoint, keyboard: boolean) => {
+    const target = document.getElementById(point.id);
+    const scroller = rail.current?.closest<HTMLElement>(".dashboard-main");
+    if (!target || !scroller) return;
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    if (keyboard) target.focus({ preventScroll: true });
+    const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - scroller.clientHeight * .27;
+    scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  };
+  return <nav ref={rail} className="pn-rail" aria-label="Navigate patch changes">
+    <p className="pn-rail-heading">In this patch</p>
+    <div className="pn-rail-viewport"><div className="pn-rail-track">
+      <span ref={marker} className="pn-rail-marker" aria-hidden />
+      {checkpoints.map((point, index) => <Tooltip key={point.id} label={point.label}><button type="button" className={`pn-checkpoint${index === active ? " is-current" : ""}`}
+        aria-label={`Read ${point.label} changes`} aria-controls={point.id} aria-current={index === active ? "location" : undefined}
+        onClick={event => go(point, event.detail === 0)}>
+        <span className="pn-checkpoint-art" aria-hidden>
+          {point.bug || !point.icons[0] ? <WrenchIcon size={18} /> : <Mark icon={point.icons[0].url} cost={point.icons[0].cost} trait={point.icons[0].trait} />}
+        </span>
+        <span className="pn-checkpoint-name">{point.label}</span>
+        <i className="pn-checkpoint-tick" aria-hidden />
+      </button></Tooltip>)}
+    </div></div>
+    <p className="pn-rail-position"><span>{String(active + 1).padStart(2, "0")}</span> / {String(checkpoints.length).padStart(2, "0")}</p>
+  </nav>;
+}

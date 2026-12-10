@@ -1,0 +1,1083 @@
+//! Current and previous Teamfight Tactics patch notes from Riot's official site.
+//!
+//! Same discovery shape as League: the game-updates listing is newest-first, and
+//! its first two `teamfight-tactics-patch-<major>-<minor>` articles are the
+//! selectable patches. The article is `__NEXT_DATA__` (masthead plus rich text
+//! and `characterChanges` blades). Stat lines go through `runes::patch_notes::parse_line`.
+//! Last-good disk cache, six hours, stale fallback.
+
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+
+use crate::runes::cache::LastGoodCache;
+use crate::runes::patch_notes::{self, PatchLine};
+use crate::runes::provider::now_ms;
+
+const LISTING_URL: &str = "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/";
+const ARTICLE_BASE: &str = "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates";
+const TIMEOUT: Duration = Duration::from_secs(8);
+const MAX_LISTING_BYTES: usize = 2 * 1024 * 1024;
+const MAX_ARTICLE_BYTES: usize = 6 * 1024 * 1024;
+const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+const CACHE_KEY: &str = "latest";
+const MAX_ENTRIES: usize = 160;
+const MAX_LINES: usize = 80;
+
+type PatchLink = (String, String, Option<String>);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TftGroup {
+    pub title: Option<String>,
+    pub lines: Vec<PatchLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TftEntry {
+    pub name: String,
+    pub context: Option<String>,
+    pub groups: Vec<TftGroup>,
+    pub notes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prismatic: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TftSection {
+    pub title: String,
+    pub entries: Vec<TftEntry>,
+    pub paragraphs: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TftChoice {
+    pub version: String,
+    pub banner_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TftSource {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TftNotes {
+    pub patch: String,
+    #[serde(default)]
+    pub available_patches: Vec<TftChoice>,
+    pub title: String,
+    pub description: String,
+    pub date: Option<String>,
+    pub banner_url: Option<String>,
+    pub article_url: String,
+    pub sections: Vec<TftSection>,
+    pub stale: bool,
+    pub fetched_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<TftSource>,
+}
+
+const ORDER: [&str; 6] = ["Traits", "Units", "Augments", "Items", "Systems", "Bugfixes"];
+
+fn cache() -> &'static LastGoodCache<TftNotes> {
+    static CACHE: OnceLock<LastGoodCache<TftNotes>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let path = crate::vault::data_root().ok().map(|root| root.join("tft-cache").join("patch-notes.json"));
+        LastGoodCache::open(path, CACHE_TTL, 3, 2 * 1024 * 1024)
+    })
+}
+
+fn listing_cache() -> &'static LastGoodCache<[PatchLink; 2]> {
+    static CACHE: OnceLock<LastGoodCache<[PatchLink; 2]>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let path = crate::vault::data_root().ok().map(|root| root.join("tft-cache").join("patch-notes-index.json"));
+        LastGoodCache::open(path, CACHE_TTL, 1, 4096)
+    })
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    static HTTP: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
+    HTTP.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(TIMEOUT)
+            .user_agent("Swapper/1.0 (patch notes reader)")
+            .build()
+    })
+    .as_ref()
+    .map_err(|_| "Could not build the patch notes client.".to_string())
+    .cloned()
+}
+
+async fn get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let mut response = client()?
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| {
+            if error.is_timeout() {
+                "Patch notes timed out.".to_string()
+            } else {
+                "Couldn't load patch notes. Check your connection and try again.".to_string()
+            }
+        })?;
+    if !response.status().is_success() {
+        return Err("Couldn't load patch notes. Check your connection and try again.".to_string());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Couldn't load patch notes. Check your connection and try again.".to_string())? {
+        if bytes.len() + chunk.len() > max_bytes {
+            return Err("Patch notes look different than expected. Try again later.".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+async fn get_text(url: &str, max_bytes: usize) -> Result<String, String> {
+    String::from_utf8(get_bytes(url, max_bytes).await?).map_err(|_| "Patch notes look different than expected. Try again later.".to_string())
+}
+
+fn banner_path(version: &str) -> Option<std::path::PathBuf> {
+    let safe = !version.is_empty() && version.len() <= 8 && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    safe.then(|| crate::vault::data_root().ok().map(|root| root.join("tft-cache").join("patch-banners").join(format!("{version}.img")))).flatten()
+}
+
+/// Listing key art for one of the two patches, as a data URL. The webview CSP blocks the CDN.
+pub async fn banner(version: &str) -> Result<String, String> {
+    let path = banner_path(version).ok_or("Unknown patch.")?;
+    if let Some(bytes) = std::fs::read(&path).ok().filter(|bytes| image_kind(bytes).is_some()) {
+        return Ok(data_url(&bytes));
+    }
+    let (links, _) = patch_links(false).await?;
+    let article = cache().lookup(version).and_then(|hit| hit.value.banner_url);
+    let url = article.or_else(|| links.iter().find(|link| link.0 == version).and_then(|link| link.2.clone())).ok_or("This patch has no key art.")?;
+    let sized = format!("{url}{}w=1920&fm=jpg&q=92", if url.contains('?') { "&" } else { "?" });
+    let bytes = get_bytes(&sized, 2 * 1024 * 1024).await?;
+    let kind = image_kind(&bytes).ok_or("Patch art couldn't be loaded. Try again later.")?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+        let _ = std::fs::write(&path, &bytes);
+    }
+    Ok(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+fn data_url(bytes: &[u8]) -> String {
+    let kind = image_kind(bytes).unwrap_or("application/octet-stream");
+    format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+fn image_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() > 8 && bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+pub async fn latest(force: bool, version: Option<String>) -> Result<TftNotes, String> {
+    let (links, index_stale) = patch_links(force).await?;
+    let index = match version.as_deref() {
+        None => 0,
+        Some(version) => links.iter().position(|link| link.0 == version).ok_or("Only the current and previous patches are available.")?,
+    };
+    let (patch, slug, _) = &links[index];
+    let mut notes = cached(patch, index == 0, force, || fetch_patch(patch, slug)).await?;
+    notes.available_patches = links.iter().map(|link| TftChoice { version: link.0.clone(), banner_url: link.2.clone() }).collect();
+    notes.stale |= index_stale;
+    Ok(notes)
+}
+
+async fn cached<F, Fut>(patch: &str, current: bool, force: bool, fetch: F) -> Result<TftNotes, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<TftNotes, String>>,
+{
+    let cache = cache();
+    if let Some(hit) = cache.lookup(patch) {
+        if !current || (hit.fresh && !force) {
+            return Ok(hit.value);
+        }
+    }
+    match fetch().await {
+        Ok(notes) => {
+            cache.store(patch.to_string(), notes.clone());
+            Ok(notes)
+        }
+        Err(error) => match cache.lookup(patch) {
+            Some(hit) => {
+                let mut notes = hit.value;
+                notes.stale = true;
+                notes.fetched_at = Some(hit.fetched_at);
+                Ok(notes)
+            }
+            None => Err(error),
+        },
+    }
+}
+
+async fn patch_links(force: bool) -> Result<([PatchLink; 2], bool), String> {
+    let cache = listing_cache();
+    if !force {
+        if let Some(hit) = cache.lookup(CACHE_KEY).filter(|hit| hit.fresh) {
+            return Ok((hit.value, false));
+        }
+    }
+    match fetch_links().await {
+        Ok(links) => {
+            cache.store(CACHE_KEY.to_string(), links.clone());
+            Ok((links, false))
+        }
+        Err(error) => cache.lookup(CACHE_KEY).map(|hit| (hit.value, true)).ok_or(error),
+    }
+}
+
+async fn fetch_links() -> Result<[PatchLink; 2], String> {
+    let listing = get_text(LISTING_URL, MAX_LISTING_BYTES).await?;
+    let mut links = latest_patch_links(&listing).ok_or("Patch notes look different than expected. Try again later.")?;
+    let data = patch_notes::next_data(&listing);
+    for link in &mut links {
+        link.2 = data.as_ref().and_then(|data| listing_banner(data, &link.1));
+    }
+    Ok(links)
+}
+
+fn listing_banner(listing: &serde_json::Value, slug: &str) -> Option<String> {
+    fn find<'a>(value: &'a serde_json::Value, slug: &str) -> Option<&'a serde_json::Value> {
+        match value {
+            serde_json::Value::Object(map) => {
+                let url = map.get("action").and_then(|a| a["payload"]["url"].as_str());
+                if url.is_some_and(|url| url.trim_end_matches('/').ends_with(slug)) {
+                    return Some(value);
+                }
+                map.values().find_map(|v| find(v, slug))
+            }
+            serde_json::Value::Array(items) => items.iter().find_map(|v| find(v, slug)),
+            _ => None,
+        }
+    }
+    let item = find(listing, slug)?;
+    let url = item["media"]["url"].as_str().or_else(|| item["imageMedia"]["url"].as_str())?;
+    (url.starts_with("https://") && url.len() <= 512).then(|| url.to_string())
+}
+
+async fn fetch_patch(patch: &str, slug: &str) -> Result<TftNotes, String> {
+    let article_url = format!("{ARTICLE_BASE}/{slug}/");
+    let article = get_text(&article_url, MAX_ARTICLE_BYTES).await?;
+    let mut notes = parse_article(&article, patch, &article_url).ok_or("Patch notes look different than expected. Try again later.")?;
+    if let Some(source) = notes.source.as_mut() {
+        if let Some(url) = source.avatar.clone() {
+            source.avatar = avatar_data(&url).await;
+        }
+    }
+    Ok(notes)
+}
+
+async fn avatar_data(url: &str) -> Option<String> {
+    if !url.starts_with("https://cmsassets.rgpub.io/") || url.len() > 512 {
+        return None;
+    }
+    let bytes = get_bytes(url, 400 * 1024).await.ok()?;
+    image_kind(&bytes).is_some().then(|| data_url(&bytes))
+}
+
+pub fn latest_patch_links(listing_html: &str) -> Option<[PatchLink; 2]> {
+    const MARKER: &str = "teamfight-tactics-patch-";
+    let mut rest = listing_html;
+    let mut links: Vec<PatchLink> = Vec::new();
+    while let Some(at) = rest.find(MARKER) {
+        let tail = &rest[at + MARKER.len()..];
+        let mut parts = tail.split('-');
+        let (Some(major), Some(minor_raw)) = (parts.next(), parts.next()) else {
+            rest = tail;
+            continue;
+        };
+        let minor = minor_raw.chars().take_while(|c| c.is_ascii_digit()).collect::<String>();
+        let digits = |part: &str| !part.is_empty() && part.len() <= 3 && part.bytes().all(|b| b.is_ascii_digit());
+        if digits(major) && digits(&minor) {
+            let major: u32 = major.parse().ok()?;
+            let minor: u32 = minor.parse().ok()?;
+            if (10..=40).contains(&major) && (1..=30).contains(&minor) {
+                let patch = format!("{major}.{minor}");
+                if !links.iter().any(|link| link.0 == patch) {
+                    links.push((patch, format!("teamfight-tactics-patch-{major}-{minor}"), None));
+                    if links.len() == 2 {
+                        break;
+                    }
+                }
+            }
+        }
+        rest = tail;
+    }
+    links.try_into().ok()
+}
+
+pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNotes> {
+    let data = patch_notes::next_data(html)?;
+    let page = data.get("props")?.get("pageProps")?.get("page")?;
+    let blades = page.get("blades")?.as_array()?;
+    let mut title = String::new();
+    let mut description = String::new();
+    let mut date = None;
+    let mut banner_url = None;
+    let mut doc = Doc::default();
+    for blade in blades {
+        match blade.get("type").and_then(|t| t.as_str()) {
+            Some("articleMasthead") => {
+                title = blade.get("title").and_then(|t| t.as_str()).unwrap_or_default().to_string();
+                description = blade.get("description").and_then(|d| d.get("body")).and_then(|b| b.as_str()).map(|html| patch_notes::clean_text(&strip_tags(html))).unwrap_or_default();
+                date = blade.get("publishDate").and_then(|d| d.as_str()).map(str::to_string);
+                banner_url = blade.get("banner").and_then(|b| b.get("url")).and_then(|u| u.as_str()).filter(|u| u.starts_with("https://")).map(|u| cap(u, 500));
+                if let Some(body) = blade.pointer("/description/body").and_then(|b| b.as_str()) {
+                    doc.note_source(body);
+                }
+            }
+            Some("patchNotesRichText") => {
+                if let Some(body) = blade.pointer("/richText/body").and_then(|b| b.as_str()) {
+                    doc.note_source(body);
+                    doc.feed(body);
+                }
+            }
+            Some("characterChanges") => {
+                let blade_title = blade.get("title").and_then(|t| t.as_str()).unwrap_or("");
+                if skipped_title(blade_title) {
+                    continue;
+                }
+                let Some(characters) = blade.get("characters").and_then(|c| c.as_array()) else { continue };
+                for character in characters {
+                    let Some(changes) = character.get("changes").and_then(|c| c.as_array()) else { continue };
+                    for change in changes {
+                        let change_title = change.get("title").and_then(|t| t.as_str()).unwrap_or("");
+                        if skipped_title(change_title) {
+                            continue;
+                        }
+                        if let Some(when) = titled_date(change_title, date.as_deref()) {
+                            if doc.newer_date.is_none() {
+                                doc.newer_date = Some(when);
+                            }
+                        }
+                        let body = change.pointer("/description/body").and_then(|b| b.as_str()).unwrap_or("");
+                        if body_has_heading(body) {
+                            doc.feed(body);
+                        } else if !change_title.is_empty() {
+                            doc.prose_entry(change_title, body);
+                        } else {
+                            doc.feed(body);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    doc.finish();
+    if doc.sections.iter().all(|section| section.entries.is_empty() && section.paragraphs.is_empty()) {
+        return None;
+    }
+    if let Some(when) = doc.newer_date {
+        if date_is_newer(&when, date.as_deref()) {
+            date = Some(when);
+        }
+    }
+    if title.is_empty() {
+        title = format!("Teamfight Tactics patch {patch}");
+    }
+    Some(TftNotes {
+        patch: patch.to_string(),
+        available_patches: Vec::new(),
+        title: cap(&title, 200),
+        description: cap(&description, 400),
+        date,
+        banner_url,
+        article_url: article_url.to_string(),
+        sections: doc.sections,
+        stale: false,
+        fetched_at: Some(now_ms()),
+        source: doc.source,
+    })
+}
+
+fn date_is_newer(next: &str, current: Option<&str>) -> bool {
+    current.is_none_or(|current| next > current)
+}
+
+fn titled_date(title: &str, published: Option<&str>) -> Option<String> {
+    const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    let lower = title.to_ascii_lowercase();
+    let (index, month) = MONTHS.iter().enumerate().find(|(_, month)| lower.contains(*month))?;
+    let after = &lower[lower.find(month)? + month.len()..];
+    let digits: String = after.trim_start().chars().take_while(|c| c.is_ascii_digit()).collect();
+    let day: u32 = digits.parse().ok()?;
+    if !(1..=31).contains(&day) {
+        return None;
+    }
+    let year = published.and_then(|d| d.get(..4)).unwrap_or("2026");
+    Some(format!("{year}-{:02}-{day:02}T00:00:00.000Z", index + 1))
+}
+
+fn skipped_title(title: &str) -> bool {
+    let l = title.to_ascii_lowercase();
+    l.contains("cosmetic") || l.contains("known issue") || l.contains("/dev") || l.contains("appreciation")
+}
+
+fn body_has_heading(html: &str) -> bool {
+    let l = html.to_ascii_lowercase();
+    l.contains("<h2") || l.contains("<h3") || l.contains("<h4")
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Bucket {
+    Traits,
+    Units(Option<u8>),
+    Augments,
+    Items,
+    Systems,
+    Bugfixes,
+    Mixed,
+    Skip,
+}
+
+impl Bucket {
+    fn title(self) -> Option<&'static str> {
+        Some(match self {
+            Bucket::Traits => "Traits",
+            Bucket::Units(_) | Bucket::Mixed => "Units",
+            Bucket::Augments => "Augments",
+            Bucket::Items => "Items",
+            Bucket::Systems => "Systems",
+            Bucket::Bugfixes => "Bugfixes",
+            Bucket::Skip => return None,
+        })
+    }
+}
+
+fn classify(heading: &str) -> Bucket {
+    let l = heading.to_ascii_lowercase();
+    if l.contains("known issue") || l.contains("cosmetic") || l.contains("highlight") || l.contains("macos") || l.contains("cinematic") || l.contains("trailer") || l.trim().is_empty() {
+        return Bucket::Skip;
+    }
+    if l.contains("bug") {
+        return Bucket::Bugfixes;
+    }
+    if l.contains("trait") {
+        return Bucket::Traits;
+    }
+    if l.contains("augment") {
+        return Bucket::Augments;
+    }
+    if l.contains("item") || l.contains("artifact") || l.contains("radiant") {
+        return Bucket::Items;
+    }
+    if l.contains("unit") || l.contains("champion") || l.contains("cost") {
+        return Bucket::Units(cost_of(&l));
+    }
+    if l.contains("balance") {
+        return Bucket::Mixed;
+    }
+    Bucket::Systems
+}
+
+fn cost_of(heading: &str) -> Option<u8> {
+    if heading.contains('+') {
+        return None;
+    }
+    let source = heading.split("tier").nth(1).filter(|_| heading.contains("tier")).unwrap_or(heading);
+    if !heading.contains("tier") && !heading.contains("cost") {
+        return None;
+    }
+    let digits: String = source.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+    let n: u8 = digits.parse().ok()?;
+    (1..=7).contains(&n).then_some(n)
+}
+
+#[derive(Default)]
+struct Doc {
+    sections: Vec<TftSection>,
+    bucket: Option<Bucket>,
+    pending: Vec<String>,
+    pending_title: Option<String>,
+    source: Option<TftSource>,
+    newer_date: Option<String>,
+}
+
+impl Doc {
+    fn note_source(&mut self, html: &str) {
+        if self.source.is_some() {
+            return;
+        }
+        let Some(at) = html.find("context-designer") else { return };
+        let rest = &html[at..];
+        let Some(gt) = rest.find('>') else { return };
+        let body = &rest[gt + 1..];
+        let body = body.split("</span>").next().unwrap_or(body);
+        let slice = &body[..body.floor_char_boundary(body.len().min(500))];
+        let src = slice.find("src=\"").and_then(|i| {
+            let rest = &slice[i + 5..];
+            let end = rest.find('"')?;
+            Some(rest[..end].to_string())
+        });
+        let name = patch_notes::clean_text(&strip_tags(slice));
+        let name = name.trim().trim_start_matches(|c: char| !c.is_alphabetic()).to_string();
+        if name.is_empty() {
+            return;
+        }
+        self.source = Some(TftSource { name: cap(&name, 80), avatar: src.filter(|u| u.starts_with("https://")) });
+    }
+
+    fn feed(&mut self, html: &str) {
+        for node in parse_nodes(html) {
+            self.walk(&node);
+        }
+        self.flush_pending();
+    }
+
+    fn prose_entry(&mut self, title: &str, html: &str) {
+        self.flush_pending();
+        let name = title.trim().trim_end_matches(':').trim();
+        if name.is_empty() || skipped_title(name) {
+            return;
+        }
+        let bucket = classify(name);
+        if bucket == Bucket::Skip {
+            return;
+        }
+        let lower = html.to_ascii_lowercase();
+        if lower.contains("<ul") || lower.contains("<ol") {
+            self.bucket = Some(bucket);
+            self.pending_title = None;
+            self.feed(html);
+            return;
+        }
+        let text = paragraphs_of(html);
+        if text.is_empty() {
+            return;
+        }
+        let mut entry = blank_entry(name, None);
+        entry.context = text.first().cloned();
+        entry.notes = text.into_iter().skip(1).collect();
+        self.push_entry(bucket, entry, false);
+    }
+
+    fn finish(&mut self) {
+        self.flush_pending();
+        self.sections.retain(|section| !section.entries.is_empty() || !section.paragraphs.is_empty());
+        self.sections.sort_by_key(|section| ORDER.iter().position(|title| *title == section.title).unwrap_or(9));
+    }
+
+    fn walk(&mut self, node: &Node) {
+        let Node::El { name, children, .. } = node else { return };
+        if matches!(name.as_str(), "h2" | "h3" | "h4") {
+            self.on_heading(&text_in(node));
+            return;
+        }
+        if matches!(name.as_str(), "p" | "blockquote") {
+            for para in paragraphs_of_node(node) {
+                self.pending.push(para);
+            }
+            return;
+        }
+        if name == "ul" || name == "ol" {
+            self.on_list(node);
+            return;
+        }
+        for child in children {
+            self.walk(child);
+        }
+    }
+
+    fn on_heading(&mut self, raw: &str) {
+        self.flush_pending();
+        let text = patch_notes::clean_text(raw);
+        if text.is_empty() {
+            return;
+        }
+        let (head, suffix) = text.split_once(':').map(|(a, b)| (a.trim(), b.trim())).unwrap_or((text.as_str(), ""));
+        let full = classify(&text);
+        if full == Bucket::Skip {
+            self.bucket = Some(Bucket::Skip);
+            self.pending_title = None;
+            return;
+        }
+        let suffix_l = suffix.to_ascii_lowercase();
+        // "UNITS: TIER 1" keeps the cost on the suffix. "SYSTEMS: REFORGERS" stays Systems.
+        self.bucket = Some(if suffix.is_empty() || suffix_l.contains("tier") || suffix_l.contains("cost") { full } else { classify(head) });
+        self.pending_title = if suffix.is_empty() || suffix_l.contains("tier") || suffix_l.contains("cost") {
+            None
+        } else {
+            Some(cap(suffix, 80))
+        };
+    }
+
+    fn on_list(&mut self, node: &Node) {
+        let Some(bucket) = self.bucket else {
+            self.pending.clear();
+            return;
+        };
+        if bucket == Bucket::Skip {
+            self.pending.clear();
+            return;
+        }
+        let items = list_items(node);
+        if let Some(title) = self.pending_title.take() {
+            if items.iter().all(|item| item.nested.is_empty()) {
+                let lines = items.into_iter().filter_map(|item| line_of(&item.text)).collect::<Vec<_>>();
+                let mut entry = blank_entry(&title, None);
+                if !lines.is_empty() {
+                    entry.groups.push(TftGroup { title: None, lines });
+                }
+                entry.context = self.take_context(&title);
+                self.push_entry(bucket, entry, false);
+                self.pending.clear();
+                return;
+            }
+        }
+        if matches!(bucket, Bucket::Bugfixes) {
+            for item in items {
+                let text = patch_notes::clean_text(&item.text);
+                if !text.is_empty() {
+                    self.section_mut("Bugfixes").paragraphs.push(cap(&text, 600));
+                }
+            }
+            self.pending.clear();
+            return;
+        }
+        for item in items {
+            if item.nested.is_empty() {
+                self.add_flat(bucket, &item.text);
+            } else {
+                self.add_nested(bucket, &item);
+            }
+        }
+        self.pending.clear();
+    }
+
+    fn add_flat(&mut self, bucket: Bucket, text: &str) {
+        let text = normalize_arrow(&patch_notes::clean_text(text));
+        if text.is_empty() {
+            return;
+        }
+        // A sentence without an old/new arrow is prose, not a champion or item card.
+        if !text.contains('⇒') {
+            let prose = if bucket == Bucket::Mixed { Bucket::Systems } else { bucket };
+            if let Some(title) = prose.title() {
+                let section = self.section_mut(title);
+                if section.paragraphs.len() < 24 {
+                    section.paragraphs.push(cap(&text, 600));
+                }
+            }
+            return;
+        }
+        let line = patch_notes::parse_line(&text);
+        let label = line.label.clone().unwrap_or_else(|| text.clone());
+        let (name, rest) = peel_name(&label);
+        let target = if bucket == Bucket::Mixed {
+            if text.contains('⇒') { Bucket::Units(None) } else { Bucket::Systems }
+        } else {
+            bucket
+        };
+        let mut entry_line = line;
+        if !rest.is_empty() {
+            entry_line.label = Some(rest);
+        }
+        if target == Bucket::Systems {
+            if let Some(existing) = self.section_mut("Systems").entries.iter_mut().find(|entry| same(&entry.name, &name)) {
+                push_line(existing, entry_line);
+                return;
+            }
+        }
+        let mut entry = blank_entry(&name, target_cost(target));
+        entry.groups.push(TftGroup { title: None, lines: vec![entry_line] });
+        entry.context = self.take_context(&name);
+        self.push_entry(target, entry, true);
+    }
+
+    fn add_nested(&mut self, bucket: Bucket, item: &Li) {
+        let name = patch_notes::clean_text(&item.text);
+        if name.is_empty() {
+            return;
+        }
+        let target = if bucket == Bucket::Mixed { Bucket::Units(None) } else { bucket };
+        let mut groups = Vec::new();
+        let mut lines = Vec::new();
+        for child in &item.nested {
+            if child.nested.is_empty() {
+                if let Some(line) = line_of(&child.text) {
+                    lines.push(line);
+                }
+            } else {
+                let nested = child.nested.iter().filter_map(|leaf| line_of(&leaf.text)).collect::<Vec<_>>();
+                if !nested.is_empty() {
+                    groups.push(TftGroup { title: Some(cap(&patch_notes::clean_text(&child.text), 80)), lines: nested });
+                }
+            }
+        }
+        if !lines.is_empty() {
+            groups.insert(0, TftGroup { title: None, lines });
+        }
+        if groups.is_empty() {
+            return;
+        }
+        let mut entry = blank_entry(&name, target_cost(target));
+        entry.groups = groups;
+        entry.context = self.take_context(&name);
+        self.push_entry(target, entry, true);
+    }
+
+    fn take_context(&mut self, name: &str) -> Option<String> {
+        self.pending.iter().find_map(|para| sentence_about(para, name)).map(|text| cap(&text, 600))
+    }
+
+    fn flush_pending(&mut self) {
+        let bucket = self.bucket;
+        if let Some(title) = self.pending_title.take() {
+            let context = self.take_context(&title).or_else(|| self.pending.first().cloned());
+            if context.is_some() {
+                let mut entry = blank_entry(&title, None);
+                entry.context = context;
+                if let Some(bucket) = bucket {
+                    self.push_entry(bucket, entry, false);
+                }
+            }
+        }
+        if let Some(title) = bucket.and_then(Bucket::title) {
+            let paras: Vec<String> = self.pending.drain(..).filter(|para| para.chars().count() >= 40).collect();
+            let section = self.section_mut(title);
+            for para in paras {
+                if section.paragraphs.len() < 4 {
+                    section.paragraphs.push(cap(&para, 600));
+                }
+            }
+        }
+        self.pending.clear();
+    }
+
+    fn push_entry(&mut self, bucket: Bucket, entry: TftEntry, first_wins: bool) {
+        let Some(title) = bucket.title() else { return };
+        if entry.name.is_empty() || self.section_len(title) >= MAX_ENTRIES {
+            return;
+        }
+        let section = self.section_mut(title);
+        if first_wins && matches!(title, "Traits" | "Units" | "Augments" | "Items") && section.entries.iter().any(|old| same(&old.name, &entry.name)) {
+            return;
+        }
+        section.entries.push(entry);
+    }
+
+    fn section_len(&self, title: &str) -> usize {
+        self.sections.iter().find(|section| section.title == title).map(|section| section.entries.len()).unwrap_or(0)
+    }
+
+    fn section_mut(&mut self, title: &str) -> &mut TftSection {
+        if let Some(index) = self.sections.iter().position(|section| section.title == title) {
+            return &mut self.sections[index];
+        }
+        self.sections.push(TftSection { title: title.to_string(), entries: Vec::new(), paragraphs: Vec::new() });
+        self.sections.last_mut().unwrap()
+    }
+}
+
+fn target_cost(bucket: Bucket) -> Option<u8> {
+    match bucket {
+        Bucket::Units(cost) => cost,
+        _ => None,
+    }
+}
+
+fn blank_entry(name: &str, cost: Option<u8>) -> TftEntry {
+    let name = cap(&patch_notes::clean_text(name), 80);
+    let prismatic = name.to_ascii_lowercase().contains("prismatic").then_some(true);
+    TftEntry { name, context: None, groups: Vec::new(), notes: Vec::new(), cost, prismatic }
+}
+
+fn push_line(entry: &mut TftEntry, line: PatchLine) {
+    if entry.groups.is_empty() {
+        entry.groups.push(TftGroup { title: None, lines: Vec::new() });
+    }
+    if let Some(group) = entry.groups.last_mut() {
+        if group.lines.len() < MAX_LINES {
+            group.lines.push(line);
+        }
+    }
+}
+
+fn line_of(text: &str) -> Option<PatchLine> {
+    let text = normalize_arrow(&patch_notes::clean_text(text));
+    if text.is_empty() { None } else { Some(patch_notes::parse_line(&text)) }
+}
+
+fn normalize_arrow(text: &str) -> String {
+    text.replace(['→', '➔', '➜'], "⇒")
+}
+
+fn peel_name(label: &str) -> (String, String) {
+    const STOP: &[&str] = &[
+        "ad", "ap", "hp", "gold", "chance", "damage", "health", "mana", "shield", "armor", "armour",
+        "healing", "regen", "ratio", "duration", "amount", "bonus", "base", "spell", "ability", "proc",
+        "drop", "max", "resists", "resist", "stack", "stacks",
+    ];
+    let words: Vec<&str> = label.split_whitespace().collect();
+    if words.is_empty() {
+        return (label.to_string(), String::new());
+    }
+    let stop = |word: &str| {
+        let token = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'').to_ascii_lowercase();
+        word.starts_with('(') || token.chars().next().is_some_and(|c| c.is_ascii_digit()) || STOP.contains(&token.as_str())
+    };
+    let second = words.get(1).copied().unwrap_or("");
+    let particle = matches!(second.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'').to_ascii_lowercase().as_str(), "sin" | "fate" | "mundo" | "yi" | "iv" | "zhao" | "fortune" | "kench" | "sol" | "on" | "of" | "the");
+    let mut n = 1;
+    if words.len() > 1 && !stop(second) && (words[0].ends_with('.') || particle || second.chars().next().is_some_and(|c| c.is_uppercase())) {
+        n = 2;
+    }
+    // "The Collector (Artifact) Gold Chance" keeps both name words and stops at the parenthesis.
+    if n == 2 && words.len() > 2 && words[0].eq_ignore_ascii_case("the") && !stop(words[2]) && !words[2].starts_with('(') {
+        n = 3;
+    }
+    let name = words.iter().take(n.min(words.len())).copied().collect::<Vec<_>>().join(" ");
+    let rest = label[name.len()..].trim().to_string();
+    (name, rest)
+}
+
+fn same(a: &str, b: &str) -> bool {
+    alnum(a) == alnum(b) && !alnum(a).is_empty()
+}
+
+fn alnum(text: &str) -> String {
+    text.chars().filter(|c| c.is_ascii_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+fn sentence_about(para: &str, name: &str) -> Option<String> {
+    let needle = alnum(name);
+    if needle.len() < 3 {
+        return None;
+    }
+    let mentions = |text: &str| {
+        let words = text.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect::<String>();
+        let folded = words.split_whitespace().collect::<Vec<_>>().join("");
+        folded.contains(&needle)
+    };
+    if !mentions(para) {
+        return None;
+    }
+    para.split(". ").find(|part| mentions(part)).map(|part| {
+        let part = part.trim();
+        if part.ends_with('.') { part.to_string() } else { format!("{part}.") }
+    })
+}
+
+fn paragraphs_of(html: &str) -> Vec<String> {
+    parse_nodes(html).iter().flat_map(paragraphs_of_node).collect()
+}
+
+fn paragraphs_of_node(node: &Node) -> Vec<String> {
+    text_in(node).split('\n').map(patch_notes::clean_text).filter(|p| !p.is_empty()).map(|p| cap(&p, 600)).collect()
+}
+
+struct Li {
+    text: String,
+    nested: Vec<Li>,
+}
+
+fn list_items(node: &Node) -> Vec<Li> {
+    let Node::El { children, .. } = node else { return Vec::new() };
+    children.iter().filter(|child| matches!(child, Node::El { name, .. } if name == "li")).map(li_of).collect()
+}
+
+fn li_of(node: &Node) -> Li {
+    let Node::El { children, .. } = node else { return Li { text: String::new(), nested: Vec::new() } };
+    let mut text = String::new();
+    let mut nested = Vec::new();
+    for child in children {
+        match child {
+            Node::Text(value) => text.push_str(value),
+            Node::El { name, .. } if name == "ul" || name == "ol" => nested.extend(list_items(child)),
+            Node::El { name, .. } if name == "br" => text.push('\n'),
+            Node::El { children, .. } => {
+                if children.iter().any(|child| matches!(child, Node::El { name, .. } if name == "ul" || name == "ol")) {
+                    nested.extend(list_items(&first_list(child)));
+                    text.push_str(&text_before_list(child));
+                } else {
+                    text.push_str(&text_in(child));
+                }
+            }
+        }
+    }
+    Li { text, nested }
+}
+
+fn first_list(node: &Node) -> Node {
+    let Node::El { children, .. } = node else { return node.clone() };
+    children.iter().find(|child| matches!(child, Node::El { name, .. } if name == "ul" || name == "ol")).cloned().unwrap_or_else(|| node.clone())
+}
+
+fn text_before_list(node: &Node) -> String {
+    let Node::El { children, .. } = node else { return String::new() };
+    let mut text = String::new();
+    for child in children {
+        if matches!(child, Node::El { name, .. } if name == "ul" || name == "ol") {
+            break;
+        }
+        text.push_str(&text_in(child));
+    }
+    text
+}
+
+fn text_in(node: &Node) -> String {
+    match node {
+        Node::Text(value) => value.clone(),
+        Node::El { name, .. } if name == "ul" || name == "ol" => String::new(),
+        Node::El { name, .. } if name == "br" => "\n".into(),
+        Node::El { children, .. } => children.iter().map(text_in).collect(),
+    }
+}
+
+#[derive(Clone)]
+enum Node {
+    Text(String),
+    El { name: String, children: Vec<Node> },
+}
+
+fn parse_nodes(html: &str) -> Vec<Node> {
+    let mut stack: Vec<(String, Vec<Node>)> = vec![("root".into(), Vec::new())];
+    let bytes = html.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let Some(end) = html[i..].find('>') else { break };
+            let tag = &html[i + 1..i + end];
+            let closing = tag.starts_with('/');
+            let raw_name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
+            let name = raw_name.to_ascii_lowercase();
+            let void = matches!(name.as_str(), "br" | "hr" | "img" | "meta" | "source" | "link");
+            if closing {
+                while stack.len() > 1 {
+                    let (open, children) = stack.pop().unwrap();
+                    let matched = open == name;
+                    stack.last_mut().unwrap().1.push(Node::El { name: open, children });
+                    if matched {
+                        break;
+                    }
+                }
+            } else if void {
+                if name == "br" {
+                    stack.last_mut().unwrap().1.push(Node::Text("\n".into()));
+                }
+            } else if !name.is_empty() && name != "script" && name != "style" {
+                stack.push((name, Vec::new()));
+            }
+            i += end + 1;
+        } else {
+            let next = html[i..].find('<').unwrap_or(html.len() - i);
+            let text = html[i..i + next].to_string();
+            if !text.is_empty() {
+                stack.last_mut().unwrap().1.push(Node::Text(text));
+            }
+            i += next;
+        }
+    }
+    while stack.len() > 1 {
+        let (open, children) = stack.pop().unwrap();
+        stack.last_mut().unwrap().1.push(Node::El { name: open, children });
+    }
+    stack.pop().map(|(_, children)| children).unwrap_or_default()
+}
+
+fn strip_tags(html: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for ch in html.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn cap(text: &str, max: usize) -> String {
+    if text.chars().count() <= max { text.to_string() } else { text.chars().take(max).collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listing_keeps_the_first_two_patch_articles() {
+        let html = r#"<a href="/en-us/news/game-updates/teamfight-tactics-patch-19-1">19.1</a>
+            <a href="/en-us/news/game-updates/teamfight-tactics-patch-18-7">18.7</a>
+            <a href="/en-us/news/game-updates/teamfight-tactics-patch-18-6">18.6</a>"#;
+        let links = latest_patch_links(html).unwrap();
+        assert_eq!(links[0].0, "19.1");
+        assert_eq!(links[1].0, "18.7");
+        assert_eq!(links[0].1, "teamfight-tactics-patch-19-1");
+    }
+
+    #[test]
+    fn parses_cost_buckets_nested_stats_and_keeps_the_newer_copy() {
+        let html = r#"<script id="__NEXT_DATA__" type="application/json">{
+            "props":{"pageProps":{"page":{"blades":[
+                {"type":"articleMasthead","title":"Teamfight Tactics patch 19.1","publishDate":"2026-12-01T19:00:00.000Z","description":{"body":"<p>Launch.</p>"},"banner":{"url":"https://example.com/a.jpg"}},
+                {"type":"patchNotesRichText","richText":{"body":"<blockquote class=\"blockquote context\"><span class=\"context-designer\"><img src=\"https://cmsassets.rgpub.io/sanity/images/designer.png\"> Rodger \"Riot Prism\" Caudill</span></blockquote>"}},
+                {"type":"characterChanges","title":"MID-PATCH UPDATES","characters":[{"changes":[
+                    {"title":"DECEMBER 8TH","description":{"type":"html","body":"<h2>TRAITS</h2><p>Illbeats: The four-piece is too loud.</p><ul><li>Illbeats<ul><li>4-Piece Enhanced Bonuses: 65% → 50%</li></ul></li><li>K/DA<ul><li>3-Star Level Mana Reduction: 10% → 8%</li></ul></li></ul><h2>2-COST UNITS</h2><p>Seraphine: Easier to hit.</p><ul><li>Seraphine<ul><li>Ability Damage: 30 → 36</li></ul></li></ul><h2>BUG FIXES</h2><ul><li>Vayne no longer keeps a ghost arrow.</li></ul>"}},
+                    {"title":"DECEMBER 2ND","description":{"type":"html","body":"<h2>BALANCE CHANGES</h2><ul><li>Seraphine 3-star Ability Damage: 40 → 30</li><li>Collab: Reward value lowered on Stage 3.</li></ul>"}}
+                ]}]},
+                {"type":"characterChanges","title":"COSMETICS CONVERTED","characters":[{"changes":[{"title":"Old","description":{"body":"<p>Skip me.</p>"}}]}]}
+            ]}}}
+        }</script>"#;
+        let notes = parse_article(html, "19.1", "https://example.com/19-1/").unwrap();
+        assert_eq!(notes.date.as_deref(), Some("2026-12-08T00:00:00.000Z"));
+        assert_eq!(notes.source.as_ref().unwrap().name, "Rodger \"Riot Prism\" Caudill");
+        assert!(notes.source.as_ref().unwrap().avatar.as_ref().unwrap().contains("cmsassets.rgpub.io"));
+        let traits = notes.sections.iter().find(|s| s.title == "Traits").unwrap();
+        assert_eq!(traits.entries[0].name, "Illbeats");
+        assert_eq!(traits.entries[0].groups[0].lines[0].before.as_deref(), Some("65%"));
+        assert_eq!(traits.entries[0].groups[0].lines[0].after.as_deref(), Some("50%"));
+        assert!(traits.entries[0].context.as_ref().unwrap().contains("four-piece"));
+        let units = notes.sections.iter().find(|s| s.title == "Units").unwrap();
+        assert_eq!(units.entries.len(), 1, "Dec 8 Seraphine wins over the Dec 2 line");
+        assert_eq!(units.entries[0].cost, Some(2));
+        assert_eq!(units.entries[0].groups[0].lines[0].after.as_deref(), Some("36"));
+        let systems = notes.sections.iter().find(|s| s.title == "Systems").unwrap();
+        assert!(systems.paragraphs.iter().any(|para| para.contains("Reward value")));
+        let bugs = notes.sections.iter().find(|s| s.title == "Bugfixes").unwrap();
+        assert!(bugs.paragraphs[0].contains("ghost arrow"));
+        assert!(notes.sections.iter().all(|s| s.title != "COSMETICS CONVERTED"));
+    }
+
+    #[test]
+    fn tier_headings_and_change_indicator_become_unit_lines() {
+        let html = r#"<script id="__NEXT_DATA__" type="application/json">{
+            "props":{"pageProps":{"page":{"blades":[
+                {"type":"articleMasthead","title":"Teamfight Tactics patch 18.7","publishDate":"2026-11-17T19:00:00.000Z"},
+                {"type":"patchNotesRichText","richText":{"body":"<h2>LARGE CHANGES</h2><h4 class=\"change-detail-title\">UNITS: TIER 1</h4><ul><li>Cinderling<ul><li>Spell Damage AD: 310 <span class=\"change-indicator\">⇒</span> 330</li></ul></li></ul><h4 class=\"change-detail-title\">AUGMENTS</h4><p>Prismatic Ticket: A louder capstone.</p><ul><li>Prismatic Ticket<ul><li>Gold: 2 → 4</li></ul></li></ul>"}}
+            ]}}}
+        }</script>"#;
+        let notes = parse_article(html, "18.7", "https://example.com/18-7/").unwrap();
+        let units = notes.sections.iter().find(|s| s.title == "Units").unwrap();
+        assert_eq!(units.entries[0].name, "Cinderling");
+        assert_eq!(units.entries[0].cost, Some(1));
+        assert_eq!(units.entries[0].groups[0].lines[0].after.as_deref(), Some("330"));
+        let augments = notes.sections.iter().find(|s| s.title == "Augments").unwrap();
+        assert_eq!(augments.entries[0].prismatic, Some(true));
+    }
+}

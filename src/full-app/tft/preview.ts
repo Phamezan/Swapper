@@ -1,4 +1,5 @@
 import type { Asset, Assets, Comp, CompList, Unit } from "./model";
+import patchNotes from "./patchFixture.json";
 
 const icons = "https://assets.tftacademy.com";
 const asset = (directory: string, id: string, name: string): Asset =>
@@ -227,6 +228,14 @@ export function tftPreview(params: URLSearchParams) {
       { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
       { augment_api_name: "DA_CommerceCore", provider: "TFT Handbook", source_url: "https://tfthandbook.com/augments", tier: "A", avg_placement: 4.2, pick_rate: null },
     ],
+    tft_patch_banner: ({ version }: Record<string, unknown>) => {
+      const notes = version === "18.7" ? patchNotes["18.7"] : patchNotes["19.1"];
+      return notes.bannerUrl;
+    },
+    tft_patch_notes: ({ version }: Record<string, unknown>) => {
+      if (version != null && version !== "19.1" && version !== "18.7") throw new Error("Only the current and previous patches are available.");
+      return version === "18.7" ? patchNotes["18.7"] : patchNotes["19.1"];
+    },
     tft_pinned_comp_get: () => pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
       pinned = typeof id === "string" ? id : null;

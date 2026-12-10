@@ -1,6 +1,7 @@
 mod cache;
 mod model;
 mod parse;
+mod patch_notes;
 #[cfg(test)]
 mod tests;
 
@@ -486,6 +487,16 @@ pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
         &crate::vault::data_root()?.join("tft-pinned-comp.json"),
         &id,
     )
+}
+
+#[tauri::command]
+pub(crate) async fn tft_patch_notes(force: Option<bool>, version: Option<String>) -> Result<patch_notes::TftNotes, String> {
+    patch_notes::latest(force.unwrap_or(false), version).await
+}
+
+#[tauri::command]
+pub(crate) async fn tft_patch_banner(version: String) -> Result<String, String> {
+    patch_notes::banner(&version).await
 }
 
 #[tauri::command]
