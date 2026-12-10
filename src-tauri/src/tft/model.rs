@@ -35,7 +35,7 @@ pub(crate) struct Comp {
     pub carousel: Vec<String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Unit {
     pub api_name: String,
     pub stars: Option<u8>,
@@ -113,4 +113,22 @@ pub(super) struct Catalog {
     pub item_traits: BTreeMap<String, String>,
     pub augment_tiers: BTreeMap<String, u8>,
     pub legends: BTreeSet<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct MetaComps {
+    pub cluster_id: Option<u64>,
+    pub comps: Vec<Comp>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(super) struct PositionEntry {
+    pub fetched_at: u64,
+    pub positions: BTreeMap<String, u8>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+pub(super) struct MetaPositionsCache {
+    pub cluster_id: Option<u64>,
+    pub entries: BTreeMap<String, PositionEntry>,
 }

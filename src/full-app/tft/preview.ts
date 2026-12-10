@@ -111,11 +111,31 @@ const academy = [
   comp("alune-reroll", "Alune Reroll", "X", "Reroll", alune, zac, graves),
 ];
 
-const meta: Comp = {
-  ...comp("meta", "Virtuosos Thresh", "S", "Fast 8", vayne, garen, alune),
-  id: "metatft:430000", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430000",
-  difficulty: null, units: [vayne, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+const metaPositions: Record<string, Record<string, number>> = {
+  "metatft:430000": {
+    [unitIds.Vayne]: 27, [unitIds.Garen]: 3, [unitIds.Alune]: 21,
+    [unitIds["K'Sante"]]: 1, [unitIds.Viego]: 4, [unitIds.Yone]: 2,
+    [unitIds.Malzahar]: 24, [unitIds.Leona]: 0,
+  },
+  "metatft:430008": {
+    [unitIds.Kayle]: 21, [unitIds.Garen]: 3, [unitIds.Alune]: 22,
+    [unitIds["K'Sante"]]: 0, [unitIds.Leona]: 1, [unitIds.Yone]: 2,
+    [unitIds.Viego]: 4, [unitIds.Malzahar]: 27,
+  },
 };
+
+const metaComps: Comp[] = [
+  {
+    ...comp("meta", "Virtuosos Vayne", "S", "Fast 8", vayne, garen, alune),
+    id: "metatft:430000", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430000",
+    difficulty: null, units: [vayne, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+  },
+  {
+    ...comp("meta-kayle", "Swiftstriker Kayle", "A", "Fast 8", kayle, garen, alune),
+    id: "metatft:430008", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430008",
+    difficulty: null, units: [kayle, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+  },
+];
 
 export function tftPreview(params: URLSearchParams) {
   let pinned: string | null = academy[1].id;
@@ -124,10 +144,14 @@ export function tftPreview(params: URLSearchParams) {
       if (params.get("tft-state") === "loading") await new Promise(resolve => setTimeout(resolve, 3000));
       if (params.get("tft-state") === "offline") throw new Error("offline");
       return {
-        data: params.get("tft-state") === "empty" ? [] : source === "MetaTFT" ? [meta] : academy,
+        data: params.get("tft-state") === "empty" ? [] : source === "MetaTFT" ? metaComps : academy,
         fetched_at: Math.floor(Date.now() / 1000) - 7200,
         stale: params.get("tft-state") === "stale",
       };
+    },
+    tft_meta_positions: ({ ids }: Record<string, unknown>) => {
+      const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+      return Object.fromEntries(wanted.filter(id => id in metaPositions).map(id => [id, metaPositions[id]]));
     },
     tft_assets: () => catalog,
     tft_pinned_comp_get: () => pinned,

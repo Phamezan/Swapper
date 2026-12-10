@@ -348,9 +348,10 @@ pub(super) fn meta_comps(
             let traits = csv(&row["traits_string"])
                 .filter_map(|part| {
                     let (id, level) = part.rsplit_once('_')?;
-                    Some(Trait {
+                    let level: u8 = level.parse().ok()?;
+                    (level > 0).then(|| Trait {
                         api_name: id.into(),
-                        level: level.parse().ok()?,
+                        level,
                     })
                 })
                 .collect();
@@ -401,6 +402,80 @@ pub(super) fn meta_comps(
         })
         .collect();
     nonempty(comps, "MetaTFT comps")
+}
+
+/// Maps MetaTFT's 1-indexed bottom-to-top hex cell (`cell_1`..=`cell_28`)
+/// to our 0-indexed front-to-back board index (`0`..=`27`):
+/// `m = (n - 1) / 7`, `g = (n - 1) % 7 + 1`, `27 - ((1 + m) * 7 - g) == (3 - m) * 7 + (n - 1) % 7`.
+pub(super) fn meta_cell_to_board_index(cell: &str) -> Option<u8> {
+    let n: u8 = cell.strip_prefix("cell_")?.parse().ok()?;
+    if !(1..=28).contains(&n) {
+        return None;
+    }
+    let zero = n - 1;
+    Some((3 - zero / 7) * 7 + zero % 7)
+}
+
+pub(super) fn meta_positions(
+    detail: &Value,
+    units: &[Unit],
+    catalog: Option<&Catalog>,
+) -> BTreeMap<String, u8> {
+    let Some(units_pos) = detail
+        .pointer("/results/positioning/units")
+        .and_then(Value::as_object)
+    else {
+        return BTreeMap::new();
+    };
+    let build_rank: BTreeMap<&str, usize> = list(&detail["results"]["builds"])
+        .iter()
+        .filter_map(|row| identifier(&row["unit"]))
+        .enumerate()
+        .fold(BTreeMap::new(), |mut map, (index, id)| {
+            map.entry(id).or_insert(index);
+            map
+        });
+    let mut order: Vec<usize> = (0..units.len()).collect();
+    order.sort_by_key(|&idx| {
+        let unit = &units[idx];
+        let build = build_rank.get(unit.api_name.as_str()).copied();
+        let has_items = !unit.items.is_empty();
+        let cost = catalog
+            .and_then(|cat| cat.assets.champion_costs.get(&unit.api_name).copied())
+            .unwrap_or(0);
+        (
+            build.is_none(),
+            build.unwrap_or(usize::MAX),
+            !has_items,
+            std::cmp::Reverse(cost),
+            idx,
+        )
+    });
+    let mut occupied = [false; 28];
+    let mut placed = BTreeMap::new();
+    for idx in order {
+        let api_name = &units[idx].api_name;
+        let Some(entry) = units_pos.get(api_name) else {
+            continue;
+        };
+        let mut candidates: Vec<(u64, u8)> = list(&entry["positions"])
+            .iter()
+            .filter_map(|row| {
+                let board_index = meta_cell_to_board_index(row["cell"].as_str()?)?;
+                let count = row["count"].as_u64().unwrap_or(0);
+                Some((count, board_index))
+            })
+            .collect();
+        candidates.sort_by(|a, b| b.0.cmp(&a.0));
+        if let Some((_, board_index)) = candidates
+            .into_iter()
+            .find(|&(_, index)| !occupied[index as usize])
+        {
+            occupied[board_index as usize] = true;
+            placed.insert(api_name.clone(), board_index);
+        }
+    }
+    placed
 }
 
 fn legend_label(value: &Value) -> bool {

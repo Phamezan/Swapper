@@ -51,21 +51,29 @@ export function TftCompDetail({ comp, assets, traits, carries, onBack, onError, 
   onBack: () => void; onError: (message: string) => void; pin: ReactNode;
 }) {
   const tier = tierGroup(comp);
+  const tierText = comp.tier
+    ? comp.tier.toUpperCase() === "X" ? "Situational" : `${comp.tier} tier`
+    : null;
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
-  return <div onKeyDown={event => {
+  return <div className="tft-detail" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onBack(); }
   }}>
     <Button variant="ghost" type="button" className="tft-button tft-back" data-tft-back onClick={onBack}>
       <ChevronLeft size={14} aria-hidden />Comps
     </Button>
-    <PageHeader title={comp.name} actions={<>
-      <CompSourceLink comp={comp} onError={onError} />
-      {pin}
-    </>} />
+    <PageHeader
+      leading={tierText ? <Tooltip label={tierText}>
+        <span className="tft-detail-crest" data-tier={tier} tabIndex={0} role="img" aria-label={tierText}>
+          <TierCrest tier={tier} />
+        </span>
+      </Tooltip> : undefined}
+      title={comp.name}
+      actions={<>
+        <CompSourceLink comp={comp} onError={onError} />
+        {pin}
+      </>}
+    />
     <div className="tft-meta tft-detail-meta">
-      {comp.tier && <span className="tft-detail-tier"><TierCrest tier={tier} />
-        {comp.tier.toUpperCase() === "X" ? "Situational" : `${comp.tier} tier`}
-      </span>}
       <CompStyle comp={comp} />
     </div>
     <div className="tft-detail-grid">

@@ -5,10 +5,17 @@ mod parse;
 mod tests;
 
 use cache::{Cache, Entry};
-use model::{AugmentRating, BoardAssets, Catalog, Comp, ItemTier, Source};
+use futures_util::stream::{self, StreamExt};
+use model::{
+    AugmentRating, BoardAssets, Catalog, Comp, ItemTier, MetaComps, MetaPositionsCache,
+    PositionEntry, Source, Unit,
+};
 use serde_json::Value;
 use std::{
-    fs, io,
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    future::Future,
+    io,
     path::{Path, PathBuf},
     sync::OnceLock,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -16,13 +23,18 @@ use std::{
 
 const ACADEMY_API: &str = "https://tftacademy.com/api";
 const META_COMPS: &str = "https://api-hc.metatft.com/tft-comps-api/comps_data?queue=1100";
+const META_COMP_DETAILS: &str = "https://api-hc.metatft.com/tft-comps-api/comp_details";
 const META_COMP_AUGMENTS: &str = "https://api-hc.metatft.com/tft-comps-api/comp_augment_tiers";
 const META_AUGMENTS: &str = "https://api-hc.metatft.com/tft-stat-api/augments_tiers";
 const HANDBOOK_AUGMENTS: &str = "https://tfthandbook.com/api/airtable/s-tier-augments";
 const MAX_BODY: usize = 2 * 1024 * 1024;
+const MAX_POSITION_BATCH: usize = 24;
+const POSITION_CONCURRENCY: usize = 6;
+const META_POSITIONS_FILE: &str = "metatft-positions.json";
 static HTTP: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
 static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
 static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
+static META_POSITIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
 static META_RATINGS: Cache = Cache::new("metatft-augments.json");
 static HANDBOOK_RATINGS: Cache = Cache::new("tfthandbook-augments.json");
@@ -107,25 +119,164 @@ async fn academy_comps(
         .await
 }
 
-async fn meta_comps(
+async fn meta_comps_raw(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
-) -> Result<Entry<Vec<Comp>>, String> {
+) -> Result<Entry<MetaComps>, String> {
     METATFT_COMPS
         .load_entry(root, refresh, now(), async {
             let (data, lookup) =
                 tokio::join!(get_json(META_COMPS), optional_catalog(root, refresh));
             let data = data?;
-            let augments = match data["cluster_id"].as_u64() {
+            let cluster_id = data["cluster_id"].as_u64();
+            let augments = match cluster_id {
                 Some(cluster) => get_json(&format!("{META_COMP_AUGMENTS}?cluster_id={cluster}"))
                     .await
                     .ok(),
                 None => None,
             };
-            parse::meta_comps(&data, augments.as_ref(), loaded.or(lookup.as_ref()))
+            let comps = parse::meta_comps(&data, augments.as_ref(), loaded.or(lookup.as_ref()))?;
+            Ok(MetaComps { cluster_id, comps })
         })
         .await
+}
+
+fn read_positions_cache(root: &Path) -> MetaPositionsCache {
+    fs::read(root.join(META_POSITIONS_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn apply_positions(comp: &mut Comp, positions: &BTreeMap<String, u8>) {
+    for unit in &mut comp.units {
+        if let Some(&index) = positions.get(&unit.api_name) {
+            unit.board_index = Some(index);
+        }
+    }
+}
+
+async fn meta_comps(
+    root: &Path,
+    refresh: bool,
+    loaded: Option<&Catalog>,
+) -> Result<Entry<Vec<Comp>>, String> {
+    let entry = meta_comps_raw(root, refresh, loaded).await?;
+    let mut comps = entry.data.comps;
+    if let Some(cluster_id) = entry.data.cluster_id {
+        let _guard = META_POSITIONS_LOCK.lock().await;
+        let cached = read_positions_cache(root);
+        if cached.cluster_id == Some(cluster_id) {
+            for comp in &mut comps {
+                if let Some(cluster) = comp.id.strip_prefix("metatft:") {
+                    if let Some(pos) = cached.entries.get(cluster) {
+                        apply_positions(comp, &pos.positions);
+                    }
+                }
+            }
+        }
+    }
+    Ok(Entry {
+        fetched_at: entry.fetched_at,
+        data: comps,
+        stale: entry.stale,
+    })
+}
+
+async fn load_meta_positions<F, Fut>(
+    root: &Path,
+    cluster_id: u64,
+    targets: Vec<(String, Vec<Unit>)>,
+    catalog: Option<&Catalog>,
+    now_secs: u64,
+    fetch_detail: F,
+) -> Result<BTreeMap<String, BTreeMap<String, u8>>, String>
+where
+    F: Fn(u64, String) -> Fut,
+    Fut: Future<Output = Result<Value, String>>,
+{
+    let mut resolved = BTreeMap::new();
+    let mut stale_fallbacks: BTreeMap<String, BTreeMap<String, u8>> = BTreeMap::new();
+    let mut to_fetch: Vec<(String, Vec<Unit>)> = Vec::new();
+
+    {
+        let _guard = META_POSITIONS_LOCK.lock().await;
+        let cached = read_positions_cache(root);
+        let matching = cached.cluster_id == Some(cluster_id);
+        for (cluster, units) in targets {
+            let entry = matching
+                .then(|| cached.entries.get(&cluster))
+                .flatten();
+            if let Some(entry) = entry {
+                let fresh = now_secs
+                    .checked_sub(entry.fetched_at)
+                    .is_some_and(|age| age < cache::TTL);
+                if fresh {
+                    resolved.insert(format!("metatft:{cluster}"), entry.positions.clone());
+                    continue;
+                }
+                stale_fallbacks.insert(cluster.clone(), entry.positions.clone());
+            }
+            to_fetch.push((cluster, units));
+        }
+    }
+
+    if to_fetch.is_empty() {
+        return Ok(resolved);
+    }
+
+    let fetched: Vec<(String, Result<BTreeMap<String, u8>, String>)> = stream::iter(to_fetch)
+        .map(|(cluster, units)| {
+            let fut = fetch_detail(cluster_id, cluster.clone());
+            async move {
+                let parsed = fut
+                    .await
+                    .map(|detail| parse::meta_positions(&detail, &units, catalog));
+                (cluster, parsed)
+            }
+        })
+        .buffer_unordered(POSITION_CONCURRENCY)
+        .collect()
+        .await;
+
+    let mut fresh_entries: Vec<(String, BTreeMap<String, u8>)> = Vec::new();
+    for (cluster, result) in fetched {
+        match result {
+            Ok(positions) if !positions.is_empty() => {
+                resolved.insert(format!("metatft:{cluster}"), positions.clone());
+                fresh_entries.push((cluster, positions));
+            }
+            _ => {
+                if let Some(stale) = stale_fallbacks.remove(&cluster) {
+                    resolved.insert(format!("metatft:{cluster}"), stale);
+                }
+            }
+        }
+    }
+
+    if !fresh_entries.is_empty() {
+        let _guard = META_POSITIONS_LOCK.lock().await;
+        let mut cache = read_positions_cache(root);
+        if cache.cluster_id != Some(cluster_id) {
+            cache = MetaPositionsCache {
+                cluster_id: Some(cluster_id),
+                entries: BTreeMap::new(),
+            };
+        }
+        for (cluster, positions) in fresh_entries {
+            cache.entries.insert(
+                cluster,
+                PositionEntry {
+                    fetched_at: now_secs,
+                    positions,
+                },
+            );
+        }
+        cache::save_json(&root.join(META_POSITIONS_FILE), &cache)?;
+    }
+
+    Ok(resolved)
 }
 
 async fn optional_catalog(root: &Path, refresh: bool) -> Option<Catalog> {
@@ -216,6 +367,51 @@ pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, St
         Source::MetaTft => meta_comps(&root, false, None).await,
         Source::TftHandbook => Err("TFT Handbook comp data is unavailable".into()),
     }
+}
+
+#[tauri::command]
+pub(crate) async fn tft_meta_positions(
+    ids: Vec<String>,
+) -> Result<BTreeMap<String, BTreeMap<String, u8>>, String> {
+    let root = cache_root()?;
+    let (meta, lookup) = tokio::join!(
+        meta_comps_raw(&root, false, None),
+        optional_catalog(&root, false),
+    );
+    let meta = meta?.data;
+    let Some(cluster_id) = meta.cluster_id else {
+        return Ok(BTreeMap::new());
+    };
+    let mut wanted = BTreeSet::new();
+    let mut targets = Vec::new();
+    for id in ids {
+        if targets.len() >= MAX_POSITION_BATCH {
+            break;
+        }
+        let Some(cluster) = id.strip_prefix("metatft:") else {
+            continue;
+        };
+        if cluster.parse::<u64>().is_err() || !wanted.insert(cluster.to_owned()) {
+            continue;
+        }
+        if let Some(comp) = meta.comps.iter().find(|comp| comp.id == id) {
+            targets.push((cluster.to_owned(), comp.units.clone()));
+        }
+    }
+    if targets.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    load_meta_positions(
+        &root,
+        cluster_id,
+        targets,
+        lookup.as_ref(),
+        now(),
+        |cid, cluster| async move {
+            get_json(&format!("{META_COMP_DETAILS}?comp={cluster}&cluster_id={cid}")).await
+        },
+    )
+    .await
 }
 
 #[tauri::command]

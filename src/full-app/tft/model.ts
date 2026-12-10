@@ -1,5 +1,9 @@
 export const SOURCES = ["TFTAcademy", "MetaTFT"] as const;
 export type Source = typeof SOURCES[number];
+export const SOURCE_ICONS: Record<Source, string> = {
+  TFTAcademy: "https://tftacademy.com/favicon.svg",
+  MetaTFT: "https://www.metatft.com/MetaTFTLogo.png",
+};
 
 export type Unit = {
   api_name: string;
@@ -117,8 +121,22 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
     const color = assets?.trait_colors[id]?.[level];
     const tone = active ? TRAIT_TONES[color ?? [1, 3, 5, 6][level]] ?? "gold" : "inactive";
     return { id, count, tone, active };
-  }).sort((a, b) => TRAIT_ORDER.indexOf(b.tone) - TRAIT_ORDER.indexOf(a.tone)
-    || (b.count ?? 0) - (a.count ?? 0));
+  })
+    .filter(row => row.active)
+    .sort((a, b) => TRAIT_ORDER.indexOf(b.tone) - TRAIT_ORDER.indexOf(a.tone)
+      || (b.count ?? 0) - (a.count ?? 0));
+}
+
+export function applyBoardPositions(comp: Comp, positions?: Record<string, number>): Comp {
+  if (!positions) return comp;
+  let changed = false;
+  const units = comp.units.map(unit => {
+    const index = positions[unit.api_name];
+    if (index == null || unit.board_index === index) return unit;
+    changed = true;
+    return { ...unit, board_index: index };
+  });
+  return changed ? { ...comp, units } : comp;
 }
 
 export function dataAge(fetchedAt: number) {

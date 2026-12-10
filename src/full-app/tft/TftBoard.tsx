@@ -1,13 +1,17 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Tooltip } from "../ui/Tooltip";
 import { assetName, type Asset, type Assets, type Tier, type TraitRow, type Unit } from "./model";
 
 export function Art({ id, asset }: { id: string; asset?: Asset }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = asset?.icon_url ?? null;
+  const showImage = Boolean(url) && failedUrl !== url;
   const name = assetName(id, asset);
   return <span className="tft-art" aria-hidden>
-    <span>{name.slice(0, 2)}</span>
-    {asset?.icon_url && <img key={asset.icon_url} src={asset.icon_url} alt="" draggable={false} loading="lazy"
-      decoding="async" onError={event => { event.currentTarget.hidden = true; }} />}
+    {showImage
+      ? <img key={url} src={url!} alt="" draggable={false} loading="lazy"
+          decoding="async" onError={() => setFailedUrl(url)} />
+      : <span>{name.slice(0, 2)}</span>}
   </span>;
 }
 

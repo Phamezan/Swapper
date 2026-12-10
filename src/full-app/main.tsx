@@ -56,6 +56,7 @@ const appPageOf = (view: View): HostedPage => view === "runes" ? DRAFT_PAGE : vi
 const SEEN_PATCH_KEY = "pn-seen-patch";
 // The listing itself is cached for six hours by the backend; an hourly check is mostly a cache hit.
 const NOTES_CHECK_MS = 60 * 60 * 1000;
+const TFT_AMBIENT_ART = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 
 function App() {
   useUiScale();
@@ -432,7 +433,8 @@ function App() {
     .filter(item => !item.later && (item.requires !== "mods" || accounts?.customMods)).map(item => item.id)),
     ...APP_PAGES.map(item => item.id)];
 
-  return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={game === "league" && ambient ? { "--ambient-art": `url("${ambient}")` } as CSSProperties : undefined}>
+  const frameAmbient = game === "tft" ? TFT_AMBIENT_ART : game === "league" ? ambient : null;
+  return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={frameAmbient ? { "--ambient-art": `url("${frameAmbient}")` } as CSSProperties : undefined}>
     <TitleBar canBack={history.index > 0} canForward={history.index < history.stack.length - 1} onBack={() => travel(-1)} onForward={() => travel(1)}
       trail={trail} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
       onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages}

@@ -60,6 +60,123 @@ fn meta_comps_join_builds_and_parse_trait_levels() {
 }
 
 #[test]
+fn meta_cell_flip_matches_metatft_board_layout() {
+    // Verified against MetaTFT cluster 430008 (Swiftstriker Kayle) screenshot 10.
+    let expected = [
+        ("cell_22", Some(0)),  // Olaf: front-left
+        ("cell_23", Some(1)),  // Galio
+        ("cell_24", Some(2)),  // Swain
+        ("cell_25", Some(3)),  // Yorick
+        ("cell_26", Some(4)),  // Locke
+        ("cell_28", Some(6)),  // front-right
+        ("cell_15", Some(7)),  // row 1 left
+        ("cell_21", Some(13)), // row 1 right
+        ("cell_8", Some(14)),  // row 2 left
+        ("cell_14", Some(20)), // Smeech: row 2 right
+        ("cell_1", Some(21)),  // Kayle: back-left
+        ("cell_2", Some(22)),  // Mel
+        ("cell_7", Some(27)),  // Bard: back-right
+        ("cell_0", None),
+        ("cell_29", None),
+        ("bad", None),
+    ];
+    for (cell, want) in expected {
+        assert_eq!(parse::meta_cell_to_board_index(cell), want, "cell={cell}");
+    }
+}
+
+#[test]
+fn meta_positions_map_cells_and_resolve_collisions_by_carry_priority() {
+    let unit = |name: &str, items: &[&str]| super::model::Unit {
+        api_name: name.into(),
+        stars: Some(2),
+        items: items.iter().map(|s| (*s).into()).collect(),
+        board_index: None,
+    };
+    let units = vec![
+        unit("DA_Bard19", &[]),
+        unit("DA_Kayle19", &["DA_GuinsoosRageblade"]),
+        unit("DA_Yorick19", &["DA_GargoyleStoneplate"]),
+        unit("DA_Smeech19", &[]),
+    ];
+    // Kayle and Bard both prefer cell_1, but Kayle is first in builds so Kayle gets cell_1 (21)
+    // and Bard falls back to cell_7 (27). Positions are intentionally out of count order.
+    let detail = json!({"results": {
+        "builds": [{"unit": "DA_Kayle19"}, {"unit": "DA_Yorick19"}],
+        "positioning": {"units": {
+            "DA_Kayle19": {"positions": [{"cell": "cell_7", "count": 50}, {"cell": "cell_1", "count": 200}]},
+            "DA_Bard19": {"positions": [{"cell": "cell_1", "count": 100}, {"cell": "cell_7", "count": 80}]},
+            "DA_Yorick19": {"positions": [{"cell": "cell_25", "count": 160}]},
+            "DA_Smeech19": {"positions": [{"cell": "cell_14", "count": 17}]}
+        }}
+    }});
+    let placed = parse::meta_positions(&detail, &units, None);
+    assert_eq!(placed.get("DA_Kayle19"), Some(&21));
+    assert_eq!(placed.get("DA_Bard19"), Some(&27));
+    assert_eq!(placed.get("DA_Yorick19"), Some(&3));
+    assert_eq!(placed.get("DA_Smeech19"), Some(&20));
+    // Missing positioning never fabricates cells.
+    assert!(parse::meta_positions(&json!({"results": {}}), &units, None).is_empty());
+}
+
+#[tokio::test]
+async fn meta_positions_cache_respects_ttl_and_serves_stale_on_error() {
+    let path = std::env::temp_dir().join(format!("swapper-tft-pos-{}", uuid::Uuid::new_v4()));
+    let units = vec![super::model::Unit {
+        api_name: "DA_Kayle19".into(),
+        stars: Some(2),
+        items: vec![],
+        board_index: None,
+    }];
+    let detail = json!({"results": {"positioning": {"units": {
+        "DA_Kayle19": {"positions": [{"cell": "cell_1", "count": 100}]}
+    }}}});
+    let first = super::load_meta_positions(
+        &path,
+        430,
+        vec![("430008".into(), units.clone())],
+        None,
+        100,
+        |_, _| {
+            let detail = detail.clone();
+            async move { Ok(detail) }
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(first["metatft:430008"]["DA_Kayle19"], 21);
+
+    // Within TTL: never hits network.
+    let cached = super::load_meta_positions(
+        &path,
+        430,
+        vec![("430008".into(), units.clone())],
+        None,
+        100 + cache::TTL - 1,
+        |_, _| async { panic!("fresh positions cache fetched again") },
+    )
+    .await
+    .unwrap();
+    assert_eq!(cached["metatft:430008"]["DA_Kayle19"], 21);
+
+    // Past TTL with network error: serves stale entry.
+    let stale = super::load_meta_positions(
+        &path,
+        430,
+        vec![("430008".into(), units)],
+        None,
+        100 + cache::TTL,
+        |_, _| async { Err("offline".into()) },
+    )
+    .await
+    .unwrap();
+    assert_eq!(stale["metatft:430008"]["DA_Kayle19"], 21);
+
+    std::fs::remove_file(path.join("metatft-positions.json")).unwrap();
+    std::fs::remove_dir(path).unwrap();
+}
+
+#[test]
 fn ratings_skip_all_legend_rows_before_caching() {
     let meta = json!({"content": {"content": {"tierList": [{"label": "S", "content": [
         {"id": "TFT9_Legend_Augment_Gold", "type": "augment", "avg": 3.1, "winRate": 0.9},
