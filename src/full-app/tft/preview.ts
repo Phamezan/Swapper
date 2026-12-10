@@ -60,20 +60,28 @@ trait("DA_Prodigy19", "Prodigy", [2, 3, 4, 5], [1, 3, 3, 5], ["Ahri", "Malzahar"
 trait("DA_KDA19", "K/DA", [3, 5, 7], [1, 3, 5], ["Ahri", "Alune"]);
 trait("DA_Malzahar19_UniqueTrait", "Composer", [1], [4], ["Malzahar"]);
 trait("DA_Renegade19", "Renegade", [2, 3, 4, 5], [1, 3, 3, 5], ["Qiyana", "Gragas", "Evelynn"]);
+catalog.traits.DA_Jazz19 = asset("traits", "DA_Jazz19", "Jazz");
+catalog.champion_traits[unitIds.Vayne] = { DA_Jazz19: 1 };
+catalog.traits.DA_Marksman19 = asset("traits", "DA_Marksman19", "Marksman");
+catalog.champion_traits[unitIds.Graves] = { DA_Marksman19: 1 };
+const abilityIcon = (id: string) => `${icons}/champions/champion_abilities/${id}.webp`;
 catalog.champion_cards![unitIds.Vayne] = {
-  role: "Attack Marksman", ability_name: "Darkest Hour", mana: 50,
+  role: "Attack Marksman", ability_name: "Darkest Hour", ability_icon: abilityIcon(unitIds.Vayne), mana: 50,
   ability: 'Tumble and deal <stat type="ad">175/265/400</stat> physical damage plus <stat type="true">20%</stat> of the target\'s max Health.',
   recommended: ["DA_GuinsoosRageblade", "DA_KrakensFury", "DA_LastWhisper"],
+  stats: { hp: 850, ad: 62, armor: 40, mr: 40, as: 0.8, range: 5 },
 };
 catalog.champion_cards![unitIds.Graves] = {
-  role: "Attack Carry", ability_name: "Collateral Damage", mana: 40,
+  role: "Attack Carry", ability_name: "Collateral Damage", ability_icon: abilityIcon(unitIds.Graves), mana: 40,
   ability: 'Fire a shell that deals <stat type="ad">150/220/400</stat> physical damage and knocks the target back.',
   recommended: ["DA_GargoyleStoneplate", "DA_SteraksGage"],
+  stats: { hp: 800, ad: 70, armor: 35, mr: 35, as: 0.75, range: 3 },
 };
 catalog.champion_cards![unitIds.Zac] = {
-  role: "Tank", ability_name: "Stretch", mana: 60,
+  role: "Tank", ability_name: "Stretch", ability_icon: abilityIcon(unitIds.Zac), mana: 60,
   ability: 'Split off a blob that stuns and deals <stat type="ap">200/300/500</stat> magic damage.',
   recommended: [],
+  stats: { hp: 950, ad: 55, armor: 45, mr: 45, as: 0.6, range: 1 },
 };
 
 function unit(name: Champion, board_index: number | null, ...items: string[]): Unit {

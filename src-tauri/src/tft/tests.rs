@@ -341,7 +341,11 @@ async fn cache_checks_ttl_and_serves_stale_on_network_failure() {
 #[test]
 fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     let champions = json!({"champions": [{
-        "apiName": "DA_Vayne19", "name": "Vayne", "set": 19, "cost": 4, "traitContributions": {"DA_Jazz19": 1}
+        "apiName": "DA_Vayne19", "name": "Vayne", "set": 19, "cost": 4, "traitContributions": {"DA_Jazz19": 1},
+        "role": "Attack Marksman", "abilityName": "Darkest Hour",
+        "ability": "Deal <stat type=\"ad\">175</stat> physical damage.",
+        "recommendedItems": ["DA_Jazz19_Emblem"],
+        "stats": {"hp": 850, "ad": 62, "ar": 40, "mr": 40, "as": 0.8, "mana": 50, "range": 5}
     }]});
     let items = json!({"items": [{"apiName": "DA_Jazz19_Emblem", "name": "Jazz Emblem", "trait": "DA_Jazz19"}]});
     let augments = json!({"augments": [
@@ -354,6 +358,20 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     let set = parse::academy_set(&champions).unwrap();
     let catalog = parse::catalog(set, &champions, &items, &augments, &wisps, &traits).unwrap();
     assert_eq!(catalog.assets.champion_costs["DA_Vayne19"], 4);
+    let card = &catalog.assets.champion_cards["DA_Vayne19"];
+    assert_eq!(card.mana, Some(50));
+    assert_eq!(card.recommended, ["DA_Jazz19_Emblem"]);
+    assert_eq!(
+        card.ability_icon.as_deref(),
+        Some("https://assets.tftacademy.com/champions/champion_abilities/DA_Vayne19.webp")
+    );
+    let stats = card.stats.as_ref().unwrap();
+    assert_eq!(stats.hp, Some(850.0));
+    assert_eq!(stats.ad, Some(62.0));
+    assert_eq!(stats.armor, Some(40.0));
+    assert_eq!(stats.mr, Some(40.0));
+    assert_eq!(stats.attack_speed, Some(0.8));
+    assert_eq!(stats.range, Some(5));
     assert_eq!(catalog.assets.trait_colors["DA_Jazz19"], [1, 5]);
     assert_eq!(
         catalog.assets.champions["DA_Vayne19"].icon_url.as_deref(),

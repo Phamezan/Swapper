@@ -32,28 +32,51 @@ function HexFace({ unit, assets, board, added = false }: {
   </span>;
 }
 
+function statLine(label: string, value: number | null | undefined, decimals = 0) {
+  if (value == null || !Number.isFinite(value)) return null;
+  const text = decimals ? value.toFixed(decimals).replace(/\.?0+$/, "") : String(Math.round(value));
+  return { label, text };
+}
+
 function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
   const champion = assets?.champions[unit.api_name];
   const name = assetName(unit.api_name, champion);
   const card = assets?.champion_cards?.[unit.api_name];
   const [splash, setSplash] = useState(splashUrl(name));
+  const [iconFailed, setIconFailed] = useState(false);
   const cost = assets?.champion_costs[unit.api_name];
   const traits = Object.keys(assets?.champion_traits[unit.api_name] ?? {});
-  const recommended = (unit.items.length ? unit.items : card?.recommended ?? []).slice(0, 8);
+  const recommended = (card?.recommended ?? []).slice(0, 8);
   const ability = card?.ability ? abilityParts(card.ability) : [];
+  const showAbility = Boolean(card?.ability_name) || ability.length > 0;
+  const showIcon = Boolean(card?.ability_icon) && !iconFailed;
+  const stats = [
+    statLine("HP", card?.stats?.hp),
+    statLine("AD", card?.stats?.ad),
+    statLine("Armour", card?.stats?.armor),
+    statLine("MR", card?.stats?.mr),
+    statLine("AS", card?.stats?.as, 2),
+    statLine("Range", card?.stats?.range),
+  ].filter(row => row != null);
   return <div className="tft-unit-card">
     <header className="tft-unit-splash">
       {splash && <img src={splash} alt="" onError={() => setSplash(null)} />}
       <div>
         <strong>{name}</strong>
-        <span>{[cost != null ? `${cost} cost` : null, card?.role].filter(Boolean).join(" ")}</span>
+        {(cost != null || card?.role) && <span>
+          {cost != null && <b className="tft-unit-cost">{cost} cost</b>}
+          {card?.role}
+        </span>}
       </div>
     </header>
     {traits.length > 0 && <div className="tft-unit-traits">
       {traits.map(id => <span key={id}><Art id={id} asset={assets?.traits[id]} />{assetName(id, assets?.traits[id])}</span>)}
     </div>}
-    {ability.length > 0 && <div className="tft-unit-ability">
-      <Art id={unit.api_name} asset={champion} />
+    {stats.length > 0 && <dl className="tft-unit-stats">
+      {stats.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.text}</dd></div>)}
+    </dl>}
+    {showAbility && <div className="tft-unit-ability" data-icon={showIcon || undefined}>
+      {showIcon && <img src={card!.ability_icon!} alt="" draggable={false} onError={() => setIconFailed(true)} />}
       <div>
         <strong>{card?.ability_name ?? "Ability"}{card?.mana != null && <em>{card.mana} mana</em>}</strong>
         {ability.length > 0 && <p>{ability.map((part, index) =>
@@ -62,7 +85,9 @@ function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
     </div>}
     {recommended.length > 0 && <div className="tft-unit-rec">
       <span>Recommended items</span>
-      <div>{recommended.map((id, index) => <Art key={index} id={id} asset={assets?.items[id]} />)}</div>
+      <div>{recommended.map(id => <span className="tft-unit-item" key={id}>
+        <Art id={id} asset={assets?.items[id]} />{assetName(id, assets?.items[id])}
+      </span>)}</div>
     </div>}
   </div>;
 }

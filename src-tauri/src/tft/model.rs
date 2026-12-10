@@ -59,13 +59,33 @@ pub(crate) struct LevelPack {
     pub curve: Vec<LevelStep>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub(crate) struct ChampionStats {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ad: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armor: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mr: Option<f32>,
+    #[serde(default, rename = "as", skip_serializing_if = "Option::is_none")]
+    pub attack_speed: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<u8>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct ChampionCard {
     pub role: Option<String>,
     pub ability_name: Option<String>,
     pub ability: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ability_icon: Option<String>,
     pub mana: Option<u16>,
     pub recommended: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<ChampionStats>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]

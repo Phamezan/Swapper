@@ -158,10 +158,13 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
       </>}
     />
     {variants.length > 1 && <div className="tft-variants" role="group" aria-label="Board variations">
-      {variants.map(variant => <Button key={variant.id} type="button" variant="ghost" className="tft-button tft-variant"
-        aria-pressed={variant.id === comp.id} onClick={() => { if (variant.id !== comp.id) onOpen(variant); }}>
-        <i data-tier={tierGroup(variant)}>{tierGroup(variant)}</i>{variant.name}
-      </Button>)}
+      {variants.map(variant => {
+        const letter = tierGroup(variant);
+        return <Button key={variant.id} type="button" variant="ghost" className="tft-button tft-variant" data-tier={letter}
+          aria-pressed={variant.id === comp.id} onClick={() => { if (variant.id !== comp.id) onOpen(variant); }}>
+          <i data-tier={letter}>{letter}</i>{variant.name}
+        </Button>;
+      })}
     </div>}
     {splash && <img className="tft-detail-splash" src={splash} alt="" onError={() => setFailedSplash(carryName)} />}
     <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} /></div>

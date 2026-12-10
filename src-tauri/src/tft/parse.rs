@@ -176,14 +176,43 @@ fn clip(value: &Value, max_chars: usize) -> Option<String> {
     (!clipped.is_empty()).then_some(clipped)
 }
 
+fn stat_num(stats: &Value, key: &str) -> Option<f32> {
+    let number = stats.get(key)?.as_f64().filter(|number| number.is_finite())?;
+    (0.0..=100_000.0).contains(&number).then_some(number as f32)
+}
+
+fn champion_stats(stats: &Value) -> Option<ChampionStats> {
+    if !stats.is_object() {
+        return None;
+    }
+    let range = stat_num(stats, "range").filter(|range| (0.0..=30.0).contains(range));
+    let parsed = ChampionStats {
+        hp: stat_num(stats, "hp"),
+        ad: stat_num(stats, "ad"),
+        armor: stat_num(stats, "ar"),
+        mr: stat_num(stats, "mr"),
+        attack_speed: stat_num(stats, "as"),
+        range: range.map(|range| range.round() as u8),
+    };
+    (parsed != ChampionStats::default()).then_some(parsed)
+}
+
 fn champion_card(row: &Value) -> ChampionCard {
     let mana = row["stats"]["mana"].as_f64().filter(|mana| mana.is_finite() && (0.0..=10_000.0).contains(mana));
+    let ability_name = clip(&row["abilityName"], 80);
+    let ability = clip(&row["ability"], 2000);
+    let ability_icon = (ability_name.is_some() || ability.is_some())
+        .then(|| identifier(&row["apiName"]))
+        .flatten()
+        .map(|id| format!("{ICONS}/champions/champion_abilities/{id}.webp"));
     ChampionCard {
         role: clip(&row["role"], 80),
-        ability_name: clip(&row["abilityName"], 80),
-        ability: clip(&row["ability"], 2000),
+        ability_name,
+        ability,
+        ability_icon,
         mana: mana.map(|mana| mana.round() as u16),
         recommended: ids(&row["recommendedItems"]).take(12).map(str::to_owned).collect(),
+        stats: champion_stats(&row["stats"]),
     }
 }
 

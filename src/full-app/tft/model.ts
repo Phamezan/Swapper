@@ -42,12 +42,23 @@ export type LevelBoard = {
 export type LevelStep = { label: string; level: number; roll: boolean };
 export type LevelPack = { boards: LevelBoard[]; curve: LevelStep[] };
 
+export type ChampionStats = {
+  hp?: number | null;
+  ad?: number | null;
+  armor?: number | null;
+  mr?: number | null;
+  as?: number | null;
+  range?: number | null;
+};
+
 export type ChampionCard = {
   role?: string | null;
   ability_name?: string | null;
   ability?: string | null;
+  ability_icon?: string | null;
   mana?: number | null;
   recommended?: string[];
+  stats?: ChampionStats | null;
 };
 
 export type CompList = { data: Comp[]; fetched_at: number; stale: boolean };
@@ -194,22 +205,56 @@ export function splashUrl(name: string) {
   return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/${slug}/skins/base/images/${slug}_splash_centered_0.jpg`;
 }
 
-/** Same main carry, and at least half of the smaller board (minimum three units). */
-export function relatedComps(comp: Comp, comps: Comp[]) {
-  const main = comp.main_champion;
-  if (!main) return [];
+/** Same source and main carry, at least three shared units, and at least half the smaller board. */
+function sharesBoard(comp: Comp, other: Comp) {
+  if (other.source !== comp.source || !comp.main_champion || other.main_champion !== comp.main_champion) return false;
+  if (other.id === comp.id) return true;
   const mine = new Set(comp.units.map(unit => unit.api_name));
-  const rows = comps.filter(other => {
-    if (other.source !== comp.source) return false;
-    if (other.id === comp.id) return true;
-    if (other.main_champion !== main) return false;
-    const theirs = new Set(other.units.map(unit => unit.api_name));
-    let shared = 0;
-    for (const id of mine) if (theirs.has(id)) shared += 1;
-    const smaller = Math.min(mine.size, theirs.size);
-    return shared >= 3 && shared * 2 >= smaller;
-  });
-  return rows.length > 1 ? rows : [];
+  const theirs = new Set(other.units.map(unit => unit.api_name));
+  let shared = 0;
+  for (const id of mine) if (theirs.has(id)) shared += 1;
+  const smaller = Math.min(mine.size, theirs.size);
+  return shared >= 3 && shared * 2 >= smaller;
+}
+
+/** Connected cluster for this comp, in source order. Empty when it has no variants. */
+export function relatedComps(comp: Comp, comps: Comp[]) {
+  if (!comp.main_champion) return [];
+  const pool = comps.filter(other => other.source === comp.source && other.main_champion === comp.main_champion);
+  const rows = pool.some(other => other.id === comp.id) ? pool : [comp, ...pool];
+  const seen = new Set<string>();
+  const queue = [comp];
+  const cluster: Comp[] = [];
+  while (queue.length) {
+    const current = queue.pop();
+    if (!current || seen.has(current.id)) continue;
+    seen.add(current.id);
+    cluster.push(current);
+    for (const other of rows) {
+      if (!seen.has(other.id) && sharesBoard(current, other)) queue.push(other);
+    }
+  }
+  if (cluster.length < 2) return [];
+  const order = new Map(comps.map((row, index) => [row.id, index]));
+  return cluster.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+export type CompGroup = { comp: Comp; variants: Comp[] };
+
+/** One overview row per variant cluster. Best tier wins. A tie keeps source order. */
+export function compGroups(comps: Comp[]): CompGroup[] {
+  const claimed = new Set<string>();
+  const groups: CompGroup[] = [];
+  for (const comp of comps) {
+    if (claimed.has(comp.id)) continue;
+    const variants = relatedComps(comp, comps);
+    const members = variants.length > 0 ? variants : [comp];
+    for (const member of members) claimed.add(member.id);
+    const best = members.reduce((pick, row) =>
+      TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
+    groups.push({ comp: best, variants: members });
+  }
+  return groups;
 }
 
 export function readStored(key: string) {

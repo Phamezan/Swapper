@@ -1,0 +1,53 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { compGroups, relatedComps } from "./model.ts";
+
+const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
+
+function comp(id, name, tier, units, source = "TFTAcademy") {
+  return {
+    id, name, tier, source, source_url: "https://tftacademy.com", set: 19,
+    units, traits: [], augments: [], stage_tips: [], style: null, difficulty: null,
+    main_champion: "v", early_units: [], carousel: [],
+  };
+}
+
+const graves = comp("a", "Vayne Graves", "A", unit("v", "g", "z", "k", "y"));
+const juggs = comp("b", "AD Juggs (Vayne)", "A", unit("v", "g", "z", "k", "m"));
+const jazz = comp("c", "Jazz Vayne", "B", unit("v", "g", "z", "y", "m"));
+const bridge = comp("bridge", "Bridge", "A", unit("v", "1", "2", "3"));
+const side = comp("side", "Side", "C", unit("v", "1", "2", "9"));
+const far = comp("far", "Far", "A", unit("v", "2", "9", "8"));
+
+test("same carry and board collapse to one row in the best tier, source order on a tie", () => {
+  const kayle = comp("kayle", "Kayle", "A", unit("k", "g", "z", "y", "m"));
+  kayle.main_champion = "k";
+  const groups = compGroups([graves, juggs, jazz, kayle]);
+  const vayne = groups.find(group => group.variants.some(row => row.id === "a"));
+  assert.equal(groups.length, 2);
+  assert.equal(vayne.comp.id, "a");
+  assert.equal(vayne.variants.map(row => row.id).join(","), "a,b,c");
+  assert.deepEqual(compGroups([juggs, graves, { ...jazz, tier: "S" }]).map(group => group.comp.id), ["c"]);
+  assert.equal(compGroups([graves, juggs])[0].comp.id, "a");
+});
+
+test("a shared carry with too little of the board stays its own comp, and sources stay apart", () => {
+  assert.equal(compGroups([comp("thin-a", "A", "A", unit("v", "1", "2", "3")), comp("thin-b", "B", "A", unit("v", "1", "9", "8"))]).length, 2);
+  const otherSource = { ...juggs, id: "meta", source: "MetaTFT" };
+  const groups = compGroups([graves, otherSource]);
+  assert.deepEqual(groups.map(group => group.comp.id), ["a", "meta"]);
+});
+
+test("variants connected through a middle board stay one cluster", () => {
+  const cluster = relatedComps(bridge, [bridge, side, far]);
+  assert.deepEqual(cluster.map(row => row.id), ["bridge", "side", "far"]);
+  assert.equal(compGroups([bridge, side, far])[0].variants.length, 3);
+});
+
+test("a search for any variant name still finds that comp before grouping", () => {
+  const query = "jazz";
+  const eligible = [graves, juggs, jazz].filter(row => row.name.toLowerCase().includes(query));
+  const groups = compGroups(eligible);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].comp.name, "Jazz Vayne");
+});
