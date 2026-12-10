@@ -220,6 +220,13 @@ export function tftPreview(params: URLSearchParams) {
       return Object.fromEntries(wanted.filter(id => id in metaPositions).map(id => [id, metaPositions[id]]));
     },
     tft_assets: () => catalog,
+    tft_augment_ratings: () => [
+      { augment_api_name: "DA_GlassCannon_Gold", provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier: "S", avg_placement: 4.12, pick_rate: 0.04 },
+      { augment_api_name: "DA_Staffsmith", provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier: "A", avg_placement: 4.35, pick_rate: 0.03 },
+      { augment_api_name: "DA_CasterApprentice", provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier: "B", avg_placement: 4.51, pick_rate: 0.02 },
+      { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
+      { augment_api_name: "DA_CommerceCore", provider: "TFT Handbook", source_url: "https://tfthandbook.com/augments", tier: "A", avg_placement: 4.2, pick_rate: null },
+    ],
     tft_pinned_comp_get: () => pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
       pinned = typeof id === "string" ? id : null;
