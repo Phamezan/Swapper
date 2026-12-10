@@ -181,7 +181,7 @@ Your settings file was not changed. Close programs that may be using it and star
             runes::spawn_watch(app.handle().clone());
             client_health::spawn(app.handle().clone());
             lifecycle::spawn_session_refresh(app.handle().clone());
-            tft_history::spawn_watch();
+            tft_history::spawn_watch(app.handle().clone());
             app.handle().plugin(tauri_plugin_notification::init())?;
             app.handle().plugin(tauri_plugin_dialog::init())?;
             app.handle()
@@ -318,6 +318,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 full_app::comps::comps_save_overrides,
                 full_app::comps::comps_resolve,
                 tft::tft_comps,
+                tft::tft_comp_list,
                 tft::tft_augment_ratings,
                 tft::tft_item_tiers,
                 tft::tft_assets,

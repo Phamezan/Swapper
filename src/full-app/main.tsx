@@ -45,10 +45,11 @@ import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 const Champions = lazy(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
+const TftComps = lazy(() => import("./tft/TftComps"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
 type MatchLocation = `Match:${number}` | `Match:${number}:${string}`;
-type Page = "Dashboard" | "Tier list & Builds" | "Matchups" | "Comps" | "VODs" | "Patch notes" | "Custom mods" | MatchLocation | `Player:${string}`;
+type Page = "Dashboard" | "Tier list & Builds" | "Matchups" | "Comps" | "TFT Comps" | "VODs" | "Patch notes" | "Custom mods" | MatchLocation | `Player:${string}`;
 type AppPage = "Accounts" | "Champion select" | "Settings";
 type Location = Page | AppPage;
 // Pages hosted by the flyout's own App component, and the App view each opens.
@@ -57,6 +58,7 @@ const appPageOf = (view: View): AppPage => view === "runes" ? "Champion select" 
 const groups: { label: string; items: [Location, typeof DashboardIcon][] }[] = [
   { label: "Overview", items: [["Dashboard", DashboardIcon]] },
   { label: "Champions", items: [["Tier list & Builds", TierlistIcon], ["Matchups", MatchupsIcon], ["Comps", CompsIcon], ["VODs", PlayIcon], ["Patch notes", PatchNotesIcon], ["Champion select", DraftIcon]] },
+  { label: "TFT", items: [["TFT Comps", CompsIcon]] },
   { label: "Swapper", items: [["Accounts", AccountsIcon], ["Settings", SettingsIcon]] },
 ];
 const SEEN_PATCH_KEY = "pn-seen-patch";
@@ -401,13 +403,14 @@ function App() {
         </Popover.Root>
         <nav ref={navRef} aria-label="Swapper pages">
           {groups.map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
+            {group.label === "TFT" && <span className="tft-nav-label" aria-hidden>TFT</span>}
             {/* Champion select only shows while there is one (or its game) to show. */}
             {group.items.filter(([label]) => label !== "Champion select" || inChampSelect || inGame).map(([label, Icon]) => <Fragment key={label}>
               {group.label === "Swapper" && label === "Settings" && accounts?.customMods && <button aria-label="Custom mods" aria-current={current === "Custom mods" ? "page" : undefined} onClick={() => sidebarGo("Custom mods")}>
                 <ModsIcon size={19} aria-hidden /><span className="nav-item-label">Custom mods</span>
               </button>}
               <button key={label} aria-label={pageLabel(label)} aria-current={current === label ? "page" : undefined} onClick={() => sidebarGo(label)}>
-                <Icon size={19} aria-hidden /><span className="nav-item-label">{pageLabel(label)}</span>
+                <Icon size={19} aria-hidden /><span className="nav-item-label">{label === "TFT Comps" ? "Comps" : pageLabel(label)}</span>
               {label === "Patch notes" && notesPatch && seenPatch !== notesPatch && current !== label && <Tooltip label={`Patch ${displayPatch(notesPatch)} notes are out`}><span className="nav-badge new">NEW!</span></Tooltip>}
               {label === "Champion select" && (inChampSelect || inGame) && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
               </button>
@@ -424,7 +427,7 @@ function App() {
         {headerMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
             {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
-          : page !== "VODs" && page !== "Comps" && page !== "Custom mods" && page !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(page)}
+          : page !== "VODs" && page !== "Comps" && page !== "TFT Comps" && page !== "Custom mods" && page !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(page)}
             actions={page === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {page === "VODs" ? null : page === "Dashboard"
@@ -438,6 +441,7 @@ function App() {
               onOpenMatch={(game, region) => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); visitedMatchRegions.current.set(target, region ?? null); go(target); }} /></Suspense>
           : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={page} game={selectedMatch} riotId={matchPlayer} region={selectedMatchRegion} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
           : page === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
+          : page === "TFT Comps" ? <Suspense fallback={null}><TftComps /></Suspense>
           : page === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
           : page === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(() => refresh()); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(() => refresh()); }} />
           : <Suspense fallback={<Skeleton label="Loading champion tools" rows={6} height={52} />}>

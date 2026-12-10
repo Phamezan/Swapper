@@ -75,6 +75,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .sidebar { min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 12px; background: var(--fa-frame); }
 :where(.dash-scope) nav { display: grid; gap: 18px; padding-top: 6px; }
 :where(.dash-scope) .nav-group { display: grid; gap: 2px; }
+.tft-nav-label { padding: 4px 10px 0; color: var(--ui-text-3); font-size: var(--ui-caption); }
 :where(.dash-scope) .nav-label { padding: 0 12px 6px; color: var(--text-muted); font-size: 10.5px; font-weight: 600; font-variant: all-small-caps; letter-spacing: .09em; }
 :where(.dash-scope) nav button { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary); font-size: 13.5px; text-align: left; }
 :where(.dash-scope) nav button:hover { background: var(--fa-panel); color: var(--text-primary); }

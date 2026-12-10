@@ -5,9 +5,11 @@ use tokio::sync::Mutex;
 pub(super) const TTL: u64 = 6 * 60 * 60;
 
 #[derive(Deserialize, Serialize)]
-struct Entry<T> {
-    fetched_at: u64,
-    data: T,
+pub(crate) struct Entry<T> {
+    pub fetched_at: u64,
+    pub data: T,
+    #[serde(skip_deserializing)]
+    pub stale: bool,
 }
 
 pub(super) struct Cache {
@@ -30,6 +32,16 @@ impl Cache {
         now: u64,
         fetch: impl Future<Output = Result<T, String>>,
     ) -> Result<T, String> {
+        Ok(self.load_entry(root, refresh, now, fetch).await?.data)
+    }
+
+    pub(super) async fn load_entry<T: DeserializeOwned + Serialize>(
+        &self,
+        root: &Path,
+        refresh: bool,
+        now: u64,
+        fetch: impl Future<Output = Result<T, String>>,
+    ) -> Result<Entry<T>, String> {
         let _guard = self.lock.lock().await;
         let path = root.join(self.file);
         let cached: Option<Entry<T>> = fs::read(&path)
@@ -41,7 +53,7 @@ impl Cache {
                     .is_some_and(|age| age < TTL)
             })
         {
-            return Ok(cached.unwrap().data);
+            return Ok(cached.unwrap());
         }
 
         match fetch.await {
@@ -49,12 +61,13 @@ impl Cache {
                 let entry = Entry {
                     fetched_at: now,
                     data,
+                    stale: false,
                 };
                 save_json(&path, &entry)?;
-                Ok(entry.data)
+                Ok(entry)
             }
             Err(error) if !refresh => cached
-                .map(|entry| entry.data)
+                .map(|entry| Entry { stale: true, ..entry })
                 .ok_or_else(|| format!("{error}. No cached {} data available.", self.file)),
             Err(error) => Err(error),
         }

@@ -7,11 +7,12 @@ pub(crate) fn validate_guide_source_url(raw: &str) -> Result<Url, String> {
         || url.password().is_some()
         || !matches!(
             url.host_str(),
-            // Same hosts as HOSTS in the guides repo's scripts/validate.mjs; a guide citing any other host is dropped.
+            // League guide references plus the TFT comp providers.
             Some("mobafire.com" | "www.mobafire.com" | "docs.google.com"
                 | "youtube.com" | "www.youtube.com" | "youtu.be"
                 | "reddit.com" | "www.reddit.com" | "old.reddit.com" | "lolmatchups.gg"
-                | "www.inven.co.kr" | "talk.op.gg" | "mobalytics.gg" | "riven.saltyy.at")
+                | "www.inven.co.kr" | "talk.op.gg" | "mobalytics.gg" | "riven.saltyy.at"
+                | "tftacademy.com" | "www.metatft.com")
         )
     {
         return Err("That guide link isn't allowed. Use an HTTPS link.".to_string());
@@ -57,6 +58,8 @@ mod tests {
             "https://www.inven.co.kr/board/lol/2778",
             "https://talk.op.gg/s/lol/free/1",
             "https://riven.saltyy.at/",
+            "https://tftacademy.com/tierlist/comps/set-19-vayne-graves",
+            "https://www.metatft.com/comps#row_430000",
         ] {
             assert!(validate_guide_source_url(raw).is_ok(), "{raw}");
         }

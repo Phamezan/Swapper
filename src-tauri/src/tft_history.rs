@@ -2,6 +2,7 @@
 //! game, so Swapper copies it, unchanged, to `<data root>/tft-history/<gameId>.json`.
 
 use std::{fs, io, path::Path, path::PathBuf, time::Duration};
+use tauri::{AppHandle, Emitter};
 
 const POLL: Duration = Duration::from_secs(3);
 
@@ -11,23 +12,40 @@ fn half_written(error: &io::Error) -> bool {
 }
 
 /// Stores the game in `source` unless its `gameId` is already stored.
-fn store(source: &Path, dir: &Path) -> io::Result<()> {
+fn store(source: &Path, dir: &Path) -> io::Result<bool> {
     let bytes = fs::read(source)?;
     let id = serde_json::from_slice::<serde_json::Value>(&bytes)?["gameId"]
         .as_u64()
         .ok_or(io::ErrorKind::InvalidData)?;
     let target = dir.join(format!("{id}.json"));
     if target.exists() {
-        return Ok(());
+        return Ok(false);
     }
     fs::create_dir_all(dir)?;
     // Renamed into place, so a crash cannot leave a partial game that blocks the retry.
     let partial = target.with_extension("tmp");
     fs::write(&partial, bytes)?;
-    fs::rename(partial, target)
+    fs::rename(partial, target)?;
+    Ok(true)
 }
 
-pub(crate) fn spawn_watch() {
+fn record_game(
+    source: &Path,
+    dir: &Path,
+    pin_expiry_pending: &mut bool,
+    expire_pin: impl FnOnce() -> Result<(), String>,
+) -> io::Result<()> {
+    // Retry an expiry write even if the client replaces or removes its end-of-game file.
+    let stored = store(source, dir);
+    *pin_expiry_pending |= matches!(stored, Ok(true));
+    if *pin_expiry_pending {
+        expire_pin().map_err(io::Error::other)?;
+        *pin_expiry_pending = false;
+    }
+    stored.map(|_| ())
+}
+
+pub(crate) fn spawn_watch(app: AppHandle) {
     let Some(local) = std::env::var_os("LOCALAPPDATA") else {
         return;
     };
@@ -42,13 +60,21 @@ pub(crate) fn spawn_watch() {
         }
         let mut seen = None;
         let mut failed = false;
+        let mut pin_expiry_pending = false;
         loop {
             // A missing file means TFT is not installed or has not finished a game.
             let modified = fs::metadata(&source).and_then(|meta| meta.modified()).ok();
-            if modified.is_some() && modified != seen {
+            if pin_expiry_pending || (modified.is_some() && modified != seen) {
                 // `seen` only advances on success, so anything else is retried next round.
-                match store(&source, &dir) {
+                match record_game(&source, &dir, &mut pin_expiry_pending, || {
+                    crate::tft::tft_pinned_comp_set(None)?;
+                    if let Err(error) = app.emit("tft_pinned_comp_cleared", ()) {
+                        eprintln!("TFT pin notification failed: {error}");
+                    }
+                    Ok(())
+                }) {
                     Ok(()) => (seen, failed) = (modified, false),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                     Err(error) if half_written(&error) => {}
                     Err(error) if !failed => {
                         eprintln!("TFT history save failed: {error}");
@@ -81,8 +107,8 @@ mod tests {
 
         let game = r#"{"gameId":8070706330,"gameMode":"TFT","statsBlock":{"players":[]}}"#;
         fs::write(&source, game).unwrap();
-        store(&source, &dir).unwrap();
-        store(&source, &dir).unwrap();
+        assert!(store(&source, &dir).unwrap());
+        assert!(!store(&source, &dir).unwrap());
         assert_eq!(count(), 1);
         assert_eq!(fs::read_to_string(dir.join("8070706330.json")).unwrap(), game);
 
@@ -90,5 +116,32 @@ mod tests {
         store(&source, &dir).unwrap();
         assert_eq!(count(), 2);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn new_game_clears_pin_once_and_retries_failed_clear() {
+        crate::vault::with_test_data(|root| {
+            let source = root.join("TFTEoGStats.json");
+            let dir = root.join("tft-history");
+            let first = Some("tftacademy:first".to_owned());
+            let next = Some("metatft:123".to_owned());
+            let mut pending = false;
+            let clear = || crate::tft::tft_pinned_comp_set(None);
+            crate::tft::tft_pinned_comp_set(first.clone()).unwrap();
+
+            fs::write(&source, r#"{"gameId":10}"#).unwrap();
+            assert!(record_game(&source, &dir, &mut pending, || Err("locked".into())).is_err());
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), first);
+            record_game(&source, &dir, &mut pending, clear).unwrap();
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+
+            crate::tft::tft_pinned_comp_set(next.clone()).unwrap();
+            record_game(&source, &dir, &mut pending, clear).unwrap();
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), next);
+
+            fs::write(&source, r#"{"gameId":11}"#).unwrap();
+            record_game(&source, &dir, &mut pending, clear).unwrap();
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+        });
     }
 }

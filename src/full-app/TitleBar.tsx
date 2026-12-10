@@ -43,7 +43,7 @@ type Props = {
 
 type ActionId = 'launch' | 'switch' | 'refresh';
 type Result = ({ kind: "champion"; champion: ChampionOption } | { kind: "page"; page: string } | { kind: 'action'; action: ActionId; label: string } | { kind: 'player'; player: PlayerHit }) & { group: string };
-const pageIcons: Record<string, typeof DashboardIcon> = { Dashboard: DashboardIcon, 'Live Game': LiveGameIcon, 'Tier list & Builds': TierlistIcon, Matchups: MatchupsIcon, Comps: CompsIcon, VODs: PlayIcon, 'Patch notes': PatchNotesIcon, 'Champion select': DraftIcon, Accounts: AccountsIcon, Settings: SettingsIcon };
+const pageIcons: Record<string, typeof DashboardIcon> = { Dashboard: DashboardIcon, 'Live Game': LiveGameIcon, 'Tier list & Builds': TierlistIcon, Matchups: MatchupsIcon, Comps: CompsIcon, 'TFT Comps': CompsIcon, VODs: PlayIcon, 'Patch notes': PatchNotesIcon, 'Champion select': DraftIcon, Accounts: AccountsIcon, Settings: SettingsIcon };
 // Empty query: a wide three-column sheet. Typing: one focused list.
 const WIDE_GROUPS = ['Recent', 'Pages', 'Actions'];
 const LIST_GROUPS = ['Champions', 'Players', 'Pages', 'Actions'];

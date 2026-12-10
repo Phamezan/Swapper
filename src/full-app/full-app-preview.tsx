@@ -5,9 +5,10 @@
 // from Data Dragon; names and Riot IDs are invented. Never part of the app build.
 import { emit } from "@tauri-apps/api/event";
 import { installFullAppMock } from "./full-app-preview-mock";
+import { tftPreview } from "./tft/preview";
 
 const params = new URLSearchParams(location.search);
-const { games } = installFullAppMock();
+const { games } = installFullAppMock({ overrides: () => tftPreview(params) });
 
 void import("./main").then(() => {
   // ?switching: the switch flow only reports started/done/failed, so that is all the preview fakes.

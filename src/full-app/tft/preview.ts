@@ -1,0 +1,139 @@
+import type { Asset, Assets, Comp, CompList, Unit } from "./model";
+
+const icons = "https://assets.tftacademy.com";
+const asset = (directory: string, id: string, name: string): Asset =>
+  ({ name, icon_url: `${icons}/${directory}/${id}.webp` });
+const catalog: Assets = {
+  set: 19, champions: {}, items: {}, augments: {}, traits: {},
+  champion_costs: {}, champion_traits: {}, trait_breakpoints: {}, trait_colors: {}, item_traits: {},
+};
+
+const unitIds = {
+  Ahri: "DA_19_Ahri", Alune: "DA_Alune19", Garen: "DA_Garen19", Yone: "DA_Yone19",
+  "K'Sante": "DA_KSante19", Viego: "DA_Viego19", Malzahar: "DA_Malzahar19", Leona: "DA_Leona19",
+  Vayne: "DA_Vayne19", Graves: "DA_Graves19", Kayle: "DA_Kayle19", Zac: "DA_Zac19",
+  Lux: "DA_Lux19", Elise: "DA_Elise19", Annie: "DA_Annie19", Ekko: "DA_Ekko19",
+  Jax: "DA_Jax19", Nasus: "DA_Nasus19", Seraphine: "DA_Seraphine19_Indie",
+  Zeri: "DA_Zeri19", Mundo: "DA_DrMundo19", Nunu: "DA_Nunu19",
+  Qiyana: "DA_Qiyana19", Gragas: "DA_Gragas19", Evelynn: "DA_Evelynn19",
+};
+type Champion = keyof typeof unitIds;
+for (const [name, id] of Object.entries(unitIds)) catalog.champions[id] = asset("champions/champion_icons", id, name);
+for (const name of ["Ahri", "Alune", "Garen", "Yone", "Vayne", "Graves", "Kayle", "Zac"] as const) {
+  catalog.champion_costs[unitIds[name]] = 4;
+}
+for (const name of ["K'Sante", "Viego", "Malzahar", "Ekko", "Evelynn"] as const) catalog.champion_costs[unitIds[name]] = 3;
+for (const name of ["Jax", "Nasus", "Seraphine", "Qiyana", "Gragas", "Lux", "Annie"] as const) catalog.champion_costs[unitIds[name]] = 2;
+for (const name of ["Zeri", "Mundo", "Nunu"] as const) catalog.champion_costs[unitIds[name]] = 5;
+catalog.champion_costs[unitIds.Leona] = 4;
+for (const [key, name] of [
+  ["SpearOfShojin", "Spear of Shojin"], ["RabadonsDeathcap", "Rabadon's Deathcap"],
+  ["JeweledGauntlet", "Jeweled Gauntlet"], ["Morellonomicon", "Morellonomicon"],
+  ["GargoyleStoneplate", "Gargoyle Stoneplate"], ["SteraksGage", "Sterak's Gage"],
+  ["ThiefsGloves", "Thief's Gloves"], ["GuinsoosRageblade", "Guinsoo's Rageblade"],
+  ["KrakensFury", "Kraken's Fury"], ["LastWhisper", "Last Whisper"],
+  ["InfinityEdge", "Infinity Edge"], ["Bloodthirster", "Bloodthirster"], ["TitansResolve", "Titan's Resolve"],
+  ["Component_TearOfTheGoddess", "Tear of the Goddess"], ["Component_NeedlesslyLargeRod", "Needlessly Large Rod"],
+]) {
+  const id = `DA_${key}`;
+  catalog.items[id] = asset("items", id, name);
+}
+for (const [id, name] of [
+  ["DA_GlassCannon_Gold", "Glass Cannon II"], ["DA_Staffsmith", "Staffsmith II"],
+  ["DA_CasterApprentice", "Caster Apprentice"], ["DA_CyberneticUplink_Gold", "Cybernetic Uplink"],
+  ["DA_CommerceCore", "Commerce Core"], ["DA_WandOverflow", "Wand Overflow"],
+  ["DA_CryMeARiver", "Cry Me A River"], ["DA_HoldTheLine", "Hold the Line"],
+]) catalog.augments[id] = asset("augments", id, name);
+
+function trait(id: string, name: string, breakpoints: number[], colors: number[], units: Champion[]) {
+  catalog.traits[id] = asset("traits", id, name);
+  catalog.trait_breakpoints[id] = breakpoints;
+  catalog.trait_colors[id] = colors;
+  for (const champion of units) (catalog.champion_traits[unitIds[champion]] ??= {})[id] = 1;
+}
+trait("DA_Choreographer19", "Choreographer", [2, 3, 4, 5], [1, 3, 3, 5], ["Ahri", "Alune", "Leona"]);
+trait("DA_Heartsteel19", "Heartsteel", [1, 3, 5, 7], [1, 3, 3, 5], ["K'Sante", "Yone", "Leona"]);
+trait("DA_Bodyguard19", "Bodyguard", [2, 4, 6], [1, 3, 5], ["Garen", "Leona", "Zac"]);
+trait("DA_Manager19", "Manager", [2, 3, 4], [1, 5, 5], ["Garen", "K'Sante"]);
+trait("DA_Prodigy19", "Prodigy", [2, 3, 4, 5], [1, 3, 3, 5], ["Ahri", "Malzahar", "Lux"]);
+trait("DA_KDA19", "K/DA", [3, 5, 7], [1, 3, 5], ["Ahri", "Alune"]);
+trait("DA_Malzahar19_UniqueTrait", "Composer", [1], [4], ["Malzahar"]);
+trait("DA_Renegade19", "Renegade", [2, 3, 4, 5], [1, 3, 3, 5], ["Qiyana", "Gragas", "Evelynn"]);
+
+function unit(name: Champion, board_index: number | null, ...items: string[]): Unit {
+  return { api_name: unitIds[name], stars: 2, board_index, items: items.map(value => `DA_${value}`) };
+}
+const ahri = unit("Ahri", 27, "SpearOfShojin", "RabadonsDeathcap", "JeweledGauntlet");
+const alune = unit("Alune", 25, "Morellonomicon", "SpearOfShojin", "JeweledGauntlet");
+const garen = unit("Garen", 4, "GargoyleStoneplate", "SteraksGage", "SteraksGage");
+const vayne = unit("Vayne", 27, "GuinsoosRageblade", "KrakensFury", "LastWhisper");
+const graves = unit("Graves", 2, "GargoyleStoneplate", "SteraksGage");
+const kayle = unit("Kayle", 27, "GuinsoosRageblade", "KrakensFury", "JeweledGauntlet");
+const zac = unit("Zac", 5, "GargoyleStoneplate", "SteraksGage", "SteraksGage");
+const supporting = [unit("K'Sante", 22), unit("Viego", 23), unit("Yone", 24, "ThiefsGloves"), unit("Malzahar", 26), unit("Leona", 19)];
+
+function comp(id: string, name: string, tier: string, style: string, ...core: Unit[]): Comp {
+  return {
+    id: `tftacademy:${id}`, name, tier, style, source: "TFTAcademy", set: 19,
+    source_url: `https://tftacademy.com/tierlist/comps/set-19-${id}`, difficulty: "Easy",
+    units: [...core, ...supporting.filter(unit => !core.some(carry => carry.api_name === unit.api_name))],
+    main_champion: core[0].api_name, traits: [],
+    early_units: [], stage_tips: [], carousel: [], augments: [],
+  };
+}
+
+const academy = [
+  comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac),
+  comp("lucky-kayle", "Lucky Kayle", "A", "4-Cost Fast 8", kayle, garen, alune),
+  {
+    ...comp("ahri-alune", "Ahri Alune", "A", "4-Cost Fast 8", ahri, alune, garen),
+    early_units: [unit("Lux", null), unit("Elise", null), unit("Annie", null), unit("Ekko", null)],
+    stage_tips: [
+      { stage: "Stage 2", tip: "Start with an upgraded frontline. Give your AP items to Lux while you look for Ahri." },
+      { stage: "Stage 3", tip: "Add Prodigy and keep enough gold to level. Use spare components on your frontline." },
+      { stage: "Stage 4", tip: "Roll at level 8 for Ahri and upgraded tanks. Add Alune once the frontline can hold." },
+    ],
+    carousel: ["DA_JeweledGauntlet", "DA_GargoyleStoneplate", "DA_Component_TearOfTheGoddess", "DA_Component_NeedlesslyLargeRod"],
+    augments: Object.keys(catalog.augments),
+  },
+  comp("jaxdd", "JAXDD", "A", "2-Cost Reroll",
+    unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"), unit("Nasus", 1, "GargoyleStoneplate", "SteraksGage"),
+    unit("Seraphine", 21, "Morellonomicon", "SpearOfShojin")),
+  comp("goth-baddie", "Goth Baddie", "A", "Fast 9",
+    unit("Zeri", 27, "SpearOfShojin", "InfinityEdge", "LastWhisper"), unit("Mundo", 5, "GargoyleStoneplate", "SteraksGage"),
+    unit("Nunu", 13, "Morellonomicon", "SpearOfShojin")),
+  comp("renegade-reroll", "Renegade Reroll", "A", "2-Cost Reroll",
+    unit("Qiyana", 0, "Bloodthirster", "InfinityEdge"), unit("Gragas", 1, "GargoyleStoneplate", "SteraksGage"),
+    unit("Evelynn", 14, "JeweledGauntlet", "RabadonsDeathcap")),
+  comp("viego", "Viego Slayer", "A", "Reroll", { ...supporting[1], items: vayne.items }, garen),
+  comp("graves-reroll", "Graves Reroll", "B", "Reroll", graves, zac, alune),
+  comp("kayle-fast-9", "Kayle Fast 9", "C", "Fast 9", kayle, garen, graves),
+  comp("alune-reroll", "Alune Reroll", "X", "Reroll", alune, zac, graves),
+];
+
+const meta: Comp = {
+  ...comp("meta", "Virtuosos Thresh", "S", "Fast 8", vayne, garen, alune),
+  id: "metatft:430000", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430000",
+  difficulty: null, units: [vayne, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+};
+
+export function tftPreview(params: URLSearchParams) {
+  let pinned: string | null = academy[1].id;
+  return {
+    tft_comp_list: async ({ source }: Record<string, unknown>): Promise<CompList> => {
+      if (params.get("tft-state") === "loading") await new Promise(resolve => setTimeout(resolve, 3000));
+      if (params.get("tft-state") === "offline") throw new Error("offline");
+      return {
+        data: params.get("tft-state") === "empty" ? [] : source === "MetaTFT" ? [meta] : academy,
+        fetched_at: Math.floor(Date.now() / 1000) - 7200,
+        stale: params.get("tft-state") === "stale",
+      };
+    },
+    tft_assets: () => catalog,
+    tft_pinned_comp_get: () => pinned,
+    tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
+      pinned = typeof id === "string" ? id : null;
+      return null;
+    },
+  };
+}

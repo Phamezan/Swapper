@@ -4,8 +4,8 @@ mod parse;
 #[cfg(test)]
 mod tests;
 
-use cache::Cache;
-use model::{Assets, AugmentRating, Catalog, Comp, ItemTier, Source};
+use cache::{Cache, Entry};
+use model::{AugmentRating, BoardAssets, Catalog, Comp, ItemTier, Source};
 use serde_json::Value;
 use std::{
     fs, io,
@@ -97,9 +97,9 @@ async fn academy_comps(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
-) -> Result<Vec<Comp>, String> {
+) -> Result<Entry<Vec<Comp>>, String> {
     ACADEMY_COMPS
-        .load(root, refresh, now(), async {
+        .load_entry(root, refresh, now(), async {
             let (data, lookup) =
                 tokio::join!(academy("tierlist/comps"), optional_catalog(root, refresh));
             parse::academy_comps(&data?, loaded.or(lookup.as_ref()))
@@ -111,9 +111,9 @@ async fn meta_comps(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
-) -> Result<Vec<Comp>, String> {
+) -> Result<Entry<Vec<Comp>>, String> {
     METATFT_COMPS
-        .load(root, refresh, now(), async {
+        .load_entry(root, refresh, now(), async {
             let (data, lookup) =
                 tokio::join!(get_json(META_COMPS), optional_catalog(root, refresh));
             let data = data?;
@@ -195,16 +195,26 @@ fn available<T, const N: usize>(sources: [Result<Vec<T>, String>; N]) -> Result<
 pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, String> {
     let root = cache_root()?;
     match source {
-        Some(Source::TftAcademy) => academy_comps(&root, false, None).await,
-        Some(Source::MetaTft) => meta_comps(&root, false, None).await,
+        Some(Source::TftAcademy) => Ok(academy_comps(&root, false, None).await?.data),
+        Some(Source::MetaTft) => Ok(meta_comps(&root, false, None).await?.data),
         Some(Source::TftHandbook) => Err("TFT Handbook comp data is unavailable".into()),
         None => {
             let (academy, meta) = tokio::join!(
                 academy_comps(&root, false, None),
                 meta_comps(&root, false, None),
             );
-            available([academy, meta])
+            available([academy.map(|entry| entry.data), meta.map(|entry| entry.data)])
         }
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, String> {
+    let root = cache_root()?;
+    match source {
+        Source::TftAcademy => academy_comps(&root, false, None).await,
+        Source::MetaTft => meta_comps(&root, false, None).await,
+        Source::TftHandbook => Err("TFT Handbook comp data is unavailable".into()),
     }
 }
 
@@ -219,8 +229,10 @@ pub(crate) async fn tft_item_tiers() -> Result<Vec<ItemTier>, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn tft_assets() -> Result<Assets, String> {
-    Ok(catalog(&cache_root()?, false).await?.assets)
+pub(crate) async fn tft_assets() -> Result<BoardAssets, String> {
+    let Catalog { assets, champion_traits, trait_breakpoints, item_traits, .. } =
+        catalog(&cache_root()?, false).await?;
+    Ok(BoardAssets { assets, champion_traits, trait_breakpoints, item_traits })
 }
 
 #[tauri::command]

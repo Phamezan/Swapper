@@ -86,6 +86,19 @@ pub(super) fn catalog(
         augments: asset_map(augments, "augments"),
         wisps: asset_map(list(&wisps["wisps"]), ""),
         traits: asset_map(traits, "traits"),
+        champion_costs: champions
+            .iter()
+            .filter_map(|row| Some((identifier(&row["apiName"])?.into(), number(&row["cost"])?)))
+            .collect(),
+        trait_colors: traits
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    identifier(&row["apiName"])?.into(),
+                    list(&row["colors"]).iter().filter_map(number).collect(),
+                ))
+            })
+            .collect(),
     };
     if assets.champions.is_empty()
         || assets.items.is_empty()
@@ -152,6 +165,20 @@ pub(super) fn catalog(
     })
 }
 
+fn academy_units(value: &Value) -> Vec<Unit> {
+    list(value)
+        .iter()
+        .filter_map(|unit| {
+            Some(Unit {
+                api_name: identifier(&unit["apiName"])?.into(),
+                stars: number(&unit["stars"]),
+                items: ids(&unit["items"]).map(str::to_owned).collect(),
+                board_index: number(&unit["boardIndex"]),
+            })
+        })
+        .collect()
+}
+
 pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
     let comps = list(&data["guides"])
         .iter()
@@ -159,33 +186,23 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
             let slug = identifier(&row["compSlug"])?;
             let set = number(&row["set"]);
             let catalog = catalog.filter(|catalog| Some(catalog.assets.set) == set);
-            let units: Vec<_> = list(&row["finalComp"])
-                .iter()
-                .filter_map(|unit| {
-                    Some(Unit {
-                        api_name: identifier(&unit["apiName"])?.into(),
-                        stars: number(&unit["stars"]),
-                        items: ids(&unit["items"]).map(str::to_owned).collect(),
-                        board_index: number(&unit["boardIndex"]),
-                    })
-                })
-                .collect();
+            let units = academy_units(&row["finalComp"]);
             let stage_tips = list(&row["tips"])
                 .iter()
                 .filter_map(|tip| {
                     Some(StageTip {
                         stage: text(&tip["stage"])?.into(),
-                        tip: text(&tip["tip"])?.into(),
+                        tip: tip["tip"].as_str().filter(|tip| !tip.trim().is_empty())?.into(),
                     })
                 })
                 .collect();
+            let mut seen = BTreeSet::new();
             let augments = ["augments", "overlayAugments"]
                 .into_iter()
                 .flat_map(|key| list(&row[key]))
                 .filter(|row| row["disabled"].as_bool() != Some(true))
                 .filter_map(|row| identifier(&row["apiName"]))
-                .collect::<BTreeSet<_>>()
-                .into_iter()
+                .filter(|id| seen.insert(*id))
                 .map(str::to_owned)
                 .collect();
             Some(Comp {
@@ -199,6 +216,14 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 units,
                 augments,
                 stage_tips,
+                style: text(&row["style"]).map(str::to_owned),
+                difficulty: text(&row["difficulty"]).map(str::to_owned),
+                main_champion: identifier(&row["mainChampion"]["apiName"]).map(str::to_owned),
+                early_units: academy_units(&row["earlyComp"]),
+                carousel: list(&row["carousel"])
+                    .iter()
+                    .filter_map(|item| identifier(&item["apiName"]).map(str::to_owned))
+                    .collect(),
             })
         })
         .collect();
@@ -364,6 +389,14 @@ pub(super) fn meta_comps(
                     .map(str::to_owned)
                     .collect(),
                 stage_tips: Vec::new(),
+                style: text(&row["levelling"]).map(str::to_owned),
+                difficulty: None,
+                main_champion: list(&row["name"])
+                    .iter()
+                    .filter(|part| part["type"] == "unit")
+                    .find_map(|part| identifier(&part["name"]).map(str::to_owned)),
+                early_units: Vec::new(),
+                carousel: Vec::new(),
             })
         })
         .collect();

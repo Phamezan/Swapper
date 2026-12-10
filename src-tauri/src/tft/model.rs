@@ -23,6 +23,16 @@ pub(crate) struct Comp {
     pub traits: Vec<Trait>,
     pub augments: Vec<String>,
     pub stage_tips: Vec<StageTip>,
+    #[serde(default)]
+    pub style: Option<String>,
+    #[serde(default)]
+    pub difficulty: Option<String>,
+    #[serde(default)]
+    pub main_champion: Option<String>,
+    #[serde(default)]
+    pub early_units: Vec<Unit>,
+    #[serde(default)]
+    pub carousel: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -80,6 +90,19 @@ pub(crate) struct Assets {
     pub augments: AssetMap,
     pub wisps: AssetMap,
     pub traits: AssetMap,
+    #[serde(default)]
+    pub champion_costs: BTreeMap<String, u8>,
+    #[serde(default)]
+    pub trait_colors: BTreeMap<String, Vec<u8>>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct BoardAssets {
+    #[serde(flatten)]
+    pub assets: Assets,
+    pub champion_traits: BTreeMap<String, BTreeMap<String, u8>>,
+    pub trait_breakpoints: BTreeMap<String, Vec<u8>>,
+    pub item_traits: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize, Serialize)]

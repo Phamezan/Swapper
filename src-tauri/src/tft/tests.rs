@@ -8,9 +8,11 @@ use serde_json::json;
 fn academy_comps_keep_valid_units_and_tips() {
     let data = json!({"guides": [{
         "set": 19, "title": "Vayne Graves", "compSlug": "set-19-vayne-graves", "tier": "A",
-        "finalComp": [null, {"apiName": "DA_Vayne19", "stars": 2, "items": ["DA_LastWhisper", null]}],
+        "style": "4-Cost Fast 8", "difficulty": "MEDIUM", "mainChampion": {"apiName": "DA_Vayne19"},
+        "finalComp": [null, {"apiName": "DA_Vayne19", "boardIndex": 27, "stars": 2, "items": ["DA_LastWhisper", null]}],
+        "earlyComp": [{"apiName": "DA_Gnar19"}], "carousel": [{"apiName": "DA_Component_BFSword"}],
         "augments": [{"apiName": "DA_CheatCode", "disabled": false}, {"apiName": "Disabled", "disabled": true}],
-        "tips": [false, {"stage": "Stage 2", "tip": "Play a strong opener."}]
+        "tips": [false, {"stage": "Stage 2", "tip": " Play a strong opener.\n\nSave gold. "}]
     }, {"unknown": true}]});
     let comps = parse::academy_comps(&data, None).unwrap();
     assert_eq!(comps.len(), 1);
@@ -18,15 +20,22 @@ fn academy_comps_keep_valid_units_and_tips() {
     assert_eq!(comp.id, "tftacademy:set-19-vayne-graves");
     assert_eq!(comp.source, Source::TftAcademy);
     assert_eq!(comp.units[0].stars, Some(2));
+    assert_eq!(comp.units[0].board_index, Some(27));
     assert_eq!(comp.units[0].items, ["DA_LastWhisper"]);
     assert_eq!(comp.augments, ["DA_CheatCode"]);
     assert_eq!(comp.stage_tips[0].stage, "Stage 2");
+    assert_eq!(comp.stage_tips[0].tip, " Play a strong opener.\n\nSave gold. ");
+    assert_eq!(comp.style.as_deref(), Some("4-Cost Fast 8"));
+    assert_eq!(comp.difficulty.as_deref(), Some("MEDIUM"));
+    assert_eq!(comp.main_champion.as_deref(), Some("DA_Vayne19"));
+    assert_eq!(comp.early_units[0].api_name, "DA_Gnar19");
+    assert_eq!(comp.carousel, ["DA_Component_BFSword"]);
 }
 
 #[test]
 fn meta_comps_join_builds_and_parse_trait_levels() {
     let data = json!({"tft_set": "TFTSet19", "cluster_id": 430, "results": {"data": {"cluster_details": {
-        "430000": {"name": [{"name": "DA_Thresh19", "type": "unit"}],
+        "430000": {"name": [{"name": "DA_Thresh19", "type": "unit"}], "levelling": "Fast 8",
             "units_string": "DA_Thresh19, DA_Vayne19", "traits_string": "DA_Jazz19_2",
             "stars": ["DA_Vayne19"], "overall": {"avg": 4.21},
             "builds": [{"unit": "DA_Thresh19", "buildName": ["DA_Crownguard"]}]},
@@ -41,6 +50,9 @@ fn meta_comps_join_builds_and_parse_trait_levels() {
     assert_eq!(comp.id, "metatft:430000");
     assert_eq!(comp.tier.as_deref(), Some("S"));
     assert_eq!(comp.units[0].items, ["DA_Crownguard"]);
+    assert_eq!(comp.units[0].board_index, None);
+    assert_eq!(comp.main_champion.as_deref(), Some("DA_Thresh19"));
+    assert_eq!(comp.style.as_deref(), Some("Fast 8"));
     assert_eq!(comp.units[1].stars, Some(3));
     assert_eq!(comp.traits[0].api_name, "DA_Jazz19");
     assert_eq!(comp.traits[0].level, 2);
@@ -107,14 +119,16 @@ async fn cache_checks_ttl_and_serves_stale_on_network_failure() {
     );
     let mut fetched = false;
     let expired = cache
-        .load(&path, false, 100 + cache::TTL, async {
+        .load_entry(&path, false, 100 + cache::TTL, async {
             fetched = true;
             offline().await
         })
         .await
         .unwrap();
     assert!(fetched);
-    assert_eq!(expired, 7);
+    assert_eq!(expired.data, 7);
+    assert_eq!(expired.fetched_at, 100);
+    assert!(expired.stale);
     assert!(cache.load(&path, true, 101, offline()).await.is_err());
     assert_eq!(
         cache
@@ -131,7 +145,7 @@ async fn cache_checks_ttl_and_serves_stale_on_network_failure() {
 #[test]
 fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     let champions = json!({"champions": [{
-        "apiName": "DA_Vayne19", "name": "Vayne", "set": 19, "traitContributions": {"DA_Jazz19": 1}
+        "apiName": "DA_Vayne19", "name": "Vayne", "set": 19, "cost": 4, "traitContributions": {"DA_Jazz19": 1}
     }]});
     let items = json!({"items": [{"apiName": "DA_Jazz19_Emblem", "name": "Jazz Emblem", "trait": "DA_Jazz19"}]});
     let augments = json!({"augments": [
@@ -140,9 +154,11 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     ]});
     let wisps = json!({"wisps": [{"apiName": "DA_MoonlightRitual18", "name": "Moonlight Ritual"}]});
     let traits =
-        json!({"traits": [{"apiName": "DA_Jazz19", "name": "Jazz", "breakpoints": [2, 4]}]});
+        json!({"traits": [{"apiName": "DA_Jazz19", "name": "Jazz", "breakpoints": [2, 4], "colors": [1, 5]}]});
     let set = parse::academy_set(&champions).unwrap();
     let catalog = parse::catalog(set, &champions, &items, &augments, &wisps, &traits).unwrap();
+    assert_eq!(catalog.assets.champion_costs["DA_Vayne19"], 4);
+    assert_eq!(catalog.assets.trait_colors["DA_Jazz19"], [1, 5]);
     assert_eq!(
         catalog.assets.champions["DA_Vayne19"].icon_url.as_deref(),
         Some("https://assets.tftacademy.com/champions/champion_icons/DA_Vayne19.webp")
