@@ -15,6 +15,7 @@ use std::{
 use tauri::State;
 
 const API: &str = "https://tft.dakgg.io/api/v1";
+const METATFT: &str = "https://api.metatft.com/public/profile/lookup_by_riotid";
 const RANKED: u64 = 1100;
 const DOUBLE_UP: u64 = 1160;
 const MAX_BODY: usize = 1024 * 1024;
@@ -128,6 +129,9 @@ pub(crate) struct Dashboard {
     pub set: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
+    /// "lolchess" or "metatft". Absent when no rank source answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ranked: Option<Rank>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -251,12 +255,13 @@ fn who_from(account: &crate::vault::Account) -> Option<Who> {
     })
 }
 
-fn cache_name(shard: &str, slug: &str, set: u32) -> String {
+fn cache_name(kind: &str, shard: &str, slug: &str, set: u32) -> String {
     let mut hasher = DefaultHasher::new();
+    kind.hash(&mut hasher);
     shard.hash(&mut hasher);
     slug.hash(&mut hasher);
     set.hash(&mut hasher);
-    format!("lolchess-{:x}.json", hasher.finish())
+    format!("tft-rank-{kind}-{:x}.json", hasher.finish())
 }
 
 fn queue_name(id: Option<u64>) -> String {
@@ -516,21 +521,136 @@ async fn get_json(url: &str) -> Result<Value, String> {
         .header("accept", "application/json")
         .send()
         .await
-        .map_err(|_| "LoLCHESS request failed".to_owned())?;
+        .map_err(|_| "Rank request failed".to_owned())?;
     if !response.status().is_success() {
-        return Err("LoLCHESS request failed".into());
+        return Err("Rank request failed".into());
     }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "LoLCHESS request failed".to_owned())? {
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Rank request failed".to_owned())? {
         if body.len() + chunk.len() > MAX_BODY {
-            return Err("LoLCHESS response was too large".into());
+            return Err("Rank response was too large".into());
         }
         body.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&body).map_err(|_| "LoLCHESS response was not JSON".to_owned())
+    serde_json::from_slice(&body).map_err(|_| "Rank response was not JSON".to_owned())
 }
 
-async fn fetch_remote(shard: &str, slug: &str, set: u32) -> Result<Remote, String> {
+fn parse_rating_text(text: &str) -> Option<(String, String, i64)> {
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    if parts.len() < 3 || !parts.last()?.eq_ignore_ascii_case("lp") {
+        return None;
+    }
+    let lp = parts[parts.len() - 2].parse().ok()?;
+    let tier = parts[0].to_owned();
+    if tier.eq_ignore_ascii_case("unranked") {
+        return None;
+    }
+    let division = if parts.len() >= 4 { parts[1].to_owned() } else { String::new() };
+    Some((tier, division, lp))
+}
+
+fn parse_stamp(text: &str) -> Option<i64> {
+    let trimmed = text.trim();
+    let stamped = if trimmed.ends_with('Z') || trimmed.contains('+') {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}Z")
+    };
+    chrono::DateTime::parse_from_rfc3339(&stamped)
+        .ok()
+        .map(|time| time.timestamp_millis())
+}
+
+/// Public MetaTFT profile. Server rank is shown only when both rank and ladder size are present.
+fn parse_metatft(body: &Value, set: u32) -> Remote {
+    let mut remote = Remote::default();
+    let rating = body.pointer("/ranked/rating_text").and_then(Value::as_str);
+    if let Some((tier, division, lp)) = rating.and_then(parse_rating_text) {
+        let games = body.pointer("/ranked/num_games").and_then(Value::as_f64);
+        let places = body
+            .pointer("/ranked_season_stats/1100/placements")
+            .and_then(Value::as_array);
+        let (wins, top4, avg) = match places {
+            Some(list) if list.len() == 8 => {
+                let counts: Vec<f64> = list.iter().filter_map(Value::as_f64).collect();
+                if counts.len() == 8 {
+                    let total: f64 = counts.iter().sum();
+                    let top: f64 = counts.iter().take(4).sum();
+                    let avg = if total > 0.0 {
+                        Some(counts.iter().enumerate().map(|(i, n)| (i as f64 + 1.0) * n).sum::<f64>() / total)
+                    } else {
+                        None
+                    };
+                    (Some(counts[0] as u32), Some(top as u32), avg)
+                } else {
+                    (None, None, None)
+                }
+            }
+            _ => (None, None, None),
+        };
+        let (server_rank, server_percent) = match (
+            body.pointer("/server_rank/rank").and_then(Value::as_u64),
+            body.pointer("/server_rank/total").and_then(Value::as_u64),
+        ) {
+            (Some(rank), Some(total)) if rank > 0 && total > 0 => {
+                (Some(rank), Some(rank as f64 / total as f64 * 100.0))
+            }
+            _ => (None, None),
+        };
+        remote.ranked = Some(Rank {
+            tier,
+            division,
+            lp,
+            games: games.map(|n| n as u32),
+            wins,
+            top4,
+            avg_place: avg,
+            server_rank,
+            server_percent,
+        });
+    }
+    let set_name = format!("TFTSet{set}");
+    if let Some(rows) = body.get("ranked_rating_changes").and_then(Value::as_array) {
+        remote.lp = rows
+            .iter()
+            .filter(|row| {
+                number(row, &["queue_id"]).is_none_or(|id| id as u64 == RANKED)
+                    && text(row, &["tft_set_name"]).is_none_or(|name| name == set_name)
+            })
+            .filter_map(|row| {
+                let (tier, division, lp) = parse_rating_text(text(row, &["rating_text"])?)?;
+                let at = text(row, &["created_timestamp"]).and_then(parse_stamp)?;
+                Some(LpPoint { at, tier, division, lp })
+            })
+            .take(LP_POINTS as usize)
+            .collect();
+    }
+    remote
+}
+
+#[derive(Clone, Copy)]
+enum Attempt {
+    Fresh,
+    Miss,
+    Stale,
+}
+
+/// Dak first, then MetaTFT. A stale file is used only after both live answers fail.
+fn pick_source(dak: Attempt, meta: Attempt) -> Option<(&'static str, bool)> {
+    match (dak, meta) {
+        (Attempt::Fresh, _) => Some(("lolchess", false)),
+        (_, Attempt::Fresh) => Some(("metatft", false)),
+        (Attempt::Stale, _) => Some(("lolchess", true)),
+        (_, Attempt::Stale) => Some(("metatft", true)),
+        (Attempt::Miss, Attempt::Miss) => None,
+    }
+}
+
+fn useful(remote: &Remote) -> bool {
+    remote.ranked.is_some() || remote.double_up.is_some() || !remote.lp.is_empty()
+}
+
+async fn fetch_dak(shard: &str, slug: &str, set: u32) -> Result<Remote, String> {
     let slug = encode_component(slug);
     // The public profile page reads these two JSON documents.
     let profile_url = format!("{API}/summoners/{shard}/{slug}/profile?season=set{set}");
@@ -543,35 +663,75 @@ async fn fetch_remote(shard: &str, slug: &str, set: u32) -> Result<Remote, Strin
     if let Ok(body) = logs {
         remote.lp = parse_lp(&body);
     }
-    if remote.ranked.is_none() && remote.double_up.is_none() && remote.lp.is_empty() {
-        return Err("LoLCHESS profile had no rank".into());
+    if !useful(&remote) {
+        return Err("Rank profile had no rank".into());
     }
     Ok(remote)
 }
 
-async fn remote(root: &Path, shard: &str, slug: &str, set: u32) -> (Remote, u64, bool) {
-    let file = root.join(cache_name(shard, slug, set));
-    let cached: Option<Entry<Remote>> = fs::read(&file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let fresh = cached.as_ref().is_some_and(|entry| {
-        now().checked_sub(entry.fetched_at)
-            .is_some_and(|age| age < cache::TTL)
-    });
-    if fresh {
-        let entry = cached.unwrap();
-        return (entry.data, entry.fetched_at, false);
+async fn fetch_metatft(shard: &str, name: &str, tag: &str, set: u32) -> Result<Remote, String> {
+    let url = format!(
+        "{METATFT}/{shard}/{}/{}?source=full_profile&tft_set=TFTSet{set}",
+        encode_component(name),
+        encode_component(tag)
+    );
+    let remote = parse_metatft(&get_json(&url).await?, set);
+    if !useful(&remote) {
+        return Err("Rank profile had no rank".into());
     }
-    match fetch_remote(shard, slug, set).await {
+    Ok(remote)
+}
+
+fn read_cache(path: &Path) -> Option<Entry<Remote>> {
+    fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
+fn is_fresh(entry: &Entry<Remote>, now: u64) -> bool {
+    now.checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL)
+}
+
+async fn load_provider(
+    path: &Path,
+    now: u64,
+    fetch: impl std::future::Future<Output = Result<Remote, String>>,
+) -> (Attempt, Option<Entry<Remote>>) {
+    let cached = read_cache(path);
+    if cached.as_ref().is_some_and(|entry| is_fresh(entry, now)) {
+        return (Attempt::Fresh, cached);
+    }
+    match fetch.await {
         Ok(data) => {
-            let entry = Entry { fetched_at: now(), data, stale: false };
-            let _ = cache::save_json(&file, &entry);
-            (entry.data, entry.fetched_at, false)
+            let entry = Entry { fetched_at: now, data, stale: false };
+            let _ = cache::save_json(path, &entry);
+            (Attempt::Fresh, Some(entry))
         }
-        Err(_) => match cached {
-            Some(entry) => (entry.data, entry.fetched_at, true),
-            None => (Remote::default(), now(), false),
-        },
+        Err(_) => (
+            if cached.is_some() { Attempt::Stale } else { Attempt::Miss },
+            cached,
+        ),
+    }
+}
+
+async fn remote(root: &Path, who: &Who, set: u32) -> (Remote, u64, bool, Option<&'static str>) {
+    let Some(shard) = who.shard.as_deref() else {
+        return (Remote::default(), now(), false, None);
+    };
+    let now = now();
+    let dak_path = root.join(cache_name("lolchess", shard, &who.slug, set));
+    let meta_path = root.join(cache_name("metatft", shard, &who.slug, set));
+    let (dak_state, dak) = load_provider(&dak_path, now, fetch_dak(shard, &who.slug, set)).await;
+    let (meta_state, meta) = if matches!(dak_state, Attempt::Fresh) {
+        (Attempt::Miss, None)
+    } else {
+        load_provider(&meta_path, now, fetch_metatft(shard, &who.name, &who.tag, set)).await
+    };
+    let Some((source, stale)) = pick_source(dak_state, meta_state) else {
+        return (Remote::default(), now, false, None);
+    };
+    let entry = if source == "lolchess" { dak } else { meta };
+    match entry {
+        Some(entry) => (entry.data, entry.fetched_at, stale, Some(source)),
+        None => (Remote::default(), now, false, None),
     }
 }
 
@@ -594,6 +754,7 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             stale: false,
             set,
             region,
+            source: None,
             ranked: None,
             double_up: None,
             lp: Vec::new(),
@@ -602,19 +763,19 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
     };
     let dir = crate::vault::data_root()?.join("tft-history");
     let games = read_games(&dir, &who, set);
-    let (profile, fetched_at, stale) = match (set, who.shard.as_deref()) {
-        (Some(set), Some(shard)) => {
+    let (profile, fetched_at, stale, source) = match set {
+        Some(set) => {
             let root = super::cache_root()?;
-            let (remote, fetched_at, stale) = remote(&root, shard, &who.slug, set).await;
-            (remote, fetched_at, stale)
+            remote(&root, &who, set).await
         }
-        _ => (Remote::default(), now(), false),
+        None => (Remote::default(), now(), false, None),
     };
     Ok(Dashboard {
         fetched_at,
         stale,
         set,
         region,
+        source: source.map(str::to_owned),
         ranked: profile.ranked,
         double_up: profile.double_up,
         lp: profile.lp,
@@ -723,5 +884,50 @@ mod tests {
         assert_eq!(shard_of(Some("EUW1"), Some("NA")).as_deref(), Some("euw1"));
         assert_eq!(shard_of(None, Some("KR")).as_deref(), Some("kr"));
         assert!(shard_of(None, Some("TAG")).is_none());
+    }
+
+    #[test]
+    fn metatft_profile_parses_rank_history_and_hides_a_missing_percentile() {
+        let remote = parse_metatft(&json!({
+            "summoner": { "puuid": "secret", "riot_id": "Ada#EUW" },
+            "ranked": { "num_games": 91, "rating_text": "GRANDMASTER I 142 LP", "rating_numeric": 2994 },
+            "ranked_rating_changes": [
+                { "rating_text": "GRANDMASTER I 142 LP", "created_timestamp": "2026-12-10T18:00:00.000", "queue_id": 1100, "tft_set_name": "TFTSet19" },
+                { "rating_text": "MASTER 80 LP", "created_timestamp": "2026-12-09T18:00:00.000", "queue_id": 1100, "tft_set_name": "TFTSet18" },
+                { "rating_text": "DIAMOND IV 10 LP", "created_timestamp": "2026-12-08T18:00:00Z", "queue_id": 1160, "tft_set_name": "TFTSet19" }
+            ],
+            "ranked_season_stats": { "1100": { "placements": [17, 25, 18, 6, 8, 7, 6, 4] } },
+            "server_rank": { "rank": 33, "total": 1000 }
+        }), 19);
+        let ranked = remote.ranked.clone().unwrap();
+        assert_eq!(ranked.tier, "GRANDMASTER");
+        assert_eq!(ranked.division, "I");
+        assert_eq!(ranked.lp, 142);
+        assert_eq!(ranked.games, Some(91));
+        assert_eq!(ranked.wins, Some(17));
+        assert_eq!(ranked.server_rank, Some(33));
+        assert!((ranked.server_percent.unwrap() - 3.3).abs() < 0.01);
+        assert_eq!(remote.lp.len(), 1);
+        assert_eq!(remote.lp[0].tier, "GRANDMASTER");
+        assert!(remote.double_up.is_none());
+        let saved = serde_json::to_string(&remote).unwrap();
+        assert!(!saved.contains("puuid"));
+        assert!(!saved.contains("Ada"));
+
+        let bare = parse_metatft(&json!({
+            "ranked": { "rating_text": "DIAMOND IV 41 LP", "num_games": 4 }
+        }), 19);
+        assert!(bare.ranked.unwrap().server_rank.is_none());
+        assert!(bare.lp.is_empty());
+    }
+
+    #[test]
+    fn rank_source_uses_metatft_only_after_dak_fails_and_hides_when_both_fail() {
+        assert_eq!(pick_source(Attempt::Fresh, Attempt::Miss).unwrap().0, "lolchess");
+        assert_eq!(pick_source(Attempt::Miss, Attempt::Fresh).unwrap().0, "metatft");
+        assert_eq!(pick_source(Attempt::Stale, Attempt::Fresh).unwrap(), ("metatft", false));
+        assert_eq!(pick_source(Attempt::Stale, Attempt::Miss).unwrap(), ("lolchess", true));
+        assert_eq!(pick_source(Attempt::Miss, Attempt::Stale).unwrap(), ("metatft", true));
+        assert!(pick_source(Attempt::Miss, Attempt::Miss).is_none());
     }
 }
