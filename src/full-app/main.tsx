@@ -47,6 +47,7 @@ const Champions = lazy(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
 const TftComps = lazy(() => import("./tft/TftComps"));
+const TftDashboard = lazy(() => import("./tft/TftDashboard"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
 type HostedPage = AppPage | typeof DRAFT_PAGE;
@@ -67,15 +68,19 @@ function App() {
   }, []);
   const visitedMatches = useRef(new Map<string, Game>());
   const visitedMatchRegions = useRef(new Map<string, string | null>());
-  const [game, setGame] = useState(readGame);
-  const [page, setPage] = useState<Location | "app">(() => gameEntry(game).home);
+  const askedPage = new URLSearchParams(location.search).get("page");
+  const askedGame = askedPage ? gameOf(askedPage) : undefined;
+  const [game, setGame] = useState(askedGame ?? readGame);
+  const [page, setPage] = useState<Location | "app">(() => askedGame && askedPage ? askedPage as Location : gameEntry(askedGame ?? readGame()).home);
   const gameRef = useRef(game);
   const lastPages = useRef<Partial<Record<GameId, Location>>>({});
   const savedScroll = useRef<Partial<Record<GameId, number>>>({});
   const restoreScroll = useRef(false);
   const tftRef = useRef<HTMLElement>(null);
   const tftVisited = useRef(false);
+  const tftDashVisited = useRef(false);
   if (page === "TFT Comps") tftVisited.current = true;
+  if (page === "TFT Dashboard") tftDashVisited.current = true;
   const [appView, setAppView] = useState<View>("accounts");
   const [request, setRequest] = useState<FullAppBridge["request"]>(null);
   // Set by the account picker's Reorder; Accounts clears it once it enters reorder mode.
@@ -511,9 +516,14 @@ function App() {
         </div>
       </main>
       {tftVisited.current && <Activity mode={page === "TFT Comps" ? "visible" : "hidden"}>
-        <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
+        <main ref={page === "TFT Comps" ? tftRef : undefined} className="dashboard-main dash-scope" aria-label="TFT">
           {launchError && error && <Notice tone="error">{error}</Notice>}
           <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>
+        </main>
+      </Activity>}
+      {tftDashVisited.current && <Activity mode={page === "TFT Dashboard" ? "visible" : "hidden"}>
+        <main ref={page === "TFT Dashboard" ? tftRef : undefined} className="dashboard-main dash-scope" aria-label="TFT Dashboard">
+          <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard /></Suspense>
         </main>
       </Activity>}
     </div>

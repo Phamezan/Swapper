@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { divisionFill, filterQueue, lpDelta, lpWindow, meta, serverRank, summarize } from "./dashboardModel.ts";
+
+const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
+
+test("summary uses every game and keeps the newest 20 placements", () => {
+  const games = Array.from({ length: 22 }, (_, index) => game(index % 8 + 1, { level: index < 2 ? null : 8 }));
+  const summary = summarize(games, 12);
+  assert.equal(summary.games, 22);
+  assert.equal(summary.wins, 3);
+  assert.equal(summary.strip.length, 20);
+  assert.equal(summary.strip[0], 1);
+  assert.equal(summary.avgLevel, 8);
+  assert.equal(summary.lp, 12);
+  assert.equal(summarize([], null).avgPlace, null);
+});
+
+test("server rank and the division bar hide when the field is missing", () => {
+  assert.equal(serverRank({ tier: "DIAMOND", lp: 4 }), null);
+  assert.deepEqual(serverRank({ tier: "DIAMOND", lp: 4, server_rank: 1784, server_percent: 1.103 }), {
+    place: "#1,784", percent: "Top 1.103%",
+  });
+  assert.equal(serverRank({ tier: "DIAMOND", lp: 4, server_percent: 0.5 }).place, null);
+  assert.equal(divisionFill({ tier: "DIAMOND", division: "IV", lp: 41 }), 0.41);
+  assert.equal(divisionFill({ tier: "MASTER", division: "", lp: 120 }), null);
+});
+
+test("LP window is oldest-left and the delta crosses a division", () => {
+  const points = [
+    { at: 3, tier: "DIAMOND", division: "IV", lp: 50 },
+    { at: 2, tier: "DIAMOND", division: "IV", lp: 10 },
+    { at: 1, tier: "PLATINUM", division: "I", lp: 80 },
+  ];
+  assert.deepEqual(lpWindow(points, 2).map(point => point.lp), [10, 50]);
+  assert.equal(lpDelta(lpWindow(points, 50)), 470);
+  assert.equal(lpDelta(lpWindow(points, 1)), null);
+});
+
+test("meta ranks the carry plus its strongest trait, and queue filter drops the rest", () => {
+  const games = [
+    game(1, { units: [{ api_name: "Ahri", items: ["A", "B"] }], traits: [{ api_name: "KDA", style: 3 }], augments: ["Gold"] }),
+    game(4, { units: [{ api_name: "Ahri", items: ["A"] }], traits: [{ api_name: "KDA", style: 2 }], augments: ["Gold"] }),
+    game(8, { queue: "double", units: [{ api_name: "Garen", items: ["C"] }], traits: [{ api_name: "KDA", style: 0 }] }),
+  ];
+  const rows = meta(games);
+  assert.equal(rows.comps[0].id, "Ahri");
+  assert.equal(rows.comps[0].trait, "KDA");
+  assert.equal(rows.comps[0].games, 2);
+  assert.equal(rows.traits[0].id, "KDA");
+  assert.equal(rows.traits[0].games, 2);
+  assert.equal(rows.items[0].id, "A");
+  assert.equal(rows.augments[0].games, 2);
+  assert.equal(filterQueue(games, "double").length, 1);
+  assert.equal(filterQueue(games, "ranked").length, 2);
+});
