@@ -47,6 +47,7 @@ const Champions = lazy(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
 const TftComps = lazy(() => import("./tft/TftComps"));
+const TftTools = lazy(() => import("./tft/TftTools"));
 const TftOverlaySettings = lazy(() => import("./tft/TftOverlaySettings"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
@@ -68,8 +69,9 @@ function App() {
   }, []);
   const visitedMatches = useRef(new Map<string, Game>());
   const visitedMatchRegions = useRef(new Map<string, string | null>());
-  const [game, setGame] = useState(readGame);
-  const [page, setPage] = useState<Location | "app">(() => gameEntry(game).home);
+  const toolsDeepLink = new URLSearchParams(location.search).has("tft-tab");
+  const [game, setGame] = useState<GameId>(toolsDeepLink ? "tft" : readGame());
+  const [page, setPage] = useState<Location | "app">(() => toolsDeepLink ? "TFT Tools" : gameEntry(readGame()).home);
   const gameRef = useRef(game);
   const lastPages = useRef<Partial<Record<GameId, Location>>>({});
   const savedScroll = useRef<Partial<Record<GameId, number>>>({});
@@ -283,7 +285,8 @@ function App() {
     const navigate = isTauri() ? listen<string>("navigate", ({ payload }) => {
       if (payload === "live" || payload === "Live Game") {
         if (gameRef.current === "league") go(DRAFT_PAGE);
-      } else if (payload) setPage("app");
+      } else if (payload === "TFT Tools") go("TFT Tools");
+      else if (payload) setPage("app");
     }) : Promise.resolve(() => {});
     const switches = isTauri() ? Promise.all([
       // Reusing the signed-in account restarts a client only if that target is already open.
@@ -518,6 +521,8 @@ function App() {
           {launchError && error && <Notice tone="error">{error}</Notice>}
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
+            : tftPage === "TFT Tools"
+            ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
             : <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>}
         </main>
       </Activity>}
