@@ -119,7 +119,7 @@
   --ui-tier-b: #74a9ff;
   --ui-tier-c: #9aaec4;
   --ui-tier-d: #8a7b6f;
-  --ui-tier-prismatic: linear-gradient(105deg, #b7f3d8 0%, #d7c6ff 42%, #f3b7d8 70%, #b7e4ff 100%);
+  --ui-tier-prismatic: linear-gradient(100deg, #ff9ec8 0%, #c084fc 46%, #7dd3fc 100%);
   /* Geometry */
   --ui-radius-xs: 6px;
   --ui-radius-sm: 8px;

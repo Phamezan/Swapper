@@ -9,6 +9,7 @@ import { guideAbilities } from "./fixtures/guideAbilities";
 import { previewAbilities } from "./fixtures/previewAbilities";
 import type { Account, LaunchTarget } from "../app/types";
 import { resolveLaunchTarget } from "../app/launchTarget";
+import { TFT_OVERLAY_DEFAULT } from "./tft/overlaySettings";
 
 export const DEMO_DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
 export const DEMO_VERSION = "16.23.1";
@@ -525,7 +526,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "live_game_auto_open": return true;
       case "plugin:autostart|is_enabled": return true;
       case "plugin:autostart|enable": case "plugin:autostart|disable": return null;
-      case "get_overlay_settings": return { enabled: true, gold: true, objectives: true, skills: true, goldHotkey: 9 };
+      case "get_overlay_settings": return { enabled: true, gold: true, objectives: true, skills: true, goldHotkey: 9, tft: { ...TFT_OVERLAY_DEFAULT, enabled: true } };
       case "set_overlay_settings": return a.settings;
       case "list_paired_lan_devices": return [];
       case "probe_remote": return state.remote;
