@@ -48,6 +48,7 @@ const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
 const TftComps = lazy(() => import("./tft/TftComps"));
 const TftPatchNotes = lazy(() => import("./tft/TftPatchNotes"));
+const TftOverlaySettings = lazy(() => import("./tft/TftOverlaySettings"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
 type HostedPage = AppPage | typeof DRAFT_PAGE;
@@ -76,9 +77,9 @@ function App() {
   const restoreScroll = useRef(false);
   const tftRef = useRef<HTMLElement>(null);
   const tftVisited = useRef(false);
-  const tftNotesVisited = useRef(false);
-  if (page === "TFT Comps") tftVisited.current = true;
-  if (page === "TFT Patch notes") tftNotesVisited.current = true;
+  const tftVisible = game === "tft" && page !== "app";
+  if (tftVisible) tftVisited.current = true;
+  const tftPage = tftVisible ? page : lastPages.current.tft ?? "TFT Comps";
   const [appView, setAppView] = useState<View>("accounts");
   const [request, setRequest] = useState<FullAppBridge["request"]>(null);
   // Set by the account picker's Reorder; Accounts clears it once it enters reorder mode.
@@ -513,15 +514,14 @@ function App() {
             }} />}
         </div>
       </main>
-      {tftVisited.current && <Activity mode={page === "TFT Comps" ? "visible" : "hidden"}>
-        <main ref={page === "TFT Comps" ? tftRef : undefined} className="dashboard-main dash-scope" aria-label="TFT">
+      {tftVisited.current && <Activity mode={tftVisible ? "visible" : "hidden"}>
+        <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
           {launchError && error && <Notice tone="error">{error}</Notice>}
-          <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>
-        </main>
-      </Activity>}
-      {tftNotesVisited.current && <Activity mode={page === "TFT Patch notes" ? "visible" : "hidden"}>
-        <main ref={page === "TFT Patch notes" ? tftRef : undefined} className="dashboard-main dash-scope" aria-label="TFT patch notes">
-          <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
+          {tftPage === "TFT Overlay"
+            ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
+            : tftPage === "TFT Patch notes"
+              ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
+              : <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>}
         </main>
       </Activity>}
     </div>
