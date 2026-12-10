@@ -407,7 +407,7 @@
 }
 .tft-carry-row + .tft-carry-row, .tft-stage-tips > div + div { border-top: 1px solid var(--ui-line-1); }
 .tft-carry-row > .tft-named-art { color: var(--ui-text-1); font-weight: 650; }
-.tft-carry-items { display: grid; gap: 4px; }
+.tft-carry-items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tft-carry-items .tft-art { width: 22px; height: 22px; }
 .tft-recommendations {
   display: grid;

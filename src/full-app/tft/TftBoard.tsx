@@ -111,6 +111,7 @@ const popupNow: { owner: { close: () => void } | null } = { owner: null };
 
 function UnitPopover({ label, face, card, side }: { label: string; face: ReactNode; card: ReactNode; side: "left" | "right" }) {
   const [open, setOpen] = useState(false);
+  const boundary = useRef<Element | null>(null);
   const pinnedRef = useRef(false);
   const held = useRef(0);
   const self = useRef({ close: () => {} });
@@ -133,6 +134,7 @@ function UnitPopover({ label, face, card, side }: { label: string; face: ReactNo
   }}>
     <Popover.Trigger asChild>
       <button type="button" className="tft-unit-hit" aria-label={label} aria-expanded={open}
+        ref={node => { boundary.current = node?.closest(".dashboard-main") ?? null; }}
         onPointerEnter={() => claim(false)}
         onPointerLeave={() => { if (!pinnedRef.current) self.current.close(); }}
         onClick={() => claim(true)}>
@@ -140,7 +142,8 @@ function UnitPopover({ label, face, card, side }: { label: string; face: ReactNo
       </button>
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content className="tft-unit-pop" side={side} sideOffset={10} collisionPadding={16} avoidCollisions
+      <Popover.Content className="tft-unit-pop" side={side} sideOffset={10} avoidCollisions
+        collisionBoundary={boundary.current ?? undefined} collisionPadding={12}
         onOpenAutoFocus={event => event.preventDefault()}
         onPointerEnter={() => setOpen(true)}
         onPointerLeave={() => { if (!pinnedRef.current) self.current.close(); }}
