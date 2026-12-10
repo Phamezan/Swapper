@@ -57,6 +57,7 @@ const SEEN_PATCH_KEY = "pn-seen-patch";
 // The listing itself is cached for six hours by the backend; an hourly check is mostly a cache hit.
 const NOTES_CHECK_MS = 60 * 60 * 1000;
 const TFT_AMBIENT_ART = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
+const TFT_PROFILE_FALLBACK = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/tftevent5yr_pengugarennpc/hud/tftevent5yr_pengugarennpc_square.png";
 
 function App() {
   useUiScale();
@@ -364,11 +365,11 @@ function App() {
   const [gameName, tag] = splitRiotId(ownSnapshot?.summoner.riotId ?? shownAccount?.riotId ?? "");
   const who: PodiumIdentity = {
     name: gameName || shownAccount?.name || "League Client", tag: tag.slice(1) || null,
-    icon: game === "tft" ? null : ownSnapshot?.summoner.icon ?? shownAccount?.iconDataUrl ?? null,
+    icon: ownSnapshot?.summoner.icon ?? shownAccount?.iconDataUrl ?? (game === "tft" ? TFT_PROFILE_FALLBACK : null),
     level: ownSnapshot?.summoner.level ?? null,
     region, rank: game === "tft" ? ownSnapshot?.tftRank ?? null
       : ownSnapshot ? rank ?? null : (shownAccount && view?.cards[shownAccount.id]?.rank) || null,
-    unranked: Boolean(ownSnapshot), hideUnranked: game === "tft", neutralArt: game === "tft",
+    unranked: Boolean(ownSnapshot), hideUnranked: game === "tft",
   };
   // Connected = the client reported who is signed in (not saved stats, not an error).
   const connected = Boolean(signedIn) && !error;

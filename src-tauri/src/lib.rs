@@ -320,6 +320,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 tft::tft_comps,
                 tft::tft_comp_list,
                 tft::tft_meta_positions,
+                tft::tft_level_options,
                 tft::tft_augment_ratings,
                 tft::tft_item_tiers,
                 tft::tft_assets,

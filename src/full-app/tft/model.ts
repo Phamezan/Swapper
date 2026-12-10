@@ -28,6 +28,26 @@ export type Comp = {
   main_champion: string | null;
   early_units: Unit[];
   carousel: string[];
+  alt_builds?: Unit[];
+};
+
+export type LevelBoard = {
+  level: number;
+  avg: number;
+  share: number;
+  units: string[];
+  added: string[];
+};
+
+export type LevelStep = { label: string; level: number; roll: boolean };
+export type LevelPack = { boards: LevelBoard[]; curve: LevelStep[] };
+
+export type ChampionCard = {
+  role?: string | null;
+  ability_name?: string | null;
+  ability?: string | null;
+  mana?: number | null;
+  recommended?: string[];
 };
 
 export type CompList = { data: Comp[]; fetched_at: number; stale: boolean };
@@ -43,9 +63,10 @@ export type Assets = {
   trait_breakpoints: Record<string, number[]>;
   trait_colors: Record<string, number[]>;
   item_traits: Record<string, string>;
+  champion_cards?: Record<string, ChampionCard>;
 };
 
-export const TIERS = ["S", "A", "B", "C", "X"] as const;
+export const TIERS = ["S", "A", "B", "C", "D", "X"] as const;
 export type Tier = typeof TIERS[number];
 
 export function tierGroup(comp: Comp): Tier {
@@ -66,6 +87,137 @@ export function carries(comp: Comp) {
   const itemized = comp.units.filter(unit => unit !== main && unit.items.length >= 2)
     .sort((a, b) => b.items.length - a.items.length);
   return (main ? [main, ...itemized] : itemized).slice(0, 3);
+}
+
+export const STYLE_FILTERS = [
+  { id: "fast8", label: "Fast 8", mark: "8", icon: "boost", hint: "Fast 8. Level to 8, then roll for a 4-cost carry." },
+  { id: "fast9", label: "Fast 9", mark: "9", icon: "boost", hint: "Fast 9. Level to 9 for a 5-cost carry." },
+  { id: "rr1", label: "1-cost reroll", mark: "1", icon: "reroll", hint: "1-cost reroll. Stay low and roll for copies of a 1-cost carry." },
+  { id: "rr2", label: "2-cost reroll", mark: "2", icon: "reroll", hint: "2-cost reroll. Stay low and roll for copies of a 2-cost carry." },
+  { id: "rr3", label: "3-cost reroll", mark: "3", icon: "reroll", hint: "3-cost reroll. Stay low and roll for copies of a 3-cost carry." },
+] as const;
+export type StyleFilter = typeof STYLE_FILTERS[number]["id"];
+
+const BOOST_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/boost_default.png";
+const REROLL_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/reroll_default.png";
+export const STYLE_ICONS = { boost: BOOST_ICON, reroll: REROLL_ICON };
+
+export function styleKeys(comp: Comp, cost?: number | null): StyleFilter[] {
+  const style = comp.style ?? "";
+  const keys: StyleFilter[] = [];
+  if (/fast\s*8/i.test(style)) keys.push("fast8");
+  if (/fast\s*9/i.test(style)) keys.push("fast9");
+  if (/reroll/i.test(style)) {
+    const named = style.match(/(\d)\s*-?\s*cost/i);
+    const level = named ? Number(named[1]) : cost;
+    if (level === 1 || level === 2 || level === 3) keys.push(`rr${level}` as StyleFilter);
+  }
+  return keys;
+}
+
+export function planLabel(comp: Comp) {
+  const style = comp.style ?? "";
+  if (/fast\s*9/i.test(style)) return "Fast 9";
+  if (/fast\s*8/i.test(style)) return "Fast 8";
+  if (/reroll/i.test(style)) {
+    const named = style.match(/(\d)\s*-?\s*cost/i);
+    return named ? `${named[1]}-cost reroll` : "Reroll";
+  }
+  return style ? caption(style) : null;
+}
+
+export function difficultyLabel(difficulty: string | null) {
+  const tone = difficultyTone(difficulty);
+  if (tone === "easy") return "Easy";
+  if (tone === "medium") return "Medium";
+  if (tone === "hard") return "Hard";
+  return null;
+}
+
+export function styleHint(comp: Comp) {
+  const style = comp.style?.trim();
+  if (!style) return null;
+  if (/fast\s*8/i.test(style)) return "Fast 8. Level to 8, then roll for a 4-cost carry.";
+  if (/fast\s*9/i.test(style)) return "Fast 9. Level to 9 for a 5-cost carry.";
+  if (/reroll/i.test(style)) return `${caption(style)}. Stay at a low level and roll for copies of the carry.`;
+  return caption(style);
+}
+
+export function difficultyTone(difficulty: string | null) {
+  const value = difficulty?.toLowerCase() ?? "";
+  if (value.includes("easy")) return "easy";
+  if (value.includes("hard")) return "hard";
+  if (value.includes("medium") || value.includes("med")) return "medium";
+  return null;
+}
+
+export function difficultyHint(difficulty: string | null) {
+  const tone = difficultyTone(difficulty);
+  if (tone === "easy") return "Easy. The board comes together without a tight roll.";
+  if (tone === "medium") return "Medium. You need a real roll timing, but the lines are standard.";
+  if (tone === "hard") return "Hard. The line is narrow and punishes a bad roll.";
+  return difficulty ? caption(difficulty) : null;
+}
+
+const STAT_TONE: Record<string, string> = {
+  ad: "ad", attackdamage: "ad", physical: "ad",
+  ap: "ap", magic: "ap", abilitypower: "ap",
+  true: "true",
+  armor: "armor", ar: "armor",
+  mr: "mr", magicresist: "mr",
+  health: "health", hp: "health",
+  as: "as", attackspeed: "as",
+  mana: "mana",
+};
+
+export type AbilityPart = { text: string; tone?: string };
+
+/** TFTAcademy wraps scaling numbers in `<stat type="ad">`. Anything else is plain text. */
+export function abilityParts(source: string): AbilityPart[] {
+  const parts: AbilityPart[] = [];
+  const pattern = /<stat\s+type="([^"]*)">([^<]*)<\/stat>/gi;
+  let cursor = 0;
+  for (const match of source.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > cursor) parts.push({ text: source.slice(cursor, index).replace(/<[^>]+>/g, "") });
+    const tone = STAT_TONE[match[1].trim().toLowerCase()];
+    parts.push({ text: match[2], tone });
+    cursor = index + match[0].length;
+  }
+  if (cursor < source.length) parts.push({ text: source.slice(cursor).replace(/<[^>]+>/g, "") });
+  return parts.filter(part => part.text.length > 0);
+}
+
+export function splashUrl(name: string) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!slug) return null;
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/${slug}/skins/base/images/${slug}_splash_centered_0.jpg`;
+}
+
+/** Same main carry, and at least half of the smaller board (minimum three units). */
+export function relatedComps(comp: Comp, comps: Comp[]) {
+  const main = comp.main_champion;
+  if (!main) return [];
+  const mine = new Set(comp.units.map(unit => unit.api_name));
+  const rows = comps.filter(other => {
+    if (other.source !== comp.source) return false;
+    if (other.id === comp.id) return true;
+    if (other.main_champion !== main) return false;
+    const theirs = new Set(other.units.map(unit => unit.api_name));
+    let shared = 0;
+    for (const id of mine) if (theirs.has(id)) shared += 1;
+    const smaller = Math.min(mine.size, theirs.size);
+    return shared >= 3 && shared * 2 >= smaller;
+  });
+  return rows.length > 1 ? rows : [];
+}
+
+export function readStored(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+export function writeStored(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* private mode */ }
 }
 
 export function styleGroup(style: string | null) {

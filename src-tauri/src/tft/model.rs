@@ -33,6 +33,39 @@ pub(crate) struct Comp {
     pub early_units: Vec<Unit>,
     #[serde(default)]
     pub carousel: Vec<String>,
+    #[serde(default)]
+    pub alt_builds: Vec<Unit>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub(crate) struct LevelBoard {
+    pub level: u8,
+    pub avg: f32,
+    pub share: f32,
+    pub units: Vec<String>,
+    pub added: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct LevelStep {
+    pub label: String,
+    pub level: u8,
+    pub roll: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct LevelPack {
+    pub boards: Vec<LevelBoard>,
+    pub curve: Vec<LevelStep>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct ChampionCard {
+    pub role: Option<String>,
+    pub ability_name: Option<String>,
+    pub ability: Option<String>,
+    pub mana: Option<u16>,
+    pub recommended: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -94,6 +127,8 @@ pub(crate) struct Assets {
     pub champion_costs: BTreeMap<String, u8>,
     #[serde(default)]
     pub trait_colors: BTreeMap<String, Vec<u8>>,
+    #[serde(default)]
+    pub champion_cards: BTreeMap<String, ChampionCard>,
 }
 
 #[derive(Serialize)]
