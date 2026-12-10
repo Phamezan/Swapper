@@ -119,6 +119,7 @@
   --ui-tier-b: #74a9ff;
   --ui-tier-c: #9aaec4;
   --ui-tier-d: #8a7b6f;
+  --ui-tier-prismatic: linear-gradient(100deg, #ff9ec8 0%, #c084fc 46%, #7dd3fc 100%);
   /* Geometry */
   --ui-radius-xs: 6px;
   --ui-radius-sm: 8px;
@@ -147,6 +148,13 @@
   --ui-body: 14.5px;
   --ui-label: 13px;
   --ui-caption: 12px;
+}
+
+.ui-tier-prismatic {
+  background-image: var(--ui-tier-prismatic);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
 }
 
 /* Temporary Fullsized App look prototype. Scoped so tray surfaces stay unchanged. */

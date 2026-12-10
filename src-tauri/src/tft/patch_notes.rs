@@ -162,7 +162,8 @@ pub async fn banner(version: &str) -> Result<String, String> {
         return Ok(data_url(&bytes));
     }
     let (links, _) = patch_links(false).await?;
-    let url = links.iter().find(|link| link.0 == version).and_then(|link| link.2.as_deref()).ok_or("This patch has no key art.")?;
+    let article = cache().lookup(version).and_then(|hit| hit.value.banner_url);
+    let url = article.or_else(|| links.iter().find(|link| link.0 == version).and_then(|link| link.2.clone())).ok_or("This patch has no key art.")?;
     let sized = format!("{url}{}w=1920&fm=jpg&q=92", if url.contains('?') { "&" } else { "?" });
     let bytes = get_bytes(&sized, 2 * 1024 * 1024).await?;
     let kind = image_kind(&bytes).ok_or("Patch art couldn't be loaded. Try again later.")?;
@@ -825,16 +826,29 @@ fn normalize_arrow(text: &str) -> String {
 }
 
 fn peel_name(label: &str) -> (String, String) {
+    const STOP: &[&str] = &[
+        "ad", "ap", "hp", "gold", "chance", "damage", "health", "mana", "shield", "armor", "armour",
+        "healing", "regen", "ratio", "duration", "amount", "bonus", "base", "spell", "ability", "proc",
+        "drop", "max", "resists", "resist", "stack", "stacks",
+    ];
     let words: Vec<&str> = label.split_whitespace().collect();
     if words.is_empty() {
         return (label.to_string(), String::new());
     }
-    let second = words.get(1).map(|word| word.trim_matches(|c: char| !c.is_alphanumeric())).unwrap_or("");
-    let n = if words[0].ends_with('.') || matches!(second.to_ascii_lowercase().as_str(), "sin" | "fate" | "mundo" | "yi" | "iv" | "zhao" | "fortune" | "kench" | "sol") {
-        2
-    } else {
-        1
+    let stop = |word: &str| {
+        let token = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'').to_ascii_lowercase();
+        word.starts_with('(') || token.chars().next().is_some_and(|c| c.is_ascii_digit()) || STOP.contains(&token.as_str())
     };
+    let second = words.get(1).copied().unwrap_or("");
+    let particle = matches!(second.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'').to_ascii_lowercase().as_str(), "sin" | "fate" | "mundo" | "yi" | "iv" | "zhao" | "fortune" | "kench" | "sol" | "on" | "of" | "the");
+    let mut n = 1;
+    if words.len() > 1 && !stop(second) && (words[0].ends_with('.') || particle || second.chars().next().is_some_and(|c| c.is_uppercase())) {
+        n = 2;
+    }
+    // "The Collector (Artifact) Gold Chance" keeps both name words and stops at the parenthesis.
+    if n == 2 && words.len() > 2 && words[0].eq_ignore_ascii_case("the") && !stop(words[2]) && !words[2].starts_with('(') {
+        n = 3;
+    }
     let name = words.iter().take(n.min(words.len())).copied().collect::<Vec<_>>().join(" ");
     let rest = label[name.len()..].trim().to_string();
     (name, rest)

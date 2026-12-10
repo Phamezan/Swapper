@@ -24,8 +24,10 @@ const GROUPS = [
 ] as const;
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const bannerCache = new Map<string, string | null>();
+const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 
-type Checkpoint = { id: string; label: string; icon: string | null; cost: number | null; kind?: ChangeKind };
+type RailIcon = { url: string | null; cost: number | null; trait: boolean };
+type Checkpoint = { id: string; label: string; icons: RailIcon[]; bug?: boolean };
 
 export default function TftPatchNotes() {
   const [notes, setNotes] = useState<TftNotes | null>(null);
@@ -58,20 +60,7 @@ export default function TftPatchNotes() {
   }, [notes?.patch]);
 
   const counts = useMemo(() => notes ? tftCounts(notes.sections) : null, [notes]);
-  const checkpoints = useMemo(() => {
-    if (!notes) return [];
-    return notes.sections.flatMap<Checkpoint>(section => {
-      if (section.title === "Bugfixes") return [{ id: sectionId(section.title), label: "Bug fixes", icon: null, cost: null }];
-      if (section.title === "Units" || section.title === "Traits" || section.title === "Augments" || section.title === "Items") {
-        return section.entries.flatMap((entry, index) => {
-          if (!entry.name) return [];
-          const icon = entryIcon(section.title, entry, assets);
-          return [{ id: entryAnchor(section.title, index), label: entry.name, icon: icon.url, cost: icon.cost, kind: section.title === "Units" ? classifyChange(entry) : undefined }];
-        });
-      }
-      return [{ id: sectionId(section.title), label: section.title, icon: null, cost: null }];
-    });
-  }, [notes, assets]);
+  const checkpoints = useMemo(() => railStops(notes, assets), [notes, assets]);
 
   if (!notes) return <div className="pn-page tft-pn">
     {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
@@ -94,7 +83,7 @@ export default function TftPatchNotes() {
       <div className="pn-header-actions">
         {notes.source && <Tooltip label={sourceLabel}>
           <span className="tft-pn-source" tabIndex={0} role="img" aria-label={sourceLabel}>
-            {notes.source.avatar ? <img src={notes.source.avatar} alt="" draggable={false} /> : notes.source.name.slice(0, 1)}
+            {notes.source.avatar ? <img src={notes.source.avatar} alt="" draggable={false} /> : <WrenchIcon size={16} />}
           </span>
         </Tooltip>}
         <Tooltip label="Refresh patch notes"><button type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, notes.patch)} disabled={refreshing}>
@@ -154,7 +143,7 @@ function PatchHero({ notes, assets, refreshing, onSelect }: { notes: TftNotes; a
     return list.includes(notes.patch) ? list : [notes.patch, ...list];
   }, [notes]);
   const banners = useBanners(versions);
-  const art = banners[notes.patch] ?? null;
+  const art = banners[notes.patch] === undefined ? null : banners[notes.patch] || SET_SPLASH;
   const overview = useMemo(() => tftOverview(notes.sections, assets), [notes.sections, assets]);
   const activeIndex = notes.availablePatches.findIndex(patch => patch.version === notes.patch);
   return <section className={`pn-hero${art ? " has-art" : ""}`} aria-label={`Patch ${notes.patch} overview`}>
@@ -183,12 +172,44 @@ function PatchHero({ notes, assets, refreshing, onSelect }: { notes: TftNotes; a
   </section>;
 }
 
-function Face({ name, icon, cost, className }: { name: string; icon: string | null; cost: number | null; className?: string }) {
+function Mark({ icon, cost, trait }: { icon: string | null; cost: number | null; trait?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   const show = Boolean(icon) && failed !== icon;
-  return <span className={`tft-pn-face${className ? ` ${className}` : ""}`} data-cost={cost ?? undefined}>
-    {show ? <img src={icon!} alt="" draggable={false} onError={() => setFailed(icon)} /> : <span className="tft-pn-letter" aria-hidden>{name.slice(0, 1)}</span>}
-  </span>;
+  const art = show ? <img src={icon!} alt="" draggable={false} onError={() => setFailed(icon)} /> : <WrenchIcon size={16} />;
+  if (trait) return <span className="tft-pn-hex">{art}</span>;
+  return <span className="tft-pn-face" data-cost={cost ?? undefined}>{art}</span>;
+}
+
+function railStops(notes: TftNotes | null, assets: Assets | null): Checkpoint[] {
+  if (!notes) return [];
+  const iconFor = (section: string, entry: TftEntry): RailIcon => {
+    const icon = entryIcon(section, entry, assets);
+    return { url: icon.url, cost: icon.cost, trait: section === "Traits" };
+  };
+  const stops: Checkpoint[] = [];
+  const traits = notes.sections.find(section => section.title === "Traits");
+  const firstTrait = traits?.entries.find(entry => entry.name);
+  if (firstTrait) stops.push({ id: sectionId("Traits"), label: "Traits", icons: [iconFor("Traits", firstTrait)] });
+  const units = notes.sections.find(section => section.title === "Units");
+  const byCost = new Map<number, { id: string; icon: RailIcon }>();
+  units?.entries.forEach((entry, index) => {
+    if (!entry.name) return;
+    const icon = iconFor("Units", entry);
+    const bucket = icon.cost == null ? 5 : icon.cost >= 5 ? 5 : icon.cost;
+    if (!byCost.has(bucket)) byCost.set(bucket, { id: entryAnchor("Units", index), icon });
+  });
+  for (const cost of [1, 2, 3, 4, 5]) {
+    const group = byCost.get(cost);
+    if (!group) continue;
+    stops.push({ id: group.id, label: cost === 5 ? "5-cost + units" : `${cost}-cost units`, icons: [group.icon] });
+  }
+  for (const title of ["Augments", "Items"] as const) {
+    const section = notes.sections.find(item => item.title === title);
+    const first = section?.entries.find(entry => entry.name);
+    if (first) stops.push({ id: sectionId(title), label: title, icons: [iconFor(title, first)] });
+  }
+  if (notes.sections.some(section => section.title === "Bugfixes")) stops.push({ id: sectionId("Bugfixes"), label: "Bug fixes", icons: [], bug: true });
+  return stops;
 }
 
 function jump(anchor: string) {
@@ -203,7 +224,7 @@ function jump(anchor: string) {
 
 function UnitButton({ row }: { row: TftOverviewLink }) {
   return <li><button type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
-    <span className="pov-portrait" data-cost={row.cost ?? undefined}><Face name={row.name} icon={row.icon} cost={null} /></span>
+    <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>
     <span className="pov-name">{row.name}</span>
   </button></li>;
 }
@@ -212,8 +233,8 @@ function IconLinks({ title, rows }: { title: string; rows: TftOverviewLink[] }) 
   if (!rows.length) return null;
   return <div className="pov-links"><h3>{title}</h3><ul>{rows.map(row => <li key={row.anchor}>
     <button type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
-      <Face name={row.name} icon={row.icon} cost={null} />
-      <span className={row.prismatic ? "is-prismatic" : undefined}>{row.name}</span>
+      {title === "Traits" ? <Mark icon={row.icon} cost={null} trait /> : <Mark icon={row.icon} cost={null} />}
+      <span className={row.prismatic ? "ui-tier-prismatic" : undefined}>{row.name}</span>
     </button>
   </li>)}</ul></div>;
 }
@@ -250,8 +271,8 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
   return <article id={id} className={`pn-entry is-${kind}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {entry.name && <header className="pn-entry-head">
       <div className="pn-entry-identity">
-        <Face name={entry.name} icon={icon.url} cost={icon.cost} />
-        <h3 className={prismatic ? "is-prismatic" : undefined}>{entry.name}</h3>
+        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits"} />
+        <h3 className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</h3>
         {rated && <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>}
       </div>
       {entry.context && <p className="pn-context">{entry.context}</p>}
@@ -332,10 +353,10 @@ function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
         aria-label={`Read ${point.label} changes`} aria-controls={point.id} aria-current={index === active ? "location" : undefined}
         onClick={event => go(point, event.detail === 0)}>
         <span className="pn-checkpoint-art" aria-hidden>
-          {point.label === "Bug fixes" ? <WrenchIcon size={18} /> : <Face name={point.label} icon={point.icon} cost={point.cost} />}
+          {point.bug || !point.icons[0] ? <WrenchIcon size={18} /> : <Mark icon={point.icons[0].url} cost={point.icons[0].cost} trait={point.icons[0].trait} />}
         </span>
         <span className="pn-checkpoint-name">{point.label}</span>
-        <i className={`pn-checkpoint-tick${point.kind ? ` is-${point.kind}` : ""}`} aria-hidden />
+        <i className="pn-checkpoint-tick" aria-hidden />
       </button></Tooltip>)}
     </div></div>
     <p className="pn-rail-position"><span>{String(active + 1).padStart(2, "0")}</span> / {String(checkpoints.length).padStart(2, "0")}</p>
