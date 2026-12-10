@@ -250,13 +250,17 @@ function dashboardFixture() {
     const lobby = previewNames.map((name, seat) => ({
       name, placement: ((placement + seat - 1) % 8) + 1, level: 7 + (seat % 3), me: seat === 0,
       units: previewBoard(index + seat, items),
-      traits: [{ api_name: traits[(index + seat) % traits.length], count: 3 + (seat % 3), style: seat % 4 === 0 ? 3 : 1 }],
-      augments: [augments[(index + seat) % augments.length]],
+      traits: [
+        { api_name: traits[(seat === 0 ? index % 3 : index + seat) % traits.length], count: seat === 0 ? 5 : 3, style: 3 },
+        { api_name: traits[(seat === 0 ? (index % 3) + 1 : index + seat + 1) % traits.length], count: 2, style: 1 },
+      ],
+      augments: [0, 1, 2].map(step => augments[(index + seat + step) % augments.length]),
     })).sort((a, b) => a.placement - b.placement);
     const me = lobby.find(player => player.me)!;
     return {
       id: 9000 + index, at: now - index * 3600_000, queue: index === 4 ? "double" : "ranked",
-      placement, level: 8, set: 19, units: me.units, traits: me.traits, augments: me.augments, lobby,
+      placement, level: 8, duration: 1680 + index * 45, lp_delta: index % 2 ? -24 : 34, set: 19,
+      units: previewBoard(index % 3, items), traits: me.traits, augments: me.augments, lobby,
     };
   });
   const lp = Array.from({ length: 24 }, (_, index) => ({
@@ -269,6 +273,7 @@ function dashboardFixture() {
     fetched_at: Math.floor(now / 1000) - 600,
     stale: false,
     set: 19,
+    region: "EUW",
     ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
     double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 3.9 },
     lp, games,

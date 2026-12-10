@@ -35,6 +35,7 @@ export type SavedGame = {
   placement: number;
   level?: number | null;
   lp_delta?: number | null;
+  duration?: number | null;
   set?: number | null;
   units?: Unit[];
   traits?: Trait[];
@@ -46,6 +47,7 @@ export type Dashboard = {
   fetched_at: number;
   stale: boolean;
   set?: number | null;
+  region?: string | null;
   ranked?: Rank | null;
   double_up?: Rank | null;
   lp: LpPoint[];
@@ -128,7 +130,60 @@ export function summarize(games: SavedGame[], lp: number | null): Summary {
   };
 }
 
-export type MetaRow = { id: string; games: number; avg: number; trait?: string };
+export type MetaTrait = { id: string; count?: number };
+export type MetaRow = { id: string; second?: string; games: number; avg: number; traits: MetaTrait[] };
+
+const LADDER_TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
+const LADDER_DIVS = ["IV", "III", "II", "I"];
+
+/** Division progress, including the LP still needed. Apex ranks have no bar. */
+export function nextStep(rank: Rank) {
+  const tier = rank.tier.toUpperCase();
+  const division = (rank.division ?? "").toUpperCase();
+  const tierIndex = LADDER_TIERS.indexOf(tier);
+  const divisionIndex = LADDER_DIVS.indexOf(division);
+  if (tierIndex < 0 || divisionIndex < 0) return null;
+  const [nextTier, nextDivision] = divisionIndex < 3
+    ? [tier, LADDER_DIVS[divisionIndex + 1]]
+    : tierIndex < LADDER_TIERS.length - 1 ? [LADDER_TIERS[tierIndex + 1], "IV"] : ["MASTER", ""];
+  return {
+    fill: Math.min(1, Math.max(0, rank.lp / 100)),
+    label: `${Math.max(0, 100 - rank.lp)} LP to ${titleTier(nextTier)} ${nextDivision}`.trim(),
+  };
+}
+
+/** Marker on a log scale from Top 0.1% to all players. */
+export function percentileMark(percent: number) {
+  const value = Math.min(100, Math.max(0.1, percent));
+  return (Math.log10(value) - Math.log10(0.1)) / (Math.log10(100) - Math.log10(0.1));
+}
+
+export function placementSpread(games: SavedGame[]) {
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const game of games) if (game.placement >= 1 && game.placement <= 8) counts[game.placement - 1] += 1;
+  return counts;
+}
+
+export function gamesLabel(count: number) {
+  return `${count} ${count === 1 ? "game" : "games"}`;
+}
+
+export function avgTone(avg: number) {
+  return avg <= 3.5 ? "good" : avg <= 4.5 ? "mid" : "bad";
+}
+
+export function durationLabel(seconds?: number | null) {
+  if (seconds == null || !(seconds > 0)) return null;
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return `${minutes}m`;
+}
+
+/** Oldest-left LP points, with a placement taken from the local game in the same slot. */
+export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
+  const points = lpWindow(lp, count);
+  const places = games.slice(0, count).reverse();
+  return points.map((point, index) => ({ ...point, placement: places[index]?.placement }));
+}
 
 function tally(games: SavedGame[], ids: (game: SavedGame) => string[]) {
   const rows = new Map<string, number[]>();
@@ -140,33 +195,33 @@ function tally(games: SavedGame[], ids: (game: SavedGame) => string[]) {
     }
   }
   return [...rows].map(([id, places]): MetaRow => ({
-    id, games: places.length, avg: mean(places) ?? 0,
+    id, games: places.length, avg: mean(places) ?? 0, traits: [],
   })).sort((a, b) => b.games - a.games || a.avg - b.avg || a.id.localeCompare(b.id));
 }
 
-function carry(game: SavedGame) {
-  const units = game.units ?? [];
-  return [...units].sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?? 0) || (b.stars ?? 0) - (a.stars ?? 0))[0];
-}
-
-function leadTrait(game: SavedGame) {
-  return [...(game.traits ?? [])].sort((a, b) => (b.style ?? 0) - (a.style ?? 0) || (b.count ?? 0) - (a.count ?? 0))[0];
+function boardTraits(game: SavedGame): MetaTrait[] {
+  return [...(game.traits ?? [])]
+    .filter(trait => (trait.style ?? 0) > 0)
+    .sort((a, b) => (b.style ?? 0) - (a.style ?? 0) || (b.count ?? 0) - (a.count ?? 0))
+    .slice(0, 2)
+    .map(trait => ({ id: trait.api_name, count: trait.count ?? undefined }));
 }
 
 export function meta(games: SavedGame[]) {
-  const comps = new Map<string, { id: string; trait?: string; places: number[] }>();
+  const comps = new Map<string, { id: string; second?: string; traits: MetaTrait[]; places: number[] }>();
   for (const game of games) {
-    const unit = carry(game);
+    const units = [...(game.units ?? [])].sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?? 0) || (b.stars ?? 0) - (a.stars ?? 0));
+    const unit = units[0];
     if (!unit) continue;
-    const trait = leadTrait(game)?.api_name;
-    const key = `${unit.api_name}|${trait ?? ""}`;
-    const row = comps.get(key) ?? { id: unit.api_name, trait, places: [] };
+    const traits = boardTraits(game);
+    const key = `${unit.api_name}|${traits.map(trait => trait.id).join("+")}`;
+    const row = comps.get(key) ?? { id: unit.api_name, second: units[1]?.api_name, traits, places: [] };
     row.places.push(game.placement);
     comps.set(key, row);
   }
   return {
     comps: [...comps.values()].map((row): MetaRow => ({
-      id: row.id, trait: row.trait, games: row.places.length, avg: mean(row.places) ?? 0,
+      id: row.id, second: row.second, traits: row.traits, games: row.places.length, avg: mean(row.places) ?? 0,
     })).sort((a, b) => b.games - a.games || a.avg - b.avg),
     traits: tally(games, game => (game.traits ?? []).filter(trait => (trait.style ?? 0) > 0).map(trait => trait.api_name)),
     units: tally(games, game => (game.units ?? []).map(unit => unit.api_name)),
@@ -184,5 +239,5 @@ export function filterQueue(games: SavedGame[], queue: "all" | "ranked" | "doubl
 }
 
 export function placeTone(place: number) {
-  return place === 1 ? "first" : place <= 4 ? "top" : "bot";
+  return place === 1 ? "first" : place <= 4 ? "top" : place === 8 ? "bot" : "mid";
 }

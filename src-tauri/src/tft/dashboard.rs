@@ -96,6 +96,9 @@ pub(crate) struct SavedGame {
     pub level: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lp_delta: Option<i32>,
+    /// Seconds, when the saved game recorded a length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -124,6 +127,8 @@ pub(crate) struct Dashboard {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ranked: Option<Rank>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub double_up: Option<Rank>,
@@ -137,6 +142,17 @@ struct Who {
     puuid: Option<String>,
     name: String,
     tag: String,
+}
+
+fn region_label(account: &crate::vault::Account) -> Option<String> {
+    let region = account.region.as_deref().unwrap_or("").trim();
+    if !region.is_empty() {
+        return Some(region.to_ascii_uppercase());
+    }
+    shard_of(account.platform.as_deref(), None).and_then(|shard| {
+        let label = shard.trim_end_matches(|c: char| c.is_ascii_digit());
+        (!label.is_empty()).then(|| label.to_ascii_uppercase())
+    })
 }
 
 fn is_false(value: &bool) -> bool {
@@ -437,6 +453,9 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         placement: me.placement,
         level: me.level,
         lp_delta: number(body, &["lpDelta", "lpChange", "rankedRatingDelta"]).map(|n| n as i32),
+        duration: number(body, &["gameLength", "game_length"])
+            .filter(|n| *n > 0.0)
+            .map(|n| n.round() as u32),
         set: number(body, &["set", "setNumber"]).map(|n| n as u32),
         units: me.units,
         traits: me.traits,
@@ -568,11 +587,13 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             .and_then(|id| config.accounts.iter().find(|account| account.id == id).cloned())
     };
     let set = super::current_set().await.ok();
+    let region = account.as_ref().and_then(region_label);
     let Some(who) = account.as_ref().and_then(who_from) else {
         return Ok(Dashboard {
             fetched_at: now(),
             stale: false,
             set,
+            region,
             ranked: None,
             double_up: None,
             lp: Vec::new(),
@@ -593,6 +614,7 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
         fetched_at,
         stale,
         set,
+        region,
         ranked: profile.ranked,
         double_up: profile.double_up,
         lp: profile.lp,
@@ -659,7 +681,7 @@ mod tests {
     #[test]
     fn saved_game_uses_the_signed_in_board_and_drops_puuids() {
         let game = parse_game(&json!({
-            "gameId": 42, "queueId": 1100, "set": 19,
+            "gameId": 42, "queueId": 1100, "set": 19, "gameLength": 1920, "lpDelta": 34,
             "localPlayer": { "puuid": "me-puuid" },
             "statsBlock": { "players": [
                 {
@@ -676,6 +698,8 @@ mod tests {
         }), None, &who()).unwrap();
         assert_eq!(game.placement, 3);
         assert_eq!(game.level, Some(8));
+        assert_eq!(game.duration, Some(1920));
+        assert_eq!(game.lp_delta, Some(34));
         assert_eq!(game.queue, "ranked");
         assert_eq!(game.units[0].api_name, "TFT_Me");
         assert_eq!(game.lobby.len(), 2);

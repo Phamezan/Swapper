@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { divisionFill, filterQueue, lpDelta, lpWindow, meta, serverRank, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, divisionFill, filterQueue, gamesLabel, lpDelta, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
 
@@ -45,8 +45,20 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   ];
   const rows = meta(games);
   assert.equal(rows.comps[0].id, "Ahri");
-  assert.equal(rows.comps[0].trait, "KDA");
+  assert.equal(rows.comps[0].traits[0].id, "KDA");
   assert.equal(rows.comps[0].games, 2);
+  assert.equal(gamesLabel(1), "1 game");
+  assert.equal(gamesLabel(24), "24 games");
+  assert.equal(avgTone(2.9), "good");
+  assert.equal(avgTone(5.1), "bad");
+  assert.deepEqual(placementSpread(games), [1, 0, 0, 1, 0, 0, 0, 1]);
+  assert.equal(nextStep({ tier: "DIAMOND", division: "IV", lp: 41 }).label, "59 LP to Diamond III");
+  assert.ok(percentileMark(1.103) > percentileMark(1) && percentileMark(1.103) < percentileMark(10));
+  const chart = chartPoints([
+    { at: 2, tier: "DIAMOND", division: "IV", lp: 41 },
+    { at: 1, tier: "DIAMOND", division: "IV", lp: 20 },
+  ], [game(3), game(8)], 20);
+  assert.deepEqual(chart.map(point => point.placement), [8, 3]);
   assert.equal(rows.traits[0].id, "KDA");
   assert.equal(rows.traits[0].games, 2);
   assert.equal(rows.items[0].id, "A");
