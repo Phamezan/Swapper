@@ -33,12 +33,9 @@ const SHORT: Record<string, string> = {
 const DIVS = ["IV", "III", "II", "I"];
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
 
-function Source({ which, stale = false }: { which: "lolchess" | "local"; stale?: boolean }) {
-  const label = which === "lolchess" ? (stale ? "LoLCHESS.GG · saved earlier" : "LoLCHESS.GG") : "Saved on this PC";
-  return <Tooltip label={label}>
-    {which === "lolchess"
-      ? <img className="tft-source-avatar" src={LOLCHESS} alt="" tabIndex={0} />
-      : <span className="tft-source-avatar tft-source-local" tabIndex={0} />}
+function Source({ stale = false }: { stale?: boolean }) {
+  return <Tooltip label={stale ? "LoLCHESS.GG · saved earlier" : "LoLCHESS.GG"}>
+    <img className="tft-source-avatar" src={LOLCHESS} alt="" tabIndex={0} />
   </Tooltip>;
 }
 
@@ -89,22 +86,25 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
   }));
   const min = Math.min(...scores);
   const max = Math.max(...scores);
-  const lo = min - 30;
-  const hi = Math.max(max + 30, lo + 1);
-  const yOf = (score: number) => 150 - ((score - lo) / (hi - lo)) * 126;
-  const xOf = (index: number) => points.length === 1 ? 28 : 28 + (index / (points.length - 1)) * 360;
+  const span = Math.max(1, max - min);
+  const lo = min - span * 0.08;
+  const hi = max + span * 0.08;
+  const yOf = (score: number) => 8 + (1 - (score - lo) / (hi - lo)) * 152;
+  const xOf = (index: number) => points.length === 1 ? 8 : 4 + (index / (points.length - 1)) * 392;
   const line = scores.map((score, index) => `${xOf(index).toFixed(1)},${yOf(score).toFixed(1)}`).join(" ");
   const guides = TIERS.flatMap((tier, tierIndex) => DIVS.map((division, divisionIndex) => {
     const score = tierIndex * 400 + divisionIndex * 100;
-    return score >= lo && score <= hi ? { score, label: `${SHORT[tier]} ${division}` } : null;
+    return score > min && score < max ? { score, label: `${SHORT[tier]} ${division}` } : null;
   })).filter((row): row is { score: number; label: string } => row != null);
   const last = points[points.length - 1];
+  const yShare = (score: number) => `${((yOf(score) / 168) * 100).toFixed(2)}%`;
   return <div className="tft-dash-plot">
+    <div className="tft-dash-y" aria-hidden>
+      {guides.map(guide => <span key={guide.label} style={{ top: yShare(guide.score) }}>{guide.label}</span>)}
+    </div>
+    <div className="tft-dash-field">
     <svg viewBox="0 0 400 168" role="img" aria-label={`LP, ${rankLabel(last)} ${last.lp} LP`}>
-      {guides.map(guide => <g key={guide.label}>
-        <line x1="28" x2="392" y1={yOf(guide.score)} y2={yOf(guide.score)} stroke="var(--ui-line-1)" />
-        <text x="4" y={yOf(guide.score) + 4} fill="var(--ui-text-3)" fontSize="12">{guide.label}</text>
-      </g>)}
+      {guides.map(guide => <line key={guide.label} x1="0" x2="400" y1={yOf(guide.score)} y2={yOf(guide.score)} stroke="var(--ui-line-1)" />)}
       <polyline points={line} fill="none" stroke="var(--ui-text-2)" strokeWidth="1.5" />
       {scores.map((score, index) => <circle key={index} cx={xOf(index)} cy={yOf(score)} r="3.5" fill={dotColor(points[index].placement)} />)}
     </svg>
@@ -112,6 +112,7 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
       <RankCrest tier={crestForTier(last.tier)} size={18} mode="desktop" />
       {rankLabel(last)} · {last.lp} LP
     </span>
+    </div>
     <div className="tft-dash-axis"><span>{points.length} games ago</span><span>Latest</span></div>
     <div className="tft-dash-legend">
       <i data-tone="first" />1st
@@ -128,7 +129,7 @@ function RankBlock({ rank, region, stale }: { rank: NonNullable<Dashboard["ranke
   const mark = rank.server_percent != null ? percentileMark(rank.server_percent) : null;
   return <>
     <div className="tft-dash-rank">
-      <p className="tft-dash-kicker"><Source which="lolchess" stale={stale} />Ranked TFT</p>
+      <p className="tft-dash-kicker"><Source stale={stale} />Ranked TFT</p>
       <div className="tft-dash-rank-line">
         <RankCrest tier={crestForTier(rank.tier)} size={64} mode="desktop" />
         <div>
@@ -188,7 +189,6 @@ function Stats({ games, lp, set }: { games: SavedGame[]; lp: number | null; set?
   return <section className="tft-dash-stats">
     <header>
       <h2>Ranked stats</h2>
-      <Source which="local" />
       {set != null && <small>All games of Set {set}</small>}
     </header>
     <div className="tft-dash-metrics">
@@ -199,7 +199,9 @@ function Stats({ games, lp, set }: { games: SavedGame[]; lp: number | null; set?
       </div>])}
     </div>
     {summary.strip.length > 0 && <div className="tft-dash-strip" aria-label="Last 20 placements, newest first">
-      {summary.strip.map((place, index) => <i key={index} data-tone={placeTone(place)}>{place}</i>)}
+      {[summary.strip.slice(0, 10), summary.strip.slice(10, 20)].filter(row => row.length > 0).map(row => <span key={row.join("-")}>
+        {row.map((place, index) => <i key={index} data-tone={placeTone(place)}>{place}</i>)}
+      </span>)}
     </div>}
     {games.length > 0 && <div className="tft-dash-spread" aria-label="Placement spread">
       {spread.map((count, index) => <div key={index}>
@@ -280,7 +282,7 @@ export default function TftDashboard() {
     </section>}
     {points.length > 1 && <section className="tft-dash-graph">
       <div className="tft-dash-head">
-        <div className="tft-dash-kicker"><h2>Tier graph{data.set ? ` · Set ${data.set}` : ""}</h2><Source which="lolchess" stale={data.stale} /></div>
+        <div className="tft-dash-kicker"><h2>Tier graph{data.set ? ` · Set ${data.set}` : ""}</h2><Source stale={data.stale} /></div>
         <div className="tft-dash-switch" role="group" aria-label="LP window">
           {([20, 50] as const).map(count => <Button key={count} type="button" variant="ghost" className="tft-button" aria-pressed={window === count} onClick={() => setWindow(count)}>Last {count}</Button>)}
         </div>
@@ -292,7 +294,6 @@ export default function TftDashboard() {
       <section className="tft-dash-meta">
         <header>
           <h2>Your meta</h2>
-          <Source which="local" />
           <div className="tft-dash-tabs" role="tablist">
             {TABS.map(name => <Button key={name} type="button" variant="ghost" className="tft-button" role="tab" aria-pressed={tab === name} onClick={() => setTab(name)}>{titleTier(name)}</Button>)}
           </div>
@@ -303,7 +304,6 @@ export default function TftDashboard() {
     <section className="tft-dash-history">
       <header>
         <h2>Match history</h2>
-        <Source which="local" />
         <div className="tft-dash-filters" role="group" aria-label="Queue">
           {(["all", "ranked", "double"] as const).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={queue === name} onClick={() => { setQueue(name); setShown(PAGE); setOpen(null); }}>{name === "all" ? "All" : name === "ranked" ? "Ranked" : "Double Up"}</Button>)}
         </div>

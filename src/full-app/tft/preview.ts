@@ -269,6 +269,7 @@ function dashboardFixture() {
     division: index < 8 ? "I" : "IV",
     lp: index < 8 ? 40 + index * 7 : 10 + (index - 8) * 2,
   })).reverse();
+  games.forEach((game, index) => { if (lp[index]) game.at = lp[index].at; });
   return {
     fetched_at: Math.floor(now / 1000) - 600,
     stale: false,

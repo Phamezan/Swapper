@@ -55,10 +55,10 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   assert.equal(nextStep({ tier: "DIAMOND", division: "IV", lp: 41 }).label, "59 LP to Diamond III");
   assert.ok(percentileMark(1.103) > percentileMark(1) && percentileMark(1.103) < percentileMark(10));
   const chart = chartPoints([
-    { at: 2, tier: "DIAMOND", division: "IV", lp: 41 },
-    { at: 1, tier: "DIAMOND", division: "IV", lp: 20 },
-  ], [game(3), game(8)], 20);
-  assert.deepEqual(chart.map(point => point.placement), [8, 3]);
+    { at: 2_000_000, tier: "DIAMOND", division: "IV", lp: 41 },
+    { at: 1_000_000, tier: "DIAMOND", division: "IV", lp: 20 },
+  ], [game(3, { at: 1_000_000 + 60_000 }), game(8, { at: 9_000_000 })], 20);
+  assert.deepEqual(chart.map(point => point.placement), [3, undefined]);
   assert.equal(rows.traits[0].id, "KDA");
   assert.equal(rows.traits[0].games, 2);
   assert.equal(rows.items[0].id, "A");

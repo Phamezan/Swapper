@@ -178,11 +178,24 @@ export function durationLabel(seconds?: number | null) {
   return `${minutes}m`;
 }
 
-/** Oldest-left LP points, with a placement taken from the local game in the same slot. */
+const PLACEMENT_MATCH_MS = 3 * 60 * 1000;
+
+/** Placement only when a saved game ended within three minutes of the snapshot. */
 export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
   const points = lpWindow(lp, count);
-  const places = games.slice(0, count).reverse();
-  return points.map((point, index) => ({ ...point, placement: places[index]?.placement }));
+  return points.map(point => {
+    let placement: number | undefined;
+    let best = PLACEMENT_MATCH_MS + 1;
+    for (const game of games) {
+      if (game.at == null) continue;
+      const gap = Math.abs(game.at - point.at);
+      if (gap <= PLACEMENT_MATCH_MS && gap < best) {
+        placement = game.placement;
+        best = gap;
+      }
+    }
+    return { ...point, placement };
+  });
 }
 
 function tally(games: SavedGame[], ids: (game: SavedGame) => string[]) {
