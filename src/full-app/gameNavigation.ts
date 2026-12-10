@@ -1,5 +1,4 @@
 import type { LaunchTarget } from "../app/types";
-import { Clock3 } from "@/components/icons/lucide";
 import {
   AccountsIcon, CompsIcon, DashboardIcon, DraftIcon, MatchupsIcon, ModsIcon,
   PatchNotesIcon, PlayIcon, SettingsIcon, TierlistIcon, WrenchIcon,
@@ -7,7 +6,7 @@ import {
 
 type PageItem = {
   id: string;
-  icon: typeof DashboardIcon | typeof Clock3;
+  icon: typeof DashboardIcon;
   label?: string;
   later?: true;
   requires?: "draft" | "mods";
@@ -32,12 +31,13 @@ export const GAMES = [
   {
     id: "tft", name: "Teamfight Tactics", label: "TFT", icon: "tft", home: "TFT Comps",
     groups: [
-      { label: "Comps", pages: [{ id: "TFT Comps", label: "Comps", icon: CompsIcon }] },
-      { label: "Tools", pages: [{ id: "TFT Tools", label: "Tools", icon: WrenchIcon }] },
-      { label: "Later, not built yet", pages: [
+      { label: "Comps", pages: [
+        { id: "TFT Comps", label: "Comps", icon: CompsIcon },
+        { id: "TFT Tools", label: "Tools", icon: WrenchIcon },
         { id: "TFT Overlay", label: "Overlay", icon: DraftIcon },
-        { id: "TFT Dashboard", label: "Dashboard", icon: DashboardIcon, later: true },
-        { id: "TFT Match history", label: "Match history", icon: Clock3, later: true },
+      ] },
+      { label: "Overview", pages: [
+        { id: "TFT Dashboard", label: "Dashboard", icon: DashboardIcon },
         { id: "TFT Patch notes", label: "Patch notes", icon: PatchNotesIcon },
       ] },
     ],

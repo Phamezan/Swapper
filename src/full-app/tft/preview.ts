@@ -241,5 +241,58 @@ export function tftPreview(params: URLSearchParams) {
       pinned = typeof id === "string" ? id : null;
       return null;
     },
+    tft_dashboard: () => dashboardFixture(),
+  };
+}
+
+const boardIds = Object.values(unitIds);
+const previewNames = ["Velvet Tempo#EUW", "Kettle Drum#NA1", "Mossy Arpeggio#777", "Low End Theory#EUW", "Paper Lantern#1902", "Bramble Choir#EUW", "Static Bloom#3310", "North Switch#TFT"];
+
+function previewBoard(shift: number, items: string[]) {
+  return [0, 1, 2, 3, 4, 5, 6].map(index => ({
+    api_name: boardIds[(shift + index) % boardIds.length],
+    stars: index === 0 ? 3 : 2,
+    items: index === 0 ? items : [],
+  }));
+}
+
+function dashboardFixture() {
+  const now = Date.now();
+  const traits = ["DA_KDA19", "DA_Heartsteel19", "DA_Choreographer19", "DA_Prodigy19"];
+  const items = ["DA_SpearOfShojin", "DA_RabadonsDeathcap", "DA_JeweledGauntlet"];
+  const augments = ["DA_GlassCannon_Gold", "DA_Staffsmith", "DA_CommerceCore"];
+  const games = Array.from({ length: 12 }, (_, index) => {
+    const placement = [1, 4, 2, 8, 3, 5, 1, 6, 2, 7, 4, 3][index];
+    const lobby = previewNames.map((name, seat) => ({
+      name, placement: ((placement + seat - 1) % 8) + 1, level: 7 + (seat % 3), me: seat === 0,
+      units: previewBoard(index + seat, items),
+      traits: [
+        { api_name: traits[(seat === 0 ? index % 3 : index + seat) % traits.length], count: seat === 0 ? 5 : 3, style: 3 },
+        { api_name: traits[(seat === 0 ? (index % 3) + 1 : index + seat + 1) % traits.length], count: 2, style: 1 },
+      ],
+      augments: [0, 1, 2].map(step => augments[(index + seat + step) % augments.length]),
+    })).sort((a, b) => a.placement - b.placement);
+    const me = lobby.find(player => player.me)!;
+    return {
+      id: 9000 + index, at: now - index * 3600_000, queue: index === 4 ? "double" : "ranked",
+      placement, level: 8, duration: 1680 + index * 45, lp_delta: index % 2 ? -24 : 34, set: 19,
+      units: previewBoard(index % 3, items), traits: me.traits, augments: me.augments, lobby,
+    };
+  });
+  const lp = Array.from({ length: 24 }, (_, index) => ({
+    at: now - (23 - index) * 86_400_000,
+    tier: index < 8 ? "PLATINUM" : "DIAMOND",
+    division: index < 8 ? "I" : "IV",
+    lp: index < 8 ? 40 + index * 7 : 10 + (index - 8) * 2,
+  })).reverse();
+  games.forEach((game, index) => { if (lp[index]) game.at = lp[index].at; });
+  return {
+    fetched_at: Math.floor(now / 1000) - 600,
+    stale: false,
+    set: 19,
+    region: "EUW",
+    ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
+    double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 3.9 },
+    lp, games,
   };
 }

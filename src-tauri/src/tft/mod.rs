@@ -1,4 +1,5 @@
 mod cache;
+pub(crate) mod dashboard;
 mod model;
 mod parse;
 mod patch_notes;
@@ -86,6 +87,10 @@ async fn get_json(url: &str) -> Result<Value, String> {
 
 async fn academy(path: &str) -> Result<Value, String> {
     get_json(&format!("{ACADEMY_API}/{path}")).await
+}
+
+pub(super) async fn current_set() -> Result<u32, String> {
+    Ok(catalog(&cache_root()?, false).await?.assets.set)
 }
 
 async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {

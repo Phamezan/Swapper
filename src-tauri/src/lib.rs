@@ -329,6 +329,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 tft::tft_pinned_comp_get,
                 tft::tft_pinned_comp_set,
                 tft::tft_refresh,
+                tft::dashboard::tft_dashboard,
                 match_detail::full_app_match_detail,
                 full_app::search::full_app_search_players,
                 full_app::search::full_app_player_profile,

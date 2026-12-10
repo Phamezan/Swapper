@@ -49,6 +49,7 @@ const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps }))
 const TftComps = lazy(() => import("./tft/TftComps"));
 const TftTools = lazy(() => import("./tft/TftTools"));
 const TftPatchNotes = lazy(() => import("./tft/TftPatchNotes"));
+const TftDashboard = lazy(() => import("./tft/TftDashboard"));
 const TftOverlaySettings = lazy(() => import("./tft/TftOverlaySettings"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
@@ -70,9 +71,11 @@ function App() {
   }, []);
   const visitedMatches = useRef(new Map<string, Game>());
   const visitedMatchRegions = useRef(new Map<string, string | null>());
-  const toolsDeepLink = new URLSearchParams(location.search).has("tft-tab");
-  const [game, setGame] = useState<GameId>(toolsDeepLink ? "tft" : readGame());
-  const [page, setPage] = useState<Location | "app">(() => toolsDeepLink ? "TFT Tools" : gameEntry(readGame()).home);
+  const search = new URLSearchParams(location.search);
+  const askedPage = search.has("tft-tab") ? "TFT Tools" : search.get("page");
+  const askedGame = askedPage ? gameOf(askedPage) : undefined;
+  const [game, setGame] = useState<GameId>(askedGame ?? readGame);
+  const [page, setPage] = useState<Location | "app">(() => askedGame && askedPage ? askedPage as Location : gameEntry(askedGame ?? readGame()).home);
   const gameRef = useRef(game);
   const lastPages = useRef<Partial<Record<GameId, Location>>>({});
   const savedScroll = useRef<Partial<Record<GameId, number>>>({});
@@ -526,6 +529,8 @@ function App() {
             ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
             : tftPage === "TFT Patch notes"
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
+            : tftPage === "TFT Dashboard"
+              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard /></Suspense>
               : <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>}
         </main>
       </Activity>}
