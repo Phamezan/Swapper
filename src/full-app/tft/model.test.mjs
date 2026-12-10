@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { compGroups, relatedComps } from "./model.ts";
+import { compGroups, isBoardChampion, manaLabel, relatedComps } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -42,6 +42,19 @@ test("variants connected through a middle board stay one cluster", () => {
   const cluster = relatedComps(bridge, [bridge, side, far]);
   assert.deepEqual(cluster.map(row => row.id), ["bridge", "side", "far"]);
   assert.equal(compGroups([bridge, side, far])[0].variants.length, 3);
+});
+
+test("board props have no champion card, and mana shows start only when the catalog sends it", () => {
+  const assets = {
+    champion_costs: { DA_Pyke19: 5, TFT19_Maracas: 0 },
+    champion_traits: { DA_Pyke19: { DA_Renegade19: 1 } },
+  };
+  assert.equal(isBoardChampion("DA_Pyke19", assets), true);
+  assert.equal(isBoardChampion("TFT19_Maracas", assets), false);
+  assert.equal(isBoardChampion("TFT19_Idol", assets), false);
+  assert.equal(manaLabel(0, 30), "0/30");
+  assert.equal(manaLabel(null, 30), "/30");
+  assert.equal(manaLabel(0, null), null);
 });
 
 test("a search for any variant name still finds that comp before grouping", () => {

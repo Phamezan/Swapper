@@ -8,7 +8,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import {
-  assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, splashUrl, STYLE_ICONS, styleHint, tierGroup,
+  assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, tierGroup,
   type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow,
 } from "./model";
 
@@ -134,10 +134,6 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     ? comp.tier.toUpperCase() === "X" ? "Situational" : `${comp.tier} tier`
     : null;
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
-  const carry = comp.units.find(unit => unit.api_name === comp.main_champion) ?? comp.units[0];
-  const carryName = carry ? assetName(carry.api_name, assets?.champions[carry.api_name]) : "";
-  const [failedSplash, setFailedSplash] = useState<string | null>(null);
-  const splash = carryName && failedSplash !== carryName ? splashUrl(carryName) : null;
   const alts = comp.alt_builds ?? [];
   return <div className="tft-detail" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onBack(); }
@@ -166,14 +162,12 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         </Button>;
       })}
     </div>}
-    {splash && <img className="tft-detail-splash" src={splash} alt="" onError={() => setFailedSplash(carryName)} />}
     <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} /></div>
     <div className="tft-detail-grid">
       <div className="tft-detail-column">
         <section className="tft-board-open">
-          <header><h2>{hasPositions ? "Final board" : "Final roster"}</h2>{hasPositions && <small>Front row at the top</small>}<SourceMark source={comp.source} /></header>
+          <header><h2>{hasPositions ? "Final board" : "Final roster"}</h2>{hasPositions && <small>Front row at the top</small>}</header>
           <div className="tft-detail-stage">
-            {hasPositions && <Board units={comp.units} assets={assets} id={`${comp.id}-echo`} echo />}
             <div className="tft-detail-board"><Board units={comp.units} assets={assets} id={comp.id} detail /></div>
           </div>
           {traits.length > 0 && <div className="tft-traits">

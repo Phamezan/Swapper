@@ -292,17 +292,26 @@ export default function TftComps() {
     const node = root.current;
     if (!node || selected) return;
     const align = () => {
-      const base = node.getBoundingClientRect();
+      // Custom properties stay as clamp(); measure the same inset the page lattice uses.
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;left:calc(var(--tft-bleed-x) * -1);top:calc(var(--tft-bleed-top) * -1);width:0;height:0";
+      node.appendChild(probe);
+      const origin = probe.getBoundingClientRect();
+      probe.remove();
       node.querySelectorAll<HTMLElement>(".tft-tier-tint").forEach(tint => {
         const box = tint.getBoundingClientRect();
-        const pos = `${(base.left - box.left).toFixed(1)}px ${(base.top - box.top).toFixed(1)}px, 0 0, 0 0`;
-        tint.style.maskPosition = pos;
-        tint.style.setProperty("-webkit-mask-position", pos);
+        tint.style.setProperty("--tft-lattice-x", `${origin.left - box.left}px`);
+        tint.style.setProperty("--tft-lattice-y", `${origin.top - box.top}px`);
       });
     };
     align();
+    const observer = new ResizeObserver(align);
+    observer.observe(node);
     window.addEventListener("resize", align);
-    return () => window.removeEventListener("resize", align);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", align);
+    };
   }, [selected, view, source, query, styles, result, expanded]);
 
   const setNumber = result?.data.find(comp => comp.set != null)?.set;

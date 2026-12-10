@@ -345,7 +345,8 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
         "role": "Attack Marksman", "abilityName": "Darkest Hour",
         "ability": "Deal <stat type=\"ad\">175</stat> physical damage.",
         "recommendedItems": ["DA_Jazz19_Emblem"],
-        "stats": {"hp": 850, "ad": 62, "ar": 40, "mr": 40, "as": 0.8, "mana": 50, "range": 5}
+        "unlockCondition": "Field 3 Jazz.",
+        "stats": {"hp": 850, "ad": 62, "ar": 40, "mr": 40, "as": 0.8, "mana": 50, "manaStart": 0, "range": 5}
     }]});
     let items = json!({"items": [{"apiName": "DA_Jazz19_Emblem", "name": "Jazz Emblem", "trait": "DA_Jazz19"}]});
     let augments = json!({"augments": [
@@ -360,6 +361,8 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     assert_eq!(catalog.assets.champion_costs["DA_Vayne19"], 4);
     let card = &catalog.assets.champion_cards["DA_Vayne19"];
     assert_eq!(card.mana, Some(50));
+    assert_eq!(card.mana_start, Some(0));
+    assert_eq!(card.unlock.as_deref(), Some("Field 3 Jazz."));
     assert_eq!(card.recommended, ["DA_Jazz19_Emblem"]);
     assert_eq!(
         card.ability_icon.as_deref(),
