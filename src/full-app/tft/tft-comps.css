@@ -108,6 +108,7 @@
 }
 .tft-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   min-width: 0;
   background: var(--ui-surface-2);
@@ -124,6 +125,8 @@
   position: relative;
   display: grid;
   align-items: center;
+  width: 100%;
+  min-width: 0;
   min-height: 164px;
   max-height: 232px;
   aspect-ratio: 1.8;
