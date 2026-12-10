@@ -27,6 +27,89 @@ pub struct Settings {
     pub objectives: bool,
     pub skills: bool,
     pub gold_hotkey: u16,
+    /// Persisted only. The in-game TFT panel is not built, so this never starts the League worker.
+    pub tft: TftSettings,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TftSide {
+    #[default]
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Default)]
+pub enum TftSource {
+    #[default]
+    #[serde(rename = "TFTAcademy")]
+    TftAcademy,
+    #[serde(rename = "MetaTFT")]
+    MetaTft,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TftSettings {
+    pub enabled: bool,
+    pub side: TftSide,
+    pub scale: u8,
+    pub opacity: u8,
+    pub fold_key: u16,
+    pub fold_alt: bool,
+    pub start_collapsed: bool,
+    pub team_planner: bool,
+    pub planner_key: u16,
+    pub planner_alt: bool,
+    pub pinned_comp: bool,
+    pub augment_tiers: bool,
+    pub augment_source: TftSource,
+    pub item_tiers: bool,
+    pub stage_tips: bool,
+    pub shop_marks: bool,
+    pub shop_veil: bool,
+}
+
+impl Default for TftSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            side: TftSide::Left,
+            scale: 100,
+            opacity: 85,
+            fold_key: 192,
+            fold_alt: true,
+            start_collapsed: false,
+            team_planner: true,
+            planner_key: 49,
+            planner_alt: true,
+            pinned_comp: true,
+            augment_tiers: true,
+            augment_source: TftSource::TftAcademy,
+            item_tiers: true,
+            stage_tips: true,
+            shop_marks: true,
+            shop_veil: false,
+        }
+    }
+}
+
+impl TftSettings {
+    fn validate(self) -> Result<(), String> {
+        if !matches!(self.scale, 80 | 100 | 125 | 150) {
+            return Err("Pick a scale of 80, 100, 125, or 150.".into());
+        }
+        if !matches!(self.opacity, 60 | 75 | 85 | 100) {
+            return Err("Pick an opacity of 60, 75, 85, or 100.".into());
+        }
+        if !matches!(self.fold_key, 9 | 192 | 112..=123) {
+            return Err("Pick Alt with `, Tab, or F1–F12 to fold the panel.".into());
+        }
+        if !matches!(self.planner_key, 49..=53 | 112..=123) {
+            return Err("Pick Alt with 1–5 or F1–F12 for the team planner.".into());
+        }
+        Ok(())
+    }
 }
 
 impl Default for Settings {
@@ -37,6 +120,7 @@ impl Default for Settings {
             objectives: true,
             skills: true,
             gold_hotkey: 9,
+            tft: TftSettings::default(),
         }
     }
 }
@@ -46,11 +130,10 @@ impl Settings {
         self.enabled && (self.gold || self.objectives || self.skills)
     }
     fn validate(self) -> Result<(), String> {
-        if matches!(self.gold_hotkey,9|16..=18|112..=123) {
-            Ok(())
-        } else {
-            Err("Pick Tab, Shift, Ctrl, Alt, or F1–F12 for gold.".into())
+        if !matches!(self.gold_hotkey, 9 | 16..=18 | 112..=123) {
+            return Err("Pick Tab, Shift, Ctrl, Alt, or F1–F12 for gold.".into());
         }
+        self.tft.validate()
     }
 }
 
@@ -636,6 +719,48 @@ mod tests {
         let decoded: crate::vault::Config =
             serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
         assert_eq!(decoded.overlay, config.overlay);
+    }
+
+    #[test]
+    fn old_settings_file_without_tft_keeps_league_fields() {
+        let old = r#"{"enabled":true,"gold":false,"objectives":true,"skills":true,"goldHotkey":112}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        assert!(settings.enabled);
+        assert!(!settings.gold);
+        assert_eq!(settings.gold_hotkey, 112);
+        assert_eq!(settings.tft, TftSettings::default());
+        assert!(settings.active());
+
+        let mut value = serde_json::to_value(crate::vault::Config::default()).unwrap();
+        value["overlay"].as_object_mut().unwrap().remove("tft");
+        value["overlay"]["enabled"] = serde_json::json!(true);
+        value["overlay"]["goldHotkey"] = serde_json::json!(112);
+        let config: crate::vault::Config = serde_json::from_value(value).unwrap();
+        assert!(config.overlay.enabled);
+        assert_eq!(config.overlay.gold_hotkey, 112);
+        assert_eq!(config.overlay.tft, TftSettings::default());
+
+        let tft_only = Settings {
+            tft: TftSettings {
+                enabled: true,
+                ..TftSettings::default()
+            },
+            ..Settings::default()
+        };
+        assert!(!tft_only.active());
+        tft_only.validate().unwrap();
+        assert!(Settings {
+            tft: TftSettings {
+                scale: 10,
+                ..TftSettings::default()
+            },
+            ..Settings::default()
+        }
+        .validate()
+        .is_err());
+        let mut worker = None;
+        Controller::apply(&mut worker, tft_only, "emerald_plus").unwrap();
+        assert!(worker.is_none());
     }
 
     #[test]
