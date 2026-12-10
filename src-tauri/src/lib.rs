@@ -26,6 +26,7 @@ mod riot_icon;
 mod runes;
 mod shortcuts;
 mod state;
+mod tft;
 mod tft_history;
 mod tray_menu;
 mod updater;
@@ -316,6 +317,13 @@ Your settings file was not changed. Close programs that may be using it and star
                 full_app::comps::comps_prefill_roles,
                 full_app::comps::comps_save_overrides,
                 full_app::comps::comps_resolve,
+                tft::tft_comps,
+                tft::tft_augment_ratings,
+                tft::tft_item_tiers,
+                tft::tft_assets,
+                tft::tft_pinned_comp_get,
+                tft::tft_pinned_comp_set,
+                tft::tft_refresh,
                 match_detail::full_app_match_detail,
                 full_app::search::full_app_search_players,
                 full_app::search::full_app_player_profile,

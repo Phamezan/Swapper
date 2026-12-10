@@ -1,0 +1,539 @@
+use super::model::*;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+const ACADEMY: &str = "https://tftacademy.com";
+const META: &str = "https://www.metatft.com";
+const HANDBOOK: &str = "https://tfthandbook.com";
+const ICONS: &str = "https://assets.tftacademy.com";
+
+fn text(value: &Value) -> Option<&str> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+}
+
+fn identifier(value: &Value) -> Option<&str> {
+    text(value).filter(|id| {
+        id.len() <= 160
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    })
+}
+
+fn ids(value: &Value) -> impl Iterator<Item = &str> {
+    list(value).iter().filter_map(identifier)
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn number<T: TryFrom<u64>>(value: &Value) -> Option<T> {
+    value.as_u64().and_then(|n| T::try_from(n).ok())
+}
+
+fn nonempty<T>(rows: Vec<T>, label: &str) -> Result<Vec<T>, String> {
+    if rows.is_empty() {
+        Err(format!("{label} returned no usable rows"))
+    } else {
+        Ok(rows)
+    }
+}
+
+pub(super) fn academy_set(champions: &Value) -> Result<u32, String> {
+    // The unqualified champions endpoint defaults to the live set and labels each row.
+    list(&champions["champions"])
+        .iter()
+        .find_map(|row| number(&row["set"]).filter(|&set| set > 0))
+        .ok_or_else(|| "TFTAcademy champions did not identify the live set".into())
+}
+
+fn asset_map(rows: &[Value], directory: &str) -> AssetMap {
+    rows.iter()
+        .filter_map(|row| {
+            let api_name = identifier(&row["apiName"])?;
+            Some((
+                api_name.into(),
+                Asset {
+                    name: text(&row["name"])?.into(),
+                    icon_url: (!directory.is_empty())
+                        .then(|| format!("{ICONS}/{directory}/{api_name}.webp")),
+                },
+            ))
+        })
+        .collect()
+}
+
+pub(super) fn catalog(
+    set: u32,
+    champions: &Value,
+    items: &Value,
+    augments: &Value,
+    wisps: &Value,
+    traits: &Value,
+) -> Result<Catalog, String> {
+    let champions = list(&champions["champions"]);
+    let items = list(&items["items"]);
+    let augments = list(&augments["augments"]);
+    let traits = list(&traits["traits"]);
+    let assets = Assets {
+        set,
+        champions: asset_map(champions, "champions/champion_icons"),
+        items: asset_map(items, "items"),
+        augments: asset_map(augments, "augments"),
+        wisps: asset_map(list(&wisps["wisps"]), ""),
+        traits: asset_map(traits, "traits"),
+    };
+    if assets.champions.is_empty()
+        || assets.items.is_empty()
+        || assets.augments.is_empty()
+        || assets.traits.is_empty()
+        || !wisps["wisps"].is_array()
+    {
+        return Err("TFTAcademy returned an incomplete asset catalog".into());
+    }
+
+    let champion_traits = champions
+        .iter()
+        .filter_map(|row| {
+            let api_name = identifier(&row["apiName"])?;
+            let traits = row["traitContributions"]
+                .as_object()?
+                .iter()
+                .filter_map(|(id, count)| Some((id.clone(), number(count)?)))
+                .collect();
+            Some((api_name.into(), traits))
+        })
+        .collect();
+    let trait_breakpoints = traits
+        .iter()
+        .filter_map(|row| {
+            let api_name = identifier(&row["apiName"])?;
+            Some((
+                api_name.into(),
+                list(&row["breakpoints"])
+                    .iter()
+                    .filter_map(number)
+                    .collect(),
+            ))
+        })
+        .collect();
+    let item_traits = items
+        .iter()
+        .filter_map(|row| {
+            Some((
+                identifier(&row["apiName"])?.into(),
+                identifier(&row["trait"])?.into(),
+            ))
+        })
+        .collect();
+    let augment_tiers = augments
+        .iter()
+        .filter_map(|row| Some((identifier(&row["apiName"])?.into(), number(&row["tier"])?)))
+        .collect();
+    let legends = augments
+        .iter()
+        .filter_map(|row| {
+            let id = identifier(&row["apiName"])?;
+            is_legend(id, row, None).then(|| id.to_ascii_lowercase())
+        })
+        .collect();
+
+    Ok(Catalog {
+        assets,
+        champion_traits,
+        trait_breakpoints,
+        item_traits,
+        augment_tiers,
+        legends,
+    })
+}
+
+pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
+    let comps = list(&data["guides"])
+        .iter()
+        .filter_map(|row| {
+            let slug = identifier(&row["compSlug"])?;
+            let set = number(&row["set"]);
+            let catalog = catalog.filter(|catalog| Some(catalog.assets.set) == set);
+            let units: Vec<_> = list(&row["finalComp"])
+                .iter()
+                .filter_map(|unit| {
+                    Some(Unit {
+                        api_name: identifier(&unit["apiName"])?.into(),
+                        stars: number(&unit["stars"]),
+                        items: ids(&unit["items"]).map(str::to_owned).collect(),
+                        board_index: number(&unit["boardIndex"]),
+                    })
+                })
+                .collect();
+            let stage_tips = list(&row["tips"])
+                .iter()
+                .filter_map(|tip| {
+                    Some(StageTip {
+                        stage: text(&tip["stage"])?.into(),
+                        tip: text(&tip["tip"])?.into(),
+                    })
+                })
+                .collect();
+            let augments = ["augments", "overlayAugments"]
+                .into_iter()
+                .flat_map(|key| list(&row[key]))
+                .filter(|row| row["disabled"].as_bool() != Some(true))
+                .filter_map(|row| identifier(&row["apiName"]))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            Some(Comp {
+                id: format!("tftacademy:{slug}"),
+                name: text(&row["title"])?.into(),
+                tier: text(&row["tier"]).map(str::to_owned),
+                source: Source::TftAcademy,
+                source_url: format!("{ACADEMY}/tierlist/comps/{slug}"),
+                set,
+                traits: catalog.map_or_else(Vec::new, |catalog| academy_traits(&units, catalog)),
+                units,
+                augments,
+                stage_tips,
+            })
+        })
+        .collect();
+    nonempty(comps, "TFTAcademy comps")
+}
+
+fn academy_traits(units: &[Unit], catalog: &Catalog) -> Vec<Trait> {
+    let mut counts = BTreeMap::<_, u32>::new();
+    let mut seen = BTreeSet::new();
+    for unit in units.iter().filter(|unit| seen.insert(&unit.api_name)) {
+        if let Some(traits) = catalog.champion_traits.get(&unit.api_name) {
+            for (id, count) in traits {
+                *counts.entry(id).or_default() += u32::from(*count);
+            }
+        }
+        for trait_id in unit
+            .items
+            .iter()
+            .filter_map(|item| catalog.item_traits.get(item))
+        {
+            *counts.entry(trait_id).or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .filter_map(|(id, count)| {
+            let level = catalog
+                .trait_breakpoints
+                .get(id)?
+                .iter()
+                .filter(|&&threshold| u32::from(threshold) <= count)
+                .count();
+            (level > 0).then(|| Trait {
+                api_name: id.clone(),
+                level: level as u8,
+            })
+        })
+        .collect()
+}
+
+fn csv(value: &Value) -> impl Iterator<Item = &str> {
+    value
+        .as_str()
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+}
+
+pub(super) fn meta_comps(
+    data: &Value,
+    augment_data: Option<&Value>,
+    catalog: Option<&Catalog>,
+) -> Result<Vec<Comp>, String> {
+    let set = text(&data["tft_set"])
+        .and_then(|set| set.strip_prefix("TFTSet"))
+        .and_then(|set| set.parse().ok());
+    let catalog = catalog.filter(|catalog| Some(catalog.assets.set) == set);
+    let augment_data = augment_data.filter(|augments| {
+        augments["cluster_id"].is_u64()
+            && augments["cluster_id"] == data["cluster_id"]
+            && augments["tft_set"] == data["tft_set"]
+    });
+    let rows = data
+        .pointer("/results/data/cluster_details")
+        .and_then(Value::as_object)
+        .ok_or("MetaTFT comps missing cluster details")?;
+    let comps = rows
+        .iter()
+        .filter_map(|(cluster, row)| {
+            cluster.parse::<u64>().ok()?;
+            let name = list(&row["name"])
+                .iter()
+                .filter_map(|part| {
+                    let id = identifier(&part["name"])?;
+                    let asset = catalog.and_then(|catalog| {
+                        catalog
+                            .assets
+                            .champions
+                            .get(id)
+                            .or_else(|| catalog.assets.traits.get(id))
+                            .or_else(|| catalog.assets.augments.get(id))
+                    });
+                    Some(asset.map_or(id, |asset| asset.name.as_str()))
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let name = if name.is_empty() {
+                text(&row["name_string"])?.into()
+            } else {
+                name
+            };
+            let stars = ids(&row["stars"]).collect::<BTreeSet<_>>();
+            let four_stars = ids(&row["stars_4"]).collect::<BTreeSet<_>>();
+            let units = csv(&row["units_string"])
+                .map(|id| {
+                    let items = list(&row["builds"])
+                        .iter()
+                        .filter(|build| identifier(&build["unit"]) == Some(id))
+                        .map(|build| {
+                            ids(&build["buildName"])
+                                .map(str::to_owned)
+                                .collect::<Vec<_>>()
+                        })
+                        .find(|items| !items.is_empty())
+                        .unwrap_or_default();
+                    let stars = if four_stars.contains(id) {
+                        4
+                    } else if stars.contains(id) {
+                        3
+                    } else {
+                        2
+                    };
+                    Unit {
+                        api_name: id.into(),
+                        stars: Some(stars),
+                        items,
+                        board_index: None,
+                    }
+                })
+                .collect();
+            let traits = csv(&row["traits_string"])
+                .filter_map(|part| {
+                    let (id, level) = part.rsplit_once('_')?;
+                    Some(Trait {
+                        api_name: id.into(),
+                        level: level.parse().ok()?,
+                    })
+                })
+                .collect();
+            // MetaTFT's site uses these thresholds with its selected average placement.
+            let tier = row["overall"]["avg"].as_f64().map(|avg| {
+                match avg {
+                    p if p < 4.25 => "S",
+                    p if p < 4.5 => "A",
+                    p if p < 4.75 => "B",
+                    p if p < 5.0 => "C",
+                    _ => "D",
+                }
+                .into()
+            });
+            let augments = list(&row["top_augments"])
+                .iter()
+                .filter_map(|row| identifier(&row["aug"]));
+            let recommendations = augment_data.into_iter().flat_map(|data| {
+                list(&data["results"][cluster.as_str()]["augments"])
+                    .iter()
+                    .filter_map(|row| identifier(&row["id"]))
+            });
+            Some(Comp {
+                id: format!("metatft:{cluster}"),
+                name,
+                tier,
+                source: Source::MetaTft,
+                source_url: format!("{META}/comps#row_{cluster}"),
+                set,
+                units,
+                traits,
+                augments: augments
+                    .chain(recommendations)
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                stage_tips: Vec::new(),
+            })
+        })
+        .collect();
+    nonempty(comps, "MetaTFT comps")
+}
+
+fn legend_label(value: &Value) -> bool {
+    text(value).is_some_and(|text| text.eq_ignore_ascii_case("Legend"))
+}
+
+fn is_legend(id: &str, row: &Value, legends: Option<&BTreeSet<String>>) -> bool {
+    let id = id.to_ascii_lowercase();
+    id.starts_with("tft9_legend_augment_")
+        || legend_label(&row["rarity"])
+        || legend_label(&row["tier"])
+        || legend_label(&row["augmenttier"])
+        || legends.is_some_and(|legends| legends.contains(&id))
+}
+
+fn rating(id: &str, tier: &str, provider: Source, source_url: &str) -> AugmentRating {
+    AugmentRating {
+        augment_api_name: id.into(),
+        provider,
+        source_url: source_url.into(),
+        tier: Some(tier.into()),
+        avg_placement: None,
+        pick_rate: None,
+    }
+}
+
+fn latest<'a, K: Ord>(
+    rows: &'a [Value],
+    group: impl Fn(&'a Value) -> Option<K>,
+) -> BTreeMap<K, &'a Value> {
+    let mut latest = BTreeMap::<_, &Value>::new();
+    for row in rows {
+        if let Some(key) = group(row) {
+            if row["tier"].is_object()
+                && latest
+                    .get(&key)
+                    .is_none_or(|prior| text(&prior["updated"]) < text(&row["updated"]))
+            {
+                latest.insert(key, row);
+            }
+        }
+    }
+    latest
+}
+
+fn tiers(row: &Value) -> impl Iterator<Item = (&str, &str)> {
+    row["tier"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(tier, rows)| ids(rows).map(move |id| (tier.as_str(), id)))
+}
+
+pub(super) fn academy_ratings(
+    data: &Value,
+    legends: Option<&BTreeSet<String>>,
+) -> Result<Vec<AugmentRating>, String> {
+    let groups = latest(list(&data["augments_tierlists"]), |row| {
+        (row["stage"].as_str() == Some("All"))
+            .then(|| number::<u8>(&row["augmenttier"]))
+            .flatten()
+    });
+    let rows = groups
+        .into_values()
+        .flat_map(|row| {
+            tiers(row)
+                .filter(|(_, id)| !is_legend(id, row, legends))
+                .map(|(tier, id)| {
+                    rating(
+                        id,
+                        tier,
+                        Source::TftAcademy,
+                        "https://tftacademy.com/tierlist/augments",
+                    )
+                })
+        })
+        .collect();
+    nonempty(rows, "TFTAcademy augment tiers")
+}
+
+pub(super) fn academy_items(data: &Value) -> Result<Vec<ItemTier>, String> {
+    let groups = latest(list(&data["items_tierlists"]), |row| text(&row["type"]));
+    let rows = groups
+        .into_iter()
+        .flat_map(|(category, row)| {
+            tiers(row).map(move |(tier, id)| ItemTier {
+                item_api_name: id.into(),
+                category: category.into(),
+                tier: tier.into(),
+                provider: Source::TftAcademy,
+                source_url: format!("{ACADEMY}/tierlist/items"),
+            })
+        })
+        .collect();
+    nonempty(rows, "TFTAcademy item tiers")
+}
+
+pub(super) fn meta_ratings(
+    data: &Value,
+    legends: Option<&BTreeSet<String>>,
+) -> Result<Vec<AugmentRating>, String> {
+    let tiers = list(&data["content"]["content"]["tierList"]);
+    let rows = tiers
+        .iter()
+        .filter_map(|row| Some((text(&row["label"])?, list(&row["content"]))))
+        .flat_map(|(tier, rows)| {
+            rows.iter().filter_map(move |row| {
+                let id = identifier(&row["id"])?;
+                (row["type"].as_str() == Some("augment") && !is_legend(id, row, legends)).then(
+                    || {
+                        rating(
+                            id,
+                            tier,
+                            Source::MetaTft,
+                            "https://www.metatft.com/augments",
+                        )
+                    },
+                )
+            })
+        })
+        .collect();
+    nonempty(rows, "MetaTFT augment tiers")
+}
+
+pub(super) fn handbook_ratings(
+    data: &Value,
+    catalog: &Catalog,
+) -> Result<Vec<AugmentRating>, String> {
+    let mut indexed = BTreeMap::new();
+    for (id, asset) in &catalog.assets.augments {
+        if let Some(rarity) = catalog.augment_tiers.get(id) {
+            let key = (*rarity, asset.name.to_lowercase());
+            indexed
+                .entry(key)
+                .and_modify(|id| *id = None)
+                .or_insert(Some(id.as_str()));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let rows = list(data)
+        .iter()
+        .filter_map(|row| {
+            let fields = &row["fields"];
+            let rarity = match fields["Name"].as_str()? {
+                "S Tier Silver Augments" => 1,
+                "S Tier Gold Augments" => 2,
+                "S Tier Prismatic Augments" => 3,
+                _ => return None,
+            };
+            Some((rarity, list(&fields["Augment Name (from S Tier Augments)"])))
+        })
+        .flat_map(|(rarity, rows)| {
+            rows.iter()
+                .filter_map(move |row| Some((rarity, text(row)?.to_lowercase())))
+        })
+        .filter_map(|key| {
+            let id = indexed.get(&key).copied().flatten()?;
+            (!is_legend(id, &Value::Null, Some(&catalog.legends)) && seen.insert(id)).then(|| {
+                rating(
+                    id,
+                    "S",
+                    Source::TftHandbook,
+                    &format!("{HANDBOOK}/augments"),
+                )
+            })
+        })
+        .collect();
+    nonempty(rows, "TFT Handbook augment tiers")
+}
