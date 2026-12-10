@@ -8,8 +8,8 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import {
-  assetName, caption, difficultyHint, difficultyTone, SOURCE_ICONS, splashUrl, styleHint, tierGroup,
-  type Asset, type Assets, type Comp, type LevelBoard, type Source, type TraitRow,
+  assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, splashUrl, STYLE_ICONS, styleHint, tierGroup,
+  type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow,
 } from "./model";
 
 export function CompSourceLink({ comp, onError, attribution = false }: {
@@ -55,22 +55,23 @@ function Panel({ title, source, action, children }: { title: string; source?: So
 }
 
 function PlanIcons({ comp }: { comp: Comp }) {
-  const plan = styleHint(comp);
+  const label = planLabel(comp);
+  const hint = styleHint(comp);
   const tone = difficultyTone(comp.difficulty);
+  const name = difficultyLabel(comp.difficulty);
   const hard = difficultyHint(comp.difficulty);
-  const boost = /fast\s*9/i.test(comp.style ?? "") ? "9" : /fast\s*8/i.test(comp.style ?? "") ? "8" : null;
   const reroll = /reroll/i.test(comp.style ?? "");
   return <div className="tft-plan">
-    {plan && <Tooltip label={plan}>
-      <span className="tft-plan-icon" tabIndex={0} role="img" aria-label={plan}>
-        {(boost || reroll) && <img src={boost ? "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/boost_default.png" : "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/reroll_default.png"} alt="" />}
-        {boost && <b>{boost}</b>}
-        {!boost && !reroll && <span>{caption(comp.style ?? "")}</span>}
+    {label && hint && <Tooltip label={hint}>
+      <span className="tft-plan-chip" tabIndex={0}>
+        <img src={reroll && !/fast/i.test(comp.style ?? "") ? STYLE_ICONS.reroll : STYLE_ICONS.boost} alt="" />
+        {label}
       </span>
     </Tooltip>}
-    {tone && hard && <Tooltip label={hard}>
-      <span className={`tft-plan-icon tft-diff is-${tone}`} tabIndex={0} role="img" aria-label={hard}>
-        <GaugeIcon size={18} />
+    {tone && name && hard && <Tooltip label={hard}>
+      <span className={`tft-plan-chip tft-diff is-${tone}`} tabIndex={0}>
+        <GaugeIcon size={16} />
+        {name}
       </span>
     </Tooltip>}
   </div>;
@@ -81,37 +82,47 @@ function NamedArt({ id, asset }: { id: string; asset?: Asset }) {
 }
 
 function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
-  const [boards, setBoards] = useState<LevelBoard[] | null>(null);
-  const [level, setLevel] = useState(8);
+  const [pack, setPack] = useState<LevelPack | null>(null);
   useEffect(() => {
     let live = true;
-    setBoards(null);
-    void invoke<LevelBoard[]>("tft_level_options", {
+    setPack(null);
+    void invoke<LevelPack>("tft_level_options", {
       id: comp.id, main: comp.main_champion, units: comp.units.map(unit => unit.api_name),
     }).then(
-      rows => { if (live) { setBoards(rows); const best = [...rows].sort((a, b) => b.share - a.share)[0]; if (best) setLevel(best.level); } },
-      () => { if (live) setBoards([]); },
+      next => { if (live) setPack(next?.boards ? next : { boards: [], curve: [] }); },
+      () => { if (live) setPack({ boards: [], curve: [] }); },
     );
     return () => { live = false; };
   }, [comp.id, comp.main_champion, comp.units]);
-  if (!boards?.length) return null;
-  const shown = boards.find(board => board.level === level) ?? boards[0];
-  const added = new Set(shown.added);
-  return <Panel title="Level 9 and 10" source="MetaTFT" action={<div className="tft-level-switch" role="group" aria-label="Board level">
-    {boards.map(board => <Button key={board.level} type="button" variant="ghost" className="tft-button tft-level"
-      aria-pressed={board.level === shown.level} onClick={() => setLevel(board.level)}>
-      Lvl {board.level}<small>{Math.round(board.share * 1000) / 10}%</small>
-    </Button>)}
-  </div>}>
-    <p className="tft-level-stat"><b>{shown.avg.toFixed(2)}</b> avg placement</p>
-    <div className="tft-level-units">
-      {shown.units.map(id => <Tooltip key={id} label={added.has(id) ? `${assetName(id, assets?.champions[id])} added at level ${shown.level}` : assetName(id, assets?.champions[id])}>
-        <span className="tft-level-unit" data-added={added.has(id) || undefined} tabIndex={0}>
-          <Art id={id} asset={assets?.champions[id]} />
-        </span>
-      </Tooltip>)}
-    </div>
-  </Panel>;
+  if (!pack || (!pack.boards.length && !pack.curve.length)) return null;
+  const note = styleHint(comp);
+  return <>
+    {pack.curve.length > 0 && <Panel title="Levelling" source="MetaTFT">
+      <div className="tft-curve">
+        {pack.curve.map(step => <span key={step.label} data-roll={step.roll || undefined}>
+          <img src={STYLE_ICONS.boost} alt="" />
+          <b>{step.level}</b>
+          <small>{step.roll ? `${step.label} roll` : step.label}</small>
+        </span>)}
+      </div>
+      {note && <p className="tft-curve-note">{note}</p>}
+    </Panel>}
+    {pack.boards.length > 0 && <Panel title="Level 8, 9 and 10" source="MetaTFT">
+      {pack.boards.map(board => {
+        const added = new Set(board.added);
+        return <div className="tft-level-row" key={board.level}>
+          <div><b>Lvl {board.level}</b><small>{(board.share * 100).toFixed(1)}% · {board.avg.toFixed(2)}</small></div>
+          <div className="tft-level-units">
+            {board.units.map(id => <Tooltip key={id} label={added.has(id) ? `${assetName(id, assets?.champions[id])} added at ${board.level}` : assetName(id, assets?.champions[id])}>
+              <span className="tft-level-unit" data-added={added.has(id) || undefined} tabIndex={0}>
+                <Art id={id} asset={assets?.champions[id]} />
+              </span>
+            </Tooltip>)}
+          </div>
+        </div>;
+      })}
+    </Panel>}
+  </>;
 }
 
 export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin }: {
@@ -152,21 +163,47 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         <i data-tier={tierGroup(variant)}>{tierGroup(variant)}</i>{variant.name}
       </Button>)}
     </div>}
+    {splash && <img className="tft-detail-splash" src={splash} alt="" onError={() => setFailedSplash(carryName)} />}
     <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} /></div>
     <div className="tft-detail-grid">
       <div className="tft-detail-column">
-        <div className="tft-detail-stage">
-          {splash && <img className="tft-detail-splash" src={splash} alt="" onError={() => setFailedSplash(carryName)} />}
-          {hasPositions && <Board units={comp.units} assets={assets} id={`${comp.id}-echo`} echo />}
-          <Panel title={hasPositions ? "Final board" : "Final roster"} source={comp.source} action={hasPositions ? <small>Front row at the top</small> : undefined}>
+        <section className="tft-board-open">
+          <header><h2>{hasPositions ? "Final board" : "Final roster"}</h2>{hasPositions && <small>Front row at the top</small>}<SourceMark source={comp.source} /></header>
+          <div className="tft-detail-stage">
+            {hasPositions && <Board units={comp.units} assets={assets} id={`${comp.id}-echo`} echo />}
             <div className="tft-detail-board"><Board units={comp.units} assets={assets} id={comp.id} detail /></div>
-            {traits.length > 0 && <div className="tft-traits">
-              {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} />)}
-            </div>}
-          </Panel>
-        </div>
-        {comp.early_units.length > 0 && <Panel title="Early board" source={comp.source} action={<small>Stage 2</small>}>
-          <div className="tft-early-units">{comp.early_units.map((unit, index) => {
+          </div>
+          {traits.length > 0 && <div className="tft-traits">
+            {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} />)}
+          </div>}
+        </section>
+        {comp.stage_tips.length > 0 && <section className="tft-stage-plan">
+          {comp.stage_tips.map(({ stage, tip }, index) => <div key={index}>
+            <h3>{stage}</h3><p>{tip}</p>
+          </div>)}
+        </section>}
+      </div>
+      <div className="tft-detail-column">
+        <LevelPlans comp={comp} assets={assets} />
+        {comp.augments.length > 0 && <Panel title="Augments" source={comp.source}>
+          <div className="tft-icon-row">{comp.augments.map(id => <Tooltip key={id} label={assetName(id, assets?.augments[id])}>
+            <span tabIndex={0}><Art id={id} asset={assets?.augments[id]} /></span>
+          </Tooltip>)}</div>
+        </Panel>}
+        {comp.carousel.length > 0 && <Panel title="Carousel" source={comp.source}>
+          <div className="tft-icon-row">{comp.carousel.map((id, index) => <Tooltip key={index} label={assetName(id, assets?.items[id])}>
+            <span tabIndex={0}><Art id={id} asset={assets?.items[id]} /></span>
+          </Tooltip>)}</div>
+        </Panel>}
+        {alts.length > 0 && <Panel title="Alt builds" source={comp.source}>
+          {alts.map((unit, index) => <div className="tft-carry-row" key={index}>
+            <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+            <div className="tft-carry-items">{unit.items.map((id, itemIndex) =>
+              <Tooltip key={itemIndex} label={assetName(id, assets?.items[id])}><span><Art id={id} asset={assets?.items[id]} /></span></Tooltip>)}</div>
+          </div>)}
+        </Panel>}
+        {comp.early_units.length > 0 && <Panel title="Early board" source={comp.source}>
+          <div className="tft-icon-row">{comp.early_units.map((unit, index) => {
             const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
             return <Tooltip key={index} label={name}>
               <span className="tft-early-unit" tabIndex={0} role="img" aria-label={name}>
@@ -174,30 +211,6 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
               </span>
             </Tooltip>;
           })}</div>
-        </Panel>}
-        <LevelPlans comp={comp} assets={assets} />
-        {comp.stage_tips.length > 0 && <Panel title="Stage plan" source={comp.source}>
-          <dl className="tft-stage-tips">{comp.stage_tips.map(({ stage, tip }, index) => <div key={index}>
-            <dt>{stage}</dt><dd>{tip}</dd>
-          </div>)}</dl>
-        </Panel>}
-      </div>
-      <div className="tft-detail-column">
-        {alts.length > 0 ? <Panel title="Alt builds" source={comp.source}>
-          {alts.map((unit, index) => <div className="tft-carry-row" key={index}>
-            <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-            <div className="tft-carry-items">{unit.items.map((id, itemIndex) =>
-              <NamedArt key={itemIndex} id={id} asset={assets?.items[id]} />)}</div>
-          </div>)}
-        </Panel> : comp.augments.length > 0 && <Panel title="Augments" source={comp.source}>
-          <div className="tft-recommendations">{comp.augments.map(id => <NamedArt key={id} id={id} asset={assets?.augments[id]} />)}</div>
-        </Panel>}
-        {alts.length > 0 && comp.augments.length > 0 && <Panel title="Augments" source={comp.source}>
-          <div className="tft-recommendations">{comp.augments.map(id => <NamedArt key={id} id={id} asset={assets?.augments[id]} />)}</div>
-        </Panel>}
-        {comp.carousel.length > 0 && <Panel title="Carousel priority" source={comp.source}>
-          <div className="tft-recommendations">{comp.carousel.map((id, index) =>
-            <NamedArt key={index} id={id} asset={assets?.items[id]} />)}</div>
         </Panel>}
       </div>
     </div>

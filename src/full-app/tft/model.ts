@@ -39,6 +39,9 @@ export type LevelBoard = {
   added: string[];
 };
 
+export type LevelStep = { label: string; level: number; roll: boolean };
+export type LevelPack = { boards: LevelBoard[]; curve: LevelStep[] };
+
 export type ChampionCard = {
   role?: string | null;
   ability_name?: string | null;
@@ -110,6 +113,25 @@ export function styleKeys(comp: Comp, cost?: number | null): StyleFilter[] {
     if (level === 1 || level === 2 || level === 3) keys.push(`rr${level}` as StyleFilter);
   }
   return keys;
+}
+
+export function planLabel(comp: Comp) {
+  const style = comp.style ?? "";
+  if (/fast\s*9/i.test(style)) return "Fast 9";
+  if (/fast\s*8/i.test(style)) return "Fast 8";
+  if (/reroll/i.test(style)) {
+    const named = style.match(/(\d)\s*-?\s*cost/i);
+    return named ? `${named[1]}-cost reroll` : "Reroll";
+  }
+  return style ? caption(style) : null;
+}
+
+export function difficultyLabel(difficulty: string | null) {
+  const tone = difficultyTone(difficulty);
+  if (tone === "easy") return "Easy";
+  if (tone === "medium") return "Medium";
+  if (tone === "hard") return "Hard";
+  return null;
 }
 
 export function styleHint(comp: Comp) {

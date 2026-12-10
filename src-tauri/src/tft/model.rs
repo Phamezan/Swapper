@@ -46,6 +46,19 @@ pub(crate) struct LevelBoard {
     pub added: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct LevelStep {
+    pub label: String,
+    pub level: u8,
+    pub roll: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct LevelPack {
+    pub boards: Vec<LevelBoard>,
+    pub curve: Vec<LevelStep>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct ChampionCard {
     pub role: Option<String>,

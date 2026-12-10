@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Tooltip } from "../ui/Tooltip";
 import { abilityParts, assetName, splashUrl, type Asset, type Assets, type Tier, type TraitRow, type Unit } from "./model";
@@ -52,7 +52,7 @@ function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
     {traits.length > 0 && <div className="tft-unit-traits">
       {traits.map(id => <span key={id}><Art id={id} asset={assets?.traits[id]} />{assetName(id, assets?.traits[id])}</span>)}
     </div>}
-    {(card?.ability_name || ability.length > 0) && <div className="tft-unit-ability">
+    {ability.length > 0 && <div className="tft-unit-ability">
       <Art id={unit.api_name} asset={champion} />
       <div>
         <strong>{card?.ability_name ?? "Ability"}{card?.mana != null && <em>{card.mana} mana</em>}</strong>
@@ -67,8 +67,8 @@ function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
   </div>;
 }
 
-function HexUnit({ unit, assets, board = false, focusable = false, added = false }: {
-  unit: Unit; assets?: Assets; board?: boolean; focusable?: boolean; added?: boolean;
+function HexUnit({ unit, assets, board = false, focusable = false, added = false, side = "right" }: {
+  unit: Unit; assets?: Assets; board?: boolean; focusable?: boolean; added?: boolean; side?: "left" | "right";
 }) {
   const champion = assets?.champions[unit.api_name];
   const items = unit.items.slice(0, 3);
@@ -79,28 +79,47 @@ function HexUnit({ unit, assets, board = false, focusable = false, added = false
   ].filter(Boolean).join(", ");
   const face = <HexFace unit={unit} assets={assets} board={board} added={added} />;
   if (!focusable) return board ? <Tooltip label={description}>{face}</Tooltip> : face;
-  return <UnitPopover label={description} face={face} card={<UnitCard unit={unit} assets={assets} />} />;
+  return <UnitPopover label={description} face={face} side={side} card={<UnitCard unit={unit} assets={assets} />} />;
 }
 
-function UnitPopover({ label, face, card }: { label: string; face: ReactNode; card: ReactNode }) {
+const popupNow: { owner: { close: () => void } | null } = { owner: null };
+
+function UnitPopover({ label, face, card, side }: { label: string; face: ReactNode; card: ReactNode; side: "left" | "right" }) {
   const [open, setOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const close = () => { setPinned(false); setOpen(false); };
-  return <Popover.Root open={open} onOpenChange={next => { if (!next) close(); else setOpen(true); }}>
+  const pinnedRef = useRef(false);
+  const held = useRef(0);
+  const self = useRef({ close: () => {} });
+  self.current.close = () => {
+    pinnedRef.current = false;
+    setOpen(false);
+    if (popupNow.owner === self.current) popupNow.owner = null;
+  };
+  const claim = (pin: boolean) => {
+    held.current = performance.now();
+    if (popupNow.owner && popupNow.owner !== self.current) popupNow.owner.close();
+    popupNow.owner = self.current;
+    if (pin) pinnedRef.current = true;
+    setOpen(true);
+  };
+  return <Popover.Root open={open} onOpenChange={next => {
+    if (next) { claim(pinnedRef.current); return; }
+    if (performance.now() - held.current < 350) return;
+    self.current.close();
+  }}>
     <Popover.Trigger asChild>
       <button type="button" className="tft-unit-hit" aria-label={label} aria-expanded={open}
-        onPointerEnter={() => setOpen(true)}
-        onPointerLeave={() => { if (!pinned) setOpen(false); }}
-        onClick={() => setPinned(true)}>
+        onPointerEnter={() => claim(false)}
+        onPointerLeave={() => { if (!pinnedRef.current) self.current.close(); }}
+        onClick={() => claim(true)}>
         {face}
       </button>
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content className="tft-unit-pop" side="right" sideOffset={8} collisionPadding={12}
+      <Popover.Content className="tft-unit-pop" side={side} sideOffset={10} collisionPadding={16} avoidCollisions
         onOpenAutoFocus={event => event.preventDefault()}
         onPointerEnter={() => setOpen(true)}
-        onPointerLeave={() => { if (!pinned) setOpen(false); }}
-        onEscapeKeyDown={close}>
+        onPointerLeave={() => { if (!pinnedRef.current) self.current.close(); }}
+        onEscapeKeyDown={() => self.current.close()}>
         {card}
       </Popover.Content>
     </Popover.Portal>
@@ -136,7 +155,7 @@ export function Board({ units, assets, detail = false, echo = false, id, added }
         const row = Math.floor(index / 7);
         const column = index % 7 + (row % 2) / 2;
         return <div className="tft-hex-cell" key={index} style={{ "--row": row, "--column": column } as CSSProperties}>
-          {unit && !echo ? <HexUnit unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)} /> : <i aria-hidden data-filled={unit ? "" : undefined} />}
+          {unit && !echo ? <HexUnit unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)} side={column >= 4 ? "left" : "right"} /> : <i aria-hidden data-filled={unit ? "" : undefined} />}
         </div>;
       })}
     </div>}

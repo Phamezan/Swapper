@@ -65,6 +65,16 @@ catalog.champion_cards![unitIds.Vayne] = {
   ability: 'Tumble and deal <stat type="ad">175/265/400</stat> physical damage plus <stat type="true">20%</stat> of the target\'s max Health.',
   recommended: ["DA_GuinsoosRageblade", "DA_KrakensFury", "DA_LastWhisper"],
 };
+catalog.champion_cards![unitIds.Graves] = {
+  role: "Attack Carry", ability_name: "Collateral Damage", mana: 40,
+  ability: 'Fire a shell that deals <stat type="ad">150/220/400</stat> physical damage and knocks the target back.',
+  recommended: ["DA_GargoyleStoneplate", "DA_SteraksGage"],
+};
+catalog.champion_cards![unitIds.Zac] = {
+  role: "Tank", ability_name: "Stretch", mana: 60,
+  ability: 'Split off a blob that stuns and deals <stat type="ap">200/300/500</stat> magic damage.',
+  recommended: [],
+};
 
 function unit(name: Champion, board_index: number | null, ...items: string[]): Unit {
   return { api_name: unitIds[name], stars: 2, board_index, items: items.map(value => `DA_${value}`) };
@@ -89,7 +99,19 @@ function comp(id: string, name: string, tier: string, style: string, ...core: Un
 }
 
 const academy = [
-  comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac),
+  {
+    ...comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac),
+    difficulty: "Medium",
+    stage_tips: [
+      { stage: "Stage 2", tip: "Open with a strong AD opener. Slam generic AD and tank items while you hold a win streak." },
+      { stage: "Stage 3", tip: "Keep the upgraded frontline. If you are ahead, level to 7 early and look for Vayne." },
+      { stage: "Stage 4", tip: "Roll at level 8 for Vayne and Graves. Push 9 only after the item holders are upgraded." },
+    ],
+    augments: Object.keys(catalog.augments).slice(0, 5),
+    carousel: ["DA_GuinsoosRageblade", "DA_LastWhisper", "DA_GargoyleStoneplate", "DA_Bloodthirster"],
+    early_units: [unit("Lux", null), unit("Elise", null), unit("Annie", null), unit("Ekko", null)],
+    alt_builds: [unit("Vayne", null, "GuinsoosRageblade", "KrakensFury", "LastWhisper"), unit("Graves", null, "InfinityEdge", "LastWhisper")],
+  },
   comp("ad-juggs", "AD Juggs (Vayne)", "A", "4-Cost Fast 8", vayne, graves, zac),
   comp("jazz-vayne", "Jazz Vayne", "A", "Fast 9", vayne, graves, alune),
   comp("lucky-kayle", "Lucky Kayle", "A", "4-Cost Fast 8", kayle, garen, alune),
@@ -160,12 +182,20 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
-      if (!key.includes("vayne") && !key.startsWith("metatft:")) return [];
-      return [
-        { level: 8, avg: 4.21, share: 0.363, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac], added: [] },
-        { level: 9, avg: 3.47, share: 0.517, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Kayle], added: [unitIds.Kayle] },
-        { level: 10, avg: 1.82, share: 0.118, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Kayle, unitIds["K'Sante"]], added: [unitIds.Kayle, unitIds["K'Sante"]] },
-      ];
+      const empty = { boards: [], curve: [] };
+      if (!key.includes("vayne") && !key.startsWith("metatft:")) return empty;
+      return {
+        curve: [
+          { label: "2-1", level: 4, roll: false }, { label: "2-5", level: 5, roll: false },
+          { label: "3-2", level: 6, roll: false }, { label: "3-5", level: 7, roll: false },
+          { label: "4-2", level: 8, roll: true }, { label: "5-1", level: 9, roll: false },
+        ],
+        boards: [
+          { level: 8, avg: 4.21, share: 0.363, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Garen, unitIds.Leona], added: [] },
+          { level: 9, avg: 3.47, share: 0.517, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Garen, unitIds.Leona, unitIds.Kayle], added: [unitIds.Kayle] },
+          { level: 10, avg: 1.82, share: 0.118, units: [unitIds.Vayne, unitIds.Graves, unitIds.Zac, unitIds.Garen, unitIds.Leona, unitIds.Kayle, unitIds["K'Sante"]], added: [unitIds.Kayle, unitIds["K'Sante"]] },
+        ],
+      };
     },
     tft_meta_positions: ({ ids }: Record<string, unknown>) => {
       const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];

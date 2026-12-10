@@ -308,7 +308,7 @@ export default function TftComps() {
           <button type="button" className="tft-tab" role="tab" aria-selected="true">Comps</button>
         </div>
         <div className="tft-toolbar-tools">
-          <SearchField wrapperClassName="tft-search" aria-label="Search comps, units, traits" placeholder="Search comps, units, traits"
+          <SearchField wrapperClassName="tft-search" aria-label="Search comps, units, traits" placeholder="Search comps"
             value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />
           <div className="tft-well" role="group" aria-label="Play style">
             {STYLE_FILTERS.map(filter => <Tooltip key={filter.id} label={filter.hint}>

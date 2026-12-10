@@ -577,6 +577,40 @@ pub(super) fn meta_level_boards(detail: &Value) -> Vec<LevelBoard> {
     boards
 }
 
+/// Most common level at each stage-round in `results.levels`. Repeated levels are dropped.
+/// The first step at level 8 or higher is the roll point.
+pub(super) fn meta_level_curve(detail: &Value) -> Vec<LevelStep> {
+    let mut best: BTreeMap<(u8, u8), (u64, u8)> = BTreeMap::new();
+    for row in list(&detail["results"]["levels"]) {
+        let Some(stage) = level_number(&row["stage"]) else { continue };
+        let Some(round) = level_number(&row["round"]) else { continue };
+        let Some(level) = level_number(&row["level"]) else { continue };
+        if !(2..=6).contains(&stage) || !(1..=10).contains(&level) {
+            continue;
+        }
+        let count = row["count"].as_u64().unwrap_or(0);
+        best.entry((stage, round))
+            .and_modify(|slot| { if count > slot.0 { *slot = (count, level); } })
+            .or_insert((count, level));
+    }
+    let mut last = None;
+    let steps: Vec<(u8, u8, u8)> = best
+        .into_iter()
+        .filter_map(|((stage, round), (_, level))| {
+            if last == Some(level) { return None; }
+            last = Some(level);
+            Some((stage, round, level))
+        })
+        .take(6)
+        .collect();
+    let roll = steps.iter().find(|(_, _, level)| *level >= 8).map(|(_, _, level)| *level);
+    steps.into_iter().map(|(stage, round, level)| LevelStep {
+        label: format!("{stage}-{round}"),
+        roll: roll == Some(level),
+        level,
+    }).collect()
+}
+
 /// Same main carry, then the comp whose board shares the most units.
 /// Needs at least half of the smaller board and three units, so a shared carry alone does not match.
 pub(super) fn best_meta_cluster<'a>(main: Option<&str>, units: &[&str], comps: &'a [Comp]) -> Option<&'a str> {

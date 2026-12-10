@@ -65,6 +65,18 @@ fn meta_level_boards_use_final_level_share_and_mark_additions() {
     assert_eq!(boards[2].units, ["DA_A", "DA_B", "DA_D", "DA_E"]);
     assert_eq!(boards[2].added, ["DA_D", "DA_E"]);
     assert!(parse::meta_level_boards(&json!({"results": {}})).is_empty());
+    let curve = parse::meta_level_curve(&json!({"results": {"levels": [
+        {"stage": "2", "round": "1", "count": 10, "level": 4},
+        {"stage": "2", "round": "1", "count": 40, "level": 4},
+        {"stage": "2", "round": "5", "count": 80, "level": 5},
+        {"stage": "3", "round": "2", "count": 70, "level": 6},
+        {"stage": "4", "round": "2", "count": 90, "level": 8},
+        {"stage": "5", "round": "1", "count": 20, "level": 9},
+        {"stage": "", "round": "", "count": 5, "level": 4}
+    ]}}));
+    assert_eq!(curve.iter().map(|step| step.label.as_str()).collect::<Vec<_>>(), ["2-1", "2-5", "3-2", "4-2", "5-1"]);
+    assert!(curve.iter().any(|step| step.roll && step.level == 8));
+    assert!(!curve.iter().any(|step| step.level == 9 && step.roll));
 }
 
 #[test]
