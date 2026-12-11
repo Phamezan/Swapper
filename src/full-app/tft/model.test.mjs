@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { compGroups, isBoardChampion, manaLabel, relatedComps } from "./model.ts";
+import { compGroups, isBoardChampion, manaLabel, orderedBoardUnits, relatedComps, tierGroups, variantDiff } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -74,4 +74,48 @@ test("a search for any variant name still finds that comp before grouping", () =
   const groups = compGroups(eligible);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].comp.name, "Jazz Vayne");
+});
+
+test("tierGroups returns all comps in a tier without default 6 or 3 card truncation", () => {
+  const tenA = Array.from({ length: 10 }, (_, i) => {
+    const row = comp(`a-${i}`, `Comp A${i}`, "A", unit(`carry-${i}`, "1", "2", "3"));
+    row.main_champion = `carry-${i}`;
+    return row;
+  });
+  const fiveB = Array.from({ length: 5 }, (_, i) => {
+    const row = comp(`b-${i}`, `Comp B${i}`, "B", unit(`bcarry-${i}`, "4", "5", "6"));
+    row.main_champion = `bcarry-${i}`;
+    return row;
+  });
+  const groups = compGroups([...tenA, ...fiveB]);
+  assert.equal(tierGroups(groups, "A").length, 10);
+  assert.equal(tierGroups(groups, "B").length, 5);
+});
+
+test("orderedBoardUnits sorts placed champions by board_index, skips props, keeps unplaced order", () => {
+  const row = {
+    ...graves,
+    units: [
+      { api_name: "back", stars: 2, items: [], board_index: 27 },
+      { api_name: "prop", stars: null, items: [], board_index: 5 },
+      { api_name: "front", stars: 2, items: [], board_index: 2 },
+      { api_name: "unplaced", stars: 2, items: [], board_index: null },
+    ],
+  };
+  const assets = {
+    champion_costs: { back: 4, prop: 0, front: 3, unplaced: 2 },
+    champion_traits: { back: { t: 1 }, front: { t: 1 }, unplaced: { t: 1 } },
+  };
+  assert.deepEqual(orderedBoardUnits(row, assets).map(u => u.api_name), ["front", "back", "unplaced"]);
+});
+
+test("variantDiff highlights added units, changed items, and style shifts", () => {
+  const base = { ...graves, style: "4-Cost Fast 8", units: [{ api_name: "v", stars: 2, items: ["A"], board_index: 27 }, ...unit("g", "z")] };
+  const alt = { ...jazz, style: "Fast 9", units: [{ api_name: "v", stars: 2, items: ["A", "B"], board_index: 27 }, ...unit("g", "alune")] };
+  const diff = variantDiff(base, alt);
+  assert.deepEqual(diff.addedUnits.map(u => u.api_name), ["alune"]);
+  assert.equal(diff.itemChanges.length, 1);
+  assert.deepEqual(diff.itemChanges[0].addedItems, ["B"]);
+  assert.equal(diff.styleChanged, true);
+  assert.equal(diff.summary, "+alune · Fast 9");
 });

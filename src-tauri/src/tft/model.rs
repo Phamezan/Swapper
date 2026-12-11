@@ -111,6 +111,8 @@ pub(crate) struct Unit {
 pub(crate) struct Trait {
     pub api_name: String,
     pub level: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]

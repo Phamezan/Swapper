@@ -41,6 +41,8 @@ for (const [key, name] of [
   ["ThiefsGloves", "Thief's Gloves"], ["GuinsoosRageblade", "Guinsoo's Rageblade"],
   ["KrakensFury", "Kraken's Fury"], ["LastWhisper", "Last Whisper"],
   ["InfinityEdge", "Infinity Edge"], ["Bloodthirster", "Bloodthirster"], ["TitansResolve", "Titan's Resolve"],
+  ["WarmogsArmor", "Warmog's Armor"], ["Crownguard", "Crownguard"], ["Artifact_StatikkShiv", "Statikk Shiv"],
+  ["GiantSlayer", "Giant Slayer"], ["Bodyguard19_Emblem", "Bodyguard Emblem"],
   ["Component_TearOfTheGoddess", "Tear of the Goddess"], ["Component_NeedlesslyLargeRod", "Needlessly Large Rod"],
 ]) {
   const id = `DA_${key}`;
@@ -73,6 +75,24 @@ catalog.traits.DA_Marksman19 = asset("traits", "DA_Marksman19", "Marksman");
 catalog.champion_traits[unitIds.Graves] = { DA_Marksman19: 1 };
 catalog.traits.DA_DemonVision19 = asset("traits", "DA_DemonVision19", "Demon Vision");
 catalog.champion_traits[unitIds.Pyke] = { DA_Renegade19: 1, DA_DemonVision19: 1 };
+
+function traitAsset(id: string, name: string, breakpoints: number[], colors: number[]) {
+  catalog.traits[id] = asset("traits", id, name);
+  catalog.trait_breakpoints[id] = breakpoints;
+  catalog.trait_colors[id] = colors;
+}
+traitAsset("DA_Indie19", "Indie", [1], [4]);
+traitAsset("DA_EDM19", "EDM", [2], [5]);
+traitAsset("DA_Swiftstriker19", "Swiftstriker", [2, 3, 4, 5], [1, 3, 3, 5]);
+traitAsset("DA_Virtuosos19", "Classical", [2, 4, 6], [1, 3, 5]);
+traitAsset("DA_Zeri19_UniqueTrait", "Goth", [1], [4]);
+traitAsset("DA_Trickshot19", "Trickshot", [2, 3, 4], [1, 3, 5]);
+traitAsset("DA_Juggernaut19", "Juggernaut", [2, 4, 6], [1, 3, 5]);
+traitAsset("DA_DemonVision19", "Rock", [3, 4, 5, 7], [1, 3, 3, 5]);
+traitAsset("DA_Pentakill19", "Pentakill", [3, 5, 7, 7], [1, 3, 5, 6]);
+traitAsset("DA_Illbeats19", "Illbeats", [2, 3, 4], [1, 3, 5]);
+traitAsset("DA_OceanSong19", "Beach Pop", [0], [1]);
+traitAsset("DA_TwistedFate19_UniqueTrait", "Tango", [1], [4]);
 const abilityIcon = (id: string) => `${icons}/champions/champion_abilities/${id}.webp`;
 catalog.champion_cards![unitIds.Vayne] = {
   role: "Attack Marksman", ability_name: "Darkest Hour", ability_icon: abilityIcon(unitIds.Vayne), mana: 50, mana_start: 0,
@@ -135,7 +155,7 @@ const academy = [
     early_units: [unit("Lux", null), unit("Elise", null), unit("Annie", null), unit("Ekko", null)],
     alt_builds: [unit("Vayne", null, "GuinsoosRageblade", "KrakensFury", "LastWhisper"), unit("Graves", null, "InfinityEdge", "LastWhisper")],
   },
-  comp("ad-juggs", "AD Juggs (Vayne)", "A", "4-Cost Fast 8", vayne, graves, zac),
+  comp("ad-juggs", "AD Juggs (Vayne)", "A", "4-Cost Fast 8", { ...vayne, items: ["DA_GuinsoosRageblade", "DA_InfinityEdge", "DA_LastWhisper"] }, graves, zac, garen),
   comp("jazz-vayne", "Jazz Vayne", "A", "Fast 9", vayne, graves, alune),
   comp("lucky-kayle", "Lucky Kayle", "A", "4-Cost Fast 8", kayle, garen, alune),
   {
@@ -151,7 +171,7 @@ const academy = [
     alt_builds: [unit("Ahri", null, "SpearOfShojin", "JeweledGauntlet")],
   },
   comp("jaxdd", "JAXDD", "A", "2-Cost Reroll",
-    unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"), unit("Nasus", 1, "GargoyleStoneplate", "SteraksGage"),
+    { ...unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"), stars: 3 }, unit("Nasus", 1, "GargoyleStoneplate", "SteraksGage"),
     unit("Seraphine", 21, "Morellonomicon", "SpearOfShojin")),
   comp("goth-baddie", "Goth Baddie", "A", "Fast 9",
     unit("Zeri", 27, "SpearOfShojin", "InfinityEdge", "LastWhisper"), unit("Mundo", 5, "GargoyleStoneplate", "SteraksGage"),
@@ -183,11 +203,13 @@ const metaComps: Comp[] = [
     ...comp("meta", "Virtuosos Vayne", "S", "Fast 8", vayne, garen, alune),
     id: "metatft:430000", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430000",
     difficulty: null, units: [vayne, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+    avg_place: 4.08, top4_rate: 57.6, pick_rate: 0.81,
   },
   {
     ...comp("meta-kayle", "Swiftstriker Kayle", "A", "Fast 8", kayle, garen, alune),
     id: "metatft:430008", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430008",
     difficulty: null, units: [kayle, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+    avg_place: 4.18, top4_rate: 57.3, pick_rate: 0.34,
   },
 ];
 
@@ -195,13 +217,23 @@ const casitaBoard = [
   unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"),
   unit("Vi", 3, "ThiefsGloves"), unit("Nasus", 1, "WarmogsArmor", "Crownguard", "GargoyleStoneplate"),
   unit("Lillia", 2), unit("K'Sante", 4), unit("Tibbers", 5), unit("Leona", 15),
-  unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "StatikkShiv"), unit("Zeri", 23),
+  unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "Artifact_StatikkShiv"), unit("Zeri", 23),
 ];
 const casitaDetails: Record<string, Comp> = {
   "lacasita:edm-jax": {
     ...comp("casita-jax", "JAXD", "S", "2-Cost Reroll", ...casitaBoard),
     id: "lacasita:edm-jax", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/edm-jax",
     difficulty: "Easy", variant_group: "casita-jax", variant_order: 0,
+    units: casitaBoard,
+    traits: [
+      { api_name: "DA_Bodyguard19", level: 3, count: 6 },
+      { api_name: "DA_Heartsteel19", level: 1, count: 1 },
+      { api_name: "DA_KDA19", level: 2, count: 5 },
+      { api_name: "DA_EDM19", level: 1, count: 2 },
+      { api_name: "DA_Swiftstriker19", level: 1, count: 2 },
+      { api_name: "DA_Indie19", level: 1, count: 1 },
+      { api_name: "DA_Zeri19_UniqueTrait", level: 1, count: 1 },
+    ],
     augments: Object.keys(catalog.augments).slice(0, 4),
     early_units: [unit("Jax", null), unit("Nasus", null), unit("Lillia", null)],
     alt_builds: [unit("Jax", null, "TitansResolve", "Bloodthirster"), unit("Vi", null, "Bloodthirster", "SteraksGage")],
@@ -211,15 +243,20 @@ const casitaDetails: Record<string, Comp> = {
       unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)),
     id: "lacasita:jax-bodyguard", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/bodyguard-jax",
     difficulty: "Medium", variant_group: "casita-jax", variant_order: 1,
+    units: [unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)],
+    traits: [{ api_name: "DA_Bodyguard19", level: 1, count: 3 }],
   },
   "lacasita:kpop-seraphine": {
     ...comp("casita-kpop", "Kpop Seraphine", "A", "3-Cost Reroll", ahri, alune, garen),
     id: "lacasita:kpop-seraphine", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/kpop-seraphine",
     difficulty: "Medium", augments: Object.keys(catalog.augments).slice(2),
+    units: [ahri, alune, garen],
+    traits: [{ api_name: "DA_KDA19", level: 1, count: 3 }],
   },
   "lacasita:akali-crown": {
     ...comp("casita-akali", "Akali Crown", "X", "Fast 9", unit("Akali", 27, "JeweledGauntlet", "RabadonsDeathcap")),
     id: "lacasita:akali-crown", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/akali-crown",
+    units: [unit("Akali", 27, "JeweledGauntlet", "RabadonsDeathcap")],
   },
 };
 const casita = Object.values(casitaDetails);
@@ -236,14 +273,23 @@ const handbookComps: Comp[] = [
     ...comp("handbook-trick", "4 Trick 4 Jugg", "A", "Fast 8", vayne, zac),
     id: "tfthandbook:rec1", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#4%20Trick%204%20Jugg",
     difficulty: null, main_champion: vayne.api_name, units: handbookBoard,
+    traits: [
+      { api_name: "DA_Trickshot19", level: 3, count: 4 },
+      { api_name: "DA_Juggernaut19", level: 2, count: 4 },
+      { api_name: "DA_DemonVision19", level: 1, count: 3 },
+      { api_name: "DA_Pentakill19", level: 1, count: 3 },
+      { api_name: "DA_Illbeats19", level: 1, count: 2 },
+    ],
   },
   {
     ...comp("handbook-jinx", "Jazz Jinx", "A", "Fast 8", unit("Zeri", 27, "SpearOfShojin"), garen),
     id: "tfthandbook:rec2", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#Jazz%20Jinx",
+    units: [unit("Zeri", 27, "SpearOfShojin"), garen],
   },
   {
     ...comp("handbook-ashe", "Ashe Reroll", "X", "1-Cost Reroll", unit("Ashe", 27, "GuinsoosRageblade"), unit("Leona", 2)),
     id: "tfthandbook:rec3", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#Ashe%20Reroll",
+    units: [unit("Ashe", 27, "GuinsoosRageblade"), unit("Leona", 2)],
   },
 ];
 
@@ -305,7 +351,8 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_patch_notes: ({ version }: Record<string, unknown>) => {
       if (version != null && version !== "19.1" && version !== "18.7") throw new Error("Only the current and previous patches are available.");
-      return patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];
+      const notes = patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];
+      return params.get("tft-patch") === "base" ? { ...notes, steps: [] } : notes;
     },
     tft_pinned_comp_get: () => pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
@@ -338,11 +385,15 @@ function dashboardFixture(hideRank: boolean) {
     Array<number>(count - recent.filter(place => place === index + 1).length).fill(index + 1));
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
-  const games = placements.map((placement, index) => {
+  const games = placements.map((standing, index) => {
+    const double = [1, 10].includes(index % 11);
+    const placement = double ? Math.ceil(standing / 2) : standing;
     const level = placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = index % traits.length;
     const lobby = previewNames.map((name, seat) => ({
-      name, placement: ((placement + seat - 1) % 8) + 1, level: seat === 0 ? level : 7 + (seat % 4), me: seat === 0,
+      name, placement: double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1,
+      // Newest-but-one game mimics a client-file lobby: only your level is known.
+      level: seat === 0 ? level : index === 2 ? null : 7 + (seat % 4), me: seat === 0, partner: double && seat === 1,
       units: previewBoard(comp + seat, items, seat === 0 ? level : 7 + (seat % 4)),
       traits: [
         { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
@@ -353,14 +404,15 @@ function dashboardFixture(hideRank: boolean) {
     const me = lobby.find(player => player.me)!;
     return {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
-      queue: index % 11 === 10 ? "double" : "ranked",
-      placement, level, duration: 2052 - index % 11 * 49, lp_delta: [48, 34, 22, 10, -12, -24, -36, -46][placement - 1], set: 19,
+      queue: double ? "double" : "ranked",
+      placement, level, duration: 2052 - index % 11 * 49, lp_delta: (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1], set: 19,
       units: me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });
   const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 241];
+  const rankedGames = games.filter(game => game.queue === "ranked");
   const lp = scores.map((score, index) => ({
-    at: games[scores.length - index - 1].ended_at + (index % 7 === 0 ? 240_000 : 60_000),
+    at: rankedGames[scores.length - index - 1].ended_at + (index % 7 === 0 ? 240_000 : 60_000),
     tier: score < 200 ? "EMERALD" : "DIAMOND",
     division: score < 0 ? "III" : score < 100 ? "II" : score < 200 ? "I" : "IV",
     lp: (score + 100) % 100,

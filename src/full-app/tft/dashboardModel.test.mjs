@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpDelta, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpDelta, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, placeTone, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
 
@@ -67,6 +67,7 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
     game(3, { ended_at: 1_000_000 + 180_000 }),
     game(1, { ended_at: 2_000_000 - 180_001 }),
     game(8, { at: 2_000_000 }),
+    game(1, { queue: "double", ended_at: 2_000_000 }),
   ], 20);
   assert.deepEqual(chart.map(point => point.placement), [3, undefined]);
   assert.equal(rows.traits[0].id, "KDA");
@@ -75,4 +76,10 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   assert.equal(rows.augments[0].games, 2);
   assert.equal(filterQueue(games, "double").length, 1);
   assert.equal(filterQueue(games, "ranked").length, 2);
+});
+
+test("each top-4 place has its own tone, and Double Up counts only 1st and 2nd as a top 4", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 8].map(placeTone), ["1", "2", "3", "4", "low", "low"]);
+  const games = [game(4), game(5), game(2, { queue: "double" }), game(3, { queue: "double" })];
+  assert.equal(summarize(games, null).top4, 0.5);
 });

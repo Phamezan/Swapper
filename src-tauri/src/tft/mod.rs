@@ -48,8 +48,7 @@ static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
 static META_RATINGS: Cache = Cache::new("metatft-augments.json");
 static HANDBOOK_RATINGS: Cache = Cache::new("tfthandbook-augments.json");
 static ITEMS: Cache = Cache::new("tftacademy-items.json");
-// v2: champion cards. Older files deserialize with an empty card map for the TTL window.
-static CATALOG: Cache = Cache::new("tftacademy-assets-v2.json");
+static CATALOG: Cache = Cache::new("tftacademy-assets-v3.json");
 
 fn cache_root() -> Result<PathBuf, String> {
     Ok(crate::vault::data_root()?.join("tft-cache"))
@@ -111,7 +110,22 @@ pub(super) async fn current_set() -> Result<u32, String> {
 }
 
 async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {
-    CATALOG.load(root, refresh, now(), fetch_catalog(None)).await
+    load_catalog(root, refresh, None).await
+}
+
+async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>) -> Result<Catalog, String> {
+    let result = CATALOG.load(root, refresh, now(), fetch_catalog(set)).await;
+    if refresh {
+        return result;
+    }
+    // Keep saved assets usable offline until the catalog with item and trait descriptions loads.
+    result.or_else(|error| {
+        fs::read(root.join("tftacademy-assets-v2.json")).ok()
+            .and_then(|bytes| serde_json::from_slice::<Entry<Catalog>>(&bytes).ok())
+            .map(|entry| entry.data)
+            .filter(|catalog| set.is_none_or(|set| set == catalog.assets.set))
+            .ok_or(error)
+    })
 }
 
 async fn fetch_catalog(set: Option<u32>) -> Result<Catalog, String> {
@@ -594,7 +608,7 @@ pub(crate) async fn tft_assets(set: Option<u32>) -> Result<BoardAssets, String> 
     let live = catalog(&root, false).await;
     let catalog = match set {
         Some(set) if !live.as_ref().is_ok_and(|catalog| catalog.assets.set == set) => {
-            CATALOG.load(&root.join(format!("set-{set}")), false, now(), fetch_catalog(Some(set))).await?
+            load_catalog(&root.join(format!("set-{set}")), false, Some(set)).await?
         }
         _ => live?,
     };

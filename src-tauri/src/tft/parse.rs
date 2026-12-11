@@ -236,7 +236,13 @@ impl CatalogIndex {
     pub(super) fn new(catalog: &Catalog) -> Self {
         let mut index = Self::default();
         index_assets(&mut index.champions, &catalog.assets.champions);
-        index_assets(&mut index.items, &catalog.assets.items);
+        for (api_name, asset) in &catalog.assets.items {
+            if asset.icon_url.is_none() {
+                continue;
+            }
+            index.items.entry(plus_key(&asset.name)).or_insert_with(|| api_name.clone());
+            index.items.entry(token_key(&asset.name)).or_insert_with(|| api_name.clone());
+        }
         index_assets(&mut index.augments, &catalog.assets.augments);
         index_assets(&mut index.traits, &catalog.assets.traits);
         for (key, api_name) in [
@@ -497,6 +503,44 @@ fn casita_augments(comp: &Value, index: Option<&CatalogIndex>) -> Vec<String> {
         .collect()
 }
 
+fn casita_guide_traits(
+    guide: Option<&Value>,
+    index: Option<&CatalogIndex>,
+    catalog: Option<&Catalog>,
+) -> Vec<Trait> {
+    let (Some(guide), Some(index)) = (guide, index) else {
+        return Vec::new();
+    };
+    let mut seen = BTreeSet::new();
+    list(&guide["traits"])
+        .iter()
+        .filter(|row| row["isActive"].as_bool() != Some(false))
+        .filter_map(|row| {
+            let count = number::<u32>(&row["count"]).filter(|&count| count > 0)?;
+            let api_name = index
+                .trait_name(text(&row["name"])?)
+                .or_else(|| index.trait_name(text(&row["traitId"])?))?;
+            let breakpoints: Vec<u32> = list(&row["breakpoints"]).iter().filter_map(number).collect();
+            let level = if breakpoints.is_empty() {
+                catalog?
+                    .trait_breakpoints
+                    .get(&api_name)?
+                    .iter()
+                    .filter(|&&threshold| u32::from(threshold) <= count)
+                    .count()
+            } else {
+                breakpoints.iter().filter(|&&threshold| threshold <= count).count()
+            };
+            (level > 0).then(|| Trait {
+                api_name,
+                level: level as u8,
+                count: Some(count),
+            })
+        })
+        .filter(|row| seen.insert(row.api_name.clone()))
+        .collect()
+}
+
 fn casita_comp(
     comp: &Value,
     tier: &str,
@@ -504,6 +548,7 @@ fn casita_comp(
     index: Option<&CatalogIndex>,
     catalog: Option<&Catalog>,
     detail: bool,
+    guide: Option<&Value>,
 ) -> Option<Comp> {
     let slug = identifier(&comp["slug"])?;
     let mut units = if detail {
@@ -521,7 +566,14 @@ fn casita_comp(
         .map(|(api_name, _)| api_name)
         .or_else(|| units.first().map(|unit| unit.api_name.clone()));
     auto_place(&mut units, main_champion.as_deref(), catalog);
-    let traits = catalog.map_or_else(Vec::new, |catalog| board_traits(&units, catalog));
+    let traits = {
+        let guide_traits = casita_guide_traits(guide, index, catalog);
+        if guide_traits.is_empty() {
+            catalog.map_or_else(Vec::new, |catalog| board_traits(&units, catalog))
+        } else {
+            guide_traits
+        }
+    };
     Some(Comp {
         id: format!("lacasita:{slug}"),
         name: text(&comp["name"])?.into(),
@@ -562,7 +614,7 @@ pub(super) fn casita_comps(state: &Value, catalog: Option<&Catalog>) -> Result<V
             continue;
         };
         for comp in row.get(1).map(list).unwrap_or(&[]) {
-            if let Some(comp) = casita_comp(comp, tier, set, index.as_ref(), catalog, false) {
+            if let Some(comp) = casita_comp(comp, tier, set, index.as_ref(), catalog, false, None) {
                 comps.push(comp);
             }
         }
@@ -583,13 +635,16 @@ pub(super) fn casita_detail(
         }
     }
     let index = catalog.map(CatalogIndex::new);
+    let guide = page.get("selectedGuideMetadata");
     for row in list(&page["tiers"]) {
         let Some(tier) = text(row.get(0).unwrap_or(&Value::Null)) else {
             continue;
         };
         for comp in row.get(1).map(list).unwrap_or(&[]) {
             if identifier(&comp["slug"]).is_some_and(|candidate| candidate == slug) {
-                if let Some(comp) = casita_comp(comp, tier, set, index.as_ref(), catalog, true) {
+                if let Some(comp) =
+                    casita_comp(comp, tier, set, index.as_ref(), catalog, true, guide)
+                {
                     return Ok(comp);
                 }
             }
@@ -713,7 +768,7 @@ fn asset_map(rows: &[Value], directory: &str) -> AssetMap {
                     name: text(&row["name"])?.into(),
                     icon_url: (!directory.is_empty())
                         .then(|| format!("{ICONS}/{directory}/{api_name}.webp")),
-                    description: augment.then(|| text(&row["description"]).map(str::to_owned)).flatten(),
+                    description: clip(&row["description"], 2000),
                     tier: augment.then(|| number(&row["tier"])).flatten(),
                 },
             ))
@@ -981,6 +1036,7 @@ fn board_traits(units: &[Unit], catalog: &Catalog) -> Vec<Trait> {
             (level > 0).then(|| Trait {
                 api_name: id.clone(),
                 level: level as u8,
+                count: Some(count),
             })
         })
         .collect()
@@ -1074,6 +1130,7 @@ pub(super) fn meta_comps(
                     (level > 0).then(|| Trait {
                         api_name: id.into(),
                         level,
+                        count: None,
                     })
                 })
                 .collect();

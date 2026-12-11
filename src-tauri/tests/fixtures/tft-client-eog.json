@@ -1,0 +1,793 @@
+{
+  "gameId": 8100000042,
+  "gameMode": "TFT",
+  "isRanked": true,
+  "queueId": 1160,
+  "queueType": "RANKED_TFT_DOUBLE_UP",
+  "statsBlock": {
+    "customAugmentContainer": "TFT_Portals_Default_NoPortal",
+    "gameLengthSeconds": 2226,
+    "players": [
+      {
+        "PUUID": "me-puuid",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Ziggs19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GuinsoosRageblade",
+              "DA_StrikersFlail",
+              "DA_SpiritVisage"
+            ],
+            "price": 1,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Kobuko19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_SpiritVisage",
+              "DA_GargoyleStoneplate",
+              "DA_GargoyleStoneplate"
+            ],
+            "price": 1,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Seraphine19_Indie",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_MorellonomiconRadiant",
+              "DA_SpearOfShojin",
+              "DA_Component_RecurveBow"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Lulu19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Swiftstriker19_Emblem",
+              "DA_KrakensFury"
+            ],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Tristana19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_Component_NeedlesslyLargeRod",
+              "DA_RabadonsDeathcap"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Lulu19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 2
+          }
+        ],
+        "companionContentId": "FixtureCompanion0",
+        "companionName": "FixtureCompanion0",
+        "companionSkinId": 100,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 8,
+        "health": -11,
+        "isInteractable": true,
+        "partnerGroupId": 4,
+        "playbookItemId": 0,
+        "playerId": 1000,
+        "riotIdGameName": "Ada",
+        "riotIdTagLine": "EUW",
+        "summonerIconID": 7236,
+        "summonerName": "FixtureSummoner0"
+      },
+      {
+        "PUUID": "fixture-puuid-1",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Taric19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 1,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Zoe19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GiantSlayer"
+            ],
+            "price": 1,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Renekton19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_SunfireCape",
+              "DA_GargoyleStoneplate"
+            ],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Yuumi19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_JeweledGauntlet",
+              "DA_MorellonomiconRadiant",
+              "DA_Component_TearOfTheGoddess"
+            ],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Illaoi19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Zac19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GargoyleStoneplate"
+            ],
+            "price": 4,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Pyke19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_EdgeOfNight"
+            ],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Taliyah19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Zac19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 4,
+            "starLevel": 1
+          }
+        ],
+        "companionContentId": "FixtureCompanion1",
+        "companionName": "FixtureCompanion1",
+        "companionSkinId": 101,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 7,
+        "health": -11,
+        "isInteractable": true,
+        "partnerGroupId": 4,
+        "playbookItemId": 0,
+        "playerId": 1001,
+        "riotIdGameName": "Fixture Player 1",
+        "riotIdTagLine": "T001",
+        "summonerIconID": 3890,
+        "summonerName": "FixtureSummoner1"
+      },
+      {
+        "PUUID": "fixture-puuid-2",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Karthus19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Malzahar19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_RedBuff",
+              "DA_JeweledGauntlet",
+              "DA_ArchangelsStaff"
+            ],
+            "price": 3,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Olaf19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 1,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Yorick19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GargoyleStoneplate",
+              "DA_WarmogsArmor",
+              "DA_Evenshroud"
+            ],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Viego19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 3,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Mordekaiser19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GargoyleStoneplate",
+              "DA_Crownguard",
+              "DA_Artifact_ForbiddenIdol"
+            ],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Kayle19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_BaronNashor19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GiantSlayer",
+              "DA_Pentakill19_Emblem",
+              "DA_InfinityEdge"
+            ],
+            "price": 5,
+            "starLevel": 1
+          }
+        ],
+        "companionContentId": "FixtureCompanion2",
+        "companionName": "FixtureCompanion2",
+        "companionSkinId": 102,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 3,
+        "health": -8,
+        "isInteractable": true,
+        "partnerGroupId": 2,
+        "playbookItemId": 0,
+        "playerId": 1002,
+        "riotIdGameName": "Fixture Player 2",
+        "riotIdTagLine": "T002",
+        "summonerIconID": 6219,
+        "summonerName": "FixtureSummoner2"
+      },
+      {
+        "PUUID": "fixture-puuid-3",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Annie19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_JeweledGauntlet",
+              "DA_SpearOfShojin",
+              "DA_StrikersFlail"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Tibbers19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_JeweledGauntlet",
+              "DA_SteadfastHeart"
+            ],
+            "price": 3,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_KSante19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_IonicSpark"
+            ],
+            "price": 3,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Shyvana19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Crownguard",
+              "DA_GargoyleStoneplate",
+              "DA_ProtectorsVow"
+            ],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Lux19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Elise19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 1,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Gwen19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_EdgeOfNight",
+              "DA_TitansResolve"
+            ],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Vladimir19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_WarmogsArmor",
+              "DA_Morellonomicon"
+            ],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Aurora19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_RedBuff",
+              "DA_Virtuosos19_Emblem",
+              "DA_SpearOfShojin"
+            ],
+            "price": 4,
+            "starLevel": 1
+          }
+        ],
+        "companionContentId": "FixtureCompanion3",
+        "companionName": "FixtureCompanion3",
+        "companionSkinId": 103,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 4,
+        "health": -8,
+        "isInteractable": true,
+        "partnerGroupId": 2,
+        "playbookItemId": 0,
+        "playerId": 1003,
+        "riotIdGameName": "Fixture Player 3",
+        "riotIdTagLine": "T003",
+        "summonerIconID": 7015,
+        "summonerName": "FixtureSummoner3"
+      },
+      {
+        "PUUID": "fixture-puuid-4",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Nasus19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Lucian19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_KSante19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_WarmogsArmor",
+              "DA_NashorsTooth"
+            ],
+            "price": 3,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Jhin19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Deathblade",
+              "DA_InfinityEdge",
+              "DA_LastWhisper"
+            ],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Thresh19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_SpiritVisage",
+              "DA_WarmogsArmor",
+              "DA_Crownguard"
+            ],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Mel19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Galio19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ProtectorsVow",
+              "DA_SunfireCape"
+            ],
+            "price": 3,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Vladimir19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_BlueBuffRadiant",
+              "DA_AdaptiveHelm",
+              "DA_ArchangelsStaff"
+            ],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Smeech19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Component_RecurveBow"
+            ],
+            "price": 5,
+            "starLevel": 1
+          }
+        ],
+        "companionContentId": "FixtureCompanion4",
+        "companionName": "FixtureCompanion4",
+        "companionSkinId": 104,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 5,
+        "health": -20,
+        "isInteractable": true,
+        "partnerGroupId": 1,
+        "playbookItemId": 0,
+        "playerId": 1004,
+        "riotIdGameName": "Fixture Player 4",
+        "riotIdTagLine": "T004",
+        "summonerIconID": 3535,
+        "summonerName": "FixtureSummoner4"
+      },
+      {
+        "PUUID": "fixture-puuid-5",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Qiyana19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_SunfireCape",
+              "DA_GargoyleStoneplate"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Samira19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_InfinityEdge",
+              "DA_HextechGunblade"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Karthus19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_VoidStaff",
+              "DA_JeweledGauntlet",
+              "DA_Renegade19_Emblem"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Amumu19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GargoyleStoneplate",
+              "DA_GargoyleStoneplate",
+              "DA_Artifact_WitsEnd"
+            ],
+            "price": 3,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Graves19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_GuinsoosRagebladeRadiant",
+              "DA_GiantSlayer",
+              "DA_Deathblade"
+            ],
+            "price": 4,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Braum19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 3,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Aurora19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 4,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Annie19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 1
+          }
+        ],
+        "companionContentId": "FixtureCompanion5",
+        "companionName": "FixtureCompanion5",
+        "companionSkinId": 105,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 6,
+        "health": -20,
+        "isInteractable": true,
+        "partnerGroupId": 1,
+        "playbookItemId": 0,
+        "playerId": 1005,
+        "riotIdGameName": "Fixture Player 5",
+        "riotIdTagLine": "T005",
+        "summonerIconID": 25,
+        "summonerName": "FixtureSummoner5"
+      },
+      {
+        "PUUID": "fixture-puuid-6",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Ziggs19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 1,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Taric19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_BlueBuff",
+              "DA_EdgeOfNight"
+            ],
+            "price": 1,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Annie19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_IllBeats19_Emblem"
+            ],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Syndra19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 3,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Ashe19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_InfinityEdge",
+              "DA_Artifact_Fishbones",
+              "DA_GuinsoosRageblade"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Lulu19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Oceansong19_Emblem",
+              "DA_BlueBuff",
+              "DA_AdaptiveHelm"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Braum19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Crownguard",
+              "DA_GargoyleStoneplate",
+              "DA_SunfireCape"
+            ],
+            "price": 3,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Zac19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_Evenshroud",
+              "DA_Component_NegatronCloak"
+            ],
+            "price": 4,
+            "starLevel": 2
+          }
+        ],
+        "companionContentId": "FixtureCompanion6",
+        "companionName": "FixtureCompanion6",
+        "companionSkinId": 106,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 1,
+        "health": 17,
+        "isInteractable": true,
+        "partnerGroupId": 3,
+        "playbookItemId": 0,
+        "playerId": 1006,
+        "riotIdGameName": "Fixture Player 6",
+        "riotIdTagLine": "T006",
+        "summonerIconID": 7332,
+        "summonerName": "FixtureSummoner6"
+      },
+      {
+        "PUUID": "fixture-puuid-7",
+        "augments": [],
+        "boardPieces": [
+          {
+            "championName": "DA_Neeko19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ThiefsGloves",
+              "DA_NashorsTooth",
+              "DA_Morellonomicon"
+            ],
+            "price": 1,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Lillia19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_ProtectorsVow"
+            ],
+            "price": 1,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Seraphine19_Indie",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_SpearOfShojin",
+              "DA_KDA19_Emblem",
+              "DA_JeweledGauntlet"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Gragas19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_WarmogsArmor",
+              "DA_SteadfastHeart",
+              "DA_GargoyleStoneplate"
+            ],
+            "price": 2,
+            "starLevel": 3
+          },
+          {
+            "championName": "DA_Ekko19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_KDA19_Emblem"
+            ],
+            "price": 3,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_AkaliKDA19",
+            "endOfGameAlias": "",
+            "itemNames": [
+              "DA_EdgeOfNight",
+              "DA_HandOfJustice",
+              "DA_SpearOfShojin"
+            ],
+            "price": 5,
+            "starLevel": 1
+          },
+          {
+            "championName": "DA_Ezreal19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 2,
+            "starLevel": 2
+          },
+          {
+            "championName": "DA_Leona19",
+            "endOfGameAlias": "",
+            "itemNames": [],
+            "price": 4,
+            "starLevel": 2
+          }
+        ],
+        "companionContentId": "FixtureCompanion7",
+        "companionName": "FixtureCompanion7",
+        "companionSkinId": 107,
+        "eventPVEData": [],
+        "eventSkillDeltas": [],
+        "ffaStanding": 2,
+        "health": 17,
+        "isInteractable": true,
+        "partnerGroupId": 3,
+        "playbookItemId": 0,
+        "playerId": 1007,
+        "riotIdGameName": "Fixture Player 7",
+        "riotIdTagLine": "T007",
+        "summonerIconID": 7146,
+        "summonerName": "FixtureSummoner7"
+      }
+    ],
+    "setCoreName": "TFTSet19"
+  }
+}
