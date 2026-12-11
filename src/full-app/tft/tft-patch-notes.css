@@ -42,6 +42,29 @@
 .tft-pn .pn-group ul { gap: 14px; }
 .tft-pn .pn-bugfix-toggle { justify-content: flex-start; width: 100%; height: auto; padding: 14px 0; color: var(--ui-text-2); }
 .tft-pn .pn-checkpoint { white-space: normal; }
+
+/* Riot designer commentary: quiet inset quote, never mistaken for a change line. */
+.tft-pn-dev { display: grid; gap: 8px; margin: 0; padding: 12px 16px; border-left: 2px solid var(--ui-brand-line); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; background: var(--ui-well); }
+.tft-pn .tft-pn-dev p { max-width: 68ch; margin: 0; color: var(--ui-text-2); font-size: 14px; line-height: 1.55; }
+.tft-pn .tft-pn-dev .tft-pn-dev-label { display: flex; flex-wrap: wrap; gap: 10px; color: var(--ui-text-3); font-size: 12px; font-weight: 650; }
+.tft-pn-dev-label span { font-weight: 450; }
+.tft-pn .pn-entry-body > .tft-pn-dev { margin-bottom: 16px; }
+.tft-pn .pn-entry-body > .tft-pn-dev:last-child { margin-bottom: 0; }
+
+/* Clipped rail tiles and flush bug-fix wrenches: give both room on the left. */
+.tft-pn .pn-rail-viewport { padding-left: 6px; }
+.tft-pn .pn-checkpoint-art { display: grid; place-items: center; }
+.tft-pn .pn-bugfix-toggle, .tft-pn .pn-bugfix-list { padding-inline: 14px; }
+.tft-pn .pn-bugfixes .tft-pn-dev { margin: 0 14px 14px; }
+
+.tft-pn-rail-list, .tft-pn-rail-sub { margin: 0; padding: 0; list-style: none; }
+.tft-pn-rail-list > li:not(.is-open) > .tft-pn-rail-sub { display: none; }
+.tft-pn .pn-checkpoint.is-child { grid-template-columns: 24px minmax(0, 1fr); height: auto; min-height: 32px; margin-left: 12px; width: calc(100% - 12px); padding-block: 4px; }
+.tft-pn .pn-checkpoint.is-child .pn-checkpoint-art { width: 24px; height: 24px; border-radius: var(--ui-radius-xs); }
+.tft-pn .pn-checkpoint.is-child .tft-pn-hex { width: 22px; height: 24px; }
+.tft-pn .pn-checkpoint.is-child .tft-pn-hex img { width: 13px; height: 13px; }
+.tft-pn .pn-checkpoint.is-child .pn-checkpoint-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tft-pn .pn-checkpoint.is-child .pn-checkpoint-tick { display: none; }
 .tft-pn .pn-patch-tab { backdrop-filter: none; background: var(--ui-surface-2); transition: transform 140ms var(--ui-ease), border-color 140ms var(--ui-ease), background-color 140ms var(--ui-ease); }
 .tft-pn .pn-patch-tab:active { transform: scale(0.97); }
 .tft-pn .pn-patch-tab[aria-disabled="true"] { cursor: wait; opacity: .7; }
@@ -104,6 +127,13 @@
 @container (max-width: 560px) {
   .tft-pn .pov-body { grid-template-columns: minmax(0, 1fr); }
   .tft-pn .pov-side { padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--ui-line-1); }
+}
+
+/* Icon-only rail, matching the shared 1100px breakpoint. */
+@media (max-width: 1100px) {
+  .tft-pn .pn-rail-viewport { padding-left: 4px; }
+  .tft-pn .pn-checkpoint.is-child { grid-template-columns: 24px; justify-content: center; margin-left: 0; width: 100%; }
+  .tft-pn .pn-checkpoint.is-child .pn-checkpoint-name { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

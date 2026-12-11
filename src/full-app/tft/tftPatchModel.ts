@@ -5,9 +5,10 @@ import { COST_ICONS, LOOT_ICONS } from "./lootIcons.ts";
 export type TftLine = { label: string | null; before: string | null; after: string | null; text: string | null };
 export type TftGroup = { title: string | null; lines: TftLine[] };
 export type TftEntry = { name: string; context: string | null; groups: TftGroup[]; notes: string[]; cost?: number | null; prismatic?: boolean | null;
-  heading?: string; verdict?: "buff" | "nerf"; editorial?: boolean; names?: string[];
+  heading?: string; verdict?: "buff" | "nerf"; editorial?: boolean; names?: string[]; devNotes?: DevNote[];
 };
-export type TftSection = { title: string; entries: TftEntry[]; paragraphs: string[] };
+export type DevNote = { text: string; designer?: string };
+export type TftSection = { title: string; entries: TftEntry[]; paragraphs: string[]; devNotes?: DevNote[] };
 type PatchChoice = { version: string; bannerUrl: string | null };
 type PatchStep = { version: string; date: string; sections: TftSection[] };
 export type TftNotes = {
@@ -191,6 +192,35 @@ export function rewardParts(text: string): { text: string; icon?: string; cost?:
   }
   if (end < text.length) parts.push({ text: text.slice(end) });
   return parts;
+}
+
+export type TftRailStop = { id: string; label: string; icon: TftIcon | null; trait: boolean };
+export type TftRailSection = TftRailStop & { children: TftRailStop[] };
+
+/** Sections in page order. Units nest by cost, every other section by named entry. */
+export function tftRail(sections: TftSection[], assets: PatchAssets): TftRailSection[] {
+  return sections.map(section => {
+    const { title } = section;
+    const trait = title === "Traits";
+    let children: TftRailStop[] = section.entries.flatMap((entry, index) => entry.name
+      ? [{ id: entryAnchor(title, index), label: entry.name, icon: entryIcon(title, entry, assets), trait: trait && !isPrismatic(entry) }]
+      : []);
+    if (title === "Units") {
+      const costs = new Map<number, TftRailStop>();
+      section.entries.forEach((entry, index) => {
+        if (!entry.name || entry.editorial) return;
+        const icon = entryIcon(title, entry, assets);
+        const cost = Math.min(icon.cost ?? 5, 5);
+        if (!costs.has(cost)) costs.set(cost, { id: entryAnchor(title, index), label: cost === 5 ? "5-cost +" : `${cost}-cost`, icon, trait: false });
+      });
+      children = [...costs].sort(([a], [b]) => a - b).map(([, stop]) => stop);
+    }
+    const lead = children.find(child => child.icon?.url);
+    return {
+      id: sectionId(title), label: title === "Bugfixes" ? "Bug fixes" : title,
+      icon: lead?.icon ?? null, trait: lead?.trait ?? false, children,
+    };
+  });
 }
 
 /** One tile per catalog entry. Separate articles and stat rows stay in the patch detail. */

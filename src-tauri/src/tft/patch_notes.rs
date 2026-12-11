@@ -35,6 +35,15 @@ pub struct TftGroup {
     pub lines: Vec<PatchLine>,
 }
 
+/// Riot designer commentary, kept apart from patch text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevNote {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designer: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TftEntry {
@@ -54,6 +63,8 @@ pub struct TftEntry {
     pub editorial: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dev_notes: Vec<DevNote>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,6 +73,8 @@ pub struct TftSection {
     pub title: String,
     pub entries: Vec<TftEntry>,
     pub paragraphs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dev_notes: Vec<DevNote>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -253,11 +266,12 @@ where
 
 // Reparse saved articles when online, while keeping legacy notes available offline.
 fn article_key(patch: &str) -> String {
-    format!("v4:{patch}")
+    format!("v5:{patch}")
 }
 
 fn cached_article(patch: &str) -> Option<crate::runes::cache::Cached<TftNotes>> {
     cache().lookup(&article_key(patch))
+        .or_else(|| cache().lookup(&format!("v4:{patch}")))
         .or_else(|| cache().lookup(&format!("v3:{patch}")))
         .or_else(|| cache().lookup(&format!("v2:{patch}")))
         .or_else(|| cache().lookup(patch))
@@ -406,6 +420,8 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
                             let Some(when) = titled_date(change_title, date.as_deref()) else { continue };
                             let mut update = Doc::default();
                             if has_heading {
+                                // Mid-patch bodies carry no blockquote: their paragraphs under a heading are the designers' reasoning.
+                                update.commentary = true;
                                 update.feed(body);
                             } else {
                                 update.prose_entry(change_title, body);
@@ -485,6 +501,7 @@ fn patch_steps(patch: &str, mut updates: Vec<(String, Option<u8>, Vec<TftSection
                 if let Some(existing) = step.sections.iter_mut().find(|existing| existing.title == section.title) {
                     existing.entries.append(&mut section.entries);
                     existing.paragraphs.append(&mut section.paragraphs);
+                    existing.dev_notes.append(&mut section.dev_notes);
                 } else {
                     step.sections.push(section);
                 }
@@ -588,11 +605,24 @@ fn cost_of(heading: &str) -> Option<u8> {
     (1..=7).contains(&n).then_some(n)
 }
 
+struct Para {
+    text: String,
+    dev: bool,
+    designer: Option<String>,
+}
+
+impl Para {
+    fn note(&self) -> DevNote {
+        DevNote { text: self.text.clone(), designer: self.designer.clone() }
+    }
+}
+
 #[derive(Default)]
 struct Doc {
     sections: Vec<TftSection>,
     bucket: Option<Bucket>,
-    pending: Vec<String>,
+    pending: Vec<Para>,
+    commentary: bool,
     pending_title: Option<String>,
     heading: Option<String>,
     source: Option<TftSource>,
@@ -647,7 +677,7 @@ impl Doc {
 
     fn finish(&mut self) {
         self.flush_pending();
-        self.sections.retain(|section| !section.entries.is_empty() || !section.paragraphs.is_empty());
+        self.sections.retain(|section| !section.entries.is_empty() || !section.paragraphs.is_empty() || !section.dev_notes.is_empty());
         self.sections.sort_by_key(|section| ORDER.iter().position(|title| *title == section.title).unwrap_or(9));
     }
 
@@ -671,15 +701,19 @@ impl Doc {
     }
 
     fn walk(&mut self, node: &Node) {
-        let Node::El { name, children, .. } = node else { return };
+        let Node::El { name, children, class } = node else { return };
         if matches!(name.as_str(), "h2" | "h3" | "h4") {
             self.on_heading(&text_in(node), name != "h2");
             return;
         }
         if matches!(name.as_str(), "p" | "blockquote") {
-            for para in paragraphs_of_node(node) {
-                self.pending.push(para);
-            }
+            let quoted = name == "blockquote" && has_class(class, "context");
+            let mut designers = Vec::new();
+            let text = if quoted { quote_text(node, &mut designers) } else { text_in(node) };
+            let designer = (!designers.is_empty()).then(|| cap(&designers.join(", "), 80));
+            let dev = quoted || self.commentary;
+            self.pending.extend(text.split('\n').map(patch_notes::clean_text).filter(|text| !text.is_empty())
+                .map(|text| Para { text: cap(&text, 600), dev, designer: designer.clone() }));
             return;
         }
         if name == "ul" || name == "ol" {
@@ -740,7 +774,10 @@ impl Doc {
                     self.section_mut("Bugfixes").paragraphs.push(cap(&text, 600));
                 }
             }
-            self.pending.clear();
+            let notes: Vec<_> = self.pending.drain(..).filter(|para| para.dev).map(|para| para.note()).collect();
+            if !notes.is_empty() {
+                self.section_mut("Bugfixes").dev_notes.extend(notes);
+            }
             return;
         }
         if matches!(bucket, Bucket::Augments | Bucket::Items)
@@ -770,8 +807,7 @@ impl Doc {
 
     fn add_titled_list(&mut self, bucket: Bucket, title: &str, items: Vec<Li>) {
         let mut entry = blank_entry(title, target_cost(bucket));
-        entry.context = self.pending.first().cloned();
-        entry.notes = self.pending.drain(..).skip(1).take(MAX_LINES).collect();
+        self.drain_into(&mut entry);
         let entity_bucket = matches!(bucket, Bucket::Augments | Bucket::Items);
         let lines: Vec<_> = items.iter().map(|item| patch_notes::clean_text(&item.text))
             .filter(|text| !text.is_empty()).take(MAX_LINES).collect();
@@ -813,33 +849,50 @@ impl Doc {
         let Some(title) = content_bucket.title() else { return };
         let mut paragraphs = std::mem::take(&mut self.pending);
         if let Some(section) = self.sections.iter().find(|section| section.title == title) {
-            let contexts = section.entries.iter().skip(start).filter_map(|entry| entry.context.as_ref());
-            for context in contexts {
-                for paragraph in &mut paragraphs {
-                    if let Some(at) = paragraph.find(context.trim_end_matches('.')) {
+            for entry in section.entries.iter().skip(start) {
+                paragraphs.retain(|para| !(para.dev && entry.dev_notes.iter().any(|note| note.text == para.text)));
+                let Some(context) = entry.context.as_ref() else { continue };
+                for paragraph in paragraphs.iter_mut().filter(|para| !para.dev) {
+                    if let Some(at) = paragraph.text.find(context.trim_end_matches('.')) {
                         let end = at + context.trim_end_matches('.').len();
-                        let end = end + usize::from(paragraph.as_bytes().get(end) == Some(&b'.'));
-                        paragraph.replace_range(at..end, "");
+                        let end = end + usize::from(paragraph.text.as_bytes().get(end) == Some(&b'.'));
+                        paragraph.text.replace_range(at..end, "");
                     }
                 }
             }
         }
-        paragraphs.extend(flat);
-        paragraphs.retain(|paragraph| !paragraph.trim().is_empty());
-        if paragraphs.is_empty() {
+        let (dev, plain): (Vec<_>, Vec<_>) = paragraphs.into_iter().partition(|para| para.dev);
+        let mut dev: Vec<_> = dev.iter().map(Para::note).collect();
+        let mut plain: Vec<_> = plain.into_iter().map(|para| para.text).chain(flat)
+            .filter(|text| !text.trim().is_empty()).collect();
+        // With no sub-heading the commentary belongs to the section itself, not to a card named after it.
+        if heading.is_none() && !dev.is_empty() {
+            self.section_mut(title).dev_notes.append(&mut dev);
+        }
+        if plain.is_empty() && dev.is_empty() {
             return;
         }
         if let Some(name) = heading.or_else(|| (bucket != Bucket::Bugfixes).then(|| title.to_string())) {
             let mut entry = blank_entry(&name, None);
             entry.editorial = true;
-            entry.notes = paragraphs.into_iter().take(MAX_LINES).map(|p| cap(p.trim(), 600)).collect();
+            entry.notes = plain.into_iter().take(MAX_LINES).map(|p| cap(p.trim(), 600)).collect();
+            entry.dev_notes = dev;
             let section = self.section_mut(title);
             if section.entries.len() < MAX_ENTRIES {
                 section.entries.insert(start.min(section.entries.len()), entry);
             }
         } else {
-            self.section_mut(title).paragraphs.extend(paragraphs);
+            self.section_mut(title).paragraphs.append(&mut plain);
         }
+    }
+
+    /// Everything waiting above a titled list or heading belongs to that entry.
+    fn drain_into(&mut self, entry: &mut TftEntry) {
+        let (dev, plain): (Vec<_>, Vec<_>) = self.pending.drain(..).partition(|para| para.dev);
+        entry.dev_notes = dev.iter().map(Para::note).collect();
+        let mut plain = plain.into_iter().map(|para| para.text);
+        entry.context = plain.next();
+        entry.notes = plain.take(MAX_LINES).collect();
     }
 
     fn add_flat(&mut self, bucket: Bucket, text: &str) {
@@ -875,7 +928,7 @@ impl Doc {
         }
         let mut entry = blank_entry(name, target_cost(bucket));
         entry.groups.push(TftGroup { title: None, lines: vec![line] });
-        entry.context = self.take_context(name);
+        self.attach_context(&mut entry);
         self.push_entry(bucket, entry, false);
     }
 
@@ -907,12 +960,18 @@ impl Doc {
         }
         let mut entry = blank_entry(&name, target_cost(target));
         entry.groups = groups;
-        entry.context = self.take_context(&name);
+        self.attach_context(&mut entry);
         self.push_entry(target, entry, true);
     }
 
-    fn take_context(&mut self, name: &str) -> Option<String> {
-        self.pending.iter().find_map(|para| sentence_about(para, name)).map(|text| cap(&text, 600))
+    fn attach_context(&self, entry: &mut TftEntry) {
+        // A dev note moves to a unit only when Riot opens it with "Name:", and then whole.
+        entry.dev_notes = self.pending.iter()
+            .filter(|para| para.dev && para.text.split_once(':')
+                .is_some_and(|(label, _)| label.len() <= 60 && sentence_about(label, &entry.name).is_some()))
+            .map(Para::note).collect();
+        entry.context = self.pending.iter().filter(|para| !para.dev)
+            .find_map(|para| sentence_about(&para.text, &entry.name)).map(|text| cap(&text, 600));
     }
 
     fn flush_pending(&mut self) {
@@ -920,8 +979,7 @@ impl Doc {
             if let Some(title) = self.pending_title.take().filter(|_| !self.pending.is_empty()) {
                 let mut entry = blank_entry(&title, None);
                 entry.editorial = true;
-                entry.context = self.pending.first().cloned();
-                entry.notes = self.pending.drain(..).skip(1).take(MAX_LINES).collect();
+                self.drain_into(&mut entry);
                 self.push_entry(bucket, entry, false);
             }
             self.flush_prose(bucket, bucket.title().map_or(0, |title| self.section_len(title)), Vec::new());
@@ -951,7 +1009,7 @@ impl Doc {
         if let Some(index) = self.sections.iter().position(|section| section.title == title) {
             return &mut self.sections[index];
         }
-        self.sections.push(TftSection { title: title.to_string(), entries: Vec::new(), paragraphs: Vec::new() });
+        self.sections.push(TftSection { title: title.to_string(), entries: Vec::new(), paragraphs: Vec::new(), dev_notes: Vec::new() });
         self.sections.last_mut().unwrap()
     }
 }
@@ -970,7 +1028,7 @@ fn blank_entry(name: &str, cost: Option<u8>) -> TftEntry {
     }).map_or((name, None), |(name, verdict)| (name, Some(verdict.to_string())));
     let prismatic = name.to_ascii_lowercase().contains("prismatic").then_some(true);
     TftEntry { name, context: None, groups: Vec::new(), notes: Vec::new(), cost, prismatic,
-        heading: None, verdict, editorial: false, names: Vec::new() }
+        heading: None, verdict, editorial: false, names: Vec::new(), dev_notes: Vec::new() }
 }
 
 fn push_line(entry: &mut TftEntry, line: PatchLine) {
@@ -1106,8 +1164,26 @@ fn sentence_about(para: &str, name: &str) -> Option<String> {
     })
 }
 
-fn paragraphs_of_node(node: &Node) -> Vec<String> {
-    text_in(node).split('\n').map(patch_notes::clean_text).filter(|p| !p.is_empty()).map(|p| cap(&p, 600)).collect()
+fn has_class(class: &str, wanted: &str) -> bool {
+    class.split_whitespace().any(|name| name == wanted)
+}
+
+/// Dev note text with one line per block; designer credits are collected, not quoted.
+fn quote_text(node: &Node, designers: &mut Vec<String>) -> String {
+    match node {
+        Node::Text(value) => value.clone(),
+        Node::El { class, .. } if has_class(class, "context-designer") => {
+            let name = patch_notes::clean_text(&text_in(node));
+            if !name.is_empty() {
+                designers.push(name);
+            }
+            String::new()
+        }
+        Node::El { name, children, .. } => {
+            let text: String = children.iter().map(|child| quote_text(child, designers)).collect();
+            if matches!(name.as_str(), "p" | "li") { format!("\n{text}\n") } else { text }
+        }
+    }
 }
 
 struct Li {
@@ -1171,11 +1247,11 @@ fn text_in(node: &Node) -> String {
 #[derive(Clone)]
 enum Node {
     Text(String),
-    El { name: String, children: Vec<Node> },
+    El { name: String, class: String, children: Vec<Node> },
 }
 
 fn parse_nodes(html: &str) -> Vec<Node> {
-    let mut stack: Vec<(String, Vec<Node>)> = vec![("root".into(), Vec::new())];
+    let mut stack: Vec<(String, String, Vec<Node>)> = vec![("root".into(), String::new(), Vec::new())];
     let bytes = html.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -1188,35 +1264,36 @@ fn parse_nodes(html: &str) -> Vec<Node> {
             let void = matches!(name.as_str(), "br" | "hr" | "img" | "meta" | "source" | "link");
             if closing {
                 while stack.len() > 1 {
-                    let (open, children) = stack.pop().unwrap();
+                    let (open, class, children) = stack.pop().unwrap();
                     let matched = open == name;
-                    stack.last_mut().unwrap().1.push(Node::El { name: open, children });
+                    stack.last_mut().unwrap().2.push(Node::El { name: open, class, children });
                     if matched {
                         break;
                     }
                 }
             } else if void {
                 if name == "br" {
-                    stack.last_mut().unwrap().1.push(Node::Text("\n".into()));
+                    stack.last_mut().unwrap().2.push(Node::Text("\n".into()));
                 }
             } else if !name.is_empty() && name != "script" && name != "style" {
-                stack.push((name, Vec::new()));
+                let class = tag.split_once("class=\"").and_then(|(_, rest)| rest.split_once('"')).map_or("", |(class, _)| class);
+                stack.push((name, class.to_string(), Vec::new()));
             }
             i += end + 1;
         } else {
             let next = html[i..].find('<').unwrap_or(html.len() - i);
             let text = html[i..i + next].to_string();
             if !text.is_empty() {
-                stack.last_mut().unwrap().1.push(Node::Text(text));
+                stack.last_mut().unwrap().2.push(Node::Text(text));
             }
             i += next;
         }
     }
     while stack.len() > 1 {
-        let (open, children) = stack.pop().unwrap();
-        stack.last_mut().unwrap().1.push(Node::El { name: open, children });
+        let (open, class, children) = stack.pop().unwrap();
+        stack.last_mut().unwrap().2.push(Node::El { name: open, class, children });
     }
-    stack.pop().map(|(_, children)| children).unwrap_or_default()
+    stack.pop().map(|(_, _, children)| children).unwrap_or_default()
 }
 
 fn strip_tags(html: &str) -> String {
@@ -1370,7 +1447,7 @@ mod tests {
         assert_eq!(traits.entries[0].name, "Illbeats");
         assert_eq!(traits.entries[0].groups[0].lines[0].before.as_deref(), Some("65%"));
         assert_eq!(traits.entries[0].groups[0].lines[0].after.as_deref(), Some("50%"));
-        assert!(traits.entries[0].context.as_ref().unwrap().contains("four-piece"));
+        assert!(traits.entries[0].dev_notes[0].text.contains("four-piece"));
         let units = new.sections.iter().find(|s| s.title == "Units").unwrap();
         assert_eq!(units.entries.len(), 1);
         assert_eq!(units.entries[0].cost, Some(2));
@@ -1380,6 +1457,27 @@ mod tests {
         let bugs = new.sections.iter().find(|s| s.title == "Bugfixes").unwrap();
         assert!(bugs.paragraphs[0].contains("ghost arrow"));
         assert!(notes.sections.iter().all(|s| s.title != "COSMETICS CONVERTED"));
+    }
+
+    #[test]
+    fn dev_notes_come_from_context_quotes_at_section_and_entry_level() {
+        let html = r#"<script id="__NEXT_DATA__" type="application/json">{
+            "props":{"pageProps":{"page":{"blades":[
+                {"type":"articleMasthead","title":"Teamfight Tactics patch 18.7","publishDate":"2026-11-17T19:00:00.000Z"},
+                {"type":"patchNotesRichText","richText":{"body":"<h4>AUGMENTS</h4><blockquote class=\"blockquote context\"><p>A few focused adjustments.</p><span class=\"context-designer\"><img src=\"x.png\"> Riot Prism</span></blockquote><ul><li>Advanced Loan: Gold: 20 → 22</li></ul><h4>UNITS: TIER 4</h4><blockquote class=\"blockquote context\"><p>Aphelios: Dead silent.<br><br>These two need help.</p></blockquote><p>Plain patch text.</p><ul><li>Aphelios<ul><li>Damage: 450 → 500</li></ul></li></ul>"}}
+            ]}}}
+        }</script>"#;
+        let notes = parse_article(html, "18.7", "https://example.com/18-7/").unwrap();
+        let augments = notes.sections.iter().find(|s| s.title == "Augments").unwrap();
+        assert_eq!(augments.dev_notes, [DevNote { text: "A few focused adjustments.".into(), designer: Some("Riot Prism".into()) }]);
+        assert_eq!(augments.entries.len(), 1);
+        let units = notes.sections.iter().find(|s| s.title == "Units").unwrap();
+        let aphelios = units.entries.iter().find(|entry| entry.name == "Aphelios").unwrap();
+        assert_eq!(aphelios.dev_notes, [DevNote { text: "Aphelios: Dead silent.".into(), designer: None }]);
+        assert!(aphelios.context.is_none());
+        let heading = units.entries.iter().find(|entry| entry.editorial).unwrap();
+        assert_eq!(heading.dev_notes[0].text, "These two need help.");
+        assert_eq!(heading.notes, ["Plain patch text."]);
     }
 
     #[test]

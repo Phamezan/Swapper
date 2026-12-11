@@ -10,8 +10,8 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView,
-  type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink,
+  classifyTftChange, entryAnchor, entryIcon, isPrismatic, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail,
+  type DevNote, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
 } from "./tftPatchModel";
 import "../patch-notes.css";
 import "../patch-overview.css";
@@ -33,8 +33,6 @@ const PATCH_ART: Record<string, { name: string; url: string }> = {
   "18.7": { name: "Enchanted Wilds", url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/kennen/skins/base/images/kennen_splash_centered_0.jpg" },
 };
 
-type RailIcon = { url: string | null; cost: number | null; trait: boolean };
-type Checkpoint = { id: string; label: string; icons: RailIcon[]; bug?: boolean };
 
 export default function TftPatchNotes() {
   const [article, setArticle] = useState<TftNotes | null>(null);
@@ -77,7 +75,7 @@ export default function TftPatchNotes() {
   }, [notes?.patch]);
 
   const overview = useMemo(() => notes ? tftOverview(notes.sections, patchAssets) : null, [notes, patchAssets]);
-  const checkpoints = useMemo(() => railStops(notes, patchAssets), [notes, patchAssets]);
+  const rail = useMemo(() => tftRail(notes?.sections ?? [], patchAssets), [notes, patchAssets]);
 
   if (!article || !notes || !overview) return <div className="pn-page tft-pn">
     {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
@@ -128,12 +126,13 @@ export default function TftPatchNotes() {
           {notes.sections.map(section => {
             if (section.title === "Bugfixes") return <Collapsible.Root key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
               <Collapsible.Trigger asChild><Button variant="ghost" className="pn-bugfix-toggle">Bug fixes</Button></Collapsible.Trigger>
-              <Collapsible.Content><ul className="pn-bugfix-list">{bugfixLines(section).map((text, index) => <li key={index}><WrenchIcon size={18} className="pn-bugfix-wrench" /><span>{text}</span></li>)}</ul></Collapsible.Content>
+              <Collapsible.Content><DevNotes notes={section.devNotes} /><ul className="pn-bugfix-list">{bugfixLines(section).map((text, index) => <li key={index}><WrenchIcon size={18} className="pn-bugfix-wrench" /><span>{text}</span></li>)}</ul></Collapsible.Content>
             </Collapsible.Root>;
             const named = section.entries.filter(entry => entry.name);
             return <section key={section.title} id={sectionId(section.title)} className="pn-section" aria-labelledby={`${sectionId(section.title)}-title`} tabIndex={-1}>
               <h2 id={`${sectionId(section.title)}-title`} className="pn-section-title">{section.title}<span>{named.length || ""}</span></h2>
               <div className="pn-cards">
+                <DevNotes notes={section.devNotes} />
                 {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
                   {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
                 </article>}
@@ -147,7 +146,7 @@ export default function TftPatchNotes() {
           })}
         </div>
       </div>
-      {checkpoints.length > 0 && <ScrollRail key={notes.patch} checkpoints={checkpoints} />}
+      {rail.length > 0 && <ScrollRail key={notes.patch} sections={rail} />}
     </div>
   </div>;
 }
@@ -231,38 +230,6 @@ function Mark({ icon, cost, trait, name, description }: { icon: string | null; c
   return <Tooltip label={name} content={description}>
     <span className="tft-pn-icon-trigger" tabIndex={0} role="img" aria-label={name}>{mark}</span>
   </Tooltip>;
-}
-
-function railStops(notes: TftNotes | null, assets: Assets | null): Checkpoint[] {
-  if (!notes) return [];
-  const iconFor = (section: string, entry: TftEntry): RailIcon => {
-    const icon = entryIcon(section, entry, assets);
-    return { url: icon.url, cost: icon.cost, trait: section === "Traits" };
-  };
-  const stops: Checkpoint[] = [];
-  const traits = notes.sections.find(section => section.title === "Traits");
-  const firstTrait = traits?.entries.find(entry => entry.name);
-  if (firstTrait) stops.push({ id: sectionId("Traits"), label: "Traits", icons: [iconFor("Traits", firstTrait)] });
-  const units = notes.sections.find(section => section.title === "Units");
-  const byCost = new Map<number, { id: string; icon: RailIcon }>();
-  units?.entries.forEach((entry, index) => {
-    if (!entry.name || entry.editorial) return;
-    const icon = iconFor("Units", entry);
-    const bucket = icon.cost == null ? 5 : icon.cost >= 5 ? 5 : icon.cost;
-    if (!byCost.has(bucket)) byCost.set(bucket, { id: entryAnchor("Units", index), icon });
-  });
-  for (const cost of [1, 2, 3, 4, 5]) {
-    const group = byCost.get(cost);
-    if (!group) continue;
-    stops.push({ id: group.id, label: cost === 5 ? "5-cost + units" : `${cost}-cost units`, icons: [group.icon] });
-  }
-  for (const title of ["Augments", "Items"] as const) {
-    const section = notes.sections.find(item => item.title === title);
-    const first = section?.entries.find(entry => entry.name && !entry.editorial);
-    if (first) stops.push({ id: sectionId(title), label: title, icons: [iconFor(title, first)] });
-  }
-  if (notes.sections.some(section => section.title === "Bugfixes")) stops.push({ id: sectionId("Bugfixes"), label: "Bug fixes", icons: [], bug: true });
-  return stops;
 }
 
 function jump(anchor: string) {
@@ -363,7 +330,8 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
       </div>
       {entry.context && <p className="pn-context">{entry.context}</p>}
     </header>}
-    {(entry.groups.length > 0 || entry.notes.length > 0 || !!entry.names?.length) && <div className="pn-entry-body">
+    {(entry.groups.length > 0 || entry.notes.length > 0 || !!entry.names?.length || !!entry.devNotes?.length) && <div className="pn-entry-body">
+      <DevNotes notes={entry.devNotes} />
       {entry.names && <ul className="tft-pn-names">{entry.names.map(name => {
         const chip = entryIcon(section, { name }, assets);
         return <li key={name}><Mark icon={chip.url} cost={chip.cost} name={name} description={chip.description} />{name}</li>;
@@ -379,36 +347,28 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
   </article>;
 }
 
-function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
+function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   const rail = useRef<HTMLElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState({ section: 0, id: sections[0].id });
+  // Keyboard focus opens a section too. CSS focus selectors drop out mid-Tab and lose the next stop.
+  const [peek, setPeek] = useState(-1);
   useEffect(() => {
     const nav = rail.current;
     const page = nav?.closest<HTMLElement>(".pn-page");
     const scroller = nav?.closest<HTMLElement>(".dashboard-main");
-    const track = nav?.querySelector<HTMLElement>(".pn-rail-track");
-    const viewport = nav?.querySelector<HTMLElement>(".pn-rail-viewport");
-    if (!page || !scroller || !track || !viewport) return;
-    const targets = checkpoints.map(point => document.getElementById(point.id));
-    const buttons = Array.from(track.querySelectorAll<HTMLButtonElement>("button"));
+    if (!page || !scroller) return;
     let frame = 0;
-    let last = -1;
     const update = () => {
       frame = 0;
       const readingLine = scroller.getBoundingClientRect().top + scroller.clientTop + scroller.clientHeight * .4;
-      const tops = targets.map(target => (target?.getBoundingClientRect().top ?? Infinity) - readingLine);
-      let index = 0;
-      tops.forEach((top, i) => { if (top <= 0) index = i; });
-      if (scroller.scrollTop <= 1) index = 0;
-      else if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) index = checkpoints.length - 1;
-      if (!buttons[index]) return;
-      const start = buttons[index].offsetTop + buttons[index].offsetHeight / 2;
-      const next = buttons[index + 1];
-      const y = start + (next ? (next.offsetTop + next.offsetHeight / 2 - start) * Math.max(0, Math.min(1, index < tops.length - 1 ? -tops[index] / Math.max(1, tops[index + 1] - tops[index]) : 0)) : 0);
-      if (marker.current) marker.current.style.transform = `translateY(${y - 5}px)`;
-      if (index !== last) { setActive(index); last = index; }
-      if (y < viewport.scrollTop + 12 || y > viewport.scrollTop + viewport.clientHeight - 12) viewport.scrollTop = y - viewport.clientHeight / 2;
+      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      const passed = (stop: TftRailStop) => atEnd || (document.getElementById(stop.id)?.getBoundingClientRect().top ?? Infinity) <= readingLine;
+      let section = 0;
+      if (scroller.scrollTop > 1) sections.forEach((stop, index) => { if (passed(stop)) section = index; });
+      const child = scroller.scrollTop > 1 ? sections[section].children.filter(passed).slice(-1)[0] : undefined;
+      const id = (child ?? sections[section]).id;
+      setActive(old => old.id === id ? old : { section, id });
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     const resize = new ResizeObserver(schedule);
@@ -417,10 +377,20 @@ function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
     scroller.addEventListener("scroll", schedule, { passive: true });
     schedule();
     return () => { resize.disconnect(); scroller.removeEventListener("scroll", schedule); cancelAnimationFrame(frame); };
-  }, [checkpoints]);
+  }, [sections]);
+  // The marker follows the active stop after its section has expanded.
+  useEffect(() => {
+    const viewport = rail.current?.querySelector<HTMLElement>(".pn-rail-viewport");
+    const button = viewport?.querySelector<HTMLElement>("[aria-current]");
+    if (!viewport || !button || !marker.current) return;
+    const box = viewport.querySelector(".pn-rail-track")!.getBoundingClientRect();
+    const y = button.getBoundingClientRect().top - box.top + button.offsetHeight / 2;
+    marker.current.style.transform = `translateY(${y - 5}px)`;
+    if (y < viewport.scrollTop + 24 || y > viewport.scrollTop + viewport.clientHeight - 24) viewport.scrollTop = y - viewport.clientHeight / 2;
+  }, [active]);
 
-  const go = (point: Checkpoint, keyboard: boolean) => {
-    const target = document.getElementById(point.id);
+  const go = (stop: TftRailStop, keyboard: boolean) => {
+    const target = document.getElementById(stop.id);
     const scroller = rail.current?.closest<HTMLElement>(".dashboard-main");
     if (!target || !scroller) return;
     target.querySelector<HTMLButtonElement>(".pn-bugfix-toggle[aria-expanded=false]")?.click();
@@ -428,20 +398,40 @@ function ScrollRail({ checkpoints }: { checkpoints: Checkpoint[] }) {
     const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - scroller.clientHeight * .27;
     scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
+  const stopButton = (stop: TftRailStop, className: string, expanded?: boolean) => <Tooltip label={stop.label}>
+    <Button variant="ghost" type="button" className={className} aria-label={`Read ${stop.label} changes`} aria-controls={stop.id}
+      aria-current={stop.id === active.id ? "location" : undefined} aria-expanded={expanded} onClick={event => go(stop, event.detail === 0)}>
+      <span className="pn-checkpoint-art" aria-hidden>
+        {stop.id === sectionId("Bugfixes") ? <WrenchIcon size={18} /> : stop.icon?.url ? <Mark icon={stop.icon.url} cost={stop.icon.cost} trait={stop.trait} /> : stop.label.slice(0, 1)}
+      </span>
+      <span className="pn-checkpoint-name">{stop.label}</span>
+      <i className="pn-checkpoint-tick" aria-hidden />
+    </Button>
+  </Tooltip>;
   return <nav ref={rail} className="pn-rail" aria-label="Navigate patch changes">
     <p className="pn-rail-heading">In this patch</p>
     <div className="pn-rail-viewport"><div className="pn-rail-track">
       <span ref={marker} className="pn-rail-marker" aria-hidden />
-      {checkpoints.map((point, index) => <Tooltip key={point.id} label={point.label}><Button variant="ghost" type="button" className={`pn-checkpoint${index === active ? " is-current" : ""}`}
-        aria-label={`Read ${point.label} changes`} aria-controls={point.id} aria-current={index === active ? "location" : undefined}
-        onClick={event => go(point, event.detail === 0)}>
-        <span className="pn-checkpoint-art" aria-hidden>
-          {point.bug ? <WrenchIcon size={18} /> : point.icons[0] && <Mark icon={point.icons[0].url} cost={point.icons[0].cost} trait={point.icons[0].trait} />}
-        </span>
-        <span className="pn-checkpoint-name">{point.label}</span>
-        <i className="pn-checkpoint-tick" aria-hidden />
-      </Button></Tooltip>)}
+      <ul className="tft-pn-rail-list">{sections.map((section, index) => {
+        const open = index === active.section;
+        return <li key={section.id} className={open || index === peek ? "is-open" : undefined}
+          onFocus={event => { if (event.target.matches(":focus-visible")) setPeek(index); }}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPeek(-1); }}>
+          {stopButton(section, `pn-checkpoint${open ? " is-current" : ""}`, section.children.length ? open || index === peek : undefined)}
+          {section.children.length > 0 && <ul className="tft-pn-rail-sub">{section.children.map(child =>
+            <li key={child.id}>{stopButton(child, `pn-checkpoint is-child${child.id === active.id ? " is-current" : ""}`)}</li>)}</ul>}
+        </li>;
+      })}</ul>
     </div></div>
-    <p className="pn-rail-position"><span>{String(active + 1).padStart(2, "0")}</span> / {String(checkpoints.length).padStart(2, "0")}</p>
+    <p className="pn-rail-position"><span>{String(active.section + 1).padStart(2, "0")}</span> / {String(sections.length).padStart(2, "0")}</p>
   </nav>;
+}
+
+function DevNotes({ notes }: { notes?: DevNote[] }) {
+  if (!notes?.length) return null;
+  const designers = [...new Set(notes.flatMap(note => note.designer ?? []))].join(", ");
+  return <blockquote className="tft-pn-dev">
+    <p className="tft-pn-dev-label">Dev note{designers && <span>{designers}</span>}</p>
+    {notes.map((note, index) => <p key={index}>{note.text}</p>)}
+  </blockquote>;
 }
