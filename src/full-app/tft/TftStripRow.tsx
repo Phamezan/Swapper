@@ -129,11 +129,12 @@ export function VariantDiffChips({ base, variant, assets }: { base: Comp; varian
   </span>;
 }
 
-export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
+export function TftStripRow({ group, assets, pinned, busy, match, onOpen, onPin }: {
   group: CompGroup;
   assets?: Assets;
   pinned: boolean;
   busy: boolean;
+  match?: boolean;
   onOpen: (comp: Comp) => void;
   onPin: (id: string) => void;
 }) {
@@ -146,7 +147,7 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
   const diffTip = difficultyHint(comp.difficulty);
   const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
 
-  return <article className="tft-strip-family" data-tier={tier} data-pinned={pinned} data-open={variantsOpen || undefined}>
+  return <article className="tft-strip-family" data-tier={tier} data-pinned={pinned} data-open={variantsOpen || undefined} data-tft-group={comp.id} data-match={match}>
     <div className="tft-strip-row" onClick={() => onOpen(comp)}>
       <div className="tft-strip-id">
         <span className="tft-strip-tier" data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</span>
@@ -167,9 +168,10 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
             </Tooltip>}
             {extraVariants.length > 0 && <button type="button" className="tft-var-toggle"
               aria-expanded={variantsOpen}
+              aria-label={variantsOpen ? "Hide variants" : `Show ${extraVariants.length} ${extraVariants.length === 1 ? "variant" : "variants"}`}
               onClick={event => { event.stopPropagation(); setVariantsOpen(open => !open); }}>
-              <span>+{extraVariants.length} {extraVariants.length === 1 ? "variant" : "variants"}</span>
-              <ChevronDown size={13} aria-hidden />
+              <span>+{extraVariants.length}</span>
+              <ChevronDown size={11} aria-hidden />
             </button>}
           </div>
         </div>

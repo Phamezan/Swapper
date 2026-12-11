@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, usesComponents } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -191,4 +191,29 @@ test("stat numbers keep their stat and runtime-only numbers drop with their sent
   const curve = '<TFTCurveTable row="BaseHealth" format="percent" icon="icon.AD, icon.AP"/>';
   assert.equal(plain(`${curve}, ${curve}x Hype`), "");
   assert.equal(plain(`Gain Health. They generate ${curve}/${curve} Hype.\n\nHit 1.5 levels!`), "Gain Health.\n\nHit 1.5 levels!");
+});
+
+const recipes = {
+  items: {
+    DA_Shojin: { composition: ["DA_Component_TearOfTheGoddess", "DA_Component_BFSword"] },
+    DA_Steraks: { composition: ["DA_Component_BFSword", "DA_Component_GiantsBelt"] },
+    DA_Warmogs: { composition: ["DA_Component_GiantsBelt", "DA_Component_GiantsBelt"] },
+    DA_Artifact: {},
+  },
+};
+const built = (...items) => comp("i", "Items", "A", [{ api_name: "v", stars: null, items, board_index: null }]);
+
+test("component ids come from the recipes, in bench order", () => {
+  assert.deepEqual(componentIds(recipes), ["DA_Component_BFSword", "DA_Component_TearOfTheGoddess", "DA_Component_GiantsBelt"]);
+  assert.deepEqual(componentIds(undefined), []);
+});
+
+test("a comp matches only when its items take every held component, copies included", () => {
+  const held = { DA_Component_BFSword: 2, DA_Component_GiantsBelt: 1 };
+  assert.equal(usesComponents(built("DA_Shojin", "DA_Steraks"), held, recipes), true);
+  assert.equal(usesComponents(built("DA_Shojin", "DA_Warmogs"), held, recipes), false);
+  assert.equal(usesComponents(built("DA_Warmogs"), { DA_Component_GiantsBelt: 2 }, recipes), true);
+  assert.equal(usesComponents(built("DA_Artifact", "DA_Unknown"), { DA_Component_BFSword: 1 }, recipes), false);
+  assert.equal(usesComponents(built("DA_Component_BFSword"), { DA_Component_BFSword: 1 }, recipes), true);
+  assert.equal(usesComponents(built("DA_Shojin"), { DA_Component_BFSword: 1 }, undefined), false);
 });
