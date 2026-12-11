@@ -19,8 +19,8 @@
 .podium-copy { min-width: 0; width: 100%; text-align: center; }
 .podium-copy > strong { display: block; overflow: hidden; color: var(--ui-text-1); font-size: 21px; font-weight: 750; letter-spacing: -.02em; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
 .podium-tagpart { color: var(--ui-text-2); font-size: 15px; font-weight: 500; }
-.podium-standing { position: relative; display: grid; gap: 10px; min-height: 72px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ui-line-1); }
-.podium-rank { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; color: var(--ui-text-1); }
+.podium-standing { position: relative; display: grid; gap: 8px; margin-top: 12px; padding: 0 8px; }
+.podium-rank { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; color: var(--ui-text-1); }
 .podium-rank > :is(.rank-crest, .rank-crest-fallback) { flex: none; }
 .podium-rank-copy { display: grid; min-width: 0; gap: 2px; }
 .podium-rank-copy > b { font-size: 15px; font-weight: 650; line-height: 20px; overflow-wrap: anywhere; }
@@ -35,57 +35,28 @@
 .podium-chev svg { transform: rotate(90deg); transition: transform var(--ui-base, 180ms) var(--ui-ease, ease); }
 .podium-chev.is-open svg { transform: rotate(-90deg); }
 
+/* Game switcher: League | TFT, between the account selector and the active game's rank. */
+.podium-games { margin: 14px -14px 0; padding-top: 14px; border-top: 1px solid var(--ui-line-1); }
+.game-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; height: 42px; padding: 3px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); }
+.game-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 550; cursor: pointer; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
+.game-switch .game-emblem-mark { width: 20px; height: 20px; object-fit: contain; opacity: .6; transition: opacity var(--ui-fast); }
+.game-switch button:hover { color: var(--ui-text-1); }
+.game-switch button:hover .game-emblem-mark { opacity: .85; }
+.game-switch button[aria-checked="true"] { border-color: var(--ui-brand-line); background: var(--ui-surface-3); color: var(--ui-text-1); font-weight: 650; }
+.game-switch button[aria-checked="true"] .game-emblem-mark { opacity: 1; }
+.game-switch button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 1px; }
+.game-switch button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .game-switch button:active { transform: none; } }
+
+/* Accounts + Settings: app-wide pages side by side, pinned below the scrolling page list. */
+.sidebar-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); }
+.sidebar-foot button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 36px; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
+.sidebar-foot button:hover { background: var(--ui-hover); color: var(--ui-text-1); }
+.sidebar-foot button[aria-current="page"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); color: var(--ui-brand); font-weight: 600; }
+.sidebar-foot button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.sidebar-foot button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .sidebar-foot button:active { transform: none; } }
 /* ---------- Navigation: badges for new patch notes and live draft ---------- */
-.game-rail {
-  grid-column: 1;
-  grid-row: 1;
-  position: relative;
-  z-index: 7;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 0;
-  border-right: 1px solid var(--ui-line-1);
-  background: var(--ui-surface-0);
-}
-.game-rail-games, .game-rail-foot { display: grid; justify-items: center; gap: 8px; padding: 10px 0 12px; }
-.game-rail-games { overflow-y: auto; scrollbar-width: none; }
-.game-rail-foot { margin-inline: 8px; border-top: 1px solid var(--ui-line-1); }
-.fa-frame .game-rail-tile {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius-md);
-  background: transparent;
-  color: var(--ui-text-3);
-  translate: none;
-}
-.game-rail-tile .game-emblem-mark { width: 24px; height: 24px; object-fit: contain; opacity: .72; }
-.game-rail-tile:hover .game-emblem-mark, .game-rail-tile[aria-current] .game-emblem-mark { opacity: 1; }
-.fa-frame .game-rail-tile:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
-.fa-frame .game-rail-tile[aria-current] {
-  border-color: var(--ui-brand-line);
-  background: var(--ui-surface-3);
-  color: var(--ui-text-1);
-}
-.game-rail-tile[aria-current]::before {
-  content: "";
-  position: absolute;
-  top: 9px;
-  bottom: 9px;
-  left: -7.5px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--ui-brand);
-}
-.fa-frame .game-rail-tile:focus-visible { box-shadow: none; }
-.fa-frame .game-rail-tile:focus-visible:not([aria-current]) { border-color: transparent; }
-.fa-frame button.game-rail-tile:not(:disabled):active { transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) {
-  .fa-frame button.game-rail-tile:not(:disabled):active { transform: none; }
-}
 .nav-later-label { padding: 0 12px; color: var(--ui-text-3); font-size: var(--ui-caption); }
 .fa-frame .sidebar nav button:disabled {
   height: 36px;
@@ -105,9 +76,9 @@
 @media (prefers-reduced-motion: reduce) {
   .fa-frame .sidebar nav::before { transition: none; }
 }
-.fa-frame .sidebar .nav-group { gap: 8px; }
-.fa-frame .sidebar .nav-group + .nav-group { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--ui-line-1); }
-.fa-frame .sidebar nav button { height: 56px; gap: 10px; padding: 0 11px; border: 1px solid transparent; font-size: 15.5px; font-weight: 500; white-space: nowrap; }
+.fa-frame .sidebar .nav-group { gap: 2px; }
+.fa-frame .sidebar .nav-group + .nav-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-line-1); }
+.fa-frame .sidebar nav button { height: 44px; gap: 10px; padding: 0 11px; border: 1px solid transparent; font-size: 15.5px; font-weight: 500; white-space: nowrap; }
 .fa-frame .sidebar nav button > svg { flex: none; width: 22px; height: 22px; color: inherit; }
 .fa-frame .sidebar nav button[aria-current="page"] .ic-duo { fill-opacity: 0; }
 .fa-frame .sidebar nav button:focus-visible { outline-offset: -3px; }
@@ -166,29 +137,34 @@
 .picker-foot > button:disabled { cursor: default; opacity: .5; }
 .fa-frame :is(.fa-primary, .fa-secondary).is-compact { min-height: 32px; padding: 5px 14px; }
 
-/* Keep the dossier airy on tall windows, then tighten its rhythm before links need to scroll.
+/* One column holds portrait, switcher, rank, pages and foot. Page rows shrink to 40px so League's eight pages
+   fit at 800px tall; at the 700px minimum the page list scrolls inside the sidebar and the foot stays pinned.
    The account popover uses the available viewport space independently. */
 @media (max-height: 940px) {
   .fa-frame .profile-podium { padding-top: 20px; }
   .podium-band { gap: 10px; }
-  .podium-standing { margin-top: 16px; padding-top: 12px; }
-  .fa-frame .sidebar .nav-group { gap: 6px; }
-  .fa-frame .sidebar .nav-group + .nav-group { margin-top: 14px; padding-top: 14px; }
-  .fa-frame .sidebar nav button { height: 54px; }
 }
 @media (max-height: 800px) {
   .fa-frame .sidebar { gap: 12px; padding-top: 10px; padding-bottom: 10px; }
   .fa-frame .profile-podium { padding-top: 14px; }
   .podium-portrait { width: 64px; height: 64px; border-radius: var(--ui-radius-md); }
-  .podium-standing { min-height: 62px; margin-top: 16px; padding-top: 10px; gap: 8px; }
-  .podium-rank { min-height: 36px; }
   .podium-switch { height: 36px; margin-top: 10px; }
-  .fa-frame .sidebar .nav-group + .nav-group { margin-top: 12px; padding-top: 12px; }
-  .fa-frame .sidebar nav button { height: 48px; }
+  .podium-games { margin-top: 12px; padding-top: 12px; }
+  .fa-frame .sidebar .nav-group + .nav-group { margin-top: 10px; padding-top: 10px; }
+  .fa-frame .sidebar nav button { height: 40px; }
+}
+@media (max-height: 720px) {
+  .fa-frame .sidebar { gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .fa-frame .profile-podium { padding-top: 10px; }
+  .podium-portrait { width: 56px; height: 56px; }
+  .podium-band { gap: 8px; }
+  .podium-switch { margin-top: 8px; }
+  .podium-games { margin-top: 10px; padding-top: 10px; }
+  .podium-standing { margin-top: 10px; gap: 6px; }
 }
 
 /* ---------- Switching accounts: the page dims, one card says what is happening ---------- */
-.switch-overlay { position: absolute; inset: 0 0 0 260px; z-index: 40; display: grid; place-items: start center; padding-top: 96px; background: var(--ui-scrim); }
+.switch-overlay { position: absolute; inset: 0 0 0 var(--sidebar-width, 260px); z-index: 40; display: grid; place-items: start center; padding-top: 96px; background: var(--ui-scrim); }
 .switching-card { width: min(460px, 86%); padding: 24px 26px; }
 .switching-card .ui-motion-slot { display: flex; margin: -8px 0 10px; }
 .switching-card .who { display: flex; align-items: center; gap: 16px; }

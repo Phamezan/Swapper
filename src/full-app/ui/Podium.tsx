@@ -24,13 +24,15 @@ export type PodiumIdentity = {
   neutralArt?: boolean;
 };
 
-/** Sidebar identity, with a separate account selector anchored at its foot. */
-export function Podium({ who, connected, open, crest, disabled, pending, trouble, onRestart, onOpenProfile }: {
+/** Sidebar identity: portrait, account selector, then the game switcher and the active game's rank. */
+export function Podium({ who, connected, open, crest, disabled, pending, trouble, onRestart, onOpenProfile, games }: {
   who: PodiumIdentity; connected: boolean; open: boolean; crest: string | null; disabled: boolean;
   /** A switch to this account is under way. */
   pending?: boolean;
   /** League Client is running but not answering; offers a restart. */
   trouble?: boolean; onRestart?: () => void; onOpenProfile?: () => void;
+  /** The game switcher; sits between the account selector and the active game's rank. */
+  games?: ReactNode;
 }) {
   const { rank } = who;
   const lp = rank && !apexTiers.has(rank.tier) ? Math.max(0, Math.min(100, rank.lp)) : null;
@@ -47,16 +49,6 @@ export function Podium({ who, connected, open, crest, disabled, pending, trouble
         <strong>{who.name}{who.tag && <span className="podium-tagpart">#{who.tag}</span>}</strong>
       </span>
     </button></Tooltip>
-    {(rank || pending || !who.hideUnranked) && <span className="podium-standing">
-      <span className="podium-rank">
-        {rank && crest && <RankCrest tier={crest} size={40} mode="desktop" />}
-        <span className="podium-rank-copy">
-          <b>{pending ? "Signing in…" : rank ? rankLabel(rank) : who.unranked ? "Unranked" : "Not signed in"}</b>
-          {rank && !pending && <span className="podium-lptext"><b>{rank.lp} LP</b></span>}
-        </span>
-      </span>
-      {lp != null && <span className="podium-lp" role="img" aria-label={`${rank!.lp} of 100 LP to the next division`}><i style={{ width: `${lp}%` }} /></span>}
-    </span>}
     {trouble && <div className="podium-status" role="status"><span>League Client isn't responding</span>
       <button type="button" disabled={disabled} onClick={onRestart}><RefreshIcon size={14} aria-hidden />Restart client</button></div>}
     <Popover.Trigger asChild>
@@ -65,6 +57,17 @@ export function Podium({ who, connected, open, crest, disabled, pending, trouble
         <span className={`podium-chev${open ? " is-open" : ""}`} aria-hidden><ForwardIcon size={16} /></span>
       </button>
     </Popover.Trigger>
+    {games && <div className="podium-games">{games}</div>}
+    {(rank || pending || !who.hideUnranked) && <span className="podium-standing">
+      <span className="podium-rank">
+        {rank && crest && <RankCrest tier={crest} size={36} mode="desktop" />}
+        <span className="podium-rank-copy">
+          <b>{pending ? "Signing in…" : rank ? rankLabel(rank) : who.unranked ? "Unranked" : "Not signed in"}</b>
+          {rank && !pending && <span className="podium-lptext"><b>{rank.lp} LP</b></span>}
+        </span>
+      </span>
+      {lp != null && <span className="podium-lp" role="img" aria-label={`${rank!.lp} of 100 LP to the next division`}><i style={{ width: `${lp}%` }} /></span>}
+    </span>}
   </section>;
 }
 

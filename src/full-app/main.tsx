@@ -40,7 +40,7 @@ import { clientState, targetClientState, type DockTarget, type RunningClients } 
 import { Tooltip, TooltipProvider } from "./ui/Tooltip";
 import { useUiScale } from "./uiScale";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
-import { GameRail } from "./GameRail";
+import { GameSwitch, SidebarFoot } from "./GameSwitch";
 import { APP_PAGES, GAMES, appPage, gameEntry, gameGroups, gameOf, gamePages, readGame, rememberGame, type AppPage, type GameId, type Location } from "./gameNavigation";
 
 const Champions = lazy(() => import("./Champions"));
@@ -455,11 +455,11 @@ function App() {
       onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenLive={() => go(DRAFT_PAGE)} />
     <div className="dashboard-shell">
       {activeBackdropSrc && <AmbientArt src={activeBackdropSrc} kind={backdropKind} />}
-      <GameRail game={game} app={globalPage} onGame={chooseGame} onApp={sidebarGo} />
       <aside className="sidebar dash-scope">
         <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
           <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
-            trouble={(clientHealth === "dead" || clientHealth === "hung") && !switching && !inGame} onRestart={() => void restartClient()} onOpenProfile={who.tag ? () => go(`Player:${who.name}#${who.tag}`) : undefined} />
+            trouble={(clientHealth === "dead" || clientHealth === "hung") && !switching && !inGame} onRestart={() => void restartClient()} onOpenProfile={who.tag ? () => go(`Player:${who.name}#${who.tag}`) : undefined}
+            games={<GameSwitch game={game} onGame={chooseGame} />} />
             {pickerOpen && <AccountPicker accounts={accounts?.accounts ?? []} activeId={accounts?.activeId ?? null} activeRank={activeRank ?? null} cards={cards ?? {}} disabled={Boolean(switching)} closed={clientHealth === "closed"} openLabel={openActive}
               onSwitch={switchTo} onRestart={() => { setPickerOpen(false); void restartClient(); }} onReorder={() => { setPickerOpen(false); setReorderAccounts(true); go("Accounts"); }} />}
           </div>
@@ -478,6 +478,7 @@ function App() {
             )}
           </div>)}
         </nav>
+        <SidebarFoot app={globalPage} onApp={sidebarGo} />
       </aside>
       {restartDialog}
       {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} artwork={<Puffball state={switching.restart ? "loading" : "switching"} size={112} />} />}

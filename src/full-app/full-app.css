@@ -74,7 +74,7 @@ body { background: var(--ui-surface-0); }
 /* Look prototype: the one ambient plane is a sibling of the scrollers. Its
    image filter is static and composited; no card samples a moving backdrop. */
 .fa-frame[data-look] .dashboard-shell { isolation: isolate; }
-.fa-frame[data-look] .ui-ambient { position: absolute; inset: 0 0 0 260px; z-index: -1; overflow: hidden; pointer-events: none; background: var(--ui-canvas-fill); }
+.fa-frame[data-look] .ui-ambient { position: absolute; inset: 0 0 0 var(--sidebar-width, 260px); z-index: -1; overflow: hidden; pointer-events: none; background: var(--ui-canvas-fill); }
 .fa-frame[data-look] .ui-ambient > img { position: absolute; inset: calc(-3 * var(--ui-ambient-blur)); width: calc(100% + 6 * var(--ui-ambient-blur)); height: calc(100% + 6 * var(--ui-ambient-blur)); object-fit: cover; object-position: 65% 35%; opacity: var(--ui-ambient-opacity); filter: blur(var(--ui-ambient-blur)) saturate(var(--ui-ambient-saturation)); transform: translateZ(0); }
 .fa-frame[data-look] .ui-ambient::after { content: ''; position: absolute; inset: 0; background: var(--ui-ambient-scrim); }
 .fa-frame[data-look] .ui-ambient.is-comps > img { inset: 0; width: 100%; height: 100%; object-position: 50% 42%; opacity: .62; filter: saturate(1.08); }
