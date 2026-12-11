@@ -173,7 +173,8 @@ function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: 
   }, [article]);
   const banners = useBanners(versions);
   const patchArt = PATCH_ART[article.patch];
-  const art = patchArt?.url || notes.bannerUrl || banners[article.patch] || SET_SPLASH;
+  // Riot's own masthead art first; the hard-coded splash is only a fallback.
+  const art = notes.bannerUrl || banners[article.patch] || patchArt?.url || SET_SPLASH;
   const activeIndex = choices.findIndex(patch => patch.version === notes.patch);
   const hasSteps = choices[0]?.version !== article.availablePatches[0]?.version;
   return <section className={`pn-hero${art ? " has-art" : ""}`} aria-label={`Patch ${notes.patch} overview`}>
@@ -194,7 +195,7 @@ function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: 
           {choices.map(({ version, bannerUrl }, index) => {
             const selected = version === notes.patch;
             const base = hasSteps ? article.patch : version;
-            const thumb = PATCH_ART[base]?.url ?? banners[base] ?? bannerUrl;
+            const thumb = banners[base] ?? bannerUrl ?? PATCH_ART[base]?.url;
             const role = index === 0 ? "Current" : !hasSteps ? "Previous" : base === version ? "Base patch" : "Balance update";
             return <Button variant="ghost" key={version} type="button" className="pn-patch-tab" aria-pressed={selected} aria-disabled={refreshing} tabIndex={selected ? 0 : -1} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
               {selected && <span className="pn-patch-tab-bg" aria-hidden />}
