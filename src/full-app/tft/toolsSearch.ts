@@ -5,7 +5,10 @@ import {
   RECIPE_GRID, TOOL_TABLES, TRAIT_ICONS, TRUE_DAMAGE, type ToolTable,
 } from "./toolsData.ts";
 
-export type ToolHit = { table: ToolTable; anchor?: string; label: string; group?: string; icon?: string };
+export type ToolHit = { table: ToolTable; section: string; anchor?: string; label: string; group?: string; icon?: string; tier?: number | null };
+
+/** Section names that would otherwise read like the hit itself. */
+const SECTIONS: Record<string, string> = { "augment-list": "Tier list", "cheat-code": "Cheat Code sheet" };
 
 function words(value: string) {
   return value.toLowerCase().replace(/(?<=\d),(?=\d)/g, "").match(/\d+k?|[a-z]+/g) ?? [];
@@ -28,10 +31,10 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
     const candidates = words(text).map(normalizedWord);
     return tokens.every(token => candidates.some(word => /^\d/.test(token) ? word === token : word.startsWith(token)));
   };
-  const hits: ToolHit[] = [];
+  const hits: Omit<ToolHit, "section">[] = [];
   for (const table of TOOL_TABLES) {
-    const add = (label: string, anchor?: string, context = label, icon?: string) => {
-      if (match(context)) hits.push({ table, label, anchor, icon });
+    const add = (label: string, anchor?: string, context = label, icon?: string, tier?: number | null) => {
+      if (match(context)) hits.push({ table, label, anchor, icon, tier });
     };
     if (table.id === "cheat-code") {
       if (match("Cheat Code I II III")) hits.push({ table, label: table.title, group: "Codes and rewards" });
@@ -69,11 +72,12 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
     }
     if (table.id === "augment-list") {
       for (const [id, asset] of Object.entries(augments)) {
-        add(assetName(id, asset), augmentId(id), assetName(id, asset), asset.icon_url ?? `https://assets.tftacademy.com/augments/${id}.webp`);
+        add(assetName(id, asset), augmentId(id), assetName(id, asset), asset.icon_url ?? `https://assets.tftacademy.com/augments/${id}.webp`, asset.tier);
       }
     }
   }
   // Names that begin with the query come first; the rest keep table order.
-  const starts = (hit: ToolHit) => Number(words(hit.label).map(normalizedWord).join(" ").startsWith(tokens.join(" ")));
-  return hits.sort((a, b) => starts(b) - starts(a));
+  const starts = (hit: { label: string }) => Number(words(hit.label).map(normalizedWord).join(" ").startsWith(tokens.join(" ")));
+  return hits.sort((a, b) => starts(b) - starts(a))
+    .map(hit => ({ ...hit, section: SECTIONS[hit.table.id] ?? hit.table.title }));
 }

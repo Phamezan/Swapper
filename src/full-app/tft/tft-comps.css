@@ -325,11 +325,11 @@
 }
 .tft-trait-icon .tft-art { width: 14px; height: 14px; background: transparent; color: var(--ui-surface-0); }
 .tft-trait-icon img { filter: brightness(0); }
-.tft-trait[data-tone="bronze"] { --tft-trait: #9c7752; }
-.tft-trait[data-tone="silver"] { --tft-trait: #b9c3cc; }
-.tft-trait[data-tone="gold"] { --tft-trait: #e8c25a; }
-.tft-trait[data-tone="prismatic"] { --tft-trait: #cfe9f2; }
-.tft-trait[data-tone="unique"] { --tft-trait: #e0855a; }
+.tft-trait[data-tone="bronze"], [data-trait-tone="bronze"] { --tft-trait: #9c7752; }
+.tft-trait[data-tone="silver"], [data-trait-tone="silver"] { --tft-trait: #b9c3cc; }
+.tft-trait[data-tone="gold"], [data-trait-tone="gold"] { --tft-trait: #e8c25a; }
+.tft-trait[data-tone="prismatic"], [data-trait-tone="prismatic"] { --tft-trait: #cfe9f2; }
+.tft-trait[data-tone="unique"], [data-trait-tone="unique"] { --tft-trait: #e0855a; }
 
 .tft-comps .tft-back { margin-left: -6px; height: 30px; color: var(--ui-text-2); }
 .tft-detail .ui-page-header { margin-top: 4px; }

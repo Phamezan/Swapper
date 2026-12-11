@@ -78,3 +78,10 @@ test("emblem data has a usable shape", () => {
     ok(!/<|The holder gains|(?<![\d.,])0 bonus/.test(emblem.effect), emblem.name);
   }
 });
+
+test("every hit names its section, so the two Cheat Code entries differ", () => {
+  const augments = { DA_CheatCode: { name: "Cheat Code", icon_url: null, tier: 1 } };
+  deepEqual(searchTools("cheat code", augments).map(hit => [hit.table.tab, hit.section, hit.tier]).sort(), [
+    ["augments", "Cheat Code sheet", undefined], ["augments", "Tier list", 1],
+  ]);
+});
