@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Tooltip } from "../ui/Tooltip";
 import {
-  abilityParts, assetName, effectRows, itemStats, manaLabel, unitSplashUrls,
+  abilityParts, assetName, breakpointTone, effectRows, itemStats, manaLabel, unitSplashUrls, STATS, TONE_STAT,
   type Asset, type Assets,
 } from "./model";
 import "./tft-hover-card.css";
@@ -23,7 +23,11 @@ export function Art({ id, asset }: { id: string; asset?: Asset }) {
 }
 
 function Rich({ text }: { text: string }) {
-  return abilityParts(text).map((part, index) => <span key={index} data-tone={part.tone}>{part.text}</span>);
+  return abilityParts(text).map((part, index) => {
+    const stat = STATS[TONE_STAT[part.tone ?? ""]];
+    return <span key={index} data-tone={part.tone}>{part.text}
+      {stat && <img className="tft-stat-icon" src={`${TEXT_ICONS}/${stat.icon}.png`} alt={` ${stat.name}`} />}</span>;
+  });
 }
 
 export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
@@ -40,7 +44,7 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
   const showAbility = Boolean(card?.ability_name) || Boolean(card?.ability);
   const showIcon = Boolean(card?.ability_icon) && !iconFailed;
   const mana = manaLabel(card?.mana_start, card?.mana);
-  return <div className="tft-unit-card">
+  return <div className="tft-unit-card" data-cost={cost}>
     <header className="tft-unit-splash">
       {splash && <img key={splash} src={splash} alt="" onError={() => setFailed(failed + 1)} />}
       <div>
@@ -86,12 +90,13 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
 }
 
 /** Icon, name and sub-line above the per-kind body. */
-function Card({ icon, fallbackIcon, name, nameClass, sub, children }: {
-  icon: string | null; fallbackIcon?: string; name: string; nameClass?: string; sub?: ReactNode; children: ReactNode;
+function Card({ icon, fallbackIcon, name, nameClass, sub, augmentTier, traitTone, children }: {
+  icon: string | null; fallbackIcon?: string; name: string; nameClass?: string; sub?: ReactNode;
+  augmentTier?: string; traitTone?: string; children: ReactNode;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const src = [icon, fallbackIcon].find(url => url && !failed.includes(url));
-  return <div className="tft-hover-card">
+  return <div className="tft-hover-card" data-augment-tier={augmentTier} data-trait-tone={traitTone}>
     <header className="tft-card-head">
       {src && <img src={src} alt="" draggable={false} onError={() => setFailed([...failed, src])} />}
       <div>
@@ -118,8 +123,8 @@ export function AugmentCard({ id, asset, fallbackIcon, children }: {
 }) {
   const tier = AUGMENT_TIER_NAMES[(asset?.tier ?? 0) - 1];
   const prismatic = tier === "Prismatic" ? "ui-tier-prismatic" : undefined;
-  return <Card icon={asset?.icon_url ?? null} fallbackIcon={fallbackIcon} name={assetName(id, asset)} nameClass={prismatic}
-    sub={tier && <span className={prismatic} data-augment-tier={tier}>{tier}</span>}>
+  return <Card icon={asset?.icon_url ?? null} fallbackIcon={fallbackIcon} name={assetName(id, asset)} nameClass={prismatic} augmentTier={tier}
+    sub={tier && <span className="tft-card-chip"><span className={prismatic}>{tier}</span></span>}>
     <Texts asset={asset} />
     {children}
   </Card>;
@@ -148,12 +153,16 @@ export function TraitCard({ id, assets, count }: { id: string; assets?: Assets |
   const asset = assets?.traits[id];
   const rows = effectRows(asset?.effects, assets?.trait_breakpoints?.[id]);
   const reached = count == null ? -1 : rows.reduce((best, row, index) => row.need != null && row.need <= count ? index : best, -1);
-  return <Card icon={asset?.icon_url ?? null} name={assetName(id, asset)} sub={count != null && `${count} fielded`}>
+  const tones = rows.map((_, index) => breakpointTone(assets?.trait_colors?.[id]?.[index], index));
+  const tone = count == null ? tones[tones.length - 1] : tones[reached];
+  return <Card icon={asset?.icon_url ?? null} name={assetName(id, asset)} traitTone={tone}
+    sub={count != null && <span className="tft-card-chip">{count} fielded</span>}>
     <Texts asset={asset && { ...asset, rules: [] }} />
     {rows.length > 0 && <ol className="tft-card-breaks">{rows.map((row, index) => <li key={index}
-      data-state={count == null ? undefined : index === reached ? "active" : "idle"}>
+      data-state={count == null ? undefined : index === reached ? "active" : "idle"} data-trait-tone={tones[index]}>
       {row.need != null && <b>{row.need}</b>}
-      <span className="tft-card-text"><Rich text={row.text} /></span>
+      <span className="tft-card-text">{row.text && !abilityParts(row.text).some(part => /[a-z0-9]/i.test(part.text))
+        ? "Values show in game" : <Rich text={row.text} />}</span>
     </li>)}</ol>}
   </Card>;
 }

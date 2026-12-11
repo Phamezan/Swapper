@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -180,4 +180,15 @@ test("item stats and trait breakpoint rows", () => {
     [["Attack Damage", "+35%"], ["Health", "+150"]]);
   assert.deepEqual(effectRows(["(2) 22", "Prismatic"]), [{ need: 2, text: "22" }, { need: null, text: "Prismatic" }]);
   assert.deepEqual(effectRows(undefined, [3, 5, 5]), [{ need: 3, text: "" }, { need: 5, text: "" }]);
+});
+
+test("stat numbers keep their stat and runtime-only numbers drop with their sentence", () => {
+  const gifts = abilityParts('Gifts that grant <stat type="ad">25%</stat> or <stat type="ap">25%</stat>');
+  assert.deepEqual(gifts.filter(part => part.tone).map(part => STATS[TONE_STAT[part.tone]].name), ["Attack Damage", "Ability Power"]);
+  const [heal] = abilityParts('<stat type="heal">100</stat>; Letters');
+  assert.equal(STATS[TONE_STAT[heal.tone]].name, "Health");
+  const plain = text => abilityParts(text).map(part => part.text).join("");
+  const curve = '<TFTCurveTable row="BaseHealth" format="percent" icon="icon.AD, icon.AP"/>';
+  assert.equal(plain(`${curve}, ${curve}x Hype`), "");
+  assert.equal(plain(`Gain Health. They generate ${curve}/${curve} Hype.\n\nHit 1.5 levels!`), "Gain Health.\n\nHit 1.5 levels!");
 });

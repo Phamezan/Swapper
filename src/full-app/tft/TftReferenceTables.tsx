@@ -40,15 +40,16 @@ function RewardIcon({ reward }: { reward: Reward }) {
 export function CheatCodeTable() {
   return <>
     <ul className="tool-code-legend" aria-label="Cheat Code actions">
-      {Object.values(ACTIONS).map(({ label, Icon }) => <li key={label}>
-        <span className="tool-code-step"><Icon size={16} aria-hidden trigger="manual" /></span>{label}
+      {Object.entries(ACTIONS).map(([action, { label, Icon }]) => <li key={label}>
+        <span className="tool-code-step" data-action={action}><Icon size={16} aria-hidden trigger="manual" /></span>{label}
       </li>)}
     </ul>
     <table className="tool-table tool-code-table" aria-label="Cheat Code sequences and rewards by stage">
       <colgroup><col className="tool-code-stage" /><col className="tool-code-chance" /><col /><col className="tool-code-tier" span={3} /></colgroup>
       <thead><tr>
         <th scope="col">Stage</th><th scope="col">Chance</th><th scope="col">Code</th>
-        {CHEAT_CODE_TIERS.map(({ label }) => <th scope="col" key={label} aria-label={`Cheat Code ${label} reward`}>{label}</th>)}
+        {CHEAT_CODE_TIERS.map(({ label }, index) => <th scope="col" key={label} aria-label={`Cheat Code ${label} reward`} data-augment-tier={index + 1}>
+          <span className={index === 2 ? "ui-tier-prismatic" : undefined}>{label}</span></th>)}
       </tr></thead>
       {CHEAT_CODE_STAGES.map(({ stage, codes, rewards }) => <tbody key={stage}>
         {codes.map(({ steps, chance }, index) => <tr key={steps.join("-")}>
@@ -57,7 +58,7 @@ export function CheatCodeTable() {
           <td className="tool-code-sequence"><ol aria-label="Actions in order">
             {steps.map((step, position) => {
               const { label, Icon } = ACTIONS[step];
-              return <li className="tool-code-step" key={position}><Icon size={16} aria-hidden trigger="manual" /><span className="sr-only">{label}</span></li>;
+              return <li className="tool-code-step" data-action={step} key={position}><Icon size={16} aria-hidden trigger="manual" /><span className="sr-only">{label}</span></li>;
             })}
           </ol></td>
           {index === 0 && rewards.map((bundle, tier) => <td className="tool-code-payout" key={CHEAT_CODE_TIERS[tier].label} rowSpan={codes.length}>

@@ -34,6 +34,9 @@
 .tool-suggest-copy strong { color: var(--ui-text-1); font-size: 13px; font-weight: 550; }
 .tool-suggest-copy small, .tool-suggest-tab { color: var(--ui-text-3); font-size: 12px; }
 .tool-suggest-tab { flex: none; }
+.tool-suggest-section { flex: none; width: 132px; padding: 2px 8px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-2); color: var(--ui-text-2); font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tft-tools [data-augment-tier="1"] { color: var(--ui-tft-silver); }
+.tft-tools [data-augment-tier="2"] { color: var(--ui-gold); }
 .tool-suggest-empty { padding: 14px 10px; text-align: center; color: var(--ui-text-2); font-size: 13px; }
 
 .tft-tools .tool-overview-title { margin: 25px 0 14px; font-size: 24px; font-weight: 750; letter-spacing: -.025em; }
@@ -102,15 +105,24 @@
   border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs);
   background: var(--ui-well); color: var(--ui-text-1);
 }
+.tool-code-step[data-action] { border-color: color-mix(in srgb, var(--tool-action) 40%, transparent); background: color-mix(in srgb, var(--tool-action) 13%, var(--ui-surface-0)); color: var(--tool-action); }
+.tool-code-step[data-action="roll"] { --tool-action: var(--ui-tier-a); }
+.tool-code-step[data-action="buy"] { --tool-action: var(--ui-tier-b); }
+.tool-code-step[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
+.tool-code-step[data-action="sell"] { --tool-action: var(--ui-gold); }
 .tool-code-stage { width: 56px; }
 .tool-code-chance { width: 60px; }
-.tool-code-tier { width: clamp(62px, 11cqw, 108px); }
+.tool-code-tier { width: clamp(62px, 11cqw, 96px); }
+/* Hugs its content: a stretched code column would push the rewards far from the codes. */
+.tool-table.tool-code-table { width: auto; max-width: 100%; table-layout: auto; }
+.tool-code-table thead th:nth-child(n + 4) { min-width: clamp(48px, 9cqw, 84px); font-size: 14px; font-weight: 750; }
 .tool-code-table :is(th, td) { padding: 6px; }
 .tool-code-table tr > :first-child { padding-left: 6px; text-align: center; }
 .tool-code-table tr > :last-child { padding-right: 6px; text-align: center; }
 .tool-code-table thead th:nth-child(3) { text-align: left; }
-.tool-code-table tbody + tbody tr:first-child > * { border-top: 1px solid var(--ui-line-2); }
-.tool-code-table tbody [rowspan] { background: var(--ui-surface-2); }
+.tool-code-table tbody + tbody tr:first-child > * { border-top: 1px solid var(--ui-line-3); }
+.tool-code-table tbody:nth-of-type(even) > tr > * { background: var(--ui-surface-3); }
+.tool-code-table tbody th { color: var(--ui-text-1); font-size: 16px; font-weight: 750; }
 .tool-code-percent { color: var(--ui-text-2); }
 .tool-code-payout > div { display: grid; grid-template-columns: minmax(0, max-content); gap: 4px; justify-content: center; }
 .tool-code-reward {

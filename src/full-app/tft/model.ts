@@ -194,13 +194,21 @@ const STAT_TONE: Record<string, string> = {
   health: "health", hp: "health",
   as: "as", attackspeed: "as",
   mana: "mana",
+  heal: "health", ov: "ov",
 };
 
 export type AbilityPart = { text: string; tone?: string };
 
-/** Drops runtime-only blocks and the bare number TFTAcademy sometimes leaves after a sentence or at the end. */
+/** Which `STATS` icon a toned number carries. Without it "25% or 25%" says nothing. True damage has none. */
+export const TONE_STAT: Record<string, string> = {
+  ad: "ad", ap: "ap", as: "as", armor: "ar", mr: "mr", health: "hp", mana: "mana", ov: "ov",
+};
+
+/** Drops runtime-only blocks, sentences whose numbers only the game knows (TFTCurveTable),
+ *  and the bare number TFTAcademy sometimes leaves after a sentence or at the end. */
 function cleanText(source: string) {
   return source.replace(/\r/g, "").replace(/<br\s*\/?>/gi, "\n")
+    .split(/(?<=[.!?])(?=\s)|(?=\n)/).filter(sentence => !sentence.includes("<TFTCurveTable")).join("")
     .replace(/<TFTConditionalStyle[^>]*>[^<]*<\/>/g, "")
     .replace(/([.!?])[ \t]+\d+[ \t]*(?=\n|$)/g, "$1")
     .replace(/\n\s*\n\s*\d+\s*$/, "")
@@ -502,12 +510,17 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
     }
     const active = level >= 0;
     const color = assets?.trait_colors[id]?.[level];
-    const tone = active ? TRAIT_TONES[color ?? [1, 3, 5, 6][level]] ?? "gold" : "inactive";
+    const tone = active ? breakpointTone(color, level) : "inactive";
     return { id, count, tone, active };
   })
     .filter(row => row.active)
     .sort((a, b) => TRAIT_ORDER.indexOf(b.tone) - TRAIT_ORDER.indexOf(a.tone)
       || (b.count ?? 0) - (a.count ?? 0));
+}
+
+/** Style colour of one trait breakpoint, falling back to the usual bronze to prismatic ladder. */
+export function breakpointTone(color: number | undefined, level: number) {
+  return TRAIT_TONES[color ?? [1, 3, 5, 6][level]] ?? "gold";
 }
 
 export function applyBoardPositions(comp: Comp, positions?: Record<string, number>): Comp {

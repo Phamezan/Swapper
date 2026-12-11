@@ -67,8 +67,10 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick }: {
         {hits.map((hit, index) => <div className="tool-suggest-option" key={`${hit.table.id}-${hit.anchor}`} id={`${list}-${index}`}
           role="option" aria-selected={index === active} onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
           {hit.icon ? <img src={hit.icon} alt="" loading="lazy" /> : markFor(hit.table.id)}
-          <span className="tool-suggest-copy"><strong>{hit.label}</strong>{hit.group && <small>{hit.group}</small>}</span>
+          <span className="tool-suggest-copy"><strong data-augment-tier={hit.tier ?? undefined}><span className={hit.tier === 3 ? "ui-tier-prismatic" : undefined}>{hit.label}</span></strong>
+            {hit.group && hit.group !== hit.section && <small>{hit.group}</small>}</span>
           <span className="tool-suggest-tab">{TOOL_TABS.find(tab => tab.id === hit.table.tab)?.label}</span>
+          <span className="tool-suggest-section">{hit.section}</span>
         </div>)}
       </div>
       {!hits.length && <div className="tool-suggest-empty" role="status">No matches. Try an item, augment, or checkpoint such as True Damage 60.</div>}
