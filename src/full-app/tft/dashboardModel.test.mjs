@@ -67,6 +67,7 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
     game(3, { ended_at: 1_000_000 + 180_000 }),
     game(1, { ended_at: 2_000_000 - 180_001 }),
     game(8, { at: 2_000_000 }),
+    game(1, { queue: "double", ended_at: 2_000_000 }),
   ], 20);
   assert.deepEqual(chart.map(point => point.placement), [3, undefined]);
   assert.equal(rows.traits[0].id, "KDA");

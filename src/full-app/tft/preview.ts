@@ -274,11 +274,14 @@ function dashboardFixture(hideRank: boolean) {
     Array<number>(count - recent.filter(place => place === index + 1).length).fill(index + 1));
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
-  const games = placements.map((placement, index) => {
+  const games = placements.map((standing, index) => {
+    const double = [1, 10].includes(index % 11);
+    const placement = double ? Math.ceil(standing / 2) : standing;
     const level = placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = index % traits.length;
     const lobby = previewNames.map((name, seat) => ({
-      name, placement: ((placement + seat - 1) % 8) + 1, level: seat === 0 ? level : 7 + (seat % 4), me: seat === 0,
+      name, placement: double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1,
+      level: seat === 0 ? level : 7 + (seat % 4), me: seat === 0, partner: double && seat === 1,
       units: previewBoard(comp + seat, items, seat === 0 ? level : 7 + (seat % 4)),
       traits: [
         { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
@@ -289,14 +292,15 @@ function dashboardFixture(hideRank: boolean) {
     const me = lobby.find(player => player.me)!;
     return {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
-      queue: index % 11 === 10 ? "double" : "ranked",
+      queue: double ? "double" : "ranked",
       placement, level, duration: 2052 - index % 11 * 49, lp_delta: [48, 34, 22, 10, -12, -24, -36, -46][placement - 1], set: 19,
       units: me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });
   const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 241];
+  const rankedGames = games.filter(game => game.queue === "ranked");
   const lp = scores.map((score, index) => ({
-    at: games[scores.length - index - 1].ended_at + (index % 7 === 0 ? 240_000 : 60_000),
+    at: rankedGames[scores.length - index - 1].ended_at + (index % 7 === 0 ? 240_000 : 60_000),
     tier: score < 200 ? "EMERALD" : "DIAMOND",
     division: score < 0 ? "III" : score < 100 ? "II" : score < 200 ? "I" : "IV",
     lp: (score + 100) % 100,
