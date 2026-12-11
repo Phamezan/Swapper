@@ -392,22 +392,20 @@ fn casita_page(state: &Value) -> Option<&Value> {
     state.get("casita-composition-page-v1")
 }
 
-fn casita_main(comp: &Value, index: Option<&CatalogIndex>) -> Option<(String, Vec<String>)> {
+/// The list's `mainChampionItems` are not that champion's items: on 39 of 82 live comps no
+/// detail row holds them (hyper-pop-roll puts Blue Buff and Shojin on tank Taric). Only the
+/// champion is trusted; the real items come from the comp page's `champions` rows.
+fn casita_main(comp: &Value, index: Option<&CatalogIndex>) -> Option<String> {
     let main = &comp["mainChampion"];
-    let api_name = index?.champion(text(&main["displayName"]).or_else(|| text(&main["apiName"]))?)?;
-    let items = list(&comp["mainChampionItems"])
-        .iter()
-        .filter_map(|item| index?.item(text(item)?))
-        .collect();
-    Some((api_name, items))
+    index?.champion(text(&main["displayName"]).or_else(|| text(&main["apiName"]))?)
 }
 
 fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
     let mut units = Vec::new();
     let mut seen = BTreeSet::new();
-    if let Some((api_name, items)) = casita_main(comp, index) {
+    if let Some(api_name) = casita_main(comp, index) {
         seen.insert(api_name.clone());
-        units.push(Unit { api_name, stars: None, items, board_index: None });
+        units.push(Unit { api_name, stars: None, items: Vec::new(), board_index: None });
     }
     let count = number::<usize>(&comp["unitCount"]).unwrap_or(8).max(1);
     for pair in list(&comp["searchUnits"]).chunks(2) {
@@ -426,21 +424,26 @@ fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
 }
 
 fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
-    let mut units = Vec::new();
-    let mut seen = BTreeSet::new();
+    let mut units: Vec<Unit> = Vec::new();
     for row in list(&comp["champions"]) {
         let Some(api_name) = index.and_then(|index| {
             index.champion(text(&row["apiName"]).or_else(|| text(&row["displayName"]))?)
         }) else {
             continue;
         };
-        if !seen.insert(api_name.clone()) {
-            continue;
-        }
-        let items = list(&row["items"])
+        let items: Vec<String> = list(&row["items"])
             .iter()
             .filter_map(|item| index?.item(text(item)?))
             .collect();
+        // Double-trouble comps list a champion twice; the copy that holds the items wins.
+        if let Some(prev) = units.iter_mut().find(|unit| unit.api_name == api_name) {
+            if prev.items.is_empty() && !items.is_empty() {
+                prev.items = items;
+                prev.stars = number(&row["stars"]).filter(|&stars| stars > 0);
+                prev.board_index = number(&row["boardIndex"]).filter(|&index| index < 28);
+            }
+            continue;
+        }
         units.push(Unit {
             api_name,
             stars: number(&row["stars"]).filter(|&stars| stars > 0),
@@ -563,7 +566,6 @@ fn casita_comp(
         return None;
     }
     let main_champion = casita_main(comp, index)
-        .map(|(api_name, _)| api_name)
         .or_else(|| units.first().map(|unit| unit.api_name.clone()));
     auto_place(&mut units, main_champion.as_deref(), catalog);
     let traits = {

@@ -625,7 +625,7 @@ fn casita_comps_parse_tiers_variants_and_resolve_names() {
     assert_eq!(jaxd.source, Source::LaCasita);
     assert_eq!(jaxd.main_champion.as_deref(), Some("DA_Jax19"));
     assert_eq!(jaxd.units.len(), 9);
-    assert_eq!(jaxd.units[0].items, ["DA_SpearOfShojin", "DA_BlueBuff"]);
+    assert!(jaxd.units[0].items.is_empty(), "list mainChampionItems are not the carry's items");
     assert_eq!(jaxd.style.as_deref(), Some("2-Cost Reroll"));
     assert_eq!(jaxd.difficulty.as_deref(), Some("easy"));
     assert_eq!(jaxd.variant_group.as_deref(), Some("group-jax"));
@@ -684,6 +684,24 @@ fn casita_detail_keeps_positions_stars_items_and_builds() {
     assert_eq!(trait_row("DA_Indie19").count, Some(2));
     assert_eq!(trait_row("DA_Zeri19_UniqueTrait").count, Some(1));
     assert!(!serde_json::to_string(&comp).unwrap().contains("SET19_"));
+}
+
+#[test]
+fn casita_detail_duplicate_champion_keeps_the_copy_with_items() {
+    let catalog = test_catalog();
+    let state = json!({"casita-composition-page-v1": {"setId": 19, "tiers": [["S", [{
+        "slug": "double", "name": "Double", "mainChampion": {"apiName": "SET19_vi"},
+        "champions": [
+            {"apiName": "SET19_vi", "items": [], "stars": 2, "boardIndex": 25},
+            {"apiName": "SET19_nasus", "items": ["TFT_Item_WarmogsArmor"], "stars": 3, "boardIndex": 1},
+            {"apiName": "SET19_vi", "items": ["TFT_Item_ThiefsGloves"], "stars": 3, "boardIndex": 27}
+        ]
+    }]]]}});
+    let comp = parse::casita_detail(&state, "double", Some(&catalog)).unwrap();
+    assert_eq!(comp.units.len(), 2);
+    let vi = comp.units.iter().find(|unit| unit.api_name == "DA_Vi19").unwrap();
+    assert_eq!(vi.items, ["DA_ThiefsGloves"]);
+    assert_eq!(vi.board_index, Some(27));
 }
 
 #[test]
