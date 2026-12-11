@@ -13,7 +13,7 @@ import { Art, Board, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { CompStyle, PinButton, TftCompDetail } from "./TftCompDetail";
 import { TftStripRow, VariantDiffChips } from "./TftStripRow";
 import {
-  applyBoardPositions, assetName, carries, compGroups, dataAge, readStored, relatedComps, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, tierGroup, tierGroups, tierLabel, TIERS, traitRows, writeStored,
+  applyBoardPositions, assetName, carries, compGroups, dataAge, fillDetails, readStored, relatedComps, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
   type Assets, type Comp, type CompGroup, type CompList, type OverviewView, type Source, type StyleFilter,
 } from "./model";
 import "./tft-comps.css";
@@ -329,15 +329,21 @@ export default function TftComps() {
     return () => { active = false; };
   }, [selected, details]);
 
+  // La Casita's tier list lacks items, stars and cells, so the overview needs every comp page too.
+  const casitaIds = source === "La Casita" && result && !result.stale ? result.data.map(comp => comp.id).join(",") : "";
+  useEffect(() => {
+    if (!casitaIds) return;
+    let active = true;
+    void fillDetails(casitaIds.split(","), id => invoke<Comp | null>("tft_comp_detail", { id }),
+      next => setDetails(prev => prev[next.id] ? prev : { ...prev, [next.id]: next }), () => active);
+    return () => { active = false; };
+  }, [casitaIds]);
+
   const visibleMetaIds: string[] = [];
   if (selectedComp?.source === "MetaTFT") {
     if (selectedComp.units.every(unit => unit.board_index == null)) visibleMetaIds.push(selectedComp.id);
   } else if ((view === "cards" || view === "strip") && source === "MetaTFT") {
-    for (const tier of TIERS) {
-      for (const group of tierGroups(groups, tier)) {
-        if (group.comp.units.every(unit => unit.board_index == null)) visibleMetaIds.push(group.comp.id);
-      }
-    }
+    visibleMetaIds.push(...unplacedIds(TIERS.flatMap(tier => tierGroups(groups, tier))));
   }
   const missingPositionsKey = visibleMetaIds
     .filter(id => !requestedPositions.current.has(id))

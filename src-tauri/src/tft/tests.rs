@@ -682,6 +682,22 @@ fn casita_detail_keeps_positions_stars_items_and_builds() {
 }
 
 #[test]
+fn casita_list_carries_the_cached_detail_board() {
+    let catalog = test_catalog();
+    let mut comps = parse::casita_comps(&casita_list_state(), Some(&catalog)).unwrap();
+    let detail = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    let root = std::env::temp_dir().join(format!("swapper-casita-{}", uuid::Uuid::new_v4()));
+    super::save_casita_detail(&root, "edm-jax", &detail, 100).unwrap();
+    super::apply_casita_details(&root, &mut comps);
+    std::fs::remove_dir_all(&root).unwrap();
+    let board = |comp: &super::model::Comp| serde_json::to_value((&comp.units, &comp.traits)).unwrap();
+    assert_eq!(board(&comps[0]), board(&detail));
+    assert_eq!(comps[0].alt_builds.len(), 1);
+    assert_eq!(comps[1].id, "lacasita:edm-jax-alt");
+    assert_eq!(comps[1].units.len(), 3);
+}
+
+#[test]
 fn handbook_comps_decode_team_planner_codes_and_attach_items() {
     let catalog = test_catalog();
     let comps = parse::handbook_comps(&handbook_records(), Some(&catalog)).unwrap();
