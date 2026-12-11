@@ -7,7 +7,8 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { EmblemTables } from "./TftEmblems";
-import { CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables } from "./TftReferenceTables";
+import { AUGMENT_LOOT } from "./augmentLootData";
+import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
@@ -90,6 +91,14 @@ function Icons({ icons, label = "" }: { icons: string[]; label?: string }) {
 
 function markFor(id: string, className?: string) {
   if (id === "player-damage") return <Swords className={className} aria-hidden trigger="manual" />;
+  const sheet = AUGMENT_LOOT.find(entry => entry.id === id);
+  if (sheet) return <img className={className} src={`https://assets.tftacademy.com/augments/${sheet.apiName}.webp`}
+    alt="" onError={event => {
+      const icon = event.currentTarget;
+      const fallback = TIER_ICON[AUGMENT_TIERS[sheet.tier - 1]];
+      if (icon.src === fallback) icon.hidden = true;
+      else icon.src = fallback;
+    }} />;
   const marks: Record<string, string> = {
     shop: COST_ICONS[3], pool: COST_ICONS[2], xp: COST_ICONS[0],
     recipes: "https://assets.tftacademy.com/items/DA_InfinityEdge.webp",
@@ -97,6 +106,7 @@ function markFor(id: string, className?: string) {
     "cheat-code": CHEAT_CODE_TIERS[0].icon,
     orbs: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-gold.png",
     pve: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-blue.png",
+    "solo-1-costs": COST_ICONS[0],
     prismatic: PRISMATIC_ICON, "true-damage": TRUE_DAMAGE_ICON, "eight-bit": EIGHT_BIT_ICON,
     encounters: "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp",
   };
@@ -471,6 +481,9 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
   if (table.id === "shop") return <ShopTable />;
   if (table.id === "player-damage") return <PlayerDamageTables />;
   if (table.id === "cheat-code") return <CheatCodeTable />;
+  if (table.id === "solo-1-costs") return <SoloCostTable assets={assets} matches={matches} />;
+  const sheet = AUGMENT_LOOT.find(entry => entry.id === table.id);
+  if (sheet) return <AugmentLootTable sheet={sheet} assets={assets} matches={matches} />;
   if (table.id === "pool") return <>
     <table className="tool-table tool-pool"><thead><tr><th>Cost</th><th>Copies each</th><th>Base units</th><th>Unlocks</th><th>Base pool</th><th>With unlocks</th></tr></thead>
       <tbody>{POOL_ROWS.map(row => <tr key={row.cost} data-cost={row.cost} data-selected={row.cost === 4}>
@@ -564,6 +577,7 @@ export default function TftTools() {
   const [assets, setAssets] = useState<Assets | null>(null);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
   const table = tables.find(item => item.id === tableId) ?? (tables.length === 1 ? tables[0] : undefined);
+  const sheet = AUGMENT_LOOT.find(entry => entry.id === table?.id);
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
@@ -624,7 +638,9 @@ export default function TftTools() {
         <div><h2>
           {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
             <img key={label} src={icon} alt="" />)}</span> : table.id !== "recipes" && markFor(table.id)}
-          <span className={table.id === "prismatic" ? "ui-tier-prismatic" : undefined}>{table.title}</span>
+          <span data-augment-tier={sheet?.tier}
+            className={table.id === "prismatic" || sheet?.tier === 3 ? "ui-tier-prismatic" : undefined}>{table.title}</span>
+          {sheet && <span className="tool-loot-round">{sheet.rounds.join(", ")}</span>}
         </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
         {table.id !== "augment-list" && <Sources ids={table.sources} />}
       </header>}

@@ -4,7 +4,10 @@ import { adaptSnapIcon } from "@/components/icons/adapt";
 import { UserPlusIcon } from "@/components/icons/user-plus-icon";
 import { Tooltip } from "../ui/Tooltip";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData";
-import { COST_ICONS, LOOT_ICONS } from "./lootIcons";
+import { AUGMENT_LOOT, SOLO_ROUNDS } from "./augmentLootData";
+import { COST_ICONS, LOOT_ICONS, lootReward } from "./lootIcons";
+import type { Assets } from "./model";
+import { lootRowId, soloRoundId } from "./toolsSearch";
 import { STAGE_DAMAGE, SURVIVOR_DAMAGE } from "./toolsData";
 
 export const CHEAT_CODE_TIERS = [
@@ -69,6 +72,85 @@ export function CheatCodeTable() {
     </table>
     <p className="tool-code-note">From Stage 6, the two codes alternate after the first draw.</p>
   </>;
+}
+
+type AugmentLoot = (typeof AUGMENT_LOOT)[number];
+const ACADEMY_ASSETS = "https://assets.tftacademy.com";
+
+function LootArt({ src }: { src?: string }) {
+  return src && <img src={src} alt="" onError={event => { event.currentTarget.hidden = true; }} />;
+}
+
+export function AugmentLootTable({ sheet, assets, matches }: {
+  sheet: AugmentLoot; assets: Assets | null; matches?: ReadonlySet<string>;
+}) {
+  const firstColumn = sheet.id === "backline-blueprint" || sheet.id === "frontline-foundation" ? "Champion"
+    : sheet.id.includes("roll") || sheet.id === "expected-unexpectedness" ? "Dice result" : "Condition";
+  const tone = sheet.tier === 3 ? "ui-tier-prismatic" : undefined;
+  return <>
+    <p className="tool-loot-note">{sheet.note}</p>
+    <table className="tool-table tool-loot-sheet" aria-label={`${sheet.title} rewards`} data-tier={sheet.tier}>
+      <colgroup><col className="tool-loot-condition" /><col className="tool-loot-chance" /><col /></colgroup>
+      <thead><tr>
+        {[firstColumn, "Odds", "Rewards"].map(heading => <th key={heading} scope="col">
+          <span className={tone}>{heading}</span>
+        </th>)}
+      </tr></thead>
+      {sheet.groups.map(({ stage, rows }) => <tbody key={stage}>
+        <tr className="tool-loot-band"><th scope="rowgroup" colSpan={3}>Stage {stage}</th></tr>
+        {rows.map((row, index) => {
+          const id = lootRowId(sheet.id, stage, index);
+          const unit = "unit" in row ? assets?.champions[row.unit] : undefined;
+          return <tr key={id} id={id} data-selected={matches?.has(id)}>
+            <th scope="row">
+              <span className="tool-loot-token">
+                {"unit" in row && <LootArt src={unit?.icon_url ?? `${ACADEMY_ASSETS}/champions/champion_icons/${row.unit}.webp`} />}
+                <span>{unit?.name ?? row.condition}{"stars" in row && row.stars === 2 && <small>2-star</small>}</span>
+              </span>
+            </th>
+            <td>{row.chance === null ? "Unknown" : `${sheet.id === "call-to-chaos" ? "≈" : ""}${Number(row.chance.toFixed(2))}%`}</td>
+            <td>
+              <div className="tool-loot-bundle">
+                {"emblem" in row ? <span className="tool-loot-token">
+                  <LootArt src={assets?.items[row.emblem]?.icon_url ?? `${ACADEMY_ASSETS}/items/${row.emblem}.webp`} />
+                  <span>{row.emblemName}</span>
+                </span> : row.rewards.map(({ kind, count }) => {
+                  const { icon, label } = lootReward(kind);
+                  return <span className="tool-loot-token" key={kind}>
+                    <LootArt src={icon} />
+                    <span>{count}× {label}</span>
+                  </span>;
+                })}
+                {!row.rewards.length && <span>Unknown</span>}
+              </div>
+            </td>
+          </tr>;
+        })}
+      </tbody>)}
+    </table>
+  </>;
+}
+
+export function SoloCostTable({ assets, matches }: { assets: Assets | null; matches?: ReadonlySet<string> }) {
+  return <table className="tool-table tool-loot-sheet tool-solo-sheet" aria-label="Solo 1-cost clears by round">
+    <thead><tr><th scope="col">PvE round</th><th scope="col">Solo champions</th><th scope="col">Placement</th></tr></thead>
+    {SOLO_ROUNDS.map(({ stage, clears }) => {
+      const id = soloRoundId(stage);
+      return <tbody key={id} id={id}>
+        {clears?.length ? clears.map(({ unit, name, placement }, index) => <tr key={unit} id={`${id}-${unit}`}
+          data-selected={matches?.has(id) || matches?.has(`${id}-${unit}`)}>
+          {index === 0 && <th className="tool-loot-band" scope="rowgroup" rowSpan={clears.length}>Stage {stage}</th>}
+          <td><span className="tool-loot-token">
+            <LootArt src={assets?.champions[unit]?.icon_url ?? `${ACADEMY_ASSETS}/champions/champion_icons/${unit}.webp`} />
+            {name}
+          </span></td><td>{placement}</td>
+        </tr>) : <tr data-selected={matches?.has(id)}>
+          <th className="tool-loot-band" scope="row">Stage {stage}</th>
+          <td>{clears ? "None" : "Unknown"}</td><td>{clears ? "—" : "Unknown"}</td>
+        </tr>}
+      </tbody>;
+    })}
+  </table>;
 }
 
 export function PlayerDamageTables() {
