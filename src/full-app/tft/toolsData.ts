@@ -28,7 +28,7 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "shop", tab: "odds", title: "Shop odds", blurb: "Shop slot chances by level, and a roll calculator.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "pool", tab: "odds", title: "Champion pool", blurb: "Copies per champion and the pool at each cost.", sources: ["TFTAcademy", "Riot"] },
   { id: "xp", tab: "odds", title: "XP to level", blurb: "XP to the next level and the total.", sources: ["TFTAcademy", "MetaTFT"] },
-  { id: "recipes", tab: "items", title: "Item recipes", blurb: "Match a component from each axis.", sources: ["PivotTFT"] },
+  { id: "recipes", tab: "items", title: "Item recipes", blurb: "", sources: ["PivotTFT", "TFTAcademy"] },
   { id: "augment-odds", tab: "augments", title: "Augment tier odds", blurb: "Pick 2-1 and 3-2. The 4-2 odds update.", sources: ["TFTAcademy", "MetaTFT", "LittleBuddyBot"] },
   { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Ranked augments by source.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "Hatches after 11 rounds. A player-combat win takes one round off. Since 19.1, a PvE win counts for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
@@ -1687,6 +1687,9 @@ export const EIGHT_BIT: Checkpoint[] = [
 ];
 export type QuestBundle = { when: string; note: string; icons: string[] };
 export type Quest = { id: string; name: string; stages: string[]; blurb: string; bundles: QuestBundle[] };
+export const TRAIT_ICONS: Record<string, string> = Object.fromEntries(Object.entries({
+  Heartsteel: "Heartsteel", "Ionic Spark": "IonicSpark", "K/DA": "KDA", Pentakill: "Pentakill", "True Damage": "TrueDamage",
+}).map(([name, id]) => [name, `https://assets.tftacademy.com/traits/DA_${id}19.webp`]));
 export const PRISMATIC_ICON = "https://assets.tftacademy.com/augments/DA_19_KDAPrismaticTour.webp";
 export const PRISMATIC: Quest[] = [
   {

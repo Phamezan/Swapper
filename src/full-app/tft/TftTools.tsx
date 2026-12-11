@@ -1,21 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SearchField } from "@/components/ui/search-field";
 import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
+import { EmblemTables } from "./TftEmblems";
+import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, type Assets } from "./model";
 import { rollHitChances, rollSlots } from "./rollOdds";
-import { augmentId, encounterId, recipeId, rewardId, searchTools } from "./toolsSearch";
+import { augmentId, encounterId, recipeId, rewardId, type ToolHit } from "./toolsSearch";
 import {
   COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
   FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, META_EXPLORER, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
   PVE_GROUPS, RATING_ICONS, RATING_SOURCES, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_BAG, SHOP_COSTS, SHOP_LEVELS,
-  TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
+  TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
 import "./tft-tools.css";
@@ -58,22 +59,6 @@ const TIER_ICON: Record<AugmentTierName, string> = {
   Prismatic: `${HEXCORE}/prismaticdestiny_iii.png`,
 };
 const LADDER_TONES = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 7, 7];
-const TRAIT_ICON: Record<string, string> = {
-  Heartsteel: "https://assets.tftacademy.com/traits/DA_Heartsteel19.webp",
-  "Ionic Spark": "https://assets.tftacademy.com/traits/DA_IonicSpark19.webp",
-  "K/DA": "https://assets.tftacademy.com/traits/DA_KDA19.webp",
-  Pentakill: "https://assets.tftacademy.com/traits/DA_Pentakill19.webp",
-  "True Damage": "https://assets.tftacademy.com/traits/DA_TrueDamage19.webp",
-};
-const PLACEHOLDER: Record<ToolTab, string> = {
-  odds: "Search odds, pool and XP",
-  items: "Search items or components",
-  augments: "Search augments, tiers or rewards",
-  loot: "Search drops or rounds",
-  set19: "Find a checkpoint, e.g. True Damage 60 or 8-Bit",
-  explorer: "",
-};
-
 function badgesFor(label: string, icons: string[]) {
   const badges = icons.map(() => "");
   const stamp = (pattern: RegExp, test: RegExp) => {
@@ -116,18 +101,18 @@ function markFor(id: string) {
 
 type Matches = ReadonlySet<string> | undefined;
 
-function showsGroup(matches: Matches, id: string) {
-  return !matches || matches.has(id) || [...matches].some(key => key.startsWith(`${id}-reward-`));
-}
-
 function jumpTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
+// A search pick: centre it, so the highlight is not under the window edge.
+function reveal(id: string) {
+  document.getElementById(id)?.scrollIntoView({ block: "center", behavior: "instant" });
 }
 
 function RewardRows({ rows, group, matches, cards = false }: { rows: RewardRow[]; group: string; matches: Matches; cards?: boolean }) {
   return <div className={cards ? "tool-reward-cards" : "tool-reward-ledger"}>{rows.map((row, i) => {
     const id = rewardId(group, i);
-    if (matches && !matches.has(group) && !matches.has(id)) return null;
     return <div className="tool-option" id={id} key={id} data-match={matches?.has(group) || matches?.has(id)}>
       {row.chance ? <b>{row.chance}</b> : <b aria-hidden />}
       <Icons icons={row.icons} label={row.label} /><span>{row.label}</span>
@@ -181,17 +166,17 @@ function useTracked(ids: string[]) {
 }
 
 function Groups({ groups, matches }: { groups: LootGroup[]; matches: Matches }) {
-  const visible = groups.filter(group => showsGroup(matches, group.id));
-  const [expanded, setExpanded] = useState(() => new Set([groups[0].id]));
-  return <div className="tool-groups">{visible.map(group => {
-    const open = !!matches || expanded.has(group.id);
+  const [expanded, setExpanded] = useState(() => new Set([groups[0].id, ...groups
+    .filter(group => [...matches ?? []].some(key => key === group.id || key.startsWith(`${group.id}-reward-`)))
+    .map(group => group.id)]));
+  return <div className="tool-groups">{groups.map(group => {
+    const open = expanded.has(group.id);
     const orb = /^(.*? orb) (Stages? .+)$/.exec(group.title);
     const stage = /^(Stages? \d+\+?) (.+)$/.exec(group.title);
     const icon = group.icon ?? `https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-${["silver", "blue", "blue", "gold", "silver", "prismatic"][groups.indexOf(group)]}.png`;
     return <section className="tool-group" id={group.id} key={group.id} data-match={matches?.has(group.id)}>
-      <h3><Button variant="ghost" className="tool-group-toggle" aria-expanded={open} aria-disabled={matches ? true : undefined}
+      <h3><Button variant="ghost" className="tool-group-toggle" aria-expanded={open}
         aria-controls={`${group.id}-options`} onClick={() => setExpanded(current => {
-          if (matches) return current;
           const next = new Set(current);
           if (next.has(group.id)) next.delete(group.id);
           else next.add(group.id);
@@ -220,15 +205,14 @@ function SetRail({ current, jumps, onOpen }: { current: string; jumps: { id: str
 }
 
 function Track({ rows, current, onOpen, matches }: { rows: Checkpoint[]; current: string; onOpen: (id: string) => void; matches: Matches }) {
-  const visible = rows.filter(row => showsGroup(matches, row.id));
   return <div className="tool-layout">
-    <div className="lad">{rows.map((row, index) => showsGroup(matches, row.id) && <section className="ckp" id={row.id} key={row.id}
-      data-cost={LADDER_TONES[index]} data-match={!!matches} aria-label={`Checkpoint ${row.value}`}>
+    <div className="lad">{rows.map((row, index) => <section className="ckp" id={row.id} key={row.id}
+      data-cost={LADDER_TONES[index]} data-match={matches?.has(row.id)} aria-label={`Checkpoint ${row.value}`}>
       <div className="ckp-node">{index + 1}</div>
       <div className="ckp-value"><strong>{row.value}</strong><span>{current === "true-damage" ? "Bling" : "Score"}</span></div>
       <RewardRows rows={row.rows} group={row.id} matches={matches} />
     </section>)}</div>
-    <SetRail current={current} jumps={visible.map(row => ({ id: row.id, label: row.value }))} onOpen={onOpen} />
+    <SetRail current={current} jumps={rows.map(row => ({ id: row.id, label: row.value }))} onOpen={onOpen} />
   </div>;
 }
 
@@ -397,8 +381,11 @@ function AugmentList({ assets, matches }: { assets: Assets | null; matches: Matc
     void invoke<Rating[]>("tft_augment_ratings").then(ratings => { if (live) setRows(ratings); }, () => { if (live) setError("Augment tiers are unavailable."); });
     return () => { live = false; };
   }, []);
+  useEffect(() => { if (rows && matches) reveal([...matches][0]); }, [rows]);
   const mine = new Map((rows ?? []).filter(row => row.provider === source).map(row => [row.augment_api_name, row]));
-  const ids = matches ? [...matches].map(id => id.slice("augment-".length)) : [...mine.keys()];
+  // A searched augment shows even when this source does not rate it.
+  const picked = [...matches ?? []][0]?.slice("augment-".length);
+  const ids = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
   const groups = TIER_ORDER.map(tier => ({ tier, ids: ids.filter(id => (mine.get(id)?.tier ?? "X").toUpperCase() === tier) }));
   const ratings = new Map<string, Rating[]>();
   for (const row of rows ?? []) {
@@ -434,7 +421,7 @@ function AugmentList({ assets, matches }: { assets: Assets | null; matches: Matc
             <strong>{row.tier ? `${row.tier} tier` : row.avg_placement != null ? `Avg ${row.avg_placement.toFixed(2)}` : "Unrated"}</strong>
           </div>)}
         </div>}>
-          <span className="tool-aug" tabIndex={0} id={augmentId(id)} data-match={!!matches}><img src={art} alt="" loading="lazy" onError={useTierArt} /><span className={nameClass}>{name}</span></span>
+          <span className="tool-aug" tabIndex={0} id={augmentId(id)} data-match={matches?.has(augmentId(id))}><img src={art} alt="" loading="lazy" onError={useTierArt} /><span className={nameClass}>{name}</span></span>
         </Tooltip>;
       })}</div>
     </section>)}</div>
@@ -442,7 +429,10 @@ function AugmentList({ assets, matches }: { assets: Assets | null; matches: Matc
 }
 
 function Recipes({ matches }: { matches: Matches }) {
-  const [[r, c], setSelection] = useState([1, 2]);
+  const [[r, c], setSelection] = useState(() => {
+    const found = /^recipe-(\d)-(\d)$/.exec([...matches ?? []][0] ?? "");
+    return found ? [Number(found[1]), Number(found[2])] : [1, 2];
+  });
   const selected = RECIPE_GRID[r][c];
   return <>
     <table className="tool-recipe" aria-label="Item recipes">
@@ -452,7 +442,7 @@ function Recipes({ matches }: { matches: Matches }) {
         {row.map((cell, column) => {
           const id = recipeId(rowIndex, column);
           const picked = rowIndex === r && column === c;
-          return <td key={id} data-match={matches?.has(id)} data-cross={rowIndex === r || column === c} data-dim={!!matches && !matches.has(id)}>
+          return <td key={id} data-match={matches?.has(id)} data-cross={rowIndex === r || column === c}>
             <Tooltip label={`${cell.name} · ${RECIPE_COMPONENTS[rowIndex].name} + ${RECIPE_COMPONENTS[column].name}`}>
               <Button variant="ghost" id={id} aria-label={cell.name} aria-pressed={picked} onClick={() => setSelection([rowIndex, column])}>
                 <img src={cell.icon} alt="" />
@@ -489,7 +479,10 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
       <strong>+{row.gain} XP</strong><small>{row.total} total</small>{row.note && <small>{row.note}</small>}
     </li>)}
   </ol>;
-  if (table.id === "recipes") return <Recipes matches={matches} />;
+  if (table.id === "recipes") return <>
+    <Recipes matches={matches} />
+    <EmblemTables matches={matches} />
+  </>;
   if (table.id === "augment-odds") return <AugmentOdds first={first} second={second} onFirst={onFirst} onSecond={onSecond} />;
   if (table.id === "augment-list") return <AugmentList assets={assets} matches={matches} />;
   if (table.id === "golden-egg") return <div className="tool-egg">
@@ -529,24 +522,23 @@ function bundleQty(name: string, when: string) {
 }
 
 function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
-  const quests = PRISMATIC.filter(quest => !matches || matches.has(quest.id));
   return <div className="tool-layout">
-    <div className="tool-groups">{quests.map(quest => <section className="quest" id={quest.id} key={quest.id} data-match={!!matches}>
-      <div className="quest-copy"><img src={TRAIT_ICON[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p></div>
+    <div className="tool-groups">{PRISMATIC.map(quest => <section className="quest" id={quest.id} key={quest.id} data-match={matches?.has(quest.id)}>
+      <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p></div>
       <div className="quest-bundles">{quest.bundles.map(bundle => <div className="quest-bundle" key={bundle.when}><b>{bundle.when}</b><Icons icons={bundle.icons} label={bundleQty(quest.name, bundle.when)} />{bundle.note && <span>{bundle.note}</span>}</div>)}</div>
     </section>)}</div>
-    <SetRail current="prismatic" jumps={quests.map(quest => ({ id: quest.id, label: quest.name }))} onOpen={onOpen} />
+    <SetRail current="prismatic" jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} onOpen={onOpen} />
   </div>;
 }
 
 function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
   const bands = ENCOUNTERS.map((band, index) => ({
-    ...band, index, rows: band.rows.map((row, i) => ({ ...row, id: encounterId(band.chance, i) })).filter(row => !matches || matches.has(row.id)),
-  })).filter(band => band.rows.length);
+    ...band, index, rows: band.rows.map((row, i) => ({ ...row, id: encounterId(band.chance, i) })),
+  }));
   return <div className="tool-layout"><div className="lad">{bands.map(band => <section className="ckp" id={`encounters-${band.chance}`} key={band.chance} data-cost={[1, 2, 3, 4, 5, 7][band.index]}>
     <div className="ckp-node">{band.index + 1}</div>
     <div className="ckp-value"><strong>{band.chance}</strong><span>Each</span></div>
-    <div className="enc-grid">{band.rows.map(row => <article className="enc-card" id={row.id} key={row.id} data-match={!!matches}>
+    <div className="enc-grid">{band.rows.map(row => <article className="enc-card" id={row.id} key={row.id} data-match={matches?.has(row.id)}>
       {row.icon && <img className="is-hex" src={row.icon} alt="" />}<span>{row.name}</span>
     </article>)}</div>
   </section>)}</div>
@@ -556,61 +548,39 @@ function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches
 
 export default function TftTools() {
   const page = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<ToolTab>(() => tabFromParam(readParam("tft-tab")));
   const [tableId, setTableId] = useState<string | null>(() => readParam("tft-table") || null);
-  const [query, setQuery] = useState(() => readParam("tft-search"));
-  const [resultId, setResultId] = useState("");
+  // The searched entry to highlight; `n` re-runs the scroll when the same entry is picked again.
+  const [picked, setPicked] = useState(() => ({ anchor: readParam("tft-anchor"), n: 0 }));
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
   const [assets, setAssets] = useState<Assets | null>(null);
-  const searching = Boolean(query.trim()) && tab !== "explorer";
-  const hits = useMemo(() => searchTools(query, assets?.augments), [query, assets]);
-  const resultTables = TOOL_TABLES.filter(table => hits.some(hit => hit.table === table));
-  const result = resultTables.find(table => table.id === resultId)
-    ?? hits.find(hit => !hit.anchor)?.table
-    ?? resultTables.find(table => table.tab === tab)
-    ?? resultTables[0];
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
-  const table = searching ? result : tables.find(item => item.id === tableId) ?? (tables.length === 1 ? tables[0] : undefined);
-  const tableHits = searching ? hits.filter(hit => hit.table === table) : [];
-  const matches = tableHits.length && tableHits.every(hit => hit.anchor)
-    ? new Set(tableHits.flatMap(hit => hit.anchor ? [hit.anchor] : []))
-    : undefined;
+  const table = tables.find(item => item.id === tableId) ?? (tables.length === 1 ? tables[0] : undefined);
+  const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
   useEffect(() => { void invoke<Assets>("tft_assets").then(setAssets, () => setAssets(null)); }, []);
-  useEffect(() => {
-    const focusSearch = (event: KeyboardEvent) => {
-      if (!search.current || !event.ctrlKey || event.altKey || event.key.toLowerCase() !== "f") return;
-      event.preventDefault();
-      search.current.focus();
-      search.current.select();
-    };
-    window.addEventListener("keydown", focusSearch);
-    return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
-  useEffect(() => {
-    const anchor = readParam("tft-anchor");
-    if (anchor && table && table.id === readParam("tft-table")) jumpTo(anchor);
-  }, [table]);
+  useEffect(() => { if (picked.anchor) reveal(picked.anchor); }, [picked]);
+
+  function show(next: ToolTab, id: string | null, anchor = "") {
+    setTab(next);
+    setTableId(id);
+    setPicked(current => ({ anchor, n: current.n + 1 }));
+    page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
+  }
 
   function openTab(next: ToolTab) {
-    setTab(next);
-    setTableId(null);
-    setResultId("");
-    setQuery("");
-    page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
+    show(next, null);
+  }
+
+  function pick(hit: ToolHit) {
+    show(hit.table.tab, hit.table.id, hit.anchor);
   }
 
   function openTable(id: string) {
     const next = TOOL_TABLES.find(item => item.id === id);
-    if (!next) return;
-    setTab(next.tab);
-    setTableId(id);
-    setResultId("");
-    setQuery("");
-    page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
+    if (next) show(next.tab, id);
   }
 
   function onTabKey(event: ReactKeyboardEvent) {
@@ -625,20 +595,12 @@ export default function TftTools() {
 
   return <div ref={page} className="tft-tools">
     <h1 className="sr-only">Tools · Patch {TOOLS_PATCH}</h1>
+    <ToolSearch augments={assets?.augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} />
     <div className="tool-tabs" role="tablist" aria-label="TFT tools" onKeyDown={onTabKey}>
       {TOOL_TABS.map(item => <Button variant="ghost" key={item.id} type="button" role="tab" aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1} onClick={() => openTab(item.id)}>
         {item.label}{item.id === "explorer" && <ExternalLink size={14} />}
       </Button>)}
     </div>
-    {tab !== "explorer" && <SearchField ref={search} wrapperClassName="tool-search" aria-label="Search tables and checkpoints" aria-keyshortcuts="Control+F"
-      trailing={!query && <kbd>Ctrl F</kbd>} placeholder={PLACEHOLDER[tab]} value={query}
-      onChange={event => { setQuery(event.target.value); setResultId(""); }} onClear={() => { setQuery(""); setResultId(""); }} clearOnEscape />}
-    {searching && resultTables.length > 1 && <div className="tool-switch" role="group" aria-label="Matching tables">
-      {resultTables.map(item => <Button variant="ghost" key={item.id} aria-pressed={item === result} onClick={() => setResultId(item.id)}>
-        <img src={markFor(item.id)} alt="" />{item.title}
-      </Button>)}
-    </div>}
-    {searching && tableHits.length === 1 && tableHits[0].anchor && <p className="tool-search-result" role="status">{tableHits[0].label}</p>}
     {tab === "explorer" ? <section className="tool-explorer">
       <div className="tool-explorer-bar">
         <Sources ids={["MetaTFT"]} />
@@ -646,19 +608,18 @@ export default function TftTools() {
       </div>
       <iframe className="tool-frame" title="MetaTFT Explorer" src={META_EXPLORER} />
     </section> : table ? <>
-      {!searching && tables.length > 1 && <nav className="tool-switch tool-subnav" aria-label={`${activeTab?.label} tables`}>
+      {tables.length > 1 && <nav className="tool-switch tool-subnav" aria-label={`${activeTab?.label} tables`}>
         {tables.map(item => <Button variant="ghost" key={item.id} aria-current={item === table ? "page" : undefined} onClick={() => openTable(item.id)}>
           <img src={markFor(item.id)} alt="" />{item.title}
         </Button>)}
       </nav>}
       {table.id !== "shop" && <header className="tool-head">
-        <div><h2><img src={markFor(table.id)} alt="" /><span className={table.id === "prismatic" ? "ui-tier-prismatic" : undefined}>{table.title}</span></h2>{table.id !== "golden-egg" && <p>{table.blurb}</p>}</div>
+        <div><h2>{table.id !== "recipes" && <img src={markFor(table.id)} alt="" />}<span className={table.id === "prismatic" ? "ui-tier-prismatic" : undefined}>{table.title}</span></h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
         {table.id !== "augment-list" && <Sources ids={table.sources} />}
       </header>}
-      <TableBody key={table.id} table={table} assets={assets} matches={matches} first={first} second={second}
+      <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
         onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />
-      {searching && matches && <Button variant="ghost" className="tool-show-all" onClick={() => openTable(table.id)}>Show full table <ArrowRight size={14} /></Button>}
-    </> : searching ? <EmptyState title="No matching tables or rewards">Try an augment, reward, or checkpoint such as True Damage 60.</EmptyState> : <>
+    </> : <>
       <h2 className="tool-overview-title">{activeTab?.label} tables</h2>
       <div className="tool-grid">{tables.map(item => <article className="tool-card" key={item.id}>
         <Button variant="ghost" className="tool-card-action" onClick={() => openTable(item.id)}>

@@ -1,10 +1,11 @@
+import { EMBLEMS } from "./emblemData.ts";
 import { assetName, type Assets } from "./model.ts";
 import {
   EIGHT_BIT, ENCOUNTERS, GOLDEN_EGG, ORB_GROUPS, PRISMATIC, PVE_GROUPS, RECIPE_COMPONENTS,
-  RECIPE_GRID, TOOL_TABLES, TRUE_DAMAGE, type ToolTable,
+  RECIPE_GRID, TOOL_TABLES, TRAIT_ICONS, TRUE_DAMAGE, type ToolTable,
 } from "./toolsData.ts";
 
-export type ToolHit = { table: ToolTable; anchor?: string; label: string };
+export type ToolHit = { table: ToolTable; anchor?: string; label: string; group?: string; icon?: string };
 
 function words(value: string) {
   return value.toLowerCase().replace(/(?<=\d),(?=\d)/g, "").match(/\d+k?|[a-z]+/g) ?? [];
@@ -18,6 +19,7 @@ export const rewardId = (group: string, index: number) => `${group}-reward-${ind
 export const encounterId = (band: string, index: number) => `encounter-${band}-${index}`;
 export const recipeId = (row: number, column: number) => `recipe-${row}-${column}`;
 export const augmentId = (id: string) => `augment-${id}`;
+export const emblemId = (id: string) => `emblem-${id}`;
 
 export function searchTools(query: string, augments: Assets["augments"] = {}): ToolHit[] {
   const tokens = words(query).map(normalizedWord);
@@ -28,15 +30,15 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
   };
   const hits: ToolHit[] = [];
   for (const table of TOOL_TABLES) {
-    const add = (label: string, anchor?: string, context = label) => {
-      if (match(context)) hits.push({ table, label, anchor });
+    const add = (label: string, anchor?: string, context = label, icon?: string) => {
+      if (match(context)) hits.push({ table, label, anchor, icon });
     };
     add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
     const reward = (group: string, name: string, rows: typeof GOLDEN_EGG) => {
       if (name !== table.title) add(name, group);
       rows.forEach((row, i) => {
         if (match(row.label) || (!match(name) && match(`${name} ${row.label}`))) {
-          hits.push({ table, label: `${name} · ${row.label}`, anchor: rewardId(group, i) });
+          hits.push({ table, label: row.label, group: name, anchor: rewardId(group, i), icon: row.icons[0] });
         }
       });
     };
@@ -49,18 +51,27 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
     }
     if (table.id === "golden-egg") reward(table.id, table.title, GOLDEN_EGG);
     if (table.id === "prismatic") {
-      for (const quest of PRISMATIC) add(quest.name, quest.id, `${quest.name} ${quest.blurb} ${quest.bundles.map(bundle => bundle.note).join(" ")}`);
+      for (const quest of PRISMATIC) add(quest.name, quest.id, `${quest.name} ${quest.blurb} ${quest.bundles.map(bundle => bundle.note).join(" ")}`, TRAIT_ICONS[quest.name]);
     }
     if (table.id === "encounters") {
-      for (const band of ENCOUNTERS) band.rows.forEach((row, i) => add(row.name, encounterId(band.chance, i)));
+      for (const band of ENCOUNTERS) band.rows.forEach((row, i) => add(row.name, encounterId(band.chance, i), row.name, row.icon ?? undefined));
     }
     if (table.id === "recipes") {
-      RECIPE_GRID.forEach((row, r) => row.forEach((item, c) =>
-        add(item.name, recipeId(r, c), `${item.name} ${RECIPE_COMPONENTS[r].name} ${RECIPE_COMPONENTS[c].name}`)));
+      // The grid is symmetric: index each item once.
+      RECIPE_GRID.forEach((row, r) => row.forEach((item, c) => {
+        if (c >= r) add(item.name, recipeId(r, c), `${item.name} ${RECIPE_COMPONENTS[r].name} ${RECIPE_COMPONENTS[c].name}`, item.icon);
+      }));
+      for (const emblem of EMBLEMS) {
+        add(emblem.name, emblemId(emblem.id), `${emblem.name} ${emblem.recipe.map(part => part.name).join(" ")}`, emblem.icon);
+      }
     }
     if (table.id === "augment-list") {
-      for (const [id, asset] of Object.entries(augments)) add(assetName(id, asset), augmentId(id));
+      for (const [id, asset] of Object.entries(augments)) {
+        add(assetName(id, asset), augmentId(id), assetName(id, asset), asset.icon_url ?? `https://assets.tftacademy.com/augments/${id}.webp`);
+      }
     }
   }
-  return hits;
+  // Names that begin with the query come first; the rest keep table order.
+  const starts = (hit: ToolHit) => Number(words(hit.label).map(normalizedWord).join(" ").startsWith(tokens.join(" ")));
+  return hits.sort((a, b) => starts(b) - starts(a));
 }
