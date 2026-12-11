@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pin } from "lucide-react";
-import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -185,6 +185,7 @@ export default function TftComps() {
   const pinRevision = useRef(0);
   const pinPending = useRef(false);
   const [source, setSource] = useState<Source>(storedSource);
+  const listSource = useDeferredValue(source);
   const [view, setView] = useState<OverviewView>(storedView);
   const [styles, setStyles] = useState<StyleFilter[]>([]);
   const [load, setLoad] = useState<LoadState>();
@@ -329,8 +330,9 @@ export default function TftComps() {
     }
   }
 
-  const current = load?.source === source ? load : undefined;
-  const result = current ? current.result : compLists.get(source)?.value;
+  const changingSource = listSource !== source;
+  const current = !changingSource && load?.source === source ? load : undefined;
+  const result = changingSource ? undefined : current ? current.result : compLists.get(source)?.value;
   const search = query.trim().toLowerCase();
   const placed = useMemo(() => (result?.data ?? []).map(comp => {
     const resolved = details[comp.id] ?? comp;
@@ -455,12 +457,14 @@ export default function TftComps() {
       probe.style.cssText = "position:absolute;left:calc(var(--tft-bleed-x) * -1);top:calc(var(--tft-bleed-top) * -1);width:0;height:0";
       node.appendChild(probe);
       const origin = probe.getBoundingClientRect();
+      const positions = Array.from(node.querySelectorAll<HTMLElement>(".tft-tier-tint"), tint => ({
+        tint, box: tint.getBoundingClientRect(),
+      }));
       probe.remove();
-      node.querySelectorAll<HTMLElement>(".tft-tier-tint").forEach(tint => {
-        const box = tint.getBoundingClientRect();
+      for (const { tint, box } of positions) {
         tint.style.setProperty("--tft-lattice-x", `${origin.left - box.left}px`);
         tint.style.setProperty("--tft-lattice-y", `${origin.top - box.top}px`);
-      });
+      }
     };
     align();
     const observer = new ResizeObserver(align);

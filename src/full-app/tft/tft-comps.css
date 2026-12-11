@@ -759,8 +759,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   gap: 8px;
 }
 .tft-strip-family {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 96px;
   border: 1px solid var(--ui-line-2);
   border-left: 3px solid var(--tft-tier, var(--ui-text-3));
   border-radius: var(--ui-radius-sm);
@@ -1057,7 +1055,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-strip-unit[data-added] .tft-strip-frame { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 
 @container (max-width: 780px) {
-  .tft-strip-family { contain-intrinsic-block-size: auto 148px; }
   .tft-strip-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

@@ -368,8 +368,6 @@ function App() {
   const rank = snapshot?.rank;
   const leagueVisible = game === "league" && page !== "app";
   const leaguePage = leagueVisible ? page : lastPages.current.league ?? "Dashboard";
-  const leagueDashboardVisited = useRef(false);
-  if (leaguePage === "Dashboard") leagueDashboardVisited.current = true;
   const matchParts = leaguePage.startsWith('Match:') ? leaguePage.split(':') : null;
   const matchId = matchParts ? Number(matchParts[1]) : null;
   const matchPlayer = matchParts?.[2] ? decodeURIComponent(matchParts[2]) : undefined;
@@ -461,13 +459,15 @@ function App() {
   }, [current, game, inChampSelect, inGame, accounts?.customMods]);
 
   const hostedView = page === "app" ? appView : null;
+  const showingDashboard = leagueVisible && leaguePage === "Dashboard";
   useLayoutEffect(() => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
-    const pane = hostedView && embedRef.current?.querySelector(".main-panel");
+    const pane = hostedView ? embedRef.current?.querySelector(".main-panel")
+      : showingDashboard ? mainRef.current : null;
     if (!pane) return;
     const animations = Array.from(pane.children)
-      .filter(child => (child as HTMLElement).style.display !== "none")
+      .filter(child => !child.classList.contains("mv-mini-host") && (child as HTMLElement).style.display !== "none")
       .map(child => child.animate(
         [{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }],
         { duration: 160, easing: "cubic-bezier(.2, .7, .2, 1)" },
@@ -475,7 +475,7 @@ function App() {
     const cancel = () => animations.forEach(animation => animation.cancel());
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
-  }, [hostedView]);
+  }, [hostedView, showingDashboard]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
   const gameInfo = gameEntry(game);
   const trail = locationTrail(current, leagueVisible ? { champion: locationChampion?.name, matchPlayer, match: selectedMatch ? {
@@ -536,13 +536,11 @@ function App() {
           : leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
             actions={leaguePage === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
-        {leagueDashboardVisited.current && <Activity mode={leaguePage === "Dashboard" ? "visible" : "hidden"}>
-          {snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} justEnded={ended} onOpenLive={openLive}
+        {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
+          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} justEnded={ended} onOpenLive={openLive}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
-            : <EmptyState artwork={<Puffball state="sleeping" size={120} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>}
-        </Activity>}
-        {leaguePage === "VODs" || leaguePage === "Dashboard" ? null
+            : <EmptyState artwork={<Puffball state="sleeping" size={120} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={(game, region) => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); visitedMatchRegions.current.set(target, region ?? null); go(target); }} /></Suspense>
