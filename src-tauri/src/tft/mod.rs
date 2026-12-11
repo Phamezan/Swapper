@@ -238,18 +238,51 @@ fn read_casita_details(root: &Path) -> CasitaDetails {
         .unwrap_or_default()
 }
 
+fn save_casita_detail(root: &Path, slug: &str, comp: &Comp, now_secs: u64) -> Result<(), String> {
+    let mut details = read_casita_details(root);
+    details.entries.insert(
+        slug.to_owned(),
+        Entry { fetched_at: now_secs, data: comp.clone(), stale: false },
+    );
+    cache::save_json(&root.join(CASITA_DETAILS_FILE), &details)
+}
+
+/// La Casita's tier list has only the carry's items, no stars and no cells.
+/// The comp pages have the real board, so every cached one replaces its list row's.
+fn apply_casita_details(root: &Path, comps: &mut [Comp]) {
+    let mut cached = read_casita_details(root).entries;
+    for comp in comps {
+        let Some(entry) = comp.id.strip_prefix("lacasita:").and_then(|slug| cached.remove(slug))
+        else {
+            continue;
+        };
+        let detail = entry.data;
+        if detail.set != comp.set {
+            continue;
+        }
+        comp.units = detail.units;
+        comp.traits = detail.traits;
+        comp.main_champion = detail.main_champion;
+        comp.augments = detail.augments;
+        comp.early_units = detail.early_units;
+        comp.alt_builds = detail.alt_builds;
+    }
+}
+
 async fn casita_comps(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, String> {
-    CASITA_COMPS_CACHE
+    let mut entry = CASITA_COMPS_CACHE
         .load_entry(root, refresh, now(), async {
             let (html, lookup) = tokio::join!(get_html(CASITA_COMPS), optional_catalog(root, refresh));
             let state = parse::ng_state(&html?)?;
             parse::casita_comps(&state, loaded.or(lookup.as_ref()))
         })
-        .await
+        .await?;
+    apply_casita_details(root, &mut entry.data);
+    Ok(entry)
 }
 
 async fn handbook_comps(
@@ -271,8 +304,7 @@ async fn casita_detail(
     refresh: bool,
     catalog: Option<&Catalog>,
 ) -> Result<Comp, String> {
-    // Opened one comp at a time, so this stays under the three-request cap.
-    let _guard = CASITA_DETAIL_LOCK.lock().await;
+    // The page bounds how many of these run at once; the lock only guards the cache file.
     let cached = read_casita_details(root);
     let existing = cached.entries.get(slug).cloned();
     if !refresh {
@@ -294,16 +326,8 @@ async fn casita_detail(
     .await;
     match data {
         Ok(comp) => {
-            let mut details = read_casita_details(root);
-            details.entries.insert(
-                slug.to_owned(),
-                Entry {
-                    fetched_at: now(),
-                    data: comp.clone(),
-                    stale: false,
-                },
-            );
-            cache::save_json(&root.join(CASITA_DETAILS_FILE), &details)?;
+            let _guard = CASITA_DETAIL_LOCK.lock().await;
+            save_casita_detail(root, slug, &comp, now())?;
             Ok(comp)
         }
         Err(error) => existing

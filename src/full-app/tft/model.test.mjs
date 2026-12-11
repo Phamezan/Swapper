@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { compGroups, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, variantDiff } from "./model.ts";
+import { compGroups, fillDetails, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -124,4 +124,33 @@ test("variantDiff highlights added units, changed items, and style shifts", () =
   assert.deepEqual(diff.itemChanges[0].addedItems, ["B"]);
   assert.equal(diff.styleChanged, true);
   assert.equal(diff.summary, "+alune · Fast 9");
+});
+
+test("a unit the catalog does not list stays in the strip, as it does on the board", () => {
+  const assets = { champion_costs: { prop: 0 }, champion_traits: {}, champions: {}, items: {} };
+  const row = { ...graves, units: unit("new-champion", "prop") };
+  assert.deepEqual(orderedBoardUnits(row, assets).map(u => u.api_name), ["new-champion"]);
+  assert.deepEqual(variantDiff({ ...graves, units: [] }, row, assets).addedUnits.map(u => u.api_name), ["new-champion"]);
+});
+
+test("unplacedIds covers every variant a card can switch to, not just the lead", () => {
+  const placed = { ...juggs, units: [{ api_name: "v", stars: 2, items: [], board_index: 3 }] };
+  assert.deepEqual(unplacedIds([{ comp: graves, variants: [graves, placed, jazz] }]), ["a", "c"]);
+});
+
+test("fillDetails loads every comp two at a time and gives up on a dead source", async () => {
+  let running = 0, peak = 0;
+  const done = [];
+  await fillDetails(["a", "b", "c", "d", "e"], async id => {
+    peak = Math.max(peak, ++running);
+    await new Promise(resolve => setImmediate(resolve));
+    running--;
+    return { id };
+  }, next => done.push(next.id), () => true);
+  assert.equal(peak, 2);
+  assert.deepEqual(done.sort(), ["a", "b", "c", "d", "e"]);
+
+  let calls = 0;
+  await fillDetails(Array.from({ length: 20 }, (_, i) => `${i}`), async () => { calls++; throw new Error("down"); }, () => {}, () => true);
+  assert.ok(calls <= 4, `${calls} calls`);
 });

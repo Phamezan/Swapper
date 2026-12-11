@@ -293,9 +293,41 @@ export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
   return groups.filter(group => tierGroup(group.comp) === tier);
 }
 
+/** The catalog lists board props at cost 0. A unit it does not list yet still shows, as on the board. */
+function isProp(id: string, assets?: Assets) {
+  return assets?.champion_costs[id] === 0 && !isBoardChampion(id, assets);
+}
+
+/** Comps with no board yet, every variant included: a card can switch to any of them. */
+export function unplacedIds(groups: CompGroup[]): string[] {
+  return groups.flatMap(group => group.variants)
+    .filter(comp => comp.units.every(unit => unit.board_index == null))
+    .map(comp => comp.id);
+}
+
+/** Loads comp pages two at a time (an opened comp is the third request). Stops after three failures in a row. */
+export async function fillDetails(
+  ids: string[], load: (id: string) => Promise<Comp | null>, apply: (comp: Comp) => void, active: () => boolean,
+) {
+  const queue = [...ids];
+  let failures = 0;
+  const worker = async () => {
+    while (queue.length && failures < 3 && active()) {
+      try {
+        const next = await load(queue.shift()!);
+        failures = 0;
+        if (next && active()) apply(next);
+      } catch {
+        failures += 1;
+      }
+    }
+  };
+  await Promise.all([worker(), worker()]);
+}
+
 /** Real champions in board order (front-to-back, left-to-right), then unplaced units in source order. */
 export function orderedBoardUnits(comp: Comp, assets?: Assets): Unit[] {
-  const real = assets ? comp.units.filter(unit => isBoardChampion(unit.api_name, assets)) : comp.units;
+  const real = comp.units.filter(unit => !isProp(unit.api_name, assets));
   const placed: { unit: Unit; index: number }[] = [];
   const unplaced: Unit[] = [];
   for (const unit of real) {
@@ -325,7 +357,7 @@ export type VariantDiff = {
 export function variantDiff(base: Comp, variant: Comp, assets?: Assets): VariantDiff {
   const baseIds = new Set(base.units.map(unit => unit.api_name));
   const baseById = new Map(base.units.map(unit => [unit.api_name, unit]));
-  const realUnits = assets ? variant.units.filter(unit => isBoardChampion(unit.api_name, assets)) : variant.units;
+  const realUnits = variant.units.filter(unit => !isProp(unit.api_name, assets));
   const addedUnits = realUnits
     .filter(unit => !baseIds.has(unit.api_name))
     .sort((a, b) => b.items.length - a.items.length);

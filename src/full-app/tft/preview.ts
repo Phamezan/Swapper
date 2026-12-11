@@ -34,6 +34,9 @@ for (const name of ["Jax", "Nasus", "Seraphine", "Qiyana", "Gragas", "Lux", "Ann
 for (const name of ["Zeri", "Mundo", "Nunu", "Pyke"] as const) catalog.champion_costs[unitIds[name]] = 5;
 catalog.champion_costs[unitIds.Maracas] = 0;
 catalog.champion_costs[unitIds.Leona] = 4;
+for (const [name, cost] of [["Vi", 5], ["Akali", 5], ["Tibbers", 3], ["Lillia", 1]] as const) {
+  catalog.champion_costs[unitIds[name]] = cost;
+}
 for (const [key, name] of [
   ["SpearOfShojin", "Spear of Shojin"], ["RabadonsDeathcap", "Rabadon's Deathcap"],
   ["JeweledGauntlet", "Jeweled Gauntlet"], ["Morellonomicon", "Morellonomicon"],
