@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { entryIcon, isPrismatic, matchNamed, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView } from "./tftPatchModel.ts";
+import { classifyTftChange, entryIcon, isPrismatic, matchNamed, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView } from "./tftPatchModel.ts";
 
 const assets = {
   champions: {
@@ -32,6 +32,69 @@ test("unit cost prefers the catalog and prismatic follows the name", () => {
   assert.equal(entryIcon("Units", entry("Smeech", "2", "1", { cost: 3 }), assets).cost, 3);
   assert.equal(isPrismatic(entry("Prismatic Tour", "1", "2")), true);
   assert.equal(isPrismatic(entry("Hold the Line", "1", "2")), false);
+});
+
+const cases = [
+  ["Gold", "22", "24", "buff"],
+  ["Proc chance", "25%", "35%", "buff"],
+  ["All stats", "25", "30", "buff"],
+  ["Health per emblem", "30", "18", "nerf"],
+  ["Drop chance", "40%", "45%", "buff"],
+  ["Max stack true damage", "12%", "10%", "nerf"],
+  ["Number of Decibels", "10/15/18", "10/16/18", "buff"],
+  ["4-Piece Enhanced Bonuses", "65%", "50%", "nerf"],
+  ["Synthwave Shield Amount", "50% of shielding/healing", "40%", "nerf"],
+  ["In-Ability Durability", "25%", "30%", "buff"],
+  ["AD/AP", "1.5/2.5/4", "1/2/3.5", "nerf"],
+  ["Resists", "1.5/2/3.5", "1.5/2/", "nerf"],
+  ["Mana cost", "80", "70", "buff"],
+  ["Damage taken", "20%", "25%", "nerf"],
+  ["Damage", "4/5/6", "5/4/6", "adjust"],
+];
+for (const [label, before, after, verdict] of cases) {
+  test(`${label} ${before} → ${after} is ${verdict}`, () => {
+    const change = entry("Entity", before, after);
+    change.groups[0].lines[0].label = label;
+    assert.equal(classifyTftChange(change), verdict);
+  });
+}
+
+test("entity verdicts include every line and respect Riot's explicit label", () => {
+  const mixed = entry("Entity", "10", "20");
+  mixed.groups.push({ title: "Double Up", lines: [{ label: "Damage", before: "20", after: "10", text: null }] });
+  assert.equal(classifyTftChange(mixed), "adjust");
+  assert.equal(classifyTftChange({ ...mixed, verdict: "nerf" }), "nerf");
+  const prose = { label: null, before: null, after: null, text: "Grants another item after a delay." };
+  mixed.groups = [{ title: null, lines: [mixed.groups[0].lines[0], prose] }];
+  assert.equal(classifyTftChange(mixed), "adjust");
+  mixed.groups[0].lines = [prose];
+  assert.equal(classifyTftChange(mixed), "adjust");
+});
+
+test("reward text keeps its original wording and gets the matching icons", () => {
+  const line = "2x 5 cost, 2g → 3x 5 cost, 20g, Lucky Item Chest";
+  const parts = rewardParts(line);
+  assert.equal(parts.map(part => part.text).join(""), line);
+  assert.deepEqual(parts.filter(part => part.icon).map(part => part.cost ?? part.icon.split("/").at(-1)),
+    [5, "DA_GoldCoin.png", 5, "DA_GoldCoin.png", "DA_LuckyItemChest.webp"]);
+  const variety = "8 gold, remover, 4 components → Radiant TG, champion duplicator, 30g, remover, unknown reward";
+  assert.deepEqual(rewardParts(variety).filter(part => part.icon).map(part => part.icon.split("/").at(-1)),
+    ["DA_GoldCoin.png", "DA_Consumable_ItemRemover.webp", "DA_RandomComponent.png", "DA_ThiefsGlovesRadiant.webp",
+      "DA_Consumable_ChampionDuplicator.webp", "DA_GoldCoin.png", "DA_Consumable_ItemRemover.webp"]);
+  assert.equal(rewardParts(variety).at(-1).text, ", unknown reward");
+});
+
+test("entity descriptions use the matched catalog row and champion ability", () => {
+  const catalog = {
+    ...assets,
+    champion_cards: { DA_Garen: { ability: 'Deal <stat type="ad">20</stat> damage.' } },
+    items: { DA_Sterak: { ...assets.items.DA_Sterak, description: "Gain a shield." } },
+  };
+  assert.equal(entryIcon("Units", { name: "Garen" }, catalog).description, "Deal 20 damage.");
+  assert.equal(entryIcon("Items", { name: "Sterak’s Gage" }, catalog).description, "Gain a shield.");
+  assert.equal(entryIcon("Traits", { name: "K/DA" }, catalog).description, undefined);
+  const result = tftOverview([{ title: "Units", entries: [entry("Garen", "10", "20")], paragraphs: [] }], catalog);
+  assert.equal(result.buffs[0].description, "Deal 20 damage.");
 });
 
 test("overview groups units by verdict and keeps the other buckets", () => {
@@ -100,7 +163,7 @@ test("19.1 overview and counts follow the selected step", () => {
   assert.ok(base.items.some(row => row.name === "Bloodthirster"));
   assert.ok(base.augments.some(row => row.name === "Bonus Gifts"));
   assert.equal(base.bugFixes, 67);
-  assert.deepEqual(base.counts, { buff: 7, nerf: 4, adjust: 30 });
+  assert.deepEqual(base.counts, { buff: 7, nerf: 3, adjust: 32 });
   const b = tftOverview(tftPatchView(notes, "19.1B").sections, set19);
   const units = [...b.buffs, ...b.nerfs, ...b.adjusted];
   assert.equal(units.filter(row => row.name === "Yone").length, 1);
@@ -108,20 +171,20 @@ test("19.1 overview and counts follow the selected step", () => {
   assert.equal(units.length, 5);
   assert.match(b.traits[0].icon, /DA_Collab19/);
   assert.equal(b.bugFixes, 19);
-  assert.deepEqual(b.counts, { buff: 2, nerf: 2, adjust: 2 });
+  assert.deepEqual(b.counts, { buff: 2, nerf: 3, adjust: 1 });
   const current = tftPatchView(notes);
   const latest = tftOverview(current.sections, set19);
   assert.equal(latest.buffs.length + latest.nerfs.length + latest.adjusted.length, 14);
   assert.deepEqual(latest.items.map(row => row.name), ["The Collector", "Prodigy Emblem"]);
   assert.deepEqual(latest.augments.map(row => row.name), ["Lifeguard on Duty", "Heartsteel Prismatic Tour"]);
   assert.deepEqual(latest.items.map(row => row.kind), ["nerf", "nerf"]);
-  assert.deepEqual(latest.augments.map(row => row.kind), ["nerf", "buff"]);
+  assert.deepEqual(latest.augments.map(row => row.kind), ["nerf", "adjust"]);
   assert.ok(latest.buffs.some(row => row.name === "Kai'Sa"));
-  assert.ok(latest.nerfs.some(row => row.name === "Twisted Fate"));
+  assert.ok(latest.adjusted.some(row => row.name === "Twisted Fate"));
   assert.ok(latest.adjusted.some(row => row.name === "Lee Sin"));
   assert.equal(latest.bugFixes, 10);
-  assert.deepEqual(latest.counts, { buff: 11, nerf: 9, adjust: 2 });
+  assert.deepEqual(latest.counts, { buff: 8, nerf: 8, adjust: 6 });
   assert.deepEqual(tftOverview(current.sections, null).counts, latest.counts);
   const prodigy = current.sections.find(section => section.title === "Items").entries.find(row => row.name === "Prodigy Emblem");
-  assert.deepEqual(tftChangeSegments(prodigy.groups[0].lines[0], null), [{ text: "15", tone: "nerf" }]);
+  assert.deepEqual(tftChangeSegments(prodigy.groups[0].lines[0]), [{ text: "15", tone: "nerf" }]);
 });

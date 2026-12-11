@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,8 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView,
-  type TftEntry, type TftNotes, type TftOverview, type TftOverviewLink,
+  classifyTftChange, entryAnchor, entryIcon, isPrismatic, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView,
+  type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink,
 } from "./tftPatchModel";
 import "../patch-notes.css";
 import "../patch-overview.css";
@@ -133,8 +133,16 @@ export default function TftPatchNotes() {
             const named = section.entries.filter(entry => entry.name);
             return <section key={section.title} id={sectionId(section.title)} className="pn-section" aria-labelledby={`${sectionId(section.title)}-title`} tabIndex={-1}>
               <h2 id={`${sectionId(section.title)}-title`} className="pn-section-title">{section.title}<span>{named.length || ""}</span></h2>
-              {section.paragraphs.map((para, index) => <p key={index} className="pn-prose">{para}</p>)}
-              <div className="pn-cards">{section.entries.map((entry, index) => <EntryCard key={index} id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />)}</div>
+              <div className="pn-cards">
+                {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
+                  {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
+                </article>}
+                {section.entries.map((entry, index) => <Fragment key={index}>
+                  {entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
+                    && <h3 className="tft-pn-subheading">{entry.heading}</h3>}
+                  <EntryCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />
+                </Fragment>)}
+              </div>
             </section>;
           })}
         </div>
@@ -214,12 +222,15 @@ function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: 
   </section>;
 }
 
-function Mark({ icon, cost, trait }: { icon: string | null; cost: number | null; trait?: boolean }) {
+function Mark({ icon, cost, trait, name, description }: { icon: string | null; cost: number | null; trait?: boolean; name?: string; description?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!icon || failed === icon) return null;
   const art = <img src={icon} alt="" draggable={false} onError={() => setFailed(icon)} />;
-  if (trait) return <span className="tft-pn-hex">{art}</span>;
-  return <span className="tft-pn-face" data-cost={cost ?? undefined}>{art}</span>;
+  const mark = <span className={trait ? "tft-pn-hex" : "tft-pn-face"} data-cost={cost ?? undefined}>{art}</span>;
+  if (!description || !name) return mark;
+  return <Tooltip label={name} content={description}>
+    <span className="tft-pn-icon-trigger" tabIndex={0} role="img" aria-label={name}>{mark}</span>
+  </Tooltip>;
 }
 
 function railStops(notes: TftNotes | null, assets: Assets | null): Checkpoint[] {
@@ -235,7 +246,7 @@ function railStops(notes: TftNotes | null, assets: Assets | null): Checkpoint[] 
   const units = notes.sections.find(section => section.title === "Units");
   const byCost = new Map<number, { id: string; icon: RailIcon }>();
   units?.entries.forEach((entry, index) => {
-    if (!entry.name) return;
+    if (!entry.name || entry.editorial) return;
     const icon = iconFor("Units", entry);
     const bucket = icon.cost == null ? 5 : icon.cost >= 5 ? 5 : icon.cost;
     if (!byCost.has(bucket)) byCost.set(bucket, { id: entryAnchor("Units", index), icon });
@@ -247,7 +258,7 @@ function railStops(notes: TftNotes | null, assets: Assets | null): Checkpoint[] 
   }
   for (const title of ["Augments", "Items"] as const) {
     const section = notes.sections.find(item => item.title === title);
-    const first = section?.entries.find(entry => entry.name);
+    const first = section?.entries.find(entry => entry.name && !entry.editorial);
     if (first) stops.push({ id: sectionId(title), label: title, icons: [iconFor(title, first)] });
   }
   if (notes.sections.some(section => section.title === "Bugfixes")) stops.push({ id: sectionId("Bugfixes"), label: "Bug fixes", icons: [], bug: true });
@@ -265,7 +276,7 @@ function jump(anchor: string) {
 }
 
 function UnitButton({ row }: { row: TftOverviewLink }) {
-  return <li><Tooltip label={row.name}><Button variant="ghost" type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
+  return <li><Tooltip label={row.icon && row.description ? row.name : undefined} content={row.description}><Button variant="ghost" type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
     {row.icon && <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>}
     <span className="tft-pn-overview-name">{row.name}</span>
   </Button></Tooltip></li>;
@@ -274,7 +285,7 @@ function UnitButton({ row }: { row: TftOverviewLink }) {
 function IconLinks({ title, rows }: { title: string; rows: TftOverviewLink[] }) {
   if (!rows.length) return null;
   return <div className="pov-links"><h3>{title}</h3><ul>{rows.map(row => <li key={row.anchor}>
-    <Tooltip label={`${row.name} · ${KIND_LABEL[row.kind]}`}><Button variant="ghost" type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name} (${KIND_LABEL[row.kind]}): jump to changes`}>
+    <Tooltip label={row.icon && row.description ? row.name : undefined} content={row.description}><Button variant="ghost" type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name} (${KIND_LABEL[row.kind]}): jump to changes`}>
       <Mark icon={row.icon} cost={null} trait={title === "Traits" && !row.prismatic} />
       <span className={`tft-pn-overview-name${row.prismatic ? " ui-tier-prismatic" : ""}`}>{row.name}</span>
       <span className={`tft-pn-verdict is-${row.kind}`} aria-hidden>{OVERVIEW_SYMBOL[row.kind]}</span>
@@ -305,37 +316,66 @@ function Overview({ overview }: { overview: TftOverview }) {
   </div>;
 }
 
+function RewardText({ parts }: { parts: ReturnType<typeof rewardParts> }) {
+  return parts.map((part, index) => part.icon
+    ? <span key={index} className="tft-pn-reward" data-cost={part.cost}>
+      <img src={part.icon} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />{part.text}
+    </span>
+    : part.text);
+}
+
+function ChangeLine({ line }: { line: TftLine }) {
+  if (line.before == null || line.after == null) {
+    // Older saved notes contain label/after pairs even for prose, including quoted colons.
+    const text = line.text ?? (line.label && line.after
+      ? `${line.label}:${/^[”’"']/.test(line.after) ? "" : " "}${line.after}`
+      : line.after ?? line.before ?? "");
+    return <span className="pn-line-text"><RewardText parts={rewardParts(text)} /></span>;
+  }
+  const after = rewardParts(line.after);
+  return <>
+    {line.label && <span className="pn-line-label">{line.label}</span>}
+    <span className="pn-change">
+      <span className="pn-before"><span className="pn-sr">Before: </span><RewardText parts={rewardParts(line.before)} /></span>
+      <span className="pn-arrow" aria-hidden>→</span>
+      <strong className="pn-after"><span className="pn-sr">After: </span>
+        {after.some(part => part.icon) ? <RewardText parts={after} /> : tftChangeSegments(line).map((part, index) =>
+          <span key={index} className={`pn-number is-${part.tone}`}>{part.text}</span>
+        )}
+      </strong>
+    </span>
+  </>;
+}
+
 function EntryCard({ id, section, entry, assets }: { id: string; section: string; entry: TftEntry; assets: Assets | null }) {
   if (!entry.name && entry.groups.length === 0) return null;
   const icon = entryIcon(section, entry, assets);
   const kind = classifyTftChange(entry);
-  const rated = entry.groups.some(group => group.lines.some(line => line.before != null || line.after != null));
+  const rated = !entry.editorial && entry.groups.length > 0;
   const prismatic = isPrismatic(entry);
+  const Heading = entry.heading ? "h4" : "h3";
   return <article id={id} className={`pn-entry is-${kind}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {entry.name && <header className="pn-entry-head">
       <div className="pn-entry-identity">
-        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} />
-        <h3 className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</h3>
+        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} name={entry.name} description={icon.description} />
+        <Heading className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</Heading>
         {rated && <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>}
       </div>
       {entry.context && <p className="pn-context">{entry.context}</p>}
     </header>}
-    <div className="pn-entry-body">
+    {(entry.groups.length > 0 || entry.notes.length > 0 || !!entry.names?.length) && <div className="pn-entry-body">
+      {entry.names && <ul className="tft-pn-names">{entry.names.map(name => {
+        const chip = entryIcon(section, { name }, assets);
+        return <li key={name}><Mark icon={chip.url} cost={chip.cost} name={name} description={chip.description} />{name}</li>;
+      })}</ul>}
       {entry.groups.map((group, index) => <div key={index} className="pn-group">
         {group.title && <h4>{group.title}</h4>}
         <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className="pn-line">
-          {line.label && <span className="pn-line-label">{line.label}</span>}
-          {line.before != null || line.after != null ? <span className="pn-change">
-            {line.before?.trim() && <span className="pn-before"><span className="pn-sr">Before: </span>{line.before}</span>}
-            {line.before?.trim() && line.after != null && <span className="pn-arrow" aria-hidden>→</span>}
-            {line.after != null && <strong className="pn-after"><span className="pn-sr">After: </span>{tftChangeSegments(line, group.title).map((part, partIndex) =>
-              <span key={partIndex} className={`pn-number is-${part.tone}`}>{part.text}</span>
-            )}</strong>}
-          </span> : <span className="pn-line-text">{line.text}</span>}
+          <ChangeLine line={line} />
         </li>)}</ul>
       </div>)}
       {entry.notes.map((note, index) => <p key={index} className="pn-note">{note}</p>)}
-    </div>
+    </div>}
   </article>;
 }
 
