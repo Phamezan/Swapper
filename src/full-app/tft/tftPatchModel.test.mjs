@@ -28,7 +28,7 @@ test("catalog names match apostrophes, slashes, and a leading word", () => {
 });
 
 test("unit cost prefers the catalog and prismatic follows the name", () => {
-  assert.deepEqual(entryIcon("Units", entry("Garen", "1", "2", { cost: 1 }), assets), { url: "garen.webp", cost: 4 });
+  assert.deepEqual(entryIcon("Units", entry("Garen", "1", "2", { cost: 1 }), assets), { url: "garen.webp", cost: 4, id: "DA_Garen" });
   assert.equal(entryIcon("Units", entry("Smeech", "2", "1", { cost: 3 }), assets).cost, 3);
   assert.equal(isPrismatic(entry("Prismatic Tour", "1", "2")), true);
   assert.equal(isPrismatic(entry("Hold the Line", "1", "2")), false);

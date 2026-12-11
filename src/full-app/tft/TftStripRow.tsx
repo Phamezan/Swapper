@@ -177,7 +177,7 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
 
       <div className="tft-strip-board">
         {traits.length > 0 && <div className="tft-strip-traits">
-          {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} />)}
+          {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
         </div>}
         <StripUnits comp={comp} assets={assets} />
       </div>

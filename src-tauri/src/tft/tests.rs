@@ -441,14 +441,14 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
         "unlockCondition": "Field 3 Jazz.",
         "stats": {"hp": 850, "ad": 62, "ar": 40, "mr": 40, "as": 0.8, "mana": 50, "manaStart": 0, "range": 5}
     }]});
-    let items = json!({"items": [{"apiName": "DA_Jazz19_Emblem", "name": "Jazz Emblem", "trait": "DA_Jazz19", "description": "The holder gains Jazz."}]});
+    let items = json!({"items": [{"apiName": "DA_Jazz19_Emblem", "name": "Jazz Emblem", "trait": "DA_Jazz19", "description": "The holder gains Jazz.", "composition": ["DA_Component_Spatula", "DA_Component_BFSword"], "stats": {"ad": 10, "hp": "bad"}}]});
     let augments = json!({"augments": [
         {"apiName": "DA_FlowingTears", "name": "Flowing Tears", "tier": 1, "description": "Gain a Tear."},
         {"apiName": "DA_LegendExample", "name": "Legend Example", "tier": 1, "rarity": "Legend"}
     ]});
     let wisps = json!({"wisps": [{"apiName": "DA_MoonlightRitual18", "name": "Moonlight Ritual"}]});
     let traits =
-        json!({"traits": [{"apiName": "DA_Jazz19", "name": "Jazz", "description": "Gain bonuses for active traits.", "breakpoints": [2, 4], "colors": [1, 5]}]});
+        json!({"traits": [{"apiName": "DA_Jazz19", "name": "Jazz", "description": "Gain bonuses for active traits.", "breakpoints": [2, 4], "colors": [1, 5], "effects": ["(2) Jazz hands", 7]}]});
     let set = parse::academy_set(&champions).unwrap();
     let catalog = parse::catalog(set, &champions, &items, &augments, &wisps, &traits).unwrap();
     let augment = &catalog.assets.augments["DA_FlowingTears"];
@@ -456,6 +456,11 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
     assert_eq!(catalog.assets.items["DA_Jazz19_Emblem"].description.as_deref(), Some("The holder gains Jazz."));
     assert_eq!(catalog.assets.traits["DA_Jazz19"].description.as_deref(), Some("Gain bonuses for active traits."));
     assert_eq!(augment.tier, Some(1));
+    let item = &catalog.assets.items["DA_Jazz19_Emblem"];
+    assert_eq!(item.composition, ["DA_Component_Spatula", "DA_Component_BFSword"]);
+    assert_eq!(item.stats.get("ad"), Some(&10.0));
+    assert_eq!(item.stats.len(), 1);
+    assert_eq!(catalog.assets.traits["DA_Jazz19"].effects, ["(2) Jazz hands"]);
     assert_eq!(catalog.assets.champion_costs["DA_Vayne19"], 4);
     let card = &catalog.assets.champion_cards["DA_Vayne19"];
     assert_eq!(card.mana, Some(50));

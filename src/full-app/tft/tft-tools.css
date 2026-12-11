@@ -343,12 +343,7 @@
   width: 100%; min-width: 0; overflow-wrap: normal; word-break: normal; text-overflow: ellipsis;
 }
 .tool-aug img { width: 40px; height: 40px; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: 6px; background: var(--ui-surface-3); object-fit: contain; }
-.tool-augment-tooltip.ui-tooltip { width: min(320px, 85vw); max-width: none; white-space: normal; }
-.tool-aug-pop { display: grid; gap: 8px; text-align: left; }
-.tool-aug-title { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.tool-aug-title img { width: 40px; height: 40px; object-fit: contain; }
-.tool-aug-pop p { margin: 0; white-space: pre-line; font-size: 13px; line-height: 1.4; }
-.tool-aug-rating { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--ui-line-2); padding-top: 6px; font-size: 12px; }
+.tool-aug-rating { display: flex; align-items: center; gap: 8px; margin: 0 14px; border-top: 1px solid var(--ui-line-2); padding-block: 8px; font-size: 12px; }
 .tool-aug-rating img { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; }
 .tool-aug-rating strong { margin-left: auto; }
 

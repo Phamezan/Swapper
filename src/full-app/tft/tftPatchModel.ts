@@ -35,8 +35,8 @@ export function tftPatchView(article: TftNotes, version?: string): TftNotes {
   return step ? { ...article, patch: step.version, date: step.date, sections: step.sections } : article;
 }
 
-export type TftIcon = { url: string | null; cost: number | null; description?: string };
-export type TftOverviewLink = { anchor: string; name: string; cost: number | null; icon: string | null; description?: string; prismatic: boolean; kind: ChangeKind };
+export type TftIcon = { url: string | null; cost: number | null; id?: string; description?: string };
+export type TftOverviewLink = { anchor: string; id?: string; name: string; cost: number | null; icon: string | null; description?: string; prismatic: boolean; kind: ChangeKind };
 export type TftOverview = {
   nerfs: TftOverviewLink[];
   buffs: TftOverviewLink[];
@@ -98,7 +98,8 @@ export function entryIcon(section: string, entry: Pick<TftEntry, "name"> & Parti
   const catalogCost = section === "Units" && hit ? assets?.champion_costs?.[hit.id] : undefined;
   const description = (section === "Units" && hit ? assets?.champion_cards?.[hit.id]?.ability || hit.asset.description
     : hit?.asset.description ?? quest?.description)?.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").trim();
-  return { url: hit?.asset.icon_url ?? quest?.icon_url ?? null, cost: catalogCost ?? entry.cost ?? null, ...(description ? { description } : {}) };
+  const id = hit?.id ?? (quest ? "DA_19_KDAPrismaticTour" : undefined);
+  return { url: hit?.asset.icon_url ?? quest?.icon_url ?? null, cost: catalogCost ?? entry.cost ?? null, ...(id ? { id } : {}), ...(description ? { description } : {}) };
 }
 
 export function isPrismatic(entry: TftEntry) {
@@ -252,7 +253,7 @@ export function tftOverview(sections: TftSection[], assets: PatchAssets): TftOve
       overview.counts[kind]++;
       const key = title === "Units" ? (kind === "nerf" ? "nerfs" : kind === "buff" ? "buffs" : "adjusted")
         : title === "Traits" ? "traits" : title === "Items" ? "items" : "augments";
-      overview[key].push({ anchor, name: entry.name, cost: icon.cost, icon: icon.url, description: icon.description, kind, prismatic: isPrismatic(entry) });
+      overview[key].push({ anchor, id: icon.id, name: entry.name, cost: icon.cost, icon: icon.url, description: icon.description, kind, prismatic: isPrismatic(entry) });
     }
   }
   return overview;

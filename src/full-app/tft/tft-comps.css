@@ -1,3 +1,4 @@
+@import "./tft-hover-card.css";
 .dashboard-main:has(> .tft-comps) { background-color: var(--ui-surface-1); }
 
 .tft-comps {
@@ -284,16 +285,6 @@
   clip-path: var(--tft-hex);
 }
 .tft-unit-frame .tft-art { clip-path: var(--tft-hex); }
-.tft-art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--ui-surface-3);
-  color: var(--ui-text-2);
-  font-size: var(--ui-caption);
-}
-.tft-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tft-unit-items, .tft-unit-stars {
   position: absolute;
   inset-inline: 0;
@@ -600,39 +591,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   transform-origin: var(--radix-popover-content-transform-origin);
   animation: tft-pop-in 160ms cubic-bezier(.23, 1, .32, 1);
 }
-.tft-unit-splash { position: relative; min-height: 108px; display: flex; align-items: flex-end; padding: 14px 14px 12px; overflow: hidden; }
-.tft-unit-splash img { position: absolute; inset: 0; width: 100%; height: 148px; object-fit: cover; object-position: center 18%; opacity: .55; }
-.tft-unit-splash::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-surface-0) 45%, transparent), color-mix(in srgb, var(--ui-surface-0) 72%, transparent) 42%, var(--ui-surface-2)); }
-.tft-unit-splash > div { position: relative; z-index: 1; display: grid; gap: 4px; }
-.tft-unit-splash strong { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
-.tft-unit-role, .tft-unit-rec > span { color: var(--ui-text-2); font-size: 13px; }
-.tft-unit-role { display: flex; align-items: center; gap: 8px; }
-.tft-unit-cost { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-gold); font-weight: 700; }
-.tft-coin { flex: none; }
-.tft-unit-traits, .tft-unit-ability, .tft-unit-unlock, .tft-unit-rec { padding: 8px 14px 10px; }
-.tft-unit-traits { display: grid; gap: 6px; }
-.tft-unit-traits > span { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.tft-unit-traits .tft-art { width: 22px; height: 22px; }
-.tft-unit-ability { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 4px; align-items: center; }
-.tft-unit-ability[data-icon] { grid-template-columns: 40px 1fr auto; }
-.tft-unit-ability img { width: 40px; height: 40px; border: 1px solid var(--ui-line-3); border-radius: 4px; object-fit: cover; background: var(--ui-surface-3); }
-.tft-unit-ability strong { font-size: 14px; font-weight: 700; }
-.tft-unit-ability em { color: var(--ui-info); font-style: normal; font-size: 13px; font-weight: 650; }
-.tft-unit-ability p { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
-.tft-unit-ability [data-tone="ad"] { color: #e06c4e; font-weight: 650; }
-.tft-unit-ability [data-tone="ap"] { color: #4ea8de; font-weight: 650; }
-.tft-unit-ability [data-tone="true"] { color: var(--ui-text-1); font-weight: 650; }
-.tft-unit-ability [data-tone="armor"] { color: #c4a574; font-weight: 650; }
-.tft-unit-ability [data-tone="mr"] { color: var(--ui-info); font-weight: 650; }
-.tft-unit-ability [data-tone="health"] { color: var(--ui-win); font-weight: 650; }
-.tft-unit-ability [data-tone="as"], .tft-unit-ability [data-tone="mana"] { color: var(--ui-text-1); font-weight: 650; }
-.tft-unit-unlock { display: grid; gap: 4px; margin: 0 14px 8px; padding: 8px 10px; border: 1px solid var(--ui-gold); border-radius: 4px; }
-.tft-unit-unlock strong { display: flex; align-items: center; gap: 6px; color: var(--ui-gold); font-size: 12px; font-weight: 650; }
-.tft-unit-unlock p { margin: 0; color: var(--ui-text-2); font-size: 13px; font-style: italic; line-height: 1.4; }
-.tft-unit-rec > span { display: block; margin-bottom: 6px; font-weight: 650; color: var(--ui-text-1); }
-.tft-unit-rec > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.tft-unit-item { display: block; }
-.tft-unit-item .tft-art { width: 32px; height: 32px; border-radius: 4px; }
 @keyframes tft-pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @media (max-width: 1250px) {
   .tft-comps { --tft-bleed-x: 24px; --tft-bleed-top: 24px; --tft-bleed-bottom: 24px; }

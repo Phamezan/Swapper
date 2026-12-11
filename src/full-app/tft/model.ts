@@ -74,7 +74,10 @@ export type ChampionCard = {
 };
 
 export type CompList = { data: Comp[]; fetched_at: number; stale: boolean };
-export type Asset = { name: string; icon_url: string | null; description?: string | null; tier?: number | null };
+export type Asset = {
+  name: string; icon_url: string | null; description?: string | null; tier?: number | null;
+  composition?: string[]; stats?: Record<string, number>; effects?: string[]; rules?: string[];
+};
 export type Assets = {
   set: number;
   champions: Record<string, Asset>;
@@ -195,8 +198,18 @@ const STAT_TONE: Record<string, string> = {
 
 export type AbilityPart = { text: string; tone?: string };
 
+/** Drops runtime-only blocks and the bare number TFTAcademy sometimes leaves after a sentence or at the end. */
+function cleanText(source: string) {
+  return source.replace(/\r/g, "").replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<TFTConditionalStyle[^>]*>[^<]*<\/>/g, "")
+    .replace(/([.!?])[ \t]+\d+[ \t]*(?=\n|$)/g, "$1")
+    .replace(/\n\s*\n\s*\d+\s*$/, "")
+    .trim();
+}
+
 /** TFTAcademy wraps scaling numbers in `<stat type="ad">`. Anything else is plain text. */
-export function abilityParts(source: string): AbilityPart[] {
+export function abilityParts(raw: string): AbilityPart[] {
+  const source = cleanText(raw);
   const parts: AbilityPart[] = [];
   const pattern = /<stat\s+type="([^"]*)">([^<]*)<\/stat>/gi;
   let cursor = 0;
@@ -224,10 +237,47 @@ export function manaLabel(start: number | null | undefined, total: number | null
   return `${start}/${total}`;
 }
 
-export function splashUrl(name: string) {
+const CDRAGON_CHARACTERS = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters";
+// MetaTFT's set originals are 4000 px wide; its CDN resizes them.
+const SET_SPLASHES = "https://cdn.metatft.com/cdn-cgi/image/width=640,format=auto/file/metatft/championsplashes";
+
+/** Splash candidates, best first: the set's own art for this unit, then the base League splash. */
+export function unitSplashUrls(apiName: string, name: string): string[] {
+  const urls: string[] = [];
+  if (/^\w+$/.test(apiName)) urls.push(`${SET_SPLASHES}/${apiName.toLowerCase()}.png`);
   const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (!slug) return null;
-  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/${slug}/skins/base/images/${slug}_splash_centered_0.jpg`;
+  if (slug) urls.push(`${CDRAGON_CHARACTERS}/${slug}/skins/base/images/${slug}_splash_centered_0.jpg`);
+  return urls;
+}
+
+export const STATS: Record<string, { name: string; icon: string; percent?: boolean }> = {
+  hp: { name: "Health", icon: "lol/statsicon/scalehealth" },
+  ar: { name: "Armor", icon: "lol/statsicon/scalearmor" },
+  mr: { name: "Magic Resist", icon: "lol/statsicon/scalemr" },
+  ad: { name: "Attack Damage", icon: "lol/statsicon/scalead", percent: true },
+  ap: { name: "Ability Power", icon: "lol/statsicon/scaleap", percent: true },
+  as: { name: "Attack Speed", icon: "lol/statsicon/scaleas", percent: true },
+  crit: { name: "Critical Strike Chance", icon: "lol/statsicon/scalecrit", percent: true },
+  mana: { name: "Mana", icon: "lol/statsicon/scalemana" },
+  manaRegen: { name: "Mana Regen", icon: "tft/tft_manaregenicon" },
+  ov: { name: "Omnivamp", icon: "lol/statsicon/scalesv", percent: true },
+  dr: { name: "Durability", icon: "lol/statsicon/scaledr", percent: true },
+};
+
+export function itemStats(stats?: Record<string, number>) {
+  return Object.entries(stats ?? {}).flatMap(([key, value]) => {
+    const stat = STATS[key];
+    return stat && value ? [{ key, name: stat.name, icon: stat.icon, value: `+${value}${stat.percent ? "%" : ""}` }] : [];
+  });
+}
+
+/** `(2) text` rows. Falls back to bare breakpoints when the catalog sends no texts. */
+export function effectRows(effects?: string[], breakpoints?: number[]): { need: number | null; text: string }[] {
+  if (!effects?.length) return [...new Set(breakpoints ?? [])].map(need => ({ need, text: "" }));
+  return effects.map(effect => {
+    const match = /^\s*\((\d+)\)\s*([\s\S]*)$/.exec(effect);
+    return match ? { need: Number(match[1]), text: match[2] } : { need: null, text: effect };
+  });
 }
 
 /** Same source and main carry, at least three shared units, and at least half the smaller board. */
