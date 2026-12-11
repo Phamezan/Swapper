@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { avgTone, chartPoints, divisionFill, filterQueue, gamesLabel, lpDelta, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpDelta, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
+
+test("match duration shows minutes and zero-padded seconds", () => {
+  assert.equal(durationLabel(2052.8), "34:12");
+  assert.equal(durationLabel(1801), "30:01");
+  assert.equal(durationLabel(0), null);
+});
 
 test("summary uses every game and keeps the newest 20 placements", () => {
   const games = Array.from({ length: 22 }, (_, index) => game(index % 8 + 1, { level: index < 2 ? null : 8 }));
@@ -57,7 +63,11 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   const chart = chartPoints([
     { at: 2_000_000, tier: "DIAMOND", division: "IV", lp: 41 },
     { at: 1_000_000, tier: "DIAMOND", division: "IV", lp: 20 },
-  ], [game(3, { at: 1_000_000 + 60_000 }), game(8, { at: 9_000_000 })], 20);
+  ], [
+    game(3, { ended_at: 1_000_000 + 180_000 }),
+    game(1, { ended_at: 2_000_000 - 180_001 }),
+    game(8, { at: 2_000_000 }),
+  ], 20);
   assert.deepEqual(chart.map(point => point.placement), [3, undefined]);
   assert.equal(rows.traits[0].id, "KDA");
   assert.equal(rows.traits[0].games, 2);

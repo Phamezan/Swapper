@@ -31,6 +31,7 @@ export type LobbyPlayer = {
 export type SavedGame = {
   id: number;
   at?: number | null;
+  ended_at?: number | null;
   queue: string;
   placement: number;
   level?: number | null;
@@ -174,9 +175,9 @@ export function avgTone(avg: number) {
 }
 
 export function durationLabel(seconds?: number | null) {
-  if (seconds == null || !(seconds > 0)) return null;
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  return `${minutes}m`;
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 const PLACEMENT_MATCH_MS = 3 * 60 * 1000;
@@ -188,8 +189,8 @@ export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
     let placement: number | undefined;
     let best = PLACEMENT_MATCH_MS + 1;
     for (const game of games) {
-      if (game.at == null) continue;
-      const gap = Math.abs(game.at - point.at);
+      if (game.ended_at == null) continue;
+      const gap = Math.abs(game.ended_at - point.at);
       if (gap <= PLACEMENT_MATCH_MS && gap < best) {
         placement = game.placement;
         best = gap;

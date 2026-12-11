@@ -248,59 +248,69 @@ export function tftPreview(params: URLSearchParams) {
       pinned = typeof id === "string" ? id : null;
       return null;
     },
-    tft_dashboard: () => dashboardFixture(),
+    tft_dashboard: () => dashboardFixture(params.get("tft-rank") === "hidden"),
   };
 }
 
 const boardIds = Object.values(unitIds);
 const previewNames = ["Velvet Tempo#EUW", "Kettle Drum#NA1", "Mossy Arpeggio#777", "Low End Theory#EUW", "Paper Lantern#1902", "Bramble Choir#EUW", "Static Bloom#3310", "North Switch#TFT"];
 
-function previewBoard(shift: number, items: string[]) {
-  return [0, 1, 2, 3, 4, 5, 6].map(index => ({
-    api_name: boardIds[(shift + index) % boardIds.length],
-    stars: index === 0 ? 3 : 2,
-    items: index === 0 ? items : [],
+function previewBoard(shift: number, items: string[], level: number) {
+  return Array.from({ length: level }, (_, index) => ({
+    api_name: boardIds[(shift * 5 + index) % boardIds.length],
+    stars: index === 0 && shift % 4 === 0 ? 3 : index % 4 === 0 ? 1 : 2,
+    items: index < 2 ? items : [],
   }));
 }
 
-function dashboardFixture() {
+function dashboardFixture(hideRank: boolean) {
   const now = Date.now();
-  const traits = ["DA_KDA19", "DA_Heartsteel19", "DA_Choreographer19", "DA_Prodigy19"];
+  const traits = ["DA_KDA19", "DA_Heartsteel19", "DA_Choreographer19", "DA_Prodigy19", "DA_Bodyguard19"];
   const items = ["DA_SpearOfShojin", "DA_RabadonsDeathcap", "DA_JeweledGauntlet"];
   const augments = ["DA_GlassCannon_Gold", "DA_Staffsmith", "DA_CommerceCore"];
-  const games = Array.from({ length: 12 }, (_, index) => {
-    const placement = [1, 4, 2, 8, 3, 5, 1, 6, 2, 7, 4, 3][index];
+  const recent = [2, 1, 4, 6, 3, 1, 5, 2, 8, 4, 3, 2, 7, 1, 4, 5, 2, 3, 6, 4];
+  const spread = [13, 15, 14, 13, 10, 9, 7, 5];
+  const earlier = spread.flatMap((count, index) =>
+    Array<number>(count - recent.filter(place => place === index + 1).length).fill(index + 1));
+  const placements = [...recent, ...earlier];
+  const nowOffset = 38 * 60_000;
+  const games = placements.map((placement, index) => {
+    const level = placement <= 3 ? 9 : placement === 8 ? 7 : 8;
+    const comp = index % traits.length;
     const lobby = previewNames.map((name, seat) => ({
-      name, placement: ((placement + seat - 1) % 8) + 1, level: 7 + (seat % 3), me: seat === 0,
-      units: previewBoard(index + seat, items),
+      name, placement: ((placement + seat - 1) % 8) + 1, level: seat === 0 ? level : 7 + (seat % 4), me: seat === 0,
+      units: previewBoard(comp + seat, items, seat === 0 ? level : 7 + (seat % 4)),
       traits: [
-        { api_name: traits[(seat === 0 ? index % 3 : index + seat) % traits.length], count: seat === 0 ? 5 : 3, style: 3 },
-        { api_name: traits[(seat === 0 ? (index % 3) + 1 : index + seat + 1) % traits.length], count: 2, style: 1 },
+        { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
+        { api_name: traits[(comp + seat + 1) % traits.length], count: 2, style: 1 },
       ],
       augments: [0, 1, 2].map(step => augments[(index + seat + step) % augments.length]),
     })).sort((a, b) => a.placement - b.placement);
     const me = lobby.find(player => player.me)!;
     return {
-      id: 9000 + index, at: now - index * 3600_000, queue: index === 4 ? "double" : "ranked",
-      placement, level: 8, duration: 1680 + index * 45, lp_delta: index % 2 ? -24 : 34, set: 19,
-      units: previewBoard(index % 3, items), traits: me.traits, augments: me.augments, lobby,
+      id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
+      queue: index % 11 === 10 ? "double" : "ranked",
+      placement, level, duration: 2052 - index % 11 * 49, lp_delta: [48, 34, 22, 10, -12, -24, -36, -46][placement - 1], set: 19,
+      units: me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });
-  const lp = Array.from({ length: 24 }, (_, index) => ({
-    at: now - (23 - index) * 86_400_000,
-    tier: index < 8 ? "PLATINUM" : "DIAMOND",
-    division: index < 8 ? "I" : "IV",
-    lp: index < 8 ? 40 + index * 7 : 10 + (index - 8) * 2,
+  const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 241];
+  const lp = scores.map((score, index) => ({
+    at: games[scores.length - index - 1].ended_at + (index % 7 === 0 ? 240_000 : 60_000),
+    tier: score < 200 ? "EMERALD" : "DIAMOND",
+    division: score < 0 ? "III" : score < 100 ? "II" : score < 200 ? "I" : "IV",
+    lp: (score + 100) % 100,
   })).reverse();
-  games.forEach((game, index) => { if (lp[index]) game.at = lp[index].at; });
   return {
-    fetched_at: Math.floor(now / 1000) - 600,
+    fetched_at: Math.floor(now / 1000) - 240,
     stale: false,
     set: 19,
     region: "EUW",
-    source: "lolchess",
-    ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
-    double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 3.9 },
-    lp, games,
+    source: hideRank ? null : "lolchess",
+    ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
+      ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
+      double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },
+      lp, games,
+    }),
   };
 }
