@@ -11,15 +11,33 @@ fn half_written(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof)
 }
 
-/// Stores the game in `source` unless its `gameId` is already stored.
+fn game_length(game: &serde_json::Value) -> u64 {
+    game["statsBlock"]["gameLengthSeconds"].as_u64().unwrap_or(0)
+}
+
+/// The client writes a stub with the same `gameId` when a game starts (every `ffaStanding`
+/// is -1), then the real file at the end; only the real one counts as finished.
+fn finished(game: &serde_json::Value) -> bool {
+    game["statsBlock"]["players"]
+        .as_array()
+        .map_or(true, |players| players.is_empty() || players.iter().any(|p| p["ffaStanding"].as_i64().unwrap_or(1) > 0))
+}
+
+/// Stores the finished game in `source`, replacing a stored copy of the same `gameId`
+/// only when the new one is longer (a stub saved by older builds, or a mid-game write).
 fn store(source: &Path, dir: &Path) -> io::Result<bool> {
     let bytes = fs::read(source)?;
-    let id = serde_json::from_slice::<serde_json::Value>(&bytes)?["gameId"]
-        .as_u64()
-        .ok_or(io::ErrorKind::InvalidData)?;
-    let target = dir.join(format!("{id}.json"));
-    if target.exists() {
+    let game = serde_json::from_slice::<serde_json::Value>(&bytes)?;
+    let id = game["gameId"].as_u64().ok_or(io::ErrorKind::InvalidData)?;
+    if !finished(&game) {
         return Ok(false);
+    }
+    let target = dir.join(format!("{id}.json"));
+    if let Ok(stored) = fs::read(&target) {
+        let stored = serde_json::from_slice::<serde_json::Value>(&stored).unwrap_or_default();
+        if finished(&stored) && game_length(&stored) >= game_length(&game) {
+            return Ok(false);
+        }
     }
     fs::create_dir_all(dir)?;
     // Renamed into place, so a crash cannot leave a partial game that blocks the retry.
@@ -115,6 +133,28 @@ mod tests {
         fs::write(&source, r#"{"gameId":8070706331}"#).unwrap();
         store(&source, &dir).unwrap();
         assert_eq!(count(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn skips_start_stub_and_replaces_a_stored_stub_with_the_real_game() {
+        let root = std::env::temp_dir().join(format!("swapper-tft-{}", uuid::Uuid::new_v4()));
+        let (source, dir) = (root.join("TFTEoGStats.json"), root.join("tft-history"));
+        fs::create_dir_all(&root).unwrap();
+        let stub = r#"{"gameId":7,"statsBlock":{"gameLengthSeconds":21,"players":[{"ffaStanding":-1},{"ffaStanding":-1}]}}"#;
+        let real = r#"{"gameId":7,"statsBlock":{"gameLengthSeconds":1904,"players":[{"ffaStanding":5},{"ffaStanding":1}]}}"#;
+
+        fs::write(&source, stub).unwrap();
+        assert!(!store(&source, &dir).unwrap());
+        assert!(!dir.join("7.json").exists());
+
+        // An older build saved the stub; the real file must replace it.
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("7.json"), stub).unwrap();
+        fs::write(&source, real).unwrap();
+        assert!(store(&source, &dir).unwrap());
+        assert_eq!(fs::read_to_string(dir.join("7.json")).unwrap(), real);
+        assert!(!store(&source, &dir).unwrap());
         fs::remove_dir_all(root).unwrap();
     }
 
