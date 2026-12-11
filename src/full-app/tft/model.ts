@@ -31,7 +31,12 @@ export type Comp = {
   early_units: Unit[];
   carousel: string[];
   alt_builds?: Unit[];
+  avg_place?: number | null;
+  top4_rate?: number | null;
+  pick_rate?: number | null;
 };
+
+export type OverviewView = "cards" | "compact" | "strip";
 
 export type LevelBoard = {
   level: number;
@@ -272,6 +277,73 @@ export function compGroups(comps: Comp[]): CompGroup[] {
     groups.push({ comp: best, variants: members });
   }
   return groups;
+}
+
+/** All comp groups for a tier, without default truncation. */
+export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
+  return groups.filter(group => tierGroup(group.comp) === tier);
+}
+
+/** Real champions in board order (front-to-back, left-to-right), then unplaced units in source order. */
+export function orderedBoardUnits(comp: Comp, assets?: Assets): Unit[] {
+  const real = assets ? comp.units.filter(unit => isBoardChampion(unit.api_name, assets)) : comp.units;
+  const placed: { unit: Unit; index: number }[] = [];
+  const unplaced: Unit[] = [];
+  for (const unit of real) {
+    if (unit.board_index != null && unit.board_index >= 0 && unit.board_index < 28) {
+      placed.push({ unit, index: unit.board_index });
+    } else {
+      unplaced.push(unit);
+    }
+  }
+  placed.sort((a, b) => a.index - b.index);
+  return [...placed.map(entry => entry.unit), ...unplaced];
+}
+
+export type VariantDiff = {
+  addedUnits: Unit[];
+  itemChanges: { unit: Unit; addedItems: string[] }[];
+  styleChanged: boolean;
+  summary: string;
+};
+
+/** Concise diff between the family's lead comp and a variant (units, items, style). */
+export function variantDiff(base: Comp, variant: Comp, assets?: Assets): VariantDiff {
+  const baseIds = new Set(base.units.map(unit => unit.api_name));
+  const baseById = new Map(base.units.map(unit => [unit.api_name, unit]));
+  const realUnits = assets ? variant.units.filter(unit => isBoardChampion(unit.api_name, assets)) : variant.units;
+  const addedUnits = realUnits
+    .filter(unit => !baseIds.has(unit.api_name))
+    .sort((a, b) => b.items.length - a.items.length);
+
+  const itemChanges: { unit: Unit; addedItems: string[] }[] = [];
+  for (const unit of realUnits) {
+    const prev = baseById.get(unit.api_name);
+    if (!prev || !unit.items.length) continue;
+    const prevItems = new Set(prev.items);
+    const addedItems = unit.items.filter(item => !prevItems.has(item));
+    if (addedItems.length) itemChanges.push({ unit, addedItems });
+  }
+
+  const basePlan = planLabel(base);
+  const nextPlan = planLabel(variant);
+  const styleChanged = Boolean(nextPlan && nextPlan !== basePlan);
+
+  const parts: string[] = [];
+  if (addedUnits.length) {
+    parts.push(addedUnits.slice(0, 2).map(unit => `+${assetName(unit.api_name, assets?.champions[unit.api_name])}`).join(", "));
+  }
+  if (itemChanges.length && !addedUnits.length) {
+    const first = itemChanges[0];
+    const champ = assetName(first.unit.api_name, assets?.champions[first.unit.api_name]);
+    const item = assetName(first.addedItems[0], assets?.items[first.addedItems[0]]);
+    parts.push(`${champ}: ${item}`);
+  }
+  if (styleChanged && nextPlan) parts.push(nextPlan);
+  if (!parts.length && variant.units.length !== base.units.length) {
+    parts.push(`${variant.units.length} units`);
+  }
+  return { addedUnits, itemChanges, styleChanged, summary: parts.join(" · ") };
 }
 
 export function readStored(key: string) {
