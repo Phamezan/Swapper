@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { memo, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { tierLabel, type CompGroup, type Fit, type Source, type Tier } from "./model";
 import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
@@ -8,10 +8,10 @@ export type RailTier = { tier: Tier; groups: CompGroup[] };
 export const tierSectionId = (tier: Tier) => `tft-section-${tier}`;
 
 /** `fits` rates each lead id against the held components. Undefined when nothing is held. */
-export function TftTierRail({ tiers, source, fits }: { tiers: RailTier[]; source: Source; fits?: Map<string, Fit> }) {
+export const TftTierRail = memo(function TftTierRail({ tiers, source, fits }: { tiers: RailTier[]; source: Source; fits?: Map<string, Fit> }) {
   const rail = useRef<HTMLElement>(null);
   const [peek, setPeek] = useState<Tier | null>(null);
-  const sections = tiers.map(({ tier }) => ({ id: tierSectionId(tier) }));
+  const sections = useMemo(() => tiers.map(({ tier }) => ({ id: tierSectionId(tier) })), [tiers]);
   const aimed = useRef<string | null>(null);
   const active = useScrollSpy(rail, sections, .2, aimed);
   useRailMarker(rail, active);
@@ -66,4 +66,4 @@ export function TftTierRail({ tiers, source, fits }: { tiers: RailTier[]; source
       })}</ul>
     </div>
   </nav>;
-}
+});

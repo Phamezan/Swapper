@@ -1,5 +1,5 @@
 import { Pin } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { GaugeIcon } from "@/components/icons/gauge-icon";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -77,7 +77,7 @@ function StripUnit({ unit, assets, carryRole, added }: { unit: Unit; assets?: As
 }
 
 /** `base` is the family comp: units it lacks get the added ring. */
-function StripUnits({ comp, base, assets }: { comp: Comp; base?: Comp; assets?: Assets }) {
+const StripUnits = memo(function StripUnits({ comp, base, assets }: { comp: Comp; base?: Comp; assets?: Assets }) {
   const carryIds = new Set(carries(comp).map(unit => unit.api_name));
   const baseIds = base && new Set(base.units.map(unit => unit.api_name));
   return <div className="tft-strip-units">
@@ -88,7 +88,7 @@ function StripUnits({ comp, base, assets }: { comp: Comp; base?: Comp; assets?: 
         added={baseIds && !baseIds.has(unit.api_name)} />;
     })}
   </div>;
-}
+});
 
 function StyleTag({ comp }: { comp: Comp }) {
   const text = planLabel(comp);

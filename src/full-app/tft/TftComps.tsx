@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pin } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
+import { NearViewport } from "../NearViewport";
 import { Tooltip } from "../ui/Tooltip";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { CompsIcon } from "../ui/icons";
@@ -21,6 +22,24 @@ import {
 import "./tft-comps.css";
 
 type LoadState = { source: Source; result?: CompList };
+type CacheEntry<T> = { value?: T; checkedAt?: number; pending?: Promise<T> };
+const assetsCache: CacheEntry<Assets> = {};
+const compLists = new Map(SOURCES.map(source => [source, {} as CacheEntry<CompList>]));
+const noDetails: Record<string, Comp> = {};
+const CACHE_RECHECK_MS = 60_000;
+
+function refreshCached<T>(entry: CacheEntry<T>, request: () => Promise<T>): Promise<T> {
+  if (entry.pending) return entry.pending;
+  if (entry.value && entry.checkedAt && Date.now() - entry.checkedAt < CACHE_RECHECK_MS) return Promise.resolve(entry.value);
+  entry.pending = request().then(value => {
+    entry.value = value;
+    entry.checkedAt = Date.now();
+    return value;
+  }).finally(() => { entry.pending = undefined; });
+  return entry.pending;
+}
+
+const OverviewBoard = memo(Board);
 
 function assetsFor(comp: Comp, assets?: Assets | null) {
   return assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
@@ -34,13 +53,26 @@ function storedSource(): Source {
   return SOURCES.find(source => source === saved) ?? "TFTAcademy";
 }
 
+function loadCompList(source: Source) {
+  return refreshCached(compLists.get(source)!, () => invoke<CompList>("tft_comp_list", { source }));
+}
+
+function loadAssets() {
+  return refreshCached(assetsCache, () => invoke<Assets>("tft_assets"));
+}
+
+export function prefetchTftComps() {
+  void loadCompList(storedSource()).catch(() => {});
+  void loadAssets().catch(() => {});
+}
+
 function storedView(): OverviewView {
   const saved = readStored(VIEW_KEY);
   return saved === "cards" || saved === "strip" || saved === "compact" ? saved : "compact";
 }
 
-function CompCard({ group, assets, pinnedId, busy, fit, onOpen, onPin }: {
-  group: CompGroup; assets?: Assets; pinnedId: string | null; busy: boolean; fit?: Fit;
+function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: {
+  group: CompGroup; assets?: Assets; pinnedId: string | null; busy: boolean; fit?: Fit; eager: boolean;
   onOpen: (comp: Comp) => void; onPin: (id: string) => void;
 }) {
   const [activeId, setActiveId] = useState(group.comp.id);
@@ -53,8 +85,10 @@ function CompCard({ group, assets, pinnedId, busy, fit, onOpen, onPin }: {
 
   return <article className="tft-card" data-pinned={pinned} data-tft-group={group.comp.id} data-fit={fit} onClick={() => onOpen(comp)}>
     <div className="tft-card-stage" data-covered={featured.length > 0}>
-      <Board units={comp.units} assets={assets} id={comp.id} />
-      <CarryLayer units={featured} assets={assets} />
+      <NearViewport className="tft-card-board" eager={eager}>
+        <OverviewBoard units={comp.units} assets={assets} id={comp.id} />
+        <CarryLayer units={featured} assets={assets} />
+      </NearViewport>
       {pinned && <span className="tft-pin-mark" aria-hidden><Pin size={14} /></span>}
     </div>
     <div className="tft-card-footer">
@@ -146,6 +180,7 @@ function CompSkeleton() {
 export default function TftComps() {
   const root = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
+  const returnBoardId = useRef<string | null>(null);
   const transition = useRef<ViewTransition | null>(null);
   const pinRevision = useRef(0);
   const pinPending = useRef(false);
@@ -153,7 +188,7 @@ export default function TftComps() {
   const [view, setView] = useState<OverviewView>(storedView);
   const [styles, setStyles] = useState<StyleFilter[]>([]);
   const [load, setLoad] = useState<LoadState>();
-  const [assets, setAssets] = useState<Assets | null>();
+  const [assets, setAssets] = useState<Assets | null | undefined>(() => assetsCache.value);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState("");
   const [pinned, setPinned] = useState<string | null>(null);
@@ -161,7 +196,10 @@ export default function TftComps() {
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
   const [selected, setSelected] = useState<Comp | null>(null);
-  const [details, setDetails] = useState<Record<string, Comp>>({});
+  const casitaVersion = compLists.get("La Casita")?.value?.fetched_at;
+  const detailCache = useMemo(() => new Map<string, Promise<Comp | null>>(), [casitaVersion]);
+  const [detailSnapshot, setDetailSnapshot] = useState<{ cache: typeof detailCache; comps: Record<string, Comp> }>();
+  const details = detailSnapshot?.cache === detailCache ? detailSnapshot.comps : noDetails;
   const [metaPositions, setMetaPositions] = useState<Record<string, Record<string, number>>>({});
   const requestedPositions = useRef(new Set<string>());
   const mounted = useRef(true);
@@ -177,18 +215,23 @@ export default function TftComps() {
 
   useEffect(() => {
     let active = true;
-    void invoke<CompList>("tft_comp_list", { source }).then(
-      result => { if (active) setLoad({ source, result }); },
-      () => { if (active) setLoad({ source }); },
+    void loadCompList(source).then(
+      result => {
+        if (active) setLoad(previous => previous?.source === source && previous.result === result ? previous : { source, result });
+      },
+      () => {
+        const cached = compLists.get(source)?.value;
+        if (active) setLoad({ source, result: cached && { ...cached, stale: true } });
+      },
     );
     return () => { active = false; };
   }, [source, retry]);
 
   useEffect(() => {
     let active = true;
-    void invoke<Assets>("tft_assets").then(
+    void loadAssets().then(
       result => { if (active) setAssets(result); },
-      () => { if (active) setAssets(null); },
+      () => { if (active) setAssets(assetsCache.value ?? null); },
     );
     return () => { active = false; };
   }, [retry]);
@@ -205,7 +248,6 @@ export default function TftComps() {
 
   useEffect(() => {
     let active = true;
-    setPinBusy(true);
     const stop = listen("tft_pinned_comp_cleared", () => { if (active) void readPin(); });
     const initialize = async () => {
       if (!active) return;
@@ -245,6 +287,7 @@ export default function TftComps() {
     if (next) listScroll.current = scroller?.scrollTop ?? 0;
     const findBoard = () => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(comp.id)}"]`);
     const update = () => {
+      returnBoardId.current = next ? null : comp.id;
       flushSync(() => setSelected(next));
       if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
       const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
@@ -287,68 +330,103 @@ export default function TftComps() {
   }
 
   const current = load?.source === source ? load : undefined;
-  const result = current?.result;
+  const result = current ? current.result : compLists.get(source)?.value;
   const search = query.trim().toLowerCase();
-  const placed = (result?.data ?? []).map(comp => {
+  const placed = useMemo(() => (result?.data ?? []).map(comp => {
     const resolved = details[comp.id] ?? comp;
     return resolved.source === "MetaTFT" ? applyBoardPositions(resolved, metaPositions[resolved.id]) : resolved;
-  });
-  const comps = placed.filter(comp => {
+  }), [result?.data, details, metaPositions]);
+  // Filter before grouping so a search still hits every variant name, then collapse the matches.
+  const groups = useMemo(() => compGroups(placed.filter(comp => {
+    const catalog = assetsFor(comp, assets);
     if (styles.length) {
-      const cost = assetsFor(comp, assets)?.champion_costs[comp.main_champion ?? ""];
+      const cost = catalog?.champion_costs[comp.main_champion ?? ""];
       if (!styleKeys(comp, cost).some(key => styles.includes(key))) return false;
     }
     if (!search) return true;
-    const catalog = assetsFor(comp, assets);
     return [
       comp.name,
       ...comp.units.map(unit => assetName(unit.api_name, catalog?.champions[unit.api_name])),
       ...traitRows(comp, catalog).map(row => assetName(row.id, catalog?.traits[row.id])),
     ].some(name => name.toLowerCase().includes(search));
-  });
-  // Filter before grouping so a search still hits every variant name, then collapse the matches.
-  const groups = compGroups(comps);
+  })), [placed, styles, search, assets]);
   const selectedBase = selected ? details[selected.id] ?? selected : null;
   const selectedComp = selectedBase && selectedBase.source === "MetaTFT"
     ? applyBoardPositions(selectedBase, metaPositions[selectedBase.id])
     : selectedBase;
   const selectedAssets = selectedComp ? assetsFor(selectedComp, assets) : undefined;
   const age = result ? dataAge(result.fetched_at) : "";
-  const tiers = TIERS.map(tier => ({ tier, groups: tierGroups(groups, tier) })).filter(row => row.groups.length > 0);
+  const tierRows = useMemo(() => TIERS.map(tier => ({ tier, groups: tierGroups(groups, tier) })), [groups]);
+  const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
   const setNumber = result?.data.find(comp => comp.set != null)?.set;
   const finderAssets = assets && (setNumber == null || assets.set === setNumber) ? assets : undefined;
-  const components = componentIds(finderAssets);
-  const fits = components.length && Object.keys(held).length ? componentFits(groups, held, comp => assetsFor(comp, assets)) : undefined;
+  const components = useMemo(() => componentIds(finderAssets), [finderAssets]);
+  const fits = useMemo(() => components.length && Object.keys(held).length
+    ? componentFits(groups, held, comp => assetsFor(comp, assets)) : undefined, [components, groups, held, assets]);
   const fitCount = (level: Fit) => [...fits?.values() ?? []].filter(fit => fit === level).length;
   const used = fits ? groups.length - fitCount("none") : 0;
+
+  const getDetail = useCallback((id: string) => {
+    const pending = detailCache.get(id);
+    if (pending) return pending;
+    const request = invoke<Comp | null>("tft_comp_detail", { id }).then(next => {
+      if (!next) detailCache.delete(id);
+      return next;
+    }, reason => {
+      detailCache.delete(id);
+      throw reason;
+    });
+    detailCache.set(id, request);
+    return request;
+  }, [detailCache]);
+
+  const publishDetails = useCallback((next: Comp[]) => {
+    setDetailSnapshot(previous => {
+      const comps = previous?.cache === detailCache ? previous.comps : noDetails;
+      const missing = next.filter(comp => !(comp.id in comps));
+      if (!missing.length) return previous;
+      return { cache: detailCache, comps: { ...comps, ...Object.fromEntries(missing.map(comp => [comp.id, comp])) } };
+    });
+  }, [detailCache]);
 
   useEffect(() => {
     if (!selected || selected.source !== "La Casita" || details[selected.id]) return;
     let active = true;
-    void invoke<Comp | null>("tft_comp_detail", { id: selected.id }).then(
-      next => {
-        if (active && next) setDetails(prev => prev[next.id] ? prev : { ...prev, [next.id]: next });
-      },
+    void getDetail(selected.id).then(
+      next => { if (active && next) publishDetails([next]); },
       () => {},
     );
     return () => { active = false; };
-  }, [selected, details]);
+  }, [selected, details, getDetail, publishDetails]);
 
   // La Casita's tier list lacks items, stars and cells, so the overview needs every comp page too.
   const casitaIds = source === "La Casita" && result && !result.stale ? result.data.map(comp => comp.id).join(",") : "";
   useEffect(() => {
     if (!casitaIds) return;
     let active = true;
-    void fillDetails(casitaIds.split(","), id => invoke<Comp | null>("tft_comp_detail", { id }),
-      next => setDetails(prev => prev[next.id] ? prev : { ...prev, [next.id]: next }), () => active);
-    return () => { active = false; };
-  }, [casitaIds]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let batch: Comp[] = [];
+    let delay = 32;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      delay = 150;
+      const next = batch;
+      batch = [];
+      if (active && next.length) startTransition(() => publishDetails(next));
+    };
+    void fillDetails(casitaIds.split(","), getDetail, next => {
+      batch.push(next);
+      timer ??= setTimeout(flush, delay);
+    }, () => active).then(flush);
+    return () => { active = false; clearTimeout(timer); };
+  }, [casitaIds, getDetail, publishDetails]);
 
   const visibleMetaIds: string[] = [];
   if (selectedComp?.source === "MetaTFT") {
     if (selectedComp.units.every(unit => unit.board_index == null)) visibleMetaIds.push(selectedComp.id);
   } else if ((view === "cards" || view === "strip") && source === "MetaTFT") {
-    visibleMetaIds.push(...unplacedIds(TIERS.flatMap(tier => tierGroups(groups, tier))));
+    visibleMetaIds.push(...unplacedIds(tiers.flatMap(row => row.groups)));
   }
   const missingPositionsKey = visibleMetaIds
     .filter(id => !requestedPositions.current.has(id))
@@ -453,15 +531,19 @@ export default function TftComps() {
       traits={traitRows(selectedComp, selectedAssets)} variants={relatedComps(selectedComp, placed)}
       onOpen={showComp} onBack={() => showComp(null)} onError={setError}
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
-      : !current ? <CompSkeleton />
+      : !current && !result ? <CompSkeleton />
       : !result ? <>
         <Notice tone="warn">Can't reach {source}.</Notice>
         <EmptyState title="Comps unavailable" icon={<CompsIcon />} action={
-          <Button type="button" className="fa-secondary tft-button" onClick={() => { setLoad(undefined); setRetry(value => value + 1); }}>Retry</Button>
+          <Button type="button" className="fa-secondary tft-button" onClick={() => {
+            compLists.get(source)!.checkedAt = undefined;
+            assetsCache.checkedAt = undefined;
+            setLoad(undefined);
+            setRetry(value => value + 1);
+          }}>Retry</Button>
         }>Try again or switch sources.</EmptyState>
       </>
-      : <div className="tft-layout" data-rail={tiers.length > 0 || undefined}><div className="tft-lists">{TIERS.map(tier => {
-        const rows = tierGroups(groups, tier);
+      : <div className="tft-layout" data-rail={tiers.length > 0 || undefined}><div className="tft-lists">{tierRows.map(({ tier, groups: rows }) => {
         if (!rows.length && tier !== "S") return null;
         const label = tierLabel(tier, source);
         return <section className="tft-tier" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
@@ -482,9 +564,10 @@ export default function TftComps() {
               pinned={pinned === group.comp.id} busy={pinBusy} onPin={id => void togglePin(id)}
               onOpen={showComp} />)}
           </div> : <div className="tft-card-grid" id={`tft-grid-${tier}`}>
-            {rows.map(group => <CompCard key={group.comp.id} group={group}
+            {rows.map((group, index) => <CompCard key={group.comp.id} group={group}
               assets={assetsFor(group.comp, assets)}
               fit={fits?.get(group.comp.id)}
+              eager={(tiers[0]?.tier === tier && index < 3) || group.comp.id === returnBoardId.current}
               pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
               onOpen={showComp} />)}
           </div>}

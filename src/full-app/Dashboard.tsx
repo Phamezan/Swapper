@@ -84,14 +84,14 @@ type Props = {
   region?: string | null; accounts?: Account[]; activeId?: string | null; cards?: Record<string, AccountCard>; busy?: boolean; onSwitch?: (id: string) => void;
 };
 
-/** The match opened last, so the list can mark it when the user comes back. Lives
- *  outside the component because opening a match unmounts the Dashboard. */
+/** Keep the last opened match across a Dashboard remount after a disconnect. */
 let lastOpenedMatch: number | null = null;
 
 export function Dashboard(props: Props) {
   const { snapshot, onOpenChampion, stale = false } = props;
   const [queue, setQueue] = useState(() => defaultQueue(snapshot.games));
   const [benches, setBenches] = useState<Record<string, Bench>>({});
+  const [markedMatch, setMarkedMatch] = useState(lastOpenedMatch);
   const allGames = newestFirst(snapshot.games);
   const games = allGames.filter(game => queue === "all" || game.queue === queue);
   const graph = useLpGraph(snapshot.lpHistory);
@@ -99,7 +99,7 @@ export function Dashboard(props: Props) {
   const name = (id: number) => snapshot.championNames[id] ?? `Champion ${id}`;
   const tier = snapshot.rank?.tier ?? "";
   const picks = [...new Set(snapshot.games.filter(g => g.role).map(benchKey))].sort().join(",");
-  const openMatch = (game: Game) => { lastOpenedMatch = game.id; props.onOpenMatch(game); };
+  const openMatch = (game: Game) => { lastOpenedMatch = game.id; setMarkedMatch(game.id); props.onOpenMatch(game); };
   const count = `${games.length}${queue === "all" ? "" : ` ${queueLabels[queue]}`} ${games.length === 1 ? "game" : "games"}${queue === "all" ? " in all queues" : ""}`;
   useEffect(() => {
     if (!isTauri() || !picks) return;
@@ -124,7 +124,7 @@ export function Dashboard(props: Props) {
         {!games.length ? <NoMatches queue={queue} hasOthers={snapshot.games.length > 0} onShowAll={() => setQueue("all")} />
           : <ol className="match-list">{listed.map((game, i) => <Fragment key={game.id}>
             {(i === 0 || dayOf(listed[i - 1].createdAt) !== dayOf(game.createdAt)) && <DayHeader games={listed.filter(g => dayOf(g.createdAt) === dayOf(game.createdAt))} />}
-            <MatchRow game={game} name={name} isLast={game.id === lastOpenedMatch} onOpen={() => openMatch(game)} />
+            <MatchRow game={game} name={name} isLast={game.id === markedMatch} onOpen={() => openMatch(game)} />
           </Fragment>)}</ol>}
       </section>
       <section className="panel" aria-labelledby="champions-title">

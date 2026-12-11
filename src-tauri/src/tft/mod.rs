@@ -299,34 +299,25 @@ async fn handbook_comps(
         .await
 }
 
-async fn casita_detail(
-    root: &Path,
-    slug: &str,
-    refresh: bool,
-    catalog: Option<&Catalog>,
-) -> Result<Comp, String> {
-    // The page bounds how many of these run at once; the lock only guards the cache file.
-    let cached = read_casita_details(root);
-    let existing = cached.entries.get(slug).cloned();
-    if !refresh {
-        if let Some(entry) = existing.as_ref() {
-            let fresh = now()
-                .checked_sub(entry.fetched_at)
-                .is_some_and(|age| age < cache::TTL);
-            if fresh {
-                return Ok(entry.data.clone());
-            }
+async fn casita_detail(root: &Path, slug: &str) -> Result<Comp, String> {
+    let existing = match read_casita_details(root).entries.remove(slug) {
+        Some(entry) if now().checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL) => {
+            return Ok(entry.data);
         }
-    }
-    let set = catalog.map(|catalog| catalog.assets.set).unwrap_or(19);
+        fallback => fallback,
+    };
+    // Only parsing a new board needs the catalog.
+    let catalog = catalog(root, false).await.ok();
+    let set = catalog.as_ref().map(|catalog| catalog.assets.set).unwrap_or(19);
     let data = async {
         let html = get_html(&format!("{CASITA_COMPS}/{set}/{slug}")).await?;
         let state = parse::ng_state(&html)?;
-        parse::casita_detail(&state, slug, catalog)
+        parse::casita_detail(&state, slug, catalog.as_ref())
     }
     .await;
     match data {
         Ok(comp) => {
+            // The page bounds concurrent requests; this lock serializes cache writes.
             let _guard = CASITA_DETAIL_LOCK.lock().await;
             save_casita_detail(root, slug, &comp, now())?;
             Ok(comp)
@@ -526,8 +517,7 @@ pub(crate) async fn tft_comp_detail(id: String) -> Result<Option<Comp>, String> 
         return Ok(None);
     };
     let root = cache_root()?;
-    let catalog = catalog(&root, false).await.ok();
-    Ok(Some(casita_detail(&root, slug, false, catalog.as_ref()).await?))
+    Ok(Some(casita_detail(&root, slug).await?))
 }
 
 #[tauri::command]
