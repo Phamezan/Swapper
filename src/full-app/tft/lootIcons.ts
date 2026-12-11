@@ -42,17 +42,20 @@ const REWARD_LABELS = {
   crown: "Tactician’s Crown", cape: "Tactician’s Cape", egg: "Golden Egg", reroll: "Shop reroll",
   lesserDuplicator: "Lesser Champion Duplicator", duplicator: "Champion Duplicator",
   uniqueComponent: "Distinct component", xp: "XP", golem: "RNGolem",
+  sameComponent: "Same random component", magicEgg: "Special Golden Egg", boardHealth: "Health per unit on the board",
 };
 
 export function lootReward(kind: string) {
-  const champion = /^champion(Copies)?([1-5])$/.exec(kind);
+  const champion = /^(champion|twoStarChampion)([1-5])$/.exec(kind);
   if (champion) {
-    return { label: champion[1] ? `${champion[2]}-cost champion copy` : `Random ${champion[2]}-cost champion`,
+    return { label: `${champion[1] === "twoStarChampion" ? "2-star" : "Random"} ${champion[2]}-cost champion`,
       icon: COST_ICONS[Number(champion[2]) - 1] };
   }
   const key = kind as keyof typeof REWARD_LABELS;
   return {
     label: REWARD_LABELS[key],
-    icon: kind === "uniqueComponent" ? LOOT_ICONS.component : LOOT_ICONS[key as keyof typeof LOOT_ICONS],
+    icon: kind === "magicEgg" ? LOOT_ICONS.egg
+      : kind === "uniqueComponent" || kind === "sameComponent" ? LOOT_ICONS.component
+      : LOOT_ICONS[key as keyof typeof LOOT_ICONS],
   };
 }

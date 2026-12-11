@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus, Swords } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { EmblemTables } from "./TftEmblems";
-import { AUGMENT_LOOT } from "./augmentLootData";
+import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { ToolSearch } from "./ToolSearch";
@@ -49,10 +49,26 @@ function tierFromParam(value: string): AugmentTierName | null {
   return AUGMENT_TIERS.find(tier => tier.toLowerCase() === value.toLowerCase()) ?? null;
 }
 
-function Sources({ ids }: { ids: FactSource[] }) {
-  return <span className="tool-sources">{ids.map(id => <Tooltip key={id} label={id}>
+const REFERENCE_DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+
+function Sources({ ids, tableId }: { ids: FactSource[]; tableId?: string }) {
+  const updated = tableId && LITTLE_BUDDY_DATES[tableId];
+  const [openFailed, setOpenFailed] = useState(false);
+  const url = `https://www.littlebuddybot.com/en/${tableId}/`;
+  return <span className="tool-sources">{ids.map(id => id === "LittleBuddyBot" && updated
+    ? <a key={id} className="tool-source-reference" href={url} target="_blank" rel="noreferrer" onClick={event => {
+      if (!isTauri()) return;
+      event.preventDefault();
+      setOpenFailed(false);
+      void invoke("open_guide_source", { url }).catch(() => setOpenFailed(true));
+    }}>
+      <img src={FACT_SOURCE_ICONS[id]} alt="" />
+      <span>{id}<small>Updated <time dateTime={updated}>{REFERENCE_DATE.format(new Date(updated))}</time></small></span>
+      <ExternalLink size={14} aria-hidden />
+    </a>
+    : <Tooltip key={id} label={id}>
     <span className="tool-source" tabIndex={0} role="img" aria-label={id}><img src={FACT_SOURCE_ICONS[id]} alt="" /></span>
-  </Tooltip>)}</span>;
+  </Tooltip>)}{openFailed && <small className="tool-source-error" role="status">Couldn’t open the source.</small>}</span>;
 }
 
 const HEXCORE = "https://raw.communitydragon.org/16.23/game/assets/maps/tft/icons/augments/hexcore";
@@ -642,7 +658,7 @@ export default function TftTools() {
             className={table.id === "prismatic" || sheet?.tier === 3 ? "ui-tier-prismatic" : undefined}>{table.title}</span>
           {sheet && <span className="tool-loot-round">{sheet.rounds.join(", ")}</span>}
         </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
-        {table.id !== "augment-list" && <Sources ids={table.sources} />}
+        {table.id !== "augment-list" && <Sources key={table.id} ids={table.sources} tableId={table.id} />}
       </header>}
       <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
         onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />

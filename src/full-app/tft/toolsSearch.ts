@@ -47,7 +47,10 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
       if (sheet) {
         add(table.title, undefined, `${table.title} loot table ${sheet.rounds.join(" ")}`, undefined, sheet.tier);
         if (!match(table.title)) for (const { stage, rows } of sheet.groups) rows.forEach((row, index) => {
-          const names = row.rewards.map(({ kind, count }) => `${count} ${lootReward(kind).label}`).join(", ");
+          const names = row.rewards.map(reward => {
+            const amount = "maxCount" in reward ? `${reward.count}–${reward.maxCount}` : reward.count;
+            return `${amount} ${lootReward(reward.kind).label}`;
+          }).join(", ");
           const payout = "emblemName" in row ? row.emblemName : names;
           if (payout) add(`${row.condition}, ${payout}`, lootRowId(sheet.id, stage, index),
             `${sheet.title} stage ${stage} ${row.condition} ${payout}`);
