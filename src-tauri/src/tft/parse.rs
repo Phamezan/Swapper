@@ -62,7 +62,7 @@ fn asset_map(rows: &[Value], directory: &str) -> AssetMap {
                     name: text(&row["name"])?.into(),
                     icon_url: (!directory.is_empty())
                         .then(|| format!("{ICONS}/{directory}/{api_name}.webp")),
-                    description: augment.then(|| text(&row["description"]).map(str::to_owned)).flatten(),
+                    description: clip(&row["description"], 2000),
                     tier: augment.then(|| number(&row["tier"])).flatten(),
                 },
             ))

@@ -1,4 +1,5 @@
 import { SOURCE_ICONS } from "./model.ts";
+import { LOOT_ICONS } from "./lootIcons.ts";
 
 export const TOOLS_PATCH = "19.1";
 
@@ -116,7 +117,7 @@ export const RECIPE_COMPONENTS = [
     "icon": "https://assets.tftacademy.com/items/DA_Component_SparringGloves.webp"
   }
 ];
-export const RECIPE_GRID: { name: string; icon: string }[][] = [[{"name":"Deathblade","icon":"https://assets.tftacademy.com/items/DA_Deathblade.webp"},{"name":"Giant Slayer","icon":"https://assets.tftacademy.com/items/DA_GiantSlayer.webp"},{"name":"Hextech Gunblade","icon":"https://assets.tftacademy.com/items/DA_HextechGunblade.webp"},{"name":"Spear of Shojin","icon":"https://assets.tftacademy.com/items/DA_SpearOfShojin.webp"},{"name":"Edge of Night","icon":"https://assets.tftacademy.com/items/DA_EdgeOfNight.webp"},{"name":"Bloodthirster","icon":"https://assets.tftacademy.com/items/DA_Bloodthirster.webp"},{"name":"Sterak's Gage","icon":"https://assets.tftacademy.com/items/DA_SteraksGage.webp"},{"name":"Infinity Edge","icon":"https://assets.tftacademy.com/items/DA_InfinityEdge.webp"}],[{"name":"Giant Slayer","icon":"https://assets.tftacademy.com/items/DA_GiantSlayer.webp"},{"name":"Red Buff","icon":"https://assets.tftacademy.com/items/DA_RedBuff.webp"},{"name":"Guinsoo's Rageblade","icon":"https://assets.tftacademy.com/items/DA_GuinsoosRageblade.webp"},{"name":"Void Staff","icon":"https://assets.tftacademy.com/items/DA_VoidStaff.webp"},{"name":"Titan's Resolve","icon":"https://assets.tftacademy.com/items/DA_TitansResolve.webp"},{"name":"Kraken's Fury","icon":"https://assets.tftacademy.com/items/DA_KrakensFury.webp"},{"name":"Nashor's Tooth","icon":"https://assets.tftacademy.com/items/DA_NashorsTooth.webp"},{"name":"Last Whisper","icon":"https://assets.tftacademy.com/items/DA_LastWhisper.webp"}],[{"name":"Hextech Gunblade","icon":"https://assets.tftacademy.com/items/DA_HextechGunblade.webp"},{"name":"Guinsoo's Rageblade","icon":"https://assets.tftacademy.com/items/DA_GuinsoosRageblade.webp"},{"name":"Rabadon's Deathcap","icon":"https://assets.tftacademy.com/items/DA_RabadonsDeathcap.webp"},{"name":"Archangel's Staff","icon":"https://assets.tftacademy.com/items/DA_ArchangelsStaff.webp"},{"name":"Crownguard","icon":"https://assets.tftacademy.com/items/DA_Crownguard.webp"},{"name":"Ionic Spark","icon":"https://assets.tftacademy.com/items/DA_IonicSpark.webp"},{"name":"Morellonomicon","icon":"https://assets.tftacademy.com/items/DA_Morellonomicon.webp"},{"name":"Jeweled Gauntlet","icon":"https://assets.tftacademy.com/items/DA_JeweledGauntlet.webp"}],[{"name":"Spear of Shojin","icon":"https://assets.tftacademy.com/items/DA_SpearOfShojin.webp"},{"name":"Void Staff","icon":"https://assets.tftacademy.com/items/DA_VoidStaff.webp"},{"name":"Archangel's Staff","icon":"https://assets.tftacademy.com/items/DA_ArchangelsStaff.webp"},{"name":"Blue Buff","icon":"https://assets.tftacademy.com/items/DA_BlueBuff.webp"},{"name":"Protector's Vow","icon":"https://assets.tftacademy.com/items/DA_ProtectorsVow.webp"},{"name":"Adaptive Helm","icon":"https://assets.tftacademy.com/items/DA_AdaptiveHelm.webp"},{"name":"Spirit Visage","icon":"https://assets.tftacademy.com/items/DA_SpiritVisage.webp"},{"name":"Hand Of Justice","icon":"https://assets.tftacademy.com/items/DA_HandOfJustice.webp"}],[{"name":"Edge of Night","icon":"https://assets.tftacademy.com/items/DA_EdgeOfNight.webp"},{"name":"Titan's Resolve","icon":"https://assets.tftacademy.com/items/DA_TitansResolve.webp"},{"name":"Crownguard","icon":"https://assets.tftacademy.com/items/DA_Crownguard.webp"},{"name":"Protector's Vow","icon":"https://assets.tftacademy.com/items/DA_ProtectorsVow.webp"},{"name":"Bramble Vest","icon":"https://assets.tftacademy.com/items/DA_BrambleVest.webp"},{"name":"Gargoyle Stoneplate","icon":"https://assets.tftacademy.com/items/DA_GargoyleStoneplate.webp"},{"name":"Sunfire Cape","icon":"https://assets.tftacademy.com/items/DA_SunfireCape.webp"},{"name":"Steadfast Heart","icon":"https://assets.tftacademy.com/items/DA_SteadfastHeart.webp"}],[{"name":"Bloodthirster","icon":"https://assets.tftacademy.com/items/DA_Bloodthirster.webp"},{"name":"Kraken's Fury","icon":"https://assets.tftacademy.com/items/DA_KrakensFury.webp"},{"name":"Ionic Spark","icon":"https://assets.tftacademy.com/items/DA_IonicSpark.webp"},{"name":"Adaptive Helm","icon":"https://assets.tftacademy.com/items/DA_AdaptiveHelm.webp"},{"name":"Gargoyle Stoneplate","icon":"https://assets.tftacademy.com/items/DA_GargoyleStoneplate.webp"},{"name":"Dragon's Claw","icon":"https://assets.tftacademy.com/items/DA_DragonsClaw.webp"},{"name":"Evenshroud","icon":"https://assets.tftacademy.com/items/DA_Evenshroud.webp"},{"name":"Quicksilver","icon":"https://assets.tftacademy.com/items/DA_Quicksilver.webp"}],[{"name":"Sterak's Gage","icon":"https://assets.tftacademy.com/items/DA_SteraksGage.webp"},{"name":"Nashor's Tooth","icon":"https://assets.tftacademy.com/items/DA_NashorsTooth.webp"},{"name":"Morellonomicon","icon":"https://assets.tftacademy.com/items/DA_Morellonomicon.webp"},{"name":"Spirit Visage","icon":"https://assets.tftacademy.com/items/DA_SpiritVisage.webp"},{"name":"Sunfire Cape","icon":"https://assets.tftacademy.com/items/DA_SunfireCape.webp"},{"name":"Evenshroud","icon":"https://assets.tftacademy.com/items/DA_Evenshroud.webp"},{"name":"Warmog's Armor","icon":"https://assets.tftacademy.com/items/DA_WarmogsArmor.webp"},{"name":"Striker's Flail","icon":"https://assets.tftacademy.com/items/DA_StrikersFlail.webp"}],[{"name":"Infinity Edge","icon":"https://assets.tftacademy.com/items/DA_InfinityEdge.webp"},{"name":"Last Whisper","icon":"https://assets.tftacademy.com/items/DA_LastWhisper.webp"},{"name":"Jeweled Gauntlet","icon":"https://assets.tftacademy.com/items/DA_JeweledGauntlet.webp"},{"name":"Hand Of Justice","icon":"https://assets.tftacademy.com/items/DA_HandOfJustice.webp"},{"name":"Steadfast Heart","icon":"https://assets.tftacademy.com/items/DA_SteadfastHeart.webp"},{"name":"Quicksilver","icon":"https://assets.tftacademy.com/items/DA_Quicksilver.webp"},{"name":"Striker's Flail","icon":"https://assets.tftacademy.com/items/DA_StrikersFlail.webp"},{"name":"Thief's Gloves","icon":"https://assets.tftacademy.com/items/DA_ThiefsGloves.webp"}]];
+export const RECIPE_GRID: { name: string; icon: string }[][] = [[{"name":"Deathblade","icon":"https://assets.tftacademy.com/items/DA_Deathblade.webp"},{"name":"Giant Slayer","icon":"https://assets.tftacademy.com/items/DA_GiantSlayer.webp"},{"name":"Hextech Gunblade","icon":"https://assets.tftacademy.com/items/DA_HextechGunblade.webp"},{"name":"Spear of Shojin","icon":"https://assets.tftacademy.com/items/DA_SpearOfShojin.webp"},{"name":"Edge of Night","icon":"https://assets.tftacademy.com/items/DA_EdgeOfNight.webp"},{"name":"Bloodthirster","icon":"https://assets.tftacademy.com/items/DA_Bloodthirster.webp"},{"name":"Sterak's Gage","icon":"https://assets.tftacademy.com/items/DA_SteraksGage.webp"},{"name":"Infinity Edge","icon":"https://assets.tftacademy.com/items/DA_InfinityEdge.webp"}],[{"name":"Giant Slayer","icon":"https://assets.tftacademy.com/items/DA_GiantSlayer.webp"},{"name":"Red Buff","icon":"https://assets.tftacademy.com/items/DA_RedBuff.webp"},{"name":"Guinsoo's Rageblade","icon":"https://assets.tftacademy.com/items/DA_GuinsoosRageblade.webp"},{"name":"Void Staff","icon":"https://assets.tftacademy.com/items/DA_VoidStaff.webp"},{"name":"Titan's Resolve","icon":"https://assets.tftacademy.com/items/DA_TitansResolve.webp"},{"name":"Kraken's Fury","icon":"https://assets.tftacademy.com/items/DA_KrakensFury.webp"},{"name":"Nashor's Tooth","icon":"https://assets.tftacademy.com/items/DA_NashorsTooth.webp"},{"name":"Last Whisper","icon":"https://assets.tftacademy.com/items/DA_LastWhisper.webp"}],[{"name":"Hextech Gunblade","icon":"https://assets.tftacademy.com/items/DA_HextechGunblade.webp"},{"name":"Guinsoo's Rageblade","icon":"https://assets.tftacademy.com/items/DA_GuinsoosRageblade.webp"},{"name":"Rabadon's Deathcap","icon":"https://assets.tftacademy.com/items/DA_RabadonsDeathcap.webp"},{"name":"Archangel's Staff","icon":"https://assets.tftacademy.com/items/DA_ArchangelsStaff.webp"},{"name":"Crownguard","icon":"https://assets.tftacademy.com/items/DA_Crownguard.webp"},{"name":"Ionic Spark","icon":"https://assets.tftacademy.com/items/DA_IonicSpark.webp"},{"name":"Morellonomicon","icon":"https://assets.tftacademy.com/items/DA_Morellonomicon.webp"},{"name":"Jeweled Gauntlet","icon":"https://assets.tftacademy.com/items/DA_JeweledGauntlet.webp"}],[{"name":"Spear of Shojin","icon":"https://assets.tftacademy.com/items/DA_SpearOfShojin.webp"},{"name":"Void Staff","icon":"https://assets.tftacademy.com/items/DA_VoidStaff.webp"},{"name":"Archangel's Staff","icon":"https://assets.tftacademy.com/items/DA_ArchangelsStaff.webp"},{"name":"Blue Buff","icon":"https://assets.tftacademy.com/items/DA_BlueBuff.webp"},{"name":"Protector's Vow","icon":"https://assets.tftacademy.com/items/DA_ProtectorsVow.webp"},{"name":"Adaptive Helm","icon":"https://assets.tftacademy.com/items/DA_AdaptiveHelm.webp"},{"name":"Spirit Visage","icon":"https://assets.tftacademy.com/items/DA_SpiritVisage.webp"},{"name":"Hand Of Justice","icon":"https://assets.tftacademy.com/items/DA_HandOfJustice.webp"}],[{"name":"Edge of Night","icon":"https://assets.tftacademy.com/items/DA_EdgeOfNight.webp"},{"name":"Titan's Resolve","icon":"https://assets.tftacademy.com/items/DA_TitansResolve.webp"},{"name":"Crownguard","icon":"https://assets.tftacademy.com/items/DA_Crownguard.webp"},{"name":"Protector's Vow","icon":"https://assets.tftacademy.com/items/DA_ProtectorsVow.webp"},{"name":"Bramble Vest","icon":"https://assets.tftacademy.com/items/DA_BrambleVest.webp"},{"name":"Gargoyle Stoneplate","icon":"https://assets.tftacademy.com/items/DA_GargoyleStoneplate.webp"},{"name":"Sunfire Cape","icon":"https://assets.tftacademy.com/items/DA_SunfireCape.webp"},{"name":"Steadfast Heart","icon":"https://assets.tftacademy.com/items/DA_SteadfastHeart.webp"}],[{"name":"Bloodthirster","icon":"https://assets.tftacademy.com/items/DA_Bloodthirster.webp"},{"name":"Kraken's Fury","icon":"https://assets.tftacademy.com/items/DA_KrakensFury.webp"},{"name":"Ionic Spark","icon":"https://assets.tftacademy.com/items/DA_IonicSpark.webp"},{"name":"Adaptive Helm","icon":"https://assets.tftacademy.com/items/DA_AdaptiveHelm.webp"},{"name":"Gargoyle Stoneplate","icon":"https://assets.tftacademy.com/items/DA_GargoyleStoneplate.webp"},{"name":"Dragon's Claw","icon":"https://assets.tftacademy.com/items/DA_DragonsClaw.webp"},{"name":"Evenshroud","icon":"https://assets.tftacademy.com/items/DA_Evenshroud.webp"},{"name":"Quicksilver","icon":"https://assets.tftacademy.com/items/DA_Quicksilver.webp"}],[{"name":"Sterak's Gage","icon":"https://assets.tftacademy.com/items/DA_SteraksGage.webp"},{"name":"Nashor's Tooth","icon":"https://assets.tftacademy.com/items/DA_NashorsTooth.webp"},{"name":"Morellonomicon","icon":"https://assets.tftacademy.com/items/DA_Morellonomicon.webp"},{"name":"Spirit Visage","icon":"https://assets.tftacademy.com/items/DA_SpiritVisage.webp"},{"name":"Sunfire Cape","icon":"https://assets.tftacademy.com/items/DA_SunfireCape.webp"},{"name":"Evenshroud","icon":"https://assets.tftacademy.com/items/DA_Evenshroud.webp"},{"name":"Warmog's Armor","icon":"https://assets.tftacademy.com/items/DA_WarmogsArmor.webp"},{"name":"Striker's Flail","icon":"https://assets.tftacademy.com/items/DA_StrikersFlail.webp"}],[{"name":"Infinity Edge","icon":"https://assets.tftacademy.com/items/DA_InfinityEdge.webp"},{"name":"Last Whisper","icon":"https://assets.tftacademy.com/items/DA_LastWhisper.webp"},{"name":"Jeweled Gauntlet","icon":"https://assets.tftacademy.com/items/DA_JeweledGauntlet.webp"},{"name":"Hand Of Justice","icon":"https://assets.tftacademy.com/items/DA_HandOfJustice.webp"},{"name":"Steadfast Heart","icon":"https://assets.tftacademy.com/items/DA_SteadfastHeart.webp"},{"name":"Quicksilver","icon":"https://assets.tftacademy.com/items/DA_Quicksilver.webp"},{"name":"Striker's Flail","icon":"https://assets.tftacademy.com/items/DA_StrikersFlail.webp"},{"name":"Thief's Gloves","icon":LOOT_ICONS.gloves}]];
 
 export const GOLDEN_EGG_ICON = "https://assets.tftacademy.com/augments/DA_GoldenEgg.webp";
 export const GOLDEN_EGG: RewardRow[] = [
@@ -124,7 +125,7 @@ export const GOLDEN_EGG: RewardRow[] = [
     "chance": "15%",
     "label": "88 gold, Tactician's Crown",
     "icons": [
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
+      LOOT_ICONS.gold,
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp"
     ]
   },
@@ -133,8 +134,8 @@ export const GOLDEN_EGG: RewardRow[] = [
     "label": "2 Crowns, Thief's Gloves, 30 gold",
     "icons": [
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-      "https://assets.tftacademy.com/items/DA_ThiefsGloves.webp",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+      LOOT_ICONS.gloves,
+      LOOT_ICONS.gold
     ]
   },
   {
@@ -142,18 +143,18 @@ export const GOLDEN_EGG: RewardRow[] = [
     "label": "Crown, Radiant and normal Thief's Gloves, 25 gold",
     "icons": [
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-      "https://assets.tftacademy.com/items/DA_ThiefsGlovesRadiant.webp",
-      "https://assets.tftacademy.com/items/DA_ThiefsGloves.webp",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+      LOOT_ICONS.radiantGloves,
+      LOOT_ICONS.gloves,
+      LOOT_ICONS.gold
     ]
   },
   {
     "chance": "15%",
     "label": "2 random radiant items, Crown, 10 gold",
     "icons": [
-      "https://assets.tftacademy.com/loot/DA_RandomRadiantItem.png",
+      LOOT_ICONS.radiant,
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+      LOOT_ICONS.gold
     ]
   },
   {
@@ -163,21 +164,21 @@ export const GOLDEN_EGG: RewardRow[] = [
       "https://assets.tftacademy.com/items/DA_Artifact_InfinityForce.webp",
       "https://assets.tftacademy.com/items/DA_Artifact_ZhonyasParadox.webp",
       "https://assets.tftacademy.com/items/DA_Artifact_TheIndomitable.webp",
-      "https://assets.tftacademy.com/items/DA_Consumable_ChampionDuplicator.webp",
-      "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+      LOOT_ICONS.duplicator,
+      LOOT_ICONS.remover,
+      LOOT_ICONS.gold
     ]
   },
   {
     "chance": "10%",
     "label": "Completed item, artifact, 10 gold, Remover, Crown, radiant item",
     "icons": [
-      "https://assets.tftacademy.com/loot/DA_RandomCompletedItem.png",
+      LOOT_ICONS.completed,
       "https://assets.tftacademy.com/loot/DA_AnvilArtifact.png",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-      "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp",
+      LOOT_ICONS.gold,
+      LOOT_ICONS.remover,
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-      "https://assets.tftacademy.com/loot/DA_RandomRadiantItem.png"
+      LOOT_ICONS.radiant
     ]
   },
   {
@@ -185,9 +186,9 @@ export const GOLDEN_EGG: RewardRow[] = [
     "label": "Crown, 2 Champion Duplicators, 4 random 5-costs, 30 gold",
     "icons": [
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-      "https://assets.tftacademy.com/items/DA_Consumable_ChampionDuplicator.webp",
+      LOOT_ICONS.duplicator,
       "https://assets.tftacademy.com/loot/DA_FiveCost.png",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+      LOOT_ICONS.gold
     ]
   },
   {
@@ -200,8 +201,8 @@ export const GOLDEN_EGG: RewardRow[] = [
       "https://assets.tftacademy.com/items/DA_HandOfJustice.webp",
       "https://assets.tftacademy.com/items/DA_Quicksilver.webp",
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-      "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp",
-      "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+      LOOT_ICONS.remover,
+      LOOT_ICONS.gold
     ]
   }
 ];
@@ -1128,14 +1129,14 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "50%",
         "label": "Item Remover",
         "icons": [
-          "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp"
+          LOOT_ICONS.remover
         ]
       },
       {
         "chance": "50%",
         "label": "Reforger",
         "icons": [
-          "https://assets.tftacademy.com/items/DA_Reforger.webp"
+          LOOT_ICONS.reforger
         ]
       }
     ]
@@ -1149,7 +1150,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "33.3%",
         "label": "2 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1185,14 +1186,14 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "33.3%",
         "label": "5 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       },
       {
         "chance": "33.3%",
         "label": "Lesser Champion Duplicator",
         "icons": [
-          "https://assets.tftacademy.com/items/DA_Consumable_LesserChampionDuplicator.webp"
+          LOOT_ICONS.lesserDuplicator
         ]
       }
     ]
@@ -1206,14 +1207,14 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "Random component",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png"
+          LOOT_ICONS.component
         ]
       },
       {
         "chance": "25%",
         "label": "9 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1227,7 +1228,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "3 gold, 2 True Damage 3-costs",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
+          LOOT_ICONS.gold,
           "https://assets.tftacademy.com/loot/DA_ThreeCost.png"
         ]
       }
@@ -1242,7 +1243,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "6 gold, 2 random 3-costs",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
+          LOOT_ICONS.gold,
           "https://assets.tftacademy.com/loot/DA_ThreeCost.png"
         ]
       },
@@ -1250,16 +1251,16 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "5 gold, Lesser Duplicator",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_LesserChampionDuplicator.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.lesserDuplicator
         ]
       },
       {
         "chance": "25%",
         "label": "Component, 4 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.component,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1268,7 +1269,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "icons": [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Qiyana19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Ekko19.webp",
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png"
+          LOOT_ICONS.component
         ]
       }
     ]
@@ -1282,7 +1283,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "2 gold, random emblem",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
+          LOOT_ICONS.gold,
           "https://assets.tftacademy.com/loot/DA_RandomEmblem.png"
         ]
       },
@@ -1290,24 +1291,24 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "Component, random 4-cost, 4 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
+          LOOT_ICONS.component,
           "https://assets.tftacademy.com/loot/DA_FourCost.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       },
       {
         "chance": "25%",
         "label": "2 components",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png"
+          LOOT_ICONS.component
         ]
       },
       {
         "chance": "25%",
         "label": "Component, 12 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.component,
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1321,8 +1322,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "2 components, 10 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.component,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1330,17 +1331,17 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "2 random 4-costs, component, gold (amount unconfirmed)",
         "icons": [
           "https://assets.tftacademy.com/loot/DA_FourCost.png",
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.component,
+          LOOT_ICONS.gold
         ]
       },
       {
         "chance": "25%",
         "label": "Completed item, 10 gold, Reforger",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomCompletedItem.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_Reforger.webp"
+          LOOT_ICONS.completed,
+          LOOT_ICONS.gold,
+          LOOT_ICONS.reforger
         ]
       },
       {
@@ -1348,8 +1349,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "True Damage Emblem, 2 gold, component",
         "icons": [
           "https://assets.tftacademy.com/items/DA_TrueDamage19_Emblem.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.component
         ]
       }
     ]
@@ -1363,8 +1364,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "20%",
         "label": "4 components, 8 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.component,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1372,8 +1373,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "2 random 4-costs, Lucky Item Chest, completed item",
         "icons": [
           "https://assets.tftacademy.com/loot/DA_FourCost.png",
-          "https://assets.tftacademy.com/items/DA_LuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_RandomCompletedItem.png"
+          LOOT_ICONS.chest,
+          LOOT_ICONS.completed
         ]
       },
       {
@@ -1382,7 +1383,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "icons": [
           "https://assets.tftacademy.com/items/DA_Component_Spatula.webp",
           "https://assets.tftacademy.com/items/DA_Component_FryingPan.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1390,7 +1391,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "True Damage Emblem, 2 components, 2 random 5-costs",
         "icons": [
           "https://assets.tftacademy.com/items/DA_TrueDamage19_Emblem.webp",
-          "https://assets.tftacademy.com/loot/DA_RandomComponent.png",
+          LOOT_ICONS.component,
           "https://assets.tftacademy.com/loot/DA_FiveCost.png"
         ]
       },
@@ -1399,8 +1400,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "Artifact Item Anvil, completed item, 4 gold",
         "icons": [
           "https://assets.tftacademy.com/loot/DA_AnvilArtifact.png",
-          "https://assets.tftacademy.com/loot/DA_RandomCompletedItem.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.completed,
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1414,8 +1415,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "55 gold, Radiant Lucky Item Chest",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.radiantChest
         ]
       },
       {
@@ -1423,8 +1424,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "Tactician's Crown, 10 gold, Radiant Lucky Item Chest",
         "icons": [
           "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.radiantChest
         ]
       },
       {
@@ -1432,9 +1433,9 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "2 random 5-costs, Radiant Lucky Item Chest, radiant item, Reforger",
         "icons": [
           "https://assets.tftacademy.com/loot/DA_FiveCost.png",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_RandomRadiantItem.png",
-          "https://assets.tftacademy.com/items/DA_Reforger.webp"
+          LOOT_ICONS.radiantChest,
+          LOOT_ICONS.radiant,
+          LOOT_ICONS.reforger
         ]
       },
       {
@@ -1442,8 +1443,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "2 Completed Item Anvils, 8 gold, Radiant Lucky Item Chest",
         "icons": [
           "https://assets.tftacademy.com/loot/DA_AnvilCompletedItems.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.radiantChest
         ]
       }
     ]
@@ -1458,10 +1459,10 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "Crown, 25 gold, both chests, Remover",
         "icons": [
           "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_LuckyItemChest.webp",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp",
-          "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.chest,
+          LOOT_ICONS.radiantChest,
+          LOOT_ICONS.remover
         ]
       },
       {
@@ -1469,10 +1470,10 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "3 random 5-costs, 10 gold, Radiant chest, 3 items, Remover",
         "icons": [
           "https://assets.tftacademy.com/loot/DA_FiveCost.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_RandomCompletedItem.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.radiantChest,
+          LOOT_ICONS.completed,
+          LOOT_ICONS.remover
         ]
       },
       {
@@ -1484,8 +1485,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
           "https://assets.tftacademy.com/items/DA_HandOfJustice.webp",
           "https://assets.tftacademy.com/items/DA_SteraksGageRadiant.webp",
           "https://assets.tftacademy.com/items/DA_Quicksilver.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.remover
         ]
       },
       {
@@ -1495,8 +1496,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Akali_TrueDamage19.webp",
           "https://assets.tftacademy.com/items/DA_InfinityEdgeRadiant.webp",
           "https://assets.tftacademy.com/loot/DA_AnvilCompletedItems.png",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp"
+          LOOT_ICONS.gold,
+          LOOT_ICONS.remover
         ]
       }
     ]
@@ -1514,18 +1515,18 @@ export const TRUE_DAMAGE: Checkpoint[] = [
           "https://assets.tftacademy.com/items/DA_Artifact_Mittens.webp",
           "https://assets.tftacademy.com/items/DA_Item_Artifact_TalismanOfAscension.webp",
           "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
-          "https://assets.tftacademy.com/items/DA_RadiantLuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.radiantChest,
+          LOOT_ICONS.gold
         ]
       },
       {
         "chance": "33.3%",
         "label": "5 radiant items, 6 Removers, 30 gold, 3 random 5-costs",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomRadiantItem.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_GoldenItemRemover.webp",
-          "https://assets.tftacademy.com/items/DA_Consumable_ItemRemover.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
+          LOOT_ICONS.radiant,
+          LOOT_ICONS.goldenRemover,
+          LOOT_ICONS.remover,
+          LOOT_ICONS.gold,
           "https://assets.tftacademy.com/loot/DA_FiveCost.png"
         ]
       },
@@ -1538,7 +1539,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
           "https://assets.tftacademy.com/items/DA_InfinityEdgeRadiant.webp",
           "https://assets.tftacademy.com/items/DA_HandOfJusticeRadiant.webp",
           "https://assets.tftacademy.com/items/DA_EdgeOfNightRadiant.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
+          LOOT_ICONS.gold,
           "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp"
         ]
       }
@@ -1553,9 +1554,9 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "50%",
         "label": "100 gold, 8 Champion Duplicators, 3 radiant items, tactician's item",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_ChampionDuplicator.webp",
-          "https://assets.tftacademy.com/loot/DA_RandomRadiantItem.png",
+          LOOT_ICONS.gold,
+          LOOT_ICONS.duplicator,
+          LOOT_ICONS.radiant,
           "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp"
         ]
       },
@@ -1581,7 +1582,7 @@ export const EIGHT_BIT: Checkpoint[] = [
         "chance": "",
         "label": "4 gold",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1594,8 +1595,8 @@ export const EIGHT_BIT: Checkpoint[] = [
         "chance": "",
         "label": "Lesser Champion Duplicator, 4 gold",
         "icons": [
-          "https://assets.tftacademy.com/items/DA_Consumable_LesserChampionDuplicator.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.lesserDuplicator,
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1622,7 +1623,7 @@ export const EIGHT_BIT: Checkpoint[] = [
         "chance": "",
         "label": "Thief's Gloves",
         "icons": [
-          "https://assets.tftacademy.com/items/DA_ThiefsGloves.webp"
+          LOOT_ICONS.gloves
         ]
       }
     ]
@@ -1635,8 +1636,8 @@ export const EIGHT_BIT: Checkpoint[] = [
         "chance": "",
         "label": "Completed item, 2 Reforgers",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_RandomCompletedItem.png",
-          "https://assets.tftacademy.com/items/DA_Reforger.webp"
+          LOOT_ICONS.completed,
+          LOOT_ICONS.reforger
         ]
       }
     ]
@@ -1665,7 +1666,7 @@ export const EIGHT_BIT: Checkpoint[] = [
           "https://assets.tftacademy.com/items/DA_SpearOfShojinRadiant.webp",
           "https://assets.tftacademy.com/items/DA_InfinityEdgeRadiant.webp",
           "https://assets.tftacademy.com/items/DA_DeathbladeRadiant.webp",
-          "https://assets.tftacademy.com/items/DA_Consumable_GoldenItemRemover.webp"
+          LOOT_ICONS.goldenRemover
         ]
       }
     ]
@@ -1678,7 +1679,7 @@ export const EIGHT_BIT: Checkpoint[] = [
         "chance": "",
         "label": "9 Champion Duplicators",
         "icons": [
-          "https://assets.tftacademy.com/items/DA_Consumable_ChampionDuplicator.webp"
+          LOOT_ICONS.duplicator
         ]
       }
     ]
@@ -1705,8 +1706,8 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Kayn19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Sett19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Ezreal19.webp",
-          "https://assets.tftacademy.com/items/DA_LuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.chest,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1719,7 +1720,7 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/items/DA_Component_NeedlesslyLargeRod.webp",
           "https://assets.tftacademy.com/items/DA_Component_RecurveBow.webp",
           "https://assets.tftacademy.com/items/DA_Component_ChainVest.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1741,8 +1742,8 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Yunara19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Elise19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Annie19.webp",
-          "https://assets.tftacademy.com/items/DA_LuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.chest,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1754,7 +1755,7 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Briar19.webp",
           "https://assets.tftacademy.com/items/DA_Component_NeedlesslyLargeRod.webp",
           "https://assets.tftacademy.com/items/DA_Component_NegatronCloak.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1776,8 +1777,8 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Neeko19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Gragas19.webp",
           "https://cdn.metatft.com/file/metatft/items/championduplicator_i.png",
-          "https://assets.tftacademy.com/items/DA_Consumable_LesserChampionDuplicator.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.lesserDuplicator,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1808,8 +1809,8 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Olaf19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Gnar19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Karthus19.webp",
-          "https://assets.tftacademy.com/items/DA_LuckyItemChest.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.chest,
+          LOOT_ICONS.gold
         ]
       },
       {
@@ -1843,7 +1844,7 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/items/DA_Component_BFSword.webp",
           "https://assets.tftacademy.com/items/DA_Component_ChainVest.webp",
           "https://assets.tftacademy.com/items/DA_Component_SparringGloves.webp",
-          "https://assets.tftacademy.com/loot/DA_GoldCoin.png"
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1987,10 +1988,4 @@ export const RATING_SOURCES = ["TFTAcademy", "MetaTFT", "TFT Handbook"] as const
 export type RatingSource = typeof RATING_SOURCES[number];
 export const RATING_ICONS: Record<RatingSource, string> = SOURCE_ICONS;
 
-export const COST_ICONS = [
-  "https://assets.tftacademy.com/loot/DA_OneCost.png",
-  "https://assets.tftacademy.com/loot/DA_TwoCost.png",
-  "https://assets.tftacademy.com/loot/DA_ThreeCost.png",
-  "https://assets.tftacademy.com/loot/DA_FourCost.png",
-  "https://assets.tftacademy.com/loot/DA_FiveCost.png",
-];
+export { COST_ICONS } from "./lootIcons.ts";

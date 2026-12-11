@@ -1,9 +1,12 @@
-import { bugfixLines, changeSegments, classifyChange, sectionId, type ChangeKind } from "../PatchNotesModel.ts";
+import { bugfixLines, sectionId, type ChangeKind, type ChangeSegment } from "../PatchNotesModel.ts";
+import { COST_ICONS, LOOT_ICONS } from "./lootIcons.ts";
 
-/** TFT patch notes as `tft::patch_notes` serializes them. Line shape matches League so the buff/nerf reader is shared. */
-export type TftLine = { label: string | null; before: string | null; after: string | null; text: string | null; note?: string; cost?: boolean };
+/** TFT patch notes as `tft::patch_notes` serializes them. */
+export type TftLine = { label: string | null; before: string | null; after: string | null; text: string | null };
 export type TftGroup = { title: string | null; lines: TftLine[] };
-export type TftEntry = { name: string; context: string | null; groups: TftGroup[]; notes: string[]; cost?: number | null; prismatic?: boolean | null };
+export type TftEntry = { name: string; context: string | null; groups: TftGroup[]; notes: string[]; cost?: number | null; prismatic?: boolean | null;
+  heading?: string; verdict?: "buff" | "nerf"; editorial?: boolean; names?: string[];
+};
 export type TftSection = { title: string; entries: TftEntry[]; paragraphs: string[] };
 type PatchChoice = { version: string; bannerUrl: string | null };
 type PatchStep = { version: string; date: string; sections: TftSection[] };
@@ -31,8 +34,8 @@ export function tftPatchView(article: TftNotes, version?: string): TftNotes {
   return step ? { ...article, patch: step.version, date: step.date, sections: step.sections } : article;
 }
 
-export type TftIcon = { url: string | null; cost: number | null };
-export type TftOverviewLink = { anchor: string; name: string; cost: number | null; icon: string | null; prismatic: boolean; kind: ChangeKind };
+export type TftIcon = { url: string | null; cost: number | null; description?: string };
+export type TftOverviewLink = { anchor: string; name: string; cost: number | null; icon: string | null; description?: string; prismatic: boolean; kind: ChangeKind };
 export type TftOverview = {
   nerfs: TftOverviewLink[];
   buffs: TftOverviewLink[];
@@ -46,10 +49,11 @@ export type TftOverview = {
 
 const fold = (value: string) => value.normalize("NFKD").toLowerCase().replace(/\+/g, "plus").replace(/[^a-z0-9]/g, "");
 
-type Named = { name: string; icon_url: string | null };
+type Named = { name: string; icon_url: string | null; description?: string | null };
 type PatchAssets = {
   champions: Record<string, Named>; traits: Record<string, Named>; items: Record<string, Named>; augments: Record<string, Named>;
   champion_costs?: Record<string, number>;
+  champion_cards?: Record<string, { ability?: string | null }>;
 } | null;
 
 /** Prefer a specific variant from the API name, then the catalog display name. */
@@ -72,10 +76,10 @@ export function matchNamed(name: string, rows: Record<string, Named> | undefined
   return best ? { id: best.id, asset: best.asset } : null;
 }
 
-function catalogEntry(section: string, entry: TftEntry, assets: PatchAssets) {
+function catalogEntry(section: string, entry: Pick<TftEntry, "name"> & Partial<Pick<TftEntry, "groups">>, assets: PatchAssets) {
   const table = section === "Units" ? assets?.champions : section === "Traits" ? assets?.traits : section === "Items" ? assets?.items : section === "Augments" ? assets?.augments : null;
   const name = fold(entry.name);
-  const label = entry.groups[0]?.lines[0]?.label;
+  const label = entry.groups?.[0]?.lines[0]?.label;
   const alias = section === "Items" && name.startsWith("thecollector") ? "Gold Collector"
     : section === "Units" && name === "kruggs" ? "Krug"
     : entry.name;
@@ -84,13 +88,16 @@ function catalogEntry(section: string, entry: TftEntry, assets: PatchAssets) {
     ?? (section === "Augments" && label ? matchNamed(`${entry.name} ${label}`, table ?? undefined) : null);
 }
 
-export function entryIcon(section: string, entry: TftEntry, assets: PatchAssets): TftIcon {
+export function entryIcon(section: string, entry: Pick<TftEntry, "name"> & Partial<TftEntry>, assets: PatchAssets): TftIcon {
+  if (entry.editorial && section !== "Traits") return { url: null, cost: null };
   const hit = catalogEntry(section, entry, assets);
   const name = fold(entry.name);
   const quest = (section === "Traits" || section === "Augments") && /^(prismatictraitquests?|prismatictour)$/.test(name)
     ? assets?.augments.DA_19_KDAPrismaticTour : undefined;
   const catalogCost = section === "Units" && hit ? assets?.champion_costs?.[hit.id] : undefined;
-  return { url: hit?.asset.icon_url ?? quest?.icon_url ?? null, cost: catalogCost ?? entry.cost ?? null };
+  const description = (section === "Units" && hit ? assets?.champion_cards?.[hit.id]?.ability || hit.asset.description
+    : hit?.asset.description ?? quest?.description)?.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").trim();
+  return { url: hit?.asset.icon_url ?? quest?.icon_url ?? null, cost: catalogCost ?? entry.cost ?? null, ...(description ? { description } : {}) };
 }
 
 export function isPrismatic(entry: TftEntry) {
@@ -99,30 +106,91 @@ export function isPrismatic(entry: TftEntry) {
 
 export const entryAnchor = (section: string, index: number) => `${sectionId(section)}-${index}`;
 
-function comparableTftLine(line: TftLine, groupTitle: string | null): TftLine {
-  const label = line.label ?? "";
-  // The Prodigy Emblem spends this much mana for each 1% max health.
-  const cost = line.cost || /\b(?:required|requirement|needed|mana per 1% hp)\b/i.test(label)
-    || /\brequirements\b/i.test(groupTitle ?? "");
-  const reward = /\b(?:gold chance|cashouts?|fame per cast)\b/i.test(label);
-  const before = /^\d+(?:\/\d+)*$/.test(line.after ?? "") ? line.before?.replace(/\s(?:AD|AP)$/i, "") ?? null : line.before;
-  return { ...line, label: reward ? `Bonus ${label}` : line.label, cost, before };
+const LOWER_IS_BETTER = /\b(?:cost|cooldown|delay|damage taken|(?:reroll|xp) price)\b|\b(?:total |max(?:imum)? |starting |initial |base )?mana(?:$| per 1% hp\b)/i;
+const NUMERIC_VALUE = /[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)%?/;
+const SERIES = new RegExp(`^\\s*(${NUMERIC_VALUE.source}(?:\\s*/\\s*(?:${NUMERIC_VALUE.source})?)*)(.*)$`);
+
+function statParts(value: string) {
+  const match = SERIES.exec(value);
+  if (!match || /\d|,|\+|^x\b/.test(match[2].trim())) return null;
+  const positions = match[1].split("/").map(part => part.trim());
+  return { positions, suffix: match[2], values: positions.map(part => part ? Number(part.replace(/[,%]/g, "")) : null) };
 }
 
-export function tftChangeSegments(line: TftLine, groupTitle: string | null) {
-  return changeSegments(comparableTftLine(line, groupTitle));
+function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[] } {
+  const neutral: ChangeSegment[] = [{ text: line.after ?? "", tone: "neutral" }];
+  const after = statParts(line.after ?? "");
+  const old = line.before ?? "";
+  const prefix = statParts(old) ? null : /^([^\d,]+?)\s+([-+.\d].*)$/.exec(old);
+  const before = statParts(prefix?.[2] ?? old);
+  if (!before || (!after && line.after !== "") || !line.before || [...before.values, ...(after?.values ?? [])].some(Number.isNaN)) {
+    return { kind: "adjust", segments: neutral };
+  }
+  const lower = LOWER_IS_BETTER.test(line.label ?? prefix?.[1] ?? "") || LOWER_IS_BETTER.test(prefix?.[1] ?? "");
+  const next = after?.values ?? [];
+  const tones = Array.from({ length: Math.max(before.values.length, next.length) }, (_, index): ChangeSegment["tone"] => {
+    const a = before.values[index], b = next[index];
+    if (a == null && b == null || a === b) return "neutral";
+    if (b == null) return "nerf";
+    if (a == null) return "buff";
+    return (b > a) !== lower ? "buff" : "nerf";
+  });
+  const changed = new Set(tones.filter(tone => tone !== "neutral"));
+  let index = 0;
+  const segments = after ? [...(line.after ?? "").matchAll(new RegExp(NUMERIC_VALUE.source, "g"))].flatMap(match => {
+    if (match.index >= (line.after?.length ?? 0) - after.suffix.length) return [];
+    const start = index;
+    index = match.index + match[0].length;
+    const position = line.after!.slice(0, match.index).split("/").length - 1;
+    return [
+      ...(match.index > start ? [{ text: line.after!.slice(start, match.index), tone: "neutral" as const }] : []),
+      { text: match[0], tone: tones[position] },
+    ];
+  }) : [];
+  if (line.after && index < line.after.length) segments.push({ text: line.after.slice(index), tone: "neutral" });
+  return { kind: changed.size === 1 ? changed.has("buff") ? "buff" : "nerf" : "adjust", segments };
+}
+
+export function tftChangeSegments(line: TftLine) {
+  return lineChange(line).segments;
 }
 
 export function classifyTftChange(entry: TftEntry): ChangeKind {
-  const standard = entry.groups.filter(group => !/^double up\b/i.test(group.title ?? ""));
-  const groups = (standard.length ? standard : entry.groups).map(group => ({
-    ...group, lines: group.lines.map(line => comparableTftLine(line, group.title)),
-  }));
-  const verdicts = new Set(groups.flatMap(group => group.lines.map(line =>
-    classifyChange({ ...entry, context: null, groups: [{ ...group, lines: [line] }] }),
-  )));
-  if (verdicts.has("buff") && verdicts.has("nerf")) return "adjust";
-  return classifyChange({ ...entry, groups });
+  if (entry.verdict) return entry.verdict;
+  const verdicts = new Set(entry.groups.flatMap(group => group.lines.map(line => lineChange(line).kind)));
+  return verdicts.size === 1 ? (verdicts.has("buff") ? "buff" : verdicts.has("nerf") ? "nerf" : "adjust") : "adjust";
+}
+
+const REWARDS: [string, string][] = [
+  ["\\d+\\s*(?:gold|g)", LOOT_ICONS.gold],
+  ["radiant lucky item chests?", LOOT_ICONS.radiantChest],
+  ["lucky item chests?", LOOT_ICONS.chest],
+  ["golden (?:item )?removers?", LOOT_ICONS.goldenRemover],
+  ["(?:item )?removers?", LOOT_ICONS.remover],
+  ["reforgers?", LOOT_ICONS.reforger],
+  ["lesser champion duplicators?", LOOT_ICONS.lesserDuplicator],
+  ["champion duplicators?", LOOT_ICONS.duplicator],
+  ["radiant (?:tg|thief['’]s gloves)", LOOT_ICONS.radiantGloves],
+  ["(?:tg|thief['’]s gloves)", LOOT_ICONS.gloves],
+  ["(?:random )?radiant items?", LOOT_ICONS.radiant],
+  ["(?:random )?completed items?", LOOT_ICONS.completed],
+  ["(?:random )?components?", LOOT_ICONS.component],
+  ...COST_ICONS.map((icon, index): [string, string] => [`(?:\\d+\\s*[x×]\\s*)?${index + 1}[ -]costs?(?: champions?)?`, icon]),
+];
+const REWARD_PATTERN = new RegExp(`\\b(?:${REWARDS.map(([pattern]) => `(${pattern})`).join("|")})\\b`, "gi");
+
+export function rewardParts(text: string): { text: string; icon?: string; cost?: number }[] {
+  const parts: { text: string; icon?: string; cost?: number }[] = [];
+  let end = 0;
+  for (const match of text.matchAll(REWARD_PATTERN)) {
+    if (match.index > end) parts.push({ text: text.slice(end, match.index) });
+    const icon = REWARDS[match.findIndex((value, index) => index > 0 && value != null) - 1][1];
+    const cost = COST_ICONS.indexOf(icon) + 1;
+    parts.push({ text: match[0], icon, cost: cost || undefined });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) parts.push({ text: text.slice(end) });
+  return parts;
 }
 
 /** One tile per catalog entry. Separate articles and stat rows stay in the patch detail. */
@@ -135,26 +203,26 @@ export function tftOverview(sections: TftSection[], assets: PatchAssets): TftOve
       continue;
     }
     if (title !== "Units" && title !== "Traits" && title !== "Items" && title !== "Augments") continue;
-    const grouped = new Map<string, { anchor: string; entry: TftEntry; icon: string | null; cost: number | null }>();
+    const grouped = new Map<string, { anchor: string; entry: TftEntry; icon: TftIcon }>();
     for (const [index, entry] of section.entries.entries()) {
-      if (!entry.name || entry.groups.length === 0) continue;
+      if (!entry.name || entry.editorial || entry.groups.length === 0) continue;
       const hit = catalogEntry(title, entry, assets);
       const id = hit?.id ?? fold(entry.name);
       const existing = grouped.get(id);
       if (existing) {
         existing.entry.groups.push(...entry.groups);
+        existing.entry.verdict ??= entry.verdict;
         continue;
       }
       const name = title === "Units" && hit && !entry.name.includes("(") ? hit.asset.name : entry.name;
-      const { url: icon, cost } = entryIcon(title, entry, assets);
-      grouped.set(id, { anchor: entryAnchor(title, index), entry: { ...entry, name, groups: [...entry.groups] }, icon, cost });
+      grouped.set(id, { anchor: entryAnchor(title, index), entry: { ...entry, name, groups: [...entry.groups] }, icon: entryIcon(title, entry, assets) });
     }
-    for (const { anchor, entry, icon, cost } of grouped.values()) {
+    for (const { anchor, entry, icon } of grouped.values()) {
       const kind = classifyTftChange(entry);
       overview.counts[kind]++;
       const key = title === "Units" ? (kind === "nerf" ? "nerfs" : kind === "buff" ? "buffs" : "adjusted")
         : title === "Traits" ? "traits" : title === "Items" ? "items" : "augments";
-      overview[key].push({ anchor, name: entry.name, cost, icon, kind, prismatic: isPrismatic(entry) });
+      overview[key].push({ anchor, name: entry.name, cost: icon.cost, icon: icon.url, description: icon.description, kind, prismatic: isPrismatic(entry) });
     }
   }
   return overview;
