@@ -5,18 +5,34 @@ export type TftLine = { label: string | null; before: string | null; after: stri
 export type TftGroup = { title: string | null; lines: TftLine[] };
 export type TftEntry = { name: string; context: string | null; groups: TftGroup[]; notes: string[]; cost?: number | null; prismatic?: boolean | null };
 export type TftSection = { title: string; entries: TftEntry[]; paragraphs: string[] };
-type BalanceUpdate = { date: string; ranges: Record<string, [number, number]>; bugFixes: number };
+type PatchChoice = { version: string; bannerUrl: string | null };
+type PatchStep = { version: string; date: string; sections: TftSection[] };
 export type TftNotes = {
   patch: string; title: string; description: string; date: string | null;
-  availablePatches: { version: string; bannerUrl: string | null }[];
+  availablePatches: PatchChoice[];
   bannerUrl: string | null; articleUrl: string;
   sections: TftSection[]; stale: boolean; fetchedAt: number | null;
   source: { name: string; avatar: string | null } | null;
-  balanceUpdate?: BalanceUpdate;
+  steps?: PatchStep[];
 };
 
+export function tftPatchTabs(article: TftNotes): PatchChoice[] {
+  if (!article.steps?.length || article.patch !== article.availablePatches[0]?.version) {
+    return article.availablePatches;
+  }
+  const [base] = article.availablePatches;
+  return [...article.steps.map(({ version }) => ({ ...base, version })), base];
+}
+
+export function tftPatchView(article: TftNotes, version?: string): TftNotes {
+  const step = version === article.patch ? undefined : version
+    ? article.steps?.find(step => step.version === version)
+    : article.patch === article.availablePatches[0]?.version ? article.steps?.[0] : undefined;
+  return step ? { ...article, patch: step.version, date: step.date, sections: step.sections } : article;
+}
+
 export type TftIcon = { url: string | null; cost: number | null };
-export type TftOverviewLink = { anchor: string; name: string; cost: number | null; icon: string; prismatic: boolean; kind: ChangeKind };
+export type TftOverviewLink = { anchor: string; name: string; cost: number | null; icon: string | null; prismatic: boolean; kind: ChangeKind };
 export type TftOverview = {
   nerfs: TftOverviewLink[];
   buffs: TftOverviewLink[];
@@ -25,6 +41,7 @@ export type TftOverview = {
   items: TftOverviewLink[];
   augments: TftOverviewLink[];
   bugFixes: number;
+  counts: Record<ChangeKind, number>;
 };
 
 const fold = (value: string) => value.normalize("NFKD").toLowerCase().replace(/\+/g, "plus").replace(/[^a-z0-9]/g, "");
@@ -109,32 +126,32 @@ export function classifyTftChange(entry: TftEntry): ChangeKind {
 }
 
 /** One tile per catalog entry. Separate articles and stat rows stay in the patch detail. */
-export function tftOverview(sections: TftSection[], assets: PatchAssets, update?: BalanceUpdate): TftOverview {
-  const overview: TftOverview = { nerfs: [], buffs: [], adjusted: [], traits: [], items: [], augments: [], bugFixes: update?.bugFixes ?? 0 };
+export function tftOverview(sections: TftSection[], assets: PatchAssets): TftOverview {
+  const overview: TftOverview = { nerfs: [], buffs: [], adjusted: [], traits: [], items: [], augments: [], bugFixes: 0, counts: { buff: 0, nerf: 0, adjust: 0 } };
   for (const section of sections) {
     const { title } = section;
     if (title === "Bugfixes") {
-      if (!update) overview.bugFixes += bugfixLines(section).length;
+      overview.bugFixes += bugfixLines(section).length;
       continue;
     }
     if (title !== "Units" && title !== "Traits" && title !== "Items" && title !== "Augments") continue;
-    const [start, end] = update ? update.ranges[title] ?? [0, 0] : [0, section.entries.length];
-    const grouped = new Map<string, { anchor: string; entry: TftEntry; icon: string; cost: number | null }>();
-    for (let index = start; index < Math.min(end, section.entries.length); index++) {
-      const entry = section.entries[index];
+    const grouped = new Map<string, { anchor: string; entry: TftEntry; icon: string | null; cost: number | null }>();
+    for (const [index, entry] of section.entries.entries()) {
+      if (!entry.name || entry.groups.length === 0) continue;
       const hit = catalogEntry(title, entry, assets);
-      if (!hit?.asset.icon_url) continue;
-      const existing = grouped.get(hit.id);
+      const id = hit?.id ?? fold(entry.name);
+      const existing = grouped.get(id);
       if (existing) {
         existing.entry.groups.push(...entry.groups);
         continue;
       }
-      const name = title === "Units" && !entry.name.includes("(") ? hit.asset.name : entry.name;
-      const cost = title === "Units" ? assets?.champion_costs?.[hit.id] ?? entry.cost ?? null : null;
-      grouped.set(hit.id, { anchor: entryAnchor(title, index), entry: { ...entry, name, groups: [...entry.groups] }, icon: hit.asset.icon_url, cost });
+      const name = title === "Units" && hit && !entry.name.includes("(") ? hit.asset.name : entry.name;
+      const { url: icon, cost } = entryIcon(title, entry, assets);
+      grouped.set(id, { anchor: entryAnchor(title, index), entry: { ...entry, name, groups: [...entry.groups] }, icon, cost });
     }
     for (const { anchor, entry, icon, cost } of grouped.values()) {
       const kind = classifyTftChange(entry);
+      overview.counts[kind]++;
       const key = title === "Units" ? (kind === "nerf" ? "nerfs" : kind === "buff" ? "buffs" : "adjusted")
         : title === "Traits" ? "traits" : title === "Items" ? "items" : "augments";
       overview[key].push({ anchor, name: entry.name, cost, icon, kind, prismatic: isPrismatic(entry) });

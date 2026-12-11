@@ -11,7 +11,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, tftChangeSegments, tftOverview,
+  classifyTftChange, entryAnchor, entryIcon, isPrismatic, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView,
   type TftEntry, type TftNotes, type TftOverview, type TftOverviewLink,
 } from "./tftPatchModel";
 import "../patch-notes.css";
@@ -38,7 +38,8 @@ type RailIcon = { url: string | null; cost: number | null; trait: boolean };
 type Checkpoint = { id: string; label: string; icons: RailIcon[]; bug?: boolean };
 
 export default function TftPatchNotes() {
-  const [notes, setNotes] = useState<TftNotes | null>(null);
+  const [article, setArticle] = useState<TftNotes | null>(null);
+  const [version, setVersion] = useState<string>();
   const [assets, setAssets] = useState<Assets | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -49,7 +50,7 @@ export default function TftPatchNotes() {
     setRefreshing(true);
     try {
       const value = await invoke<TftNotes>("tft_patch_notes", { force, version });
-      if (mounted.current) { setNotes(value); setError(""); }
+      if (mounted.current) { setArticle(value); setError(""); }
     } catch (reason) {
       if (mounted.current) setError(String(reason));
     } finally {
@@ -62,7 +63,8 @@ export default function TftPatchNotes() {
     void load(false);
     return () => { mounted.current = false; };
   }, [load]);
-  const set = notes ? Number(notes.patch.split(".")[0]) : null;
+  const notes = useMemo(() => article ? tftPatchView(article, version) : null, [article, version]);
+  const set = article ? Number(article.patch.split(".")[0]) : null;
   useEffect(() => {
     if (!set) return;
     let active = true;
@@ -75,10 +77,10 @@ export default function TftPatchNotes() {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
   }, [notes?.patch]);
 
-  const overview = useMemo(() => notes ? tftOverview(notes.sections, patchAssets, notes.balanceUpdate) : null, [notes, patchAssets]);
+  const overview = useMemo(() => notes ? tftOverview(notes.sections, patchAssets) : null, [notes, patchAssets]);
   const checkpoints = useMemo(() => railStops(notes, patchAssets), [notes, patchAssets]);
 
-  if (!notes || !overview) return <div className="pn-page tft-pn">
+  if (!article || !notes || !overview) return <div className="pn-page tft-pn">
     {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
       <Button variant="ghost" className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</Button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
@@ -86,15 +88,25 @@ export default function TftPatchNotes() {
 
   const date = formatPatchDate(notes.date);
   const sourceLabel = `Riot TFT patch ${notes.patch} notes`;
+  const choices = tftPatchTabs(article);
+  const select = (patch: string) => {
+    if (patch === notes.patch || refreshing) return;
+    if (patch === article.patch || article.steps?.some(step => step.version === patch)) {
+      setVersion(patch);
+    } else {
+      setVersion(undefined);
+      void load(false, patch);
+    }
+  };
   return <div ref={page} className="pn-page tft-pn">
     <PageHeader title="Patch notes" />
     <header className="pn-header">
       <div className="pn-header-copy">
         <div className="pn-patch-line"><h2>Patch {notes.patch}</h2>{date && <time className="pn-edition" dateTime={notes.date ?? undefined}>{date}</time>}</div>
         <p className="pn-summary"><span className="pn-summary-counts">
-          {overview.buffs.length > 0 && <span className="is-buff">{countLabel(overview.buffs.length, "buff")}</span>}
-          {overview.nerfs.length > 0 && <span className="is-nerf">{countLabel(overview.nerfs.length, "nerf")}</span>}
-          {overview.adjusted.length > 0 && <span>{countLabel(overview.adjusted.length, "adjustment")}</span>}
+          {overview.counts.buff > 0 && <span className="is-buff">{countLabel(overview.counts.buff, "buff")}</span>}
+          {overview.counts.nerf > 0 && <span className="is-nerf">{countLabel(overview.counts.nerf, "nerf")}</span>}
+          {overview.counts.adjust > 0 && <span>{countLabel(overview.counts.adjust, "adjustment")}</span>}
         </span></p>
       </div>
       <div className="pn-header-actions">
@@ -103,7 +115,7 @@ export default function TftPatchNotes() {
             <img src={SOURCE_ICONS.Riot} alt="" draggable={false} />
           </span>
         </Tooltip>
-        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, notes.patch)} disabled={refreshing}>
+        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, article.patch)} disabled={refreshing}>
           <RefreshIcon size={16} aria-hidden />
         </Button></Tooltip>
       </div>
@@ -112,7 +124,7 @@ export default function TftPatchNotes() {
     {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
     <div className="pn-layout">
       <div className="pn-content">
-        <PatchHero notes={notes} overview={overview} refreshing={refreshing} onSelect={version => { if (version !== notes.patch) void load(false, version); }} />
+        <PatchHero notes={notes} article={article} choices={choices} overview={overview} refreshing={refreshing} onSelect={select} />
         <div key={notes.patch}>
           {notes.sections.map(section => {
             if (section.title === "Bugfixes") return <Collapsible.Root key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
@@ -154,25 +166,38 @@ function useBanners(versions: string[]) {
   return banners;
 }
 
-function PatchHero({ notes, overview, refreshing, onSelect }: { notes: TftNotes; overview: TftOverview; refreshing: boolean; onSelect: (version: string) => void }) {
+function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: {
+  notes: TftNotes; article: TftNotes; choices: TftNotes["availablePatches"]; overview: TftOverview; refreshing: boolean; onSelect: (version: string) => void;
+}) {
   const versions = useMemo(() => {
-    const list = notes.availablePatches.map(patch => patch.version);
-    return list.includes(notes.patch) ? list : [notes.patch, ...list];
-  }, [notes]);
+    return article.availablePatches.map(patch => patch.version);
+  }, [article]);
   const banners = useBanners(versions);
-  const patchArt = PATCH_ART[notes.patch];
-  const art = patchArt?.url || notes.bannerUrl || banners[notes.patch] || SET_SPLASH;
-  const activeIndex = notes.availablePatches.findIndex(patch => patch.version === notes.patch);
+  const patchArt = PATCH_ART[article.patch];
+  const art = patchArt?.url || notes.bannerUrl || banners[article.patch] || SET_SPLASH;
+  const activeIndex = choices.findIndex(patch => patch.version === notes.patch);
+  const hasSteps = choices[0]?.version !== article.availablePatches[0]?.version;
   return <section className={`pn-hero${art ? " has-art" : ""}`} aria-label={`Patch ${notes.patch} overview`}>
     {art && <div className="pn-hero-backdrop" aria-hidden><img className="pn-hero-art" src={art} alt="" draggable={false} /></div>}
     <div className="pn-hero-stage">
       <div className="pn-hero-copy">
-        {notes.availablePatches.length > 0 && <div className="pn-patch-tabs pn-patch-switch" role="group" aria-label="Patch version">
-          {notes.availablePatches.map(({ version }, index) => {
+        {choices.length > 0 && <div className="pn-patch-tabs pn-patch-switch" role="group" aria-label="Patch version" onKeyDown={event => {
+          const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+          const index = buttons.indexOf(event.target as HTMLButtonElement);
+          const next = event.key === "ArrowRight" ? (index + 1) % buttons.length
+            : event.key === "ArrowLeft" ? (index + buttons.length - 1) % buttons.length
+            : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
+          if (index < 0 || next < 0 || refreshing) return;
+          event.preventDefault();
+          buttons[next].focus();
+          buttons[next].click();
+        }}>
+          {choices.map(({ version, bannerUrl }, index) => {
             const selected = version === notes.patch;
-            const thumb = PATCH_ART[version]?.url ?? banners[version] ?? notes.availablePatches[index].bannerUrl;
-            const role = index === 0 ? "Current" : "Previous";
-            return <Button variant="ghost" key={version} type="button" className="pn-patch-tab" aria-pressed={selected} disabled={refreshing} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
+            const base = hasSteps ? article.patch : version;
+            const thumb = PATCH_ART[base]?.url ?? banners[base] ?? bannerUrl;
+            const role = index === 0 ? "Current" : !hasSteps ? "Previous" : base === version ? "Base patch" : "Balance update";
+            return <Button variant="ghost" key={version} type="button" className="pn-patch-tab" aria-pressed={selected} aria-disabled={refreshing} tabIndex={selected ? 0 : -1} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
               {selected && <motion.span layoutId="tft-pn-patch-active" className="pn-patch-tab-bg" transition={{ type: "spring", stiffness: 380, damping: 30 }} aria-hidden />}
               {thumb && <span className="pn-patch-tab-thumb" aria-hidden><span className="pn-patch-tab-thumb-img" style={{ "--pn-art": `url("${thumb}")` } as CSSProperties} /></span>}
               <span className="pn-patch-tab-copy"><span className="pn-patch-tab-role">{role}</span><strong>{version}</strong></span>
@@ -180,12 +205,12 @@ function PatchHero({ notes, overview, refreshing, onSelect }: { notes: TftNotes;
           })}
         </div>}
         <div className="pn-hero-number">
-          <span className="pn-hero-kicker">{activeIndex <= 0 ? "Current patch" : "Previous patch"}{patchArt && <> · {patchArt.name}</>}</span>
+          <span className="pn-hero-kicker">{activeIndex <= 0 ? "Current patch" : hasSteps && notes.patch === article.patch ? "Base patch" : hasSteps ? "Balance update" : "Previous patch"}{patchArt && <> · {patchArt.name}</>}</span>
           <strong>{notes.patch}</strong>
         </div>
       </div>
     </div>
-    <Overview overview={overview} updateDate={formatPatchDate(notes.balanceUpdate?.date ?? null)} />
+    <Overview overview={overview} />
   </section>;
 }
 
@@ -241,7 +266,7 @@ function jump(anchor: string) {
 
 function UnitButton({ row }: { row: TftOverviewLink }) {
   return <li><Tooltip label={row.name}><Button variant="ghost" type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
-    <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>
+    {row.icon && <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>}
     <span className="tft-pn-overview-name">{row.name}</span>
   </Button></Tooltip></li>;
 }
@@ -257,12 +282,12 @@ function IconLinks({ title, rows }: { title: string; rows: TftOverviewLink[] }) 
   </li>)}</ul></div>;
 }
 
-function Overview({ overview, updateDate }: { overview: TftOverview; updateDate: string | null }) {
+function Overview({ overview }: { overview: TftOverview }) {
   const units = GROUPS.some(group => overview[group.key].length);
   const side = overview.traits.length + overview.items.length + overview.augments.length + overview.bugFixes > 0;
   if (!units && !side) return null;
   return <div className="pov is-embedded" aria-labelledby="tft-pov-title">
-    <h2 id="tft-pov-title" className="pov-title">Patch overview{updateDate && <span>{updateDate} balance update</span>}</h2>
+    <h2 id="tft-pov-title" className="pov-title">Patch overview</h2>
     <div className="pov-body">
       {units && <div className="pov-champions">{GROUPS.map(group => overview[group.key].length > 0 && <div key={group.key} className={`pov-group ${group.tone}`}>
         <h3><span aria-hidden>{group.mark}</span>{group.title}<small>{overview[group.key].length}</small></h3>

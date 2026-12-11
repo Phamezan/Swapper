@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { entryIcon, isPrismatic, matchNamed, tftChangeSegments, tftOverview } from "./tftPatchModel.ts";
+import { entryIcon, isPrismatic, matchNamed, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView } from "./tftPatchModel.ts";
 
 const assets = {
   champions: {
@@ -54,7 +54,8 @@ test("overview groups units by verdict and keeps the other buckets", () => {
   assert.equal(overview.traits[0].kind, "nerf");
   assert.equal(overview.augments[0].prismatic, true);
   assert.equal(overview.items[0].icon, "sterak.webp");
-  assert.equal(overview.items.length, 1);
+  assert.equal(overview.items[1].icon, null);
+  assert.deepEqual(overview.counts, { buff: 2, nerf: 4, adjust: 1 });
   assert.equal(overview.bugFixes, 1);
 });
 
@@ -80,18 +81,36 @@ test("every unit and trait listed in the saved Riot 19.1 HTML has catalog art", 
   assert.match(entryIcon("Augments", entry("Prismatic Tour", "", ""), set19).url, /PrismaticTour/);
 });
 
-test("19.1 overview has one tile per champion and keeps the ranked changes", () => {
+test("19.1 tabs prefer balance steps and fall back to the previous article at launch", () => {
+  const { "19.1": notes, "18.7": previous } = JSON.parse(readFileSync(new URL("./patchFixture.json", import.meta.url), "utf8"));
+  const versions = article => tftPatchTabs(article).map(tab => tab.version);
+  assert.deepEqual(versions(notes), ["19.1C", "19.1B", "19.1"]);
+  assert.deepEqual(versions({ ...notes, steps: [] }), ["19.1", "18.7"]);
+  assert.deepEqual(versions(previous), ["19.1", "18.7"]);
+  assert.equal(tftPatchView(notes).patch, "19.1C");
+  assert.equal(tftPatchView({ ...notes, steps: [] }).patch, "19.1");
+  assert.equal(tftPatchView(previous).patch, "18.7");
+});
+
+test("19.1 overview and counts follow the selected step", () => {
   const { "19.1": notes } = JSON.parse(readFileSync(new URL("./patchFixture.json", import.meta.url), "utf8"));
   const { 19: set19 } = JSON.parse(readFileSync(new URL("./previewPatchAssets.json", import.meta.url), "utf8"));
-  const overview = tftOverview(notes.sections, set19);
-  const units = [...overview.buffs, ...overview.nerfs, ...overview.adjusted];
+  const base = tftOverview(tftPatchView(notes, "19.1").sections, set19);
+  assert.equal(base.buffs.length + base.nerfs.length + base.adjusted.length, 0);
+  assert.ok(base.items.some(row => row.name === "Bloodthirster"));
+  assert.ok(base.augments.some(row => row.name === "Bonus Gifts"));
+  assert.equal(base.bugFixes, 67);
+  assert.deepEqual(base.counts, { buff: 7, nerf: 4, adjust: 30 });
+  const b = tftOverview(tftPatchView(notes, "19.1B").sections, set19);
+  const units = [...b.buffs, ...b.nerfs, ...b.adjusted];
   assert.equal(units.filter(row => row.name === "Yone").length, 1);
   assert.equal(units.filter(row => row.name === "Sona").length, 1);
-  assert.ok(units.some(row => row.name === "Akali (True Damage)"));
-  assert.ok(overview.items.some(row => row.name === "Bloodthirster"));
-  assert.ok(overview.augments.some(row => row.name === "Bonus Gifts"));
-  assert.equal(overview.bugFixes, 29);
-  const latest = tftOverview(notes.sections, set19, notes.balanceUpdate);
+  assert.equal(units.length, 5);
+  assert.match(b.traits[0].icon, /DA_Collab19/);
+  assert.equal(b.bugFixes, 19);
+  assert.deepEqual(b.counts, { buff: 2, nerf: 2, adjust: 2 });
+  const current = tftPatchView(notes);
+  const latest = tftOverview(current.sections, set19);
   assert.equal(latest.buffs.length + latest.nerfs.length + latest.adjusted.length, 14);
   assert.deepEqual(latest.items.map(row => row.name), ["The Collector", "Prodigy Emblem"]);
   assert.deepEqual(latest.augments.map(row => row.name), ["Lifeguard on Duty", "Heartsteel Prismatic Tour"]);
@@ -101,6 +120,8 @@ test("19.1 overview has one tile per champion and keeps the ranked changes", () 
   assert.ok(latest.nerfs.some(row => row.name === "Twisted Fate"));
   assert.ok(latest.adjusted.some(row => row.name === "Lee Sin"));
   assert.equal(latest.bugFixes, 10);
-  const prodigy = notes.sections.find(section => section.title === "Items").entries.find(row => row.name === "Prodigy Emblem");
+  assert.deepEqual(latest.counts, { buff: 11, nerf: 9, adjust: 2 });
+  assert.deepEqual(tftOverview(current.sections, null).counts, latest.counts);
+  const prodigy = current.sections.find(section => section.title === "Items").entries.find(row => row.name === "Prodigy Emblem");
   assert.deepEqual(tftChangeSegments(prodigy.groups[0].lines[0], null), [{ text: "15", tone: "nerf" }]);
 });
