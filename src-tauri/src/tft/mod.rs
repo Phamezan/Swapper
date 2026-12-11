@@ -12,6 +12,7 @@ use model::{
     AugmentRating, BoardAssets, Catalog, Comp, ItemTier, LevelPack, MetaComps, MetaPositionsCache,
     PositionEntry, Source, Unit,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -29,14 +30,20 @@ const META_COMP_DETAILS: &str = "https://api-hc.metatft.com/tft-comps-api/comp_d
 const META_COMP_AUGMENTS: &str = "https://api-hc.metatft.com/tft-comps-api/comp_augment_tiers";
 const META_AUGMENTS: &str = "https://api-hc.metatft.com/tft-stat-api/augments_tiers";
 const HANDBOOK_AUGMENTS: &str = "https://tfthandbook.com/api/airtable/s-tier-augments";
+const HANDBOOK_COMPS: &str = "https://tfthandbook.com/api/airtable/comps";
+const CASITA_COMPS: &str = "https://lacasitadeltft.com/en/tierlist/comps";
 const MAX_BODY: usize = 2 * 1024 * 1024;
 const MAX_POSITION_BATCH: usize = 24;
 const POSITION_CONCURRENCY: usize = 6;
 const META_POSITIONS_FILE: &str = "metatft-positions.json";
+const CASITA_DETAILS_FILE: &str = "lacasita-details.json";
 static HTTP: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
 static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
+static CASITA_COMPS_CACHE: Cache = Cache::new("lacasita-comps.json");
+static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json");
 static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
 static META_POSITIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static CASITA_DETAIL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
 static META_RATINGS: Cache = Cache::new("metatft-augments.json");
 static HANDBOOK_RATINGS: Cache = Cache::new("tfthandbook-augments.json");
@@ -55,7 +62,7 @@ fn now() -> u64 {
         .as_secs()
 }
 
-async fn get_json(url: &str) -> Result<Value, String> {
+async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     let client = HTTP
         .get_or_init(|| {
             reqwest::Client::builder()
@@ -82,7 +89,17 @@ async fn get_json(url: &str) -> Result<Value, String> {
         }
         body.extend_from_slice(&chunk);
     }
+    Ok(body)
+}
+
+async fn get_json(url: &str) -> Result<Value, String> {
+    let body = get_bytes(url).await?;
     serde_json::from_slice(&body).map_err(|error| format!("Invalid TFT JSON from {url}: {error}"))
+}
+
+async fn get_html(url: &str) -> Result<String, String> {
+    let body = get_bytes(url).await?;
+    String::from_utf8(body).map_err(|error| format!("Invalid TFT page from {url}: {error}"))
 }
 
 async fn academy(path: &str) -> Result<Value, String> {
@@ -193,6 +210,92 @@ async fn meta_comps(
         data: comps,
         stale: entry.stale,
     })
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct CasitaDetails {
+    entries: BTreeMap<String, Entry<Comp>>,
+}
+
+fn read_casita_details(root: &Path) -> CasitaDetails {
+    fs::read(root.join(CASITA_DETAILS_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+async fn casita_comps(
+    root: &Path,
+    refresh: bool,
+    loaded: Option<&Catalog>,
+) -> Result<Entry<Vec<Comp>>, String> {
+    CASITA_COMPS_CACHE
+        .load_entry(root, refresh, now(), async {
+            let (html, lookup) = tokio::join!(get_html(CASITA_COMPS), optional_catalog(root, refresh));
+            let state = parse::ng_state(&html?)?;
+            parse::casita_comps(&state, loaded.or(lookup.as_ref()))
+        })
+        .await
+}
+
+async fn handbook_comps(
+    root: &Path,
+    refresh: bool,
+    loaded: Option<&Catalog>,
+) -> Result<Entry<Vec<Comp>>, String> {
+    HANDBOOK_COMPS_CACHE
+        .load_entry(root, refresh, now(), async {
+            let (data, lookup) = tokio::join!(get_json(HANDBOOK_COMPS), optional_catalog(root, refresh));
+            parse::handbook_comps(&data?, loaded.or(lookup.as_ref()))
+        })
+        .await
+}
+
+async fn casita_detail(
+    root: &Path,
+    slug: &str,
+    refresh: bool,
+    catalog: Option<&Catalog>,
+) -> Result<Comp, String> {
+    // Opened one comp at a time, so this stays under the three-request cap.
+    let _guard = CASITA_DETAIL_LOCK.lock().await;
+    let cached = read_casita_details(root);
+    let existing = cached.entries.get(slug).cloned();
+    if !refresh {
+        if let Some(entry) = existing.as_ref() {
+            let fresh = now()
+                .checked_sub(entry.fetched_at)
+                .is_some_and(|age| age < cache::TTL);
+            if fresh {
+                return Ok(entry.data.clone());
+            }
+        }
+    }
+    let set = catalog.map(|catalog| catalog.assets.set).unwrap_or(19);
+    let data = async {
+        let html = get_html(&format!("{CASITA_COMPS}/{set}/{slug}")).await?;
+        let state = parse::ng_state(&html)?;
+        parse::casita_detail(&state, slug, catalog)
+    }
+    .await;
+    match data {
+        Ok(comp) => {
+            let mut details = read_casita_details(root);
+            details.entries.insert(
+                slug.to_owned(),
+                Entry {
+                    fetched_at: now(),
+                    data: comp.clone(),
+                    stale: false,
+                },
+            );
+            cache::save_json(&root.join(CASITA_DETAILS_FILE), &details)?;
+            Ok(comp)
+        }
+        Err(error) => existing
+            .map(|entry| entry.data)
+            .ok_or_else(|| format!("{error}. No cached La Casita comp available.")),
+    }
 }
 
 async fn load_meta_positions<F, Fut>(
@@ -358,16 +461,34 @@ pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, Strin
     let root = cache_root()?;
     match source {
         Some(Source::TftAcademy) => Ok(academy_comps(&root, false, None).await?.data),
+        Some(Source::LaCasita) => Ok(casita_comps(&root, false, None).await?.data),
         Some(Source::MetaTft) => Ok(meta_comps(&root, false, None).await?.data),
-        Some(Source::TftHandbook) => Err("TFT Handbook comp data is unavailable".into()),
+        Some(Source::TftHandbook) => Ok(handbook_comps(&root, false, None).await?.data),
         None => {
-            let (academy, meta) = tokio::join!(
+            let (academy, casita, meta, handbook) = tokio::join!(
                 academy_comps(&root, false, None),
+                casita_comps(&root, false, None),
                 meta_comps(&root, false, None),
+                handbook_comps(&root, false, None),
             );
-            available([academy.map(|entry| entry.data), meta.map(|entry| entry.data)])
+            available([
+                academy.map(|entry| entry.data),
+                casita.map(|entry| entry.data),
+                meta.map(|entry| entry.data),
+                handbook.map(|entry| entry.data),
+            ])
         }
     }
+}
+
+#[tauri::command]
+pub(crate) async fn tft_comp_detail(id: String) -> Result<Option<Comp>, String> {
+    let Some(slug) = id.strip_prefix("lacasita:") else {
+        return Ok(None);
+    };
+    let root = cache_root()?;
+    let catalog = catalog(&root, false).await.ok();
+    Ok(Some(casita_detail(&root, slug, false, catalog.as_ref()).await?))
 }
 
 #[tauri::command]
@@ -375,8 +496,9 @@ pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, St
     let root = cache_root()?;
     match source {
         Source::TftAcademy => academy_comps(&root, false, None).await,
+        Source::LaCasita => casita_comps(&root, false, None).await,
         Source::MetaTft => meta_comps(&root, false, None).await,
-        Source::TftHandbook => Err("TFT Handbook comp data is unavailable".into()),
+        Source::TftHandbook => handbook_comps(&root, false, None).await,
     }
 }
 
@@ -521,16 +643,20 @@ pub(crate) async fn tft_refresh() -> Result<(), String> {
     let root = cache_root()?;
     let assets = catalog(&root, true).await;
     let loaded = assets.as_ref().ok();
-    let (academy, meta, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
+    let (academy, casita, meta, handbook, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
         academy_comps(&root, true, loaded),
+        casita_comps(&root, true, loaded),
         meta_comps(&root, true, loaded),
+        handbook_comps(&root, true, loaded),
         item_tiers(&root, true),
         provider_ratings(&root, true, loaded),
     );
     let errors: Vec<_> = [
         assets.err(),
         academy.err(),
+        casita.err(),
         meta.err(),
+        handbook.err(),
         items.err(),
         academy_ratings.err(),
         meta_ratings.err(),

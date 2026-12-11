@@ -4,7 +4,7 @@ use tokio::sync::Mutex;
 
 pub(super) const TTL: u64 = 6 * 60 * 60;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Entry<T> {
     pub fetched_at: u64,
     pub data: T,

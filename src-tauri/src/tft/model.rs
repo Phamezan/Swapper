@@ -5,13 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) enum Source {
     #[serde(rename = "TFTAcademy", alias = "tftacademy")]
     TftAcademy,
+    #[serde(rename = "La Casita", alias = "lacasita")]
+    LaCasita,
     #[serde(rename = "MetaTFT", alias = "metatft")]
     MetaTft,
     #[serde(rename = "TFT Handbook", alias = "tfthandbook")]
     TftHandbook,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Comp {
     pub id: String,
     pub name: String,
@@ -35,6 +37,10 @@ pub(crate) struct Comp {
     pub carousel: Vec<String>,
     #[serde(default)]
     pub alt_builds: Vec<Unit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_order: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -101,13 +107,13 @@ pub(crate) struct Unit {
     pub board_index: Option<u8>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Trait {
     pub api_name: String,
     pub level: u8,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct StageTip {
     pub stage: String,
     pub tip: String,

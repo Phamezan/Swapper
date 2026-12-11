@@ -5,7 +5,108 @@ use std::collections::{BTreeMap, BTreeSet};
 const ACADEMY: &str = "https://tftacademy.com";
 const META: &str = "https://www.metatft.com";
 const HANDBOOK: &str = "https://tfthandbook.com";
+const CASITA: &str = "https://lacasitadeltft.com";
 const ICONS: &str = "https://assets.tftacademy.com";
+
+/// Riot's 12-bit Set 19 team planner codes. CommunityDragon's team planner
+/// export still stops at Set 18, so this mirrors the Set 19 mapping the client
+/// uses (verified against the TFT Handbook codes). `000` is an empty slot.
+const TEAM_PLANNER: &[(u16, &str)] = &[
+    (1001, "Ahri"),
+    (1002, "True Damage Akali"),
+    (1004, "K/DA Akali"),
+    (1005, "Alistar"),
+    (1006, "Alune"),
+    (1007, "Amumu"),
+    (1008, "Annie"),
+    (1009, "Aphelios"),
+    (1010, "Ashe"),
+    (1011, "Aurora"),
+    (1012, "Bard"),
+    (1013, "Baron Nashor"),
+    (1014, "Braum"),
+    (1015, "Briar"),
+    (1016, "Camille"),
+    (1018, "Draven"),
+    (1019, "Dr. Mundo"),
+    (1020, "Ekko"),
+    (1021, "Elise"),
+    (1022, "Evelynn"),
+    (1023, "Ezreal"),
+    (1024, "Galio"),
+    (1025, "Garen"),
+    (1026, "Gnar"),
+    (1027, "Gragas"),
+    (1028, "Gwen"),
+    (1029, "Illaoi"),
+    (1030, "Janna"),
+    (1031, "Jax"),
+    (1032, "Jhin"),
+    (1033, "Jinx"),
+    (1034, "Kai'Sa"),
+    (1035, "Karthus"),
+    (1036, "Katarina"),
+    (1037, "Kayle"),
+    (1038, "Kayn"),
+    (1039, "Kennen"),
+    (1040, "Kobuko"),
+    (1041, "K'Sante"),
+    (1042, "Leona"),
+    (1043, "Lillia"),
+    (1044, "Locke"),
+    (1045, "Lucian"),
+    (1046, "Lulu"),
+    (1047, "Lux"),
+    (1048, "Malzahar"),
+    (1049, "Mel"),
+    (1050, "Miss Fortune"),
+    (1052, "Neeko"),
+    (1053, "Nidalee"),
+    (1054, "Nunu & Willump"),
+    (1056, "Pyke"),
+    (1057, "Qiyana"),
+    (1058, "Rell"),
+    (1059, "Renata Glasc"),
+    (1060, "Renekton"),
+    (1061, "Samira"),
+    (1062, "Senna"),
+    (1063, "Seraphine"),
+    (1064, "Sett"),
+    (1065, "Shyvana"),
+    (1066, "Smeech"),
+    (1068, "Sona"),
+    (1069, "Swain"),
+    (1070, "Syndra"),
+    (1071, "Taliyah"),
+    (1072, "Taric"),
+    (1073, "Teemo"),
+    (1074, "Thresh"),
+    (1075, "Tibbers"),
+    (1076, "Tristana"),
+    (1077, "Twisted Fate"),
+    (1078, "Varus"),
+    (1079, "Vayne"),
+    (1080, "Vi"),
+    (1081, "Viego"),
+    (1082, "Vladimir"),
+    (1083, "Wukong"),
+    (1084, "Xayah"),
+    (1085, "Yasuo"),
+    (1086, "Yone"),
+    (1087, "Yorick"),
+    (1088, "Yunara"),
+    (1089, "Yuumi"),
+    (1090, "Zac"),
+    (1091, "Zeri"),
+    (1092, "Ziggs"),
+    (1093, "Zoe"),
+    (1095, "Olaf"),
+    (1096, "Rakan"),
+    (1097, "Graves"),
+    (1098, "Nasus"),
+    (1099, "Mordekaiser"),
+    (1103, "Lee Sin"),
+];
 
 fn text(value: &Value) -> Option<&str> {
     value
@@ -41,6 +142,556 @@ fn nonempty<T>(rows: Vec<T>, label: &str) -> Result<Vec<T>, String> {
     } else {
         Ok(rows)
     }
+}
+
+const PREFIXES: &[&str] = &[
+    "tft_item_", "tft_", "set19_", "da_", "augment-", "augment_", "trait-", "trait_",
+    "artifact_", "radiant_", "item_",
+];
+
+fn plus_key(value: &str) -> String {
+    value
+        .chars()
+        .filter_map(|character| {
+            if character.is_ascii_alphanumeric() {
+                Some(character.to_ascii_lowercase())
+            } else if character == '+' {
+                Some('+')
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn token_key(value: &str) -> String {
+    let mut tokens: Vec<String> = value
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    tokens.sort();
+    tokens.concat()
+}
+
+fn with_plus(value: &str) -> String {
+    value
+        .to_ascii_lowercase()
+        .replace("-plus-plus", "++")
+        .replace("_plus_plus", "++")
+        .replace(" plus plus", "++")
+        .replace("-plus", "+")
+        .replace("_plus", "+")
+        .replace(" plus", "+")
+}
+
+fn strip_prefixes(value: &str) -> String {
+    let mut text = value.to_ascii_lowercase();
+    loop {
+        let mut changed = false;
+        for prefix in PREFIXES {
+            if let Some(rest) = text.strip_prefix(prefix) {
+                text = rest.to_owned();
+                changed = true;
+            }
+        }
+        if !changed {
+            return text;
+        }
+    }
+}
+
+fn resolve_name(map: &BTreeMap<String, String>, raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let stripped = strip_prefixes(raw);
+    for candidate in [raw.to_owned(), with_plus(raw), stripped.clone(), with_plus(&stripped)] {
+        for key in [plus_key(&candidate), token_key(&candidate)] {
+            if let Some(id) = map.get(&key) {
+                return Some(id.clone());
+            }
+        }
+    }
+    None
+}
+
+#[derive(Default)]
+pub(super) struct CatalogIndex {
+    champions: BTreeMap<String, String>,
+    items: BTreeMap<String, String>,
+    augments: BTreeMap<String, String>,
+    traits: BTreeMap<String, String>,
+}
+
+fn index_assets(map: &mut BTreeMap<String, String>, assets: &AssetMap) {
+    for (api_name, asset) in assets {
+        map.entry(plus_key(&asset.name)).or_insert_with(|| api_name.clone());
+        map.entry(token_key(&asset.name)).or_insert_with(|| api_name.clone());
+    }
+}
+
+impl CatalogIndex {
+    pub(super) fn new(catalog: &Catalog) -> Self {
+        let mut index = Self::default();
+        index_assets(&mut index.champions, &catalog.assets.champions);
+        index_assets(&mut index.items, &catalog.assets.items);
+        index_assets(&mut index.augments, &catalog.assets.augments);
+        index_assets(&mut index.traits, &catalog.assets.traits);
+        for (key, api_name) in [
+            ("akalikda", "DA_AkaliKDA19"),
+            ("kdakali", "DA_AkaliKDA19"),
+            ("akalitruedamage", "DA_Akali_TrueDamage19"),
+            ("truedamageakali", "DA_Akali_TrueDamage19"),
+        ] {
+            if catalog.assets.champions.contains_key(api_name) {
+                index.champions.insert(key.into(), api_name.into());
+            }
+        }
+        index
+    }
+
+    pub(super) fn champion(&self, raw: &str) -> Option<String> {
+        resolve_name(&self.champions, raw)
+    }
+
+    pub(super) fn item(&self, raw: &str) -> Option<String> {
+        resolve_name(&self.items, raw)
+    }
+
+    pub(super) fn augment(&self, raw: &str) -> Option<String> {
+        resolve_name(&self.augments, raw)
+    }
+
+    #[allow(dead_code)] // Kept for guide/trait names and mapping coverage tests.
+    pub(super) fn trait_name(&self, raw: &str) -> Option<String> {
+        resolve_name(&self.traits, raw)
+    }
+}
+
+pub(super) fn decode_team_planner(code: &str) -> Option<(u32, Vec<&'static str>)> {
+    let code = code.trim();
+    let split = code.find("TFTSet")?;
+    let payload = &code[..split];
+    if !payload.starts_with("02") || payload.len() != 32 {
+        return None;
+    }
+    let set = code[split + "TFTSet".len()..].parse().ok()?;
+    let hex = payload.get(2..)?;
+    let mut names = Vec::new();
+    for chunk in hex.as_bytes().chunks_exact(3) {
+        let text = std::str::from_utf8(chunk).ok()?;
+        let id = u16::from_str_radix(text, 16).ok()?;
+        if id == 0 {
+            continue;
+        }
+        if let Some((_, name)) = TEAM_PLANNER.iter().find(|(code, _)| *code == id) {
+            names.push(*name);
+        }
+    }
+    Some((set, names))
+}
+
+/// Extracts the inline `ng-state` JSON document from a La Casita page.
+pub(super) fn ng_state(html: &str) -> Result<Value, String> {
+    let marker = html
+        .find("id=\"ng-state\"")
+        .ok_or("La Casita page has no ng-state data")?;
+    let open = html[marker..]
+        .find('>')
+        .ok_or("La Casita ng-state tag is incomplete")?;
+    let from = marker + open + 1;
+    let end = html[from..]
+        .find("</script>")
+        .ok_or("La Casita ng-state script is incomplete")?;
+    serde_json::from_str(&html[from..from + end])
+        .map_err(|error| format!("Invalid La Casita ng-state JSON: {error}"))
+}
+
+fn auto_role(unit: &Unit, catalog: Option<&Catalog>) -> String {
+    catalog
+        .and_then(|catalog| catalog.assets.champion_cards.get(&unit.api_name))
+        .and_then(|card| card.role.as_deref())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// Places units without a source position. Tanks and fighters take the front
+/// row, carries the back corners, and everyone else fills the middle.
+pub(super) fn auto_place(units: &mut [Unit], main: Option<&str>, catalog: Option<&Catalog>) {
+    const FRONT: [u8; 28] = [
+        3, 2, 4, 1, 5, 0, 6, 10, 9, 11, 8, 12, 7, 13, 17, 16, 18, 15, 19, 14, 20, 24, 23, 25, 22,
+        26, 21, 27,
+    ];
+    const CARRY: [u8; 28] = [
+        21, 27, 14, 20, 22, 26, 15, 19, 23, 25, 16, 18, 24, 17, 7, 13, 0, 6, 8, 12, 1, 5, 9, 11,
+        2, 4, 10, 3,
+    ];
+    const MIDDLE: [u8; 28] = [
+        24, 23, 25, 17, 16, 18, 22, 26, 21, 27, 15, 19, 14, 20, 10, 9, 11, 8, 12, 7, 13, 3, 2, 4,
+        1, 5, 0, 6,
+    ];
+    let mut occupied = [false; 28];
+    for unit in units.iter() {
+        if let Some(index) = unit.board_index.filter(|&index| index < 28) {
+            occupied[index as usize] = true;
+        }
+    }
+    let mut order: Vec<usize> = units
+        .iter()
+        .enumerate()
+        .filter(|(_, unit)| unit.board_index.is_none())
+        .map(|(index, _)| index)
+        .collect();
+    let rank = |unit: &Unit| -> u8 {
+        if main.is_some_and(|main| main == unit.api_name) {
+            return 0;
+        }
+        let role = auto_role(unit, catalog);
+        if role.contains("marksman") || role.contains("caster") || role.contains("specialist") {
+            1
+        } else if role.contains("tank") || role.contains("fighter") {
+            2
+        } else {
+            3
+        }
+    };
+    order.sort_by_key(|&index| rank(&units[index]));
+    for index in order {
+        let unit = &units[index];
+        let role = auto_role(unit, catalog);
+        let preferred = if role.contains("tank") || role.contains("fighter") {
+            FRONT
+        } else if main.is_some_and(|main| main == unit.api_name)
+            || role.contains("marksman")
+            || role.contains("caster")
+            || role.contains("specialist")
+        {
+            CARRY
+        } else {
+            MIDDLE
+        };
+        let cell = preferred
+            .iter()
+            .copied()
+            .find(|&cell| !occupied[cell as usize])
+            .unwrap_or_else(|| (0..28u8).find(|&cell| !occupied[cell as usize]).unwrap_or(0));
+        occupied[cell as usize] = true;
+        units[index].board_index = Some(cell);
+    }
+}
+
+fn casita_page(state: &Value) -> Option<&Value> {
+    state.get("casita-composition-page-v1")
+}
+
+fn casita_main(comp: &Value, index: Option<&CatalogIndex>) -> Option<(String, Vec<String>)> {
+    let main = &comp["mainChampion"];
+    let api_name = index?.champion(text(&main["displayName"]).or_else(|| text(&main["apiName"]))?)?;
+    let items = list(&comp["mainChampionItems"])
+        .iter()
+        .filter_map(|item| index?.item(text(item)?))
+        .collect();
+    Some((api_name, items))
+}
+
+fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
+    let mut units = Vec::new();
+    let mut seen = BTreeSet::new();
+    if let Some((api_name, items)) = casita_main(comp, index) {
+        seen.insert(api_name.clone());
+        units.push(Unit { api_name, stars: None, items, board_index: None });
+    }
+    let count = number::<usize>(&comp["unitCount"]).unwrap_or(8).max(1);
+    for pair in list(&comp["searchUnits"]).chunks(2) {
+        if units.len() >= count {
+            break;
+        }
+        let name = pair.get(1).and_then(text).or_else(|| pair.first().and_then(text));
+        let Some(api_name) = name.and_then(|name| index?.champion(name)) else {
+            continue;
+        };
+        if seen.insert(api_name.clone()) {
+            units.push(Unit { api_name, stars: None, items: Vec::new(), board_index: None });
+        }
+    }
+    units
+}
+
+fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
+    let mut units = Vec::new();
+    let mut seen = BTreeSet::new();
+    for row in list(&comp["champions"]) {
+        let Some(api_name) = index.and_then(|index| {
+            index.champion(text(&row["apiName"]).or_else(|| text(&row["displayName"]))?)
+        }) else {
+            continue;
+        };
+        if !seen.insert(api_name.clone()) {
+            continue;
+        }
+        let items = list(&row["items"])
+            .iter()
+            .filter_map(|item| index?.item(text(item)?))
+            .collect();
+        units.push(Unit {
+            api_name,
+            stars: number(&row["stars"]).filter(|&stars| stars > 0),
+            items,
+            board_index: number(&row["boardIndex"]).filter(|&index| index < 28),
+        });
+    }
+    units
+}
+
+fn casita_early_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
+    list(&comp["earlyUnits"])
+        .iter()
+        .filter_map(|row| {
+            let champion = &row["champion"];
+            let api_name = index?.champion(
+                text(&champion["apiName"]).or_else(|| text(&champion["displayName"]))?,
+            )?;
+            Some(Unit {
+                api_name,
+                stars: number(&champion["stars"]).filter(|&stars| stars > 0),
+                items: list(&row["items"])
+                    .iter()
+                    .filter_map(|item| index?.item(text(item)?))
+                    .collect(),
+                board_index: None,
+            })
+        })
+        .collect()
+}
+
+fn casita_alt_builds(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
+    list(&comp["alternativeBuilds"])
+        .iter()
+        .filter_map(|row| {
+            let champion = &row["champion"];
+            let api_name = index?.champion(
+                text(&champion["apiName"]).or_else(|| text(&champion["displayName"]))?,
+            )?;
+            Some(Unit {
+                api_name,
+                stars: number(&champion["stars"]).filter(|&stars| stars > 0),
+                items: list(&row["items"])
+                    .iter()
+                    .filter_map(|item| index?.item(text(item)?))
+                    .collect(),
+                board_index: None,
+            })
+        })
+        .collect()
+}
+
+fn casita_augments(comp: &Value, index: Option<&CatalogIndex>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    ["augments", "mainChampionAugments"]
+        .into_iter()
+        .flat_map(|key| list(&comp[key]))
+        .filter_map(|augment| index?.augment(text(augment)?))
+        .filter(|id| seen.insert(id.clone()))
+        .collect()
+}
+
+fn casita_comp(
+    comp: &Value,
+    tier: &str,
+    set: Option<u32>,
+    index: Option<&CatalogIndex>,
+    catalog: Option<&Catalog>,
+    detail: bool,
+) -> Option<Comp> {
+    let slug = identifier(&comp["slug"])?;
+    let mut units = if detail {
+        casita_detail_units(comp, index)
+    } else {
+        Vec::new()
+    };
+    if units.is_empty() {
+        units = casita_list_units(comp, index);
+    }
+    if units.is_empty() {
+        return None;
+    }
+    let main_champion = casita_main(comp, index)
+        .map(|(api_name, _)| api_name)
+        .or_else(|| units.first().map(|unit| unit.api_name.clone()));
+    auto_place(&mut units, main_champion.as_deref(), catalog);
+    let traits = catalog.map_or_else(Vec::new, |catalog| board_traits(&units, catalog));
+    Some(Comp {
+        id: format!("lacasita:{slug}"),
+        name: text(&comp["name"])?.into(),
+        tier: Some(tier.into()),
+        source: Source::LaCasita,
+        source_url: format!(
+            "{CASITA}/en/tierlist/comps/{}/{slug}",
+            set.unwrap_or(19)
+        ),
+        set,
+        units,
+        traits,
+        augments: casita_augments(comp, index),
+        stage_tips: Vec::new(),
+        style: text(&comp["playstyle"]).map(str::to_owned),
+        difficulty: text(&comp["difficulty"]).map(str::to_owned),
+        main_champion,
+        early_units: detail.then(|| casita_early_units(comp, index)).unwrap_or_default(),
+        carousel: Vec::new(),
+        alt_builds: detail.then(|| casita_alt_builds(comp, index)).unwrap_or_default(),
+        variant_group: text(&comp["variantGroupId"]).map(str::to_owned),
+        variant_order: number(&comp["variantOrder"]),
+    })
+}
+
+pub(super) fn casita_comps(state: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
+    let page = casita_page(state).ok_or("La Casita comps missing the composition page")?;
+    let set = number::<u32>(&page["setId"]);
+    if let (Some(set), Some(catalog)) = (set, catalog) {
+        if set != catalog.assets.set {
+            return Ok(Vec::new());
+        }
+    }
+    let index = catalog.map(CatalogIndex::new);
+    let mut comps = Vec::new();
+    for row in list(&page["tiers"]) {
+        let Some(tier) = text(row.get(0).unwrap_or(&Value::Null)) else {
+            continue;
+        };
+        for comp in row.get(1).map(list).unwrap_or(&[]) {
+            if let Some(comp) = casita_comp(comp, tier, set, index.as_ref(), catalog, false) {
+                comps.push(comp);
+            }
+        }
+    }
+    nonempty(comps, "La Casita comps")
+}
+
+pub(super) fn casita_detail(
+    state: &Value,
+    slug: &str,
+    catalog: Option<&Catalog>,
+) -> Result<Comp, String> {
+    let page = casita_page(state).ok_or("La Casita detail missing the composition page")?;
+    let set = number::<u32>(&page["setId"]);
+    if let (Some(set), Some(catalog)) = (set, catalog) {
+        if set != catalog.assets.set {
+            return Err("La Casita comp is for a different set".into());
+        }
+    }
+    let index = catalog.map(CatalogIndex::new);
+    for row in list(&page["tiers"]) {
+        let Some(tier) = text(row.get(0).unwrap_or(&Value::Null)) else {
+            continue;
+        };
+        for comp in row.get(1).map(list).unwrap_or(&[]) {
+            if identifier(&comp["slug"]).is_some_and(|candidate| candidate == slug) {
+                if let Some(comp) = casita_comp(comp, tier, set, index.as_ref(), catalog, true) {
+                    return Ok(comp);
+                }
+            }
+        }
+    }
+    Err(format!("La Casita comp {slug} was not found"))
+}
+
+fn airtable_text(value: &Value) -> Option<&str> {
+    value.as_array().and_then(|rows| rows.first()).and_then(text).or_else(|| text(value))
+}
+
+fn airtable_item(fields: &Value, champion: u8, slot: u8) -> Option<&str> {
+    let key = format!("Item Name (from C{champion} Item {slot})");
+    airtable_text(fields.get(key.as_str())?)
+}
+
+fn handbook_tier(value: Option<&str>) -> Option<String> {
+    match value? {
+        tier @ ("S" | "A" | "B" | "C" | "D") => Some(tier.into()),
+        _ => Some("X".into()),
+    }
+}
+
+pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
+    let index = catalog
+        .map(CatalogIndex::new)
+        .ok_or("TFT Handbook comps need TFTAcademy assets")?;
+    let rows = data.as_array().ok_or("TFT Handbook comps are not records")?;
+    let mut comps = Vec::new();
+    for row in rows {
+        let id = text(&row["id"]).filter(|id| valid_id(id));
+        let fields = &row["fields"];
+        let Some(name) = text(&fields["Comp Name"]) else {
+            continue;
+        };
+        let Some(id) = id else {
+            continue;
+        };
+        let Some(code) = text(&fields["Team Planner Code"]) else {
+            continue;
+        };
+        let Some((set, names)) = decode_team_planner(code) else {
+            continue;
+        };
+        if catalog.is_some_and(|catalog| catalog.assets.set != set) {
+            continue;
+        }
+        let mut seen = BTreeSet::new();
+        let mut units: Vec<Unit> = names
+            .into_iter()
+            .filter_map(|name| index.champion(name))
+            .filter(|api_name| seen.insert(api_name.clone()))
+            .map(|api_name| Unit { api_name, stars: None, items: Vec::new(), board_index: None })
+            .collect();
+        if units.is_empty() {
+            continue;
+        }
+        for champion in 1..=3u8 {
+            let key = format!("Champ Name (from Champion {champion})");
+            let Some(api_name) = airtable_text(fields.get(key.as_str()).unwrap_or(&Value::Null))
+                .and_then(|name| index.champion(name))
+            else {
+                continue;
+            };
+            let Some(unit) = units.iter_mut().find(|unit| unit.api_name == api_name) else {
+                continue;
+            };
+            for slot in 1..=3u8 {
+                if let Some(item) = airtable_item(fields, champion, slot).and_then(|name| index.item(name)) {
+                    if !unit.items.contains(&item) {
+                        unit.items.push(item);
+                    }
+                }
+            }
+        }
+        let main_champion = airtable_text(&fields["Champ Name (from Featured Champion)"])
+            .and_then(|name| index.champion(name))
+            .or_else(|| units.first().map(|unit| unit.api_name.clone()));
+        auto_place(&mut units, main_champion.as_deref(), catalog);
+        comps.push(Comp {
+            id: format!("tfthandbook:{id}"),
+            name: name.into(),
+            tier: handbook_tier(text(&fields["Comp Tier"])),
+            source: Source::TftHandbook,
+            source_url: text(&fields["href"]).map(str::to_owned).unwrap_or_else(|| HANDBOOK.into()),
+            set: Some(set),
+            traits: catalog.map_or_else(Vec::new, |catalog| board_traits(&units, catalog)),
+            units,
+            augments: Vec::new(),
+            stage_tips: Vec::new(),
+            style: None,
+            difficulty: None,
+            main_champion,
+            early_units: Vec::new(),
+            carousel: Vec::new(),
+            alt_builds: Vec::new(),
+            variant_group: None,
+            variant_order: None,
+        });
+    }
+    nonempty(comps, "TFT Handbook comps")
 }
 
 pub(super) fn academy_set(champions: &Value) -> Result<u32, String> {
@@ -280,7 +931,7 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 source: Source::TftAcademy,
                 source_url: format!("{ACADEMY}/tierlist/comps/{slug}"),
                 set,
-                traits: catalog.map_or_else(Vec::new, |catalog| academy_traits(&units, catalog)),
+                traits: catalog.map_or_else(Vec::new, |catalog| board_traits(&units, catalog)),
                 units,
                 augments,
                 stage_tips,
@@ -293,13 +944,15 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                     .filter_map(|item| identifier(&item["apiName"]).map(str::to_owned))
                     .collect(),
                 alt_builds: academy_units(&row["altBuilds"]),
+                variant_group: None,
+                variant_order: None,
             })
         })
         .collect();
     nonempty(comps, "TFTAcademy comps")
 }
 
-fn academy_traits(units: &[Unit], catalog: &Catalog) -> Vec<Trait> {
+fn board_traits(units: &[Unit], catalog: &Catalog) -> Vec<Trait> {
     let mut counts = BTreeMap::<_, u32>::new();
     let mut seen = BTreeSet::new();
     for unit in units.iter().filter(|unit| seen.insert(&unit.api_name)) {
@@ -468,6 +1121,8 @@ pub(super) fn meta_comps(
                 early_units: Vec::new(),
                 carousel: Vec::new(),
                 alt_builds: Vec::new(),
+                variant_group: None,
+                variant_order: None,
             })
         })
         .collect();

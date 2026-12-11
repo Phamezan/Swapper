@@ -20,6 +20,9 @@ const unitIds = {
   Zeri: "DA_Zeri19", Mundo: "DA_DrMundo19", Nunu: "DA_Nunu19",
   Qiyana: "DA_Qiyana19", Gragas: "DA_Gragas19", Evelynn: "DA_Evelynn19",
   Pyke: "DA_Pyke19", Maracas: "TFT19_Maracas",
+  Draven: "DA_Draven19", Gnar: "DA_Gnar19", Olaf: "DA_Olaf19", Braum: "DA_Braum19",
+  Yorick: "DA_Yorick19", TwistedFate: "DA_TwistedFate19", Akali: "DA_AkaliKDA19", Ashe: "DA_Ashe19",
+  Vi: "DA_Vi19", Lillia: "DA_Lillia19", Tibbers: "DA_Tibbers19",
 };
 type Champion = keyof typeof unitIds;
 for (const [name, id] of Object.entries(unitIds)) catalog.champions[id] = asset("champions/champion_icons", id, name);
@@ -188,6 +191,62 @@ const metaComps: Comp[] = [
   },
 ];
 
+const casitaBoard = [
+  unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"),
+  unit("Vi", 3, "ThiefsGloves"), unit("Nasus", 1, "WarmogsArmor", "Crownguard", "GargoyleStoneplate"),
+  unit("Lillia", 2), unit("K'Sante", 4), unit("Tibbers", 5), unit("Leona", 15),
+  unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "StatikkShiv"), unit("Zeri", 23),
+];
+const casitaDetails: Record<string, Comp> = {
+  "lacasita:edm-jax": {
+    ...comp("casita-jax", "JAXD", "S", "2-Cost Reroll", ...casitaBoard),
+    id: "lacasita:edm-jax", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/edm-jax",
+    difficulty: "Easy", variant_group: "casita-jax", variant_order: 0,
+    augments: Object.keys(catalog.augments).slice(0, 4),
+    early_units: [unit("Jax", null), unit("Nasus", null), unit("Lillia", null)],
+    alt_builds: [unit("Jax", null, "TitansResolve", "Bloodthirster"), unit("Vi", null, "Bloodthirster", "SteraksGage")],
+  },
+  "lacasita:jax-bodyguard": {
+    ...comp("casita-jax-alt", "Bodyguard Jax", "A", "2-Cost Reroll",
+      unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)),
+    id: "lacasita:jax-bodyguard", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/bodyguard-jax",
+    difficulty: "Medium", variant_group: "casita-jax", variant_order: 1,
+  },
+  "lacasita:kpop-seraphine": {
+    ...comp("casita-kpop", "Kpop Seraphine", "A", "3-Cost Reroll", ahri, alune, garen),
+    id: "lacasita:kpop-seraphine", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/kpop-seraphine",
+    difficulty: "Medium", augments: Object.keys(catalog.augments).slice(2),
+  },
+  "lacasita:akali-crown": {
+    ...comp("casita-akali", "Akali Crown", "X", "Fast 9", unit("Akali", 27, "JeweledGauntlet", "RabadonsDeathcap")),
+    id: "lacasita:akali-crown", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/akali-crown",
+  },
+};
+const casita = Object.values(casitaDetails);
+
+const handbookBoard = [
+  unit("Vayne", 21, "GuinsoosRageblade", "LastWhisper", "GiantSlayer"),
+  unit("Zac", 2, "GargoyleStoneplate"), unit("Draven", 16, "SpearOfShojin"),
+  unit("Gnar", 3), unit("Olaf", 4), unit("Braum", 5), unit("Yorick", 14),
+  unit("Pyke", 18), unit("TwistedFate", 27),
+];
+
+const handbookComps: Comp[] = [
+  {
+    ...comp("handbook-trick", "4 Trick 4 Jugg", "A", "Fast 8", vayne, zac),
+    id: "tfthandbook:rec1", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#4%20Trick%204%20Jugg",
+    difficulty: null, main_champion: vayne.api_name, units: handbookBoard,
+  },
+  {
+    ...comp("handbook-jinx", "Jazz Jinx", "A", "Fast 8", unit("Zeri", 27, "SpearOfShojin"), garen),
+    id: "tfthandbook:rec2", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#Jazz%20Jinx",
+  },
+  {
+    ...comp("handbook-ashe", "Ashe Reroll", "X", "1-Cost Reroll", unit("Ashe", 27, "GuinsoosRageblade"), unit("Leona", 2)),
+    id: "tfthandbook:rec3", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#Ashe%20Reroll",
+  },
+];
+
 export function tftPreview(params: URLSearchParams) {
   let pinned: string | null = academy[1].id;
   const patchVersion = params.get("tft-patch") === "18.7" ? "18.7" : "19.1";
@@ -199,11 +258,16 @@ export function tftPreview(params: URLSearchParams) {
       if (params.get("tft-state") === "loading") await new Promise(resolve => setTimeout(resolve, 3000));
       if (params.get("tft-state") === "offline") throw new Error("offline");
       return {
-        data: params.get("tft-state") === "empty" ? [] : source === "MetaTFT" ? metaComps : academy,
+        data: params.get("tft-state") === "empty" ? []
+          : source === "MetaTFT" ? metaComps
+          : source === "La Casita" ? casita
+          : source === "TFT Handbook" ? handbookComps
+          : academy,
         fetched_at: Math.floor(Date.now() / 1000) - 7200,
         stale: params.get("tft-state") === "stale",
       };
     },
+    tft_comp_detail: ({ id }: Record<string, unknown>) => casitaDetails[String(id ?? "")] ?? null,
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
       const empty = { boards: [], curve: [] };

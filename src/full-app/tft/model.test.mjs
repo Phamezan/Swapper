@@ -38,6 +38,17 @@ test("a shared carry with too little of the board stays its own comp, and source
   assert.deepEqual(groups.map(group => group.comp.id), ["a", "meta"]);
 });
 
+test("explicit variant groups collapse even when the boards differ, best tier wins", () => {
+  const one = { ...comp("v1", "JAXD", "A", unit("v", "1", "2", "3")), variant_group: "jax", variant_order: 1 };
+  const two = { ...comp("v2", "JAXD Alt", "S", unit("v", "4", "5", "6")), variant_group: "jax", variant_order: 0 };
+  const other = { ...comp("v3", "Other", "A", unit("v", "1", "2", "9")), variant_group: "other" };
+  const groups = compGroups([one, two, other]);
+  assert.equal(groups.length, 2);
+  const jax = groups.find(group => group.comp.variant_group === "jax");
+  assert.equal(jax.comp.id, "v2");
+  assert.deepEqual(jax.variants.map(row => row.id), ["v2", "v1"]);
+});
+
 test("variants connected through a middle board stay one cluster", () => {
   const cluster = relatedComps(bridge, [bridge, side, far]);
   assert.deepEqual(cluster.map(row => row.id), ["bridge", "side", "far"]);
