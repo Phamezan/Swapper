@@ -71,16 +71,16 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 
 
 /* Frame: sidebar on the frame colour, pages on an inset canvas. */
-.fa-frame { --game-rail-width: 56px; --game-sidebar-width: 260px; }
-@media (max-width: 1200px) { .fa-frame { --game-sidebar-width: 232px; } }
+.fa-frame { --sidebar-width: 260px; }
+@media (max-width: 1200px) { .fa-frame { --sidebar-width: 232px; } }
 .dashboard-shell {
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--game-rail-width) var(--game-sidebar-width) minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.dashboard-shell > .sidebar { grid-column: 2; grid-row: 1; }
-.dashboard-shell > :is(.dashboard-main, .full-app-embed) { grid-column: 3; grid-row: 1; }
+.dashboard-shell > .sidebar { grid-column: 1; grid-row: 1; }
+.dashboard-shell > :is(.dashboard-main, .full-app-embed) { grid-column: 2; grid-row: 1; }
 .sidebar { min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 12px; background: var(--fa-frame); }
 :where(.dash-scope) nav { display: grid; gap: 18px; padding-top: 6px; }
 :where(.dash-scope) .nav-group { display: grid; gap: 2px; }
