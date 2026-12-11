@@ -410,9 +410,10 @@ function AugmentList({ assets, matches }: { assets: Assets | null; matches: Matc
           if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
         };
         const nameClass = asset?.tier === 3 ? "ui-tier-prismatic" : undefined;
+        const description = asset?.description?.replace(/<\/?[a-z][^>]*>/gi, "").trim().replace(/\n[ \t\r]*\n[ \t]*\d+$/, "");
         return <Tooltip key={id} label={name} className="tool-augment-tooltip" content={<div className="tool-aug-pop">
           <div className="tool-aug-title"><img src={art} alt="" onError={useTierArt} /><strong className={nameClass}>{name}</strong></div>
-          {asset?.description && <p>{asset.description.replace(/<\/?[a-z][^>]*>/gi, "")}</p>}
+          {description && <p>{description}</p>}
           {(ratings.get(id) ?? []).map(row => <div className="tool-aug-rating" key={row.provider}>
             <img src={RATING_ICONS[row.provider as RatingSource]} alt="" /><span>{row.provider}</span>
             <strong>{row.tier ? `${row.tier} tier` : row.avg_placement != null ? `Avg ${row.avg_placement.toFixed(2)}` : "Unrated"}</strong>

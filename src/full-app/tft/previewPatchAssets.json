@@ -375,6 +375,18 @@
         "description": "Gain 3 Champion Duplicators. You can no longer 3-star champions.",
         "tier": 3
       },
+      "DA_SwordSmith1": {
+        "name": "Swordsmith",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_SwordSmith1.webp",
+        "description": "Gain 1 random completed item that builds from B.F. Sword.",
+        "tier": 1
+      },
+      "DA_StaffSmith1": {
+        "name": "Staffsmith",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_StaffSmith1.webp",
+        "description": "Gain 1 random completed item that builds from Needlessly Large Rod.",
+        "tier": 1
+      },
       "DA_19_HeartsteelPrismaticTour": {
         "name": "Heartsteel Prismatic Tour",
         "icon_url": "https://assets.tftacademy.com/augments/DA_19_HeartsteelPrismaticTour.webp",
@@ -446,6 +458,12 @@
         "icon_url": "https://assets.tftacademy.com/augments/DA_Jazz19_DigOnThis.webp",
         "description": "Your Jazz champions gain 150% increased Health and Damage Amp from the Jazz trait. Gain a Lucian and a Galio.",
         "tier": 2
+      },
+      "DA_GoodForSomethingI": {
+        "name": "Good For Something",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_GoodForSomethingI.webp",
+        "description": "Champions that aren't holding items have a 45% chance to drop 1 gold on death.",
+        "tier": 1
       },
       "DA_CheatCodePrismatic": {
         "name": "Cheat Code III",
@@ -531,6 +549,12 @@
         "description": "Round start: items on your bench are randomized.\n\nGain 1 Radiant item.",
         "tier": 3
       },
+      "DA_AdvancedLoan": {
+        "name": "Advanced Loan",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_AdvancedLoan.webp",
+        "description": "Gain 24 Gold. Your next augment is one tier lower.",
+        "tier": 2
+      },
       "DA_HardCommit": {
         "name": "Hard Commit",
         "icon_url": "https://assets.tftacademy.com/augments/DA_HardCommit.webp",
@@ -549,6 +573,12 @@
         "description": "Gain 16 free Shop rerolls now and 3 every round for the rest of the game.",
         "tier": 3
       },
+      "DA_SoulAwakening": {
+        "name": "Soul Awakening",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_SoulAwakening.webp",
+        "description": "Combat start: Your team gains 1.5% Attack Damage and Ability Power per second for 10 seconds. At max stacks, deal 10% bonus true damage.",
+        "tier": 3
+      },
       "DA_ShimmerscaleEssence": {
         "name": "Shimmerscale Essence",
         "icon_url": "https://assets.tftacademy.com/augments/DA_ShimmerscaleEssence.webp",
@@ -560,6 +590,18 @@
         "icon_url": "https://assets.tftacademy.com/augments/DA_WeStickTogether.webp",
         "description": "Gain an Emblem of a random trait and a completed item anvil. Allies with that trait gain 25% Attack Speed.",
         "tier": 3
+      },
+      "DA_DoubleTrouble": {
+        "name": "Double Trouble",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_DoubleTrouble.webp",
+        "description": "When you field exactly 2 copies of a champion, they both gain 30% Attack Damage and Ability Power and 30 Armor, and Magic Resist. When you 3-star, gain a 2-star copy.",
+        "tier": 2
+      },
+      "DA_SpiritOfRedemption": {
+        "name": "Spirit Of Redemption",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_SpiritOfRedemption.webp",
+        "description": "Gain a Spirit Visage. Every 5 seconds, Spirit Visage heals allies within 1 hex for 8% of their missing Health.",
+        "tier": 2
       },
       "DA_CallToChaos": {
         "name": "Call To Chaos",
@@ -579,11 +621,23 @@
         "description": "Gain a random component and 1 gold. The next 7 times you win a player combat, gain a different random component. Afterwards, gain 1 gold.",
         "tier": 3
       },
+      "DA_VerticalityI": {
+        "name": "Verticality",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_VerticalityI.webp",
+        "description": "Champions gain 1% Attack Damage, 1% Ability Power, 1.5 Armor, and 1.5 Magic Resist for each ally that shares a trait with them.",
+        "tier": 1
+      },
       "DA_BirthdayPresent": {
         "name": "Birthday Present",
         "icon_url": "https://assets.tftacademy.com/augments/DA_BirthdayPresent.webp",
         "description": "Gain a 2-star champion and 1 gold each time you level up. The champion's cost tier is your level minus 4 (max: 5-cost).",
         "tier": 3
+      },
+      "DA_URF": {
+        "name": "U.R.F",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_URF.webp",
+        "description": "Gain a Spatula. Spatula and Frying Pan items gain 20% Attack Speed and 3 Mana Regen.",
+        "tier": 2
       },
       "DA_PrismaticDestinyPlus": {
         "name": "Prismatic Destiny+",
@@ -609,6 +663,18 @@
         "description": "Gain a random emblem. After fielding 2 non-unique traits in a player combat, gain a reward. Then increase the number of traits needed and the size of the reward.",
         "tier": 3
       },
+      "DA_Recombobulator": {
+        "name": "Recombobulator",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Recombobulator.webp",
+        "description": "Champions on your board permanently transform into random champions 1 cost tier higher (max 5). Gain 2 Magnetic Removers and 3 free rerolls.",
+        "tier": 1
+      },
+      "DA_BonusGift": {
+        "name": "Bonus Gifts",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BonusGift.webp",
+        "description": "Whenever you open a loot orb, you have a 35% chance to gain a gray loot orb. Gain 1 gray loot orbs.",
+        "tier": 2
+      },
       "DA_Augment19_Manager_ManagementTrackPlus": {
         "name": "Management Track+",
         "icon_url": "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrackPlus.webp",
@@ -627,9 +693,121 @@
         "name": "Prodigy Emblem",
         "icon_url": "https://assets.tftacademy.com/items/TFT_Emblem_CHANGEME.webp"
       },
+      "DA_RabadonsDeathcap": {
+        "name": "Rabadon's Deathcap",
+        "icon_url": "https://assets.tftacademy.com/items/DA_RabadonsDeathcap.webp"
+      },
+      "DA_ArchangelsStaff": {
+        "name": "Archangel's Staff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ArchangelsStaff.webp"
+      },
+      "DA_ArchangelsStaffRadiant": {
+        "name": "Radiant Archangel's Staff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ArchangelsStaffRadiant.webp"
+      },
+      "DA_TitansResolve": {
+        "name": "Titan's Resolve",
+        "icon_url": "https://assets.tftacademy.com/items/DA_TitansResolve.webp"
+      },
+      "DA_Bloodthirster": {
+        "name": "Bloodthirster",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Bloodthirster.webp"
+      },
+      "DA_SpearOfShojin": {
+        "name": "Spear of Shojin",
+        "icon_url": "https://assets.tftacademy.com/items/DA_SpearOfShojin.webp"
+      },
+      "DA_Crownguard": {
+        "name": "Crownguard",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Crownguard.webp"
+      },
+      "DA_CrownguardRadiant": {
+        "name": "Prismatic Crownguard",
+        "icon_url": "https://assets.tftacademy.com/items/DA_CrownguardRadiant.webp"
+      },
+      "DA_BloodthirsterRadiant": {
+        "name": "Radiant Bloodthirster",
+        "icon_url": "https://assets.tftacademy.com/items/DA_BloodthirsterRadiant.webp"
+      },
+      "DA_Deathblade": {
+        "name": "Deathblade",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Deathblade.webp"
+      },
+      "DA_DeathbladeRadiant": {
+        "name": "Radiant Deathblade",
+        "icon_url": "https://assets.tftacademy.com/items/DA_DeathbladeRadiant.webp"
+      },
+      "DA_BlueBuff": {
+        "name": "Blue Buff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_BlueBuff.webp"
+      },
+      "DA_BlueBuffRadiant": {
+        "name": "Radiant Blue Buff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_BlueBuffRadiant.webp"
+      },
+      "DA_ProtectorsVow": {
+        "name": "Protector's Vow",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ProtectorsVow.webp"
+      },
+      "DA_ProtectorsVowRadiant": {
+        "name": "Radiant Protector's Vow",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ProtectorsVowRadiant.webp"
+      },
       "DA_Artifact_GoldCollector": {
         "name": "Gold Collector",
         "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_GoldCollector.webp"
+      },
+      "DA_QuicksilverRadiant": {
+        "name": "Radiant Quicksilver",
+        "icon_url": "https://assets.tftacademy.com/items/DA_QuicksilverRadiant.webp"
+      },
+      "DA_IonicSpark": {
+        "name": "Ionic Spark",
+        "icon_url": "https://assets.tftacademy.com/items/DA_IonicSpark.webp"
+      },
+      "DA_IonicSparkRadiant": {
+        "name": "Radiant Ionic Spark",
+        "icon_url": "https://assets.tftacademy.com/items/DA_IonicSparkRadiant.webp"
+      },
+      "DA_Evenshroud": {
+        "name": "Evenshroud",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Evenshroud.webp"
+      },
+      "DA_EvenshroudRadiant": {
+        "name": "Radiant Evenshroud",
+        "icon_url": "https://assets.tftacademy.com/items/DA_EvenshroudRadiant.webp"
+      },
+      "DA_Artifact_ZhonyasParadox": {
+        "name": "Zhonya's Paradox",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_ZhonyasParadox.webp"
+      },
+      "DA_RabadonsDeathcap_Radiant": {
+        "name": "Radiant Rabadon's Deathcap",
+        "icon_url": "https://assets.tftacademy.com/items/DA_RabadonsDeathcap_Radiant.webp"
+      },
+      "DA_SpearOfShojinRadiant": {
+        "name": "Radiant Spear of Shojin",
+        "icon_url": "https://assets.tftacademy.com/items/DA_SpearOfShojinRadiant.webp"
+      },
+      "DA_TitansResolve_Radiant": {
+        "name": "Radiant Titan's Resolve",
+        "icon_url": "https://assets.tftacademy.com/items/DA_TitansResolve_Radiant.webp"
+      },
+      "DA_Item_Artifact_TalismanOfAscension": {
+        "name": "Talisman of Ascension",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Item_Artifact_TalismanOfAscension.webp"
+      },
+      "DA_Artifact_BlightingJewel": {
+        "name": "Blighting Jewel",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_BlightingJewel.webp"
+      },
+      "DA_Artifact_VoidGauntlet": {
+        "name": "Void Gauntlet",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_VoidGauntlet.webp"
+      },
+      "DA_Artifact_EternalPact": {
+        "name": "Eternal Pact",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_EternalPact.webp"
       }
     }
   },

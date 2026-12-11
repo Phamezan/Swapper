@@ -6,6 +6,7 @@
 //! and `characterChanges` blades). Stat lines go through `runes::patch_notes::parse_line`.
 //! Last-good disk cache, six hours, stale fallback.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -73,6 +74,14 @@ pub struct TftSource {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BalanceUpdate {
+    pub date: String,
+    pub ranges: BTreeMap<String, [usize; 2]>,
+    pub bug_fixes: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TftNotes {
     pub patch: String,
     #[serde(default)]
@@ -87,6 +96,8 @@ pub struct TftNotes {
     pub fetched_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<TftSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balance_update: Option<BalanceUpdate>,
 }
 
 const ORDER: [&str; 6] = ["Traits", "Units", "Augments", "Items", "Systems", "Bugfixes"];
@@ -162,7 +173,7 @@ pub async fn banner(version: &str) -> Result<String, String> {
         return Ok(data_url(&bytes));
     }
     let (links, _) = patch_links(false).await?;
-    let article = cache().lookup(version).and_then(|hit| hit.value.banner_url);
+    let article = cache().lookup(&article_key(version)).or_else(|| cache().lookup(version)).and_then(|hit| hit.value.banner_url);
     let url = article.or_else(|| links.iter().find(|link| link.0 == version).and_then(|link| link.2.clone())).ok_or("This patch has no key art.")?;
     let sized = format!("{url}{}w=1920&fm=jpg&q=92", if url.contains('?') { "&" } else { "?" });
     let bytes = get_bytes(&sized, 2 * 1024 * 1024).await?;
@@ -210,17 +221,18 @@ where
     Fut: std::future::Future<Output = Result<TftNotes, String>>,
 {
     let cache = cache();
-    if let Some(hit) = cache.lookup(patch) {
+    let key = article_key(patch);
+    if let Some(hit) = cache.lookup(&key) {
         if !current || (hit.fresh && !force) {
             return Ok(hit.value);
         }
     }
     match fetch().await {
         Ok(notes) => {
-            cache.store(patch.to_string(), notes.clone());
+            cache.store(key, notes.clone());
             Ok(notes)
         }
-        Err(error) => match cache.lookup(patch) {
+        Err(error) => match cache.lookup(&key).or_else(|| cache.lookup(patch)) {
             Some(hit) => {
                 let mut notes = hit.value;
                 notes.stale = true;
@@ -230,6 +242,11 @@ where
             None => Err(error),
         },
     }
+}
+
+// Reparse saved articles when online, while keeping legacy notes available offline.
+fn article_key(patch: &str) -> String {
+    format!("v2:{patch}")
 }
 
 async fn patch_links(force: bool) -> Result<([PatchLink; 2], bool), String> {
@@ -337,6 +354,7 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
     let mut date = None;
     let mut banner_url = None;
     let mut doc = Doc::default();
+    let mut balance_update = None;
     for blade in blades {
         match blade.get("type").and_then(|t| t.as_str()) {
             Some("articleMasthead") => {
@@ -367,11 +385,13 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
                         if skipped_title(change_title) {
                             continue;
                         }
-                        if let Some(when) = titled_date(change_title, date.as_deref()) {
+                        let when = titled_date(change_title, date.as_deref());
+                        if let Some(when) = &when {
                             if doc.newer_date.is_none() {
-                                doc.newer_date = Some(when);
+                                doc.newer_date = Some(when.clone());
                             }
                         }
+                        let before = when.filter(|_| balance_update.is_none()).map(|when| (when, doc.section_lengths()));
                         let body = change.pointer("/description/body").and_then(|b| b.as_str()).unwrap_or("");
                         if body_has_heading(body) {
                             doc.feed(body);
@@ -379,6 +399,9 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
                             doc.prose_entry(change_title, body);
                         } else {
                             doc.feed(body);
+                        }
+                        if let Some((when, before)) = before {
+                            balance_update = doc.balance_update(when, &before);
                         }
                     }
                 }
@@ -410,6 +433,7 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
         stale: false,
         fetched_at: Some(now_ms()),
         source: doc.source,
+        balance_update,
     })
 }
 
@@ -517,6 +541,25 @@ struct Doc {
 }
 
 impl Doc {
+    fn section_lengths(&self) -> BTreeMap<String, usize> {
+        self.sections.iter().map(|section| {
+            let len = if section.title == "Bugfixes" { section.paragraphs.len() } else { section.entries.len() };
+            (section.title.clone(), len)
+        }).collect()
+    }
+
+    fn balance_update(&self, date: String, before: &BTreeMap<String, usize>) -> Option<BalanceUpdate> {
+        let after = self.section_lengths();
+        let ranges = ["Units", "Traits", "Items", "Augments"].into_iter().filter_map(|title| {
+            let start = before.get(title).copied().unwrap_or_default();
+            let end = after.get(title).copied().unwrap_or_default();
+            (end > start).then(|| (title.to_string(), [start, end]))
+        }).collect::<BTreeMap<_, _>>();
+        let bug_fixes = after.get("Bugfixes").copied().unwrap_or_default()
+            .saturating_sub(before.get("Bugfixes").copied().unwrap_or_default());
+        (!ranges.is_empty()).then_some(BalanceUpdate { date, ranges, bug_fixes })
+    }
+
     fn note_source(&mut self, html: &str) {
         if self.source.is_some() {
             return;
@@ -541,9 +584,7 @@ impl Doc {
     }
 
     fn feed(&mut self, html: &str) {
-        for node in parse_nodes(html) {
-            self.walk(&node);
-        }
+        self.walk_siblings(&parse_nodes(html));
         self.flush_pending();
     }
 
@@ -561,11 +602,7 @@ impl Doc {
         if lower.contains("<ul") || lower.contains("<ol") {
             self.bucket = Some(bucket);
             self.pending_title = None;
-            if matches!(bucket, Bucket::Augments | Bucket::Items) {
-                self.feed_named_lists(html);
-            } else {
-                self.feed(html);
-            }
+            self.feed(html);
             return;
         }
         let text = paragraphs_of(html);
@@ -584,27 +621,27 @@ impl Doc {
         self.sections.sort_by_key(|section| ORDER.iter().position(|title| *title == section.title).unwrap_or(9));
     }
 
-    fn feed_named_lists(&mut self, html: &str) {
-        let nodes = parse_nodes(html);
-        for (index, node) in nodes.iter().enumerate() {
-            if let Node::El { name, .. } = node {
-                if name == "p" && matches!(nodes.get(index + 1), Some(Node::El { name, .. }) if name == "ul" || name == "ol") {
-                    let label = patch_notes::clean_text(&text_in(node));
-                    let title = label.trim_end_matches(':').trim();
-                    // Some Riot blades use a short paragraph as the name above each flat list.
-                    if title.chars().count() <= 60
-                        && title.chars().next().is_some_and(char::is_uppercase)
-                        && !title.contains(['.', '!', '?', ':'])
-                        && !title.eq_ignore_ascii_case("returning")
-                    {
-                        self.pending_title = Some(title.to_string());
-                        continue;
-                    }
+    fn walk_siblings(&mut self, nodes: &[Node]) {
+        let mut elements = nodes.iter().filter(|node| matches!(node, Node::El { .. })).peekable();
+        while let Some(node) = elements.next() {
+            if matches!(self.bucket, Some(Bucket::Augments | Bucket::Items))
+                && matches!(node, Node::El { name, .. } if name == "p")
+                && matches!(elements.peek(), Some(Node::El { name, .. }) if name == "ul" || name == "ol")
+            {
+                let label = patch_notes::clean_text(&text_in(node));
+                let title = label.trim_end_matches(':').trim();
+                // Riot uses a short paragraph as the entity name above some stat lists.
+                if title.chars().count() <= 60
+                    && title.chars().next().is_some_and(char::is_uppercase)
+                    && !title.contains(['.', '!', '?', ':'])
+                    && !title.eq_ignore_ascii_case("returning")
+                {
+                    self.pending_title = Some(title.to_string());
+                    continue;
                 }
             }
             self.walk(node);
         }
-        self.flush_pending();
     }
 
     fn walk(&mut self, node: &Node) {
@@ -623,9 +660,7 @@ impl Doc {
             self.on_list(node);
             return;
         }
-        for child in children {
-            self.walk(child);
-        }
+        self.walk_siblings(children);
     }
 
     fn on_heading(&mut self, raw: &str) {
@@ -721,6 +756,9 @@ impl Doc {
         let mut entry_line = line;
         if !rest.is_empty() {
             entry_line.label = Some(rest);
+        } else if let Some((stat, value)) = entry_line.before.as_deref().and_then(|before| before.split_once(':')) {
+            entry_line.label = Some(stat.trim().to_string());
+            entry_line.before = Some(value.trim().to_string());
         }
         if target == Bucket::Systems {
             if let Some(existing) = self.section_mut("Systems").entries.iter_mut().find(|entry| same(&entry.name, &name)) {
@@ -1059,6 +1097,41 @@ mod tests {
         assert_eq!(item.name, "Bloodthirster");
         assert_eq!(item.groups[0].lines.len(), 2);
         assert_eq!(item.groups[0].lines[1].before.as_deref(), Some("30%"));
+    }
+
+    #[test]
+    fn riot19_keeps_stats_under_named_items_and_augments() {
+        let html = include_str!("../../../tests/fixtures/riot19.html");
+        let notes = parse_article(html, "19.1", "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/").unwrap();
+        let excluded = ["adap", "shield", "mana", "health", "ap", "ad", "hp", "armor", "gold", "proc", "all", "drop", "max", "healing", "2x", "8", "resists"];
+        for section in notes.sections.iter().filter(|s| matches!(s.title.as_str(), "Augments" | "Items")) {
+            for entry in &section.entries {
+                assert!(!excluded.contains(&alnum(&entry.name).as_str()), "{}: {}", section.title, entry.name);
+            }
+        }
+        let find = |section: &str, name: &str| notes.sections.iter().find(|s| s.title == section).unwrap()
+            .entries.iter().find(|entry| entry.name == name).unwrap();
+        let lines = &find("Items", "Bloodthirster").groups[0].lines;
+        assert!(lines.iter().any(|line| line.label.as_deref() == Some("AD/AP")
+            && line.before.as_deref() == Some("18%") && line.after.as_deref() == Some("15%")));
+        let line = &find("Items", "Prodigy Emblem").groups[0].lines[0];
+        assert_eq!(line.label.as_deref(), Some("Mana Per 1% HP"));
+        assert_eq!(line.before.as_deref(), Some("10"));
+        assert_eq!(line.after.as_deref(), Some("15"));
+        let lines = &find("Augments", "Bonus Gifts").groups[0].lines;
+        assert!(lines.iter().any(|line| line.after.as_deref() == Some("35%")));
+        let balance_update = notes.balance_update.as_ref().unwrap();
+        assert_eq!(balance_update.ranges["Units"], [0, 14]);
+        assert_eq!(balance_update.ranges["Items"], [0, 2]);
+        assert_eq!(balance_update.ranges["Augments"], [0, 2]);
+        assert_eq!(balance_update.bug_fixes, 10);
+    }
+
+    #[test]
+    fn named_stat_list_inside_a_formatted_section() {
+        let mut doc = Doc::default();
+        doc.feed("<div><h2>ITEMS</h2>\n<p>Bloodthirster</p>\n<ul><li>AD/AP: 18% → 15%</li></ul></div>");
+        assert_eq!(doc.sections[0].entries[0].name, "Bloodthirster");
     }
 
     #[test]
