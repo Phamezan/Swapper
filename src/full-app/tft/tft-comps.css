@@ -1106,8 +1106,9 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-rail-flyout ul { width: 220px; max-height: max(160px, calc(100dvh - 190px - var(--tft-rail-row) * 48px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); box-shadow: var(--ui-elev-3); scrollbar-width: thin; }
 .tft-rail-flyout button { display: block; width: 100%; height: auto; min-height: 30px; padding: 5px 8px; overflow: hidden; color: var(--ui-text-2); font-size: 13px; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .tft-rail-flyout button:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
-.tft-rail-flyout button[data-match="true"] { color: var(--ui-brand); }
-.tft-rail-flyout button[data-match="false"] { color: var(--ui-text-3); opacity: .6; }
+.tft-rail-flyout button[data-fit="some"] { color: var(--ui-brand); }
+.tft-rail-flyout button[data-fit="best"] { color: var(--ui-brand-strong); font-weight: 650; }
+.tft-rail-flyout button[data-fit="none"] { color: var(--ui-text-3); opacity: .6; }
 /* patch-notes.css hides the rail here. */
 @media (max-width: 760px) {
   .tft-layout[data-rail] { display: block; margin-right: 0; }
@@ -1129,7 +1130,8 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-finder-count { position: absolute; right: -4px; bottom: -5px; display: grid; width: 16px; height: 16px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--ui-brand); color: var(--ui-brand-ink); font-family: inherit; font-size: 12px; font-weight: 750; line-height: 1; cursor: pointer; }
 .tft-comps .tft-finder-clear { height: 28px; padding-inline: 8px; color: var(--ui-text-2); font-size: 12px; }
 .tft-finder-summary { color: var(--ui-brand); }
-.tft-lists [data-match="true"] { outline: 1px solid var(--ui-brand); }
-.tft-lists [data-match="false"] { opacity: .3; }
-.tft-lists [data-match="false"]:is(:hover, :focus-within) { opacity: .85; }
+.tft-lists [data-fit="some"] { outline: 1px solid var(--ui-brand-line); }
+.tft-lists [data-fit="best"] { outline: 2px solid var(--ui-brand); outline-offset: 1px; }
+.tft-lists [data-fit="none"] { opacity: .3; }
+.tft-lists [data-fit="none"]:is(:hover, :focus-within) { opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .tft-finder-item:active { transform: none; } }

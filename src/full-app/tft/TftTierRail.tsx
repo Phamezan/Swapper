@@ -1,14 +1,14 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
-import { tierLabel, type CompGroup, type Source, type Tier } from "./model";
+import { tierLabel, type CompGroup, type Fit, type Source, type Tier } from "./model";
 import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
 import "../patch-notes.css";
 
 export type RailTier = { tier: Tier; groups: CompGroup[] };
 export const tierSectionId = (tier: Tier) => `tft-section-${tier}`;
 
-/** `matches` holds the lead ids that fit the held components. Undefined when nothing is held. */
-export function TftTierRail({ tiers, source, matches }: { tiers: RailTier[]; source: Source; matches?: Set<string> }) {
+/** `fits` rates each lead id against the held components. Undefined when nothing is held. */
+export function TftTierRail({ tiers, source, fits }: { tiers: RailTier[]; source: Source; fits?: Map<string, Fit> }) {
   const rail = useRef<HTMLElement>(null);
   const [peek, setPeek] = useState<Tier | null>(null);
   const sections = tiers.map(({ tier }) => ({ id: tierSectionId(tier) }));
@@ -36,7 +36,7 @@ export function TftTierRail({ tiers, source, matches }: { tiers: RailTier[]; sou
         const current = index === active.section;
         const open = peek === tier;
         const label = tierLabel(tier, source);
-        const hits = matches && groups.filter(group => matches.has(group.comp.id)).length;
+        const hits = fits && groups.filter(group => fits.get(group.comp.id) !== "none").length;
         const count = `${groups.length} ${groups.length === 1 ? "comp" : "comps"}`;
         return <li key={tier} data-tier={tier} onMouseEnter={() => setPeek(tier)}
           onFocus={event => { if (event.target.matches(":focus-visible")) setPeek(tier); }}
@@ -58,7 +58,7 @@ export function TftTierRail({ tiers, source, matches }: { tiers: RailTier[]; sou
           </Button>
           {open && <div className="tft-rail-flyout" style={{ "--tft-rail-row": index } as CSSProperties}>
             <ul aria-label={`${label} comps`}>{groups.map(group => <li key={group.comp.id}>
-              <Button variant="ghost" type="button" data-match={matches ? matches.has(group.comp.id) : undefined}
+              <Button variant="ghost" type="button" data-fit={fits?.get(group.comp.id)}
                 onClick={event => { aimed.current = tierSectionId(tier); goComp(group.comp.id, event.detail === 0); }}>{group.comp.name}</Button>
             </li>)}</ul>
           </div>}

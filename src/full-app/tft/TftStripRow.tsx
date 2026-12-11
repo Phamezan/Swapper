@@ -7,7 +7,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, TraitChip } from "./TftBoard";
 import {
   assetName, carries, difficultyHint, difficultyLabel, difficultyTone, itemsFirst, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
-  type Assets, type Comp, type CompGroup, type Unit,
+  type Assets, type Comp, type CompGroup, type Fit, type Unit,
 } from "./model";
 
 function formatPct(value: number) {
@@ -129,12 +129,12 @@ export function VariantDiffChips({ base, variant, assets }: { base: Comp; varian
   </span>;
 }
 
-export function TftStripRow({ group, assets, pinned, busy, match, onOpen, onPin }: {
+export function TftStripRow({ group, assets, pinned, busy, fit, onOpen, onPin }: {
   group: CompGroup;
   assets?: Assets;
   pinned: boolean;
   busy: boolean;
-  match?: boolean;
+  fit?: Fit;
   onOpen: (comp: Comp) => void;
   onPin: (id: string) => void;
 }) {
@@ -147,7 +147,7 @@ export function TftStripRow({ group, assets, pinned, busy, match, onOpen, onPin 
   const diffTip = difficultyHint(comp.difficulty);
   const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
 
-  return <article className="tft-strip-family" data-tier={tier} data-pinned={pinned} data-open={variantsOpen || undefined} data-tft-group={comp.id} data-match={match}>
+  return <article className="tft-strip-family" data-tier={tier} data-pinned={pinned} data-open={variantsOpen || undefined} data-tft-group={comp.id} data-fit={fit}>
     <div className="tft-strip-row" onClick={() => onOpen(comp)}>
       <div className="tft-strip-id">
         <span className="tft-strip-tier" data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</span>
