@@ -839,7 +839,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   line-height: 1;
 }
 .tft-strip-head { display: grid; gap: 5px; min-width: 0; }
-.tft-strip-head h3 { margin: 0; }
+.tft-strip-head :is(h3, h4) { margin: 0; }
 .tft-strip-head .tft-strip-name {
   justify-content: flex-start;
   height: auto;
@@ -1079,43 +1079,16 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   border-top: 1px solid var(--ui-line-1);
   background: var(--ui-well);
 }
-.tft-strip-subrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 8px 14px 8px 26px;
-  border: 0;
-  background: transparent;
-  color: var(--ui-text-1);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
+/* Variant sub-row: the main row's layout, one step smaller. */
+.tft-strip-subrow { padding-block: 8px; }
 .tft-strip-subrow + .tft-strip-subrow { border-top: 1px solid var(--ui-line-1); }
 .tft-strip-subrow:hover { background: var(--ui-surface-hover); }
-.tft-strip-subtier {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 3px;
-  border: 1px solid color-mix(in srgb, var(--tft-tier) 40%, transparent);
-  background: color-mix(in srgb, var(--tft-tier) 12%, var(--ui-surface-0));
-  color: var(--tft-tier);
-  font-size: 12px;
-  font-weight: 750;
-  flex: none;
-}
-.tft-strip-subname { font-size: 13.5px; font-weight: 600; color: var(--ui-text-1); }
-.tft-strip-subright {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ui-text-3);
-}
+.tft-strip-subrow .tft-strip-tier { width: 26px; height: 26px; margin-inline: 2px; font-size: 13px; }
+.tft-strip-subrow .tft-strip-name { font-size: 13.5px; }
+.tft-strip-subrow .tft-strip-unit { flex-basis: 44px; width: 44px; }
+.tft-strip-subrow .tft-strip-portrait { width: min(100%, 34px); }
+.tft-strip-subrow .tft-strip-items .tft-art { width: 12px; height: 12px; }
+.tft-strip-unit[data-added] .tft-strip-frame { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 
 @container (max-width: 780px) {
   .tft-strip-row {
