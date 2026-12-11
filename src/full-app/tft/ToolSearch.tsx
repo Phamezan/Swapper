@@ -1,11 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { SearchField } from "@/components/ui/search-field";
 import type { Assets } from "./model";
 import { searchTools, type ToolHit } from "./toolsSearch";
 import { TOOL_TABS } from "./toolsData";
 
 export function ToolSearch({ augments, initialQuery, markFor, onPick }: {
-  augments: Assets["augments"] | undefined; initialQuery: string; markFor: (tableId: string) => string; onPick: (hit: ToolHit) => void;
+  augments: Assets["augments"] | undefined; initialQuery: string; markFor: (tableId: string) => ReactNode; onPick: (hit: ToolHit) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
@@ -66,7 +66,7 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick }: {
       <div id={list} role="listbox" aria-label="Search results">
         {hits.map((hit, index) => <div className="tool-suggest-option" key={`${hit.table.id}-${hit.anchor}`} id={`${list}-${index}`}
           role="option" aria-selected={index === active} onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
-          <img src={hit.icon || markFor(hit.table.id)} alt="" loading="lazy" />
+          {hit.icon ? <img src={hit.icon} alt="" loading="lazy" /> : markFor(hit.table.id)}
           <span className="tool-suggest-copy"><strong>{hit.label}</strong>{hit.group && <small>{hit.group}</small>}</span>
           <span className="tool-suggest-tab">{TOOL_TABS.find(tab => tab.id === hit.table.tab)?.label}</span>
         </div>)}

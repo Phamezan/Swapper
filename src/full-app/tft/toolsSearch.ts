@@ -33,7 +33,9 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
     const add = (label: string, anchor?: string, context = label, icon?: string) => {
       if (match(context)) hits.push({ table, label, anchor, icon });
     };
-    add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
+    if (table.id === "cheat-code") {
+      if (match("Cheat Code I II III")) hits.push({ table, label: table.title, group: "Codes and rewards" });
+    } else add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
     const reward = (group: string, name: string, rows: typeof GOLDEN_EGG) => {
       if (name !== table.title) add(name, group);
       rows.forEach((row, i) => {

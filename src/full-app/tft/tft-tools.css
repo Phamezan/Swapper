@@ -29,7 +29,7 @@
 }
 .tool-suggest-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 10px; border-radius: var(--ui-radius-xs); cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .tool-suggest-option[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
-.tool-suggest-option img { flex: none; width: 28px; height: 28px; object-fit: contain; border-radius: var(--ui-radius-xs); }
+.tool-suggest-option > :is(img, svg) { flex: none; width: 28px; height: 28px; object-fit: contain; border-radius: var(--ui-radius-xs); }
 .tool-suggest-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .tool-suggest-copy strong { color: var(--ui-text-1); font-size: 13px; font-weight: 550; }
 .tool-suggest-copy small, .tool-suggest-tab { color: var(--ui-text-3); font-size: 12px; }
@@ -56,7 +56,7 @@
 
 .tool-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 14px 0; }
 .tool-head h2 { display: flex; align-items: center; gap: 10px; }
-.tool-head h2 img { height: 30px; width: 30px; object-fit: contain; }
+.tool-head h2 :is(img, svg) { height: 30px; width: 30px; object-fit: contain; }
 .tool-shop-head h2 > span:last-child { border: 1px solid var(--ui-line-2); border-radius: 99px; padding: 2px 6px; color: var(--ui-text-2); font-size: 12px; font-weight: 500; }
 .tool-shop-head h2 .tool-level-badge { width: 34px; height: 30px; }
 .tool-head p { margin: 6px 0 0; color: var(--ui-text-2); font-size: 13px; max-width: 82ch; }
@@ -76,7 +76,7 @@
 .tool-switch button:is([aria-pressed="true"], [aria-current]) {
   color: var(--ui-text-1); border-color: var(--ui-brand-line); background: var(--ui-brand-tint);
 }
-.tool-switch img { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; }
+.tool-switch :is(img, svg) { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; }
 
 .tool-table, .tool-recipe {
   width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed;
@@ -91,6 +91,38 @@
 .tool-table tbody tr:last-child > * { border-bottom: 0; }
 .tool-table tr[data-selected="true"] > * { background: var(--ui-brand-tint); }
 .tool-table tr[data-selected="true"] > :first-child { box-shadow: inset 2px 0 var(--ui-brand); }
+.tool-code-tiers { display: inline-flex; gap: 3px; align-items: center; }
+.tool-code-legend, .tool-code-sequence ol {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0; margin: 0; list-style: none;
+}
+.tool-code-legend { gap: 8px 16px; margin-bottom: 12px; color: var(--ui-text-2); font-size: 12px; }
+.tool-code-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.tool-code-step {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs);
+  background: var(--ui-well); color: var(--ui-text-1);
+}
+.tool-code-stage { width: 56px; }
+.tool-code-chance { width: 60px; }
+.tool-code-tier { width: clamp(62px, 11cqw, 108px); }
+.tool-code-table :is(th, td) { padding: 6px; }
+.tool-code-table tr > :first-child { padding-left: 6px; text-align: center; }
+.tool-code-table tr > :last-child { padding-right: 6px; text-align: center; }
+.tool-code-table thead th:nth-child(3) { text-align: left; }
+.tool-code-table tbody + tbody tr:first-child > * { border-top: 1px solid var(--ui-line-2); }
+.tool-code-table tbody [rowspan] { background: var(--ui-surface-2); }
+.tool-code-percent { color: var(--ui-text-2); }
+.tool-code-payout > div { display: grid; grid-template-columns: minmax(0, max-content); gap: 4px; justify-content: center; }
+.tool-code-reward {
+  display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px;
+  min-width: 0; padding: 0 2px; border-radius: var(--ui-radius-xs);
+  color: var(--ui-text-1); font-size: 12px; white-space: nowrap;
+}
+.tool-code-reward img { width: 20px; height: 20px; object-fit: contain; }
+.tool-code-note { margin: 10px 0 0; color: var(--ui-text-2); font-size: 12px; }
+.tool-damage-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr)); gap: 12px; }
+.tool-damage-tables tbody th { color: var(--ui-text-2); font-weight: 500; }
+.tool-damage-tables tbody td { font-weight: 650; }
 .tool-shop th:first-child { width: 18%; }
 .tool-shop tr > :last-child { width: 15%; text-align: center; padding-right: 9px; }
 .tool-shop .tool-bag > * { height: 34px; background: var(--ui-well); font-size: 12px; }
