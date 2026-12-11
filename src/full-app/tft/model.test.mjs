@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, usesComponents } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -208,12 +208,30 @@ test("component ids come from the recipes, in bench order", () => {
   assert.deepEqual(componentIds(undefined), []);
 });
 
-test("a comp matches only when its items take every held component, copies included", () => {
+test("overlap counts held components the items use, copies included", () => {
   const held = { DA_Component_BFSword: 2, DA_Component_GiantsBelt: 1 };
-  assert.equal(usesComponents(built("DA_Shojin", "DA_Steraks"), held, recipes), true);
-  assert.equal(usesComponents(built("DA_Shojin", "DA_Warmogs"), held, recipes), false);
-  assert.equal(usesComponents(built("DA_Warmogs"), { DA_Component_GiantsBelt: 2 }, recipes), true);
-  assert.equal(usesComponents(built("DA_Artifact", "DA_Unknown"), { DA_Component_BFSword: 1 }, recipes), false);
-  assert.equal(usesComponents(built("DA_Component_BFSword"), { DA_Component_BFSword: 1 }, recipes), true);
-  assert.equal(usesComponents(built("DA_Shojin"), { DA_Component_BFSword: 1 }, undefined), false);
+  assert.equal(componentOverlap(built("DA_Shojin", "DA_Steraks"), held, recipes), 3);
+  assert.equal(componentOverlap(built("DA_Shojin", "DA_Warmogs"), held, recipes), 2);
+  assert.equal(componentOverlap(built("DA_Warmogs"), { DA_Component_GiantsBelt: 3 }, recipes), 2);
+  assert.equal(componentOverlap(built("DA_Artifact", "DA_Unknown"), { DA_Component_BFSword: 1 }, recipes), 0);
+  assert.equal(componentOverlap(built("DA_Component_BFSword"), { DA_Component_BFSword: 1 }, recipes), 1);
+  assert.equal(componentOverlap(built("DA_Shojin"), { DA_Component_BFSword: 1 }, undefined), 0);
+});
+
+test("fits mark the top overlap best, ties included, and a row takes its best variant", () => {
+  const row = (id, ...variants) => ({ comp: { ...variants[0], id }, variants });
+  const both = row("both", built("DA_Shojin", "DA_Steraks"));
+  const tie = row("tie", built("DA_Steraks", "DA_Shojin"));
+  const belt = row("belt", built("DA_Warmogs"));
+  const none = row("none", built("DA_Artifact"));
+  const family = row("family", built("DA_Artifact"), built("DA_Warmogs"));
+  const held = { DA_Component_BFSword: 2, DA_Component_GiantsBelt: 1 };
+  const fits = componentFits([both, tie, belt, none, family], held, () => recipes);
+  assert.deepEqual([...fits], [["both", "best"], ["tie", "best"], ["belt", "some"], ["none", "none"], ["family", "some"]]);
+});
+
+test("no held components or no overlap gives no best fit", () => {
+  const rows = [{ comp: built("DA_Artifact"), variants: [built("DA_Artifact")] }];
+  assert.deepEqual([...componentFits(rows, {}, () => recipes).values()], ["none"]);
+  assert.deepEqual([...componentFits(rows, { DA_Component_BFSword: 1 }, () => recipes).values()], ["none"]);
 });

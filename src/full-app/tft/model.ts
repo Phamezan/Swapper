@@ -466,8 +466,8 @@ export function componentIds(assets?: Assets | null): string[] {
   return [...ids].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-/** True when the comp's recommended items take every held component, copies included. */
-export function usesComponents(comp: Comp, held: Held, assets?: Assets): boolean {
+/** How many held components (copies included) the comp's recommended items use. */
+export function componentOverlap(comp: Comp, held: Held, assets?: Assets): number {
   const parts = new Set(componentIds(assets));
   const needed: Held = {};
   for (const item of comp.units.flatMap(unit => unit.items)) {
@@ -476,7 +476,18 @@ export function usesComponents(comp: Comp, held: Held, assets?: Assets): boolean
       needed[part] = (needed[part] ?? 0) + 1;
     }
   }
-  return Object.entries(held).every(([id, count]) => (needed[id] ?? 0) >= count);
+  return Object.entries(held).reduce((sum, [id, count]) => sum + Math.min(count, needed[id] ?? 0), 0);
+}
+
+/** `none` shares no held component, `best` ties for the top overlap, `some` is the rest. */
+export type Fit = "best" | "some" | "none";
+
+/** Per row, the best overlap over its variants. Empty when nothing is held. */
+export function componentFits(groups: CompGroup[], held: Held, assetsOf: (comp: Comp) => Assets | undefined): Map<string, Fit> {
+  const scores = new Map(groups.map(group =>
+    [group.comp.id, Math.max(...group.variants.map(variant => componentOverlap(variant, held, assetsOf(variant))))] as const));
+  const top = Math.max(0, ...scores.values());
+  return new Map([...scores].map(([id, score]) => [id, score === 0 ? "none" : score === top ? "best" : "some"]));
 }
 
 export function readStored(key: string) {
