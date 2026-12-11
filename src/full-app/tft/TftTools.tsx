@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus } from "@/components/icons/lucide";
+import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus, Swords } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { EmblemTables } from "./TftEmblems";
+import { CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables } from "./TftReferenceTables";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, type Assets } from "./model";
@@ -86,17 +87,19 @@ function Icons({ icons, label = "" }: { icons: string[]; label?: string }) {
   </span>)}</span>;
 }
 
-function markFor(id: string) {
+function markFor(id: string, className?: string) {
+  if (id === "player-damage") return <Swords className={className} aria-hidden trigger="manual" />;
   const marks: Record<string, string> = {
     shop: COST_ICONS[3], pool: COST_ICONS[2], xp: COST_ICONS[0],
     recipes: "https://assets.tftacademy.com/items/DA_InfinityEdge.webp",
     "augment-odds": TIER_ICON.Prismatic, "augment-list": TIER_ICON.Gold, "golden-egg": GOLDEN_EGG_ICON,
+    "cheat-code": CHEAT_CODE_TIERS[0].icon,
     orbs: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-gold.png",
     pve: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-blue.png",
     prismatic: PRISMATIC_ICON, "true-damage": TRUE_DAMAGE_ICON, "eight-bit": EIGHT_BIT_ICON,
     encounters: "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp",
   };
-  return marks[id] ?? "";
+  return <img className={className} src={marks[id]} alt="" />;
 }
 
 type Matches = ReadonlySet<string> | undefined;
@@ -464,6 +467,8 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
   onFirst: (tier: AugmentTierName | null) => void; onSecond: (tier: AugmentTierName | null) => void; onOpen: (id: string) => void;
 }) {
   if (table.id === "shop") return <ShopTable />;
+  if (table.id === "player-damage") return <PlayerDamageTables />;
+  if (table.id === "cheat-code") return <CheatCodeTable />;
   if (table.id === "pool") return <>
     <table className="tool-table tool-pool"><thead><tr><th>Cost</th><th>Copies each</th><th>Base units</th><th>Unlocks</th><th>Base pool</th><th>With unlocks</th></tr></thead>
       <tbody>{POOL_ROWS.map(row => <tr key={row.cost} data-cost={row.cost} data-selected={row.cost === 4}>
@@ -610,11 +615,15 @@ export default function TftTools() {
     </section> : table ? <>
       {tables.length > 1 && <nav className="tool-switch tool-subnav" aria-label={`${activeTab?.label} tables`}>
         {tables.map(item => <Button variant="ghost" key={item.id} aria-current={item === table ? "page" : undefined} onClick={() => openTable(item.id)}>
-          <img src={markFor(item.id)} alt="" />{item.title}
+          {markFor(item.id)}{item.title}
         </Button>)}
       </nav>}
       {table.id !== "shop" && <header className="tool-head">
-        <div><h2>{table.id !== "recipes" && <img src={markFor(table.id)} alt="" />}<span className={table.id === "prismatic" ? "ui-tier-prismatic" : undefined}>{table.title}</span></h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
+        <div><h2>
+          {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
+            <img key={label} src={icon} alt="" />)}</span> : table.id !== "recipes" && markFor(table.id)}
+          <span className={table.id === "prismatic" ? "ui-tier-prismatic" : undefined}>{table.title}</span>
+        </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
         {table.id !== "augment-list" && <Sources ids={table.sources} />}
       </header>}
       <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
@@ -623,7 +632,7 @@ export default function TftTools() {
       <h2 className="tool-overview-title">{activeTab?.label} tables</h2>
       <div className="tool-grid">{tables.map(item => <article className="tool-card" key={item.id}>
         <Button variant="ghost" className="tool-card-action" onClick={() => openTable(item.id)}>
-          <img className="tool-mark" src={markFor(item.id)} alt="" />
+          {markFor(item.id, "tool-mark")}
           <span><strong>{item.title}</strong><span>{item.blurb}</span></span><ArrowRight size={16} />
         </Button>
         <Sources ids={item.sources} />

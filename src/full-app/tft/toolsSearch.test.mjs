@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import { deepEqual, ok } from "node:assert/strict";
 import { EMBLEMS } from "./emblemData.ts";
+import { CHEAT_CODE_STAGES } from "./cheatCodeData.ts";
+import { STAGE_DAMAGE, SURVIVOR_DAMAGE } from "./toolsData.ts";
 import { searchTools } from "./toolsSearch.ts";
 
 test("searches checkpoint names and exact numbers across tabs", () => {
@@ -20,6 +22,40 @@ test("indexes an augment, recipe, encounter and reward rows", () => {
   const hits = searchTools("reforger");
   ok(hits.some(hit => hit.table.id === "orbs" && hit.anchor?.startsWith("prismatic-orb")));
   ok(searchTools("champion duplicator").some(hit => hit.table.id === "golden-egg" && hit.anchor?.startsWith("golden-egg-reward-")));
+});
+
+test("finds the Cheat Code reference for each augment tier", () => {
+  const augments = { DA_CheatCodePrismatic: { name: "Cheat Code III", icon_url: null } };
+  for (const tier of ["", " I", " II", " III"]) {
+    const hit = searchTools(`cheat code${tier}`, augments).find(hit => hit.table.id === "cheat-code");
+    deepEqual([hit.table.tab, hit.anchor, hit.group], ["augments", undefined, "Codes and rewards"]);
+  }
+  ok(searchTools("cheat code iii", augments).some(hit => hit.anchor === "augment-DA_CheatCodePrismatic"));
+});
+
+test("Cheat Code lists ten distinct action sequences and three payouts per stage", () => {
+  deepEqual(CHEAT_CODE_STAGES.map(row => [row.stage, row.codes.length]), [
+    ["2", 1], ["3", 3], ["4", 2], ["5", 2], ["6+", 2],
+  ]);
+  for (const { codes, rewards } of CHEAT_CODE_STAGES) {
+    ok(Math.abs(codes.reduce((sum, code) => sum + code.chance, 0) - 100) < 1e-10);
+    deepEqual(new Set(codes.map(({ steps }) => steps.join(","))).size, codes.length);
+    for (const { steps, chance } of codes) {
+      ok(chance > 0 && steps.length >= 4 && steps.every(step => ["buy", "xp", "roll", "sell"].includes(step)));
+    }
+    deepEqual(rewards.length, 3);
+    for (const bundle of rewards) {
+      ok(bundle.length && bundle.every(reward => Number.isInteger(reward.count) && reward.count > 0));
+      ok(bundle.every(reward => reward.kind === "champion" ? [3, 4, 5].includes(reward.cost)
+        : ["gold", "component"].includes(reward.kind)));
+    }
+  }
+});
+
+test("finds the Standard player damage table and preserves the Set 19 values", () => {
+  deepEqual(searchTools("player damage").map(hit => [hit.table.tab, hit.table.id]), [["odds", "player-damage"]]);
+  deepEqual(STAGE_DAMAGE, [0, 2, 6, 7, 10, 12, 17, 150]);
+  deepEqual(SURVIVOR_DAMAGE, 1);
 });
 
 test("indexes emblems by name and component, once per recipe item", () => {

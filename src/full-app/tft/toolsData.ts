@@ -28,10 +28,12 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "shop", tab: "odds", title: "Shop odds", blurb: "Shop slot chances by level, and a roll calculator.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "pool", tab: "odds", title: "Champion pool", blurb: "Copies per champion and the pool at each cost.", sources: ["TFTAcademy", "Riot"] },
   { id: "xp", tab: "odds", title: "XP to level", blurb: "XP to the next level and the total.", sources: ["TFTAcademy", "MetaTFT"] },
+  { id: "player-damage", tab: "odds", title: "Player damage", blurb: "After a loss, take the base stage damage plus 1 per surviving enemy unit.", sources: ["Riot", "LittleBuddyBot"] },
   { id: "recipes", tab: "items", title: "Item recipes", blurb: "", sources: ["PivotTFT", "TFTAcademy"] },
   { id: "augment-odds", tab: "augments", title: "Augment tier odds", blurb: "Pick 2-1 and 3-2. The 4-2 odds update.", sources: ["TFTAcademy", "MetaTFT", "LittleBuddyBot"] },
   { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Ranked augments by source.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "Hatches after 11 rounds. A player-combat win takes one round off. Since 19.1, a PvE win counts for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
+  { id: "cheat-code", tab: "augments", title: "Cheat Code", blurb: "Starting in Stage 2, get a code each stage. Complete it in order once for a reward.", sources: ["MetaTFT", "TFT Flow"] },
   { id: "orbs", tab: "loot", title: "Loot orb contents", blurb: "Open a tier and stage for its reward bundles.", sources: ["TFT Flow"] },
   { id: "pve", tab: "loot", title: "PvE loot distribution", blurb: "Loot rolls and boss checkpoints.", sources: ["TFT Flow"] },
   { id: "prismatic", tab: "set19", title: "Prismatic Tour", blurb: "A trait quest, three of its champions, and a bundle. Plus arrives later.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
@@ -41,6 +43,10 @@ export const TOOL_TABLES: ToolTable[] = [
 ];
 
 export const META_EXPLORER = "https://www.metatft.com/explorer";
+
+// Standard TFT, Set 19. Riot patch 14.9 base damage with the Stage 3 and 4 changes in 16.1.
+export const STAGE_DAMAGE = [0, 2, 6, 7, 10, 12, 17, 150];
+export const SURVIVOR_DAMAGE = 1;
 
 export type RewardRow = { chance: string; label: string; icons: string[] };
 export type LootGroup = { id: string; title: string; icon?: string; rows: RewardRow[] };
