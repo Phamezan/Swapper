@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pin } from "lucide-react";
+import { Popover } from "radix-ui";
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
@@ -71,6 +72,29 @@ function storedView(): OverviewView {
   return saved === "cards" || saved === "strip" || saved === "compact" ? saved : "compact";
 }
 
+function VariantPopover({ group, activeId, onPick }: { group: CompGroup; activeId: string; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const extra = group.variants.length - 1;
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger asChild>
+      <button type="button" className="tft-more" onClick={event => event.stopPropagation()}>
+        +{extra}<span className="pn-sr"> {extra === 1 ? "variant" : "variants"}</span>
+      </button>
+    </Popover.Trigger>
+    <Popover.Portal><Popover.Content className="fa-picker-popover tft-var-popover" align="start" sideOffset={6} collisionPadding={12}
+      aria-label={`${group.comp.name} variants`} onClick={event => event.stopPropagation()}>
+      {group.variants.map(variant => {
+        const vTier = tierGroup(variant);
+        return <button key={variant.id} type="button" className="tft-var-row" data-tier={vTier} aria-pressed={variant.id === activeId}
+          onClick={() => { onPick(variant.id); setOpen(false); }}>
+          <i data-tier={vTier}>{vTier}</i>
+          <span>{variant.name}</span>
+        </button>;
+      })}
+    </Popover.Content></Popover.Portal>
+  </Popover.Root>;
+}
+
 function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: {
   group: CompGroup; assets?: Assets; pinnedId: string | null; busy: boolean; fit?: Fit; eager: boolean;
   onOpen: (comp: Comp) => void; onPin: (id: string) => void;
@@ -81,7 +105,6 @@ function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: 
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
   const extra = group.variants.length - 1;
-  const isAlt = comp.id !== group.comp.id;
 
   return <article className="tft-card" data-pinned={pinned} data-tft-group={group.comp.id} data-fit={fit} onClick={() => onOpen(comp)}>
     <div className="tft-card-stage" data-covered={featured.length > 0}>
@@ -93,8 +116,9 @@ function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: 
     </div>
     <div className="tft-card-footer">
       <div className="tft-card-info">
-        <h3><Button variant="ghost" className="tft-button tft-open-card" type="button">{comp.name}</Button>
-          {extra > 0 && <small className="tft-more">+{extra}<span className="pn-sr"> {extra === 1 ? "variant" : "variants"}</span></small>}
+        <h3>
+          <Tooltip label={comp.name}><Button variant="ghost" className="tft-button tft-open-card" type="button"><span>{comp.name}</span></Button></Tooltip>
+          {extra > 0 && <VariantPopover group={group} activeId={comp.id} onPick={setActiveId} />}
         </h3>
         <div className="tft-meta"><CompStyle comp={comp} /></div>
         {traits.length > 0 && <div className="tft-traits tft-traits-compact">
@@ -105,22 +129,6 @@ function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: 
         <PinButton pinned={pinned} busy={busy} onPin={() => onPin(comp.id)} />
       </div>
     </div>
-    {extra > 0 && <div className="tft-card-variants" role="group" aria-label={`${group.comp.name} variants`}
-      onClick={event => event.stopPropagation()}>
-      <div className="tft-card-var-tabs">
-        {group.variants.map(variant => {
-          const vTier = tierGroup(variant);
-          return <button key={variant.id} type="button" className="tft-card-var-pill" data-tier={vTier}
-            aria-pressed={variant.id === comp.id} onClick={() => setActiveId(variant.id)}>
-            <i data-tier={vTier}>{vTier}</i>
-            <span>{variant.name}</span>
-          </button>;
-        })}
-      </div>
-      {isAlt && <div className="tft-card-var-diff">
-        <VariantDiffChips base={group.comp} variant={comp} assets={assets} />
-      </div>}
-    </div>}
   </article>;
 }
 

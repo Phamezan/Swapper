@@ -598,60 +598,24 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   .tft-comps { --tft-bleed-x: 24px; --tft-bleed-top: 24px; --tft-bleed-bottom: 24px; }
 }
 
-/* ---------- Card inline variant switcher ---------- */
-.tft-card { grid-template-rows: auto 1fr auto; }
-.tft-card-variants {
-  display: grid;
-  gap: 6px;
-  padding: 8px 12px 10px;
-  border-top: 1px solid var(--ui-line-1);
-  background: var(--ui-well);
-  border-radius: 0 0 calc(var(--ui-radius-md) - 1px) calc(var(--ui-radius-md) - 1px);
-  cursor: default;
+/* ---------- Card variant popover ---------- */
+.tft-card-info h3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tft-card-info h3 .tft-open-card { flex: 0 1 auto; min-width: 0; display: block; }
+.tft-card-info h3 .tft-open-card > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tft-more { flex: none; cursor: pointer; font-family: inherit; transition: transform 140ms var(--tft-flight), background-color 120ms ease, color 120ms ease; }
+button.tft-more:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+button.tft-more:active { transform: scale(.97); }
+.tft-var-popover { display: grid; gap: 3px; width: min(260px, var(--radix-popover-content-available-width)); padding: 6px; background: var(--ui-surface-2); backdrop-filter: none; cursor: default; }
+.tft-var-row {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px;
+  border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent;
+  color: var(--ui-text-2); font: 550 13px/1.2 inherit; text-align: left; cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.tft-card-var-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.tft-card-var-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  min-height: 26px;
-  padding: 2px 8px;
-  border: 1px solid var(--ui-line-2);
-  border-radius: var(--ui-btn-r);
-  background: transparent;
-  color: var(--ui-text-2);
-  font: 550 12px/1.2 inherit;
-  cursor: pointer;
-  transition: transform 140ms var(--tft-flight), background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-.tft-card-var-pill:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
-.tft-card-var-pill[aria-pressed="true"] {
-  background: var(--ui-surface-3);
-  border-color: var(--ui-brand-line);
-  color: var(--ui-text-1);
-}
-.tft-card-var-pill:active { transform: scale(.97); }
-.tft-card-var-pill > i {
-  color: var(--tft-tier, var(--ui-text-2));
-  font-style: normal;
-  font-weight: 750;
-}
-.tft-card-var-pill > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tft-card-var-diff {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
+.tft-var-row:hover, .tft-var-row:focus-visible { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+.tft-var-row[aria-pressed="true"] { background: var(--ui-surface-3); border-color: var(--ui-brand-line); color: var(--ui-text-1); }
+.tft-var-row > i { flex: none; width: 14px; color: var(--tft-tier, var(--ui-text-2)); font-style: normal; font-weight: 750; text-align: center; }
+.tft-var-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Compact view expandable variant family ---------- */
 .tft-chip-row { align-items: flex-start; }
@@ -1082,7 +1046,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .tft-glyph:active, .tft-source-chip:active, .tft-chip:active, .tft-variant:active, .tft-unit-hit:active,
-  .tft-card-var-pill:active, .tft-chip-var-btn:active, .tft-var-toggle:active { transform: none; }
+  .tft-more:active, .tft-chip-var-btn:active, .tft-var-toggle:active { transform: none; }
   .tft-strip-row:hover .tft-strip-chevron { transform: none; }
   .tft-chip-var-btn svg, .tft-var-toggle svg { transition: none; }
   .tft-unit-pop { animation: none; }
