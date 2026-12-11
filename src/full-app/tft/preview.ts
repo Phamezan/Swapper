@@ -284,7 +284,8 @@ function dashboardFixture(hideRank: boolean) {
     const comp = index % traits.length;
     const lobby = previewNames.map((name, seat) => ({
       name, placement: double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1,
-      level: seat === 0 ? level : 7 + (seat % 4), me: seat === 0, partner: double && seat === 1,
+      // Newest-but-one game mimics a client-file lobby: only your level is known.
+      level: seat === 0 ? level : index === 2 ? null : 7 + (seat % 4), me: seat === 0, partner: double && seat === 1,
       units: previewBoard(comp + seat, items, seat === 0 ? level : 7 + (seat % 4)),
       traits: [
         { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
@@ -296,7 +297,7 @@ function dashboardFixture(hideRank: boolean) {
     return {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
       queue: double ? "double" : "ranked",
-      placement, level, duration: 2052 - index % 11 * 49, lp_delta: [48, 34, 22, 10, -12, -24, -36, -46][placement - 1], set: 19,
+      placement, level, duration: 2052 - index % 11 * 49, lp_delta: (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1], set: 19,
       units: me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });

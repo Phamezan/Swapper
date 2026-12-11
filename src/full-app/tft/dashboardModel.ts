@@ -117,6 +117,9 @@ export type Summary = {
   strip: number[];
 };
 
+/** A ranked-points win. Double Up places are teams of two, so only 1st and 2nd gain. */
+const isTop4 = (game: SavedGame) => game.placement <= (game.queue === "double" ? 2 : 4);
+
 export function summarize(games: SavedGame[], lp: number | null): Summary {
   const places = games.map(game => game.placement);
   const levels = games.flatMap(game => game.level == null ? [] : [game.level]);
@@ -124,7 +127,7 @@ export function summarize(games: SavedGame[], lp: number | null): Summary {
   return {
     games: games.length,
     avgPlace: mean(places),
-    top4: places.length ? places.filter(place => place <= 4).length / places.length : null,
+    top4: places.length ? games.filter(isTop4).length / places.length : null,
     wins,
     winRate: places.length ? wins / places.length : null,
     avgLevel: mean(levels),
@@ -255,5 +258,5 @@ export function filterQueue(games: SavedGame[], queue: "all" | "ranked" | "doubl
 }
 
 export function placeTone(place: number) {
-  return place === 1 ? "first" : place <= 4 ? "top" : place === 8 ? "bot" : "mid";
+  return place >= 1 && place <= 4 ? String(place) : "low";
 }
