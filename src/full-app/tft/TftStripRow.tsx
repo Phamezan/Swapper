@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, TraitChip } from "./TftBoard";
 import {
-  assetName, carries, difficultyHint, difficultyLabel, difficultyTone, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
+  assetName, carries, difficultyHint, difficultyLabel, difficultyTone, itemsFirst, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Unit,
 } from "./model";
 
@@ -41,7 +41,7 @@ function StripStats({ comp }: { comp: Comp }) {
   </div>;
 }
 
-function StripUnit({ unit, assets, carryRole }: { unit: Unit; assets?: Assets; carryRole?: "main" | "sub" }) {
+function StripUnit({ unit, assets, carryRole, added }: { unit: Unit; assets?: Assets; carryRole?: "main" | "sub"; added?: boolean }) {
   const champ = assets?.champions[unit.api_name];
   const name = assetName(unit.api_name, champ);
   const cost = assets?.champion_costs[unit.api_name];
@@ -49,12 +49,13 @@ function StripUnit({ unit, assets, carryRole }: { unit: Unit; assets?: Assets; c
   const stars = unit.stars != null && unit.stars > 2 ? Math.min(unit.stars, 4) : 0;
   const label = [
     name,
+    added ? "New in this variant" : null,
     carryRole === "main" ? "Main carry" : carryRole === "sub" ? "Carry" : null,
     stars ? `${stars} stars` : null,
     ...items.map(id => assetName(id, assets?.items[id])),
   ].filter(Boolean).join(" · ");
 
-  return <div className="tft-strip-unit" data-cost={cost} data-carry={carryRole}>
+  return <div className="tft-strip-unit" data-cost={cost} data-carry={carryRole} data-added={added || undefined}>
     <Tooltip label={label}>
       <div className="tft-strip-portrait" tabIndex={0} aria-label={label}>
         {stars > 0 && <span className="tft-strip-stars" aria-hidden>
@@ -73,6 +74,33 @@ function StripUnit({ unit, assets, carryRole }: { unit: Unit; assets?: Assets; c
     </Tooltip>
     <span className="tft-strip-unit-name">{name}</span>
   </div>;
+}
+
+/** `base` is the family comp: units it lacks get the added ring. */
+function StripUnits({ comp, base, assets }: { comp: Comp; base?: Comp; assets?: Assets }) {
+  const carryIds = new Set(carries(comp).map(unit => unit.api_name));
+  const baseIds = base && new Set(base.units.map(unit => unit.api_name));
+  return <div className="tft-strip-units">
+    {itemsFirst(orderedBoardUnits(comp, assets)).map((unit, idx) => {
+      const role = unit.api_name === comp.main_champion ? "main"
+        : carryIds.has(unit.api_name) ? "sub" : undefined;
+      return <StripUnit key={`${unit.api_name}-${idx}`} unit={unit} assets={assets} carryRole={role}
+        added={baseIds && !baseIds.has(unit.api_name)} />;
+    })}
+  </div>;
+}
+
+function StyleTag({ comp }: { comp: Comp }) {
+  const text = planLabel(comp);
+  const tip = styleHint(comp);
+  if (!text || !tip) return null;
+  const reroll = /reroll/i.test(comp.style ?? "") && !/fast/i.test(comp.style ?? "");
+  return <Tooltip label={tip}>
+    <span className="tft-strip-tag" tabIndex={0}>
+      <img src={reroll ? STYLE_ICONS.reroll : STYLE_ICONS.boost} alt="" />
+      {text}
+    </span>
+  </Tooltip>;
 }
 
 export function VariantDiffChips({ base, variant, assets }: { base: Comp; variant: Comp; assets?: Assets }) {
@@ -113,14 +141,9 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
   const comp = group.comp;
   const tier = tierGroup(comp);
   const traits = traitRows(comp, assets);
-  const units = orderedBoardUnits(comp, assets);
-  const carryIds = new Set(carries(comp).map(unit => unit.api_name));
-  const styleText = planLabel(comp);
-  const styleTip = styleHint(comp);
   const diffTone = difficultyTone(comp.difficulty);
   const diffText = difficultyLabel(comp.difficulty);
   const diffTip = difficultyHint(comp.difficulty);
-  const reroll = /reroll/i.test(comp.style ?? "") && !/fast/i.test(comp.style ?? "");
   const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
 
   return <article className="tft-strip-family" data-tier={tier} data-pinned={pinned} data-open={variantsOpen || undefined}>
@@ -135,12 +158,7 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
             }}>{comp.name}</Button>
           </h3>
           <div className="tft-strip-tags">
-            {styleText && styleTip && <Tooltip label={styleTip}>
-              <span className="tft-strip-tag" tabIndex={0}>
-                <img src={reroll ? STYLE_ICONS.reroll : STYLE_ICONS.boost} alt="" />
-                {styleText}
-              </span>
-            </Tooltip>}
+            <StyleTag comp={comp} />
             {diffTone && diffText && diffTip && <Tooltip label={diffTip}>
               <span className={`tft-strip-tag tft-diff is-${diffTone}`} tabIndex={0}>
                 <GaugeIcon size={13} />
@@ -161,13 +179,7 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
         {traits.length > 0 && <div className="tft-strip-traits">
           {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} />)}
         </div>}
-        <div className="tft-strip-units">
-          {units.map((unit, idx) => {
-            const role = unit.api_name === comp.main_champion ? "main"
-              : carryIds.has(unit.api_name) ? "sub" : undefined;
-            return <StripUnit key={`${unit.api_name}-${idx}`} unit={unit} assets={assets} carryRole={role} />;
-          })}
-        </div>
+        <StripUnits comp={comp} assets={assets} />
       </div>
 
       <div className="tft-strip-right">
@@ -189,18 +201,28 @@ export function TftStripRow({ group, assets, pinned, busy, onOpen, onPin }: {
     {variantsOpen && extraVariants.length > 0 && <div className="tft-strip-variants" role="group" aria-label={`${comp.name} variants`}>
       {extraVariants.map(variant => {
         const vTier = tierGroup(variant);
-        const vPlan = planLabel(variant);
-        return <button key={variant.id} type="button" className="tft-strip-subrow" data-tier={vTier}
+        return <div key={variant.id} className="tft-strip-row tft-strip-subrow" data-tier={vTier}
           onClick={() => onOpen(variant)}>
-          <span className="tft-strip-subtier" data-tier={vTier}>{vTier}</span>
-          <span className="tft-strip-subname">{variant.name}</span>
-          {vPlan && vPlan === styleText && <span className="tft-var-tag">{vPlan}</span>}
-          <VariantDiffChips base={comp} variant={variant} assets={assets} />
-          <span className="tft-strip-subright">
+          <div className="tft-strip-id">
+            <span className="tft-strip-tier" data-tier={vTier} aria-label={vTier === "X" ? "Situational" : `${vTier} tier`}>{vTier}</span>
+            <div className="tft-strip-head">
+              <h4>
+                <Button variant="ghost" type="button" className="tft-button tft-strip-name" onClick={event => {
+                  event.stopPropagation();
+                  onOpen(variant);
+                }}>{variant.name}</Button>
+              </h4>
+              <div className="tft-strip-tags"><StyleTag comp={variant} /></div>
+            </div>
+          </div>
+          <div className="tft-strip-board">
+            <StripUnits comp={variant} base={comp} assets={assets} />
+          </div>
+          <div className="tft-strip-right">
             <StripStats comp={variant} />
-            <ChevronRight size={14} aria-hidden />
-          </span>
-        </button>;
+            <span className="tft-strip-chevron" aria-hidden><ChevronRight size={14} /></span>
+          </div>
+        </div>;
       })}
     </div>}
   </article>;

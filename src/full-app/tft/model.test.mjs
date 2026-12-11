@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { compGroups, isBoardChampion, manaLabel, orderedBoardUnits, relatedComps, tierGroups, variantDiff } from "./model.ts";
+import { compGroups, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, variantDiff } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -96,6 +96,12 @@ test("orderedBoardUnits sorts placed champions by board_index, skips props, keep
     champion_traits: { back: { t: 1 }, front: { t: 1 }, unplaced: { t: 1 } },
   };
   assert.deepEqual(orderedBoardUnits(row, assets).map(u => u.api_name), ["front", "back", "unplaced"]);
+});
+
+test("itemsFirst moves itemized units left and keeps order inside both groups", () => {
+  const row = (api_name, ...items) => ({ api_name, stars: null, items, board_index: null });
+  const units = [row("a"), row("b", "x"), row("c"), row("d", "x", "y", "z")];
+  assert.deepEqual(itemsFirst(units).map(u => u.api_name), ["b", "d", "a", "c"]);
 });
 
 test("variantDiff highlights added units, changed items, and style shifts", () => {

@@ -300,6 +300,11 @@ export function orderedBoardUnits(comp: Comp, assets?: Assets): Unit[] {
   return [...placed.map(entry => entry.unit), ...unplaced];
 }
 
+/** Units that carry items lead. Each group keeps its incoming order. */
+export function itemsFirst(units: Unit[]): Unit[] {
+  return [...units.filter(unit => unit.items.length > 0), ...units.filter(unit => unit.items.length === 0)];
+}
+
 export type VariantDiff = {
   addedUnits: Unit[];
   itemChanges: { unit: Unit; addedItems: string[] }[];
