@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronUp, RefreshCw, Trash2 } from "@/components/icons/lucide";
+import { ChevronUp, Heart, RefreshCw, Trash2 } from "@/components/icons/lucide";
 import { adaptSnapIcon } from "@/components/icons/adapt";
 import { UserPlusIcon } from "@/components/icons/user-plus-icon";
 import { Tooltip } from "../ui/Tooltip";
@@ -88,7 +88,7 @@ export function AugmentLootTable({ sheet, assets, matches }: {
     : sheet.id.includes("roll") || sheet.id === "expected-unexpectedness" ? "Dice result" : "Condition";
   const tone = sheet.tier === 3 ? "ui-tier-prismatic" : undefined;
   return <>
-    <p className="tool-loot-note">{sheet.note}</p>
+    {sheet.note && <p className="tool-loot-note">{sheet.note}</p>}
     <table className="tool-table tool-loot-sheet" aria-label={`${sheet.title} rewards`} data-tier={sheet.tier}>
       <colgroup><col className="tool-loot-condition" /><col className="tool-loot-chance" /><col /></colgroup>
       <thead><tr>
@@ -114,11 +114,13 @@ export function AugmentLootTable({ sheet, assets, matches }: {
                 {"emblem" in row ? <span className="tool-loot-token">
                   <LootArt src={assets?.items[row.emblem]?.icon_url ?? `${ACADEMY_ASSETS}/items/${row.emblem}.webp`} />
                   <span>{row.emblemName}</span>
-                </span> : row.rewards.map(({ kind, count }) => {
+                </span> : row.rewards.map(reward => {
+                  const { kind, count } = reward;
                   const { icon, label } = lootReward(kind);
+                  const amount = "maxCount" in reward ? `${count}–${reward.maxCount}` : count;
                   return <span className="tool-loot-token" key={kind}>
-                    <LootArt src={icon} />
-                    <span>{count}× {label}</span>
+                    {kind === "boardHealth" ? <Heart size={20} aria-hidden trigger="manual" /> : <LootArt src={icon} />}
+                    <span>{kind === "boardHealth" ? `+${amount}` : `${amount}×`} {label}</span>
                   </span>;
                 })}
                 {!row.rewards.length && <span>Unknown</span>}

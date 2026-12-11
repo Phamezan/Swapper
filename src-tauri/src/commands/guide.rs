@@ -7,12 +7,12 @@ pub(crate) fn validate_guide_source_url(raw: &str) -> Result<Url, String> {
         || url.password().is_some()
         || !matches!(
             url.host_str(),
-            // League guide references plus the TFT comp providers.
+            // League guide references and TFT sources.
             Some("mobafire.com" | "www.mobafire.com" | "docs.google.com"
                 | "youtube.com" | "www.youtube.com" | "youtu.be"
                 | "reddit.com" | "www.reddit.com" | "old.reddit.com" | "lolmatchups.gg"
                 | "www.inven.co.kr" | "talk.op.gg" | "mobalytics.gg" | "riven.saltyy.at"
-                | "tftacademy.com" | "www.metatft.com")
+                | "tftacademy.com" | "www.metatft.com" | "www.littlebuddybot.com")
         )
     {
         return Err("That guide link isn't allowed. Use an HTTPS link.".to_string());
@@ -46,6 +46,7 @@ mod tests {
     fn guide_source_url_allowlist() {
         for raw in [
             "https://mobafire.com/league-of-legends/ahri-guide",
+            "https://www.littlebuddybot.com/en/magic-roll/",
             "https://www.mobafire.com/league-of-legends/build/ahri-guide-123456",
             "https://docs.google.com/spreadsheets/d/example/edit#gid=0",
             "https://youtube.com/watch?v=example",

@@ -70,6 +70,19 @@
   border: 1px solid var(--ui-line-2); background: var(--ui-surface-3); cursor: help;
 }
 .tool-source img { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; }
+.tool-head:has(.tool-source-reference) > div { min-width: 0; }
+.tool-source-reference {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px;
+  border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r);
+  color: var(--ui-text-1); background: var(--ui-surface-2); font-size: 12px; text-decoration: none;
+}
+.tool-source-reference:hover { border-color: var(--ui-line-3); background: var(--ui-surface-3); }
+.tool-source-reference img { width: 16px; height: 16px; border-radius: 50%; }
+.tool-source-reference small { display: block; color: var(--ui-text-2); font-size: 12px; }
+.tool-source-error { color: var(--ui-error); font-size: 12px; }
+@container (max-width: 460px) {
+  .tool-head:has(.tool-source-reference) { flex-wrap: wrap; }
+}
 
 .tool-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .tool-switch button, .tool-open {
@@ -153,6 +166,8 @@
 .tool-loot-token small { display: block; color: var(--ui-text-2); font-size: 12px; font-weight: 400; }
 .tool-loot-token img { width: 22px; height: 22px; object-fit: contain; border-radius: var(--ui-radius-xs); }
 .tool-solo-sheet tr > * { text-align: left; }
+.tool-solo-sheet thead th:first-child { width: 25%; }
+.tool-solo-sheet tr > td:first-child { padding-left: 9px; }
 .tool-solo-sheet tbody + tbody tr:first-child > * { border-top: 1px solid var(--ui-line-2); }
 .tool-damage-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr)); gap: 12px; }
 .tool-damage-tables tbody th { color: var(--ui-text-2); font-weight: 500; }
