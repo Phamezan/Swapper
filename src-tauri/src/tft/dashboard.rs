@@ -18,8 +18,8 @@ const API: &str = "https://tft.dakgg.io/api/v1";
 const METATFT: &str = "https://api.metatft.com/public/profile/lookup_by_riotid";
 const RANKED: u64 = 1100;
 const DOUBLE_UP: u64 = 1160;
+const RETIRED_HYPER_ROLL: u64 = 1130;
 const MAX_BODY: usize = 1024 * 1024;
-const MAX_GAMES: usize = 2000;
 const LP_POINTS: u32 = 50;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -91,6 +91,8 @@ pub(crate) struct SavedGame {
     pub id: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<i64>,
     pub queue: String,
     pub placement: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -435,6 +437,10 @@ fn lobby_player(player: &Value, who: &Who) -> Option<LobbyPlayer> {
 
 fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<SavedGame> {
     let id = number(body, &["gameId", "game_id"])? as u64;
+    let queue_id = number(body, &["queueId", "queue_id"]).map(|n| n as u64);
+    if queue_id == Some(RETIRED_HYPER_ROLL) {
+        return None;
+    }
     let players = body
         .pointer("/statsBlock/players")
         .or_else(|| body.get("players"))
@@ -445,22 +451,29 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
     }
     lobby.sort_by_key(|player| player.placement);
     let me = lobby.iter().find(|player| player.me)?.clone();
-    let at = number(body, &["gameCreation", "game_datetime", "timestamp"])
-        .map(|n| {
-            let n = n as i64;
-            if n.abs() < 1_000_000_000_000 { n * 1000 } else { n }
-        })
-        .or(modified_ms);
+    let timestamp_ms = |n: f64| {
+        let n = n as i64;
+        if n.unsigned_abs() < 1_000_000_000_000 { n * 1000 } else { n }
+    };
+    let start = number(body, &["gameStartTimestamp", "gameCreation", "game_datetime"]).map(timestamp_ms);
+    let duration = number(body, &["gameLength", "game_length"]).filter(|n| *n > 0.0);
+    // The local copy may have been saved after the game ended, so its mtime is display-only.
+    let ended_at = number(body, &["gameEndTimestamp", "game_end_timestamp"])
+        .filter(|value| *value > 0.0)
+        .map(timestamp_ms)
+        .or_else(|| {
+            let (start, seconds) = start.zip(duration)?;
+            start.checked_add((seconds * 1000.0).round() as i64)
+        });
     Some(SavedGame {
         id,
-        at,
-        queue: queue_name(number(body, &["queueId", "queue_id"]).map(|n| n as u64)),
+        at: ended_at.or(start).or_else(|| number(body, &["timestamp"]).map(timestamp_ms)).or(modified_ms),
+        ended_at,
+        queue: queue_name(queue_id),
         placement: me.placement,
         level: me.level,
         lp_delta: number(body, &["lpDelta", "lpChange", "rankedRatingDelta"]).map(|n| n as i32),
-        duration: number(body, &["gameLength", "game_length"])
-            .filter(|n| *n > 0.0)
-            .map(|n| n.round() as u32),
+        duration: duration.map(|n| n.round() as u32),
         set: number(body, &["set", "setNumber"]).map(|n| n as u32),
         units: me.units,
         traits: me.traits,
@@ -470,7 +483,7 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
 }
 
 fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
-    let mut files: Vec<_> = fs::read_dir(dir)
+    let files = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -479,13 +492,9 @@ fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
                 .path()
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-        })
-        .collect();
-    files.sort_by_key(|entry| {
-        std::cmp::Reverse(entry.metadata().and_then(|meta| meta.modified()).ok())
-    });
+        });
     let mut games = Vec::new();
-    for entry in files.into_iter().take(MAX_GAMES) {
+    for entry in files {
         let path = entry.path();
         let Ok(bytes) = fs::read(&path) else { continue };
         let Ok(body) = serde_json::from_slice::<Value>(&bytes) else { continue };
@@ -842,7 +851,7 @@ mod tests {
     #[test]
     fn saved_game_uses_the_signed_in_board_and_drops_puuids() {
         let game = parse_game(&json!({
-            "gameId": 42, "queueId": 1100, "set": 19, "gameLength": 1920, "lpDelta": 34,
+            "gameId": 42, "queueId": 1100, "set": 19, "gameCreation": 1796000000, "gameLength": 1920, "lpDelta": 34,
             "localPlayer": { "puuid": "me-puuid" },
             "statsBlock": { "players": [
                 {
@@ -860,6 +869,7 @@ mod tests {
         assert_eq!(game.placement, 3);
         assert_eq!(game.level, Some(8));
         assert_eq!(game.duration, Some(1920));
+        assert_eq!(game.ended_at, Some(1_796_001_920_000));
         assert_eq!(game.lp_delta, Some(34));
         assert_eq!(game.queue, "ranked");
         assert_eq!(game.units[0].api_name, "TFT_Me");
@@ -877,6 +887,22 @@ mod tests {
             "statsBlock": { "players": [{ "puuid": "other", "summonerName": "Ada#EUW", "placement": 1 }] }
         });
         assert!(parse_game(&body, None, &who()).is_none());
+    }
+
+    #[test]
+    fn file_time_is_display_only_and_retired_queue_is_hidden() {
+        let mut body = json!({
+            "gameId": 7,
+            "queueId": RANKED,
+            "statsBlock": { "players": [{ "puuid": "me-puuid", "placement": 1 }] }
+        });
+        let file_time = 1_796_000_000_000;
+        let game = parse_game(&body, Some(file_time), &who()).unwrap();
+        assert_eq!(game.at, Some(file_time));
+        assert_eq!(game.ended_at, None);
+
+        body["queueId"] = json!(RETIRED_HYPER_ROLL);
+        assert!(parse_game(&body, Some(file_time), &who()).is_none());
     }
 
     #[test]
