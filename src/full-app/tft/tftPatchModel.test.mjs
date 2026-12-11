@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { classifyTftChange, entryIcon, isPrismatic, matchNamed, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView } from "./tftPatchModel.ts";
+import { classifyTftChange, entryIcon, isPrismatic, matchNamed, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail } from "./tftPatchModel.ts";
 
 const assets = {
   champions: {
@@ -187,4 +187,18 @@ test("19.1 overview and counts follow the selected step", () => {
   assert.deepEqual(tftOverview(current.sections, null).counts, latest.counts);
   const prodigy = current.sections.find(section => section.title === "Items").entries.find(row => row.name === "Prodigy Emblem");
   assert.deepEqual(tftChangeSegments(prodigy.groups[0].lines[0]), [{ text: "15", tone: "nerf" }]);
+});
+
+test("rail nests units by cost and other entries under their section, in page order", () => {
+  const entry = (name, extra = {}) => ({ name, context: null, groups: [], notes: [], ...extra });
+  const rail = tftRail([
+    { title: "Units", paragraphs: [], entries: [entry("Zed", { cost: 3 }), entry("Ahri", { cost: 1 }), entry("Lux", { cost: 3 }), entry("2-COST UNITS", { editorial: true })] },
+    { title: "Systems", paragraphs: [], entries: [entry("Carousel", { editorial: true })] },
+    { title: "Bugfixes", paragraphs: ["x"], entries: [] },
+  ], null);
+  assert.deepEqual(rail.map(section => [section.label, section.children.map(child => [child.label, child.id])]), [
+    ["Units", [["1-cost", "pn-units-1"], ["3-cost", "pn-units-0"]]],
+    ["Systems", [["Carousel", "pn-systems-0"]]],
+    ["Bug fixes", []],
+  ]);
 });
