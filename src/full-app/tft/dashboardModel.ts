@@ -26,6 +26,7 @@ export type LobbyPlayer = {
   traits?: Trait[];
   augments?: string[];
   me?: boolean;
+  partner?: boolean;
 };
 
 export type SavedGame = {
@@ -189,7 +190,7 @@ export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
     let placement: number | undefined;
     let best = PLACEMENT_MATCH_MS + 1;
     for (const game of games) {
-      if (game.ended_at == null) continue;
+      if (game.queue !== "ranked" || game.ended_at == null) continue;
       const gap = Math.abs(game.ended_at - point.at);
       if (gap <= PLACEMENT_MATCH_MS && gap < best) {
         placement = game.placement;

@@ -1,26 +1,29 @@
-//! Signed-in TFT rank from the public lolchess profile, plus games saved locally.
-//! The profile request is the only place a Riot ID leaves the machine. The cache
-//! stores rank and LP, never the id or PUUID.
+//! Signed-in TFT rank and matches from public profiles, merged with local saves.
+//! Requests use only the signed-in account. Cached matches omit PUUIDs.
 
 use super::cache::{self, Entry};
+use futures_util::{stream, StreamExt, TryStreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::{hash_map::DefaultHasher, BTreeMap, BTreeSet, HashMap},
     fs,
     hash::{Hash, Hasher},
-    path::Path,
+    path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::State;
+use tokio::sync::OnceCell;
 
 const API: &str = "https://tft.dakgg.io/api/v1";
 const METATFT: &str = "https://api.metatft.com/public/profile/lookup_by_riotid";
 const RANKED: u64 = 1100;
 const DOUBLE_UP: u64 = 1160;
 const RETIRED_HYPER_ROLL: u64 = 1130;
-const MAX_BODY: usize = 1024 * 1024;
+const MAX_BODY: usize = 16 * 1024 * 1024;
 const LP_POINTS: u32 = 50;
+const MATCH_PAGE: u64 = 20;
+static HTTP: OnceCell<reqwest::Client> = OnceCell::const_new();
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub(crate) struct Rank {
@@ -84,6 +87,8 @@ pub(crate) struct LobbyPlayer {
     pub augments: Vec<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub me: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub partner: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -360,17 +365,16 @@ fn strings(value: &Value, keys: &[&str]) -> Vec<String> {
 }
 
 fn units_of(value: &Value) -> Vec<Unit> {
-    let Some(list) = value.get("units").and_then(Value::as_array) else {
+    let Some(list) = value.get("units").or_else(|| value.get("boardPieces")).and_then(Value::as_array) else {
         return Vec::new();
     };
     list.iter()
         .filter_map(|unit| {
-            let api_name = text(unit, &["character_id", "characterId", "api_name"])?.to_owned();
-            let stars = number(unit, &["tier", "stars"]).map(|n| n as u8).filter(|n| *n > 0);
+            let api_name = text(unit, &["character_id", "characterId", "api_name", "championName"])?.to_owned();
+            let stars = number(unit, &["tier", "stars", "starLevel"]).map(|n| n as u8).filter(|n| *n > 0);
             let items = strings(unit, &["itemNames", "items"]);
             Some(Unit { api_name, stars, items })
         })
-        .take(12)
         .collect()
 }
 
@@ -380,6 +384,11 @@ fn traits_of(value: &Value) -> Vec<Trait> {
     };
     list.iter()
         .filter_map(|trait_| {
+            if let Some(key) = trait_.as_str() {
+                let (name, level) = key.rsplit_once('_')?;
+                let level = level.parse::<u8>().ok()?;
+                return Some(Trait { api_name: name.to_owned(), count: None, style: Some(level) });
+            }
             let api_name = text(trait_, &["name", "api_name"])?.to_owned();
             Some(Trait {
                 api_name,
@@ -387,7 +396,6 @@ fn traits_of(value: &Value) -> Vec<Trait> {
                 style: number(trait_, &["style", "tier_current"]).map(|n| n as u8),
             })
         })
-        .take(12)
         .collect()
 }
 
@@ -395,7 +403,7 @@ fn display_name(player: &Value) -> String {
     if let Some(riot) = text(player, &["riotId"]) {
         return riot.to_owned();
     }
-    match (text(player, &["gameName", "summonerName"]), text(player, &["tagLine"])) {
+    match (text(player, &["riotIdGameName", "gameName", "summonerName"]), text(player, &["riotIdTagLine", "tagLine"])) {
         (Some(name), Some(tag)) if !name.contains('#') => format!("{name}#{tag}"),
         (Some(name), _) => name.to_owned(),
         _ => String::new(),
@@ -409,18 +417,15 @@ fn same_riot(raw: &str, name: &str, tag: &str) -> bool {
 }
 
 fn is_me(player: &Value, who: &Who) -> bool {
-    let theirs = text(player, &["puuid"]);
+    let theirs = text(player, &["puuid", "PUUID"]);
     if let (Some(mine), Some(theirs)) = (who.puuid.as_deref(), theirs) {
-        return mine.eq_ignore_ascii_case(theirs);
-    }
-    if who.puuid.is_some() && theirs.is_some() {
-        return false;
+        return mine == theirs;
     }
     same_riot(&display_name(player), &who.name, &who.tag)
 }
 
 fn lobby_player(player: &Value, who: &Who) -> Option<LobbyPlayer> {
-    let placement = number(player, &["placement", "place"])? as u8;
+    let placement = number(player, &["placement", "place", "ffaStanding"])? as u8;
     if !(1..=8).contains(&placement) {
         return None;
     }
@@ -432,11 +437,31 @@ fn lobby_player(player: &Value, who: &Who) -> Option<LobbyPlayer> {
         traits: traits_of(player),
         augments: strings(player, &["augments"]),
         me: is_me(player, who),
+        partner: false,
     })
 }
 
+fn match_id(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| value.as_str()?.rsplit('_').next()?.parse().ok())
+}
+
+fn set_number(name: &str) -> Option<u32> {
+    let suffix = name.strip_prefix("TFTSet").or_else(|| name.strip_prefix("set"))?;
+    suffix.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+fn timestamp_ms(n: f64) -> i64 {
+    let n = n as i64;
+    if n.unsigned_abs() < 1_000_000_000_000 { n * 1000 } else { n }
+}
+
 fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<SavedGame> {
-    let id = number(body, &["gameId", "game_id"])? as u64;
+    let envelope = body;
+    let body = envelope.get("info").unwrap_or(envelope);
+    let id = ["gameId", "game_id", "matchId"].iter()
+        .filter_map(|key| body.get(key))
+        .chain(envelope.pointer("/metadata/match_id"))
+        .find_map(match_id)?;
     let queue_id = number(body, &["queueId", "queue_id"]).map(|n| n as u64);
     if queue_id == Some(RETIRED_HYPER_ROLL) {
         return None;
@@ -444,19 +469,38 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
     let players = body
         .pointer("/statsBlock/players")
         .or_else(|| body.get("players"))
+        .or_else(|| body.get("participants"))
         .and_then(Value::as_array)?;
-    let mut lobby: Vec<LobbyPlayer> = players.iter().filter_map(|player| lobby_player(player, who)).collect();
-    if !lobby.iter().any(|player| player.me) {
-        return None;
+    let mut entries: Vec<_> = players.iter().filter_map(|row| {
+        Some((lobby_player(row, who)?, row["partnerGroupId"].as_i64().filter(|id| *id >= 0)))
+    }).collect();
+    if queue_id == Some(DOUBLE_UP) {
+        let group = entries.iter().find(|(player, _)| player.me)?.1.filter(|group| {
+            entries.iter().filter(|(_, team)| *team == Some(*group)).count() == 2
+        });
+        // Client standings are individual. Order the teams by their best standing.
+        let mut teams: Vec<_> = entries.iter().filter_map(|(player, team)| {
+            team.map(|team| (player.placement, team))
+        }).collect();
+        teams.sort_unstable();
+        let mut seen = BTreeSet::new();
+        teams.retain(|(_, team)| seen.insert(*team));
+        for (player, team) in &mut entries {
+            player.partner = !player.me && group.is_some() && *team == group;
+            if body.get("statsBlock").is_some() && teams.len() == 4 {
+                if let Some(index) = teams.iter().position(|(_, id)| Some(*id) == *team) {
+                    player.placement = index as u8 + 1;
+                }
+            }
+        }
     }
+    let mut lobby: Vec<_> = entries.into_iter().map(|(player, _)| player).collect();
     lobby.sort_by_key(|player| player.placement);
     let me = lobby.iter().find(|player| player.me)?.clone();
-    let timestamp_ms = |n: f64| {
-        let n = n as i64;
-        if n.unsigned_abs() < 1_000_000_000_000 { n * 1000 } else { n }
-    };
-    let start = number(body, &["gameStartTimestamp", "gameCreation", "game_datetime"]).map(timestamp_ms);
-    let duration = number(body, &["gameLength", "game_length"]).filter(|n| *n > 0.0);
+    let start = number(body, &["gameStartTimestamp", "gameCreation", "gameCreatedAt", "game_datetime"]).map(timestamp_ms);
+    let stats = &body["statsBlock"];
+    let duration = number(body, &["gameLength", "game_length"])
+        .or_else(|| number(stats, &["gameLengthSeconds"])).filter(|n| *n > 0.0);
     // The local copy may have been saved after the game ended, so its mtime is display-only.
     let ended_at = number(body, &["gameEndTimestamp", "game_end_timestamp"])
         .filter(|value| *value > 0.0)
@@ -474,7 +518,8 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         level: me.level,
         lp_delta: number(body, &["lpDelta", "lpChange", "rankedRatingDelta"]).map(|n| n as i32),
         duration: duration.map(|n| n.round() as u32),
-        set: number(body, &["set", "setNumber"]).map(|n| n as u32),
+        set: number(body, &["set", "setNumber", "tft_set_number"]).map(|n| n as u32)
+            .or_else(|| text(stats, &["setCoreName"]).or_else(|| text(body, &["season"])).and_then(set_number)),
         units: me.units,
         traits: me.traits,
         augments: me.augments,
@@ -510,8 +555,146 @@ fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
         }
         games.push(game);
     }
+    games
+}
+
+fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> {
+    let mut games: HashMap<_, _> = remote.into_iter().map(|game| (game.id, game)).collect();
+    for mut game in local {
+        if let Some(backfill) = games.get(&game.id) {
+            game.ended_at = game.ended_at.or(backfill.ended_at);
+            game.at = game.ended_at.or(game.at).or(backfill.at);
+            game.lp_delta = game.lp_delta.or(backfill.lp_delta);
+            for player in &mut game.lobby {
+                if player.me {
+                    player.level = player.level.or(backfill.level);
+                    if player.augments.is_empty() {
+                        player.augments.clone_from(&backfill.augments);
+                    }
+                    continue;
+                }
+                if let Some(other) = backfill.lobby.iter().find(|other| {
+                    !other.me && !player.name.is_empty() && player.name.eq_ignore_ascii_case(&other.name)
+                }) {
+                    player.level = player.level.or(other.level);
+                    if player.augments.is_empty() {
+                        player.augments.clone_from(&other.augments);
+                    }
+                }
+            }
+            if let Some(me) = game.lobby.iter().find(|player| player.me) {
+                game.level = me.level;
+                game.augments.clone_from(&me.augments);
+            }
+        }
+        games.insert(game.id, game);
+    }
+    let mut games: Vec<_> = games.into_values().collect();
     games.sort_by(|a, b| b.at.cmp(&a.at).then(b.id.cmp(&a.id)));
     games
+}
+
+fn board_traits(units: &[Unit], catalog: &super::model::BoardAssets) -> Vec<Trait> {
+    let mut seen = BTreeSet::new();
+    let mut counts = BTreeMap::<_, u32>::new();
+    for unit in units.iter().filter(|unit| seen.insert(&unit.api_name)) {
+        if let Some(traits) = catalog.champion_traits.get(&unit.api_name) {
+            for (id, count) in traits {
+                *counts.entry(id).or_default() += u32::from(*count);
+            }
+        }
+        for id in unit.items.iter().filter_map(|item| catalog.item_traits.get(item)) {
+            *counts.entry(id).or_default() += 1;
+        }
+    }
+    let mut traits: Vec<_> = counts.into_iter().filter_map(|(id, count)| {
+        let breaks = catalog.trait_breakpoints.get(id)?;
+        let reached = breaks.iter().filter(|&&threshold| u32::from(threshold) <= count).max()?;
+        let index = breaks.iter().position(|threshold| threshold == reached)?;
+        let style = match catalog.assets.trait_colors.get(id).and_then(|colors| colors.get(index)) {
+            Some(1) => 1,
+            Some(3) => 2,
+            Some(4) => 4,
+            Some(5) => 3,
+            Some(6) => 4,
+            _ => (index + 1).min(4) as u8,
+        };
+        Some(Trait { api_name: id.clone(), count: u8::try_from(count).ok(), style: Some(style) })
+    }).collect();
+    traits.sort_by_key(|row| std::cmp::Reverse((row.style, row.count)));
+    traits
+}
+
+fn derive_traits(game: &mut SavedGame, catalog: &super::model::BoardAssets) {
+    for player in &mut game.lobby {
+        if player.traits.is_empty() {
+            player.traits = board_traits(&player.units, catalog);
+        }
+        if player.me && game.traits.is_empty() {
+            game.traits.clone_from(&player.traits);
+        }
+    }
+}
+
+fn match_rows(body: &Value) -> Result<&[Value], String> {
+    body.get("matches").and_then(Value::as_array).map(Vec::as_slice)
+        .ok_or_else(|| "Match feed had no matches field".into())
+}
+
+fn dak_matches(body: &Value, who: &Who) -> Result<Vec<SavedGame>, String> {
+    let rows = match_rows(body)?;
+    let summoners: HashMap<_, _> = body["summoners"].as_array().into_iter().flatten()
+        .filter_map(|row| Some((text(row, &["puuid"])?, display_name(row))))
+        .collect();
+    let mut games = Vec::new();
+    for row in rows {
+        let mut row = row.clone();
+        if let Some(players) = row["participants"].as_array_mut() {
+            for player in players {
+                if let Some(name) = text(player, &["puuid"]).and_then(|id| summoners.get(id)) {
+                    player["riotId"] = Value::String(name.clone());
+                }
+            }
+        }
+        if let Some(game) = parse_game(&row, None, who) {
+            games.push(game);
+        }
+    }
+    validate_matches(rows, games)
+}
+
+fn meta_matches(body: &Value, who: &Who, set: u32) -> Result<Vec<SavedGame>, String> {
+    let rows: Vec<_> = match_rows(body)?.iter().filter(|row| {
+        text(row, &["tft_set"]).and_then(set_number) == Some(set)
+            && row["queue_id"].as_u64() != Some(RETIRED_HYPER_ROLL)
+    }).collect();
+    let games: Vec<_> = rows.iter().filter_map(|row| {
+        let mut player = row["summary"].as_object().cloned().unwrap_or_default();
+        player.insert("placement".into(), row["placement"].clone());
+        player.insert("riotId".into(), Value::String(format!("{}#{}", who.name, who.tag)));
+        let mut game = parse_game(&serde_json::json!({
+            "gameId": row["riot_match_id"],
+            "queueId": row["queue_id"],
+            "gameCreatedAt": row["match_timestamp"],
+            "gameLength": row["game_duration"],
+            "set": set,
+            "participants": [player],
+        }), None, who)?;
+        // The profile summary contains only the signed-in board.
+        game.lobby.clear();
+        Some(game)
+    }).collect();
+    if games.is_empty() && !rows.is_empty() {
+        return Err("Match feed had no usable matches".into());
+    }
+    Ok(games)
+}
+
+fn validate_matches(rows: &[Value], games: Vec<SavedGame>) -> Result<Vec<SavedGame>, String> {
+    if games.is_empty() && !rows.is_empty() {
+        return Err("Match feed had no usable matches".into());
+    }
+    Ok(games)
 }
 
 fn http() -> Result<reqwest::Client, String> {
@@ -525,7 +708,7 @@ fn http() -> Result<reqwest::Client, String> {
 }
 
 async fn get_json(url: &str) -> Result<Value, String> {
-    let mut response = http()?
+    let mut response = HTTP.get_or_try_init(|| async { http() }).await?
         .get(url)
         .header("accept", "application/json")
         .send()
@@ -678,34 +861,50 @@ async fn fetch_dak(shard: &str, slug: &str, set: u32) -> Result<Remote, String> 
     Ok(remote)
 }
 
-async fn fetch_metatft(shard: &str, name: &str, tag: &str, set: u32) -> Result<Remote, String> {
-    let url = format!(
+fn metatft_url(shard: &str, who: &Who, set: u32) -> String {
+    format!(
         "{METATFT}/{shard}/{}/{}?source=full_profile&tft_set=TFTSet{set}",
-        encode_component(name),
-        encode_component(tag)
-    );
-    let remote = parse_metatft(&get_json(&url).await?, set);
-    if !useful(&remote) {
-        return Err("Rank profile had no rank".into());
+        encode_component(&who.name),
+        encode_component(&who.tag)
+    )
+}
+
+fn dak_matches_url(shard: &str, who: &Who, set: u32, page: u64) -> String {
+    let slug = encode_component(&who.slug);
+    format!("{API}/summoners/{shard}/{slug}/matches?season=set{set}&page={page}&size={MATCH_PAGE}")
+}
+
+async fn fetch_dak_matches(shard: &str, who: &Who, set: u32) -> Result<Vec<SavedGame>, String> {
+    let first = get_json(&dak_matches_url(shard, who, set, 1)).await?;
+    let mut games = dak_matches(&first, who)?;
+    if games.is_empty() {
+        return Err("LoLCHESS has no matches for the current set".into());
     }
-    Ok(remote)
+    let total = first["meta"]["totalCount"].as_u64()
+        .ok_or_else(|| "LoLCHESS match feed had no total count".to_owned())?;
+    let pages = total.div_ceil(MATCH_PAGE);
+    let mut rest = stream::iter(2..=pages).map(|page| async move {
+        let body = get_json(&dak_matches_url(shard, who, set, page)).await?;
+        dak_matches(&body, who)
+    }).buffer_unordered(4);
+    while let Some(page) = rest.try_next().await? {
+        if page.is_empty() {
+            return Err("LoLCHESS returned an incomplete match history".into());
+        }
+        games.extend(page);
+    }
+    Ok(games)
 }
 
-fn read_cache(path: &Path) -> Option<Entry<Remote>> {
-    fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
-}
-
-fn is_fresh(entry: &Entry<Remote>, now: u64) -> bool {
-    now.checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL)
-}
-
-async fn load_provider(
+async fn load_provider<T: serde::de::DeserializeOwned + Serialize>(
     path: &Path,
     now: u64,
-    fetch: impl std::future::Future<Output = Result<Remote, String>>,
-) -> (Attempt, Option<Entry<Remote>>) {
-    let cached = read_cache(path);
-    if cached.as_ref().is_some_and(|entry| is_fresh(entry, now)) {
+    fetch: impl std::future::Future<Output = Result<T, String>>,
+) -> (Attempt, Option<Entry<T>>) {
+    let cached: Option<Entry<T>> = fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    if cached.as_ref().is_some_and(|entry| {
+        now.checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL)
+    }) {
         return (Attempt::Fresh, cached);
     }
     match fetch.await {
@@ -721,27 +920,22 @@ async fn load_provider(
     }
 }
 
-async fn remote(root: &Path, who: &Who, set: u32) -> (Remote, u64, bool, Option<&'static str>) {
-    let Some(shard) = who.shard.as_deref() else {
-        return (Remote::default(), now(), false, None);
-    };
+async fn providers<T: serde::de::DeserializeOwned + Serialize>(
+    dak_path: PathBuf,
+    meta_path: PathBuf,
+    dak_fetch: impl std::future::Future<Output = Result<T, String>>,
+    meta_fetch: impl std::future::Future<Output = Result<T, String>>,
+) -> Option<(Entry<T>, &'static str, bool)> {
     let now = now();
-    let dak_path = root.join(cache_name("lolchess", shard, &who.slug, set));
-    let meta_path = root.join(cache_name("metatft", shard, &who.slug, set));
-    let (dak_state, dak) = load_provider(&dak_path, now, fetch_dak(shard, &who.slug, set)).await;
+    let (dak_state, dak) = load_provider(&dak_path, now, dak_fetch).await;
     let (meta_state, meta) = if matches!(dak_state, Attempt::Fresh) {
         (Attempt::Miss, None)
     } else {
-        load_provider(&meta_path, now, fetch_metatft(shard, &who.name, &who.tag, set)).await
+        load_provider(&meta_path, now, meta_fetch).await
     };
-    let Some((source, stale)) = pick_source(dak_state, meta_state) else {
-        return (Remote::default(), now, false, None);
-    };
+    let (source, stale) = pick_source(dak_state, meta_state)?;
     let entry = if source == "lolchess" { dak } else { meta };
-    match entry {
-        Some(entry) => (entry.data, entry.fetched_at, stale, Some(source)),
-        None => (Remote::default(), now, false, None),
-    }
+    Some((entry?, source, stale))
 }
 
 #[tauri::command]
@@ -770,25 +964,67 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             games: Vec::new(),
         });
     };
-    let dir = crate::vault::data_root()?.join("tft-history");
-    let games = read_games(&dir, &who, set);
-    let (profile, fetched_at, stale, source) = match set {
-        Some(set) => {
-            let root = super::cache_root()?;
-            remote(&root, &who, set).await
+    let mut local = crate::vault::data_root().ok()
+        .map(|dir| read_games(&dir.join("tft-history"), &who, set)).unwrap_or_default();
+    let mut profile = Remote::default();
+    let mut fetched_at = now();
+    let mut stale = false;
+    let mut source = None;
+    let mut history = Vec::new();
+    if let (Some(shard), Some(set), Ok(root)) = (who.shard.as_deref(), set, super::cache_root()) {
+        let path = |kind| root.join(cache_name(kind, shard, &who.slug, set));
+        let meta_url = metatft_url(shard, &who, set);
+        let meta = OnceCell::new();
+        let fetch_meta = || meta.get_or_init(|| get_json(&meta_url));
+        let (rank, matches, catalog) = tokio::join!(
+            providers(path("lolchess"), path("metatft"), fetch_dak(shard, &who.slug, set), async {
+                let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
+                let remote = parse_metatft(body, set);
+                useful(&remote).then_some(remote).ok_or_else(|| "Rank profile had no rank".into())
+            }),
+            providers(path("matches-lolchess"), path("matches-metatft"), fetch_dak_matches(shard, &who, set), async {
+                let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
+                let games = meta_matches(body, &who, set)?;
+                if games.is_empty() {
+                    return Err("MetaTFT has no matches for the current set".into());
+                }
+                Ok(games)
+            }),
+            async {
+                if local.iter().any(|game| game.lobby.iter().any(|player| {
+                    player.traits.is_empty() && !player.units.is_empty()
+                })) {
+                    super::tft_assets(Some(set)).await.ok()
+                } else {
+                    None
+                }
+            }
+        );
+        if let Some((entry, provider, cached)) = rank {
+            profile = entry.data;
+            fetched_at = entry.fetched_at;
+            stale = cached;
+            source = Some(provider.to_owned());
         }
-        None => (Remote::default(), now(), false, None),
-    };
+        if let Some((entry, _, _)) = matches {
+            history = entry.data;
+        }
+        if let Some(catalog) = catalog {
+            for game in &mut local {
+                derive_traits(game, &catalog);
+            }
+        }
+    }
     Ok(Dashboard {
         fetched_at,
         stale,
         set,
         region,
-        source: source.map(str::to_owned),
+        source,
         ranked: profile.ranked,
         double_up: profile.double_up,
         lp: profile.lp,
-        games,
+        games: merge_games(local, history),
     })
 }
 
@@ -878,6 +1114,120 @@ mod tests {
         let saved = serde_json::to_string(&game).unwrap();
         assert!(!saved.contains("puuid"));
         assert!(saved.contains("Ada#EUW"));
+    }
+
+    fn client_game() -> SavedGame {
+        let body = serde_json::from_str(include_str!("../../tests/fixtures/tft-client-eog.json")).unwrap();
+        parse_game(&body, Some(1_796_000_000_000), &who()).unwrap()
+    }
+
+    #[test]
+    fn client_file_keeps_final_board_and_double_up_partner() {
+        let mut game = client_game();
+        assert_eq!(game.set, Some(19));
+        assert_eq!(game.queue, "double");
+        assert_eq!(game.placement, 4);
+        assert_eq!(game.level, None);
+        assert!(game.duration.is_some());
+        assert_eq!(game.ended_at, None);
+        assert_eq!(game.units[0].api_name, "DA_Ziggs19");
+        assert_eq!(game.units[0].stars, Some(3));
+        assert_eq!(game.units[0].items[0], "DA_GuinsoosRageblade");
+        assert_eq!(game.lobby.len(), 8);
+        assert!(game.lobby.iter().any(|player| player.me && player.name == "Ada#EUW"));
+        assert!(game.lobby.iter().any(|player| player.partner && player.placement == 4));
+        assert!(game.augments.is_empty());
+
+        let catalog = super::super::model::BoardAssets {
+            assets: serde_json::from_value(json!({
+                "set": 19, "champions": {}, "items": {}, "augments": {}, "wisps": {}, "traits": {},
+            })).unwrap(),
+            champion_traits: BTreeMap::from([("DA_Ziggs19".into(), BTreeMap::from([("FixtureTrait".into(), 1)]))]),
+            trait_breakpoints: BTreeMap::from([("FixtureTrait".into(), vec![1, 2])]),
+            item_traits: BTreeMap::new(),
+        };
+        derive_traits(&mut game, &catalog);
+        assert_eq!(game.traits, vec![Trait { api_name: "FixtureTrait".into(), count: Some(1), style: Some(1) }]);
+        assert!(!serde_json::to_string(&game).unwrap().contains("puuid"));
+    }
+
+    #[test]
+    fn backfill_dedupes_with_local_boards_and_fills_missing_fields() {
+        let local = client_game();
+        let mut remote = local.clone();
+        remote.placement = 1;
+        remote.units.clear();
+        remote.lobby.clear();
+        remote.level = Some(8);
+        remote.augments = vec!["FixtureAugment".into()];
+        remote.ended_at = Some(1_795_000_000_000);
+        let mut other = remote.clone();
+        other.id += 1;
+        let games = merge_games(vec![local.clone()], vec![remote, other.clone(), other]);
+        assert_eq!(games.len(), 2);
+        let game = games.iter().find(|game| game.id == local.id).unwrap();
+        assert_eq!(game.placement, local.placement);
+        assert_eq!(game.units, local.units);
+        assert_eq!(game.lobby.len(), local.lobby.len());
+        assert_eq!(game.level, Some(8));
+        assert_eq!(game.augments, ["FixtureAugment"]);
+        assert_eq!(game.ended_at, Some(1_795_000_000_000));
+        assert_eq!(game.at, game.ended_at);
+    }
+
+    #[test]
+    fn public_feeds_parse_full_lobbies_and_account_summaries() {
+        let prim = dak_matches(&json!({
+            "summoners": [
+                {"puuid": "me-puuid", "gameName": "Ada", "tagLine": "EUW"},
+                {"puuid": "other", "gameName": "Fixture", "tagLine": "001"},
+            ],
+            "matches": [{
+                "season": "set19", "matchId": 42, "queueId": RANKED, "gameCreatedAt": 1796000000000_i64,
+                "gameLength": 1200, "participants": [
+                    {"puuid": "me-puuid", "placement": 1, "level": 9, "units": [{"character_id": "DA_Ziggs19", "tier": 2}]},
+                    {"puuid": "other", "placement": 2, "level": 8, "units": [{"character_id": "DA_Malzahar19", "tier": 1}]},
+                ],
+            }],
+        }), &who()).unwrap();
+        assert_eq!(prim[0].ended_at, Some(1_796_001_200_000));
+        assert_eq!(prim[0].lobby[1].name, "Fixture#001");
+        assert_eq!(prim[0].lobby[1].units.len(), 1);
+        let fallback = meta_matches(&json!({
+            "matches": [{
+                "riot_match_id": "EUW1_42", "queue_id": RANKED, "tft_set": "TFTSet19",
+                "placement": 1, "match_timestamp": 1796000000000_i64, "game_duration": 1200,
+                "summary": {
+                    "level": 9, "units": [{"character_id": "DA_Ziggs19", "tier": 2}],
+                    "traits": ["DA_Arcanist19_1"], "augments": ["FixtureAugment"],
+                },
+            }],
+        }), &who(), 19).unwrap();
+        assert_eq!(fallback[0].id, prim[0].id);
+        assert_eq!(fallback[0].level, Some(9));
+        assert_eq!(fallback[0].units, prim[0].units);
+        assert_eq!(fallback[0].traits[0].api_name, "DA_Arcanist19");
+        assert_eq!(fallback[0].augments, ["FixtureAugment"]);
+        assert!(fallback[0].lobby.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "live profile contract; needs a public profile with matches on both providers"]
+    async fn live_match_feeds_contract() {
+        let current_set = super::super::current_set().await.expect("current TFT set");
+        let mut who = who();
+        who.name = std::env::var("SWAPPER_TFT_TEST_NAME").expect("public profile name");
+        who.tag = std::env::var("SWAPPER_TFT_TEST_TAG").expect("public profile tag");
+        who.slug = format!("{}-{}", who.name, who.tag);
+        who.puuid = None;
+        let shard = std::env::var("SWAPPER_TFT_TEST_SHARD").expect("public profile shard");
+        let dak = get_json(&dak_matches_url(&shard, &who, current_set, 1)).await.unwrap();
+        let meta = get_json(&metatft_url(&shard, &who, current_set)).await.unwrap();
+        let games = dak_matches(&dak, &who).unwrap();
+        assert!(!games.is_empty());
+        assert!(games.len() <= MATCH_PAGE as usize);
+        assert!(games.iter().any(|game| game.lobby.len() == 8 && game.lobby.iter().all(|player| !player.units.is_empty())));
+        assert!(!meta_matches(&meta, &who, current_set).unwrap().is_empty());
     }
 
     #[test]
