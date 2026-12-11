@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { bugfixLines, changeSegments, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
+import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Puffball } from "../ui/Puffball";
@@ -11,7 +11,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, tftOverview,
+  classifyTftChange, entryAnchor, entryIcon, isPrismatic, tftChangeSegments, tftOverview,
   type TftEntry, type TftNotes, type TftOverview, type TftOverviewLink,
 } from "./tftPatchModel";
 import "../patch-notes.css";
@@ -303,7 +303,7 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
           {line.before != null || line.after != null ? <span className="pn-change">
             {line.before?.trim() && <span className="pn-before"><span className="pn-sr">Before: </span>{line.before}</span>}
             {line.before?.trim() && line.after != null && <span className="pn-arrow" aria-hidden>→</span>}
-            {line.after != null && <strong className="pn-after"><span className="pn-sr">After: </span>{changeSegments(line).map((part, partIndex) =>
+            {line.after != null && <strong className="pn-after"><span className="pn-sr">After: </span>{tftChangeSegments(line, group.title).map((part, partIndex) =>
               <span key={partIndex} className={`pn-number is-${part.tone}`}>{part.text}</span>
             )}</strong>}
           </span> : <span className="pn-line-text">{line.text}</span>}

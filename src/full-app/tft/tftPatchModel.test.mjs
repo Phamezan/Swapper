@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { entryIcon, isPrismatic, matchNamed, tftOverview } from "./tftPatchModel.ts";
+import { entryIcon, isPrismatic, matchNamed, tftChangeSegments, tftOverview } from "./tftPatchModel.ts";
 
 const assets = {
   champions: {
@@ -101,4 +101,6 @@ test("19.1 overview has one tile per champion and keeps the ranked changes", () 
   assert.ok(latest.nerfs.some(row => row.name === "Twisted Fate"));
   assert.ok(latest.adjusted.some(row => row.name === "Lee Sin"));
   assert.equal(latest.bugFixes, 10);
+  const prodigy = notes.sections.find(section => section.title === "Items").entries.find(row => row.name === "Prodigy Emblem");
+  assert.deepEqual(tftChangeSegments(prodigy.groups[0].lines[0], null), [{ text: "15", tone: "nerf" }]);
 });

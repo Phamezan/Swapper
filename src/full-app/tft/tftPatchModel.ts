@@ -1,4 +1,4 @@
-import { bugfixLines, classifyChange, sectionId, type ChangeKind } from "../PatchNotesModel.ts";
+import { bugfixLines, changeSegments, classifyChange, sectionId, type ChangeKind } from "../PatchNotesModel.ts";
 
 /** TFT patch notes as `tft::patch_notes` serializes them. Line shape matches League so the buff/nerf reader is shared. */
 export type TftLine = { label: string | null; before: string | null; after: string | null; text: string | null; note?: string; cost?: boolean };
@@ -82,19 +82,24 @@ export function isPrismatic(entry: TftEntry) {
 
 export const entryAnchor = (section: string, index: number) => `${sectionId(section)}-${index}`;
 
+function comparableTftLine(line: TftLine, groupTitle: string | null): TftLine {
+  const label = line.label ?? "";
+  // The Prodigy Emblem spends this much mana for each 1% max health.
+  const cost = line.cost || /\b(?:required|requirement|needed|mana per 1% hp)\b/i.test(label)
+    || /\brequirements\b/i.test(groupTitle ?? "");
+  const reward = /\b(?:gold chance|cashouts?|fame per cast)\b/i.test(label);
+  const before = /^\d+(?:\/\d+)*$/.test(line.after ?? "") ? line.before?.replace(/\s(?:AD|AP)$/i, "") ?? null : line.before;
+  return { ...line, label: reward ? `Bonus ${label}` : line.label, cost, before };
+}
+
+export function tftChangeSegments(line: TftLine, groupTitle: string | null) {
+  return changeSegments(comparableTftLine(line, groupTitle));
+}
+
 export function classifyTftChange(entry: TftEntry): ChangeKind {
   const standard = entry.groups.filter(group => !/^double up\b/i.test(group.title ?? ""));
   const groups = (standard.length ? standard : entry.groups).map(group => ({
-    ...group,
-    lines: group.lines.map(line => {
-      const label = line.label ?? "";
-      // The Prodigy Emblem spends this much mana for each 1% max health.
-      const cost = line.cost || /\b(?:required|requirement|needed|mana per 1% hp)\b/i.test(label);
-      const reward = /\b(?:gold chance|cashouts?|fame per cast)\b/i.test(label);
-      const unit = line.before?.match(/\s(AD|AP)$/i)?.[0];
-      const after = unit && /^\d+(?:\/\d+)*$/.test(line.after ?? "") ? `${line.after}${unit}` : line.after;
-      return { ...line, label: reward ? `Bonus ${label}` : line.label, cost, after };
-    }),
+    ...group, lines: group.lines.map(line => comparableTftLine(line, group.title)),
   }));
   const verdicts = new Set(groups.flatMap(group => group.lines.map(line =>
     classifyChange({ ...entry, context: null, groups: [{ ...group, lines: [line] }] }),
