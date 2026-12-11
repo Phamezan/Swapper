@@ -132,7 +132,7 @@ const academy = [
     early_units: [unit("Lux", null), unit("Elise", null), unit("Annie", null), unit("Ekko", null)],
     alt_builds: [unit("Vayne", null, "GuinsoosRageblade", "KrakensFury", "LastWhisper"), unit("Graves", null, "InfinityEdge", "LastWhisper")],
   },
-  comp("ad-juggs", "AD Juggs (Vayne)", "A", "4-Cost Fast 8", vayne, graves, zac),
+  comp("ad-juggs", "AD Juggs (Vayne)", "A", "4-Cost Fast 8", { ...vayne, items: ["DA_GuinsoosRageblade", "DA_InfinityEdge", "DA_LastWhisper"] }, graves, zac, garen),
   comp("jazz-vayne", "Jazz Vayne", "A", "Fast 9", vayne, graves, alune),
   comp("lucky-kayle", "Lucky Kayle", "A", "4-Cost Fast 8", kayle, garen, alune),
   {
@@ -148,7 +148,7 @@ const academy = [
     alt_builds: [unit("Ahri", null, "SpearOfShojin", "JeweledGauntlet")],
   },
   comp("jaxdd", "JAXDD", "A", "2-Cost Reroll",
-    unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"), unit("Nasus", 1, "GargoyleStoneplate", "SteraksGage"),
+    { ...unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"), stars: 3 }, unit("Nasus", 1, "GargoyleStoneplate", "SteraksGage"),
     unit("Seraphine", 21, "Morellonomicon", "SpearOfShojin")),
   comp("goth-baddie", "Goth Baddie", "A", "Fast 9",
     unit("Zeri", 27, "SpearOfShojin", "InfinityEdge", "LastWhisper"), unit("Mundo", 5, "GargoyleStoneplate", "SteraksGage"),
@@ -180,11 +180,13 @@ const metaComps: Comp[] = [
     ...comp("meta", "Virtuosos Vayne", "S", "Fast 8", vayne, garen, alune),
     id: "metatft:430000", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430000",
     difficulty: null, units: [vayne, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+    avg_place: 4.08, top4_rate: 57.6, pick_rate: 0.81,
   },
   {
     ...comp("meta-kayle", "Swiftstriker Kayle", "A", "Fast 8", kayle, garen, alune),
     id: "metatft:430008", source: "MetaTFT", source_url: "https://www.metatft.com/comps#row_430008",
     difficulty: null, units: [kayle, garen, alune, ...supporting].map(unit => ({ ...unit, board_index: null })),
+    avg_place: 4.18, top4_rate: 57.3, pick_rate: 0.34,
   },
 ];
 
