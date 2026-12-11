@@ -48,7 +48,7 @@ static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
 static META_RATINGS: Cache = Cache::new("metatft-augments.json");
 static HANDBOOK_RATINGS: Cache = Cache::new("tfthandbook-augments.json");
 static ITEMS: Cache = Cache::new("tftacademy-items.json");
-static CATALOG: Cache = Cache::new("tftacademy-assets-v3.json");
+static CATALOG: Cache = Cache::new("tftacademy-assets-v4.json");
 
 fn cache_root() -> Result<PathBuf, String> {
     Ok(crate::vault::data_root()?.join("tft-cache"))
@@ -118,9 +118,10 @@ async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>) -> Result<Ca
     if refresh {
         return result;
     }
-    // Keep saved assets usable offline until the catalog with item and trait descriptions loads.
+    // Keep saved assets usable offline until the catalog with hover card details loads.
     result.or_else(|error| {
-        fs::read(root.join("tftacademy-assets-v2.json")).ok()
+        ["tftacademy-assets-v3.json", "tftacademy-assets-v2.json"].iter()
+            .find_map(|file| fs::read(root.join(file)).ok())
             .and_then(|bytes| serde_json::from_slice::<Entry<Catalog>>(&bytes).ok())
             .map(|entry| entry.data)
             .filter(|catalog| set.is_none_or(|set| set == catalog.assets.set))

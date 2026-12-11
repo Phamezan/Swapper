@@ -1,0 +1,79 @@
+/* TFT hover cards. The tooltip and the board popover render the same card bodies, both in a portal. */
+.tft-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ui-surface-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-caption);
+}
+.tft-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* shortcut: a card taller than the room beside its trigger is clipped, make cards hoverable and scrollable if one ever is. */
+.ui-tooltip.tft-card-tip {
+  width: min(340px, calc(100vw - 24px)); max-width: none; max-height: var(--radix-tooltip-content-available-height); overflow: hidden;
+  padding: 0; border-color: var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2);
+  box-shadow: var(--ui-elev-3); font-weight: 400; white-space: normal; text-align: left;
+}
+.tft-card-tip .ui-tooltip-arrow { fill: var(--ui-surface-2); }
+
+.tft-card-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
+.tft-card-head > img { flex: none; width: 48px; height: 48px; padding: 4px; border: 1px solid var(--ui-line-3); border-radius: 4px; background: var(--ui-surface-3); object-fit: contain; }
+.tft-card-head > div { display: grid; gap: 2px; min-width: 0; justify-items: start; }
+.tft-card-head strong { font-size: 18px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; }
+.tft-card-head span { color: var(--ui-text-2); font-size: 13px; }
+.tft-card-head [data-augment-tier="Gold"] { color: var(--ui-gold); }
+.tft-card-head span.ui-tier-prismatic { color: transparent; }
+.tft-card-body { display: grid; gap: 8px; padding: 2px 14px 12px; }
+.tft-card-text { margin: 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.tft-card-rule { color: var(--ui-text-3); font-size: 12px; }
+.tft-card-recipe { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 0 14px 10px; font-size: 13px; }
+.tft-card-recipe > span { display: inline-flex; align-items: center; gap: 6px; }
+.tft-card-recipe i { color: var(--ui-text-3); font-style: normal; }
+.tft-card-recipe .tft-art { width: 22px; height: 22px; border-radius: 4px; }
+.tft-card-stats { display: grid; gap: 4px; margin: 0; padding: 0 14px 10px; list-style: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tft-card-stats li { display: flex; align-items: center; gap: 8px; }
+.tft-card-stats img { width: 16px; height: 16px; object-fit: contain; }
+.tft-card-stats span { color: var(--ui-text-2); }
+.tft-card-breaks { display: grid; gap: 4px; margin: 0; padding: 0 10px 12px; list-style: none; }
+.tft-card-breaks li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 6px; border: 1px solid var(--ui-line-1); border-radius: 4px; }
+.tft-card-breaks b { flex: none; display: grid; place-items: center; min-width: 22px; height: 19px; border-radius: 4px; background: var(--ui-surface-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tft-card-breaks li[data-state="active"] { border-color: var(--ui-line-3); background: var(--ui-surface-3); }
+.tft-card-breaks li[data-state="active"] b { background: var(--ui-text-1); color: var(--ui-surface-0); }
+.tft-card-breaks li[data-state="active"] .tft-card-text { color: var(--ui-text-1); }
+.tft-card-breaks li[data-state="idle"] .tft-card-text { color: var(--ui-text-3); }
+
+.tft-unit-splash { position: relative; min-height: 108px; display: flex; align-items: flex-end; padding: 14px 14px 12px; overflow: hidden; }
+.tft-unit-splash img { position: absolute; inset: 0; width: 100%; height: 148px; object-fit: cover; object-position: center 40%; opacity: .55; }
+.tft-unit-splash::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-surface-0) 45%, transparent), color-mix(in srgb, var(--ui-surface-0) 72%, transparent) 42%, var(--ui-surface-2)); }
+.tft-unit-splash > div { position: relative; z-index: 1; display: grid; gap: 4px; }
+.tft-unit-splash strong { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
+.tft-unit-role, .tft-unit-rec > span { color: var(--ui-text-2); font-size: 13px; }
+.tft-unit-role { display: flex; align-items: center; gap: 8px; }
+.tft-unit-cost { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-gold); font-weight: 700; }
+.tft-coin { flex: none; }
+.tft-unit-traits, .tft-unit-ability, .tft-unit-unlock, .tft-unit-rec { padding: 8px 14px 10px; }
+.tft-unit-traits { display: grid; gap: 6px; }
+.tft-unit-traits > span { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.tft-unit-traits .tft-art { width: 22px; height: 22px; }
+.tft-unit-ability { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 4px; align-items: center; }
+.tft-unit-ability[data-icon] { grid-template-columns: 40px 1fr auto; }
+.tft-unit-ability img { width: 40px; height: 40px; border: 1px solid var(--ui-line-3); border-radius: 4px; object-fit: cover; background: var(--ui-surface-3); }
+.tft-unit-ability strong { font-size: 14px; font-weight: 700; }
+.tft-unit-ability em { color: var(--ui-info); font-style: normal; font-size: 13px; font-weight: 650; }
+.tft-unit-ability p { grid-column: 1 / -1; margin: 2px 0 0; }
+.tft-card-text [data-tone="ad"] { color: #e06c4e; font-weight: 650; }
+.tft-card-text [data-tone="ap"] { color: #4ea8de; font-weight: 650; }
+.tft-card-text [data-tone="true"] { color: var(--ui-text-1); font-weight: 650; }
+.tft-card-text [data-tone="armor"] { color: #c4a574; font-weight: 650; }
+.tft-card-text [data-tone="mr"] { color: var(--ui-info); font-weight: 650; }
+.tft-card-text [data-tone="health"] { color: var(--ui-win); font-weight: 650; }
+.tft-card-text [data-tone="as"], .tft-card-text [data-tone="mana"] { color: var(--ui-text-1); font-weight: 650; }
+.tft-unit-unlock { display: grid; gap: 4px; margin: 0 14px 8px; padding: 8px 10px; border: 1px solid var(--ui-gold); border-radius: 4px; }
+.tft-unit-unlock strong { display: flex; align-items: center; gap: 6px; color: var(--ui-gold); font-size: 12px; font-weight: 650; }
+.tft-unit-unlock p { margin: 0; color: var(--ui-text-2); font-size: 13px; font-style: italic; line-height: 1.4; }
+.tft-unit-rec > span { display: block; margin-bottom: 6px; font-weight: 650; color: var(--ui-text-1); }
+.tft-unit-rec > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.tft-unit-item { display: block; }
+.tft-unit-item .tft-art { width: 32px; height: 32px; border-radius: 4px; }

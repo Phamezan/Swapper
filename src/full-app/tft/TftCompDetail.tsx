@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
+import { CardTip, cardFor } from "./TftHoverCard";
 import {
   assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, tierGroup,
   type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow,
@@ -171,7 +172,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
             <div className="tft-detail-board"><Board units={comp.units} assets={assets} id={comp.id} detail /></div>
           </div>
           {traits.length > 0 && <div className="tft-traits">
-            {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} />)}
+            {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
           </div>}
         </section>
         {comp.stage_tips.length > 0 && <section className="tft-stage-plan">
@@ -183,20 +184,22 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
       <div className="tft-detail-column">
         <LevelPlans comp={comp} assets={assets} />
         {comp.augments.length > 0 && <Panel title="Augments" source={comp.source}>
-          <div className="tft-icon-row">{comp.augments.map(id => <Tooltip key={id} label={assetName(id, assets?.augments[id])}>
-            <span tabIndex={0}><Art id={id} asset={assets?.augments[id]} /></span>
-          </Tooltip>)}</div>
+          <div className="tft-icon-row">{comp.augments.map(id => <CardTip key={id} label={assetName(id, assets?.augments[id])} card={cardFor("augment", id, assets)}>
+            <span tabIndex={0} role="img" aria-label={assetName(id, assets?.augments[id])}><Art id={id} asset={assets?.augments[id]} /></span>
+          </CardTip>)}</div>
         </Panel>}
         {comp.carousel.length > 0 && <Panel title="Carousel" source={comp.source}>
-          <div className="tft-icon-row">{comp.carousel.map((id, index) => <Tooltip key={index} label={assetName(id, assets?.items[id])}>
-            <span tabIndex={0}><Art id={id} asset={assets?.items[id]} /></span>
-          </Tooltip>)}</div>
+          <div className="tft-icon-row">{comp.carousel.map((id, index) => <CardTip key={index} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
+            <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
+          </CardTip>)}</div>
         </Panel>}
         {alts.length > 0 && <Panel title="Alt builds" source={comp.source}>
           {alts.map((unit, index) => <div className="tft-carry-row" key={index}>
             <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
             <div className="tft-carry-items">{unit.items.map((id, itemIndex) =>
-              <Tooltip key={itemIndex} label={assetName(id, assets?.items[id])}><span><Art id={id} asset={assets?.items[id]} /></span></Tooltip>)}</div>
+              <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
+                <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
+              </CardTip>)}</div>
           </div>)}
         </Panel>}
         {comp.early_units.length > 0 && <Panel title="Early board" source={comp.source}>

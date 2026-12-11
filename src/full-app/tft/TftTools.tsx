@@ -7,6 +7,7 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { EmblemTables } from "./TftEmblems";
+import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, type Assets } from "./model";
@@ -412,23 +413,23 @@ function AugmentList({ assets, matches }: { assets: Assets | null; matches: Matc
           if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
         };
         const nameClass = asset?.tier === 3 ? "ui-tier-prismatic" : undefined;
-        const description = asset?.description?.replace(/<\/?[a-z][^>]*>/gi, "").trim().replace(/\n[ \t\r]*\n[ \t]*\d+$/, "");
-        return <Tooltip key={id} label={name} className="tool-augment-tooltip" content={<div className="tool-aug-pop">
-          <div className="tool-aug-title"><img src={art} alt="" onError={useTierArt} /><strong className={nameClass}>{name}</strong></div>
-          {description && <p>{description}</p>}
+        return <CardTip key={id} label={name} card={<AugmentCard id={id} asset={asset ?? { name, icon_url: art }} fallbackIcon={fallback}>
           {(ratings.get(id) ?? []).map(row => <div className="tool-aug-rating" key={row.provider}>
             <img src={RATING_ICONS[row.provider as RatingSource]} alt="" /><span>{row.provider}</span>
             <strong>{row.tier ? `${row.tier} tier` : row.avg_placement != null ? `Avg ${row.avg_placement.toFixed(2)}` : "Unrated"}</strong>
           </div>)}
-        </div>}>
+        </AugmentCard>}>
           <span className="tool-aug" tabIndex={0} id={augmentId(id)} data-match={matches?.has(augmentId(id))}><img src={art} alt="" loading="lazy" onError={useTierArt} /><span className={nameClass}>{name}</span></span>
-        </Tooltip>;
+        </CardTip>;
       })}</div>
     </section>)}</div>
   </>;
 }
 
-function Recipes({ matches }: { matches: Matches }) {
+const recipeItem = (assets: Assets | null, name: string) =>
+  Object.values(assets?.items ?? {}).find(item => item.name.toLowerCase() === name.toLowerCase());
+
+function Recipes({ assets, matches }: { assets: Assets | null; matches: Matches }) {
   const [[r, c], setSelection] = useState(() => {
     const found = /^recipe-(\d)-(\d)$/.exec([...matches ?? []][0] ?? "");
     return found ? [Number(found[1]), Number(found[2])] : [1, 2];
@@ -443,11 +444,12 @@ function Recipes({ matches }: { matches: Matches }) {
           const id = recipeId(rowIndex, column);
           const picked = rowIndex === r && column === c;
           return <td key={id} data-match={matches?.has(id)} data-cross={rowIndex === r || column === c}>
-            <Tooltip label={`${cell.name} · ${RECIPE_COMPONENTS[rowIndex].name} + ${RECIPE_COMPONENTS[column].name}`}>
+            <CardTip label={cell.name} side="top" card={<ItemCard id={cell.name} assets={assets} asset={recipeItem(assets, cell.name)
+              ?? { name: cell.name, icon_url: cell.icon, description: `${RECIPE_COMPONENTS[rowIndex].name} + ${RECIPE_COMPONENTS[column].name}` }} />}>
               <Button variant="ghost" id={id} aria-label={cell.name} aria-pressed={picked} onClick={() => setSelection([rowIndex, column])}>
                 <img src={cell.icon} alt="" />
               </Button>
-            </Tooltip>
+            </CardTip>
           </td>;
         })}
       </tr>)}</tbody>
@@ -480,7 +482,7 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
     </li>)}
   </ol>;
   if (table.id === "recipes") return <>
-    <Recipes matches={matches} />
+    <Recipes assets={assets} matches={matches} />
     <EmblemTables matches={matches} />
   </>;
   if (table.id === "augment-odds") return <AugmentOdds first={first} second={second} onFirst={onFirst} onSecond={onSecond} />;

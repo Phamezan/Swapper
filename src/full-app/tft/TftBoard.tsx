@@ -1,20 +1,10 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Tooltip } from "../ui/Tooltip";
-import { abilityParts, assetName, isBoardChampion, manaLabel, splashUrl, type Asset, type Assets, type Tier, type TraitRow, type Unit } from "./model";
+import { assetName, isBoardChampion, type Asset, type Assets, type Tier, type TraitRow, type Unit } from "./model";
+import { Art, CardTip, UnitCard, cardFor } from "./TftHoverCard";
 
-export function Art({ id, asset }: { id: string; asset?: Asset }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const url = asset?.icon_url ?? null;
-  const showImage = Boolean(url) && failedUrl !== url;
-  const name = assetName(id, asset);
-  return <span className="tft-art" aria-hidden>
-    {showImage
-      ? <img key={url} src={url!} alt="" draggable={false} loading="lazy"
-          decoding="async" onError={() => setFailedUrl(url)} />
-      : <span>{name.slice(0, 2)}</span>}
-  </span>;
-}
+export { Art };
 
 function HexFace({ unit, assets, board, added = false }: {
   unit: Unit; assets?: Assets; board: boolean; added?: boolean;
@@ -32,65 +22,6 @@ function HexFace({ unit, assets, board, added = false }: {
   </span>;
 }
 
-function UnitCard({ unit, assets }: { unit: Unit; assets?: Assets }) {
-  const champion = assets?.champions[unit.api_name];
-  const name = assetName(unit.api_name, champion);
-  const card = assets?.champion_cards?.[unit.api_name];
-  const [splash, setSplash] = useState(splashUrl(name));
-  const [iconFailed, setIconFailed] = useState(false);
-  const cost = assets?.champion_costs[unit.api_name];
-  const traits = Object.keys(assets?.champion_traits[unit.api_name] ?? {});
-  const recommended = (card?.recommended ?? []).slice(0, 12);
-  const ability = card?.ability ? abilityParts(card.ability) : [];
-  const showAbility = Boolean(card?.ability_name) || ability.length > 0;
-  const showIcon = Boolean(card?.ability_icon) && !iconFailed;
-  const mana = manaLabel(card?.mana_start, card?.mana);
-  return <div className="tft-unit-card">
-    <header className="tft-unit-splash">
-      {splash && <img src={splash} alt="" onError={() => setSplash(null)} />}
-      <div>
-        <strong>{name}</strong>
-        {(cost != null || card?.role) && <span className="tft-unit-role">
-          {cost != null && <b className="tft-unit-cost">
-            <svg className="tft-coin" viewBox="0 0 14 14" width="14" height="14" aria-hidden>
-              <circle cx="7" cy="7" r="6" fill="currentColor" />
-              <circle cx="7" cy="7" r="3.2" fill="none" stroke="var(--ui-surface-0)" strokeWidth="1.2" />
-            </svg>
-            {cost}
-          </b>}
-          {card?.role}
-        </span>}
-      </div>
-    </header>
-    {traits.length > 0 && <div className="tft-unit-traits">
-      {traits.map(id => <span key={id}><Art id={id} asset={assets?.traits[id]} />{assetName(id, assets?.traits[id])}</span>)}
-    </div>}
-    {showAbility && <div className="tft-unit-ability" data-icon={showIcon || undefined}>
-      {showIcon && <img src={card!.ability_icon!} alt="" draggable={false} onError={() => setIconFailed(true)} />}
-      <strong>{card?.ability_name ?? "Ability"}</strong>
-      {mana && <em>{mana}</em>}
-      {ability.length > 0 && <p>{ability.map((part, index) =>
-        <span key={index} data-tone={part.tone}>{part.text}</span>)}</p>}
-    </div>}
-    {card?.unlock && <div className="tft-unit-unlock">
-      <strong>
-        <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
-          <rect x="2" y="6" width="10" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          <path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" strokeWidth="1.4" />
-        </svg>
-        Unlock Condition
-      </strong>
-      <p>{card.unlock}</p>
-    </div>}
-    {recommended.length > 0 && <div className="tft-unit-rec">
-      <span>Recommended Items</span>
-      <div>{recommended.map(id => <span className="tft-unit-item" key={id}>
-        <Art id={id} asset={assets?.items[id]} />
-      </span>)}</div>
-    </div>}
-  </div>;
-}
-
 function HexUnit({ unit, assets, board = false, focusable = false, added = false, side = "right" }: {
   unit: Unit; assets?: Assets; board?: boolean; focusable?: boolean; added?: boolean; side?: "left" | "right";
 }) {
@@ -104,7 +35,7 @@ function HexUnit({ unit, assets, board = false, focusable = false, added = false
   const face = <HexFace unit={unit} assets={assets} board={board} added={added} />;
   if (!isBoardChampion(unit.api_name, assets)) return face;
   if (!focusable) return board ? <Tooltip label={description}>{face}</Tooltip> : face;
-  return <UnitPopover label={description} face={face} side={side} card={<UnitCard unit={unit} assets={assets} />} />;
+  return <UnitPopover label={description} face={face} side={side} card={<UnitCard id={unit.api_name} assets={assets} />} />;
 }
 
 const popupNow: { owner: { close: () => void } | null } = { owner: null };
@@ -194,16 +125,19 @@ export function Board({ units, assets, detail = false, id, added }: {
   </div>;
 }
 
-export function TraitChip({ row, asset, compact = false }: { row: TraitRow; asset?: Asset; compact?: boolean }) {
+/** `assets` upgrades the plain name tooltip to the trait card. */
+export function TraitChip({ row, asset, assets, compact = false }: { row: TraitRow; asset?: Asset; assets?: Assets; compact?: boolean }) {
   const name = assetName(row.id, asset);
-  return <Tooltip label={compact ? name : undefined}>
-    <span className="tft-trait" data-tone={row.tone} tabIndex={compact ? 0 : undefined}
-      aria-label={compact ? `${row.count ?? ""} ${name}`.trim() : undefined}>
-      <span className="tft-trait-icon"><Art id={row.id} asset={asset} /></span>
-      {row.count != null && <strong>{row.count}</strong>}
-      {!compact && <span>{name}</span>}
-    </span>
-  </Tooltip>;
+  const card = cardFor("trait", row.id, assets, row.count);
+  const focusable = compact || card != null;
+  const chip = <span className="tft-trait" data-tone={row.tone} tabIndex={focusable ? 0 : undefined}
+    aria-label={focusable ? `${row.count ?? ""} ${name}`.trim() : undefined}>
+    <span className="tft-trait-icon"><Art id={row.id} asset={asset} /></span>
+    {row.count != null && <strong>{row.count}</strong>}
+    {!compact && <span>{name}</span>}
+  </span>;
+  return card ? <CardTip label={name} card={card}>{chip}</CardTip>
+    : <Tooltip label={compact ? name : undefined}>{chip}</Tooltip>;
 }
 
 export function TierCrest({ tier }: { tier: Tier }) {

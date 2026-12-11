@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { compGroups, fillDetails, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff } from "./model.ts";
+import { abilityParts, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -153,4 +153,31 @@ test("fillDetails loads every comp two at a time and gives up on a dead source",
   let calls = 0;
   await fillDetails(Array.from({ length: 20 }, (_, i) => `${i}`), async () => { calls++; throw new Error("down"); }, () => {}, () => true);
   assert.ok(calls <= 4, `${calls} calls`);
+});
+
+test("unit splash prefers the set art and falls back to the base League splash", () => {
+  const [set, base] = unitSplashUrls("DA_Leona19", "Leona");
+  assert.match(set, /championsplashes\/da_leona19\.png$/);
+  assert.match(set, /width=640/);
+  assert.match(base, /characters\/leona\/skins\/base\/images\/leona_splash_centered_0\.jpg$/);
+  assert.match(unitSplashUrls("DA_18_Leona", "Leona")[0], /da_18_leona\.png$/);
+  const unsafe = unitSplashUrls("../x?y", "Leona");
+  assert.equal(unsafe.length, 1);
+  assert.match(unsafe[0], /skins\/base/);
+});
+
+test("card text drops the stray number and runtime blocks, keeping real values", () => {
+  const plain = text => abilityParts(text).map(part => part.text).join("");
+  assert.equal(plain('Gain <stat type="ap">40%</stat> Durability for 2 seconds. 4 \n\nActive: hit.'),
+    "Gain 40% Durability for 2 seconds.\n\nActive: hit.");
+  assert.equal(plain("Gain gold.\n\n 3"), "Gain gold.");
+  assert.equal(plain("Reduce Magic Resist by 4."), "Reduce Magic Resist by 4.");
+  assert.equal(plain('Drop 1 Gold!<TFTConditionalStyle value="0"> (Total: 0)</>'), "Drop 1 Gold!");
+});
+
+test("item stats and trait breakpoint rows", () => {
+  assert.deepEqual(itemStats({ ad: 35, hp: 150, nope: 1 }).map(stat => [stat.name, stat.value]),
+    [["Attack Damage", "+35%"], ["Health", "+150"]]);
+  assert.deepEqual(effectRows(["(2) 22", "Prismatic"]), [{ need: 2, text: "22" }, { need: null, text: "Prismatic" }]);
+  assert.deepEqual(effectRows(undefined, [3, 5, 5]), [{ need: 3, text: "" }, { need: 5, text: "" }]);
 });

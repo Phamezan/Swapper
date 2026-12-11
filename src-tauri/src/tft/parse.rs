@@ -770,6 +770,16 @@ fn asset_map(rows: &[Value], directory: &str) -> AssetMap {
                         .then(|| format!("{ICONS}/{directory}/{api_name}.webp")),
                     description: clip(&row["description"], 2000),
                     tier: augment.then(|| number(&row["tier"])).flatten(),
+                    composition: ids(&row["composition"]).take(3).map(str::to_owned).collect(),
+                    stats: row["stats"]
+                        .as_object()
+                        .filter(|_| directory == "items")
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|(key, _)| Some((key.clone(), stat_num(&row["stats"], key)?)))
+                        .collect(),
+                    effects: lines(&row["effects"]),
+                    rules: lines(&row["rules"]),
                 },
             ))
         })
@@ -883,6 +893,10 @@ fn clip(value: &Value, max_chars: usize) -> Option<String> {
     let clipped: String = text.chars().take(max_chars).collect();
     let clipped = clipped.trim().to_owned();
     (!clipped.is_empty()).then_some(clipped)
+}
+
+fn lines(value: &Value) -> Vec<String> {
+    list(value).iter().take(12).filter_map(|line| clip(line, 400)).collect()
 }
 
 fn stat_num(stats: &Value, key: &str) -> Option<f32> {

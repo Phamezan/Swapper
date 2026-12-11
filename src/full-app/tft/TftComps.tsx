@@ -67,7 +67,7 @@ function CompCard({ group, assets, pinnedId, busy, onOpen, onPin }: {
         </h3>
         <div className="tft-meta"><CompStyle comp={comp} /></div>
         {traits.length > 0 && <div className="tft-traits tft-traits-compact">
-          {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} />)}
+          {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
         </div>}
       </div>
       <div className="tft-card-actions">

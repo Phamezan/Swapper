@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Puffball } from "../ui/Puffball";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
+import { CardTip, cardFor, type CardKind } from "./TftHoverCard";
 import {
   classifyTftChange, entryAnchor, entryIcon, isPrismatic, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail,
   type DevNote, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
@@ -20,6 +21,9 @@ import "./tft-patch-notes.css";
 const KIND_LABEL: Record<ChangeKind, string> = { buff: "Buff", nerf: "Nerf", adjust: "Adjustment" };
 const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adjust: "↔" };
 const OVERVIEW_SYMBOL: Record<ChangeKind, string> = { buff: "▲", nerf: "▼", adjust: "↻" };
+const KIND_OF: Record<string, CardKind> = { Units: "unit", Traits: "trait", Items: "item", Augments: "augment" };
+// A trait quest article borrows an augment's catalog entry, so augments are the second table to try.
+const patchCard = (kind: CardKind, id: string | undefined, assets: Assets | null) => cardFor(kind, id, assets) ?? cardFor("augment", id, assets);
 const GROUPS = [
   { key: "nerfs", title: "Nerfs", mark: "▼", tone: "is-nerf" },
   { key: "buffs", title: "Buffs", mark: "▲", tone: "is-buff" },
@@ -121,7 +125,7 @@ export default function TftPatchNotes() {
     {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
     <div className="pn-layout">
       <div className="pn-content">
-        <PatchHero notes={notes} article={article} choices={choices} overview={overview} refreshing={refreshing} onSelect={select} />
+        <PatchHero notes={notes} article={article} choices={choices} overview={overview} assets={patchAssets} refreshing={refreshing} onSelect={select} />
         <div key={notes.patch}>
           {notes.sections.map(section => {
             if (section.title === "Bugfixes") return <Collapsible.Root key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
@@ -172,8 +176,8 @@ function useBanners(versions: string[]) {
   return banners;
 }
 
-function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: {
-  notes: TftNotes; article: TftNotes; choices: TftNotes["availablePatches"]; overview: TftOverview; refreshing: boolean; onSelect: (version: string) => void;
+function PatchHero({ notes, article, choices, overview, assets, refreshing, onSelect }: {
+  notes: TftNotes; article: TftNotes; choices: TftNotes["availablePatches"]; overview: TftOverview; assets: Assets | null; refreshing: boolean; onSelect: (version: string) => void;
 }) {
   const versions = useMemo(() => {
     return article.availablePatches.map(patch => patch.version);
@@ -217,19 +221,19 @@ function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: 
         </div>
       </div>
     </div>
-    <Overview overview={overview} />
+    <Overview overview={overview} assets={assets} />
   </section>;
 }
 
-function Mark({ icon, cost, trait, name, description }: { icon: string | null; cost: number | null; trait?: boolean; name?: string; description?: string }) {
+function Mark({ icon, cost, trait, name, card }: { icon: string | null; cost: number | null; trait?: boolean; name?: string; card?: ReactNode }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!icon || failed === icon) return null;
   const art = <img src={icon} alt="" draggable={false} onError={() => setFailed(icon)} />;
   const mark = <span className={trait ? "tft-pn-hex" : "tft-pn-face"} data-cost={cost ?? undefined}>{art}</span>;
-  if (!description || !name) return mark;
-  return <Tooltip label={name} content={description}>
+  if (!card || !name) return mark;
+  return <CardTip label={name} card={card}>
     <span className="tft-pn-icon-trigger" tabIndex={0} role="img" aria-label={name}>{mark}</span>
-  </Tooltip>;
+  </CardTip>;
 }
 
 function jump(anchor: string) {
@@ -242,25 +246,32 @@ function jump(anchor: string) {
   scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
-function UnitButton({ row }: { row: TftOverviewLink }) {
-  return <li><Tooltip label={row.icon && row.description ? row.name : undefined} content={row.description}><Button variant="ghost" type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
-    {row.icon && <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>}
-    <span className="tft-pn-overview-name">{row.name}</span>
-  </Button></Tooltip></li>;
+/** The catalog card, else the patch catalog's description as plain text. */
+function Hover({ row, kind, assets, children }: { row: TftOverviewLink; kind: CardKind; assets: Assets | null; children: ReactNode }) {
+  const card = patchCard(kind, row.id, assets);
+  if (card) return <CardTip label={row.name} card={card}>{children}</CardTip>;
+  return <Tooltip label={row.icon && row.description ? row.name : undefined} content={row.description}>{children}</Tooltip>;
 }
 
-function IconLinks({ title, rows }: { title: string; rows: TftOverviewLink[] }) {
+function UnitButton({ row, assets }: { row: TftOverviewLink; assets: Assets | null }) {
+  return <li><Hover row={row} kind="unit" assets={assets}><Button variant="ghost" type="button" className="pov-champion" onClick={() => jump(row.anchor)} aria-label={`${row.name}: jump to changes`}>
+    {row.icon && <span className="pov-portrait" data-cost={row.cost ?? undefined}><Mark icon={row.icon} cost={null} /></span>}
+    <span className="tft-pn-overview-name">{row.name}</span>
+  </Button></Hover></li>;
+}
+
+function IconLinks({ title, kind, rows, assets }: { title: string; kind: CardKind; rows: TftOverviewLink[]; assets: Assets | null }) {
   if (!rows.length) return null;
   return <div className="pov-links"><h3>{title}</h3><ul>{rows.map(row => <li key={row.anchor}>
-    <Tooltip label={row.icon && row.description ? row.name : undefined} content={row.description}><Button variant="ghost" type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name} (${KIND_LABEL[row.kind]}): jump to changes`}>
+    <Hover row={row} kind={kind} assets={assets}><Button variant="ghost" type="button" className="tft-pn-icon-btn" onClick={() => jump(row.anchor)} aria-label={`${row.name} (${KIND_LABEL[row.kind]}): jump to changes`}>
       <Mark icon={row.icon} cost={null} trait={title === "Traits" && !row.prismatic} />
       <span className={`tft-pn-overview-name${row.prismatic ? " ui-tier-prismatic" : ""}`}>{row.name}</span>
       <span className={`tft-pn-verdict is-${row.kind}`} aria-hidden>{OVERVIEW_SYMBOL[row.kind]}</span>
-    </Button></Tooltip>
+    </Button></Hover>
   </li>)}</ul></div>;
 }
 
-function Overview({ overview }: { overview: TftOverview }) {
+function Overview({ overview, assets }: { overview: TftOverview; assets: Assets | null }) {
   const units = GROUPS.some(group => overview[group.key].length);
   const side = overview.traits.length + overview.items.length + overview.augments.length + overview.bugFixes > 0;
   if (!units && !side) return null;
@@ -269,12 +280,12 @@ function Overview({ overview }: { overview: TftOverview }) {
     <div className="pov-body">
       {units && <div className="pov-champions">{GROUPS.map(group => overview[group.key].length > 0 && <div key={group.key} className={`pov-group ${group.tone}`}>
         <h3><span aria-hidden>{group.mark}</span>{group.title}<small>{overview[group.key].length}</small></h3>
-        <ul>{overview[group.key].map(row => <UnitButton key={row.anchor} row={row} />)}</ul>
+        <ul>{overview[group.key].map(row => <UnitButton key={row.anchor} row={row} assets={assets} />)}</ul>
       </div>)}</div>}
       {side && <div className="pov-side">
-        <IconLinks title="Traits" rows={overview.traits} />
-        <IconLinks title="Items" rows={overview.items} />
-        <IconLinks title="Augments" rows={overview.augments} />
+        <IconLinks title="Traits" kind="trait" rows={overview.traits} assets={assets} />
+        <IconLinks title="Items" kind="item" rows={overview.items} assets={assets} />
+        <IconLinks title="Augments" kind="augment" rows={overview.augments} assets={assets} />
         {overview.bugFixes > 0 && <div className="pov-links"><h3>Systems</h3>
           <Button variant="ghost" type="button" onClick={() => jump(sectionId("Bugfixes"))}>Bug fixes · {overview.bugFixes}</Button>
         </div>}
@@ -324,7 +335,7 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
   return <article id={id} className={`pn-entry is-${kind}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {entry.name && <header className="pn-entry-head">
       <div className="pn-entry-identity">
-        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} name={entry.name} description={icon.description} />
+        <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} name={entry.name} card={patchCard(KIND_OF[section], icon.id, assets)} />
         <Heading className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</Heading>
         {rated && <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>}
       </div>
@@ -334,7 +345,7 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
       <DevNotes notes={entry.devNotes} />
       {entry.names && <ul className="tft-pn-names">{entry.names.map(name => {
         const chip = entryIcon(section, { name }, assets);
-        return <li key={name}><Mark icon={chip.url} cost={chip.cost} name={name} description={chip.description} />{name}</li>;
+        return <li key={name}><Mark icon={chip.url} cost={chip.cost} name={name} card={patchCard(KIND_OF[section], chip.id, assets)} />{name}</li>;
       })}</ul>}
       {entry.groups.map((group, index) => <div key={index} className="pn-group">
         {group.title && <h4>{group.title}</h4>}
