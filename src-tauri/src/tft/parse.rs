@@ -55,12 +55,15 @@ fn asset_map(rows: &[Value], directory: &str) -> AssetMap {
     rows.iter()
         .filter_map(|row| {
             let api_name = identifier(&row["apiName"])?;
+            let augment = directory == "augments";
             Some((
                 api_name.into(),
                 Asset {
                     name: text(&row["name"])?.into(),
                     icon_url: (!directory.is_empty())
                         .then(|| format!("{ICONS}/{directory}/{api_name}.webp")),
+                    description: augment.then(|| text(&row["description"]).map(str::to_owned)).flatten(),
+                    tier: augment.then(|| number(&row["tier"])).flatten(),
                 },
             ))
         })

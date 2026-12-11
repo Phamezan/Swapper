@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsVersion } from "../../settingsEvents";
 import { Picker, type PickOption } from "../Picker";
 import { PageHeader } from "../ui/PageHeader";
-import { Skeleton } from "../ui/States";
+import { Notice, Skeleton } from "../ui/States";
 import {
   FOLD_HOTKEYS, PLANNER_HOTKEYS, TFT_OPACITIES, TFT_SCALES, TFT_SOURCES,
   hotkeyCode, hotkeyLabel, parseHotkey, readTft, type TftOverlay,
@@ -19,6 +18,7 @@ const champ = (id: string) => `${CDN}/champions/champion_icons/${id}.webp`;
 const item = (id: string) => `${CDN}/items/${id}.webp`;
 const augment = (id: string) => `${CDN}/augments/${id}.webp`;
 const trait = (id: string) => `${CDN}/traits/${id}.webp`;
+const splash = (id: string) => `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/${id}/skins/base/images/${id}_splash_centered_0.jpg`;
 
 type Stored = { tft?: unknown };
 
@@ -39,25 +39,12 @@ function Icon({ src, alt, className = "" }: { src: string; alt: string; classNam
   return <img src={src} alt="" draggable={false} className={className} onError={() => setFailed(true)} />;
 }
 
-function Unit({ id, cost, items = [] }: { id: string; cost: number; items?: string[] }) {
+function Unit({ id, cost, items = [], twoStar }: { id: string; cost: number; items?: string[]; twoStar?: boolean }) {
   return <span className="tft-unit" data-cost={cost}>
     <span className="tft-unit-frame"><span className="tft-art"><Icon src={champ(id)} alt={id} /></span></span>
+    {twoStar && <span className="tft-ov-stars">★★</span>}
     {items.length > 0 && <span className="tft-unit-items">{items.map(name => <span className="tft-art" key={name}><Icon src={item(name)} alt={name} /></span>)}</span>}
   </span>;
-}
-
-function Prismatic({ children }: { children: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const token = getComputedStyle(document.documentElement).getPropertyValue("--ui-prismatic").trim();
-    const node = ref.current;
-    if (!node || !token) return;
-    node.style.backgroundImage = token;
-    node.style.backgroundClip = "text";
-    node.style.setProperty("-webkit-background-clip", "text");
-    node.style.setProperty("-webkit-text-fill-color", "transparent");
-  }, []);
-  return <span ref={ref}>{children}</span>;
 }
 
 function Field({ label, value, options, disabled, onChange }: {
@@ -73,23 +60,24 @@ function Preview({ id, tft }: { id: ModuleId; tft: TftOverlay }) {
     <header>Team planner <kbd>{hotkeyLabel(tft.plannerAlt, tft.plannerKey)}</kbd><span style={{ marginLeft: "auto" }}>Front row</span></header>
     <div className="tft-ov-units">
       <Unit id="DA_Pyke19" cost={5} />
-      <Unit id="DA_Vayne19" cost={4} items={["DA_GuinsoosRageblade", "DA_InfinityEdge", "DA_LastWhisper"]} />
-      <Unit id="DA_Graves19" cost={4} />
-      <Unit id="DA_Zac19" cost={4} />
+      <Unit id="DA_Vayne19" cost={4} twoStar items={["DA_InfinityEdge", "DA_GuinsoosRageblade", "DA_LastWhisper"]} />
+      <Unit id="DA_Locke19" cost={4} twoStar />
+      <Unit id="DA_Swain19" cost={3} twoStar />
+      <Unit id="DA_Camille19" cost={2} twoStar />
     </div>
     <div className="tft-ov-traits">
-      <b><Icon src={trait("DA_Jazz19")} alt="Jazz" />3 Jazz</b>
-      <b><Icon src={trait("DA_KDA19")} alt="K/DA" />2 K/DA</b>
+      <b><Icon src={trait("DA_DemonVision19")} alt="Rock" />7 Rock</b>
+      <b><Icon src={trait("DA_Trickshot19")} alt="Trickshot" />3 Trickshot</b>
     </div>
   </div>;
-  if (id === "pinnedComp") return <div className="tft-ov-glass">
-    <header>Vayne Graves <span style={{ marginLeft: "auto" }}>Pinned · TFT Academy</span></header>
-    <div className="tft-ov-line"><em>Early · Lv 6</em><Unit id="DA_Lux19" cost={2} /><Unit id="DA_Elise19" cost={2} /><Unit id="DA_Annie19" cost={2} /><Unit id="DA_Ekko19" cost={3} /></div>
-    <div className="tft-ov-line"><em>Final · Lv 8</em><Unit id="DA_Pyke19" cost={5} /><Unit id="DA_Vayne19" cost={4} /><Unit id="DA_Graves19" cost={4} /><Unit id="DA_Zac19" cost={4} /></div>
+  if (id === "pinnedComp") return <div className="tft-ov-glass tft-ov-pinned">
+    <header>Rock Vayne <span style={{ marginLeft: "auto" }}>Pinned · TFTAcademy</span></header>
+    <div className="tft-ov-line"><em>Early · Lv 6</em><Unit id="DA_Swain19" cost={3} /><Unit id="DA_Camille19" cost={2} /><Unit id="DA_Varus19" cost={1} /><Unit id="DA_Olaf19" cost={1} /><Unit id="DA_Draven19" cost={3} /></div>
+    <div className="tft-ov-line"><em>Final · Lv 9</em><Unit id="DA_Pyke19" cost={5} /><Unit id="DA_Vayne19" cost={4} twoStar /><Unit id="DA_Locke19" cost={4} twoStar /><Unit id="DA_Swain19" cost={3} twoStar /><Unit id="DA_Draven19" cost={3} twoStar /><Unit id="DA_Kaisa19" cost={3} /></div>
   </div>;
   if (id === "augmentTiers") return <div className="tft-ov-augs">
-    <Augment src={augment("DA_GlassCannon_Gold")} name="Glass Cannon II" tier="S" />
-    <Augment src={augment("DA_Staffsmith")} name="Staffsmith" tier="A" />
+    <Augment src={augment("DA_SmallGrabBag")} name="Small Grab Bag" tier="S" />
+    <Augment src={augment("DA_SwordSmith1")} name="Swordsmith" tier="A" />
     <Augment src={augment("DA_Olaf19_HeroAugment")} name="Axe Crescendo" tier="B" prismatic />
   </div>;
   if (id === "itemTiers") return <div className="tft-ov-glass">
@@ -99,18 +87,18 @@ function Preview({ id, tft }: { id: ModuleId; tft: TftOverlay }) {
   </div>;
   if (id === "stageTips") return <div className="tft-ov-stage">
     <b>Stage 4-1</b>
-    <div className="tft-ov-tip"><strong>Level to 8</strong><p>Roll at level 8 for Vayne and Graves.</p></div>
+    <div className="tft-ov-tip"><strong>Level to 8</strong><p>Roll down until Vayne is 2★.</p></div>
   </div>;
   return <div className="tft-ov-shop">
-    <Shop id="DA_Vayne19" name="Vayne" cost="4g" marked />
-    <Shop id="DA_Graves19" name="Graves" cost="4g" marked />
-    <Shop id="DA_Lux19" name="Lux" cost="2g" />
+    <Shop id="vayne" name="Vayne" cost="4g" marked />
+    <Shop id="kaisa" name="Kai'Sa" cost="3g" />
+    <Shop id="camille" name="Camille" cost="2g" marked />
   </div>;
 }
 
 function Augment({ src, name, tier, prismatic = false }: { src: string; name: string; tier: string; prismatic?: boolean }) {
   return <div className="tft-ov-aug">
-    <i><Icon src={src} alt={name} />{prismatic ? <Prismatic>{name}</Prismatic> : name}</i>
+    <i><Icon src={src} alt={name} /><span className={prismatic ? "ui-tier-prismatic" : undefined}>{name}</span></i>
     <span className="tft-ov-tier" data-tier={tier}>{tier}</span>
   </div>;
 }
@@ -124,7 +112,7 @@ function Recipe({ parts, result, name }: { parts: string[]; result: string; name
 
 function Shop({ id, name, cost, marked = false }: { id: string; name: string; cost: string; marked?: boolean }) {
   return <div className={`tft-ov-shop-card${marked ? " is-marked" : ""}`}>
-    <Icon src={champ(id)} alt={name} />
+    <Icon src={splash(id)} alt={name} />
     {marked && <i aria-hidden>★</i>}
     <span>{name}<b>{cost}</b></span>
   </div>;
@@ -163,26 +151,26 @@ export default function TftOverlaySettings() {
   const locked = busy || !tft?.enabled;
   return <div className="tft-ov">
     <PageHeader title="Overlay" />
-    {error && <p role="alert">{error}</p>}
+    {error && <Notice tone="error">{error}</Notice>}
     {!tft ? <Skeleton label="Loading overlay settings" rows={4} height={72} /> : <>
       <div className="tft-ov-global">
         <div className="tft-ov-master">
           <div><strong>In-game overlay</strong><p>Needs Borderless or Windowed mode.</p></div>
           <Switch aria-label="In-game overlay" checked={tft.enabled} disabled={busy} onCheckedChange={enabled => void update({ enabled })} />
         </div>
-        <Separator orientation="vertical" className="tft-ov-sep" decorative />
         <div className="tft-ov-controls">
+          <strong>Panel</strong>
           <Field label="Side" disabled={locked} value={tft.side} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} onChange={side => void update({ side: side as TftOverlay["side"] })} />
           <Field label="Scale" disabled={locked} value={String(tft.scale)} options={TFT_SCALES.map(scale => ({ value: String(scale), label: `${scale}%` }))} onChange={scale => void update({ scale: Number(scale) as TftOverlay["scale"] })} />
           <Field label="Opacity" disabled={locked} value={String(tft.opacity)} options={TFT_OPACITIES.map(opacity => ({ value: String(opacity), label: `${opacity}%` }))} onChange={opacity => void update({ opacity: Number(opacity) as TftOverlay["opacity"] })} />
-          <Field label="Fold" disabled={locked} value={hotkeyCode(tft.foldAlt, tft.foldKey)} options={FOLD_HOTKEYS} onChange={value => { const next = parseHotkey(value); void update({ foldAlt: next.alt, foldKey: next.key }); }} />
-          <span className="tft-ov-fold">Start collapsed <Switch aria-label="Start collapsed" checked={tft.startCollapsed} disabled={locked} onCheckedChange={startCollapsed => void update({ startCollapsed })} /></span>
+          <Field label="Fold key" disabled={locked} value={hotkeyCode(tft.foldAlt, tft.foldKey)} options={FOLD_HOTKEYS} onChange={value => { const next = parseHotkey(value); void update({ foldAlt: next.alt, foldKey: next.key }); }} />
+          <span className="tft-ov-fold">Start folded <Switch aria-label="Start folded" checked={tft.startCollapsed} disabled={locked} onCheckedChange={startCollapsed => void update({ startCollapsed })} /></span>
         </div>
       </div>
       <div className="tft-ov-grid">{MODULES.map(module => {
         const on = tft[module.id];
         return <article className="tft-ov-card" key={module.id}>
-          <div className="tft-ov-preview" aria-hidden><Preview id={module.id} tft={tft} /><small>Preview</small></div>
+          <div className="tft-ov-preview" aria-hidden><Preview id={module.id} tft={tft} /></div>
           <div className="tft-ov-body">
             <div className="tft-ov-head"><h3>{module.title}</h3>
               <Switch aria-label={module.title} checked={on} disabled={locked} onCheckedChange={value => void update({ [module.id]: value })} />

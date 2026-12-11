@@ -1,0 +1,878 @@
+{
+  "18": {
+    "set": 18,
+    "champion_costs": {
+      "DA_Cinderling18": 1,
+      "DA_18_Kobuko": 1,
+      "DA_18_Leona": 1,
+      "DA_18_Sentry": 1,
+      "DA_18_Ornn": 1,
+      "DA_18_Elise": 2,
+      "DA_18_Kayle": 2,
+      "DA_Scuttlecrab18": 2,
+      "DA_18_LeBlanc": 2,
+      "DA_18_Warwick": 2,
+      "DA_18_Teemo": 2,
+      "DA_18_KhaZix": 3,
+      "DA_Krug18": 3,
+      "DA_18_Aphelios": 4,
+      "DA_18_Ivern": 5,
+      "DA_18_Kennen": 5
+    },
+    "champions": {
+      "DA_Cinderling18": {
+        "name": "Cinderling",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Cinderling18.webp"
+      },
+      "DA_18_Kobuko": {
+        "name": "Kobuko",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Kobuko.webp"
+      },
+      "DA_18_Leona": {
+        "name": "Leona",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Leona.webp"
+      },
+      "DA_18_Sentry": {
+        "name": "Pebbles",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Sentry.webp"
+      },
+      "DA_18_Ornn": {
+        "name": "Ornn",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Ornn.webp"
+      },
+      "DA_18_Elise": {
+        "name": "Elise",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Elise.webp"
+      },
+      "DA_18_Kayle": {
+        "name": "Kayle",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Kayle.webp"
+      },
+      "DA_Scuttlecrab18": {
+        "name": "Scuttlecrab",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Scuttlecrab18.webp"
+      },
+      "DA_18_LeBlanc": {
+        "name": "LeBlanc",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_LeBlanc.webp"
+      },
+      "DA_18_Warwick": {
+        "name": "Warwick",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Warwick.webp"
+      },
+      "DA_18_Teemo": {
+        "name": "Teemo",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Teemo.webp"
+      },
+      "DA_18_KhaZix": {
+        "name": "Kha'Zix",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_KhaZix.webp"
+      },
+      "DA_Krug18": {
+        "name": "Krug",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Krug18.webp"
+      },
+      "DA_18_Aphelios": {
+        "name": "Aphelios",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Aphelios.webp"
+      },
+      "DA_18_Ivern": {
+        "name": "Ivern",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Ivern.webp"
+      },
+      "DA_18_Kennen": {
+        "name": "Kennen",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_18_Kennen.webp"
+      }
+    },
+    "traits": {
+      "DA_18_Coven": {
+        "name": "Coven",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_18_Coven.webp"
+      },
+      "DA_18_Eclipse": {
+        "name": "Eclipse",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_18_Eclipse.webp"
+      },
+      "DA_18_Elderwood": {
+        "name": "Elderwood",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_18_Elderwood.webp"
+      },
+      "DA_18_Fae": {
+        "name": "Fae",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_18_Fae.webp"
+      },
+      "DA_18_Inferno": {
+        "name": "Inferno",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_18_Inferno.webp"
+      },
+      "DA_Primal18": {
+        "name": "Primal",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_Primal18.webp"
+      },
+      "DA_Riftbeast18": {
+        "name": "Riftbeast",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_Riftbeast18.webp"
+      },
+      "DA_18_Sprykin": {
+        "name": "Sprykin",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_18_Sprykin.webp"
+      }
+    },
+    "augments": {
+      "DA_InvestmentStrategyI": {
+        "name": "Investment Strategy",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_InvestmentStrategyI.webp",
+        "description": "Your champions gain 8 permanent max health per interest you earn.",
+        "tier": 2
+      },
+      "DA_FocusedFire": {
+        "name": "Focused Fire",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_FocusedFire.webp",
+        "description": "Your team gains 10% Attack Damage. Every 5 seconds, they gain 5% more.",
+        "tier": 1
+      },
+      "DA_PandorasItemsI": {
+        "name": "Pandora's Items",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_PandorasItemsI.webp",
+        "description": "Round start: items on your bench are randomized. \n\nGain 1 random component.",
+        "tier": 1
+      },
+      "DA_AdvancedLoan": {
+        "name": "Advanced Loan",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_AdvancedLoan.webp",
+        "description": "Gain 20 Gold. Your next augment is one tier lower.",
+        "tier": 2
+      },
+      "DA_ForgedInStrength": {
+        "name": "Forged In Strength",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ForgedInStrength.webp",
+        "description": "Gain 1 random Artifact. When you drop below 35 Health, gain 1 more random Artifact, 1 random completed item, and 1 random component.",
+        "tier": 3
+      },
+      "DA_WeStickTogether": {
+        "name": "We Stick Together",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_WeStickTogether.webp",
+        "description": "Gain a random Emblem and a completed item anvil. Allies that share a trait with that Emblem gain 30% Attack Speed.",
+        "tier": 3
+      },
+      "DA_ElectrochargeII": {
+        "name": "Electrocharge II",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ElectrochargeII.webp",
+        "description": "Every 4 attacks an ally takes, they deal 50-140 (based on current Stage) magic damage to nearby enemies (1 second cooldown).",
+        "tier": 2
+      },
+      "DA_Corrosion": {
+        "name": "Corrosion",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Corrosion.webp",
+        "description": "Enemies in the first two rows lose 4 Armor and Magic Resist every 2 seconds.",
+        "tier": 1
+      },
+      "DA_ComebackStory": {
+        "name": "Comeback Story",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ComebackStory.webp",
+        "description": "Your team gains 4 Health and 0.4% Attack Speed per missing player Health.",
+        "tier": 3
+      }
+    },
+    "items": {}
+  },
+  "19": {
+    "set": 19,
+    "champion_costs": {
+      "DA_Illaoi19": 2,
+      "DA_Seraphine19_Indie": 2,
+      "DA_Kaisa19": 3,
+      "DA_19_Ahri": 4,
+      "DA_Garen19": 4,
+      "DA_Kayle19": 4,
+      "DA_Vayne19": 4,
+      "DA_Wukong19": 4,
+      "DA_Yone19": 4,
+      "DA_AkaliKDA19": 5,
+      "DA_Akali_TrueDamage19": 5,
+      "DA_Aphelios19": 5,
+      "DA_Gwen19": 5,
+      "DA_Mordekaiser19": 5,
+      "DA_Sona19": 7,
+      "DA_Smeech19": 7,
+      "DA_TwistedFate19": 5,
+      "DA_Zeri19": 5,
+      "DA_LeeSin19": 5
+    },
+    "champions": {
+      "DA_Illaoi19": {
+        "name": "Illaoi",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Illaoi19.webp"
+      },
+      "DA_Seraphine19_Indie": {
+        "name": "Seraphine",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Seraphine19_Indie.webp"
+      },
+      "DA_Kaisa19": {
+        "name": "Kai'Sa",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Kaisa19.webp"
+      },
+      "DA_19_Ahri": {
+        "name": "Ahri",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_19_Ahri.webp"
+      },
+      "DA_Garen19": {
+        "name": "Garen",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Garen19.webp"
+      },
+      "DA_Kayle19": {
+        "name": "Kayle",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Kayle19.webp"
+      },
+      "DA_Vayne19": {
+        "name": "Vayne",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Vayne19.webp"
+      },
+      "DA_Wukong19": {
+        "name": "Wukong",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Wukong19.webp"
+      },
+      "DA_Yone19": {
+        "name": "Yone",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Yone19.webp"
+      },
+      "DA_AkaliKDA19": {
+        "name": "Akali",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_AkaliKDA19.webp"
+      },
+      "DA_Akali_TrueDamage19": {
+        "name": "Akali",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Akali_TrueDamage19.webp"
+      },
+      "DA_Aphelios19": {
+        "name": "Aphelios",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Aphelios19.webp"
+      },
+      "DA_Gwen19": {
+        "name": "Gwen",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Gwen19.webp"
+      },
+      "DA_Mordekaiser19": {
+        "name": "Mordekaiser",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Mordekaiser19.webp"
+      },
+      "DA_Sona19": {
+        "name": "Sona",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp"
+      },
+      "DA_Smeech19": {
+        "name": "Smeech",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Smeech19.webp"
+      },
+      "DA_TwistedFate19": {
+        "name": "Twisted Fate",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_TwistedFate19.webp"
+      },
+      "DA_Zeri19": {
+        "name": "Zeri",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_Zeri19.webp"
+      },
+      "DA_LeeSin19": {
+        "name": "Lee Sin",
+        "icon_url": "https://assets.tftacademy.com/champions/champion_icons/DA_LeeSin19.webp"
+      }
+    },
+    "traits": {
+      "DA_Illbeats19": {
+        "name": "Illbeats",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_Illbeats19.webp"
+      },
+      "DA_IonicSpark19": {
+        "name": "Ionic Spark",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_IonicSpark19.webp"
+      },
+      "DA_KDA19": {
+        "name": "K/DA",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_KDA19.webp"
+      },
+      "DA_Pentakill19": {
+        "name": "Pentakill",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_Pentakill19.webp"
+      }
+    },
+    "augments": {
+      "DA_ExpectedUnexpectedness": {
+        "name": "Expected Unexpectedness",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ExpectedUnexpectedness.webp",
+        "description": "Now and at the start of the next 2 stages, roll 3 dice. Gain various rewards based on their total.",
+        "tier": 3
+      },
+      "DA_19_DemonVisionCrown": {
+        "name": "Rock Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_DemonVisionCrown.webp",
+        "description": "Gain a Rock Emblem, a Hand Of Justice, and a Camille.",
+        "tier": 3
+      },
+      "DA_19_HitmakerCrown": {
+        "name": "Hitmaker Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_HitmakerCrown.webp",
+        "description": "Gain a Hitmaker Emblem, an Infinity Edge, and a Senna.",
+        "tier": 3
+      },
+      "DA_19_KDACrown": {
+        "name": "K/DA Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_KDACrown.webp",
+        "description": "Gain a K/DA Emblem, a Needlessly Large Rod, and a Neeko.",
+        "tier": 3
+      },
+      "DA_19_MosherCrown": {
+        "name": "Slayer Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_MosherCrown.webp",
+        "description": "Gain a Slayer Emblem, a Titan's Resolve, and a Camille.",
+        "tier": 3
+      },
+      "DA_19_OceanSongCrown": {
+        "name": "Beach Pop Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_OceanSongCrown.webp",
+        "description": "Gain a Beach Pop Emblem, a Blue Buff, and a Syndra.",
+        "tier": 3
+      },
+      "DA_19_PentakillCrown": {
+        "name": "Pentakill Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_PentakillCrown.webp",
+        "description": "Gain a Pentakill Emblem, a Recurve Bow, and a Gnar.",
+        "tier": 3
+      },
+      "DA_19_RenegadeCrown": {
+        "name": "Renegade Crown",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_RenegadeCrown.webp",
+        "description": "Gain a Renegade Emblem, a Hand of Justice, and a Qiyana.",
+        "tier": 3
+      },
+      "DA_TrueDamage19_PainIntoPassion": {
+        "name": "Pain into Passion",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_TrueDamage19_PainIntoPassion.webp",
+        "description": "On the A-Side, True Damage champions gain 1% Attack Speed and 10 Health for every 30 Bling collected. On the B-Side, gain 3 Gold after losing combat. \n\nGain a Kennen, a Qiyana, and a Senna.",
+        "tier": 3
+      },
+      "DA_19_KDACirclet": {
+        "name": "K/DA Circlet",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_KDACirclet.webp",
+        "description": "Gain a K/DA Emblem, a Needlessly Large Rod, and a Kai'Sa.",
+        "tier": 3
+      },
+      "DA_19_RareCollection": {
+        "name": "Rare Collection",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_RareCollection.webp",
+        "description": "Your team gains 40 Health and 3% Attack Speed per unique unlockable champion fielded.",
+        "tier": 2
+      },
+      "DA_19_PyramidScheme": {
+        "name": "Pyramid Scheme",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_PyramidScheme.webp",
+        "description": "After fighting a player who isn't in the Pyramid Scheme, steal 3 gold from them and give them a weaker copy of this augment. \n\nRound Start: Gain 1 gold per player in the Scheme, or 10 gold if all players are in the Scheme",
+        "tier": 3
+      },
+      "DA_DuplicatorDeal": {
+        "name": "Duplicator Deal",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_DuplicatorDeal.webp",
+        "description": "Gain 3 Champion Duplicators. You can no longer 3-star champions.",
+        "tier": 3
+      },
+      "DA_SwordSmith1": {
+        "name": "Swordsmith",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_SwordSmith1.webp",
+        "description": "Gain 1 random completed item that builds from B.F. Sword.",
+        "tier": 1
+      },
+      "DA_StaffSmith1": {
+        "name": "Staffsmith",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_StaffSmith1.webp",
+        "description": "Gain 1 random completed item that builds from Needlessly Large Rod.",
+        "tier": 1
+      },
+      "DA_19_HeartsteelPrismaticTour": {
+        "name": "Heartsteel Prismatic Tour",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_HeartsteelPrismaticTour.webp",
+        "description": "Gain the Heartsteel Prismatic Quest, 3 Heartsteel champions, a Lucky Item Chest, and 7 gold.",
+        "tier": 3
+      },
+      "DA_19_HeartsteelPrismaticTourPlus": {
+        "name": "Heartsteel Prismatic Tour+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_HeartsteelPrismaticTourPlus.webp",
+        "description": "Gain the Heartsteel Prismatic Quest, 3 Heartsteel champions, 3 components, and 2 gold.",
+        "tier": 3
+      },
+      "DA_19_IonicSparkPrismaticTour": {
+        "name": "Ionic Spark Prismatic Tour",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_IonicSparkPrismaticTour.webp",
+        "description": "Gain the Ionic Spark Prismatic Quest, 3 Ionic Spark champions, a Lucky Item Chest, and 7 gold.",
+        "tier": 3
+      },
+      "DA_19_IonicSparkPrismaticTourPlus": {
+        "name": "Ionic Spark Prismatic Tour+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_IonicSparkPrismaticTourPlus.webp",
+        "description": "Gain the Ionic Spark Prismatic Quest, 3 Ionic Spark champions, 2 components, and 10 gold.",
+        "tier": 3
+      },
+      "DA_19_KDAPrismaticTour": {
+        "name": "K/DA Prismatic Tour",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_KDAPrismaticTour.webp",
+        "description": "Gain the K/DA Prismatic Quest, 3 K/DA champions, 2 Tiny Duplicators, a Lesser Champion Duplicator, and 10 gold.\n\n21",
+        "tier": 3
+      },
+      "DA_19_KDAPrismaticTourPlus": {
+        "name": "K/DA Prismatic Tour+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_19_KDAPrismaticTourPlus.webp",
+        "description": "Gain the K/DA Prismatic Quest, 3 K/DA champions, 1 Tiny Duplicators, 1 Lesser Champion Duplicators, and 6 free rerolls.\n\n21",
+        "tier": 3
+      },
+      "DA_Cloning": {
+        "name": "Cloning",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Cloning.webp",
+        "description": "After each player combat, gain a copy of a random champion on your board.\n\n 3",
+        "tier": 3
+      },
+      "DA_BoosterBox": {
+        "name": "Booster Box",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BoosterBox.webp",
+        "description": "Now and at the start of the next 2 stages, gain a pack of champions. (At least one holographic guaranteed!)",
+        "tier": 3
+      },
+      "DA_Augment19_Manager_ManagementTrack": {
+        "name": "Management Track",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrack.webp",
+        "description": "Gain a Manager Emblem and a Leona. When champions gain bonuses from Manager there is a 50% chance to gain 1 gold. \n\nAfter collecting 35 gold from the Manager trait, gain a Dr. Mundo and a Warmog's Armor.",
+        "tier": 3
+      },
+      "DA_Oceansong19_EconAugment": {
+        "name": "Unearthed Treasure",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Oceansong19_EconAugment.webp",
+        "description": "After player combat, each unique Beach Pop champion empowered by a Beach Pop instrument has a chance to uncover some loot! Gain a Taric, a Zoe, and a Renekton.",
+        "tier": 3
+      },
+      "DA_Renekton19_HeroAugment": {
+        "name": "Lifeguard on Duty",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Renekton19_HeroAugment.webp",
+        "description": "Gain a Renekton. Your strongest Renekton becomes an Attack Fighter who starts combat sunbathing, diving into action when an ally is in danger.",
+        "tier": 2
+      },
+      "DA_Jazz19_DigOnThis": {
+        "name": "Dig on This",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Jazz19_DigOnThis.webp",
+        "description": "Your Jazz champions gain 150% increased Health and Damage Amp from the Jazz trait. Gain a Lucian and a Galio.",
+        "tier": 2
+      },
+      "DA_GoodForSomethingI": {
+        "name": "Good For Something",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_GoodForSomethingI.webp",
+        "description": "Champions that aren't holding items have a 45% chance to drop 1 gold on death.",
+        "tier": 1
+      },
+      "DA_CheatCodePrismatic": {
+        "name": "Cheat Code III",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_CheatCodePrismatic.webp",
+        "description": "Now and at the start of each stage, get a new cheat code. The first time you perform that exact sequence of actions, gain a reward.",
+        "tier": 3
+      },
+      "DA_ThreeStepsAhead": {
+        "name": "Three Steps Ahead",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ThreeStepsAhead.webp",
+        "description": "The next 3 times you lose a player combat, gain a 5-cost champion and 2 components.",
+        "tier": 3
+      },
+      "DA_HedgeFund": {
+        "name": "Hedge Fund",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_HedgeFund.webp",
+        "description": "Gain 22 gold. Your max interest is increased to 10.",
+        "tier": 3
+      },
+      "DA_WorththeWaitII": {
+        "name": "Worth the Wait II",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_WorththeWaitII.webp",
+        "description": "Gain 2 copies of a random 2-cost champion. Gain another copy of them at the start of each round for the rest of the game.",
+        "tier": 3
+      },
+      "DA_BeltOverflow": {
+        "name": "Belt Overflow",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BeltOverflow.webp",
+        "description": "Gain 4 Giant's Belts. Your Giant's Belts grant +85 bonus Health.",
+        "tier": 3
+      },
+      "DA_PrismaticTicket": {
+        "name": "Prismatic Ticket",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_PrismaticTicket.webp",
+        "description": "Each time your shop is rerolled you have a 45% chance to gain a free reroll.",
+        "tier": 3
+      },
+      "DA_RadiantRelic": {
+        "name": "Radiant Relics",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_RadiantRelic.webp",
+        "description": "Choose 1 of 5 Radiant Items. Gain a Magnetic Remover.",
+        "tier": 3
+      },
+      "DA_Min_Max": {
+        "name": "Min-Max",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Min_Max.webp",
+        "description": "Gain a Golden Item Remover, 4 random components, and 4 gold.",
+        "tier": 3
+      },
+      "DA_BandOfThievesII": {
+        "name": "Band of Thieves II",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BandOfThievesII.webp",
+        "description": "Gain 2 Thief's Gloves. After 5 player combats, gain another.",
+        "tier": 3
+      },
+      "DA_BandOfThievesIIPlusPlus": {
+        "name": "Band of Thieves II++",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BandOfThievesIIPlusPlus.webp",
+        "description": "Gain 2 Thief's Gloves. After 3 player combats, gain another.",
+        "tier": 3
+      },
+      "DA_GoldenEgg": {
+        "name": "The Golden Egg",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_GoldenEgg.webp",
+        "description": "Gain a golden egg that hatches in 11 rounds for a huge amount of loot. Winning player combat speeds up the hatch timer by an extra round.",
+        "tier": 3
+      },
+      "DA_LuckyGloves": {
+        "name": "Lucky Gloves",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_LuckyGloves.webp",
+        "description": "Thief's Gloves will always give your champions ideal items. Gain 2 Sparring Gloves and 4 gold.",
+        "tier": 3
+      },
+      "DA_LuckyGlovesPlus": {
+        "name": "Lucky Gloves+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_LuckyGlovesPlus.webp",
+        "description": "Thief's Gloves will always give your champions ideal items. Gain 2 Sparring Gloves now, then another after 4 player combats.",
+        "tier": 3
+      },
+      "DA_PandorasItemsIII": {
+        "name": "Pandora's Items III",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_PandorasItemsIII.webp",
+        "description": "Round start: items on your bench are randomized.\n\nGain 1 Radiant item.",
+        "tier": 3
+      },
+      "DA_AdvancedLoan": {
+        "name": "Advanced Loan",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_AdvancedLoan.webp",
+        "description": "Gain 24 Gold. Your next augment is one tier lower.",
+        "tier": 2
+      },
+      "DA_HardCommit": {
+        "name": "Hard Commit",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_HardCommit.webp",
+        "description": "Gain a random emblem. Now and at the start of each stage, gain a 1-star champion of that trait with a cost equal to the Stage (max 5) and 3 gold.",
+        "tier": 3
+      },
+      "DA_Flexible": {
+        "name": "Flexible",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Flexible.webp",
+        "description": "Gain 1 random Emblem. At the start of every Stage, gain a random Emblem. Your team gains 18 Health for each Emblem they are holding.",
+        "tier": 3
+      },
+      "DA_CommerceCore": {
+        "name": "Commerce Core",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_CommerceCore.webp",
+        "description": "Gain 16 free Shop rerolls now and 3 every round for the rest of the game.",
+        "tier": 3
+      },
+      "DA_SoulAwakening": {
+        "name": "Soul Awakening",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_SoulAwakening.webp",
+        "description": "Combat start: Your team gains 1.5% Attack Damage and Ability Power per second for 10 seconds. At max stacks, deal 10% bonus true damage.",
+        "tier": 3
+      },
+      "DA_ShimmerscaleEssence": {
+        "name": "Shimmerscale Essence",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ShimmerscaleEssence.webp",
+        "description": "Gain a Gambler's Blade. After 6 player combats, gain a Mogul's Mail.",
+        "tier": 3
+      },
+      "DA_WeStickTogether": {
+        "name": "We Stick Together",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_WeStickTogether.webp",
+        "description": "Gain an Emblem of a random trait and a completed item anvil. Allies with that trait gain 25% Attack Speed.",
+        "tier": 3
+      },
+      "DA_DoubleTrouble": {
+        "name": "Double Trouble",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_DoubleTrouble.webp",
+        "description": "When you field exactly 2 copies of a champion, they both gain 30% Attack Damage and Ability Power and 30 Armor, and Magic Resist. When you 3-star, gain a 2-star copy.",
+        "tier": 2
+      },
+      "DA_SpiritOfRedemption": {
+        "name": "Spirit Of Redemption",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_SpiritOfRedemption.webp",
+        "description": "Gain a Spirit Visage. Every 5 seconds, Spirit Visage heals allies within 1 hex for 8% of their missing Health.",
+        "tier": 2
+      },
+      "DA_CallToChaos": {
+        "name": "Call To Chaos",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_CallToChaos.webp",
+        "description": "Gain a powerful and random reward.",
+        "tier": 3
+      },
+      "DA_LuxurySubscription": {
+        "name": "Luxury Subscription",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_LuxurySubscription.webp",
+        "description": "Gain a package containing a 5-cost champion, a 2-star 1-cost champion, and 5 gold.\n\nAt the start of the next 2 stages, gain the package again.",
+        "tier": 3
+      },
+      "DA_ComponentQuest": {
+        "name": "Component Quest",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_ComponentQuest.webp",
+        "description": "Gain a random component and 1 gold. The next 7 times you win a player combat, gain a different random component. Afterwards, gain 1 gold.",
+        "tier": 3
+      },
+      "DA_VerticalityI": {
+        "name": "Verticality",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_VerticalityI.webp",
+        "description": "Champions gain 1% Attack Damage, 1% Ability Power, 1.5 Armor, and 1.5 Magic Resist for each ally that shares a trait with them.",
+        "tier": 1
+      },
+      "DA_BirthdayPresent": {
+        "name": "Birthday Present",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BirthdayPresent.webp",
+        "description": "Gain a 2-star champion and 1 gold each time you level up. The champion's cost tier is your level minus 4 (max: 5-cost).",
+        "tier": 3
+      },
+      "DA_URF": {
+        "name": "U.R.F",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_URF.webp",
+        "description": "Gain a Spatula. Spatula and Frying Pan items gain 20% Attack Speed and 3 Mana Regen.",
+        "tier": 2
+      },
+      "DA_PrismaticDestinyPlus": {
+        "name": "Prismatic Destiny+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_PrismaticDestinyPlus.webp",
+        "description": "Gain a random Prismatic Augment and 7 gold.",
+        "tier": 3
+      },
+      "DA_TheTraitTree": {
+        "name": "The Trait Tree",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_TheTraitTree.webp",
+        "description": "Gain 3 random Emblems and 2 gold.",
+        "tier": 3
+      },
+      "DA_TheTraitTreePlus": {
+        "name": "The Trait Tree+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_TheTraitTreePlus.webp",
+        "description": "Gain 3 random Emblems, a Reforger, and 4 gold.",
+        "tier": 3
+      },
+      "DA_TraitLadder": {
+        "name": "Trait Ladder",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_TraitLadder.webp",
+        "description": "Gain a random emblem. After fielding 2 non-unique traits in a player combat, gain a reward. Then increase the number of traits needed and the size of the reward.",
+        "tier": 3
+      },
+      "DA_Recombobulator": {
+        "name": "Recombobulator",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Recombobulator.webp",
+        "description": "Champions on your board permanently transform into random champions 1 cost tier higher (max 5). Gain 2 Magnetic Removers and 3 free rerolls.",
+        "tier": 1
+      },
+      "DA_BonusGift": {
+        "name": "Bonus Gifts",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_BonusGift.webp",
+        "description": "Whenever you open a loot orb, you have a 35% chance to gain a gray loot orb. Gain 1 gray loot orbs.",
+        "tier": 2
+      },
+      "DA_Augment19_Manager_ManagementTrackPlus": {
+        "name": "Management Track+",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrackPlus.webp",
+        "description": "Gain a Manager Emblem and a Leona. When champions gain bonuses from Manager there is a 50% chance to gain 1 gold. \n\nAfter collecting 25 gold from the Manager trait, gain a Dr. Mundo and a Warmog's Armor.",
+        "tier": 3
+      },
+      "DA_JeweledLotus_II": {
+        "name": "Jeweled Lotus II",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_JeweledLotus_II.webp",
+        "description": "Your team gains 25% Critical Strike Chance, 10% Critical Strike Damage, and Precision.",
+        "tier": 3
+      }
+    },
+    "items": {
+      "TFT_Emblem_CHANGEME": {
+        "name": "Prodigy Emblem",
+        "icon_url": "https://assets.tftacademy.com/items/TFT_Emblem_CHANGEME.webp"
+      },
+      "DA_RabadonsDeathcap": {
+        "name": "Rabadon's Deathcap",
+        "icon_url": "https://assets.tftacademy.com/items/DA_RabadonsDeathcap.webp"
+      },
+      "DA_ArchangelsStaff": {
+        "name": "Archangel's Staff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ArchangelsStaff.webp"
+      },
+      "DA_ArchangelsStaffRadiant": {
+        "name": "Radiant Archangel's Staff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ArchangelsStaffRadiant.webp"
+      },
+      "DA_TitansResolve": {
+        "name": "Titan's Resolve",
+        "icon_url": "https://assets.tftacademy.com/items/DA_TitansResolve.webp"
+      },
+      "DA_Bloodthirster": {
+        "name": "Bloodthirster",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Bloodthirster.webp"
+      },
+      "DA_SpearOfShojin": {
+        "name": "Spear of Shojin",
+        "icon_url": "https://assets.tftacademy.com/items/DA_SpearOfShojin.webp"
+      },
+      "DA_Crownguard": {
+        "name": "Crownguard",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Crownguard.webp"
+      },
+      "DA_CrownguardRadiant": {
+        "name": "Prismatic Crownguard",
+        "icon_url": "https://assets.tftacademy.com/items/DA_CrownguardRadiant.webp"
+      },
+      "DA_BloodthirsterRadiant": {
+        "name": "Radiant Bloodthirster",
+        "icon_url": "https://assets.tftacademy.com/items/DA_BloodthirsterRadiant.webp"
+      },
+      "DA_Deathblade": {
+        "name": "Deathblade",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Deathblade.webp"
+      },
+      "DA_DeathbladeRadiant": {
+        "name": "Radiant Deathblade",
+        "icon_url": "https://assets.tftacademy.com/items/DA_DeathbladeRadiant.webp"
+      },
+      "DA_BlueBuff": {
+        "name": "Blue Buff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_BlueBuff.webp"
+      },
+      "DA_BlueBuffRadiant": {
+        "name": "Radiant Blue Buff",
+        "icon_url": "https://assets.tftacademy.com/items/DA_BlueBuffRadiant.webp"
+      },
+      "DA_ProtectorsVow": {
+        "name": "Protector's Vow",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ProtectorsVow.webp"
+      },
+      "DA_ProtectorsVowRadiant": {
+        "name": "Radiant Protector's Vow",
+        "icon_url": "https://assets.tftacademy.com/items/DA_ProtectorsVowRadiant.webp"
+      },
+      "DA_Artifact_GoldCollector": {
+        "name": "Gold Collector",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_GoldCollector.webp"
+      },
+      "DA_QuicksilverRadiant": {
+        "name": "Radiant Quicksilver",
+        "icon_url": "https://assets.tftacademy.com/items/DA_QuicksilverRadiant.webp"
+      },
+      "DA_IonicSpark": {
+        "name": "Ionic Spark",
+        "icon_url": "https://assets.tftacademy.com/items/DA_IonicSpark.webp"
+      },
+      "DA_IonicSparkRadiant": {
+        "name": "Radiant Ionic Spark",
+        "icon_url": "https://assets.tftacademy.com/items/DA_IonicSparkRadiant.webp"
+      },
+      "DA_Evenshroud": {
+        "name": "Evenshroud",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Evenshroud.webp"
+      },
+      "DA_EvenshroudRadiant": {
+        "name": "Radiant Evenshroud",
+        "icon_url": "https://assets.tftacademy.com/items/DA_EvenshroudRadiant.webp"
+      },
+      "DA_Artifact_ZhonyasParadox": {
+        "name": "Zhonya's Paradox",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_ZhonyasParadox.webp"
+      },
+      "DA_RabadonsDeathcap_Radiant": {
+        "name": "Radiant Rabadon's Deathcap",
+        "icon_url": "https://assets.tftacademy.com/items/DA_RabadonsDeathcap_Radiant.webp"
+      },
+      "DA_SpearOfShojinRadiant": {
+        "name": "Radiant Spear of Shojin",
+        "icon_url": "https://assets.tftacademy.com/items/DA_SpearOfShojinRadiant.webp"
+      },
+      "DA_TitansResolve_Radiant": {
+        "name": "Radiant Titan's Resolve",
+        "icon_url": "https://assets.tftacademy.com/items/DA_TitansResolve_Radiant.webp"
+      },
+      "DA_Item_Artifact_TalismanOfAscension": {
+        "name": "Talisman of Ascension",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Item_Artifact_TalismanOfAscension.webp"
+      },
+      "DA_Artifact_BlightingJewel": {
+        "name": "Blighting Jewel",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_BlightingJewel.webp"
+      },
+      "DA_Artifact_VoidGauntlet": {
+        "name": "Void Gauntlet",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_VoidGauntlet.webp"
+      },
+      "DA_Artifact_EternalPact": {
+        "name": "Eternal Pact",
+        "icon_url": "https://assets.tftacademy.com/items/DA_Artifact_EternalPact.webp"
+      }
+    }
+  },
+  "academyTiers": {
+    "S": [
+      "DA_Cloning",
+      "DA_JeweledLotus_II",
+      "DA_19_PyramidScheme",
+      "DA_TheTraitTreePlus",
+      "DA_TheTraitTree",
+      "DA_WeStickTogether",
+      "DA_RadiantRelic",
+      "DA_CommerceCore",
+      "DA_ShimmerscaleEssence",
+      "DA_WorththeWaitII"
+    ],
+    "A": [
+      "DA_CheatCodePrismatic",
+      "DA_TrueDamage19_PainIntoPassion",
+      "DA_TraitLadder",
+      "DA_PandorasItemsIII",
+      "DA_19_KDACirclet",
+      "DA_19_KDACrown",
+      "DA_ComponentQuest",
+      "DA_19_MosherCrown",
+      "DA_Flexible",
+      "DA_PrismaticDestinyPlus",
+      "DA_CallToChaos",
+      "DA_BoosterBox",
+      "DA_Min_Max",
+      "DA_PrismaticTicket",
+      "DA_BeltOverflow",
+      "DA_ExpectedUnexpectedness",
+      "DA_19_HitmakerCrown",
+      "DA_19_DemonVisionCrown",
+      "DA_19_RenegadeCrown",
+      "DA_19_OceanSongCrown"
+    ],
+    "B": [
+      "DA_19_PentakillCrown",
+      "DA_Oceansong19_EconAugment",
+      "DA_HardCommit",
+      "DA_Augment19_Manager_ManagementTrackPlus",
+      "DA_HedgeFund",
+      "DA_BirthdayPresent",
+      "DA_LuxurySubscription",
+      "DA_LuckyGloves",
+      "DA_LuckyGlovesPlus",
+      "DA_BandOfThievesII",
+      "DA_BandOfThievesIIPlusPlus",
+      "DA_Augment19_Manager_ManagementTrack",
+      "DA_ThreeStepsAhead",
+      "DA_19_HeartsteelPrismaticTour",
+      "DA_19_HeartsteelPrismaticTourPlus",
+      "DA_19_IonicSparkPrismaticTour",
+      "DA_19_KDAPrismaticTourPlus",
+      "DA_19_KDAPrismaticTour",
+      "DA_19_IonicSparkPrismaticTourPlus",
+      "DA_DuplicatorDeal"
+    ],
+    "C": [
+      "DA_GoldenEgg",
+      "DA_Jazz19_DigOnThis",
+      "DA_19_RareCollection"
+    ],
+    "D": []
+  }
+}

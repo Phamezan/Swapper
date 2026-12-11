@@ -1,9 +1,11 @@
 export const SOURCES = ["TFTAcademy", "MetaTFT"] as const;
 export type Source = typeof SOURCES[number];
-export const SOURCE_ICONS: Record<Source, string> = {
+export const SOURCE_ICONS = {
   TFTAcademy: "https://tftacademy.com/favicon.svg",
   MetaTFT: "https://www.metatft.com/MetaTFTLogo.png",
-};
+  "TFT Handbook": "/tft-sources/handbook.png",
+  Riot: "/tft-sources/riot.png",
+} satisfies Record<Source | "TFT Handbook" | "Riot", string>;
 
 export type Unit = {
   api_name: string;
@@ -64,7 +66,7 @@ export type ChampionCard = {
 };
 
 export type CompList = { data: Comp[]; fetched_at: number; stale: boolean };
-export type Asset = { name: string; icon_url: string | null };
+export type Asset = { name: string; icon_url: string | null; description?: string | null; tier?: number | null };
 export type Assets = {
   set: number;
   champions: Record<string, Asset>;
