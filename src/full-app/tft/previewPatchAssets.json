@@ -279,6 +279,10 @@
       }
     },
     "traits": {
+      "DA_Collab19": {
+        "name": "Collab",
+        "icon_url": "https://assets.tftacademy.com/traits/DA_Collab19.webp"
+      },
       "DA_Illbeats19": {
         "name": "Illbeats",
         "icon_url": "https://assets.tftacademy.com/traits/DA_Illbeats19.webp"

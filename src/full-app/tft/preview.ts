@@ -241,7 +241,8 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_patch_notes: ({ version }: Record<string, unknown>) => {
       if (version != null && version !== "19.1" && version !== "18.7") throw new Error("Only the current and previous patches are available.");
-      return patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];
+      const notes = patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];
+      return params.get("tft-patch") === "base" ? { ...notes, steps: [] } : notes;
     },
     tft_pinned_comp_get: () => pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {

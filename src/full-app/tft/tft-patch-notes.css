@@ -12,12 +12,13 @@
     linear-gradient(90deg, color-mix(in srgb, var(--ui-surface-1) 60%, transparent), transparent 60%);
 }
 .tft-pn .pn-hero-stage { min-height: 310px; }
+.tft-pn .pn-hero-copy { max-width: 100%; }
 .tft-pn .pn-hero-number strong { font-size: clamp(54px, 12cqw, 84px); }
 .tft-pn .pn-patch-tab-role { font-size: 12px; }
 .tft-pn .pov-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
 .tft-pn .pov-champions { align-content: start; }
-.tft-pn .pov-title span { margin-left: 8px; color: var(--ui-text-3); font-weight: 400; }
 .tft-pn .pov-side { padding-left: 16px; }
+.tft-pn .pov-side:only-child { grid-column: 1 / -1; padding: 0; border: 0; }
 .tft-pn .pov-champion { width: 78px; height: auto; min-height: 80px; transition: transform 140ms var(--ui-ease), background-color 120ms ease; }
 .tft-pn .pov-group ul { gap: 4px; }
 .tft-pn .pov-champion:active { transform: scale(.97); }
@@ -32,6 +33,7 @@
 .tft-pn .pn-checkpoint { white-space: normal; }
 .tft-pn .pn-patch-tab { backdrop-filter: none; background: var(--ui-surface-2); transition: transform 140ms var(--ui-ease), border-color 140ms var(--ui-ease), background-color 140ms var(--ui-ease); }
 .tft-pn .pn-patch-tab:active { transform: scale(0.97); }
+.tft-pn .pn-patch-tab[aria-disabled="true"] { cursor: wait; opacity: .7; }
 .tft-pn .pn-refresh { transition: transform 140ms var(--ui-ease), background-color 140ms var(--ui-ease), color 140ms var(--ui-ease); }
 .tft-pn .pn-refresh:active:not(:disabled) { transform: scale(0.97); }
 .tft-pn .pn-rail-position { font-size: 12px; }
@@ -81,8 +83,8 @@
 .tft-pn .tft-pn-icon-btn .tft-pn-face { width: 48px; height: 48px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); }
 .tft-pn .tft-pn-icon-btn .tft-pn-hex { width: 48px; height: 48px; }
 .tft-pn .tft-pn-overview-name {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  width: 100%; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.25; text-align: center; white-space: normal;
+  width: 100%; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.25;
+  text-align: center; white-space: normal; overflow-wrap: anywhere;
 }
 .tft-pn .tft-pn-verdict { color: var(--ui-text-2); line-height: 1; }
 .tft-pn .tft-pn-verdict.is-buff { color: var(--ui-win); }
