@@ -1,5 +1,6 @@
 import { SOURCE_ICONS } from "./model.ts";
 import { LOOT_ICONS } from "./lootIcons.ts";
+import { AUGMENT_LOOT } from "./augmentLootData.ts";
 
 export const TOOLS_PATCH = "19.1";
 
@@ -34,8 +35,14 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Ranked augments by source.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "A golden egg that hatches in 11 rounds for a huge amount of loot. Player-combat wins take an extra round off; since 19.1, PvE wins count for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "cheat-code", tab: "augments", title: "Cheat Code", blurb: "Starting in Stage 2, get a code each stage. Complete it in order once for a reward.", sources: ["MetaTFT", "TFT Flow"] },
+  ...AUGMENT_LOOT.map(({ id, title, rule }): ToolTable => ({
+    id, tab: "augments", title, blurb: rule,
+    sources: id === "trait-ladder" ? ["TFTAcademy", "MetaTFT", "Riot"]
+      : ["call-to-chaos", "backline-blueprint"].includes(id) ? ["TFTAcademy"] : ["TFTAcademy", "MetaTFT"],
+  })),
   { id: "orbs", tab: "loot", title: "Loot orb contents", blurb: "Open a tier and stage for its reward bundles.", sources: ["TFT Flow"] },
   { id: "pve", tab: "loot", title: "PvE loot distribution", blurb: "Loot rolls and boss checkpoints.", sources: ["TFT Flow"] },
+  { id: "solo-1-costs", tab: "loot", title: "Solo 1-costs", blurb: "Itemless, one-star clears for the opening PvE rounds.", sources: ["MetaTFT"] },
   { id: "prismatic", tab: "set19", title: "Prismatic Tour", blurb: "A trait quest, three of its champions, and a bundle. Plus arrives later.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "true-damage", tab: "set19", title: "True Damage cashouts", blurb: "Every 4 rounds, cash out Bling or keep rising. Cashout rolls one option from the highest checkpoint reached.", sources: ["MetaTFT", "TFTAcademy", "LittleBuddyBot"] },
   { id: "eight-bit", tab: "set19", title: "8-Bit high scores", blurb: "Team damage adds to the score. Miss Fortune's counts triple. Each checkpoint pays once.", sources: ["MetaTFT", "TFTAcademy"] },

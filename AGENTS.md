@@ -8,6 +8,7 @@ Before designing, creating, editing, styling, wireframing, or reviewing **any UI
 - Verify the **Mandatory Pre-Ship UI Checklist** at the bottom of `docs/design.md` before finishing any UI work.
 
 ## Project Rules
+- **Set 19 inventory:** When adding Set 19-specific code, add it to `docs/set19.md`.
 - **Architecture decisions:** Check `.adr/` before proposing or changing settled product/design behaviour; do not reopen settled ADRs unless the user asks.
 - **Guide & counter copy:** For League of Legends comp counters or matchup/champion guide copy, read `.agents/skills/swapper-guide-quality/SKILL.md`.
 - **Typecheck & preview:** Typecheck TypeScript changes with `npx tsc --noEmit`. Full-app preview harness: `src/full-app/full-app-preview.html` via `npm run dev`.

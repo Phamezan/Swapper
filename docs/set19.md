@@ -1,0 +1,54 @@
+# TFT Set 19 migration checklist
+
+## Switch order
+
+1. Confirm Set 20 catalogs, launch patch notes, loot data and planner codes with the providers below. Check whether CommunityDragon has resumed current-set coverage.
+2. Update the backend’s set fallbacks and planner map. Check provider rollover and refresh current-set caches.
+3. Regenerate the Tools sheets. Replace the set tab, retired mechanics, set art and static balance values. Verify that search points to the new sheets.
+4. Update current-set fixtures and previews. Keep Set 19 cases that cover historical payloads or old patch notes. Run the TypeScript checks, build, TFT tests and full-app preview.
+
+## Data and generators
+
+| Path and symbol | Set 19 dependency | Set 20 action |
+| --- | --- | --- |
+| `scripts/build-tft-emblems.mjs` (`SET`, `API`, `BASES`) and `src/full-app/tft/emblemData.ts` (`EMBLEMS`) | Set 19 Academy items and traits, class/origin emblem IDs, recipes, stats and art | Replace the set selector and verify item categories and craft bases. Run `node scripts/build-tft-emblems.mjs`. |
+| `scripts/build-tft-cheat-codes.mjs` (`META`, `FLOW`, `rewardsFor`) and `src/full-app/tft/cheatCodeData.ts` (`CHEAT_CODE_STAGES`) | MetaTFT `latest_TFTSet19_tables.json` and TFT Flow `/tables/set19/cheat-code` provide stage bundles and action sequences | Replace source selectors and regenerate if Cheat Code returns. Delete the generator, data, table and search entry if it leaves. |
+| `scripts/build-tft-augment-loot.mjs` (`SET`, `META`, `ladderOverride`, `tankRoleOverrides`, `classRewards`, `result`, `intro`) and `src/full-app/tft/augmentLootData.ts` (`AUGMENT_LOOT`, `SOLO_ROUNDS`) | Set 19 MetaTFT tables, Academy augment and roster metadata, Call to Chaos reference, Riot 19.1C Trait Ladder overrides and opening PvE round IDs | Replace source selectors, scripted overrides and candidate rules. Delete retired augment sheets. Verify solo clears and positions against current-set evidence. Run `node scripts/build-tft-augment-loot.mjs`. |
+| `src/full-app/tft/toolsData.ts` (`TOOLS_PATCH`, `SHOP_BAG`, `SHOP_LEVELS`, `POOL_ROWS`, `XP_ROWS`, `STAGE_DAMAGE`, `SURVIVOR_DAMAGE`, `RECIPE_COMPONENTS`, `RECIPE_GRID`) | Patch label, shop odds, copy counts, unlock totals, leveling costs, Standard damage and item recipes | Replace the patch label and verify each system against Set 20. Replace changed values, items and art. |
+| `src/full-app/tft/augmentOdds.ts` (`AUGMENT_PATHS`, `AUGMENT_OPENING`) | Current opening augment odds and tier sequences | Regenerate odds and overrides. Keep the calculator if the tier system stays compatible. |
+
+## Set mechanics and UI
+
+| Path and symbol | Set 19 dependency | Set 20 action |
+| --- | --- | --- |
+| `src/full-app/tft/toolsData.ts` (`TOOL_TABS`, `TOOL_TABLES`), `TftTools.tsx` (`SetRail`, `TableBody`, `markFor`), `toolsSearch.ts` (`SECTIONS`, `searchTools`) | `set19` tab ID, section IDs, deep-link and search routing, and current set names | Replace the set tab and retired section routes. Verify Tools chips, links and search anchors. Keep generic Tools navigation. |
+| `src/full-app/tft/toolsData.ts` (`GOLDEN_EGG`, `GOLDEN_EGG_ICON`) and `TftTools.tsx` (`TableBody` Golden Egg section) | Golden Egg hatch timing and PvE rule, payouts, odds and art | Replace current rules and bundles if the augment returns. Delete its section if it leaves. |
+| `src/full-app/tft/toolsData.ts` (`ORB_GROUPS`, `PVE_GROUPS`) | Orb pools, stage bands and PvE/boss payout distributions | Replace or regenerate tables from Set 20. Keep the shared ledger. |
+| `src/full-app/tft/toolsData.ts` (`PRISMATIC`, `TRAIT_ICONS`, `PRISMATIC_ICON`, `TRUE_DAMAGE`, `EIGHT_BIT`, `ENCOUNTERS`), `TftTools.tsx` (`Track`, `TableBody` set sections) | Prismatic Tour quests and bonuses, True Damage and 8-Bit cashouts, opening encounters | Replace returning encounter/trait data. Delete retired tracks and search cases. Replace checkpoints and set-specific art. |
+| `src/full-app/tft/TftReferenceTables.tsx` (`CHEAT_CODE_TIERS`, `CheatCodeTable`, `AugmentLootTable`, `SoloCostTable`), `src/full-app/tft/lootIcons.ts` | Cheat Code tier icons plus reward icon mappings used by Set 19 sheets | Update or remove Cheat Code. Keep generic table renderers and shared reward art where reused. |
+| `src-tauri/src/tft/parse.rs` (`TEAM_PLANNER`, `decode_team_planner`, `CatalogIndex::new`, `PREFIXES`) | Set 19 client numeric code map, Akali form aliases and `set19_` name normalization | Add a map keyed by the genuine Set 20 planner version. Keep older decoding and aliases while historical/provider payloads use them. Add the Set 20 prefix if observed. |
+
+## Providers, query parameters and cache rollover
+
+| Path and symbol | Set 19 dependency | Set 20 action |
+| --- | --- | --- |
+| `src-tauri/src/tft/mod.rs` (`fetch_catalog`, `current_set`, `catalog`, `tft_assets`) and `parse.rs` (`academy_set`) | Current set inferred from `/api/assets/champions`; items, augments and traits use `?set={found}`; explicit historical lookups use `?set={set}` | Keep dynamic selectors. Verify Set 20 is the provider default and explicit Set 19 assets still resolve. |
+| `src-tauri/src/tft/mod.rs` (`casita_detail` set fallback) and `parse.rs` (`casita_comp`) | La Casita uses a numeric set path and has hard-coded `19` defaults when set data is absent | Replace fallback values or resolve from current catalog. Verify comp detail URLs and planner codes. |
+| `src-tauri/src/tft/mod.rs` (provider URL constants, `provider_ratings`, `item_tiers`) and `src/full-app/tft/toolsData.ts` (`META_EXPLORER`) | Academy, MetaTFT, TFT Handbook and La Casita endpoints serve the current season. Explorer has no set query. | Keep base URLs. Check the returned set and update any provider selectors that stop tracking current. |
+| `src-tauri/src/tft/dashboard.rs` (`current_set` caller, `fetch_dak`, `dak_matches_url`, `metatft_url`, `parse_metatft`, `cache_name`) | LoLCHESS `season=set{set}`, MetaTFT `tft_set=TFTSet{set}`, response filtering and set-scoped profile/match caches | Keep dynamic queries and filters. Check Set 20 requests and historical Set 19 caches. |
+| `src-tauri/src/tft/mod.rs` (`CATALOG` and v3/v2 fallbacks, `*_COMPS*`, `*_RATINGS`, `ITEMS`, `META_POSITIONS_FILE`, `CASITA_DETAILS_FILE`, pinned comp file) | Shared current-set caches may still hold Set 19. The active catalog is `tftacademy-assets-v4.json`. Positions use cluster IDs, detail files use slugs, and pins use comp IDs. | Refresh current inputs and check stale fallbacks, detail and position reuse and pin resolution. Bump cache versions only for incompatible contents. Keep historical game logs. |
+| `src-tauri/src/tft/patch_notes.rs` (`LISTING_URL`, `ARTICLE_BASE`, `CACHE_KEY`, `article_key`, `banner_path`) | Riot listing tracks the latest releases. Index uses `latest`; articles and banners include the patch version. | Keep versioned entries. Refresh the listing and check that 20.1 appears with the last Set 19 patch. |
+
+## Hard-coded art, fixtures and tests
+
+| Path and symbol | Set 19 dependency | Set 20 action |
+| --- | --- | --- |
+| `src/full-app/tft/TftPatchNotes.tsx` (`PATCH_ART` 19.1 entry) | Prismatic Tour label and Yone skin splash | Add Set 20 launch art, keep Set 19 art for historical notes. |
+| `src/full-app/tft/TftDashboard.tsx` (`SET_ART`) | Set-themed Ahri splash at the Dashboard header | Replace with Set 20 art. |
+| `src/full-app/tft/TftTools.tsx` (`markFor`, `HEXCORE`, `TIER_ICON`) | Set 19 Sona encounter marker and older CommunityDragon tier icons pinned to 16.23 | Replace the encounter art. Keep the generic tier icons while their URLs and tier meanings hold. |
+| `src/full-app/tft/TftOverlaySettings.tsx` (Team planner description and preview strips) | Set 19 label, unit/trait artwork, mock positions and sample augments | Replace with Set 20 units and examples. Keep preview UI. |
+| `src/full-app/main.tsx` (`TFT_AMBIENT_ART`, `TFT_PROFILE_FALLBACK`) | Shared evergreen backdrop and Pengu Garen fallback are independent of set | Keep. Check that the CommunityDragon art URLs still resolve. |
+| `src/full-app/tft/preview.ts` (`catalog`, `unitIds`, `academy`, `tftPreview`, dashboard and provider comp fixtures) | Set 19 unit IDs, comp URLs, roles, positions, augments, ranked history and current patch | Replace current-set sample data and switch preview defaults. Retain the previous set for historical patch previews. |
+| `src/full-app/tft/patchFixture.json`, `src/full-app/tft/previewPatchAssets.json`, `tests/fixtures/riot19.html`, `tests/fixtures/tft-patch-19-1.html` | Riot 19.1 article and hotfixes, known catalog IDs and icons | Regenerate current notes/assets. Keep Set 19 regression inputs as historical fixtures. |
+| `src/full-app/tft/augmentLootData.test.mjs`, `toolsSearch.test.mjs`, `model.test.mjs`, `tftPatchModel.test.mjs` in the same directory | Set 19 sheets, anchors, emblems, traits and patch icon fixtures | Replace current-sheet assertions. Keep useful historical parser, search and art cases. |
+| `src-tauri/src/tft/tests.rs`, `dashboard.rs` and `patch_notes.rs` test modules, `src-tauri/tests/fixtures/tft-client-eog.json`, `src-tauri/src/commands/guide.rs` tests | Set 19 provider payloads, planner codes, EOG data, patch parser coverage and a Set 19 guide URL | Add Set 20 current cases. Keep Set 19 payload tests that guard historical compatibility. |

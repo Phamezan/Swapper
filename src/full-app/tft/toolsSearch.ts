@@ -1,4 +1,6 @@
 import { EMBLEMS } from "./emblemData.ts";
+import { AUGMENT_LOOT, SOLO_ROUNDS } from "./augmentLootData.ts";
+import { lootReward } from "./lootIcons.ts";
 import { assetName, type Assets } from "./model.ts";
 import {
   EIGHT_BIT, ENCOUNTERS, GOLDEN_EGG, ORB_GROUPS, PRISMATIC, PVE_GROUPS, RECIPE_COMPONENTS,
@@ -23,6 +25,8 @@ export const encounterId = (band: string, index: number) => `encounter-${band}-$
 export const recipeId = (row: number, column: number) => `recipe-${row}-${column}`;
 export const augmentId = (id: string) => `augment-${id}`;
 export const emblemId = (id: string) => `emblem-${id}`;
+export const lootRowId = (id: string, stage: string, index: number) => `${id}-${stage}-${index}`;
+export const soloRoundId = (stage: string) => `solo-round-${stage}`;
 
 export function searchTools(query: string, augments: Assets["augments"] = {}): ToolHit[] {
   const tokens = words(query).map(normalizedWord);
@@ -38,7 +42,27 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
     };
     if (table.id === "cheat-code") {
       if (match("Cheat Code I II III")) hits.push({ table, label: table.title, group: "Codes and rewards" });
-    } else add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
+    } else {
+      const sheet = AUGMENT_LOOT.find(entry => entry.id === table.id);
+      if (sheet) {
+        add(table.title, undefined, `${table.title} loot table ${sheet.rounds.join(" ")}`, undefined, sheet.tier);
+        if (!match(table.title)) for (const { stage, rows } of sheet.groups) rows.forEach((row, index) => {
+          const names = row.rewards.map(({ kind, count }) => `${count} ${lootReward(kind).label}`).join(", ");
+          const payout = "emblemName" in row ? row.emblemName : names;
+          if (payout) add(`${row.condition}, ${payout}`, lootRowId(sheet.id, stage, index),
+            `${sheet.title} stage ${stage} ${row.condition} ${payout}`);
+        });
+      } else add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
+    }
+    if (table.id === "solo-1-costs" && !match(table.title)) {
+      for (const { stage, clears } of SOLO_ROUNDS) {
+        const id = soloRoundId(stage);
+        add(`Stage ${stage}`, id, `${table.title} PvE stage ${stage}`);
+        for (const { unit, name, placement } of clears ?? []) {
+          add(name, `${id}-${unit}`, `${table.title} ${stage} ${name} ${placement}`);
+        }
+      }
+    }
     const reward = (group: string, name: string, rows: typeof GOLDEN_EGG) => {
       if (name !== table.title) add(name, group);
       rows.forEach((row, i) => {
@@ -79,5 +103,6 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
   // Names that begin with the query come first; the rest keep table order.
   const starts = (hit: { label: string }) => Number(words(hit.label).map(normalizedWord).join(" ").startsWith(tokens.join(" ")));
   return hits.sort((a, b) => starts(b) - starts(a))
-    .map(hit => ({ ...hit, section: SECTIONS[hit.table.id] ?? hit.table.title }));
+    .map(hit => ({ ...hit, section: SECTIONS[hit.table.id] ??
+      (AUGMENT_LOOT.some(entry => entry.id === hit.table.id) ? `${hit.table.title} sheet` : hit.table.title) }));
 }
