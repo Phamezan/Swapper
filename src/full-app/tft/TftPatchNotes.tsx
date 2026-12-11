@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { motion } from "motion/react";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
@@ -198,7 +197,7 @@ function PatchHero({ notes, article, choices, overview, refreshing, onSelect }: 
             const thumb = PATCH_ART[base]?.url ?? banners[base] ?? bannerUrl;
             const role = index === 0 ? "Current" : !hasSteps ? "Previous" : base === version ? "Base patch" : "Balance update";
             return <Button variant="ghost" key={version} type="button" className="pn-patch-tab" aria-pressed={selected} aria-disabled={refreshing} tabIndex={selected ? 0 : -1} onClick={() => onSelect(version)} aria-label={`Patch ${version}, ${role}`}>
-              {selected && <motion.span layoutId="tft-pn-patch-active" className="pn-patch-tab-bg" transition={{ type: "spring", stiffness: 380, damping: 30 }} aria-hidden />}
+              {selected && <span className="pn-patch-tab-bg" aria-hidden />}
               {thumb && <span className="pn-patch-tab-thumb" aria-hidden><span className="pn-patch-tab-thumb-img" style={{ "--pn-art": `url("${thumb}")` } as CSSProperties} /></span>}
               <span className="pn-patch-tab-copy"><span className="pn-patch-tab-role">{role}</span><strong>{version}</strong></span>
             </Button>;
