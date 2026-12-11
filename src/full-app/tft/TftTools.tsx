@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
 import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
@@ -234,10 +235,24 @@ function Track({ rows, current, onOpen, matches }: { rows: Checkpoint[]; current
 function Stepper({ label, value, max, step = 1, unit, icon, onChange }: {
   label: string; value: number; max: number; step?: number; unit: string; icon: string; onChange: (value: number) => void;
 }) {
+  // Typed text stays as typed while focused; the clamped value shows again on blur.
+  const [draft, setDraft] = useState<string | null>(null);
   return <div className="tool-field" role="group" aria-label={label}>
     <span>{label}</span>
     <div className="tool-stepper">
-      <img src={icon} alt="" /><output aria-label={label}>{value} <span>{unit}</span></output>
+      <img src={icon} alt="" />
+      <label className="tool-stepper-value">
+        <Input className="tool-stepper-input" inputMode="numeric" aria-label={label} value={draft ?? String(value)}
+          onFocus={event => event.currentTarget.select()}
+          onChange={event => {
+            const text = event.target.value.replace(/\D/g, "").slice(0, 3);
+            setDraft(text);
+            if (text) onChange(Math.min(max, Math.floor(Number(text) / step) * step));
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+        <span>{unit}</span>
+      </label>
       <Button variant="ghost" className="tool-step" aria-label={`Decrease ${label}`} disabled={value <= 0} onClick={() => onChange(Math.max(0, value - step))}><Minus size={14} /></Button>
       <Button variant="ghost" className="tool-step" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + step))}><Plus size={14} /></Button>
     </div>
