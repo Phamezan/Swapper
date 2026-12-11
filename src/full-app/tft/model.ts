@@ -450,6 +450,35 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
   return { addedUnits, itemChanges, styleChanged, summary: parts.join(" · ") };
 }
 
+/** Component id to how many the player holds. */
+export type Held = Record<string, number>;
+
+// In-game bench order. Anything the catalog adds later sorts after these.
+const COMPONENT_ORDER = ["BFSword", "RecurveBow", "NeedlesslyLargeRod", "TearOfTheGoddess", "ChainVest", "NegatronCloak", "GiantsBelt", "SparringGloves", "Spatula", "FryingPan"];
+
+/** Every part some item recipe names. */
+export function componentIds(assets?: Assets | null): string[] {
+  const rank = (id: string) => {
+    const index = COMPONENT_ORDER.findIndex(name => id.endsWith(name));
+    return index < 0 ? COMPONENT_ORDER.length : index;
+  };
+  const ids = new Set(Object.values(assets?.items ?? {}).flatMap(item => item.composition ?? []));
+  return [...ids].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+/** True when the comp's recommended items take every held component, copies included. */
+export function usesComponents(comp: Comp, held: Held, assets?: Assets): boolean {
+  const parts = new Set(componentIds(assets));
+  const needed: Held = {};
+  for (const item of comp.units.flatMap(unit => unit.items)) {
+    // A bare component in a build counts as itself.
+    for (const part of parts.has(item) ? [item] : assets?.items[item]?.composition ?? []) {
+      needed[part] = (needed[part] ?? 0) + 1;
+    }
+  }
+  return Object.entries(held).every(([id, count]) => (needed[id] ?? 0) >= count);
+}
+
 export function readStored(key: string) {
   try { return localStorage.getItem(key); } catch { return null; }
 }

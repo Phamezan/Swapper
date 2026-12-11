@@ -45,12 +45,30 @@ for (const [key, name] of [
   ["KrakensFury", "Kraken's Fury"], ["LastWhisper", "Last Whisper"],
   ["InfinityEdge", "Infinity Edge"], ["Bloodthirster", "Bloodthirster"], ["TitansResolve", "Titan's Resolve"],
   ["WarmogsArmor", "Warmog's Armor"], ["Crownguard", "Crownguard"], ["Artifact_StatikkShiv", "Statikk Shiv"],
-  ["GiantSlayer", "Giant Slayer"], ["Bodyguard19_Emblem", "Bodyguard Emblem"],
+  ["GiantSlayer", "Giant Slayer"], ["Bodyguard19_Emblem", "Bodyguard Emblem"], ["Heartsteel19_Emblem", "Heartsteel Emblem"],
   ["Component_TearOfTheGoddess", "Tear of the Goddess"], ["Component_NeedlesslyLargeRod", "Needlessly Large Rod"],
 ]) {
   const id = `DA_${key}`;
   catalog.items[id] = asset("items", id, name);
 }
+// Recipes as TFTAcademy lists them for Set 19.
+const component = (key: string) => `DA_Component_${key}`;
+for (const [key, name] of [
+  ["BFSword", "B.F. Sword"], ["RecurveBow", "Recurve Bow"], ["NeedlesslyLargeRod", "Needlessly Large Rod"],
+  ["TearOfTheGoddess", "Tear of the Goddess"], ["ChainVest", "Chain Vest"], ["NegatronCloak", "Negatron Cloak"],
+  ["GiantsBelt", "Giant's Belt"], ["SparringGloves", "Sparring Gloves"], ["Spatula", "Spatula"], ["FryingPan", "Frying Pan"],
+]) catalog.items[component(key)] = asset("items", component(key), name);
+for (const [key, first, second] of [
+  ["SpearOfShojin", "TearOfTheGoddess", "BFSword"], ["RabadonsDeathcap", "NeedlesslyLargeRod", "NeedlesslyLargeRod"],
+  ["JeweledGauntlet", "SparringGloves", "NeedlesslyLargeRod"], ["Morellonomicon", "GiantsBelt", "NeedlesslyLargeRod"],
+  ["GargoyleStoneplate", "ChainVest", "NegatronCloak"], ["SteraksGage", "BFSword", "GiantsBelt"],
+  ["ThiefsGloves", "SparringGloves", "SparringGloves"], ["GuinsoosRageblade", "RecurveBow", "NeedlesslyLargeRod"],
+  ["KrakensFury", "RecurveBow", "NegatronCloak"], ["LastWhisper", "RecurveBow", "SparringGloves"],
+  ["InfinityEdge", "BFSword", "SparringGloves"], ["Bloodthirster", "BFSword", "NegatronCloak"],
+  ["TitansResolve", "RecurveBow", "ChainVest"], ["WarmogsArmor", "GiantsBelt", "GiantsBelt"],
+  ["Crownguard", "NeedlesslyLargeRod", "ChainVest"], ["GiantSlayer", "RecurveBow", "BFSword"],
+  ["Bodyguard19_Emblem", "FryingPan", "ChainVest"], ["Heartsteel19_Emblem", "Spatula", "ChainVest"],
+]) catalog.items[`DA_${key}`].composition = [component(first), component(second)];
 for (const [id, name] of [
   ["DA_GlassCannon_Gold", "Glass Cannon II"], ["DA_Staffsmith", "Staffsmith II"],
   ["DA_CasterApprentice", "Caster Apprentice"], ["DA_CyberneticUplink_Gold", "Cybernetic Uplink"],

@@ -10,6 +10,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
 import { CardTip, cardFor, type CardKind } from "./TftHoverCard";
+import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
 import {
   classifyTftChange, entryAnchor, entryIcon, isPrismatic, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail,
   type DevNote, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
@@ -238,12 +239,10 @@ function Mark({ icon, cost, trait, name, card }: { icon: string | null; cost: nu
 
 function jump(anchor: string) {
   const target = document.getElementById(anchor);
-  const scroller = target?.closest<HTMLElement>(".dashboard-main");
-  if (!target || !scroller) return;
+  if (!target) return;
   target.querySelector<HTMLButtonElement>(".pn-bugfix-toggle[aria-expanded=false]")?.click();
   target.focus({ preventScroll: true });
-  const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * .27;
-  scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  scrollToStop(target, .27);
 }
 
 /** The catalog card, else the patch catalog's description as plain text. */
@@ -360,54 +359,18 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
 
 function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   const rail = useRef<HTMLElement>(null);
-  const marker = useRef<HTMLSpanElement>(null);
-  const [active, setActive] = useState({ section: 0, id: sections[0].id });
+  const active = useScrollSpy(rail, sections, .4);
   // Keyboard focus opens a section too. CSS focus selectors drop out mid-Tab and lose the next stop.
   const [peek, setPeek] = useState(-1);
-  useEffect(() => {
-    const nav = rail.current;
-    const page = nav?.closest<HTMLElement>(".pn-page");
-    const scroller = nav?.closest<HTMLElement>(".dashboard-main");
-    if (!page || !scroller) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const readingLine = scroller.getBoundingClientRect().top + scroller.clientTop + scroller.clientHeight * .4;
-      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-      const passed = (stop: TftRailStop) => atEnd || (document.getElementById(stop.id)?.getBoundingClientRect().top ?? Infinity) <= readingLine;
-      let section = 0;
-      if (scroller.scrollTop > 1) sections.forEach((stop, index) => { if (passed(stop)) section = index; });
-      const child = scroller.scrollTop > 1 ? sections[section].children.filter(passed).slice(-1)[0] : undefined;
-      const id = (child ?? sections[section]).id;
-      setActive(old => old.id === id ? old : { section, id });
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const resize = new ResizeObserver(schedule);
-    resize.observe(page);
-    resize.observe(scroller);
-    scroller.addEventListener("scroll", schedule, { passive: true });
-    schedule();
-    return () => { resize.disconnect(); scroller.removeEventListener("scroll", schedule); cancelAnimationFrame(frame); };
-  }, [sections]);
   // The marker follows the active stop after its section has expanded.
-  useEffect(() => {
-    const viewport = rail.current?.querySelector<HTMLElement>(".pn-rail-viewport");
-    const button = viewport?.querySelector<HTMLElement>("[aria-current]");
-    if (!viewport || !button || !marker.current) return;
-    const box = viewport.querySelector(".pn-rail-track")!.getBoundingClientRect();
-    const y = button.getBoundingClientRect().top - box.top + button.offsetHeight / 2;
-    marker.current.style.transform = `translateY(${y - 5}px)`;
-    if (y < viewport.scrollTop + 24 || y > viewport.scrollTop + viewport.clientHeight - 24) viewport.scrollTop = y - viewport.clientHeight / 2;
-  }, [active]);
+  useRailMarker(rail, active);
 
   const go = (stop: TftRailStop, keyboard: boolean) => {
     const target = document.getElementById(stop.id);
-    const scroller = rail.current?.closest<HTMLElement>(".dashboard-main");
-    if (!target || !scroller) return;
+    if (!target) return;
     target.querySelector<HTMLButtonElement>(".pn-bugfix-toggle[aria-expanded=false]")?.click();
     if (keyboard) target.focus({ preventScroll: true });
-    const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - scroller.clientHeight * .27;
-    scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    scrollToStop(target, .27);
   };
   const stopButton = (stop: TftRailStop, className: string, expanded?: boolean) => <Tooltip label={stop.label}>
     <Button variant="ghost" type="button" className={className} aria-label={`Read ${stop.label} changes`} aria-controls={stop.id}
@@ -422,7 +385,7 @@ function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   return <nav ref={rail} className="pn-rail" aria-label="Navigate patch changes">
     <p className="pn-rail-heading">In this patch</p>
     <div className="pn-rail-viewport"><div className="pn-rail-track">
-      <span ref={marker} className="pn-rail-marker" aria-hidden />
+      <span className="pn-rail-marker" aria-hidden />
       <ul className="tft-pn-rail-list">{sections.map((section, index) => {
         const open = index === active.section;
         return <li key={section.id} className={open || index === peek ? "is-open" : undefined}
