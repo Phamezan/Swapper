@@ -1,11 +1,12 @@
-export const SOURCES = ["TFTAcademy", "MetaTFT"] as const;
+export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook"] as const;
 export type Source = typeof SOURCES[number];
 export const SOURCE_ICONS = {
   TFTAcademy: "https://tftacademy.com/favicon.svg",
+  "La Casita": "/tft-sources/lacasita.png",
   MetaTFT: "https://www.metatft.com/MetaTFTLogo.png",
   "TFT Handbook": "/tft-sources/handbook.png",
   Riot: "/tft-sources/riot.png",
-} satisfies Record<Source | "TFT Handbook" | "Riot", string>;
+} satisfies Record<Source | "Riot", string>;
 
 export type Unit = {
   api_name: string;
@@ -22,7 +23,7 @@ export type Comp = {
   source_url: string;
   set: number | null;
   units: Unit[];
-  traits: { api_name: string; level: number }[];
+  traits: { api_name: string; level: number; count?: number | null }[];
   augments: string[];
   stage_tips: { stage: string; tip: string }[];
   style: string | null;
@@ -31,6 +32,8 @@ export type Comp = {
   early_units: Unit[];
   carousel: string[];
   alt_builds?: Unit[];
+  variant_group?: string | null;
+  variant_order?: number | null;
   avg_place?: number | null;
   top4_rate?: number | null;
   pick_rate?: number | null;
@@ -241,6 +244,12 @@ function sharesBoard(comp: Comp, other: Comp) {
 
 /** Connected cluster for this comp, in source order. Empty when it has no variants. */
 export function relatedComps(comp: Comp, comps: Comp[]) {
+  if (comp.variant_group) {
+    const rows = comps.filter(other => other.source === comp.source && other.variant_group === comp.variant_group);
+    if (rows.length > 1) {
+      return rows.sort((a, b) => (a.variant_order ?? 0) - (b.variant_order ?? 0));
+    }
+  }
   if (!comp.main_champion) return [];
   const pool = comps.filter(other => other.source === comp.source && other.main_champion === comp.main_champion);
   const rows = pool.some(other => other.id === comp.id) ? pool : [comp, ...pool];
@@ -391,13 +400,14 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
     }
   }
 
-  const reported = new Map(comp.traits.map(trait => [trait.api_name, trait.level]));
-  const ids = new Set([...counts.keys(), ...reported.keys()]);
+  const reported = new Map(comp.traits.map(trait => [trait.api_name, trait]));
+  const ids = comp.traits.length > 0 ? new Set(reported.keys()) : new Set(counts.keys());
   return Array.from(ids, id => {
-    const count = counts.get(id);
+    const report = reported.get(id);
+    const count = report?.count ?? counts.get(id);
     const breakpoints = assets?.trait_breakpoints[id];
-    let level = (reported.get(id) ?? 0) - 1;
-    if (breakpoints?.length && count != null) {
+    let level = (report?.level ?? 0) - 1;
+    if (!report && breakpoints?.length && count != null) {
       level = -1;
       let reached = -1;
       // Repeated breakpoints have extra activation rules beyond the unit count.

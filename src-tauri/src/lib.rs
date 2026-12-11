@@ -319,6 +319,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 full_app::comps::comps_resolve,
                 tft::tft_comps,
                 tft::tft_comp_list,
+                tft::tft_comp_detail,
                 tft::tft_meta_positions,
                 tft::tft_level_options,
                 tft::tft_augment_ratings,

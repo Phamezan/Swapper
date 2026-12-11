@@ -163,6 +163,7 @@ export default function TftComps() {
   const [pinBusy, setPinBusy] = useState(true);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Comp | null>(null);
+  const [details, setDetails] = useState<Record<string, Comp>>({});
   const [metaPositions, setMetaPositions] = useState<Record<string, Record<string, number>>>({});
   const requestedPositions = useRef(new Set<string>());
   const mounted = useRef(true);
@@ -290,9 +291,10 @@ export default function TftComps() {
   const current = load?.source === source ? load : undefined;
   const result = current?.result;
   const search = query.trim().toLowerCase();
-  const placed = (result?.data ?? []).map(comp =>
-    comp.source === "MetaTFT" ? applyBoardPositions(comp, metaPositions[comp.id]) : comp,
-  );
+  const placed = (result?.data ?? []).map(comp => {
+    const resolved = details[comp.id] ?? comp;
+    return resolved.source === "MetaTFT" ? applyBoardPositions(resolved, metaPositions[resolved.id]) : resolved;
+  });
   const comps = placed.filter(comp => {
     if (styles.length) {
       const cost = assetsFor(comp, assets)?.champion_costs[comp.main_champion ?? ""];
@@ -308,11 +310,24 @@ export default function TftComps() {
   });
   // Filter before grouping so a search still hits every variant name, then collapse the matches.
   const groups = compGroups(comps);
-  const selectedComp = selected && selected.source === "MetaTFT"
-    ? applyBoardPositions(selected, metaPositions[selected.id])
-    : selected;
+  const selectedBase = selected ? details[selected.id] ?? selected : null;
+  const selectedComp = selectedBase && selectedBase.source === "MetaTFT"
+    ? applyBoardPositions(selectedBase, metaPositions[selectedBase.id])
+    : selectedBase;
   const selectedAssets = selectedComp ? assetsFor(selectedComp, assets) : undefined;
   const age = result ? dataAge(result.fetched_at) : "";
+
+  useEffect(() => {
+    if (!selected || selected.source !== "La Casita" || details[selected.id]) return;
+    let active = true;
+    void invoke<Comp | null>("tft_comp_detail", { id: selected.id }).then(
+      next => {
+        if (active && next) setDetails(prev => prev[next.id] ? prev : { ...prev, [next.id]: next });
+      },
+      () => {},
+    );
+    return () => { active = false; };
+  }, [selected, details]);
 
   const visibleMetaIds: string[] = [];
   if (selectedComp?.source === "MetaTFT") {

@@ -20,6 +20,9 @@ const unitIds = {
   Zeri: "DA_Zeri19", Mundo: "DA_DrMundo19", Nunu: "DA_Nunu19",
   Qiyana: "DA_Qiyana19", Gragas: "DA_Gragas19", Evelynn: "DA_Evelynn19",
   Pyke: "DA_Pyke19", Maracas: "TFT19_Maracas",
+  Draven: "DA_Draven19", Gnar: "DA_Gnar19", Olaf: "DA_Olaf19", Braum: "DA_Braum19",
+  Yorick: "DA_Yorick19", TwistedFate: "DA_TwistedFate19", Akali: "DA_AkaliKDA19", Ashe: "DA_Ashe19",
+  Vi: "DA_Vi19", Lillia: "DA_Lillia19", Tibbers: "DA_Tibbers19",
 };
 type Champion = keyof typeof unitIds;
 for (const [name, id] of Object.entries(unitIds)) catalog.champions[id] = asset("champions/champion_icons", id, name);
@@ -38,6 +41,8 @@ for (const [key, name] of [
   ["ThiefsGloves", "Thief's Gloves"], ["GuinsoosRageblade", "Guinsoo's Rageblade"],
   ["KrakensFury", "Kraken's Fury"], ["LastWhisper", "Last Whisper"],
   ["InfinityEdge", "Infinity Edge"], ["Bloodthirster", "Bloodthirster"], ["TitansResolve", "Titan's Resolve"],
+  ["WarmogsArmor", "Warmog's Armor"], ["Crownguard", "Crownguard"], ["Artifact_StatikkShiv", "Statikk Shiv"],
+  ["GiantSlayer", "Giant Slayer"], ["Bodyguard19_Emblem", "Bodyguard Emblem"],
   ["Component_TearOfTheGoddess", "Tear of the Goddess"], ["Component_NeedlesslyLargeRod", "Needlessly Large Rod"],
 ]) {
   const id = `DA_${key}`;
@@ -70,6 +75,24 @@ catalog.traits.DA_Marksman19 = asset("traits", "DA_Marksman19", "Marksman");
 catalog.champion_traits[unitIds.Graves] = { DA_Marksman19: 1 };
 catalog.traits.DA_DemonVision19 = asset("traits", "DA_DemonVision19", "Demon Vision");
 catalog.champion_traits[unitIds.Pyke] = { DA_Renegade19: 1, DA_DemonVision19: 1 };
+
+function traitAsset(id: string, name: string, breakpoints: number[], colors: number[]) {
+  catalog.traits[id] = asset("traits", id, name);
+  catalog.trait_breakpoints[id] = breakpoints;
+  catalog.trait_colors[id] = colors;
+}
+traitAsset("DA_Indie19", "Indie", [1], [4]);
+traitAsset("DA_EDM19", "EDM", [2], [5]);
+traitAsset("DA_Swiftstriker19", "Swiftstriker", [2, 3, 4, 5], [1, 3, 3, 5]);
+traitAsset("DA_Virtuosos19", "Classical", [2, 4, 6], [1, 3, 5]);
+traitAsset("DA_Zeri19_UniqueTrait", "Goth", [1], [4]);
+traitAsset("DA_Trickshot19", "Trickshot", [2, 3, 4], [1, 3, 5]);
+traitAsset("DA_Juggernaut19", "Juggernaut", [2, 4, 6], [1, 3, 5]);
+traitAsset("DA_DemonVision19", "Rock", [3, 4, 5, 7], [1, 3, 3, 5]);
+traitAsset("DA_Pentakill19", "Pentakill", [3, 5, 7, 7], [1, 3, 5, 6]);
+traitAsset("DA_Illbeats19", "Illbeats", [2, 3, 4], [1, 3, 5]);
+traitAsset("DA_OceanSong19", "Beach Pop", [0], [1]);
+traitAsset("DA_TwistedFate19_UniqueTrait", "Tango", [1], [4]);
 const abilityIcon = (id: string) => `${icons}/champions/champion_abilities/${id}.webp`;
 catalog.champion_cards![unitIds.Vayne] = {
   role: "Attack Marksman", ability_name: "Darkest Hour", ability_icon: abilityIcon(unitIds.Vayne), mana: 50, mana_start: 0,
@@ -190,6 +213,86 @@ const metaComps: Comp[] = [
   },
 ];
 
+const casitaBoard = [
+  unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"),
+  unit("Vi", 3, "ThiefsGloves"), unit("Nasus", 1, "WarmogsArmor", "Crownguard", "GargoyleStoneplate"),
+  unit("Lillia", 2), unit("K'Sante", 4), unit("Tibbers", 5), unit("Leona", 15),
+  unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "Artifact_StatikkShiv"), unit("Zeri", 23),
+];
+const casitaDetails: Record<string, Comp> = {
+  "lacasita:edm-jax": {
+    ...comp("casita-jax", "JAXD", "S", "2-Cost Reroll", ...casitaBoard),
+    id: "lacasita:edm-jax", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/edm-jax",
+    difficulty: "Easy", variant_group: "casita-jax", variant_order: 0,
+    units: casitaBoard,
+    traits: [
+      { api_name: "DA_Bodyguard19", level: 3, count: 6 },
+      { api_name: "DA_Heartsteel19", level: 1, count: 1 },
+      { api_name: "DA_KDA19", level: 2, count: 5 },
+      { api_name: "DA_EDM19", level: 1, count: 2 },
+      { api_name: "DA_Swiftstriker19", level: 1, count: 2 },
+      { api_name: "DA_Indie19", level: 1, count: 1 },
+      { api_name: "DA_Zeri19_UniqueTrait", level: 1, count: 1 },
+    ],
+    augments: Object.keys(catalog.augments).slice(0, 4),
+    early_units: [unit("Jax", null), unit("Nasus", null), unit("Lillia", null)],
+    alt_builds: [unit("Jax", null, "TitansResolve", "Bloodthirster"), unit("Vi", null, "Bloodthirster", "SteraksGage")],
+  },
+  "lacasita:jax-bodyguard": {
+    ...comp("casita-jax-alt", "Bodyguard Jax", "A", "2-Cost Reroll",
+      unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)),
+    id: "lacasita:jax-bodyguard", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/bodyguard-jax",
+    difficulty: "Medium", variant_group: "casita-jax", variant_order: 1,
+    units: [unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)],
+    traits: [{ api_name: "DA_Bodyguard19", level: 1, count: 3 }],
+  },
+  "lacasita:kpop-seraphine": {
+    ...comp("casita-kpop", "Kpop Seraphine", "A", "3-Cost Reroll", ahri, alune, garen),
+    id: "lacasita:kpop-seraphine", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/kpop-seraphine",
+    difficulty: "Medium", augments: Object.keys(catalog.augments).slice(2),
+    units: [ahri, alune, garen],
+    traits: [{ api_name: "DA_KDA19", level: 1, count: 3 }],
+  },
+  "lacasita:akali-crown": {
+    ...comp("casita-akali", "Akali Crown", "X", "Fast 9", unit("Akali", 27, "JeweledGauntlet", "RabadonsDeathcap")),
+    id: "lacasita:akali-crown", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/akali-crown",
+    units: [unit("Akali", 27, "JeweledGauntlet", "RabadonsDeathcap")],
+  },
+};
+const casita = Object.values(casitaDetails);
+
+const handbookBoard = [
+  unit("Vayne", 21, "GuinsoosRageblade", "LastWhisper", "GiantSlayer"),
+  unit("Zac", 2, "GargoyleStoneplate"), unit("Draven", 16, "SpearOfShojin"),
+  unit("Gnar", 3), unit("Olaf", 4), unit("Braum", 5), unit("Yorick", 14),
+  unit("Pyke", 18), unit("TwistedFate", 27),
+];
+
+const handbookComps: Comp[] = [
+  {
+    ...comp("handbook-trick", "4 Trick 4 Jugg", "A", "Fast 8", vayne, zac),
+    id: "tfthandbook:rec1", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#4%20Trick%204%20Jugg",
+    difficulty: null, main_champion: vayne.api_name, units: handbookBoard,
+    traits: [
+      { api_name: "DA_Trickshot19", level: 3, count: 4 },
+      { api_name: "DA_Juggernaut19", level: 2, count: 4 },
+      { api_name: "DA_DemonVision19", level: 1, count: 3 },
+      { api_name: "DA_Pentakill19", level: 1, count: 3 },
+      { api_name: "DA_Illbeats19", level: 1, count: 2 },
+    ],
+  },
+  {
+    ...comp("handbook-jinx", "Jazz Jinx", "A", "Fast 8", unit("Zeri", 27, "SpearOfShojin"), garen),
+    id: "tfthandbook:rec2", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#Jazz%20Jinx",
+    units: [unit("Zeri", 27, "SpearOfShojin"), garen],
+  },
+  {
+    ...comp("handbook-ashe", "Ashe Reroll", "X", "1-Cost Reroll", unit("Ashe", 27, "GuinsoosRageblade"), unit("Leona", 2)),
+    id: "tfthandbook:rec3", source: "TFT Handbook", source_url: "https://www.tfthandbook.com#Ashe%20Reroll",
+    units: [unit("Ashe", 27, "GuinsoosRageblade"), unit("Leona", 2)],
+  },
+];
+
 export function tftPreview(params: URLSearchParams) {
   let pinned: string | null = academy[1].id;
   const patchVersion = params.get("tft-patch") === "18.7" ? "18.7" : "19.1";
@@ -201,11 +304,16 @@ export function tftPreview(params: URLSearchParams) {
       if (params.get("tft-state") === "loading") await new Promise(resolve => setTimeout(resolve, 3000));
       if (params.get("tft-state") === "offline") throw new Error("offline");
       return {
-        data: params.get("tft-state") === "empty" ? [] : source === "MetaTFT" ? metaComps : academy,
+        data: params.get("tft-state") === "empty" ? []
+          : source === "MetaTFT" ? metaComps
+          : source === "La Casita" ? casita
+          : source === "TFT Handbook" ? handbookComps
+          : academy,
         fetched_at: Math.floor(Date.now() / 1000) - 7200,
         stale: params.get("tft-state") === "stale",
       };
     },
+    tft_comp_detail: ({ id }: Record<string, unknown>) => casitaDetails[String(id ?? "")] ?? null,
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
       const empty = { boards: [], curve: [] };

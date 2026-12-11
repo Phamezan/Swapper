@@ -2,7 +2,98 @@ use super::{
     cache::{self, Cache},
     parse, Source,
 };
-use serde_json::json;
+use serde_json::{json, Value};
+
+fn test_champion(api: &str, name: &str, cost: u8, role: &str, traits: &[(&str, u8)]) -> Value {
+    let contributions = traits
+        .iter()
+        .map(|(id, count)| (id.to_string(), json!(count)))
+        .collect::<serde_json::Map<_, _>>();
+    json!({
+        "apiName": api, "name": name, "set": 19, "cost": cost, "role": role,
+        "traitContributions": contributions
+    })
+}
+
+fn test_item(api: &str, name: &str, trait_id: Option<&str>) -> Value {
+    match trait_id {
+        Some(id) => json!({"apiName": api, "name": name, "trait": id}),
+        None => json!({"apiName": api, "name": name}),
+    }
+}
+
+fn test_catalog() -> super::model::Catalog {
+    let champions = json!({"champions": [
+        test_champion("DA_Jax19", "Jax", 2, "Magic Fighter", &[("DA_Bodyguard19", 1), ("DA_EDM19", 1), ("DA_Swiftstriker19", 1)]),
+        test_champion("DA_Vi19", "Vi", 3, "Attack Fighter", &[("DA_EDM19", 1), ("DA_Juggernaut19", 1)]),
+        test_champion("DA_Nasus19", "Nasus", 2, "Magic Tank", &[("DA_Bodyguard19", 1), ("DA_Virtuosos19", 1)]),
+        test_champion("DA_Lillia19", "Lillia", 1, "Magic Caster", &[("DA_Bodyguard19", 1), ("DA_KDA19", 1)]),
+        test_champion("DA_KSante19", "K'Sante", 3, "Attack Tank", &[("DA_Bodyguard19", 1)]),
+        test_champion("DA_Tibbers19", "Tibbers", 3, "Magic Tank", &[("DA_Bodyguard19", 1), ("DA_IonicSpark19", 1)]),
+        test_champion("DA_Leona19", "Leona", 4, "Magic Tank", &[("DA_Bodyguard19", 1), ("DA_KDA19", 1), ("DA_Manager19", 1)]),
+        test_champion("DA_Seraphine19_Indie", "Seraphine", 2, "Magic Caster", &[("DA_Indie19", 1)]),
+        test_champion("DA_Zeri19", "Zeri", 5, "Attack Caster", &[("DA_Swiftstriker19", 1), ("DA_Zeri19_UniqueTrait", 1)]),
+        test_champion("DA_Vayne19", "Vayne", 4, "Attack Marksman", &[("DA_DemonVision19", 1), ("DA_Trickshot19", 1)]),
+        test_champion("DA_Zac19", "Zac", 4, "Magic Tank", &[("DA_Juggernaut19", 1), ("DA_OceanSong19", 1)]),
+        test_champion("DA_Draven19", "Draven", 3, "Attack Caster", &[("DA_Illbeats19", 1), ("DA_Trickshot19", 1)]),
+        test_champion("DA_Gnar19", "Gnar", 3, "Magic Tank", &[("DA_Pentakill19", 1), ("DA_Trickshot19", 1)]),
+        test_champion("DA_Olaf19", "Olaf", 4, "Magic Fighter", &[("DA_DemonVision19", 1), ("DA_Juggernaut19", 1), ("DA_Pentakill19", 1)]),
+        test_champion("DA_Braum19", "Braum", 4, "Magic Tank", &[("DA_Illbeats19", 1), ("DA_Juggernaut19", 1)]),
+        test_champion("DA_Yorick19", "Yorick", 4, "Magic Fighter", &[("DA_Juggernaut19", 1), ("DA_Pentakill19", 1)]),
+        test_champion("DA_Pyke19", "Pyke", 5, "Attack Assassin", &[("DA_DemonVision19", 1), ("DA_Renegade19", 1)]),
+        test_champion("DA_TwistedFate19", "Twisted Fate", 5, "Magic Caster", &[("DA_Trickshot19", 1), ("DA_TwistedFate19_UniqueTrait", 1)]),
+        test_champion("DA_AkaliKDA19", "Akali", 5, "Attack Assassin", &[]),
+        test_champion("DA_Akali_TrueDamage19", "Akali", 5, "Magic Fighter", &[]),
+        test_champion("DA_Nunu19", "Nunu & Willump", 5, "Magic Specialist", &[]),
+        test_champion("DA_DrMundo19", "Dr. Mundo", 5, "Magic Tank", &[])
+    ]});
+    let items = json!({"items": [
+        test_item("DA_SpearOfShojin", "Spear of Shojin", None),
+        test_item("DA_BlueBuff", "Blue Buff", None),
+        test_item("DA_TitansResolve", "Titan's Resolve", None),
+        test_item("DA_Bloodthirster", "Bloodthirster", None),
+        test_item("DA_ThiefsGloves", "Thief's Gloves", None),
+        test_item("DA_WarmogsArmor", "Warmog's Armor", None),
+        test_item("DA_Crownguard", "Crownguard", None),
+        test_item("DA_GargoyleStoneplate", "Gargoyle Stoneplate", None),
+        test_item("DA_Morellonomicon", "Morellonomicon", None),
+        test_item("DA_StatikkShiv", "Statikk Shiv", None),
+        test_item("DA_LastWhisper", "Last Whisper", None),
+        test_item("DA_GuinsoosRageblade", "Guinsoo's Rageblade", None),
+        test_item("DA_GiantSlayer", "Giant Slayer", None),
+        test_item("DA_Bodyguard19_Emblem", "Bodyguard Emblem", Some("DA_Bodyguard19"))
+    ]});
+    let augments = json!({"augments": [
+        {"apiName": "DA_Ascension", "name": "Ascension", "tier": 2},
+        {"apiName": "DA_PartialAscension", "name": "Partial Ascension", "tier": 1},
+        {"apiName": "DA_CelestialBlessingII", "name": "Celestial Blessing II", "tier": 2},
+        {"apiName": "DA_BoosterPackPlus", "name": "Booster Pack+", "tier": 2},
+        {"apiName": "DA_HeroicGrabBagPlusPlus", "name": "Heroic Grab Bag++", "tier": 2}
+    ]});
+    let wisps = json!({"wisps": []});
+    let traits = json!({"traits": [
+        {"apiName": "DA_Bodyguard19", "name": "Bodyguard", "breakpoints": [2, 4, 6]},
+        {"apiName": "DA_EDM19", "name": "EDM", "breakpoints": [2, 3, 4]},
+        {"apiName": "DA_KDA19", "name": "K/DA", "breakpoints": [3, 5, 7]},
+        {"apiName": "DA_Indie19", "name": "Indie", "breakpoints": [1]},
+        {"apiName": "DA_Zeri19_UniqueTrait", "name": "Goth", "breakpoints": [1]},
+        {"apiName": "DA_Swiftstriker19", "name": "Swiftstriker", "breakpoints": [2, 3, 4, 5]},
+        {"apiName": "DA_Juggernaut19", "name": "Juggernaut", "breakpoints": [2, 4, 6]},
+        {"apiName": "DA_Virtuosos19", "name": "Classical", "breakpoints": [2, 4, 6]},
+        {"apiName": "DA_IonicSpark19", "name": "Ionic Spark", "breakpoints": [3, 5, 7, 10]},
+        {"apiName": "DA_Manager19", "name": "Manager", "breakpoints": [2, 3, 4]},
+        {"apiName": "DA_DemonVision19", "name": "Rock", "breakpoints": [3, 4, 5, 7]},
+        {"apiName": "DA_Trickshot19", "name": "Trickshot", "breakpoints": [2, 3, 4]},
+        {"apiName": "DA_Illbeats19", "name": "Illbeats", "breakpoints": [2, 3, 4]},
+        {"apiName": "DA_Pentakill19", "name": "Pentakill", "breakpoints": [3, 5, 7, 7]},
+        {"apiName": "DA_OceanSong19", "name": "Beach Pop", "breakpoints": [0]},
+        {"apiName": "DA_Renegade19", "name": "Renegade", "breakpoints": [2, 3, 4, 5]},
+        {"apiName": "DA_TwistedFate19_UniqueTrait", "name": "Tango", "breakpoints": [1]}
+    ]});
+    let set = parse::academy_set(&champions).unwrap();
+    parse::catalog(set, &champions, &items, &augments, &wisps, &traits).unwrap()
+}
+
 
 #[test]
 fn academy_comps_keep_valid_units_and_tips() {
@@ -100,6 +191,8 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         early_units: Vec::new(),
         carousel: Vec::new(),
         alt_builds: Vec::new(),
+        variant_group: None,
+        variant_order: None,
     };
     let comps = vec![
         comp("1", "DA_Vayne19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),
@@ -413,6 +506,288 @@ fn pinned_comp_round_trips_and_can_be_cleared() {
     });
 }
 
+fn casita_list_state() -> Value {
+    json!({"casita-composition-page-v1": {
+        "setId": 19,
+        "patchVersion": "19.1c",
+        "tiers": [
+            ["S", [
+                {
+                    "slug": "edm-jax", "name": "JAXD", "variantGroupId": "group-jax", "variantOrder": 0,
+                    "mainChampion": {"apiName": "SET19_jax", "displayName": "Jax"},
+                    "mainChampionItems": ["TFT_Item_SpearOfShojin", "TFT_Item_BlueBuff"],
+                    "mainChampionAugments": ["SET19_augment-partial-ascension"],
+                    "searchUnits": [
+                        "SET19_vi", "Vi", "SET19_nasus", "Nasus", "SET19_lillia", "Lillia",
+                        "SET19_ksante", "K'Sante", "SET19_tibbers", "Tibbers", "SET19_leona", "Leona",
+                        "SET19_seraphine", "Seraphine", "SET19_zeri", "Zeri"
+                    ],
+                    "unitCount": 9,
+                    "augments": ["SET19_augment-ascension", "SET19_augment-partial-ascension", "SET19_augment-booster-pack-plus"],
+                    "playstyle": "2-Cost Reroll", "difficulty": "easy"
+                },
+                {
+                    "slug": "edm-jax-alt", "name": "JAXD Alt", "variantGroupId": "group-jax", "variantOrder": 1,
+                    "mainChampion": {"apiName": "SET19_jax", "displayName": "Jax"},
+                    "searchUnits": ["SET19_vi", "Vi", "SET19_nasus", "Nasus", "SET19_ksante", "K'Sante"],
+                    "unitCount": 3,
+                    "augments": [],
+                    "playstyle": "2-Cost Reroll", "difficulty": "medium"
+                }
+            ]],
+            ["A", [{
+                "slug": "jugg-vayne", "name": "Jugg Vayne",
+                "mainChampion": {"apiName": "SET19_vayne", "displayName": "Vayne"},
+                "searchUnits": ["SET19_zac", "Zac", "SET19_missing", "Missing Unit", "SET19_draven", "Draven"],
+                "unitCount": 4, "augments": [], "playstyle": "4-Cost Fast 8"
+            }]],
+            ["X", [{
+                "slug": "akali-crown", "name": "Akali Crown",
+                "mainChampion": {"apiName": "SET19_akali-kda", "displayName": "Akali (K/DA)"},
+                "searchUnits": [], "unitCount": 1, "augments": []
+            }]]
+        ]
+    }})
+}
+
+fn casita_detail_state() -> Value {
+    json!({"casita-composition-page-v1": {
+        "setId": 19,
+        "selectedGuideMetadata": {"traits": [
+            {"traitId": "SET19_trait-bodyguard", "name": "Bodyguard", "count": 6, "breakpoints": [2, 4, 6], "isActive": true},
+            {"traitId": "SET19_trait-kda", "name": "K/DA", "count": 5, "breakpoints": [3, 5, 7], "isActive": true},
+            {"traitId": "SET19_trait-indie", "name": "Indie", "count": 2, "breakpoints": [1], "isActive": true},
+            {"traitId": "SET19_trait-goth", "name": "Goth", "count": 1, "breakpoints": [1], "isActive": true}
+        ]},
+        "tiers": [["S", [{
+            "slug": "edm-jax", "name": "JAXD", "variantGroupId": "group-jax", "variantOrder": 0,
+            "mainChampion": {"apiName": "SET19_jax", "displayName": "Jax"},
+            "playstyle": "2-Cost Reroll", "difficulty": "easy",
+            "champions": [
+                {"apiName": "SET19_jax", "items": ["TFT_Item_TitansResolve", "TFT_Item_Bloodthirster"], "stars": 3, "boardIndex": 7},
+                {"apiName": "SET19_vi", "items": ["TFT_Item_ThiefsGloves"], "stars": 2, "boardIndex": 3},
+                {"apiName": "SET19_nasus", "items": ["TFT_Item_WarmogsArmor", "TFT_Item_GargoyleStoneplate"], "stars": 3, "boardIndex": 1},
+                {"apiName": "SET19_lillia", "items": [], "stars": 3, "boardIndex": 2},
+                {"apiName": "SET19_ksante", "items": [], "stars": 2, "boardIndex": 4},
+                {"apiName": "SET19_tibbers", "items": [], "stars": 2, "boardIndex": 5},
+                {"apiName": "SET19_leona", "items": [], "stars": 2, "boardIndex": 15},
+                {"apiName": "SET19_seraphine", "items": ["TFT_Item_Morellonomicon", "TFT_Item_StatikkShiv"], "stars": 2, "boardIndex": 21},
+                {"apiName": "SET19_zeri", "items": [], "stars": 2, "boardIndex": 23},
+                {"apiName": "SET19_missing", "items": [], "stars": 2, "boardIndex": 9}
+            ],
+            "earlyUnits": [{"champion": {"apiName": "SET19_jax", "stars": 0}, "items": []}],
+            "alternativeBuilds": [{"champion": {"apiName": "SET19_jax"}, "items": ["TFT_Item_Bloodthirster", "TFT_Item_GiantSlayer"]}],
+            "augments": ["SET19_augment-ascension", "SET19_augment-partial-ascension"]
+        }]]]
+    }})
+}
+
+fn handbook_records() -> Value {
+    json!([
+        {"id": "rec1", "fields": {
+            "Comp Name": "4 Trick 4 Jugg", "Comp Tier": "A",
+            "Team Planner Code": "024024473f63fa43743f442420435000TFTSet19",
+            "Champ Name (from Featured Champion)": ["Vayne"],
+            "Champ Name (from Champion 1)": ["Vayne"],
+            "Champ Name (from Champion 2)": ["Zac"],
+            "Champ Name (from Champion 3)": ["Draven"],
+            "Item Name (from C1 Item 1)": ["Guinsoo's Rageblade"],
+            "Item Name (from C1 Item 2)": ["Last Whisper"],
+            "Item Name (from C1 Item 3)": ["Giant Slayer"],
+            "Item Name (from C2 Item 1)": ["Gargoyle Stoneplate"],
+            "Item Name (from C3 Item 1)": ["Spear of Shojin"],
+            "href": "https://www.tfthandbook.com#4%20Trick%204%20Jugg"
+        }},
+        {"id": "rec2", "fields": {
+            "Comp Name": "Hidden Jugg", "Comp Tier": "Hidden",
+            "Team Planner Code": "024024473f63fa43743f442420435000TFTSet19",
+            "Champ Name (from Featured Champion)": ["Zac"],
+            "href": "https://www.tfthandbook.com#Hidden%20Jugg"
+        }}
+    ])
+}
+
+#[test]
+fn casita_comps_parse_tiers_variants_and_resolve_names() {
+    let catalog = test_catalog();
+    let comps = parse::casita_comps(&casita_list_state(), Some(&catalog)).unwrap();
+    assert_eq!(comps.len(), 4);
+    let tier = |value: &str| comps.iter().filter(|comp| comp.tier.as_deref() == Some(value)).count();
+    assert_eq!((tier("S"), tier("A"), tier("X")), (2, 1, 1));
+
+    let jaxd = comps.iter().find(|comp| comp.id == "lacasita:edm-jax").unwrap();
+    assert_eq!(jaxd.name, "JAXD");
+    assert_eq!(jaxd.source, Source::LaCasita);
+    assert_eq!(jaxd.main_champion.as_deref(), Some("DA_Jax19"));
+    assert_eq!(jaxd.units.len(), 9);
+    assert_eq!(jaxd.units[0].items, ["DA_SpearOfShojin", "DA_BlueBuff"]);
+    assert_eq!(jaxd.style.as_deref(), Some("2-Cost Reroll"));
+    assert_eq!(jaxd.difficulty.as_deref(), Some("easy"));
+    assert_eq!(jaxd.variant_group.as_deref(), Some("group-jax"));
+    assert_eq!(jaxd.variant_order, Some(0));
+    assert_eq!(jaxd.augments, ["DA_Ascension", "DA_PartialAscension", "DA_BoosterPackPlus"]);
+    assert!(jaxd.units.iter().all(|unit| unit.api_name.starts_with("DA_")));
+    assert!(jaxd.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
+    assert_eq!(jaxd.source_url, "https://lacasitadeltft.com/en/tierlist/comps/19/edm-jax");
+    assert!(jaxd.traits.iter().any(|row| row.api_name == "DA_Bodyguard19"));
+
+    let alt = comps.iter().find(|comp| comp.id == "lacasita:edm-jax-alt").unwrap();
+    assert_eq!(alt.variant_order, Some(1));
+    assert_eq!(alt.variant_group, jaxd.variant_group);
+
+    let vayne = comps.iter().find(|comp| comp.id == "lacasita:jugg-vayne").unwrap();
+    assert_eq!(vayne.units.len(), 3);
+    assert!(!vayne.units.iter().any(|unit| unit.api_name.contains("missing")));
+
+    let akali = comps.iter().find(|comp| comp.id == "lacasita:akali-crown").unwrap();
+    assert_eq!(akali.units[0].api_name, "DA_AkaliKDA19");
+    assert!(!serde_json::to_string(&comps).unwrap().contains("SET19_"));
+}
+
+#[test]
+fn casita_detail_keeps_positions_stars_items_and_builds() {
+    let catalog = test_catalog();
+    let comp = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    assert_eq!(comp.units.len(), 9);
+    let unit = |id: &str| comp.units.iter().find(|unit| unit.api_name == id).unwrap();
+    let expected = [
+        ("DA_Jax19", 7),
+        ("DA_Vi19", 3),
+        ("DA_Nasus19", 1),
+        ("DA_Lillia19", 2),
+        ("DA_KSante19", 4),
+        ("DA_Tibbers19", 5),
+        ("DA_Leona19", 15),
+        ("DA_Seraphine19_Indie", 21),
+        ("DA_Zeri19", 23),
+    ];
+    for (id, board_index) in expected {
+        assert_eq!(unit(id).board_index, Some(board_index), "{id}");
+    }
+    assert!(comp.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
+    assert_eq!(unit("DA_Jax19").stars, Some(3));
+    assert_eq!(unit("DA_Jax19").items, ["DA_TitansResolve", "DA_Bloodthirster"]);
+    assert_eq!(unit("DA_Nasus19").items, ["DA_WarmogsArmor", "DA_GargoyleStoneplate"]);
+    assert_eq!(comp.augments, ["DA_Ascension", "DA_PartialAscension"]);
+    assert_eq!(comp.early_units[0].api_name, "DA_Jax19");
+    assert_eq!(comp.alt_builds[0].items, ["DA_Bloodthirster", "DA_GiantSlayer"]);
+    let trait_row = |id: &str| comp.traits.iter().find(|row| row.api_name == id).unwrap();
+    assert_eq!(trait_row("DA_Bodyguard19").level, 3);
+    assert_eq!(trait_row("DA_Bodyguard19").count, Some(6));
+    assert_eq!(trait_row("DA_KDA19").level, 2);
+    assert_eq!(trait_row("DA_KDA19").count, Some(5));
+    assert_eq!(trait_row("DA_Indie19").count, Some(2));
+    assert_eq!(trait_row("DA_Zeri19_UniqueTrait").count, Some(1));
+    assert!(!serde_json::to_string(&comp).unwrap().contains("SET19_"));
+}
+
+#[test]
+fn handbook_comps_decode_team_planner_codes_and_attach_items() {
+    let catalog = test_catalog();
+    let comps = parse::handbook_comps(&handbook_records(), Some(&catalog)).unwrap();
+    assert_eq!(comps.len(), 2);
+    assert_eq!(comps[0].tier.as_deref(), Some("A"));
+    assert_eq!(comps[1].tier.as_deref(), Some("X"));
+    let comp = &comps[0];
+    assert_eq!(comp.source, Source::TftHandbook);
+    assert_eq!(comp.set, Some(19));
+    assert_eq!(comp.units.len(), 9);
+    assert_eq!(comp.main_champion.as_deref(), Some("DA_Vayne19"));
+    assert_eq!(comp.source_url, "https://www.tfthandbook.com#4%20Trick%204%20Jugg");
+    let vayne = comp.units.iter().find(|unit| unit.api_name == "DA_Vayne19").unwrap();
+    assert_eq!(vayne.items, ["DA_GuinsoosRageblade", "DA_LastWhisper", "DA_GiantSlayer"]);
+    let zack = comp.units.iter().find(|unit| unit.api_name == "DA_Zac19").unwrap();
+    assert_eq!(zack.items, ["DA_GargoyleStoneplate"]);
+    let draven = comp.units.iter().find(|unit| unit.api_name == "DA_Draven19").unwrap();
+    assert_eq!(draven.items, ["DA_SpearOfShojin"]);
+    let mut cells = std::collections::BTreeSet::new();
+    assert!(comp.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28 && cells.insert(index))));
+    let trait_row = |id: &str| comp.traits.iter().find(|row| row.api_name == id).unwrap();
+    assert_eq!(trait_row("DA_Trickshot19").level, 3);
+    assert_eq!(trait_row("DA_Trickshot19").count, Some(4));
+    assert_eq!(trait_row("DA_Juggernaut19").level, 2);
+    assert_eq!(trait_row("DA_Juggernaut19").count, Some(4));
+    assert_eq!(trait_row("DA_DemonVision19").count, Some(3));
+    assert_eq!(trait_row("DA_Pentakill19").count, Some(3));
+    assert_eq!(trait_row("DA_Illbeats19").count, Some(2));
+    assert!(!serde_json::to_string(&comps).unwrap().contains("SET19_"));
+}
+
+#[test]
+fn team_planner_code_decodes_set_19_codes() {
+    let (set, names) = parse::decode_team_planner("024024473f63fa43743f442420435000TFTSet19").unwrap();
+    assert_eq!(set, 19);
+    assert_eq!(names, ["Gnar", "Olaf", "Braum", "Draven", "Vayne", "Yorick", "Zac", "Pyke", "Twisted Fate"]);
+    assert!(parse::decode_team_planner("not a code").is_none());
+}
+
+#[test]
+fn ng_state_extracts_inline_json() {
+    let html = r#"<html><body><script id="ng-state" type="application/json">{"setId":19}</script></body></html>"#;
+    assert_eq!(parse::ng_state(html).unwrap()["setId"], 19);
+    assert!(parse::ng_state("<html></html>").is_err());
+}
+
+#[test]
+fn auto_place_fronts_tanks_and_puts_the_carry_in_a_back_corner() {
+    let catalog = test_catalog();
+    let unit = |api_name: &str| super::model::Unit {
+        api_name: api_name.into(), stars: None, items: Vec::new(), board_index: None,
+    };
+    let mut units = vec![
+        unit("DA_Vayne19"), unit("DA_Seraphine19_Indie"), unit("DA_Nasus19"), unit("DA_Jax19"),
+    ];
+    parse::auto_place(&mut units, Some("DA_Vayne19"), Some(&catalog));
+    let cell = |id: &str| units.iter().find(|unit| unit.api_name == id).unwrap().board_index.unwrap();
+    assert_eq!(cell("DA_Vayne19"), 21);
+    assert_eq!(cell("DA_Seraphine19_Indie"), 27);
+    assert!(cell("DA_Nasus19") < 7);
+    assert!(cell("DA_Jax19") < 7);
+    assert_eq!(units.iter().map(|unit| unit.board_index.unwrap()).collect::<std::collections::BTreeSet<_>>().len(), 4);
+
+    let mut placed = vec![super::model::Unit {
+        api_name: "DA_Vayne19".into(), stars: None, items: Vec::new(), board_index: Some(10),
+    }];
+    parse::auto_place(&mut placed, None, Some(&catalog));
+    assert_eq!(placed[0].board_index, Some(10));
+}
+
+#[test]
+fn shared_name_resolver_covers_la_casita_and_handbook_names() {
+    let catalog = test_catalog();
+    let index = parse::CatalogIndex::new(&catalog);
+    let champions = [
+        "Jax", "Vi", "K'Sante", "Nunu & Willump", "Akali (K/DA)", "Akali (True Damage)",
+        "Dr. Mundo", "Twisted Fate",
+    ];
+    let items = [
+        "Spear of Shojin", "Titan's Resolve", "Guinsoo's Rageblade", "Bodyguard Emblem",
+        "Warmog's Armor", "Crownguard", "Statikk Shiv", "Giant Slayer",
+    ];
+    let augments = ["Ascension", "Partial Ascension", "Booster Pack+", "Heroic Grab Bag++"];
+    let raw = champions.len() + items.len() + augments.len();
+    let unmatched = champions.iter().filter(|name| index.champion(name).is_none()).count()
+        + items.iter().filter(|name| index.item(name).is_none()).count()
+        + augments.iter().filter(|name| index.augment(name).is_none()).count();
+    assert!(unmatched * 20 <= raw, "unmatched {unmatched}/{raw}");
+    for name in items {
+        let id = index.item(name).unwrap_or_else(|| panic!("{name} did not resolve"));
+        assert!(
+            catalog.assets.items[&id].icon_url.is_some(),
+            "{name} resolved to {id} without an icon"
+        );
+    }
+    assert_eq!(index.champion("Akali (K/DA)").as_deref(), Some("DA_AkaliKDA19"));
+    assert_eq!(index.champion("Akali (True Damage)").as_deref(), Some("DA_Akali_TrueDamage19"));
+    assert_eq!(index.augment("SET19_augment-booster-pack-plus").as_deref(), Some("DA_BoosterPackPlus"));
+    assert_eq!(index.item("TFT_Item_Artifact_Dawncore").as_deref(), None);
+    assert_eq!(index.trait_name("Bodyguard").as_deref(), Some("DA_Bodyguard19"));
+
+    let mut iconless = test_catalog();
+    iconless.assets.items.get_mut("DA_GiantSlayer").unwrap().icon_url = None;
+    assert_eq!(parse::CatalogIndex::new(&iconless).item("Giant Slayer"), None);
+}
+
 #[test]
 #[ignore = "Checks current public provider contracts over the network."]
 fn live_tft_provider_contracts() {
@@ -427,10 +802,27 @@ fn live_tft_provider_contracts() {
                     .await
                     .unwrap()
                     .is_empty());
+                assert!(!super::tft_comps(Some(Source::LaCasita))
+                    .await
+                    .unwrap()
+                    .is_empty());
                 assert!(!super::tft_comps(Some(Source::MetaTft))
                     .await
                     .unwrap()
                     .is_empty());
+                assert!(!super::tft_comps(Some(Source::TftHandbook))
+                    .await
+                    .unwrap()
+                    .is_empty());
+                let handbook = super::tft_comps(Some(Source::TftHandbook)).await.unwrap();
+                assert!(handbook.iter().any(|comp| !comp.traits.is_empty()));
+                let detail = super::tft_comp_detail("lacasita:edm-jax".into())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert!(detail.units.iter().any(|unit| unit.board_index.is_some()));
+                assert!(detail.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
+                assert!(detail.traits.len() >= 4);
                 let ratings = super::tft_augment_ratings().await.unwrap();
                 for provider in [Source::TftAcademy, Source::MetaTft, Source::TftHandbook] {
                     assert!(ratings.iter().any(|row| row.provider == provider));
