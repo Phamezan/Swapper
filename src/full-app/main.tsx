@@ -1,5 +1,5 @@
 import { displayPatch } from "../patchDisplay";
-import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Activity, lazy, memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { MotionConfig } from "motion/react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -43,16 +43,39 @@ import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import { GameSwitch, SidebarFoot } from "./GameSwitch";
 import { APP_PAGES, GAMES, appPage, gameEntry, gameGroups, gameOf, gamePages, readGame, rememberGame, type AppPage, type GameId, type Location } from "./gameNavigation";
 
-const Champions = lazy(() => import("./Champions"));
+function preloadPage<Props extends object>(load: () => Promise<{ default: ComponentType<Props> }>) {
+  let pending: ReturnType<typeof load> | undefined;
+  const preload = () => {
+    if (pending) return pending;
+    const request = load();
+    // Let React read the same promise synchronously once the idle import settles.
+    void request.then(
+      value => { Object.assign(request, { status: "fulfilled", value }); },
+      reason => { Object.assign(request, { status: "rejected", reason }); },
+    );
+    pending = request;
+    return request;
+  };
+  function Page(props: Props) {
+    const Component = use(preload()).default;
+    return <Component {...props} />;
+  }
+  return [Page, preload] as const;
+}
+
+const [Champions, preloadChampions] = preloadPage(() => import("./Champions"));
 const PatchNotes = lazy(() => import("./PatchNotes"));
 const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps })));
-const TftComps = lazy(() => import("./tft/TftComps"));
+const loadTftComps = () => import("./tft/TftComps");
+const [TftComps, preloadTftComps] = preloadPage(loadTftComps);
 const TftTools = lazy(() => import("./tft/TftTools"));
 const TftPatchNotes = lazy(() => import("./tft/TftPatchNotes"));
 const TftDashboard = lazy(() => import("./tft/TftDashboard"));
 const TftOverlaySettings = lazy(() => import("./tft/TftOverlaySettings"));
 const MatchDetail = lazy(() => import("./MatchDetail"));
 const PlayerPage = lazy(() => import('./PlayerPage'));
+const HostedApp = memo(FlyoutApp);
+const LeagueDashboard = memo(Dashboard);
 type HostedPage = AppPage | typeof DRAFT_PAGE;
 // Pages hosted by the flyout's own App component, and the App view each opens.
 const appViews: Record<HostedPage, View> = { Accounts: "accounts", "Champion select": "runes", Settings: "settings" };
@@ -82,9 +105,18 @@ function App() {
   const restoreScroll = useRef(false);
   const tftRef = useRef<HTMLElement>(null);
   const tftVisited = useRef(false);
+  const tftCompsVisited = useRef(false);
   const tftVisible = game === "tft" && page !== "app";
   if (tftVisible) tftVisited.current = true;
-  const tftPage = tftVisible ? page : lastPages.current.tft ?? "TFT Comps";
+  const tftPage = tftVisible ? page : lastPages.current.tft ?? gameEntry("tft").home;
+  if (tftVisible && tftPage === "TFT Comps") tftCompsVisited.current = true;
+  useEffect(() => {
+    const idle = requestIdleCallback(() => {
+      void preloadChampions().catch(() => {});
+      void preloadTftComps().catch(() => {});
+    }, { timeout: 500 });
+    return () => cancelIdleCallback(idle);
+  }, []);
   const [appView, setAppView] = useState<View>("accounts");
   const [request, setRequest] = useState<FullAppBridge["request"]>(null);
   // Set by the account picker's Reorder; Accounts clears it once it enters reorder mode.
@@ -111,6 +143,9 @@ function App() {
     target = draftRoute(target) as Location;
     const nextGame = gameOf(target) ?? context ?? gameRef.current;
     const from = currentRef.current;
+    if (target === "TFT Comps" && from !== target) {
+      void loadTftComps().then(module => module.prefetchTftComps()).catch(() => {});
+    }
     const restoringGame = nextGame !== gameRef.current || appPage(from);
     if (restoringGame || appPage(target)) {
       const scroller = gameRef.current === "tft" ? tftRef.current : mainRef.current;
@@ -320,7 +355,14 @@ function App() {
       void stop.then(unlisten => unlisten());
     };
   }, []);
-  const openChampion = (champion: ChampionOption) => { setFocus({ champion }); go("Tier list & Builds"); };
+  const openChampion = useCallback((champion: ChampionOption) => { setFocus({ champion }); go("Tier list & Builds"); }, [go]);
+  const openDashboardChampion = useCallback((id: number, name: string) => openChampion({ id, name }), [openChampion]);
+  const openDashboardMatch = useCallback((game: Game) => {
+    const target = `Match:${game.id}` as const;
+    visitedMatches.current.set(target, game);
+    go(target);
+  }, [go]);
+  const openLive = useCallback(() => go(DRAFT_PAGE), [go]);
   const championNames = useMemo(() => new Map(champions.map(c => [c.id, c.name])), [champions]);
   const snapshot = view?.snapshot;
   const rank = snapshot?.rank;
@@ -368,7 +410,8 @@ function App() {
   const dockState = clientState({ target: dockTarget, health: clientHealth, running, switching: Boolean(switching), restarting: Boolean(switching?.restart), inChampSelect, inGame });
   // Account cards say Launch or Reload from the same state the dock shows.
   const dockClosed = dockState === "closed";
-  const fullAppBridge = useMemo(() => ({ ...bridge, clientClosed: dockClosed, active: page === "app", cards, activeRank }), [bridge, dockClosed, page, cards, activeRank]);
+  const hosted = page === "app";
+  const fullAppBridge = useMemo(() => ({ ...bridge, clientClosed: dockClosed, active: hosted, cards, activeRank }), [bridge, dockClosed, hosted, cards, activeRank]);
   // Mid-switch the sidebar shows the account being signed into; a snapshot of another account never shows.
   const shownAccount = (switching && accounts?.accounts.find(account => account.id === switching.id)) || activeAccount;
   const ownSnapshot = !switching && snapshot && (!shownAccount?.riotId || snapshot.summoner.riotId.toLowerCase() === shownAccount.riotId.toLowerCase()) ? snapshot : null;
@@ -416,12 +459,13 @@ function App() {
   }, [current, game, inChampSelect, inGame, accounts?.customMods]);
 
   const hostedView = page === "app" ? appView : null;
+  const showingDashboard = leagueVisible && leaguePage === "Dashboard";
   useLayoutEffect(() => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
-    const pane = page === "app" ? embedRef.current?.querySelector(".main-panel") : leagueVisible ? mainRef.current : null;
+    const pane = hostedView ? embedRef.current?.querySelector(".main-panel")
+      : showingDashboard ? mainRef.current : null;
     if (!pane) return;
-    // Keep the hosted app and the VOD player mounted across navigation.
     const animations = Array.from(pane.children)
       .filter(child => !child.classList.contains("mv-mini-host") && (child as HTMLElement).style.display !== "none")
       .map(child => child.animate(
@@ -431,7 +475,7 @@ function App() {
     const cancel = () => animations.forEach(animation => animation.cancel());
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
-  }, [page, hostedView, leagueVisible]);
+  }, [hostedView, showingDashboard]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
   const gameInfo = gameEntry(game);
   const trail = locationTrail(current, leagueVisible ? { champion: locationChampion?.name, matchPlayer, match: selectedMatch ? {
@@ -452,7 +496,7 @@ function App() {
       onPickChampion={openChampion} onPickPage={page => go(page as Location)} snapshot={snapshot}
       onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
       target={dockTarget} state={dockState} showHint={current !== "Accounts"}
-      onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenLive={() => go(DRAFT_PAGE)} />
+      onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenLive={openLive} />
     <div className="dashboard-shell">
       {activeBackdropSrc && <AmbientArt src={activeBackdropSrc} kind={backdropKind} />}
       <aside className="sidebar dash-scope">
@@ -482,7 +526,7 @@ function App() {
       </aside>
       {restartDialog}
       {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} artwork={<Puffball state={switching.restart ? "loading" : "switching"} size={112} />} />}
-      <div ref={embedRef} className="full-app-embed" style={page === "app" ? undefined : { display: "none" }}><FlyoutApp fullApp={fullAppBridge} /></div>
+      <div ref={embedRef} className="full-app-embed" style={hosted ? undefined : { display: "none" }}><HostedApp fullApp={fullAppBridge} /></div>
       <main ref={mainRef} className={leagueVisible ? "dashboard-main dash-scope" : "mv-background-host"} aria-label="League">
         <Activity mode={leagueVisible ? "visible" : "hidden"}>
         {/* Champion and result show once, in the Overview hero and the location trail; the header carries the match facts. */}
@@ -493,9 +537,8 @@ function App() {
             actions={leaguePage === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
-          ? snapshot ? <Dashboard snapshot={snapshot} phase={phase} justEnded={ended} onOpenLive={() => go(DRAFT_PAGE)}
-              onOpenChampion={(id, name) => openChampion({ id, name })}
-              onOpenMatch={game => { const target = `Match:${game.id}` as const; visitedMatches.current.set(target, game); go(target); }} />
+          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} justEnded={ended} onOpenLive={openLive}
+              onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
             : <EmptyState artwork={<Puffball state="sleeping" size={120} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
@@ -524,6 +567,9 @@ function App() {
       {tftVisited.current && <Activity mode={tftVisible ? "visible" : "hidden"}>
         <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
           {launchError && error && <Notice tone="error">{error}</Notice>}
+          {tftCompsVisited.current && <Activity mode={tftPage === "TFT Comps" ? "visible" : "hidden"}>
+            <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>
+          </Activity>}
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
             : tftPage === "TFT Tools"
@@ -532,7 +578,7 @@ function App() {
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
             : tftPage === "TFT Dashboard"
               ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard /></Suspense>
-              : <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>}
+              : null}
         </main>
       </Activity>}
     </div>

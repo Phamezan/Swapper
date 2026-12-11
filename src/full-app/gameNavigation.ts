@@ -31,13 +31,13 @@ export const GAMES = [
   {
     id: "tft", name: "Teamfight Tactics", label: "TFT", icon: "tft", home: "TFT Comps",
     groups: [
-      { label: "Comps", pages: [
+      { label: "TFT", pages: [
+        { id: "TFT Dashboard", label: "Dashboard", icon: DashboardIcon },
         { id: "TFT Comps", label: "Comps", icon: CompsIcon },
         { id: "TFT Tools", label: "Tools", icon: WrenchIcon },
         { id: "TFT Overlay", label: "Overlay", icon: DraftIcon },
       ] },
-      { label: "Overview", pages: [
-        { id: "TFT Dashboard", label: "Dashboard", icon: DashboardIcon },
+      { label: "Updates", pages: [
         { id: "TFT Patch notes", label: "Patch notes", icon: PatchNotesIcon },
       ] },
     ],

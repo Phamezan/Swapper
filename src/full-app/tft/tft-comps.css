@@ -134,6 +134,7 @@
 .tft-card:has(.tft-open-card:active), .tft-card:has(.tft-card-stage:active) { transform: scale(.985); }
 .tft-card-stage {
   container-type: inline-size;
+  content-visibility: auto;
   position: relative;
   display: grid;
   align-items: center;
@@ -146,6 +147,7 @@
   border-radius: calc(var(--ui-radius-md) - 1px) calc(var(--ui-radius-md) - 1px) 0 0;
   overflow: clip;
 }
+.tft-card-board { position: absolute; inset: 0; display: grid; align-items: center; }
 .tft-card-stage .tft-board, .tft-carry { transition: transform 220ms var(--tft-flight), opacity 220ms var(--tft-flight); }
 .tft-card-stage[data-covered="true"] .tft-board { opacity: .25; transform: scale(.94); }
 .tft-card:has(:focus-visible) .tft-card-stage[data-covered="true"] .tft-board,
