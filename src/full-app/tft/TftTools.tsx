@@ -494,7 +494,7 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
   if (table.id === "augment-list") return <AugmentList assets={assets} matches={matches} />;
   if (table.id === "golden-egg") return <div className="tool-egg">
     <aside><img src={GOLDEN_EGG_ICON} alt="" /><strong>The Golden Egg</strong><span>11 rounds to hatch</span>
-      <p>Player combat wins take one round off. In 19.1, a PvE win counts for two.</p>
+      <p>Gain a golden egg that hatches in 11 rounds for a huge amount of loot. Winning a player combat takes an extra round off the timer. Since 19.1, PvE wins also count for 2.</p>
     </aside>
     <RewardRows rows={GOLDEN_EGG} group={table.id} matches={matches} cards />
   </div>;

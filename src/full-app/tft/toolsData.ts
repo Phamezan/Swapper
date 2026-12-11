@@ -32,7 +32,7 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "recipes", tab: "items", title: "Item recipes", blurb: "", sources: ["PivotTFT", "TFTAcademy"] },
   { id: "augment-odds", tab: "augments", title: "Augment tier odds", blurb: "Pick 2-1 and 3-2. The 4-2 odds update.", sources: ["TFTAcademy", "MetaTFT", "LittleBuddyBot"] },
   { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Ranked augments by source.", sources: ["TFTAcademy", "MetaTFT"] },
-  { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "Hatches after 11 rounds. A player-combat win takes one round off. Since 19.1, a PvE win counts for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
+  { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "A golden egg that hatches in 11 rounds for a huge amount of loot. Player-combat wins take an extra round off; since 19.1, PvE wins count for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "cheat-code", tab: "augments", title: "Cheat Code", blurb: "Starting in Stage 2, get a code each stage. Complete it in order once for a reward.", sources: ["MetaTFT", "TFT Flow"] },
   { id: "orbs", tab: "loot", title: "Loot orb contents", blurb: "Open a tier and stage for its reward bundles.", sources: ["TFT Flow"] },
   { id: "pve", tab: "loot", title: "PvE loot distribution", blurb: "Loot rolls and boss checkpoints.", sources: ["TFT Flow"] },
