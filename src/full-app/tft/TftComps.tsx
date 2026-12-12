@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pin } from "lucide-react";
 import { Popover } from "radix-ui";
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -72,13 +72,14 @@ function storedView(): OverviewView {
   return saved === "cards" || saved === "strip" || saved === "compact" ? saved : "compact";
 }
 
-function VariantPopover({ group, activeId, onPick }: { group: CompGroup; activeId: string; onPick: (id: string) => void }) {
+function VariantPopover({ group, assets, activeId, onPick }: { group: CompGroup; assets?: Assets; activeId: string; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const extra = group.variants.length - 1;
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger asChild>
       <button type="button" className="tft-more" onClick={event => event.stopPropagation()}>
         +{extra}<span className="pn-sr"> {extra === 1 ? "variant" : "variants"}</span>
+        <ChevronDown size={12} aria-hidden />
       </button>
     </Popover.Trigger>
     <Popover.Portal><Popover.Content className="fa-picker-popover tft-var-popover" align="start" sideOffset={6} collisionPadding={12}
@@ -87,8 +88,14 @@ function VariantPopover({ group, activeId, onPick }: { group: CompGroup; activeI
         const vTier = tierGroup(variant);
         return <button key={variant.id} type="button" className="tft-var-row" data-tier={vTier} aria-pressed={variant.id === activeId}
           onClick={() => { onPick(variant.id); setOpen(false); }}>
-          <i data-tier={vTier}>{vTier}</i>
+          <i aria-label={vTier === "X" ? "Situational" : `${vTier} tier`}>{vTier}</i>
           <span>{variant.name}</span>
+          <span className="tft-var-carries" aria-hidden>
+            {carries(variant).map(unit => <b key={unit.api_name}
+              style={{ "--tft-cost": `var(--ui-tft-cost-${assets?.champion_costs[unit.api_name]}, var(--ui-text-3))` } as CSSProperties}>
+              <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+            </b>)}
+          </span>
         </button>;
       })}
     </Popover.Content></Popover.Portal>
@@ -118,7 +125,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: 
       <div className="tft-card-info">
         <h3>
           <Tooltip label={comp.name}><Button variant="ghost" className="tft-button tft-open-card" type="button"><span>{comp.name}</span></Button></Tooltip>
-          {extra > 0 && <VariantPopover group={group} activeId={comp.id} onPick={setActiveId} />}
+          {extra > 0 && <VariantPopover group={group} assets={assets} activeId={comp.id} onPick={setActiveId} />}
         </h3>
         <div className="tft-meta"><CompStyle comp={comp} /></div>
         {traits.length > 0 && <div className="tft-traits tft-traits-compact">
