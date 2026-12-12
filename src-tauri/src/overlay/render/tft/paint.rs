@@ -25,6 +25,7 @@ pub(super) struct Canvas<'a> {
     pub scale: f32,
     pub height: i32,
     pub hover: Option<Action>,
+    pub drag: Option<&'a Drag>,
 }
 
 fn asset<'a>(p: &'a Panel, id: &str) -> Option<&'a Asset> {
@@ -274,7 +275,12 @@ impl Canvas<'_> {
         }
     }
     fn board(&mut self, y: i32, units: &[Unit], editable: bool, small: bool) -> Result<(), String> {
-        let (w, h, step) = if small { (38, 42, 37) } else { (48, 54, 49) };
+        let (w, h, step) = match (editable, small) {
+            (true, true) => (38, 40, 38),
+            (true, false) => (48, 52, 51),
+            (false, true) => (38, 42, 37),
+            (false, false) => (48, 54, 49),
+        };
         let origin = 293 - (w + 3) * 15 / 4;
         self.slab(
             [96, y - 7, 394, h + step * 3 + 18],
@@ -297,7 +303,7 @@ impl Canvas<'_> {
             let b = cell(i);
             let u = units.iter().find(|u| u.board_index == Some(i));
             let hit = if editable {
-                self.hit([b[0], b[1] + 2, w, step], Cell(i))
+                self.hit([b[0], b[1] + 2, w, step], Cell(i)) && self.drag.is_none()
             } else {
                 u.is_some_and(|u| self.hit(b, Detail(u.api_name.clone())))
             };
@@ -312,15 +318,55 @@ impl Canvas<'_> {
                 continue;
             };
             let [x, y, _, _] = cell(i);
-            if u.stars == Some(3) {
-                self.slab([x + w / 2 - 18, y - 3, 36, 13], 4, RAIL, None)?;
-                for j in 0..3 {
-                    self.glyph([x + w / 2 - 17 + j * 11, y - 2, 11, 11], Glyph::Star, GOLD)?;
+            if editable || u.stars == Some(3) {
+                let (stars, color) = if u.stars == Some(3) {
+                    (3, GOLD)
+                } else {
+                    (2, 0xffd5dce5)
+                };
+                let left = x + (w - stars * 11) / 2;
+                let top = if editable { y + 3 } else { y - 2 };
+                self.slab([left - 2, top, stars * 11 + 4, 12], 4, RAIL, None)?;
+                for j in 0..stars {
+                    let b = [left + j * 11, top, 11, 11];
+                    if editable {
+                        let r = self.rect(b);
+                        let pts = [
+                            (5, 0),
+                            (6, 3),
+                            (10, 4),
+                            (7, 6),
+                            (8, 10),
+                            (5, 8),
+                            (2, 10),
+                            (3, 6),
+                            (0, 4),
+                            (4, 3),
+                        ]
+                        .map(|(x, y)| PointF {
+                            X: r.X + r.Width * x as f32 / 10.,
+                            Y: r.Y + r.Height * y as f32 / 10.,
+                        });
+                        self.surface.with_brush(color, |brush| unsafe {
+                            GdipFillPolygon(
+                                self.surface.graphics,
+                                brush,
+                                pts.as_ptr(),
+                                10,
+                                FillModeAlternate,
+                            )
+                        })?;
+                    } else {
+                        self.glyph(b, Glyph::Star, color)?;
+                    }
                 }
             }
             if editable {
                 let done = self.panel.done.contains(&u.api_name);
-                if done || self.hover == Some(Cell(i)) || self.hover == Some(Done(i)) {
+                if done
+                    || (self.drag.is_none()
+                        && (self.hover == Some(Cell(i)) || self.hover == Some(Done(i))))
+                {
                     let b = [x + w - 17, y + 12, 18, 18];
                     self.hit(b, Done(i));
                     self.slab(b, 6, RAIL, Some(SAGE))?;
@@ -338,7 +384,18 @@ impl Canvas<'_> {
                 }
             }
         }
-        if units.is_empty() {
+        if editable && self.drag.is_some() {
+            if let Some(i) = self.drag.and_then(|d| d.target) {
+                let b = cell(i);
+                let points = hex_points(self.rect(b));
+                self.surface.with_pen(SAGE, 3. * self.scale, |pen| unsafe {
+                    GdipDrawPolygon(self.surface.graphics, pen, points.as_ptr(), 6)
+                })?;
+                if self.panel.at(i).is_none() {
+                    self.glyph(inset(b, 10), Glyph::Down, SAGE)?;
+                }
+            }
+        } else if units.is_empty() {
             let mid = y + step * 2 - 30;
             self.slab([141, mid, 304, 68], 10, BASE, Some(LINE))?;
             self.label([145, mid + 6, 296, 26], "Plan your team", 17, INK, true)?;
@@ -468,8 +525,8 @@ impl Canvas<'_> {
                     .map(|s| name(p, s))
                     .collect::<Vec<_>>()
                     .join(" ");
-                (n.to_lowercase().contains(&q) || names.to_lowercase().contains(&q))
-                    .then_some((id, cost, n, names))
+                let matched = n.to_lowercase().contains(&q) || names.to_lowercase().contains(&q);
+                Some((id, cost, n, names, matched))
             })
             .collect();
         list.sort_by(|a, b| {
@@ -486,19 +543,47 @@ impl Canvas<'_> {
         let top = bar + 45;
         let (cols, pitch) = roster_grid(self.height - top - 11, list.len());
         let left = 293 - cols * pitch / 2;
-        for (j, (id, _, _, _)) in list.into_iter().enumerate() {
+        let matches = list.iter().filter(|row| row.4).count();
+        for (j, (id, _, _, _, matched)) in list.into_iter().enumerate() {
             let x = left + j as i32 % cols * pitch;
             let y = top + j as i32 / cols * pitch;
             let hot = self.hit([x, y, pitch, pitch], Add(id.clone()));
             let selected = p.units.iter().any(|u| &u.api_name == id);
             let b = [x + 1, y + 1, pitch - 3, pitch - 3];
-            self.slab(b, 5, RAIL, Some(if hot { SAGE } else { self.cost(id) }))?;
+            let highlighted = !q.is_empty() && matched;
+            if highlighted {
+                self.slab(inset(b, -1), 6, SAGE, None)?;
+            }
+            self.slab(
+                b,
+                5,
+                RAIL,
+                Some(if hot || highlighted {
+                    SAGE
+                } else {
+                    self.cost(id)
+                }),
+            )?;
             self.icon(inset(b, 2), id)?;
             if selected {
                 self.slab([x, y, 16, 16], 4, 0xff15200d, Some(SAGE))?;
                 self.glyph([x + 1, y + 1, 14, 14], Glyph::Check, SAGE)?;
             }
+            if !matched && !hot {
+                self.slab(b, 5, 0xb70b0b0d, None)?;
+            }
         }
+        if !q.is_empty() {
+            self.fill([381, 48, 109, 26], BASE)?;
+            self.label(
+                [381, 48, 109, 26],
+                &format!("{matches} found"),
+                14,
+                if matches > 0 { SAGE } else { MUTED },
+                true,
+            )?;
+        }
+
         Ok(())
     }
     fn empty(&self, y: i32) -> Result<(), String> {
@@ -580,10 +665,6 @@ impl Canvas<'_> {
                 true,
             )?;
         }
-        let detail = match &self.hover {
-            Some(Detail(id)) => Some(id),
-            _ => p.detail.as_ref(),
-        };
         let bottom = self.height - 83;
         if let Some(t) = selected {
             rows.retain(|(tier, _)| *tier == t);
@@ -630,6 +711,10 @@ impl Canvas<'_> {
             }
         }
         self.slab([96, bottom, 394, 70], 8, RAIL, Some(LINE))?;
+        let detail = match &self.hover {
+            Some(Detail(id)) => Some(id),
+            _ => p.detail.as_ref(),
+        };
         if let Some(id) = detail {
             self.icon([103, bottom + 12, 44, 44], id)?;
             self.label([154, bottom + 4, 330, 24], name(p, id), 16, INK, false)?;
@@ -962,6 +1047,15 @@ impl Canvas<'_> {
                     true,
                 )?;
                 self.planner()?;
+                if let Some(drag) = self.drag {
+                    let x = if drag.x > 450 {
+                        drag.x - 51
+                    } else {
+                        drag.x + 7
+                    };
+                    self.portrait([x, drag.y - 42, 44, 49], &drag.id, true)?;
+                    return Ok(());
+                }
             }
             Tab::Guide | Tab::Tips => self.guide()?,
             _ => self.reference()?,

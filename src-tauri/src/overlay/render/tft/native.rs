@@ -123,7 +123,7 @@ impl Canvas<'_> {
 // the bundled Outfit face (OFL) provide 450 and 700 without installing fonts.
 pub(in crate::overlay::render) struct Typeface {
     collection: *mut GpFontCollection,
-    family: *mut GpFontFamily,
+    pub(super) family: *mut GpFontFamily,
 }
 impl Typeface {
     pub(super) fn new() -> Option<Self> {

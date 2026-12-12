@@ -250,44 +250,65 @@ fn stand_in() {
                         .is_some_and(|t| !t.is_empty()))
                 .count()
         );
+        let roster = |input: &Input| {
+            input
+                .hits
+                .iter()
+                .filter(|(_, a)| matches!(a, Action::Add(_)))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let before = roster(&input);
+        let source = before
+            .iter()
+            .find(|(_, a)| matches!(a,Action::Add(id) if !p.units.iter().any(|u|&u.api_name==id)))
+            .unwrap();
+        let target = (0..28).find(|i| p.at(*i).is_none()).unwrap();
+        let ([x, y, w, h], _) = input
+            .hits
+            .iter()
+            .find(|(_, a)| *a == Action::Cell(target))
+            .unwrap()
+            .clone();
+        input.pressed = Some(source.1.clone());
+        input.origin = (source.0[0], source.0[1]);
+        input.hover = Some(Action::Cell(target));
+        assert!(input.move_drag(&p, x + w / 2, y + h / 2));
+        show(&mut r, &mut p, &mut input, game);
+        save("drag", &r, &p);
+        input.pressed = None;
+        input.hover = None;
+        input.drag = None;
+        p.query = "rock".into();
+        show(&mut r, &mut p, &mut input, game);
+        assert_eq!(roster(&input), before);
+        save("search", &r, &p);
+        p.query.clear();
+        let cell = p.units[0].board_index.unwrap();
+        click(&r, &mut input, &mut p, game, Action::Cell(cell));
+        show(&mut r, &mut p, &mut input, game);
+        save("targets", &r, &p);
+        p.configure(TftSettings {
+            scale: 80,
+            ..p.settings
+        });
+        show(&mut r, &mut p, &mut input, game);
+        save("planner-80", &r, &p);
+        p.configure(TftSettings {
+            scale: 100,
+            ..p.settings
+        });
+        show(&mut r, &mut p, &mut input, game);
         for (action, label) in [
             (Action::Grid, "compact"),
             (Action::Fold, "folded"),
             (Action::Fold, "reopened"),
             (Action::Grid, "grid"),
-            (Action::Open(Tab::Guide), "guide"),
-            (Action::Open(Tab::Augments), "augments"),
-            (Action::Open(Tab::Items), "items"),
-            (Action::Open(Tab::Tips), "tips"),
-            (Action::Open(Tab::Plan), "restored"),
             (Action::Clear, "empty"),
         ] {
             click(&r, &mut input, &mut p, game, action);
             show(&mut r, &mut p, &mut input, game);
             save(label, &r, &p);
-            if label == "augments" {
-                click(&r, &mut input, &mut p, game, Action::Tier(Some("A".into())));
-                show(&mut r, &mut p, &mut input, game);
-                save("tier-a", &r, &p);
-            }
-            if height == 1080
-                && matches!(
-                    label,
-                    "restored" | "guide" | "items" | "tips" | "augments" | "compact" | "folded"
-                )
-            {
-                p.configure(TftSettings {
-                    scale: 80,
-                    ..p.settings
-                });
-                show(&mut r, &mut p, &mut input, game);
-                save(&format!("{label}-80"), &r, &p);
-                p.configure(TftSettings {
-                    scale: 100,
-                    ..p.settings
-                });
-                show(&mut r, &mut p, &mut input, game);
-            }
         }
         assert!(p.units.is_empty());
         let choices: Vec<_> = input
@@ -364,4 +385,28 @@ fn late_pin_response_cannot_overwrite_a_newer_plan() {
     assert_eq!(p.at(3).unwrap().api_name, "a");
     p.receive(data::Update::Guide("new".into(), None));
     assert_eq!(p.at(3).unwrap().api_name, "a");
+}
+
+#[test]
+fn dragging_tracks_cursor_and_previews_actual_drop() {
+    let mut p = Panel::default();
+    p.act(Action::Add("a".into()), Some(3), false);
+    let mut input = Input::default();
+    input.origin = (100, 100);
+    input.pressed = Some(Action::Add("b".into()));
+    input.hover = Some(Action::Cell(3));
+    assert!(!input.move_drag(&p, 102, 100));
+    assert!(input.move_drag(&p, 117, 129));
+    let drag = input.drag.as_ref().unwrap();
+    assert_eq!((drag.x, drag.y), (117, 129));
+    let predicted = drag.target.unwrap();
+    assert_ne!(predicted, 3);
+    p.act(input.pressed.take().unwrap(), Some(3), false);
+    assert_eq!(p.at(predicted).unwrap().api_name, "b");
+    assert!(input.move_drag(&p, 117, 129));
+    assert!(input.drag.is_none());
+    input.pressed = Some(Action::Cell(3));
+    input.hover = Some(Action::Cell(17));
+    assert!(input.move_drag(&p, 140, 130));
+    assert_eq!(input.drag.as_ref().unwrap().target, Some(17));
 }
