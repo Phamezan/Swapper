@@ -52,6 +52,7 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   const rows = meta(games);
   assert.equal(rows.comps[0].id, "Ahri");
   assert.equal(rows.comps[0].traits[0].id, "KDA");
+  assert.equal(rows.comps[0].traits[0].style, 3);
   assert.equal(rows.comps[0].games, 2);
   assert.equal(gamesLabel(1), "1 game");
   assert.equal(gamesLabel(24), "24 games");
