@@ -256,11 +256,11 @@ function Recent({ games }: { games: SavedGame[] }) {
   if (recent.avgPlace == null || recent.top4 == null) return null;
   return <section className="tft-dash-form">
     <div><h2>Last {recent.games}</h2><small>Newest first</small></div>
+    <div><small>Avg place</small><b>{recent.avgPlace.toFixed(2)}</b></div>
+    <div><small>Top 4</small><b>{pct(recent.top4)}</b></div>
     <div className="tft-dash-strip">
       {recent.strip.map((place, index) => <Place key={index} place={place} />)}
     </div>
-    <div><small>Avg place</small><b>{recent.avgPlace.toFixed(2)}</b></div>
-    <div><small>Top 4</small><b>{pct(recent.top4)}</b></div>
   </section>;
 }
 
@@ -399,7 +399,6 @@ export default function TftDashboard() {
       </section>}
       <Stats games={data.games} lp={seasonLp} />
     </div>
-    <Recent games={data.games} />
     <div className="tft-dash-grid">
       <section className="tft-dash-history">
         <header>
@@ -441,16 +440,19 @@ export default function TftDashboard() {
         </div>}
         </div>
       </section>
-      <section className="tft-dash-meta">
-        <header>
-          <h2>Most played</h2>
-          <small>Avg place</small>
-        </header>
-        <div className="tft-dash-tabs" role="group" aria-label="Meta breakdown">
-          {(Object.keys(TABS) as Tab[]).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={tab === name} onClick={() => setTab(name)}>{TABS[name]}</Button>)}
-        </div>
-        <MetaList rows={rows[tab]} assets={assets} tab={tab} />
-      </section>
+      <div className="tft-dash-side">
+        <Recent games={data.games} />
+        <section className="tft-dash-meta">
+          <header>
+            <h2>Most played</h2>
+            <small>Avg place</small>
+          </header>
+          <div className="tft-dash-tabs" role="group" aria-label="Meta breakdown">
+            {(Object.keys(TABS) as Tab[]).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={tab === name} onClick={() => setTab(name)}>{TABS[name]}</Button>)}
+          </div>
+          <MetaList rows={rows[tab]} assets={assets} tab={tab} />
+        </section>
+      </div>
     </div>
   </div>;
 }
