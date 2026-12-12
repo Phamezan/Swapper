@@ -58,6 +58,10 @@ fn test_catalog() -> super::model::Catalog {
         test_item("DA_GargoyleStoneplate", "Gargoyle Stoneplate", None),
         test_item("DA_Morellonomicon", "Morellonomicon", None),
         test_item("DA_StatikkShiv", "Statikk Shiv", None),
+        test_item("DA_VoidStaff", "Void Staff", None),
+        test_item("DA_VoidStaffRadiant", "Radiant Void Staff", None),
+        test_item("DA_HextechGunbladeRadiant", "Radiant Hextech Gunblade", None),
+        test_item("DA_StrikersFlail", "Striker's Flail", None),
         test_item("DA_LastWhisper", "Last Whisper", None),
         test_item("DA_GuinsoosRageblade", "Guinsoo's Rageblade", None),
         test_item("DA_GiantSlayer", "Giant Slayer", None),
@@ -820,6 +824,14 @@ fn shared_name_resolver_covers_la_casita_and_handbook_names() {
     assert_eq!(index.champion("Akali (True Damage)").as_deref(), Some("DA_Akali_TrueDamage19"));
     assert_eq!(index.augment("SET19_augment-booster-pack-plus").as_deref(), Some("DA_BoosterPackPlus"));
     assert_eq!(index.item("TFT_Item_Artifact_Dawncore").as_deref(), None);
+    // Old ids of renamed items: the plain Statikk Shiv id is Void Staff, the artifact is not.
+    assert_eq!(index.item("TFT_Item_StatikkShiv").as_deref(), Some("DA_VoidStaff"));
+    assert_eq!(index.item("TFT_Item_Artifact_StatikkShiv").as_deref(), Some("DA_StatikkShiv"));
+    assert_eq!(index.item("TFT_Item_PowerGauntlet").as_deref(), Some("DA_StrikersFlail"));
+    assert_eq!(index.item("TFT5_Item_StatikkShivRadiant").as_deref(), Some("DA_VoidStaffRadiant"));
+    assert_eq!(index.item("TFT5_Item_HextechGunbladeRadiant").as_deref(), Some("DA_HextechGunbladeRadiant"));
+    // Renamed to an item this catalog lacks: show nothing, not a namesake.
+    assert_eq!(index.item("TFT_Item_GuardianAngel").as_deref(), None);
     assert_eq!(index.trait_name("Bodyguard").as_deref(), Some("DA_Bodyguard19"));
 
     let mut iconless = test_catalog();
