@@ -1,5 +1,6 @@
 mod cache;
 pub(crate) mod dashboard;
+pub(crate) mod explorer;
 pub(crate) mod model;
 pub(crate) use parse::auto_place;
 mod parse;

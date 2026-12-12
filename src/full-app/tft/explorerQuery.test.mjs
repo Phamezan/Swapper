@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  addUnit, breakpointLabel, dropHeld, emptyQuestion, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, putTerm, questionParams,
+  requestKey, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, unitTerm, viewRequest, viewsFor,
+} from "./explorerQuery.ts";
+
+// Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
+const { catalog: assets, answers } = JSON.parse(readFileSync(new URL("./explorerFixture.json", import.meta.url), "utf8"));
+const KAYLE = "DA_Kayle19";
+const GUINSOO = "DA_GuinsoosRageblade";
+const JUGGERNAUT = "DA_Juggernaut19";
+const conditions = question => questionParams(question).slice(2).map(pair => pair.join("="));
+const ask = (...terms) => ({ ...emptyQuestion, terms });
+
+test("a question defaults to the last three days in Diamond and up", () => {
+  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER"]]);
+  assert.equal(questionParams({ ...emptyQuestion, rank: "challenger", days: 1 }).map(pair => pair[1]).join(" "), "1 CHALLENGER");
+});
+
+test("a 2-star Kayle with Guinsoo's asks for three items on her and that one in hand", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
+  assert.deepEqual(conditions(question), [`unit_tier_numitems_unique=${KAYLE}-1_2_3`, `unit_item_unique=${KAYLE}-1&${GUINSOO}-1`]);
+  assert.equal(viewRequest(question, "builds", KAYLE).path, `unit_builds/${KAYLE}`);
+});
+
+test("the same item twice asks for two copies, not for one twice", () => {
+  const question = holdItem(holdItem(ask(unitTerm(KAYLE)), KAYLE, GUINSOO), KAYLE, GUINSOO);
+  assert.deepEqual(conditions(question), [`unit_tier_numitems_unique=${KAYLE}-1_.*_.*`, `unit_item_unique=${KAYLE}-1&${GUINSOO}-2`]);
+});
+
+test("a unit holds three items at most", () => {
+  const full = [1, 2, 3, 4].reduce(question => holdItem(question, KAYLE, GUINSOO), ask(unitTerm(KAYLE)));
+  assert.equal(full.terms[0].held.length, 3);
+  assert.deepEqual(viewsFor(full.terms[0]), ["units", "traits", "levels"]);
+  assert.equal(dropHeld(full, KAYLE, 0).terms[0].held.length, 2);
+});
+
+test("steps ask for exactly one, or that one and everything above", () => {
+  assert.deepEqual(conditions(ask(traitTerm(JUGGERNAUT, 2))), [`trait=${JUGGERNAUT}_2`]);
+  assert.deepEqual(conditions(ask({ ...traitTerm(JUGGERNAUT, 7), step: { at: 7, up: true } })), [`trait=${JUGGERNAUT}_7,${JUGGERNAUT}_8`]);
+  // MetaTFT reads `8-9` as no level at all.
+  assert.deepEqual(conditions(ask({ ...levelTerm(9), step: { at: 9, up: true } })), ["level=9,10,11"]);
+  assert.deepEqual(conditions(ask(unitTerm(KAYLE, { stars: { at: 3, up: true } }))), [`unit_tier_numitems_unique=${KAYLE}-1_3_.*,${KAYLE}-1_4_.*`]);
+});
+
+test("clicking a step goes from exact to or more to any", () => {
+  const exact = nextStep(null, 2);
+  const more = nextStep(exact, 2);
+  assert.deepEqual([exact, more, nextStep(more, 2), nextStep(more, 3)], [{ at: 2, up: false }, { at: 2, up: true }, null, { at: 3, up: false }]);
+});
+
+test("boards without something leave its other conditions out", () => {
+  assert.deepEqual(conditions(ask(unitTerm(KAYLE, { not: true, full: true, held: [GUINSOO] }), itemTerm(GUINSOO, true))), [`unit_unique=!${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
+});
+
+test("only the first unit starts with three items, and adding it again keeps what was set", () => {
+  const two = addUnit(addUnit(emptyQuestion, KAYLE), "DA_Zac19");
+  assert.deepEqual(two.terms.map(term => term.full), [true, false]);
+  const again = addUnit(holdItem(two, KAYLE, GUINSOO), KAYLE, 2);
+  assert.equal(again.terms.length, 2);
+  assert.deepEqual([again.terms[0].held, again.terms[0].stars], [[GUINSOO], { at: 2, up: false }]);
+});
+
+test("questions never carry augments", () => {
+  const question = putTerm(putTerm(holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO), traitTerm(JUGGERNAUT, 1)), levelTerm(8));
+  assert.doesNotMatch(requestKey(totalRequest(question)), /augment/i);
+  assert.ok(searchTerms("augment", assets, null).every(hit => !/augment/i.test(hit.id)));
+});
+
+test("the MetaTFT link holds the same conditions", () => {
+  const question = putTerm(holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO), traitTerm(JUGGERNAUT, 2));
+  assert.equal(siteUrl(question, "builds"),
+    `https://www.metatft.com/explorer?tab=builds&unit=${KAYLE}-1_2_3&unit_item=${KAYLE}-1%26${GUINSOO}-1&trait=${JUGGERNAUT}_2`);
+});
+
+test("every captured row reads as something the catalog knows", () => {
+  const views = { unit_builds: "builds", unit_items_unique: "items", item_units_unique: "holders", units_unique: "units", traits: "traits", level: "levels" };
+  let rows = 0;
+  for (const [request, answer] of Object.entries(answers)) {
+    const view = views[request.split(/[/?]/)[0]];
+    if (!view) continue;
+    for (const [key] of answer.rows) {
+      if (key === null) continue; // The total, and boards with no trait at all.
+      const subject = rowSubject(view, key);
+      assert.ok(subject, `${view}: ${key}`);
+      if (subject.kind === "build") assert.ok(subject.items.every(id => assets.items[id]), key);
+      if (subject.kind === "unit") assert.ok(assets.champions[subject.id], key);
+      if (subject.kind === "item") assert.ok(assets.items[subject.id], key);
+      if (subject.kind === "trait") assert.ok(assets.traits[subject.id], key);
+      rows += 1;
+    }
+  }
+  assert.ok(rows > 500);
+});
+
+test("rows that repeat the question are left out", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO);
+  assert.equal(isNoise(question, "units", "", { kind: "unit", id: KAYLE, copy: 1 }), true);
+  assert.equal(isNoise(question, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 1 }), true);
+  assert.equal(isNoise(question, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 2 }), false);
+  // A second Kayle on the board brings her own build along.
+  const build = items => isNoise(question, "builds", KAYLE, { kind: "build", unit: KAYLE, items });
+  assert.deepEqual([build([GUINSOO, "DA_RedBuff", "DA_VoidStaff"]), build(["DA_AdaptiveHelm", "DA_RedBuff", "DA_VoidStaff"])], [false, true]);
+});
+
+test("a build shows what is still missing, counting copies", () => {
+  assert.deepEqual(missingItems(["a", "a", "b"], ["a"]), ["a", "b"]);
+  assert.deepEqual(missingItems(["a", "b", "c"], ["c", "a"]), ["b"]);
+});
+
+test("search understands stars, breakpoints, initials and levels", () => {
+  const first = (text, holder = null) => searchTerms(text, assets, holder)[0];
+  assert.deepEqual([first("kayle 2").id, first("2 kayle").stars], [KAYLE, 2]);
+  const jug = first("4 jug");
+  assert.deepEqual([jug.kind, jug.id, breakpointLabel(jug.id, jug.at, assets)], ["trait", JUGGERNAUT, "4"]);
+  assert.deepEqual([first("jg", KAYLE).id, first("jg", KAYLE).on], ["DA_JeweledGauntlet", KAYLE]);
+  assert.equal(first("level 8").at, 8);
+  assert.deepEqual([searchTerms("  ", assets, null), searchTerms("zzzz", assets, null)], [[], []]);
+});
+
+test("no two steps of a trait share a label", () => {
+  for (const [id, needs] of Object.entries(assets.trait_breakpoints)) {
+    const labels = needs.map((_, index) => breakpointLabel(id, index + 1, assets));
+    assert.equal(new Set(labels).size, labels.length, `${id}: ${labels}`);
+  }
+});

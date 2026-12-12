@@ -21,7 +21,7 @@ export const TOOL_TABS: { id: ToolTab; label: string }[] = [
   { id: "augments", label: "Augments" },
   { id: "loot", label: "Loot" },
   { id: "set19", label: "Set 19" },
-  { id: "explorer", label: "MetaTFT Explorer" },
+  { id: "explorer", label: "Stats explorer" },
 ];
 
 export type ToolTable = { id: string; tab: ToolTab; title: string; blurb: string; sources: FactSource[] };
@@ -52,8 +52,6 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "eight-bit", tab: "set19", title: "8-Bit high scores", blurb: "Team damage adds to the score. Miss Fortune's counts triple. Each checkpoint pays once.", sources: ["MetaTFT", "TFTAcademy"] },
   { id: "encounters", tab: "set19", title: "Opening encounters", blurb: "One encounter opens each game.", sources: ["TFTAcademy", "LittleBuddyBot"] },
 ];
-
-export const META_EXPLORER = "https://www.metatft.com/explorer";
 
 // Standard TFT, Set 19. Riot patch 14.9 base damage with the Stage 3 and 4 changes in 16.1.
 export const STAGE_DAMAGE = [0, 2, 6, 7, 10, 12, 17, 150];

@@ -7,6 +7,7 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { EmblemTables } from "./TftEmblems";
+import { TftExplorer } from "./TftExplorer";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
@@ -17,7 +18,7 @@ import { rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, recipeId, rewardId, type ToolHit } from "./toolsSearch";
 import {
   COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
-  FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, META_EXPLORER, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
+  FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
   PVE_GROUPS, RATING_ICONS, RATING_SOURCES, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_BAG, SHOP_COSTS, SHOP_LEVELS,
   TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
@@ -628,6 +629,7 @@ export default function TftTools() {
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
   const [assets, setAssets] = useState<Assets | null>(null);
+  const [assetsFailed, setAssetsFailed] = useState(false);
   const shop = useShopInputs();
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
@@ -637,7 +639,7 @@ export default function TftTools() {
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
-  useEffect(() => { void invoke<Assets>("tft_assets").then(setAssets, () => setAssets(null)); }, []);
+  useEffect(() => { void invoke<Assets>("tft_assets").then(setAssets, () => setAssetsFailed(true)); }, []);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);
@@ -678,7 +680,7 @@ export default function TftTools() {
     <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} />
     <div className="tool-tabs" role="tablist" aria-label="TFT tools" onKeyDown={onTabKey}>
       {TOOL_TABS.map(item => <Button variant="ghost" key={item.id} type="button" role="tab" aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1} onClick={() => openTab(item.id)}>
-        {item.label}{item.id === "explorer" && <ExternalLink size={14} />}
+        {item.label}
       </Button>)}
     </div>
     {tables.length > 1 && table && <nav className={tab === "augments" ? "tool-switch tool-augment-index" : "tool-switch tool-subnav"} aria-label={`${activeTab?.label} tables`}>
@@ -686,13 +688,7 @@ export default function TftTools() {
         {markFor(item.id)}{item.title}
       </Button>)}
     </nav>}
-    {tab === "explorer" ? <section className="tool-explorer">
-      <div className="tool-explorer-bar">
-        <Sources ids={["MetaTFT"]} />
-        <Button variant="ghost" type="button" className="tool-open" onClick={() => { void invoke("open_guide_source", { url: META_EXPLORER }).catch(() => {}); }}>Open in browser <ExternalLink size={14} /></Button>
-      </div>
-      <iframe className="tool-frame" title="MetaTFT Explorer" src={META_EXPLORER} />
-    </section> : table ? <>
+    {tab === "explorer" ? <TftExplorer assets={assets} assetsFailed={assetsFailed} /> : table ? <>
       {table.id !== "shop" && <header className="tool-head">
         <div><h2>
           {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>

@@ -1,6 +1,8 @@
 import type { Asset, Assets, Comp, CompList, Unit } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
+import explorer from "./explorerFixture.json";
+import { requestKey, type Request } from "./explorerQuery";
 
 const icons = "https://assets.tftacademy.com";
 const asset = (directory: string, id: string, name: string): Asset =>
@@ -358,9 +360,26 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_assets: ({ set }: Record<string, unknown>) => {
       if (set === 18 || set === 19) return patchAssets[set];
+      if (params.get("tft-tab") === "explorer") return explorer.catalog;
       if (params.has("tft-tab")) return { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
       return catalog;
     },
+    // Real MetaTFT answers for a short list of questions (scripts/build-tft-explorer-fixture.mjs).
+    // ?tft-state=offline, refused, changed, slow, stale or ranks shows the other states.
+    tft_explorer: async ({ request }: Record<string, unknown>) => {
+      const state = params.get("tft-state");
+      if (state === "slow") await new Promise(resolve => setTimeout(resolve, 6000));
+      if (state === "offline" || state === "refused" || state === "changed") throw state;
+      const answer = (explorer.answers as Record<string, { patch: string; rows: unknown[][] }>)[requestKey(request as Request)];
+      if (!answer) { console.info("No captured answer for", requestKey(request as Request)); throw "offline"; }
+      await new Promise(resolve => setTimeout(resolve, 250));
+      return {
+        rows: answer.rows.map(([key, places]) => ({ key, places })), patch: answer.patch,
+        ranks_used: state === "ranks" ? "CHALLENGER,GRANDMASTER,MASTER" : null,
+        fetched_at: Math.floor(Date.now() / 1000) - (state === "stale" ? 7200 : 60), stale: state === "stale",
+      };
+    },
+    tft_explorer_cancel: () => null,
     tft_augment_ratings: () => [
       ...previewRatings,
       { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
