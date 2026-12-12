@@ -43,7 +43,7 @@ fn sample() -> Sample {
     }
 }
 
-fn cpu_ms() -> f64 {
+pub(super) fn cpu_ms() -> f64 {
     unsafe {
         let mut creation = FILETIME::default();
         let mut exit = FILETIME::default();

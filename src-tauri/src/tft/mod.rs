@@ -1,6 +1,7 @@
 mod cache;
 pub(crate) mod dashboard;
-mod model;
+pub(crate) mod model;
+pub(crate) use parse::auto_place;
 mod parse;
 mod patch_notes;
 #[cfg(test)]
@@ -61,7 +62,7 @@ fn now() -> u64 {
         .as_secs()
 }
 
-async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
+pub(crate) async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     let client = HTTP
         .get_or_init(|| {
             reqwest::Client::builder()
@@ -107,6 +108,10 @@ async fn academy(path: &str) -> Result<Value, String> {
 
 pub(super) async fn current_set() -> Result<u32, String> {
     Ok(catalog(&cache_root()?, false).await?.assets.set)
+}
+
+pub(crate) async fn overlay_catalog() -> Result<Catalog, String> {
+    catalog(&cache_root()?, false).await
 }
 
 async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {
@@ -643,6 +648,8 @@ pub(crate) fn tft_pinned_comp_get() -> Result<Option<String>, String> {
     }
 }
 
+pub(crate) static PIN_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 #[tauri::command]
 pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
     if id
@@ -654,7 +661,9 @@ pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
     cache::save_json(
         &crate::vault::data_root()?.join("tft-pinned-comp.json"),
         &id,
-    )
+    )?;
+    PIN_REVISION.fetch_add(1, std::sync::atomic::Ordering::Release);
+    Ok(())
 }
 
 #[tauri::command]

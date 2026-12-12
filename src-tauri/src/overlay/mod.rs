@@ -27,7 +27,6 @@ pub struct Settings {
     pub objectives: bool,
     pub skills: bool,
     pub gold_hotkey: u16,
-    /// Persisted only. The in-game TFT panel is not built, so this never starts the League worker.
     pub tft: TftSettings,
 }
 
@@ -235,6 +234,9 @@ pub fn init(app: &tauri::AppHandle) -> Result<(), String> {
         config.overlay,
         config.rune_tier.as_deref().unwrap_or("emerald_plus"),
     )?;
+    let tft = render::tft::Controller::default();
+    tft.apply(config.overlay.tft)?;
+    app.manage(tft);
     app.manage(Controller(Mutex::new(worker)));
     Ok(())
 }
@@ -262,6 +264,7 @@ pub fn get_overlay_settings(state: State<'_, crate::AppState>) -> Result<Setting
 #[tauri::command]
 pub fn set_overlay_settings(
     state: State<'_, crate::AppState>,
+    tft: State<'_, render::tft::Controller>,
     overlay: State<'_, Controller>,
     settings: Settings,
 ) -> Result<Settings, String> {
@@ -271,9 +274,14 @@ pub fn set_overlay_settings(
     let previous = config.overlay;
     let tier = config.rune_tier.as_deref().unwrap_or("emerald_plus");
     Controller::apply(&mut worker, settings, tier)?;
+    if let Err(error) = tft.apply(settings.tft) {
+        let _ = Controller::apply(&mut worker, previous, tier);
+        return Err(error);
+    }
     let mut saved = config.clone();
     saved.overlay = settings;
     if let Err(error) = crate::vault::save(&saved) {
+        let _ = tft.apply(previous.tft);
         let _ = Controller::apply(&mut worker, previous, tier);
         return Err(error);
     }

@@ -1,0 +1,279 @@
+use super::*;
+use crate::tft::model::Source;
+use std::path::Path;
+
+#[test]
+fn fits_above_shop() {
+    for height in [720, 900, 1080, 1440, 2160] {
+        for scale in [80, 100, 125, 150] {
+            for side in [TftSide::Left, TftSide::Right] {
+                let game = Bounds {
+                    x: -2560,
+                    y: 40,
+                    width: height * 16 / 9,
+                    height,
+                };
+                let mut p = Panel::default();
+                p.settings.scale = scale;
+                p.settings.side = side;
+                let (b, _, h) = layout(game, &p);
+                assert!(h >= 501 && b.x >= game.x && b.x + b.width <= game.x + game.width);
+                assert!(b.y + b.height <= game.y + height * 85 / 100);
+            }
+        }
+    }
+}
+
+fn click(r: &Renderer, input: &mut Input, p: &mut Panel, game: Bounds, a: Action) {
+    let (b, s, _) = layout(game, p);
+    let [x, y, w, h] = input.hits.iter().find(|(_, act)| *act == a).unwrap().0;
+    let x = ((x + w / 2) as f32 * s) as isize;
+    let y = ((y + h / 2) as f32 * s) as isize;
+    assert!(x < b.width as isize && y < b.height as isize);
+    unsafe {
+        for msg in [WM_LBUTTONDOWN, WM_LBUTTONUP] {
+            assert_ne!(PostMessageW(r.hwnd, msg, 0, x | (y << 16)), 0);
+        }
+    }
+    assert!(input.poll(r.hwnd, p, game));
+}
+
+// Both windows are outside the virtual screen. Composite only our two DIBs,
+// never a desktop DC, so even a failed test cannot save another app's pixels.
+fn shot(path: &Path, game: Bounds, bg: &Renderer, r: &Renderer, p: &Panel) {
+    let (b, _, _) = layout(game, p);
+    let s = bg.surface.as_ref().unwrap();
+    let mut output = vec![0u8; (game.width * game.height * 4) as usize];
+    unsafe {
+        let copy = Surface::new(game.width, game.height).unwrap();
+        assert_ne!(
+            BitBlt(copy.dc, 0, 0, game.width, game.height, s.dc, 0, 0, SRCCOPY),
+            0
+        );
+        let alpha = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: (p.settings.opacity as u16 * 255 / 100) as u8,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        assert_ne!(
+            AlphaBlend(
+                copy.dc,
+                b.x - game.x,
+                b.y - game.y,
+                b.width,
+                b.height,
+                r.surface.as_ref().unwrap().dc,
+                0,
+                0,
+                b.width,
+                b.height,
+                alpha
+            ),
+            0
+        );
+        GdiFlush();
+        assert_ne!(
+            GetBitmapBits(copy.bitmap, output.len() as i32, output.as_mut_ptr().cast()),
+            0
+        );
+    }
+    for px in output.chunks_exact_mut(4) {
+        px.swap(0, 2);
+        px[3] = 255;
+    }
+    image::save_buffer(
+        path,
+        &output,
+        game.width as u32,
+        game.height as u32,
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+}
+
+fn backdrop(game: Bounds) -> Renderer {
+    let mut bg = Renderer::create(false).unwrap();
+    let surface = Surface::new(game.width, game.height).unwrap();
+    let w = game.width;
+    let h = game.height;
+    unsafe {
+        status(GdipGraphicsClear(surface.graphics, 0xff293334)).unwrap();
+        for (x, y, width, height, label) in [
+            (w / 4, h / 7, w / 2, h * 51 / 100, "Board"),
+            (w / 4, h * 69 / 100, w / 2, h / 12, "Bench"),
+            (w * 42 / 100, 10, w * 16 / 100, h / 20, "Stage 3-2"),
+            (w / 4, h * 85 / 100, w / 2, h * 15 / 100, "Shop"),
+        ] {
+            surface
+                .with_brush(0xff3d4949, |brush| {
+                    GdipFillRectangleI(surface.graphics, brush, x, y, width, height)
+                })
+                .unwrap();
+            surface
+                .text(
+                    RectF {
+                        X: x as f32,
+                        Y: y as f32,
+                        Width: width as f32,
+                        Height: height as f32,
+                    },
+                    label,
+                    surface.medium,
+                    0xffb6b6be,
+                )
+                .unwrap();
+        }
+        GdipFlush(surface.graphics, FlushIntentionSync);
+        let alpha = BLENDFUNCTION {
+            BlendOp: 0,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        assert_ne!(
+            UpdateLayeredWindow(
+                bg.hwnd,
+                null_mut(),
+                &POINT {
+                    x: game.x,
+                    y: game.y
+                },
+                &SIZE { cx: w, cy: h },
+                surface.dc,
+                &POINT::default(),
+                0,
+                &alpha,
+                ULW_ALPHA
+            ),
+            0
+        );
+        ShowWindow(bg.hwnd, SW_SHOWNOACTIVATE);
+    }
+    bg.surface = Some(surface);
+    bg
+}
+
+#[test]
+#[ignore = "Isolated native overlay exercise with public provider data and an explicit scratch directory"]
+fn stand_in() {
+    let root = std::env::var_os("SWAPPER_DATA_DIR")
+        .expect("Set SWAPPER_DATA_DIR to the test output folder");
+    let dir = Path::new(&root);
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    let comps = runtime
+        .block_on(crate::tft::tft_comps(Some(Source::TftAcademy)))
+        .unwrap();
+    p.guide = comps
+        .into_iter()
+        .find(|g| !g.stage_tips.is_empty() && g.units.len() >= 7);
+    assert!(p.guide.is_some());
+    println!(
+        "icons={} items={} ratings={}",
+        p.icons.len(),
+        p.items.len(),
+        p.augments.len()
+    );
+    let mut requested = std::collections::BTreeSet::new();
+    let mut show = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds| {
+        present(r, p, input, game).unwrap();
+        let icons: Vec<_> = std::mem::take(&mut input.missing)
+            .into_iter()
+            .filter(|(id, _)| requested.insert(id.clone()))
+            .collect();
+        if !icons.is_empty() {
+            let (tx, rx) = mpsc::channel();
+            runtime.block_on(data::art(tx, icons));
+            for update in rx {
+                p.receive(update);
+            }
+            present(r, p, input, game).unwrap();
+        }
+    };
+    for height in [1080, 1440] {
+        let game = Bounds {
+            x: -20000,
+            y: -20000,
+            width: height * 16 / 9,
+            height,
+        };
+        let bg = backdrop(game);
+        let mut r = Renderer::create(true).unwrap();
+        let mut input = Input::default();
+        p.configure(TftSettings {
+            enabled: true,
+            ..Default::default()
+        });
+        p.restore();
+        show(&mut r, &mut p, &mut input, game);
+        let save = |label: &str, r: &Renderer, p: &Panel| {
+            shot(&dir.join(format!("{height}-{label}.png")), game, &bg, r, p)
+        };
+        save("planner", &r, &p);
+        for (action, label) in [
+            (Action::Grid, "compact"),
+            (Action::Fold, "folded"),
+            (Action::Fold, "reopened"),
+            (Action::Grid, "grid"),
+            (Action::Open(Tab::Guide), "guide"),
+            (Action::Open(Tab::Augments), "augments"),
+            (Action::Open(Tab::Items), "items"),
+            (Action::Open(Tab::Tips), "tips"),
+            (Action::Open(Tab::Plan), "restored"),
+            (Action::Clear, "empty"),
+        ] {
+            click(&r, &mut input, &mut p, game, action);
+            show(&mut r, &mut p, &mut input, game);
+            save(label, &r, &p);
+        }
+        assert!(p.units.is_empty());
+        let choices: Vec<_> = input
+            .hits
+            .iter()
+            .filter_map(|(_, a)| matches!(a, Action::Add(_)).then_some(a.clone()))
+            .take(4)
+            .collect();
+        for a in choices {
+            click(&r, &mut input, &mut p, game, a);
+            show(&mut r, &mut p, &mut input, game);
+        }
+        assert_eq!(p.units.len(), 4);
+        p.configure(TftSettings {
+            scale: 125,
+            opacity: 100,
+            side: TftSide::Right,
+            ..p.settings
+        });
+        show(&mut r, &mut p, &mut input, game);
+        save("custom", &r, &p);
+        let start = Instant::now();
+        let cpu = crate::overlay::probe::cpu_ms();
+        let mut redraws = 0;
+        for _ in 0..250 {
+            std::thread::sleep(Duration::from_millis(20));
+            if input.poll(r.hwnd, &mut p, game) {
+                show(&mut r, &mut p, &mut input, game);
+                redraws += 1;
+            }
+        }
+        println!(
+            "{height}: {:.2} ms CPU in {:.3}s, {redraws} redraws",
+            crate::overlay::probe::cpu_ms() - cpu,
+            start.elapsed().as_secs_f64()
+        );
+        let hwnd = bg.hwnd;
+        drop(bg);
+        assert_eq!(unsafe { IsWindow(hwnd) }, 0);
+        r.hide();
+        assert_eq!(unsafe { IsWindowVisible(r.hwnd) }, 0);
+    }
+}
