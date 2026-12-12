@@ -1,6 +1,7 @@
 //! One layered HWND, no WebView and no frame loop. GDI+ draws infrequent text
 //! updates directly into a premultiplied-alpha DIB (no GPU device/swap chain).
 mod widgets;
+pub(crate) mod tft;
 
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{
@@ -83,6 +84,10 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new() -> Result<Self, String> {
+        Self::create(false)
+    }
+
+    fn create(interactive: bool) -> Result<Self, String> {
         let mut renderer = Self {
             hwnd: null_mut(),
             token: 0,
@@ -96,10 +101,10 @@ impl Renderer {
                 ..Default::default()
             };
             status(GdiplusStartup(&mut renderer.token, &input, null_mut()))?;
-            let class = wide("SwapperInGameOverlay");
+            let class = wide(if interactive { "SwapperTftPanel" } else { "SwapperInGameOverlay" });
             let instance = GetModuleHandleW(null());
             let wc = WNDCLASSW {
-                lpfnWndProc: Some(window_proc),
+                lpfnWndProc: Some(if interactive { tft::panel_proc } else { window_proc }),
                 hInstance: instance,
                 lpszClassName: class.as_ptr(),
                 ..Default::default()
@@ -109,7 +114,7 @@ impl Renderer {
             }
             renderer.hwnd = CreateWindowExW(
                 WS_EX_LAYERED
-                    | WS_EX_TRANSPARENT
+                    | (if interactive { 0 } else { WS_EX_TRANSPARENT })
                     | WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
                     | WS_EX_TOOLWINDOW,

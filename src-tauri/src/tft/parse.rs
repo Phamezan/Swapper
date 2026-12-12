@@ -325,7 +325,7 @@ fn auto_role(unit: &Unit, catalog: Option<&Catalog>) -> String {
 
 /// Places units without a source position. Tanks and fighters take the front
 /// row, carries the back corners, and everyone else fills the middle.
-pub(super) fn auto_place(units: &mut [Unit], main: Option<&str>, catalog: Option<&Catalog>) {
+pub(crate) fn auto_place(units: &mut [Unit], main: Option<&str>, catalog: Option<&Catalog>) {
     const FRONT: [u8; 28] = [
         3, 2, 4, 1, 5, 0, 6, 10, 9, 11, 8, 12, 7, 13, 17, 16, 18, 15, 19, 14, 20, 24, 23, 25, 22,
         26, 21, 27,

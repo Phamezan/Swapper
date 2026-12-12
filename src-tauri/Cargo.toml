@@ -46,6 +46,7 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com"
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt", "time", "net", "sync", "macros"] }
 native-tls = "0.2"
+image = { version = "0.25", default-features = false, features = ["webp", "png", "jpeg"] }
 base64 = "0.22"
 futures-util = "0.3"
 tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
@@ -71,6 +72,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 minisign-verify = "0.2"
 
 [dev-dependencies]
+windows = { version = "0.61", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams"] }
 tokio = { version = "1", features = ["test-util"] }
 
 

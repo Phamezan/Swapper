@@ -159,7 +159,7 @@ pub(crate) struct Asset {
     pub rules: Vec<String>,
 }
 
-pub(super) type AssetMap = BTreeMap<String, Asset>;
+pub(crate) type AssetMap = BTreeMap<String, Asset>;
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Assets {
@@ -187,7 +187,7 @@ pub(crate) struct BoardAssets {
 }
 
 #[derive(Deserialize, Serialize)]
-pub(super) struct Catalog {
+pub(crate) struct Catalog {
     pub assets: Assets,
     pub champion_traits: BTreeMap<String, BTreeMap<String, u8>>,
     pub trait_breakpoints: BTreeMap<String, Vec<u8>>,
