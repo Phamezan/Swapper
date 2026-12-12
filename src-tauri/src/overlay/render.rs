@@ -134,7 +134,9 @@ impl Renderer {
                 return Err("Could not create overlay window".into());
             }
             // Keep the overlay out of captures used by both HUD finders.
-            SetWindowDisplayAffinity(renderer.hwnd, WDA_EXCLUDEFROMCAPTURE);
+            if !(interactive && tft::PREVIEW) {
+                SetWindowDisplayAffinity(renderer.hwnd, WDA_EXCLUDEFROMCAPTURE);
+            }
         }
         std::result::Result::Ok(renderer)
     }

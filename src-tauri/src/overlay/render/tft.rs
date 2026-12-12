@@ -14,6 +14,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 #[cfg(test)]
 mod probe;
 
+/// Dev builds keep the panel up without TFT in front, and visible in
+/// screenshots, so it can be reviewed on the desktop. Release builds never do.
+pub(super) const PREVIEW: bool = cfg!(all(debug_assertions, not(test)));
+
 type Box2 = [i32; 4];
 type Hit = (Box2, Action);
 
@@ -83,6 +87,12 @@ fn bounds(hwnd: HWND, pids: &[u32]) -> Option<Bounds> {
             height: r.bottom,
         })
     }
+}
+
+fn desktop() -> Bounds {
+    let (width, height) =
+        unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    Bounds { x: 0, y: 0, width, height }
 }
 
 fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
@@ -449,9 +459,12 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             _ => (),
         }
-        let game = window.active(unsafe { GetForegroundWindow() });
+        let mut game = window.active(unsafe { GetForegroundWindow() });
+        if PREVIEW && game.is_none() {
+            game = last.or_else(|| Some(desktop()));
+        }
         delay = Duration::from_millis(150);
-        if window.verified.is_none() && renderer.is_some() {
+        if !PREVIEW && window.verified.is_none() && renderer.is_some() {
             renderer = None;
             input = Input::default();
             panel = Panel::default();
