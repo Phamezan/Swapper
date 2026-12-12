@@ -232,7 +232,9 @@ impl Canvas<'_> {
     }
     fn search(&mut self, y: i32) -> Result<(), String> {
         let p = self.panel;
-        let text = if p.search {
+        let text = if p.search_failed {
+            "Search keys unavailable".into()
+        } else if p.search {
             format!("{}│   Esc to exit", p.query)
         } else if p.query.is_empty() {
             "Search".into()

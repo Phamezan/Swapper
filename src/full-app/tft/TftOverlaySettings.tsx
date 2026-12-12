@@ -23,12 +23,12 @@ const splash = (id: string) => `https://raw.communitydragon.org/latest/plugins/r
 type Stored = { tft?: unknown };
 
 const MODULES = [
-  { id: "teamPlanner", title: "Team planner", description: "Hex board with best items and every Set 19 unit.", custom: "hotkey" },
-  { id: "pinnedComp", title: "Pinned comp", description: "Early and final board of the comp you pinned.", custom: null },
-  { id: "augmentTiers", title: "Augment tiers", description: "A tier letter under each augment choice.", custom: "source" },
-  { id: "itemTiers", title: "Item & armory tiers", description: "Recipe list, plus tier letters on armories and anvils.", custom: null },
+  { id: "teamPlanner", title: "Team planner", description: "Build a team or edit your pinned board. Click a unit to target 3★.", custom: "hotkey" },
+  { id: "pinnedComp", title: "Pinned comp", description: "Early and final teams, items and augments from your guide.", custom: null },
+  { id: "augmentTiers", title: "Augment tiers", description: "Search augment tiers in the panel. Card ratings are unavailable.", custom: "source" },
+  { id: "itemTiers", title: "Item & armory tiers", description: "Search the item tier list in the panel.", custom: null },
   { id: "stageTips", title: "Stage tips", description: "Level and roll reminders for your pinned comp.", custom: null },
-  { id: "shopMarks", title: "Shop marks", description: "Marks shop units from Team planner or your pinned comp.", custom: "veil" },
+  { id: "shopMarks", title: "Shop marks", description: "Live marks are unavailable. Your settings are saved for later.", custom: "veil" },
 ] as const;
 
 type ModuleId = (typeof MODULES)[number]["id"];

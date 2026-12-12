@@ -58,6 +58,7 @@ pub(super) struct Panel {
     pub folded: bool,
     pub compact: bool,
     pub search: bool,
+    pub search_failed: bool,
     pub query: String,
     pub sort: usize,
     pub page: usize,

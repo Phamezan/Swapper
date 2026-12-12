@@ -258,7 +258,14 @@ fn stand_in() {
         let start = Instant::now();
         let cpu = crate::overlay::probe::cpu_ms();
         let mut redraws = 0;
-        for _ in 0..250 {
+        let owner = std::process::id();
+        let mut window = GameWindow {
+            verified: Some((bg.hwnd, owner)),
+            rejected: None,
+        };
+        assert!(window.active(r.hwnd).is_none());
+        for _ in 0..500 {
+            assert!(window.active(bg.hwnd).is_some());
             std::thread::sleep(Duration::from_millis(20));
             if input.poll(r.hwnd, &mut p, game) {
                 show(&mut r, &mut p, &mut input, game);
@@ -273,7 +280,34 @@ fn stand_in() {
         let hwnd = bg.hwnd;
         drop(bg);
         assert_eq!(unsafe { IsWindow(hwnd) }, 0);
+        assert!(window.active(hwnd).is_none());
+        assert!(window.verified.is_none());
         r.hide();
         assert_eq!(unsafe { IsWindowVisible(r.hwnd) }, 0);
     }
+}
+
+#[test]
+fn search_only_edits_after_activation() {
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    input.key(&mut p, 65);
+    assert!(p.query.is_empty());
+    p.act(Action::Search, None, false);
+    for k in [65, 66, 8, 27, 67] {
+        input.key(&mut p, k);
+    }
+    assert_eq!(p.query, "a");
+    assert!(!p.search);
+}
+
+#[test]
+fn late_pin_response_cannot_overwrite_a_newer_plan() {
+    let mut p = Panel::default();
+    p.pin = Some("new".into());
+    p.act(Action::Add("a".into()), Some(3), false);
+    p.receive(data::Update::Guide("old".into(), None));
+    assert_eq!(p.at(3).unwrap().api_name, "a");
+    p.receive(data::Update::Guide("new".into(), None));
+    assert_eq!(p.at(3).unwrap().api_name, "a");
 }

@@ -88,6 +88,7 @@ fn bounds(hwnd: HWND, pids: &[u32]) -> Option<Bounds> {
 fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
     let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
     let scale = desired
+        .max(0.82)
         .min(game.height as f32 * 0.8 / 502.)
         .min(game.width as f32 * 0.5 / 456.);
     let height = if p.folded {
@@ -242,6 +243,7 @@ impl Input {
                     let a = self.hit(x, y);
                     if m.message == WM_LBUTTONDOWN {
                         self.pressed = a;
+                        p.search_failed = false;
                         self.release();
                         p.search = false;
                     } else if m.message == WM_RBUTTONUP {
@@ -260,6 +262,7 @@ impl Input {
                             p.act(start, drop, false);
                             if p.search {
                                 p.search = self.mode(true);
+                                p.search_failed = !p.search;
                             }
                         }
                     }
@@ -268,6 +271,11 @@ impl Input {
                     TranslateMessage(&m);
                     DispatchMessageW(&m);
                 }
+            }
+            // A release outside this non-activating window belongs to TFT.
+            // Never apply that stale drag on an unrelated future mouse-up.
+            if !down(1) {
+                self.pressed = None;
             }
             let settings = p.settings;
             let alt = down(18);
@@ -371,9 +379,54 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     Ok(())
 }
 
+// A process snapshot can take tens of milliseconds on a busy desktop.
+// Verify each new foreground window once and retain the identity while that
+// exact HWND and PID still exist. Never open a handle to the game process.
+#[derive(Default)]
+struct GameWindow {
+    verified: Option<(HWND, u32)>,
+    rejected: Option<(HWND, u32)>,
+}
+
+impl GameWindow {
+    fn active(&mut self, foreground: HWND) -> Option<Bounds> {
+        if let Some((hwnd, owner)) = self.verified {
+            let mut pid = 0;
+            unsafe {
+                GetWindowThreadProcessId(hwnd, &mut pid);
+            }
+            if pid == owner {
+                return if hwnd == foreground {
+                    bounds(hwnd, &[owner])
+                } else {
+                    None
+                };
+            }
+            self.verified = None;
+            self.rejected = None;
+            // Give the worker a tick to discard the previous game's state.
+            return None;
+        }
+        let mut pid = 0;
+        unsafe {
+            GetWindowThreadProcessId(foreground, &mut pid);
+        }
+        if pid == 0 || self.rejected == Some((foreground, pid)) {
+            return None;
+        }
+        let found = crate::windows::process::matching(&["TFTClient-Win64-Shipping.exe"]).ok()?;
+        if !found.iter().any(|p| p.pid == pid) {
+            self.rejected = Some((foreground, pid));
+            return None;
+        }
+        let b = bounds(foreground, &[pid])?;
+        self.verified = Some((foreground, pid));
+        Some(b)
+    }
+}
+
 fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
-    let mut pids = vec![];
-    let mut next = Instant::now();
+    let mut window = GameWindow::default();
     let mut last = None;
     let mut renderer = None;
     let mut input = Input::default();
@@ -396,36 +449,24 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             _ => (),
         }
-        if Instant::now() >= next {
-            next = Instant::now() + Duration::from_secs(2);
-            if let Ok(found) = crate::windows::process::matching(&["TFTClient-Win64-Shipping.exe"])
-            {
-                let current: Vec<_> = found.into_iter().map(|p| p.pid).collect();
-                if current != pids {
-                    pids = current;
-                    renderer = None;
-                    input = Input::default();
-                    panel = Panel::default();
-                    panel.configure(settings);
-                    panel.folded = settings.start_collapsed;
-                    (tx, updates) = mpsc::channel();
-                }
+        let game = window.active(unsafe { GetForegroundWindow() });
+        delay = Duration::from_millis(150);
+        if window.verified.is_none() && renderer.is_some() {
+            renderer = None;
+            input = Input::default();
+            panel = Panel::default();
+            (tx, updates) = mpsc::channel();
+            if let Some(task) = art_task.take() {
+                task.abort();
             }
         }
-        delay = if pids.is_empty() {
-            Duration::from_secs(2)
-        } else {
-            Duration::from_millis(100)
-        };
-        if pids.is_empty() {
-            continue;
-        }
-        let game = unsafe { bounds(GetForegroundWindow(), &pids) };
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
             }
             input.release();
+            input.pressed = None;
+            input.hover = None;
             panel.search = false;
             last = None;
             continue;
@@ -433,6 +474,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         let game = game.unwrap();
         delay = Duration::from_millis(20);
         if renderer.is_none() {
+            panel.configure(settings);
+            panel.folded = settings.start_collapsed;
             renderer = Some(Renderer::create(true)?);
             tauri::async_runtime::spawn(data::load(tx.clone()));
             revision = crate::tft::PIN_REVISION
@@ -488,6 +531,6 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
 
 // Keep screen reading out of release builds until full-frame calibration passes.
 #[cfg(test)]
-mod vision;
-#[cfg(test)]
 mod shop;
+#[cfg(test)]
+mod vision;
