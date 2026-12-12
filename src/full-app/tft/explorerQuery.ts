@@ -1,0 +1,287 @@
+// The stats explorer's questions: what a player can ask, how MetaTFT wants it asked,
+// and what its rows mean. No React and no Tauri, so the overlay can use it too.
+import type { Assets } from "./model";
+
+/** One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it. */
+export type Step = { at: number; up: boolean };
+export type UnitTerm = {
+  kind: "unit"; id: string; not: boolean;
+  stars: Step | null;
+  /** Only boards where the unit holds three items. */
+  full: boolean;
+  /** Items it already holds. The same item twice means two copies. */
+  held: string[];
+};
+/** `step.at` is MetaTFT's breakpoint number, counted from 1, not the unit count. */
+export type TraitTerm = { kind: "trait"; id: string; not: boolean; step: Step | null };
+export type ItemTerm = { kind: "item"; id: string; not: boolean };
+export type LevelTerm = { kind: "level"; id: "level"; not: false; step: Step };
+export type Term = UnitTerm | TraitTerm | ItemTerm | LevelTerm;
+export type Days = 1 | 3 | 7;
+export type Question = { terms: Term[]; rank: string; days: Days };
+
+export type View = "builds" | "items" | "holders" | "units" | "traits" | "levels";
+export type Request = { path: string; params: [string, string][] };
+
+export const DAYS: Days[] = [1, 3, 7];
+export const DAY_LABEL: Record<Days, string> = { 1: "1 day", 3: "3 days", 7: "7 days" };
+export const LEVELS = [5, 6, 7, 8, 9, 10];
+export const STARS = [1, 2, 3];
+const MAX_STARS = 4;
+const MAX_LEVEL = 11;
+export const SLOTS = 3;
+const BREAKPOINTS_CAP = 8;
+
+const RANKS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"];
+const RANK_FLOOR: Record<string, string> = {
+  all: "IRON", gold_plus: "GOLD", platinum_plus: "PLATINUM", emerald_plus: "EMERALD",
+  diamond_plus: "DIAMOND", master_plus: "MASTER", challenger: "CHALLENGER",
+};
+
+export const emptyQuestion: Question = { terms: [], rank: "diamond_plus", days: 3 };
+
+export const unitTerm = (id: string, patch: Partial<UnitTerm> = {}): UnitTerm =>
+  ({ kind: "unit", id, not: false, stars: null, full: false, held: [], ...patch });
+export const traitTerm = (id: string, at: number | null, not = false): TraitTerm =>
+  ({ kind: "trait", id, not, step: at == null ? null : { at, up: false } });
+export const itemTerm = (id: string, not = false): ItemTerm => ({ kind: "item", id, not });
+export const levelTerm = (at: number): LevelTerm => ({ kind: "level", id: "level", not: false, step: { at, up: false } });
+
+const steps = (step: Step, top: number) =>
+  step.up ? Array.from({ length: Math.max(1, top - step.at + 1) }, (_, i) => step.at + i) : [step.at];
+
+/** Clicking a ladder step: exactly this, then this or more, then any. */
+export function nextStep(current: Step | null, at: number): Step | null {
+  if (current?.at !== at) return { at, up: false };
+  return current.up ? null : { at, up: true };
+}
+
+function termParams(term: Term): [string, string][] {
+  const not = term.not ? "!" : "";
+  if (term.kind === "level") return [["level", steps(term.step, MAX_LEVEL).join(",")]];
+  if (term.kind === "item") return [["item_unique", `${not}${term.id}-1`]];
+  if (term.kind === "trait") {
+    const levels = term.step ? steps(term.step, BREAKPOINTS_CAP) : steps({ at: 1, up: true }, BREAKPOINTS_CAP);
+    return [["trait", not + levels.map(level => `${term.id}_${level}`).join(",")]];
+  }
+  // `-1` is the unit's first copy; MetaTFT counts the best one first.
+  const unit = `${term.id}-1`;
+  if (term.not || (!term.stars && !term.full && !term.held.length)) return [["unit_unique", not + unit]];
+  const stars = term.stars ? steps(term.stars, MAX_STARS) : [".*"];
+  const items = term.full ? SLOTS : ".*";
+  const copies = new Map<string, number>();
+  for (const item of term.held) copies.set(item, (copies.get(item) ?? 0) + 1);
+  return [
+    ["unit_tier_numitems_unique", stars.map(star => `${unit}_${star}_${items}`).join(",")],
+    ...[...copies].map(([item, count]): [string, string] => ["unit_item_unique", `${unit}&${item}-${count}`]),
+  ];
+}
+
+export function questionParams(question: Question): [string, string][] {
+  const floor = RANKS.indexOf(RANK_FLOOR[question.rank] ?? "DIAMOND");
+  return [["days", String(question.days)], ["rank", RANKS.slice(floor).join(",")], ...question.terms.flatMap(termParams)];
+}
+
+const PATHS: Record<View, (subject: string) => string> = {
+  builds: id => `unit_builds/${id}`,
+  items: id => `unit_items_unique/${id}-1`,
+  holders: id => `item_units_unique/${id}-1`,
+  units: () => "units_unique",
+  traits: () => "traits",
+  levels: () => "level",
+};
+
+/** `subject` is the unit (builds, items) or the item (holders) the answer is about. */
+export function viewRequest(question: Question, view: View, subject: string): Request {
+  return { path: PATHS[view](subject), params: questionParams(question) };
+}
+export const totalRequest = (question: Question): Request => ({ path: "total", params: questionParams(question) });
+export const requestKey = (request: Request) =>
+  `${request.path}?${request.params.map(([key, value]) => `${key}=${value}`).join("&")}`;
+
+/** The same conditions on MetaTFT's own page. It does not read rank or days from a link. */
+export function siteUrl(question: Question, view: View) {
+  const tab = { builds: "builds", items: "items", holders: "items", units: "units", traits: "traits", levels: "units" }[view];
+  const names: Record<string, string> = { unit_unique: "unit", unit_item_unique: "unit_item", item_unique: "item" };
+  const params = question.terms.flatMap(term => {
+    const not = term.not ? "!" : "";
+    if (term.kind === "unit" && !term.not && (term.stars || term.full || term.held.length)) {
+      const stars = term.stars ? steps(term.stars, MAX_STARS).join(",") : "x";
+      return [["unit", `${term.id}-1_${stars}_${term.full ? SLOTS : "x"}`], ...termParams(term).slice(1)];
+    }
+    if (term.kind === "trait" && !term.step) return [["trait", not + term.id]];
+    return termParams(term);
+  });
+  return `https://www.metatft.com/explorer?tab=${tab}${params.map(([key, value]) =>
+    `&${names[key] ?? key}=${value.replace(/&/g, "%26")}`).join("")}`;
+}
+
+/** What one row of an answer is about. `copy` above 1 is the second or third copy of it. */
+export type RowSubject =
+  | { kind: "build"; unit: string; items: string[] }
+  | { kind: "item" | "unit"; id: string; copy: number }
+  | { kind: "trait"; id: string; at: number }
+  | { kind: "level"; at: number };
+
+function copyOf(value: string) {
+  const match = /^(.+)-(\d+)$/.exec(value);
+  return match ? { id: match[1], copy: Number(match[2]) } : { id: value, copy: 1 };
+}
+
+export function rowSubject(view: View, key: string | null): RowSubject | null {
+  if (!key) return null;
+  if (view === "levels") return /^\d+$/.test(key) ? { kind: "level", at: Number(key) } : null;
+  if (view === "units") return { kind: "unit", ...copyOf(key) };
+  if (view === "traits") {
+    const match = /^(.+)_(\d+)$/.exec(key);
+    return match && { kind: "trait", id: match[1], at: Number(match[2]) };
+  }
+  const [unit, rest] = key.split("&");
+  if (!rest) return null;
+  if (view === "builds") return { kind: "build", unit, items: rest.split("|") };
+  return view === "items" ? { kind: "item", ...copyOf(rest) } : { kind: "unit", ...copyOf(unit) };
+}
+
+/** Rows that answer nothing: the asked units, the items the unit already holds, and builds without those items.
+ *  MetaTFT lists those builds when a board has a second copy of the unit. */
+export function isNoise(question: Question, view: View, subject: string, row: RowSubject) {
+  if (row.kind === "unit") {
+    if (view === "holders") return row.copy > 1;
+    return row.copy > 1 || question.terms.some(term => term.kind === "unit" && term.id === row.id);
+  }
+  const held = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === subject)?.held ?? [];
+  if (row.kind === "item") return row.copy <= held.filter(item => item === row.id).length;
+  if (row.kind === "build") return missingItems(row.items, held).length !== row.items.length - held.length;
+  return false;
+}
+
+/** The items of a build the player does not hold yet. */
+export function missingItems(items: string[], held: string[]) {
+  const left = [...held];
+  return items.filter(item => {
+    const index = left.indexOf(item);
+    if (index >= 0) left.splice(index, 1);
+    return index < 0;
+  });
+}
+
+// ---------- Editing a question ----------
+
+export const sameTerm = (a: Term, b: Term) => a.kind === b.kind && a.id === b.id;
+
+export function putTerm(question: Question, term: Term): Question {
+  const known = question.terms.some(other => sameTerm(other, term));
+  return { ...question, terms: known ? question.terms.map(other => sameTerm(other, term) ? term : other) : [...question.terms, term] };
+}
+
+export const dropTerm = (question: Question, term: Term): Question =>
+  ({ ...question, terms: question.terms.filter(other => !sameTerm(other, term)) });
+
+/** Adds a unit. The first one starts with three items: that is the carry the player asks about. */
+export function addUnit(question: Question, id: string, stars: number | null = null): Question {
+  const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === id);
+  const term = known ?? unitTerm(id, { full: !question.terms.length });
+  return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up: false } });
+}
+
+export function holdItem(question: Question, unit: string, item: string): Question {
+  const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.id === unit);
+  if (!term || term.held.length >= SLOTS) return question;
+  return putTerm(question, { ...term, held: [...term.held, item] });
+}
+
+export function dropHeld(question: Question, unit: string, index: number): Question {
+  const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.id === unit);
+  return term ? putTerm(question, { ...term, held: term.held.filter((_, i) => i !== index) }) : question;
+}
+
+/** The views that make sense for what is selected, best first. A unit with three items has no build left to pick. */
+export function viewsFor(subject: Term | undefined): View[] {
+  const own: View[] = subject?.not ? [] : subject?.kind === "unit" ? subject.held.length < SLOTS ? ["builds", "items"] : [] : subject?.kind === "item" ? ["holders"] : [];
+  return [...own, "units", "traits", "levels"];
+}
+
+// ---------- Names ----------
+
+export type ItemGroup = "Craftable" | "Emblems" | "Artifacts" | "Radiant" | "Other";
+export const ITEM_GROUPS: ItemGroup[] = ["Craftable", "Emblems", "Artifacts", "Radiant", "Other"];
+
+export function itemGroup(id: string, assets: Assets): ItemGroup | null {
+  if (/_Component_|Consumable|PrismaticQuestItem|ItemChest|CHANGEME/.test(id)) return null;
+  if (/_Emblem/.test(id)) return "Emblems";
+  if (/_Artifact_/.test(id)) return "Artifacts";
+  if (/Radiant/.test(id)) return "Radiant";
+  return assets.items[id]?.composition?.length ? "Craftable" : "Other";
+}
+
+/** Traits whose only step is one unit say no more than that unit does. */
+export const isOwnTrait = (id: string, assets: Assets) => {
+  const needs = assets.trait_breakpoints[id];
+  return needs?.length === 1 && needs[0] === 1;
+};
+
+/** `4`, or what tells two steps with the same unit count apart. */
+export function breakpointLabel(id: string, at: number, assets: Assets) {
+  const needs = assets.trait_breakpoints[id] ?? [];
+  const need = needs[at - 1];
+  if (!need) return `Tier ${at}`;
+  if (needs.indexOf(need) === at - 1) return String(need);
+  // Set 19: True Damage lists its B-side steps after the A-side ones.
+  const side = (assets.traits[id]?.effects ?? []).slice(0, at).some(effect => /\bB-Side/i.test(effect)) ? " B-side" : "";
+  return `${need}${assets.trait_colors[id]?.[at - 1] === 6 ? " prismatic" : ""}${side}`;
+}
+
+// ---------- Search ----------
+
+export type Hit =
+  | { kind: "unit"; id: string; name: string; stars: number | null }
+  | { kind: "trait"; id: string; name: string; at: number | null }
+  | { kind: "item"; id: string; name: string; on: string | null }
+  | { kind: "level"; id: "level"; name: string; at: number };
+
+const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
+
+/** 0 is the best match, null is none. `jg` finds Jeweled Gauntlet. */
+function matchRank(name: string, query: string): number | null {
+  const text = plain(name);
+  if (text === query) return 0;
+  if (text.startsWith(query)) return 1;
+  const words = text.split(" ");
+  if (words.map(word => word[0]).join("") === query) return 2;
+  if (words.some(word => word.startsWith(query))) return 3;
+  return query.length > 2 && text.replace(/ /g, "").includes(query.replace(/ /g, "")) ? 4 : null;
+}
+
+/** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut. `holder` takes the items that are typed. */
+export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 8): Hit[] {
+  const words = plain(raw).split(/\s+/).filter(Boolean);
+  const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));
+  if (level && LEVELS.includes(Number(level[1]))) return [{ kind: "level", id: "level", name: `Level ${level[1]}`, at: Number(level[1]) }];
+  const number = words.find(word => /^\d+$/.test(word));
+  const query = words.filter(word => word !== number).join(" ");
+  if (!query) return [];
+  const value = number == null ? null : Number(number);
+  const found: { hit: Hit; rank: number }[] = [];
+  const add = (name: string, bias: number, hit: Hit) => {
+    const rank = matchRank(name, query);
+    if (rank != null) found.push({ hit, rank: rank + bias });
+  };
+  for (const [id, asset] of Object.entries(assets.champions)) {
+    if ((assets.champion_costs[id] ?? 0) > 0) {
+      add(asset.name, 0, { kind: "unit", id, name: asset.name, stars: value && STARS.includes(value) ? value : null });
+    }
+  }
+  for (const [id, asset] of Object.entries(assets.traits)) {
+    if (isOwnTrait(id, assets) || !assets.trait_breakpoints[id]?.some(Boolean)) continue;
+    const index = value == null ? -1 : assets.trait_breakpoints[id].indexOf(value);
+    add(asset.name, .1, { kind: "trait", id, name: asset.name, at: index < 0 ? null : index + 1 });
+  }
+  for (const [id, asset] of Object.entries(assets.items)) {
+    if (!itemGroup(id, assets)) continue;
+    const bias = itemGroup(id, assets) === "Radiant" ? .3 : .2;
+    if (holder) add(asset.name, bias, { kind: "item", id, name: asset.name, on: holder });
+    add(asset.name, holder ? bias + .5 : bias, { kind: "item", id, name: asset.name, on: null });
+  }
+  return found.sort((a, b) => a.rank - b.rank || a.hit.name.length - b.hit.name.length || a.hit.name.localeCompare(b.hit.name))
+    .slice(0, limit).map(row => row.hit);
+}
