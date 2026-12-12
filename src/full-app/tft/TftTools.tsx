@@ -632,7 +632,7 @@ export default function TftTools() {
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
-  const table = tables.find(item => item.id === tableId) ?? (tab === "odds" || tables.length === 1 ? tables[0] : undefined);
+  const table = tables.find(item => item.id === tableId) ?? (tab === "augments" ? tables.find(item => item.id === "augment-list") : tab === "odds" || tables.length === 1 ? tables[0] : undefined);
   const sheet = AUGMENT_LOOT.find(entry => entry.id === table?.id);
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
@@ -681,7 +681,7 @@ export default function TftTools() {
         {item.label}{item.id === "explorer" && <ExternalLink size={14} />}
       </Button>)}
     </div>
-    {tables.length > 1 && (table || tab === "augments") && <nav className={tab === "augments" ? "tool-switch tool-augment-index" : "tool-switch tool-subnav"} aria-label={`${activeTab?.label} tables`}>
+    {tables.length > 1 && table && <nav className={tab === "augments" ? "tool-switch tool-augment-index" : "tool-switch tool-subnav"} aria-label={`${activeTab?.label} tables`}>
       {tables.map(item => <Button variant="ghost" key={item.id} aria-current={item === table ? "page" : undefined} onClick={() => openTable(item.id)}>
         {markFor(item.id)}{item.title}
       </Button>)}
@@ -712,7 +712,7 @@ export default function TftTools() {
         : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
         : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
         onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />}
-    </> : tab === "augments" ? null : <>
+    </> : <>
       <h2 className="tool-overview-title">{activeTab?.label} tables</h2>
       <div className="tool-grid">{tables.map(item => <article className="tool-card" key={item.id}>
         <Button variant="ghost" className="tool-card-action" onClick={() => openTable(item.id)}>
