@@ -28,6 +28,18 @@ export const emblemId = (id: string) => `emblem-${id}`;
 export const lootRowId = (id: string, stage: string, index: number) => `${id}-${stage}-${index}`;
 export const soloRoundId = (stage: string) => `solo-round-${stage}`;
 
+export function augmentIndex(assets: Assets["augments"] = {}, ratings: readonly { augment_api_name: string }[] = []) {
+  const index = { ...assets };
+  for (const { augment_api_name: id } of ratings) {
+    if (index[id]?.name?.trim()) continue;
+    // Keep variant suffixes in the label even if the asset feed is incomplete.
+    const name = id.replace(/^(?:DA_(?:\d+_)?|TFT\d*_)/i, "").replace(/_/g, " ")
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").trim();
+    index[id] = { ...assets[id], icon_url: assets[id]?.icon_url ?? null, name: name || id };
+  }
+  return index;
+}
+
 export function searchTools(query: string, augments: Assets["augments"] = {}): ToolHit[] {
   const tokens = words(query).map(normalizedWord);
   if (!tokens.length) return [];
@@ -35,7 +47,7 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
     const candidates = words(text).map(normalizedWord);
     return tokens.every(token => candidates.some(word => /^\d/.test(token) ? word === token : word.startsWith(token)));
   };
-  const hits: Omit<ToolHit, "section">[] = [];
+  const hits: (Omit<ToolHit, "section"> & { section?: string })[] = [];
   for (const table of TOOL_TABLES) {
     const add = (label: string, anchor?: string, context = label, icon?: string, tier?: number | null) => {
       if (match(context)) hits.push({ table, label, anchor, icon, tier });
@@ -55,7 +67,8 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
           if (payout) add(`${row.condition}, ${payout}`, lootRowId(sheet.id, stage, index),
             `${sheet.title} stage ${stage} ${row.condition} ${payout}`);
         });
-      } else add(table.title, undefined, `${table.title} ${table.id === "shop" ? "roll calculator" : ""}`);
+      } else add(table.title);
+      if (table.id === "shop") add("Roll odds calculator", "roll-calculator");
     }
     if (table.id === "solo-1-costs" && !match(table.title)) {
       for (const { stage, clears } of SOLO_ROUNDS) {
@@ -94,7 +107,10 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
         if (c >= r) add(item.name, recipeId(r, c), `${item.name} ${RECIPE_COMPONENTS[r].name} ${RECIPE_COMPONENTS[c].name}`, item.icon);
       }));
       for (const emblem of EMBLEMS) {
-        add(emblem.name, emblemId(emblem.id), `${emblem.name} ${emblem.recipe.map(part => part.name).join(" ")}`, emblem.icon);
+        const section = emblem.kind === "origin" ? "Origin emblems" : "Class emblems";
+        if (match([emblem.name, section, ...emblem.recipe.map(part => part.name)].join(" "))) {
+          hits.push({ table, section, label: emblem.name, anchor: emblemId(emblem.id), icon: emblem.icon });
+        }
       }
     }
     if (table.id === "augment-list") {
@@ -106,6 +122,6 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
   // Names that begin with the query come first; the rest keep table order.
   const starts = (hit: { label: string }) => Number(words(hit.label).map(normalizedWord).join(" ").startsWith(tokens.join(" ")));
   return hits.sort((a, b) => starts(b) - starts(a))
-    .map(hit => ({ ...hit, section: SECTIONS[hit.table.id] ??
+    .map(hit => ({ ...hit, section: hit.section ?? SECTIONS[hit.table.id] ??
       (AUGMENT_LOOT.some(entry => entry.id === hit.table.id) ? `${hit.table.title} sheet` : hit.table.title) }));
 }

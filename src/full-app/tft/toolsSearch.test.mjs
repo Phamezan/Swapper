@@ -3,7 +3,7 @@ import { deepEqual, ok } from "node:assert/strict";
 import { EMBLEMS } from "./emblemData.ts";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData.ts";
 import { STAGE_DAMAGE, SURVIVOR_DAMAGE } from "./toolsData.ts";
-import { searchTools } from "./toolsSearch.ts";
+import { augmentIndex, searchTools } from "./toolsSearch.ts";
 
 test("searches checkpoint names and exact numbers across tabs", () => {
   deepEqual(searchTools(" True Damage 60 ").map(hit => hit.anchor), ["td-60"]);
@@ -84,4 +84,23 @@ test("every hit names its section, so the two Cheat Code entries differ", () => 
   deepEqual(searchTools("cheat code", augments).map(hit => [hit.table.tab, hit.section, hit.tier]).sort(), [
     ["augments", "Cheat Code sheet", undefined], ["augments", "Tier list", 1],
   ]);
+});
+
+test("roll searches jump to the calculator and emblem results identify their family", () => {
+  for (const query of ["roll odds", "roll calculator", "calculator"]) {
+    deepEqual(searchTools(query)[0].anchor, "roll-calculator");
+  }
+  for (const emblem of EMBLEMS) {
+    const hit = searchTools(emblem.name).find(hit => hit.anchor === "emblem-" + emblem.id);
+    deepEqual(hit.section, emblem.kind === "origin" ? "Origin emblems" : "Class emblems");
+  }
+});
+
+test("rated augments remain searchable without assets and across duplicate provider rows", () => {
+  const ids = ["DA_Cloning", "DA_Cloning", "DA_JeweledLotus_II", "DA_TheTraitTreePlus", "DA_GlassCannon_Gold"];
+  const index = augmentIndex({ DA_GlassCannon_Gold: { name: "Glass Cannon II", icon_url: null } },
+    ids.map(augment_api_name => ({ augment_api_name })));
+  for (const label of ["Cloning", "Jeweled Lotus II", "The Trait Tree Plus", "Glass Cannon II"]) {
+    deepEqual(searchTools(label, index).map(hit => hit.label), [label]);
+  }
 });
