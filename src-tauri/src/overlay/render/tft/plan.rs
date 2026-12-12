@@ -47,6 +47,7 @@ pub(super) enum Action {
     Cell(u8),
     Done(u8),
     Page(i32),
+    Tier(Option<String>),
     Detail(String),
     Restore,
 }
@@ -61,6 +62,7 @@ pub(super) struct Panel {
     pub search_failed: bool,
     pub query: String,
     pub sort: usize,
+    pub tier: Option<String>,
     pub page: usize,
     pub units: Vec<Unit>,
     pub done: BTreeSet<String>,
@@ -134,7 +136,12 @@ impl Panel {
                 self.sort = i;
                 self.page = 0;
             }
+            Tier(tier) => {
+                self.tier = tier;
+                self.page = 0;
+            }
             Open(tab) => {
+                self.tier = None;
                 self.folded = false;
                 self.tab = tab;
                 self.page = 0;

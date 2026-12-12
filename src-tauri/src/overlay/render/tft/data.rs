@@ -106,8 +106,13 @@ pub(super) async fn art(tx: Sender<Update>, icons: Vec<(String, String)>) {
                 .ok()?
                 .thumbnail_exact(64, 64)
                 .to_rgba8();
+            let trait_mask = url.contains("/traits/");
             for px in pixels.pixels_mut() {
-                px.0.swap(0, 2);
+                if trait_mask {
+                    px.0[..3].fill(10);
+                } else {
+                    px.0.swap(0, 2);
+                }
             }
             Some(Update::Icon(id, pixels))
         })

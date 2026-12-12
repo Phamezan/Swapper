@@ -1,6 +1,8 @@
 //! TFT uses a separate, panel-sized non-activating window. No game hooks.
 mod data;
 mod paint;
+mod native;
+pub(super) use native::Typeface;
 mod plan;
 
 use super::*;
@@ -100,15 +102,15 @@ fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
     let scale = desired
         .max(0.82)
         .min(game.height as f32 * 0.8 / 502.)
-        .min(game.width as f32 * 0.5 / 456.);
+        .min(game.width as f32 * 0.5 / 504.);
     let height = if p.folded {
-        54
+        126
     } else if p.tab == Tab::Plan && p.compact {
-        336
+        384
     } else {
-        ((game.height as f32 * 0.80 / scale) as i32).min(810)
+        ((game.height as f32 * 0.80 / scale) as i32).min(830)
     };
-    let width = ((if p.folded { 48. } else { 456. }) * scale).round() as i32;
+    let width = ((if p.folded { 46. } else { 504. }) * scale).round() as i32;
     let inset = if p.folded { 0 } else { 8 };
     let x = if p.settings.side == TftSide::Left {
         game.x + inset
@@ -333,7 +335,9 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         .as_ref()
         .is_none_or(|s| s.width != b.width || s.height != b.height)
     {
-        r.surface = Some(Surface::new(b.width, b.height)?);
+        let mut surface = Surface::new(b.width, b.height)?;
+        surface.tft_font = Typeface::new();
+        r.surface = Some(surface);
     }
     let surface = r.surface.as_ref().unwrap();
     let mut canvas = paint::Canvas {

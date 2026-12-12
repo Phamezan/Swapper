@@ -159,7 +159,8 @@ fn backdrop(game: Bounds) -> Renderer {
 fn stand_in() {
     let root = std::env::var_os("SWAPPER_DATA_DIR")
         .expect("Set SWAPPER_DATA_DIR to the test output folder");
-    let dir = Path::new(&root);
+    let dir = Path::new(&root).join("pass2");
+    std::fs::create_dir_all(&dir).unwrap();
     let mut p = Panel::default();
     let (tx, rx) = mpsc::channel();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -186,6 +187,15 @@ fn stand_in() {
     let mut requested = std::collections::BTreeSet::new();
     let mut show = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds| {
         present(r, p, input, game).unwrap();
+        assert!(r.surface.as_ref().unwrap().tft_font.is_some());
+        let (_, _, height) = layout(game, p);
+        let width = if p.folded { 46 } else { 504 };
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= width && y + h <= height,
+                "clipped {action:?} at {x},{y} ({w}x{h})"
+            );
+        }
         let icons: Vec<_> = std::mem::take(&mut input.missing)
             .into_iter()
             .filter(|(id, _)| requested.insert(id.clone()))
@@ -219,6 +229,27 @@ fn stand_in() {
             shot(&dir.join(format!("{height}-{label}.png")), game, &bg, r, p)
         };
         save("planner", &r, &p);
+        assert_eq!(
+            input
+                .hits
+                .iter()
+                .filter(|(_, a)| matches!(a, Action::Add(_)))
+                .count(),
+            p.catalog
+                .as_ref()
+                .unwrap()
+                .assets
+                .champion_costs
+                .iter()
+                .filter(|(id, cost)| **cost > 0
+                    || p.catalog
+                        .as_ref()
+                        .unwrap()
+                        .champion_traits
+                        .get(*id)
+                        .is_some_and(|t| !t.is_empty()))
+                .count()
+        );
         for (action, label) in [
             (Action::Grid, "compact"),
             (Action::Fold, "folded"),
@@ -234,6 +265,29 @@ fn stand_in() {
             click(&r, &mut input, &mut p, game, action);
             show(&mut r, &mut p, &mut input, game);
             save(label, &r, &p);
+            if label == "augments" {
+                click(&r, &mut input, &mut p, game, Action::Tier(Some("A".into())));
+                show(&mut r, &mut p, &mut input, game);
+                save("tier-a", &r, &p);
+            }
+            if height == 1080
+                && matches!(
+                    label,
+                    "restored" | "guide" | "items" | "tips" | "augments" | "compact" | "folded"
+                )
+            {
+                p.configure(TftSettings {
+                    scale: 80,
+                    ..p.settings
+                });
+                show(&mut r, &mut p, &mut input, game);
+                save(&format!("{label}-80"), &r, &p);
+                p.configure(TftSettings {
+                    scale: 100,
+                    ..p.settings
+                });
+                show(&mut r, &mut p, &mut input, game);
+            }
         }
         assert!(p.units.is_empty());
         let choices: Vec<_> = input
