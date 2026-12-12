@@ -47,6 +47,7 @@ pub(super) enum Action {
     Cell(u8),
     Done(u8),
     Page(i32),
+    Tier(Option<String>),
     Detail(String),
     Restore,
 }
@@ -61,6 +62,7 @@ pub(super) struct Panel {
     pub search_failed: bool,
     pub query: String,
     pub sort: usize,
+    pub tier: Option<String>,
     pub page: usize,
     pub units: Vec<Unit>,
     pub done: BTreeSet<String>,
@@ -106,6 +108,26 @@ impl Panel {
         self.units.iter().find(|u| u.board_index == Some(cell))
     }
 
+    // A roster drop on an occupied hex uses normal auto-placement. Preview
+    // that exact result instead of promising to replace the current occupant.
+    pub fn add_target(&self, id: &str, cell: u8) -> Option<u8> {
+        if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
+            return None;
+        }
+        if self.at(cell).is_none() {
+            return Some(cell);
+        }
+        let mut team = self.units.clone();
+        team.push(Unit {
+            api_name: id.into(),
+            items: vec![],
+            stars: Some(2),
+            board_index: None,
+        });
+        auto_place(&mut team, None, self.catalog.as_ref());
+        team.last()?.board_index
+    }
+
     pub fn act(&mut self, action: Action, drop_cell: Option<u8>, right: bool) {
         use Action::*;
         self.search = false;
@@ -134,7 +156,12 @@ impl Panel {
                 self.sort = i;
                 self.page = 0;
             }
+            Tier(tier) => {
+                self.tier = tier;
+                self.page = 0;
+            }
             Open(tab) => {
+                self.tier = None;
                 self.folded = false;
                 self.tab = tab;
                 self.page = 0;

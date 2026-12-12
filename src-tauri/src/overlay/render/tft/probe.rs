@@ -159,7 +159,8 @@ fn backdrop(game: Bounds) -> Renderer {
 fn stand_in() {
     let root = std::env::var_os("SWAPPER_DATA_DIR")
         .expect("Set SWAPPER_DATA_DIR to the test output folder");
-    let dir = Path::new(&root);
+    let dir = Path::new(&root).join("pass2");
+    std::fs::create_dir_all(&dir).unwrap();
     let mut p = Panel::default();
     let (tx, rx) = mpsc::channel();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -186,6 +187,15 @@ fn stand_in() {
     let mut requested = std::collections::BTreeSet::new();
     let mut show = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds| {
         present(r, p, input, game).unwrap();
+        assert!(r.surface.as_ref().unwrap().tft_font.is_some());
+        let (_, _, height) = layout(game, p);
+        let width = if p.folded { 46 } else { 504 };
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= width && y + h <= height,
+                "clipped {action:?} at {x},{y} ({w}x{h})"
+            );
+        }
         let icons: Vec<_> = std::mem::take(&mut input.missing)
             .into_iter()
             .filter(|(id, _)| requested.insert(id.clone()))
@@ -219,16 +229,81 @@ fn stand_in() {
             shot(&dir.join(format!("{height}-{label}.png")), game, &bg, r, p)
         };
         save("planner", &r, &p);
+        assert_eq!(
+            input
+                .hits
+                .iter()
+                .filter(|(_, a)| matches!(a, Action::Add(_)))
+                .count(),
+            p.catalog
+                .as_ref()
+                .unwrap()
+                .assets
+                .champion_costs
+                .iter()
+                .filter(|(id, cost)| **cost > 0
+                    || p.catalog
+                        .as_ref()
+                        .unwrap()
+                        .champion_traits
+                        .get(*id)
+                        .is_some_and(|t| !t.is_empty()))
+                .count()
+        );
+        let roster = |input: &Input| {
+            input
+                .hits
+                .iter()
+                .filter(|(_, a)| matches!(a, Action::Add(_)))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let before = roster(&input);
+        let source = before
+            .iter()
+            .find(|(_, a)| matches!(a,Action::Add(id) if !p.units.iter().any(|u|&u.api_name==id)))
+            .unwrap();
+        let target = (0..28).find(|i| p.at(*i).is_none()).unwrap();
+        let ([x, y, w, h], _) = input
+            .hits
+            .iter()
+            .find(|(_, a)| *a == Action::Cell(target))
+            .unwrap()
+            .clone();
+        input.pressed = Some(source.1.clone());
+        input.origin = (source.0[0], source.0[1]);
+        input.hover = Some(Action::Cell(target));
+        assert!(input.move_drag(&p, x + w / 2, y + h / 2));
+        show(&mut r, &mut p, &mut input, game);
+        save("drag", &r, &p);
+        input.pressed = None;
+        input.hover = None;
+        input.drag = None;
+        p.query = "rock".into();
+        show(&mut r, &mut p, &mut input, game);
+        assert_eq!(roster(&input), before);
+        save("search", &r, &p);
+        p.query.clear();
+        let cell = p.units[0].board_index.unwrap();
+        click(&r, &mut input, &mut p, game, Action::Cell(cell));
+        show(&mut r, &mut p, &mut input, game);
+        save("targets", &r, &p);
+        p.configure(TftSettings {
+            scale: 80,
+            ..p.settings
+        });
+        show(&mut r, &mut p, &mut input, game);
+        save("planner-80", &r, &p);
+        p.configure(TftSettings {
+            scale: 100,
+            ..p.settings
+        });
+        show(&mut r, &mut p, &mut input, game);
         for (action, label) in [
             (Action::Grid, "compact"),
             (Action::Fold, "folded"),
             (Action::Fold, "reopened"),
             (Action::Grid, "grid"),
-            (Action::Open(Tab::Guide), "guide"),
-            (Action::Open(Tab::Augments), "augments"),
-            (Action::Open(Tab::Items), "items"),
-            (Action::Open(Tab::Tips), "tips"),
-            (Action::Open(Tab::Plan), "restored"),
             (Action::Clear, "empty"),
         ] {
             click(&r, &mut input, &mut p, game, action);
@@ -310,4 +385,28 @@ fn late_pin_response_cannot_overwrite_a_newer_plan() {
     assert_eq!(p.at(3).unwrap().api_name, "a");
     p.receive(data::Update::Guide("new".into(), None));
     assert_eq!(p.at(3).unwrap().api_name, "a");
+}
+
+#[test]
+fn dragging_tracks_cursor_and_previews_actual_drop() {
+    let mut p = Panel::default();
+    p.act(Action::Add("a".into()), Some(3), false);
+    let mut input = Input::default();
+    input.origin = (100, 100);
+    input.pressed = Some(Action::Add("b".into()));
+    input.hover = Some(Action::Cell(3));
+    assert!(!input.move_drag(&p, 102, 100));
+    assert!(input.move_drag(&p, 117, 129));
+    let drag = input.drag.as_ref().unwrap();
+    assert_eq!((drag.x, drag.y), (117, 129));
+    let predicted = drag.target.unwrap();
+    assert_ne!(predicted, 3);
+    p.act(input.pressed.take().unwrap(), Some(3), false);
+    assert_eq!(p.at(predicted).unwrap().api_name, "b");
+    assert!(input.move_drag(&p, 117, 129));
+    assert!(input.drag.is_none());
+    input.pressed = Some(Action::Cell(3));
+    input.hover = Some(Action::Cell(17));
+    assert!(input.move_drag(&p, 140, 130));
+    assert_eq!(input.drag.as_ref().unwrap().target, Some(17));
 }

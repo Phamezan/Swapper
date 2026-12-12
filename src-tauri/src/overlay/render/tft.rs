@@ -1,6 +1,8 @@
 //! TFT uses a separate, panel-sized non-activating window. No game hooks.
 mod data;
+mod native;
 mod paint;
+pub(super) use native::Typeface;
 mod plan;
 
 use super::*;
@@ -90,9 +92,13 @@ fn bounds(hwnd: HWND, pids: &[u32]) -> Option<Bounds> {
 }
 
 fn desktop() -> Bounds {
-    let (width, height) =
-        unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    Bounds { x: 0, y: 0, width, height }
+    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    Bounds {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    }
 }
 
 fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
@@ -100,15 +106,15 @@ fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
     let scale = desired
         .max(0.82)
         .min(game.height as f32 * 0.8 / 502.)
-        .min(game.width as f32 * 0.5 / 456.);
+        .min(game.width as f32 * 0.5 / 504.);
     let height = if p.folded {
-        54
+        126
     } else if p.tab == Tab::Plan && p.compact {
-        336
+        384
     } else {
-        ((game.height as f32 * 0.80 / scale) as i32).min(810)
+        ((game.height as f32 * 0.80 / scale) as i32).min(830)
     };
-    let width = ((if p.folded { 48. } else { 456. }) * scale).round() as i32;
+    let width = ((if p.folded { 46. } else { 504. }) * scale).round() as i32;
     let inset = if p.folded { 0 } else { 8 };
     let x = if p.settings.side == TftSide::Left {
         game.x + inset
@@ -127,6 +133,14 @@ fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
     )
 }
 
+#[derive(PartialEq)]
+struct Drag {
+    id: String,
+    target: Option<u8>,
+    x: i32,
+    y: i32,
+}
+
 #[derive(Default)]
 struct Input {
     missing: std::collections::BTreeMap<String, String>,
@@ -134,6 +148,8 @@ struct Input {
     hits: Vec<Hit>,
     hover: Option<Action>,
     pressed: Option<Action>,
+    origin: (i32, i32),
+    drag: Option<Drag>,
     keys: Vec<u32>,
     nav: Option<usize>,
     previous: [bool; 2],
@@ -218,16 +234,50 @@ impl Input {
             }
         }
     }
+    fn move_drag(&mut self, p: &Panel, x: i32, y: i32) -> bool {
+        if self.pressed.is_none() {
+            return self.drag.take().is_some();
+        }
+        let next = if !p.folded
+            && p.tab == Tab::Plan
+            && (self.drag.is_some()
+                || x.abs_diff(self.origin.0).max(y.abs_diff(self.origin.1)) >= 4)
+        {
+            match &self.pressed {
+                Some(Action::Add(id)) => Some(id),
+                Some(Action::Cell(i)) => p.at(*i).map(|u| &u.api_name),
+                _ => None,
+            }
+            .map(|id| Drag {
+                id: id.clone(),
+                target: match self.hover {
+                    Some(Action::Cell(i) | Action::Done(i)) => match self.pressed {
+                        Some(Action::Add(_)) => p.add_target(id, i),
+                        Some(Action::Cell(from)) if from != i => Some(i),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                x,
+                y,
+            })
+        } else {
+            None
+        };
+        let changed = self.drag != next;
+        self.drag = next;
+        changed
+    }
+
     fn poll(&mut self, hwnd: HWND, p: &mut Panel, game: Bounds) -> bool {
         let (b, s, _) = layout(game, p);
         let mut dirty = false;
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
-            let hit = self.hit(
-                ((pt.x - b.x) as f32 / s).floor() as i32,
-                ((pt.y - b.y) as f32 / s).floor() as i32,
-            );
+            let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32;
+            let cursor_y = ((pt.y - b.y) as f32 / s).floor() as i32;
+            let hit = self.hit(cursor_x, cursor_y);
             if self.nav.is_none() && self.hover != hit {
                 self.hover = hit.clone();
                 dirty = true;
@@ -252,6 +302,7 @@ impl Input {
                     let y = ((m.lParam >> 16) as i16 as f32 / s) as i32;
                     let a = self.hit(x, y);
                     if m.message == WM_LBUTTONDOWN {
+                        self.origin = (x, y);
                         self.pressed = a;
                         p.search_failed = false;
                         self.release();
@@ -264,8 +315,16 @@ impl Input {
                     } else if let Some(start) = self.pressed.take() {
                         let drop = match a {
                             Some(Action::Cell(i)) => Some(i),
+                            Some(Action::Done(i)) if self.drag.is_some() => Some(i),
                             _ => None,
                         };
+                        if self.drag.is_some()
+                            && (drop.is_none() || matches!(start, Action::Cell(i) if Some(i)==drop))
+                        {
+                            self.drag = None;
+                            dirty = true;
+                            continue;
+                        }
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
@@ -317,6 +376,7 @@ impl Input {
                 }
             }
             self.previous = states;
+            dirty |= self.move_drag(p, cursor_x, cursor_y);
         }
         dirty
     }
@@ -333,7 +393,9 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         .as_ref()
         .is_none_or(|s| s.width != b.width || s.height != b.height)
     {
-        r.surface = Some(Surface::new(b.width, b.height)?);
+        let mut surface = Surface::new(b.width, b.height)?;
+        surface.tft_font = Typeface::new();
+        r.surface = Some(surface);
     }
     let surface = r.surface.as_ref().unwrap();
     let mut canvas = paint::Canvas {
@@ -344,6 +406,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         scale,
         height,
         hover: input.hover.clone(),
+        drag: input.drag.as_ref(),
     };
     canvas.draw()?;
     input.hits = canvas.hits;
@@ -479,6 +542,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             }
             input.release();
             input.pressed = None;
+            input.drag = None;
             input.hover = None;
             panel.search = false;
             last = None;
