@@ -213,7 +213,29 @@
 .tft-tools [data-cost="5"] { --tool-cost-tone: var(--ui-tft-cost-5); }
 .tft-tools [data-cost="7"] { --tool-cost-tone: var(--ui-tft-cost-7); }
 
-.tool-calc-section { margin-top: 36px; }
+.tool-shop-layout { display: grid; gap: 20px; }
+.tool-shop-head { flex-wrap: wrap; }
+.tool-shop-head .tool-calc-jump { margin-left: auto; }
+.tool-switch.tool-augment-index {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(192px, 1fr)); margin-block: 14px;
+}
+.tool-augment-index button { justify-content: flex-start; font-size: 13px; min-height: 36px; white-space: normal; text-align: left; }
+.tool-augment-index img { width: 24px; height: 24px; }
+.tool-item-jumps { margin: 0 auto 0 0; }
+.tool-head:has(.tool-item-jumps) { align-items: center; flex-wrap: wrap; }
+.tool-recipe button { scroll-margin-block-start: 60px; }
+@container (min-width: 1010px) {
+  .tool-shop-layout { grid-template-columns: minmax(580px, 1.35fr) minmax(410px, 1fr); gap: 16px; }
+  .tool-shop-head .tool-calc-jump { display: none; }
+  .tool-shop-layout .tool-shop :is(th, td) { padding-inline: 4px; }
+  .tool-shop-layout .tool-calc-section { margin-top: 14px; }
+  .tool-calc .tool-controls { grid-template-columns: 1fr; gap: 10px; }
+  .tool-calc .tool-steppers { grid-template-columns: 1fr; gap: 8px; }
+  .tool-steppers .tool-field { grid-template-columns: 110px 1fr; align-items: center; }
+  .tool-calc .tool-costs .tool-tier { flex: 1; padding-inline: 2px; gap: 3px; }
+  .tool-calc .tool-results > div { padding: 10px; }
+  .tool-calc .tool-results strong { font-size: 28px; }
+}
 .tool-calc-section h2 { display: flex; align-items: center; gap: 10px; }
 .tool-calc-section h2 img { width: 25px; height: 25px; object-fit: contain; }
 .tool-calc {
@@ -357,7 +379,7 @@
 .tool-recipe button img { width: 38px; height: 38px; }
 .tool-recipe td[data-cross="true"] { background: color-mix(in srgb, var(--ui-brand) 7%, var(--ui-surface-1)); }
 .tool-recipe td:has([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--ui-brand-line); background: var(--ui-brand-tint); }
-.tool-formula { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
+.tool-formula { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
 .tool-formula strong { margin-right: auto; font-size: 15px; }
 .tool-formula span { display: inline-flex; align-items: center; gap: 7px; color: var(--ui-text-2); font-size: 13px; }
 .tool-formula img { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; }
@@ -385,12 +407,9 @@
 .tool-tier-block { display: flex; align-items: start; gap: 12px; padding: 14px 16px; }
 .tool-tier-block + .tool-tier-block { border-top: 1px solid var(--ui-line-2); }
 .tool-tier-block h3 { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; color: var(--ui-surface-0); background: var(--tier-tone); font-size: 22px; font-weight: 800; }
-.tool-augs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px 6px; }
+.tool-augs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 6px; }
 .tool-aug { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; text-align: center; color: var(--ui-text-2); font-size: 12px; line-height: 1.2; border-radius: 6px; cursor: help; }
-.tool-aug > span {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  width: 100%; min-width: 0; overflow-wrap: normal; word-break: normal; text-overflow: ellipsis;
-}
+.tool-aug > span { width: 100%; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .tool-aug img { width: 40px; height: 40px; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: 6px; background: var(--ui-surface-3); object-fit: contain; }
 .tool-aug-rating { display: flex; align-items: center; gap: 8px; margin: 0 14px; border-top: 1px solid var(--ui-line-2); padding-block: 8px; font-size: 12px; }
 .tool-aug-rating img { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; }

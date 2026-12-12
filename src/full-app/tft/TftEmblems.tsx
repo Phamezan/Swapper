@@ -11,7 +11,7 @@ const GROUPS: { kind: Emblem["kind"]; title: string }[] = [
 
 export function EmblemTables({ matches }: { matches: ReadonlySet<string> | undefined }) {
   return <div className="tool-emblems">{GROUPS.map(group => <section key={group.kind} aria-labelledby={`emblems-${group.kind}`}>
-    <h3 id={`emblems-${group.kind}`}>{group.title}</h3>
+    <h3 tabIndex={-1} id={`emblems-${group.kind}`}>{group.title}</h3>
     <table className="tool-table tool-emblem-table" aria-labelledby={`emblems-${group.kind}`}>
       <thead><tr><th>Emblem</th><th>Recipe</th><th>Stats</th><th>Effect</th></tr></thead>
       <tbody>{EMBLEMS.filter(emblem => emblem.kind === group.kind).map(emblem => <tr key={emblem.id} id={emblemId(emblem.id)} data-match={matches?.has(emblemId(emblem.id))}>
