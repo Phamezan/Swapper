@@ -72,6 +72,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 minisign-verify = "0.2"
 
 [dev-dependencies]
+windows = { version = "0.61", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams"] }
 tokio = { version = "1", features = ["test-util"] }
 
 

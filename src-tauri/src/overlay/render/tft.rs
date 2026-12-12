@@ -485,3 +485,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
     }
 }
+
+// Keep screen reading out of release builds until full-frame calibration passes.
+#[cfg(test)]
+mod vision;
