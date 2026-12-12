@@ -881,3 +881,18 @@ fn live_tft_provider_contracts() {
             });
     });
 }
+
+#[test]
+fn unlocks_accept_only_plain_conditions() {
+    let rows = super::parse::unlocks(&serde_json::json!({"units":[
+        {"apiName":"DA_LeeSin19","unlock":{"manual_conditions":" Deal 40 player damage. "}},
+        {"apiName":"../a","unlock":{"manual_conditions":"test"}},
+        {"apiName":"b","unlock":{"manual_conditions":"<b>test</b>"}},
+        {"apiName":"c","unlock":{"manual_conditions":"a\nb"}},
+        {"apiName":"d","unlock":{"manual_conditions":"x".repeat(321)}},
+        {"apiName":"e","unlock":{"manual_conditions":[]}}
+    ]})).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows["DA_LeeSin19"], "Deal 40 player damage.");
+    assert!(super::parse::unlocks(&serde_json::json!({"units":{}})).is_err());
+}

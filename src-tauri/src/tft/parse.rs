@@ -968,6 +968,26 @@ fn mana_stat(stats: &Value, key: &str) -> Option<u16> {
         .map(|mana| mana.round() as u16)
 }
 
+pub(super) fn unlocks(lookup: &Value) -> Result<BTreeMap<String, String>, String> {
+    let mut rows = BTreeMap::new();
+    for unit in list(&lookup["units"]) {
+        let Some(condition) = unit["unlock"]["manual_conditions"].as_str() else { continue };
+        let Some(id) = identifier(&unit["apiName"]) else { continue };
+        if condition.len() > 320 || condition.trim().is_empty()
+            || condition.contains(['<', '>']) || condition.chars().any(char::is_control)
+        {
+            continue;
+        }
+        if rows.insert(id.to_owned(), condition.trim().to_owned()).is_some() {
+            return Err("Duplicate TFT unlock".into());
+        }
+    }
+    if rows.is_empty() {
+        return Err("No TFT unlocks found".into());
+    }
+    Ok(rows)
+}
+
 fn unlock_text(row: &Value) -> Option<String> {
     ["unlockCondition", "unlock", "unlockText"]
         .iter()
