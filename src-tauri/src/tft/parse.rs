@@ -217,6 +217,35 @@ fn resolve_name(map: &BTreeMap<String, String>, raw: &str) -> Option<String> {
     None
 }
 
+/// Riot keeps an item's old `TFT_Item_` id when it renames the item, and La Casita
+/// publishes those ids. Names from CommunityDragon's `cdragon/tft/en_us.json`.
+const RENAMED_ITEMS: [(&str, &str); 20] = [
+    ("Artifact_NavoriFlickerblades", "Flickerblades"),
+    ("Chalice", "Chalice of Power"),
+    ("ForceOfNature", "Tactician's Crown"),
+    ("FrozenHeart", "Protector's Vow"),
+    ("GuardianAngel", "Edge of Night"),
+    ("Leviathan", "Nashor's Tooth"),
+    ("MadredsBloodrazor", "Giant Slayer"),
+    ("NightHarvester", "Steadfast Heart"),
+    ("PowerGauntlet", "Striker's Flail"),
+    ("RapidFireCannon", "Red Buff"),
+    ("RedBuff", "Sunfire Cape"),
+    ("Redemption", "Spirit Visage"),
+    ("RunaansHurricane", "Kraken's Fury"),
+    ("SeraphsEmbrace", "Blue Buff"),
+    ("SpectralGauntlet", "Evenshroud"),
+    ("StatikkShiv", "Void Staff"),
+    ("TacticiansRing", "Tactician's Cape"),
+    ("TacticiansScepter", "Tactician's Shield"),
+    ("TitanicHydra", "Zz'Rot Portal"),
+    ("UnstableConcoction", "Hand Of Justice"),
+];
+
+fn renamed_item(id: &str) -> Option<&'static str> {
+    RENAMED_ITEMS.iter().find(|(old, _)| *old == id).map(|(_, name)| *name)
+}
+
 #[derive(Default)]
 pub(super) struct CatalogIndex {
     champions: BTreeMap<String, String>,
@@ -263,6 +292,16 @@ impl CatalogIndex {
     }
 
     pub(super) fn item(&self, raw: &str) -> Option<String> {
+        let raw = raw.trim();
+        if raw == "TFT4_Item_OrnnTheCollector" {
+            return resolve_name(&self.items, "Gold Collector");
+        }
+        if let Some(name) = raw.strip_prefix("TFT_Item_").and_then(renamed_item) {
+            return resolve_name(&self.items, name);
+        }
+        if let Some(id) = raw.strip_prefix("TFT5_Item_").and_then(|id| id.strip_suffix("Radiant")) {
+            return resolve_name(&self.items, &format!("Radiant {}", renamed_item(id).unwrap_or(id)));
+        }
         resolve_name(&self.items, raw)
     }
 
