@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, RefreshCw } from "@/components/icons/lucide";
+import tftIcon from "../../assets/client-icons/tft.svg";
 import { RankCrest } from "../../runes/RankCrest";
 import { crestForTier } from "../buildLogic";
 import { ladderScore } from "../dashboardModel";
@@ -20,7 +21,7 @@ import "./tft-dashboard.css";
 
 const SOURCES = {
   lolchess: { icon: "/lolchess.png", label: "LoLCHESS.GG" },
-  metatft: { icon: "", label: "MetaTFT" },
+  metatft: { icon: "/tft-sources/metatft.png", label: "MetaTFT" },
 } as const;
 const TABS = { comps: "Comps", traits: "Traits", units: "Units", items: "Items", augments: "Augments" } as const;
 type Tab = keyof typeof TABS;
@@ -39,7 +40,7 @@ function Source({ id, stale = false }: { id?: string | null; stale?: boolean }) 
   if (!source) return null;
   return <Tooltip label={stale ? `${source.label} · saved earlier` : source.label}>
     <span className="tft-source-avatar" aria-label={source.label} tabIndex={0}>
-      {!source.icon || failed === source.icon ? source.label.charAt(0) : <img src={source.icon} alt="" onError={() => setFailed(source.icon)} />}
+      {failed === source.icon ? source.label.charAt(0) : <img src={source.icon} alt="" onError={() => setFailed(source.icon)} />}
     </span>
   </Tooltip>;
 }
@@ -65,10 +66,10 @@ function queueLabel(queue: string) {
 }
 
 function Portrait({ unit, assets }: { unit: Unit; assets?: Assets }) {
-  const stars = Math.min(unit.stars ?? 0, 3);
+  const stars = Math.min(unit.stars ?? 0, 4);
   const items = (unit.items ?? []).slice(0, 3);
   const champion = assets?.champions[unit.api_name];
-  return <span className="tft-unit" data-cost={assets?.champion_costs[unit.api_name]} role="img"
+  return <span className="tft-unit" data-cost={assets?.champion_costs[unit.api_name]} data-stars={stars} role="img"
     aria-label={[assetName(unit.api_name, champion), stars > 0 && `${stars} stars`, ...items.map(id => assetName(id, assets?.items[id]))].filter(Boolean).join(", ")}>
     <span className="tft-unit-frame"><Art id={unit.api_name} asset={champion} /></span>
     {stars > 1 && <span className="tft-unit-stars" aria-hidden>{Array.from({ length: stars }, (_, index) => <i key={index} />)}</span>}
@@ -76,9 +77,17 @@ function Portrait({ unit, assets }: { unit: Unit; assets?: Assets }) {
   </span>;
 }
 
-function TraitLine({ traits, assets }: { traits: { id: string; count?: number }[]; assets?: Assets }) {
+function TraitLine({ traits, assets }: { traits: MetaRow["traits"]; assets?: Assets }) {
   if (!traits.length) return null;
-  return <small>{traits.map(trait => `${assetName(trait.id, assets?.traits[trait.id])}${trait.count != null ? ` ${trait.count}` : ""}`).join(" · ")}</small>;
+  return <span className="tft-dash-synergies">{traits.map(trait => <span className="tft-trait" key={trait.id} data-tone={traitTone(trait.style)}>
+    <span className="tft-trait-icon"><Art id={trait.id} asset={assets?.traits[trait.id]} /></span>
+    {trait.count != null && <strong>{trait.count}</strong>}
+    <small>{assetName(trait.id, assets?.traits[trait.id])}</small>
+  </span>)}</span>;
+}
+
+function ordinal(place: number) {
+  return ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
 }
 
 function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
@@ -103,7 +112,7 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
   const latest = points.length - 1;
   const selected = Math.min(cursor ?? latest, latest);
   const point = points[selected];
-  const reading = `${rankLabel(point)} · ${point.lp} LP${point.placement == null ? "" : ` · #${point.placement}`}`;
+  const reading = `${rankLabel(point)} · ${point.lp} LP${point.placement == null ? "" : ` · ${ordinal(point.placement)} place`}`;
   const yShare = (score: number) => `${yOf(score) / 190 * 100}%`;
   const promoted = points.reduce((lastPromotion, point, index) =>
     index > 0 && point.tier !== points[index - 1].tier && scores[index] > scores[index - 1] ? index : lastPromotion, -1);
@@ -229,9 +238,13 @@ function Stats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
       <header>Placements · {gamesLabel(games.length)}</header>
       <div className="tft-dash-spread">
         {spread.map((count, index) => <div key={index}>
-          <span>{count}</span>
-          <i data-tone={placeTone(index + 1)} style={{ height: `${(count / peak) * 48}px` }} />
-          <small>{["1st", "2nd", "3rd"][index] ?? `${index + 1}th`}</small>
+          <span style={{ height: `${count / peak * 100}%` }}>
+            <b>{count}</b>
+            {/* One segment per game while the gaps remain legible. */}
+            <i data-tone={placeTone(index + 1)}
+              style={{ backgroundSize: count && peak <= 20 ? `100% ${100 / count}%` : undefined }} />
+          </span>
+          <small>{ordinal(index + 1)}</small>
         </div>)}
       </div>
     </div>}
@@ -267,14 +280,24 @@ function MetaList({ rows, assets, tab }: { rows: MetaRow[]; assets?: Assets; tab
         <b>{assetName(row.id, art(row.id))}</b>
         {tab === "comps" && <TraitLine traits={row.traits} assets={assets} />}
       </span>
-      <small>{gamesLabel(row.games)}</small>
-      <span className="tft-dash-avg" data-tone={avgTone(row.avg)}>{row.avg.toFixed(2)}</span>
+      <span className="tft-dash-avg" data-tone={avgTone(row.avg)}>
+        {row.avg.toFixed(2)}
+        <small>{gamesLabel(row.games)}</small>
+      </span>
     </div>)}
   </div>;
 }
 
 function Place({ place }: { place: number }) {
-  return <span className="tft-place" data-tone={placeTone(place)}>{place}</span>;
+  return <span className="tft-place" data-tone={placeTone(place)} aria-label={`${ordinal(place)} place`}>
+    <svg viewBox="0 0 40 44" aria-hidden>
+      <path className="tft-place-rim" d="M20 0 39 10v23L20 44 1 33V10Z" />
+      <path className="tft-place-face" d="M20 3 36 12v18L20 39 4 30V12Z" />
+      <path fill="white" opacity=".3" d="M1 10 20 0l19 10-3 2-16-9-16 9Z" />
+      <path fill="black" opacity=".16" d="M4 30 20 39l16-9 3 3-19 11L1 33Z" />
+    </svg>
+    <b>{place}</b>
+  </span>;
 }
 
 function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Assets; levels: boolean }) {
@@ -351,7 +374,8 @@ export default function TftDashboard() {
   return <div className="tft-dash">
     {error && <Notice tone="error">{error}</Notice>}
     <header className="tft-dash-title">
-      <h1>Overview</h1>
+      <img src={tftIcon} width={30} height={30} alt="" />
+      <h1>Teamfight Tactics</h1>
       {setLabel && <span>{setLabel}</span>}
       <small>{updated && `${data.stale ? "Cached" : "Updated"} ${updated}`}</small>
       <Source id={data.source} stale={data.stale} />

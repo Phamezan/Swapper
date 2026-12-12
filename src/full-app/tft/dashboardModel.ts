@@ -136,7 +136,7 @@ export function summarize(games: SavedGame[], lp: number | null): Summary {
   };
 }
 
-export type MetaTrait = { id: string; count?: number };
+export type MetaTrait = { id: string; count?: number; style?: number | null };
 export type MetaRow = { id: string; second?: string; games: number; avg: number; traits: MetaTrait[] };
 
 const LADDER_TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
@@ -223,7 +223,7 @@ function boardTraits(game: SavedGame): MetaTrait[] {
     .filter(trait => (trait.style ?? 0) > 0)
     .sort((a, b) => (b.style ?? 0) - (a.style ?? 0) || (b.count ?? 0) - (a.count ?? 0))
     .slice(0, 2)
-    .map(trait => ({ id: trait.api_name, count: trait.count ?? undefined }));
+    .map(trait => ({ id: trait.api_name, count: trait.count ?? undefined, style: trait.style }));
 }
 
 export function meta(games: SavedGame[]) {
