@@ -533,7 +533,12 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
   .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero .today-card { border-left: 0; border-top: 1px solid var(--ui-line-1); }
 }
 
-.dash-hero .today-empty { margin: 0; font-size: 14px; color: var(--ui-text-2); }
+.dash-hero .today-empty { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.dash-hero .today-empty .ui-miso-sm { margin-top: -10px; }
+.dash-hero .today-empty p { margin: 0; font-size: 14px; color: var(--ui-text-2); }
+@media (prefers-reduced-motion: reduce) {
+  .dash-hero .today-empty .ui-miso-sm { margin-top: 0; }
+}
 .today-recap { display: grid; margin: 0; font-size: var(--ui-label); font-variant-numeric: tabular-nums; }
 .today-recap > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; border-top: 1px solid var(--ui-line-1); padding-block: 7px; }
 .today-recap dt { color: var(--ui-text-3); }

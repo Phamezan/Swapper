@@ -7,6 +7,7 @@ import { RankCrest } from "../../runes/RankCrest";
 import { crestForTier } from "../buildLogic";
 import { ladderScore } from "../dashboardModel";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
+import { DashboardEmpty, MisoSprite } from "../ui/DashboardEmpty";
 import { Tooltip } from "../ui/Tooltip";
 import { DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
@@ -265,7 +266,7 @@ function Recent({ games }: { games: SavedGame[] }) {
 }
 
 function MetaList({ rows, assets, tab }: { rows: MetaRow[]; assets?: Assets; tab: Tab }) {
-  if (!rows.length) return <EmptyState title="No data yet">Play more TFT games to see this breakdown.</EmptyState>;
+  if (!rows.length) return <EmptyState artwork={<MisoSprite size="sm" state="loaf-asleep" />} title="No data yet">Play more TFT games to see this breakdown.</EmptyState>;
   const art = (id: string) => tab === "traits" ? assets?.traits[id]
     : tab === "items" ? assets?.items[id]
     : tab === "augments" ? assets?.augments[id]
@@ -321,7 +322,7 @@ function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Asset
   </div>;
 }
 
-export default function TftDashboard() {
+export default function TftDashboard({ gameFound = false }: { gameFound?: boolean }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [assets, setAssets] = useState<Assets>();
   const [error, setError] = useState("");
@@ -358,6 +359,13 @@ export default function TftDashboard() {
   };
   if (!data) return <div className="tft-dash">{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
     : <Skeleton label="Loading TFT dashboard" rows={4} height={120} />}</div>;
+
+  if (!data.games.length && !data.ranked && !data.double_up) {
+    return <>
+      {error && <Notice tone="error">{error}</Notice>}
+      <DashboardEmpty game="tft" gameFound={gameFound} />
+    </>;
+  }
 
   const games = filterQueue(data.games, queue);
   const points = chartPoints(data.lp, data.games, limit);

@@ -116,12 +116,14 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
 
   function previewRank() {
     const value = params.get("rank");
-    if (value === "none") return null;
+    if (value === "none" || (params.has("empty") && !value)) return null;
     const parts = value?.split("-") ?? ["EMERALD", "II", "64"];
     return { tier: parts[0], division: parts.length > 2 ? parts[1] : "", lp: Number(parts[parts.length - 1]), wins: 88, losses: 71 };
   }
 
-  const defaultGames = params.has("empty") ? [] : Array.from({ length: 12 }, (_, i) => buildGame(i)).map(g => params.has("no-solo") ? { ...g, queue: "normal", lpChange: null } : g);
+  const defaultGames = params.has("empty") ? [] : Array.from({ length: 12 }, (_, i) => buildGame(i))
+    .map(g => params.has("no-solo") ? { ...g, queue: "normal", lpChange: null } : g)
+    .map(g => params.has("today-empty") ? { ...g, createdAt: g.createdAt - 2 * 864e5 } : g);
   if (params.has("locbar-long")) for (const g of defaultGames) for (const player of g.players) {
     if (player.riotId === "Player 1#DEMO") player.riotId = "A very long invented player name for checking the location bar#DEMO";
   }
