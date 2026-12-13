@@ -138,7 +138,8 @@ impl Canvas<'_> {
     pub(super) fn tier_edge(&self, y: i32, h: i32, tier: &str, first: bool) -> Result<(), String> {
         let color = tone(tier);
         self.fill([2, y, 3, h], color)?;
-        self.wash([5, y, 282, h], (color & 0xffffff) | 0x37000000, 0, true)?;
+        self.fill([5, y, 32, h], (color & 0xffffff) | 0x18000000)?;
+        self.wash([37, y, self.panel.width() - 42, h], (color & 0xffffff) | 0x0d000000, 0, true)?;
         if first {
             let b = [8, y + (h - 26) / 2, 26, 26];
             self.slab(b, 3, color, None)?;
@@ -205,7 +206,7 @@ impl Canvas<'_> {
             return Ok(());
         }
         if pinned || hot {
-            self.wash(b, 0x453cb994, 0x10111b28, true)?;
+            self.wash(b, 0x292f9aaf, 0x162f9aaf, true)?;
         }
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {

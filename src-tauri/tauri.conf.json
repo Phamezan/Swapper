@@ -4,6 +4,7 @@
   "version": "1.0.26",
   "identifier": "com.phamezan.swapper",
   "build": {
+    "features": ["d2d"],
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",

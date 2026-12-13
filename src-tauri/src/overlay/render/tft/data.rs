@@ -53,9 +53,12 @@ impl Panel {
             Update::Items(rows) => self.items = rows,
             Update::Icons(mut batch) => {
                 for (id, icon) in &mut batch {
-                    let Some(asset) = self.catalog.as_ref().and_then(|c| c.assets.augments.get(id)) else { continue };
-                    if let Some(pixels) = icon.as_mut().filter(|_| asset.icon_url.as_deref().is_some_and(|url| url.starts_with(META_ART))) {
-                        tint_augment(pixels, asset.tier);
+                    let Some(c) = &self.catalog else { continue };
+                    let Some(asset) = c.assets.augments.get(id) else { continue };
+                    let mask = asset.icon_url.as_deref().is_some_and(|url| url.starts_with(META_ART));
+                    let tier = c.augment_tiers.get(id).copied().or(asset.tier);
+                    if let Some(pixels) = icon.as_mut().filter(|_| mask || tier.is_some()) {
+                        tint_augment(pixels, tier, mask);
                     }
                 }
                 self.icons.extend(batch);
@@ -73,17 +76,34 @@ fn rating_icon(id: &str) -> String {
 
 // MetaTFT serves the game's channel mask. Red is coverage, blue is glow.
 // The loader has already converted RGBA to BGRA.
-fn tint_augment(pixels: &mut RgbaImage, tier: Option<u8>) {
+fn tint_augment(pixels: &mut RgbaImage, tier: Option<u8>, mask: bool) {
+    // Some sources bake the glyph into an opaque dark tile (Big Grab Bag).
+    let opaque = pixels.pixels().all(|px| px[3] == 255);
     for (x, y, px) in pixels.enumerate_pixels_mut() {
-        let alpha = px[2];
+        let alpha = if mask || opaque { px[2] } else { px[3] };
         let [r, g, b] = match tier {
             Some(2) => [248, 197, 62],
-            Some(3) if x + y < 64 => [255, 170, 214],
-            Some(3) => [150, 218, 253],
-            _ => [173, 194, 219],
+            Some(3) => {
+                let t = (x + y).saturating_sub(32).min(64);
+                [(255 - 142 * t / 64) as u8, (145 + 67 * t / 64) as u8, (216 + 39 * t / 64) as u8]
+            }
+            _ => [213, 222, 230],
         };
         px.0 = [b, g, r, alpha];
     }
+}
+
+#[test]
+fn rarity_uses_mask_red_or_art_alpha() {
+    let mut art = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 92, 176]));
+    let mut tile = RgbaImage::from_pixel(64, 64, image::Rgba([29, 29, 29, 255]));
+    tint_augment(&mut tile, Some(2), false);
+    assert_eq!(tile[(0, 0)][3], 29);
+    tint_augment(&mut art, Some(2), true);
+    assert_eq!(art[(0, 0)].0, [62, 197, 248, 92]);
+    tint_augment(&mut art, Some(3), false);
+    assert_eq!(art[(0, 0)].0, [216, 145, 255, 92]);
+    assert_eq!(art[(63, 63)].0, [255, 212, 113, 92]);
 }
 
 // Like the desktop augment index, keep unresolved variant IDs searchable.

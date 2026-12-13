@@ -267,7 +267,13 @@ impl Canvas<'_> {
         gdi!(self, g => g.rounded(r, radius, c, edge)).rounded(r, radius, c, edge)
     }
     fn tint(&self, color: u32) -> u32 {
-        (self.panel.settings.opacity as u32 * 255 / 100) << 24 | color & 0xffffff
+        let alpha = self.panel.settings.opacity as u32 * 255 / 100;
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            if g.frost { return alpha.min(240) << 24 | color & 0xffffff; }
+        }
+        // Composite the 94% matte over a solid base. Even 6% live text is legible.
+        mix_rgb(color, BASE, alpha.max(240) as u8)
     }
     /// Overwrites pixels, so a surface on a surface keeps the same opacity.
     /// Never smoothed: GDI+ would make the edge pixels see-through.
@@ -286,12 +292,6 @@ impl Canvas<'_> {
     /// drawn with `fill`, `slab`, `icon`, `glyph` or `label` stays solid.
     fn pane(&self, b: Box2, r: i32, color: u32, edge: Option<u32>) -> Result<(), String> {
         let color = self.tint(color);
-        #[cfg(feature = "d2d")]
-        // R8 chrome retains a little of the blurred backdrop at full intensity.
-        let color = match self.surface {
-            Target::Gpu(_) if self.panel.settings.opacity == 100 => 0xf0000000 | (color & 0xffffff),
-            _ => color,
-        };
         if r == 0 {
             return self.replace(|| self.fill(b, color));
         }
@@ -482,7 +482,7 @@ fn hex_points(r: RectF) -> [PointF; 6] {
 }
 
 #[test]
-fn opacity_fades_only_surfaces() {
+fn matte_floor_applies_only_to_surfaces() {
     let mut p = Panel::default();
     p.settings.opacity = 60;
     let art = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 9, 9, 255]));
@@ -522,7 +522,7 @@ fn opacity_fades_only_surfaces() {
     }
     let alpha = |x: usize, y: usize| pixels[(y * 200 + x) * 4 + 3];
     for (x, y) in [(5, 50), (30, 30), (80, 30), (130, 30)] {
-        assert_eq!(alpha(x, y), 153, "surface at {x},{y}");
+        assert_eq!(alpha(x, y), 255, "surface at {x},{y}");
     }
     assert_eq!((alpha(170, 20), alpha(170, 50)), (255, 255));
     assert_eq!((10..60).map(|x| alpha(x, 70)).max(), Some(255));

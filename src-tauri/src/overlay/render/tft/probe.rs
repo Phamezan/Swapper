@@ -143,6 +143,10 @@ fn shot(path: &Path, game: Bounds, bg: &Renderer, r: &Renderer, p: &Panel) {
 }
 
 fn backdrop(game: Bounds) -> Renderer {
+    stand_in_background(game, None)
+}
+
+fn stand_in_background(game: Bounds, panel: Option<&Panel>) -> Renderer {
     let mut bg = Renderer::create(false).unwrap();
     let surface = Surface::new(game.width, game.height).unwrap();
     let w = game.width;
@@ -191,6 +195,22 @@ fn backdrop(game: Bounds) -> Renderer {
                     0xffb6b6be,
                 )
                 .unwrap();
+        }
+        if let Some(p) = panel {
+            let mut icons = p.icons.values().flatten();
+            for y in (0..h - 48).step_by(50) {
+                for x in (0..w - 198).step_by(200) {
+                    let Some(art) = icons.next() else { break };
+                    let mut bitmap = null_mut();
+                    status(GdipCreateBitmapFromScan0(64, 64, 256, 0x0026200A,
+                        art.as_ptr().cast_mut(), &mut bitmap)).unwrap();
+                    status(GdipDrawImageRect(surface.graphics, bitmap.cast(), x as f32, y as f32, 46., 46.)).unwrap();
+                    GdipDisposeImage(bitmap.cast());
+                    surface.text(RectF { X: (x+48) as f32, Y: y as f32, Width: 150., Height: 46. },
+                        "Settings  ON", surface.medium, 0xffffffff).unwrap();
+                }
+            }
+            assert_ne!(SetWindowDisplayAffinity(bg.hwnd, WDA_NONE), 0);
         }
         GdipFlush(surface.graphics, FlushIntentionSync);
         let alpha = BLENDFUNCTION {
@@ -1025,6 +1045,61 @@ fn compositor_probe() {
     println!("icons={} comps={} source={:?} limit={} context5={}", p.icons.len(), p.comps.len(),
         p.comp_source, input.scroll_limit, r.gpu.as_ref().is_some_and(|g| g.svg()));
     assert!(input.scroll_limit > 0);
+    // Exercise both list and sheet on a coloured rarity even when the feed starts with silver.
+    let hover_augment = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game| {
+        loop {
+            present(r, p, input, game).unwrap();
+            let tiers = &p.catalog.as_ref().unwrap().augment_tiers;
+            input.hover = input.hits.iter().find_map(|(_, a)| match a {
+                Action::Detail(id) if matches!(tiers.get(id), Some(2 | 3)) => Some(a.clone()),
+                _ => None,
+            });
+            if input.hover.is_some() || p.offsets[Tab::Augments as usize] >= input.scroll_limit { break; }
+            p.scroll(4, input.scroll_limit);
+        }
+    };
+    if let Ok(x) = std::env::var("SWX_STAND_X") {
+        let game = Bounds { x: x.parse().unwrap(), y: 100, ..game };
+        let area = Bounds { width: 820, height: 860, ..game };
+        let _stand = stand_in_background(area, Some(&p));
+        p.comp_source = Some(Source::TftAcademy);
+        p.settings.opacity = 85;
+        unsafe {
+            let mut affinity = 0;
+            assert_ne!(GetWindowDisplayAffinity(r.hwnd, &mut affinity), 0);
+            assert_eq!(affinity, WDA_EXCLUDEFROMCAPTURE);
+            r.hide();
+            assert_ne!(SetWindowDisplayAffinity(r.hwnd, WDA_NONE), 0);
+            for name in ["background", "comps", "augments"] {
+                if name == "augments" {
+                    p.act(Action::Open(Tab::Augments), None, false);
+                    hover_augment(&mut r, &mut p, &mut input, game);
+                }
+                if name != "background" {
+                    present(&mut r, &p, &mut input, game).unwrap();
+                }
+                for _ in 0..18 {
+                    r.pump();
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                windows_sys::Win32::Graphics::Dwm::DwmFlush();
+                assert_ne!(GetForegroundWindow(), r.hwnd);
+                let copy = Surface::new(area.width, area.height).unwrap();
+                let dc = GetDC(null_mut());
+                assert_ne!(BitBlt(copy.dc, 0, 0, area.width, area.height, dc, area.x, area.y, SRCCOPY | CAPTUREBLT), 0);
+                ReleaseDC(null_mut(), dc);
+                GdiFlush();
+                let mut bytes = vec![0u8; (area.width * area.height * 4) as usize];
+                assert_ne!(GetBitmapBits(copy.bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()), 0);
+                for px in bytes.chunks_exact_mut(4) { px.swap(0, 2); px[3] = 255; }
+                image::save_buffer(root.join(format!("stand-{name}.png")), &bytes,
+                    area.width as u32, area.height as u32, image::ColorType::Rgba8).unwrap();
+            }
+            println!("nonactivating, frost={}", r.gpu.as_ref().is_some_and(|g| g.frost));
+            assert_ne!(SetWindowDisplayAffinity(r.hwnd, affinity), 0);
+        }
+        return;
+    }
     if std::env::var_os("SWX_BENCH").is_some() {
         for phase in ["idle", "scroll", "animate"] {
             if phase == "animate" { p.act(Action::Open(Tab::Explorer), None, false); }
@@ -1166,7 +1241,7 @@ fn compositor_probe() {
         assert!(p.quick.is_none() && !p.item_list);
         p.act(Action::Open(Tab::Augments), None, false);
         save(&mut r, "augments", &p, &mut input);
-        input.hover = input.hits.iter().find_map(|(_, a)| matches!(a, Action::Detail(_)).then(|| a.clone()));
+        hover_augment(&mut r, &mut p, &mut input, game);
         assert!(input.hover.is_some());
         save(&mut r, "augment-hover", &p, &mut input);
         input.hover = None;

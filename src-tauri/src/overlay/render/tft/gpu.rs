@@ -36,7 +36,7 @@ fn props(bitmap_options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
 }
 
 // The bottom target only covers the panel. Keep the hover gutter transparent.
-// Unsupported Windows versions can still display the translucent D2D layer.
+// Without a host brush the panel uses the matte surface.
 struct Backdrop {
     _target: DesktopWindowTarget,
     visual: SpriteVisual,
@@ -123,6 +123,7 @@ pub(in crate::overlay::render) struct Gpu {
     start: Instant,
     motion: Option<Motion>,
     reduced: bool,
+    pub(super) frost: bool,
     sprite: Option<u32>,
 }
 
@@ -149,9 +150,17 @@ impl Gpu {
                 brush: dc.CreateSolidColorBrush(&color(ui::TEXT_1), None)?,
                 font: Type::with_target(Some(dc.cast()?))?, dc, frame: None,
                 icons: RefCell::default(), symbols: RefCell::default(), start: Instant::now(), motion: None,
-                reduced: animate == 0, sprite: None,
+                reduced: animate == 0, sprite: None, frost: false,
             })
         }
+    }
+
+    pub(super) fn backdrop_active(&self) -> bool {
+        use windows::System::Power::{EnergySaverStatus, PowerManager};
+        self.backdrop.is_some()
+            && windows::UI::ViewManagement::UISettings::new()
+                .and_then(|s| s.AdvancedEffectsEnabled()).unwrap_or(false)
+            && PowerManager::EnergySaverStatus().is_ok_and(|s| s != EnergySaverStatus::On)
     }
 
     fn tick(&self) -> u32 { (self.start.elapsed().as_millis() / 125 % 8) as u32 }
@@ -162,6 +171,7 @@ impl Gpu {
     }
 
     pub(super) fn prepare(&mut self, hwnd: Raw, l: &Layout, p: &Panel, input: &Input) -> Win<()> {
+        self.frost = self.backdrop_active();
         let b = l.window;
         let size = D2D_SIZE_U { width: b.width as u32, height: b.height as u32 };
         let x = 149. + 46. * Tab::enabled(p.settings).position(|tab| tab == p.tab).unwrap_or(0) as f32;
@@ -462,8 +472,6 @@ impl Gpu {
         }
         Ok(pixels)
     }
-
-    pub(super) fn backdrop_active(&self) -> bool { self.backdrop.is_some() }
 
     pub(super) fn svg(&self) -> bool { self.dc.cast::<ID2D1DeviceContext5>().is_ok() }
 }
