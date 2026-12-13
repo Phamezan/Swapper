@@ -38,7 +38,7 @@ pub(super) struct Question {
 impl Default for Question {
     fn default() -> Self {
         Self {
-            unit: "DA_Kayle19".into(),
+            unit: String::new(),
             stars: 2,
             items: vec![],
             conditions: vec![],
@@ -169,7 +169,10 @@ impl Explorer {
                 }
                 return;
             }
-            Edit::Reset => q = Question::default(),
+            Edit::Reset => {
+                *self = Self::default();
+                return;
+            }
             Edit::Retry => {
                 self.stop();
                 return;
@@ -219,11 +222,11 @@ impl Explorer {
     }
 
     pub fn sync(&mut self, active: bool, quick: Option<&Question>) -> bool {
-        if !active {
+        let question = quick.unwrap_or(&self.question);
+        if !active || question.unit.is_empty() {
             self.stop();
             return false;
         }
-        let question = quick.unwrap_or(&self.question);
         if self.current.as_ref() != Some(question) {
             let q = question.clone();
             self.stop();
@@ -413,7 +416,7 @@ pub(super) fn fixture(q: &Question) -> Report {
 
 #[test]
 fn matches_explorer_fixture() {
-    let mut q = Question::default();
+    let mut q = Question { unit: "DA_Kayle19".into(), ..Default::default() };
     let r = fixture(&q);
     let first = &r.rows[0];
     assert_eq!(first.ids, ["DA_Mosher19_Emblem"]);
@@ -452,6 +455,7 @@ fn matches_explorer_fixture() {
 #[test]
 fn duplicate_items_and_exclusions() {
     let mut s = Explorer::default();
+    s.edit(Edit::Unit("DA_Kayle19".into(), 2));
     s.edit(Edit::Add(vec!["A".into(), "A".into()]));
     s.edit(Edit::Condition("A".into(), true));
     let params = s.question.request(true).params;
@@ -470,11 +474,24 @@ fn duplicate_items_and_exclusions() {
     assert!(s.question.conditions.is_empty());
     s.edit(Edit::Reset);
     assert!(s.question.items.is_empty());
+    assert!(s.question.unit.is_empty() && s.history.is_empty());
+}
+
+#[test]
+fn empty_subjects_never_start_a_request() {
+    let mut s = Explorer::default();
+    assert!(!s.sync(true, None));
+    s.edit(Edit::Unit("unit".into(), 2));
+    assert!(!s.sync(true, Some(&Question::default())));
+    assert!(s.pending.is_none() && s.current.is_none());
+    s.edit(Edit::Reset);
+    assert!(!s.sync(true, None));
 }
 
 #[test]
 fn changing_question_cancels_the_previous_receiver() {
     let mut s = Explorer::default();
+    s.edit(Edit::Unit("DA_Kayle19".into(), 2));
     s.sync(true, None);
     let (sender, rx) = oneshot::channel();
     s.pending = Some(rx);

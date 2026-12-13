@@ -258,8 +258,11 @@ impl Canvas<'_> {
         self.label(b, t, 14, if on { SAGE } else { INK }, true)
     }
     fn search(&mut self, y: i32, width: i32) -> Result<(), String> {
+        self.search_at([self.panel.width() - width - 13, y, width, 32])
+    }
+    fn search_at(&mut self, b: Box2) -> Result<(), String> {
         let p = self.panel;
-        let b = [self.panel.width() - width - 13, y, width, 32];
+        let [_, y, width, _] = b;
         let hot = self.hit(b, Search);
         self.pane(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
@@ -268,6 +271,7 @@ impl Canvas<'_> {
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items if p.quick.is_some() => "Find a unit",
             Tab::Items => "Find item",
+            Tab::Explorer if p.stats.question.unit.is_empty() => "Find a unit or trait",
             Tab::Explorer => match p.stats.picker {
                 Some(true) => "Find champion",
                 Some(false) => "Find item",

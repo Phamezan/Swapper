@@ -968,6 +968,56 @@ fn mana_stat(stats: &Value, key: &str) -> Option<u16> {
         .map(|mana| mana.round() as u16)
 }
 
+// Some rated augments have a different API name in TFTAcademy's assets.
+pub(super) fn augment_fallbacks(lookup: &Value) -> AssetMap {
+    list(&lookup["augments"]).iter().take(1000).filter_map(|row| {
+        let id = identifier(&row["apiName"])?;
+        let name = text(&row["name"]).filter(|s| s.len() <= 120 && !s.chars().any(char::is_control))?;
+        let tier = match text(&row["rarity"])? {
+            "Silver" => 1,
+            "Gold" => 2,
+            "Prismatic" => 3,
+            _ => return None,
+        };
+        let icon_url = identifier(&row["icon"]).map(|icon| {
+            format!("https://cdn.metatft.com/file/metatft/augments/{}.png", icon.to_ascii_lowercase())
+        });
+        Some((id.into(), Asset {
+            name: name.into(), icon_url, tier: Some(tier), description: augment_description(row),
+            composition: vec![], stats: BTreeMap::new(), effects: vec![], rules: vec![],
+        }))
+    }).collect()
+}
+
+// Only substitute constant values. A varying curve needs live game state.
+fn augment_description(row: &Value) -> Option<String> {
+    let mut parts = text(&row["desc"])?.split("<TFTCurveTable ");
+    let mut out = parts.next()?.to_owned();
+    for part in parts {
+        let (tag, rest) = part.split_once("/>")?;
+        let key = tag.split_once("row=\"")?.1.split_once('"')?.0;
+        let values = row["curveValues"][key].as_array()?;
+        let value = values.first()?[1].as_f64()?;
+        if value.abs() > 100_000. || values.iter().any(|pair| pair[1].as_f64() != Some(value)) {
+            return None;
+        }
+        let number = match tag.split_once("format=\"").and_then(|(_, s)| s.split_once('"')) {
+            Some(("percent", _)) => value * 100.,
+            Some(("percentMinusOne", _)) => (value - 1.) * 100.,
+            Some(("invertedPercent", _)) => (1. - value) * 100.,
+            Some(_) => return None,
+            None => value,
+        };
+        out.push_str(&((number * 100.).round() / 100.).to_string());
+        if tag.contains("format=") {
+            out.push('%');
+        }
+        out.push_str(rest);
+        if out.len() > 2000 { return None; }
+    }
+    (out.len() <= 2000).then_some(out)
+}
+
 pub(super) fn unlocks(lookup: &Value) -> Result<BTreeMap<String, String>, String> {
     let mut rows = BTreeMap::new();
     for unit in list(&lookup["units"]) {

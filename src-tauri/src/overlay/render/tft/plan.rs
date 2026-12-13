@@ -73,6 +73,7 @@ pub(super) struct Panel {
     pub folded: bool,
     pub guide_open: bool,
     pub overview: bool,
+    pub aug_overview: bool,
     pub comp_source: Option<Source>,
     pub aug_source: Option<Source>,
     pub comps: Vec<Comp>,
@@ -222,8 +223,13 @@ impl Panel {
                 self.guide_open = on;
             }
             Overview(on) => {
-                self.overview = on;
-                self.tier = None;
+                if self.tab == Tab::Augments {
+                    self.aug_overview = on;
+                } else {
+                    self.overview = on;
+                    self.tier = None;
+                }
+                self.offsets[self.tab as usize] = 0;
             }
             Provider(_) if self.tab == Tab::Items => (),
             Provider(source) => {

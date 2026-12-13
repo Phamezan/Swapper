@@ -123,8 +123,10 @@ const PARTS: i32 = 10_000;
 
 impl Panel {
     fn width(&self) -> i32 {
-        if !self.folded && self.tab == Tab::Comps && self.overview {
-            946
+        if !self.folded && ((self.tab == Tab::Comps && self.overview)
+            || (self.tab == Tab::Augments && self.aug_overview))
+        {
+            1160
         } else {
             WIDTH
         }
@@ -160,6 +162,8 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
             46 + 64 * p.units.len().div_ceil(12) as i32
                 + if p.carousel().is_empty() { 0 } else { 42 }
         }
+    } else if p.width() > WIDTH {
+        ((game.height as f32 * 0.80 / scale) as i32).min(860)
     } else if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
         let target = match tools::DATA.sheets[i].id.as_str() {
             _ if p.tools.calculator => 630,

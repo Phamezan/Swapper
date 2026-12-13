@@ -19,6 +19,9 @@ impl Canvas<'_> {
         let (Some(q), Some(c)) = (&p.quick, &p.catalog) else {
             return self.empty(130);
         };
+        if q.unit.is_empty() {
+            return self.pick_unit();
+        }
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         self.hit([13, 96, 44, 44], Detail(q.unit.clone()));
         self.icon([13, 96, 44, 44], &q.unit)?;

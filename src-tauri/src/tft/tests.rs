@@ -896,3 +896,20 @@ fn unlocks_accept_only_plain_conditions() {
     assert_eq!(rows["DA_LeeSin19"], "Deal 40 player damage.");
     assert!(super::parse::unlocks(&serde_json::json!({"units":{}})).is_err());
 }
+
+#[test]
+fn fallback_augments_validate_icons_and_only_use_constant_curves() {
+    let rows = super::parse::augment_fallbacks(&serde_json::json!({"augments":[
+        {"apiName":"DA_Example","name":"Example","icon":"T_Icon","rarity":"Gold",
+         "desc":"Gain <TFTCurveTable row=\"Amount\" format=\"percentMinusOne\"/> speed.",
+         "curveValues":{"Amount":[[0,1.12],[12,1.12]]}},
+        {"apiName":"DA_Other","name":"Other","icon":"../other","rarity":"Silver",
+         "desc":"Gain <TFTCurveTable row=\"Amount\"/> gold.","curveValues":{"Amount":[[0,1],[12,2]]}},
+        {"apiName":"DA_Unknown","name":"Unknown","rarity":"invalid"}
+    ]}));
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows["DA_Example"].tier, Some(2));
+    assert_eq!(rows["DA_Example"].description.as_deref(), Some("Gain 12% speed."));
+    assert!(rows["DA_Example"].icon_url.as_ref().unwrap().ends_with("/t_icon.png"));
+    assert!(rows["DA_Other"].icon_url.is_none() && rows["DA_Other"].description.is_none());
+}

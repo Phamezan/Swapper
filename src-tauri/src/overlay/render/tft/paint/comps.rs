@@ -15,8 +15,10 @@ fn grid(counts: &[usize], height: i32) -> (usize, i32) {
             .sum::<usize>()
             .max(1) as i32
     };
-    let cols = (5..=12).find(|&n| rows(n) * 64 <= height).unwrap_or(12);
-    (cols, (height / rows(cols)).min(64))
+    // Keep the widest tiles that leave space for two lines and the carry.
+    let target = (height / rows(12)).min(72);
+    let cols = (6..=12).find(|&n| rows(n) * target <= height).unwrap_or(12);
+    (cols, (height / rows(cols)).min(96))
 }
 
 fn matches_comp(p: &Panel, c: &Comp) -> bool {
@@ -37,9 +39,15 @@ impl Canvas<'_> {
         let p = self.panel;
         let width = p.width();
         let provider = p.comp_source.unwrap_or(Source::TftAcademy);
+        self.view_switch(p.overview)?;
+        self.comp_list(provider, width)
+    }
+
+    pub(super) fn view_switch(&mut self, overview: bool) -> Result<(), String> {
+        let width = self.panel.width();
         for (i, all) in [false, true].into_iter().enumerate() {
             let x = width - 128 + i as i32 * 38;
-            let on = p.overview == all;
+            let on = overview == all;
             self.button([x, 49, 38, 32], "", Overview(all), on)?;
             let color = if on { SAGE } else { MUTED };
             if all {
@@ -58,13 +66,22 @@ impl Canvas<'_> {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn comp_list(&mut self, provider: Source, width: i32) -> Result<(), String> {
+        let p = self.panel;
         if p.pin_failed {
             self.label([width - 124, 96, 111, 32], "Pin failed", 14, 0xffff7d76, true)?;
         }
         self.sources(provider)?;
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
         rows.sort_by_key(|c| tier_order(grade(c)));
-        self.search(96, width - if p.pin_failed { 148 } else { 26 })?;
+        if p.overview && !p.pin_failed {
+            self.search_at([width - 622, 49, 480, 32])?;
+        } else {
+            self.search(96, width - if p.pin_failed { 148 } else { 26 })?;
+        }
         if !p.overview {
             self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
             rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
@@ -78,19 +95,16 @@ impl Canvas<'_> {
         if p.overview {
             let groups: Vec<_> = rows.chunk_by(|a, b| grade(a) == grade(b)).collect();
             let counts: Vec<_> = groups.iter().map(|g| g.len()).collect();
-            let (cols, pitch) = grid(&counts, self.height - 148);
-            let step = (width - 46) / cols as i32;
-            let mut y = 138;
+            let first = if p.pin_failed { 138 } else { 94 };
+            let (cols, pitch) = grid(&counts, self.height - first - 8);
+            let mut y = first;
             for group in groups {
                 let h = group.len().div_ceil(cols) as i32 * pitch;
-                let tier = grade(group[0]);
-                self.pane([2, y, 32, h - 2], 0, WELL, None)?;
-                self.fill([2, y, 3, h - 2], tone(tier))?;
-                self.label([4, y, 30, h - 2], tier, 16, tone(tier), true)?;
+                self.tier_group(grade(group[0]), y, h, y != first)?;
                 for (i, c) in group.iter().enumerate() {
-                    let x = 40 + (i % cols) as i32 * step;
                     let top = y + (i / cols) as i32 * pitch;
-                    self.comp_row(c, [x, top, step - 2, pitch - 1], true)?;
+                    let tile = self.tile_box(top, pitch, i % cols, cols);
+                    self.comp_row(c, tile, true)?;
                 }
                 y += h;
             }
@@ -118,12 +132,51 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    pub(super) fn tier_group(&self, tier: &str, y: i32, h: i32, divider: bool) -> Result<(), String> {
+        if divider {
+            self.fill([12, y - 1, self.panel.width() - 24, 1], LINE)?;
+        }
+        self.label([5, y, 35, h], tier, 20, tone(tier), true)
+    }
+
+    pub(super) fn tile_box(&self, y: i32, pitch: i32, i: usize, cols: usize) -> Box2 {
+        let left = |col: usize| 40 + (self.panel.width() - 50) * col as i32 / cols as i32;
+        [left(i) + 3, y + 3, left(i + 1) - left(i) - 6, pitch - 6]
+    }
+
+    /// Reserve the caption before sizing the artwork.
+    pub(super) fn tile(&self, b: Box2, hot: bool, selected: bool, title: &str, matched: bool) -> Result<i32, String> {
+        let [x, y, w, h] = b;
+        self.pane(b, 5, if hot { HOVER } else { WELL }, None)?;
+        if selected {
+            self.surface.rounded(self.rect(inset(b, 1)), 4. * self.scale, 0, Some((SAGE, 2. * self.scale)))?;
+        }
+        let color = if matched { INK } else { 0x48f2f2f4 };
+        let lines = self.wrap(title, w - 10, 12)?;
+        if h >= 52 && lines.len() > 1 {
+            self.label([x + 4, y + h - 32, w - 8, 15], &lines[0], 12, color, true)?;
+            self.label([x + 4, y + h - 17, w - 8, 15], &lines[1..].join(" "), 12, color, true)?;
+            Ok(32)
+        } else {
+            self.label([x + 4, y + h - if h >= 52 { 26 } else { 19 }, w - 8, 17], title, 12, color, true)?;
+            Ok(if h >= 52 { 32 } else { 19 })
+        }
+    }
+
     fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
         let pinned = p.pin.as_ref() == Some(&c.id);
-        if pinned || hot {
+        let matched = !compact || matches_comp(p, c);
+        let caption = if compact {
+            // Keep distinguishing suffixes such as V1 and V2 visible.
+            let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
+            self.tile(b, hot, pinned, title, matched)?
+        } else {
+            0
+        };
+        if !compact && (pinned || hot) {
             self.pane(b, 0, if hot { HOVER } else { WELL }, None)?;
             self.fill([x, y, 2, h], SAGE)?;
         }
@@ -132,14 +185,14 @@ impl Canvas<'_> {
             std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len()))
         });
         if let Some(lead) = units.first() {
-            let d = if compact { (h - 19).min(42) } else { 58 };
-            let left = if compact { x + 3 } else { 13 };
-            let top = if compact { y + 1 } else { y + 7 };
+            let d = if compact { (h - caption - 6).clamp(12, 54).min(w / 2) } else { 58 };
+            let support = ((w - d - 14) / 2).min(d * 3 / 4);
+            let left = if compact { x + (w - d - 2 * support - 6) / 2 } else { 13 };
+            let top = if compact { y + 4 } else { y + 7 };
             self.socket([left, top, d, d], &lead.api_name)?;
             for (j, u) in units.iter().skip(1).take(2).enumerate() {
-                let size = (d - 2) / 2;
                 let slot = if compact {
-                    [left + d + 3, top + j as i32 * (size + 2), size, size]
+                    [left + d + 3 + j as i32 * (support + 3), top + (d - support) / 2, support, support]
                 } else {
                     [263 + j as i32 * 45, y + 16, 40, 40]
                 };
@@ -152,12 +205,9 @@ impl Canvas<'_> {
             }
         }
         if compact {
-            let mut color = if pinned { SAGE } else { INK };
-            if !matches_comp(p, c) {
-                self.fill(b, 0xb70b0b0d)?;
-                color &= 0x48ffffff;
+            if !matched {
+                self.slab(b, 5, 0xb70b0b0d, None)?;
             }
-            self.label([x + 2, y + h - 18, w - 3, 18], &c.name, 12, color, false)?;
         } else {
             self.fill([x, y, w, 1], LINE)?;
             self.text(
@@ -194,17 +244,17 @@ impl Canvas<'_> {
 
     fn socket(&self, b: Box2, id: &str) -> Result<(), String> {
         self.slab(b, 4, self.cost(id), None)?;
-        self.icon(inset(b, 1), id)
+        self.icon(inset(b, if b[2] >= 32 { 2 } else { 1 }), id)
     }
 }
 
 #[test]
 fn all_comps_fit_above_shop() {
     for height in [540, 691, 796] {
-        let counts = [5, 15, 23, 13, 9, 7];
+        let counts = [5, 15, 22, 13, 8, 9];
         let (cols, pitch) = grid(&counts, height - 148);
         let rows = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>();
         assert!(rows as i32 * pitch <= height - 148);
-        assert!(pitch >= 38);
+        assert!(pitch >= 43);
     }
 }

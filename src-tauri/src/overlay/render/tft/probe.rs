@@ -3,6 +3,17 @@ use crate::tft::model::Source;
 use std::path::Path;
 
 #[test]
+fn overview_switches_are_independent() {
+    let mut p = Panel::default();
+    for (tab, wide) in [(Tab::Comps, false), (Tab::Augments, false), (Tab::Comps, true), (Tab::Augments, true)] {
+        p.act(Action::Open(tab), None, false);
+        assert_eq!(p.width() > WIDTH, wide);
+        p.act(Action::Overview(!wide), None, false);
+        assert_eq!(p.width() > WIDTH, !wide);
+    }
+}
+
+#[test]
 fn fits_above_shop() {
     for height in [720, 900, 1080, 1440, 2160] {
         for scale in [80, 100, 125, 150] {
@@ -413,6 +424,7 @@ fn stand_in() {
                 (Action::Guide(true), "plan-guide"),
                 (Action::Fold, "strip"),
                 (Action::Open(Tab::Comps), "comps"),
+                (Action::Provider(Source::TftAcademy), "academy"),
                 (Action::Overview(true), "overview"),
                 (Action::Provider(Source::LaCasita), "casita"),
                 (Action::Provider(Source::MetaTft), "meta"),
@@ -425,6 +437,11 @@ fn stand_in() {
                 (Action::Kind(Some(1)), "silver"),
                 (Action::Provider(Source::MetaTft), "aug-meta"),
                 (Action::Provider(Source::TftHandbook), "aug-handbook"),
+                (Action::Kind(None), "all-rarities"),
+                (Action::Overview(true), "grid-handbook"),
+                (Action::Provider(Source::TftAcademy), "grid-academy"),
+                (Action::Provider(Source::MetaTft), "grid-meta"),
+                (Action::Overview(false), "aug-list"),
             ] {
                 p.act(action, None, false);
                 input.hover = None;
@@ -442,7 +459,10 @@ fn stand_in() {
                         count
                     );
                 }
-                if matches!(label, "comps" | "tiers" | "augments" | "items" | "meta") {
+                if matches!(label, "comps" | "tiers" | "augments" | "items" | "meta" | "overview") {
+                    if p.overview && p.tab == Tab::Comps {
+                        save(&format!("{label}-grid-{scale}-{opacity}"), &r, &p);
+                    }
                     input.hover = input
                         .hits
                         .iter()
@@ -451,6 +471,29 @@ fn stand_in() {
                     show(&mut r, &mut p, &mut input, game);
                 }
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+                if label == "overview" || label == "grid-academy" {
+                    input.hover = None;
+                    p.query = if label == "overview" { "Kayle" } else { "Forge" }.into();
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("{label}-search-{scale}-{opacity}"), &r, &p);
+                    p.query.clear();
+                }
+                if label.starts_with("grid-") {
+                    let source = p.aug_source.unwrap();
+                    let count = p.augments.iter().filter(|a| a.provider == source && a.tier.is_some()).count();
+                    let tiles = input.hits.iter().filter(|(_, a)| matches!(a, Action::Detail(_))).count();
+                    println!("{height} {scale}% {label}: {tiles}/{count} visible");
+                    assert_eq!(tiles == count, input.scroll_limit == 0);
+                    input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Detail(_))).map(|h| h.1.clone());
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("{label}-hover-{scale}-{opacity}"), &r, &p);
+                    input.hover = None;
+                    if input.scroll_limit > 0 {
+                        p.scroll(999, input.scroll_limit);
+                        show(&mut r, &mut p, &mut input, game);
+                        save(&format!("{label}-end-{scale}-{opacity}"), &r, &p);
+                    }
+                }
                 if matches!(label, "comps" | "tiers" | "augments") {
                     input.hover = Some(Action::Provider(Source::TftAcademy));
                     show(&mut r, &mut p, &mut input, game);
@@ -462,7 +505,16 @@ fn stand_in() {
             show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Open(Tab::Explorer));
             assert_eq!(p.tab, Tab::Explorer);
-            p.stats = stats::Explorer::default();
+            p.act(Action::Explore(Edit::Reset), None, false);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("empty-{scale}-{opacity}"), &r, &p);
+            let unit = "DA_Kayle19".to_owned();
+            click(&r, &mut input, &mut p, game, Action::Explore(Edit::Unit(unit.clone(), 2)));
+            assert_eq!(p.stats.question.unit, unit);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("picked-{scale}-{opacity}"), &r, &p);
             for (edit, label) in [
                 (Edit::View(View::Items), "explorer"),
                 (Edit::View(View::Builds), "builds"),
@@ -496,15 +548,31 @@ fn stand_in() {
             p.stats.result = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("loading-{scale}-{opacity}"), &r, &p);
-            p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
+            use crate::tft::explorer::Failure;
+            for (failure, label) in [
+                (Failure::Offline, "offline"), (Failure::Refused, "refused"),
+                (Failure::Changed, "changed"), (Failure::Invalid, "invalid"),
+                (Failure::Cancelled, "cancelled"),
+            ] {
+                p.stats.result = Some(Err(failure));
+                show(&mut r, &mut p, &mut input, game);
+                save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+            }
+            p.stats.result = Some(Ok(stats::Report {
+                games: 0, avg: 0., patch: String::new(), adjusted: false, stale: false, rows: vec![],
+            }));
             show(&mut r, &mut p, &mut input, game);
-            save(&format!("offline-{scale}-{opacity}"), &r, &p);
+            save(&format!("no-results-{scale}-{opacity}"), &r, &p);
             click(&r, &mut input, &mut p, game, Action::Explore(Edit::Undo));
             assert!(p.stats.question.conditions.is_empty());
             p.act(Action::Open(Tab::Items), None, false);
             p.act(Action::Recipes(true), None, false);
             show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Quick);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("quick-empty-{scale}-{opacity}"), &r, &p);
+            click(&r, &mut input, &mut p, game, Action::Add(unit));
             p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
             show(&mut r, &mut p, &mut input, game);
             for part in ["RecurveBow", "BFSword"] {
@@ -580,6 +648,8 @@ fn stand_in() {
         p.icons = icons;
         p.act(Action::Open(Tab::Comps), None, false);
         show(&mut r, &mut p, &mut input, game);
+        click(&r, &mut input, &mut p, game, Action::Overview(true));
+        show(&mut r, &mut p, &mut input, game);
         let pin = input
             .hits
             .iter()
@@ -592,6 +662,12 @@ fn stand_in() {
         assert_eq!(p.tab, Tab::Plan);
         p.pin = crate::tft::tft_pinned_comp_get().unwrap();
         assert_eq!(p.pin.as_ref(), Some(&pin));
+        p.act(Action::Open(Tab::Comps), None, false);
+        input.hover = None;
+        show(&mut r, &mut p, &mut input, game);
+        save("pinned-100", &r, &p);
+        p.act(Action::Overview(false), None, false);
+        p.act(Action::Open(Tab::Plan), None, false);
         let (tx, rx) = mpsc::channel();
         runtime.block_on(data::guide(tx, pin));
         p.receive(rx.recv().unwrap());

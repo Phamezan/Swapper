@@ -66,7 +66,11 @@ impl Canvas<'_> {
                 self.pane([x, y, 110, 34], 4, WELL, Some(LINE))?;
                 return self.label(
                     [x, y, 110, 34],
-                    if *all { "All comps" } else { "List" },
+                    match (*all, p.tab) {
+                        (false, _) => "List",
+                        (_, Tab::Augments) => "All augments",
+                        _ => "All comps",
+                    },
                     14,
                     INK,
                     true,
