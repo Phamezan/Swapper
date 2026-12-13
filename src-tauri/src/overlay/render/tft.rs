@@ -160,6 +160,8 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
             46 + 64 * p.units.len().div_ceil(12) as i32
                 + if p.carousel().is_empty() { 0 } else { 42 }
         }
+    } else if p.tab == Tab::Tools && p.tools.calculator {
+        ((game.height as f32 * 0.80 / scale) as i32).min(630)
     } else if p.tab == Tab::Items && !p.item_list && p.quick.is_none() {
         ((game.height as f32 * 0.80 / scale) as i32).min(670)
     } else {

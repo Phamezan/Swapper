@@ -4,8 +4,7 @@ use tools::{Edit, Level, Sheet, DATA};
 enum Line<'a> {
     Note(String),
     Header(usize, &'a str),
-    Payout(String, &'a str),
-    Icons(Vec<&'a str>),
+    Payout(Vec<String>, &'a str, Vec<&'a str>, i32),
     Level(&'a Level),
 }
 
@@ -66,9 +65,9 @@ impl Canvas<'_> {
                     "shop" => Glyph::Die,
                     "pool" => Glyph::Group,
                     "xp" => Glyph::Up,
-                    "player-damage" => Glyph::Team,
+                    "player-damage" => Glyph::Heart,
                     "augment-odds" => Glyph::Crystal,
-                    "pve" => Glyph::Bag,
+                    "pve" => Glyph::Box,
                     "orbs" => Glyph::Carousel,
                     _ => Glyph::Gem,
                 };
@@ -97,7 +96,7 @@ impl Canvas<'_> {
             }
             "augment-odds" => {
                 self.tier_odds(top)?;
-                top += 132;
+                top += 192;
             }
             _ => {
                 for line in self.wrap(&s.blurb, 394, 14)? {
@@ -120,23 +119,20 @@ impl Canvas<'_> {
                     .filter(|id| asset(p, id).is_some())
                     .map(String::as_str)
                     .collect();
-                if !icons.is_empty() {
-                    lines.push(Line::Icons(icons));
-                }
-                let width = if r.value.is_empty() {
-                    396
+                let value_width = if r.value.is_empty() {
+                    0
                 } else if r.value.len() > 12 {
-                    204
+                    189
                 } else {
-                    291
+                    100
                 };
-                let parts = self.wrap(&r.label, width, 14)?;
-                for (j, pair) in parts.chunks(2).enumerate() {
-                    lines.push(Line::Payout(
-                        pair.join("\n"),
-                        if j == 0 { &r.value } else { "" },
-                    ));
-                }
+                let indent = if icons.len() <= 2 {
+                    icons.len() as i32 * 32
+                } else {
+                    0
+                };
+                let parts = self.wrap(&r.label, 396 - value_width - indent, 14)?;
+                lines.push(Line::Payout(parts, &r.value, icons, value_width));
             }
         }
         lines.push(Line::Note(s.sources.clone()));
@@ -145,9 +141,10 @@ impl Canvas<'_> {
             heights.push(match line {
                 Line::Note(_) => 25,
                 Line::Header(..) => 42,
-                Line::Icons(_) => 32,
-                Line::Payout(text, _) if text.contains('\n') => 46,
-                _ => 38,
+                Line::Payout(text, _, icons, _) => {
+                    (text.len() as i32 * 20 + 8).max(40) + if icons.len() > 2 { 32 } else { 0 }
+                }
+                Line::Level(_) => 38,
             });
         }
         let mut left = self.height - top - 8;
@@ -193,23 +190,19 @@ impl Canvas<'_> {
                         MUTED,
                     )?;
                 }
-                Line::Payout(text, value) => {
-                    let w = if value.is_empty() {
-                        0
-                    } else if value.len() > 12 {
-                        189
-                    } else {
-                        100
-                    };
-                    for (i, line) in text.lines().enumerate() {
-                        let line_h = if h == 46 { 20 } else { h };
+                Line::Payout(text, value, icons, w) => {
+                    let stacked = icons.len() > 2;
+                    let indent = if stacked { 0 } else { icons.len() as i32 * 32 };
+                    for (j, id) in icons.into_iter().enumerate() {
+                        let top = if stacked { y + 4 } else { y + (h - 26) / 2 };
+                        let b = [13 + 32 * j as i32, top, 26, 26];
+                        self.hit(b, Detail(id.into()));
+                        self.icon(b, id)?;
+                    }
+                    let top = y + (h - text.len() as i32 * 20) / 2 + if stacked { 16 } else { 0 };
+                    for (i, line) in text.iter().enumerate() {
                         self.label(
-                            [
-                                13,
-                                y + i as i32 * 20 + if h == 46 { 3 } else { 0 },
-                                400 - w,
-                                line_h,
-                            ],
+                            [13 + indent, top + i as i32 * 20, 400 - w - indent, 20],
                             line,
                             14,
                             INK,
@@ -220,13 +213,6 @@ impl Canvas<'_> {
                         self.label([413 - w, y, w, h], value, 13, INK, true)?;
                     }
                     self.fill([13, y + h - 1, 400, 1], LINE)?;
-                }
-                Line::Icons(ids) => {
-                    for (j, id) in ids.into_iter().take(12).enumerate() {
-                        let b = [13 + 32 * j as i32, y + 3, 26, 26];
-                        self.hit(b, Detail(id.into()));
-                        self.icon(b, id)?;
-                    }
                 }
                 Line::Level(level) => self.level_row(y, h, level, false)?,
             }
@@ -242,22 +228,24 @@ impl Canvas<'_> {
             .into_iter()
             .enumerate()
         {
-            let y = top + i as i32 * 44;
-            self.label([13, y, 43, 36], ["2-1", "3-2", "4-2"][i], 14, MUTED, false)?;
+            let y = top + i as i32 * 64;
+            self.label([13, y, 43, 52], ["2-1", "3-2", "4-2"][i], 14, MUTED, false)?;
             let pitch = 360 / opts.len() as i32;
             for (j, o) in opts.iter().enumerate() {
-                let b = [56 + j as i32 * pitch, y, pitch - 4, 36];
-                let text = format!("{}  {}%", o.tier, o.percent);
-                if i == 2 {
-                    self.label(b, &text, 14, INK, true)?;
-                } else {
-                    self.button(
-                        b,
-                        &text,
-                        Tool(Edit::Odds(i, j)),
-                        self.panel.tools.tiers[i] == j,
-                    )?;
+                let x = 56 + j as i32 * pitch;
+                let on = i < 2 && self.panel.tools.tiers[i] == j;
+                if i < 2 {
+                    self.button([x, y, pitch - 5, 52], "", Tool(Edit::Odds(i, j)), on)?;
                 }
+                let color = if on { SAGE } else { INK };
+                self.label([x, y + 3, pitch - 5, 22], &o.tier, 14, color, true)?;
+                self.label(
+                    [x, y + 23, pitch - 5, 24],
+                    &format!("{}%", o.percent),
+                    16,
+                    color,
+                    true,
+                )?;
             }
         }
         Ok(())

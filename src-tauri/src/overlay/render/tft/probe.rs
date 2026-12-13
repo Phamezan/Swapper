@@ -92,11 +92,14 @@ fn shot(path: &Path, game: Bounds, bg: &Renderer, r: &Renderer, p: &Panel) {
         px.swap(0, 2);
         px[3] = 255;
     }
-    use image::{codecs::png::{CompressionType, FilterType, PngEncoder}, ImageEncoder};
-    let out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    PngEncoder::new_with_quality(out, CompressionType::Fast, FilterType::NoFilter)
-        .write_image(&output, game.width as u32, game.height as u32, image::ExtendedColorType::Rgba8)
-        .unwrap();
+    image::save_buffer(
+        path,
+        &output,
+        game.width as u32,
+        game.height as u32,
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
 }
 
 fn backdrop(game: Bounds) -> Renderer {
@@ -531,6 +534,7 @@ fn stand_in() {
                     click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Odds(0, 1)));
                     show(&mut r, &mut p, &mut input, game);
                     p.tools.edit(tools::Edit::Odds(0, 0));
+                    p.tools.edit(tools::Edit::Odds(1, 1));
                 }
             }
             p.comp_source = None;

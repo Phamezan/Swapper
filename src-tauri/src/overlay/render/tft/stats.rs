@@ -422,13 +422,16 @@ fn matches_explorer_fixture() {
         r.rows.iter().filter(|r| r.verdict == Verdict::Thin).count(),
         41
     );
-    // Values from judge() in the audited 19.1c fixture.
-    if r.games == 21931 {
-        assert_eq!(first.games, 261);
-        assert!((first.avg - 3.3448275862).abs() < 1e-8);
-        assert!((first.rest.unwrap() - 4.1709736964).abs() < 1e-8);
-        assert!((first.change.unwrap() + 0.8261461101).abs() < 1e-8);
-    }
+    // Values from judge() in the checked-in and audited 19.1c captures.
+    let (games, with, without) = match r.games {
+        21684 => (258, 3.3604651163, 4.1670400448),
+        21931 => (261, 3.3448275862, 4.1709736964),
+        n => panic!("Update expected values for the new {n}-game capture"),
+    };
+    assert_eq!(first.games, games);
+    assert!((first.avg - with).abs() < 1e-8);
+    assert!((first.rest.unwrap() - without).abs() < 1e-8);
+    assert!((first.change.unwrap() - (with - without)).abs() < 1e-8);
     q.view = View::Builds;
     let builds = fixture(&q);
     assert_eq!(builds.rows[0].ids[0], "DA_Artifact_StatikkShiv");
@@ -437,6 +440,9 @@ fn matches_explorer_fixture() {
         .iter()
         .filter(|r| r.verdict != Verdict::Thin)
         .all(|r| r.games >= builds.games.div_ceil(100)));
+    q.items = vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()];
+    assert!(fixture(&q).rows.iter().all(|row| row.ids.len() == 1));
+    q.items.clear();
     q.view = View::Units;
     let units = fixture(&q);
     assert_eq!(units.rows[0].ids, ["DA_Sona19"]);

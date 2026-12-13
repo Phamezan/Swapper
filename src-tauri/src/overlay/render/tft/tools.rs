@@ -78,7 +78,7 @@ impl Default for Tools {
         Self {
             sheet: None,
             expanded: BTreeSet::new(),
-            tiers: [0, 0],
+            tiers: [0, 1],
             calculator: false,
             unit: None,
             inputs: [8, 0, 30],
