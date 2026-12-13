@@ -14,6 +14,9 @@ impl Canvas<'_> {
         let p = self.panel;
         let s = &p.stats;
         let q = &s.question;
+        if q.unit.is_empty() {
+            return self.pick_unit();
+        }
         if !s.history.is_empty() {
             self.button([244, 49, 60, 32], "Undo", Explore(Edit::Undo), false)?;
         }
@@ -22,25 +25,26 @@ impl Canvas<'_> {
             return self.empty(130);
         };
         let hot = self.hit([13, 96, 48, 48], Explore(Edit::Pick(true)));
-        if hot || s.picker == Some(true) {
-            self.slab([11, 94, 52, 52], 4, SAGE, None)?;
-        }
+        let edge = if hot || s.picker == Some(true) { SAGE } else { self.cost(&q.unit) };
+        self.slab([11, 94, 52, 52], 5, edge, None)?;
         self.icon([13, 96, 48, 48], &q.unit)?;
-        self.label([69, 94, 219, 24], name(p, &q.unit), 16, self.cost(&q.unit), false)?;
+        self.label([71, 94, 159, 24], name(p, &q.unit), 16, self.cost(&q.unit), false)?;
         for n in 1..=3 {
             let b = [69 + (n - 1) * 35, 120, 31, 24];
             self.button(b, "", Explore(Edit::Stars(n as u8)), q.stars == n as u8)?;
             self.label([b[0] + 3, 120, 12, 24], &n.to_string(), 13, INK, true)?;
             self.glyph([b[0] + 15, 126, 12, 12], Glyph::Star, GOLD)?;
         }
-        for i in 0..3 {
-            let b = [295 + 42 * i as i32, 103, 34, 34];
-            if let Some(id) = q.items.get(i) {
-                self.hit(b, Explore(Edit::Remove(i)));
-                self.icon(b, id)?;
-            } else {
-                self.button(b, "+", Explore(Edit::Pick(false)), s.picker == Some(false))?;
-            }
+        let add = q.items.len() < 3;
+        let mut x = 413 - q.items.len() as i32 * 42 - if add { 92 } else { 0 };
+        for (i, id) in q.items.iter().enumerate() {
+            let b = [x, 102, 36, 36];
+            self.hit(b, Explore(Edit::Remove(i)));
+            self.icon(b, id)?;
+            x += 42;
+        }
+        if add {
+            self.button([x, 102, 92, 36], "+ Add item", Explore(Edit::Pick(false)), s.picker == Some(false))?;
         }
         let mut y = 152;
         for (i, (id, _, exclude)) in q.conditions.iter().enumerate() {
@@ -103,35 +107,22 @@ impl Canvas<'_> {
             return Ok(());
         }
         let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
-        self.pane([2, y, 422, 32], 0, RAIL, None)?;
-        let rank = if report.is_some_and(|r| r.adjusted) {
-            "Other ranks"
-        } else {
-            "Diamond+"
-        };
-        self.label(
-            [13, y, 185, 32],
-            &format!("3 items    {rank}    3 days"),
-            12,
-            MUTED,
-            false,
-        )?;
         if let Some(r) = report {
-            self.label(
-                [196, y, 220, 32],
-                &format!(
-                    "{}{}   {} games   {:.2} avg",
-                    if r.stale { "Cached " } else { "" },
-                    r.patch,
-                    count(r.games),
-                    r.avg
-                ),
-                12,
-                MUTED,
-                true,
-            )?;
+            self.pane([2, y, 422, 58], 0, RAIL, None)?;
+            for (x, title, value) in [
+                (12, "Games", count(r.games)),
+                (123, "Avg place", if r.games > 0 { format!("{:.2}", r.avg) } else { "–".into() }),
+            ] {
+                self.label([x, y + 4, 102, 18], title, 12, MUTED, false)?;
+                self.label([x, y + 21, 102, 31], &value, 21, INK, false)?;
+            }
+            let rank = if r.adjusted { "Other ranks" } else { "Diamond+" };
+            let patch = if r.patch.is_empty() { String::new() } else { format!("   ·   {}", r.patch) };
+            self.label([222, y + 6, 190, 22], &format!("{rank}   ·   3 days{patch}"), 12, MUTED, true)?;
+            let text = if r.stale { "3 items   ·   Cached" } else { "3 items" };
+            self.label([222, y + 28, 190, 22], text, 12, if r.stale { GOLD } else { MUTED }, true)?;
+            y += 68;
         }
-        y += 43;
         for (i, (v, title)) in [
             (View::Items, "Items"),
             (View::Builds, "Builds"),
@@ -203,11 +194,11 @@ impl Canvas<'_> {
                 Verdict::Better => ("Better", 0xff52d7c1),
                 Verdict::Even => ("No clear difference", INK),
                 Verdict::Worse => ("Worse", 0xffff8078),
-                Verdict::Thin => ("Small sample", MUTED),
+                Verdict::Thin => ("Small samples", MUTED),
             };
             if header {
                 self.pane([2, y, 416, 38], 0, RAISED, None)?;
-                self.label([13, y, 400, 38], title, 14, color, false)?;
+                self.label([13, y, 400, 38], title, 13, MUTED, false)?;
             } else {
                 self.stat_row(y, row, color)?;
             }
@@ -286,7 +277,7 @@ impl Canvas<'_> {
                 self.glyph([392, y + 10, 18, 18], Glyph::Exclude, MUTED)?;
             }
         }
-        self.text([160, y, 46, 38], &format!("{:.2}", row.avg), 14, true, INK, true)?;
+        self.label([160, y, 46, 38], &format!("{:.2}", row.avg), 14, INK, true)?;
         self.label(
             [206, y, 58, 38],
             &row.rest.map_or("–".into(), |v| format!("{v:.2}")),
@@ -298,7 +289,7 @@ impl Canvas<'_> {
             self.label(
                 [264, y, 73, 38],
                 &row.change.map_or("–".into(), |v| format!("{v:+.2}")),
-                14,
+                17,
                 color,
                 true,
             )?;

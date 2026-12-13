@@ -271,6 +271,7 @@ impl Canvas<'_> {
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items if p.quick.is_some() => "Find a unit",
             Tab::Items => "Find item",
+            Tab::Explorer if p.stats.question.unit.is_empty() => "Find a unit or trait",
             Tab::Explorer => match p.stats.picker {
                 Some(true) => "Find champion",
                 Some(false) => "Find item",

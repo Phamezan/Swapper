@@ -1,6 +1,6 @@
 # TFT Set 19 migration checklist
 
-The native overlay in `src-tauri/src/overlay/render/tft/stats.rs` defaults to two-star `DA_Kayle19`. Refresh its Explorer fixture and check the item picker's `DA_Component_` prefix at rollover.
+Refresh the native overlay’s Explorer fixture in `src-tauri/src/overlay/render/tft/stats.rs` and check the item picker's `DA_Component_` prefix at rollover.
 
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 

@@ -498,7 +498,16 @@ fn stand_in() {
             show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Open(Tab::Explorer));
             assert_eq!(p.tab, Tab::Explorer);
-            p.stats = stats::Explorer::default();
+            p.act(Action::Explore(Edit::Reset), None, false);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("empty-{scale}-{opacity}"), &r, &p);
+            let unit = "DA_Kayle19".to_owned();
+            click(&r, &mut input, &mut p, game, Action::Explore(Edit::Unit(unit.clone(), 2)));
+            assert_eq!(p.stats.question.unit, unit);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("picked-{scale}-{opacity}"), &r, &p);
             for (edit, label) in [
                 (Edit::View(View::Items), "explorer"),
                 (Edit::View(View::Builds), "builds"),
@@ -532,15 +541,31 @@ fn stand_in() {
             p.stats.result = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("loading-{scale}-{opacity}"), &r, &p);
-            p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
+            use crate::tft::explorer::Failure;
+            for (failure, label) in [
+                (Failure::Offline, "offline"), (Failure::Refused, "refused"),
+                (Failure::Changed, "changed"), (Failure::Invalid, "invalid"),
+                (Failure::Cancelled, "cancelled"),
+            ] {
+                p.stats.result = Some(Err(failure));
+                show(&mut r, &mut p, &mut input, game);
+                save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+            }
+            p.stats.result = Some(Ok(stats::Report {
+                games: 0, avg: 0., patch: String::new(), adjusted: false, stale: false, rows: vec![],
+            }));
             show(&mut r, &mut p, &mut input, game);
-            save(&format!("offline-{scale}-{opacity}"), &r, &p);
+            save(&format!("no-results-{scale}-{opacity}"), &r, &p);
             click(&r, &mut input, &mut p, game, Action::Explore(Edit::Undo));
             assert!(p.stats.question.conditions.is_empty());
             p.act(Action::Open(Tab::Items), None, false);
             p.act(Action::Recipes(true), None, false);
             show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Quick);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("quick-empty-{scale}-{opacity}"), &r, &p);
+            click(&r, &mut input, &mut p, game, Action::Add(unit));
             p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
             show(&mut r, &mut p, &mut input, game);
             for part in ["RecurveBow", "BFSword"] {
