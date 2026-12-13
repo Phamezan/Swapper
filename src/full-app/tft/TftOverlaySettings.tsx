@@ -140,11 +140,11 @@ export default function TftOverlaySettings() {
     return () => { live = false; };
   }, [version]);
   const tft = stored ? readTft(stored.tft) : null;
-  async function update(patch: Partial<TftOverlay>) {
+  async function update(patch: Partial<TftOverlay>, resetPosition = false) {
     if (!stored || !tft || busy) return;
     setBusy(true);
     setError("");
-    try { setStored(await invoke<Stored>("set_overlay_settings", { settings: { ...stored, tft: { ...tft, ...patch } } })); }
+    try { setStored(await invoke<Stored>("set_overlay_settings", { settings: { ...stored, tft: { ...tft, ...patch } }, resetPosition })); }
     catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   }
@@ -160,7 +160,7 @@ export default function TftOverlaySettings() {
         </div>
         <div className="tft-ov-controls">
           <strong>Panel</strong>
-          <Field label="Side" disabled={locked} value={tft.side} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} onChange={side => void update({ side: side as TftOverlay["side"] })} />
+          <Field label="Side" disabled={locked} value={tft.side} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} onChange={side => void update({ side: side as TftOverlay["side"] }, true)} />
           <Field label="Scale" disabled={locked} value={String(tft.scale)} options={TFT_SCALES.map(scale => ({ value: String(scale), label: `${scale}%` }))} onChange={scale => void update({ scale: Number(scale) as TftOverlay["scale"] })} />
           <Field label="Opacity" disabled={locked} value={String(tft.opacity)} options={TFT_OPACITIES.map(opacity => ({ value: String(opacity), label: `${opacity}%` }))} onChange={opacity => void update({ opacity: Number(opacity) as TftOverlay["opacity"] })} />
           <Field label="Fold key" disabled={locked} value={hotkeyCode(tft.foldAlt, tft.foldKey)} options={FOLD_HOTKEYS} onChange={value => { const next = parseHotkey(value); void update({ foldAlt: next.alt, foldKey: next.key }); }} />

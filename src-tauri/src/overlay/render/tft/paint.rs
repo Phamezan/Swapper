@@ -15,6 +15,7 @@ use std::result::Result::Ok;
 // Native equivalents of theme.css surface, text, brand and tier tokens.
 const RAIL: u32 = 0xff0b0b0d;
 const BASE: u32 = 0xff131316;
+const RAISED: u32 = 0xff19191d;
 const WELL: u32 = 0xff202025;
 const HOVER: u32 = 0xff28282e;
 const INK: u32 = 0xfff2f2f4;
@@ -26,10 +27,13 @@ pub(super) struct Canvas<'a> {
     pub surface: &'a Surface,
     pub panel: &'a Panel,
     pub hits: Vec<Hit>,
-    pub missing: std::cell::RefCell<BTreeMap<String, String>>,
     pub scale: f32,
+    /// Room for hover cards on the panel's left, and on either side.
+    pub offset: i32,
+    pub gutter: i32,
     pub height: i32,
     pub focus: Option<usize>,
+    pub scrollbar: Option<(Box2, usize)>,
     pub hover: Option<Action>,
     pub drag: Option<&'a Drag>,
 }
@@ -71,7 +75,7 @@ fn source(s: Source) -> &'static str {
 
 impl Canvas<'_> {
     fn rect(&self, [x, y, w, h]: Box2) -> RectF {
-        let x = x + self.panel.offset();
+        let x = x + self.offset;
         let f = |n: i32| (n as f32 * self.scale).round();
         RectF {
             X: f(x),
@@ -87,41 +91,45 @@ impl Canvas<'_> {
         })
     }
     fn label(&self, b: Box2, text: &str, size: i32, c: u32, center: bool) -> Result<(), String> {
+        self.text(b, text, size, size >= 16, c, center)
+    }
+    fn text(
+        &self,
+        b: Box2,
+        text: &str,
+        size: i32,
+        strong: bool,
+        c: u32,
+        center: bool,
+    ) -> Result<(), String> {
+        let r = self.rect(b);
+        self.font()?
+            .line(
+                [r.X, r.Y, r.Width, r.Height],
+                text,
+                self.px(size),
+                strong,
+                center,
+                c,
+            )
+            .map_err(|e| e.to_string())
+    }
+    fn px(&self, size: i32) -> f32 {
+        (size as f32 * self.scale).max(12.)
+    }
+    fn font(&self) -> Result<&Type, String> {
+        self.surface
+            .tft_text
+            .as_ref()
+            .ok_or("TFT text is unavailable".into())
+    }
+    /// Puts the text so far on the panel. Anything drawn after covers it.
+    fn flush(&self) -> Result<(), String> {
         let s = self.surface;
-        unsafe {
-            let mut font = null_mut();
-            status(GdipCreateFont(
-                s.tft_font.as_ref().map_or(s.family, |f| f.family),
-                (size as f32 * self.scale).max(12.),
-                if size >= 16 {
-                    FontStyleBold
-                } else {
-                    FontStyleRegular
-                },
-                UnitPixel,
-                &mut font,
-            ))?;
-            GdipSetStringFormatAlign(
-                s.format,
-                if center {
-                    StringAlignmentCenter
-                } else {
-                    StringAlignmentNear
-                },
-            );
-            GdipSetStringFormatTrimming(s.format, StringTrimmingEllipsisCharacter);
-            GdipSetStringFormatFlags(
-                s.format,
-                if b[3] <= 40 {
-                    StringFormatFlagsNoWrap
-                } else {
-                    0
-                },
-            );
-            let result = s.text(self.rect(b), text, font, c);
-            GdipDeleteFont(font);
-            result
-        }
+        unsafe { status(GdipFlush(s.graphics, FlushIntentionSync))? };
+        self.font()?
+            .flush(s.dc, s.width, s.height)
+            .map_err(|e| e.to_string())
     }
     fn hit(&mut self, b: Box2, a: Action) -> bool {
         let hot = self.hover.as_ref() == Some(&a);
@@ -129,19 +137,20 @@ impl Canvas<'_> {
         hot
     }
     fn icon(&self, b: Box2, id: &str) -> Result<(), String> {
-        let Some(pixels) = self.panel.icons.get(id) else {
-            if let Some(url) = asset(self.panel, id).and_then(|a| a.icon_url.as_ref()) {
-                self.missing.borrow_mut().insert(id.into(), url.clone());
+        let found = asset(self.panel, id);
+        let pixels = match self.panel.icons.get(id) {
+            Some(Some(pixels)) => pixels,
+            None if found.is_some_and(|a| a.icon_url.is_some()) => {
+                return self.slab(b, 4, 0x14ffffff, None);
             }
-            return self.glyph(
-                b,
-                Glyph::Gem,
-                match asset(self.panel, id).and_then(|a| a.tier) {
+            _ => {
+                let color = match found.and_then(|a| a.tier) {
                     Some(2) => GOLD,
                     Some(3) => 0xffcfe9f2,
                     _ => MUTED,
-                },
-            );
+                };
+                return self.glyph(b, Glyph::Gem, color);
+            }
         };
         let r = self.rect(b);
         unsafe {
@@ -174,16 +183,49 @@ impl Canvas<'_> {
             edge.map(|c| (c, self.scale.max(1.))),
         )
     }
+    fn tint(&self, color: u32) -> u32 {
+        (self.panel.settings.opacity as u32 * 255 / 100) << 24 | color & 0xffffff
+    }
+    /// Overwrites pixels, so a surface on a surface keeps the same opacity.
+    /// Never smoothed: GDI+ would make the edge pixels see-through.
+    fn replace(&self, draw: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        let g = self.surface.graphics;
+        unsafe {
+            GdipSetCompositingMode(g, CompositingModeSourceCopy);
+            GdipSetSmoothingMode(g, SmoothingModeNone);
+            let result = draw();
+            GdipSetCompositingMode(g, CompositingModeSourceOver);
+            GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+            result
+        }
+    }
+    /// A panel surface. Only surfaces follow the opacity setting; everything
+    /// drawn with `fill`, `slab`, `icon`, `glyph` or `label` stays solid.
+    fn pane(&self, b: Box2, r: i32, color: u32, edge: Option<u32>) -> Result<(), String> {
+        let color = self.tint(color);
+        if r == 0 {
+            return self.replace(|| self.fill(b, color));
+        }
+        let (s, rect, radius) = (self.surface, self.rect(b), r as f32 * self.scale);
+        s.rounded(rect, radius, color, None)?;
+        self.replace(|| s.rounded(shrink(rect), radius - 1., color, None))?;
+        edge.map_or(Ok(()), |c| self.slab(b, r, 0, Some(c)))
+    }
+    fn hex_pane(&self, b: Box2, color: u32) -> Result<(), String> {
+        let (r, color) = (self.rect(b), self.tint(color));
+        self.polygon(r, color)?;
+        self.replace(|| self.polygon(shrink(r), color))
+    }
     fn action(&mut self, b: Box2, g: Glyph, a: Action) -> Result<(), String> {
         let hot = self.hit(b, a);
         if hot {
-            self.slab(b, 4, HOVER, None)?;
+            self.pane(b, 4, HOVER, None)?;
         }
         self.glyph(inset(b, 7), g, if hot { SAGE } else { INK })
     }
     fn button(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {
         let hot = self.hit(b, a);
-        self.slab(
+        self.pane(
             b,
             4,
             if hot {
@@ -204,7 +246,7 @@ impl Canvas<'_> {
         let p = self.panel;
         let b = [self.panel.width() - width - 13, y, width, 32];
         let hot = self.hit(b, Search);
-        self.slab(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
+        self.pane(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
@@ -233,29 +275,18 @@ impl Canvas<'_> {
             false,
         )
     }
-    fn pager(&mut self, count: usize, per: usize) -> Result<usize, String> {
-        self.pager_at(count, per, self.height - 43)
-    }
-    fn pager_at(&mut self, count: usize, per: usize, y: i32) -> Result<usize, String> {
-        let pages = count.div_ceil(per).max(1);
-        let page = self.panel.page.min(pages - 1);
-        if pages > 1 {
-            if page > 0 {
-                self.action([102, y, 30, 30], Glyph::Back, Page(-1))?;
-            }
-            if page + 1 < pages {
-                self.action([294, y, 30, 30], Glyph::Next, Page(1))?;
-            }
-            self.label(
-                [139, y, 148, 30],
-                &format!("{} / {}", page + 1, pages),
-                14,
-                MUTED,
-                true,
-            )?;
+    fn scroll_start(&mut self, top: i32, count: usize, visible: usize) -> usize {
+        let limit = count.saturating_sub(visible);
+        let start = self.panel.offsets[self.panel.tab as usize].min(limit);
+        if limit != 0 {
+            let track = self.height - top - 8;
+            let h = (track * visible as i32 / count as i32).max(22);
+            let y = top + (track - h) * start as i32 / limit as i32;
+            self.scrollbar = Some(([self.panel.width() - 7, y, 4, h], limit));
         }
-        Ok(page * per)
+        start
     }
+
     fn cost(&self, id: &str) -> u32 {
         match self
             .panel
@@ -272,8 +303,8 @@ impl Canvas<'_> {
             _ => MUTED,
         }
     }
-    fn polygon(&self, b: Box2, color: u32) -> Result<(), String> {
-        let points = hex_points(self.rect(b));
+    fn polygon(&self, r: RectF, color: u32) -> Result<(), String> {
+        let points = hex_points(r);
         self.surface.with_brush(color, |brush| unsafe {
             GdipFillPolygon(
                 self.surface.graphics,
@@ -285,7 +316,7 @@ impl Canvas<'_> {
         })
     }
     fn portrait(&self, b: Box2, id: &str, hot: bool) -> Result<(), String> {
-        self.polygon(b, if hot { SAGE } else { self.cost(id) })?;
+        self.polygon(self.rect(b), if hot { SAGE } else { self.cost(id) })?;
         let points = hex_points(self.rect(inset(b, 2)));
         let g = self.surface.graphics;
         unsafe {
@@ -300,9 +331,10 @@ impl Canvas<'_> {
         }
     }
     fn empty(&self, y: i32) -> Result<(), String> {
-        let text = if !self.panel.loaded {
+        let p = self.panel;
+        let text = if !p.loaded {
             "Loading…"
-        } else if !self.panel.query.is_empty() {
+        } else if !p.query.is_empty() || p.tier.is_some() || p.kind.is_some() {
             "No matches"
         } else {
             "No data available"
@@ -315,9 +347,9 @@ impl Canvas<'_> {
         }
         let p = self.panel;
         let width = p.width();
-        self.slab([1, 1, width - 2, self.height - 2], 8, BASE, Some(LINE))?;
-        self.slab([2, 2, width - 4, 41], 7, RAIL, None)?;
-        self.fill([2, 34, width - 4, 10], RAIL)?;
+        self.pane([1, 1, width - 2, self.height - 2], 8, BASE, Some(LINE))?;
+        self.pane([2, 2, width - 4, 41], 7, RAIL, None)?;
+        self.pane([2, 34, width - 4, 10], 0, RAIL, None)?;
         self.glyph([13, 11, 22, 22], Glyph::Brand, INK)?;
         self.label([40, 2, 90, 40], "Swapper", 16, INK, false)?;
         for (i, tab) in Tab::enabled(p.settings).enumerate() {
@@ -325,7 +357,7 @@ impl Canvas<'_> {
             let on = tab == p.tab;
             let hot = self.hit([x, 1, 48, 42], Open(tab));
             if on || hot {
-                self.fill([x, 2, 48, 41], if hot { HOVER } else { WELL })?;
+                self.pane([x, 2, 48, 41], 0, if hot { HOVER } else { WELL }, None)?;
             }
             if on {
                 self.fill([x, 41, 48, 2], SAGE)?;
@@ -342,7 +374,7 @@ impl Canvas<'_> {
         if p.folded {
             self.folded()?;
         } else {
-            self.fill([2, 44, width - 4, 42], 0xff19191d)?;
+            self.pane([2, 44, width - 4, 42], 0, RAISED, None)?;
             self.fill([2, 86, width - 4, 1], LINE)?;
             self.action(
                 [width - 40, 49, 32, 32],
@@ -365,6 +397,13 @@ impl Canvas<'_> {
                 Tab::Items if !p.item_list => self.recipes()?,
                 _ => self.rankings()?,
             }
+            if let Some((thumb, _)) = self.scrollbar {
+                self.slab(thumb, 2, 0xff696970, None)?;
+            }
+            // Both can cover the panel itself.
+            if self.drag.is_some() || self.gutter < CARD {
+                self.flush()?;
+            }
             if let Some(drag) = self.drag {
                 let x = (drag.x + 7).clamp(2, WIDTH - 46);
                 self.portrait(
@@ -379,7 +418,7 @@ impl Canvas<'_> {
         if let Some((b, _)) = self.focus.and_then(|i| self.hits.get(i)) {
             self.slab(inset(*b, 1), 4, 0, Some(SAGE))?;
         }
-        Ok(())
+        self.flush()
     }
 }
 
@@ -387,6 +426,14 @@ use crate::tft::model::{Comp, Unit};
 const LINE: u32 = 0xff343438;
 fn inset([x, y, w, h]: Box2, n: i32) -> Box2 {
     [x + n, y + n, w - 2 * n, h - 2 * n]
+}
+fn shrink(r: RectF) -> RectF {
+    RectF {
+        X: r.X + 1.,
+        Y: r.Y + 1.,
+        Width: r.Width - 2.,
+        Height: r.Height - 2.,
+    }
 }
 fn hex_points(r: RectF) -> [PointF; 6] {
     [
@@ -401,4 +448,51 @@ fn hex_points(r: RectF) -> [PointF; 6] {
         X: r.X + x * r.Width,
         Y: r.Y + y * r.Height,
     })
+}
+
+#[test]
+fn opacity_fades_only_surfaces() {
+    let mut p = Panel::default();
+    p.settings.opacity = 60;
+    let art = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 9, 9, 255]));
+    p.icons.insert("art".into(), Some(art));
+    // Keeps GDI+ running for the surface.
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(200, 100).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let canvas = Canvas {
+        surface: &surface,
+        panel: &p,
+        hits: vec![],
+        scale: 1.,
+        offset: 0,
+        gutter: 0,
+        height: 100,
+        focus: None,
+        scrollbar: None,
+        hover: None,
+        drag: None,
+    };
+    unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
+    canvas.pane([0, 0, 200, 100], 8, BASE, Some(LINE)).unwrap();
+    canvas.pane([10, 10, 40, 40], 4, WELL, None).unwrap();
+    canvas.pane([60, 10, 40, 40], 0, RAIL, None).unwrap();
+    canvas.hex_pane([110, 10, 40, 40], RAISED).unwrap();
+    canvas.fill([160, 10, 20, 20], SAGE).unwrap();
+    canvas.icon([160, 40, 20, 20], "art").unwrap();
+    canvas
+        .label([10, 55, 140, 40], "HHH", 40, INK, false)
+        .unwrap();
+    canvas.flush().unwrap();
+    let mut pixels = vec![0u8; 200 * 100 * 4];
+    unsafe {
+        GdiFlush();
+        GetBitmapBits(surface.bitmap, 80_000, pixels.as_mut_ptr().cast());
+    }
+    let alpha = |x: usize, y: usize| pixels[(y * 200 + x) * 4 + 3];
+    for (x, y) in [(5, 50), (30, 30), (80, 30), (130, 30)] {
+        assert_eq!(alpha(x, y), 153, "surface at {x},{y}");
+    }
+    assert_eq!((alpha(170, 20), alpha(170, 50)), (255, 255));
+    assert_eq!((10..60).map(|x| alpha(x, 70)).max(), Some(255));
 }

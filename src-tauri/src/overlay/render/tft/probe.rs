@@ -18,7 +18,8 @@ fn fits_above_shop() {
                 p.settings.side = side;
                 p.tab = Tab::Comps;
                 p.overview = true;
-                let (b, _, h) = layout(game, &p);
+                let l = layout(game, &p);
+                let (b, h) = (l.window, l.height);
                 assert!(h >= 501 && b.x >= game.x && b.x + b.width <= game.x + game.width);
                 assert!(b.y + b.height <= game.y + height * 85 / 100);
             }
@@ -27,7 +28,8 @@ fn fits_above_shop() {
 }
 
 fn click(r: &Renderer, input: &mut Input, p: &mut Panel, game: Bounds, a: Action) {
-    let (b, s, _) = layout(game, p);
+    let l = layout(game, p);
+    let (b, s) = (l.window, l.scale);
     let [x, y, w, h] = input
         .hits
         .iter()
@@ -35,7 +37,7 @@ fn click(r: &Renderer, input: &mut Input, p: &mut Panel, game: Bounds, a: Action
         .find(|(_, act)| *act == a)
         .unwrap_or_else(|| panic!("Missing control {a:?}"))
         .0;
-    let x = ((x + p.offset() + w / 2) as f32 * s) as isize;
+    let x = ((x + l.offset + w / 2) as f32 * s) as isize;
     let y = ((y + h / 2) as f32 * s) as isize;
     assert!(x < b.width as isize && y < b.height as isize);
     unsafe {
@@ -49,7 +51,7 @@ fn click(r: &Renderer, input: &mut Input, p: &mut Panel, game: Bounds, a: Action
 // Both windows are outside the virtual screen. Composite only our two DIBs,
 // never a desktop DC, so even a failed test cannot save another app's pixels.
 fn shot(path: &Path, game: Bounds, bg: &Renderer, r: &Renderer, p: &Panel) {
-    let (b, _, _) = layout(game, p);
+    let b = layout(game, p).window;
     let s = bg.surface.as_ref().unwrap();
     let mut output = vec![0u8; (game.width * game.height * 4) as usize];
     unsafe {
@@ -61,7 +63,7 @@ fn shot(path: &Path, game: Bounds, bg: &Renderer, r: &Renderer, p: &Panel) {
         let alpha = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: (p.settings.opacity as u16 * 255 / 100) as u8,
+            SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         assert_ne!(
@@ -185,7 +187,7 @@ fn backdrop(game: Bounds) -> Renderer {
 fn stand_in() {
     let root = std::env::var_os("SWAPPER_DATA_DIR")
         .expect("Set SWAPPER_DATA_DIR to the test output folder");
-    let dir = Path::new(&root).join("slice1");
+    let dir = Path::new(&root).join("shots");
     assert_eq!(crate::vault::data_root().unwrap(), Path::new(&root));
     assert!(
         crate::tft::tft_pinned_comp_get().unwrap().is_none(),
@@ -221,29 +223,16 @@ fn stand_in() {
         p.items.len(),
         p.augments.len()
     );
-    let mut requested = std::collections::BTreeSet::new();
-    let mut show = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds| {
+    let show = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds| {
         present(r, p, input, game).unwrap();
-        assert!(r.surface.as_ref().unwrap().tft_font.is_some());
-        let (_, _, height) = layout(game, p);
+        assert!(r.surface.as_ref().unwrap().tft_text.is_some());
+        let height = layout(game, p).height;
         let width = p.width();
         for ([x, y, w, h], action) in &input.hits {
             assert!(
                 *x >= 0 && *y >= 0 && x + w <= width && y + h <= height,
                 "clipped {action:?} at {x},{y} ({w}x{h})"
             );
-        }
-        let icons: Vec<_> = std::mem::take(&mut input.missing)
-            .into_iter()
-            .filter(|(id, _)| requested.insert(id.clone()))
-            .collect();
-        if !icons.is_empty() {
-            let (tx, rx) = mpsc::channel();
-            runtime.block_on(data::art(tx, icons));
-            for update in rx {
-                p.receive(update);
-            }
-            present(r, p, input, game).unwrap();
         }
     };
     for height in [1080, 1440] {
@@ -398,9 +387,20 @@ fn stand_in() {
         click(&r, &mut input, &mut p, game, Action::Guide(true));
         show(&mut r, &mut p, &mut input, game);
         save("guide-125", &r, &p);
-        for scale in [100, 125] {
+        assert!(input.scroll_limit > 0);
+        unsafe {
+            PostMessageW(r.hwnd, WM_MOUSEWHEEL, (0xff88usize) << 16, 0);
+        }
+        assert!(input.poll(r.hwnd, &mut p, game));
+        assert_eq!(p.offsets[Tab::Plan as usize], 1);
+        p.scroll(1000, input.scroll_limit);
+        show(&mut r, &mut p, &mut input, game);
+        save("tips-125", &r, &p);
+        p.offsets[Tab::Plan as usize] = 0;
+        for (scale, opacity) in [(100, 100), (125, 100), (100, 85)] {
             p.configure(TftSettings {
                 scale,
+                opacity,
                 side: if scale == 100 {
                     TftSide::Left
                 } else {
@@ -409,6 +409,9 @@ fn stand_in() {
                 ..p.settings
             });
             for (action, label) in [
+                (Action::Open(Tab::Plan), "plan"),
+                (Action::Guide(true), "plan-guide"),
+                (Action::Fold, "strip"),
                 (Action::Open(Tab::Comps), "comps"),
                 (Action::Overview(true), "overview"),
                 (Action::Provider(Source::LaCasita), "casita"),
@@ -417,7 +420,9 @@ fn stand_in() {
                 (Action::Overview(false), "list"),
                 (Action::Open(Tab::Items), "items"),
                 (Action::Recipes(false), "tiers"),
+                (Action::Kind(Some(2)), "artifacts"),
                 (Action::Open(Tab::Augments), "augments"),
+                (Action::Kind(Some(1)), "silver"),
                 (Action::Provider(Source::MetaTft), "aug-meta"),
                 (Action::Provider(Source::TftHandbook), "aug-handbook"),
             ] {
@@ -445,12 +450,38 @@ fn stand_in() {
                         .map(|h| h.1.clone());
                     show(&mut r, &mut p, &mut input, game);
                 }
-                save(&format!("{label}-{scale}"), &r, &p);
+                save(&format!("{label}-{scale}-{opacity}"), &r, &p);
             }
             p.act(Action::Recipes(true), None, false);
             p.comp_source = None;
             p.aug_source = None;
         }
+        // Dragged away from its side, with a card, then before any icon has loaded.
+        for (position, overview, label) in [
+            ([7_500, 2_000], false, "moved"),
+            ([2_500, 1_000], true, "moved-overview"),
+        ] {
+            p.settings.position = Some(position);
+            p.act(Action::Open(Tab::Comps), None, false);
+            p.act(Action::Overview(overview), None, false);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            input.hover = input
+                .hits
+                .iter()
+                .find(|(_, a)| matches!(a, Action::Pin(_)))
+                .map(|h| h.1.clone());
+            show(&mut r, &mut p, &mut input, game);
+            save(label, &r, &p);
+        }
+        input.hover = None;
+        p.act(Action::Overview(false), None, false);
+        p.settings.position = None;
+        let icons = std::mem::take(&mut p.icons);
+        p.act(Action::Open(Tab::Augments), None, false);
+        show(&mut r, &mut p, &mut input, game);
+        save("cold", &r, &p);
+        p.icons = icons;
         p.act(Action::Open(Tab::Comps), None, false);
         show(&mut r, &mut p, &mut input, game);
         let pin = input
@@ -551,4 +582,81 @@ fn dragging_tracks_cursor_and_previews_actual_drop() {
     input.hover = Some(Action::Cell(17));
     assert!(input.move_drag(&p, 140, 130));
     assert_eq!(input.drag.as_ref().unwrap().target, Some(17));
+}
+
+const GAME: Bounds = Bounds {
+    x: -1920,
+    y: 40,
+    width: 1920,
+    height: 1080,
+};
+
+#[test]
+fn moved_panel_stays_in_the_game_and_above_the_shop() {
+    let mut p = Panel::default();
+    for (tab, overview) in [(Tab::Plan, false), (Tab::Comps, true)] {
+        (p.tab, p.overview) = (tab, overview);
+        for folded in [false, true] {
+            p.folded = folded;
+            for spot in [[0, 0], [10_000, 10_000], [0, 10_000], [5_000, 9_000]] {
+                p.settings.position = Some(spot);
+                let l = layout(GAME, &p);
+                let b = l.window;
+                assert!(b.x >= GAME.x - 1 && b.x + b.width <= GAME.x + GAME.width + 1);
+                let floor = if folded { 100 } else { 85 };
+                assert!(b.y >= GAME.y && b.y + b.height <= GAME.y + GAME.height * floor / 100);
+                assert!(folded || l.gutter > 0);
+            }
+        }
+    }
+    // Cards open on the side with room. The setting only picks the start.
+    (p.tab, p.folded) = (Tab::Plan, false);
+    p.settings.position = Some([100, 400]);
+    assert_eq!(
+        (layout(GAME, &p).offset, layout(GAME, &p).gutter),
+        (0, CARD)
+    );
+    p.settings.position = Some([9_000, 400]);
+    assert_eq!(layout(GAME, &p).offset, CARD);
+    p.settings.position = None;
+    let left = layout(GAME, &p);
+    p.settings.side = TftSide::Right;
+    let right = layout(GAME, &p);
+    assert_eq!((left.offset, right.offset), (0, CARD));
+    assert_eq!(left.x - GAME.x, 14);
+    assert_eq!(right.x, -14 - WIDTH);
+}
+
+#[test]
+fn dragging_the_bar_moves_and_a_double_click_resets() {
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    let start = layout(GAME, &p);
+    let panel = (start.x, start.y);
+    let from = (panel.0 + 60, panel.1 + 20);
+    assert!(!input.press_bar(&mut p, 1_000, from, panel));
+    assert!(!input.move_panel(&mut p, GAME, (from.0 + 2, from.1)));
+    assert_eq!(p.settings.position, None);
+    assert!(input.move_panel(&mut p, GAME, (from.0 + 300, from.1 + 10)));
+    let moved = layout(GAME, &p);
+    assert!((moved.x - start.x - 300).abs() <= 1 && (moved.y - start.y - 10).abs() <= 1);
+    // The same part of the window at another resolution.
+    let large = layout(
+        Bounds {
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 1440,
+        },
+        &p,
+    );
+    assert!((large.x * 3 - (moved.x - GAME.x) * 4).abs() <= 4);
+    // Past an edge the saved spot is the visible one.
+    assert!(input.move_panel(&mut p, GAME, (from.0 - 5_000, from.1 - 5_000)));
+    assert_eq!(p.settings.position, Some([0, 0]));
+    input.moving = None;
+    // A press after a drag is not a double-click. Two still ones are.
+    assert!(!input.press_bar(&mut p, 1_050, from, panel));
+    assert!(input.press_bar(&mut p, 1_100, from, panel));
+    assert_eq!(p.settings.position, None);
 }

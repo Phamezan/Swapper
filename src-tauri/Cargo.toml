@@ -42,7 +42,9 @@ windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Graph
 # WebView2 memory target while the flyout is hidden; same versions Tauri uses.
 webview2-com = "0.39"
 windows-core = "0.62"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_Networking_NetworkListManager", "Win32_NetworkManagement_WindowsFirewall"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_Networking_NetworkListManager", "Win32_NetworkManagement_WindowsFirewall"] }
+# Direct2D text origins; the version `windows` 0.61 already builds.
+windows-numerics = "0.2"
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt", "time", "net", "sync", "macros"] }
 native-tls = "0.2"
@@ -83,6 +85,14 @@ tokio = { version = "1", features = ["test-util"] }
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
+debug = false
+
+# The TFT overlay decodes all its icons at startup. Unoptimized that takes 14 s.
+[profile.dev.package.image]
+opt-level = 3
+debug = false
+[profile.dev.package.image-webp]
+opt-level = 3
 debug = false
 
 [profile.release]

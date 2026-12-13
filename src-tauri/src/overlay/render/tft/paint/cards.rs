@@ -2,58 +2,17 @@ use super::*;
 
 impl Canvas<'_> {
     pub(super) fn wrap(&self, text: &str, width: i32, size: i32) -> Result<Vec<String>, String> {
-        let s = self.surface;
-        let mut lines = Vec::new();
-        let mut line = String::new();
-        unsafe {
-            let mut font = null_mut();
-            status(GdipCreateFont(
-                s.tft_font.as_ref().map_or(s.family, |f| f.family),
-                (size as f32 * self.scale).max(12.),
-                FontStyleRegular,
-                UnitPixel,
-                &mut font,
-            ))?;
-            for word in text.split_whitespace() {
-                let value = wide(&format!("{line} {word}"));
-                let mut bounds = RectF::default();
-                let result = GdipMeasureString(
-                    s.graphics,
-                    value.as_ptr(),
-                    -1,
-                    font,
-                    &RectF::default(),
-                    null_mut(),
-                    &mut bounds,
-                    null_mut(),
-                    null_mut(),
-                );
-                if result != gp::Ok {
-                    GdipDeleteFont(font);
-                    return Err("Cannot measure TFT text".into());
-                }
-                if !line.is_empty() && bounds.Width > width as f32 * self.scale {
-                    lines.push(std::mem::take(&mut line));
-                }
-                if !line.is_empty() {
-                    line.push(' ');
-                }
-                line.push_str(word);
-            }
-            GdipDeleteFont(font);
-        }
-        if !line.is_empty() {
-            lines.push(line);
-        }
-        Ok(lines)
+        self.font()?
+            .wrap(text, self.px(size), width as f32 * self.scale)
+            .map_err(|e| e.to_string())
     }
 
     pub(super) fn card(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let x = if p.offset() == 0 {
-            p.width() + 6
+        let x = if self.offset == 0 {
+            p.width() + self.gutter - CARD + 6
         } else {
-            -CARD + 4
+            4 - self.gutter
         };
         let anchor = self
             .hits
@@ -70,7 +29,7 @@ impl Canvas<'_> {
                     return Ok(());
                 };
                 let y = y.min(self.height - 211);
-                self.slab([x, y, 320, 208], 8, RAIL, Some(LINE))?;
+                self.pane([x, y, 320, 208], 8, RAIL, Some(LINE))?;
                 let mut team = c.units.clone();
                 let estimated = team.iter().any(|u| u.board_index.is_none());
                 if estimated {
@@ -91,8 +50,18 @@ impl Canvas<'_> {
                 self.board(x + 160, y + 41, &team, false, true)?;
                 return Ok(());
             }
+            Some(Overview(all)) => {
+                self.pane([x, y, 110, 34], 4, WELL, Some(LINE))?;
+                return self.label(
+                    [x, y, 110, 34],
+                    if *all { "All comps" } else { "List" },
+                    14,
+                    INK,
+                    true,
+                );
+            }
             Some(Open(tab)) => {
-                self.slab([x, 3, 118, 36], 4, WELL, Some(LINE))?;
+                self.pane([x, 3, 118, 36], 4, WELL, Some(LINE))?;
                 return self.label([x, 3, 118, 36], tab.title(), 14, INK, true);
             }
             Some(Add(id) | Detail(id) | Component(id)) => id,
@@ -173,7 +142,7 @@ impl Canvas<'_> {
         lines.truncate(((self.height - base - 6) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
         let y = y.min(self.height - h - 3);
-        self.slab([x, y, 320, h], 8, 0xff19191d, Some(LINE))?;
+        self.pane([x, y, 320, h], 8, RAISED, Some(LINE))?;
         let icon = [x + 12, y + 10, 34, 34];
         if catalog.assets.traits.contains_key(id) {
             self.slab(icon, 4, MUTED, None)?;

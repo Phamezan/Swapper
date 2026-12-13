@@ -2,15 +2,19 @@
 mod data;
 mod native;
 mod paint;
-pub(super) use native::Typeface;
 mod plan;
+mod text;
+pub(super) use text::Type;
 
 use super::*;
 use crate::overlay::{TftSettings, TftSide};
 use plan::{Action, Panel, Tab};
 use std::result::Result::Ok;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 #[cfg(test)]
@@ -50,6 +54,9 @@ impl Controller {
     }
 }
 
+/// The cursor is on the bar that moves the panel.
+static ON_BAR: AtomicBool = AtomicBool::new(false);
+
 pub(super) unsafe extern "system" fn panel_proc(
     hwnd: HWND,
     msg: u32,
@@ -59,7 +66,12 @@ pub(super) unsafe extern "system" fn panel_proc(
     match msg {
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
-            SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+            let cursor = if ON_BAR.load(Ordering::Relaxed) {
+                IDC_SIZEALL
+            } else {
+                IDC_HAND
+            };
+            SetCursor(LoadCursorW(null_mut(), cursor));
             1
         }
         _ => DefWindowProcW(hwnd, msg, w, l),
@@ -103,6 +115,9 @@ fn desktop() -> Bounds {
 
 const WIDTH: i32 = 426;
 const CARD: i32 = 330;
+const BAR: i32 = 43;
+/// Saved positions are parts of the game window, so they survive a resolution change.
+const PARTS: i32 = 10_000;
 
 impl Panel {
     fn width(&self) -> i32 {
@@ -112,31 +127,30 @@ impl Panel {
             WIDTH
         }
     }
-
-    fn gutter(&self) -> i32 {
-        if self.folded {
-            0
-        } else {
-            CARD
-        }
-    }
-
-    fn offset(&self) -> i32 {
-        if self.settings.side == TftSide::Right {
-            self.gutter()
-        } else {
-            0
-        }
-    }
 }
 
-fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Layout {
+    /// The whole window, with the room for hover cards.
+    window: Bounds,
+    /// Screen position of the visible panel.
+    x: i32,
+    y: i32,
+    scale: f32,
+    height: i32,
+    /// Room for hover cards on the roomier side, and how much of it is left of the panel.
+    gutter: i32,
+    offset: i32,
+}
+
+fn layout(game: Bounds, p: &Panel) -> Layout {
+    let wanted = if p.folded { 0 } else { CARD };
     let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
-    let logical = p.width() + p.gutter();
     let scale = desired
         .max(0.82)
         .min(game.height as f32 * 0.8 / 540.)
-        .min((game.width - 28) as f32 / logical as f32);
+        .min((game.width - 28) as f32 / (p.width() + wanted) as f32);
+    let px = |n: i32| (n as f32 * scale).round() as i32;
     let height = if p.folded {
         if p.units.is_empty() || !p.settings.team_planner {
             86
@@ -149,23 +163,43 @@ fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
     } else {
         ((game.height as f32 * 0.80 / scale) as i32).min(796)
     };
-    let width = (logical as f32 * scale).round() as i32;
-    let inset = 14;
-    let x = if p.settings.side == TftSide::Left {
-        game.x + inset
-    } else {
-        game.x + game.width - width - inset
+    let free = game.width - px(p.width());
+    // An open panel never reaches the shop.
+    let floor = if p.folded { 100 } else { 85 };
+    let fall = game.height * floor / 100 - px(height);
+    let (x, y) = match p.settings.position {
+        Some([x, y]) => (
+            (x as i32 * game.width + PARTS / 2) / PARTS,
+            (y as i32 * game.height + PARTS / 2) / PARTS,
+        ),
+        None if p.settings.side == TftSide::Left => (14, game.height / 25),
+        None => (free - 14, game.height / 25),
     };
-    (
-        Bounds {
-            x,
-            y: game.y + game.height / 25,
-            width,
-            height: (height as f32 * scale).round() as i32,
+    let (x, y) = (x.min(free).max(0), y.min(fall).max(0));
+    let left = free - x < px(wanted) && x > free - x;
+    let room = if left { x } else { free - x };
+    let gutter = wanted.min((room as f32 / scale) as i32);
+    let offset = if left { gutter } else { 0 };
+    Layout {
+        window: Bounds {
+            x: game.x + x - px(offset),
+            y: game.y + y,
+            width: px(p.width() + gutter),
+            height: px(height),
         },
+        x: game.x + x,
+        y: game.y + y,
         scale,
         height,
-    )
+        gutter,
+        offset,
+    }
+}
+
+/// The setting that puts the visible panel at this screen position.
+fn position(game: Bounds, x: i32, y: i32) -> [u16; 2] {
+    let part = |n: i32, size: i32| ((n * PARTS + size / 2) / size).clamp(0, PARTS) as u16;
+    [part(x - game.x, game.width), part(y - game.y, game.height)]
 }
 
 #[derive(PartialEq)]
@@ -176,10 +210,17 @@ struct Drag {
     y: i32,
 }
 
+/// A press on the bar. The panel follows once the cursor has clearly moved.
+struct Move {
+    from: (i32, i32),
+    panel: (i32, i32),
+    moved: bool,
+}
+
 #[derive(Default)]
 struct Input {
-    missing: std::collections::BTreeMap<String, String>,
-    requested: std::collections::BTreeSet<String>,
+    moving: Option<Move>,
+    bar_click: Option<u32>,
     hits: Vec<Hit>,
     hover: Option<Action>,
     pressed: Option<Action>,
@@ -187,6 +228,8 @@ struct Input {
     drag: Option<Drag>,
     keys: Vec<u32>,
     nav: Option<usize>,
+    scroll_limit: usize,
+    wheel: i32,
     previous: [bool; 2],
 }
 
@@ -207,7 +250,7 @@ impl Input {
             keys.extend(48..=57);
             keys.extend(65..=90);
         } else {
-            keys.extend([9, 37, 38, 39, 40, 46]);
+            keys.extend([9, 33, 34, 37, 38, 39, 40, 46]);
         }
         for key in keys {
             if unsafe { RegisterHotKey(null_mut(), key as i32, MOD_NOREPEAT, key) } == 0 {
@@ -240,7 +283,7 @@ impl Input {
                 }
                 _ => (),
             }
-            p.page = 0;
+            p.offsets[p.tab as usize] = 0;
         } else if let Some(i) = self.nav {
             let n = self.hits.len();
             if n == 0 {
@@ -249,6 +292,7 @@ impl Input {
             }
             match k {
                 27 => self.release(),
+                33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
                 13 | 32 | 46 => {
                     if let Some((_, a)) = self.hits.get(i) {
                         if *a != Action::Search {
@@ -304,15 +348,56 @@ impl Input {
         changed
     }
 
+    /// Second press in a row on the bar puts the panel back. True when it did.
+    fn press_bar(&mut self, p: &mut Panel, time: u32, from: (i32, i32), panel: (i32, i32)) -> bool {
+        let again = self.bar_click.take();
+        if again.is_some_and(|t| time.wrapping_sub(t) <= unsafe { GetDoubleClickTime() }) {
+            p.settings.position = None;
+            return true;
+        }
+        self.bar_click = Some(time);
+        self.moving = Some(Move {
+            from,
+            panel,
+            moved: false,
+        });
+        false
+    }
+
+    /// True once the panel has a new position.
+    fn move_panel(&mut self, p: &mut Panel, game: Bounds, (x, y): (i32, i32)) -> bool {
+        let Some(m) = &mut self.moving else {
+            return false;
+        };
+        let (dx, dy) = (x - m.from.0, y - m.from.1);
+        m.moved |= dx.abs().max(dy.abs()) >= 4;
+        if !m.moved {
+            return false;
+        }
+        self.bar_click = None;
+        p.settings.position = Some(position(game, m.panel.0 + dx, m.panel.1 + dy));
+        // Keep what is shown, so a drag past an edge does not stick there later.
+        let l = layout(game, p);
+        p.settings.position = Some(position(game, l.x, l.y));
+        true
+    }
+
     fn poll(&mut self, hwnd: HWND, p: &mut Panel, game: Bounds) -> bool {
-        let (b, s, _) = layout(game, p);
+        let l = layout(game, p);
+        let (b, s) = (l.window, l.scale);
         let mut dirty = false;
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
-            let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32 - p.offset();
+            let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32 - l.offset;
             let cursor_y = ((pt.y - b.y) as f32 / s).floor() as i32;
-            let hit = self.hit(cursor_x, cursor_y);
+            let hit = self
+                .hit(cursor_x, cursor_y)
+                .filter(|_| self.moving.is_none());
+            ON_BAR.store(
+                hit.is_none() && (0..p.width()).contains(&cursor_x) && (0..BAR).contains(&cursor_y),
+                Ordering::Relaxed,
+            );
             if self.nav.is_none() && self.hover != hit {
                 if let Some(Action::Component(id)) = &hit {
                     p.component = Some(id.clone());
@@ -334,18 +419,19 @@ impl Input {
                         dirty = true;
                     }
                 } else if m.hwnd == hwnd && m.message == WM_MOUSEWHEEL {
-                    let step = if (m.wParam >> 16) as i16 > 0 { -1 } else { 1 };
-                    if let Some((_, action)) =
-                        self.hits.iter().find(|(_, a)| *a == Action::Page(step))
-                    {
-                        p.act(action.clone(), None, false);
-                        self.release();
+                    self.wheel += (m.wParam >> 16) as i16 as i32;
+                    let steps = self.wheel / 120;
+                    self.wheel %= 120;
+                    if steps != 0 && self.scroll_limit > 0 {
+                        p.scroll(-steps as isize, self.scroll_limit);
+                        p.detail = None;
+                        self.hover = None;
                         dirty = true;
                     }
                 } else if m.hwnd == hwnd
                     && matches!(m.message, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP)
                 {
-                    let x = (m.lParam as i16 as f32 / s) as i32 - p.offset();
+                    let x = (m.lParam as i16 as f32 / s) as i32 - l.offset;
                     let y = ((m.lParam >> 16) as i16 as f32 / s) as i32;
                     let a = self.hit(x, y);
                     if m.message == WM_LBUTTONDOWN {
@@ -354,6 +440,15 @@ impl Input {
                         p.search_failed = false;
                         self.release();
                         p.search = false;
+                        if self.pressed.is_none() && (0..p.width()).contains(&x) && y < BAR {
+                            if self.press_bar(p, m.time, (pt.x, pt.y), (l.x, l.y)) {
+                                crate::overlay::save_tft_position(None);
+                            } else {
+                                SetCapture(hwnd);
+                            }
+                        } else {
+                            self.bar_click = None;
+                        }
                     } else if m.message == WM_RBUTTONUP {
                         if let Some(a) = a {
                             p.act(a, None, true);
@@ -390,8 +485,31 @@ impl Input {
             }
             // A release outside this non-activating window belongs to TFT.
             // Never apply that stale drag on an unrelated future mouse-up.
+            if self.move_panel(p, game, (pt.x, pt.y)) {
+                let next = layout(game, p);
+                // Only a card side change needs new pixels.
+                if (next.offset, next.gutter) != (l.offset, l.gutter) {
+                    dirty = true;
+                } else if next != l {
+                    SetWindowPos(
+                        hwnd,
+                        null_mut(),
+                        next.window.x,
+                        next.window.y,
+                        0,
+                        0,
+                        SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                    );
+                }
+            }
             if !down(1) {
                 self.pressed = None;
+                if let Some(m) = self.moving.take() {
+                    ReleaseCapture();
+                    if m.moved {
+                        crate::overlay::save_tft_position(p.settings.position);
+                    }
+                }
             }
             let settings = p.settings;
             let alt = down(18);
@@ -435,36 +553,42 @@ impl Drop for Input {
 }
 
 fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Result<(), String> {
-    let (b, scale, height) = layout(game, p);
+    let l = layout(game, p);
+    let b = l.window;
     if r.surface
         .as_ref()
         .is_none_or(|s| s.width != b.width || s.height != b.height)
     {
+        let text = r.surface.as_mut().and_then(|s| s.tft_text.take());
         let mut surface = Surface::new(b.width, b.height)?;
-        surface.tft_font = Typeface::new();
+        surface.tft_text = Some(match text {
+            Some(text) => text,
+            None => Type::new().map_err(|e| e.to_string())?,
+        });
         r.surface = Some(surface);
     }
     let surface = r.surface.as_ref().unwrap();
     let mut canvas = paint::Canvas {
         surface,
         panel: p,
-        missing: Default::default(),
         hits: vec![],
-        scale,
-        height,
+        scale: l.scale,
+        offset: l.offset,
+        gutter: l.gutter,
+        height: l.height,
         hover: input.hover.clone(),
         focus: input.nav,
+        scrollbar: None,
         drag: input.drag.as_ref(),
     };
     canvas.draw()?;
+    input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
     input.hits = canvas.hits;
-    input.missing = canvas.missing.into_inner();
     unsafe {
-        status(GdipFlush(surface.graphics, FlushIntentionSync))?;
         let alpha = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: (p.settings.opacity as u16 * 255 / 100) as u8,
+            SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         if UpdateLayeredWindow(
@@ -555,9 +679,6 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let (mut tx, mut updates) = mpsc::channel();
     let mut delay = Duration::ZERO;
     let mut revision = 0;
-    let mut art_task: Option<tauri::async_runtime::JoinHandle<()>> = None;
-    let mut last_paint = Instant::now();
-    let mut art_dirty = false;
     loop {
         let mut dirty = false;
         match rx.recv_timeout(delay) {
@@ -580,9 +701,6 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input = Input::default();
             panel = Panel::default();
             (tx, updates) = mpsc::channel();
-            if let Some(task) = art_task.take() {
-                task.abort();
-            }
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             if let Some(r) = renderer.as_mut() {
@@ -591,6 +709,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input.release();
             input.pressed = None;
             input.drag = None;
+            input.moving = None;
             input.hover = None;
             panel.search = false;
             last = None;
@@ -623,34 +742,18 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             }
         }
         for change in updates.try_iter() {
-            if matches!(change, data::Update::Icon(..)) {
-                art_dirty = true;
-            } else {
-                dirty = true;
-            }
+            dirty = true;
             panel.receive(change);
         }
-        dirty |= art_dirty && last_paint.elapsed() >= Duration::from_millis(180);
         let r = renderer.as_mut().unwrap();
         dirty |= input.poll(r.hwnd, &mut panel, game);
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);
-            last_paint = Instant::now();
-            art_dirty = false;
         }
-        if !input.missing.is_empty()
-            && art_task
-                .as_ref()
-                .is_none_or(|task| task.inner().is_finished())
-        {
-            let icons: Vec<_> = std::mem::take(&mut input.missing)
-                .into_iter()
-                .filter(|(id, _)| input.requested.insert(id.clone()))
-                .collect();
-            if !icons.is_empty() {
-                art_task = Some(tauri::async_runtime::spawn(data::art(tx.clone(), icons)));
-            }
+        settings.position = panel.settings.position;
+        if input.moving.is_some() {
+            delay = Duration::from_millis(5);
         }
     }
 }
