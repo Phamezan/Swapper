@@ -1,6 +1,6 @@
 use super::*;
 
-fn metal(tone: u8) -> (u8, u32) {
+pub(super) fn metal(tone: u8) -> (u8, u32) {
     match tone {
         6 => (5, 0xffcfe9f2),
         5 => (4, 0xffe8c25a),
@@ -32,7 +32,7 @@ impl Canvas<'_> {
         let d = (w / 3).min(14);
         for j in 0..stars {
             self.glyph(
-                [x + (w - stars * d) / 2 + j * d, y - 6, d, d],
+                [x + (w - stars * d) / 2 + j * d, y - d, d, d],
                 Glyph::Star,
                 0xffffd477,
             )?;
@@ -65,7 +65,7 @@ impl Canvas<'_> {
         editable: bool,
         small: bool,
     ) -> Result<(), String> {
-        let (w, h, step) = if small { (37, 39, 39) } else { (48, 52, 51) };
+        let (w, h, step) = if small { (37, 36, 39) } else { (48, 48, 51) };
         let origin = center - (w + 3) * 15 / 4;
         let cell = |i: u8| {
             let row = i as i32 / 7;
@@ -82,7 +82,7 @@ impl Canvas<'_> {
             if let Some(u) = units.iter().find(|u| u.board_index == Some(i)) {
                 self.face(b, u, hot, editable)?;
             } else {
-                self.polygon(b, if hot { 0xff3c4734 } else { 0xff19191d })?;
+                self.hex_pane(b, if hot { 0xff3c4734 } else { RAISED })?;
             }
         }
         if editable && self.drag.is_some() {
@@ -161,7 +161,14 @@ impl Canvas<'_> {
             let hot = self.hit(b, Detail(id.clone()));
             self.slab(b, 4, color, hot.then_some(SAGE))?;
             self.icon([x + 2, y + 4, 16, 16], &id)?;
-            self.label([x + 17, y, pitch - 20, 24], &n.to_string(), 14, RAIL, true)?;
+            self.text(
+                [x + 17, y, pitch - 20, 24],
+                &n.to_string(),
+                14,
+                true,
+                RAIL,
+                true,
+            )?;
         }
         Ok(())
     }
@@ -192,7 +199,7 @@ impl Canvas<'_> {
             for (j, u) in row.iter().enumerate() {
                 let w = (pitch - 3).min(42);
                 self.face(
-                    [13 + j as i32 * pitch, 57 + i as i32 * 64, w, w + 2],
+                    [13 + j as i32 * pitch, 60 + i as i32 * 64, w, w + 1],
                     u,
                     false,
                     false,
@@ -246,8 +253,8 @@ impl Canvas<'_> {
         )?;
         self.button([350, 94, 62, 32], "Reset", Clear, false)?;
         let y = if short { 310 } else { 358 };
-        self.fill([2, 135, 422, y - 142], RAIL)?;
-        self.board(213, 144, &p.units, true, short)?;
+        self.pane([2, 135, 422, y - 142], 0, RAIL, None)?;
+        self.board(213, 150, &p.units, true, short)?;
         self.traits(y)?;
         let mut bar = y + 32;
         if let Some(g) = p.guide.as_ref().filter(|g| {
@@ -300,24 +307,20 @@ impl Canvas<'_> {
             let selected = p.units.iter().any(|u| &u.api_name == id);
             let b = [x + 1, y + 1, pitch - 3, pitch - 3];
             let highlighted = !q.is_empty() && matched;
-            if highlighted {
+            if highlighted || selected {
                 self.slab(inset(b, -1), 6, SAGE, None)?;
             }
             self.slab(
                 b,
                 5,
                 RAIL,
-                Some(if hot || highlighted {
+                Some(if hot || selected || highlighted {
                     SAGE
                 } else {
                     self.cost(id)
                 }),
             )?;
             self.icon(inset(b, 2), id)?;
-            if selected {
-                self.slab([x, y, 16, 16], 4, 0xff15200d, Some(SAGE))?;
-                self.glyph([x + 1, y + 1, 14, 14], Glyph::Check, SAGE)?;
-            }
             self.lock(b, id)?;
             if !matched && !hot {
                 self.slab(b, 5, 0xb70b0b0d, None)?;
@@ -328,50 +331,52 @@ impl Canvas<'_> {
 
     fn guide(&mut self, g: &Comp, y: i32) -> Result<(), String> {
         let early: Vec<_> = g.early_units.iter().map(|u| u.api_name.clone()).collect();
-        let per = ((self.height - y - 44) / 20) as usize;
         let mut lines = Vec::new();
-        for (title, ids) in [
-            ("Early board", &early),
-            ("Item priority", &g.carousel),
-            ("Augments", &g.augments),
+        for (title, ids, d) in [
+            ("Early board", &early, 42),
+            ("Item priority", &g.carousel, 34),
+            ("Augments", &g.augments, 34),
         ] {
-            for group in ids.chunks(10) {
-                // Keep the entire icon strip on the same page as its heading.
-                while lines.len() % per + 3 > per {
-                    lines.push((String::new(), &[][..]));
-                }
-                lines.push((title.to_owned(), group));
-                for _ in 0..2 {
-                    lines.push((String::new(), &[]));
-                }
+            if ids.is_empty() {
+                continue;
             }
+            lines.push((title.to_owned(), &[][..], 26, INK));
+            for group in ids.chunks(408 / (d + 8)) {
+                lines.push((String::new(), group, d as i32 + 8, INK));
+            }
+            lines.push((String::new(), &[], 8, INK));
         }
         for tip in &g.stage_tips {
-            if lines.len() % per == per - 1 {
-                lines.push((String::new(), &[]));
-            }
-            lines.push((tip.stage.clone(), &[]));
+            lines.push((tip.stage.clone(), &[], 26, INK));
             for line in self.wrap(&tip.tip, 390, 14)? {
-                lines.push((line, &[]));
+                lines.push((line, &[], 20, MUTED));
             }
+            lines.push((String::new(), &[], 16, INK));
         }
-        let start = self.pager(lines.len(), per)?;
-        for (j, (text, ids)) in lines.iter().skip(start).take(per).enumerate() {
-            let top = y + j as i32 * 20;
-            if !ids.is_empty() {
-                for (i, id) in ids.iter().enumerate() {
-                    let b = [13 + i as i32 * 40, top + 24, 34, 34];
-                    self.hit(b, Detail(id.clone()));
-                    self.icon(b, id)?;
-                }
+        let mut room = self.height - y - 6;
+        let visible = lines
+            .iter()
+            .rev()
+            .take_while(|(_, _, h, _)| {
+                room -= *h;
+                room >= 0
+            })
+            .count();
+        let start = self.scroll_start(y, lines.len(), visible);
+        let mut top = y;
+        for (text, ids, h, color) in lines.into_iter().skip(start) {
+            if top + h > self.height - 6 {
+                break;
             }
-            self.label(
-                [12, top, 400, 20],
-                text,
-                14,
-                if ids.is_empty() { MUTED } else { INK },
-                false,
-            )?;
+            for (i, id) in ids.iter().enumerate() {
+                let b = [13 + i as i32 * h, top, h - 8, h - 8];
+                self.hit(b, Detail(id.clone()));
+                self.icon(b, id)?;
+            }
+            if !text.is_empty() {
+                self.text([12, top, 400, 20], &text, 14, color == INK, color, false)?;
+            }
+            top += h;
         }
         Ok(())
     }

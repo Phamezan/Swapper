@@ -1,4 +1,4 @@
-//! GDI+ typography and line icons for the native TFT panel.
+//! GDI+ line icons for the native TFT panel.
 use super::{paint::Canvas, *};
 
 pub(super) enum Glyph {
@@ -26,7 +26,7 @@ impl Canvas<'_> {
     pub(super) fn glyph(&self, [x, y, w, h]: Box2, kind: Glyph, color: u32) -> Result<(), String> {
         use Glyph::*;
         let d = w.min(h);
-        let x = x + self.panel.offset();
+        let x = x + self.offset;
         let point = |u: i32, v: i32| PointF {
             X: ((x + (w - d) / 2) as f32 + u as f32 * d as f32 / 24.) * self.scale,
             Y: ((y + (h - d) / 2) as f32 + v as f32 * d as f32 / 24.) * self.scale,
@@ -229,53 +229,5 @@ impl Canvas<'_> {
                 gp::Ok
             },
         )
-    }
-}
-
-// GDI+ cannot select a variable font axis. These static Latin instances of
-// the bundled Outfit face (OFL) provide 450 and 700 without installing fonts.
-pub(in crate::overlay::render) struct Typeface {
-    collection: *mut GpFontCollection,
-    pub(super) family: *mut GpFontFamily,
-}
-impl Typeface {
-    pub(super) fn new() -> Option<Self> {
-        let mut f = Self {
-            collection: null_mut(),
-            family: null_mut(),
-        };
-        unsafe {
-            status(GdipNewPrivateFontCollection(&mut f.collection)).ok()?;
-            for bytes in [
-                include_bytes!("../../../../../src/assets/OutfitOverlay-Regular.ttf").as_slice(),
-                include_bytes!("../../../../../src/assets/OutfitOverlay-Bold.ttf").as_slice(),
-            ] {
-                status(GdipPrivateAddMemoryFont(
-                    f.collection,
-                    bytes.as_ptr().cast(),
-                    bytes.len() as i32,
-                ))
-                .ok()?;
-            }
-            status(GdipCreateFontFamilyFromName(
-                wide("Outfit Overlay").as_ptr(),
-                f.collection,
-                &mut f.family,
-            ))
-            .ok()?;
-        }
-        Some(f)
-    }
-}
-impl Drop for Typeface {
-    fn drop(&mut self) {
-        unsafe {
-            if !self.family.is_null() {
-                GdipDeleteFontFamily(self.family);
-            }
-            if !self.collection.is_null() {
-                GdipDeletePrivateFontCollection(&mut self.collection);
-            }
-        }
     }
 }

@@ -14,6 +14,71 @@ pub(super) fn tone(tier: &str) -> u32 {
     ][tier_order(tier)]
 }
 
+struct Ranked<'a> {
+    tier: &'a str,
+    id: &'a str,
+    /// Position in the rarity or type buttons. Zero only shows under All.
+    kind: u8,
+}
+
+impl Ranked<'_> {
+    fn shown(&self, p: &Panel) -> bool {
+        p.tier.as_ref().is_none_or(|t| t == self.tier)
+            && p.kind.is_none_or(|k| k == self.kind)
+            && matches_query(name(p, self.id), &p.query)
+    }
+}
+
+/// The open tier list, best tier first.
+fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
+    let mut rows: Vec<_> = if p.tab == Tab::Augments {
+        let provider = p.augment_source();
+        let rarity = p.catalog.as_ref().map(|c| &c.augment_tiers);
+        p.augments
+            .iter()
+            .filter(|r| r.provider == provider)
+            .filter_map(|r| {
+                Some(Ranked {
+                    tier: r.tier.as_deref()?,
+                    id: &r.augment_api_name,
+                    kind: rarity
+                        .and_then(|m| m.get(&r.augment_api_name))
+                        .copied()
+                        .unwrap_or(0),
+                })
+            })
+            .collect()
+    } else {
+        p.items
+            .iter()
+            .map(|r| Ranked {
+                tier: &r.tier,
+                id: &r.item_api_name,
+                kind: match r.category.as_str() {
+                    "craftables" => 1,
+                    "ornns" => 2,
+                    "radiants" => 3,
+                    "emblems" => 4,
+                    _ => 0,
+                },
+            })
+            .collect()
+    };
+    rows.sort_by_key(|r| tier_order(r.tier));
+    rows
+}
+
+impl Panel {
+    fn augment_source(&self) -> Source {
+        self.aug_source
+            .unwrap_or(match self.settings.augment_source {
+                TftSource::MetaTft => Source::MetaTft,
+                TftSource::TftAcademy => Source::TftAcademy,
+                TftSource::TftHandbook => Source::TftHandbook,
+            })
+    }
+}
+
 impl Canvas<'_> {
     pub(super) fn sources(&mut self, current: Source) -> Result<(), String> {
         let p = self.panel;
@@ -72,45 +137,83 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    fn kinds(&mut self) -> Result<(), String> {
+        let kinds: &[&str] = if self.panel.tab == Tab::Augments {
+            &["All", "Silver", "Gold", "Prismatic"]
+        } else {
+            &["All", "Normal", "Artifact", "Radiant", "Emblem"]
+        };
+        let pitch = 408 / kinds.len() as i32;
+        for (i, name) in kinds.iter().enumerate() {
+            let b = [13 + i as i32 * pitch, 226, pitch - 8, 32];
+            let kind = (i > 0).then_some(i as u8);
+            if kind.is_none() || self.panel.tab == Tab::Items {
+                self.button(b, name, Kind(kind), self.panel.kind == kind)?;
+                continue;
+            }
+            self.button(b, "", Kind(kind), self.panel.kind == kind)?;
+            let [x, y, w, h] = b;
+            self.metal_hex([x + 8, y + 9, 12, 14], [3, 5, 6][i - 1])?;
+            let color = if self.panel.kind == kind { SAGE } else { INK };
+            self.label([x + 20, y, w - 24, h], name, 14, color, true)?;
+        }
+        Ok(())
+    }
+
+    /// The trait chips' metals. Prismatic blends so it never reads as silver.
+    fn metal_hex(&self, b: Box2, tone: u8) -> Result<(), String> {
+        let (_, color) = super::planner::metal(tone);
+        if tone != 6 {
+            return self.polygon(self.rect(b), color);
+        }
+        let r = self.rect(b);
+        let points = hex_points(r);
+        unsafe {
+            let mut brush = null_mut();
+            status(GdipCreateLineBrushFromRect(
+                &r,
+                0xffff9ec8,
+                0xff7dd3fc,
+                LinearGradientModeHorizontal,
+                WrapModeTileFlipXY,
+                &mut brush,
+            ))?;
+            let result = status(GdipFillPolygon(
+                self.surface.graphics,
+                brush.cast(),
+                points.as_ptr(),
+                6,
+                FillModeAlternate,
+            ));
+            GdipDeleteBrush(brush.cast());
+            result
+        }
+    }
+
     pub(super) fn rankings(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let mut rows = Vec::new();
-        if p.tab == Tab::Augments {
-            let provider = p.aug_source.unwrap_or(match p.settings.augment_source {
-                TftSource::MetaTft => Source::MetaTft,
-                TftSource::TftAcademy => Source::TftAcademy,
-                TftSource::TftHandbook => Source::TftHandbook,
-            });
-            self.sources(provider)?;
-            for r in &p.augments {
-                if r.provider == provider {
-                    if let Some(t) = &r.tier {
-                        rows.push((t, &r.augment_api_name));
-                    }
-                }
-            }
+        self.sources(if p.tab == Tab::Augments {
+            p.augment_source()
         } else {
-            self.sources(Source::TftAcademy)?;
-            rows.extend(p.items.iter().map(|r| (&r.tier, &r.item_api_name)));
-        }
+            Source::TftAcademy
+        })?;
+        let mut rows = ranked(p);
         self.search(146, 400)?;
-        self.filters(rows.iter().map(|(t, _)| (*t).clone()))?;
-        rows.retain(|(t, id)| {
-            p.tier.as_ref().is_none_or(|v| v == *t) && matches_query(name(p, id), &p.query)
-        });
-        rows.sort_by_key(|(t, _)| tier_order(t));
+        self.filters(rows.iter().map(|r| r.tier.to_owned()))?;
+        self.kinds()?;
+        rows.retain(|r| r.shown(p));
         if rows.is_empty() {
-            return self.empty(246);
+            return self.empty(280);
         }
-        let per = ((self.height - 270) / 46) as usize;
-        let start = self.pager(rows.len(), per)?;
-        for (j, (tier, id)) in rows.into_iter().skip(start).take(per).enumerate() {
-            let y = 226 + j as i32 * 46;
+        let per = ((self.height - 272) / 46) as usize;
+        let start = self.scroll_start(266, rows.len(), per);
+        for (j, Ranked { tier, id, .. }) in rows.into_iter().skip(start).take(per).enumerate() {
+            let y = 266 + j as i32 * 46;
             let b = [2, y, 422, 46];
-            let hot = self.hit(b, Detail(id.clone()));
-            let on = p.detail.as_ref() == Some(id);
+            let hot = self.hit(b, Detail(id.to_owned()));
+            let on = p.detail.as_deref() == Some(id);
             if hot || on {
-                self.fill(b, WELL)?;
+                self.pane(b, 0, WELL, None)?;
             }
             if on {
                 self.fill([2, y, 2, 46], SAGE)?;
@@ -151,7 +254,7 @@ impl Canvas<'_> {
             return self.empty(160);
         };
         let selected = p.component.as_ref().unwrap_or(first);
-        self.fill([2, 138, 422, 48], RAIL)?;
+        self.pane([2, 138, 422, 48], 0, RAIL, None)?;
         for (j, part) in parts.iter().enumerate() {
             let b = [13 + j as i32 * 41, 147, 30, 30];
             self.hit(inset(b, -3), Component(part.clone()));
@@ -172,8 +275,8 @@ impl Canvas<'_> {
                 continue;
             };
             let b = [2, y, 422, pitch];
-            if self.hit(b, Detail(id.clone())) {
-                self.fill(b, WELL)?;
+            if self.hit(b, Detail(id.to_owned())) {
+                self.pane(b, 0, WELL, None)?;
             }
             self.fill([2, y, 422, 1], LINE)?;
             self.label([10, y, 14, pitch], "+", 14, INK, true)?;
@@ -186,4 +289,56 @@ impl Canvas<'_> {
         }
         Ok(())
     }
+}
+
+#[test]
+fn filters_combine() {
+    let rating = |id: &str, tier: &str| serde_json::json!({"augment_api_name": id, "tier": tier, "provider": "TFTAcademy", "source_url": ""});
+    let mut p = Panel {
+        tab: Tab::Augments,
+        catalog: Some(
+            serde_json::from_value(serde_json::json!({
+                "assets": {"set": 19, "champions": {}, "items": {}, "wisps": {}, "traits": {}, "augments": {
+                    "a": {"name": "Aim High"}, "b": {"name": "Aim Low"}, "c": {"name": "Aim Far"}, "d": {"name": "Other"}
+                }},
+                "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
+                "augment_tiers": {"a": 2, "b": 2, "c": 1, "d": 2}
+            }))
+            .unwrap(),
+        ),
+        augments: [("b", "A"), ("a", "S"), ("c", "S"), ("d", "S"), ("new", "S")]
+            .map(|(id, tier)| serde_json::from_value(rating(id, tier)).unwrap())
+            .into(),
+        ..Default::default()
+    };
+    let ids = |p: &Panel| {
+        let rows = ranked(p).into_iter().filter(|r| r.shown(p));
+        rows.map(|r| r.id.to_owned()).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(ids(&p), "a c d new b");
+    p.act(Kind(Some(2)), None, false);
+    assert_eq!(ids(&p), "a d b");
+    p.act(Tier(Some("S".into())), None, false);
+    assert_eq!(ids(&p), "a d");
+    p.query = "aim".into();
+    assert_eq!(ids(&p), "a");
+    p.act(Kind(None), None, false);
+    assert_eq!(ids(&p), "a c");
+    p.act(Open(Tab::Augments), None, false);
+    assert_eq!(ids(&p), "a c d new b");
+
+    p.act(Open(Tab::Items), None, false);
+    p.items = [("x", "craftables"), ("y", "ornns"), ("z", "unknown")]
+        .map(|(id, category)| {
+            serde_json::from_value(
+                serde_json::json!({"item_api_name": id, "category": category,
+                "tier": "S", "provider": "TFTAcademy", "source_url": ""}),
+            )
+            .unwrap()
+        })
+        .into();
+    p.act(Kind(Some(2)), None, false);
+    assert_eq!(ids(&p), "y");
+    p.act(Kind(None), None, false);
+    assert_eq!(ids(&p), "x y z");
 }

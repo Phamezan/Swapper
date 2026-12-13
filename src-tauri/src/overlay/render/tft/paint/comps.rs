@@ -37,18 +37,27 @@ impl Canvas<'_> {
         let p = self.panel;
         let width = p.width();
         let provider = p.comp_source.unwrap_or(Source::TftAcademy);
-        self.button(
-            [width - 192, 49, 60, 32],
-            "List",
-            Overview(false),
-            !p.overview,
-        )?;
-        self.button(
-            [width - 132, 49, 88, 32],
-            "All comps",
-            Overview(true),
-            p.overview,
-        )?;
+        for (i, all) in [false, true].into_iter().enumerate() {
+            let x = width - 128 + i as i32 * 38;
+            let on = p.overview == all;
+            self.button([x, 49, 38, 32], "", Overview(all), on)?;
+            let color = if on { SAGE } else { MUTED };
+            if all {
+                for j in 0..4 {
+                    self.slab(
+                        [x + 11 + j % 2 * 9, 57 + j / 2 * 9, 6, 6],
+                        1,
+                        0,
+                        Some(color),
+                    )?;
+                }
+            } else {
+                for j in 0..3 {
+                    self.fill([x + 11, 59 + j * 5, 2, 2], color)?;
+                    self.fill([x + 16, 59 + j * 5, 11, 2], color)?;
+                }
+            }
+        }
         if p.pin_failed {
             self.label([93, 49, 140, 32], "Pin failed", 14, 0xffff7d76, false)?;
         }
@@ -77,7 +86,7 @@ impl Canvas<'_> {
             for group in groups {
                 let h = group.len().div_ceil(cols) as i32 * pitch;
                 let tier = grade(group[0]);
-                self.fill([2, y, 32, h - 2], WELL)?;
+                self.pane([2, y, 32, h - 2], 0, WELL, None)?;
                 self.fill([2, y, 3, h - 2], tone(tier))?;
                 self.label([4, y, 30, h - 2], tier, 16, tone(tier), true)?;
                 for (i, c) in group.iter().enumerate() {
@@ -88,8 +97,8 @@ impl Canvas<'_> {
                 y += h;
             }
         } else {
-            let per = ((self.height - 292) / 72) as usize;
-            let start = self.pager(rows.len(), per)?;
+            let per = ((self.height - 258) / 72) as usize;
+            let start = self.scroll_start(252, rows.len(), per);
             let tier = grade(rows[start]);
             let count = rows.iter().filter(|c| grade(c) == tier).count();
             self.label([12, 226, 28, 26], tier, 16, tone(tier), false)?;
@@ -117,7 +126,7 @@ impl Canvas<'_> {
         let p = self.panel;
         let pinned = p.pin.as_ref() == Some(&c.id);
         if pinned || hot {
-            self.fill(b, if hot { HOVER } else { WELL })?;
+            self.pane(b, 0, if hot { HOVER } else { WELL }, None)?;
             self.fill([x, y, 2, h], SAGE)?;
         }
         let mut units: Vec<_> = c.units.iter().collect();
@@ -145,28 +154,28 @@ impl Canvas<'_> {
             }
         }
         if compact {
-            self.label(
-                [x + 2, y + h - 18, w - 3, 18],
-                &c.name,
-                12,
-                if pinned { SAGE } else { INK },
-                false,
-            )?;
+            let mut color = if pinned { SAGE } else { INK };
             if !matches_comp(p, c) {
                 self.fill(b, 0xb70b0b0d)?;
+                color &= 0x48ffffff;
             }
+            self.label([x + 2, y + h - 18, w - 3, 18], &c.name, 12, color, false)?;
         } else {
             self.fill([x, y, w, 1], LINE)?;
-            self.label(
-                [77, y + 4, 182, 23],
+            self.text(
+                [79, y + 4, 180, 23],
                 &c.name,
-                16,
+                14,
+                true,
                 if pinned { SAGE } else { INK },
                 false,
             )?;
             self.label(
-                [77, y + 26, 182, 20],
-                c.style.as_deref().unwrap_or(""),
+                [79, y + 26, 180, 20],
+                c.style
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(&format!("{} units", c.units.len())),
                 12,
                 MUTED,
                 false,

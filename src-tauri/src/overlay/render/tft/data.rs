@@ -1,6 +1,8 @@
 use super::plan::Panel;
 use crate::tft::{self, model::*};
 use futures_util::{stream, StreamExt};
+use image::RgbaImage;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 pub(super) enum Update {
@@ -9,7 +11,7 @@ pub(super) enum Update {
     Comps(Vec<Comp>),
     Ratings(Vec<AugmentRating>),
     Items(Vec<ItemTier>),
-    Icon(String, image::RgbaImage),
+    Icons(Vec<(String, Option<RgbaImage>)>),
     Loaded,
 }
 
@@ -30,9 +32,7 @@ impl Panel {
             }
             Update::Ratings(rows) => self.augments = rows,
             Update::Items(rows) => self.items = rows,
-            Update::Icon(id, pixels) => {
-                self.icons.insert(id, pixels);
-            }
+            Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
         }
     }
@@ -58,7 +58,7 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
 }
 
 pub(super) async fn load(tx: Sender<Update>) {
-    for (id, bytes) in [
+    let logos = [
         (
             "MetaTFT",
             include_bytes!("../../../../../public/tft-sources/metatft.png").as_slice(),
@@ -71,21 +71,21 @@ pub(super) async fn load(tx: Sender<Update>) {
             "TFT Handbook",
             include_bytes!("../../../../../public/tft-sources/handbook.png").as_slice(),
         ),
-    ] {
-        if let Ok(logo) = image::load_from_memory(bytes) {
-            let mut pixels = logo.thumbnail_exact(64, 64).to_rgba8();
-            for px in pixels.pixels_mut() {
-                px.0.swap(0, 2);
-            }
-            let _ = tx.send(Update::Icon(id.into(), pixels));
-        }
-    }
+    ]
+    .map(|(id, bytes)| (id.into(), decode(bytes, false)));
+    let _ = tx.send(Update::Icons(logos.into()));
     let Ok(catalog) = tft::overlay_catalog().await else {
         let _ = tx.send(Update::Comps(vec![]));
         let _ = tx.send(Update::Loaded);
         return;
     };
     let legends = catalog.legends.clone();
+    let a = &catalog.assets;
+    let wanted = [&a.champions, &a.traits, &a.items, &a.augments]
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, asset)| Some((id.clone(), asset.icon_url.clone()?)))
+        .collect();
     if tx.send(Update::Catalog(Box::new(catalog))).is_err() {
         return;
     }
@@ -104,58 +104,128 @@ pub(super) async fn load(tx: Sender<Update>) {
         let _ = tx.send(Update::Items(items.unwrap_or_default()));
         let _ = tx.send(Update::Loaded);
     };
-    tokio::join!(comps, ratings);
+    let icons = async {
+        if let Ok(root) = crate::vault::data_root() {
+            icons(
+                tx.clone(),
+                &root.join("tft-cache").join("overlay-icons"),
+                wanted,
+            )
+            .await;
+        }
+    };
+    tokio::join!(comps, ratings, icons);
 }
 
-pub(super) async fn art(tx: Sender<Update>, icons: Vec<(String, String)>) {
-    let mut downloads = stream::iter(icons)
-        .map(|(id, url)| async move {
-            if !url.starts_with("https://assets.tftacademy.com/") {
-                return None;
-            }
-            let path = crate::vault::data_root()
-                .ok()?
-                .join("tft-cache")
-                .join("overlay-icons")
-                .join(format!(
-                    "{:x}.webp",
-                    <sha2::Sha256 as sha2::Digest>::digest(url.as_bytes())
-                ));
-            let bytes = match std::fs::read(&path) {
-                Ok(bytes) => bytes,
-                Err(_) => {
-                    let bytes = tft::get_bytes(&url).await.ok()?;
-                    if image::guess_format(&bytes).is_err() {
-                        return None;
-                    }
-                    if let Some(dir) = path.parent() {
-                        if std::fs::create_dir_all(dir).is_ok() {
-                            let _ = std::fs::write(path, &bytes);
-                        }
-                    }
-                    bytes
-                }
-            };
-            let mut pixels = image::load_from_memory(&bytes)
-                .ok()?
-                .thumbnail_exact(64, 64)
-                .to_rgba8();
-            let trait_mask = url.contains("/traits/");
-            for px in pixels.pixels_mut() {
-                if trait_mask {
-                    px.0[..3].fill(10);
-                } else {
-                    px.0.swap(0, 2);
-                }
-            }
-            Some(Update::Icon(id, pixels))
+/// 64 px BGRA. Trait art is a mask for the metal chips.
+fn decode(bytes: &[u8], mask: bool) -> Option<RgbaImage> {
+    let mut pixels = image::load_from_memory(bytes)
+        .ok()?
+        .thumbnail_exact(64, 64)
+        .to_rgba8();
+    for px in pixels.pixels_mut() {
+        if mask {
+            px.0[..3].fill(10);
+        } else {
+            px.0.swap(0, 2);
+        }
+    }
+    Some(pixels)
+}
+
+fn cache_path(dir: &Path, url: &str) -> PathBuf {
+    let hash = <sha2::Sha256 as sha2::Digest>::digest(url.as_bytes());
+    dir.join(format!("{hash:x}.webp"))
+}
+
+fn is_mask(url: &str) -> bool {
+    url.contains("/traits/")
+}
+
+/// Loads every icon before a page needs it: one update for all that is on
+/// disk, then one per group of downloads, so rows never fill one by one.
+async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
+    const READERS: usize = 4;
+    const GROUP: usize = 120;
+    let readers: Vec<_> = wanted
+        .chunks(wanted.len().div_ceil(READERS).max(1))
+        .map(|part| {
+            let (dir, part) = (dir.to_owned(), part.to_vec());
+            tauri::async_runtime::spawn_blocking(move || {
+                part.into_iter()
+                    .map(|(id, url)| {
+                        let bytes = std::fs::read(cache_path(&dir, &url));
+                        let pixels = bytes.ok().and_then(|b| decode(&b, is_mask(&url)));
+                        (id, url, pixels)
+                    })
+                    .collect::<Vec<_>>()
+            })
         })
-        .buffer_unordered(5);
-    while let Some(update) = downloads.next().await {
-        if let Some(update) = update {
-            if tx.send(update).is_err() {
-                break;
+        .collect();
+    let mut cached = Vec::new();
+    let mut missing = Vec::new();
+    for reader in readers {
+        for (id, url, pixels) in reader.await.unwrap_or_default() {
+            if pixels.is_some() {
+                cached.push((id, pixels));
+            } else {
+                missing.push((id, url));
             }
         }
     }
+    if tx.send(Update::Icons(cached)).is_err() {
+        return;
+    }
+    for group in missing.chunks(GROUP) {
+        let batch = stream::iter(group.to_vec())
+            .map(|(id, url)| async move { (id, download(dir, &url).await) })
+            .buffer_unordered(8)
+            .collect()
+            .await;
+        if tx.send(Update::Icons(batch)).is_err() {
+            return;
+        }
+    }
+}
+
+async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
+    if !url.starts_with("https://assets.tftacademy.com/") {
+        return None;
+    }
+    let bytes = tft::get_bytes(url).await.ok()?;
+    let pixels = decode(&bytes, is_mask(url))?;
+    if std::fs::create_dir_all(dir).is_ok() {
+        let _ = std::fs::write(cache_path(dir, url), &bytes);
+    }
+    Some(pixels)
+}
+
+#[test]
+fn cached_icons_arrive_in_one_batch() {
+    let dir = std::env::temp_dir().join(format!("swapper-icons-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let url = |id: &str| format!("https://example.invalid/items/{id}.webp");
+    let mut wanted: Vec<_> = (0..9)
+        .map(|i| (i.to_string(), url(&i.to_string())))
+        .collect();
+    for (_, url) in &wanted {
+        RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]))
+            .save_with_format(cache_path(&dir, url), image::ImageFormat::Png)
+            .unwrap();
+    }
+    wanted.push(("gone".into(), url("gone")));
+    let (tx, rx) = std::sync::mpsc::channel();
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(icons(tx, &dir, wanted));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let mut p = Panel::default();
+    p.receive(rx.recv().unwrap());
+    assert_eq!(p.icons.len(), 9);
+    assert_eq!(p.icons["4"].as_ref().unwrap()[(0, 0)].0, [3, 2, 1, 255]);
+    // A failed download is known to be missing, so it stops being a placeholder.
+    p.receive(rx.recv().unwrap());
+    assert!(p.icons["gone"].is_none());
+    assert!(rx.recv().is_err());
 }

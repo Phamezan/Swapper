@@ -255,7 +255,7 @@ impl Drop for Renderer {
 }
 
 struct Surface {
-    tft_font: Option<tft::Typeface>,
+    tft_text: Option<tft::Type>,
     dc: HDC,
     bitmap: HBITMAP,
     previous: HGDIOBJ,
@@ -278,7 +278,7 @@ pub const PULSE_STEPS: u8 = 20;
 impl Surface {
     fn new(width: i32, height: i32) -> Result<Self, String> {
         let mut surface = Self {
-            tft_font: None,
+            tft_text: None,
             dc: null_mut(),
             bitmap: null_mut(),
             previous: null_mut(),

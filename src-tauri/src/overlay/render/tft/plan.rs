@@ -47,8 +47,9 @@ pub(super) enum Action {
     Add(String),
     Cell(u8),
     Done(u8),
-    Page(i32),
     Tier(Option<String>),
+    /// Augment rarity or item type, as `reference::kinds` numbers them.
+    Kind(Option<u8>),
     Detail(String),
 }
 
@@ -70,7 +71,8 @@ pub(super) struct Panel {
     pub search_failed: bool,
     pub query: String,
     pub tier: Option<String>,
-    pub page: usize,
+    pub kind: Option<u8>,
+    pub offsets: [usize; 4],
     pub units: Vec<Unit>,
     pub done: BTreeSet<String>,
     pub pin: Option<String>,
@@ -78,7 +80,8 @@ pub(super) struct Panel {
     pub catalog: Option<Catalog>,
     pub augments: Vec<AugmentRating>,
     pub items: Vec<ItemTier>,
-    pub icons: BTreeMap<String, image::RgbaImage>,
+    /// `None` when the icon could not be loaded.
+    pub icons: BTreeMap<String, Option<image::RgbaImage>>,
     pub detail: Option<String>,
     pub loaded: bool,
     pub edited: bool,
@@ -92,10 +95,15 @@ impl Panel {
         self.settings = settings;
         if !Tab::enabled(settings).any(|t| t == self.tab) {
             self.tab = Tab::enabled(settings).next().unwrap_or_default();
-            self.page = 0;
+            self.offsets[self.tab as usize] = 0;
             self.query.clear();
         }
         self.search = false;
+    }
+
+    pub fn scroll(&mut self, step: isize, limit: usize) {
+        let offset = &mut self.offsets[self.tab as usize];
+        *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
 
     pub fn carousel(&self) -> Vec<&str> {
@@ -128,6 +136,7 @@ impl Panel {
         }
         auto_place(&mut self.units, None, self.catalog.as_ref());
         self.done.clear();
+        self.offsets[Tab::Plan as usize] = 0;
         self.edited = false;
     }
 
@@ -173,12 +182,10 @@ impl Panel {
             Fold => self.folded = !self.folded,
             Guide(on) => {
                 self.guide_open = on;
-                self.page = 0;
             }
             Overview(on) => {
                 self.overview = on;
                 self.tier = None;
-                self.page = 0;
             }
             Provider(source) => {
                 self.query.clear();
@@ -187,7 +194,7 @@ impl Panel {
                 } else {
                     self.aug_source = Some(source);
                 }
-                self.page = 0;
+                self.offsets[self.tab as usize] = 0;
                 self.tier = None;
             }
             Pin(id) => {
@@ -200,7 +207,8 @@ impl Panel {
                 self.item_list = !on;
                 self.query.clear();
                 self.tier = None;
-                self.page = 0;
+                self.kind = None;
+                self.offsets[self.tab as usize] = 0;
             }
             Component(id) => self.component = Some(id),
             Clear => {
@@ -212,7 +220,7 @@ impl Panel {
                 self.guide = None;
                 self.pin = None;
                 self.guide_open = false;
-                self.page = 0;
+                self.offsets[self.tab as usize] = 0;
                 self.query.clear();
                 self.units.clear();
                 self.done.clear();
@@ -221,17 +229,20 @@ impl Panel {
             Search => self.search = true,
             Tier(tier) => {
                 self.tier = tier;
-                self.page = 0;
+                self.offsets[self.tab as usize] = 0;
+            }
+            Kind(kind) => {
+                self.kind = kind;
+                self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
                 self.tier = None;
+                self.kind = None;
                 self.folded = false;
                 self.tab = tab;
                 self.guide_open = false;
-                self.page = 0;
                 self.query.clear();
             }
-            Page(step) => self.page = self.page.saturating_add_signed(step as isize),
             Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
             Done(cell) => {
                 if let Some(id) = self.at(cell).map(|u| u.api_name.clone()) {
