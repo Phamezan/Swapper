@@ -1700,6 +1700,19 @@ export const EIGHT_BIT: Checkpoint[] = [
     ]
   }
 ];
+export function bundleQty(name: string, when: string) {
+  const known: Record<string, string> = {
+    "Heartsteel|2-1 Base": "7 gold",
+    "Heartsteel|Plus 3-2, 4-2": "2 gold",
+    "Ionic Spark|2-1 Base": "7 gold",
+    "Ionic Spark|Plus 3-2, 4-2": "10 gold",
+    "K/DA|2-1 Base": "2 duplicators 10 gold",
+    "Pentakill|2-1 Base": "7 gold",
+    "True Damage|4-2 Base": "2 gold",
+  };
+  return known[`${name}|${when}`] ?? "";
+}
+
 export type QuestBundle = { when: string; note: string; icons: string[] };
 export type Quest = { id: string; name: string; stages: string[]; blurb: string; bundles: QuestBundle[] };
 export const TRAIT_ICONS: Record<string, string> = Object.fromEntries(Object.entries({

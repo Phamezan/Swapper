@@ -79,6 +79,25 @@ impl Panel {
     }
 }
 
+pub(super) fn components(c: &crate::tft::model::Catalog) -> Vec<String> {
+    [
+        "BFSword",
+        "RecurveBow",
+        "NeedlesslyLargeRod",
+        "TearOfTheGoddess",
+        "ChainVest",
+        "NegatronCloak",
+        "GiantsBelt",
+        "SparringGloves",
+        "Spatula",
+        "FryingPan",
+    ]
+    .map(|part| format!("DA_Component_{part}"))
+    .into_iter()
+    .filter(|id| c.assets.items.contains_key(id))
+    .collect()
+}
+
 impl Canvas<'_> {
     pub(super) fn sources(&mut self, current: Source) -> Result<(), String> {
         let p = self.panel;
@@ -228,28 +247,14 @@ impl Canvas<'_> {
     }
 
     pub(super) fn recipes(&mut self) -> Result<(), String> {
-        self.button([13, 95, 400, 34], "Item tiers", Recipes(false), false)?;
+        self.button([13, 95, 196, 34], "Item tiers", Recipes(false), false)?;
+        self.button([217, 95, 196, 34], "Quick builds", Quick, false)?;
         let p = self.panel;
         let Some(c) = &p.catalog else {
             return self.empty(160);
         };
         let items = &c.assets.items;
-        let parts: Vec<_> = [
-            "BFSword",
-            "RecurveBow",
-            "NeedlesslyLargeRod",
-            "TearOfTheGoddess",
-            "ChainVest",
-            "NegatronCloak",
-            "GiantsBelt",
-            "SparringGloves",
-            "Spatula",
-            "FryingPan",
-        ]
-        .map(|part| format!("DA_Component_{part}"))
-        .into_iter()
-        .filter(|id| items.contains_key(id))
-        .collect();
+        let parts = components(c);
         let Some(first) = parts.first() else {
             return self.empty(160);
         };

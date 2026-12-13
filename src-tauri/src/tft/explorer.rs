@@ -60,8 +60,8 @@ pub(crate) enum Failure {
 
 #[derive(Deserialize)]
 pub(crate) struct Request {
-    path: String,
-    params: Vec<(String, String)>,
+    pub(crate) path: String,
+    pub(crate) params: Vec<(String, String)>,
 }
 
 fn is_id(value: &str) -> bool {
@@ -149,6 +149,12 @@ async fn answer(
 }
 
 /// `id` names this request for `tft_explorer_cancel`.
+/// The native overlay cancels by dropping the future, without a webview request id.
+pub(crate) async fn query(request: Request) -> Result<Answer, Failure> {
+    let url = url(&request)?;
+    answer(&ANSWERS, url.clone(), now(), get_bytes(&url)).await
+}
+
 #[tauri::command]
 pub(crate) async fn tft_explorer(id: String, request: Request) -> Result<Answer, Failure> {
     let url = url(&request)?;

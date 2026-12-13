@@ -9,6 +9,8 @@ pub(super) enum Tab {
     Comps,
     Items,
     Augments,
+    Explorer,
+    Tools,
 }
 
 impl Tab {
@@ -18,6 +20,8 @@ impl Tab {
             (Self::Comps, s.pinned_comp),
             (Self::Items, s.item_tiers),
             (Self::Augments, s.augment_tiers),
+            (Self::Explorer, true),
+            (Self::Tools, true),
         ]
         .into_iter()
         .filter_map(|(tab, on)| on.then_some(tab))
@@ -28,6 +32,8 @@ impl Tab {
             Self::Comps => "Comps",
             Self::Augments => "Augments",
             Self::Items => "Items",
+            Self::Explorer => "Stats explorer",
+            Self::Tools => "Tools",
         }
     }
 }
@@ -35,12 +41,19 @@ impl Tab {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Action {
     Open(Tab),
+    Tool(super::tools::Edit),
+    BuildItem(String, Vec<String>),
+    Inspect,
+    Explore(super::stats::Edit),
     Fold,
     Guide(bool),
     Overview(bool),
     Provider(Source),
     Pin(String),
     Recipes(bool),
+    Quick,
+    Hold(String),
+    Unhold(Option<usize>),
     Component(String),
     Clear,
     Search,
@@ -66,13 +79,18 @@ pub(super) struct Panel {
     pub comps_loaded: bool,
     pub pin_failed: bool,
     pub item_list: bool,
+    pub quick: Option<super::stats::Question>,
+    pub held: Vec<String>,
     pub component: Option<String>,
     pub search: bool,
     pub search_failed: bool,
     pub query: String,
     pub tier: Option<String>,
     pub kind: Option<u8>,
-    pub offsets: [usize; 4],
+    pub offsets: [usize; 6],
+    pub tools: super::tools::Tools,
+    pub inspect: bool,
+    pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
     pub done: BTreeSet<String>,
     pub pin: Option<String>,
@@ -168,6 +186,18 @@ impl Panel {
         use Action::*;
         self.search = false;
         let previous = self.detail.take();
+        if self.inspect && self.tab == Tab::Plan && !right {
+            let unit = match &action {
+                Cell(i) | Done(i) => self.at(*i).map(|u| (u.api_name.clone(), u.stars.unwrap_or(2))),
+                Add(id) => Some((id.clone(), 2)),
+                _ => None,
+            };
+            if let Some((id, stars)) = unit {
+                self.act(Open(Tab::Explorer), None, false);
+                self.act(Explore(super::stats::Edit::Unit(id, stars)), None, false);
+                return;
+            }
+        }
         if right {
             if let Cell(i) | Done(i) = action {
                 if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
@@ -179,7 +209,32 @@ impl Panel {
             return;
         }
         match action {
-            Fold => self.folded = !self.folded,
+            Tool(edit) => {
+                if matches!(edit, super::tools::Edit::Open(_) | super::tools::Edit::Calculator(_)) {
+                    self.offsets[Tab::Tools as usize] = 0;
+                }
+                if matches!(edit, super::tools::Edit::Calculator(true))
+                    && !self.units.iter().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
+                {
+                    self.tools.unit = self.units.first().map(|u| u.api_name.clone());
+                    self.tools.inputs[1] = 0;
+                }
+                self.tools.edit(edit);
+            }
+            Inspect => {
+                self.inspect = !self.inspect;
+                if self.inspect { self.guide_open = false; }
+            }
+            BuildItem(_, items) => self.act(Explore(super::stats::Edit::Add(items)), None, false),
+            Explore(edit) => {
+                self.query.clear();
+                self.offsets[self.tab as usize] = 0;
+                self.stats.edit(edit);
+            }
+            Fold => {
+                self.inspect = false;
+                self.folded = !self.folded;
+            }
             Guide(on) => {
                 self.guide_open = on;
             }
@@ -203,7 +258,25 @@ impl Panel {
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
+            Quick => {
+                self.quick = Some(super::stats::Question {
+                    view: super::stats::View::Builds,
+                    ..Default::default()
+                });
+                self.query.clear();
+            }
+            Hold(id) => {
+                if self.held.len() < 6 {
+                    self.held.push(id);
+                }
+            }
+            Unhold(i) => match i {
+                Some(i) if i < self.held.len() => { self.held.remove(i); }
+                None => self.held.clear(),
+                _ => (),
+            },
             Recipes(on) => {
+                self.quick = None;
                 self.item_list = !on;
                 self.query.clear();
                 self.tier = None;
@@ -236,6 +309,11 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
+                self.inspect = false;
+                self.stats.picker = None;
+                if tab == Tab::Tools {
+                    self.tools.edit(super::tools::Edit::Open(None));
+                }
                 self.tier = None;
                 self.kind = None;
                 self.folded = false;
@@ -267,6 +345,13 @@ impl Panel {
                 }
             }
             Add(id) => {
+                if self.tab == Tab::Items {
+                    if let Some(q) = &mut self.quick {
+                        q.unit = id;
+                        self.query.clear();
+                    }
+                    return;
+                }
                 if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
                     return;
                 }
@@ -332,7 +417,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             Tab::enabled(s).collect::<Vec<_>>(),
-            [Tab::Plan, Tab::Comps, Tab::Augments]
+            [Tab::Plan, Tab::Comps, Tab::Augments, Tab::Explorer, Tab::Tools]
         );
         assert!(!s.stage_tips);
     }

@@ -1,0 +1,150 @@
+use super::*;
+
+fn fit<'a>(held: &[String], parts: impl Iterator<Item = &'a String>) -> usize {
+    let mut needed: Vec<_> = parts.collect();
+    held.iter()
+        .filter(|part| {
+            let Some(index) = needed.iter().position(|id| id == part) else {
+                return false;
+            };
+            needed.swap_remove(index);
+            true
+        })
+        .count()
+}
+
+impl Canvas<'_> {
+    pub(super) fn quick_builds(&mut self) -> Result<(), String> {
+        let p = self.panel;
+        let (Some(q), Some(c)) = (&p.quick, &p.catalog) else {
+            return self.empty(130);
+        };
+        let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
+        self.hit([13, 96, 44, 44], Detail(q.unit.clone()));
+        self.icon([13, 96, 44, 44], &q.unit)?;
+        self.label([65, 96, 190, 22], name(p, &q.unit), 16, INK, false)?;
+        let traits = c
+            .champion_traits
+            .get(&q.unit)
+            .into_iter()
+            .flat_map(|m| m.keys())
+            .map(|id| name(p, id))
+            .collect::<Vec<_>>()
+            .join("   ");
+        self.label([65, 118, 219, 22], &traits, 13, INK, false)?;
+        self.label([278, 96, 16, 44], "2", 13, GOLD, true)?;
+        self.glyph([292, 111, 14, 14], Glyph::Star, GOLD)?;
+        if let Some(r) = report {
+            self.label(
+                [310, 96, 104, 44],
+                &format!(
+                    "{}  {}",
+                    r.patch,
+                    if r.adjusted {
+                        "Other ranks"
+                    } else {
+                        "Diamond+"
+                    }
+                ),
+                12,
+                MUTED,
+                true,
+            )?;
+            if r.stale {
+                self.label([310, 125, 104, 20], "Cached", 12, GOLD, true)?;
+            }
+        }
+        self.label([13, 153, 124, 36], "Components held", 14, INK, false)?;
+        for (i, id) in p.held.iter().enumerate() {
+            let b = [143 + i as i32 * 33, 158, 26, 26];
+            self.hit(inset(b, -3), Unhold(Some(i)));
+            self.icon(b, id)?;
+        }
+        self.button([358, 155, 55, 32], "Clear", Unhold(None), false)?;
+        self.pane([2, 196, 422, 48], 0, RAIL, None)?;
+        for (i, id) in reference::components(c).iter().take(8).enumerate() {
+            let b = [13 + i as i32 * 53, 205, 30, 30];
+            if self.hit(inset(b, -4), Hold(id.clone())) {
+                self.slab(inset(b, -2), 4, SAGE, None)?;
+            }
+            self.icon(b, id)?;
+        }
+        for (x, w, title) in [
+            (13, 192, "Build"),
+            (218, 60, "Fit"),
+            (278, 77, "Avg place"),
+            (355, 58, "Games"),
+        ] {
+            self.label([x, 244, w, 28], title, 12, MUTED, x != 13)?;
+        }
+        let pitch = ((self.height - 428) / 4).clamp(28, 43);
+        if let Some(report) = report {
+            let items = &c.assets.items;
+            let mut rows: Vec<_> = report
+                .rows
+                .iter()
+                .filter(|r| r.ids.iter().all(|id| items.contains_key(id)))
+                .map(|r| {
+                    (
+                        fit(&p.held, r.ids.iter().flat_map(|id| &items[id].composition)),
+                        r,
+                    )
+                })
+                .collect();
+            rows.sort_by_key(|(score, row)| std::cmp::Reverse((*score, row.games)));
+            if rows.is_empty() {
+                self.label(
+                    [13, 275, 400, 40],
+                    "No builds for this unit",
+                    14,
+                    MUTED,
+                    false,
+                )?;
+            }
+            for (i, (score, row)) in rows.into_iter().take(4).enumerate() {
+                let y = 272 + i as i32 * pitch;
+                self.fill([13, y, 400, 1], LINE)?;
+                let size = 30.min(pitch - 4);
+                for (j, id) in row.ids.iter().enumerate() {
+                    let b = [13 + j as i32 * 38, y + (pitch - size) / 2, size, size];
+                    self.hit(b, Detail(id.clone()));
+                    self.icon(b, id)?;
+                }
+                let score = if p.held.is_empty() {
+                    "–".into()
+                } else {
+                    format!("{score}/{}", p.held.len())
+                };
+                self.label([218, y, 60, pitch], &score, 14, MUTED, true)?;
+                self.label(
+                    [278, y, 77, pitch],
+                    &format!("{:.2}", row.avg),
+                    16,
+                    INK,
+                    true,
+                )?;
+                self.label(
+                    [355, y, 58, pitch],
+                    &explorer::count(row.games),
+                    14,
+                    INK,
+                    true,
+                )?;
+            }
+        } else {
+            self.stats_status(275)?;
+        }
+        self.roster(280 + pitch * 4, Some(&q.unit))
+    }
+}
+
+#[test]
+fn each_held_component_counts_once() {
+    let parts = ["bow".into(), "rod".into(), "rod".into(), "tear".into()];
+    assert_eq!(
+        fit(&["bow".into(), "bow".into(), "rod".into()], parts.iter()),
+        2
+    );
+    assert_eq!(fit(&["rod".into(), "rod".into()], parts.iter()), 2);
+    assert_eq!(fit(&[], parts.iter()), 0);
+}

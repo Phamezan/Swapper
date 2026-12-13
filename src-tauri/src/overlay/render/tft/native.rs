@@ -4,6 +4,11 @@ use super::{paint::Canvas, *};
 pub(super) enum Glyph {
     Brand,
     Academy,
+    Exclude,
+    Box,
+    Heart,
+    Die,
+    Chart,
     Team,
     Pin,
     Star,
@@ -85,6 +90,20 @@ impl Canvas<'_> {
                 ],
                 &[(5, 16), (9, 19), (7, 20), (5, 19)],
                 &[(19, 16), (15, 19), (17, 20), (19, 19)],
+            ],
+            Exclude => &[&[(4,20),(20,4)]],
+            Heart => &[&[(12, 21), (3, 12), (2, 8), (3, 5), (6, 3), (9, 3), (12, 6), (15, 3), (18, 3), (21, 5), (22, 8), (21, 12), (12, 21)]],
+            Box => &[
+                &[(3, 7), (12, 2), (21, 7), (21, 17), (12, 22), (3, 17), (3, 7), (12, 12), (21, 7)],
+                &[(12, 12), (12, 22)], &[(7, 5), (16, 10)],
+            ],
+            Die => &[
+                &[(5, 3), (19, 3), (21, 5), (21, 19), (19, 21), (5, 21), (3, 19), (3, 5), (5, 3)],
+                &[(7, 7), (8, 8)], &[(11, 11), (12, 12)], &[(16, 16), (17, 17)],
+            ],
+            Chart => &[
+                &[(3, 3), (3, 21), (22, 21)],
+                &[(8, 16), (8, 10)], &[(13, 16), (13, 4)], &[(18, 16), (18, 8)],
             ],
             Team => &[
                 &[
@@ -214,6 +233,11 @@ impl Canvas<'_> {
             |pen| unsafe {
                 GdipSetPenLineJoin(pen, LineJoinRound);
                 GdipSetPenLineCap197819(pen, LineCapRound, LineCapRound, DashCapRound);
+                if matches!(kind, Exclude) {
+                    let a = point(2, 2);
+                    let sz = 20. * d as f32 * self.scale / 24.;
+                    GdipDrawEllipse(g, pen, a.X, a.Y, sz, sz);
+                }
                 if matches!(kind, Glass) {
                     let a = point(3, 3);
                     let sz = 14. * d as f32 * self.scale / 24.;

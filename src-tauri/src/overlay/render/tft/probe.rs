@@ -452,7 +452,91 @@ fn stand_in() {
                 }
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
             }
+            use stats::{Edit, View};
+            p.act(Action::Open(Tab::Plan), None, false);
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Inspect);
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Add("DA_Kayle19".into()));
+            assert_eq!(p.tab, Tab::Explorer);
+            p.stats = stats::Explorer::default();
+            for (edit, label) in [
+                (Edit::View(View::Items), "explorer"),
+                (Edit::View(View::Builds), "builds"),
+                (Edit::View(View::Units), "units"),
+                (Edit::Pick(true), "pick-unit"),
+                (Edit::Pick(false), "pick-item"),
+            ] {
+                p.act(Action::Explore(edit), None, false);
+                p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+                input.hover = None;
+                show(&mut r, &mut p, &mut input, game);
+                save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+                if label == "explorer" {
+                    assert!(input.scroll_limit > 0);
+                    input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Add(_)))).map(|h| h.1.clone());
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("hover-{scale}-{opacity}"), &r, &p);
+                    input.hover = None;
+                    p.scroll(999, input.scroll_limit);
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("small-{scale}-{opacity}"), &r, &p);
+                }
+            }
+            p.act(Action::Explore(Edit::View(View::Builds)), None, false);
+            p.act(Action::Explore(Edit::Add(vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()])), None, false);
+            p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("two-items-{scale}-{opacity}"), &r, &p);
+            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Condition(_, true)))).unwrap().1.clone();
+            click(&r, &mut input, &mut p, game, exclude);
+            p.stats.result = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("loading-{scale}-{opacity}"), &r, &p);
+            p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("offline-{scale}-{opacity}"), &r, &p);
+            click(&r, &mut input, &mut p, game, Action::Explore(Edit::Undo));
+            assert!(p.stats.question.conditions.is_empty());
+            p.act(Action::Open(Tab::Items), None, false);
             p.act(Action::Recipes(true), None, false);
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Quick);
+            p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
+            show(&mut r, &mut p, &mut input, game);
+            for part in ["RecurveBow", "BFSword"] {
+                click(&r, &mut input, &mut p, game, Action::Hold(format!("DA_Component_{part}")));
+            }
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("quick-{scale}-{opacity}"), &r, &p);
+            click(&r, &mut input, &mut p, game, Action::Unhold(None));
+            p.act(Action::Recipes(true), None, false);
+            p.act(Action::Open(Tab::Tools), None, false);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("tools-{scale}-{opacity}"), &r, &p);
+            for (i, sheet) in tools::DATA.sheets.iter().enumerate() {
+                p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
+                show(&mut r, &mut p, &mut input, game);
+                if opacity == 100 {
+                    save(&format!("sheet-{}-{scale}", sheet.id), &r, &p);
+                }
+                if sheet.id == "shop" {
+                    click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Calculator(true)));
+                    if let Some(unit) = p.units.iter().find(|u| u.api_name == "DA_Kayle19") {
+                        p.tools.edit(tools::Edit::Unit(unit.api_name.clone()));
+                    }
+                    p.tools.inputs = [8, 3, 46];
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("roll-{scale}-{opacity}"), &r, &p);
+                }
+                if sheet.id == "augment-odds" {
+                    click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Odds(0, 1)));
+                    show(&mut r, &mut p, &mut input, game);
+                    p.tools.edit(tools::Edit::Odds(0, 0));
+                    p.tools.edit(tools::Edit::Odds(1, 1));
+                }
+            }
             p.comp_source = None;
             p.aug_source = None;
         }

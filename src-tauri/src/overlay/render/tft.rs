@@ -3,7 +3,9 @@ mod data;
 mod native;
 mod paint;
 mod plan;
+mod stats;
 mod text;
+mod tools;
 pub(super) use text::Type;
 
 use super::*;
@@ -158,7 +160,9 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
             46 + 64 * p.units.len().div_ceil(12) as i32
                 + if p.carousel().is_empty() { 0 } else { 42 }
         }
-    } else if p.tab == Tab::Items && !p.item_list {
+    } else if p.tab == Tab::Tools && p.tools.calculator {
+        ((game.height as f32 * 0.80 / scale) as i32).min(630)
+    } else if p.tab == Tab::Items && !p.item_list && p.quick.is_none() {
         ((game.height as f32 * 0.80 / scale) as i32).min(670)
     } else {
         ((game.height as f32 * 0.80 / scale) as i32).min(796)
@@ -318,7 +322,7 @@ impl Input {
             return self.drag.take().is_some();
         }
         let next = if !p.folded
-            && p.tab == Tab::Plan
+            && p.tab == Tab::Plan && !p.inspect
             && (self.drag.is_some()
                 || x.abs_diff(self.origin.0).max(y.abs_diff(self.origin.1)) >= 4)
         {
@@ -470,6 +474,11 @@ impl Input {
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
+                            if p.tab == Tab::Plan && down(16) && self.drag.is_none()
+                                && matches!(start, Action::Cell(_) | Action::Add(_))
+                            {
+                                p.inspect = true;
+                            }
                             p.act(start, drop, false);
                             if p.search {
                                 p.search = self.mode(true);
@@ -712,6 +721,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input.moving = None;
             input.hover = None;
             panel.search = false;
+            panel.stats.stop();
             last = None;
             continue;
         }
@@ -747,6 +757,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         let r = renderer.as_mut().unwrap();
         dirty |= input.poll(r.hwnd, &mut panel, game);
+        let quick = panel.quick.as_ref().filter(|_| panel.tab == Tab::Items);
+        dirty |= panel.stats.sync(!panel.folded && (panel.tab == Tab::Explorer || quick.is_some()), quick);
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);

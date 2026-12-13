@@ -1,7 +1,10 @@
 mod cards;
 mod comps;
 mod planner;
+mod explorer;
+mod quick;
 mod reference;
+mod sheets;
 
 use super::{
     native::Glyph,
@@ -251,8 +254,15 @@ impl Canvas<'_> {
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
+            Tab::Items if p.quick.is_some() => "Choose a unit",
             Tab::Items => "Find item",
-            _ => "Search augments",
+            Tab::Explorer => match p.stats.picker {
+                Some(true) => "Find champion",
+                Some(false) => "Find item",
+                None => "Find a result",
+            },
+            Tab::Tools => "Find odds, rewards, loot or a trait",
+            Tab::Augments => "Search augments",
         };
         let text = if p.search_failed {
             "Keys unavailable".into()
@@ -367,6 +377,8 @@ impl Canvas<'_> {
                 Tab::Comps => Glyph::Group,
                 Tab::Items => Glyph::Bag,
                 Tab::Augments => Glyph::Crystal,
+                Tab::Explorer => Glyph::Chart,
+                Tab::Tools => Glyph::Die,
             };
             self.glyph([x + 14, 12, 20, 20], glyph, if on { SAGE } else { MUTED })?;
         }
@@ -385,15 +397,26 @@ impl Canvas<'_> {
                 },
                 Fold,
             )?;
-            if p.tab == Tab::Items && p.item_list {
+            if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
+                let (title, back) = if p.tools.calculator {
+                    ("Roll odds", tools::Edit::Calculator(false))
+                } else {
+                    (tools::DATA.sheets[i].title.as_str(), tools::Edit::Open(None))
+                };
+                self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
+                self.label([52, 44, 325, 42], title, 16, INK, false)?;
+            } else if p.tab == Tab::Items && (p.item_list || p.quick.is_some()) {
                 self.action([10, 49, 32, 32], Glyph::Back, Recipes(true))?;
-                self.label([52, 44, 200, 42], "Item tiers", 16, INK, false)?;
+                self.label([52, 44, 200, 42], if p.item_list { "Item tiers" } else { "Quick builds" }, 16, INK, false)?;
             } else {
                 self.label([12, 45, 196, 40], p.tab.title(), 16, INK, false)?;
             }
             match p.tab {
                 Tab::Plan => self.planner()?,
+                Tab::Explorer => self.explorer()?,
+                Tab::Tools => self.sheets()?,
                 Tab::Comps => self.comps()?,
+                Tab::Items if p.quick.is_some() => self.quick_builds()?,
                 Tab::Items if !p.item_list => self.recipes()?,
                 _ => self.rankings()?,
             }
