@@ -413,6 +413,7 @@ fn stand_in() {
                 (Action::Guide(true), "plan-guide"),
                 (Action::Fold, "strip"),
                 (Action::Open(Tab::Comps), "comps"),
+                (Action::Provider(Source::TftAcademy), "academy"),
                 (Action::Overview(true), "overview"),
                 (Action::Provider(Source::LaCasita), "casita"),
                 (Action::Provider(Source::MetaTft), "meta"),
@@ -442,7 +443,10 @@ fn stand_in() {
                         count
                     );
                 }
-                if matches!(label, "comps" | "tiers" | "augments" | "items" | "meta") {
+                if matches!(label, "comps" | "tiers" | "augments" | "items" | "meta" | "overview") {
+                    if p.overview && p.tab == Tab::Comps {
+                        save(&format!("{label}-grid-{scale}-{opacity}"), &r, &p);
+                    }
                     input.hover = input
                         .hits
                         .iter()
