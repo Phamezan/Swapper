@@ -69,6 +69,8 @@ pub struct TftSettings {
     pub stage_tips: bool,
     pub shop_marks: bool,
     pub shop_veil: bool,
+    /// Where the player dragged the panel, in 1/10000 of the game window. `None` follows `side`.
+    pub position: Option<[u16; 2]>,
 }
 
 impl Default for TftSettings {
@@ -91,11 +93,18 @@ impl Default for TftSettings {
             stage_tips: true,
             shop_marks: true,
             shop_veil: false,
+            position: None,
         }
     }
 }
 
 impl TftSettings {
+    /// Settings pages may hold an old copy, so only a drag or picking a side moves the panel.
+    fn with_position(self, saved: Self, reset: bool) -> Self {
+        let position = saved.position.filter(|_| !reset && self.side == saved.side);
+        Self { position, ..self }
+    }
+
     fn validate(self) -> Result<(), String> {
         if !matches!(self.scale, 80 | 100 | 125 | 150) {
             return Err("Pick a scale of 80, 100, 125, or 150.".into());
@@ -268,12 +277,14 @@ pub fn set_overlay_settings(
     state: State<'_, crate::AppState>,
     tft: State<'_, render::tft::Controller>,
     overlay: State<'_, Controller>,
-    settings: Settings,
+    mut settings: Settings,
+    reset_position: Option<bool>,
 ) -> Result<Settings, String> {
     settings.validate()?;
     let mut worker = overlay.0.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
     let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
     let previous = config.overlay;
+    settings.tft = settings.tft.with_position(previous.tft, reset_position == Some(true));
     let tier = config.rune_tier.as_deref().unwrap_or("emerald_plus");
     Controller::apply(&mut worker, settings, tier)?;
     if let Err(error) = tft.apply(settings.tft) {
@@ -289,6 +300,21 @@ pub fn set_overlay_settings(
     }
     *config = saved;
     Ok(settings)
+}
+
+/// Saves where the TFT panel was dropped, off the overlay's input loop.
+fn save_tft_position(position: Option<[u16; 2]>) {
+    let Some(app) = APP.get() else { return };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<crate::AppState>();
+        let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        let mut saved = config.clone();
+        saved.overlay.tft.position = position;
+        match crate::vault::save(&saved) {
+            Ok(_) => *config = saved,
+            Err(e) => eprintln!("TFT overlay position: {e}"),
+        }
+    });
 }
 
 /// The active player's champion and lane ("" in practice tool), or `None` for
@@ -771,6 +797,23 @@ mod tests {
         let mut worker = None;
         Controller::apply(&mut worker, tft_only, "emerald_plus").unwrap();
         assert!(worker.is_none());
+    }
+
+    #[test]
+    fn only_a_drag_or_picking_a_side_moves_the_tft_panel() {
+        let old: TftSettings =
+            serde_json::from_str(r#"{"enabled":true,"side":"right","opacity":85}"#).unwrap();
+        assert_eq!((old.side, old.opacity, old.position), (TftSide::Right, 85, None));
+        let saved = TftSettings { position: Some([2_500, 400]), ..old };
+        let text = serde_json::to_string(&saved).unwrap();
+        assert_eq!(serde_json::from_str::<TftSettings>(&text).unwrap(), saved);
+        // The settings page never sends a position, or sends an old one.
+        let page = TftSettings { opacity: 60, ..old };
+        assert_eq!(page.with_position(saved, false).position, saved.position);
+        assert_eq!(saved.with_position(old, false).position, None);
+        assert_eq!(page.with_position(saved, true).position, None);
+        let left = TftSettings { side: TftSide::Left, ..page };
+        assert_eq!(left.with_position(saved, false).position, None);
     }
 
     #[test]
