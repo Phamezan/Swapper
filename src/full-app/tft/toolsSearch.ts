@@ -35,7 +35,8 @@ export function augmentIndex(assets: Assets["augments"] = {}, ratings: readonly 
     // Keep variant suffixes in the label even if the asset feed is incomplete.
     const name = id.replace(/^(?:DA_(?:\d+_)?|TFT\d*_)/i, "").replace(/_/g, " ")
       .replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").trim();
-    index[id] = { ...assets[id], icon_url: assets[id]?.icon_url ?? null, name: name || id };
+    const icon_url = assets[id]?.icon_url ?? `https://cdn.metatft.com/file/metatft/augments/${id.toLowerCase()}.png`;
+    index[id] = { ...assets[id], icon_url, name: name || id };
   }
   return index;
 }

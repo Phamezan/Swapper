@@ -37,7 +37,7 @@ impl Panel {
                         catalog.assets.augments.entry(id.clone()).or_insert_with(|| Asset {
                             name: rating_label(id),
                             description: Some("Description unavailable".into()),
-                            icon_url: None, tier: None, composition: vec![], stats: Default::default(),
+                            icon_url: Some(rating_icon(id)), tier: None, composition: vec![], stats: Default::default(),
                             effects: vec![], rules: vec![],
                         });
                     }
@@ -60,6 +60,10 @@ impl Panel {
 }
 
 const META_ART: &str = "https://cdn.metatft.com/file/metatft/augments/";
+
+fn rating_icon(id: &str) -> String {
+    format!("{META_ART}{}.png", id.to_ascii_lowercase())
+}
 
 // MetaTFT serves the game's channel mask. Red is coverage, blue is glow.
 // The loader has already converted RGBA to BGRA.
@@ -94,6 +98,8 @@ fn rating_label(id: &str) -> String {
 #[test]
 fn missing_augment_label_keeps_the_variant() {
     assert_eq!(rating_label("DA_19_HundredPercentChanceOfSlay"), "Hundred Percent Chance Of Slay");
+    assert_eq!(rating_icon("DA_19_HundredPercentChanceOfSlay"),
+        "https://cdn.metatft.com/file/metatft/augments/da_19_hundredpercentchanceofslay.png");
 }
 
 pub(super) async fn guide(tx: Sender<Update>, id: String) {
@@ -116,7 +122,10 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
 }
 
 pub(super) async fn load(tx: Sender<Update>) {
-    let logos = [
+    let embedded = [
+        ("DA_RandomCompletedItem", include_bytes!("loot/RandomCompletedItem.webp").as_slice()),
+        ("DA_RandomEmblem", include_bytes!("loot/RandomEmblem.webp").as_slice()),
+        ("DA_RandomRadiantItem", include_bytes!("loot/RandomRadiantItem.webp").as_slice()),
         (
             "MetaTFT",
             include_bytes!("../../../../../public/tft-sources/metatft.png").as_slice(),
@@ -131,7 +140,7 @@ pub(super) async fn load(tx: Sender<Update>) {
         ),
     ]
     .map(|(id, bytes)| (id.into(), decode(bytes, false)));
-    let _ = tx.send(Update::Icons(logos.into()));
+    let _ = tx.send(Update::Icons(embedded.into()));
     let Ok(catalog) = tft::overlay_catalog().await else {
         let _ = tx.send(Update::Comps(vec![]));
         let _ = tx.send(Update::Loaded);
@@ -139,6 +148,7 @@ pub(super) async fn load(tx: Sender<Update>) {
     };
     let legends = catalog.legends.clone();
     let a = &catalog.assets;
+    let mut known_augments: std::collections::BTreeSet<_> = a.augments.keys().cloned().collect();
     let wanted = [&a.champions, &a.traits, &a.items, &a.augments]
         .into_iter()
         .flatten()
@@ -155,27 +165,30 @@ pub(super) async fn load(tx: Sender<Update>) {
             tft::tft_comps(None).await.unwrap_or_default(),
         ));
     };
+    let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
+    let fetch_icons = |wanted: Vec<(String, String)>| async {
+        if let Ok(dir) = &icon_dir {
+            if !wanted.is_empty() {
+                icons(tx.clone(), dir, wanted).await;
+            }
+        }
+    };
     let ratings = async {
         let (ratings, items) = tokio::join!(tft::tft_augment_ratings(), tft::tft_item_tiers());
         let mut rows = ratings.unwrap_or_default();
         rows.retain(|r| {
             r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
         });
+        // Ratings can arrive with IDs absent from both catalog feeds.
+        let extra: Vec<_> = rows.iter().map(|r| &r.augment_api_name)
+            .filter(|id| known_augments.insert((*id).clone()))
+            .map(|id| (id.clone(), rating_icon(id))).collect();
         let _ = tx.send(Update::Ratings(rows));
         let _ = tx.send(Update::Items(items.unwrap_or_default()));
         let _ = tx.send(Update::Loaded);
+        fetch_icons(extra).await;
     };
-    let icons = async {
-        if let Ok(root) = crate::vault::data_root() {
-            icons(
-                tx.clone(),
-                &root.join("tft-cache").join("overlay-icons"),
-                wanted,
-            )
-            .await;
-        }
-    };
-    tokio::join!(comps, ratings, icons);
+    tokio::join!(comps, ratings, fetch_icons(wanted));
 }
 
 /// 64 px BGRA. Trait art is a mask for the metal chips.
@@ -251,6 +264,8 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
 
 async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
     if !url.starts_with("https://assets.tftacademy.com/")
+        && url != tft::BIG_GRAB_BAG
+        && !url.starts_with(tft::META_CHAMPIONS)
         && !url.starts_with(META_ART)
         && !super::tools::DATA.art.values().any(|embedded| embedded == url)
     {

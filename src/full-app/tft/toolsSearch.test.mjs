@@ -100,6 +100,7 @@ test("rated augments remain searchable without assets and across duplicate provi
   const ids = ["DA_Cloning", "DA_Cloning", "DA_JeweledLotus_II", "DA_TheTraitTreePlus", "DA_GlassCannon_Gold"];
   const index = augmentIndex({ DA_GlassCannon_Gold: { name: "Glass Cannon II", icon_url: null } },
     ids.map(augment_api_name => ({ augment_api_name })));
+  deepEqual(index.DA_JeweledLotus_II.icon_url, "https://cdn.metatft.com/file/metatft/augments/da_jeweledlotus_ii.png");
   for (const label of ["Cloning", "Jeweled Lotus II", "The Trait Tree Plus", "Glass Cannon II"]) {
     deepEqual(searchTools(label, index).map(hit => hit.label), [label]);
   }

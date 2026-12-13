@@ -6,6 +6,7 @@ const ITEMS = "https://assets.tftacademy.com/items";
 export const COST_ICONS = ["One", "Two", "Three", "Four", "Five"].map(cost => `${LOOT}/DA_${cost}Cost.png`);
 
 export const LOOT_ICONS = {
+  golem: "https://assets.tftacademy.com/champions/champion_icons/TFT_BlueGolem.webp",
   gold: `${LOOT}/DA_GoldCoin.png`,
   component: `${LOOT}/DA_RandomComponent.png`,
   completed: `${LOOT}/DA_RandomCompletedItem.png`,
