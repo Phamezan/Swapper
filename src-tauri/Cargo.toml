@@ -85,6 +85,14 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The TFT overlay decodes all its icons at startup. Unoptimized that takes 14 s.
+[profile.dev.package.image]
+opt-level = 3
+debug = false
+[profile.dev.package.image-webp]
+opt-level = 3
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true
