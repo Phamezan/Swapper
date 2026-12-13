@@ -686,7 +686,7 @@
       },
       "DA_Augment19_Manager_ManagementTrackPlus": {
         "name": "Management Track+",
-        "icon_url": "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrackPlus.webp",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrack.webp",
         "description": "Gain a Manager Emblem and a Leona. When champions gain bonuses from Manager there is a 50% chance to gain 1 gold. \n\nAfter collecting 25 gold from the Manager trait, gain a Dr. Mundo and a Warmog's Armor.",
         "tier": 3
       },
@@ -705,6 +705,24 @@
         "name": "FOURcing",
         "icon_url": "https://assets.tftacademy.com/augments/DA_18_FOURcing.webp",
         "description": "Gain a random 4-cost champion. For each item equipped to that champion, your team gains 100 health."
+      },
+      "DA_PandorasItemsIIMinus": {
+        "name": "Pandora's Items II",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp",
+        "description": "Round start: items on your bench are randomized.\n\nGain 2 random components and 1 gold.",
+        "tier": 2
+      },
+      "DA_PandorasItemsIIPlusPlus": {
+        "name": "Pandora's Items II++",
+        "icon_url": "https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp",
+        "description": "Round start: items on your bench are randomized.\n\nGain 2 random components and 7 gold.",
+        "tier": 2
+      },
+      "DA_BigGrabBag": {
+        "name": "Big Grab Bag",
+        "icon_url": "https://raw.communitydragon.org/16.23/game/assets/maps/tft/icons/augments/hexcore/grab-bag-ii.png",
+        "description": "Gain 3 random components, 2 gold, and 1 Reforger.",
+        "tier": 2
       }
     },
     "items": {
@@ -970,6 +988,8 @@
       "DA_19_OceanSongCrown"
     ],
     "B": [
+      "DA_PandorasItemsIIMinus",
+      "DA_PandorasItemsIIPlusPlus",
       "DA_19_PentakillCrown",
       "DA_Oceansong19_EconAugment",
       "DA_HardCommit",

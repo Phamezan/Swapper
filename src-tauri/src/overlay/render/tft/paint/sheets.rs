@@ -246,7 +246,8 @@ impl Canvas<'_> {
             "expedition" => ("Trigger", "Reward", "Chance"),
             "frontline-foundation" | "backline-blueprint" => ("Unit", "Emblem", ""),
             "encounters" => ("", "Encounter", ""),
-            "prismatic" | "eight-bit" => ("", "", ""),
+            "prismatic" => ("", "", ""),
+            "eight-bit" => ("Score", "Reward", ""),
             _ => ("", "Reward", "Chance"),
         };
         let left = match first {

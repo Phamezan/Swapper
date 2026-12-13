@@ -6,6 +6,8 @@ The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and
 
 Native Tools embeds `src-tauri/src/overlay/render/tft/tools.json`. Run `node scripts/build-tft-overlay-tools.mjs` after updating the Set 19 tool, emblem, loot and odds sources. Check the sheet icon IDs in the exporter and the standard cost range in `tools.rs`. Run `node --test src/full-app/tft/overlayTools.test.mjs` to check parity.
 
+8-Bit exports one group with a score column. Recheck `fix_augment_icons` and the four instrument portraits in `src-tauri/src/tft/mod.rs` against the next Academy catalog. Native random completed item, radiant item and emblem art in `src-tauri/src/overlay/render/tft/loot/` is lossless WebP converted from Academy’s AVIF loot files (`https://assets.tftacademy.com/loot/DA_<name>.png`).
+
 The Set 19 MetaTFT lookup cache in `src-tauri/src/tft/mod.rs` supplies unlock conditions and missing native augment art, rarity and descriptions. Check the lookup URL, cache key and constant curve formats in `parse.rs` at rollover.
 
 ## Switch order
