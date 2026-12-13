@@ -119,7 +119,7 @@ impl Canvas<'_> {
             let rank = if r.adjusted { "Other ranks" } else { "Diamond+" };
             let patch = if r.patch.is_empty() { String::new() } else { format!("   ·   {}", r.patch) };
             self.label([222, y + 6, 190, 22], &format!("{rank}   ·   3 days{patch}"), 12, MUTED, true)?;
-            let text = if r.stale { "3 items   ·   Cached" } else { "3 items" };
+            let text = if r.stale { "3-item builds   ·   Cached" } else { "3-item builds" };
             self.label([222, y + 28, 190, 22], text, 12, if r.stale { GOLD } else { MUTED }, true)?;
             y += 68;
         }
@@ -189,7 +189,7 @@ impl Canvas<'_> {
         y += 31;
         let visible = ((self.height - y - 5) / 38) as usize;
         let start = self.scroll_start(y, list.len(), visible);
-        for (row, header) in list.into_iter().skip(start).take(visible) {
+        for (index, (row, header)) in list.into_iter().skip(start).take(visible).enumerate() {
             let (title, color) = match row.verdict {
                 Verdict::Better => ("Better", 0xff52d7c1),
                 Verdict::Even => ("No clear difference", INK),
@@ -200,6 +200,9 @@ impl Canvas<'_> {
                 self.pane([2, y, 416, 38], 0, RAISED, None)?;
                 self.label([13, y, 400, 38], title, 13, MUTED, false)?;
             } else {
+                if index == 0 {
+                    self.label([13, y - 31, 145, 31], title, 13, MUTED, false)?;
+                }
                 self.stat_row(y, row, color)?;
             }
             y += 38;

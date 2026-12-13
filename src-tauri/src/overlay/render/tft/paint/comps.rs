@@ -15,7 +15,9 @@ fn grid(counts: &[usize], height: i32) -> (usize, i32) {
             .sum::<usize>()
             .max(1) as i32
     };
-    let cols = (6..=12).find(|&n| rows(n) * 74 <= height).unwrap_or(12);
+    // Keep the widest tiles that leave space for two lines and the carry.
+    let target = (height / rows(12)).min(72);
+    let cols = (6..=12).find(|&n| rows(n) * target <= height).unwrap_or(12);
     (cols, (height / rows(cols)).min(96))
 }
 
@@ -150,7 +152,7 @@ impl Canvas<'_> {
             self.surface.rounded(self.rect(inset(b, 1)), 4. * self.scale, 0, Some((SAGE, 2. * self.scale)))?;
         }
         let color = if matched { INK } else { 0x48f2f2f4 };
-        let lines = self.wrap(title, w - 8, 12)?;
+        let lines = self.wrap(title, w - 10, 12)?;
         if h >= 52 && lines.len() > 1 {
             self.label([x + 4, y + h - 32, w - 8, 15], &lines[0], 12, color, true)?;
             self.label([x + 4, y + h - 17, w - 8, 15], &lines[1..].join(" "), 12, color, true)?;
@@ -166,8 +168,9 @@ impl Canvas<'_> {
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
         let pinned = p.pin.as_ref() == Some(&c.id);
-        let lines = if compact {
-            self.tile(b, hot, pinned, &c.name, matches_comp(p, c))?
+        let matched = !compact || matches_comp(p, c);
+        let caption = if compact {
+            self.tile(b, hot, pinned, &c.name, matched)?
         } else {
             0
         };
@@ -180,14 +183,14 @@ impl Canvas<'_> {
             std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len()))
         });
         if let Some(lead) = units.first() {
-            let d = if compact { (h - lines - 6).clamp(12, 54) } else { 58 };
-            let left = if compact { x + (w - d - d / 2 - 2) / 2 } else { 13 };
+            let d = if compact { (h - caption - 6).clamp(12, 54).min(w / 2) } else { 58 };
+            let support = ((w - d - 14) / 2).min(d * 3 / 4);
+            let left = if compact { x + (w - d - 2 * support - 6) / 2 } else { 13 };
             let top = if compact { y + 4 } else { y + 7 };
             self.socket([left, top, d, d], &lead.api_name)?;
             for (j, u) in units.iter().skip(1).take(2).enumerate() {
-                let size = (d - 2) / 2;
                 let slot = if compact {
-                    [left + d + 3, top + j as i32 * (size + 2), size, size]
+                    [left + d + 3 + j as i32 * (support + 3), top + (d - support) / 2, support, support]
                 } else {
                     [263 + j as i32 * 45, y + 16, 40, 40]
                 };
@@ -200,7 +203,7 @@ impl Canvas<'_> {
             }
         }
         if compact {
-            if !matches_comp(p, c) {
+            if !matched {
                 self.slab(b, 5, 0xb70b0b0d, None)?;
             }
         } else {

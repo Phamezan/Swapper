@@ -29,7 +29,7 @@ fn augment_layout(counts: &[usize], room: i32) -> (usize, i32) {
             return (cols, pitch.min(86));
         }
     }
-    (12, room / (room / 68).max(1))
+    (10, room / (room / 76).max(1))
 }
 
 #[test]
@@ -395,6 +395,9 @@ fn filters_combine() {
     assert_eq!(ids(&p), "a d");
     p.query = "aim".into();
     assert_eq!(ids(&p), "a");
+    p.act(Overview(true), None, false);
+    assert_eq!(ids(&p), "a d"); // Grid search dims non-matches in place.
+    p.act(Overview(false), None, false);
     p.act(Kind(None), None, false);
     assert_eq!(ids(&p), "a c");
     p.act(Open(Tab::Augments), None, false);

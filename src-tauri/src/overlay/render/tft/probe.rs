@@ -471,6 +471,13 @@ fn stand_in() {
                     show(&mut r, &mut p, &mut input, game);
                 }
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+                if label == "overview" || label == "grid-academy" {
+                    input.hover = None;
+                    p.query = if label == "overview" { "Kayle" } else { "Forge" }.into();
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("{label}-search-{scale}-{opacity}"), &r, &p);
+                    p.query.clear();
+                }
                 if label.starts_with("grid-") {
                     let source = p.aug_source.unwrap();
                     let count = p.augments.iter().filter(|a| a.provider == source && a.tier.is_some()).count();
@@ -641,6 +648,8 @@ fn stand_in() {
         p.icons = icons;
         p.act(Action::Open(Tab::Comps), None, false);
         show(&mut r, &mut p, &mut input, game);
+        click(&r, &mut input, &mut p, game, Action::Overview(true));
+        show(&mut r, &mut p, &mut input, game);
         let pin = input
             .hits
             .iter()
@@ -653,6 +662,12 @@ fn stand_in() {
         assert_eq!(p.tab, Tab::Plan);
         p.pin = crate::tft::tft_pinned_comp_get().unwrap();
         assert_eq!(p.pin.as_ref(), Some(&pin));
+        p.act(Action::Open(Tab::Comps), None, false);
+        input.hover = None;
+        show(&mut r, &mut p, &mut input, game);
+        save("pinned-100", &r, &p);
+        p.act(Action::Overview(false), None, false);
+        p.act(Action::Open(Tab::Plan), None, false);
         let (tx, rx) = mpsc::channel();
         runtime.block_on(data::guide(tx, pin));
         p.receive(rx.recv().unwrap());
