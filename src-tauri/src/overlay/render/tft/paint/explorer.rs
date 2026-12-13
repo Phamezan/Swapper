@@ -1,5 +1,5 @@
 use super::*;
-use stats::{Edit, Entry, Verdict, View};
+use stats::{Edit, Entry, Picker, Rank, Verdict, View};
 
 pub(super) fn count(n: u64) -> String {
     if n < 1000 {
@@ -10,6 +10,26 @@ pub(super) fn count(n: u64) -> String {
 }
 
 impl Canvas<'_> {
+    fn chip_button(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {
+        let hot = self.hit(b, a);
+        self.pane(
+            b,
+            4,
+            if hot {
+                HOVER
+            } else if on {
+                WELL
+            } else {
+                BASE
+            },
+            Some(LINE),
+        )?;
+        if on {
+            self.fill([b[0] + 1, b[1] + b[3] - 2, b[2] - 2, 2], SAGE)?;
+        }
+        self.label(b, t, 12, if on { SAGE } else { INK }, true)
+    }
+
     pub(super) fn explorer(&mut self) -> Result<(), String> {
         let p = self.panel;
         let s = &p.stats;
@@ -24,8 +44,12 @@ impl Canvas<'_> {
         let Some(c) = &p.catalog else {
             return self.empty(130);
         };
-        let hot = self.hit([13, 96, 48, 48], Explore(Edit::Pick(true)));
-        let edge = if hot || s.picker == Some(true) { SAGE } else { self.cost(&q.unit) };
+        let hot = self.hit([13, 96, 48, 48], Explore(Edit::Pick(Picker::Unit)));
+        let edge = if hot || s.picker == Some(Picker::Unit) {
+            SAGE
+        } else {
+            self.cost(&q.unit)
+        };
         self.slab([11, 94, 52, 52], 5, edge, None)?;
         self.icon([13, 96, 48, 48], &q.unit)?;
         self.label([71, 94, 159, 24], name(p, &q.unit), 16, self.cost(&q.unit), false)?;
@@ -44,26 +68,85 @@ impl Canvas<'_> {
             x += 42;
         }
         if add {
-            self.button([x, 102, 92, 36], "+ Add item", Explore(Edit::Pick(false)), s.picker == Some(false))?;
+            self.button(
+                [x, 102, 92, 36],
+                "+ Add item",
+                Explore(Edit::Pick(Picker::Item)),
+                s.picker == Some(Picker::Item),
+            )?;
         }
         let mut y = 152;
-        for (i, (id, _, exclude)) in q.conditions.iter().enumerate() {
-            let b = [13 + 203 * (i % 2) as i32, y, 197, 28];
-            self.button(
-                b,
-                &format!(
-                    "{} {} ×",
-                    if *exclude { "Without" } else { "With" },
-                    name(p, id)
-                ),
-                Explore(Edit::Clear(i)),
+        let included: Vec<_> = q
+            .conditions
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, exclude))| !*exclude)
+            .collect();
+        for (k, &(i, (id, is_unit, _))) in included.iter().enumerate() {
+            let b = [13 + 203 * (k % 2) as i32, y, 197, 26];
+            let hot = self.hit(b, Explore(Edit::Clear(i)));
+            self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
+            self.icon([b[0] + 5, b[1] + 4, 18, 18], id)?;
+            self.label(
+                [b[0] + 28, b[1], 146, 26],
+                &format!("With {}", name(p, id)),
+                12,
+                if *is_unit { self.cost(id) } else { INK },
                 false,
             )?;
-            if i % 2 == 1 || i + 1 == q.conditions.len() {
-                y += 32;
+            self.glyph(
+                [b[0] + 178, b[1] + 7, 12, 12],
+                Glyph::Cross,
+                if hot { SAGE } else { MUTED },
+            )?;
+            if k % 2 == 1 || k + 1 == included.len() {
+                y += 30;
             }
         }
-        if let Some(unit) = s.picker {
+        let excluded: Vec<_> = q
+            .conditions
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, exclude))| *exclude)
+            .collect();
+        if !excluded.is_empty() {
+            let h = 26 + excluded.len() as i32 * 28;
+            self.pane([13, y, 400, h], 6, RAISED, Some(LINE))?;
+            self.label([22, y + 1, 280, 24], "Exclude", 12, MUTED, false)?;
+            let clear_box = [342, y + 2, 66, 22];
+            let clear_hot = self.hit(clear_box, Explore(Edit::ClearExclusions));
+            if clear_hot {
+                self.pane(clear_box, 4, HOVER, None)?;
+            }
+            self.label(
+                clear_box,
+                "Clear all",
+                12,
+                if clear_hot { SAGE } else { MUTED },
+                true,
+            )?;
+            for (k, &(i, (id, is_unit, _))) in excluded.iter().enumerate() {
+                let row_y = y + 26 + k as i32 * 28;
+                self.fill([14, row_y, 398, 1], LINE)?;
+                self.icon([21, row_y + 4, 20, 20], id)?;
+                self.label(
+                    [49, row_y + 1, 328, 26],
+                    name(p, id),
+                    13,
+                    if *is_unit { self.cost(id) } else { INK },
+                    false,
+                )?;
+                let rm = [384, row_y + 3, 22, 22];
+                let rm_hot = self.hit(rm, Explore(Edit::Clear(i)));
+                if rm_hot {
+                    self.pane(rm, 4, HOVER, None)?;
+                }
+                self.glyph(inset(rm, 5), Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
+            }
+            y += h + 8;
+        }
+        if matches!(s.picker, Some(Picker::Unit | Picker::Item)) {
+            let unit = s.picker == Some(Picker::Unit);
             self.action([13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
             self.search(y, 358)?;
             y += 40;
@@ -107,64 +190,160 @@ impl Canvas<'_> {
             return Ok(());
         }
         let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
-        if let Some(r) = report {
-            self.pane([2, y, 422, 58], 0, RAIL, None)?;
-            for (x, title, value) in [
-                (12, "Games", count(r.games)),
-                (123, "Avg place", if r.games > 0 { format!("{:.2}", r.avg) } else { "–".into() }),
-            ] {
-                self.label([x, y + 4, 102, 18], title, 12, MUTED, false)?;
-                self.label([x, y + 21, 102, 31], &value, 21, INK, false)?;
-            }
-            let rank = if r.adjusted { "Other ranks" } else { "Diamond+" };
-            let patch = if r.patch.is_empty() { String::new() } else { format!("   ·   {}", r.patch) };
-            self.label([222, y + 6, 190, 22], &format!("{rank}   ·   3 days{patch}"), 12, MUTED, true)?;
-            let text = if r.stale { "3-item builds   ·   Cached" } else { "3-item builds" };
-            self.label([222, y + 28, 190, 22], text, 12, if r.stale { GOLD } else { MUTED }, true)?;
-            y += 68;
+        self.pane([2, y, 422, 58], 0, RAIL, None)?;
+        let games_text = report.map_or("–".into(), |r| count(r.games));
+        let (avg_text, avg_color) = match report {
+            Some(r) if r.games > 0 => (format!("{:.2}", r.avg), stats::place_color(r.avg)),
+            _ => ("–".into(), MUTED),
+        };
+        self.label([12, y + 4, 94, 18], "Games", 12, MUTED, false)?;
+        self.label([12, y + 21, 94, 31], &games_text, 21, INK, false)?;
+        self.label([112, y + 4, 94, 18], "Avg place", 12, MUTED, false)?;
+        self.label([112, y + 21, 94, 31], &avg_text, 21, avg_color, false)?;
+
+        let filter_open = s.picker == Some(Picker::Filter);
+        let filter_box = [212, y + 5, 201, 26];
+        let filter_hot = self.hit(filter_box, Explore(Edit::Pick(Picker::Filter)));
+        self.pane(
+            filter_box,
+            4,
+            if filter_hot {
+                HOVER
+            } else if filter_open {
+                WELL
+            } else {
+                BASE
+            },
+            Some(if filter_open { SAGE } else { LINE }),
+        )?;
+        if filter_open {
+            self.fill(
+                [filter_box[0] + 1, filter_box[1] + filter_box[3] - 2, filter_box[2] - 2, 2],
+                SAGE,
+            )?;
         }
+        let days_label = if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) };
+        self.label(
+            [filter_box[0] + 8, filter_box[1], 172, filter_box[3]],
+            &format!("{}  ·  {}", q.rank.label(), days_label),
+            12,
+            if filter_open { SAGE } else { INK },
+            false,
+        )?;
+        self.glyph(
+            [filter_box[0] + 182, filter_box[1] + 6, 14, 14],
+            if filter_open { Glyph::Up } else { Glyph::Down },
+            if filter_open { SAGE } else { MUTED },
+        )?;
+
+        let (note, note_color) = match report {
+            Some(r) if r.ranks_used.is_some() => (
+                format!("Used {}", stats::format_ranks_used(r.ranks_used.as_deref().unwrap_or_default())),
+                GOLD,
+            ),
+            Some(r) if r.stale => {
+                let text = if r.patch.is_empty() {
+                    "Cached".into()
+                } else {
+                    format!("Patch {}  ·  Cached", r.patch)
+                };
+                (text, GOLD)
+            }
+            Some(r) => {
+                let text = if r.patch.is_empty() {
+                    "3-item builds".into()
+                } else {
+                    format!("Patch {}  ·  3-item builds", r.patch)
+                };
+                (text, MUTED)
+            }
+            None => ("3-item builds".into(), MUTED),
+        };
+        self.label([214, y + 34, 199, 20], &note, 12, note_color, false)?;
+        y += 64;
+
+        if filter_open {
+            self.pane([13, y, 400, 126], 6, RAISED, Some(LINE))?;
+            self.label([21, y + 5, 100, 20], "Rank", 12, MUTED, false)?;
+            let done_box = [364, y + 4, 42, 20];
+            let done_hot = self.hit(done_box, Explore(Edit::Pick(Picker::Filter)));
+            self.label(done_box, "Done", 12, if done_hot { SAGE } else { MUTED }, true)?;
+            for (i, rank) in Rank::ALL[..4].iter().copied().enumerate() {
+                let b = [21 + i as i32 * 97, y + 28, 93, 26];
+                self.chip_button(b, rank.label(), Explore(Edit::Rank(rank)), q.rank == rank)?;
+            }
+            for (i, rank) in Rank::ALL[4..].iter().copied().enumerate() {
+                let b = [21 + i as i32 * 129, y + 58, 125, 26];
+                self.chip_button(b, rank.label(), Explore(Edit::Rank(rank)), q.rank == rank)?;
+            }
+            self.label([21, y + 92, 62, 26], "Sample", 12, MUTED, false)?;
+            for (i, days) in stats::DAYS.iter().copied().enumerate() {
+                let b = [87 + i as i32 * 107, y + 92, 103, 26];
+                let text = if days == 1 { "1 day".into() } else { format!("{days} days") };
+                self.chip_button(b, &text, Explore(Edit::Days(days)), q.days == days)?;
+            }
+            y += 134;
+        }
+
         for (i, (v, title)) in [
             (View::Items, "Items"),
             (View::Builds, "Builds"),
             (View::Units, "Units"),
+            (View::Teams, "Teams"),
         ]
         .into_iter()
         .enumerate()
         {
-            let b = [13 + 56 * i as i32, y, 56, 32];
-            if q.items.len() == 3 && v != View::Units {
+            let b = [13 + 52 * i as i32, y, 52, 32];
+            if q.items.len() == 3 && matches!(v, View::Items | View::Builds) {
                 self.label(b, title, 13, MUTED, true)?;
             } else {
-                self.button(b, title, Explore(Edit::View(v)), q.view == v)?;
+                let hot = self.hit(b, Explore(Edit::View(v)));
+                let on = q.view == v;
+                self.pane(
+                    b,
+                    4,
+                    if hot {
+                        HOVER
+                    } else if on {
+                        WELL
+                    } else {
+                        BASE
+                    },
+                    Some(LINE),
+                )?;
+                if on {
+                    self.fill([b[0] + 1, b[1] + b[3] - 2, b[2] - 2, 2], SAGE)?;
+                }
+                self.label(b, title, 13, if on { SAGE } else { INK }, true)?;
             }
         }
-        self.search(y, 222)?;
-        y += 44;
+        self.search(y, 184)?;
+        y += 40;
+
+        if q.view == View::Teams {
+            return self.explorer_teams(y);
+        }
+
         let Some(r) = report else {
             return self.stats_status(y);
         };
-        let mut list = Vec::new();
-        let mut group = None;
-        for row in &r.rows {
-            let assets = if q.view == View::Units {
-                &c.assets.champions
-            } else {
-                &c.assets.items
-            };
-            if !row.ids.iter().all(|id| assets.contains_key(id))
-                || !row
-                    .ids
-                    .iter()
-                    .any(|id| matches_query(name(p, id), &p.query))
-            {
-                continue;
-            }
-            if group != Some(row.verdict) {
-                list.push((row, true));
-                group = Some(row.verdict);
-            }
-            list.push((row, false));
-        }
+        let list: Vec<_> = r
+            .rows
+            .iter()
+            .filter(|row| {
+                let assets = if q.view == View::Units {
+                    &c.assets.champions
+                } else {
+                    &c.assets.items
+                };
+                row.ids.iter().all(|id| assets.contains_key(id))
+                    && row
+                        .ids
+                        .iter()
+                        .any(|id| matches_query(name(p, id), &p.query))
+            })
+            .collect();
         if list.is_empty() {
             return self.label(
                 [13, y, 400, 44],
@@ -184,28 +363,103 @@ impl Canvas<'_> {
             (264, 73, "Change"),
             (337, 52, "Games"),
         ] {
-            self.label([x, y, w, 31], title, 12, MUTED, true)?;
+            self.label([x, y, w, 28], title, 12, MUTED, true)?;
         }
-        y += 31;
-        let visible = ((self.height - y - 5) / 38) as usize;
+        y += 28;
+        let visible = ((self.height - y - 5) / 38).max(1) as usize;
         let start = self.scroll_start(y, list.len(), visible);
-        for (index, (row, header)) in list.into_iter().skip(start).take(visible).enumerate() {
-            let (title, color) = match row.verdict {
-                Verdict::Better => ("Better", 0xff52d7c1),
-                Verdict::Even => ("No clear difference", INK),
-                Verdict::Worse => ("Worse", 0xffff8078),
-                Verdict::Thin => ("Small samples", MUTED),
+        for row in list.into_iter().skip(start).take(visible) {
+            let color = match row.verdict {
+                Verdict::Better => stats::BETTER_COLOR,
+                Verdict::Even => INK,
+                Verdict::Worse => stats::WORSE_COLOR,
+                Verdict::Thin => stats::dim_color(MUTED),
             };
-            if header {
-                self.pane([2, y, 416, 38], 0, RAISED, None)?;
-                self.label([13, y, 400, 38], title, 13, MUTED, false)?;
-            } else {
-                if index == 0 {
-                    self.label([13, y - 31, 145, 31], title, 13, MUTED, false)?;
-                }
-                self.stat_row(y, row, color)?;
-            }
+            self.stat_row(y, row, color)?;
             y += 38;
+        }
+        Ok(())
+    }
+
+    fn explorer_teams(&mut self, mut y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let q = &p.stats.question;
+        let teams = stats::unit_teams(&p.comps, &q.unit, &p.query, |id| name(p, id));
+        if teams.is_empty() {
+            let msg = if !p.comps_loaded {
+                "Loading comps…"
+            } else if !p.query.is_empty() {
+                "No matching teams"
+            } else {
+                "No guide teams include this unit"
+            };
+            return self.label([13, y, 400, 44], msg, 14, MUTED, false);
+        }
+        let row_h = 84;
+        let visible = ((self.height - y - 5) / row_h).max(1) as usize;
+        let start = self.scroll_start(y, teams.len(), visible);
+        for comp in teams.into_iter().skip(start).take(visible) {
+            let b = [2, y, 422, row_h];
+            let hot = self.hit(b, Pin(comp.id.clone()));
+            let pinned = p.pin.as_ref() == Some(&comp.id);
+            if pinned || hot {
+                self.pane(b, 0, if hot { HOVER } else { WELL }, None)?;
+                self.fill([2, y, 2, row_h], SAGE)?;
+            }
+            self.fill([13, y, 400, 1], LINE)?;
+            let mut name_x = 13;
+            if let Some(tier) = comp.tier.as_deref() {
+                self.text([13, y + 5, 24, 20], tier, 14, true, reference::tone(tier), false)?;
+                name_x = 39;
+            }
+            self.text(
+                [name_x, y + 5, 294 - name_x, 20],
+                &comp.name,
+                14,
+                true,
+                if pinned { SAGE } else { INK },
+                false,
+            )?;
+            self.label([300, y + 5, 113, 20], source(comp.source), 12, MUTED, true)?;
+
+            let mut units: Vec<_> = comp.units.iter().collect();
+            units.sort_by_key(|u| {
+                let cost = p
+                    .catalog
+                    .as_ref()
+                    .and_then(|c| c.assets.champion_costs.get(&u.api_name))
+                    .copied()
+                    .unwrap_or_default();
+                std::cmp::Reverse((
+                    u.api_name == q.unit,
+                    Some(&u.api_name) == comp.main_champion.as_ref(),
+                    u.items.len(),
+                    cost,
+                ))
+            });
+            for (idx, u) in units.into_iter().take(9).enumerate() {
+                let ux = 13 + idx as i32 * 44;
+                let uy = y + 36;
+                if u.stars == Some(3) {
+                    for s in 0..3 {
+                        self.glyph([ux + 3 + s * 9, uy - 9, 8, 8], Glyph::Star, GOLD)?;
+                    }
+                }
+                let frame = [ux, uy, 34, 34];
+                let edge = if u.api_name == q.unit {
+                    SAGE
+                } else {
+                    self.cost(&u.api_name)
+                };
+                self.slab(frame, 4, edge, None)?;
+                self.icon(inset(frame, 2), &u.api_name)?;
+                for (k, item) in u.items.iter().take(3).enumerate() {
+                    let slot = [ux + 1 + k as i32 * 11, uy + 24, 11, 11];
+                    self.fill(inset(slot, -1), RAIL)?;
+                    self.icon(slot, item)?;
+                }
+            }
+            y += row_h;
         }
         Ok(())
     }
@@ -227,6 +481,7 @@ impl Canvas<'_> {
         let q = &p.stats.question;
         let id = &row.ids[0];
         let unit = q.view == View::Units;
+        let thin = row.verdict == Verdict::Thin;
         let can_filter = q.conditions.len() < 6;
         let edit = if unit {
             Edit::Condition(id.clone(), false)
@@ -247,6 +502,9 @@ impl Canvas<'_> {
                 self.hit(b, BuildItem(item.clone(), row.ids.clone()));
             }
             self.icon(b, item)?;
+            if thin {
+                self.slab(b, 3, 0x660b0b0d, None)?;
+            }
         }
         if ids.len() == 1 {
             let title = match row.copy {
@@ -254,6 +512,8 @@ impl Canvas<'_> {
                 3 => format!("3rd {}", name(p, id)),
                 _ => name(p, id).to_owned(),
             };
+            let base_color = if unit { self.cost(id) } else { INK };
+            let text_color = if thin { stats::dim_color(base_color) } else { base_color };
             let lines = self.wrap(&title, 116, 12)?;
             for (i, line) in lines.iter().take(2).enumerate() {
                 self.label(
@@ -269,7 +529,7 @@ impl Canvas<'_> {
                     ],
                     line,
                     12,
-                    if unit { self.cost(id) } else { INK },
+                    text_color,
                     false,
                 )?;
             }
@@ -280,15 +540,30 @@ impl Canvas<'_> {
                 self.glyph([392, y + 10, 18, 18], Glyph::Exclude, MUTED)?;
             }
         }
-        self.label([160, y, 46, 38], &format!("{:.2}", row.avg), 14, INK, true)?;
+        let avg_color = if thin {
+            stats::dim_color(stats::place_color(row.avg))
+        } else {
+            stats::place_color(row.avg)
+        };
+        let rest_color = row.rest.map_or(
+            if thin { stats::dim_color(MUTED) } else { MUTED },
+            |v| {
+                if thin {
+                    stats::dim_color(stats::place_color(v))
+                } else {
+                    stats::place_color(v)
+                }
+            },
+        );
+        self.label([160, y, 46, 38], &format!("{:.2}", row.avg), 14, avg_color, true)?;
         self.label(
             [206, y, 58, 38],
             &row.rest.map_or("–".into(), |v| format!("{v:.2}")),
             14,
-            MUTED,
+            rest_color,
             true,
         )?;
-        if row.verdict != Verdict::Thin {
+        if !thin {
             self.label(
                 [264, y, 73, 38],
                 &row.change.map_or("–".into(), |v| format!("{v:+.2}")),
@@ -297,6 +572,12 @@ impl Canvas<'_> {
                 true,
             )?;
         }
-        self.label([337, y, 52, 38], &count(row.games), 13, INK, true)
+        self.label(
+            [337, y, 52, 38],
+            &count(row.games),
+            13,
+            if thin { stats::dim_color(INK) } else { INK },
+            true,
+        )
     }
 }

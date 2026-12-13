@@ -38,19 +38,16 @@ impl Canvas<'_> {
         self.label([278, 96, 16, 44], &q.stars.to_string(), 14, GOLD, true)?;
         self.glyph([292, 111, 14, 14], Glyph::Star, GOLD)?;
         if let Some(r) = report {
+            let rank = r
+                .ranks_used
+                .as_deref()
+                .map(stats::format_ranks_used)
+                .unwrap_or_else(|| q.rank.label().to_owned());
             self.label(
                 [310, 96, 104, 44],
-                &format!(
-                    "{}  {}",
-                    r.patch,
-                    if r.adjusted {
-                        "Other ranks"
-                    } else {
-                        "Diamond+"
-                    }
-                ),
+                &format!("{}  {}", r.patch, rank),
                 12,
-                MUTED,
+                if r.ranks_used.is_some() { GOLD } else { MUTED },
                 true,
             )?;
             if r.stale {
@@ -123,7 +120,7 @@ impl Canvas<'_> {
                     [278, y, 77, pitch],
                     &format!("{:.2}", row.avg),
                     16,
-                    INK,
+                    stats::place_color(row.avg),
                     true,
                 )?;
                 self.label(

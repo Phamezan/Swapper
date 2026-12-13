@@ -273,9 +273,12 @@ impl Canvas<'_> {
             Tab::Items => "Find item",
             Tab::Explorer if p.stats.question.unit.is_empty() => "Find a unit or trait",
             Tab::Explorer => match p.stats.picker {
-                Some(true) => "Find champion",
-                Some(false) => "Find item",
-                None => "Find a result",
+                Some(stats::Picker::Unit) => "Find champion",
+                Some(stats::Picker::Item) => "Find item",
+                None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {
+                    "Find a team"
+                }
+                None | Some(stats::Picker::Filter) => "Find a result",
             },
             Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
