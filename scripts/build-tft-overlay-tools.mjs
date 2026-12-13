@@ -10,6 +10,11 @@ import { LOOT_ICONS, lootReward } from "../src/full-app/tft/lootIcons.ts";
 // TFTAcademy's loot PNG URLs serve AVIF. Use the same rewards from the
 // desktop orb tables, which the native PNG/WebP decoder can read.
 const lootArt = new Map([
+  // Three AVIF-only rewards are bundled as WebP in the native renderer.
+  [LOOT_ICONS.completed, "DA_RandomCompletedItem"],
+  [LOOT_ICONS.emblem, "DA_RandomEmblem"],
+  [LOOT_ICONS.radiant, "DA_RandomRadiantItem"],
+  [LOOT_ICONS.egg, "DA_GoldenEgg"],
   [LOOT_ICONS.gold, "assistgivegold"],
   [LOOT_ICONS.component, "assistrandomcomponent"],
   [LOOT_ICONS.artifactAnvil, "t_armorykeyornn"],
@@ -20,7 +25,11 @@ const lootArt = new Map([
 const art = {};
 function icon(url) {
   if (!url?.startsWith("https://")) return;
-  if (url.startsWith("https://assets.tftacademy.com/loot/")) return lootArt.get(url);
+  if (url.startsWith("https://assets.tftacademy.com/loot/")) {
+    const id = lootArt.get(url);
+    if (!id) throw Error("Missing native loot icon for " + url);
+    return id;
+  }
   const id = url.split("/").pop().split(".")[0];
   art[id] = url;
   return id;
@@ -56,16 +65,16 @@ const groups = {
     ...g.rewards.map((r, i) => row(rewards(r), tiers[i], prizeIcons(r))),
   ])),
   orbs: loot(T.ORB_GROUPS), pve: loot(T.PVE_GROUPS),
-  "true-damage": loot(T.TRUE_DAMAGE), "eight-bit": loot(T.EIGHT_BIT),
+  "true-damage": loot(T.TRUE_DAMAGE),
+  "eight-bit": [group("", T.EIGHT_BIT.flatMap(g => g.rows.map(r => ({ ...prize(r), condition: g.value }))))],
   "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit])) ?? [row("No recorded clears")])),
   encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => row(r.name, "", [icon(r.icon)].filter(Boolean))))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     row(g.blurb),
     ...g.bundles.map(b => {
-      const ids = b.icons.map(url => url.split("/").pop().split(".")[0]);
+      const ids = b.icons.map(url => icon(url.endsWith("/championduplicator_i.png") ? LOOT_ICONS.duplicator : url));
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
-      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join("   "), "",
-        ids.filter(id => !extras[id] && id !== "DA_GoldCoin" && id !== "championduplicator_i"));
+      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join("   "), "", ids);
     }),
   ])),
 };

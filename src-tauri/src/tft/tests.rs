@@ -100,6 +100,25 @@ fn test_catalog() -> super::model::Catalog {
 
 
 #[test]
+fn missing_augment_webps_use_the_preview_art_without_merging_variants() {
+    let preview: Value = serde_json::from_str(include_str!("../../../src/full-app/tft/previewPatchAssets.json")).unwrap();
+    let expected = &preview["19"]["augments"];
+    let mut assets = super::model::AssetMap::new();
+    for id in ["DA_PandorasItemsIIMinus", "DA_PandorasItemsIIPlusPlus",
+               "DA_Augment19_Manager_ManagementTrackPlus", "DA_BigGrabBag"] {
+        let mut asset: super::model::Asset = serde_json::from_value(expected[id].clone()).unwrap();
+        asset.icon_url = Some(format!("https://assets.tftacademy.com/augments/{id}.webp"));
+        assets.insert(id.into(), asset);
+    }
+    super::fix_augment_icons(&mut assets);
+    assert_eq!(assets.len(), 4);
+    for (id, asset) in assets {
+        assert_eq!(asset.icon_url.as_deref(), expected[&id]["icon_url"].as_str(), "{id}");
+        assert_eq!(asset.name, expected[&id]["name"]);
+    }
+}
+
+#[test]
 fn academy_comps_keep_valid_units_and_tips() {
     let data = json!({"guides": [{
         "set": 19, "title": "Vayne Graves", "compSlug": "set-19-vayne-graves", "tier": "A",

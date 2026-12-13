@@ -121,9 +121,32 @@ async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {
 
 static LOOKUP: Cache = Cache::new("metatft-lookup-19.json");
 
+pub(crate) const BIG_GRAB_BAG: &str = "https://raw.communitydragon.org/16.23/game/assets/maps/tft/icons/augments/hexcore/grab-bag-ii.png";
+pub(crate) const META_CHAMPIONS: &str = "https://cdn.metatft.com/file/metatft/champions/";
+
+// Academy lists these variants but has no corresponding WebP. Apply after
+// cache reads so existing catalogs get the same art as fresh downloads.
+fn fix_augment_icons(augments: &mut model::AssetMap) {
+    for (id, url) in [
+        ("DA_PandorasItemsIIMinus", "https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp"),
+        ("DA_PandorasItemsIIPlusPlus", "https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp"),
+        ("DA_Augment19_Manager_ManagementTrackPlus", "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrack.webp"),
+        ("DA_BigGrabBag", BIG_GRAB_BAG),
+    ] {
+        if let Some(asset) = augments.get_mut(id) {
+            asset.icon_url = Some(url.into());
+        }
+    }
+}
+
 async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>, overlay: bool) -> Result<Catalog, String> {
     let mut catalog = cached_catalog(root, refresh, set).await?;
     if catalog.assets.set == 19 {
+        for id in ["TFT19_Bongos", "TFT19_Panflute", "TFT19_Rainstick", "TFT19_Steeldrum"] {
+            if let Some(asset) = catalog.assets.champions.get_mut(id) {
+                asset.icon_url = Some(format!("{META_CHAMPIONS}{}.png", id.to_ascii_lowercase()));
+            }
+        }
         let fetch = async {
             let lookup = get_json("https://data.metatft.com/lookups/TFTSet19_latest_en_us.json").await?;
             Ok((parse::unlocks(&lookup)?, parse::augment_fallbacks(&lookup)))
@@ -146,6 +169,7 @@ async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>, overlay: boo
             }
         }
     }
+    fix_augment_icons(&mut catalog.assets.augments);
     Ok(catalog)
 }
 
