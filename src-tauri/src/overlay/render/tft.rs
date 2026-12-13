@@ -101,21 +101,56 @@ fn desktop() -> Bounds {
     }
 }
 
+const WIDTH: i32 = 426;
+const CARD: i32 = 330;
+
+impl Panel {
+    fn width(&self) -> i32 {
+        if !self.folded && self.tab == Tab::Comps && self.overview {
+            946
+        } else {
+            WIDTH
+        }
+    }
+
+    fn gutter(&self) -> i32 {
+        if self.folded {
+            0
+        } else {
+            CARD
+        }
+    }
+
+    fn offset(&self) -> i32 {
+        if self.settings.side == TftSide::Right {
+            self.gutter()
+        } else {
+            0
+        }
+    }
+}
+
 fn layout(game: Bounds, p: &Panel) -> (Bounds, f32, i32) {
     let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
+    let logical = p.width() + p.gutter();
     let scale = desired
         .max(0.82)
-        .min(game.height as f32 * 0.8 / 502.)
-        .min(game.width as f32 * 0.5 / 504.);
+        .min(game.height as f32 * 0.8 / 540.)
+        .min((game.width - 28) as f32 / logical as f32);
     let height = if p.folded {
-        126
-    } else if p.tab == Tab::Plan && p.compact {
-        384
+        if p.units.is_empty() || !p.settings.team_planner {
+            86
+        } else {
+            46 + 64 * p.units.len().div_ceil(12) as i32
+                + if p.carousel().is_empty() { 0 } else { 42 }
+        }
+    } else if p.tab == Tab::Items && !p.item_list {
+        ((game.height as f32 * 0.80 / scale) as i32).min(670)
     } else {
-        ((game.height as f32 * 0.80 / scale) as i32).min(830)
+        ((game.height as f32 * 0.80 / scale) as i32).min(796)
     };
-    let width = ((if p.folded { 46. } else { 504. }) * scale).round() as i32;
-    let inset = if p.folded { 0 } else { 8 };
+    let width = (logical as f32 * scale).round() as i32;
+    let inset = 14;
     let x = if p.settings.side == TftSide::Left {
         game.x + inset
     } else {
@@ -275,10 +310,13 @@ impl Input {
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
-            let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32;
+            let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32 - p.offset();
             let cursor_y = ((pt.y - b.y) as f32 / s).floor() as i32;
             let hit = self.hit(cursor_x, cursor_y);
             if self.nav.is_none() && self.hover != hit {
+                if let Some(Action::Component(id)) = &hit {
+                    p.component = Some(id.clone());
+                }
                 self.hover = hit.clone();
                 dirty = true;
             }
@@ -295,10 +333,19 @@ impl Input {
                         self.key(p, m.wParam as u32);
                         dirty = true;
                     }
+                } else if m.hwnd == hwnd && m.message == WM_MOUSEWHEEL {
+                    let step = if (m.wParam >> 16) as i16 > 0 { -1 } else { 1 };
+                    if let Some((_, action)) =
+                        self.hits.iter().find(|(_, a)| *a == Action::Page(step))
+                    {
+                        p.act(action.clone(), None, false);
+                        self.release();
+                        dirty = true;
+                    }
                 } else if m.hwnd == hwnd
                     && matches!(m.message, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP)
                 {
-                    let x = (m.lParam as i16 as f32 / s) as i32;
+                    let x = (m.lParam as i16 as f32 / s) as i32 - p.offset();
                     let y = ((m.lParam >> 16) as i16 as f32 / s) as i32;
                     let a = self.hit(x, y);
                     if m.message == WM_LBUTTONDOWN {
@@ -406,6 +453,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         scale,
         height,
         hover: input.hover.clone(),
+        focus: input.nav,
         drag: input.drag.as_ref(),
     };
     canvas.draw()?;
@@ -566,6 +614,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 revision = current;
                 panel.pin = pin.clone();
                 panel.guide = None;
+                panel.guide_open = false;
                 panel.restore();
                 if let Some(id) = pin {
                     tauri::async_runtime::spawn(data::guide(tx.clone(), id));

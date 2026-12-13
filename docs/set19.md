@@ -57,3 +57,4 @@
 | `src-tauri/src/tft/tests.rs`, `dashboard.rs` and `patch_notes.rs` test modules, `src-tauri/tests/fixtures/tft-client-eog.json`, `src-tauri/src/commands/guide.rs` tests | Set 19 provider payloads, planner codes, EOG data, patch parser coverage and a Set 19 guide URL | Add Set 20 current cases. Keep Set 19 payload tests that guard historical compatibility. |
 
 - `src-tauri/src/tft/mod.rs` and `parse.rs` load Set 19 manual unlock conditions from MetaTFT into champion cards. Change the set guard, lookup URL and cache filename together. The overlay badge indicates an unlock requirement only.
+- `src-tauri/src/overlay/render/tft/paint/reference.rs` uses the ten Set 19 component IDs in recipe order. Verify against the next set catalog.

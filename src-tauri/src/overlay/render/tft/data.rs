@@ -6,6 +6,7 @@ use std::sync::mpsc::Sender;
 pub(super) enum Update {
     Catalog(Box<Catalog>),
     Guide(String, Option<Comp>),
+    Comps(Vec<Comp>),
     Ratings(Vec<AugmentRating>),
     Items(Vec<ItemTier>),
     Icon(String, image::RgbaImage),
@@ -23,6 +24,10 @@ impl Panel {
                 }
             }
             Update::Guide(..) => (),
+            Update::Comps(rows) => {
+                self.comps = rows;
+                self.comps_loaded = true;
+            }
             Update::Ratings(rows) => self.augments = rows,
             Update::Items(rows) => self.items = rows,
             Update::Icon(id, pixels) => {
@@ -53,7 +58,30 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
 }
 
 pub(super) async fn load(tx: Sender<Update>) {
+    for (id, bytes) in [
+        (
+            "MetaTFT",
+            include_bytes!("../../../../../public/tft-sources/metatft.png").as_slice(),
+        ),
+        (
+            "La Casita",
+            include_bytes!("../../../../../public/tft-sources/lacasita.png").as_slice(),
+        ),
+        (
+            "TFT Handbook",
+            include_bytes!("../../../../../public/tft-sources/handbook.png").as_slice(),
+        ),
+    ] {
+        if let Ok(logo) = image::load_from_memory(bytes) {
+            let mut pixels = logo.thumbnail_exact(64, 64).to_rgba8();
+            for px in pixels.pixels_mut() {
+                px.0.swap(0, 2);
+            }
+            let _ = tx.send(Update::Icon(id.into(), pixels));
+        }
+    }
     let Ok(catalog) = tft::overlay_catalog().await else {
+        let _ = tx.send(Update::Comps(vec![]));
         let _ = tx.send(Update::Loaded);
         return;
     };
@@ -61,7 +89,12 @@ pub(super) async fn load(tx: Sender<Update>) {
     if tx.send(Update::Catalog(Box::new(catalog))).is_err() {
         return;
     }
-    {
+    let comps = async {
+        let _ = tx.send(Update::Comps(
+            tft::tft_comps(None).await.unwrap_or_default(),
+        ));
+    };
+    let ratings = async {
         let (ratings, items) = tokio::join!(tft::tft_augment_ratings(), tft::tft_item_tiers());
         let mut rows = ratings.unwrap_or_default();
         rows.retain(|r| {
@@ -71,6 +104,7 @@ pub(super) async fn load(tx: Sender<Update>) {
         let _ = tx.send(Update::Items(items.unwrap_or_default()));
         let _ = tx.send(Update::Loaded);
     };
+    tokio::join!(comps, ratings);
 }
 
 pub(super) async fn art(tx: Sender<Update>, icons: Vec<(String, String)>) {

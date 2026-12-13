@@ -45,6 +45,8 @@ pub enum TftSource {
     TftAcademy,
     #[serde(rename = "MetaTFT")]
     MetaTft,
+    #[serde(rename = "TFT Handbook")]
+    TftHandbook,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -75,7 +77,7 @@ impl Default for TftSettings {
             enabled: false,
             side: TftSide::Left,
             scale: 100,
-            opacity: 85,
+            opacity: 100,
             fold_key: 192,
             fold_alt: true,
             start_collapsed: false,
