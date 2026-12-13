@@ -9,6 +9,7 @@ pub(super) enum Update {
     Catalog(Box<Catalog>),
     Guide(String, Option<Comp>),
     Comps(Vec<Comp>),
+    CompDetail(Box<Comp>),
     Ratings(Vec<AugmentRating>),
     Items(Vec<ItemTier>),
     Icons(Vec<(String, Option<RgbaImage>)>),
@@ -26,6 +27,11 @@ impl Panel {
                 }
             }
             Update::Guide(..) => (),
+            Update::CompDetail(comp) => {
+                if let Some(row) = self.comps.iter_mut().find(|c| c.id == comp.id) {
+                    *row = *comp;
+                }
+            }
             Update::Comps(rows) => {
                 self.comps = rows;
                 self.comps_loaded = true;

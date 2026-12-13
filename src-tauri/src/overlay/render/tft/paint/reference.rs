@@ -10,7 +10,7 @@ pub(super) fn tier_order(tier: &str) -> usize {
 
 pub(super) fn tone(tier: &str) -> u32 {
     [
-        GOLD, 0xffff4444, 0xff6fd29a, 0xff74a9ff, 0xff9aaec4, 0xff9c8981, MUTED, MUTED,
+        GOLD, 0xffff9189, 0xff6fd29a, 0xff74a9ff, 0xff9aaec4, 0xff9c8981, MUTED, MUTED,
     ][tier_order(tier)]
 }
 
@@ -92,7 +92,7 @@ fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
 }
 
 impl Panel {
-    fn augment_source(&self) -> Source {
+    pub(super) fn augment_source(&self) -> Source {
         self.aug_source
             .unwrap_or(match self.settings.augment_source {
                 TftSource::MetaTft => Source::MetaTft,
@@ -127,7 +127,7 @@ impl Canvas<'_> {
         let mut x = match p.tab {
             Tab::Comps => 82,
             Tab::Augments => 110,
-            _ => 138,
+            _ => 254,
         };
         for s in [
             Source::TftAcademy,
@@ -140,14 +140,14 @@ impl Canvas<'_> {
             {
                 continue;
             }
-            let b = [x, 49, 38, 32];
-            self.button(b, "", Provider(s), current == s)?;
+            let b = [x, 51, 30, 28];
+            self.choice(b, "", Provider(s), current == s, INK)?;
             if s == Source::TftAcademy {
-                self.glyph(inset(b, 5), Glyph::Academy, INK)?;
+                self.glyph(inset(b, 5), Glyph::Academy, if current == s { RAIL } else { INK })?;
             } else {
-                self.icon([x + 9, 55, 20, 20], source(s))?;
+                self.icon([x + 7, 57, 16, 16], source(s))?;
             }
-            x += 46;
+            x += 30;
         }
         Ok(())
     }
@@ -156,47 +156,40 @@ impl Canvas<'_> {
         let mut choices: Vec<_> = tiers.collect();
         choices.sort_by_key(|s| tier_order(s));
         choices.dedup();
-        let y = if self.panel.width() > WIDTH { 96 } else { 136 };
-        let pitch = 408 / (choices.len() + 1) as i32;
-        self.button(
-            [13, y, pitch - 8, 32],
-            "All",
-            Tier(None),
-            self.panel.tier.is_none(),
-        )?;
-        for (i, t) in choices.into_iter().enumerate() {
-            let b = [13 + (i as i32 + 1) * pitch, y, pitch - 8, 32];
-            self.button(
-                b,
-                "",
-                Tier(Some(t.clone())),
-                self.panel.tier.as_ref() == Some(&t),
-            )?;
-            self.label(b, &t, 16, tone(&t), true)?;
+        let y = if self.panel.width() > WIDTH { 96 } else { 132 };
+        let count = (choices.len() + 1) as i32;
+        for (i, t) in std::iter::once(None).chain(choices.into_iter().map(Some)).enumerate() {
+            let left = i as i32 * 400 / count;
+            let b = [13 + left, y, (i as i32+1)*400/count-left, 28];
+            let label = t.as_deref().unwrap_or("All");
+            self.choice(b, label, Tier(t.clone()), self.panel.tier == t, tone(label))?;
         }
         Ok(())
     }
 
+    pub(super) fn rarity(&self, b: Box2, kind: u8) -> Result<(), String> {
+        match kind {
+            1 => self.fill(b, 0xffd5dee6),
+            2 => self.fill(b, GOLD),
+            3 => self.wash(b, 0xffff91d8, 0xff71d4ff, b[2] > b[3]),
+            _ => Ok(()),
+        }
+    }
+
     fn kinds(&mut self) -> Result<(), String> {
-        let kinds: &[&str] = if self.panel.tab == Tab::Augments {
+        let aug = self.panel.tab == Tab::Augments;
+        let kinds: &[&str] = if aug {
             &["All", "Silver", "Gold", "Prismatic"]
         } else {
             &["All", "Normal", "Artifact", "Radiant", "Emblem"]
         };
-        let pitch = 408 / kinds.len() as i32;
+        let (left, top) = if self.panel.width() > WIDTH { (429, 96) } else { (13, 166) };
+        let pitch = 400 / kinds.len() as i32;
         for (i, name) in kinds.iter().enumerate() {
-            let (left, top) = if self.panel.width() > WIDTH { (429, 96) } else { (13, 176) };
-            let b = [left + i as i32 * pitch, top, pitch - 8, 32];
+            let b = [left + i as i32 * pitch, top, pitch, 28];
             let kind = (i > 0).then_some(i as u8);
-            if kind.is_none() || self.panel.tab == Tab::Items {
-                self.button(b, name, Kind(kind), self.panel.kind == kind)?;
-                continue;
-            }
-            self.button(b, "", Kind(kind), self.panel.kind == kind)?;
-            let [x, y, w, h] = b;
-            self.metal_hex([x + 8, y + 9, 12, 14], [3, 5, 6][i - 1])?;
-            let color = if self.panel.kind == kind { SAGE } else { INK };
-            self.label([x + 20, y, w - 24, h], name, 14, color, true)?;
+            self.choice(b, name, Kind(kind), self.panel.kind == kind, MUTED)?;
+            if aug { self.rarity([b[0]+8, top+8, 3, 12], i as u8)?; }
         }
         Ok(())
     }
@@ -234,11 +227,7 @@ impl Canvas<'_> {
 
     pub(super) fn rankings(&mut self) -> Result<(), String> {
         let p = self.panel;
-        self.sources(if p.tab == Tab::Augments {
-            p.augment_source()
-        } else {
-            Source::TftAcademy
-        })?;
+        if p.tab == Tab::Augments { self.sources(p.augment_source())?; }
         let mut rows = ranked(p);
         if p.tab == Tab::Augments {
             self.view_switch(p.aug_overview)?;
@@ -246,7 +235,7 @@ impl Canvas<'_> {
         if p.width() > WIDTH {
             self.search(96, p.width() - 858)?;
         } else {
-            self.search(96, 400)?;
+            self.search(93, 400)?;
         }
         self.filters(rows.iter().map(|r| r.tier.to_owned()))?;
         self.kinds()?;
@@ -257,24 +246,24 @@ impl Canvas<'_> {
         if p.width() > WIDTH {
             return self.augment_grid(&rows);
         }
-        let per = ((self.height - 222) / 46) as usize;
-        let start = self.scroll_start(216, rows.len(), per);
-        for (j, Ranked { tier, id, .. }) in rows.into_iter().skip(start).take(per).enumerate() {
-            let y = 216 + j as i32 * 46;
-            let b = [2, y, 422, 46];
+        let per = ((self.height - 202) / 44) as usize;
+        let start = self.scroll_start(202, rows.len(), per);
+        let mut last = None;
+        for (j, Ranked { tier, id, kind }) in rows.into_iter().skip(start).take(per).enumerate() {
+            let y = 202 + j as i32 * 44;
+            let b = [2, y, 422, 44];
             let hot = self.hit(b, Detail(id.to_owned()));
-            let on = p.detail.as_deref() == Some(id);
-            if hot || on {
-                self.pane(b, 0, WELL, None)?;
+            if hot || p.detail.as_deref() == Some(id) {
+                self.wash(b, 0x453cb994, 0x10111b28, true)?;
             }
-            if on {
-                self.fill([2, y, 2, 46], SAGE)?;
-            }
-            self.fill([2, y, 422, 1], LINE)?;
-            self.label([6, y + 3, 28, 40], tier, 16, tone(tier), true)?;
-            self.icon([42, y + 8, 30, 30], id)?;
-            self.label([79, y + 3, 310, 40], name(p, id), 14, INK, false)?;
-            self.glyph([394, y + 15, 16, 16], Glyph::Next, MUTED)?;
+            self.fill([2, y, 422, 1], 0x20ffffff)?;
+            self.tier_edge(y, 44, tier, last != Some(tier))?;
+            last = Some(tier);
+            if p.tab == Tab::Augments { self.rarity([43, y+11, 3, 22], kind)?; }
+            self.slab([55, y+8, 28, 28], 3, 0x18ffffff, Some(0x24ffffff))?;
+            self.icon([56, y + 9, 26, 26], id)?;
+            self.text([94, y, 292, 44], name(p, id), 14, true, INK, false)?;
+            self.glyph([394, y + 15, 14, 14], Glyph::Next, MUTED)?;
         }
         Ok(())
     }
@@ -316,8 +305,6 @@ impl Canvas<'_> {
     }
 
     pub(super) fn recipes(&mut self) -> Result<(), String> {
-        self.button([13, 95, 196, 34], "Item tiers", Recipes(false), false)?;
-        self.button([217, 95, 196, 34], "Quick builds", Quick, false)?;
         let p = self.panel;
         let Some(c) = &p.catalog else {
             return self.empty(160);
@@ -328,29 +315,31 @@ impl Canvas<'_> {
             return self.empty(160);
         };
         let selected = p.component.as_ref().unwrap_or(first);
-        self.pane([2, 138, 422, 48], 0, RAIL, None)?;
         for (j, part) in parts.iter().enumerate() {
-            let b = [13 + j as i32 * 41, 147, 30, 30];
-            self.hit(inset(b, -3), Component(part.clone()));
+            let x = 3 + j as i32 * 42;
+            self.hit([x, 87, 42, 44], Component(part.clone()));
+            self.fill([x, 87, 1, 44], 0x20ffffff)?;
             if part == selected {
-                self.slab(inset(b, -2), 4, SAGE, None)?;
+                self.wash([x, 87, 42, 44], 0x42c5e39e, 0, false)?;
+                self.fill([x, 87, 42, 2], SAGE)?;
             }
-            self.icon(b, part)?;
+            self.icon([x+7, 95, 28, 28], part)?;
         }
-        self.icon([13, 194, 30, 30], selected)?;
-        self.label([51, 190, 360, 38], name(p, selected), 16, INK, false)?;
-        let pitch = ((self.height - 238) / 10).min(43);
-        for (i, part) in parts.iter().enumerate() {
-            let y = 230 + i as i32 * pitch;
-            let Some((id, _)) = items.iter().find(|(_, a)| {
-                matches!(a.composition.as_slice(),
-                [x,z] if (x==selected && z==part) || (x==part && z==selected))
-            }) else {
-                continue;
-            };
+        let recipes: Vec<_> = parts.iter().filter_map(|part| {
+            items.iter().find(|(_, a)| matches!(a.composition.as_slice(),
+                [x,z] if (x==selected && z==part) || (x==part && z==selected)))
+                .map(|(id, _)| (part, id))
+        }).collect();
+        self.wash([2, 131, 422, 36], 0x66356574, 0, true)?;
+        self.label([13, 131, 254, 36], name(p, selected), 16, INK, false)?;
+        self.label([276, 131, 136, 36], &format!("{} combinations", recipes.len()), 12, MUTED, true)?;
+        let pitch = ((self.height - 168) / 10).min(41);
+        for (i, (part, id)) in recipes.into_iter().enumerate() {
+            let y = 167 + i as i32 * pitch;
             let b = [2, y, 422, pitch];
             if self.hit(b, Detail(id.to_owned())) {
-                self.pane(b, 0, WELL, None)?;
+                self.wash(b, 0x483a8564, 0, true)?;
+                self.fill([2, y, 3, pitch], SAGE)?;
             }
             self.fill([2, y, 422, 1], LINE)?;
             self.label([10, y, 14, pitch], "+", 14, INK, true)?;
@@ -359,7 +348,7 @@ impl Canvas<'_> {
             self.glyph([184, y + pitch / 2 - 7, 14, 14], Glyph::Next, MUTED)?;
             let d = 30.min(pitch - 4);
             self.icon([204, y + (pitch - d) / 2, d, d], id)?;
-            self.label([241, y + 2, 174, pitch - 4], name(p, id), 14, INK, false)?;
+            self.text([241, y + 2, 174, pitch - 4], name(p, id), 13, true, INK, false)?;
         }
         Ok(())
     }

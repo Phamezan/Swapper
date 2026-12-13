@@ -134,7 +134,7 @@ const PARTS: i32 = 10_000;
 
 impl Panel {
     fn width(&self) -> i32 {
-        if !self.folded && ((self.tab == Tab::Comps && self.overview)
+        if !self.folded && ((self.tab == Tab::Comps && self.overview && self.comp_detail.is_none())
             || (self.tab == Tab::Augments && self.aug_overview))
         {
             1160
@@ -188,8 +188,12 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
             _ => 796,
         };
         ((game.height as f32 * 0.80 / scale) as i32).min(target)
-    } else if p.tab == Tab::Items && !p.item_list && p.quick.is_none() {
-        ((game.height as f32 * 0.80 / scale) as i32).min(670)
+    } else if p.tab == Tab::Items && !p.item_list {
+        ((game.height as f32 * 0.80 / scale) as i32).min(576)
+    } else if p.tab == Tab::Augments {
+        ((game.height as f32 * 0.80 / scale) as i32).min(730)
+    } else if p.tab == Tab::Comps {
+        ((game.height as f32 * 0.80 / scale) as i32).min(780)
     } else {
         ((game.height as f32 * 0.80 / scale) as i32).min(796)
     };
@@ -280,6 +284,7 @@ impl Input {
             keys.extend(48..=57);
             keys.extend(65..=90);
         } else {
+            keys.extend(49..=54);
             keys.extend([9, 33, 34, 37, 38, 39, 40, 46]);
         }
         for key in keys {
@@ -313,7 +318,7 @@ impl Input {
                 }
                 _ => (),
             }
-            p.offsets[p.tab as usize] = 0;
+            p.offsets[p.tab as usize] = p.search_offset();
         } else if let Some(i) = self.nav {
             let n = self.hits.len();
             if n == 0 {
@@ -322,6 +327,14 @@ impl Input {
             }
             match k {
                 27 => self.release(),
+                49..=54 => {
+                    let tab = Tab::enabled(p.settings).nth((k - 49) as usize);
+                    if let Some(tab) = tab {
+                        p.act(Action::Open(tab), None, false);
+                        self.release();
+                        self.hover = None;
+                    }
+                }
                 33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
                 13 | 32 | 46 => {
                     if let Some((_, a)) = self.hits.get(i) {
@@ -774,7 +787,18 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             panel.receive(change);
         }
         let r = renderer.as_mut().unwrap();
+        let previous = panel.comp_detail.clone();
         dirty |= input.poll(r.hwnd, &mut panel, game);
+        if panel.comp_detail != previous {
+            if let Some(id) = panel.comp_detail.clone().filter(|id| id.starts_with("lacasita:")) {
+                let tx = tx.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(Some(comp)) = crate::tft::tft_comp_detail(id).await {
+                        let _ = tx.send(data::Update::CompDetail(Box::new(comp)));
+                    }
+                });
+            }
+        }
         #[cfg(feature = "d2d")]
         if let Some(gpu) = &r.gpu {
             dirty |= gpu.animating();

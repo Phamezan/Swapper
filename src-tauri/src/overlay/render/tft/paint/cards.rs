@@ -36,12 +36,14 @@ impl Canvas<'_> {
         };
         let mut placed = None;
         let id = match &self.hover {
-            Some(Pin(id)) => {
+            Some(Pin(id) | CompDetail(Some(id))) => {
                 let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                     return Ok(());
                 };
-                let y = y.min(self.height - 211);
-                self.popover([x, y, 320, 208], RAIL, LINE)?;
+                let y = y.min(self.height - 250);
+                self.popover([x, y, 320, 246], RAIL, LINE)?;
+                self.wash([x+1, y+2, 318, 36], 0xcc155964, 0x6023394d, true)?;
+                self.fill([x+3, y, 314, 2], SAGE)?;
                 let mut team = c.units.clone();
                 let estimated = team.iter().any(|u| u.board_index.is_none());
                 if estimated {
@@ -59,7 +61,12 @@ impl Canvas<'_> {
                     MUTED,
                     true,
                 )?;
-                self.board(x + 160, y + 41, &team, false, true)?;
+                self.board(x + 160, y + 52, &team, false, true)?;
+                self.fill([x+1, y+215, 318, 1], LINE)?;
+                let action = if matches!(self.hover, Some(CompDetail(_))) { "View details" } else { "Click to pin" };
+                self.label([x+12, y+216, 129, 28], action, 12, MUTED, false)?;
+                let style = c.style.clone().unwrap_or_else(|| format!("{} units", team.len()));
+                self.text([x+151, y+216, 160, 28], &style, 13, true, INK, true)?;
                 return Ok(());
             }
             Some(Overview(all)) => {
@@ -192,6 +199,38 @@ impl Canvas<'_> {
                 })
                 .collect();
             lines = self.wrap(&plain, 290, 14)?;
+        }
+        if p.tab == Tab::Augments && catalog.assets.augments.contains_key(id) {
+            let kind = catalog.augment_tiers.get(id).copied().or(asset.tier).unwrap_or_default();
+            let rarity = match kind { 1 => "Silver", 2 => "Gold", 3 => "Prismatic", _ => "Augment" };
+            let rating = |provider| p.augments.iter()
+                .find(|r| r.augment_api_name == *id && r.provider == provider)
+                .and_then(|r| r.tier.as_deref());
+            let subtitle = rating(p.augment_source()).map_or_else(|| rarity.to_owned(),
+                |tier| format!("{rarity}    {tier} tier"));
+            lines.truncate(((self.height - 126) / 20) as usize);
+            let h = 122 + lines.len() as i32 * 20;
+            let y = y.min(self.height - h - 4);
+            self.popover([x, y, 320, h], RAISED, LINE)?;
+            self.rarity([x+3, y, 314, 3], kind)?;
+            self.icon([x+14, y+15, 36, 36], id)?;
+            self.label([x+60, y+10, 248, 24], &asset.name, 16, INK, false)?;
+            self.label([x+60, y+34, 248, 20], &subtitle, 12, MUTED, false)?;
+            self.fill([x+1, y+64, 318, 1], LINE)?;
+            for (j, line) in lines.iter().enumerate() {
+                self.label([x+14, y+75+j as i32*20, 292, 20], line, 14, MUTED, false)?;
+            }
+            let bottom = y+h-34;
+            self.fill([x+1, bottom, 318, 1], LINE)?;
+            for (i, provider) in [Source::TftAcademy, Source::MetaTft, Source::TftHandbook].into_iter().enumerate() {
+                let left = x+2+i as i32*106;
+                let icon = [left+29, bottom+9, 16, 16];
+                if provider == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
+                else { self.icon(icon, source(provider))?; }
+                let tier = rating(provider).unwrap_or("–");
+                self.text([left+48, bottom, 30, 34], tier, 14, true, reference::tone(tier), true)?;
+            }
+            return Ok(());
         }
         match self.hover {
             Some(Explore(stats::Edit::Exclude(..))) => hint = "Exclude from this question".into(),

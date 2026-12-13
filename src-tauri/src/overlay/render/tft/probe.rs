@@ -3,6 +3,35 @@ use crate::tft::model::Source;
 use std::path::Path;
 
 #[test]
+fn dock_numbers_follow_enabled_tabs_only_in_navigation() {
+    let mut p = Panel::default();
+    p.settings.pinned_comp = false;
+    let mut input = Input::default();
+    input.hits.push(([0; 4], Action::Open(Tab::Plan)));
+    input.nav = Some(0);
+    input.key(&mut p, 50);
+    assert_eq!(p.tab, Tab::Items);
+    p.search = true;
+    input.key(&mut p, 49);
+    assert_eq!(p.query, "1");
+    assert_eq!(p.tab, Tab::Items);
+}
+
+#[test]
+fn comp_detail_preserves_list_filters_and_scroll() {
+    let mut p = Panel::default();
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.query = "kayle".into();
+    p.scroll(4, 20);
+    p.act(Action::CompDetail(Some("guide".into())), None, false);
+    assert_eq!(p.offsets[Tab::Comps as usize], 0);
+    p.scroll(1, 3);
+    p.act(Action::CompDetail(None), None, false);
+    assert_eq!(p.offsets[Tab::Comps as usize], 4);
+    assert_eq!(p.query, "kayle");
+}
+
+#[test]
 fn overview_switches_are_independent() {
     let mut p = Panel::default();
     for (tab, wide) in [(Tab::Comps, false), (Tab::Augments, false), (Tab::Comps, true), (Tab::Augments, true)] {
@@ -290,12 +319,18 @@ fn stand_in() {
             save(label, &r, &p);
         }
         input.hover = None;
+        let mut pool = std::collections::BTreeSet::new();
+        for row in 0..=input.scroll_limit {
+            p.offsets[Tab::Plan as usize] = row;
+            show(&mut r, &mut p, &mut input, game);
+            for (_, action) in &input.hits {
+                if let Action::Add(id) = action { pool.insert(id.clone()); }
+            }
+        }
+        p.offsets[Tab::Plan as usize] = 0;
+        show(&mut r, &mut p, &mut input, game);
         assert_eq!(
-            input
-                .hits
-                .iter()
-                .filter(|(_, a)| matches!(a, Action::Add(_)))
-                .count(),
+            pool.len(),
             p.catalog
                 .as_ref()
                 .unwrap()
@@ -576,6 +611,9 @@ fn stand_in() {
             input.hover = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("quick-empty-{scale}-{opacity}"), &r, &p);
+            p.query = "kayle".into();
+            p.offsets[Tab::Items as usize] = p.search_offset();
+            show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Add(unit));
             p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
             show(&mut r, &mut p, &mut input, game);
@@ -1063,6 +1101,24 @@ fn compositor_probe() {
                 !g.carousel.is_empty(), !g.stage_tips.is_empty(), g.units.len() == 8)).cloned();
         p.restore();
         save(&mut r, "planner", &p, &mut input);
+        let pool = |input: &Input| input.hits.iter().filter_map(|(b, a)| {
+            if let Action::Add(id) = a { Some((*b, id.clone())) } else { None }
+        }).collect::<Vec<_>>();
+        let first = pool(&input);
+        assert_eq!(first.iter().take_while(|(b, _)| b[1] == first[0].0[1]).count(), 10);
+        assert_eq!(first[0].0[2], 40);
+        assert!(input.scroll_limit > 0);
+        p.scroll(1, input.scroll_limit);
+        save(&mut r, "pool-scroll", &p, &mut input);
+        assert_eq!(pool(&input)[0].1, first[10].1);
+        p.scroll(999, input.scroll_limit);
+        present(&mut r, &p, &mut input, game).unwrap();
+        let last = pool(&input).pop().unwrap().1;
+        p.query = p.catalog.as_ref().unwrap().assets.champions[&last].name.clone();
+        p.offsets[Tab::Plan as usize] = p.search_offset();
+        present(&mut r, &p, &mut input, game).unwrap();
+        assert!(pool(&input).iter().any(|(_, id)| id == &last));
+        p.query.clear();
         click(&r, &mut input, &mut p, game, Action::Cost(Some(3)));
         save(&mut r, "cost", &p, &mut input);
         let costs = &p.catalog.as_ref().unwrap().assets.champion_costs;
@@ -1078,6 +1134,7 @@ fn compositor_probe() {
         save(&mut r, "dock", &p, &mut input);
         input.hover = None;
         p.act(Action::Open(Tab::Comps), None, false);
+        p.comp_source = Some(Source::TftAcademy);
         save(&mut r, "comps", &p, &mut input);
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Pin(_))).map(|(_,a)| a.clone());
         assert!(input.hover.is_some());
@@ -1085,6 +1142,38 @@ fn compositor_probe() {
         p.settings.position = Some([2300, 400]);
         save(&mut r, "overlap", &p, &mut input);
         p.settings.position = None;
+        input.hover = None;
+        present(&mut r, &p, &mut input, game).unwrap();
+        let detail = input.hits.iter().find_map(|(_, a)| match a {
+            Action::CompDetail(Some(id)) => Some(id.clone()), _ => None,
+        }).unwrap();
+        click(&r, &mut input, &mut p, game, Action::CompDetail(Some(detail.clone())));
+        save(&mut r, "detail", &p, &mut input);
+        assert!(input.hits.iter().any(|(_, a)| a == &Action::Pin(detail.clone())));
+        click(&r, &mut input, &mut p, game, Action::CompDetail(None));
+        p.act(Action::Open(Tab::Items), None, false);
+        p.act(Action::Recipes(true), None, false);
+        p.component = Some("DA_Component_RecurveBow".into());
+        save(&mut r, "recipes", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Recipes(false));
+        save(&mut r, "item-tiers", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Quick);
+        p.act(Action::Add(EXPLORER_FIXTURE_UNIT.to_owned()), None, false);
+        p.held = ["RecurveBow", "BFSword"].map(|v| format!("DA_Component_{v}")).into();
+        p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
+        save(&mut r, "quick", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Recipes(true));
+        assert!(p.quick.is_none() && !p.item_list);
+        p.act(Action::Open(Tab::Augments), None, false);
+        save(&mut r, "augments", &p, &mut input);
+        input.hover = input.hits.iter().find_map(|(_, a)| matches!(a, Action::Detail(_)).then(|| a.clone()));
+        assert!(input.hover.is_some());
+        save(&mut r, "augment-hover", &p, &mut input);
+        input.hover = None;
+        click(&r, &mut input, &mut p, game, Action::Kind(Some(3)));
+        present(&mut r, &p, &mut input, game).unwrap();
+        input.hover = input.hits.iter().find_map(|(_, a)| matches!(a, Action::Detail(_)).then(|| a.clone()));
+        save(&mut r, "prismatic", &p, &mut input);
         input.hover = None;
         p.act(Action::Open(Tab::Explorer), None, false);
         save(&mut r, "miso", &p, &mut input);

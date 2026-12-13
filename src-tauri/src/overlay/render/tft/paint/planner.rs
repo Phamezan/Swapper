@@ -318,14 +318,6 @@ impl Canvas<'_> {
         self.roster(bar+45, None)
     }
 
-    fn unit_choice(&self, id: &str) -> Action {
-        if self.panel.tab == Tab::Explorer {
-            Explore(stats::Edit::AddUnit(id.to_owned(), Some(2)))
-        } else {
-            Add(id.to_owned())
-        }
-    }
-
     pub(super) fn pick_unit(&mut self) -> Result<(), String> {
         self.label([13, 96, 400, 36], "Pick a unit", 20, INK, false)?;
         self.roster(140, None)
@@ -334,63 +326,30 @@ impl Canvas<'_> {
     pub(super) fn roster(&mut self, bar: i32, picked: Option<&str>) -> Result<(), String> {
         let p = self.panel;
         self.search(bar, 400)?;
-        let Some(c) = &p.catalog else {
-            return self.empty(bar + 55);
-        };
-        let q = p.query.to_lowercase();
-        let mut list: Vec<_> = c
-            .assets
-            .champion_costs
-            .iter()
-            .filter_map(|(id, &cost)| {
-                if p.tab == Tab::Plan && p.cost.is_some_and(|n| n != cost) {
-                    return None;
-                }
-                let traits = c.champion_traits.get(id);
-                if cost == 0 && !traits.is_some_and(|t| !t.is_empty()) {
-                    return None;
-                }
-                let n = name(p, id);
-                let names = traits
-                    .into_iter()
-                    .flat_map(|m| m.keys())
-                    .map(|s| name(p, s))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let matched = matches_query(n, &q) || matches_query(&names, &q);
-                Some((id, cost, n, matched))
-            })
-            .collect();
-        list.sort_by_key(|row| (row.1, row.2));
+        let list = pool(p);
         if list.is_empty() {
             return self.empty(bar + 55);
         }
         let top = bar + 39;
-        let (cols, pitch) = roster_grid(self.height - top - 11, list.len());
+        let (cols, pitch) = (10, 40);
+        let visible = pool_rows(self.height - top);
+        let start = self.scroll_start(top, list.len().div_ceil(10), visible);
         let left = 213 - cols * pitch / 2;
-        for (j, (id, _, _, matched)) in list.into_iter().enumerate() {
+        for (j, (id, _, _, matched)) in list.into_iter().skip(start * 10).take(visible * 10).enumerate() {
             let x = left + j as i32 % cols * pitch;
             let y = top + j as i32 / cols * pitch;
-            let hot = self.hit([x, y, pitch, pitch], self.unit_choice(id));
+            let hot = self.hit([x, y, pitch, pitch], Add(id.clone()));
             let selected = picked.map_or_else(
                 || p.tab == Tab::Plan && p.units.iter().any(|u| &u.api_name == id),
                 |unit| unit == id,
             );
             let b = [x + 1, y + 1, pitch - 3, pitch - 3];
-            let highlighted = !q.is_empty() && matched;
+            let highlighted = !p.query.is_empty() && matched;
             if highlighted || selected {
                 self.slab(inset(b, -1), 6, SAGE, None)?;
             }
-            self.slab(
-                b,
-                5,
-                RAIL,
-                Some(if hot || selected || highlighted {
-                    SAGE
-                } else {
-                    self.cost(id)
-                }),
-            )?;
+            let edge = if hot || selected || highlighted { SAGE } else { self.cost(id) };
+            self.slab(b, 3, edge, None)?;
             self.icon(inset(b, 2), id)?;
             self.lock(b, id)?;
             if !matched && !hot {
@@ -400,52 +359,84 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn guide(&mut self, g: &Comp, y: i32) -> Result<(), String> {
-        let early: Vec<_> = g.early_units.iter().map(|u| u.api_name.clone()).collect();
-        let mut lines = Vec::new();
-        for (title, ids, d) in [
-            ("Early board", &early, 42),
-            ("Item priority", &g.carousel, 34),
-            ("Augments", &g.augments, 34),
-        ] {
-            if ids.is_empty() {
-                continue;
-            }
-            lines.push((title.to_owned(), &[][..], 26, INK));
-            for group in ids.chunks(408 / (d + 8)) {
-                lines.push((String::new(), group, d as i32 + 8, INK));
-            }
-            lines.push((String::new(), &[], 8, INK));
+    pub(super) fn guide(&mut self, g: &Comp, y: i32) -> Result<(), String> {
+        enum Row<'a> {
+            Title(&'static str),
+            Units(&'a [Unit]),
+            Parts(&'a [String], usize),
+            Augments(&'a [String]),
+            Tip(&'a str, String),
+            Divider,
         }
-        for tip in &g.stage_tips {
-            lines.push((tip.stage.clone(), &[], 26, INK));
-            for line in self.wrap(&tip.tip, 390, 14)? {
-                lines.push((line, &[], 20, MUTED));
+        let mut lines = Vec::new();
+        if g.early_units.is_empty() && g.stage_tips.is_empty() {
+            lines.push((Row::Title("Final board"), 28));
+            for group in g.units.chunks(9) { lines.push((Row::Units(group), 51)); }
+        }
+        if !g.early_units.is_empty() {
+            lines.push((Row::Title("Early board"), 28));
+            for group in g.early_units.chunks(9) { lines.push((Row::Units(group), 51)); }
+        }
+        if !g.carousel.is_empty() {
+            lines.push((Row::Title("Carousel priority"), 28));
+            for (i, group) in g.carousel.chunks(8).enumerate() {
+                lines.push((Row::Parts(group, i * 8), 38));
             }
-            lines.push((String::new(), &[], 16, INK));
+        }
+        if !g.augments.is_empty() {
+            lines.push((Row::Title("Key augments"), 28));
+            for group in g.augments.chunks(2) { lines.push((Row::Augments(group), 32)); }
+        }
+        if !g.stage_tips.is_empty() { lines.push((Row::Title("Stage plan"), 28)); }
+        for tip in &g.stage_tips {
+            if matches!(lines.last(), Some((Row::Tip(..), _))) {
+                lines.push((Row::Divider, 14));
+            }
+            for (i, line) in self.wrap(&tip.tip, 322, 13)?.into_iter().enumerate() {
+                lines.push((Row::Tip(if i == 0 { &tip.stage } else { "" }, line), 20));
+            }
         }
         let mut room = self.height - y - 6;
         let visible = lines
             .iter()
             .rev()
-            .take_while(|(_, _, h, _)| {
+            .take_while(|(_, h)| {
                 room -= *h;
                 room >= 0
             })
             .count();
         let start = self.scroll_start(y, lines.len(), visible);
         let mut top = y;
-        for (text, ids, h, color) in lines.into_iter().skip(start) {
-            if top + h > self.height - 6 {
-                break;
-            }
-            for (i, id) in ids.iter().enumerate() {
-                let b = [13 + i as i32 * h, top, h - 8, h - 8];
-                self.hit(b, Detail(id.clone()));
-                self.icon(b, id)?;
-            }
-            if !text.is_empty() {
-                self.text([12, top, 400, 20], &text, 14, color == INK, color, false)?;
+        for (row, h) in lines.into_iter().skip(start) {
+            if top + h > self.height - 6 { break; }
+            match row {
+                Row::Title(title) => {
+                    self.fill([13, top, 400, 1], LINE)?;
+                    self.text([13, top, 396, h], title, 13, true, MUTED, false)?;
+                }
+                Row::Units(units) => for (i, u) in units.iter().enumerate() {
+                    let b = [13+i as i32*45, top+2, 38, 42];
+                    let hot = self.hit(b, Detail(u.api_name.clone()));
+                    self.portrait(b, &u.api_name, hot)?;
+                },
+                Row::Parts(ids, offset) => for (i, id) in ids.iter().enumerate() {
+                    let x = 13+i as i32*49;
+                    self.label([x, top, 16, 30], &(offset+i+1).to_string(), 12, SAGE, true)?;
+                    let b = [x+17, top+2, 26, 26];
+                    self.hit(b, Detail(id.clone()));
+                    self.icon(b, id)?;
+                },
+                Row::Augments(ids) => for (i, id) in ids.iter().enumerate() {
+                    let x = 13+i as i32*200;
+                    self.hit([x, top, 198, 29], Detail(id.clone()));
+                    self.icon([x, top+2, 24, 24], id)?;
+                    self.label([x+30, top, 166, 28], name(self.panel, id), 12, INK, false)?;
+                },
+                Row::Divider => self.fill([13, top+7, 400, 1], 0x20ffffff)?,
+                Row::Tip(stage, text) => {
+                    self.text([13, top, 72, h], stage, 12, true, GOLD, false)?;
+                    self.label([88, top, 322, h], &text, 13, INK, false)?;
+                }
             }
             top += h;
         }
@@ -460,14 +451,51 @@ fn ranked_units<'a>(units: &'a [Unit], main: Option<&str>) -> Vec<&'a Unit> {
     ranked
 }
 
-fn roster_grid(height: i32, count: usize) -> (i32, i32) {
-    (10..=20)
-        .map(|cols| {
-            let rows = ((count as i32 + cols - 1) / cols).max(1);
-            (cols, (394 / cols).min(height / rows))
+fn pool(p: &Panel) -> Vec<(&String, u8, &str, bool)> {
+    let Some(c) = &p.catalog else {
+        return Vec::new();
+    };
+    let q = &p.query;
+    let mut list: Vec<_> = c
+        .assets
+        .champion_costs
+        .iter()
+        .filter_map(|(id, &cost)| {
+            if p.tab == Tab::Plan && p.cost.is_some_and(|n| n != cost) {
+                return None;
+            }
+            let traits = c.champion_traits.get(id);
+            if cost == 0 && !traits.is_some_and(|t| !t.is_empty()) {
+                return None;
+            }
+            let n = name(p, id);
+            if q.is_empty() { return Some((id, cost, n, true)); }
+            let names = traits
+                .into_iter()
+                .flat_map(|m| m.keys())
+                .map(|s| name(p, s))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let matched = matches_query(n, q) || matches_query(&names, q);
+            Some((id, cost, n, matched))
         })
-        .max_by_key(|&(cols, pitch)| (pitch, -cols))
-        .unwrap()
+        .collect();
+    list.sort_by_key(|row| (row.1, row.2));
+    list
+}
+
+impl Panel {
+    // Preserve the sorted grid and bring the first highlighted portrait into view.
+    pub(in crate::overlay::render::tft) fn search_offset(&self) -> usize {
+        if self.query.is_empty() || !(self.tab == Tab::Plan || self.tab == Tab::Items && self.quick.is_some()) {
+            return 0;
+        }
+        pool(self).iter().position(|row| row.3).unwrap_or_default() / 10
+    }
+}
+
+fn pool_rows(room: i32) -> usize {
+    ((room - 7) / 40).max(1) as usize
 }
 
 #[cfg(test)]
@@ -489,15 +517,9 @@ mod tests {
         assert_eq!(tones, [6, 5, 4, 3, 1]);
     }
     #[test]
-    fn full_roster_fits_without_paging() {
-        for height in [540, 576, 650, 691, 696] {
-            let available = height - if height < 650 { 438 } else { 495 };
-            for count in [1, 75, 94, 100, 120] {
-                let (cols, pitch) = roster_grid(available, count);
-                let rows = (count as i32 + cols - 1) / cols;
-                assert!(cols * pitch <= 394 && rows * pitch <= available);
-                assert!(pitch >= 17);
-            }
-        }
+    fn pool_keeps_ten_columns_and_scrolls_by_whole_rows() {
+        assert_eq!(pool_rows(696 - 484), 5);
+        assert_eq!(pool_rows(540 - 427), 2);
+        assert_eq!(pool_rows(540 - 431), 2);
     }
 }
