@@ -5,6 +5,7 @@ mod paint;
 mod plan;
 mod stats;
 mod text;
+mod tools;
 pub(super) use text::Type;
 
 use super::*;

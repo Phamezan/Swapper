@@ -4,6 +4,7 @@ mod planner;
 mod explorer;
 mod quick;
 mod reference;
+mod sheets;
 
 use super::{
     native::Glyph,
@@ -260,7 +261,8 @@ impl Canvas<'_> {
                 Some(false) => "Find item",
                 None => "Find a result",
             },
-            _ => "Search augments",
+            Tab::Tools => "Find odds, rewards, loot or a trait",
+            Tab::Augments => "Search augments",
         };
         let text = if p.search_failed {
             "Keys unavailable".into()
@@ -376,6 +378,7 @@ impl Canvas<'_> {
                 Tab::Items => Glyph::Bag,
                 Tab::Augments => Glyph::Crystal,
                 Tab::Explorer => Glyph::Chart,
+                Tab::Tools => Glyph::Die,
             };
             self.glyph([x + 14, 12, 20, 20], glyph, if on { SAGE } else { MUTED })?;
         }
@@ -394,7 +397,15 @@ impl Canvas<'_> {
                 },
                 Fold,
             )?;
-            if p.tab == Tab::Items && (p.item_list || p.quick.is_some()) {
+            if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
+                let (title, back) = if p.tools.calculator {
+                    ("Roll odds", tools::Edit::Calculator(false))
+                } else {
+                    (tools::DATA.sheets[i].title.as_str(), tools::Edit::Open(None))
+                };
+                self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
+                self.label([52, 44, 325, 42], title, 16, INK, false)?;
+            } else if p.tab == Tab::Items && (p.item_list || p.quick.is_some()) {
                 self.action([10, 49, 32, 32], Glyph::Back, Recipes(true))?;
                 self.label([52, 44, 200, 42], if p.item_list { "Item tiers" } else { "Quick builds" }, 16, INK, false)?;
             } else {
@@ -403,6 +414,7 @@ impl Canvas<'_> {
             match p.tab {
                 Tab::Plan => self.planner()?,
                 Tab::Explorer => self.explorer()?,
+                Tab::Tools => self.sheets()?,
                 Tab::Comps => self.comps()?,
                 Tab::Items if p.quick.is_some() => self.quick_builds()?,
                 Tab::Items if !p.item_list => self.recipes()?,

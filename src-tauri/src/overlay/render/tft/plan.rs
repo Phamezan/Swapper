@@ -10,6 +10,7 @@ pub(super) enum Tab {
     Items,
     Augments,
     Explorer,
+    Tools,
 }
 
 impl Tab {
@@ -20,6 +21,7 @@ impl Tab {
             (Self::Items, s.item_tiers),
             (Self::Augments, s.augment_tiers),
             (Self::Explorer, true),
+            (Self::Tools, true),
         ]
         .into_iter()
         .filter_map(|(tab, on)| on.then_some(tab))
@@ -31,6 +33,7 @@ impl Tab {
             Self::Augments => "Augments",
             Self::Items => "Items",
             Self::Explorer => "Stats explorer",
+            Self::Tools => "Tools",
         }
     }
 }
@@ -38,6 +41,7 @@ impl Tab {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Action {
     Open(Tab),
+    Tool(super::tools::Edit),
     Inspect,
     Explore(super::stats::Edit),
     Fold,
@@ -82,7 +86,8 @@ pub(super) struct Panel {
     pub query: String,
     pub tier: Option<String>,
     pub kind: Option<u8>,
-    pub offsets: [usize; 5],
+    pub offsets: [usize; 6],
+    pub tools: super::tools::Tools,
     pub inspect: bool,
     pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
@@ -203,6 +208,18 @@ impl Panel {
             return;
         }
         match action {
+            Tool(edit) => {
+                if matches!(edit, super::tools::Edit::Open(_) | super::tools::Edit::Calculator(_)) {
+                    self.offsets[Tab::Tools as usize] = 0;
+                }
+                if matches!(edit, super::tools::Edit::Calculator(true))
+                    && !self.units.iter().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
+                {
+                    self.tools.unit = self.units.first().map(|u| u.api_name.clone());
+                    self.tools.inputs[1] = 0;
+                }
+                self.tools.edit(edit);
+            }
             Inspect => self.inspect = !self.inspect,
             Explore(edit) => {
                 self.query.clear();
@@ -289,6 +306,9 @@ impl Panel {
             Open(tab) => {
                 self.inspect = false;
                 self.stats.picker = None;
+                if tab == Tab::Tools {
+                    self.tools.edit(super::tools::Edit::Open(None));
+                }
                 self.tier = None;
                 self.kind = None;
                 self.folded = false;
@@ -392,7 +412,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             Tab::enabled(s).collect::<Vec<_>>(),
-            [Tab::Plan, Tab::Comps, Tab::Augments, Tab::Explorer]
+            [Tab::Plan, Tab::Comps, Tab::Augments, Tab::Explorer, Tab::Tools]
         );
         assert!(!s.stage_tips);
     }

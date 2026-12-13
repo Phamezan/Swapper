@@ -74,6 +74,7 @@ impl Canvas<'_> {
                 let Some(id) = p.stats.question.items.get(*i) else { return Ok(()) };
                 id
             }
+            Some(Tool(tools::Edit::Unit(id))) => id,
             Some(Unhold(Some(i))) => {
                 let Some(id) = p.held.get(*i) else { return Ok(()) };
                 id

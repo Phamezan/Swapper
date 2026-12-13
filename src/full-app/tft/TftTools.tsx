@@ -17,7 +17,7 @@ import { assetName, type Assets } from "./model";
 import { rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, recipeId, rewardId, type ToolHit } from "./toolsSearch";
 import {
-  COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
+  bundleQty, COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
   FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
   PVE_GROUPS, RATING_ICONS, RATING_SOURCES, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_BAG, SHOP_COSTS, SHOP_LEVELS,
   TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
@@ -580,19 +580,6 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
   </>;
   if (table.id === "eight-bit") return <Track rows={EIGHT_BIT} current="eight-bit" onOpen={onOpen} matches={matches} />;
   return <Encounters onOpen={onOpen} matches={matches} />;
-}
-
-function bundleQty(name: string, when: string) {
-  const known: Record<string, string> = {
-    "Heartsteel|2-1 Base": "7 gold",
-    "Heartsteel|Plus 3-2, 4-2": "2 gold",
-    "Ionic Spark|2-1 Base": "7 gold",
-    "Ionic Spark|Plus 3-2, 4-2": "10 gold",
-    "K/DA|2-1 Base": "2 duplicators 10 gold",
-    "Pentakill|2-1 Base": "7 gold",
-    "True Damage|4-2 Base": "2 gold",
-  };
-  return known[`${name}|${when}`] ?? "";
 }
 
 function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {

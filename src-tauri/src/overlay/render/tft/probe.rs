@@ -92,14 +92,11 @@ fn shot(path: &Path, game: Bounds, bg: &Renderer, r: &Renderer, p: &Panel) {
         px.swap(0, 2);
         px[3] = 255;
     }
-    image::save_buffer(
-        path,
-        &output,
-        game.width as u32,
-        game.height as u32,
-        image::ColorType::Rgba8,
-    )
-    .unwrap();
+    use image::{codecs::png::{CompressionType, FilterType, PngEncoder}, ImageEncoder};
+    let out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+    PngEncoder::new_with_quality(out, CompressionType::Fast, FilterType::NoFilter)
+        .write_image(&output, game.width as u32, game.height as u32, image::ExtendedColorType::Rgba8)
+        .unwrap();
 }
 
 fn backdrop(game: Bounds) -> Renderer {
@@ -483,6 +480,21 @@ fn stand_in() {
                     save(&format!("small-{scale}-{opacity}"), &r, &p);
                 }
             }
+            p.act(Action::Explore(Edit::View(View::Builds)), None, false);
+            p.act(Action::Explore(Edit::Add(vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()])), None, false);
+            p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("two-items-{scale}-{opacity}"), &r, &p);
+            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Condition(_, true)))).unwrap().1.clone();
+            click(&r, &mut input, &mut p, game, exclude);
+            p.stats.result = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("loading-{scale}-{opacity}"), &r, &p);
+            p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("offline-{scale}-{opacity}"), &r, &p);
+            click(&r, &mut input, &mut p, game, Action::Explore(Edit::Undo));
+            assert!(p.stats.question.conditions.is_empty());
             p.act(Action::Open(Tab::Items), None, false);
             p.act(Action::Recipes(true), None, false);
             show(&mut r, &mut p, &mut input, game);
@@ -496,6 +508,31 @@ fn stand_in() {
             save(&format!("quick-{scale}-{opacity}"), &r, &p);
             click(&r, &mut input, &mut p, game, Action::Unhold(None));
             p.act(Action::Recipes(true), None, false);
+            p.act(Action::Open(Tab::Tools), None, false);
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("tools-{scale}-{opacity}"), &r, &p);
+            for (i, sheet) in tools::DATA.sheets.iter().enumerate() {
+                p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
+                show(&mut r, &mut p, &mut input, game);
+                if opacity == 100 {
+                    save(&format!("sheet-{}-{scale}", sheet.id), &r, &p);
+                }
+                if sheet.id == "shop" {
+                    click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Calculator(true)));
+                    if let Some(unit) = p.units.iter().find(|u| u.api_name == "DA_Kayle19") {
+                        p.tools.edit(tools::Edit::Unit(unit.api_name.clone()));
+                    }
+                    p.tools.inputs = [8, 3, 46];
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("roll-{scale}-{opacity}"), &r, &p);
+                }
+                if sheet.id == "augment-odds" {
+                    click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Odds(0, 1)));
+                    show(&mut r, &mut p, &mut input, game);
+                    p.tools.edit(tools::Edit::Odds(0, 0));
+                }
+            }
             p.comp_source = None;
             p.aug_source = None;
         }
