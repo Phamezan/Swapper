@@ -10,7 +10,7 @@
   z-index: 50; display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: start; gap: 12px;
   box-sizing: border-box; max-width: min(316px, calc(100vw - 24px)); padding: 14px 16px 14px 10px;
   border: 1px solid rgb(197 227 158 / .35); border-radius: var(--ui-radius-md);
-  /* Sage aura behind Puffball, over the frosted obsidian surface. */
+  /* Sage aura behind Miso, over the frosted obsidian surface. */
   background: radial-gradient(110px 90px at 34px 34px, rgb(197 227 158 / .13), transparent 72%), rgb(20 20 25 / .92);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 4px 10px rgb(0 0 0 / .35), 0 24px 60px -12px rgb(0 0 0 / .7);

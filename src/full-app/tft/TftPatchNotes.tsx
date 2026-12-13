@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
-import { Puffball } from "../ui/Puffball";
+import { MisoSprite } from "../ui/DashboardEmpty";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { SOURCE_ICONS, type Assets } from "./model";
@@ -83,7 +83,7 @@ export default function TftPatchNotes() {
   const rail = useMemo(() => tftRail(notes?.sections ?? [], patchAssets), [notes, patchAssets]);
 
   if (!article || !notes || !overview) return <div className="pn-page tft-pn">
-    {error ? <EmptyState artwork={<Puffball state="error" size={108} />} title="Couldn't load patch notes"><p>{error}</p>
+    {error ? <EmptyState artwork={<MisoSprite state="sad" size="md" />} title="Couldn't load patch notes"><p>{error}</p>
       <Button variant="ghost" className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</Button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
   </div>;

@@ -7,7 +7,9 @@ export type MisoState =
   | "loaf"
   | "loaf-asleep"
   | "stretch-yawn"
-  | "perk-up";
+  | "perk-up"
+  | "sad"
+  | "busy";
 
 export type MisoStateDef = {
   row: number;
@@ -15,7 +17,7 @@ export type MisoStateDef = {
   label: string;
 };
 
-// Grid is 8 columns of 192x208 cells, one row per state (exact timings from mockup).
+// Grid is 8 columns of 192x208 cells, 8 rows (one row per state, timings from states.json).
 export const MISO_STATES: Record<MisoState, MisoStateDef> = {
   sit: { row: 0, times: [1500, 100, 130, 320, 220, 730], label: "Miso sitting" },
   "lick-paw": { row: 1, times: [740, 220, 300, 220, 260, 440], label: "Miso grooming a paw" },
@@ -27,6 +29,8 @@ export const MISO_STATES: Record<MisoState, MisoStateDef> = {
     label: "Miso stretching and yawning",
   },
   "perk-up": { row: 5, times: [900, 120, 160, 400, 240, 480], label: "Miso perked up" },
+  sad: { row: 6, times: [760, 260, 300, 440, 380, 660], label: "Miso looking sad" },
+  busy: { row: 7, times: [160, 130, 160, 160, 130, 160], label: "Miso busy" },
 };
 
 // Hero idle routine: mostly loaf-asleep with occasional sit / lick-paw / loaf variety.
@@ -38,6 +42,12 @@ export const MISO_IDLE_CYCLE: readonly (readonly [MisoState, number])[] = [
   ["loaf-asleep", 3],
   ["sit", 1],
   ["loaf", 1],
+];
+
+// Empty-card idle routine: sit with occasional lick-paw variety.
+export const MISO_SIT_CYCLE: readonly (readonly [MisoState, number])[] = [
+  ["sit", 3],
+  ["lick-paw", 1],
 ];
 
 export function buildMisoTiming(times: readonly number[]) {

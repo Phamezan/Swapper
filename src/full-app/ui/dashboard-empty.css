@@ -44,7 +44,7 @@
   line-height: 1.15;
 }
 
-/* Miso spritesheet player: crisp 1x (192x208), 0.75x (144x156) on short windows, 0.5x (96x104) compact. */
+/* Miso spritesheet player: crisp integer scales of 192x208 (hero 1x, 0.75x short, md 5/8x, sm 1/2x, xs 5/16x). */
 .ui-miso {
   --cell-w: 192px;
   --cell-h: 208px;
@@ -56,9 +56,19 @@
   user-select: none;
 }
 
+.ui-miso-md {
+  --cell-w: 120px;
+  --cell-h: 130px;
+}
+
 .ui-miso-sm {
   --cell-w: 96px;
   --cell-h: 104px;
+}
+
+.ui-miso-xs {
+  --cell-w: 60px;
+  --cell-h: 65px;
 }
 
 .ui-miso-sheet {
@@ -67,7 +77,7 @@
   height: var(--cell-h);
   background-image: url("../../assets/miso.webp");
   background-repeat: no-repeat;
-  background-size: calc(var(--cell-w) * 8) calc(var(--cell-h) * 6);
+  background-size: calc(var(--cell-w) * 8) calc(var(--cell-h) * 8);
   background-position: 0 calc(var(--row, 0) * var(--cell-h) * -1);
   image-rendering: auto;
   will-change: transform;
@@ -97,7 +107,9 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-miso-sheet {
     animation: none !important;
-    background-position: 0 0 !important;
     transform: none !important;
+  }
+  .ui-dash-empty .ui-miso-hero .ui-miso-sheet {
+    background-position: 0 0 !important;
   }
 }

@@ -13,7 +13,8 @@ import { ChampionIcon } from "../runes/ChampionIcon";
 import type { ChampionOption } from "../runes/types";
 import { PageHeader } from "./ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
-import { Puffball } from "./ui/Puffball";
+import { MisoSprite } from "./ui/DashboardEmpty";
+import { MISO_SIT_CYCLE } from "./ui/dashboardEmptyModel";
 import { SearchField as SharedSearchField } from "@/components/ui/search-field";
 import { fmtCompact, fmtCount } from "./ui/format";
 import {
@@ -469,7 +470,7 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
               )}
               {native && !view && !error && <Skeleton label="Loading your library" rows={3} height={64} />}
               {view && library.length === 0 && (
-                <EmptyState artwork={<Puffball state="empty" size={104} />} title="No mods yet">Add a .fantome or .modpkg file, or install one from Browse.</EmptyState>
+                <EmptyState artwork={<MisoSprite cycle={MISO_SIT_CYCLE} size="md" />} title="No mods yet">Add a .fantome or .modpkg file, or install one from Browse.</EmptyState>
               )}
               {library.length > 0 && <>
                 <div className="cm-filters">
