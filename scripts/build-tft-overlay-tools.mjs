@@ -5,11 +5,22 @@ import { AUGMENT_LOOT, SOLO_ROUNDS } from "../src/full-app/tft/augmentLootData.t
 import { AUGMENT_OPENING, secondTierOdds, thirdTierOdds } from "../src/full-app/tft/augmentOdds.ts";
 import { CHEAT_CODE_STAGES } from "../src/full-app/tft/cheatCodeData.ts";
 import { EMBLEMS } from "../src/full-app/tft/emblemData.ts";
-import { lootReward } from "../src/full-app/tft/lootIcons.ts";
+import { LOOT_ICONS, lootReward } from "../src/full-app/tft/lootIcons.ts";
 
+// TFTAcademy's loot PNG URLs serve AVIF. Use the same rewards from the
+// desktop orb tables, which the native PNG/WebP decoder can read.
+const lootArt = new Map([
+  [LOOT_ICONS.gold, "assistgivegold"],
+  [LOOT_ICONS.component, "assistrandomcomponent"],
+  [LOOT_ICONS.artifactAnvil, "t_armorykeyornn"],
+  [LOOT_ICONS.completedAnvil, "t_armorykeycompleted"],
+  [LOOT_ICONS.componentAnvil, "t_armorykeycomponent"],
+  ...T.COST_ICONS.map((url, i) => [url, "doubleup_assistarmory_champ_" + (i + 1) + "c"]),
+]);
 const art = {};
 function icon(url) {
   if (!url?.startsWith("https://")) return;
+  if (url.startsWith("https://assets.tftacademy.com/loot/")) return lootArt.get(url);
   const id = url.split("/").pop().split(".")[0];
   art[id] = url;
   return id;
@@ -51,7 +62,7 @@ const groups = {
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     row(g.blurb),
     ...g.bundles.map(b => {
-      const ids = b.icons.map(icon);
+      const ids = b.icons.map(url => url.split("/").pop().split(".")[0]);
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
       return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join("   "), "",
         ids.filter(id => !extras[id] && id !== "DA_GoldCoin" && id !== "championduplicator_i"));
@@ -64,7 +75,7 @@ for (const a of AUGMENT_LOOT) {
     const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "");
     const label = emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown";
     const chance = r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
-    const icons = r.emblem ? [r.emblem] : prizeIcons(r.rewards);
+    const icons = r.emblem ? [icon(emblem?.icon) ?? r.emblem] : prizeIcons(r.rewards);
     return { ...row(label, chance, icons), condition, unit: r.unit, stars: r.stars };
   })));
 }

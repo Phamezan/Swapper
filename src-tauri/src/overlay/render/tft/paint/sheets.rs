@@ -33,7 +33,9 @@ impl Canvas<'_> {
                 || (s.id == "shop" && matches_query("Roll odds calculator", &p.query))
                 || s.groups.iter().any(|g| {
                     matches_query(&g.title, &p.query)
-                        || g.rows.iter().any(|r| matches_query(&r.label, &p.query) || matches_query(&r.condition, &p.query))
+                        || g.rows.iter().any(|r| {
+                            matches_query(&r.label, &p.query) || matches_query(&r.condition, &p.query)
+                        })
                 });
             if !matched {
                 continue;
