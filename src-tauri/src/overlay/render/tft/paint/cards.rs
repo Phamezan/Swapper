@@ -81,8 +81,12 @@ impl Canvas<'_> {
                 return self.label([x, 3, 118, 36], tab.title(), 14, INK, true);
             }
             Some(BuildItem(id, _)) => id,
-            Some(Explore(stats::Edit::Pick(true))) => &p.stats.question.unit,
+            Some(Explore(stats::Edit::Pick(stats::Picker::Unit))) => &p.stats.question.unit,
             Some(Explore(stats::Edit::Unit(id, _) | stats::Edit::Condition(id, _))) => id,
+            Some(Explore(stats::Edit::Clear(i))) => {
+                let Some((id, _, _)) = p.stats.question.conditions.get(*i) else { return Ok(()) };
+                id
+            }
             Some(Explore(stats::Edit::Add(ids))) => {
                 let Some(id) = ids.first() else { return Ok(()) };
                 id
@@ -173,7 +177,9 @@ impl Canvas<'_> {
         match self.hover {
             Some(Explore(stats::Edit::Condition(_, true))) => hint = "Exclude from this question".into(),
             Some(Explore(stats::Edit::Condition(_, false))) => hint = "Include in this question".into(),
-            Some(Explore(stats::Edit::Remove(_)) | Unhold(Some(_))) => hint = "Click to remove".into(),
+            Some(Explore(stats::Edit::Remove(_) | stats::Edit::Clear(_)) | Unhold(Some(_))) => {
+                hint = "Click to remove".into()
+            }
             Some(BuildItem(..)) => hint = "Click to use this build".into(),
             _ => (),
         }

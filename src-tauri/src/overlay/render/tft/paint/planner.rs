@@ -315,33 +315,17 @@ impl Canvas<'_> {
         if list.is_empty() {
             return self.empty(bar + 55);
         }
-        let mut top = bar + 39;
-        if p.tab != Tab::Plan && picked.is_none() && !p.units.is_empty() {
-            let on_board = |id: &str| p.units.iter().any(|u| u.api_name == id);
-            self.label([13, top, 400, 26], "On your board", 14, MUTED, false)?;
-            top += 28;
-            for (i, unit) in p.units.iter().enumerate() {
-                let b = [16 + i as i32 % 10 * 39, top + i as i32 / 10 * 39, 36, 36];
-                let id = &unit.api_name;
-                let hot = self.hit(b, self.unit_choice(id));
-                self.slab(b, 5, if hot { SAGE } else { self.cost(id) }, None)?;
-                self.icon(inset(b, 2), id)?;
-                if !hot && list.iter().any(|r| r.0 == id && !r.3) {
-                    self.slab(b, 5, 0xb70b0b0d, None)?;
-                }
-            }
-            top += p.units.len().div_ceil(10) as i32 * 39 + 6;
-            list.retain(|row| !on_board(row.0));
-            self.label([13, top, 400, 26], "Other champions", 14, MUTED, false)?;
-            top += 28;
-        }
+        let top = bar + 39;
         let (cols, pitch) = roster_grid(self.height - top - 11, list.len());
         let left = 213 - cols * pitch / 2;
         for (j, (id, _, _, matched)) in list.into_iter().enumerate() {
             let x = left + j as i32 % cols * pitch;
             let y = top + j as i32 / cols * pitch;
             let hot = self.hit([x, y, pitch, pitch], self.unit_choice(id));
-            let selected = picked.map_or_else(|| p.units.iter().any(|u| &u.api_name == id), |unit| unit == id);
+            let selected = picked.map_or_else(
+                || p.tab == Tab::Plan && p.units.iter().any(|u| &u.api_name == id),
+                |unit| unit == id,
+            );
             let b = [x + 1, y + 1, pitch - 3, pitch - 3];
             let highlighted = !q.is_empty() && matched;
             if highlighted || selected {
