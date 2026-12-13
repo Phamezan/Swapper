@@ -500,7 +500,7 @@ fn stand_in() {
                     save(&format!("source-{label}-{scale}-{opacity}"), &r, &p);
                 }
             }
-            use stats::{Edit, View};
+            use stats::{Edit, Picker, View};
             p.act(Action::Open(Tab::Plan), None, false);
             show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Open(Tab::Explorer));
@@ -519,8 +519,10 @@ fn stand_in() {
                 (Edit::View(View::Items), "explorer"),
                 (Edit::View(View::Builds), "builds"),
                 (Edit::View(View::Units), "units"),
-                (Edit::Pick(true), "pick-unit"),
-                (Edit::Pick(false), "pick-item"),
+                (Edit::View(View::Teams), "teams"),
+                (Edit::Pick(Picker::Filter), "filter"),
+                (Edit::Pick(Picker::Unit), "pick-unit"),
+                (Edit::Pick(Picker::Item), "pick-item"),
             ] {
                 p.act(Action::Explore(edit), None, false);
                 p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
@@ -559,7 +561,7 @@ fn stand_in() {
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
             }
             p.stats.result = Some(Ok(stats::Report {
-                games: 0, avg: 0., patch: String::new(), adjusted: false, stale: false, rows: vec![],
+                games: 0, avg: 0., patch: String::new(), ranks_used: None, stale: false, rows: vec![],
             }));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("no-results-{scale}-{opacity}"), &r, &p);
@@ -831,4 +833,149 @@ fn dragging_the_bar_moves_and_a_double_click_resets() {
     assert!(!input.press_bar(&mut p, 1_050, from, panel));
     assert!(input.press_bar(&mut p, 1_100, from, panel));
     assert_eq!(p.settings.position, None);
+}
+
+#[test]
+#[ignore = "Explorer stand-in probe saving screenshots at 1080p and 1440p"]
+fn explorer_probe() {
+    use stats::{Edit, Picker, View};
+    let root = std::env::var_os("SWAPPER_DATA_DIR")
+        .expect("Set SWAPPER_DATA_DIR to a scratch data folder");
+    let dir = std::env::var_os("SWX_OUT_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(&root).join("shots"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    let guide = p
+        .comps
+        .iter()
+        .find(|g| g.name == "Lucky Kayle")
+        .or_else(|| p.comps.iter().find(|g| g.units.len() >= 7))
+        .cloned();
+    p.guide = guide;
+    p.restore();
+
+    let show = |r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds| {
+        present(r, p, input, game).unwrap();
+        assert!(r.surface.as_ref().unwrap().tft_text.is_some());
+        let height = layout(game, p).height;
+        let width = p.width();
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= width && y + h <= height,
+                "clipped {action:?} at {x},{y} ({w}x{h}) in {width}x{height}"
+            );
+        }
+    };
+
+    for height in [1080, 1440] {
+        let game = Bounds {
+            x: -20000,
+            y: -20000,
+            width: height * 16 / 9,
+            height,
+        };
+        let bg = backdrop(game);
+        let mut r = Renderer::create(true).unwrap();
+        let mut input = Input::default();
+        p.configure(TftSettings {
+            enabled: true,
+            opacity: 100,
+            ..Default::default()
+        });
+        let save = |label: &str, r: &Renderer, p: &Panel| {
+            shot(&dir.join(format!("{height}-{label}.png")), game, &bg, r, p)
+        };
+
+        // 1. Empty picker (with units on board, verifying "On your board" is gone).
+        p.act(Action::Open(Tab::Explorer), None, false);
+        p.act(Action::Explore(Edit::Reset), None, false);
+        input.hover = None;
+        show(&mut r, &mut p, &mut input, game);
+        save("empty-picker", &r, &p);
+
+        // Quick builds empty picker.
+        p.act(Action::Open(Tab::Items), None, false);
+        p.act(Action::Quick, None, false);
+        show(&mut r, &mut p, &mut input, game);
+        save("quick-empty-picker", &r, &p);
+
+        // 2. Pick Kayle and capture Items, Builds, Units, Teams, Teams-hover.
+        p.act(Action::Open(Tab::Explorer), None, false);
+        p.act(Action::Explore(Edit::Unit("DA_Kayle19".into(), 2)), None, false);
+        for (view, label) in [
+            (View::Items, "view-items"),
+            (View::Builds, "view-builds"),
+            (View::Units, "view-units"),
+            (View::Teams, "view-teams"),
+        ] {
+            p.act(Action::Explore(Edit::View(view)), None, false);
+            p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+            input.hover = None;
+            show(&mut r, &mut p, &mut input, game);
+            save(label, &r, &p);
+            if view == View::Items {
+                p.scroll(999, input.scroll_limit);
+                show(&mut r, &mut p, &mut input, game);
+                save("view-items-small", &r, &p);
+                p.offsets[Tab::Explorer as usize] = 0;
+            }
+            if view == View::Teams {
+                input.hover = input
+                    .hits
+                    .iter()
+                    .find(|(_, a)| matches!(a, Action::Pin(_)))
+                    .map(|h| h.1.clone());
+                show(&mut r, &mut p, &mut input, game);
+                save("view-teams-hover", &r, &p);
+                input.hover = None;
+            }
+        }
+
+        // 3. Rank and days controls open.
+        p.act(Action::Explore(Edit::View(View::Items)), None, false);
+        p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+        p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
+        show(&mut r, &mut p, &mut input, game);
+        save("filter-open", &r, &p);
+        p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
+
+        // 4. Unit with two items.
+        p.act(Action::Explore(Edit::View(View::Builds)), None, false);
+        p.act(
+            Action::Explore(Edit::Add(vec![
+                "DA_GuinsoosRageblade".into(),
+                "DA_JeweledGauntlet".into(),
+            ])),
+            None,
+            false,
+        );
+        p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+        show(&mut r, &mut p, &mut input, game);
+        save("two-items", &r, &p);
+
+        // 5. Three exclusions.
+        p.act(Action::Explore(Edit::Unit("DA_Kayle19".into(), 2)), None, false);
+        p.act(Action::Explore(Edit::View(View::Items)), None, false);
+        for item in ["DA_SteraksGage", "DA_Deathblade", "DA_HextechGunblade"] {
+            p.act(Action::Explore(Edit::Condition(item.into(), true)), None, false);
+        }
+        p.stats.result = Some(Ok(stats::fixture(&stats::Question {
+            unit: "DA_Kayle19".into(),
+            ..Default::default()
+        })));
+        show(&mut r, &mut p, &mut input, game);
+        save("three-exclusions", &r, &p);
+
+        r.hide();
+    }
 }
