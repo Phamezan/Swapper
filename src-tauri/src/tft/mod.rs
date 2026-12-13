@@ -119,7 +119,27 @@ async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {
     load_catalog(root, refresh, None).await
 }
 
+static UNLOCKS: Cache = Cache::new("metatft-unlocks-19.json");
+
 async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>) -> Result<Catalog, String> {
+    let mut catalog = cached_catalog(root, refresh, set).await?;
+    if catalog.assets.set == 19 {
+        let fetch = async {
+            let lookup = get_json("https://data.metatft.com/lookups/TFTSet19_latest_en_us.json").await?;
+            parse::unlocks(&lookup)
+        };
+        if let Ok(rows) = UNLOCKS.load(root, refresh, now(), fetch).await {
+            for (id, condition) in rows {
+                if let Some(card) = catalog.assets.champion_cards.get_mut(&id) {
+                    card.unlock = Some(condition);
+                }
+            }
+        }
+    }
+    Ok(catalog)
+}
+
+async fn cached_catalog(root: &Path, refresh: bool, set: Option<u32>) -> Result<Catalog, String> {
     let result = CATALOG.load(root, refresh, now(), fetch_catalog(set)).await;
     if refresh {
         return result;

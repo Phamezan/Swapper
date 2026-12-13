@@ -16,6 +16,8 @@ fn fits_above_shop() {
                 let mut p = Panel::default();
                 p.settings.scale = scale;
                 p.settings.side = side;
+                p.tab = Tab::Comps;
+                p.overview = true;
                 let (b, _, h) = layout(game, &p);
                 assert!(h >= 501 && b.x >= game.x && b.x + b.width <= game.x + game.width);
                 assert!(b.y + b.height <= game.y + height * 85 / 100);
@@ -26,8 +28,14 @@ fn fits_above_shop() {
 
 fn click(r: &Renderer, input: &mut Input, p: &mut Panel, game: Bounds, a: Action) {
     let (b, s, _) = layout(game, p);
-    let [x, y, w, h] = input.hits.iter().find(|(_, act)| *act == a).unwrap().0;
-    let x = ((x + w / 2) as f32 * s) as isize;
+    let [x, y, w, h] = input
+        .hits
+        .iter()
+        .rev()
+        .find(|(_, act)| *act == a)
+        .unwrap_or_else(|| panic!("Missing control {a:?}"))
+        .0;
+    let x = ((x + p.offset() + w / 2) as f32 * s) as isize;
     let y = ((y + h / 2) as f32 * s) as isize;
     assert!(x < b.width as isize && y < b.height as isize);
     unsafe {
@@ -99,6 +107,24 @@ fn backdrop(game: Bounds) -> Renderer {
     let h = game.height;
     unsafe {
         status(GdipGraphicsClear(surface.graphics, 0xff293334)).unwrap();
+        for row in 0..28 {
+            for col in 0..46 {
+                let color = [0xff395b51, 0xffa77e47, 0xff635a75, 0xff40556f, 0xff876862]
+                    [(row * 17 + col * 13 + row * col) % 5];
+                surface
+                    .with_brush(color, |brush| {
+                        GdipFillEllipseI(
+                            surface.graphics,
+                            brush,
+                            col as i32 * w / 46,
+                            row as i32 * h / 28,
+                            w / 40,
+                            h / 24,
+                        )
+                    })
+                    .unwrap();
+            }
+        }
         for (x, y, width, height, label) in [
             (w / 4, h / 7, w / 2, h * 51 / 100, "Board"),
             (w / 4, h * 69 / 100, w / 2, h / 12, "Bench"),
@@ -159,7 +185,12 @@ fn backdrop(game: Bounds) -> Renderer {
 fn stand_in() {
     let root = std::env::var_os("SWAPPER_DATA_DIR")
         .expect("Set SWAPPER_DATA_DIR to the test output folder");
-    let dir = Path::new(&root).join("pass2");
+    let dir = Path::new(&root).join("slice1");
+    assert_eq!(crate::vault::data_root().unwrap(), Path::new(&root));
+    assert!(
+        crate::tft::tft_pinned_comp_get().unwrap().is_none(),
+        "Use a scratch data folder"
+    );
     std::fs::create_dir_all(&dir).unwrap();
     let mut p = Panel::default();
     let (tx, rx) = mpsc::channel();
@@ -174,10 +205,16 @@ fn stand_in() {
     let comps = runtime
         .block_on(crate::tft::tft_comps(Some(Source::TftAcademy)))
         .unwrap();
-    p.guide = comps
+    let guide = comps
         .into_iter()
-        .find(|g| !g.stage_tips.is_empty() && g.units.len() >= 7);
-    assert!(p.guide.is_some());
+        .find(|g| g.name == "Lucky Kayle")
+        .or_else(|| {
+            p.comps
+                .iter()
+                .find(|g| !g.stage_tips.is_empty() && g.units.len() >= 7)
+                .cloned()
+        });
+    assert!(guide.is_some());
     println!(
         "icons={} items={} ratings={}",
         p.icons.len(),
@@ -189,7 +226,7 @@ fn stand_in() {
         present(r, p, input, game).unwrap();
         assert!(r.surface.as_ref().unwrap().tft_font.is_some());
         let (_, _, height) = layout(game, p);
-        let width = if p.folded { 46 } else { 504 };
+        let width = p.width();
         for ([x, y, w, h], action) in &input.hits {
             assert!(
                 *x >= 0 && *y >= 0 && x + w <= width && y + h <= height,
@@ -221,14 +258,38 @@ fn stand_in() {
         let mut input = Input::default();
         p.configure(TftSettings {
             enabled: true,
+            opacity: 100,
             ..Default::default()
         });
+        p.act(Action::Open(Tab::Plan), None, false);
+        p.guide = guide.clone();
         p.restore();
         show(&mut r, &mut p, &mut input, game);
         let save = |label: &str, r: &Renderer, p: &Panel| {
             shot(&dir.join(format!("{height}-{label}.png")), game, &bg, r, p)
         };
         save("planner", &r, &p);
+        for label in ["unlock", "trait"] {
+            input.hover = input
+                .hits
+                .iter()
+                .find(|(_, a)| match a {
+                    Action::Add(id) if label == "unlock" => p
+                        .catalog
+                        .as_ref()
+                        .unwrap()
+                        .assets
+                        .champion_cards
+                        .get(id)
+                        .is_some_and(|c| c.unlock.is_some()),
+                    Action::Detail(_) => label == "trait",
+                    _ => false,
+                })
+                .map(|h| h.1.clone());
+            show(&mut r, &mut p, &mut input, game);
+            save(label, &r, &p);
+        }
+        input.hover = None;
         assert_eq!(
             input
                 .hits
@@ -300,10 +361,10 @@ fn stand_in() {
         });
         show(&mut r, &mut p, &mut input, game);
         for (action, label) in [
-            (Action::Grid, "compact"),
+            (Action::Guide(true), "guide"),
             (Action::Fold, "folded"),
-            (Action::Fold, "reopened"),
-            (Action::Grid, "grid"),
+            (Action::Open(Tab::Plan), "reopened"),
+            (Action::Guide(false), "grid"),
             (Action::Clear, "empty"),
         ] {
             click(&r, &mut input, &mut p, game, action);
@@ -330,6 +391,87 @@ fn stand_in() {
         });
         show(&mut r, &mut p, &mut input, game);
         save("custom", &r, &p);
+        p.guide = guide.clone();
+        p.restore();
+        show(&mut r, &mut p, &mut input, game);
+        save("planner-125", &r, &p);
+        click(&r, &mut input, &mut p, game, Action::Guide(true));
+        show(&mut r, &mut p, &mut input, game);
+        save("guide-125", &r, &p);
+        for scale in [100, 125] {
+            p.configure(TftSettings {
+                scale,
+                side: if scale == 100 {
+                    TftSide::Left
+                } else {
+                    TftSide::Right
+                },
+                ..p.settings
+            });
+            for (action, label) in [
+                (Action::Open(Tab::Comps), "comps"),
+                (Action::Overview(true), "overview"),
+                (Action::Provider(Source::LaCasita), "casita"),
+                (Action::Provider(Source::MetaTft), "meta"),
+                (Action::Provider(Source::TftHandbook), "handbook"),
+                (Action::Overview(false), "list"),
+                (Action::Open(Tab::Items), "items"),
+                (Action::Recipes(false), "tiers"),
+                (Action::Open(Tab::Augments), "augments"),
+                (Action::Provider(Source::MetaTft), "aug-meta"),
+                (Action::Provider(Source::TftHandbook), "aug-handbook"),
+            ] {
+                p.act(action, None, false);
+                input.hover = None;
+                show(&mut r, &mut p, &mut input, game);
+                if p.tab == Tab::Comps && p.overview {
+                    let source = p.comp_source.unwrap_or(Source::TftAcademy);
+                    let count = p.comps.iter().filter(|c| c.source == source).count();
+                    assert!(count > 0);
+                    assert_eq!(
+                        input
+                            .hits
+                            .iter()
+                            .filter(|(_, a)| matches!(a, Action::Pin(_)))
+                            .count(),
+                        count
+                    );
+                }
+                if matches!(label, "comps" | "tiers" | "augments" | "items" | "meta") {
+                    input.hover = input
+                        .hits
+                        .iter()
+                        .find(|(_, a)| matches!(a, Action::Pin(_) | Action::Detail(_)))
+                        .map(|h| h.1.clone());
+                    show(&mut r, &mut p, &mut input, game);
+                }
+                save(&format!("{label}-{scale}"), &r, &p);
+            }
+            p.act(Action::Recipes(true), None, false);
+            p.comp_source = None;
+            p.aug_source = None;
+        }
+        p.act(Action::Open(Tab::Comps), None, false);
+        show(&mut r, &mut p, &mut input, game);
+        let pin = input
+            .hits
+            .iter()
+            .find_map(|(_, a)| match a {
+                Action::Pin(id) => Some(id.clone()),
+                _ => None,
+            })
+            .unwrap();
+        click(&r, &mut input, &mut p, game, Action::Pin(pin.clone()));
+        assert_eq!(p.tab, Tab::Plan);
+        p.pin = crate::tft::tft_pinned_comp_get().unwrap();
+        assert_eq!(p.pin.as_ref(), Some(&pin));
+        let (tx, rx) = mpsc::channel();
+        runtime.block_on(data::guide(tx, pin));
+        p.receive(rx.recv().unwrap());
+        assert!(!p.units.is_empty());
+        show(&mut r, &mut p, &mut input, game);
+        click(&r, &mut input, &mut p, game, Action::Clear);
+        assert!(crate::tft::tft_pinned_comp_get().unwrap().is_none());
         let start = Instant::now();
         let cpu = crate::overlay::probe::cpu_ms();
         let mut redraws = 0;

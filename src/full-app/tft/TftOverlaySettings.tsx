@@ -24,10 +24,10 @@ type Stored = { tft?: unknown };
 
 const MODULES = [
   { id: "teamPlanner", title: "Team planner", description: "Build a team or edit your pinned board. Click a unit to target 3★.", custom: "hotkey" },
-  { id: "pinnedComp", title: "Pinned comp", description: "Early and final teams, items and augments from your guide.", custom: null },
-  { id: "augmentTiers", title: "Augment tiers", description: "Search augment tiers in the panel. Card ratings are unavailable.", custom: "source" },
-  { id: "itemTiers", title: "Item & armory tiers", description: "Search the item tier list in the panel.", custom: null },
-  { id: "stageTips", title: "Stage tips", description: "Level and roll reminders for your pinned comp.", custom: null },
+  { id: "pinnedComp", title: "Comps", description: "Browse four sources and pin a team to the planner.", custom: null },
+  { id: "augmentTiers", title: "Augment tiers", description: "Choose your default source. Switch sources in the panel.", custom: "source" },
+  { id: "itemTiers", title: "Items", description: "Check component recipes and search item tiers.", custom: null },
+  { id: "stageTips", title: "Planner guide", description: "Show early teams, item priority, augments and stage tips when available.", custom: null },
   { id: "shopMarks", title: "Shop marks", description: "Live marks are unavailable. Your settings are saved for later.", custom: "veil" },
 ] as const;
 
@@ -123,7 +123,7 @@ function Custom({ kind, tft, disabled, onChange }: {
 }) {
   if (kind === "hotkey") return <Field label="Hotkey" disabled={disabled} value={hotkeyCode(tft.plannerAlt, tft.plannerKey)} options={PLANNER_HOTKEYS}
     onChange={value => { const next = parseHotkey(value); onChange({ plannerAlt: next.alt, plannerKey: next.key }); }} />;
-  if (kind === "source") return <Field label="Source" disabled={disabled} value={tft.augmentSource} options={TFT_SOURCES.map(source => ({ value: source, label: source === "TFTAcademy" ? "TFT Academy" : "MetaTFT" }))}
+  if (kind === "source") return <Field label="Source" disabled={disabled} value={tft.augmentSource} options={TFT_SOURCES.map(source => ({ value: source, label: source === "TFTAcademy" ? "TFT Academy" : source }))}
     onChange={value => onChange({ augmentSource: value as TftOverlay["augmentSource"] })} />;
   return <><p>Dim shop units outside the plan.</p><Switch aria-label="Shop veil" checked={tft.shopVeil} disabled={disabled} onCheckedChange={shopVeil => onChange({ shopVeil })} /></>;
 }

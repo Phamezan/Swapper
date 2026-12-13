@@ -6,20 +6,18 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) enum Tab {
     #[default]
     Plan,
-    Guide,
-    Augments,
+    Comps,
     Items,
-    Tips,
+    Augments,
 }
 
 impl Tab {
     pub fn enabled(s: TftSettings) -> impl Iterator<Item = Self> {
         [
             (Self::Plan, s.team_planner),
-            (Self::Guide, s.pinned_comp),
-            (Self::Augments, s.augment_tiers),
+            (Self::Comps, s.pinned_comp),
             (Self::Items, s.item_tiers),
-            (Self::Tips, s.stage_tips),
+            (Self::Augments, s.augment_tiers),
         ]
         .into_iter()
         .filter_map(|(tab, on)| on.then_some(tab))
@@ -27,10 +25,9 @@ impl Tab {
     pub fn title(self) -> &'static str {
         match self {
             Self::Plan => "Planner",
-            Self::Guide => "Guide",
+            Self::Comps => "Comps",
             Self::Augments => "Augments",
             Self::Items => "Items",
-            Self::Tips => "Stage tips",
         }
     }
 }
@@ -39,17 +36,20 @@ impl Tab {
 pub(super) enum Action {
     Open(Tab),
     Fold,
-    Grid,
+    Guide(bool),
+    Overview(bool),
+    Provider(Source),
+    Pin(String),
+    Recipes(bool),
+    Component(String),
     Clear,
     Search,
-    Sort(usize),
     Add(String),
     Cell(u8),
     Done(u8),
     Page(i32),
     Tier(Option<String>),
     Detail(String),
-    Restore,
 }
 
 #[derive(Default)]
@@ -57,11 +57,18 @@ pub(super) struct Panel {
     pub settings: TftSettings,
     pub tab: Tab,
     pub folded: bool,
-    pub compact: bool,
+    pub guide_open: bool,
+    pub overview: bool,
+    pub comp_source: Option<Source>,
+    pub aug_source: Option<Source>,
+    pub comps: Vec<Comp>,
+    pub comps_loaded: bool,
+    pub pin_failed: bool,
+    pub item_list: bool,
+    pub component: Option<String>,
     pub search: bool,
     pub search_failed: bool,
     pub query: String,
-    pub sort: usize,
     pub tier: Option<String>,
     pub page: usize,
     pub units: Vec<Unit>,
@@ -79,6 +86,9 @@ pub(super) struct Panel {
 
 impl Panel {
     pub fn configure(&mut self, settings: TftSettings) {
+        if self.settings.augment_source != settings.augment_source {
+            self.aug_source = None;
+        }
         self.settings = settings;
         if !Tab::enabled(settings).any(|t| t == self.tab) {
             self.tab = Tab::enabled(settings).next().unwrap_or_default();
@@ -86,6 +96,23 @@ impl Panel {
             self.query.clear();
         }
         self.search = false;
+    }
+
+    pub fn carousel(&self) -> Vec<&str> {
+        if let Some(g) = self.guide.as_ref().filter(|g| !g.carousel.is_empty()) {
+            return g.carousel.iter().map(String::as_str).collect();
+        }
+        let Some(c) = &self.catalog else {
+            return vec![];
+        };
+        priority(
+            self.units
+                .iter()
+                .flat_map(|u| &u.items)
+                .filter_map(|id| c.assets.items.get(id))
+                .flat_map(|a| &a.composition)
+                .map(String::as_str),
+        )
     }
 
     pub fn restore(&mut self) {
@@ -131,7 +158,7 @@ impl Panel {
     pub fn act(&mut self, action: Action, drop_cell: Option<u8>, right: bool) {
         use Action::*;
         self.search = false;
-        self.detail = None;
+        let previous = self.detail.take();
         if right {
             if let Cell(i) | Done(i) = action {
                 if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
@@ -144,18 +171,54 @@ impl Panel {
         }
         match action {
             Fold => self.folded = !self.folded,
-            Grid => self.compact = !self.compact,
+            Guide(on) => {
+                self.guide_open = on;
+                self.page = 0;
+            }
+            Overview(on) => {
+                self.overview = on;
+                self.tier = None;
+                self.page = 0;
+            }
+            Provider(source) => {
+                self.query.clear();
+                if self.tab == Tab::Comps {
+                    self.comp_source = Some(source);
+                } else {
+                    self.aug_source = Some(source);
+                }
+                self.page = 0;
+                self.tier = None;
+            }
+            Pin(id) => {
+                self.pin_failed = crate::tft::tft_pinned_comp_set(Some(id)).is_err();
+                if !self.pin_failed && self.settings.team_planner {
+                    self.act(Open(Tab::Plan), None, false);
+                }
+            }
+            Recipes(on) => {
+                self.item_list = !on;
+                self.query.clear();
+                self.tier = None;
+                self.page = 0;
+            }
+            Component(id) => self.component = Some(id),
             Clear => {
+                self.pin_failed =
+                    self.pin.is_some() && crate::tft::tft_pinned_comp_set(None).is_err();
+                if self.pin_failed {
+                    return;
+                }
+                self.guide = None;
+                self.pin = None;
+                self.guide_open = false;
+                self.page = 0;
+                self.query.clear();
                 self.units.clear();
                 self.done.clear();
                 self.edited = true;
             }
-            Restore => self.restore(),
             Search => self.search = true,
-            Sort(i) => {
-                self.sort = i;
-                self.page = 0;
-            }
             Tier(tier) => {
                 self.tier = tier;
                 self.page = 0;
@@ -164,11 +227,12 @@ impl Panel {
                 self.tier = None;
                 self.folded = false;
                 self.tab = tab;
+                self.guide_open = false;
                 self.page = 0;
                 self.query.clear();
             }
             Page(step) => self.page = self.page.saturating_add_signed(step as isize),
-            Detail(id) => self.detail = Some(id),
+            Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
             Done(cell) => {
                 if let Some(id) = self.at(cell).map(|u| u.api_name.clone()) {
                     if !self.done.remove(&id) {
@@ -215,10 +279,53 @@ impl Panel {
     }
 }
 
+// Ties follow the first appearance on the board.
+fn priority<'a>(parts: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut counts = Vec::new();
+    for part in parts {
+        if let Some((_, n)) = counts.iter_mut().find(|(id, _)| *id == part) {
+            *n += 1;
+        } else {
+            counts.push((part, 1));
+        }
+    }
+    counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    counts.into_iter().take(5).map(|(id, _)| id).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Action::*;
+    #[test]
+    fn carousel_priority() {
+        assert_eq!(
+            priority(["rod", "bow", "vest", "bow"].into_iter()),
+            ["bow", "rod", "vest"]
+        );
+        let mut p = Panel::default();
+        p.guide = Some(
+            serde_json::from_value(serde_json::json!({
+                "id":"a","name":"a","source":"TFTAcademy","source_url":"",
+                "units":[],"traits":[],"augments":[],"stage_tips":[],"carousel":["z","a","z"]
+            }))
+            .unwrap(),
+        );
+        assert_eq!(p.carousel(), ["z", "a", "z"]);
+    }
+
+    #[test]
+    fn old_panel_preferences_keep_working() {
+        let s: TftSettings =
+            serde_json::from_str(r#"{"stageTips":false,"pinnedComp":true,"itemTiers":false}"#)
+                .unwrap();
+        assert_eq!(
+            Tab::enabled(s).collect::<Vec<_>>(),
+            [Tab::Plan, Tab::Comps, Tab::Augments]
+        );
+        assert!(!s.stage_tips);
+    }
+
     #[test]
     fn edit_without_losing_positions_or_targets() {
         let mut p = Panel::default();

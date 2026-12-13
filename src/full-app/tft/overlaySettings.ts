@@ -2,7 +2,7 @@
 
 export const TFT_SCALES = [80, 100, 125, 150] as const;
 export const TFT_OPACITIES = [60, 75, 85, 100] as const;
-export const TFT_SOURCES = ["TFTAcademy", "MetaTFT"] as const;
+export const TFT_SOURCES = ["TFTAcademy", "MetaTFT", "TFT Handbook"] as const;
 
 export type TftSource = (typeof TFT_SOURCES)[number];
 export type TftSide = "left" | "right";
@@ -31,7 +31,7 @@ export const TFT_OVERLAY_DEFAULT: TftOverlay = {
   enabled: false,
   side: "left",
   scale: 100,
-  opacity: 85,
+  opacity: 100,
   foldKey: 192,
   foldAlt: true,
   startCollapsed: false,
