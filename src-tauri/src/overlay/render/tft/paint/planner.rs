@@ -235,6 +235,9 @@ impl Canvas<'_> {
                 false,
             )?;
         }
+        if !p.pin_failed {
+            self.button([238, 49, 138, 32], if p.inspect { "Cancel" } else { "Explore unit" }, Inspect, p.inspect)?;
+        }
         let title = p.guide.as_ref().map_or(
             if p.pin.is_some() {
                 "Pinned team"
@@ -243,7 +246,7 @@ impl Canvas<'_> {
             },
             |g| g.name.as_str(),
         );
-        self.label([12, 90, 246, 40], title, 16, INK, false)?;
+        self.label([12, 90, 246, 40], if p.inspect { "Choose a unit" } else { title }, 16, INK, false)?;
         self.label(
             [261, 90, 80, 40],
             &format!("{} units", p.units.len()),

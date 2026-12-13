@@ -64,6 +64,16 @@ impl Canvas<'_> {
                 self.pane([x, 3, 118, 36], 4, WELL, Some(LINE))?;
                 return self.label([x, 3, 118, 36], tab.title(), 14, INK, true);
             }
+            Some(Explore(stats::Edit::Pick(true))) => &p.stats.question.unit,
+            Some(Explore(stats::Edit::Unit(id, _) | stats::Edit::Condition(id, _))) => id,
+            Some(Explore(stats::Edit::Add(ids))) => {
+                let Some(id) = ids.first() else { return Ok(()) };
+                id
+            }
+            Some(Explore(stats::Edit::Remove(i))) => {
+                let Some(id) = p.stats.question.items.get(*i) else { return Ok(()) };
+                id
+            }
             Some(Add(id) | Detail(id) | Component(id)) => id,
             Some(Cell(i) | Done(i)) => {
                 placed = p.at(*i);
@@ -104,11 +114,13 @@ impl Canvas<'_> {
                 lines.extend(self.wrap(&format!("Unlock — {unlock}"), 290, 14)?);
             }
             gear = placed.map_or(&card.recommended, |u| &u.items);
-            if let Some(u) = placed {
+            if let Some(u) = placed.filter(|_| !p.inspect) {
                 hint = format!(
                     "{}-star   Click for stars   Right-click to remove",
                     u.stars.unwrap_or(2)
                 );
+            } else if p.inspect {
+                hint = "Click to explore this unit".into();
             } else if matches!(self.hover, Some(Add(_))) {
                 hint = "Click to add or drag onto a hex".into();
             }

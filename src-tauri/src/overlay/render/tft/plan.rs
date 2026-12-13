@@ -9,6 +9,7 @@ pub(super) enum Tab {
     Comps,
     Items,
     Augments,
+    Explorer,
 }
 
 impl Tab {
@@ -18,6 +19,7 @@ impl Tab {
             (Self::Comps, s.pinned_comp),
             (Self::Items, s.item_tiers),
             (Self::Augments, s.augment_tiers),
+            (Self::Explorer, true),
         ]
         .into_iter()
         .filter_map(|(tab, on)| on.then_some(tab))
@@ -28,6 +30,7 @@ impl Tab {
             Self::Comps => "Comps",
             Self::Augments => "Augments",
             Self::Items => "Items",
+            Self::Explorer => "Stats explorer",
         }
     }
 }
@@ -35,6 +38,8 @@ impl Tab {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Action {
     Open(Tab),
+    Inspect,
+    Explore(super::stats::Edit),
     Fold,
     Guide(bool),
     Overview(bool),
@@ -72,7 +77,9 @@ pub(super) struct Panel {
     pub query: String,
     pub tier: Option<String>,
     pub kind: Option<u8>,
-    pub offsets: [usize; 4],
+    pub offsets: [usize; 5],
+    pub inspect: bool,
+    pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
     pub done: BTreeSet<String>,
     pub pin: Option<String>,
@@ -168,6 +175,18 @@ impl Panel {
         use Action::*;
         self.search = false;
         let previous = self.detail.take();
+        if self.inspect && self.tab == Tab::Plan && !right {
+            let unit = match &action {
+                Cell(i) | Done(i) => self.at(*i).map(|u| (u.api_name.clone(), u.stars.unwrap_or(2))),
+                Add(id) => Some((id.clone(), 2)),
+                _ => None,
+            };
+            if let Some((id, stars)) = unit {
+                self.act(Open(Tab::Explorer), None, false);
+                self.act(Explore(super::stats::Edit::Unit(id, stars)), None, false);
+                return;
+            }
+        }
         if right {
             if let Cell(i) | Done(i) = action {
                 if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
@@ -179,7 +198,16 @@ impl Panel {
             return;
         }
         match action {
-            Fold => self.folded = !self.folded,
+            Inspect => self.inspect = !self.inspect,
+            Explore(edit) => {
+                self.query.clear();
+                self.offsets[self.tab as usize] = 0;
+                self.stats.edit(edit);
+            }
+            Fold => {
+                self.inspect = false;
+                self.folded = !self.folded;
+            }
             Guide(on) => {
                 self.guide_open = on;
             }
@@ -236,6 +264,8 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
+                self.inspect = false;
+                self.stats.picker = None;
                 self.tier = None;
                 self.kind = None;
                 self.folded = false;
@@ -332,7 +362,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             Tab::enabled(s).collect::<Vec<_>>(),
-            [Tab::Plan, Tab::Comps, Tab::Augments]
+            [Tab::Plan, Tab::Comps, Tab::Augments, Tab::Explorer]
         );
         assert!(!s.stage_tips);
     }

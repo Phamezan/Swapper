@@ -1,6 +1,7 @@
 mod cards;
 mod comps;
 mod planner;
+mod explorer;
 mod reference;
 
 use super::{
@@ -252,6 +253,11 @@ impl Canvas<'_> {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items => "Find item",
+            Tab::Explorer => match p.stats.picker {
+                Some(true) => "Find champion",
+                Some(false) => "Find item",
+                None => "Find a result",
+            },
             _ => "Search augments",
         };
         let text = if p.search_failed {
@@ -367,6 +373,7 @@ impl Canvas<'_> {
                 Tab::Comps => Glyph::Group,
                 Tab::Items => Glyph::Bag,
                 Tab::Augments => Glyph::Crystal,
+                Tab::Explorer => Glyph::Chart,
             };
             self.glyph([x + 14, 12, 20, 20], glyph, if on { SAGE } else { MUTED })?;
         }
@@ -393,6 +400,7 @@ impl Canvas<'_> {
             }
             match p.tab {
                 Tab::Plan => self.planner()?,
+                Tab::Explorer => self.explorer()?,
                 Tab::Comps => self.comps()?,
                 Tab::Items if !p.item_list => self.recipes()?,
                 _ => self.rankings()?,

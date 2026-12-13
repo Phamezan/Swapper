@@ -1,5 +1,7 @@
 # TFT Set 19 migration checklist
 
+The native overlay in `src-tauri/src/overlay/render/tft/stats.rs` defaults to two-star `DA_Kayle19`. Refresh its Explorer fixture and check the item picker's `DA_Component_` prefix at rollover.
+
 ## Switch order
 
 1. Confirm Set 20 catalogs, launch patch notes, loot data and planner codes with the providers below. Check whether CommunityDragon has resumed current-set coverage.

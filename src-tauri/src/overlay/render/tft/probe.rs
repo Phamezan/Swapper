@@ -452,6 +452,37 @@ fn stand_in() {
                 }
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
             }
+            use stats::{Edit, View};
+            p.act(Action::Open(Tab::Plan), None, false);
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Inspect);
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Add("DA_Kayle19".into()));
+            assert_eq!(p.tab, Tab::Explorer);
+            p.stats = stats::Explorer::default();
+            for (edit, label) in [
+                (Edit::View(View::Items), "explorer"),
+                (Edit::View(View::Builds), "builds"),
+                (Edit::View(View::Units), "units"),
+                (Edit::Pick(true), "pick-unit"),
+                (Edit::Pick(false), "pick-item"),
+            ] {
+                p.act(Action::Explore(edit), None, false);
+                p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+                input.hover = None;
+                show(&mut r, &mut p, &mut input, game);
+                save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+                if label == "explorer" {
+                    assert!(input.scroll_limit > 0);
+                    input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Add(_)))).map(|h| h.1.clone());
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("hover-{scale}-{opacity}"), &r, &p);
+                    input.hover = None;
+                    p.scroll(999, input.scroll_limit);
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("small-{scale}-{opacity}"), &r, &p);
+                }
+            }
             p.act(Action::Recipes(true), None, false);
             p.comp_source = None;
             p.aug_source = None;
