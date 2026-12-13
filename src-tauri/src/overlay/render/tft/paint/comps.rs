@@ -170,7 +170,9 @@ impl Canvas<'_> {
         let pinned = p.pin.as_ref() == Some(&c.id);
         let matched = !compact || matches_comp(p, c);
         let caption = if compact {
-            self.tile(b, hot, pinned, &c.name, matched)?
+            // Keep distinguishing suffixes such as V1 and V2 visible.
+            let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
+            self.tile(b, hot, pinned, title, matched)?
         } else {
             0
         };
