@@ -19,7 +19,8 @@ crate-type = ["rlib"]
 # Lets a release build render Live Game from SWAPPER_LIVE_FIXTURE (for
 # measurements without a running game). Debug builds always can.
 live-fixture = []
-d2d-spike = [
+default = ["d2d"]
+d2d = [
     "dep:image",
     "windows/Win32_Graphics_Direct3D11", "windows/Win32_Graphics_Direct3D",
     "windows/Win32_Graphics_DirectComposition", "windows/Win32_UI_Shell",

@@ -254,7 +254,7 @@ fn stand_in() {
             height,
         };
         let bg = backdrop(game);
-        let mut r = Renderer::create(true).unwrap();
+        let mut r = Renderer::create_window(true, false).unwrap();
         let mut input = Input::default();
         p.configure(TftSettings {
             enabled: true,
@@ -889,7 +889,7 @@ fn explorer_probe() {
             height,
         };
         let bg = backdrop(game);
-        let mut r = Renderer::create(true).unwrap();
+        let mut r = Renderer::create_window(true, false).unwrap();
         let mut input = Input::default();
         p.configure(TftSettings {
             enabled: true,
@@ -963,7 +963,7 @@ fn explorer_probe() {
     }
 }
 
-#[cfg(feature = "d2d-spike")]
+#[cfg(feature = "d2d")]
 #[test]
 #[ignore = "Release comparison with public provider data. Requires a scratch SWAPPER_DATA_DIR."]
 fn compositor_probe() {
@@ -1020,19 +1020,21 @@ fn compositor_probe() {
         }
         return;
     }
-    for scale in [100, 150] {
-        p.settings.scale = scale;
+    for height in [1080, 1440] {
+        let game = Bounds { width: height * 16 / 9, height, ..game };
+        let scale = height;
+        p.folded = false;
         p.act(Action::Open(Tab::Comps), None, false);
         p.act(Action::Explore(Edit::Reset), None, false);
         input.hover = None;
-        let mut save = |view: &str, p: &Panel, input: &mut Input| {
+        let save = |r: &mut Renderer, view: &str, p: &Panel, input: &mut Input| {
             // A centered panel on a narrow board makes the hover card cover actual rows.
             let game = if view == "overlap" {
-                Bounds { width: 8 * scale as i32, ..game }
+                Bounds { width: 800, ..game }
             } else { game };
-            present(&mut r, p, input, game).unwrap();
+            present(r, p, input, game).unwrap();
             std::thread::sleep(Duration::from_millis(150));
-            present(&mut r, p, input, game).unwrap();
+            present(r, p, input, game).unwrap();
             let b = layout(game, p).window;
             let backend = if r.gpu.is_some() { "d2d" } else { "gdi" };
             let mut pixels = if let Some(g) = &r.gpu {
@@ -1055,26 +1057,47 @@ fn compositor_probe() {
             image::save_buffer(root.join(format!("{backend}-{scale}-{view}.png")), &pixels,
                 b.width as u32, b.height as u32, image::ColorType::Rgba8).unwrap();
         };
-        save("comps", &p, &mut input);
+        p.act(Action::Open(Tab::Plan), None, false);
+        p.guide = p.comps.iter().filter(|g| g.units.len() <= 10)
+            .max_by_key(|g| (g.name == "Vayne Graves", g.units.iter().filter(|u| u.items.len() >= 3).count().min(3),
+                !g.carousel.is_empty(), !g.stage_tips.is_empty(), g.units.len() == 8)).cloned();
+        p.restore();
+        save(&mut r, "planner", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Cost(Some(3)));
+        save(&mut r, "cost", &p, &mut input);
+        let costs = &p.catalog.as_ref().unwrap().assets.champion_costs;
+        assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Add(_))));
+        for (_, a) in &input.hits {
+            if let Action::Add(id) = a { assert_eq!(costs[id], 3); }
+        }
+        click(&r, &mut input, &mut p, game, Action::Cost(None));
+        p.folded = true;
+        save(&mut r, "folded", &p, &mut input);
+        p.units.clear();
+        input.hover = Some(Action::Open(Tab::Comps));
+        save(&mut r, "dock", &p, &mut input);
+        input.hover = None;
+        p.act(Action::Open(Tab::Comps), None, false);
+        save(&mut r, "comps", &p, &mut input);
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Pin(_))).map(|(_,a)| a.clone());
         assert!(input.hover.is_some());
-        save("hover", &p, &mut input);
+        save(&mut r, "hover", &p, &mut input);
         p.settings.position = Some([2300, 400]);
-        save("overlap", &p, &mut input);
+        save(&mut r, "overlap", &p, &mut input);
         p.settings.position = None;
         input.hover = None;
         p.act(Action::Open(Tab::Explorer), None, false);
-        save("miso", &p, &mut input);
+        save(&mut r, "miso", &p, &mut input);
         let unit = EXPLORER_FIXTURE_UNIT.to_owned();
         p.act(Action::Explore(Edit::AddUnit(unit, Some(2))), None, false);
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
-        save("stats", &p, &mut input);
+        save(&mut r, "stats", &p, &mut input);
     }
 }
 
-#[cfg(feature = "d2d-spike")]
+#[cfg(feature = "d2d")]
 #[test]
 #[ignore = "Briefly foregrounds an isolated stand-in. Only posts messages to the probe."]
 fn compositor_window() {
@@ -1132,7 +1155,7 @@ fn compositor_window() {
         let foreground = GetForegroundWindow();
         assert_ne!(foreground, r.hwnd);
         assert!(!foreground.is_null());
-        println!("stand-in foreground={}", foreground == stand);
+        println!("stand-in foreground={} backdrop={}", foreground == stand, r.gpu.as_ref().is_some_and(|g| g.backdrop_active()));
         let start = Instant::now();
         let mut lost = Duration::ZERO;
         let mut last = start;
@@ -1145,9 +1168,11 @@ fn compositor_window() {
         click(&r, &mut input, &mut p, game, Action::Search);
         sample();
         assert!(p.search);
-        assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, 75, 0), 0);
+        assert!(input.keys.contains(&75));
+        assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, 75, (75 << 16) as isize), 0);
         input.poll(r.hwnd, &mut p, game);
-        assert_eq!(p.query, "k");
+        assert_eq!(p.query, "k", "active={} registered={} mouse={:?}", p.search, input.keys.len(),
+            [GetAsyncKeyState(1), GetAsyncKeyState(2)]);
         input.release();
         sample();
         input.scroll_limit = 5;
@@ -1175,70 +1200,7 @@ fn compositor_window() {
         assert_ne!(excluded, visible);
 
         drop(r);
-        if std::env::var_os("SWAPPER_D2D").is_some() {
-            println!("host backdrop={:?}", host_brush(stand));
-        }
         DestroyWindow(stand);
         UnregisterClassW(class.as_ptr(), instance);
     }
-}
-
-#[cfg(feature = "d2d-spike")]
-unsafe fn host_brush(stand: HWND) -> windows::core::Result<[u32; 2]> {
-    use windows::{core::Interface, UI::Composition::Compositor, Win32::System::WinRT::*};
-    use windows_sys::Win32::Graphics::Dwm::*;
-    let _queue = CreateDispatcherQueueController(DispatcherQueueOptions {
-        dwSize: std::mem::size_of::<DispatcherQueueOptions>() as u32,
-        threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA,
-    })?;
-    let hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-        wide("SwapperTftPanel").as_ptr(), null(), WS_POPUP, 110, 110, 110, 110, null_mut(), null_mut(), null_mut(), null());
-    assert!(!hwnd.is_null());
-    let enabled = 1i32;
-    println!("host opt-in hr={:x}", DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH as u32,
-        (&raw const enabled).cast(), 4));
-    let comp = Compositor::new()?;
-    let desktop: Composition::ICompositorDesktopInterop = comp.cast()?;
-    let target = desktop.CreateDesktopWindowTarget(windows::Win32::Foundation::HWND(hwnd), true)?;
-    let visual = comp.CreateSpriteVisual()?;
-    visual.SetSize(windows_numerics::Vector2 { X: 110., Y: 110. })?;
-    visual.SetBrush(&comp.CreateHostBackdropBrush()?)?;
-    target.SetRoot(&visual)?;
-    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    let settle = || {
-        for _ in 0..40 {
-            let mut msg = MSG::default();
-            while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 { DispatchMessageW(&msg); }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        DwmFlush();
-    };
-    let mut samples = [0; 2];
-    for (i, sample) in samples.iter_mut().enumerate() {
-        let dc = GetDC(stand);
-        let brush = CreateSolidBrush(if i == 0 { 0xeeeeee } else { 0x111111 });
-        FillRect(dc, &RECT { left: 0, top: 0, right: 320, bottom: 220 }, brush);
-        DeleteObject(brush);
-        // High-frequency stripes distinguish actual blur from plain transparency.
-        for x in 120..144 {
-            let stripe = GetStockObject(if x % 2 == 0 { WHITE_BRUSH } else { BLACK_BRUSH });
-            FillRect(dc, &RECT { left: x, top: 70, right: x + 1, bottom: 150 }, stripe);
-        }
-        ReleaseDC(stand, dc);
-        settle();
-        let dc = GetDC(null_mut());
-        *sample = GetPixel(dc, 165, 165);
-        println!("stand={:06x} host={:06x} stripes={:06x}/{:06x} foreground={}", GetPixel(dc, 100, 165),
-            *sample, GetPixel(dc, 190, 165), GetPixel(dc, 191, 165), GetForegroundWindow() == stand);
-        ReleaseDC(null_mut(), dc);
-    }
-    visual.SetBrush(&comp.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: 17, G: 34, B: 51 })?)?;
-    settle();
-    let dc = GetDC(null_mut());
-    let control = GetPixel(dc, 165, 165);
-    println!("control={control:06x} expected=332211");
-    ReleaseDC(null_mut(), dc);
-    DestroyWindow(hwnd);
-    assert_eq!(control, 0x332211);
-    Ok(samples)
 }

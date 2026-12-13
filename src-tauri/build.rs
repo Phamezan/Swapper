@@ -1,8 +1,8 @@
-#[cfg(feature = "d2d-spike")]
+#[cfg(feature = "d2d")]
 mod theme;
 
 fn main() {
-    #[cfg(feature = "d2d-spike")]
+    #[cfg(feature = "d2d")]
     {
         println!("cargo:rerun-if-changed=../src/theme.css");
         println!("cargo:rerun-if-changed=theme.rs");

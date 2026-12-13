@@ -1,4 +1,5 @@
 mod cards;
+mod controls;
 mod comps;
 mod planner;
 mod explorer;
@@ -15,33 +16,33 @@ use crate::tft::model::{Asset, Source};
 use std::collections::BTreeMap;
 use std::result::Result::Ok;
 
-#[cfg(feature = "d2d-spike")]
+#[cfg(feature = "d2d")]
 use gpu::ui::{
     SURFACE_0 as RAIL, SURFACE_1 as BASE, SURFACE_2 as RAISED, SURFACE_3 as WELL,
     SURFACE_HOVER as HOVER, TEXT_1 as INK, TEXT_2 as MUTED, TEXT_3, BRAND as SAGE,
 };
 
 // Native equivalents of theme.css surface, text, brand and tier tokens.
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const RAIL: u32 = 0xff0b0b0d;
 const DEEP_WELL: u32 = 0xff0c0c0f;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const BASE: u32 = 0xff131316;
 const SLAB: u32 = 0xff16161a;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const RAISED: u32 = 0xff19191d;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const WELL: u32 = 0xff202025;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const HOVER: u32 = 0xff28282e;
 const SLAB_LINE: u32 = 0xff25252b;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const INK: u32 = 0xfff2f2f4;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const MUTED: u32 = 0xffb6b6be;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const TEXT_3: u32 = 0xff8d8d97;
-#[cfg(not(feature = "d2d-spike"))]
+#[cfg(not(feature = "d2d"))]
 const SAGE: u32 = 0xffc5e39e;
 const SAGE_INK: u32 = 0xffd6eeb5;
 const SAGE_FILL: u32 = 0x21c5e39e;
@@ -63,7 +64,7 @@ fn mix_rgb(fg: u32, bg: u32, weight: u8) -> u32 {
 #[derive(Clone, Copy)]
 pub(super) enum Target<'a> {
     Gdi(&'a Surface),
-    #[cfg(feature = "d2d-spike")]
+    #[cfg(feature = "d2d")]
     Gpu(&'a gpu::Gpu),
 }
 
@@ -72,7 +73,7 @@ macro_rules! gdi {
     ($canvas:expr, $gpu:ident => $draw:expr) => {
         match $canvas.surface {
             Target::Gdi(s) => s,
-            #[cfg(feature = "d2d-spike")]
+            #[cfg(feature = "d2d")]
             Target::Gpu($gpu) => return $draw,
         }
     };
@@ -121,6 +122,16 @@ fn matches_query(value: &str, query: &str) -> bool {
 }
 
 fn cost_color(cost: usize) -> u32 {
+    #[cfg(feature = "d2d")]
+    {
+        use gpu::ui::*;
+        match cost {
+            1 => TFT_COST_1, 2 => TFT_COST_2, 3 => TFT_COST_3,
+            4 => TFT_COST_4, 5 => TFT_COST_5, 7 => TFT_COST_7,
+            _ => MUTED,
+        }
+    }
+    #[cfg(not(feature = "d2d"))]
     match cost {
         1 => 0xff9ba3ad,
         2 => 0xff3cc47c,
@@ -275,6 +286,12 @@ impl Canvas<'_> {
     /// drawn with `fill`, `slab`, `icon`, `glyph` or `label` stays solid.
     fn pane(&self, b: Box2, r: i32, color: u32, edge: Option<u32>) -> Result<(), String> {
         let color = self.tint(color);
+        #[cfg(feature = "d2d")]
+        // R8 chrome retains a little of the blurred backdrop at full intensity.
+        let color = match self.surface {
+            Target::Gpu(_) if self.panel.settings.opacity == 100 => 0xf0000000 | (color & 0xffffff),
+            _ => color,
+        };
         if r == 0 {
             return self.replace(|| self.fill(b, color));
         }
@@ -288,81 +305,6 @@ impl Canvas<'_> {
         let (r, color) = (self.rect(b), self.tint(color));
         self.polygon(r, color)?;
         self.replace(|| self.polygon(shrink(r), color))
-    }
-    fn action(&mut self, b: Box2, g: Glyph, a: Action) -> Result<(), String> {
-        let hot = self.hit(b, a);
-        if hot {
-            self.pane(b, 4, HOVER, None)?;
-        }
-        self.glyph(inset(b, 7), g, if hot { SAGE } else { INK })
-    }
-    fn button(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {
-        let hot = self.hit(b, a);
-        self.pane(
-            b,
-            4,
-            if hot {
-                HOVER
-            } else if on {
-                WELL
-            } else {
-                BASE
-            },
-            Some(LINE),
-        )?;
-        if on {
-            self.fill([b[0] + 1, b[1] + b[3] - 2, b[2] - 2, 2], SAGE)?;
-        }
-        self.label(b, t, 14, if on { SAGE } else { INK }, true)
-    }
-    fn search(&mut self, y: i32, width: i32) -> Result<(), String> {
-        self.search_at([self.panel.width() - width - 13, y, width, 32])
-    }
-    fn search_at(&mut self, b: Box2) -> Result<(), String> {
-        let p = self.panel;
-        let [_, y, width, _] = b;
-        let hot = self.hit(b, Search);
-        self.pane(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
-        self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
-        let hint = match p.tab {
-            Tab::Plan => "Highlight unit or trait",
-            Tab::Comps => "Find a comp, unit or trait",
-            Tab::Items if p.quick.is_some() => "Find a unit",
-            Tab::Items => "Find item",
-            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait or item",
-            Tab::Explorer => match &p.stats.picker {
-                Some(stats::Picker::Add) => "Find a unit, trait or item",
-                Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
-                Some(stats::Picker::Item(_)) => "Find item",
-                Some(stats::Picker::AssignItem(_)) => "Pick a unit",
-                None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {
-                    "Find a team"
-                }
-                None | Some(stats::Picker::Filter) => "Find a result",
-            },
-            Tab::Tools => "Search tools",
-            Tab::Augments => "Search augments",
-        };
-        let text = if p.search_failed {
-            "Keys unavailable".into()
-        } else if p.search {
-            format!("{}|", p.query)
-        } else if p.query.is_empty() {
-            hint.into()
-        } else {
-            p.query.clone()
-        };
-        self.label(
-            [b[0] + 30, y, width - 32, 32],
-            &text,
-            15,
-            if p.query.is_empty() && !p.search {
-                MUTED
-            } else {
-                INK
-            },
-            false,
-        )
     }
     fn scroll_start(&mut self, top: i32, count: usize, visible: usize) -> usize {
         let limit = count.saturating_sub(visible);
@@ -410,7 +352,7 @@ impl Canvas<'_> {
         }
     }
     fn popover(&self, b: Box2, fill: u32, edge: u32) -> Result<(), String> {
-        #[cfg(feature = "d2d-spike")]
+        #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
             return g.popover(self.rect(b), self.scale);
         }
@@ -435,46 +377,12 @@ impl Canvas<'_> {
         }
         let p = self.panel;
         let width = p.width();
-        self.pane([1, 1, width - 2, self.height - 2], 8, BASE, Some(LINE))?;
-        self.pane([2, 2, width - 4, 41], 7, RAIL, None)?;
-        self.pane([2, 34, width - 4, 10], 0, RAIL, None)?;
-        self.glyph([13, 11, 22, 22], Glyph::Brand, INK)?;
-        self.label([40, 2, 90, 40], "Swapper", 16, INK, false)?;
-        for (i, tab) in Tab::enabled(p.settings).enumerate() {
-            let x = 132 + i as i32 * 48;
-            let on = tab == p.tab;
-            let hot = self.hit([x, 1, 48, 42], Open(tab));
-            if on || hot {
-                self.pane([x, 2, 48, 41], 0, if hot { HOVER } else { WELL }, None)?;
-            }
-            #[cfg(feature = "d2d-spike")]
-            if let Target::Gpu(g) = self.surface {
-                g.feedback(self.rect([x, 2, 48, 41]), &Open(tab))?;
-            }
-            if on {
-                #[cfg(feature = "d2d-spike")]
-                let x = match self.surface { Target::Gpu(g) => g.tab_x(), _ => x };
-                self.fill([x, 41, 48, 2], SAGE)?;
-            }
-            let glyph = match tab {
-                Tab::Plan => Glyph::Team,
-                Tab::Comps => Glyph::Group,
-                Tab::Items => Glyph::Bag,
-                Tab::Augments => Glyph::Crystal,
-                Tab::Explorer => Glyph::Chart,
-                Tab::Tools => Glyph::Die,
-            };
-            self.glyph([x + 14, 12, 20, 20], glyph, if on { SAGE } else { MUTED })?;
-        }
-        self.fill([2, 43, width - 4, 1], LINE)?;
+        self.dock()?;
         if p.folded {
             self.folded()?;
         } else {
             self.pane([2, 44, width - 4, 42], 0, RAISED, None)?;
-            #[cfg(feature = "d2d-spike")]
-            if let Target::Gpu(g) = self.surface {
-                g.gradient(self.rect([2, 44, width - 4, 42]))?;
-            }
+            self.wash([2, 44, width - 4, 42], 0xcd155964, 0x8823394d, true)?;
             self.fill([2, 86, width - 4, 1], LINE)?;
             self.action(
                 [width - 40, 49, 32, 32],
@@ -505,7 +413,7 @@ impl Canvas<'_> {
             } else if p.tab == Tab::Items && (p.item_list || p.quick.is_some()) {
                 self.action([10, 49, 32, 32], Glyph::Back, Recipes(true))?;
                 self.label([52, 44, 200, 42], if p.item_list { "Item tiers" } else { "Quick builds" }, 16, INK, false)?;
-            } else {
+            } else if p.tab != Tab::Plan {
                 self.label([12, 45, 196, 40], p.tab.title(), 16, INK, false)?;
             }
             match p.tab {
@@ -535,6 +443,7 @@ impl Canvas<'_> {
                 self.card()?;
             }
         }
+        self.dock_hint()?;
         if let Some((b, _)) = self.focus.and_then(|i| self.hits.get(i)) {
             self.slab(inset(*b, 1), 4, 0, Some(SAGE))?;
         }

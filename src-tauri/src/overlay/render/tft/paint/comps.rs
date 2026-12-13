@@ -180,7 +180,7 @@ impl Canvas<'_> {
             self.pane(b, 0, if hot { HOVER } else { WELL }, None)?;
             self.fill([x, y, 2, h], SAGE)?;
         }
-        #[cfg(feature = "d2d-spike")]
+        #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
             g.feedback(self.rect(b), &Pin(c.id.clone()))?;
         }

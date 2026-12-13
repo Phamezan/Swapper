@@ -96,7 +96,7 @@ impl Canvas<'_> {
             self.button([310, 49, 64, 32], "Undo", Explore(Edit::Undo), false)?;
         }
         self.search(98, 400)?;
-        #[cfg(feature = "d2d-spike")]
+        #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
             g.miso(self.rect([189, 130 + gpu::ui::HEADING_GAP, 48, 52]))?;
         }
@@ -515,7 +515,7 @@ impl Canvas<'_> {
         };
         // Label-above-value metric strip (docs/design.md §6 R2-02C).
         let caption = 12;
-        #[cfg(feature = "d2d-spike")]
+        #[cfg(feature = "d2d")]
         let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
         self.label([13, y + 6, 74, 16], "Games", caption, TEXT_3, false)?;
         self.label([13, y + 23, 74, 30], &games_text, 20, INK, false)?;
@@ -669,7 +669,7 @@ impl Canvas<'_> {
                     MUTED
                 };
                 let label = 13;
-                #[cfg(feature = "d2d-spike")]
+                #[cfg(feature = "d2d")]
                 let label = match self.surface { Target::Gpu(_) => gpu::ui::LABEL, _ => label };
                 self.label([b[0] + 32, b[1], 86, 34], rank.label(), label, text_color, false)?;
             }

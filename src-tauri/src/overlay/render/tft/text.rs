@@ -124,6 +124,13 @@ impl Type {
         }
     }
 
+    pub fn width(&self, text: &str, px: f32) -> Result<f32> {
+        let layout = self.layout(text, px, true, 4096., 64.)?;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        unsafe { layout.GetMetrics(&mut metrics)?; }
+        Ok(metrics.width)
+    }
+
     /// One line, centred vertically, ending in an ellipsis when it does not fit.
     /// Queued until `flush` because each Direct2D pass copies the whole panel.
     #[allow(clippy::too_many_arguments)]
@@ -203,7 +210,7 @@ impl Type {
         Ok(())
     }
 
-    #[cfg(feature = "d2d-spike")]
+    #[cfg(feature = "d2d")]
     pub fn flush_shared(&self) -> Result<()> {
         self.draw(self.queue.take())
     }

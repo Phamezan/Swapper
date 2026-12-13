@@ -76,10 +76,6 @@ impl Canvas<'_> {
                     true,
                 );
             }
-            Some(Open(tab)) => {
-                self.pane([x, 3, 118, 36], 4, WELL, Some(LINE))?;
-                return self.label([x, 3, 118, 36], tab.title(), 14, INK, true);
-            }
             Some(BuildItem(id, _)) => id,
             Some(Explore(stats::Edit::Pick(stats::Picker::ReplaceUnit(i)))) => {
                 let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };

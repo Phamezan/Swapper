@@ -1,7 +1,8 @@
 pub fn generate(css: &str) -> String {
     let mut out = String::new();
     for key in ["surface-0", "surface-1", "surface-2", "surface-3", "surface-hover",
-        "text-1", "text-2", "text-3", "brand", "line-2", "card-top", "card", "popover",
+        "text-1", "text-2", "text-3", "brand", "line-2", "popover",
+        "tft-cost-1", "tft-cost-2", "tft-cost-3", "tft-cost-4", "tft-cost-5", "tft-cost-7",
         "radius-sm", "heading-gap", "label", "caption"] {
         let prefix = format!("--ui-{key}:");
         let value = css.lines().find_map(|line| line.trim().strip_prefix(&prefix))

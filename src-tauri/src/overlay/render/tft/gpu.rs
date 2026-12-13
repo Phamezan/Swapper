@@ -1,4 +1,4 @@
-//! Opt-in TFT compositor. All device resources stay on the panel thread.
+//! TFT compositor. All device resources stay on the panel thread.
 use super::{native::Glyph, Action, Input, Layout, Panel, PointF, RectF, Tab, Type};
 use std::{cell::RefCell, collections::HashMap, mem::ManuallyDrop, time::Instant};
 use windows::core::{Interface, Result as Win};
@@ -8,7 +8,8 @@ use windows::Win32::{
         Dxgi::{Common::*, IDXGIDevice, IDXGISurface}},
     UI::Shell::SHCreateMemStream,
 };
-use windows_numerics::{Matrix3x2, Vector2};
+use windows_numerics::{Matrix3x2, Vector2, Vector3};
+use windows::UI::Composition::{Compositor, Desktop::DesktopWindowTarget, SpriteVisual, CompositionRoundedRectangleGeometry};
 use windows_sys::Win32::{Foundation::HWND as Raw, UI::WindowsAndMessaging::*};
 
 pub(super) mod ui {
@@ -31,6 +32,53 @@ fn props(bitmap_options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
     D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
         dpiX: 96., dpiY: 96., bitmapOptions: bitmap_options, ..Default::default()
+    }
+}
+
+// The bottom target only covers the panel. Keep the hover gutter transparent.
+// Unsupported Windows versions can still display the translucent D2D layer.
+struct Backdrop {
+    _target: DesktopWindowTarget,
+    visual: SpriteVisual,
+    clip: CompositionRoundedRectangleGeometry,
+    _queue: Option<windows::System::DispatcherQueueController>,
+}
+
+impl Backdrop {
+    fn new(hwnd: Raw) -> Win<Self> {
+        use windows::Win32::System::WinRT::*;
+        use windows_sys::Win32::Graphics::Dwm::*;
+        unsafe {
+            let queue = if windows::System::DispatcherQueue::GetForCurrentThread().is_ok() {
+                None
+            } else {
+                Some(CreateDispatcherQueueController(DispatcherQueueOptions {
+                    dwSize: std::mem::size_of::<DispatcherQueueOptions>() as u32,
+                    threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA,
+                })?)
+            };
+            let enabled = 1i32;
+            windows::core::HRESULT(DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH as u32,
+                (&raw const enabled).cast(), 4)).ok()?;
+            let comp = Compositor::new()?;
+            let desktop: Composition::ICompositorDesktopInterop = comp.cast()?;
+            let target = desktop.CreateDesktopWindowTarget(HWND(hwnd), false)?;
+            let visual = comp.CreateSpriteVisual()?;
+            visual.SetBrush(&comp.CreateHostBackdropBrush()?)?;
+            let clip = comp.CreateRoundedRectangleGeometry()?;
+            visual.SetClip(&comp.CreateGeometricClipWithGeometry(&clip)?)?;
+            target.SetRoot(&visual)?;
+            Ok(Self { _target: target, visual, clip, _queue: queue })
+        }
+    }
+
+    fn place(&self, left: i32, width: i32, height: i32, scale: f32) -> Win<()> {
+        let size = pt((width-2) as f32, (height-2) as f32);
+        let radius = ui::RADIUS_SM as f32 * scale;
+        self.visual.SetOffset(Vector3 { X: (left+1) as f32, Y: 1., Z: 0. })?;
+        self.visual.SetSize(size)?;
+        self.clip.SetSize(size)?;
+        self.clip.SetCornerRadius(pt(radius, radius))
     }
 }
 
@@ -62,6 +110,7 @@ impl Motion {
 }
 
 pub(in crate::overlay::render) struct Gpu {
+    backdrop: Option<Backdrop>,
     comp: IDCompositionDevice,
     _target: IDCompositionTarget,
     root: IDCompositionVisual,
@@ -70,6 +119,7 @@ pub(in crate::overlay::render) struct Gpu {
     pub(super) font: Type,
     frame: Option<Frame>,
     icons: RefCell<HashMap<String, ID2D1Bitmap1>>,
+    symbols: RefCell<HashMap<(&'static str, u32), ID2D1SvgDocument>>,
     start: Instant,
     motion: Option<Motion>,
     reduced: bool,
@@ -95,10 +145,10 @@ impl Gpu {
             let mut animate = 0i32;
             SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animate).cast(), 0);
             Ok(Self {
-                comp, _target: target, root,
+                backdrop: Backdrop::new(hwnd).ok(), comp, _target: target, root,
                 brush: dc.CreateSolidColorBrush(&color(ui::TEXT_1), None)?,
                 font: Type::with_target(Some(dc.cast()?))?, dc, frame: None,
-                icons: RefCell::default(), start: Instant::now(), motion: None,
+                icons: RefCell::default(), symbols: RefCell::default(), start: Instant::now(), motion: None,
                 reduced: animate == 0, sprite: None,
             })
         }
@@ -114,7 +164,7 @@ impl Gpu {
     pub(super) fn prepare(&mut self, hwnd: Raw, l: &Layout, p: &Panel, input: &Input) -> Win<()> {
         let b = l.window;
         let size = D2D_SIZE_U { width: b.width as u32, height: b.height as u32 };
-        let x = 132. + 48. * Tab::enabled(p.settings).position(|tab| tab == p.tab).unwrap_or(0) as f32;
+        let x = 149. + 46. * Tab::enabled(p.settings).position(|tab| tab == p.tab).unwrap_or(0) as f32;
         let state = (p.tab, input.hover.clone(), input.pressed.clone());
         if self.motion.as_ref().is_none_or(|m| m.state != state) {
             let from = self.motion.as_ref().map_or(x, Motion::x);
@@ -133,6 +183,9 @@ impl Gpu {
             }
             let left = l.x - b.x;
             let right = left + (p.width() as f32 * l.scale).round() as i32;
+            if let Some(backdrop) = &self.backdrop {
+                backdrop.place(left, right - left, b.height, l.scale)?;
+            }
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, (left | (right << 16)) as isize);
             if SetWindowPos(hwnd, HWND_TOPMOST, b.x, b.y, b.width, b.height, SWP_NOACTIVATE) == 0 {
                 return Err(windows::core::Error::from_win32());
@@ -272,17 +325,38 @@ impl Gpu {
     pub(super) fn glyph(&self, kind: Glyph, paths: &[&[(i32, i32)]],
         point: impl Fn(i32, i32) -> PointF, d: f32, c: u32) -> Result<(), String> {
         use Glyph::*;
-        if let (Chart, Ok(dc)) = (&kind, self.dc.cast::<ID2D1DeviceContext5>()) {
-            let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M4 20h16M7 15v-4m5 4V5m5 10V8" fill="none" stroke="#{:06x}" stroke-width="1.7" stroke-linecap="round"/></svg>"##, c & 0xffffff);
-            let a = point(0, 0);
-            unsafe {
-                let stream = SHCreateMemStream(Some(svg.as_bytes())).ok_or("SVG stream unavailable")?;
-                let doc = dc.CreateSvgDocument(&stream, D2D_SIZE_F { width: 24., height: 24. }).map_err(err)?;
-                dc.SetTransform(&(Matrix3x2::scale(d / 24., d / 24.) * Matrix3x2::translation(a.X, a.Y)));
-                dc.DrawSvgDocument(&doc);
-                dc.SetTransform(&Matrix3x2::identity());
+        let paths_svg = match kind {
+            Brand => r#"<path d="M4 9h14l-4-4"></path><path d="M20 15H6l4 4"></path>"#,
+            Team => r#"<path d="M12 2l8.7 5v10L12 22l-8.7-5V7Z" fill="ink" fill-opacity=".16"></path><path d="M3.3 7l8.7 5 8.7-5M12 12v10"></path><path d="M12 2l8.7 5-8.7 5-8.7-5Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
+            Group => r#"<path d="M3 6l4-2v12l-4 2zM21 6l-4-2v12l4 2z" fill="ink" fill-opacity=".16"></path><path d="M10 5h4v11l-2 4-2-4Z"></path><path d="M9 4h6v12l-3 5-3-5Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
+            Bag => r#"<path d="M4 3l5 1 10 11-4 4L4 8Z" fill="ink" fill-opacity=".16"></path><path d="M12 20l8-8M17 17l4 4M4 3l12 12"></path><path d="M4 3l5 1 10 11-2 2Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
+            Crystal => r#"<path d="M2 9l5-6h10l5 6-10 12Z" fill="ink" fill-opacity=".16"></path><path d="M2 9h20M12 3L8 9l4 12 4-12Z"></path><path d="M2 9l5-6h10l5 6Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
+            Chart => r#"<path d="M3 11a8 8 0 1 0 16 0 8 8 0 1 0-16 0" fill="ink" fill-opacity=".16"></path><path d="M17 17l5 5M8 13v-2m3 2V7m3 6V9"></path>"#,
+            Die => r#"<path d="M2 8h20v12H2zM8 8V4h8v4" fill="ink" fill-opacity=".16"></path><path d="M2 13h20M9 12v3h6v-3"></path><path d="M2 8h20v5H2Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
+            _ => "",
+        };
+        if !paths_svg.is_empty() {
+            if let Ok(dc) = self.dc.cast::<ID2D1DeviceContext5>() {
+                let mut cache = self.symbols.borrow_mut();
+                let doc = match cache.entry((paths_svg, c)) {
+                    std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        let ink = format!("#{:06x}", c & 0xffffff);
+                        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="{ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{}</svg>"#, paths_svg.replace("ink", &ink));
+                        unsafe {
+                            let stream = SHCreateMemStream(Some(svg.as_bytes())).ok_or("SVG stream unavailable")?;
+                            e.insert(dc.CreateSvgDocument(&stream, D2D_SIZE_F { width: 24., height: 24. }).map_err(err)?)
+                        }
+                    }
+                };
+                let a = point(0, 0);
+                unsafe {
+                    dc.SetTransform(&(Matrix3x2::scale(d / 24., d / 24.) * Matrix3x2::translation(a.X, a.Y)));
+                    dc.DrawSvgDocument(&*doc);
+                    dc.SetTransform(&Matrix3x2::identity());
+                }
+                return Ok(());
             }
-            return Ok(());
         }
         let width = (d * 0.085).max(1.45);
         let circle = |x, y, size: i32, filled| unsafe {
@@ -306,15 +380,15 @@ impl Gpu {
         Ok(())
     }
 
-    pub(super) fn gradient(&self, r: RectF) -> Result<(), String> {
+    pub(super) fn gradient(&self, r: RectF, from: u32, to: u32, horizontal: bool) -> Result<(), String> {
         unsafe {
             let stops = self.dc.CreateGradientStopCollection(&[
-                D2D1_GRADIENT_STOP { position: 0., color: color(ui::CARD_TOP) },
-                D2D1_GRADIENT_STOP { position: 1., color: color(ui::CARD) },
+                D2D1_GRADIENT_STOP { position: 0., color: color(from) },
+                D2D1_GRADIENT_STOP { position: 1., color: color(to) },
             ], D2D1_COLOR_SPACE_SRGB, D2D1_COLOR_SPACE_SRGB, D2D1_BUFFER_PRECISION_8BPC_UNORM,
                 D2D1_EXTEND_MODE_CLAMP, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED).map_err(err)?;
             let brush = self.dc.CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
-                startPoint: pt(r.X,r.Y), endPoint: pt(r.X,r.Y + r.Height),
+                startPoint: pt(r.X,r.Y), endPoint: if horizontal { pt(r.X + r.Width, r.Y) } else { pt(r.X, r.Y + r.Height) },
             }, None, &stops).map_err(err)?;
             self.dc.FillRectangle(&rect(r), &brush);
         }
@@ -388,6 +462,8 @@ impl Gpu {
         }
         Ok(pixels)
     }
+
+    pub(super) fn backdrop_active(&self) -> bool { self.backdrop.is_some() }
 
     pub(super) fn svg(&self) -> bool { self.dc.cast::<ID2D1DeviceContext5>().is_ok() }
 }

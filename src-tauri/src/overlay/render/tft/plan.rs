@@ -47,6 +47,7 @@ pub(super) enum Action {
     Explore(super::stats::Edit),
     Fold,
     Guide(bool),
+    Cost(Option<u8>),
     Overview(bool),
     Provider(Source),
     Pin(String),
@@ -72,6 +73,7 @@ pub(super) struct Panel {
     pub tab: Tab,
     pub folded: bool,
     pub guide_open: bool,
+    pub cost: Option<u8>,
     pub overview: bool,
     pub aug_overview: bool,
     pub comp_source: Option<Source>,
@@ -222,6 +224,7 @@ impl Panel {
             Fold => {
                 self.folded = !self.folded;
             }
+            Cost(cost) => self.cost = cost,
             Guide(on) => {
                 self.guide_open = on;
             }
