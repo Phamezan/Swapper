@@ -43,7 +43,6 @@ pub(super) enum Action {
     Open(Tab),
     Tool(super::tools::Edit),
     BuildItem(String, Vec<String>),
-    Inspect,
     Explore(super::stats::Edit),
     Fold,
     Guide(bool),
@@ -89,7 +88,6 @@ pub(super) struct Panel {
     pub kind: Option<u8>,
     pub offsets: [usize; 6],
     pub tools: super::tools::Tools,
-    pub inspect: bool,
     pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
     pub done: BTreeSet<String>,
@@ -186,18 +184,6 @@ impl Panel {
         use Action::*;
         self.search = false;
         let previous = self.detail.take();
-        if self.inspect && self.tab == Tab::Plan && !right {
-            let unit = match &action {
-                Cell(i) | Done(i) => self.at(*i).map(|u| (u.api_name.clone(), u.stars.unwrap_or(2))),
-                Add(id) => Some((id.clone(), 2)),
-                _ => None,
-            };
-            if let Some((id, stars)) = unit {
-                self.act(Open(Tab::Explorer), None, false);
-                self.act(Explore(super::stats::Edit::Unit(id, stars)), None, false);
-                return;
-            }
-        }
         if right {
             if let Cell(i) | Done(i) = action {
                 if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
@@ -221,10 +207,6 @@ impl Panel {
                 }
                 self.tools.edit(edit);
             }
-            Inspect => {
-                self.inspect = !self.inspect;
-                if self.inspect { self.guide_open = false; }
-            }
             BuildItem(_, items) => self.act(Explore(super::stats::Edit::Add(items)), None, false),
             Explore(edit) => {
                 self.query.clear();
@@ -232,7 +214,6 @@ impl Panel {
                 self.stats.edit(edit);
             }
             Fold => {
-                self.inspect = false;
                 self.folded = !self.folded;
             }
             Guide(on) => {
@@ -242,6 +223,7 @@ impl Panel {
                 self.overview = on;
                 self.tier = None;
             }
+            Provider(_) if self.tab == Tab::Items => (),
             Provider(source) => {
                 self.query.clear();
                 if self.tab == Tab::Comps {
@@ -309,7 +291,6 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
-                self.inspect = false;
                 self.stats.picker = None;
                 if tab == Tab::Tools {
                     self.tools.edit(super::tools::Edit::Open(None));

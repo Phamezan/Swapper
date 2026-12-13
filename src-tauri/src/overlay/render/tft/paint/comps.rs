@@ -59,23 +59,21 @@ impl Canvas<'_> {
             }
         }
         if p.pin_failed {
-            self.label([93, 49, 140, 32], "Pin failed", 14, 0xffff7d76, false)?;
+            self.label([width - 124, 96, 111, 32], "Pin failed", 14, 0xffff7d76, true)?;
         }
         self.sources(provider)?;
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
         rows.sort_by_key(|c| tier_order(grade(c)));
-        if p.overview {
-            self.search(97, width - 300)?;
-        } else {
-            self.search(146, 400)?;
+        self.search(96, width - if p.pin_failed { 148 } else { 26 })?;
+        if !p.overview {
             self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
             rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
         }
         if rows.is_empty() {
             if !p.comps_loaded {
-                return self.label([13, 234, 400, 40], "Loading comps…", 16, MUTED, true);
+                return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
             }
-            return self.empty(234);
+            return self.empty(184);
         }
         if p.overview {
             let groups: Vec<_> = rows.chunk_by(|a, b| grade(a) == grade(b)).collect();
@@ -97,20 +95,20 @@ impl Canvas<'_> {
                 y += h;
             }
         } else {
-            let per = ((self.height - 258) / 72) as usize;
-            let start = self.scroll_start(252, rows.len(), per);
+            let per = ((self.height - 208) / 72) as usize;
+            let start = self.scroll_start(202, rows.len(), per);
             let tier = grade(rows[start]);
             let count = rows.iter().filter(|c| grade(c) == tier).count();
-            self.label([12, 226, 28, 26], tier, 16, tone(tier), false)?;
+            self.label([12, 176, 28, 26], tier, 16, tone(tier), false)?;
             self.label(
-                [42, 226, 130, 26],
+                [42, 176, 130, 26],
                 &format!("{count} comps"),
                 12,
                 MUTED,
                 false,
             )?;
             for (j, c) in rows.iter().skip(start).take(per).enumerate() {
-                let y = 252 + j as i32 * 72;
+                let y = 202 + j as i32 * 72;
                 self.comp_row(c, [2, y, 422, 72], false)?;
                 if grade(c) != tier {
                     self.label([354, y + 4, 62, 20], grade(c), 16, tone(grade(c)), true)?;

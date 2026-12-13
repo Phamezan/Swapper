@@ -322,7 +322,7 @@ impl Input {
             return self.drag.take().is_some();
         }
         let next = if !p.folded
-            && p.tab == Tab::Plan && !p.inspect
+            && p.tab == Tab::Plan
             && (self.drag.is_some()
                 || x.abs_diff(self.origin.0).max(y.abs_diff(self.origin.1)) >= 4)
         {
@@ -474,11 +474,6 @@ impl Input {
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
-                            if p.tab == Tab::Plan && down(16) && self.drag.is_none()
-                                && matches!(start, Action::Cell(_) | Action::Add(_))
-                            {
-                                p.inspect = true;
-                            }
                             p.act(start, drop, false);
                             if p.search {
                                 p.search = self.mode(true);

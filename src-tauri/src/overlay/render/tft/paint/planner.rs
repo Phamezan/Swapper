@@ -210,10 +210,10 @@ impl Canvas<'_> {
         if !order.is_empty() {
             let y = self.height - 34;
             self.fill([2, y - 8, 422, 1], LINE)?;
-            self.glyph([13, y + 3, 18, 18], Glyph::Carousel, MUTED)?;
-            let pitch = (368 / order.len() as i32).min(44);
+            self.label([13, y, 65, 24], "Carousel", 14, MUTED, false)?;
+            let pitch = (330 / order.len() as i32).min(44);
             for (j, id) in order.iter().enumerate() {
-                let x = 40 + j as i32 * pitch;
+                let x = 82 + j as i32 * pitch;
                 if j > 0 {
                     self.glyph([x - 15, y + 6, 12, 12], Glyph::Next, MUTED)?;
                 }
@@ -235,9 +235,6 @@ impl Canvas<'_> {
                 false,
             )?;
         }
-        if !p.pin_failed {
-            self.button([238, 49, 138, 32], if p.inspect { "Cancel" } else { "Explore unit" }, Inspect, p.inspect)?;
-        }
         let title = p.guide.as_ref().map_or(
             if p.pin.is_some() {
                 "Pinned team"
@@ -246,7 +243,7 @@ impl Canvas<'_> {
             },
             |g| g.name.as_str(),
         );
-        self.label([12, 90, 246, 40], if p.inspect { "Choose a unit" } else { title }, 16, INK, false)?;
+        self.label([12, 90, 246, 40], title, 16, INK, false)?;
         self.label(
             [261, 90, 80, 40],
             &format!("{} units", p.units.len()),

@@ -19,6 +19,10 @@ impl Canvas<'_> {
             .iter()
             .find(|(_, a)| self.hover.as_ref() == Some(a));
         let y = anchor.map_or(90, |(b, _)| b[1]);
+        if let Some(Provider(s)) = self.hover {
+            self.pane([x, y, 134, 34], 4, WELL, Some(LINE))?;
+            return self.label([x, y, 134, 34], source(s), 14, INK, true);
+        }
         let Some(catalog) = &p.catalog else {
             return Ok(());
         };
@@ -120,13 +124,11 @@ impl Canvas<'_> {
                 lines.extend(self.wrap(&format!("Unlock — {unlock}"), 290, 14)?);
             }
             gear = placed.map_or(&card.recommended, |u| &u.items);
-            if let Some(u) = placed.filter(|_| !p.inspect) {
+            if let Some(u) = placed {
                 hint = format!(
                     "{}-star   Click for stars   Right-click to remove",
                     u.stars.unwrap_or(2)
                 );
-            } else if p.inspect {
-                hint = "Click to explore this unit".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
                 hint = "Click to add or drag onto a hex".into();
             }
