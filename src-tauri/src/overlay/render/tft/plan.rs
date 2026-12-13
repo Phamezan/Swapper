@@ -42,6 +42,7 @@ impl Tab {
 pub(super) enum Action {
     Open(Tab),
     Tool(super::tools::Edit),
+    BuildItem(String, Vec<String>),
     Inspect,
     Explore(super::stats::Edit),
     Fold,
@@ -220,7 +221,11 @@ impl Panel {
                 }
                 self.tools.edit(edit);
             }
-            Inspect => self.inspect = !self.inspect,
+            Inspect => {
+                self.inspect = !self.inspect;
+                if self.inspect { self.guide_open = false; }
+            }
+            BuildItem(_, items) => self.act(Explore(super::stats::Edit::Add(items)), None, false),
             Explore(edit) => {
                 self.query.clear();
                 self.offsets[self.tab as usize] = 0;

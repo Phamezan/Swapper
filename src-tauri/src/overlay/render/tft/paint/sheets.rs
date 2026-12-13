@@ -22,14 +22,14 @@ impl Canvas<'_> {
         let mut rows = Vec::new();
         let mut category = "";
         for (i, s) in DATA.sheets.iter().enumerate() {
-            if !(s.id == "shop" && matches_query("Roll odds calculator", &p.query))
-                && !matches_query(&s.title, &p.query)
-                && !matches_query(&s.category, &p.query)
-                && !s.groups.iter().any(|g| {
+            let matched = matches_query(&s.title, &p.query)
+                || matches_query(&s.category, &p.query)
+                || (s.id == "shop" && matches_query("Roll odds calculator", &p.query))
+                || s.groups.iter().any(|g| {
                     matches_query(&g.title, &p.query)
                         || g.rows.iter().any(|r| matches_query(&r.label, &p.query))
-                })
-            {
+                });
+            if !matched {
                 continue;
             }
             if category != s.category {

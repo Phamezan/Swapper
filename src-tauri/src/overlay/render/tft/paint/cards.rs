@@ -64,6 +64,7 @@ impl Canvas<'_> {
                 self.pane([x, 3, 118, 36], 4, WELL, Some(LINE))?;
                 return self.label([x, 3, 118, 36], tab.title(), 14, INK, true);
             }
+            Some(BuildItem(id, _)) => id,
             Some(Explore(stats::Edit::Pick(true))) => &p.stats.question.unit,
             Some(Explore(stats::Edit::Unit(id, _) | stats::Edit::Condition(id, _))) => id,
             Some(Explore(stats::Edit::Add(ids))) => {
@@ -154,6 +155,13 @@ impl Canvas<'_> {
                 })
                 .collect();
             lines = self.wrap(&plain, 290, 14)?;
+        }
+        match self.hover {
+            Some(Explore(stats::Edit::Condition(_, true))) => hint = "Exclude from this question".into(),
+            Some(Explore(stats::Edit::Condition(_, false))) => hint = "Include in this question".into(),
+            Some(Explore(stats::Edit::Remove(_)) | Unhold(Some(_))) => hint = "Click to remove".into(),
+            Some(BuildItem(..)) => hint = "Click to use this build".into(),
+            _ => (),
         }
         let base = 62 + if gear.is_empty() { 0 } else { 38 } + if hint.is_empty() { 0 } else { 24 };
         lines.truncate(((self.height - base - 6) / 20) as usize);

@@ -64,7 +64,14 @@ impl Canvas<'_> {
             self.search(y, 358)?;
             y += 40;
             let mut list: Vec<_> = if unit {
-                c.assets.champion_costs.keys().collect()
+                c.assets
+                    .champion_costs
+                    .iter()
+                    .filter_map(|(id, &cost)| {
+                        (cost > 0 || c.champion_traits.get(id).is_some_and(|t| !t.is_empty()))
+                            .then_some(id)
+                    })
+                    .collect()
             } else {
                 c.assets
                     .items
@@ -241,7 +248,11 @@ impl Canvas<'_> {
             ids.insert(0, q.items[0].clone());
         }
         for (i, item) in ids.iter().enumerate() {
-            self.icon([13 + i as i32 * 30, y + 7, 24, 24], item)?;
+            let b = [13 + i as i32 * 30, y + 7, 24, 24];
+            if ids.len() > 1 {
+                self.hit(b, BuildItem(item.clone(), row.ids.clone()));
+            }
+            self.icon(b, item)?;
         }
         if ids.len() == 1 {
             let title = match row.copy {
