@@ -12,6 +12,10 @@ pub(super) struct Tables {
     pub odds: Vec<Odds>,
     pub pools: Vec<Pool>,
     pub levels: Vec<Level>,
+    pub xp: Vec<[usize; 3]>,
+    pub damage: Vec<usize>,
+    pub survivor: usize,
+    pub art: std::collections::BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
 pub(super) struct Odds {
@@ -25,7 +29,7 @@ pub(super) struct Sheet {
     pub id: String,
     pub category: String,
     pub title: String,
-    pub blurb: String,
+    pub tier: Option<u8>,
     pub sources: String,
     pub image: Option<String>,
     pub groups: Vec<Group>,
@@ -40,6 +44,10 @@ pub(super) struct Row {
     pub label: String,
     pub value: String,
     pub icons: Vec<String>,
+    #[serde(default)]
+    pub condition: String,
+    pub unit: Option<String>,
+    pub stars: Option<usize>,
 }
 #[derive(Deserialize)]
 pub(super) struct Level {
@@ -93,7 +101,7 @@ impl Tools {
                 self.sheet = sheet;
                 self.calculator = false;
                 self.expanded.clear();
-                if sheet.is_some_and(|i| DATA.sheets[i].id != "augment-odds") {
+                if sheet.is_some_and(|i| DATA.sheets[i].groups.len() > 1) {
                     self.expanded.insert(0);
                 }
             }

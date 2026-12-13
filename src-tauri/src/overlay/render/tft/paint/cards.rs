@@ -19,6 +19,18 @@ impl Canvas<'_> {
             .iter()
             .find(|(_, a)| self.hover.as_ref() == Some(a));
         let y = anchor.map_or(90, |(b, _)| b[1]);
+        if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
+            let sources = self.wrap(&tools::DATA.sheets[i].sources, 294, 14)?;
+            self.pane([x, y, 318, 16 + sources.len() as i32 * 20], 5, WELL, Some(LINE))?;
+            for (j, line) in sources.iter().enumerate() {
+                self.label([x + 12, y + 8 + j as i32 * 20, 294, 20], line, 14, INK, true)?;
+            }
+            return Ok(());
+        }
+        if let Some(Provider(s)) = self.hover {
+            self.pane([x, y, 134, 34], 4, WELL, Some(LINE))?;
+            return self.label([x, y, 134, 34], source(s), 14, INK, true);
+        }
         let Some(catalog) = &p.catalog else {
             return Ok(());
         };
@@ -120,13 +132,11 @@ impl Canvas<'_> {
                 lines.extend(self.wrap(&format!("Unlock — {unlock}"), 290, 14)?);
             }
             gear = placed.map_or(&card.recommended, |u| &u.items);
-            if let Some(u) = placed.filter(|_| !p.inspect) {
+            if let Some(u) = placed {
                 hint = format!(
                     "{}-star   Click for stars   Right-click to remove",
                     u.stars.unwrap_or(2)
                 );
-            } else if p.inspect {
-                hint = "Click to explore this unit".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
                 hint = "Click to add or drag onto a hex".into();
             }

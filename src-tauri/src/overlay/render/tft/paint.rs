@@ -67,6 +67,18 @@ fn matches_query(value: &str, query: &str) -> bool {
     normalize(value).contains(&normalize(query))
 }
 
+fn cost_color(cost: usize) -> u32 {
+    match cost {
+        1 => 0xff9ba3ad,
+        2 => 0xff3cc47c,
+        3 => 0xff3a8ff0,
+        4 => 0xffca65ed,
+        5 => 0xfff5c04a,
+        7 => 0xffff7ac8,
+        _ => MUTED,
+    }
+}
+
 fn source(s: Source) -> &'static str {
     match s {
         Source::MetaTft => "MetaTFT",
@@ -254,14 +266,14 @@ impl Canvas<'_> {
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
-            Tab::Items if p.quick.is_some() => "Choose a unit",
+            Tab::Items if p.quick.is_some() => "Find a unit",
             Tab::Items => "Find item",
             Tab::Explorer => match p.stats.picker {
                 Some(true) => "Find champion",
                 Some(false) => "Find item",
                 None => "Find a result",
             },
-            Tab::Tools => "Find odds, rewards, loot or a trait",
+            Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };
         let text = if p.search_failed {
@@ -298,21 +310,10 @@ impl Canvas<'_> {
     }
 
     fn cost(&self, id: &str) -> u32 {
-        match self
-            .panel
-            .catalog
-            .as_ref()
-            .and_then(|c| c.assets.champion_costs.get(id))
-        {
-            Some(1) => 0xff9ba3ad,
-            Some(2) => 0xff3cc47c,
-            Some(3) => 0xff3a8ff0,
-            Some(4) => 0xffca65ed,
-            Some(5) => 0xfff5c04a,
-            Some(7) => 0xffff7ac8,
-            _ => MUTED,
-        }
+        cost_color(self.panel.catalog.as_ref()
+            .and_then(|c| c.assets.champion_costs.get(id)).copied().unwrap_or_default() as usize)
     }
+
     fn polygon(&self, r: RectF, color: u32) -> Result<(), String> {
         let points = hex_points(r);
         self.surface.with_brush(color, |brush| unsafe {
@@ -404,7 +405,16 @@ impl Canvas<'_> {
                     (tools::DATA.sheets[i].title.as_str(), tools::Edit::Open(None))
                 };
                 self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
-                self.label([52, 44, 325, 42], title, 16, INK, false)?;
+                let left = if let Some(tier) = tools::DATA.sheets[i].tier {
+                    self.metal_hex([51, 56, 16, 18], [3, 5, 6][tier as usize - 1])?;
+                    75
+                } else {
+                    52
+                };
+                self.label([left, 44, 344 - left, 42], title, 16, INK, false)?;
+                let color = if self.hit([348,49,32,32], Credits) { SAGE } else { MUTED };
+                self.slab([355,56,18,18],9,0,Some(color))?;
+                self.text([355,55,18,19], "i", 13, true, color, true)?;
             } else if p.tab == Tab::Items && (p.item_list || p.quick.is_some()) {
                 self.action([10, 49, 32, 32], Glyph::Back, Recipes(true))?;
                 self.label([52, 44, 200, 42], if p.item_list { "Item tiers" } else { "Quick builds" }, 16, INK, false)?;

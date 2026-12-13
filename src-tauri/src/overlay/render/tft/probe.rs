@@ -451,13 +451,16 @@ fn stand_in() {
                     show(&mut r, &mut p, &mut input, game);
                 }
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+                if matches!(label, "comps" | "tiers" | "augments") {
+                    input.hover = Some(Action::Provider(Source::TftAcademy));
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("source-{label}-{scale}-{opacity}"), &r, &p);
+                }
             }
             use stats::{Edit, View};
             p.act(Action::Open(Tab::Plan), None, false);
             show(&mut r, &mut p, &mut input, game);
-            click(&r, &mut input, &mut p, game, Action::Inspect);
-            show(&mut r, &mut p, &mut input, game);
-            click(&r, &mut input, &mut p, game, Action::Add("DA_Kayle19".into()));
+            click(&r, &mut input, &mut p, game, Action::Open(Tab::Explorer));
             assert_eq!(p.tab, Tab::Explorer);
             p.stats = stats::Explorer::default();
             for (edit, label) in [
@@ -515,11 +518,20 @@ fn stand_in() {
             input.hover = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("tools-{scale}-{opacity}"), &r, &p);
+            p.scroll(999, input.scroll_limit);
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("tools-loot-{scale}-{opacity}"), &r, &p);
             for (i, sheet) in tools::DATA.sheets.iter().enumerate() {
                 p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
                 show(&mut r, &mut p, &mut input, game);
                 if opacity == 100 {
                     save(&format!("sheet-{}-{scale}", sheet.id), &r, &p);
+                }
+                if sheet.id == "player-damage" {
+                    input.hover = Some(Action::Credits);
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("credit-{scale}-{opacity}"), &r, &p);
+                    input.hover = None;
                 }
                 if sheet.id == "shop" {
                     click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Calculator(true)));

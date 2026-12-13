@@ -26,7 +26,7 @@ impl Canvas<'_> {
             self.slab([11, 94, 52, 52], 4, SAGE, None)?;
         }
         self.icon([13, 96, 48, 48], &q.unit)?;
-        self.label([69, 94, 219, 24], name(p, &q.unit), 16, INK, false)?;
+        self.label([69, 94, 219, 24], name(p, &q.unit), 16, self.cost(&q.unit), false)?;
         for n in 1..=3 {
             let b = [69 + (n - 1) * 35, 120, 31, 24];
             self.button(b, "", Explore(Edit::Stars(n as u8)), q.stars == n as u8)?;
@@ -96,7 +96,8 @@ impl Canvas<'_> {
                     self.pane([12, y, 400, 38], 4, HOVER, None)?;
                 }
                 self.icon([14, y + 5, 28, 28], id)?;
-                self.label([52, y, 355, 38], name(p, id), 14, INK, false)?;
+                let color = if unit { self.cost(id) } else { INK };
+                self.label([52, y, 355, 38], name(p, id), 14, color, false)?;
                 y += 38;
             }
             return Ok(());
@@ -186,12 +187,11 @@ impl Canvas<'_> {
                 false,
             );
         }
-        self.label([13, y, 144, 31], &format!("{:?}", q.view), 12, MUTED, false)?;
         for (x, w, title) in [
             (160, 46, "With"),
             (206, 58, "Without"),
-            (264, 82, "Place change"),
-            (346, 44, "Games"),
+            (264, 73, "Change"),
+            (337, 52, "Games"),
         ] {
             self.label([x, y, w, 31], title, 12, MUTED, true)?;
         }
@@ -200,9 +200,9 @@ impl Canvas<'_> {
         let start = self.scroll_start(y, list.len(), visible);
         for (row, header) in list.into_iter().skip(start).take(visible) {
             let (title, color) = match row.verdict {
-                Verdict::Better => ("Better with it", 0xff52d7c1),
+                Verdict::Better => ("Better", 0xff52d7c1),
                 Verdict::Even => ("No clear difference", INK),
-                Verdict::Worse => ("Worse with it", 0xffff8078),
+                Verdict::Worse => ("Worse", 0xffff8078),
                 Verdict::Thin => ("Small sample", MUTED),
             };
             if header {
@@ -275,7 +275,7 @@ impl Canvas<'_> {
                     ],
                     line,
                     12,
-                    INK,
+                    if unit { self.cost(id) } else { INK },
                     false,
                 )?;
             }
@@ -286,23 +286,23 @@ impl Canvas<'_> {
                 self.glyph([392, y + 10, 18, 18], Glyph::Exclude, MUTED)?;
             }
         }
-        self.label([160, y, 46, 38], &format!("{:.2}", row.avg), 13, INK, true)?;
+        self.text([160, y, 46, 38], &format!("{:.2}", row.avg), 14, true, INK, true)?;
         self.label(
             [206, y, 58, 38],
             &row.rest.map_or("–".into(), |v| format!("{v:.2}")),
-            13,
-            INK,
+            14,
+            MUTED,
             true,
         )?;
         if row.verdict != Verdict::Thin {
             self.label(
                 [264, y, 73, 38],
                 &row.change.map_or("–".into(), |v| format!("{v:+.2}")),
-                13,
+                14,
                 color,
                 true,
             )?;
         }
-        self.label([337, y, 52, 38], &count(row.games), 12, INK, true)
+        self.label([337, y, 52, 38], &count(row.games), 13, INK, true)
     }
 }

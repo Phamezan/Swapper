@@ -2,21 +2,44 @@
 import { writeFileSync } from "node:fs";
 import * as T from "../src/full-app/tft/toolsData.ts";
 import { AUGMENT_LOOT, SOLO_ROUNDS } from "../src/full-app/tft/augmentLootData.ts";
-import { AUGMENT_OPENING, AUGMENT_PATHS, secondTierOdds, thirdTierOdds } from "../src/full-app/tft/augmentOdds.ts";
+import { AUGMENT_OPENING, secondTierOdds, thirdTierOdds } from "../src/full-app/tft/augmentOdds.ts";
 import { CHEAT_CODE_STAGES } from "../src/full-app/tft/cheatCodeData.ts";
 import { EMBLEMS } from "../src/full-app/tft/emblemData.ts";
-import { lootReward } from "../src/full-app/tft/lootIcons.ts";
+import { LOOT_ICONS, lootReward } from "../src/full-app/tft/lootIcons.ts";
 
-const icon = url => url?.split("/").pop().split(".")[0];
+// TFTAcademy's loot PNG URLs serve AVIF. Use the same rewards from the
+// desktop orb tables, which the native PNG/WebP decoder can read.
+const lootArt = new Map([
+  [LOOT_ICONS.gold, "assistgivegold"],
+  [LOOT_ICONS.component, "assistrandomcomponent"],
+  [LOOT_ICONS.artifactAnvil, "t_armorykeyornn"],
+  [LOOT_ICONS.completedAnvil, "t_armorykeycompleted"],
+  [LOOT_ICONS.componentAnvil, "t_armorykeycomponent"],
+  ...T.COST_ICONS.map((url, i) => [url, "doubleup_assistarmory_champ_" + (i + 1) + "c"]),
+]);
+const art = {};
+function icon(url) {
+  if (!url?.startsWith("https://")) return;
+  if (url.startsWith("https://assets.tftacademy.com/loot/")) return lootArt.get(url);
+  const id = url.split("/").pop().split(".")[0];
+  art[id] = url;
+  return id;
+}
 const group = (title, rows) => ({ title, rows });
 const row = (label, value = "", icons = []) => ({ label, value, icons });
-const prize = r => row(r.label, r.chance, r.icons.map(icon).filter(id => id?.startsWith("DA_")));
+const prize = r => row(r.label, r.chance, r.icons.map(icon).filter(Boolean));
 const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join("   "), g.rows.map(prize)));
+function prizeIcons(entries) {
+  return entries.map(({ kind, cost }) => icon(lootReward(kind === "champion" ? kind + cost : kind).icon)).filter(Boolean);
+}
 function rewards(entries) {
   return entries.map(({ kind, cost, count, maxCount }) => {
     const { label } = lootReward(kind === "champion" ? kind + cost : kind);
     if (!label) throw Error("Unknown reward " + kind);
-    return (maxCount ? count + "–" + maxCount : count) + " × " + label;
+    const qty = maxCount ? count + "–" + maxCount : count;
+    if (kind === "gold") return qty + " gold";
+    if (kind === "boardHealth") return "+" + qty + " HP per unit";
+    return (qty === 1 ? "" : qty + "× ") + label;
   }).join(", ");
 }
 
@@ -26,27 +49,20 @@ const odds = tiers.map(first => ({
   next: secondTierOdds(first).map(option => ({ ...option, next: thirdTierOdds(first, option.tier) })),
 }));
 const groups = {
-  shop: [group("Level / 1–5 cost", [])],
-  pool: [group("Cost / copies per unit / pool", T.POOL_ROWS.map(r => row(r.cost + "-cost", r.copies + " copies    " + r.pool + "–" + r.max)))],
-  xp: [group("Level / XP needed / total", T.XP_ROWS.map(r => row("Level " + r.level, r.gain + " XP    " + r.total + " total")))],
-  "player-damage": [group("Stage / base damage", T.STAGE_DAMAGE.map((n, i) => row("Stage " + (i + 1), n + " + " + T.SURVIVOR_DAMAGE + " per survivor")))],
-  "augment-odds": [
-    group("Opening", tiers.map(t => row(t, AUGMENT_OPENING[t]))),
-    group("2-1 / 3-2 / 4-2", AUGMENT_PATHS.map(r => row([r.first, r.second, r.third].join(" → "), r.chance))),
-  ],
+  shop: [], pool: [], xp: [], "player-damage": [], "augment-odds": [],
   "golden-egg": [group("Hatch rewards", T.GOLDEN_EGG.map(prize))],
   "cheat-code": CHEAT_CODE_STAGES.map(g => group("Stage " + g.stage, [
     ...g.codes.map(r => row(r.steps.map(s => s === "xp" ? "XP" : s[0].toUpperCase() + s.slice(1)).join(" → "), r.chance + "%")),
-    ...g.rewards.map((r, i) => row(rewards(r), tiers[i])),
+    ...g.rewards.map((r, i) => row(rewards(r), tiers[i], prizeIcons(r))),
   ])),
   orbs: loot(T.ORB_GROUPS), pve: loot(T.PVE_GROUPS),
   "true-damage": loot(T.TRUE_DAMAGE), "eight-bit": loot(T.EIGHT_BIT),
   "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit])) ?? [row("No recorded clears")])),
-  encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => row(r.name)))),
+  encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => row(r.name, "", [icon(r.icon)].filter(Boolean))))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     row(g.blurb),
     ...g.bundles.map(b => {
-      const ids = b.icons.map(icon);
+      const ids = b.icons.map(url => url.split("/").pop().split(".")[0]);
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
       return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join("   "), "",
         ids.filter(id => !extras[id] && id !== "DA_GoldCoin" && id !== "championduplicator_i"));
@@ -56,21 +72,30 @@ const groups = {
 for (const a of AUGMENT_LOOT) {
   groups[a.id] = a.groups.map(g => group("Stage " + g.stage, g.rows.map(r => {
     const emblem = EMBLEMS.find(e => e.id === r.emblem);
-    const title = [r.condition, r.stars && r.stars + "-star", "→", emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown"].filter(Boolean).join(" ");
-    return row(title, r.chance == null ? "Unknown" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%", [r.unit, r.emblem].filter(Boolean));
+    const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "");
+    const label = emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown";
+    const chance = r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
+    const icons = r.emblem ? [icon(emblem?.icon) ?? r.emblem] : prizeIcons(r.rewards);
+    return { ...row(label, chance, icons), condition, unit: r.unit, stars: r.stars };
   })));
 }
 const images = {
+  orbs: icon(T.ORB_GROUPS[0].icon),
   "golden-egg": icon(T.GOLDEN_EGG_ICON), "cheat-code": "DA_CheatCodeGold", "solo-1-costs": "DA_Kayle19",
   prismatic: icon(T.PRISMATIC_ICON), "true-damage": icon(T.TRUE_DAMAGE_ICON), "eight-bit": icon(T.EIGHT_BIT_ICON),
 };
 const buckets = { odds: "Odds and economy", loot: "Loot", augments: "Augment rewards", set19: "Set 19" };
 const sheets = Object.entries(buckets).flatMap(([tab, category]) => T.TOOL_TABLES
   .filter(t => groups[t.id] && (t.id === "augment-odds" ? "odds" : t.tab) === tab)
-  .map(({ id, title, blurb, sources }) => ({
-    id, title, blurb, category, sources: sources.join(" / "), groups: groups[id],
+  .map(({ id, title, sources }) => ({
+    id, title, category, sources: sources.join(" / "), groups: groups[id],
+    tier: AUGMENT_LOOT.find(a => a.id === id)?.tier,
     image: AUGMENT_LOOT.find(a => a.id === id)?.apiName || images[id],
   })));
 export const output = new URL("../src-tauri/src/overlay/render/tft/tools.json", import.meta.url);
-export const data = JSON.stringify({ sheets, odds, pools: T.POOL_ROWS, levels: T.SHOP_LEVELS }) + "\n";
+export const data = JSON.stringify({
+  sheets, odds, art, pools: T.POOL_ROWS.map(({ cost, copies, pool }) => ({ cost, copies, pool })),
+  levels: T.SHOP_LEVELS, xp: T.XP_ROWS.map(({ level, gain, total }) => [level, gain, total]),
+  damage: T.STAGE_DAMAGE, survivor: T.SURVIVOR_DAMAGE,
+}) + "\n";
 if (import.meta.main) writeFileSync(output, data);

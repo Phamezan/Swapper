@@ -15,7 +15,6 @@ pub(super) enum Glyph {
     Bag,
     Crystal,
     Lock,
-    Carousel,
     Group,
     Glass,
     Up,
@@ -142,7 +141,6 @@ impl Canvas<'_> {
                 &[(5, 10), (19, 10), (19, 21), (5, 21), (5, 10)],
                 &[(8, 10), (8, 6), (10, 3), (14, 3), (16, 6), (16, 10)],
             ],
-            Carousel => &[&[(5, 16), (12, 5), (19, 16), (5, 16)]],
             Pin => &[
                 &[
                     (7, 3),
@@ -204,13 +202,8 @@ impl Canvas<'_> {
             Next => &[&[(9, 5), (16, 12), (9, 19)]],
         };
         let g = self.surface.graphics;
-        if matches!(kind, Group | Carousel) {
-            let circles = if matches!(kind, Group) {
-                [(8, 4, 8), (2, 7, 5), (17, 7, 5)]
-            } else {
-                [(9, 2, 6), (2, 13, 6), (16, 13, 6)]
-            };
-            for (u, v, size) in circles {
+        if matches!(kind, Group) {
+            for (u, v, size) in [(8, 4, 8), (2, 7, 5), (17, 7, 5)] {
                 let a = point(u, v);
                 let r = size as f32 * d as f32 * self.scale / 24.;
                 self.surface.with_brush(color, |brush| unsafe {

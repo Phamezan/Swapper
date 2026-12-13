@@ -101,7 +101,11 @@ pub(super) fn components(c: &crate::tft::model::Catalog) -> Vec<String> {
 impl Canvas<'_> {
     pub(super) fn sources(&mut self, current: Source) -> Result<(), String> {
         let p = self.panel;
-        let mut x = 13;
+        let mut x = match p.tab {
+            Tab::Comps => 82,
+            Tab::Augments => 110,
+            _ => 138,
+        };
         for s in [
             Source::TftAcademy,
             Source::LaCasita,
@@ -113,23 +117,16 @@ impl Canvas<'_> {
             {
                 continue;
             }
-            let b = [x, 96, 38, 34];
-            if p.tab != Tab::Items {
-                self.button(b, "", Provider(s), current == s)?;
-            }
+            let b = [x, 49, 38, 32];
+            self.button(b, "", Provider(s), current == s)?;
             if s == Source::TftAcademy {
                 self.glyph(inset(b, 5), Glyph::Academy, INK)?;
             } else {
-                self.icon([x + 9, 103, 20, 20], source(s))?;
+                self.icon([x + 9, 55, 20, 20], source(s))?;
             }
             x += 46;
         }
-        let left = if p.width() > WIDTH || p.tab == Tab::Items {
-            x
-        } else {
-            279
-        };
-        self.label([left, 96, 134, 34], source(current), 14, INK, false)
+        Ok(())
     }
 
     pub(super) fn filters(&mut self, tiers: impl Iterator<Item = String>) -> Result<(), String> {
@@ -138,13 +135,13 @@ impl Canvas<'_> {
         choices.dedup();
         let pitch = 408 / (choices.len() + 1) as i32;
         self.button(
-            [13, 186, pitch - 8, 32],
+            [13, 136, pitch - 8, 32],
             "All",
             Tier(None),
             self.panel.tier.is_none(),
         )?;
         for (i, t) in choices.into_iter().enumerate() {
-            let b = [13 + (i as i32 + 1) * pitch, 186, pitch - 8, 32];
+            let b = [13 + (i as i32 + 1) * pitch, 136, pitch - 8, 32];
             self.button(
                 b,
                 "",
@@ -164,7 +161,7 @@ impl Canvas<'_> {
         };
         let pitch = 408 / kinds.len() as i32;
         for (i, name) in kinds.iter().enumerate() {
-            let b = [13 + i as i32 * pitch, 226, pitch - 8, 32];
+            let b = [13 + i as i32 * pitch, 176, pitch - 8, 32];
             let kind = (i > 0).then_some(i as u8);
             if kind.is_none() || self.panel.tab == Tab::Items {
                 self.button(b, name, Kind(kind), self.panel.kind == kind)?;
@@ -180,7 +177,7 @@ impl Canvas<'_> {
     }
 
     /// The trait chips' metals. Prismatic blends so it never reads as silver.
-    fn metal_hex(&self, b: Box2, tone: u8) -> Result<(), String> {
+    pub(super) fn metal_hex(&self, b: Box2, tone: u8) -> Result<(), String> {
         let (_, color) = super::planner::metal(tone);
         if tone != 6 {
             return self.polygon(self.rect(b), color);
@@ -217,17 +214,17 @@ impl Canvas<'_> {
             Source::TftAcademy
         })?;
         let mut rows = ranked(p);
-        self.search(146, 400)?;
+        self.search(96, 400)?;
         self.filters(rows.iter().map(|r| r.tier.to_owned()))?;
         self.kinds()?;
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
-            return self.empty(280);
+            return self.empty(230);
         }
-        let per = ((self.height - 272) / 46) as usize;
-        let start = self.scroll_start(266, rows.len(), per);
+        let per = ((self.height - 222) / 46) as usize;
+        let start = self.scroll_start(216, rows.len(), per);
         for (j, Ranked { tier, id, .. }) in rows.into_iter().skip(start).take(per).enumerate() {
-            let y = 266 + j as i32 * 46;
+            let y = 216 + j as i32 * 46;
             let b = [2, y, 422, 46];
             let hot = self.hit(b, Detail(id.to_owned()));
             let on = p.detail.as_deref() == Some(id);
