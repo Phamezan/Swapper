@@ -7,7 +7,8 @@ import { Popover } from "radix-ui";
 import { listen } from "@tauri-apps/api/event";
 import type { ChampionOption } from "../runes/types";
 import type { DashboardView, Game } from "./types";
-import { Dashboard, DashboardSkeleton, crestSlug, queueLabels, splitRiotId } from "./Dashboard";
+import { Dashboard, DashboardSkeleton, crestSlug, isLeagueDashboardEmpty, queueLabels, splitRiotId } from "./Dashboard";
+import { isGameFoundPhase } from "./ui/dashboardEmptyModel";
 import { formatPatchDate } from "./PatchNotesModel";
 import { TitleBar } from "./TitleBar";
 import { locationTrail } from './locationTrail';
@@ -488,6 +489,8 @@ function App() {
     .filter(item => !item.later && (item.requires !== "mods" || accounts?.customMods)).map(item => item.id)),
     ...APP_PAGES.map(item => item.id)];
 
+  const leagueDashboardEmpty = leaguePage === "Dashboard" && Boolean(snapshot && isLeagueDashboardEmpty(snapshot, ended));
+  const gameFound = isGameFoundPhase(phase, inGame);
   const frameAmbient = game === "tft" ? TFT_AMBIENT_ART : game === "league" ? ambient : null;
   return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={frameAmbient ? { "--ambient-art": `url("${frameAmbient}")` } as CSSProperties : undefined}>
     <TitleBar canBack={history.index > 0} canForward={history.index < history.stack.length - 1} onBack={() => travel(-1)} onForward={() => travel(1)}
@@ -533,11 +536,11 @@ function App() {
         {headerMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
             {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
-          : leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
+          : !leagueDashboardEmpty && leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
             actions={leaguePage === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
-          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} justEnded={ended} onOpenLive={openLive}
+          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
             : <EmptyState artwork={<Puffball state="sleeping" size={120} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
@@ -577,7 +580,7 @@ function App() {
             : tftPage === "TFT Patch notes"
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
             : tftPage === "TFT Dashboard"
-              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard /></Suspense>
+              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard gameFound={gameFound} /></Suspense>
               : null}
         </main>
       </Activity>}

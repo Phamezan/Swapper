@@ -169,6 +169,13 @@
 .tft-dash-tabs { display: flex; justify-content: space-between; border-bottom: 1px solid var(--ui-line-2); }
 .tft-dash-tabs .tft-button { height: 40px; padding: 0 7px; border: 0; border-radius: 0; background: transparent; color: var(--ui-text-2); }
 .tft-dash-tabs .tft-button[aria-pressed="true"] { color: var(--ui-brand); box-shadow: inset 0 -2px var(--ui-brand); }
+.tft-dash-meta .ui-empty { margin: 0; padding: 24px 12px; border: 0; background: transparent; gap: 4px; }
+.tft-dash-meta .ui-empty .ui-miso-sm { margin-top: -6px; }
+.tft-dash-meta .ui-empty h2 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.tft-dash-meta .ui-empty p { font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .tft-dash-meta .ui-empty .ui-miso-sm { margin-top: 0; }
+}
 .tft-dash-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

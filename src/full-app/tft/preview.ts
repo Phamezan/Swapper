@@ -399,7 +399,7 @@ export function tftPreview(params: URLSearchParams) {
       pinned = typeof id === "string" ? id : null;
       return null;
     },
-    tft_dashboard: () => dashboardFixture(params.get("tft-rank") === "hidden"),
+    tft_dashboard: () => dashboardFixture(params.get("tft-rank") === "hidden", params.get("tft-dashboard")),
   };
 }
 
@@ -414,8 +414,21 @@ function previewBoard(shift: number, items: string[], level: number) {
   }));
 }
 
-function dashboardFixture(hideRank: boolean) {
+function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const now = Date.now();
+  if (mode === "empty") {
+    return {
+      fetched_at: Math.floor(now / 1000) - 240,
+      stale: false,
+      set: 19,
+      region: "EUW",
+      source: null,
+      ranked: null,
+      double_up: null,
+      lp: [],
+      games: [],
+    };
+  }
   const traits = ["DA_KDA19", "DA_Heartsteel19", "DA_Choreographer19", "DA_Prodigy19", "DA_Bodyguard19"];
   const items = ["DA_SpearOfShojin", "DA_RabadonsDeathcap", "DA_JeweledGauntlet"];
   const augments = ["DA_GlassCannon_Gold", "DA_Staffsmith", "DA_CommerceCore"];
@@ -446,7 +459,7 @@ function dashboardFixture(hideRank: boolean) {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
       queue: double ? "double" : "ranked",
       placement, level, duration: 2052 - index % 11 * 49, lp_delta: (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1], set: 19,
-      units: me.units, traits: me.traits, augments: me.augments, lobby,
+      units: mode === "partial" ? [] : me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });
   const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 241];

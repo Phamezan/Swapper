@@ -1,0 +1,103 @@
+/* Full-pane dashboard empty states (TFT & League) + Miso spritesheet player.
+   Tokens: --ui-* from theme.css. */
+
+.fa-frame .dashboard-main:has(> .ui-dash-empty) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: var(--ui-surface-1);
+}
+
+.ui-dash-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  text-align: center;
+  min-height: 500px;
+  padding: 24px 24px 16vh;
+}
+
+.ui-dash-empty-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ui-dash-empty-art canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fa-frame .ui-dash-empty h2 {
+  margin: 12px 0 0;
+  color: var(--ui-text-1);
+  font-size: clamp(32px, 2.85vw, 54px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+}
+
+/* Miso spritesheet player: crisp 1x (192x208), 0.75x (144x156) on short windows, 0.5x (96x104) compact. */
+.ui-miso {
+  --cell-w: 192px;
+  --cell-h: 208px;
+  width: var(--cell-w);
+  height: var(--cell-h);
+  overflow: hidden;
+  margin: 0 auto;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.ui-miso-sm {
+  --cell-w: 96px;
+  --cell-h: 104px;
+}
+
+.ui-miso-sheet {
+  display: block;
+  width: calc(var(--cell-w) * 8);
+  height: var(--cell-h);
+  background-image: url("../../assets/miso.webp");
+  background-repeat: no-repeat;
+  background-size: calc(var(--cell-w) * 8) calc(var(--cell-h) * 6);
+  background-position: 0 calc(var(--row, 0) * var(--cell-h) * -1);
+  image-rendering: auto;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-miso-sheet {
+    animation: ui-miso-loop var(--duration) var(--timing) var(--iterations, infinite);
+  }
+}
+
+.ui-miso[data-paused="true"] .ui-miso-sheet {
+  animation-play-state: paused;
+}
+
+@keyframes ui-miso-loop {
+  to { transform: translateX(calc(var(--last, 0) * var(--cell-w) * -1)); }
+}
+
+@media (max-height: 700px) {
+  .ui-miso-hero {
+    --cell-w: 144px;
+    --cell-h: 156px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-miso-sheet {
+    animation: none !important;
+    background-position: 0 0 !important;
+    transform: none !important;
+  }
+}

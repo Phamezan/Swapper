@@ -15,6 +15,8 @@ type ChampionRecord = Snapshot["summaries"][string]["champions"][number];
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 import { EmptyState, Skeleton } from "./ui/States";
+import { DashboardEmpty, MisoSprite } from "./ui/DashboardEmpty";
+import { isGameFoundPhase } from "./ui/dashboardEmptyModel";
 import { Puffball } from "./ui/Puffball";
 import { fmtCompact } from "./ui/format";
 export const queueLabels: Record<string, string> = { all: "All", solo: "Solo/Duo", flex: "Flex", ranked5s: "Ranked 5s", normal: "Normal", clash: "Clash" };
@@ -74,7 +76,7 @@ const big = (value: number, digits: number, unit: string) => value >= 1000 ? fmt
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 type Props = {
-  snapshot: Snapshot; phase: string; onOpenLive: () => void; onOpenChampion: (id: number, name: string) => void;
+  snapshot: Snapshot; phase: string; inGame?: boolean; onOpenLive: () => void; onOpenChampion: (id: number, name: string) => void;
   onOpenMatch: (game: Game) => void;
   /** A game that just ended but is not in match history yet. */
   justEnded?: Game | null;
@@ -87,6 +89,10 @@ type Props = {
 /** The match opened last, so the list can mark it when the user comes back. Lives
  *  outside the component because opening a match unmounts the Dashboard. */
 let lastOpenedMatch: number | null = null;
+
+export function isLeagueDashboardEmpty(snapshot: Snapshot, justEnded?: Game | null) {
+  return snapshot.games.length === 0 && !justEnded && !snapshot.rank;
+}
 
 export function Dashboard(props: Props) {
   const { snapshot, onOpenChampion, stale = false } = props;
@@ -110,6 +116,9 @@ export function Dashboard(props: Props) {
   }, [picks, tier]);
   const listed = props.justEnded && !snapshot.games.some(game => game.id === props.justEnded!.id) ? [props.justEnded, ...games] : games;
   useEffect(() => { document.querySelector(".match-row.is-last")?.scrollIntoView({ block: "nearest" }); }, []);
+  if (isLeagueDashboardEmpty(snapshot, props.justEnded)) {
+    return <DashboardEmpty game="league" gameFound={isGameFoundPhase(props.phase, props.inGame)} />;
+  }
   return <div className={`dash-v2${stale ? " is-stale" : ""}`}>
     <div className="dash-hero">
     <div className="dash-top">
@@ -198,7 +207,7 @@ function TodayCard({ games, name, rank, history, graph, mmr, live, onOpenLive }:
   const streak = run < 0 ? results.length : run;
   return <section className="panel today-card" aria-label="Today">
     <div className="card-head"><h2>Today</h2>{!none && <small>{since}</small>}{live && <button className="fa-primary live-button" onClick={onOpenLive}>Open live game</button>}</div>
-    {none ? <p className="today-empty">No games played today</p> : <dl className="today-stats">
+    {none ? <div className="today-empty"><MisoSprite size="sm" state="loaf-asleep" /><p>No games played today</p></div> : <dl className="today-stats">
       <div><dt>{day.games === 1 ? "game" : "games"}</dt><dd>{day.games}</dd></div>
       <div><dt>wins–losses</dt><dd>{none ? "–" : <><span className="up">{day.wins}</span>–<span className="down">{day.losses}</span></>}</dd></div>
       <Tooltip label={day.lp == null ? "No Solo/Duo LP change could be worked out for today" : "Ranked Solo/Duo only, from your recorded LP"}><div>
