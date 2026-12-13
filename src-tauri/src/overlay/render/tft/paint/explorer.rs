@@ -96,6 +96,10 @@ impl Canvas<'_> {
             self.button([310, 49, 64, 32], "Undo", Explore(Edit::Undo), false)?;
         }
         self.search(98, 400)?;
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.miso(self.rect([189, 130 + gpu::ui::HEADING_GAP, 48, 52]))?;
+        }
         let Some(c) = &p.catalog else {
             return if p.query.trim().is_empty() {
                 Ok(())
@@ -510,9 +514,12 @@ impl Canvas<'_> {
             _ => ("–".into(), TEXT_3),
         };
         // Label-above-value metric strip (docs/design.md §6 R2-02C).
-        self.label([13, y + 6, 74, 16], "Games", 12, TEXT_3, false)?;
+        let caption = 12;
+        #[cfg(feature = "d2d")]
+        let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
+        self.label([13, y + 6, 74, 16], "Games", caption, TEXT_3, false)?;
         self.label([13, y + 23, 74, 30], &games_text, 20, INK, false)?;
-        self.label([92, y + 6, 76, 16], "Avg place", 12, TEXT_3, false)?;
+        self.label([92, y + 6, 76, 16], "Avg place", caption, TEXT_3, false)?;
         self.label([92, y + 23, 76, 30], &avg_text, 20, avg_color, false)?;
 
         // Rank trigger styled after React RankPicker (.fa-rank-trigger) + Hairline Architect.
@@ -620,7 +627,7 @@ impl Canvas<'_> {
         // ---------- Crest Hardware Dock (docs/design.md §8 & Picker.tsx reference) ----------
         if filter_open {
             let dock = [13, y, 400, 130];
-            self.pane(dock, 8, SLAB, Some(SLAB_LINE))?;
+            self.popover(dock, SLAB, SLAB_LINE)?;
             self.fill([dock[0] + 8, dock[1] + 1, dock[2] - 16, 1], 0x12ffffff)?;
 
             // Recessed obsidian key well (#0c0c0f).
@@ -661,7 +668,10 @@ impl Canvas<'_> {
                 } else {
                     MUTED
                 };
-                self.label([b[0] + 32, b[1], 86, 34], rank.label(), 13, text_color, false)?;
+                let label = 13;
+                #[cfg(feature = "d2d")]
+                let label = match self.surface { Target::Gpu(_) => gpu::ui::LABEL, _ => label };
+                self.label([b[0] + 32, b[1], 86, 34], rank.label(), label, text_color, false)?;
             }
 
             // Dock footer: Hairline Architect "All ranks" key + live bracket range readout.

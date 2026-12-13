@@ -149,7 +149,7 @@ impl Canvas<'_> {
         let [x, y, w, h] = b;
         self.pane(b, 5, if hot { HOVER } else { WELL }, None)?;
         if selected {
-            self.surface.rounded(self.rect(inset(b, 1)), 4. * self.scale, 0, Some((SAGE, 2. * self.scale)))?;
+            self.rounded(self.rect(inset(b, 1)), 4. * self.scale, 0, Some((SAGE, 2. * self.scale)))?;
         }
         let color = if matched { INK } else { 0x48f2f2f4 };
         let lines = self.wrap(title, w - 10, 12)?;
@@ -179,6 +179,10 @@ impl Canvas<'_> {
         if !compact && (pinned || hot) {
             self.pane(b, 0, if hot { HOVER } else { WELL }, None)?;
             self.fill([x, y, 2, h], SAGE)?;
+        }
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.feedback(self.rect(b), &Pin(c.id.clone()))?;
         }
         let mut units: Vec<_> = c.units.iter().collect();
         units.sort_by_key(|u| {

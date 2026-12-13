@@ -78,6 +78,8 @@ pub struct Renderer {
     hwnd: HWND,
     token: usize,
     surface: Option<Surface>,
+    #[cfg(feature = "d2d")]
+    gpu: Option<tft::gpu::Gpu>,
     last: Option<(Bounds, DisplayData)>,
     visible: bool,
 }
@@ -88,10 +90,17 @@ impl Renderer {
     }
 
     fn create(interactive: bool) -> Result<Self, String> {
+        let d2d = interactive && std::env::var_os("SWAPPER_D2D").as_deref() != Some("0".as_ref());
+        Self::create_window(interactive, d2d)
+    }
+
+    fn create_window(interactive: bool, _d2d: bool) -> Result<Self, String> {
         let mut renderer = Self {
             hwnd: null_mut(),
             token: 0,
             surface: None,
+            #[cfg(feature = "d2d")]
+            gpu: None,
             last: None,
             visible: false,
         };
@@ -112,8 +121,13 @@ impl Renderer {
             if RegisterClassW(&wc) == 0 && GetLastError() != 1410 {
                 return Err("Could not register overlay window".into());
             }
+            let style = WS_EX_LAYERED;
+            #[cfg(feature = "d2d")]
+            let style = if _d2d {
+                WS_EX_NOREDIRECTIONBITMAP
+            } else { style };
             renderer.hwnd = CreateWindowExW(
-                WS_EX_LAYERED
+                style
                     | (if interactive { 0 } else { WS_EX_TRANSPARENT })
                     | WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
@@ -132,6 +146,10 @@ impl Renderer {
             );
             if renderer.hwnd.is_null() {
                 return Err("Could not create overlay window".into());
+            }
+            #[cfg(feature = "d2d")]
+            if style == WS_EX_NOREDIRECTIONBITMAP {
+                renderer.gpu = Some(tft::gpu::Gpu::new(renderer.hwnd).map_err(|e| e.to_string())?);
             }
             // Keep the overlay out of captures used by both HUD finders.
             if !(interactive && tft::PREVIEW) {

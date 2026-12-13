@@ -1,5 +1,5 @@
 //! GDI+ line icons for the native TFT panel.
-use super::{paint::Canvas, *};
+use super::{paint::{Canvas, Target, gdi}, *};
 
 pub(super) enum Glyph {
     Brand,
@@ -208,12 +208,13 @@ impl Canvas<'_> {
             Back => &[&[(15, 5), (8, 12), (15, 19)]],
             Next => &[&[(9, 5), (16, 12), (9, 19)]],
         };
-        let g = self.surface.graphics;
+        let s = gdi!(self, gpu => gpu.glyph(kind, paths, point, d as f32 * self.scale, color));
+        let g = s.graphics;
         if matches!(kind, Group) {
             for (u, v, size) in [(8, 4, 8), (2, 7, 5), (17, 7, 5)] {
                 let a = point(u, v);
                 let r = size as f32 * d as f32 * self.scale / 24.;
-                self.surface.with_brush(color, |brush| unsafe {
+                s.with_brush(color, |brush| unsafe {
                     GdipFillEllipse(g, brush, a.X, a.Y, r, r)
                 })?;
             }
@@ -221,13 +222,13 @@ impl Canvas<'_> {
         if matches!(kind, Brand | Academy | Group | Star | Bag | Crystal) {
             for path in paths {
                 let pts: Vec<_> = path.iter().map(|&(x, y)| point(x, y)).collect();
-                self.surface.with_brush(color, |brush| unsafe {
+                s.with_brush(color, |brush| unsafe {
                     GdipFillPolygon(g, brush, pts.as_ptr(), pts.len() as i32, FillModeAlternate)
                 })?;
             }
             return Ok(());
         }
-        self.surface.with_pen(
+        s.with_pen(
             color,
             (d as f32 * self.scale * 0.085).max(1.45),
             |pen| unsafe {

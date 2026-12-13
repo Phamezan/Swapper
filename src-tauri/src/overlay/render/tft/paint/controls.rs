@@ -1,0 +1,173 @@
+use super::*;
+
+impl Canvas<'_> {
+    pub(super) fn dock(&mut self) -> Result<(), String> {
+        let p = self.panel;
+        let width = p.width();
+        let b = [1, 1, width - 2, self.height - 2];
+        self.pane(b, 8, 0xff101119, Some(0xff50606b))?;
+        self.pane([2, 2, width - 4, 41], 7, 0xff10161e, None)?;
+        self.pane([2, 34, width - 4, 10], 0, 0xff10161e, None)?;
+        self.glyph([13, 13, 17, 17], Glyph::Brand, INK)?;
+        self.text([36, 2, 106, 40], "Swapper", 15, true, INK, false)?;
+        for (i, tab) in Tab::enabled(p.settings).enumerate() {
+            let x = 149 + i as i32 * 46;
+            let on = tab == p.tab;
+            let hot = self.hit([x, 1, 46, 42], Open(tab));
+            self.fill([x, 2, 1, 41], 0x18ffffff)?;
+            if on {
+                self.wash([x, 2, 46, 41], 0x70c5e39e, 0x10c5e39e, false)?;
+            } else if hot {
+                self.pane([x, 2, 46, 41], 0, HOVER, None)?;
+            }
+            #[cfg(feature = "d2d")]
+            if let Target::Gpu(g) = self.surface {
+                g.feedback(self.rect([x, 2, 46, 41]), &Open(tab))?;
+            }
+            if on {
+                #[cfg(feature = "d2d")]
+                let x = match self.surface { Target::Gpu(g) => g.tab_x(), _ => x };
+                self.fill([x, 1, 46, 2], SAGE)?;
+            }
+            let glyph = match tab {
+                Tab::Plan => Glyph::Team,
+                Tab::Comps => Glyph::Group,
+                Tab::Items => Glyph::Bag,
+                Tab::Augments => Glyph::Crystal,
+                Tab::Explorer => Glyph::Chart,
+                Tab::Tools => Glyph::Die,
+            };
+            self.glyph([x + 13, 12, 20, 20], glyph, if on { SAGE_INK } else { 0xffceddea })?;
+        }
+        self.fill([2, 43, width - 4, 1], LINE)?;
+        Ok(())
+    }
+
+    pub(super) fn dock_hint(&self) -> Result<(), String> {
+        let Some(([x, 1, w, _], Open(tab))) = self.focus.and_then(|i| self.hits.get(i))
+            .or_else(|| self.hits.iter().find(|(_, a)| self.hover.as_ref() == Some(a))) else {
+            return Ok(());
+        };
+        let width = if *tab == Tab::Explorer { 112 } else { 84 };
+        let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
+        self.flush()?;
+        self.popover(b, WELL, LINE)?;
+        self.fill([b[0]+1, b[1], width-2, 2], SAGE)?;
+        self.label(b, tab.title(), 13, INK, true)
+    }
+
+    pub(super) fn wash(&self, b: Box2, from: u32, to: u32, horizontal: bool) -> Result<(), String> {
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            return g.gradient(self.rect(b), from, to, horizontal);
+        }
+        let _ = (to, horizontal);
+        self.fill(b, from)
+    }
+
+    fn control(&mut self, b: Box2, a: Action) -> Result<bool, String> {
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.feedback(self.rect(b), &a)?;
+        }
+        Ok(self.hit(b, a))
+    }
+
+    pub(super) fn segment(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {
+        let hot = self.control(b, a)?;
+        if on {
+            self.fill([b[0]+3, b[1]+b[3]-2, b[2]-6, 2], SAGE)?;
+        }
+        self.text(b, t, 13, on, if on { SAGE } else if hot { INK } else { MUTED }, true)
+    }
+
+    pub(super) fn chip(&mut self, b: Box2, t: &str, a: Action, color: u32, on: bool) -> Result<(), String> {
+        let hot = self.hit(b, a.clone());
+        self.slab(b, 3, color, (on || hot).then_some(INK))?;
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.feedback(self.rect(b), &a)?;
+        }
+        self.text(b, t, 12, true, RAIL, true)
+    }
+
+    pub(super) fn action(&mut self, b: Box2, g: Glyph, a: Action) -> Result<(), String> {
+        let hot = self.control(b, a)?;
+        if hot {
+            self.pane(b, 4, HOVER, None)?;
+        }
+        self.glyph(inset(b, 7), g, if hot { SAGE } else { INK })
+    }
+    pub(super) fn button(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {
+        let hot = self.hit(b, a.clone());
+        self.pane(
+            b,
+            4,
+            if hot {
+                HOVER
+            } else if on {
+                WELL
+            } else {
+                BASE
+            },
+            Some(LINE),
+        )?;
+        if on {
+            self.fill([b[0] + 1, b[1] + b[3] - 2, b[2] - 2, 2], SAGE)?;
+        }
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.feedback(self.rect(b), &a)?;
+        }
+        self.label(b, t, if b[3] < 30 { 12 } else { 14 }, if on { SAGE } else { INK }, true)
+    }
+    pub(super) fn search(&mut self, y: i32, width: i32) -> Result<(), String> {
+        self.search_at([self.panel.width() - width - 13, y, width, 32])
+    }
+    pub(super) fn search_at(&mut self, b: Box2) -> Result<(), String> {
+        let p = self.panel;
+        let [_, y, width, _] = b;
+        let hot = self.hit(b, Search);
+        self.pane(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
+        self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
+        let hint = match p.tab {
+            Tab::Plan => "Highlight unit or trait",
+            Tab::Comps => "Find a comp, unit or trait",
+            Tab::Items if p.quick.is_some() => "Find a unit",
+            Tab::Items => "Find item",
+            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait or item",
+            Tab::Explorer => match &p.stats.picker {
+                Some(stats::Picker::Add) => "Find a unit, trait or item",
+                Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
+                Some(stats::Picker::Item(_)) => "Find item",
+                Some(stats::Picker::AssignItem(_)) => "Pick a unit",
+                None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {
+                    "Find a team"
+                }
+                None | Some(stats::Picker::Filter) => "Find a result",
+            },
+            Tab::Tools => "Search tools",
+            Tab::Augments => "Search augments",
+        };
+        let text = if p.search_failed {
+            "Keys unavailable".into()
+        } else if p.search {
+            format!("{}|", p.query)
+        } else if p.query.is_empty() {
+            hint.into()
+        } else {
+            p.query.clone()
+        };
+        self.label(
+            [b[0] + 30, y, width - 32, 32],
+            &text,
+            13,
+            if p.query.is_empty() && !p.search {
+                MUTED
+            } else {
+                INK
+            },
+            false,
+        )
+    }
+}

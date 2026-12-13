@@ -1,5 +1,7 @@
 //! TFT uses a separate, panel-sized non-activating window. No game hooks.
 mod data;
+#[cfg(feature = "d2d")]
+pub(super) mod gpu;
 mod native;
 mod paint;
 mod plan;
@@ -66,6 +68,15 @@ pub(super) unsafe extern "system" fn panel_proc(
     l: LPARAM,
 ) -> LRESULT {
     match msg {
+        #[cfg(feature = "d2d")]
+        WM_NCHITTEST if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP as isize != 0 => {
+            let mut pt = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
+            ScreenToClient(hwnd, &mut pt);
+            let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+            if (edges as u16 as i32..(edges >> 16) as i32).contains(&pt.x) {
+                HTCLIENT as LRESULT
+            } else { HTTRANSPARENT as LRESULT }
+        }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
             let cursor = if ON_BAR.load(Ordering::Relaxed) {
@@ -159,9 +170,11 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
         if p.units.is_empty() || !p.settings.team_planner {
             86
         } else {
-            46 + 64 * p.units.len().div_ceil(12) as i32
-                + if p.carousel().is_empty() { 0 } else { 42 }
+            54 + 68 * p.units.len().div_ceil(12) as i32
+                + if p.carousel().is_empty() { 0 } else { 38 }
         }
+    } else if p.tab == Tab::Plan {
+        ((game.height as f32 * 0.80 / scale) as i32).min(696)
     } else if p.width() > WIDTH {
         ((game.height as f32 * 0.80 / scale) as i32).min(860)
     } else if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
@@ -572,6 +585,18 @@ impl Drop for Input {
 fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Result<(), String> {
     let l = layout(game, p);
     let b = l.window;
+    #[cfg(feature = "d2d")]
+    if let Some(gpu) = &mut r.gpu {
+        gpu.prepare(r.hwnd, &l, p, input).map_err(|e| e.to_string())?;
+        let result = paint_panel(paint::Target::Gpu(gpu), p, input, &l);
+        gpu.finish().map_err(|e| e.to_string())?;
+        result?;
+        if !r.visible {
+            unsafe { ShowWindow(r.hwnd, SW_SHOWNOACTIVATE); }
+            r.visible = true;
+        }
+        return Ok(());
+    }
     if r.surface
         .as_ref()
         .is_none_or(|s| s.width != b.width || s.height != b.height)
@@ -585,22 +610,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         r.surface = Some(surface);
     }
     let surface = r.surface.as_ref().unwrap();
-    let mut canvas = paint::Canvas {
-        surface,
-        panel: p,
-        hits: vec![],
-        scale: l.scale,
-        offset: l.offset,
-        gutter: l.gutter,
-        height: l.height,
-        hover: input.hover.clone(),
-        focus: input.nav,
-        scrollbar: None,
-        drag: input.drag.as_ref(),
-    };
-    canvas.draw()?;
-    input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
-    input.hits = canvas.hits;
+    paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
     unsafe {
         let alpha = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -765,6 +775,10 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         let r = renderer.as_mut().unwrap();
         dirty |= input.poll(r.hwnd, &mut panel, game);
+        #[cfg(feature = "d2d")]
+        if let Some(gpu) = &r.gpu {
+            dirty |= gpu.animating();
+        }
         let quick = panel.quick.as_ref().filter(|_| panel.tab == Tab::Items);
         dirty |= panel.stats.sync(!panel.folded && (panel.tab == Tab::Explorer || quick.is_some()), quick);
         if dirty || last != Some(game) {
@@ -783,3 +797,23 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
 mod shop;
 #[cfg(test)]
 mod vision;
+
+fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Layout) -> Result<(), String> {
+    let mut canvas = paint::Canvas {
+        surface,
+        panel: p,
+        hits: vec![],
+        scale: l.scale,
+        offset: l.offset,
+        gutter: l.gutter,
+        height: l.height,
+        hover: input.hover.clone(),
+        focus: input.nav,
+        scrollbar: None,
+        drag: input.drag.as_ref(),
+    };
+    canvas.draw()?;
+    input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
+    input.hits = canvas.hits;
+    Ok(())
+}

@@ -5,8 +5,8 @@ pub(super) fn metal(tone: u8) -> (u8, u32) {
         6 => (5, 0xffcfe9f2),
         5 => (4, 0xffe8c25a),
         4 => (3, 0xffe0855a),
-        3 => (2, 0xffd5dce5),
-        _ => (1, 0xffbf8766),
+        3 => (2, 0xffd5dee6),
+        _ => (1, 0xffefac75),
     }
 }
 
@@ -19,8 +19,10 @@ impl Canvas<'_> {
             .and_then(|c| c.assets.champion_cards.get(id))
             .is_some_and(|card| card.unlock.is_some())
         {
-            self.slab([x + w - 15, y, 15, 15], 7, RAIL, None)?;
-            self.glyph([x + w - 14, y + 1, 13, 13], Glyph::Lock, INK)?;
+            let d = (w / 3).clamp(10, 13);
+            let b = [x + w - d, y, d, d];
+            self.slab(b, d / 2, RAIL, None)?;
+            self.glyph(inset(b, 1), Glyph::Lock, INK)?;
         }
         Ok(())
     }
@@ -29,10 +31,10 @@ impl Canvas<'_> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
         let stars = if u.stars == Some(3) { 3 } else { 2 };
-        let d = (w / 3).min(14);
+        let d = (w / 3).min(11);
         for j in 0..stars {
             self.glyph(
-                [x + (w - stars * d) / 2 + j * d, y - d, d, d],
+                [x + (w - stars * d) / 2 + j * d, y - d + 2, d, d],
                 Glyph::Star,
                 0xffffd477,
             )?;
@@ -65,7 +67,7 @@ impl Canvas<'_> {
         editable: bool,
         small: bool,
     ) -> Result<(), String> {
-        let (w, h, step) = if small { (37, 36, 39) } else { (48, 48, 51) };
+        let (w, h, step) = if small { (37, 36, 39) } else { (49, 54, 48) };
         let origin = center - (w + 3) * 15 / 4;
         let cell = |i: u8| {
             let row = i as i32 / 7;
@@ -82,16 +84,26 @@ impl Canvas<'_> {
             if let Some(u) = units.iter().find(|u| u.board_index == Some(i)) {
                 self.face(b, u, hot, editable)?;
             } else {
-                self.hex_pane(b, if hot { 0xff3c4734 } else { RAISED })?;
+                self.polygon(self.rect(b), if hot { SAGE } else { 0xff434954 })?;
+                self.hex_pane(inset(b, 1), if hot { 0xff3c4734 } else { 0xff191e27 })?;
             }
         }
         if editable && self.drag.is_some() {
             if let Some(i) = self.drag.and_then(|d| d.target) {
                 let b = cell(i);
                 let points = hex_points(self.rect(b));
-                self.surface.with_pen(SAGE, 3. * self.scale, |pen| unsafe {
-                    GdipDrawPolygon(self.surface.graphics, pen, points.as_ptr(), 6)
-                })?;
+                #[cfg(feature = "d2d")]
+                if let Target::Gpu(g) = self.surface {
+                    let mut outline = points.to_vec();
+                    outline.push(points[0]);
+                    g.path(&outline, SAGE, Some(3. * self.scale))?;
+                }
+                #[allow(irrefutable_let_patterns)]
+                if let Target::Gdi(s) = self.surface {
+                    s.with_pen(SAGE, 3. * self.scale, |pen| unsafe {
+                        GdipDrawPolygon(s.graphics, pen, points.as_ptr(), 6)
+                    })?;
+                }
                 if self.panel.at(i).is_none() {
                     self.glyph(inset(b, 10), Glyph::Down, SAGE)?;
                 }
@@ -154,15 +166,15 @@ impl Canvas<'_> {
                 false,
             );
         }
-        let pitch = (400 / rows.len() as i32).clamp(32, 48);
+        let pitch = (400 / rows.len() as i32).clamp(32, 49);
         for (j, (_, n, id, color)) in rows.into_iter().take(12).enumerate() {
             let x = 13 + j as i32 * pitch;
-            let b = [x, y, pitch - 3, 24];
+            let b = [x, y, pitch - 6, 24];
             let hot = self.hit(b, Detail(id.clone()));
             self.slab(b, 4, color, hot.then_some(SAGE))?;
             self.icon([x + 2, y + 4, 16, 16], &id)?;
             self.text(
-                [x + 17, y, pitch - 20, 24],
+                [x + 17, y, pitch - 23, 24],
                 &n.to_string(),
                 14,
                 true,
@@ -182,8 +194,21 @@ impl Canvas<'_> {
         };
         self.hit([2, 44, 422, self.height - 46], open);
         if p.units.is_empty() || !p.settings.team_planner {
+            let (alt, key) = if p.settings.team_planner {
+                (p.settings.planner_alt, p.settings.planner_key)
+            } else {
+                (p.settings.fold_alt, p.settings.fold_key)
+            };
+            let key = match key {
+                9 => "Tab".to_owned(),
+                192 => "`".to_owned(),
+                112..=123 => format!("F{}", key - 111),
+                _ => char::from(key as u8).to_string(),
+            };
+            let shortcut = if alt { format!("Alt+{key}") } else { key };
+            self.label([348, 45, 70, 38], &shortcut, 12, MUTED, true)?;
             return self.label(
-                [12, 45, 400, 38],
+                [12, 45, 300, 38],
                 if p.settings.team_planner {
                     "Open planner"
                 } else {
@@ -194,12 +219,14 @@ impl Canvas<'_> {
                 false,
             );
         }
-        for (i, row) in p.units.chunks(12).enumerate() {
+        let main = p.guide.as_ref().and_then(|g| g.main_champion.as_deref());
+        let team = ranked_units(&p.units, main);
+        for (i, row) in team.chunks(12).enumerate() {
             let pitch = (400 / row.len() as i32).min(50);
             for (j, u) in row.iter().enumerate() {
                 let w = (pitch - 3).min(42);
                 self.face(
-                    [13 + j as i32 * pitch, 60 + i as i32 * 64, w, w + 1],
+                    [13 + j as i32 * pitch, 62 + i as i32 * 68, w, w + 4],
                     u,
                     false,
                     false,
@@ -208,16 +235,36 @@ impl Canvas<'_> {
         }
         let order = p.carousel();
         if !order.is_empty() {
-            let y = self.height - 34;
-            self.fill([2, y - 8, 422, 1], LINE)?;
-            self.label([13, y, 65, 24], "Carousel", 14, MUTED, false)?;
-            let pitch = (330 / order.len() as i32).min(44);
+            let y = self.height - 38;
+            self.fill([2, y, 422, 1], LINE)?;
+            self.label([13, y, 64, 36], "Carousel", 12, MUTED, false)?;
+            let pitch = (314 / order.len() as i32).min(44);
             for (j, id) in order.iter().enumerate() {
-                let x = 82 + j as i32 * pitch;
-                if j > 0 {
-                    self.glyph([x - 15, y + 6, 12, 12], Glyph::Next, MUTED)?;
-                }
-                self.icon([x, y, 24, 24], id)?;
+                let x = 74 + j as i32 * pitch;
+                self.text([x, y, 15, 36], &(j+1).to_string(), 12, true,
+                    if j == 0 { SAGE } else { MUTED }, true)?;
+                self.icon([x+15, y+8, 21, 21], id)?;
+            }
+            self.glyph([398, y+10, 16, 16], Glyph::Down, MUTED)?;
+        }
+        Ok(())
+    }
+
+    fn ribbon(&mut self, y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let main = p.guide.as_ref().and_then(|g| g.main_champion.as_deref());
+        for (i, u) in ranked_units(&p.units, main).into_iter().filter(|u| !u.items.is_empty()).take(3).enumerate() {
+            let x = 2 + i as i32 * 141;
+            let color = self.cost(&u.api_name);
+            let hot = self.hit([x, y, 140, 48], Detail(u.api_name.clone()));
+            self.wash([x, y, 140, 48], (color & 0xffffff) | 0x87000000, 0x18000000, true)?;
+            self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
+            self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
+            self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
+            for (j, id) in u.items.iter().take(3).enumerate() {
+                let b = [x+43+j as i32*21, y+23, 18, 18];
+                self.hit(b, Detail(id.clone()));
+                self.icon(b, id)?;
             }
         }
         Ok(())
@@ -225,50 +272,50 @@ impl Canvas<'_> {
 
     pub(super) fn planner(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let short = self.height < 740;
-        if p.pin_failed {
-            self.label(
-                [156, 49, 200, 32],
-                "Could not reset pin",
-                14,
-                0xffff7d76,
-                false,
-            )?;
-        }
         let title = p.guide.as_ref().map_or(
-            if p.pin.is_some() {
-                "Pinned team"
-            } else {
-                "Custom team"
-            },
+            if p.pin.is_some() { "Pinned team" } else { "Custom team" },
             |g| g.name.as_str(),
         );
-        self.label([12, 90, 246, 40], title, 16, INK, false)?;
-        self.label(
-            [261, 90, 80, 40],
-            &format!("{} units", p.units.len()),
-            12,
-            MUTED,
-            true,
-        )?;
-        self.button([350, 94, 62, 32], "Reset", Clear, false)?;
-        let y = if short { 310 } else { 358 };
-        self.pane([2, 135, 422, y - 142], 0, RAIL, None)?;
-        self.board(213, 150, &p.units, true, short)?;
-        self.traits(y)?;
-        let mut bar = y + 32;
-        if let Some(g) = p.guide.as_ref().filter(|g| {
-            p.settings.stage_tips
-                && (!g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty())
-        }) {
-            self.button([13, bar, 200, 32], "Units", Guide(false), !p.guide_open)?;
-            self.button([213, bar, 200, 32], "Guide", Guide(true), p.guide_open)?;
-            bar += 42;
-            if p.guide_open {
-                return self.guide(g, bar);
-            }
+        self.fill([13, 57, 2, 16], SAGE)?;
+        let title_w = self.font()?.width(title, self.px(17)).map_err(|e| e.to_string())?;
+        let w = ((title_w / self.scale).ceil() as i32 + 3).min(if p.pin_failed { 144 } else { 232 });
+        self.text([23, 44, w, 42], title, 17, true, INK, false)?;
+        if p.pin_failed {
+            self.label([174, 44, 148, 42], "Could not reset pin", 13, 0xffffaba4, false)?;
+        } else {
+            self.label([29+w, 44, 294-w, 42], &format!("{} units", p.units.len()), 12, INK, false)?;
         }
-        self.roster(bar, None)
+        self.button([330, 52, 50, 26], "Reset", Clear, false)?;
+        let short = self.height < 650;
+        let y = if short { 257 } else { 314 };
+        self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
+        self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
+        self.board(213, 100, &p.units, true, short)?;
+        let traits = if p.units.iter().any(|u| !u.items.is_empty()) {
+            self.ribbon(y)?;
+            y + 48
+        } else { y };
+        self.fill([2, traits, 422, 1], LINE)?;
+        self.traits(traits + 7)?;
+        let bar = traits + 38;
+        self.fill([2, bar, 422, 1], LINE)?;
+        self.fill([2, bar+36, 422, 1], LINE)?;
+        let guide = p.guide.as_ref().filter(|g| p.settings.stage_tips
+            && (!g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty()));
+        let show = guide.is_some() && p.guide_open;
+        self.segment([10, bar, 42, 36], "Units", Guide(false), !show)?;
+        if let Some(g) = guide {
+            self.segment([53, bar, 49, 36], "Guide", Guide(true), show)?;
+            if show { return self.guide(g, bar+43); }
+        }
+        for i in 0..=5 {
+            let cost = (i != 0).then_some(i);
+            let on = p.cost == cost;
+            let color = if i == 0 { if on { SAGE } else { MUTED } } else { cost_color(i as usize) };
+            let b = if i == 0 { [259, bar+9, 29, 19] } else { [268+i as i32*26, bar+9, 19, 19] };
+            self.chip(b, &cost.map_or_else(|| "All".into(), |n| n.to_string()), Cost(cost), color, on)?;
+        }
+        self.roster(bar+45, None)
     }
 
     fn unit_choice(&self, id: &str) -> Action {
@@ -296,6 +343,9 @@ impl Canvas<'_> {
             .champion_costs
             .iter()
             .filter_map(|(id, &cost)| {
+                if p.tab == Tab::Plan && p.cost.is_some_and(|n| n != cost) {
+                    return None;
+                }
                 let traits = c.champion_traits.get(id);
                 if cost == 0 && !traits.is_some_and(|t| !t.is_empty()) {
                     return None;
@@ -403,6 +453,13 @@ impl Canvas<'_> {
     }
 }
 
+// Prefer the provider’s carry, then the most complete builds in provider order.
+fn ranked_units<'a>(units: &'a [Unit], main: Option<&str>) -> Vec<&'a Unit> {
+    let mut ranked: Vec<_> = units.iter().collect();
+    ranked.sort_by_key(|u| (u.items.is_empty(), Some(u.api_name.as_str()) != main, std::cmp::Reverse(u.items.len())));
+    ranked
+}
+
 fn roster_grid(height: i32, count: usize) -> (i32, i32) {
     (10..=20)
         .map(|cols| {
@@ -417,6 +474,15 @@ fn roster_grid(height: i32, count: usize) -> (i32, i32) {
 mod tests {
     use super::*;
     #[test]
+    fn ribbon_prioritizes_main_then_complete_builds() {
+        let units = [0, 1, 3, 3, 2].into_iter().enumerate().map(|(i, n)| Unit {
+            api_name: i.to_string(), items: vec!["item".into(); n], stars: None, board_index: None,
+        }).collect::<Vec<_>>();
+        let ids = |main| ranked_units(&units, main).into_iter().take(3).map(|u| u.api_name.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids(Some("1")), ["1", "2", "3"]);
+        assert_eq!(ids(Some("0")), ["2", "3", "4"]);
+    }
+    #[test]
     fn strongest_metal_first() {
         let mut tones = [1, 3, 4, 5, 6];
         tones.sort_by_key(|&t| std::cmp::Reverse(metal(t).0));
@@ -424,8 +490,8 @@ mod tests {
     }
     #[test]
     fn full_roster_fits_without_paging() {
-        for height in [540, 576, 691, 740, 796] {
-            let available = height - if height < 740 { 434 } else { 482 };
+        for height in [540, 576, 650, 691, 696] {
+            let available = height - if height < 650 { 438 } else { 495 };
             for count in [1, 75, 94, 100, 120] {
                 let (cols, pitch) = roster_grid(available, count);
                 let rows = (count as i32 + cols - 1) / cols;
