@@ -17,14 +17,33 @@ use std::result::Result::Ok;
 
 // Native equivalents of theme.css surface, text, brand and tier tokens.
 const RAIL: u32 = 0xff0b0b0d;
+const DEEP_WELL: u32 = 0xff0c0c0f;
 const BASE: u32 = 0xff131316;
+const SLAB: u32 = 0xff16161a;
 const RAISED: u32 = 0xff19191d;
 const WELL: u32 = 0xff202025;
 const HOVER: u32 = 0xff28282e;
+const SLAB_LINE: u32 = 0xff25252b;
 const INK: u32 = 0xfff2f2f4;
 const MUTED: u32 = 0xffb6b6be;
+const TEXT_3: u32 = 0xff8d8d97;
 const SAGE: u32 = 0xffc5e39e;
+const SAGE_INK: u32 = 0xffd6eeb5;
+const SAGE_FILL: u32 = 0x21c5e39e;
+const SAGE_BORDER: u32 = 0x99c5e39e;
 const GOLD: u32 = 0xfff0b45a;
+
+/// Blends `fg` over `bg` by `weight` in `0..=255`, returning an opaque ARGB colour.
+fn mix_rgb(fg: u32, bg: u32, weight: u8) -> u32 {
+    let w = u16::from(weight);
+    let inv = 255 - w;
+    let ch = |shift: u32| -> u32 {
+        let a = u16::from(((fg >> shift) & 0xff) as u8);
+        let b = u16::from(((bg >> shift) & 0xff) as u8);
+        u32::from(((a * w + b * inv) / 255) as u8) << shift
+    };
+    0xff00_0000 | ch(16) | ch(8) | ch(0)
+}
 
 pub(super) struct Canvas<'a> {
     pub surface: &'a Surface,
@@ -271,10 +290,12 @@ impl Canvas<'_> {
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items if p.quick.is_some() => "Find a unit",
             Tab::Items => "Find item",
-            Tab::Explorer if p.stats.question.unit.is_empty() => "Find a unit or trait",
-            Tab::Explorer => match p.stats.picker {
-                Some(stats::Picker::Unit) => "Find champion",
-                Some(stats::Picker::Item) => "Find item",
+            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait or item",
+            Tab::Explorer => match &p.stats.picker {
+                Some(stats::Picker::Add) => "Find a unit, trait or item",
+                Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
+                Some(stats::Picker::Item(_)) => "Find item",
+                Some(stats::Picker::AssignItem(_)) => "Pick a unit",
                 None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {
                     "Find a team"
                 }

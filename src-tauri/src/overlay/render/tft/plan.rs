@@ -210,7 +210,10 @@ impl Panel {
                 }
                 self.tools.edit(edit);
             }
-            BuildItem(_, items) => self.act(Explore(super::stats::Edit::Add(items)), None, false),
+            BuildItem(_, items) => {
+                let idx = self.stats.question.active;
+                self.act(Explore(super::stats::Edit::AddItems(idx, items)), None, false);
+            }
             Explore(edit) => {
                 self.query.clear();
                 self.offsets[self.tab as usize] = 0;
@@ -336,7 +339,7 @@ impl Panel {
             Add(id) => {
                 if self.tab == Tab::Items {
                     if let Some(q) = &mut self.quick {
-                        q.unit = id;
+                        q.set_primary_unit(id, Some(2));
                         self.query.clear();
                     }
                     return;
