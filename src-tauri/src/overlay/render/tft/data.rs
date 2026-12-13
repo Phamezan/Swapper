@@ -45,9 +45,34 @@ impl Panel {
                 self.augments = rows;
             }
             Update::Items(rows) => self.items = rows,
-            Update::Icons(batch) => self.icons.extend(batch),
+            Update::Icons(mut batch) => {
+                for (id, icon) in &mut batch {
+                    let Some(asset) = self.catalog.as_ref().and_then(|c| c.assets.augments.get(id)) else { continue };
+                    if let Some(pixels) = icon.as_mut().filter(|_| asset.icon_url.as_deref().is_some_and(|url| url.starts_with(META_ART))) {
+                        tint_augment(pixels, asset.tier);
+                    }
+                }
+                self.icons.extend(batch);
+            }
             Update::Loaded => self.loaded = true,
         }
+    }
+}
+
+const META_ART: &str = "https://cdn.metatft.com/file/metatft/augments/";
+
+// MetaTFT serves the game's channel mask. Red is coverage, blue is glow.
+// The loader has already converted RGBA to BGRA.
+fn tint_augment(pixels: &mut RgbaImage, tier: Option<u8>) {
+    for (x, y, px) in pixels.enumerate_pixels_mut() {
+        let alpha = px[2];
+        let [r, g, b] = match tier {
+            Some(2) => [248, 197, 62],
+            Some(3) if x + y < 64 => [255, 170, 214],
+            Some(3) => [150, 218, 253],
+            _ => [173, 194, 219],
+        };
+        px.0 = [b, g, r, alpha];
     }
 }
 
@@ -226,7 +251,7 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
 
 async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
     if !url.starts_with("https://assets.tftacademy.com/")
-        && !url.starts_with("https://cdn.metatft.com/file/metatft/augments/")
+        && !url.starts_with(META_ART)
         && !super::tools::DATA.art.values().any(|embedded| embedded == url)
     {
         return None;
