@@ -837,6 +837,8 @@ fn dragging_the_bar_moves_and_a_double_click_resets() {
     assert_eq!(p.settings.position, None);
 }
 
+const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
+
 #[test]
 #[ignore = "Explorer stand-in probe saving screenshots at 1080p and 1440p"]
 fn explorer_probe() {
@@ -913,7 +915,7 @@ fn explorer_probe() {
         p.query.clear();
 
         // 2. Pick Kayle and capture Items view + Crest Hardware Dock open + hover.
-        p.act(Action::Explore(Edit::AddUnit("DA_Kayle19".into(), Some(2))), None, false);
+        p.act(Action::Explore(Edit::AddUnit(EXPLORER_FIXTURE_UNIT.into(), Some(2))), None, false);
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
         input.hover = None;
@@ -959,4 +961,284 @@ fn explorer_probe() {
 
         r.hide();
     }
+}
+
+#[cfg(feature = "d2d-spike")]
+#[test]
+#[ignore = "Release comparison with public provider data. Requires a scratch SWAPPER_DATA_DIR."]
+fn compositor_probe() {
+    use stats::{Edit, Picker, View};
+    let root = std::path::PathBuf::from(std::env::var_os("SWAPPER_DATA_DIR").unwrap());
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx { p.receive(update); }
+    drop(runtime);
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.comp_source = Some([Source::TftAcademy, Source::MetaTft, Source::TftHandbook, Source::LaCasita]
+        .into_iter().max_by_key(|s| p.comps.iter().filter(|c| c.source == *s).count()).unwrap());
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    present(&mut r, &p, &mut input, game).unwrap();
+    println!("icons={} comps={} source={:?} limit={} context5={}", p.icons.len(), p.comps.len(),
+        p.comp_source, input.scroll_limit, r.gpu.as_ref().is_some_and(|g| g.svg()));
+    assert!(input.scroll_limit > 0);
+    if std::env::var_os("SWX_BENCH").is_some() {
+        for phase in ["idle", "scroll", "animate"] {
+            if phase == "animate" { p.act(Action::Open(Tab::Explorer), None, false); }
+            present(&mut r, &p, &mut input, game).unwrap();
+            println!("phase {phase} pid={}", std::process::id());
+            let start = Instant::now();
+            let mut frames = 0;
+            let mut next = 0;
+            while start.elapsed().as_secs() < 22 {
+                let ms = start.elapsed().as_millis();
+                let mut dirty = input.poll(r.hwnd, &mut p, game);
+                if phase != "idle" && ms >= next {
+                    if phase == "scroll" {
+                        let step = if (next / 100 / input.scroll_limit as u128) % 2 == 0 { 1 } else { -1 };
+                        p.scroll(step, input.scroll_limit);
+                        next += 100;
+                    } else {
+                        input.hover = (next % 1000 == 0).then_some(Action::Open(Tab::Comps));
+                        next += 500;
+                    }
+                    dirty = true;
+                }
+                dirty |= r.gpu.as_ref().is_some_and(|g| g.animating());
+                if dirty {
+                    present(&mut r, &p, &mut input, game).unwrap();
+                    frames += 1;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            println!("{phase} frames={frames}");
+        }
+        return;
+    }
+    for scale in [100, 150] {
+        p.settings.scale = scale;
+        p.act(Action::Open(Tab::Comps), None, false);
+        p.act(Action::Explore(Edit::Reset), None, false);
+        input.hover = None;
+        let mut save = |view: &str, p: &Panel, input: &mut Input| {
+            // A centered panel on a narrow board makes the hover card cover actual rows.
+            let game = if view == "overlap" {
+                Bounds { width: 8 * scale as i32, ..game }
+            } else { game };
+            present(&mut r, p, input, game).unwrap();
+            std::thread::sleep(Duration::from_millis(150));
+            present(&mut r, p, input, game).unwrap();
+            let b = layout(game, p).window;
+            let backend = if r.gpu.is_some() { "d2d" } else { "gdi" };
+            let mut pixels = if let Some(g) = &r.gpu {
+                g.pixels().unwrap()
+            } else {
+                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
+                unsafe {
+                    GdiFlush();
+                    assert_ne!(GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()), 0);
+                }
+                bytes
+            };
+            for px in pixels.chunks_exact_mut(4) {
+                px.swap(0, 2);
+                for i in 0..3 {
+                    px[i] = px[i].saturating_add(((255 - px[3] as u16) * [41, 51, 52][i] / 255) as u8);
+                }
+                px[3] = 255;
+            }
+            image::save_buffer(root.join(format!("{backend}-{scale}-{view}.png")), &pixels,
+                b.width as u32, b.height as u32, image::ColorType::Rgba8).unwrap();
+        };
+        save("comps", &p, &mut input);
+        input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Pin(_))).map(|(_,a)| a.clone());
+        assert!(input.hover.is_some());
+        save("hover", &p, &mut input);
+        p.settings.position = Some([2300, 400]);
+        save("overlap", &p, &mut input);
+        p.settings.position = None;
+        input.hover = None;
+        p.act(Action::Open(Tab::Explorer), None, false);
+        save("miso", &p, &mut input);
+        let unit = EXPLORER_FIXTURE_UNIT.to_owned();
+        p.act(Action::Explore(Edit::AddUnit(unit, Some(2))), None, false);
+        p.act(Action::Explore(Edit::View(View::Items)), None, false);
+        p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+        p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
+        save("stats", &p, &mut input);
+    }
+}
+
+#[cfg(feature = "d2d-spike")]
+#[test]
+#[ignore = "Briefly foregrounds an isolated stand-in. Only posts messages to the probe."]
+fn compositor_window() {
+    unsafe {
+        let game = Bounds { x: 60, y: 60, width: 900, height: 1080 };
+        let class = wide("SwapperD2DStandIn");
+        let instance = GetModuleHandleW(null());
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(DefWindowProcW),
+            hInstance: instance,
+            lpszClassName: class.as_ptr(),
+            hbrBackground: GetStockObject(WHITE_BRUSH).cast(),
+            ..Default::default()
+        };
+        assert_ne!(RegisterClassW(&wc), 0);
+        let stand = CreateWindowExW(WS_EX_TOPMOST, class.as_ptr(), wide("TFT stand-in").as_ptr(),
+            WS_POPUP | WS_VISIBLE, game.x, game.y, 840, 220, null_mut(), null_mut(), null_mut(), null());
+        assert!(!stand.is_null());
+        SetForegroundWindow(stand);
+        let mut r = Renderer::create(true).unwrap();
+        let mut p = Panel::default();
+        p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+        p.act(Action::Open(Tab::Comps), None, false);
+        let mut input = Input::default();
+        present(&mut r, &p, &mut input, game).unwrap();
+        let l = layout(game, &p);
+        let settle = || {
+            for _ in 0..15 {
+                r.pump();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            windows_sys::Win32::Graphics::Dwm::DwmFlush();
+        };
+        settle();
+        let read = |x, y| {
+            let dc = GetDC(null_mut());
+            let pixel = GetPixel(dc, x, y);
+            ReleaseDC(null_mut(), dc);
+            pixel
+        };
+        let mut affinity = 0;
+        assert_ne!(GetWindowDisplayAffinity(r.hwnd, &mut affinity), 0);
+        let excluded = read(l.x + 5, l.y + 15);
+        assert_ne!(SetWindowDisplayAffinity(r.hwnd, WDA_NONE), 0);
+        settle();
+        let visible = read(l.x + 5, l.y + 15);
+        assert_ne!(SetWindowDisplayAffinity(r.hwnd, WDA_EXCLUDEFROMCAPTURE), 0);
+        let gutter = POINT { x: l.x + WIDTH + 50, y: l.y + 15 };
+        let body = POINT { x: l.x + 20, y: l.y + 15 };
+        let hit = |pt: POINT| SendMessageW(r.hwnd, WM_NCHITTEST, 0, (pt.x | (pt.y << 16)) as isize);
+        println!("dpi={} affinity={affinity:x} excluded={excluded:06x} visible={visible:06x} gutter={} body={} through={} client={}",
+            GetDpiForWindow(r.hwnd), hit(gutter), hit(body), WindowFromPoint(gutter) == stand, WindowFromPoint(body) == r.hwnd);
+        assert_eq!(WindowFromPoint(gutter), stand);
+        assert_eq!(WindowFromPoint(body), r.hwnd);
+        let foreground = GetForegroundWindow();
+        assert_ne!(foreground, r.hwnd);
+        assert!(!foreground.is_null());
+        println!("stand-in foreground={}", foreground == stand);
+        let start = Instant::now();
+        let mut lost = Duration::ZERO;
+        let mut last = start;
+        let mut sample = || {
+            let now = Instant::now();
+            if GetForegroundWindow() != foreground { lost += now - last; }
+            last = now;
+        };
+        assert_eq!(SendMessageW(r.hwnd, WM_MOUSEACTIVATE, stand as usize, 0), MA_NOACTIVATE as isize);
+        click(&r, &mut input, &mut p, game, Action::Search);
+        sample();
+        assert!(p.search);
+        assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, 75, 0), 0);
+        input.poll(r.hwnd, &mut p, game);
+        assert_eq!(p.query, "k");
+        input.release();
+        sample();
+        input.scroll_limit = 5;
+        assert_ne!(PostMessageW(r.hwnd, WM_MOUSEWHEEL, (0xff88u32 << 16) as usize, 0), 0);
+        input.poll(r.hwnd, &mut p, game);
+        assert_eq!(p.offsets[Tab::Comps as usize], 1);
+        sample();
+        assert!(!input.press_bar(&mut p, 1, (body.x, body.y), (l.x, l.y)));
+        SetCapture(r.hwnd);
+        assert!(input.move_panel(&mut p, game, (body.x + 44, body.y)));
+        let moved = layout(game, &p);
+        assert_eq!(moved.x, l.x + 44);
+        SetWindowPos(r.hwnd, null_mut(), moved.window.x, moved.window.y, 0, 0,
+            SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
+        sample();
+        ReleaseCapture();
+        input.moving = None;
+        for _ in 0..100 {
+            std::thread::sleep(Duration::from_millis(1));
+            sample();
+        }
+        println!("focus lost={lost:?} elapsed={:?}", start.elapsed());
+        assert_eq!(lost, Duration::ZERO);
+        assert_eq!(affinity, WDA_EXCLUDEFROMCAPTURE);
+        assert_ne!(excluded, visible);
+
+        drop(r);
+        if std::env::var_os("SWAPPER_D2D").is_some() {
+            println!("host backdrop={:?}", host_brush(stand));
+        }
+        DestroyWindow(stand);
+        UnregisterClassW(class.as_ptr(), instance);
+    }
+}
+
+#[cfg(feature = "d2d-spike")]
+unsafe fn host_brush(stand: HWND) -> windows::core::Result<[u32; 2]> {
+    use windows::{core::Interface, UI::Composition::Compositor, Win32::System::WinRT::*};
+    use windows_sys::Win32::Graphics::Dwm::*;
+    let _queue = CreateDispatcherQueueController(DispatcherQueueOptions {
+        dwSize: std::mem::size_of::<DispatcherQueueOptions>() as u32,
+        threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA,
+    })?;
+    let hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+        wide("SwapperTftPanel").as_ptr(), null(), WS_POPUP, 110, 110, 110, 110, null_mut(), null_mut(), null_mut(), null());
+    assert!(!hwnd.is_null());
+    let enabled = 1i32;
+    println!("host opt-in hr={:x}", DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH as u32,
+        (&raw const enabled).cast(), 4));
+    let comp = Compositor::new()?;
+    let desktop: Composition::ICompositorDesktopInterop = comp.cast()?;
+    let target = desktop.CreateDesktopWindowTarget(windows::Win32::Foundation::HWND(hwnd), true)?;
+    let visual = comp.CreateSpriteVisual()?;
+    visual.SetSize(windows_numerics::Vector2 { X: 110., Y: 110. })?;
+    visual.SetBrush(&comp.CreateHostBackdropBrush()?)?;
+    target.SetRoot(&visual)?;
+    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    let settle = || {
+        for _ in 0..40 {
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 { DispatchMessageW(&msg); }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        DwmFlush();
+    };
+    let mut samples = [0; 2];
+    for (i, sample) in samples.iter_mut().enumerate() {
+        let dc = GetDC(stand);
+        let brush = CreateSolidBrush(if i == 0 { 0xeeeeee } else { 0x111111 });
+        FillRect(dc, &RECT { left: 0, top: 0, right: 320, bottom: 220 }, brush);
+        DeleteObject(brush);
+        // High-frequency stripes distinguish actual blur from plain transparency.
+        for x in 120..144 {
+            let stripe = GetStockObject(if x % 2 == 0 { WHITE_BRUSH } else { BLACK_BRUSH });
+            FillRect(dc, &RECT { left: x, top: 70, right: x + 1, bottom: 150 }, stripe);
+        }
+        ReleaseDC(stand, dc);
+        settle();
+        let dc = GetDC(null_mut());
+        *sample = GetPixel(dc, 165, 165);
+        println!("stand={:06x} host={:06x} stripes={:06x}/{:06x} foreground={}", GetPixel(dc, 100, 165),
+            *sample, GetPixel(dc, 190, 165), GetPixel(dc, 191, 165), GetForegroundWindow() == stand);
+        ReleaseDC(null_mut(), dc);
+    }
+    visual.SetBrush(&comp.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: 17, G: 34, B: 51 })?)?;
+    settle();
+    let dc = GetDC(null_mut());
+    let control = GetPixel(dc, 165, 165);
+    println!("control={control:06x} expected=332211");
+    ReleaseDC(null_mut(), dc);
+    DestroyWindow(hwnd);
+    assert_eq!(control, 0x332211);
+    Ok(samples)
 }

@@ -41,7 +41,7 @@ impl Canvas<'_> {
                     return Ok(());
                 };
                 let y = y.min(self.height - 211);
-                self.pane([x, y, 320, 208], 8, RAIL, Some(LINE))?;
+                self.popover([x, y, 320, 208], RAIL, LINE)?;
                 let mut team = c.units.clone();
                 let estimated = team.iter().any(|u| u.board_index.is_none());
                 if estimated {

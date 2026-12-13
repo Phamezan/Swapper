@@ -82,16 +82,28 @@ impl Canvas<'_> {
             if let Some(u) = units.iter().find(|u| u.board_index == Some(i)) {
                 self.face(b, u, hot, editable)?;
             } else {
-                self.hex_pane(b, if hot { 0xff3c4734 } else { RAISED })?;
+                let empty = RAISED;
+                #[cfg(feature = "d2d-spike")]
+                let empty = match self.surface { Target::Gpu(_) if !editable => WELL, _ => empty };
+                self.hex_pane(b, if hot { 0xff3c4734 } else { empty })?;
             }
         }
         if editable && self.drag.is_some() {
             if let Some(i) = self.drag.and_then(|d| d.target) {
                 let b = cell(i);
                 let points = hex_points(self.rect(b));
-                self.surface.with_pen(SAGE, 3. * self.scale, |pen| unsafe {
-                    GdipDrawPolygon(self.surface.graphics, pen, points.as_ptr(), 6)
-                })?;
+                #[cfg(feature = "d2d-spike")]
+                if let Target::Gpu(g) = self.surface {
+                    let mut outline = points.to_vec();
+                    outline.push(points[0]);
+                    g.path(&outline, SAGE, Some(3. * self.scale))?;
+                }
+                #[allow(irrefutable_let_patterns)]
+                if let Target::Gdi(s) = self.surface {
+                    s.with_pen(SAGE, 3. * self.scale, |pen| unsafe {
+                        GdipDrawPolygon(s.graphics, pen, points.as_ptr(), 6)
+                    })?;
+                }
                 if self.panel.at(i).is_none() {
                     self.glyph(inset(b, 10), Glyph::Down, SAGE)?;
                 }

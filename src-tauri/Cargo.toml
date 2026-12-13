@@ -19,8 +19,16 @@ crate-type = ["rlib"]
 # Lets a release build render Live Game from SWAPPER_LIVE_FIXTURE (for
 # measurements without a running game). Debug builds always can.
 live-fixture = []
+d2d-spike = [
+    "dep:image",
+    "windows/Win32_Graphics_Direct3D11", "windows/Win32_Graphics_Direct3D",
+    "windows/Win32_Graphics_DirectComposition", "windows/Win32_UI_Shell",
+    "windows/UI_Composition_Desktop", "windows/Win32_System_WinRT_Composition",
+    "windows/Win32_System_WinRT", "windows/System",
+]
 
 [build-dependencies]
+image = { version = "0.25", optional = true, default-features = false, features = ["webp"] }
 tauri-build = { version = "2", features = [] }
 
 [dependencies]

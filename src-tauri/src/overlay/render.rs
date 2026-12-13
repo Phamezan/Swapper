@@ -78,6 +78,8 @@ pub struct Renderer {
     hwnd: HWND,
     token: usize,
     surface: Option<Surface>,
+    #[cfg(feature = "d2d-spike")]
+    gpu: Option<tft::gpu::Gpu>,
     last: Option<(Bounds, DisplayData)>,
     visible: bool,
 }
@@ -92,6 +94,8 @@ impl Renderer {
             hwnd: null_mut(),
             token: 0,
             surface: None,
+            #[cfg(feature = "d2d-spike")]
+            gpu: None,
             last: None,
             visible: false,
         };
@@ -112,8 +116,13 @@ impl Renderer {
             if RegisterClassW(&wc) == 0 && GetLastError() != 1410 {
                 return Err("Could not register overlay window".into());
             }
+            let style = WS_EX_LAYERED;
+            #[cfg(feature = "d2d-spike")]
+            let style = if interactive && std::env::var_os("SWAPPER_D2D").as_deref() == Some("1".as_ref()) {
+                WS_EX_NOREDIRECTIONBITMAP
+            } else { style };
             renderer.hwnd = CreateWindowExW(
-                WS_EX_LAYERED
+                style
                     | (if interactive { 0 } else { WS_EX_TRANSPARENT })
                     | WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
@@ -132,6 +141,10 @@ impl Renderer {
             );
             if renderer.hwnd.is_null() {
                 return Err("Could not create overlay window".into());
+            }
+            #[cfg(feature = "d2d-spike")]
+            if style == WS_EX_NOREDIRECTIONBITMAP {
+                renderer.gpu = Some(tft::gpu::Gpu::new(renderer.hwnd).map_err(|e| e.to_string())?);
             }
             // Keep the overlay out of captures used by both HUD finders.
             if !(interactive && tft::PREVIEW) {

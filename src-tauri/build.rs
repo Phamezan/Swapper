@@ -1,4 +1,18 @@
+#[cfg(feature = "d2d-spike")]
+mod theme;
+
 fn main() {
+    #[cfg(feature = "d2d-spike")]
+    {
+        println!("cargo:rerun-if-changed=../src/theme.css");
+        println!("cargo:rerun-if-changed=theme.rs");
+        let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        println!("cargo:rerun-if-changed=../src/assets/miso.webp");
+        let sit = image::open("../src/assets/miso.webp").unwrap().crop_imm(0, 0, 8 * 192, 208);
+        let strip = sit.resize_exact(8 * 48, 52, image::imageops::FilterType::Lanczos3);
+        std::fs::write(out.join("sit.rgba"), strip.to_rgba8().as_raw()).unwrap();
+        std::fs::write(out.join("tokens.rs"), theme::generate(include_str!("../src/theme.css"))).unwrap();
+    }
     // Embed the offline snapshot, including an empty index on fresh checkouts.
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("resources/guides");
     println!("cargo:rerun-if-changed={}", root.display());

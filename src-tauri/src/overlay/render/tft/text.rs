@@ -16,12 +16,16 @@ pub(in crate::overlay::render) struct Type {
     loader: IDWriteInMemoryFontFileLoader,
     fonts: IDWriteFontCollection1,
     figures: IDWriteTypography,
-    target: ID2D1DCRenderTarget,
+    target: ID2D1RenderTarget,
     queue: RefCell<Vec<(IDWriteTextLayout, Vector2, u32)>>,
 }
 
 impl Type {
     pub fn new() -> Result<Self> {
+        Self::with_target(None)
+    }
+
+    pub fn with_target(shared: Option<ID2D1RenderTarget>) -> Result<Self> {
         unsafe {
             let factory: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED)?;
             let loader = factory.CreateInMemoryFontFileLoader()?;
@@ -45,18 +49,22 @@ impl Type {
                     parameter: 1,
                 })?;
             }
-            let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-            // Software keeps the overlay off the game's GPU.
-            let target = d2d.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
-                r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-                pixelFormat: D2D1_PIXEL_FORMAT {
-                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                },
-                dpiX: 96.,
-                dpiY: 96.,
-                ..Default::default()
-            })?;
+            let target = if let Some(target) = shared {
+                target
+            } else {
+                let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+                // Software keeps the overlay off the game's GPU.
+                d2d.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
+                    r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: 96.,
+                    dpiY: 96.,
+                    ..Default::default()
+                })?.cast()?
+            };
             // ClearType fringes need an opaque background.
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             target.SetTextRenderingParams(&factory.CreateCustomRenderingParams(
@@ -178,7 +186,7 @@ impl Type {
             return Ok(());
         }
         unsafe {
-            self.target.BindDC(
+            self.target.cast::<ID2D1DCRenderTarget>()?.BindDC(
                 HDC(dc),
                 &RECT {
                     left: 0,
@@ -187,10 +195,24 @@ impl Type {
                     bottom: height,
                 },
             )?;
+            self.target.BeginDraw();
+            self.draw(lines)?;
+            self.target.EndDraw(None, None)?;
+            let _ = GdiFlush();
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "d2d-spike")]
+    pub fn flush_shared(&self) -> Result<()> {
+        self.draw(self.queue.take())
+    }
+
+    fn draw(&self, lines: Vec<(IDWriteTextLayout, Vector2, u32)>) -> Result<()> {
+        unsafe {
             let brush = self
                 .target
                 .CreateSolidColorBrush(&D2D1_COLOR_F::default(), None)?;
-            self.target.BeginDraw();
             for (layout, origin, color) in lines {
                 let part = |shift: u32| (color >> shift & 255) as f32 / 255.;
                 brush.SetColor(&D2D1_COLOR_F {
@@ -202,8 +224,6 @@ impl Type {
                 self.target
                     .DrawTextLayout(origin, &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
             }
-            self.target.EndDraw(None, None)?;
-            let _ = GdiFlush();
         }
         Ok(())
     }

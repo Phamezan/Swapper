@@ -209,6 +209,7 @@ impl Canvas<'_> {
         }
         let r = self.rect(b);
         let points = hex_points(r);
+        let s = gdi!(self, g => g.path(&points, color, None));
         unsafe {
             let mut brush = null_mut();
             status(GdipCreateLineBrushFromRect(
@@ -220,7 +221,7 @@ impl Canvas<'_> {
                 &mut brush,
             ))?;
             let result = status(GdipFillPolygon(
-                self.surface.graphics,
+                s.graphics,
                 brush.cast(),
                 points.as_ptr(),
                 6,
