@@ -2,6 +2,8 @@
 
 The native overlay in `src-tauri/src/overlay/render/tft/stats.rs` defaults to two-star `DA_Kayle19`. Refresh its Explorer fixture and check the item picker's `DA_Component_` prefix at rollover.
 
+The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
+
 Native Tools embeds `src-tauri/src/overlay/render/tft/tools.json`. Run `node scripts/build-tft-overlay-tools.mjs` after updating the Set 19 tool, emblem, loot and odds sources. Check the sheet icon IDs in the exporter, the standard cost range in `tools.rs`, and the default two-star Quick builds subject in `stats.rs`. Run `node --test src/full-app/tft/overlayTools.test.mjs` to check parity.
 
 ## Switch order

@@ -524,6 +524,12 @@ fn stand_in() {
                 if opacity == 100 {
                     save(&format!("sheet-{}-{scale}", sheet.id), &r, &p);
                 }
+                if sheet.id == "player-damage" {
+                    input.hover = Some(Action::Credits);
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("credit-{scale}-{opacity}"), &r, &p);
+                    input.hover = None;
+                }
                 if sheet.id == "shop" {
                     click(&r, &mut input, &mut p, game, Action::Tool(tools::Edit::Calculator(true)));
                     if let Some(unit) = p.units.iter().find(|u| u.api_name == "DA_Kayle19") {

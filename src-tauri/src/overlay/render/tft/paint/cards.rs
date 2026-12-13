@@ -19,6 +19,14 @@ impl Canvas<'_> {
             .iter()
             .find(|(_, a)| self.hover.as_ref() == Some(a));
         let y = anchor.map_or(90, |(b, _)| b[1]);
+        if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
+            let sources = self.wrap(&tools::DATA.sheets[i].sources, 294, 14)?;
+            self.pane([x, y, 318, 16 + sources.len() as i32 * 20], 5, WELL, Some(LINE))?;
+            for (j, line) in sources.iter().enumerate() {
+                self.label([x + 12, y + 8 + j as i32 * 20, 294, 20], line, 14, INK, true)?;
+            }
+            return Ok(());
+        }
         if let Some(Provider(s)) = self.hover {
             self.pane([x, y, 134, 34], 4, WELL, Some(LINE))?;
             return self.label([x, y, 134, 34], source(s), 14, INK, true);

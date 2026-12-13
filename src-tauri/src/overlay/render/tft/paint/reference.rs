@@ -177,7 +177,7 @@ impl Canvas<'_> {
     }
 
     /// The trait chips' metals. Prismatic blends so it never reads as silver.
-    fn metal_hex(&self, b: Box2, tone: u8) -> Result<(), String> {
+    pub(super) fn metal_hex(&self, b: Box2, tone: u8) -> Result<(), String> {
         let (_, color) = super::planner::metal(tone);
         if tone != 6 {
             return self.polygon(self.rect(b), color);

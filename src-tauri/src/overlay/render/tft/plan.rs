@@ -41,6 +41,7 @@ impl Tab {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Action {
     Open(Tab),
+    Credits,
     Tool(super::tools::Edit),
     BuildItem(String, Vec<String>),
     Explore(super::stats::Edit),
@@ -195,6 +196,7 @@ impl Panel {
             return;
         }
         match action {
+            Credits => (),
             Tool(edit) => {
                 if matches!(edit, super::tools::Edit::Open(_) | super::tools::Edit::Calculator(_)) {
                     self.offsets[Tab::Tools as usize] = 0;

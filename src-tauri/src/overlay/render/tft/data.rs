@@ -85,6 +85,9 @@ pub(super) async fn load(tx: Sender<Update>) {
         .into_iter()
         .flatten()
         .filter_map(|(id, asset)| Some((id.clone(), asset.icon_url.clone()?)))
+        .chain(super::tools::DATA.art.iter()
+            .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
+            .map(|(id, url)| (id.clone(), url.clone())))
         .collect();
     if tx.send(Update::Catalog(Box::new(catalog))).is_err() {
         return;
@@ -189,7 +192,9 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
 }
 
 async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
-    if !url.starts_with("https://assets.tftacademy.com/") {
+    if !url.starts_with("https://assets.tftacademy.com/")
+        && !super::tools::DATA.art.values().any(|embedded| embedded == url)
+    {
         return None;
     }
     let bytes = tft::get_bytes(url).await.ok()?;

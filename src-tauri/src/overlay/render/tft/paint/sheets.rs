@@ -2,10 +2,17 @@ use super::*;
 use tools::{Edit, Level, Sheet, DATA};
 
 enum Line<'a> {
-    Note(String),
     Header(usize, &'a str),
-    Payout(Vec<String>, &'a str, Vec<&'a str>, i32),
-    Level(&'a Level),
+    Payout(&'a tools::Row, Vec<String>, Vec<String>, Vec<&'a str>),
+}
+
+fn rarity(tier: &str) -> Option<u8> {
+    match tier {
+        "Silver" => Some(3),
+        "Gold" => Some(5),
+        "Prismatic" => Some(6),
+        _ => None,
+    }
 }
 
 impl Canvas<'_> {
@@ -81,91 +88,239 @@ impl Canvas<'_> {
     }
 
     fn sheet(&mut self, s: &Sheet) -> Result<(), String> {
-        let p = self.panel;
-        let mut top = 96;
-        let mut lines = vec![];
         match s.id.as_str() {
+            "pool" => self.numbers(
+                &["Cost", "Copies per champion"],
+                DATA.pools.iter().map(|p| [p.cost, p.copies]),
+                true,
+            ),
+            "xp" => self.numbers(&["Level", "XP", "Total"], DATA.xp.iter().copied(), false),
+            "player-damage" => {
+                self.numbers(
+                    &["Stage", "Damage"],
+                    DATA.damage.iter().enumerate().map(|(i, &n)| [i + 1, n]),
+                    false,
+                )?;
+                self.label(
+                    [13, self.height - 36, 400, 28],
+                    &format!("+{} per surviving enemy unit", DATA.survivor),
+                    14,
+                    MUTED,
+                    false,
+                )
+            }
+            "augment-odds" => self.tier_odds(),
             "shop" => {
                 self.button(
-                    [13, top, 400, 34],
+                    [13, 95, 400, 32],
                     "Calculate roll chance →",
                     Tool(Edit::Calculator(true)),
                     false,
                 )?;
-                top += 44;
+                self.label([13, 133, 78, 28], "Level", 12, MUTED, false)?;
+                for i in 0..5 {
+                    self.label(
+                        [106 + i * 64, 133, 51, 28],
+                        &format!("{}-cost", i + 1),
+                        12,
+                        cost_color(i as usize + 1),
+                        true,
+                    )?;
+                }
+                let pitch = ((self.height - 170) / DATA.levels.len() as i32).min(38);
+                for (i, r) in DATA.levels.iter().enumerate() {
+                    self.level_row(161 + i as i32 * pitch, pitch, r, false)?;
+                }
+                Ok(())
             }
-            "augment-odds" => {
-                self.tier_odds(top)?;
-                top += 192;
-            }
-            _ => {
-                for line in self.wrap(&s.blurb, 394, 14)? {
-                    lines.push(Line::Note(line));
+            _ => self.rewards(s),
+        }
+    }
+
+    fn numbers<const N: usize>(
+        &self,
+        titles: &[&str; N],
+        rows: impl Iterator<Item = [usize; N]>,
+        costs: bool,
+    ) -> Result<(), String> {
+        let width = 400 / N as i32;
+        for (i, title) in titles.iter().enumerate() {
+            self.label(
+                [13 + i as i32 * width, 89, width, 30],
+                title,
+                13,
+                MUTED,
+                true,
+            )?;
+        }
+        for (j, row) in rows.enumerate() {
+            let y = 120 + j as i32 * 44;
+            self.fill([13, y, 400, 1], LINE)?;
+            for (i, n) in row.into_iter().enumerate() {
+                let x = 13 + i as i32 * width;
+                if costs && i == 0 {
+                    self.polygon(
+                        self.rect([x + width / 2 - 14, y + 6, 28, 32]),
+                        cost_color(n),
+                    )?;
+                    self.label([x, y, width, 44], &n.to_string(), 16, RAIL, true)?;
+                } else {
+                    self.label(
+                        [x, y, width, 44],
+                        &n.to_string(),
+                        if i == 0 { 16 } else { 18 },
+                        if i == 0 { MUTED } else { INK },
+                        true,
+                    )?;
                 }
             }
         }
-        for (i, g) in s.groups.iter().enumerate() {
-            lines.push(Line::Header(i, &g.title));
-            if !p.tools.expanded.contains(&i) {
-                continue;
+        Ok(())
+    }
+
+    fn tier_odds(&mut self) -> Result<(), String> {
+        let [a, b] = self.panel.tools.tiers;
+        let second = &DATA.odds[a].next;
+        for (j, o) in DATA.odds.iter().enumerate() {
+            let tone = rarity(&o.tier).unwrap_or(3);
+            let x = 56 + j as i32 * 120;
+            self.metal_hex([x + 9, 99, 13, 15], tone)?;
+            self.label(
+                [x + 25, 90, 88, 32],
+                &o.tier,
+                14,
+                planner::metal(tone).1,
+                true,
+            )?;
+            for (i, opts) in [&DATA.odds, second, &second[b].next]
+                .into_iter()
+                .enumerate()
+            {
+                let y = 122 + i as i32 * 56;
+                if j == 0 {
+                    self.label([13, y, 42, 49], ["2-1", "3-2", "4-2"][i], 14, MUTED, false)?;
+                }
+                let cell = [x, y, 114, 49];
+                let percent = opts
+                    .iter()
+                    .find(|r| r.tier == o.tier)
+                    .map_or(0, |r| r.percent);
+                if i < 2 {
+                    self.button(
+                        cell,
+                        "",
+                        Tool(Edit::Odds(i, j)),
+                        self.panel.tools.tiers[i] == j,
+                    )?;
+                } else {
+                    self.pane(cell, 4, RAIL, Some(LINE))?;
+                }
+                self.label(
+                    cell,
+                    &format!("{percent}%"),
+                    18,
+                    if percent == 0 {
+                        MUTED
+                    } else {
+                        planner::metal(tone).1
+                    },
+                    true,
+                )?;
             }
-            if s.id == "shop" {
-                lines.extend(DATA.levels.iter().map(Line::Level));
+        }
+        Ok(())
+    }
+
+    fn rewards(&mut self, s: &Sheet) -> Result<(), String> {
+        let p = self.panel;
+        let (first, title, last) = match s.id.as_str() {
+            "solo-1-costs" => ("", "Unit", "Position"),
+            "cheat-code" => ("", "Code / reward", "Odds / tier"),
+            "magic-roll" | "expected-unexpectedness" => ("Roll", "Reward", "Chance"),
+            "slightly-magic-roll" => ("Roll", "Reward", ""),
+            "trait-ladder" => ("Traits", "Reward", "Chance"),
+            "expedition" => ("Trigger", "Reward", "Chance"),
+            "frontline-foundation" | "backline-blueprint" => ("Unit", "Emblem", ""),
+            "encounters" => ("", "Encounter", ""),
+            "prismatic" | "eight-bit" => ("", "", ""),
+            _ => ("", "Reward", "Chance"),
+        };
+        let left = match first {
+            "" => 0,
+            "Unit" => 170,
+            "Trigger" => 124,
+            "Roll" if !last.is_empty() => 108,
+            _ => 78,
+        };
+        let right = if last.is_empty() {
+            0
+        } else if last == "Position" {
+            114
+        } else {
+            85
+        };
+        let mut y = 94;
+        if !title.is_empty() {
+            if left > 0 {
+                self.label([13, y, left, 28], first, 12, MUTED, false)?;
+            }
+            self.label(
+                [13 + left, y, 400 - left - right, 28],
+                title,
+                12,
+                MUTED,
+                false,
+            )?;
+            if right > 0 {
+                self.label([413 - right, y, right, 28], last, 12, MUTED, true)?;
+            }
+            y += 28;
+        }
+        let mut lines = vec![];
+        for (i, g) in s.groups.iter().enumerate() {
+            if s.groups.len() > 1 {
+                lines.push((Line::Header(i, &g.title), 38));
+                if !p.tools.expanded.contains(&i) {
+                    continue;
+                }
             }
             for r in &g.rows {
                 let icons: Vec<_> = r
                     .icons
                     .iter()
-                    .filter(|id| asset(p, id).is_some())
+                    .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
                     .map(String::as_str)
                     .collect();
-                let value_width = if r.value.is_empty() {
-                    0
-                } else if r.value.len() > 12 {
-                    189
+                let stacked = icons.len() > 2;
+                let indent = if stacked { 0 } else { icons.len() as i32 * 30 };
+                let parts = self.wrap(&r.label, 394 - left - right - indent, 14)?;
+                let condition = if r.condition.is_empty() || r.unit.is_some() {
+                    Vec::new()
                 } else {
-                    100
+                    self.wrap(&r.condition, left - 6, 13)?
                 };
-                let indent = if icons.len() <= 2 {
-                    icons.len() as i32 * 32
-                } else {
-                    0
-                };
-                let parts = self.wrap(&r.label, 396 - value_width - indent, 14)?;
-                lines.push(Line::Payout(parts, &r.value, icons, value_width));
+                let h = (parts.len() as i32 * 19 + if stacked { 32 } else { 0 })
+                    .max(condition.len() as i32 * 19);
+                lines.push((Line::Payout(r, parts, condition, icons), (h + 10).max(40)));
             }
         }
-        lines.push(Line::Note(s.sources.clone()));
-        let mut heights = Vec::new();
-        for line in &lines {
-            heights.push(match line {
-                Line::Note(_) => 25,
-                Line::Header(..) => 42,
-                Line::Payout(text, _, icons, _) => {
-                    (text.len() as i32 * 20 + 8).max(40) + if icons.len() > 2 { 32 } else { 0 }
-                }
-                Line::Level(_) => 38,
-            });
-        }
-        let mut left = self.height - top - 8;
-        let mut visible = 0;
-        for h in heights.iter().rev() {
-            if left < *h {
-                break;
-            }
-            visible += 1;
-            left -= h;
-        }
-        let start = self.scroll_start(top, lines.len(), visible);
-        let mut y = top;
-        for (line, h) in lines.into_iter().zip(heights).skip(start) {
+        let mut room = self.height - y - 8;
+        let visible = lines
+            .iter()
+            .rev()
+            .take_while(|(_, h)| {
+                room -= h;
+                room >= 0
+            })
+            .count();
+        let start = self.scroll_start(y, lines.len(), visible);
+        for (line, h) in lines.into_iter().skip(start) {
             if y + h > self.height - 8 {
                 break;
             }
-            let b = [2, y, 416, h];
             match line {
-                Line::Note(text) => self.label([13, y, 396, h], &text, 14, MUTED, false)?,
                 Line::Header(i, title) => {
+                    let b = [2, y, 416, h];
                     let on = p.tools.expanded.contains(&i);
                     let hot = self.hit(b, Tool(Edit::Group(i)));
                     self.pane(
@@ -185,68 +340,82 @@ impl Canvas<'_> {
                     }
                     self.label([13, y, 367, h], title, 14, INK, false)?;
                     self.glyph(
-                        [390, y + 12, 18, 18],
+                        [390, y + 10, 18, 18],
                         if on { Glyph::Down } else { Glyph::Next },
                         MUTED,
                     )?;
                 }
-                Line::Payout(text, value, icons, w) => {
-                    let stacked = icons.len() > 2;
-                    let indent = if stacked { 0 } else { icons.len() as i32 * 32 };
-                    for (j, id) in icons.into_iter().enumerate() {
-                        let top = if stacked { y + 4 } else { y + (h - 26) / 2 };
-                        let b = [13 + 32 * j as i32, top, 26, 26];
-                        self.hit(b, Detail(id.into()));
+                Line::Payout(r, text, condition, icons) => {
+                    if let Some(id) = &r.unit {
+                        let b = [13, y + (h - 26) / 2, 26, 26];
+                        self.hit(b, Detail(id.clone()));
                         self.icon(b, id)?;
+                        self.label([46, y, 96, h], &r.condition, 14, self.cost(id), false)?;
+                        for j in 0..r.stars.unwrap_or_default() {
+                            self.glyph(
+                                [143 + j as i32 * 13, y + h / 2 - 6, 12, 12],
+                                Glyph::Star,
+                                GOLD,
+                            )?;
+                        }
+                    } else {
+                        let top = y + (h - condition.len() as i32 * 19) / 2;
+                        for (j, line) in condition.iter().enumerate() {
+                            self.label(
+                                [13, top + j as i32 * 19, left - 6, 19],
+                                line,
+                                13,
+                                MUTED,
+                                false,
+                            )?;
+                        }
                     }
-                    let top = y + (h - text.len() as i32 * 20) / 2 + if stacked { 16 } else { 0 };
-                    for (i, line) in text.iter().enumerate() {
+                    let stacked = icons.len() > 2;
+                    let mut x = 13 + left;
+                    let color = if s.id == "solo-1-costs" {
+                        r.icons.first().map_or(INK, |id| self.cost(id))
+                    } else {
+                        INK
+                    };
+                    for id in icons {
+                        let b = [x, if stacked { y + 5 } else { y + (h - 25) / 2 }, 25, 25];
+                        if asset(p, id).is_some() {
+                            self.hit(b, Detail(id.into()));
+                        }
+                        self.icon(b, id)?;
+                        x += 30;
+                    }
+                    if stacked {
+                        x = 13 + left;
+                    }
+                    let top = y + (h - text.len() as i32 * 19) / 2 + if stacked { 16 } else { 0 };
+                    for (j, line) in text.iter().enumerate() {
                         self.label(
-                            [13 + indent, top + i as i32 * 20, 400 - w - indent, 20],
+                            [x, top + j as i32 * 19, 413 - right - x, 19],
                             line,
                             14,
-                            INK,
+                            color,
                             false,
                         )?;
                     }
-                    if w > 0 {
-                        self.label([413 - w, y, w, h], value, 13, INK, true)?;
+                    if !r.value.is_empty() {
+                        let tone = rarity(&r.value);
+                        self.label(
+                            [413 - right, y, right, h],
+                            &r.value,
+                            if tone.is_some() || last == "Position" {
+                                14
+                            } else {
+                                16
+                            },
+                            tone.map_or(INK, |t| planner::metal(t).1),
+                            true,
+                        )?;
                     }
                     self.fill([13, y + h - 1, 400, 1], LINE)?;
                 }
-                Line::Level(level) => self.level_row(y, h, level, false)?,
             }
             y += h;
-        }
-        Ok(())
-    }
-
-    fn tier_odds(&mut self, top: i32) -> Result<(), String> {
-        let [a, b] = self.panel.tools.tiers;
-        let second = &DATA.odds[a].next;
-        for (i, opts) in [&DATA.odds, second, &second[b].next]
-            .into_iter()
-            .enumerate()
-        {
-            let y = top + i as i32 * 64;
-            self.label([13, y, 43, 52], ["2-1", "3-2", "4-2"][i], 14, MUTED, false)?;
-            let pitch = 360 / opts.len() as i32;
-            for (j, o) in opts.iter().enumerate() {
-                let x = 56 + j as i32 * pitch;
-                let on = i < 2 && self.panel.tools.tiers[i] == j;
-                if i < 2 {
-                    self.button([x, y, pitch - 5, 52], "", Tool(Edit::Odds(i, j)), on)?;
-                }
-                let color = if on { SAGE } else { INK };
-                self.label([x, y + 3, pitch - 5, 22], &o.tier, 14, color, true)?;
-                self.label(
-                    [x, y + 23, pitch - 5, 24],
-                    &format!("{}%", o.percent),
-                    16,
-                    color,
-                    true,
-                )?;
-            }
         }
         Ok(())
     }
@@ -262,7 +431,11 @@ impl Canvas<'_> {
         }
         self.label(
             [13, y, 78, h],
-            &format!("Lv. {}", r.level),
+            &if select {
+                format!("Lv. {}", r.level)
+            } else {
+                r.level.to_string()
+            },
             14,
             if on { SAGE } else { INK },
             false,
@@ -272,7 +445,7 @@ impl Canvas<'_> {
                 [106 + i as i32 * 64, y, 51, h],
                 &format!("{}%", n.unwrap_or(0)),
                 14,
-                [0xff9ba3ad, 0xff3cc47c, 0xff3a8ff0, 0xffca65ed, 0xfff5c04a][i],
+                cost_color(i + 1),
                 true,
             )?;
         }
@@ -302,8 +475,14 @@ impl Canvas<'_> {
             .copied()
             .unwrap_or_default() as usize;
         self.icon([13, 96, 30, 30], id)?;
-        self.label([53, 96, 260, 30], name(p, id), 16, INK, false)?;
-        self.label([318, 96, 94, 30], &format!("{cost} gold"), 14, MUTED, true)?;
+        self.label([53, 96, 260, 30], name(p, id), 16, self.cost(id), false)?;
+        self.label(
+            [318, 96, 94, 30],
+            &format!("{cost} gold"),
+            14,
+            cost_color(cost),
+            true,
+        )?;
         let cols = if p.units.len() > 10 { 14 } else { 10 };
         let pitch = 400 / cols;
         for (i, u) in p.units.iter().enumerate() {
