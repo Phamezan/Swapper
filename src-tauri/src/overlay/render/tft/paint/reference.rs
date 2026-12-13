@@ -21,11 +21,34 @@ struct Ranked<'a> {
     kind: u8,
 }
 
+fn augment_layout(counts: &[usize], room: i32) -> (usize, i32) {
+    for cols in 8..=12 {
+        let lines = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>().max(1);
+        let pitch = room / lines as i32;
+        if pitch >= 68 {
+            return (cols, pitch.min(86));
+        }
+    }
+    (12, room / (room / 68).max(1))
+}
+
+#[test]
+fn overview_keeps_augment_captions_readable() {
+    for room in [547, 716] {
+        for (counts, fits) in [(&[91][..], true), (&[44, 219, 85, 3], false), (&[19, 106, 176, 52, 7], false)] {
+            let (cols, pitch) = augment_layout(counts, room);
+            let rows = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>();
+            assert!(pitch >= 68);
+            assert_eq!(rows as i32 * pitch <= room, fits);
+        }
+    }
+}
+
 impl Ranked<'_> {
     fn shown(&self, p: &Panel) -> bool {
         p.tier.as_ref().is_none_or(|t| t == self.tier)
             && p.kind.is_none_or(|k| k == self.kind)
-            && matches_query(name(p, self.id), &p.query)
+            && (p.width() > WIDTH || matches_query(name(p, self.id), &p.query))
     }
 }
 
@@ -133,15 +156,16 @@ impl Canvas<'_> {
         let mut choices: Vec<_> = tiers.collect();
         choices.sort_by_key(|s| tier_order(s));
         choices.dedup();
+        let y = if self.panel.width() > WIDTH { 96 } else { 136 };
         let pitch = 408 / (choices.len() + 1) as i32;
         self.button(
-            [13, 136, pitch - 8, 32],
+            [13, y, pitch - 8, 32],
             "All",
             Tier(None),
             self.panel.tier.is_none(),
         )?;
         for (i, t) in choices.into_iter().enumerate() {
-            let b = [13 + (i as i32 + 1) * pitch, 136, pitch - 8, 32];
+            let b = [13 + (i as i32 + 1) * pitch, y, pitch - 8, 32];
             self.button(
                 b,
                 "",
@@ -161,7 +185,8 @@ impl Canvas<'_> {
         };
         let pitch = 408 / kinds.len() as i32;
         for (i, name) in kinds.iter().enumerate() {
-            let b = [13 + i as i32 * pitch, 176, pitch - 8, 32];
+            let (left, top) = if self.panel.width() > WIDTH { (429, 96) } else { (13, 176) };
+            let b = [left + i as i32 * pitch, top, pitch - 8, 32];
             let kind = (i > 0).then_some(i as u8);
             if kind.is_none() || self.panel.tab == Tab::Items {
                 self.button(b, name, Kind(kind), self.panel.kind == kind)?;
@@ -214,12 +239,22 @@ impl Canvas<'_> {
             Source::TftAcademy
         })?;
         let mut rows = ranked(p);
-        self.search(96, 400)?;
+        if p.tab == Tab::Augments {
+            self.view_switch(p.aug_overview)?;
+        }
+        if p.width() > WIDTH {
+            self.search(96, p.width() - 858)?;
+        } else {
+            self.search(96, 400)?;
+        }
         self.filters(rows.iter().map(|r| r.tier.to_owned()))?;
         self.kinds()?;
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
             return self.empty(230);
+        }
+        if p.width() > WIDTH {
+            return self.augment_grid(&rows);
         }
         let per = ((self.height - 222) / 46) as usize;
         let start = self.scroll_start(216, rows.len(), per);
@@ -239,6 +274,42 @@ impl Canvas<'_> {
             self.icon([42, y + 8, 30, 30], id)?;
             self.label([79, y + 3, 310, 40], name(p, id), 14, INK, false)?;
             self.glyph([394, y + 15, 16, 16], Glyph::Next, MUTED)?;
+        }
+        Ok(())
+    }
+
+    fn augment_grid(&mut self, rows: &[Ranked<'_>]) -> Result<(), String> {
+        let p = self.panel;
+        let groups = || rows.chunk_by(|a, b| a.tier == b.tier);
+        let room = self.height - 144;
+        let (cols, pitch) = augment_layout(&groups().map(|g| g.len()).collect::<Vec<_>>(), room);
+        let lines: Vec<_> = groups().flat_map(|group| group.chunks(cols)).collect();
+        let visible = (room / pitch) as usize;
+        let start = self.scroll_start(136, lines.len(), visible);
+        let mut y = 136;
+        for group in lines[start..(start + visible).min(lines.len())]
+            .chunk_by(|a, b| a[0].tier == b[0].tier)
+        {
+            self.tier_group(group[0][0].tier, y, group.len() as i32 * pitch, y != 136)?;
+            for line in group {
+                for (i, row) in line.iter().enumerate() {
+                    let b = self.tile_box(y, pitch, i, cols);
+                    let [x, top, w, h] = b;
+                    let hot = self.hit(b, Detail(row.id.to_owned()));
+                    let title = name(p, row.id);
+                    let matched = matches_query(title, &p.query);
+                    let caption = self.tile(b, hot, p.detail.as_deref() == Some(row.id), title, matched)?;
+                    let d = (h - caption - 6).min(42);
+                    self.icon([x + (w - d) / 2, top + 4, d, d], row.id)?;
+                    if let Some(&metal) = [0, 3, 5, 6].get(row.kind as usize).filter(|&&m| m != 0) {
+                        self.metal_hex([x + w - 17, top + 6, 11, 13], metal)?;
+                    }
+                    if !matched {
+                        self.slab(b, 5, 0xb70b0b0d, None)?;
+                    }
+                }
+                y += pitch;
+            }
         }
         Ok(())
     }

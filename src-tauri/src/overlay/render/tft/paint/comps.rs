@@ -37,9 +37,15 @@ impl Canvas<'_> {
         let p = self.panel;
         let width = p.width();
         let provider = p.comp_source.unwrap_or(Source::TftAcademy);
+        self.view_switch(p.overview)?;
+        self.comp_list(provider, width)
+    }
+
+    pub(super) fn view_switch(&mut self, overview: bool) -> Result<(), String> {
+        let width = self.panel.width();
         for (i, all) in [false, true].into_iter().enumerate() {
             let x = width - 128 + i as i32 * 38;
-            let on = p.overview == all;
+            let on = overview == all;
             self.button([x, 49, 38, 32], "", Overview(all), on)?;
             let color = if on { SAGE } else { MUTED };
             if all {
@@ -58,6 +64,11 @@ impl Canvas<'_> {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn comp_list(&mut self, provider: Source, width: i32) -> Result<(), String> {
+        let p = self.panel;
         if p.pin_failed {
             self.label([width - 124, 96, 111, 32], "Pin failed", 14, 0xffff7d76, true)?;
         }

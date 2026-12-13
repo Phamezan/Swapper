@@ -3,6 +3,17 @@ use crate::tft::model::Source;
 use std::path::Path;
 
 #[test]
+fn overview_switches_are_independent() {
+    let mut p = Panel::default();
+    for (tab, wide) in [(Tab::Comps, false), (Tab::Augments, false), (Tab::Comps, true), (Tab::Augments, true)] {
+        p.act(Action::Open(tab), None, false);
+        assert_eq!(p.width() > WIDTH, wide);
+        p.act(Action::Overview(!wide), None, false);
+        assert_eq!(p.width() > WIDTH, !wide);
+    }
+}
+
+#[test]
 fn fits_above_shop() {
     for height in [720, 900, 1080, 1440, 2160] {
         for scale in [80, 100, 125, 150] {
@@ -426,6 +437,11 @@ fn stand_in() {
                 (Action::Kind(Some(1)), "silver"),
                 (Action::Provider(Source::MetaTft), "aug-meta"),
                 (Action::Provider(Source::TftHandbook), "aug-handbook"),
+                (Action::Kind(None), "all-rarities"),
+                (Action::Overview(true), "grid-handbook"),
+                (Action::Provider(Source::TftAcademy), "grid-academy"),
+                (Action::Provider(Source::MetaTft), "grid-meta"),
+                (Action::Overview(false), "aug-list"),
             ] {
                 p.act(action, None, false);
                 input.hover = None;
@@ -455,6 +471,22 @@ fn stand_in() {
                     show(&mut r, &mut p, &mut input, game);
                 }
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
+                if label.starts_with("grid-") {
+                    let source = p.aug_source.unwrap();
+                    let count = p.augments.iter().filter(|a| a.provider == source && a.tier.is_some()).count();
+                    let tiles = input.hits.iter().filter(|(_, a)| matches!(a, Action::Detail(_))).count();
+                    println!("{height} {scale}% {label}: {tiles}/{count} visible");
+                    assert_eq!(tiles == count, input.scroll_limit == 0);
+                    input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Detail(_))).map(|h| h.1.clone());
+                    show(&mut r, &mut p, &mut input, game);
+                    save(&format!("{label}-hover-{scale}-{opacity}"), &r, &p);
+                    input.hover = None;
+                    if input.scroll_limit > 0 {
+                        p.scroll(999, input.scroll_limit);
+                        show(&mut r, &mut p, &mut input, game);
+                        save(&format!("{label}-end-{scale}-{opacity}"), &r, &p);
+                    }
+                }
                 if matches!(label, "comps" | "tiers" | "augments") {
                     input.hover = Some(Action::Provider(Source::TftAcademy));
                     show(&mut r, &mut p, &mut input, game);

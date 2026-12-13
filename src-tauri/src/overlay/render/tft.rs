@@ -123,7 +123,9 @@ const PARTS: i32 = 10_000;
 
 impl Panel {
     fn width(&self) -> i32 {
-        if !self.folded && self.tab == Tab::Comps && self.overview {
+        if !self.folded && ((self.tab == Tab::Comps && self.overview)
+            || (self.tab == Tab::Augments && self.aug_overview))
+        {
             1160
         } else {
             WIDTH
