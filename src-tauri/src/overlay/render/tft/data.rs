@@ -30,12 +30,45 @@ impl Panel {
                 self.comps = rows;
                 self.comps_loaded = true;
             }
-            Update::Ratings(rows) => self.augments = rows,
+            Update::Ratings(rows) => {
+                if let Some(catalog) = &mut self.catalog {
+                    for rating in &rows {
+                        let id = &rating.augment_api_name;
+                        catalog.assets.augments.entry(id.clone()).or_insert_with(|| Asset {
+                            name: rating_label(id),
+                            description: Some("Description unavailable".into()),
+                            icon_url: None, tier: None, composition: vec![], stats: Default::default(),
+                            effects: vec![], rules: vec![],
+                        });
+                    }
+                }
+                self.augments = rows;
+            }
             Update::Items(rows) => self.items = rows,
             Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
         }
     }
+}
+
+// Like the desktop augment index, keep unresolved variant IDs searchable.
+fn rating_label(id: &str) -> String {
+    let raw = id.strip_prefix("DA_").unwrap_or(id);
+    let mut label = String::new();
+    let mut lower = false;
+    for ch in raw.trim_start_matches(|c: char| c.is_ascii_digit() || c == '_').chars() {
+        if lower && ch.is_ascii_uppercase() {
+            label.push(' ');
+        }
+        label.push(if ch == '_' { ' ' } else { ch });
+        lower = ch.is_ascii_lowercase();
+    }
+    if label.is_empty() { id.into() } else { label }
+}
+
+#[test]
+fn missing_augment_label_keeps_the_variant() {
+    assert_eq!(rating_label("DA_19_HundredPercentChanceOfSlay"), "Hundred Percent Chance Of Slay");
 }
 
 pub(super) async fn guide(tx: Sender<Update>, id: String) {
@@ -193,6 +226,7 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
 
 async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
     if !url.starts_with("https://assets.tftacademy.com/")
+        && !url.starts_with("https://cdn.metatft.com/file/metatft/augments/")
         && !super::tools::DATA.art.values().any(|embedded| embedded == url)
     {
         return None;

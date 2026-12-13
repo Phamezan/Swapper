@@ -112,23 +112,33 @@ pub(super) async fn current_set() -> Result<u32, String> {
 }
 
 pub(crate) async fn overlay_catalog() -> Result<Catalog, String> {
-    catalog(&cache_root()?, false).await
+    load_catalog(&cache_root()?, false, None, true).await
 }
 
 async fn catalog(root: &Path, refresh: bool) -> Result<Catalog, String> {
-    load_catalog(root, refresh, None).await
+    load_catalog(root, refresh, None, false).await
 }
 
-static UNLOCKS: Cache = Cache::new("metatft-unlocks-19.json");
+static LOOKUP: Cache = Cache::new("metatft-lookup-19.json");
 
-async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>) -> Result<Catalog, String> {
+async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>, overlay: bool) -> Result<Catalog, String> {
     let mut catalog = cached_catalog(root, refresh, set).await?;
     if catalog.assets.set == 19 {
         let fetch = async {
             let lookup = get_json("https://data.metatft.com/lookups/TFTSet19_latest_en_us.json").await?;
-            parse::unlocks(&lookup)
+            Ok((parse::unlocks(&lookup)?, parse::augment_fallbacks(&lookup)))
         };
-        if let Ok(rows) = UNLOCKS.load(root, refresh, now(), fetch).await {
+        if let Ok((rows, augments)) = LOOKUP.load(root, refresh, now(), fetch).await {
+            if overlay {
+                for (id, asset) in augments {
+                    if let std::collections::btree_map::Entry::Vacant(slot) = catalog.assets.augments.entry(id) {
+                        if let Some(tier) = asset.tier {
+                            catalog.augment_tiers.insert(slot.key().clone(), tier);
+                        }
+                        slot.insert(asset);
+                    }
+                }
+            }
             for (id, condition) in rows {
                 if let Some(card) = catalog.assets.champion_cards.get_mut(&id) {
                     card.unlock = Some(condition);
@@ -649,7 +659,7 @@ pub(crate) async fn tft_assets(set: Option<u32>) -> Result<BoardAssets, String> 
     let live = catalog(&root, false).await;
     let catalog = match set {
         Some(set) if !live.as_ref().is_ok_and(|catalog| catalog.assets.set == set) => {
-            load_catalog(&root.join(format!("set-{set}")), false, Some(set)).await?
+            load_catalog(&root.join(format!("set-{set}")), false, Some(set), false).await?
         }
         _ => live?,
     };

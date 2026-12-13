@@ -4,7 +4,9 @@ Refresh the native overlay’s Explorer fixture in `src-tauri/src/overlay/render
 
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 
-Native Tools embeds `src-tauri/src/overlay/render/tft/tools.json`. Run `node scripts/build-tft-overlay-tools.mjs` after updating the Set 19 tool, emblem, loot and odds sources. Check the sheet icon IDs in the exporter, the standard cost range in `tools.rs`, and the default two-star Quick builds subject in `stats.rs`. Run `node --test src/full-app/tft/overlayTools.test.mjs` to check parity.
+Native Tools embeds `src-tauri/src/overlay/render/tft/tools.json`. Run `node scripts/build-tft-overlay-tools.mjs` after updating the Set 19 tool, emblem, loot and odds sources. Check the sheet icon IDs in the exporter and the standard cost range in `tools.rs`. Run `node --test src/full-app/tft/overlayTools.test.mjs` to check parity.
+
+The Set 19 MetaTFT lookup cache in `src-tauri/src/tft/mod.rs` supplies unlock conditions and missing native augment art, rarity and descriptions. Check the lookup URL, cache key and constant curve formats in `parse.rs` at rollover.
 
 ## Switch order
 
