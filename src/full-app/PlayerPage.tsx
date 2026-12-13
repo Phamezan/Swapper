@@ -6,7 +6,8 @@ import { BackIcon } from './ui/icons';
 import { ProfileIcon } from './ProfileIcon';
 import { queueLabels, splitRiotId, titleCase } from './Dashboard';
 import { EmptyState, Notice, Skeleton } from './ui/States';
-import { Puffball } from './ui/Puffball';
+import { MisoSprite } from './ui/DashboardEmpty';
+import { MISO_SIT_CYCLE } from './ui/dashboardEmptyModel';
 import { Tooltip } from './ui/Tooltip';
 import { Slot } from './ui/Slot';
 import { RankCrest } from '../runes/RankCrest';
@@ -226,7 +227,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     <h2>{name}{tag} <span>Live game</span></h2>
     {liveLoading ? <Skeleton label="Loading live players" rows={10} height={54} />
       : live?.view ? <LiveGameContent view={live.view} error="" loaded championNames={new Map(Object.entries(names).map(([id, name]) => [Number(id), name]))} readOnly />
-        : <EmptyState artwork={<Puffball state="empty" size={104} />} title={live?.message?.includes("aren't supported") ? 'Game mode not supported' : 'Live players unavailable'}>{live?.message ?? 'The game may have ended. Try again shortly.'}</EmptyState>}
+        : <EmptyState artwork={<MisoSprite cycle={MISO_SIT_CYCLE} size="md" />} title={live?.message?.includes("aren't supported") ? 'Game mode not supported' : 'Live players unavailable'}>{live?.message ?? 'The game may have ended. Try again shortly.'}</EmptyState>}
   </div>;
   return <div className="player-page dash-v2">
     <header className="player-head" aria-label="Player profile">
@@ -367,9 +368,9 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
           {listed.length ? <>
             <div className="player-match-cols" aria-hidden><span>Result</span><span>Champion</span><span>KDA</span><span>CS</span><span className="player-match-items">Items</span><span>Lane opponent</span></div>
             <ol className="player-match-list">{listed.slice(0, visible).map(game => <MatchRow key={game.id} game={game} championName={championName} queueName={queueName} onOpen={() => onOpenMatch(game, profile?.region ?? null)} />)}</ol>
-          </> : games.length && selectedChampion != null ? <EmptyState artwork={<Puffball state="empty" size={104} />} title={activeQueue === 'all' ? `No games on ${championName(selectedChampion)}` : `No ${queueName(activeQueue)} games on ${championName(selectedChampion)}`} action={<button type="button" className="player-more" onClick={clearChampion}>Clear champion filter</button>}>Clear the champion filter or pick All queues to see every recent game.</EmptyState>
-            : games.length ? <EmptyState artwork={<Puffball state="empty" size={104} />} title={`No ${queueName(activeQueue)} games`}>Pick All queues to see every recent game.</EmptyState>
-            : <EmptyState artwork={<Puffball state="empty" size={104} />} title="No games available">{profile?.source === 'ugg' ? 'No recent ranked games were found on u.gg for this player.' : 'Recent Rift games appear here when League Client or u.gg can provide them.'}</EmptyState>}
+          </> : games.length && selectedChampion != null ? <EmptyState artwork={<MisoSprite cycle={MISO_SIT_CYCLE} size="md" />} title={activeQueue === 'all' ? `No games on ${championName(selectedChampion)}` : `No ${queueName(activeQueue)} games on ${championName(selectedChampion)}`} action={<button type="button" className="player-more" onClick={clearChampion}>Clear champion filter</button>}>Clear the champion filter or pick All queues to see every recent game.</EmptyState>
+            : games.length ? <EmptyState artwork={<MisoSprite cycle={MISO_SIT_CYCLE} size="md" />} title={`No ${queueName(activeQueue)} games`}>Pick All queues to see every recent game.</EmptyState>
+            : <EmptyState artwork={<MisoSprite cycle={MISO_SIT_CYCLE} size="md" />} title="No games available">{profile?.source === 'ugg' ? 'No recent ranked games were found on u.gg for this player.' : 'Recent Rift games appear here when League Client or u.gg can provide them.'}</EmptyState>}
           {visible < listed.length && <button className="player-more" onClick={() => setVisible(n => n + 10)}>Show more <span>{listed.length - visible} remaining</span></button>}
         </section>}
       </div>

@@ -34,7 +34,7 @@ import { AmbientArt, AmbientArtContext, useAmbientArt } from './AmbientArt';
 import compsClashArena from "../assets/comps-backdrops/landing.jpg";
 import { contextualChampion, type AmbientChampions } from './lookModel';
 import { EmptyState, Notice, Skeleton } from "./ui/States";
-import { Puffball } from "./ui/Puffball";
+import { MisoSprite } from "./ui/DashboardEmpty";
 import { useRestartClient } from "./restartClient";
 import { openLabel, resolveLaunchTarget } from "../app/launchTarget";
 import { clientState, targetClientState, type DockTarget, type RunningClients } from "./clientDockModel";
@@ -528,7 +528,7 @@ function App() {
         <SidebarFoot app={globalPage} onApp={sidebarGo} />
       </aside>
       {restartDialog}
-      {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} artwork={<Puffball state={switching.restart ? "loading" : "switching"} size={112} />} />}
+      {switching && <SwitchOverlay account={switchingAccount} name={switching.name} restart={switching.restart} artwork={<MisoSprite state="busy" size="md" />} />}
       <div ref={embedRef} className="full-app-embed" style={hosted ? undefined : { display: "none" }}><HostedApp fullApp={fullAppBridge} /></div>
       <main ref={mainRef} className={leagueVisible ? "dashboard-main dash-scope" : "mv-background-host"} aria-label="League">
         <Activity mode={leagueVisible ? "visible" : "hidden"}>
@@ -543,7 +543,7 @@ function App() {
           ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
-            : <EmptyState artwork={<Puffball state="sleeping" size={120} />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
+            : <EmptyState artwork={<MisoSprite state="loaf-asleep" size="md" />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={(game, region) => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); visitedMatchRegions.current.set(target, region ?? null); go(target); }} /></Suspense>

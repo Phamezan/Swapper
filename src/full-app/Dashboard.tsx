@@ -16,8 +16,7 @@ import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 import { EmptyState, Skeleton } from "./ui/States";
 import { DashboardEmpty, MisoSprite } from "./ui/DashboardEmpty";
-import { isGameFoundPhase } from "./ui/dashboardEmptyModel";
-import { Puffball } from "./ui/Puffball";
+import { isGameFoundPhase, MISO_SIT_CYCLE } from "./ui/dashboardEmptyModel";
 import { fmtCompact } from "./ui/format";
 export const queueLabels: Record<string, string> = { all: "All", solo: "Solo/Duo", flex: "Flex", ranked5s: "Ranked 5s", normal: "Normal", clash: "Clash" };
 const roleLabels: Record<string, string> = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" };
@@ -186,7 +185,7 @@ export function DashboardSkeleton() {
 
 function NoMatches({ queue, hasOthers, onShowAll }: { queue: string; hasOthers: boolean; onShowAll: () => void }) {
   const filtered = queue !== "all" && hasOthers;
-  return <EmptyState artwork={<Puffball state="empty" size={112} />} title={filtered ? `No ${queueLabels[queue]} games in your latest 100` : "No games yet"}
+  return <EmptyState artwork={<MisoSprite cycle={MISO_SIT_CYCLE} size="md" />} title={filtered ? `No ${queueLabels[queue]} games in your latest 100` : "No games yet"}
     action={filtered ? <button className="fa-text-button" onClick={onShowAll}>Show all queues</button> : undefined}>
     Games appear a minute after the end screen.
   </EmptyState>;

@@ -52,10 +52,25 @@ type DotEntry = {
 };
 type FieldState = { w: number; h: number; base: HTMLCanvasElement; sprites: SpriteBank; dots: DotEntry[] };
 
-/** Crisp Miso spritesheet player. Pauses cleanly when hidden; snaps to sit frame 0 under reduced motion. */
+export type MisoSize = "hero" | "md" | "sm" | "xs";
+const MISO_SIZE_CLASS: Record<MisoSize, string> = {
+  hero: "ui-miso-hero",
+  md: "ui-miso-md",
+  sm: "ui-miso-sm",
+  xs: "ui-miso-xs",
+};
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    : false;
+
+/** Crisp Miso spritesheet player. Pauses when hidden; reduced motion shows frame 0 of the active state. */
 export function MisoSprite({
   state = "loaf-asleep",
   iterations = "infinite",
+  cycle,
+  thenState,
   size = "hero",
   stepKey = 0,
   onCycleEnd,
@@ -64,17 +79,28 @@ export function MisoSprite({
 }: {
   state?: MisoState;
   iterations?: number | "infinite";
-  size?: "hero" | "sm";
+  cycle?: readonly (readonly [MisoState, number])[];
+  thenState?: MisoState;
+  size?: MisoSize;
   stepKey?: number;
   onCycleEnd?: () => void;
   className?: string;
   containerRef?: RefObject<HTMLDivElement | null>;
 }) {
   const [paused, setPaused] = useState(false);
-  const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  const [cycleIndex, setCycleIndex] = useState(0);
+  const [cycleTick, setCycleTick] = useState(0);
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    setCycleIndex(0);
+    setSettled(false);
+  }, [state, cycle, thenState]);
 
   useLayoutEffect(() => {
-    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncReduced = () => setReduced(media.matches);
     media.addEventListener("change", syncReduced);
     syncReduced();
@@ -85,7 +111,18 @@ export function MisoSprite({
     };
   }, []);
 
-  const def = MISO_STATES[state];
+  const activeState: MisoState = cycle
+    ? cycle[cycleIndex % cycle.length][0]
+    : settled && thenState
+      ? thenState
+      : state;
+  const activeIterations: number | "infinite" = cycle
+    ? cycle[cycleIndex % cycle.length][1]
+    : settled && thenState
+      ? "infinite"
+      : iterations;
+
+  const def = MISO_STATES[activeState];
   const { duration, last, timing } = useMemo(() => buildMisoTiming(def.times), [def]);
   const sheetStyle = useMemo(
     () =>
@@ -94,26 +131,34 @@ export function MisoSprite({
         "--last": last,
         "--duration": `${duration}ms`,
         "--timing": timing,
-        "--iterations": String(iterations),
+        "--iterations": String(activeIterations),
       }) as CSSProperties,
-    [def.row, last, duration, timing, iterations],
+    [def.row, last, duration, timing, activeIterations],
   );
 
   return (
     <div
       ref={containerRef}
-      className={`ui-miso ${size === "sm" ? "ui-miso-sm" : "ui-miso-hero"}${className ? ` ${className}` : ""}`}
-      data-state={state}
+      className={`ui-miso ${MISO_SIZE_CLASS[size]}${className ? ` ${className}` : ""}`}
+      data-state={activeState}
       data-paused={paused || undefined}
       role="img"
-      aria-label={reduced ? MISO_STATES.sit.label : def.label}
+      aria-label={def.label}
     >
       <span
-        key={`${state}-${stepKey}`}
+        key={`${activeState}-${stepKey}-${cycleTick}`}
         className="ui-miso-sheet"
         style={sheetStyle}
         onAnimationEnd={event => {
-          if (event.target === event.currentTarget && !reduced) onCycleEnd?.();
+          if (event.target !== event.currentTarget || reduced) return;
+          if (cycle) {
+            setCycleIndex(i => (i + 1) % cycle.length);
+            setCycleTick(t => t + 1);
+          } else if (thenState && !settled) {
+            setSettled(true);
+            setCycleTick(t => t + 1);
+          }
+          onCycleEnd?.();
         }}
       />
     </div>
@@ -129,7 +174,17 @@ export function DashboardEmpty({ game, gameFound = false }: { game: "tft" | "lea
 
   const [step, setStep] = useState<HeroMisoStep>(() => startHeroMiso(gameFound));
   const [stepKey, setStepKey] = useState(0);
+  const [reduced, setReduced] = useState(prefersReducedMotion);
   const prevGameFound = useRef(gameFound);
+
+  useLayoutEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduced(media.matches);
+    media.addEventListener("change", sync);
+    sync();
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (prevGameFound.current === gameFound) return;
@@ -352,7 +407,7 @@ export function DashboardEmpty({ game, gameFound = false }: { game: "tft" | "lea
       </div>
       <MisoSprite
         containerRef={misoRef}
-        state={step.state}
+        state={reduced ? "sit" : step.state}
         iterations={step.iterations}
         stepKey={stepKey}
         onCycleEnd={() => {

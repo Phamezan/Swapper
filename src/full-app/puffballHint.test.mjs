@@ -43,10 +43,10 @@ const Popover = {
   Content: ({ children, className, side, ...props }) => { seen.content = { side, ...props }; seen.card = children; return createElement("div", { className, "data-side": side }, children); },
   Arrow: ({ className }) => createElement("svg", { className }),
 };
-const Puffball = props => { seen.puffball = props; return createElement("span", { "data-puffball": props.state }); };
+const MisoSprite = props => { seen.miso = props; return createElement("span", { "data-miso": props.state }); };
 
 const exports = {};
-const stubs = { "radix-ui": { Popover }, "./Puffball": { Puffball }, "../../onboarding/onboardingModel": { RUN_EVENT: "swapper:run-onboarding" } };
+const stubs = { "radix-ui": { Popover }, "./DashboardEmpty": { MisoSprite }, "../../onboarding/onboardingModel": { RUN_EVENT: "swapper:run-onboarding" } };
 new Function("require", "exports", transpile("./ui/PuffballHint.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
 const { PuffballHint, isHintDismissed, dismissHint, resetHints } = exports;
 
@@ -87,7 +87,7 @@ test("running setup again brings every hint back", () => {
   assert.equal(window.localStorage.getItem("swapper.hint.demo"), null);
 });
 
-test("an unseen, active hint spotlights the target and shows Puffball's card", () => {
+test("an unseen, active hint spotlights the target and shows Miso's card", () => {
   const html = render();
   assert.match(html, /<div class="target" data-puffball-spotlight="true">icons<\/div>/);
   assert.match(html, /class="puffball-hint" data-side="top"/);
@@ -95,15 +95,15 @@ test("an unseen, active hint spotlights the target and shows Puffball's card", (
   assert.match(html, /<button type="button" class="puffball-hint-dismiss">Got it<\/button>/);
   assert.match(html, /class="puffball-hint-arrow"/);
   assert.equal(seen.root.modal, false, "never blocks the page");
-  assert.equal(seen.puffball.size, 60);
-  assert.ok(seen.puffball.gazeTarget.y > 0.5, "Puffball looks down at the target below the card");
+  assert.equal(seen.miso.state, "perk-up");
+  assert.equal(seen.miso.iterations, 1);
+  assert.equal(seen.miso.thenState, "sit");
+  assert.equal(seen.miso.size, "xs");
   for (const handler of ["onOpenAutoFocus", "onInteractOutside", "onFocusOutside"]) {
     let prevented = false;
     seen.content[handler]({ preventDefault: () => { prevented = true; } });
     assert.ok(prevented, `${handler} is prevented`);
   }
-  render({ side: "bottom" });
-  assert.ok(seen.puffball.gazeTarget.y < -0.5, "below the target, Puffball looks up");
 });
 
 test("inactive or dismissed hints render only the target", () => {

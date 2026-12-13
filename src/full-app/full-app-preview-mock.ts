@@ -429,6 +429,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "newest_patch_notes": return "26.21";
       case "patch_banner": return `${DD}/img/champion/splash/${a.version === "26.20" ? "Sett" : "Ekko"}_0.jpg`;
       case "get_latest_patch_notes": {
+        if (params.has("pn-error")) throw new Error("Couldn't reach Riot patch notes.");
         if (a.version != null && a.version !== "26.21" && a.version !== "26.20") throw new Error("Only current and previous patches are available");
         const notes = {
           patch: "26.21", title: "League of Legends Patch 26.21 Notes",

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { RUN_EVENT } from "../../onboarding/onboardingModel";
-import { Puffball } from "./Puffball";
+import { MisoSprite } from "./DashboardEmpty";
 import "./puffball-hint.css";
 
 const PREFIX = "swapper.hint.";
@@ -44,14 +44,6 @@ export function resetHints(storage = hintStorage()) {
 // "Run setup again" replays first-run guidance; Settings is open then, so this can't wait for a hint to mount.
 if (typeof window !== "undefined") window.addEventListener(RUN_EVENT, () => resetHints());
 
-/** Where Puffball looks from the card, per side the card ends up on: toward the highlighted target. */
-const GAZE: Record<Side, { x: number; y: number }> = {
-  top: { x: 0.2, y: 0.9 },
-  bottom: { x: 0.2, y: -0.9 },
-  left: { x: 0.95, y: 0.15 },
-  right: { x: -0.95, y: 0.15 },
-};
-
 type Props = {
   id: string;
   /** Whether the target is usable right now; an inactive hint hides but stays unseen. */
@@ -64,13 +56,11 @@ type Props = {
   children: ReactNode;
 };
 
-/** One-time, non-blocking coachmark: Puffball points at `children` until "Got it", Escape, or using the target. */
+/** One-time, non-blocking coachmark: Miso points at `children` until "Got it", Escape, or using the target. */
 export function PuffballHint({ id, active, title, body, side = "top", align = "start", children }: Props) {
   const [dismissed, setDismissed] = useState(() => isHintDismissed(id));
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [visible, setVisible] = useState(() => typeof ResizeObserver === "undefined");
-  const [card, setCard] = useState<HTMLDivElement | null>(null);
-  const [placed, setPlaced] = useState<Side>(side);
   const open = active && visible && !dismissed;
 
   useEffect(() => {
@@ -97,16 +87,6 @@ export function PuffballHint({ id, active, title, body, side = "top", align = "s
     return () => observer.disconnect();
   }, [anchor]);
 
-  // Radix flips the card when it doesn't fit; follow it so Puffball keeps looking at the target.
-  useEffect(() => {
-    if (!card) return;
-    const sync = () => setPlaced((card.dataset.side as Side | undefined) ?? side);
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(card, { attributes: true, attributeFilter: ["data-side"] });
-    return () => observer.disconnect();
-  }, [card, side]);
-
   const dismiss = () => {
     setDismissed(true);
     dismissHint(id);
@@ -116,12 +96,11 @@ export function PuffballHint({ id, active, title, body, side = "top", align = "s
   return <Popover.Root modal={false} open={open} onOpenChange={next => { if (!next) dismiss(); }}>
     <Popover.Anchor ref={setAnchor} asChild data-puffball-spotlight={open ? "true" : undefined} onClick={open ? dismiss : undefined}>{children}</Popover.Anchor>
     <Popover.Portal>
-      <Popover.Content ref={setCard} className="puffball-hint" side={side} align={align} sideOffset={14} collisionPadding={12}
+      <Popover.Content className="puffball-hint" side={side} align={align} sideOffset={14} collisionPadding={12}
         aria-labelledby={`puffball-hint-${id}`}
         onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
         onInteractOutside={event => event.preventDefault()} onFocusOutside={event => event.preventDefault()}>
-        {/* "loading" is the calm awake pose: a gentle bob with twinkles (there is no idle state). */}
-        <Puffball state="loading" size={60} gazeTarget={GAZE[placed]} className="puffball-hint-mascot" />
+        <MisoSprite state="perk-up" iterations={1} thenState="sit" size="xs" className="puffball-hint-mascot" />
         <div className="puffball-hint-copy">
           <strong id={`puffball-hint-${id}`}>{title}</strong>
           <p>{body}</p>

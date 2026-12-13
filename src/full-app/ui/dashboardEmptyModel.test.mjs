@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MISO_IDLE_CYCLE,
+  MISO_SIT_CYCLE,
   MISO_STATES,
   advanceHeroMiso,
   buildFieldMotif,
@@ -16,6 +17,18 @@ test("buildMisoTiming produces linear stops summing to exact duration", () => {
   assert.equal(last, 7);
   assert.match(timing, /^linear\(0 0% /);
   assert.match(timing, /1 [0-9.]+% 100%\)$/);
+
+  const sad = buildMisoTiming(MISO_STATES.sad.times);
+  assert.equal(MISO_STATES.sad.row, 6);
+  assert.equal(sad.duration, 2800);
+  assert.equal(sad.last, 5);
+
+  const busy = buildMisoTiming(MISO_STATES.busy.times);
+  assert.equal(MISO_STATES.busy.row, 7);
+  assert.equal(busy.duration, 900);
+  assert.equal(busy.last, 5);
+
+  assert.deepEqual(MISO_SIT_CYCLE.map(([state]) => state), ["sit", "lick-paw"]);
 });
 
 test("hero idle cycle wraps through loaf-asleep, sit, lick-paw and loaf", () => {
