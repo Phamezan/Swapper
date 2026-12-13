@@ -175,7 +175,52 @@ pub(super) async fn load(tx: Sender<Update>) {
             .await;
         }
     };
-    tokio::join!(comps, ratings, icons);
+    let emblems = load_emblems(tx.clone());
+    tokio::join!(comps, ratings, icons, emblems);
+}
+
+async fn load_emblems(tx: Sender<Update>) {
+    let tiers = ["gold", "platinum", "emerald", "diamond", "master", "challenger"];
+    let mut batch = Vec::with_capacity(tiers.len());
+    for tier in tiers {
+        let bytes = crate::runes::ranks::emblem(tier).await.ok();
+        batch.push((format!("rank:{tier}"), bytes.as_deref().and_then(decode_emblem)));
+    }
+    let _ = tx.send(Update::Icons(batch));
+}
+
+/// Crops transparent padding around a Riot ranked emblem PNG so the crest fills 64x64 BGRA.
+fn decode_emblem(bytes: &[u8]) -> Option<RgbaImage> {
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, 0u32, 0u32);
+    for (x, y, px) in img.enumerate_pixels() {
+        if px.0[3] > 20 {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    }
+    if min_x > max_x || min_y > max_y {
+        return None;
+    }
+    let cw = max_x - min_x + 1;
+    let ch = max_y - min_y + 1;
+    let side = cw.max(ch);
+    let mut square = RgbaImage::new(side, side);
+    let ox = (side - cw) / 2;
+    let oy = (side - ch) / 2;
+    for y in 0..ch {
+        for x in 0..cw {
+            square.put_pixel(ox + x, oy + y, *img.get_pixel(min_x + x, min_y + y));
+        }
+    }
+    let mut out = image::imageops::resize(&square, 64, 64, image::imageops::FilterType::Triangle);
+    for px in out.pixels_mut() {
+        px.0.swap(0, 2);
+    }
+    Some(out)
 }
 
 /// 64 px BGRA. Trait art is a mask for the metal chips.

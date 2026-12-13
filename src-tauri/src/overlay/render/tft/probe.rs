@@ -510,8 +510,10 @@ fn stand_in() {
             show(&mut r, &mut p, &mut input, game);
             save(&format!("empty-{scale}-{opacity}"), &r, &p);
             let unit = "DA_Kayle19".to_owned();
-            click(&r, &mut input, &mut p, game, Action::Explore(Edit::Unit(unit.clone(), 2)));
-            assert_eq!(p.stats.question.unit, unit);
+            p.query = "kayle".into();
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Explore(Edit::AddUnit(unit.clone(), Some(2))));
+            assert_eq!(p.stats.question.primary_unit().map(|u| u.id.as_str()), Some(unit.as_str()));
             input.hover = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("picked-{scale}-{opacity}"), &r, &p);
@@ -521,8 +523,8 @@ fn stand_in() {
                 (Edit::View(View::Units), "units"),
                 (Edit::View(View::Teams), "teams"),
                 (Edit::Pick(Picker::Filter), "filter"),
-                (Edit::Pick(Picker::Unit), "pick-unit"),
-                (Edit::Pick(Picker::Item), "pick-item"),
+                (Edit::Pick(Picker::ReplaceUnit(0)), "pick-unit"),
+                (Edit::Pick(Picker::Item(0)), "pick-item"),
             ] {
                 p.act(Action::Explore(edit), None, false);
                 p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
@@ -531,7 +533,7 @@ fn stand_in() {
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
                 if label == "explorer" {
                     assert!(input.scroll_limit > 0);
-                    input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Add(_)))).map(|h| h.1.clone());
+                    input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::AddItems(..)))).map(|h| h.1.clone());
                     show(&mut r, &mut p, &mut input, game);
                     save(&format!("hover-{scale}-{opacity}"), &r, &p);
                     input.hover = None;
@@ -541,11 +543,11 @@ fn stand_in() {
                 }
             }
             p.act(Action::Explore(Edit::View(View::Builds)), None, false);
-            p.act(Action::Explore(Edit::Add(vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()])), None, false);
+            p.act(Action::Explore(Edit::AddItems(0, vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()])), None, false);
             p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("two-items-{scale}-{opacity}"), &r, &p);
-            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Condition(_, true)))).unwrap().1.clone();
+            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(_, false)))).unwrap().1.clone();
             click(&r, &mut input, &mut p, game, exclude);
             p.stats.result = None;
             show(&mut r, &mut p, &mut input, game);
@@ -566,7 +568,7 @@ fn stand_in() {
             show(&mut r, &mut p, &mut input, game);
             save(&format!("no-results-{scale}-{opacity}"), &r, &p);
             click(&r, &mut input, &mut p, game, Action::Explore(Edit::Undo));
-            assert!(p.stats.question.conditions.is_empty());
+            assert!(p.stats.question.exclusions.is_empty());
             p.act(Action::Open(Tab::Items), None, false);
             p.act(Action::Recipes(true), None, false);
             show(&mut r, &mut p, &mut input, game);
@@ -896,85 +898,64 @@ fn explorer_probe() {
             shot(&dir.join(format!("{height}-{label}.png")), game, &bg, r, p)
         };
 
-        // 1. Empty picker (with units on board, verifying "On your board" is gone).
+        // 1. Start view: search bar only (no unit grid).
         p.act(Action::Open(Tab::Explorer), None, false);
         p.act(Action::Explore(Edit::Reset), None, false);
+        p.query.clear();
         input.hover = None;
         show(&mut r, &mut p, &mut input, game);
-        save("empty-picker", &r, &p);
+        save("start-empty", &r, &p);
 
-        // Quick builds empty picker.
-        p.act(Action::Open(Tab::Items), None, false);
-        p.act(Action::Quick, None, false);
+        // 1b. Start view with typed search matching units, traits & items.
+        p.query = "j".into();
         show(&mut r, &mut p, &mut input, game);
-        save("quick-empty-picker", &r, &p);
+        save("start-search", &r, &p);
+        p.query.clear();
 
-        // 2. Pick Kayle and capture Items, Builds, Units, Teams, Teams-hover.
-        p.act(Action::Open(Tab::Explorer), None, false);
-        p.act(Action::Explore(Edit::Unit("DA_Kayle19".into(), 2)), None, false);
-        for (view, label) in [
-            (View::Items, "view-items"),
-            (View::Builds, "view-builds"),
-            (View::Units, "view-units"),
-            (View::Teams, "view-teams"),
-        ] {
-            p.act(Action::Explore(Edit::View(view)), None, false);
-            p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
-            input.hover = None;
-            show(&mut r, &mut p, &mut input, game);
-            save(label, &r, &p);
-            if view == View::Items {
-                p.scroll(999, input.scroll_limit);
-                show(&mut r, &mut p, &mut input, game);
-                save("view-items-small", &r, &p);
-                p.offsets[Tab::Explorer as usize] = 0;
-            }
-            if view == View::Teams {
-                input.hover = input
-                    .hits
-                    .iter()
-                    .find(|(_, a)| matches!(a, Action::Pin(_)))
-                    .map(|h| h.1.clone());
-                show(&mut r, &mut p, &mut input, game);
-                save("view-teams-hover", &r, &p);
-                input.hover = None;
-            }
-        }
-
-        // 3. Rank and days controls open.
+        // 2. Pick Kayle and capture Items view + Crest Hardware Dock open + hover.
+        p.act(Action::Explore(Edit::AddUnit("DA_Kayle19".into(), Some(2))), None, false);
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+        input.hover = None;
+        show(&mut r, &mut p, &mut input, game);
+        save("view-items", &r, &p);
+
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         show(&mut r, &mut p, &mut input, game);
-        save("filter-open", &r, &p);
+        save("rank-dock-open", &r, &p);
+
+        input.hover = Some(Action::Explore(Edit::Rank(stats::Rank::MasterPlus)));
+        show(&mut r, &mut p, &mut input, game);
+        save("rank-dock-hover", &r, &p);
+        input.hover = None;
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
 
-        // 4. Unit with two items.
-        p.act(Action::Explore(Edit::View(View::Builds)), None, false);
+        // 3. Multi-unit filter: 2 units each with their own star level and items.
         p.act(
-            Action::Explore(Edit::Add(vec![
-                "DA_GuinsoosRageblade".into(),
-                "DA_JeweledGauntlet".into(),
-            ])),
+            Action::Explore(Edit::AddItems(
+                0,
+                vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()],
+            )),
             None,
             false,
         );
-        p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
-        show(&mut r, &mut p, &mut input, game);
-        save("two-items", &r, &p);
-
-        // 5. Three exclusions.
-        p.act(Action::Explore(Edit::Unit("DA_Kayle19".into(), 2)), None, false);
+        p.act(Action::Explore(Edit::AddUnit("DA_Sona19".into(), Some(2))), None, false);
+        p.act(
+            Action::Explore(Edit::AddItems(1, vec!["DA_SpearOfShojin".into()])),
+            None,
+            false,
+        );
+        p.act(Action::Explore(Edit::Stars(1, 3)), None, false);
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
-        for item in ["DA_SteraksGage", "DA_Deathblade", "DA_HextechGunblade"] {
-            p.act(Action::Explore(Edit::Condition(item.into(), true)), None, false);
-        }
-        p.stats.result = Some(Ok(stats::fixture(&stats::Question {
-            unit: "DA_Kayle19".into(),
-            ..Default::default()
-        })));
+        p.stats.result = Some(Ok(stats::fixture(&stats::Question::for_unit("DA_Kayle19", Some(2)))));
         show(&mut r, &mut p, &mut input, game);
-        save("three-exclusions", &r, &p);
+        save("multi-unit-items-stars", &r, &p);
+
+        // 4. Item picker with 2+ units showing the unit-target switcher ("On: Kayle | Sona").
+        p.act(Action::Explore(Edit::Pick(Picker::Item(1))), None, false);
+        show(&mut r, &mut p, &mut input, game);
+        save("item-picker-unit-choice", &r, &p);
+        p.act(Action::Explore(Edit::View(View::Builds)), None, false);
 
         r.hide();
     }

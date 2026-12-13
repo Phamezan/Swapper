@@ -19,23 +19,24 @@ impl Canvas<'_> {
         let (Some(q), Some(c)) = (&p.quick, &p.catalog) else {
             return self.empty(130);
         };
-        if q.unit.is_empty() {
+        let Some(unit) = q.primary_unit() else {
             return self.pick_unit();
-        }
+        };
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
-        self.hit([13, 96, 44, 44], Detail(q.unit.clone()));
-        self.icon([13, 96, 44, 44], &q.unit)?;
-        self.label([65, 96, 190, 22], name(p, &q.unit), 16, self.cost(&q.unit), false)?;
+        self.hit([13, 96, 44, 44], Detail(unit.id.clone()));
+        self.icon([13, 96, 44, 44], &unit.id)?;
+        self.label([65, 96, 190, 22], name(p, &unit.id), 16, self.cost(&unit.id), false)?;
         let traits = c
             .champion_traits
-            .get(&q.unit)
+            .get(&unit.id)
             .into_iter()
             .flat_map(|m| m.keys())
             .map(|id| name(p, id))
             .collect::<Vec<_>>()
             .join("   ");
         self.label([65, 118, 219, 22], &traits, 13, MUTED, false)?;
-        self.label([278, 96, 16, 44], &q.stars.to_string(), 14, GOLD, true)?;
+        let stars = unit.stars.unwrap_or(2);
+        self.label([278, 96, 16, 44], &stars.to_string(), 14, GOLD, true)?;
         self.glyph([292, 111, 14, 14], Glyph::Star, GOLD)?;
         if let Some(r) = report {
             let rank = r
@@ -134,7 +135,7 @@ impl Canvas<'_> {
         } else {
             self.stats_status(275)?;
         }
-        self.roster(280 + pitch * 4, Some(&q.unit))
+        self.roster(280 + pitch * 4, Some(&unit.id))
     }
 }
 

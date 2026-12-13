@@ -81,18 +81,41 @@ impl Canvas<'_> {
                 return self.label([x, 3, 118, 36], tab.title(), 14, INK, true);
             }
             Some(BuildItem(id, _)) => id,
-            Some(Explore(stats::Edit::Pick(stats::Picker::Unit))) => &p.stats.question.unit,
-            Some(Explore(stats::Edit::Unit(id, _) | stats::Edit::Condition(id, _))) => id,
-            Some(Explore(stats::Edit::Clear(i))) => {
-                let Some((id, _, _)) = p.stats.question.conditions.get(*i) else { return Ok(()) };
+            Some(Explore(stats::Edit::Pick(stats::Picker::ReplaceUnit(i)))) => {
+                let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
+                &u.id
+            }
+            Some(Explore(stats::Edit::FocusUnit(i))) => {
+                let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
+                &u.id
+            }
+            Some(Explore(stats::Edit::Pick(stats::Picker::AssignItem(id)))) => id,
+            Some(Explore(
+                stats::Edit::AddUnit(id, _)
+                | stats::Edit::ReplaceUnit(_, id)
+                | stats::Edit::AddTrait(id)
+                | stats::Edit::AddBoardItem(id)
+                | stats::Edit::AssignBoardItemsToUnit(id)
+                | stats::Edit::Exclude(id, _),
+            )) => id,
+            Some(Explore(stats::Edit::ClearExclusion(i))) => {
+                let Some(ex) = p.stats.question.exclusions.get(*i) else { return Ok(()) };
+                &ex.id
+            }
+            Some(Explore(stats::Edit::RemoveTrait(i))) => {
+                let Some(id) = p.stats.question.traits.get(*i) else { return Ok(()) };
                 id
             }
-            Some(Explore(stats::Edit::Add(ids))) => {
+            Some(Explore(stats::Edit::RemoveBoardItem(i))) => {
+                let Some(id) = p.stats.question.board_items.get(*i) else { return Ok(()) };
+                id
+            }
+            Some(Explore(stats::Edit::AddItems(_, ids))) => {
                 let Some(id) = ids.first() else { return Ok(()) };
                 id
             }
-            Some(Explore(stats::Edit::Remove(i))) => {
-                let Some(id) = p.stats.question.items.get(*i) else { return Ok(()) };
+            Some(Explore(stats::Edit::RemoveItem(u, i))) => {
+                let Some(id) = p.stats.question.units.get(*u).and_then(|u| u.items.get(*i)) else { return Ok(()) };
                 id
             }
             Some(Tool(tools::Edit::Unit(id))) => id,
@@ -175,9 +198,14 @@ impl Canvas<'_> {
             lines = self.wrap(&plain, 290, 14)?;
         }
         match self.hover {
-            Some(Explore(stats::Edit::Condition(_, true))) => hint = "Exclude from this question".into(),
-            Some(Explore(stats::Edit::Condition(_, false))) => hint = "Include in this question".into(),
-            Some(Explore(stats::Edit::Remove(_) | stats::Edit::Clear(_)) | Unhold(Some(_))) => {
+            Some(Explore(stats::Edit::Exclude(..))) => hint = "Exclude from this question".into(),
+            Some(Explore(stats::Edit::AddUnit(..))) => hint = "Add to filter".into(),
+            Some(Explore(
+                stats::Edit::RemoveItem(..)
+                | stats::Edit::ClearExclusion(_)
+                | stats::Edit::RemoveTrait(_)
+                | stats::Edit::RemoveBoardItem(_),
+            ) | Unhold(Some(_))) => {
                 hint = "Click to remove".into()
             }
             Some(BuildItem(..)) => hint = "Click to use this build".into(),

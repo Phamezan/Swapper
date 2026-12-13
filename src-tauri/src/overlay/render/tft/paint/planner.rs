@@ -273,7 +273,7 @@ impl Canvas<'_> {
 
     fn unit_choice(&self, id: &str) -> Action {
         if self.panel.tab == Tab::Explorer {
-            Explore(stats::Edit::Unit(id.to_owned(), 2))
+            Explore(stats::Edit::AddUnit(id.to_owned(), Some(2)))
         } else {
             Add(id.to_owned())
         }
