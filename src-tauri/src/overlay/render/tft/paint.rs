@@ -2,6 +2,7 @@ mod cards;
 mod comps;
 mod planner;
 mod explorer;
+mod quick;
 mod reference;
 
 use super::{
@@ -252,6 +253,7 @@ impl Canvas<'_> {
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
+            Tab::Items if p.quick.is_some() => "Choose a unit",
             Tab::Items => "Find item",
             Tab::Explorer => match p.stats.picker {
                 Some(true) => "Find champion",
@@ -392,9 +394,9 @@ impl Canvas<'_> {
                 },
                 Fold,
             )?;
-            if p.tab == Tab::Items && p.item_list {
+            if p.tab == Tab::Items && (p.item_list || p.quick.is_some()) {
                 self.action([10, 49, 32, 32], Glyph::Back, Recipes(true))?;
-                self.label([52, 44, 200, 42], "Item tiers", 16, INK, false)?;
+                self.label([52, 44, 200, 42], if p.item_list { "Item tiers" } else { "Quick builds" }, 16, INK, false)?;
             } else {
                 self.label([12, 45, 196, 40], p.tab.title(), 16, INK, false)?;
             }
@@ -402,6 +404,7 @@ impl Canvas<'_> {
                 Tab::Plan => self.planner()?,
                 Tab::Explorer => self.explorer()?,
                 Tab::Comps => self.comps()?,
+                Tab::Items if p.quick.is_some() => self.quick_builds()?,
                 Tab::Items if !p.item_list => self.recipes()?,
                 _ => self.rankings()?,
             }

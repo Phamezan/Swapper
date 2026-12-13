@@ -74,7 +74,11 @@ impl Canvas<'_> {
                 let Some(id) = p.stats.question.items.get(*i) else { return Ok(()) };
                 id
             }
-            Some(Add(id) | Detail(id) | Component(id)) => id,
+            Some(Unhold(Some(i))) => {
+                let Some(id) = p.held.get(*i) else { return Ok(()) };
+                id
+            }
+            Some(Add(id) | Detail(id) | Component(id) | Hold(id)) => id,
             Some(Cell(i) | Done(i)) => {
                 placed = p.at(*i);
                 let Some(u) = placed else { return Ok(()) };
@@ -121,7 +125,7 @@ impl Canvas<'_> {
                 );
             } else if p.inspect {
                 hint = "Click to explore this unit".into();
-            } else if matches!(self.hover, Some(Add(_))) {
+            } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
                 hint = "Click to add or drag onto a hex".into();
             }
         } else if let Some(breaks) = catalog.trait_breakpoints.get(id) {

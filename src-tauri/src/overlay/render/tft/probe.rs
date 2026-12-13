@@ -483,6 +483,18 @@ fn stand_in() {
                     save(&format!("small-{scale}-{opacity}"), &r, &p);
                 }
             }
+            p.act(Action::Open(Tab::Items), None, false);
+            p.act(Action::Recipes(true), None, false);
+            show(&mut r, &mut p, &mut input, game);
+            click(&r, &mut input, &mut p, game, Action::Quick);
+            p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
+            show(&mut r, &mut p, &mut input, game);
+            for part in ["RecurveBow", "BFSword"] {
+                click(&r, &mut input, &mut p, game, Action::Hold(format!("DA_Component_{part}")));
+            }
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("quick-{scale}-{opacity}"), &r, &p);
+            click(&r, &mut input, &mut p, game, Action::Unhold(None));
             p.act(Action::Recipes(true), None, false);
             p.comp_source = None;
             p.aug_source = None;

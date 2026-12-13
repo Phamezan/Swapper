@@ -271,6 +271,11 @@ impl Canvas<'_> {
                 return self.guide(g, bar);
             }
         }
+        self.roster(bar, None)
+    }
+
+    pub(super) fn roster(&mut self, bar: i32, picked: Option<&str>) -> Result<(), String> {
+        let p = self.panel;
         self.search(bar, 400)?;
         let Some(c) = &p.catalog else {
             return self.empty(bar + 55);
@@ -307,7 +312,7 @@ impl Canvas<'_> {
             let x = left + j as i32 % cols * pitch;
             let y = top + j as i32 / cols * pitch;
             let hot = self.hit([x, y, pitch, pitch], Add(id.clone()));
-            let selected = p.units.iter().any(|u| &u.api_name == id);
+            let selected = picked.map_or_else(|| p.units.iter().any(|u| &u.api_name == id), |unit| unit == id);
             let b = [x + 1, y + 1, pitch - 3, pitch - 3];
             let highlighted = !q.is_empty() && matched;
             if highlighted || selected {

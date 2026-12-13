@@ -46,6 +46,9 @@ pub(super) enum Action {
     Provider(Source),
     Pin(String),
     Recipes(bool),
+    Quick,
+    Hold(String),
+    Unhold(Option<usize>),
     Component(String),
     Clear,
     Search,
@@ -71,6 +74,8 @@ pub(super) struct Panel {
     pub comps_loaded: bool,
     pub pin_failed: bool,
     pub item_list: bool,
+    pub quick: Option<super::stats::Question>,
+    pub held: Vec<String>,
     pub component: Option<String>,
     pub search: bool,
     pub search_failed: bool,
@@ -231,7 +236,25 @@ impl Panel {
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
+            Quick => {
+                self.quick = Some(super::stats::Question {
+                    view: super::stats::View::Builds,
+                    ..Default::default()
+                });
+                self.query.clear();
+            }
+            Hold(id) => {
+                if self.held.len() < 6 {
+                    self.held.push(id);
+                }
+            }
+            Unhold(i) => match i {
+                Some(i) if i < self.held.len() => { self.held.remove(i); }
+                None => self.held.clear(),
+                _ => (),
+            },
             Recipes(on) => {
+                self.quick = None;
                 self.item_list = !on;
                 self.query.clear();
                 self.tier = None;
@@ -297,6 +320,13 @@ impl Panel {
                 }
             }
             Add(id) => {
+                if self.tab == Tab::Items {
+                    if let Some(q) = &mut self.quick {
+                        q.unit = id;
+                        self.query.clear();
+                    }
+                    return;
+                }
                 if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
                     return;
                 }

@@ -218,14 +218,15 @@ impl Explorer {
         self.result = None;
     }
 
-    pub fn sync(&mut self, active: bool) -> bool {
+    pub fn sync(&mut self, active: bool, quick: Option<&Question>) -> bool {
         if !active {
             self.stop();
             return false;
         }
-        if self.current.as_ref() != Some(&self.question) {
+        let question = quick.unwrap_or(&self.question);
+        if self.current.as_ref() != Some(question) {
+            let q = question.clone();
             self.stop();
-            let q = self.question.clone();
             self.current = Some(q.clone());
             let (mut tx, rx) = oneshot::channel();
             self.pending = Some(rx);
@@ -468,11 +469,11 @@ fn duplicate_items_and_exclusions() {
 #[test]
 fn changing_question_cancels_the_previous_receiver() {
     let mut s = Explorer::default();
-    s.sync(true);
+    s.sync(true, None);
     let (sender, rx) = oneshot::channel();
     s.pending = Some(rx);
     s.edit(Edit::Stars(3));
-    s.sync(true);
+    s.sync(true, None);
     assert!(sender.is_closed());
     s.stop();
     assert!(s.pending.is_none());

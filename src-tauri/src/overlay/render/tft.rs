@@ -159,7 +159,7 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
             46 + 64 * p.units.len().div_ceil(12) as i32
                 + if p.carousel().is_empty() { 0 } else { 42 }
         }
-    } else if p.tab == Tab::Items && !p.item_list {
+    } else if p.tab == Tab::Items && !p.item_list && p.quick.is_none() {
         ((game.height as f32 * 0.80 / scale) as i32).min(670)
     } else {
         ((game.height as f32 * 0.80 / scale) as i32).min(796)
@@ -754,7 +754,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         let r = renderer.as_mut().unwrap();
         dirty |= input.poll(r.hwnd, &mut panel, game);
-        dirty |= panel.stats.sync(!panel.folded && panel.tab == Tab::Explorer);
+        let quick = panel.quick.as_ref().filter(|_| panel.tab == Tab::Items);
+        dirty |= panel.stats.sync(!panel.folded && (panel.tab == Tab::Explorer || quick.is_some()), quick);
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);
