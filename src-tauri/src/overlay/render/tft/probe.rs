@@ -518,6 +518,9 @@ fn stand_in() {
             input.hover = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("tools-{scale}-{opacity}"), &r, &p);
+            p.scroll(999, input.scroll_limit);
+            show(&mut r, &mut p, &mut input, game);
+            save(&format!("tools-loot-{scale}-{opacity}"), &r, &p);
             for (i, sheet) in tools::DATA.sheets.iter().enumerate() {
                 p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
                 show(&mut r, &mut p, &mut input, game);

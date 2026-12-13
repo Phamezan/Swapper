@@ -22,7 +22,7 @@ impl Canvas<'_> {
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         self.hit([13, 96, 44, 44], Detail(q.unit.clone()));
         self.icon([13, 96, 44, 44], &q.unit)?;
-        self.label([65, 96, 190, 22], name(p, &q.unit), 16, INK, false)?;
+        self.label([65, 96, 190, 22], name(p, &q.unit), 16, self.cost(&q.unit), false)?;
         let traits = c
             .champion_traits
             .get(&q.unit)
@@ -31,8 +31,8 @@ impl Canvas<'_> {
             .map(|id| name(p, id))
             .collect::<Vec<_>>()
             .join("   ");
-        self.label([65, 118, 219, 22], &traits, 13, INK, false)?;
-        self.label([278, 96, 16, 44], "2", 13, GOLD, true)?;
+        self.label([65, 118, 219, 22], &traits, 13, MUTED, false)?;
+        self.label([278, 96, 16, 44], &q.stars.to_string(), 14, GOLD, true)?;
         self.glyph([292, 111, 14, 14], Glyph::Star, GOLD)?;
         if let Some(r) = report {
             self.label(
@@ -70,7 +70,7 @@ impl Canvas<'_> {
             self.icon(b, id)?;
         }
         for (x, w, title) in [
-            (13, 192, "Build"),
+            (13, 192, "Items"),
             (218, 60, "Fit"),
             (278, 77, "Avg place"),
             (355, 58, "Games"),
@@ -115,7 +115,7 @@ impl Canvas<'_> {
                 } else {
                     format!("{score}/{}", p.held.len())
                 };
-                self.label([218, y, 60, pitch], &score, 14, MUTED, true)?;
+                self.label([218, y, 60, pitch], &score, 16, if p.held.is_empty() { MUTED } else { INK }, true)?;
                 self.label(
                     [278, y, 77, pitch],
                     &format!("{:.2}", row.avg),

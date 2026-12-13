@@ -33,7 +33,7 @@ impl Canvas<'_> {
                 || (s.id == "shop" && matches_query("Roll odds calculator", &p.query))
                 || s.groups.iter().any(|g| {
                     matches_query(&g.title, &p.query)
-                        || g.rows.iter().any(|r| matches_query(&r.label, &p.query))
+                        || g.rows.iter().any(|r| matches_query(&r.label, &p.query) || matches_query(&r.condition, &p.query))
                 });
             if !matched {
                 continue;
@@ -75,12 +75,14 @@ impl Canvas<'_> {
                     "player-damage" => Glyph::Heart,
                     "augment-odds" => Glyph::Crystal,
                     "pve" => Glyph::Box,
-                    "orbs" => Glyph::Carousel,
                     _ => Glyph::Gem,
                 };
                 self.glyph([16, y + 10, 21, 21], g, MUTED)?;
             }
-            self.label([55, y, 327, 41], &s.title, 14, INK, false)?;
+            self.label([55, y, 296, 41], &s.title, 14, INK, false)?;
+            if let Some(tier) = s.tier {
+                self.metal_hex([361, y + 12, 14, 16], [3, 5, 6][tier as usize - 1])?;
+            }
             self.glyph([391, y + 12, 16, 16], Glyph::Next, MUTED)?;
             self.fill([2, y + 40, 416, 1], LINE)?;
         }

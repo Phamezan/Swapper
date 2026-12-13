@@ -266,14 +266,14 @@ impl Canvas<'_> {
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
-            Tab::Items if p.quick.is_some() => "Choose a unit",
+            Tab::Items if p.quick.is_some() => "Find a unit",
             Tab::Items => "Find item",
             Tab::Explorer => match p.stats.picker {
                 Some(true) => "Find champion",
                 Some(false) => "Find item",
                 None => "Find a result",
             },
-            Tab::Tools => "Find odds, rewards, loot or a trait",
+            Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };
         let text = if p.search_failed {
