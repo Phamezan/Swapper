@@ -51,6 +51,7 @@ pub(super) enum Action {
     Overview(bool),
     Provider(Source),
     Pin(String),
+    CompDetail(Option<String>),
     Recipes(bool),
     Quick,
     Hold(String),
@@ -76,6 +77,8 @@ pub(super) struct Panel {
     pub cost: Option<u8>,
     pub overview: bool,
     pub aug_overview: bool,
+    pub comp_detail: Option<String>,
+    pub list_offset: usize,
     pub comp_source: Option<Source>,
     pub aug_source: Option<Source>,
     pub comps: Vec<Comp>,
@@ -224,9 +227,13 @@ impl Panel {
             Fold => {
                 self.folded = !self.folded;
             }
-            Cost(cost) => self.cost = cost,
+            Cost(cost) => {
+                self.cost = cost;
+                self.offsets[Tab::Plan as usize] = self.search_offset();
+            }
             Guide(on) => {
                 self.guide_open = on;
+                self.offsets[Tab::Plan as usize] = 0;
             }
             Overview(on) => {
                 if self.tab == Tab::Augments {
@@ -248,13 +255,26 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
                 self.tier = None;
             }
+            CompDetail(id) => {
+                let offset = &mut self.offsets[Tab::Comps as usize];
+                if id.is_some() {
+                    self.list_offset = *offset;
+                    *offset = 0;
+                } else {
+                    *offset = self.list_offset;
+                }
+                self.comp_detail = id;
+            }
             Pin(id) => {
                 self.pin_failed = crate::tft::tft_pinned_comp_set(Some(id)).is_err();
                 if !self.pin_failed && self.settings.team_planner {
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
+            Quick if self.quick.is_some() => (),
             Quick => {
+                self.offsets[Tab::Items as usize] = 0;
+                self.item_list = false;
                 self.quick = Some(super::stats::Question {
                     view: super::stats::View::Builds,
                     ..Default::default()
@@ -287,6 +307,7 @@ impl Panel {
                     return;
                 }
                 self.guide = None;
+                self.cost = None;
                 self.pin = None;
                 self.guide_open = false;
                 self.offsets[self.tab as usize] = 0;
@@ -305,6 +326,9 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
+                if self.comp_detail.take().is_some() {
+                    self.offsets[Tab::Comps as usize] = self.list_offset;
+                }
                 self.stats.picker = None;
                 if tab == Tab::Tools {
                     self.tools.edit(super::tools::Edit::Open(None));

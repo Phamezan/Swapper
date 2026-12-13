@@ -24,7 +24,7 @@ impl Canvas<'_> {
         };
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         self.hit([13, 96, 44, 44], Detail(unit.id.clone()));
-        self.icon([13, 96, 44, 44], &unit.id)?;
+        self.cost_slot([13, 96, 44, 44], &unit.id)?;
         self.label([65, 96, 190, 22], name(p, &unit.id), 16, self.cost(&unit.id), false)?;
         let traits = c
             .champion_traits
@@ -55,16 +55,17 @@ impl Canvas<'_> {
                 self.label([310, 125, 104, 20], "Cached", 12, GOLD, true)?;
             }
         }
-        self.label([13, 153, 124, 36], "Components held", 14, INK, false)?;
+        self.fill([2, 146, 422, 1], LINE)?;
+        self.label([13, 148, 48, 36], "Held", 13, MUTED, false)?;
         for (i, id) in p.held.iter().enumerate() {
-            let b = [143 + i as i32 * 33, 158, 26, 26];
+            let b = [63 + i as i32 * 33, 153, 26, 26];
             self.hit(inset(b, -3), Unhold(Some(i)));
             self.icon(b, id)?;
         }
-        self.button([358, 155, 55, 32], "Clear", Unhold(None), false)?;
-        self.pane([2, 196, 422, 48], 0, RAIL, None)?;
+        self.button([358, 153, 55, 26], "Clear", Unhold(None), false)?;
+        self.pane([2, 188, 422, 44], 0, RAIL, None)?;
         for (i, id) in reference::components(c).iter().take(8).enumerate() {
-            let b = [13 + i as i32 * 53, 205, 30, 30];
+            let b = [13 + i as i32 * 53, 195, 30, 30];
             if self.hit(inset(b, -4), Hold(id.clone())) {
                 self.slab(inset(b, -2), 4, SAGE, None)?;
             }
@@ -76,9 +77,9 @@ impl Canvas<'_> {
             (278, 77, "Avg place"),
             (355, 58, "Games"),
         ] {
-            self.label([x, 244, w, 28], title, 12, MUTED, x != 13)?;
+            self.label([x, 232, w, 28], title, 12, MUTED, x != 13)?;
         }
-        let pitch = ((self.height - 428) / 4).clamp(28, 43);
+        let pitch = ((self.height - 394) / 4).clamp(28, 44);
         if let Some(report) = report {
             let items = &c.assets.items;
             let mut rows: Vec<_> = report
@@ -103,7 +104,7 @@ impl Canvas<'_> {
                 )?;
             }
             for (i, (score, row)) in rows.into_iter().take(4).enumerate() {
-                let y = 272 + i as i32 * pitch;
+                let y = 260 + i as i32 * pitch;
                 self.fill([13, y, 400, 1], LINE)?;
                 let size = 30.min(pitch - 4);
                 for (j, id) in row.ids.iter().enumerate() {
@@ -116,7 +117,7 @@ impl Canvas<'_> {
                 } else {
                     format!("{score}/{}", p.held.len())
                 };
-                self.label([218, y, 60, pitch], &score, 16, if p.held.is_empty() { MUTED } else { INK }, true)?;
+                self.label([218, y, 60, pitch], &score, 16, if p.held.is_empty() { MUTED } else { SAGE }, true)?;
                 self.label(
                     [278, y, 77, pitch],
                     &format!("{:.2}", row.avg),
@@ -135,7 +136,7 @@ impl Canvas<'_> {
         } else {
             self.stats_status(275)?;
         }
-        self.roster(280 + pitch * 4, Some(&unit.id))
+        self.roster(268 + pitch * 4, Some(&unit.id))
     }
 }
 

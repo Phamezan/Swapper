@@ -48,12 +48,13 @@ impl Canvas<'_> {
             .or_else(|| self.hits.iter().find(|(_, a)| self.hover.as_ref() == Some(a))) else {
             return Ok(());
         };
-        let width = if *tab == Tab::Explorer { 112 } else { 84 };
+        let width = if *tab == Tab::Explorer { 126 } else { 84 };
         let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
         self.flush()?;
         self.popover(b, WELL, LINE)?;
         self.fill([b[0]+1, b[1], width-2, 2], SAGE)?;
-        self.label(b, tab.title(), 13, INK, true)
+        let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
+        self.label(b, &format!("{}  {number}", tab.title()), 13, INK, true)
     }
 
     pub(super) fn wash(&self, b: Box2, from: u32, to: u32, horizontal: bool) -> Result<(), String> {
@@ -71,6 +72,12 @@ impl Canvas<'_> {
             g.feedback(self.rect(b), &a)?;
         }
         Ok(self.hit(b, a))
+    }
+
+    pub(super) fn choice(&mut self, b: Box2, label: &str, a: Action, on: bool, ink: u32) -> Result<(), String> {
+        self.slab(b, 2, if on { SAGE } else { 0x09ffffff }, Some(0x24ffffff))?;
+        self.control(b, a)?;
+        self.text(b, label, 13, true, if on { RAIL } else { ink }, true)
     }
 
     pub(super) fn segment(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {

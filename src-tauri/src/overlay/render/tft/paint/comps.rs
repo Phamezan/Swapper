@@ -39,6 +39,18 @@ impl Canvas<'_> {
         let p = self.panel;
         let width = p.width();
         let provider = p.comp_source.unwrap_or(Source::TftAcademy);
+        if let Some(id) = &p.comp_detail {
+            self.action([10, 50, 30, 30], Glyph::Back, CompDetail(None))?;
+            let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
+                return self.empty(100);
+            };
+            self.text([42, 44, 26, 42], grade(c), 17, true, tone(grade(c)), true)?;
+            self.text([72, 44, 177, 42], &c.name, 16, true, INK, false)?;
+            let action = if p.pin_failed { "Retry pin" } else if p.settings.team_planner { "Pin to planner" } else { "Pin" };
+            self.choice([254, 52, 124, 26], action,
+                Pin(c.id.clone()), true, INK)?;
+            return self.guide(c, 96);
+        }
         self.view_switch(p.overview)?;
         self.comp_list(provider, width)
     }
@@ -46,14 +58,14 @@ impl Canvas<'_> {
     pub(super) fn view_switch(&mut self, overview: bool) -> Result<(), String> {
         let width = self.panel.width();
         for (i, all) in [false, true].into_iter().enumerate() {
-            let x = width - 128 + i as i32 * 38;
+            let x = width - 102 + i as i32 * 30;
             let on = overview == all;
-            self.button([x, 49, 38, 32], "", Overview(all), on)?;
-            let color = if on { SAGE } else { MUTED };
+            self.choice([x, 51, 30, 28], "", Overview(all), on, MUTED)?;
+            let color = if on { RAIL } else { MUTED };
             if all {
                 for j in 0..4 {
                     self.slab(
-                        [x + 11 + j % 2 * 9, 57 + j / 2 * 9, 6, 6],
+                        [x + 8 + j % 2 * 9, 57 + j / 2 * 9, 6, 6],
                         1,
                         0,
                         Some(color),
@@ -61,8 +73,8 @@ impl Canvas<'_> {
                 }
             } else {
                 for j in 0..3 {
-                    self.fill([x + 11, 59 + j * 5, 2, 2], color)?;
-                    self.fill([x + 16, 59 + j * 5, 11, 2], color)?;
+                    self.fill([x + 7, 59 + j * 5, 2, 2], color)?;
+                    self.fill([x + 12, 59 + j * 5, 11, 2], color)?;
                 }
             }
         }
@@ -80,7 +92,7 @@ impl Canvas<'_> {
         if p.overview && !p.pin_failed {
             self.search_at([width - 622, 49, 480, 32])?;
         } else {
-            self.search(96, width - if p.pin_failed { 148 } else { 26 })?;
+            self.search(93, width - if p.pin_failed { 148 } else { 26 })?;
         }
         if !p.overview {
             self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
@@ -109,25 +121,28 @@ impl Canvas<'_> {
                 y += h;
             }
         } else {
-            let per = ((self.height - 208) / 72) as usize;
-            let start = self.scroll_start(202, rows.len(), per);
-            let tier = grade(rows[start]);
-            let count = rows.iter().filter(|c| grade(c) == tier).count();
-            self.label([12, 176, 28, 26], tier, 16, tone(tier), false)?;
-            self.label(
-                [42, 176, 130, 26],
-                &format!("{count} comps"),
-                12,
-                MUTED,
-                false,
-            )?;
+            let per = ((self.height - 168) / 68) as usize;
+            let start = self.scroll_start(168, rows.len(), per);
+            let mut last = None;
             for (j, c) in rows.iter().skip(start).take(per).enumerate() {
-                let y = 202 + j as i32 * 72;
-                self.comp_row(c, [2, y, 422, 72], false)?;
-                if grade(c) != tier {
-                    self.label([354, y + 4, 62, 20], grade(c), 16, tone(grade(c)), true)?;
-                }
+                let y = 168 + j as i32 * 68;
+                let tier = grade(c);
+                self.tier_edge(y, 68, tier, last != Some(tier))?;
+                self.comp_row(c, [2, y, 422, 68], false)?;
+                last = Some(tier);
             }
+        }
+        Ok(())
+    }
+
+    pub(super) fn tier_edge(&self, y: i32, h: i32, tier: &str, first: bool) -> Result<(), String> {
+        let color = tone(tier);
+        self.fill([2, y, 3, h], color)?;
+        self.wash([5, y, 282, h], (color & 0xffffff) | 0x37000000, 0, true)?;
+        if first {
+            let b = [8, y + (h - 26) / 2, 26, 26];
+            self.slab(b, 3, color, None)?;
+            self.text(b, tier, 17, true, RAIL, true)?;
         }
         Ok(())
     }
@@ -168,82 +183,57 @@ impl Canvas<'_> {
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
         let pinned = p.pin.as_ref() == Some(&c.id);
-        let matched = !compact || matches_comp(p, c);
-        let caption = if compact {
-            // Keep distinguishing suffixes such as V1 and V2 visible.
+        let mut units: Vec<_> = c.units.iter().collect();
+        units.sort_by_key(|u| {
+            std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len()))
+        });
+        if compact {
+            let matched = matches_comp(p, c);
             let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
-            self.tile(b, hot, pinned, title, matched)?
-        } else {
-            0
-        };
-        if !compact && (pinned || hot) {
-            self.pane(b, 0, if hot { HOVER } else { WELL }, None)?;
-            self.fill([x, y, 2, h], SAGE)?;
+            let caption = self.tile(b, hot, pinned, title, matched)?;
+            let d = (h - caption - 6).clamp(12, 54).min(w / 2);
+            let support = ((w - d - 14) / 2).min(d * 3 / 4);
+            let left = x + (w - d - 2 * support - 6) / 2;
+            if let Some(lead) = units.first() {
+                self.socket([left, y + 4, d, d], &lead.api_name)?;
+            }
+            for (j, u) in units.iter().skip(1).take(2).enumerate() {
+                self.socket([left + d + 3 + j as i32 * (support + 3), y + 4 + (d - support) / 2,
+                    support, support], &u.api_name)?;
+            }
+            if !matched { self.slab(b, 5, 0xb70b0b0d, None)?; }
+            return Ok(());
+        }
+        if pinned || hot {
+            self.wash(b, 0x453cb994, 0x10111b28, true)?;
         }
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
             g.feedback(self.rect(b), &Pin(c.id.clone()))?;
         }
-        let mut units: Vec<_> = c.units.iter().collect();
-        units.sort_by_key(|u| {
-            std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len()))
-        });
+        self.fill([x, y, w, 1], 0x20ffffff)?;
         if let Some(lead) = units.first() {
-            let d = if compact { (h - caption - 6).clamp(12, 54).min(w / 2) } else { 58 };
-            let support = ((w - d - 14) / 2).min(d * 3 / 4);
-            let left = if compact { x + (w - d - 2 * support - 6) / 2 } else { 13 };
-            let top = if compact { y + 4 } else { y + 7 };
-            self.socket([left, top, d, d], &lead.api_name)?;
-            for (j, u) in units.iter().skip(1).take(2).enumerate() {
-                let slot = if compact {
-                    [left + d + 3 + j as i32 * (support + 3), top + (d - support) / 2, support, support]
-                } else {
-                    [263 + j as i32 * 45, y + 16, 40, 40]
-                };
-                self.socket(slot, &u.api_name)?;
-            }
-            if !compact {
-                for (j, id) in lead.items.iter().take(3).enumerate() {
-                    self.icon([79 + j as i32 * 20, y + 48, 18, 18], id)?;
-                }
+            self.cost_slot([41, y+12, 44, 44], &lead.api_name)?;
+            for (j, id) in lead.items.iter().take(3).enumerate() {
+                self.icon([95+j as i32*17, y+45, 15, 15], id)?;
             }
         }
-        if compact {
-            if !matched {
-                self.slab(b, 5, 0xb70b0b0d, None)?;
-            }
-        } else {
-            self.fill([x, y, w, 1], LINE)?;
-            self.text(
-                [79, y + 4, 180, 23],
-                &c.name,
-                14,
-                true,
-                if pinned { SAGE } else { INK },
-                false,
-            )?;
-            self.label(
-                [79, y + 26, 180, 20],
-                c.style
-                    .as_deref()
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or(&format!("{} units", c.units.len())),
-                12,
-                MUTED,
-                false,
-            )?;
-            if pinned || hot {
-                self.glyph([355, y + 28, 16, 16], Glyph::Pin, SAGE)?;
-                self.label(
-                    [371, y + 25, 52, 22],
-                    if pinned { "Pinned" } else { "Pin" },
-                    12,
-                    SAGE,
-                    false,
-                )?;
-            }
+        for (j, u) in units.iter().skip(1).take(2).enumerate() {
+            self.cost_slot([284 + j as i32*35, y+18, 31, 31], &u.api_name)?;
         }
-        Ok(())
+        self.text([95, y+6, 184, 20], &c.name, 14, true, if pinned { SAGE } else { INK }, false)?;
+        self.label([95, y+25, 184, 18], c.style.as_deref().filter(|s| !s.trim().is_empty())
+            .unwrap_or(&format!("{} units", c.units.len())), 12, MUTED, false)?;
+        if pinned || hot {
+            if !pinned { self.glyph([357, y+11, 14, 14], Glyph::Pin, SAGE)?; }
+            self.text([if pinned { 353 } else { 360 }, y+5, 59, 26], if pinned { "Pinned" } else { "Pin" }, 12, true, SAGE, true)?;
+        }
+        self.action([363, y+31, 39, 31], Glyph::Next, CompDetail(Some(c.id.clone())))
+    }
+
+    pub(super) fn cost_slot(&self, b: Box2, id: &str) -> Result<(), String> {
+        self.icon(b, id)?;
+        self.fill([b[0], b[1]+b[3]-2, b[2], 2], self.cost(id))
     }
 
     fn socket(&self, b: Box2, id: &str) -> Result<(), String> {
