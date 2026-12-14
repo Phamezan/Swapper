@@ -66,7 +66,6 @@ pub(super) enum Action {
     ClearSearch,
     Add(String),
     Cell(u8),
-    Done(u8),
     Tier(Option<String>),
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
@@ -107,6 +106,7 @@ pub(super) struct Panel {
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
+    #[cfg(test)]
     pub done: BTreeSet<String>,
     pub pin: Option<String>,
     pub guide: Option<Comp>,
@@ -138,6 +138,10 @@ impl Panel {
     pub fn scroll(&mut self, step: isize, limit: usize) {
         let offset = &mut self.offsets[self.tab as usize];
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
+    }
+
+    pub fn picker_open(&self) -> bool {
+        !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
     }
 
     pub fn playable(&self, id: &str) -> bool {
@@ -186,7 +190,6 @@ impl Panel {
             unit.board_index = unit.board_index.filter(|&i| i < 28 && occupied.insert(i));
         }
         auto_place(&mut self.units, None, self.catalog.as_ref());
-        self.done.clear();
         self.offsets[Tab::Plan as usize] = 0;
         self.edited = false;
     }
@@ -226,12 +229,10 @@ impl Panel {
             return;
         }
         if right {
-            if let Cell(i) | Done(i) = action {
-                if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
-                    self.done.remove(&id);
-                    self.units.retain(|u| u.board_index != Some(i));
-                    self.edited = true;
-                }
+            if let Cell(i) = action {
+                let count = self.units.len();
+                self.units.retain(|u| u.board_index != Some(i));
+                self.edited |= count != self.units.len();
             }
             return;
         }
@@ -387,7 +388,6 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
                 self.query.clear();
                 self.units.clear();
-                self.done.clear();
                 self.edited = true;
             }
             Search => self.search = true,
@@ -422,13 +422,6 @@ impl Panel {
                 self.query.clear();
             }
             Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
-            Done(cell) => {
-                if let Some(id) = self.at(cell).map(|u| u.api_name.clone()) {
-                    if !self.done.remove(&id) {
-                        self.done.insert(id);
-                    }
-                }
-            }
             Cell(cell) => {
                 if drop_cell.is_none() && self.at(cell).is_some_and(|u| !self.playable(&u.api_name)) { return; }
                 self.edited = true;
@@ -438,7 +431,6 @@ impl Panel {
                             u.board_index = Some(to);
                         } else {
                             u.stars = Some(if matches!(u.stars, Some(1 | 3)) { 2 } else { 3 });
-                            self.done.remove(&u.api_name);
                         }
                     } else if drop_cell.is_some() && u.board_index == drop_cell {
                         u.board_index = Some(cell);
@@ -453,7 +445,14 @@ impl Panel {
                     }
                     return;
                 }
-                if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
+                if let Some(i) = self.units.iter().position(|u| u.api_name == id) {
+                    if drop_cell.is_none() {
+                        self.units.remove(i);
+                        self.edited = true;
+                    }
+                    return;
+                }
+                if self.units.len() >= 28 {
                     return;
                 }
                 let items = self
@@ -529,14 +528,13 @@ mod tests {
         p.act(Add("a".into()), Some(0), false);
         p.act(Add("b".into()), Some(4), false);
         p.act(Add("b".into()), None, false);
+        assert_eq!(p.units.len(), 1);
+        p.act(Add("b".into()), Some(4), false);
         assert_eq!(p.units.len(), 2);
         p.act(Cell(0), Some(4), false);
         assert_eq!(p.at(0).unwrap().api_name, "b");
-        p.act(Done(4), None, false);
-        assert!(p.done.contains("a"));
         p.act(Cell(4), None, false);
         assert_eq!(p.at(4).unwrap().stars, Some(3));
-        assert!(p.done.is_empty());
         p.act(Cell(4), None, true);
         assert!(p.at(4).is_none());
         p.act(Clear, None, false);

@@ -51,8 +51,11 @@ impl Canvas<'_> {
             self.badge([42, 53, 28, 24], grade(c), None, tone(grade(c)))?;
             self.text([72, 44, 177, 42], &c.name, 16, true, INK, false)?;
             let action = if p.pin_failed { "Retry pin" } else if p.settings.team_planner { "Pin to planner" } else { "Pin" };
-            self.choice([254, 52, 124, 26], action,
-                Pin(c.id.clone()), true, INK)?;
+            if p.pin.as_ref() == Some(&c.id) && !p.pin_failed {
+                self.badge([296, 52, 82, 26], "Pinned", Some(Glyph::Pin), MUTED)?;
+            } else {
+                self.choice([254, 52, 124, 26], action, Pin(c.id.clone()), true, INK)?;
+            }
             return self.guide(c, 96, true);
         }
         if !p.comps_loaded && p.comps.is_empty() {
@@ -245,7 +248,7 @@ impl Canvas<'_> {
             return Ok(());
         }
         if pinned || hot {
-            self.wash(b, 0x292f9aaf, 0x162f9aaf, true)?;
+            self.fill(b, if hot { HOVER } else { RAISED })?;
         }
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {

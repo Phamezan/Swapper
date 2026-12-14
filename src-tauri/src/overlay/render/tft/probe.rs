@@ -557,6 +557,7 @@ fn stand_in() {
                     show(&mut r, &mut p, &mut input, game);
                     save(&format!("{label}-search-{scale}-{opacity}"), &r, &p);
                     p.query.clear();
+                    show(&mut r, &mut p, &mut input, game);
                 }
                 if label.starts_with("grid-") {
                     let source = p.aug_source.unwrap();
@@ -574,7 +575,7 @@ fn stand_in() {
                         save(&format!("{label}-end-{scale}-{opacity}"), &r, &p);
                     }
                 }
-                if matches!(label, "comps" | "tiers" | "augments") {
+                if matches!(label, "comps" | "augments") {
                     input.hover = Some(Action::Provider(Source::TftAcademy));
                     show(&mut r, &mut p, &mut input, game);
                     save(&format!("source-{label}-{scale}-{opacity}"), &r, &p);
@@ -1392,6 +1393,14 @@ fn compositor_probe() {
         }).unwrap();
         click(&r, &mut input, &mut p, game, Action::CompDetail(Some(detail.clone())));
         save(&mut r, "detail", &p, &mut input);
+        p.load_pin(Some(detail.clone()));
+        assert!(!p.units.is_empty());
+        p.receive(data::Update::Guide(detail.clone(), None));
+        assert!(!p.units.is_empty());
+        save(&mut r, "pinned-detail", &p, &mut input);
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Pin(_))));
+        p.pin = None;
+        present(&mut r, &p, &mut input, game).unwrap();
         input.hover = input.hits.iter().find_map(|(_,a)| match a {
             Action::Detail(id) if p.catalog.as_ref().unwrap().assets.augments.contains_key(id) => Some(a.clone()),
             _ => None,
@@ -1406,6 +1415,7 @@ fn compositor_probe() {
         save(&mut r, "recipes", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Recipes(false));
         save(&mut r, "item-tiers", &p, &mut input);
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Provider(_))));
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Detail(_))).map(|(_,a)| a.clone());
         save(&mut r, "item-card", &p, &mut input);
         input.hover = None;
@@ -1466,6 +1476,9 @@ fn compositor_probe() {
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         save(&mut r, "stats", &p, &mut input);
+        input.hover = Some(Action::Open(Tab::Comps));
+        save(&mut r, "rank-dock", &p, &mut input);
+        input.hover = None;
         both(&mut r, "stats", &mut p, &mut input);
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::Rank(_)))));
         assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
@@ -1491,6 +1504,12 @@ fn compositor_probe() {
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::FilterPage(1))));
         p.filter_page = 1;
         save(&mut r, "stack-page", &p, &mut input);
+        p.stats.picker = Some(Picker::Add);
+        p.query = "sona".into();
+        save(&mut r, "unit-cap", &p, &mut input);
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddUnit(..)))));
+        p.stats.picker = None;
+        p.query.clear();
         p.filter_page = 0;
         p.settings.scale = scale_setting;
         p.stats.question = original;
@@ -2149,4 +2168,22 @@ fn enter_picks_first_visible_catalog_match() {
     input.key(&mut p, KEY_ENTER);
     assert_eq!(p.stats.question.units[0].id, "Kayn");
     assert!(!p.search);
+}
+
+#[test]
+fn escape_dismisses_inline_pickers_and_rank_filter() {
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    p.tab = Tab::Explorer;
+    for picker in [stats::Picker::Add, stats::Picker::Filter, stats::Picker::Item(0)] {
+        p.stats.picker = Some(picker);
+        p.query = "ab".into();
+        p.search = true;
+        input.key(&mut p, KEY_ESC);
+        assert!(!p.picker_open() && !p.search && p.query.is_empty());
+    }
+    p.tab = Tab::Plan;
+    p.item_slot = Some((1,0));
+    input.key(&mut p, KEY_ESC);
+    assert!(!p.picker_open());
 }

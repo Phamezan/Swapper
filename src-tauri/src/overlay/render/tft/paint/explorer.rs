@@ -92,7 +92,9 @@ impl Canvas<'_> {
                 SearchKind::Trait => Edit::AddTrait(hit.id.clone()),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
             };
-            let hot = self.hit([13, y, 400, 38], Explore(edit));
+            let capped = hit.kind == SearchKind::Unit && q.units.len() >= stats::MAX_UNITS
+                && !q.units.iter().any(|u| u.id == hit.id);
+            let hot = !capped && self.hit([13, y, 400, 38], Explore(edit));
             if hot || (q.is_empty() && y == y_start && self.hover.is_none()) {
                 self.wash([13,y,400,38], 0x383c986f, 0x091b5939, true)?;
                 self.fill([13,y,3,38], SAGE)?;
@@ -119,12 +121,13 @@ impl Canvas<'_> {
             };
             self.text([56, y, 276, 38], &hit.name, 14, true, color, false)?;
             let tag = match hit.kind {
+                SearchKind::Unit if capped => "5/5 full",
                 SearchKind::Unit => "Unit",
                 SearchKind::Trait => "Trait",
                 SearchKind::Item if !q.units.is_empty() && p.stats.item_target(self.emblem(&hit.id)) == ItemTarget::Any => "Any unit",
                 SearchKind::Item => "Item",
             };
-            self.badge([338, y+9, 70, 20], tag, None, if hit.kind == SearchKind::Unit { color } else { MUTED })?;
+            self.badge([338, y+9, 70, 20], tag, None, if capped { GOLD } else if hit.kind == SearchKind::Unit { color } else { MUTED })?;
             y += 38;
         }
         Ok(())
@@ -440,9 +443,9 @@ impl Canvas<'_> {
                 self.search(y, 358)?;
                 y += 40;
                 let hits = stats::search_catalog(c, &p.query);
-                if !q.units.is_empty() {
-                    let mut items = hits.iter().filter(|h| h.kind == SearchKind::Item).peekable();
-                    self.item_targets(y, items.peek().is_some() && items.all(|h| self.emblem(&h.id)))?;
+                if !q.units.is_empty() && hits.iter().any(|h| h.kind == SearchKind::Item) {
+                    let mut items = hits.iter().filter(|h| h.kind == SearchKind::Item);
+                    self.item_targets(y, items.all(|h| self.emblem(&h.id)))?;
                     y += 34;
                 }
                 if p.query.trim().is_empty() {
@@ -590,6 +593,7 @@ impl Canvas<'_> {
             let top = y.min(self.height - 112);
             self.hits.retain(|(b, _)| b[1] + b[3] <= top);
             self.hit([2, top, 422, self.height-top], Explore(Edit::Pick(Picker::Filter)));
+            self.fill([2,top,422,self.height-top], 0xb0090910)?;
             self.rank_sheet(top, q.rank)?;
         }
         Ok(())
@@ -597,7 +601,7 @@ impl Canvas<'_> {
 
     fn rank_sheet(&mut self, y: i32, selected: Rank) -> Result<(), String> {
         self.popover([11, y, 404, 106], SLAB, SLAB_LINE)?;
-        self.fill([12, y+1, 402, 2], selected.accent())?;
+        self.fill([19, y+1, 388, 2], selected.accent())?;
         let preview = match self.hover {
             Some(Explore(Edit::Rank(r))) => r,
             _ => selected,
@@ -862,7 +866,11 @@ impl Canvas<'_> {
             };
             let base_color = if unit { self.cost(id) } else { INK };
             let text_color = if thin { stats::dim_color(base_color) } else { base_color };
-            let lines = self.wrap(&title, 116, 12)?;
+            let mut lines = self.wrap(&title, 116, 12)?;
+            if unit && !can_add_unit {
+                lines.truncate(1);
+                lines.push("5/5 units".into());
+            }
             for (i, line) in lines.iter().take(2).enumerate() {
                 self.label(
                     [

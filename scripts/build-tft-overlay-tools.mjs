@@ -36,8 +36,8 @@ function icon(url) {
 }
 const group = (title, rows) => ({ title, rows });
 const row = (label, value = "", icons = []) => ({ label, value, icons });
-const prize = r => row(r.label, r.chance, r.icons.map(icon).filter(Boolean));
-const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join("   "), g.rows.map(prize)));
+const prize = r => row(r.label, r.chance === "0%" ? "–" : r.chance, r.icons.map(icon).filter(Boolean));
+const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join(", "), g.rows.map(prize)));
 function prizeIcons(entries) {
   return entries.map(({ kind, cost }) => icon(lootReward(kind === "champion" ? kind + cost : kind).icon)).filter(Boolean);
 }
@@ -102,18 +102,18 @@ const groups = {
     return row(r.name, encounters[r.name], [icon(r.icon)].filter(Boolean));
   }))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
-    row(g.blurb),
+    row(g.blurb.replace(/Dec 8: physical/, "Physical")),
     ...g.bundles.map(b => {
       const ids = b.icons.map(url => icon(url.endsWith("/championduplicator_i.png") ? LOOT_ICONS.duplicator : url));
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
-      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join("   "), "", ids);
+      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids);
     }),
   ])),
 };
 for (const a of AUGMENT_LOOT) {
   groups[a.id] = a.groups.map(g => group("Stage " + g.stage, g.rows.map(r => {
     const emblem = EMBLEMS.find(e => e.id === r.emblem);
-    const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "");
+    const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "").replace(/^unknown$/, "–");
     const label = emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown";
     const chance = r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
     const icons = r.emblem ? [icon(emblem?.icon) ?? r.emblem] : prizeIcons(r.rewards);
@@ -121,6 +121,7 @@ for (const a of AUGMENT_LOOT) {
   })));
 }
 const images = {
+  encounters: icon(T.ENCOUNTERS[0].rows[0].icon),
   orbs: icon(T.ORB_GROUPS[0].icon),
   "golden-egg": icon(T.GOLDEN_EGG_ICON), "cheat-code": "DA_CheatCodeGold", "solo-1-costs": "DA_Kayle19",
   prismatic: icon(T.PRISMATIC_ICON), "true-damage": icon(T.TRUE_DAMAGE_ICON), "eight-bit": icon(T.EIGHT_BIT_ICON),
@@ -130,7 +131,7 @@ const sheets = Object.entries(buckets).flatMap(([tab, category]) => T.TOOL_TABLE
   .filter(t => groups[t.id] && (t.id === "augment-odds" ? "odds" : t.tab) === tab)
   .map(({ id, title, sources }) => ({
     id, title, category, sources: sources.join(" / "), groups: groups[id],
-    tier: AUGMENT_LOOT.find(a => a.id === id)?.tier,
+    tier: AUGMENT_LOOT.find(a => a.id === id)?.tier ?? ({ "golden-egg": 3, "cheat-code": 2 })[id],
     image: AUGMENT_LOOT.find(a => a.id === id)?.apiName || images[id],
   })));
 export const output = new URL("../src-tauri/src/overlay/render/tft/tools.json", import.meta.url);

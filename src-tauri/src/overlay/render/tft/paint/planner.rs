@@ -69,16 +69,6 @@ impl Canvas<'_> {
                 self.icon(slot, &u.items[j])?;
             }
         }
-        if edit {
-            let i = u.board_index.unwrap_or_default();
-            let done = self.panel.done.contains(&u.api_name);
-            if done || hot || self.hover == Some(Done(i)) {
-                let badge = [x, y + 10, 16, 16];
-                self.hit(badge, Done(i));
-                self.slab(badge, 6, RAIL, Some(SAGE))?;
-                self.glyph(inset(badge, 1), Glyph::Check, if done { SAGE } else { INK })?;
-            }
-        }
         self.lock([x, y + 8, w, h], &u.api_name)
     }
 
@@ -195,7 +185,7 @@ impl Canvas<'_> {
         let pitch = (400 / rows.len() as i32).clamp(32, 49);
         for (j, (_, n, id, color)) in rows.into_iter().take(12).enumerate() {
             let x = 13 + j as i32 * pitch;
-            let b = [x, y, pitch - 6, 24];
+            let b = [x, y, pitch - if pitch < 44 { 3 } else { 6 }, 24];
             let hot = self.hit(b, Detail(id.clone()));
             self.trait_chip(b, &id, &n.to_string(), color, hot)?;
         }

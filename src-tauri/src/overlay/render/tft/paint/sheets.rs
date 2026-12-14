@@ -6,6 +6,10 @@ enum Line<'a> {
     Payout(&'a tools::Row, Vec<String>, Vec<String>, Vec<&'a str>),
 }
 
+fn rarity_ink(tone: u8) -> u32 {
+    if tone == 6 { 0xffe8a4ff } else { planner::metal(tone).1 }
+}
+
 fn rarity(tier: &str) -> Option<u8> {
     match tier {
         "Silver" => Some(3),
@@ -206,7 +210,7 @@ impl Canvas<'_> {
                 [x + 25, 90, 88, 32],
                 &o.tier,
                 14,
-                planner::metal(tone).1,
+                rarity_ink(tone),
                 true,
             )?;
             for (i, opts) in [&DATA.odds, second, &second[b].next]
@@ -236,7 +240,7 @@ impl Canvas<'_> {
                     if selected { RAIL } else if percent == 0 {
                         MUTED
                     } else {
-                        planner::metal(tone).1
+                        rarity_ink(tone)
                     },
                     true,
                 )?;
@@ -434,7 +438,7 @@ impl Canvas<'_> {
                             } else {
                                 16
                             },
-                            tone.map_or(INK, |t| planner::metal(t).1),
+                            tone.map_or(INK, rarity_ink),
                             true,
                         )?;
                     }

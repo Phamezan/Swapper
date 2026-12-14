@@ -598,6 +598,17 @@ impl Input {
         rate: RepeatRate,
         paste: impl FnOnce() -> Option<String>,
     ) {
+        if k == KEY_ESC && p.picker_open() {
+            if p.item_slot.is_some() {
+                p.act(Action::ItemSlot(None), None, false);
+            } else {
+                p.act(Action::Explore(stats::Edit::View(p.stats.question.view)), None, false);
+                p.query.clear();
+            }
+            self.release();
+            self.hover = None;
+            return;
+        }
         if p.search {
             if k == KEY_ENTER && !p.query.trim().is_empty()
                 && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
@@ -732,7 +743,7 @@ impl Input {
             .map(|id| Drag {
                 id: id.clone(),
                 target: match self.hover {
-                    Some(Action::Cell(i) | Action::Done(i) | Action::ItemSlot(Some((i,_)))) => match self.pressed {
+                    Some(Action::Cell(i) | Action::ItemSlot(Some((i,_)))) => match self.pressed {
                         Some(Action::Add(_)) => p.add_target(id, i),
                         Some(Action::Cell(from)) if from != i => Some(i),
                         _ => None,
@@ -889,7 +900,7 @@ impl Input {
                         let resume = std::mem::take(&mut self.clear_resume);
                         let drop = match a {
                             Some(Action::Cell(i)) => Some(i),
-                            Some(Action::Done(i) | Action::ItemSlot(Some((i,_)))) if self.drag.is_some() => Some(i),
+                            Some(Action::ItemSlot(Some((i,_)))) if self.drag.is_some() => Some(i),
                             _ => None,
                         };
                         if self.drag.is_some()
@@ -979,6 +990,15 @@ impl Input {
                         );
                     }
                     dirty = true;
+                }
+            }
+            // Capture only Escape while an inline picker is open outside typing/navigation.
+            if !p.search && self.nav.is_none() {
+                if p.picker_open() && self.keys.is_empty() && !down(1)
+                    && RegisterHotKey(null_mut(), KEY_ESC as i32, MOD_NOREPEAT, KEY_ESC) != 0 {
+                    self.keys.push(KEY_ESC);
+                } else if !p.picker_open() && self.keys.as_slice() == [KEY_ESC] {
+                    self.release();
                 }
             }
             self.previous = states;

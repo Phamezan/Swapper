@@ -106,9 +106,9 @@ fn targets_require_direct_evidence_and_respect_corrections() {
     p.act(Action::Cell(1), None, false);
     assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Pin);
     assert_eq!(mark(&p, Some("a"), Some(3)), Mark::Veil);
-    p.act(Action::Done(1), None, false);
+    p.done.insert("a".into());
     assert_eq!(mark(&p, Some("a"), None), Mark::Veil);
-    p.act(Action::Done(1), None, false);
+    p.done.clear();
     assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
     p.settings.shop_marks = false;
     assert_eq!(mark(&p, Some("a"), None), Mark::None);

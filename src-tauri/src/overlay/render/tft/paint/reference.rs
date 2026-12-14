@@ -24,7 +24,7 @@ struct Ranked<'a> {
 pub(super) fn kind_labels(tab: Tab) -> &'static [&'static str] {
     match tab {
         Tab::Augments => &["All", "Silver", "Gold", "Prismatic"],
-        Tab::Items => &["All", "Normal", "Artifact", "Radiant", "Emblem"],
+        Tab::Items => &["All", "Core", "Artifact", "Radiant", "Emblem"],
         _ => &[],
     }
 }
@@ -125,20 +125,14 @@ pub(super) fn components(c: &crate::tft::model::Catalog) -> Vec<String> {
 impl Canvas<'_> {
     pub(super) fn sources(&mut self, current: Source) -> Result<(), String> {
         let p = self.panel;
-        let mut x = match p.tab {
-            Tab::Comps => 76,
-            Tab::Augments => 99,
-            _ => 254,
-        };
+        let mut x = if p.tab == Tab::Comps { 76 } else { 99 };
         for s in [
             Source::TftAcademy,
             Source::LaCasita,
             Source::MetaTft,
             Source::TftHandbook,
         ] {
-            if (p.tab == Tab::Augments && s == Source::LaCasita)
-                || (p.tab == Tab::Items && s != Source::TftAcademy)
-            {
+            if p.tab == Tab::Augments && s == Source::LaCasita {
                 continue;
             }
             let b = [x, 51, 30, 28];
@@ -183,7 +177,7 @@ impl Canvas<'_> {
             let kind = (i > 0).then_some(i as u8);
             let gem = p.tab == Tab::Augments && i > 0;
             let label = if gem { "" } else if p.tab == Tab::Items {
-                ["All", "Std", "Art", "Rad", "Emb"][i]
+                ["All", "Core", "Art", "Rad", "Emb"][i]
             } else { name };
             self.filter_chip(b, label, Kind(kind), None, p.kind == kind)?;
             if gem {
@@ -266,7 +260,8 @@ impl Canvas<'_> {
             let b = [2, y, 422, 44];
             let hot = self.hit(b, Detail(id.to_owned()));
             if hot || p.detail.as_deref() == Some(id) {
-                self.wash(b, 0x453cb994, 0x10111b28, true)?;
+                self.fill(b, HOVER)?;
+                self.fill([420,y,3,44], SAGE)?;
             }
             self.fill([2, y, 422, 1], 0x20ffffff)?;
             self.tier_edge(y, 44, tier, last != Some(tier))?;
@@ -318,7 +313,7 @@ impl Canvas<'_> {
                 [x,z] if (x==selected && z==part) || (x==part && z==selected)))
                 .map(|(id, _)| (part, id))
         }).collect();
-        self.wash([2, 131, 422, 36], 0x66356574, 0, true)?;
+        self.fill([2, 131, 422, 36], RAISED)?;
         self.label([13, 131, 254, 36], name(p, selected), 16, INK, false)?;
         self.badge([276, 138, 136, 22], &format!("{} combinations", recipes.len()), Some(Glyph::Box), INK)?;
         let pitch = ((self.height - 168) / 10).min(41);

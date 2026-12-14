@@ -47,6 +47,7 @@ impl Canvas<'_> {
     }
 
     pub(super) fn card(&mut self) -> Result<(), String> {
+        if self.rank_modal() { return Ok(()); }
         let p = self.panel;
         let row = self.anchor().map_or(90, |(b, _)| b[1]);
         let place = |w, h| flyout(p.width(), self.height, self.offset, self.gutter, row, w, h);
@@ -57,7 +58,7 @@ impl Canvas<'_> {
             let b = place(w, 10 + sources.len() as i32 * 18);
             let [x,y,_,_] = b;
             self.popover(b, WELL, LINE)?;
-            self.fill([x+1,y,w-2,2], SAGE)?;
+            self.fill([x+8,y,w-16,2], SAGE)?;
             for (j, line) in sources.iter().enumerate() {
                 self.label([x+6,y+5+j as i32*18,w-12,18], line, 12, INK, true)?;
             }
@@ -85,8 +86,8 @@ impl Canvas<'_> {
                 let [x,y,_,_] = place(320,246);
                 self.popover([x, y, 320, 246], RAIL, LINE)?;
                 let tier = reference::tone(c.tier.as_deref().unwrap_or("X"));
-                self.wash([x+1, y+2, 318, 36], (tier & 0xffffff) | 0x50000000, 0, true)?;
-                self.fill([x+3, y, 314, 2], tier)?;
+                self.wash([x+3, y+3, 314, 35], (tier & 0xffffff) | 0x50000000, 0, true)?;
+                self.fill([x+8, y, 304, 2], tier)?;
                 let mut team = c.units.clone();
                 let estimated = team.iter().any(|u| u.board_index.is_none());
                 if estimated {
@@ -163,7 +164,7 @@ impl Canvas<'_> {
                 id
             }
             Some(Add(id) | Detail(id) | Component(id) | Hold(id)) => id,
-            Some(Cell(i) | Done(i)) => {
+            Some(Cell(i)) => {
                 placed = p.at(*i);
                 let Some(u) = placed else { return Ok(()) };
                 &u.api_name
@@ -208,7 +209,9 @@ impl Canvas<'_> {
             if placed.is_some() {
                 hint = "Click to change stars. Right-click to remove.".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
-                hint = "Click to add or drag onto a hex".into();
+                hint = if p.units.iter().any(|u| u.api_name == *id) {
+                    "Click to remove from the board"
+                } else { "Click to add or drag onto a hex" }.into();
             }
         } else if let Some(values) = breaks {
             meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
@@ -241,7 +244,7 @@ impl Canvas<'_> {
             let h = 122 + lines.len() as i32 * 20;
             let [x,y,_,_] = place(320,h);
             self.popover([x, y, 320, h], RAISED, LINE)?;
-            self.rarity([x+3, y, 314, 3], kind)?;
+            self.rarity([x+8, y, 304, 3], kind)?;
             self.icon([x+14, y+15, 36, 36], id)?;
             self.label([x+60, y+10, 248, 24], &asset.name, 16, INK, false)?;
             let metal = [0,3,5,6].get(kind as usize).copied().unwrap_or_default();

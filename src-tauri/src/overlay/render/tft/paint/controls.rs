@@ -55,10 +55,13 @@ impl<'a> Canvas<'a> {
     pub(super) fn trait_chip(&self, b: Box2, id: &str, label: &str, color: u32, hot: bool) -> Result<(), String> {
         let [x,y,w,h] = b;
         self.slab(b, 4, color, hot.then_some(SAGE))?;
-        self.icon([x+2,y+(h-16)/2,16,16], id)?;
-        if label.is_empty() { return Ok(()); }
         let number = label.bytes().all(|c| c.is_ascii_digit());
-        self.text([x+17,y,w-17,h], label, if number { 14 } else { 12 }, true, RAIL, true)
+        let compact = number && w < 38 && !label.is_empty();
+        let size = if compact { if label.len() > 1 { 11 } else { 14 } } else { 16 };
+        self.icon([x+2,y+(h-size)/2,size,size], id)?;
+        if label.is_empty() { return Ok(()); }
+        let start = size + 3;
+        self.text([x+start,y,w-start,h], label, if number && !compact { 14 } else { 12 }, true, RAIL, true)
     }
 
     pub(super) fn trait_labels(&self, id: &str, width: i32) -> Result<Vec<(&'a str, i32)>, String> {
@@ -129,7 +132,7 @@ impl<'a> Canvas<'a> {
         let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
         self.flush()?;
         self.popover(b, WELL, LINE)?;
-        self.fill([b[0]+1, b[1], width-2, 2], SAGE)?;
+        self.fill([b[0]+8, b[1], width-16, 2], SAGE)?;
         let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
         self.label([b[0]+8,b[1],width-35,28], &hint, 13, INK, false)?;
         self.badge([b[0]+width-25,b[1]+5,22,18], &number.to_string(), None, SAGE)?;
