@@ -665,6 +665,7 @@ const PRISMATIC_CARD_W: i32 = 404;
 const PRISMATIC_INNER_X: i32 = 22;
 const PRISMATIC_INNER_W: i32 = 380;
 const PRISMATIC_GAP: i32 = 8;
+const PRISMATIC_SCROLL_STEP: i32 = 44;
 const PRISMATIC_COLLAPSED_H: i32 = 46;
 const PRISMATIC_STAGE_W: i32 = 86;
 const PRISMATIC_REWARD_X: i32 = PRISMATIC_INNER_X + PRISMATIC_STAGE_W;
@@ -824,37 +825,52 @@ struct PrismaticCard<'a> {
     h: i32,
 }
 
+fn prismatic_content_height(cards: &[PrismaticCard<'_>]) -> i32 {
+    cards.iter().map(|c| c.h).sum::<i32>()
+        + cards.len().saturating_sub(1) as i32 * PRISMATIC_GAP
+}
+
 impl Canvas<'_> {
-    fn prismatic(&mut self, s: &Sheet) -> Result<(), String> {
-        let top = 94;
+    #[cfg(test)]
+    pub(in crate::overlay::render::tft) fn prismatic_measure(
+        &self,
+        s: &Sheet,
+    ) -> Result<(Vec<i32>, i32), String> {
         let mut cards = Vec::with_capacity(s.groups.len());
         for (i, g) in s.groups.iter().enumerate() {
             cards.push(self.measure_prismatic_card(i, g)?);
         }
-        let mut room = self.height - top - 8;
-        let visible = cards
-            .iter()
-            .rev()
-            .take_while(|c| {
-                room -= c.h + PRISMATIC_GAP;
-                room + PRISMATIC_GAP >= 0
-            })
-            .count()
-            .max(1);
-        let start = self.scroll_start(top, cards.len(), visible);
-        let mut y = top;
-        for card in cards.into_iter().skip(start) {
-            if y > top && y + card.h > self.height - 8 {
-                break;
-            }
-            if card.expanded {
-                self.draw_prismatic_expanded(y, &card)?;
-            } else {
-                self.draw_prismatic_collapsed(y, &card)?;
-            }
-            y += card.h + PRISMATIC_GAP;
+        let content_h = prismatic_content_height(&cards);
+        let heights = cards.into_iter().map(|c| c.h).collect();
+        Ok((heights, content_h))
+    }
+
+    fn prismatic(&mut self, s: &Sheet) -> Result<(), String> {
+        let top = 94;
+        let bottom = self.height - 8;
+        let mut cards = Vec::with_capacity(s.groups.len());
+        for (i, g) in s.groups.iter().enumerate() {
+            cards.push(self.measure_prismatic_card(i, g)?);
         }
-        Ok(())
+        let content_h = prismatic_content_height(&cards);
+        let scroll_y = self.scroll_pixels(top, content_h, PRISMATIC_SCROLL_STEP);
+        self.clip_scroll(top, bottom, |this| {
+            let mut y = top - scroll_y;
+            for card in &cards {
+                if y >= bottom {
+                    break;
+                }
+                if y + card.h > top {
+                    if card.expanded {
+                        this.draw_prismatic_expanded(y, card)?;
+                    } else {
+                        this.draw_prismatic_collapsed(y, card)?;
+                    }
+                }
+                y += card.h + PRISMATIC_GAP;
+            }
+            Ok(())
+        })
     }
 
     fn measure_prismatic_card<'a>(

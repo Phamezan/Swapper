@@ -298,6 +298,18 @@ impl Gpu {
         Ok(())
     }
 
+    pub(super) fn push_clip(&self, r: RectF) {
+        unsafe {
+            self.dc.PushAxisAlignedClip(&rect(r), D2D1_ANTIALIAS_MODE_ALIASED);
+        }
+    }
+
+    pub(super) fn pop_clip(&self) {
+        unsafe {
+            self.dc.PopAxisAlignedClip();
+        }
+    }
+
     pub(super) fn clip(&self, points: &[PointF], draw: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
         let mask = self.geometry(points, true).map_err(err)?;
         let mut layer = D2D1_LAYER_PARAMETERS1 {

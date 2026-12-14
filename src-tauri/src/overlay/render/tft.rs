@@ -1253,6 +1253,7 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         focus: input.nav,
         hover_index: input.nav.or(input.hover_index),
         scrollbar: None,
+        clip_y: None,
         drag: input.drag.as_ref(),
     };
     canvas.draw()?;
