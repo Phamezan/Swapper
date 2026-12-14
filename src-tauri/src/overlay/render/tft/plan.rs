@@ -59,6 +59,7 @@ pub(super) enum Action {
     Component(String),
     Clear,
     Search,
+    ClearSearch,
     Add(String),
     Cell(u8),
     Done(u8),
@@ -89,6 +90,7 @@ pub(super) struct Panel {
     pub held: Vec<String>,
     pub component: Option<String>,
     pub search: bool,
+    pub search_selected: bool,
     pub search_failed: bool,
     pub query: String,
     pub tier: Option<String>,
@@ -122,6 +124,7 @@ impl Panel {
             self.query.clear();
         }
         self.search = false;
+        self.search_selected = false;
     }
 
     pub fn scroll(&mut self, step: isize, limit: usize) {
@@ -190,6 +193,7 @@ impl Panel {
     pub fn act(&mut self, action: Action, drop_cell: Option<u8>, right: bool) {
         use Action::*;
         self.search = false;
+        self.search_selected = false;
         let previous = self.detail.take();
         if right {
             if let Cell(i) | Done(i) = action {
@@ -319,6 +323,10 @@ impl Panel {
                 self.edited = true;
             }
             Search => self.search = true,
+            ClearSearch => {
+                self.query.clear();
+                self.offsets[self.tab as usize] = 0;
+            }
             Tier(tier) => {
                 self.tier = tier;
                 self.offsets[self.tab as usize] = 0;
