@@ -16,6 +16,12 @@ export type Unit = {
   board_index: number | null;
 };
 
+export type CompChange = {
+  kind: "new" | "up" | "down";
+  prev_tier: string | null;
+  since: number;
+};
+
 export type Comp = {
   id: string;
   name: string;
@@ -37,6 +43,7 @@ export type Comp = {
   variant_order?: number | null;
   description?: string | null;
   found_at?: string | null;
+  change?: CompChange;
   avg_place?: number | null;
   top4_rate?: number | null;
   pick_rate?: number | null;
