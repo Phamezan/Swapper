@@ -161,7 +161,6 @@ impl Canvas<'_> {
                 Some(stats::Picker::Add) => "Find a unit, trait or item",
                 Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
                 Some(stats::Picker::Item(_)) => "Find item",
-                Some(stats::Picker::AssignItem(_)) => "Pick a unit",
                 None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {
                     "Find a team"
                 }

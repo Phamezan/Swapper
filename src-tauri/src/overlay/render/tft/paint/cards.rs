@@ -1,5 +1,21 @@
 use super::*;
 
+fn unlock_condition(text: &str) -> String {
+    text.split_whitespace().map(|word| {
+        let digits = word.trim_end_matches(|c: char| !c.is_ascii_digit());
+        match digits.parse::<u64>() {
+            Ok(n) if n >= 1000 => format!("{}{}", explorer::count(n), &word[digits.len()..]),
+            _ => word.to_owned(),
+        }
+    }).collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn unlock_numbers_preserve_stars_and_punctuation() {
+    assert_eq!(unlock_condition("Deal 25000 damage with a 2-star unit."), "Deal 25,000 damage with a 2-star unit.");
+    assert_eq!(unlock_condition("Earn 1000+ or 2,500."), "Earn 1,000+ or 2,500.");
+}
+
 impl Canvas<'_> {
     pub(super) fn wrap(&self, text: &str, width: i32, size: i32) -> Result<Vec<String>, String> {
         self.font()?
@@ -33,12 +49,12 @@ impl Canvas<'_> {
         }
         if let Some(Kind(Some(i))) = self.hover {
             if let Some(name) = reference::kind_labels(p.tab).get(i as usize) {
-                self.pane([x, y, 110, 34], 4, WELL, Some(LINE))?;
+                self.popover([x, y, 110, 34], WELL, LINE)?;
                 return self.label([x, y, 110, 34], name, 14, INK, true);
             }
         }
         if let Some(Provider(s)) = self.hover {
-            self.pane([x, y, 134, 34], 4, WELL, Some(LINE))?;
+            self.popover([x, y, 134, 34], WELL, LINE)?;
             return self.label([x, y, 134, 34], source(s), 14, INK, true);
         }
         let Some(catalog) = &p.catalog else {
@@ -52,8 +68,9 @@ impl Canvas<'_> {
                 };
                 let y = y.min(self.height - 250);
                 self.popover([x, y, 320, 246], RAIL, LINE)?;
-                self.wash([x+1, y+2, 318, 36], 0xcc155964, 0x6023394d, true)?;
-                self.fill([x+3, y, 314, 2], SAGE)?;
+                let tier = reference::tone(c.tier.as_deref().unwrap_or("X"));
+                self.wash([x+1, y+2, 318, 36], (tier & 0xffffff) | 0x50000000, 0, true)?;
+                self.fill([x+3, y, 314, 2], tier)?;
                 let mut team = c.units.clone();
                 let estimated = team.iter().any(|u| u.board_index.is_none());
                 if estimated {
@@ -80,7 +97,7 @@ impl Canvas<'_> {
                 return Ok(());
             }
             Some(Overview(all)) => {
-                self.pane([x, y, 110, 34], 4, WELL, Some(LINE))?;
+                self.popover([x, y, 110, 34], WELL, LINE)?;
                 return self.label(
                     [x, y, 110, 34],
                     match (*all, p.tab) {
@@ -98,11 +115,10 @@ impl Canvas<'_> {
                 let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
                 &u.id
             }
-            Some(Explore(stats::Edit::FocusUnit(i))) => {
+            Some(Explore(stats::Edit::FocusUnit(i) | stats::Edit::Target(stats::ItemTarget::Unit(i)))) => {
                 let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
                 &u.id
             }
-            Some(Explore(stats::Edit::Pick(stats::Picker::AssignItem(id)))) => id,
             Some(Explore(
                 stats::Edit::AddUnit(id, _)
                 | stats::Edit::ReplaceUnit(_, id)
@@ -153,6 +169,8 @@ impl Canvas<'_> {
         let mut lines = Vec::new();
         let mut gear = &asset.composition;
         let mut hint = String::new();
+        let mut condition = Vec::new();
+        let mut required = None;
         if let Some(card) = catalog.assets.champion_cards.get(id) {
             let mut role = card.role.clone().unwrap_or_default();
             if let Some(cost) = catalog.assets.champion_costs.get(id) {
@@ -173,7 +191,13 @@ impl Canvas<'_> {
                 );
             }
             if let Some(unlock) = &card.unlock {
-                lines.extend(self.wrap(&format!("Unlock — {unlock}"), 290, 14)?);
+                required = catalog.assets.champions.iter()
+                    .filter(|(key, a)| *key != id && catalog.shop_champion(key) && !a.name.is_empty() && unlock.match_indices(&a.name).any(|(i, _)| {
+                        !unlock[..i].ends_with(char::is_alphanumeric)
+                            && !unlock[i+a.name.len()..].starts_with(char::is_alphanumeric)
+                    }))
+                    .max_by_key(|(_, a)| a.name.len()).map(|(key, _)| key);
+                condition = self.wrap(&unlock_condition(unlock), if required.is_some() { 230 } else { 270 }, 14)?;
             }
             gear = placed.map_or(&card.recommended, |u| &u.items);
             if let Some(u) = placed {
@@ -245,6 +269,12 @@ impl Canvas<'_> {
         match self.hover {
             Some(Explore(stats::Edit::Exclude(..))) => hint = "Exclude from this question".into(),
             Some(Explore(stats::Edit::AddUnit(..))) => hint = "Add to filter".into(),
+            Some(Explore(stats::Edit::AddBoardItem(_))) => hint = "Add to board · Any unit".into(),
+            Some(Explore(stats::Edit::AddItems(i, _))) => {
+                if let Some(unit) = p.stats.question.units.get(i) {
+                    hint = format!("Add to {}", name(p, &unit.id));
+                }
+            }
             Some(Explore(
                 stats::Edit::RemoveItem(..)
                 | stats::Edit::ClearExclusion(_)
@@ -256,21 +286,50 @@ impl Canvas<'_> {
             Some(BuildItem(..)) => hint = "Click to use this build".into(),
             _ => (),
         }
-        let base = 62 + if gear.is_empty() { 0 } else { 38 } + if hint.is_empty() { 0 } else { 24 };
-        lines.truncate(((self.height - base - 6) / 20) as usize);
+        let locked = !condition.is_empty();
+        let callout = if locked { (condition.len() as i32 * 19).max(34) + 18 } else { 0 };
+        let base = 62 + callout + if gear.is_empty() { 0 } else { 38 } + if hint.is_empty() { 0 } else { 24 };
+        lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
         let y = y.min(self.height - h - 3);
-        self.pane([x, y, 320, h], 8, RAISED, Some(LINE))?;
+        self.popover([x, y, 320, h], RAISED, LINE)?;
         let icon = [x + 12, y + 10, 34, 34];
         if catalog.assets.traits.contains_key(id) {
             self.slab(icon, 4, MUTED, None)?;
         }
         self.icon(icon, id)?;
-        self.label([x + 54, y + 9, 256, 36], &asset.name, 16, INK, false)?;
+        self.label([x + 54, y + 9, if locked { 168 } else { 256 }, 36], &asset.name, 16, INK, false)?;
+        if locked {
+            self.slab([x+226,y+15,82,24], 4, 0x22f0b45a, Some(0x66f0b45a))?;
+            self.glyph([x+232,y+19,16,16], Glyph::Lock, GOLD)?;
+            self.text([x+251,y+15,54,24], "Locked", 13, true, GOLD, false)?;
+        }
         let mut top = y + 51;
         for line in lines {
             self.label([x + 12, top, 296, 20], &line, 14, MUTED, false)?;
             top += 20;
+        }
+        if locked {
+            self.slab([x+12,top+2,296,callout-6], 4, 0x16f0b45a, None)?;
+            self.fill([x+12,top+2,2,callout-6], GOLD)?;
+            let mut left = x + 23;
+            if let Some(unit) = required {
+                self.cost_slot([left,top+callout/2-17,32,32], unit)?;
+                left += 41;
+            }
+            let mut y = top + (callout - condition.len() as i32 * 19) / 2 - 1;
+            for line in condition {
+                let mut x = left;
+                for word in line.split_inclusive(' ') {
+                    let strong = word.starts_with(|c: char| c.is_ascii_digit());
+                    let w = self.font()?.measure(word, self.px(14), strong).map_err(|e| e.to_string())?;
+                    let width = (w / self.scale).round() as i32;
+                    self.text([x,y,width+3,19], word, 14, strong, if strong { GOLD } else { INK }, false)?;
+                    x += width;
+                }
+                y += 19;
+            }
+            top += callout;
         }
         for (i, item) in gear.iter().take(3).enumerate() {
             self.icon([x + 12 + i as i32 * 36, top + 4, 30, 30], item)?;

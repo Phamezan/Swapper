@@ -1157,6 +1157,11 @@ fn compositor_probe() {
         }
         return;
     }
+    let matte = std::env::var_os("SWX_MATTE").is_some();
+    if matte {
+        if let Some(g) = r.gpu.as_mut() { g.disable_backdrop(); }
+        p.settings.opacity = 65;
+    }
     for height in [1080, 1440] {
         let game = Bounds { width: height * 16 / 9, height, ..game };
         let scale = height;
@@ -1184,10 +1189,27 @@ fn compositor_probe() {
                 }
                 bytes
             };
-            for px in pixels.chunks_exact_mut(4) {
+            // Use only our off-screen stand-in for the no-host-brush regression.
+            let mut background = Vec::new();
+            if matte && matches!(view, "hover" | "locked" | "item-target" | "board-emblem" | "results") {
+                let bg = stand_in_background(b, Some(p));
+                background.resize(pixels.len(), 0u8);
+                unsafe {
+                    GdiFlush();
+                    assert_ne!(GetBitmapBits(bg.surface.as_ref().unwrap().bitmap, background.len() as i32,
+                        background.as_mut_ptr().cast()), 0);
+                }
+                if matches!(view, "hover" | "locked") {
+                    let x = (550 * height / 1080) as usize;
+                    let solid = pixels.chunks_exact(b.width as usize * 4).filter(|line| line[4*x+3] == 255).count();
+                    assert!(solid >= (145 * height / 1080) as usize, "see-through {view}: {solid} opaque pixels");
+                }
+            }
+            for (j, px) in pixels.chunks_exact_mut(4).enumerate() {
                 px.swap(0, 2);
                 for i in 0..3 {
-                    px[i] = px[i].saturating_add(((255 - px[3] as u16) * [41, 51, 52][i] / 255) as u8);
+                    let bg = background.get(4*j + 2-i).copied().unwrap_or([41, 51, 52][i]);
+                    px[i] = px[i].saturating_add(((255 - px[3] as u16) * bg as u16 / 255) as u8);
                 }
                 px[3] = 255;
             }
@@ -1292,6 +1314,16 @@ fn compositor_probe() {
         click(&r, &mut input, &mut p, game, Action::Recipes(false));
         save(&mut r, "item-tiers", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Quick);
+        let locked = p.catalog.as_ref().unwrap().assets.champion_cards.iter()
+            .filter(|(id, card)| p.catalog.as_ref().unwrap().shop_champion(id) && card.unlock.is_some())
+            .max_by_key(|(_, card)| card.unlock.as_deref().is_some_and(|s| s.contains("25000")))
+            .map(|(id, _)| id.clone()).unwrap();
+        p.query = p.catalog.as_ref().unwrap().assets.champions[&locked].name.clone();
+        input.hover = Some(Action::Add(locked));
+        save(&mut r, "locked", &p, &mut input);
+        assert!(input.hits.iter().any(|(_, a)| Some(a) == input.hover.as_ref()));
+        input.hover = None;
+        p.query.clear();
         p.act(Action::Add(EXPLORER_FIXTURE_UNIT.to_owned()), None, false);
         p.held = ["RecurveBow", "BFSword"].map(|v| format!("DA_Component_{v}")).into();
         p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
@@ -1334,8 +1366,30 @@ fn compositor_probe() {
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::Rank(_)))));
         assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
+        p.stats.result.as_mut().unwrap().as_mut().unwrap().games = 164_810;
         save(&mut r, "results", &p, &mut input);
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
+        p.act(Action::Explore(Edit::Pick(Picker::Item(0))), None, false);
+        p.query = "emblem".into();
+        save(&mut r, "item-target", &p, &mut input);
+        let emblem = input.hits.iter().find_map(|(_,a)| match a {
+            Action::Explore(Edit::AddBoardItem(id)) => Some(id.clone()), _ => None,
+        }).unwrap();
+        click(&r, &mut input, &mut p, game, Action::Explore(Edit::Target(stats::ItemTarget::Unit(0))));
+        assert_eq!(p.query, "emblem");
+        present(&mut r, &p, &mut input, game).unwrap();
+        assert!(input.hits.iter().any(|(_, a)| *a == Action::Explore(Edit::AddItems(0, vec![emblem.clone()]))));
+        click(&r, &mut input, &mut p, game, Action::Explore(Edit::Target(stats::ItemTarget::Any)));
+        present(&mut r, &p, &mut input, game).unwrap();
+        click(&r, &mut input, &mut p, game, Action::Explore(Edit::AddBoardItem(emblem.clone())));
+        assert_eq!(p.stats.question.board_items, [emblem]);
+        save(&mut r, "board-emblem", &p, &mut input);
+        p.act(Action::Explore(Edit::Undo), None, false);
+        p.act(Action::Explore(Edit::Pick(Picker::Add)), None, false);
+        p.query = "emblem".into();
+        present(&mut r, &p, &mut input, game).unwrap();
+        assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddBoardItem(_)))));
+        p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.query = "zzzzzz".into();
         save(&mut r, "empty", &p, &mut input);
         p.query.clear();
