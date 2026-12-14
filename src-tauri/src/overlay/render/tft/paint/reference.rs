@@ -31,8 +31,8 @@ pub(super) fn kind_labels(tab: Tab) -> &'static [&'static str] {
 
 #[test]
 fn combined_filters_keep_each_target_separate() {
-    for (width, count) in [(166, 6), (212, 5), (213, 7), (165, 4), (320, 7), (448, 4)] {
-        let boxes: Vec<_> = (0..count).map(|i| filter_box(13, 134, width, i, count)).collect();
+    for (width, count) in [(166, 6), (209, 5), (213, 7), (162, 4), (294, 7), (471, 4)] {
+        let boxes: Vec<_> = (0..count).map(|i| chip_box(13, 134, width, i, count)).collect();
         assert_eq!(boxes[0][0], 13);
         assert!(boxes.iter().all(|b| b[2] >= 22));
         assert!(boxes.windows(2).all(|pair| pair[0][0] + pair[0][2] + 6 == pair[1][0]));
@@ -40,7 +40,7 @@ fn combined_filters_keep_each_target_separate() {
     }
 }
 
-fn filter_box(x: i32, y: i32, width: i32, index: usize, count: usize) -> Box2 {
+fn chip_box(x: i32, y: i32, width: i32, index: usize, count: usize) -> Box2 {
     let edge = |i: usize| (width + 6) * i as i32 / count as i32;
     [x + edge(index), y, edge(index + 1) - edge(index) - 6, 30]
 }
@@ -163,28 +163,29 @@ impl Canvas<'_> {
         let y = if wide { 97 } else { 134 };
         let width = match (wide, p.tab) {
             (true, Tab::Comps) => 448,
-            (true, _) => 320,
+            (true, _) => 294,
             (false, Tab::Augments) => 213,
             (false, Tab::Items) => 166,
             _ => 400,
         };
         let count = choices.len() + 1;
         for (i, t) in std::iter::once(None).chain(choices.into_iter().map(Some)).enumerate() {
-            let b = filter_box(13, y, width, i, count);
+            let b = chip_box(13, y, width, i, count);
             let label = t.as_deref().unwrap_or("All");
-            self.filter_tab(b, label, Tier(t.clone()), t.as_deref().map(tone), p.tier == t)?;
+            self.filter_chip(b, label, Tier(t.clone()), t.as_deref().map(tone), p.tier == t)?;
         }
         if kinds.is_empty() { return Ok(()); }
-        let left = 13 + width + 22;
+        self.fill([25 + width, y, 1, 30], LINE)?;
+        let left = 38 + width;
         let end = if wide { p.width() - 357 } else { 413 };
         for (i, name) in kinds.iter().enumerate() {
-            let b = filter_box(left, y, end - left, i, kinds.len());
+            let b = chip_box(left, y, end - left, i, kinds.len());
             let kind = (i > 0).then_some(i as u8);
             let gem = p.tab == Tab::Augments && i > 0;
             let label = if gem { "" } else if p.tab == Tab::Items {
                 ["All", "Std", "Art", "Rad", "Emb"][i]
             } else { name };
-            self.filter_tab(b, label, Kind(kind), None, p.kind == kind)?;
+            self.filter_chip(b, label, Kind(kind), None, p.kind == kind)?;
             if gem {
                 let w = if wide { [0, 35, 29, 59][i] } else { 0 };
                 let x = b[0] + (b[2] - 16 - w - if wide { 6 } else { 0 }) / 2;
