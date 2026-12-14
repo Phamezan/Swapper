@@ -229,7 +229,7 @@ impl Panel {
                 self.act(Explore(super::stats::Edit::AddItems(idx, items)), None, false);
             }
             Explore(edit) => {
-                if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter)) {
+                if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
                 }
@@ -344,6 +344,7 @@ impl Panel {
                     self.offsets[Tab::Comps as usize] = self.list_offset;
                 }
                 self.stats.picker = None;
+                self.stats.target = None;
                 if tab == Tab::Tools {
                     self.tools.edit(super::tools::Edit::Open(None));
                 }

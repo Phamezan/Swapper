@@ -35,12 +35,12 @@ fn props(bitmap_options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
     }
 }
 
-// The bottom target only covers the panel. Keep the hover gutter transparent.
+// Clip the host brush to the panel and the current flyout, leaving the rest of the gutter clear.
 // Without a host brush the panel uses the matte surface.
 struct Backdrop {
     _target: DesktopWindowTarget,
-    visual: SpriteVisual,
-    clip: CompositionRoundedRectangleGeometry,
+    panel: FrostRect,
+    popup: FrostRect,
     _queue: Option<windows::System::DispatcherQueueController>,
 }
 
@@ -63,19 +63,34 @@ impl Backdrop {
             let comp = Compositor::new()?;
             let desktop: Composition::ICompositorDesktopInterop = comp.cast()?;
             let target = desktop.CreateDesktopWindowTarget(HWND(hwnd), false)?;
-            let visual = comp.CreateSpriteVisual()?;
-            visual.SetBrush(&comp.CreateHostBackdropBrush()?)?;
-            let clip = comp.CreateRoundedRectangleGeometry()?;
-            visual.SetClip(&comp.CreateGeometricClipWithGeometry(&clip)?)?;
-            target.SetRoot(&visual)?;
-            Ok(Self { _target: target, visual, clip, _queue: queue })
+            let root = comp.CreateContainerVisual()?;
+            let brush = comp.CreateHostBackdropBrush()?;
+            let layer = || -> Win<FrostRect> {
+                let visual = comp.CreateSpriteVisual()?;
+                visual.SetBrush(&brush)?;
+                let clip = comp.CreateRoundedRectangleGeometry()?;
+                visual.SetClip(&comp.CreateGeometricClipWithGeometry(&clip)?)?;
+                root.Children()?.InsertAtTop(&visual)?;
+                Ok(FrostRect { visual, clip })
+            };
+            let panel = layer()?;
+            let popup = layer()?;
+            target.SetRoot(&root)?;
+            Ok(Self { _target: target, panel, popup, _queue: queue })
         }
     }
+}
 
-    fn place(&self, left: i32, width: i32, height: i32, scale: f32) -> Win<()> {
-        let size = pt((width-2) as f32, (height-2) as f32);
+struct FrostRect {
+    visual: SpriteVisual,
+    clip: CompositionRoundedRectangleGeometry,
+}
+
+impl FrostRect {
+    fn place(&self, r: RectF, scale: f32) -> Win<()> {
+        let size = pt(r.Width - 2., r.Height - 2.);
         let radius = ui::RADIUS_SM as f32 * scale;
-        self.visual.SetOffset(Vector3 { X: (left+1) as f32, Y: 1., Z: 0. })?;
+        self.visual.SetOffset(Vector3 { X: r.X+1., Y: r.Y+1., Z: 0. })?;
         self.visual.SetSize(size)?;
         self.clip.SetSize(size)?;
         self.clip.SetCornerRadius(pt(radius, radius))
@@ -191,7 +206,10 @@ impl Gpu {
             let left = l.x - b.x;
             let right = left + (p.width() as f32 * l.scale).round() as i32;
             if let Some(backdrop) = &self.backdrop {
-                backdrop.place(left, right - left, b.height, l.scale)?;
+                backdrop.popup.visual.SetIsVisible(false)?;
+                backdrop.panel.place(RectF {
+                    X: left as f32, Y: 0., Width: (right-left) as f32, Height: b.height as f32,
+                }, l.scale)?;
             }
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, (left | (right << 16)) as isize);
             if SetWindowPos(hwnd, HWND_TOPMOST, b.x, b.y, b.width, b.height, SWP_NOACTIVATE) == 0 {
@@ -405,7 +423,14 @@ impl Gpu {
     pub(super) fn popover(&self, r: RectF, scale: f32) -> Result<(), String> {
         self.flush()?;
         self.effects(r, scale).map_err(err)?;
-        self.rounded(r, ui::RADIUS_SM as f32 * scale, ui::POPOVER, Some((ui::LINE_2, 1.)))
+        let fill = if let Some(backdrop) = self.backdrop.as_ref().filter(|_| self.frost) {
+            backdrop.popup.place(r, scale).map_err(err)?;
+            backdrop.popup.visual.SetIsVisible(true).map_err(err)?;
+            ui::POPOVER
+        } else {
+            ui::POPOVER | 0xff000000
+        };
+        self.rounded(r, ui::RADIUS_SM as f32 * scale, fill, Some((ui::LINE_2, 1.)))
     }
 
     fn effects(&self, r: RectF, scale: f32) -> Win<()> {
@@ -453,6 +478,10 @@ impl Gpu {
 
 #[cfg(test)]
 impl Gpu {
+    pub(super) fn disable_backdrop(&mut self) {
+        self.backdrop = None;
+    }
+
     pub(super) fn pixels(&self) -> Win<Vec<u8>> {
         let f = self.frame.as_ref().unwrap();
         let stride = f.size.width as usize * 4;

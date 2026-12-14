@@ -197,7 +197,6 @@ pub(super) enum Picker {
     Add,
     ReplaceUnit(usize),
     Item(usize),
-    AssignItem(String),
     Filter,
 }
 
@@ -210,8 +209,15 @@ pub(super) enum View {
     Teams,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ItemTarget {
+    Unit(usize),
+    Any,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Edit {
+    Target(ItemTarget),
     Pick(Picker),
     AddUnit(String, Option<u8>),
     ReplaceUnit(usize, String),
@@ -430,6 +436,7 @@ type Response = Result<Report, Failure>;
 pub(super) struct Explorer {
     pub question: Question,
     pub picker: Option<Picker>,
+    pub target: Option<ItemTarget>,
     pub history: Vec<Question>,
     current: Option<Question>,
     pending: Option<oneshot::Receiver<Response>>,
@@ -437,11 +444,41 @@ pub(super) struct Explorer {
 }
 
 impl Explorer {
+    pub fn item_target(&self, emblem: bool) -> ItemTarget {
+        if let Some(target) = self.target { return target; }
+        let idx = match self.picker {
+            Some(Picker::Item(i)) => i,
+            _ => self.question.active,
+        };
+        if !emblem && self.question.units.get(idx).is_some_and(|u| u.items.len() < MAX_ITEMS) {
+            ItemTarget::Unit(idx)
+        } else {
+            ItemTarget::Any
+        }
+    }
+
+    pub fn item_edit(&self, id: &str, emblem: bool) -> Edit {
+        match self.item_target(emblem) {
+            ItemTarget::Unit(i) => Edit::AddItems(i, vec![id.to_owned()]),
+            ItemTarget::Any => Edit::AddBoardItem(id.to_owned()),
+        }
+    }
+
     pub fn edit(&mut self, edit: Edit) {
-        let was_filter = self.picker == Some(Picker::Filter);
-        self.picker = None;
         let mut q = self.question.clone();
+        let was_filter = self.picker == Some(Picker::Filter);
+        if !matches!(edit, Edit::Target(_)) {
+            self.picker = None;
+            self.target = None;
+        }
         match edit {
+            Edit::Target(target) => {
+                if let ItemTarget::Unit(i) = target {
+                    if q.units.get(i).is_none_or(|u| u.items.len() >= MAX_ITEMS) { return; }
+                }
+                self.target = Some(target);
+                return;
+            }
             Edit::Pick(kind) => {
                 if !(was_filter && kind == Picker::Filter) {
                     self.picker = Some(kind);
@@ -621,6 +658,7 @@ impl Explorer {
                 }
             }
             Edit::AddBoardItem(id) => {
+                q.exclusions.retain(|e| e.is_unit || e.on_unit.is_some() || e.id != id);
                 if !q.board_items.contains(&id) {
                     q.board_items.push(id);
                 }
@@ -1113,6 +1151,33 @@ fn matches_explorer_fixture() {
     let units = fixture(&q);
     assert_eq!(units.rows[0].ids, ["DA_Sona19"]);
     assert!(!units.rows.iter().any(|r| r.ids.contains(&q.units[0].id)));
+}
+
+#[test]
+fn item_target_is_per_pick_and_queries_the_selected_holder() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("u".into(), None));
+    s.edit(Edit::Pick(Picker::Item(0)));
+    assert_eq!(s.item_target(false), ItemTarget::Unit(0));
+    assert_eq!(s.item_target(true), ItemTarget::Any);
+    s.edit(s.item_edit("emblem", true));
+    assert!(s.question.units[0].items.is_empty());
+    assert!(s.question.request(false).params.contains(&("item_unique".into(), "emblem-1".into())));
+    s.edit(Edit::AddUnit("v".into(), None));
+    s.edit(Edit::FocusUnit(1));
+    assert_eq!(s.item_target(false), ItemTarget::Unit(1));
+    s.edit(Edit::Pick(Picker::Add));
+    s.edit(Edit::Target(ItemTarget::Unit(0)));
+    assert_eq!(s.picker, Some(Picker::Add));
+    s.edit(s.item_edit("other", true));
+    assert!(s.question.request(false).params.contains(&("unit_item_unique".into(), "u-1&other-1".into())));
+    assert_eq!(s.item_target(true), ItemTarget::Any);
+    s.edit(Edit::Target(ItemTarget::Any));
+    s.edit(s.item_edit("sword", false));
+    assert_eq!(s.question.board_items, ["emblem", "sword"]);
+    assert_eq!(s.question.units[0].items, ["other"]);
+    s.edit(Edit::Undo);
+    assert_eq!(s.question.board_items, ["emblem"]);
 }
 
 #[test]
