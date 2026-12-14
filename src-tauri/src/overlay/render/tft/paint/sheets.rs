@@ -49,19 +49,31 @@ impl Canvas<'_> {
         if rows.is_empty() {
             return self.empty(150);
         }
-        let n = ((self.height - 142) / 41) as usize;
-        let start = self.scroll_start(136, rows.len(), n);
-        for (j, (i, heading)) in rows.into_iter().skip(start).take(n).enumerate() {
+        let mut room = self.height - 142;
+        let visible = rows.iter().rev().take_while(|(_, heading)| {
+            room -= if *heading { 28 } else { 40 };
+            room >= 0
+        }).count();
+        let start = self.scroll_start(136, rows.len(), visible);
+        let mut y = 136;
+        for (j, &(i, heading)) in rows.iter().enumerate().skip(start) {
             let s = &DATA.sheets[i];
-            let y = 136 + j as i32 * 41;
-            let b = [2, y, 416, 41];
+            let h = if heading { 28 } else { 40 };
+            if y+h > self.height-6 { break; }
+            let b = [2, y, 416, h];
             if heading {
-                self.pane(b, 0, RAISED, None)?;
-                self.label([13, y, 390, 41], &s.category, 13, MUTED, false)?;
+                let n = rows[j+1..].iter().take_while(|(_, heading)| !heading).count();
+                self.fill(b, 0x74090910)?;
+                self.fill([2,y,416,1], LINE)?;
+                self.text([13,y,350,h], &s.category, 12, true, MUTED, false)?;
+                self.label([389,y,30,h], &n.to_string(), 12, MUTED, true)?;
+                y += h;
                 continue;
             }
-            if self.hit(b, Tool(Edit::Open(Some(i)))) {
-                self.pane(b, 0, HOVER, None)?;
+            let hot = self.hit(b, Tool(Edit::Open(Some(i))));
+            if hot {
+                self.wash(b, 0x574e963e, 0x1228603c, true)?;
+                self.fill([2,y,3,h], SAGE)?;
             }
             if let Some(id) = s
                 .image
@@ -81,12 +93,13 @@ impl Canvas<'_> {
                 };
                 self.glyph([16, y + 10, 21, 21], g, MUTED)?;
             }
-            self.label([55, y, 296, 41], &s.title, 14, INK, false)?;
+            self.text([48, y, 324, h], &s.title, 14, true, if hot { SAGE } else { INK }, false)?;
             if let Some(tier) = s.tier {
-                self.metal_hex([361, y + 12, 14, 16], [3, 5, 6][tier as usize - 1])?;
+                self.rarity([379,y+13,3,14], tier)?;
             }
             self.glyph([391, y + 12, 16, 16], Glyph::Next, MUTED)?;
-            self.fill([2, y + 40, 416, 1], LINE)?;
+            self.fill([2, y+h-1, 416, 1], LINE)?;
+            y += h;
         }
         Ok(())
     }
@@ -237,6 +250,8 @@ impl Canvas<'_> {
 
     fn rewards(&mut self, s: &Sheet) -> Result<(), String> {
         let p = self.panel;
+        let scores = s.id == "eight-bit";
+        let size = if scores { 13 } else { 14 };
         let (first, title, last) = match s.id.as_str() {
             "solo-1-costs" => ("", "Unit", "Position"),
             "cheat-code" => ("", "Code / reward", "Odds / tier"),
@@ -267,7 +282,7 @@ impl Canvas<'_> {
         let mut y = 94;
         if !title.is_empty() {
             if left > 0 {
-                self.label([13, y, left, 28], first, 12, MUTED, false)?;
+                self.label([13, y, left, 28], first, 12, MUTED, scores)?;
             }
             self.label(
                 [13 + left, y, 400 - left - right, 28],
@@ -298,7 +313,7 @@ impl Canvas<'_> {
                     .collect();
                 let stacked = icons.len() > 2;
                 let indent = if stacked { 0 } else { icons.len() as i32 * 30 };
-                let parts = self.wrap(&r.label, 394 - left - right - indent, 14)?;
+                let parts = self.wrap(&r.label, 394 - left - right - indent, size)?;
                 let condition = if r.condition.is_empty() || r.unit.is_some() {
                     Vec::new()
                 } else {
@@ -306,7 +321,7 @@ impl Canvas<'_> {
                 };
                 let h = (parts.len() as i32 * 19 + if stacked { 32 } else { 0 })
                     .max(condition.len() as i32 * 19);
-                lines.push((Line::Payout(r, parts, condition, icons), (h + 10).max(40)));
+                lines.push((Line::Payout(r, parts, condition, icons), (h + 10).max(if scores { 45 } else { 40 })));
             }
         }
         let mut room = self.height - y - 8;
@@ -319,7 +334,7 @@ impl Canvas<'_> {
             })
             .count();
         let start = self.scroll_start(y, lines.len(), visible);
-        for (line, h) in lines.into_iter().skip(start) {
+        for (index, (line, h)) in lines.into_iter().enumerate().skip(start) {
             if y + h > self.height - 8 {
                 break;
             }
@@ -351,7 +366,13 @@ impl Canvas<'_> {
                     )?;
                 }
                 Line::Payout(r, text, condition, icons) => {
-                    if let Some(id) = &r.unit {
+                    if scores {
+                        let tone = cost_color([1, 1, 2, 2, 3, 4, 5, 7][index.min(7)]);
+                        self.wash([5,y,190,h], (tone & 0xffffff) | 0x37000000, 0, true)?;
+                        self.fill([2,y,3,h], tone)?;
+                        self.fill([80,y+h/2-11,1,22], LINE)?;
+                        self.text([13,y,70,h], &r.condition, 18, true, tone, true)?;
+                    } else if let Some(id) = &r.unit {
                         let b = [13, y + (h - 26) / 2, 26, 26];
                         self.hit(b, Detail(id.clone()));
                         self.icon(b, id)?;
@@ -398,7 +419,7 @@ impl Canvas<'_> {
                         self.label(
                             [x, top + j as i32 * 19, 413 - right - x, 19],
                             line,
-                            14,
+                            size,
                             color,
                             false,
                         )?;

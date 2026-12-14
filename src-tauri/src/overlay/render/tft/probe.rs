@@ -43,6 +43,32 @@ fn overview_switches_are_independent() {
 }
 
 #[test]
+fn rank_sheet_preserves_results_and_retry_is_scoped() {
+    use stats::{Edit, Picker};
+    let mut p = Panel::default();
+    p.act(Action::Open(Tab::Explorer), None, false);
+    p.query = "bow".into();
+    p.scroll(3, 10);
+    for expected in [Some(Picker::Filter), None] {
+        p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
+        assert_eq!(p.stats.picker, expected);
+        assert_eq!(p.query, "bow");
+        assert_eq!(p.offsets[Tab::Explorer as usize], 3);
+    }
+    let mut input = Input::default();
+    input.hits.push(([0; 4], Action::Explore(Edit::Retry)));
+    p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
+    p.search = true;
+    input.key(&mut p, 82);
+    assert_eq!(p.query, "bowr");
+    assert!(p.stats.result.is_some());
+    p.search = false;
+    input.nav = Some(0);
+    input.key(&mut p, 82);
+    assert!(p.stats.result.is_none());
+}
+
+#[test]
 fn fits_above_shop() {
     for height in [720, 900, 1080, 1440, 2160] {
         for scale in [80, 100, 125, 150] {
@@ -1252,12 +1278,47 @@ fn compositor_probe() {
         input.hover = None;
         p.act(Action::Open(Tab::Explorer), None, false);
         save(&mut r, "miso", &p, &mut input);
+        p.query = "kay".into();
+        p.search = true;
+        save(&mut r, "search", &p, &mut input);
         let unit = EXPLORER_FIXTURE_UNIT.to_owned();
         p.act(Action::Explore(Edit::AddUnit(unit, Some(2))), None, false);
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         save(&mut r, "stats", &p, &mut input);
+        assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::Rank(_)))));
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
+        p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
+        save(&mut r, "results", &p, &mut input);
+        assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
+        p.query = "zzzzzz".into();
+        save(&mut r, "empty", &p, &mut input);
+        p.query.clear();
+        p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
+        save(&mut r, "offline", &p, &mut input);
+        p.stats.stop();
+        p.act(Action::Explore(Edit::AddItems(0, vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()])), None, false);
+        p.act(Action::Explore(Edit::AddUnit("DA_Zac19".into(), Some(2))), None, false);
+        save(&mut r, "units", &p, &mut input);
+        p.act(Action::Open(Tab::Tools), None, false);
+        present(&mut r, &p, &mut input, game).unwrap();
+        p.scroll(999, input.scroll_limit);
+        let i = tools::DATA.sheets.iter().position(|s| s.id == "eight-bit").unwrap();
+        let open = Action::Tool(tools::Edit::Open(Some(i)));
+        input.hover = Some(open.clone());
+        save(&mut r, "tools", &p, &mut input);
+        click(&r, &mut input, &mut p, game, open);
+        input.hover = Some(Action::Credits);
+        save(&mut r, "scores", &p, &mut input);
+        input.hover = None;
+        p.act(Action::Tool(tools::Edit::Open(None)), None, false);
+        p.act(Action::Open(Tab::Comps), None, false);
+        let comps = std::mem::take(&mut p.comps);
+        p.comps_loaded = false;
+        save(&mut r, "loading", &p, &mut input);
+        p.comps_loaded = true;
+        p.comps = comps;
     }
 }
 

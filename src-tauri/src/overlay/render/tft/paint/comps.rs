@@ -51,6 +51,18 @@ impl Canvas<'_> {
                 Pin(c.id.clone()), true, INK)?;
             return self.guide(c, 96);
         }
+        if !p.comps_loaded && p.comps.is_empty() {
+            let top = (self.height - 404) / 2 + 87;
+            self.status_message(top, Miso::Busy, "Loading comps", "Syncing tier lists and boards")?;
+            for i in 0..3 {
+                let y = self.height - 146 + i * 48;
+                self.fill([2, y, width-4, 1], LINE)?;
+                self.slab([13,y+9,30,30], 3, 0x15ffffff, None)?;
+                self.fill([53,y+13,230-i*17,8], 0x14ffffff)?;
+                self.fill([53,y+27,166,8], 0x0dffffff)?;
+            }
+            return Ok(());
+        }
         self.view_switch(p.overview)?;
         self.comp_list(provider, width)
     }

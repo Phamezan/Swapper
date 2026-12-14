@@ -8,9 +8,11 @@ fn main() {
         println!("cargo:rerun-if-changed=theme.rs");
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
         println!("cargo:rerun-if-changed=../src/assets/miso.webp");
-        let sit = image::open("../src/assets/miso.webp").unwrap().crop_imm(0, 0, 8 * 192, 208);
-        let strip = sit.resize_exact(8 * 48, 52, image::imageops::FilterType::Lanczos3);
-        std::fs::write(out.join("sit.rgba"), strip.to_rgba8().as_raw()).unwrap();
+        let atlas = image::open("../src/assets/miso.webp").unwrap();
+        assert_eq!((atlas.width(), atlas.height()), (8 * 192, 8 * 208));
+        let mut pixels = atlas.resize_exact(8 * 96, 8 * 104, image::imageops::FilterType::Lanczos3).to_rgba8();
+        for px in pixels.pixels_mut() { px.0.swap(0, 2); }
+        std::fs::write(out.join("miso.bgra"), pixels.as_raw()).unwrap();
         std::fs::write(out.join("tokens.rs"), theme::generate(include_str!("../src/theme.css"))).unwrap();
     }
     // Embed the offline snapshot, including an empty index on fresh checkouts.

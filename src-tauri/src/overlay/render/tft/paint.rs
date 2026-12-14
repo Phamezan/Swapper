@@ -7,6 +7,43 @@ mod quick;
 mod reference;
 mod sheets;
 
+#[cfg(feature = "d2d")]
+pub(super) const MISO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/miso.bgra"));
+
+#[derive(Clone, Copy)]
+pub(super) enum Miso { Sit = 0, Loaf = 2, Sad = 6, Busy = 7 }
+
+#[cfg(feature = "d2d")]
+impl Miso {
+    // Cumulative timings from dashboardEmptyModel.ts. Columns 6 and 7 are blank.
+    pub(super) fn frame(self, ms: u128) -> usize {
+        let ends = match self {
+            Self::Sit => [1500, 1600, 1730, 2050, 2270, 3000],
+            Self::Busy => [160, 290, 450, 610, 740, 900],
+            Self::Loaf | Self::Sad => return 0,
+        };
+        let t = ms % ends[5];
+        ends.partition_point(|&end| end <= t)
+    }
+}
+
+#[cfg(all(test, feature = "d2d"))]
+#[test]
+fn miso_skips_blank_atlas_cells() {
+    for pose in [Miso::Sit, Miso::Busy, Miso::Loaf, Miso::Sad] {
+        let mut last = None;
+        for ms in 0..=3000 {
+            let frame = pose.frame(ms);
+            if last == Some(frame) { continue; }
+            last = Some(frame);
+            assert!(frame < 6);
+            let start = (pose as usize * 104 * 768 + frame * 96) * 4;
+            assert!(MISO[start..].chunks(768 * 4).take(104)
+                .any(|line| line[..96 * 4].chunks_exact(4).any(|px| px[3] == 255)));
+        }
+    }
+}
+
 use super::{
     native::Glyph,
     plan::{Action::*, Tab},
@@ -234,12 +271,17 @@ impl Canvas<'_> {
         };
         let r = self.rect(b);
         let s = gdi!(self, g => g.icon(r, id, pixels));
+        Self::bitmap(s, r, pixels.as_raw(), 64, 64, 256)
+    }
+
+    fn bitmap(s: &Surface, r: RectF, pixels: &[u8], w: i32, h: i32, stride: i32) -> Result<(), String> {
+        assert!(pixels.len() >= (h * stride) as usize);
         unsafe {
             let mut bitmap = null_mut();
             status(GdipCreateBitmapFromScan0(
-                64,
-                64,
-                256,
+                w,
+                h,
+                stride,
                 0x0026200A,
                 pixels.as_ptr().cast_mut(),
                 &mut bitmap,
@@ -359,17 +401,47 @@ impl Canvas<'_> {
         self.pane(b, 8, fill, Some(edge))
     }
 
+    fn miso(&self, y: i32, pose: Miso) -> Result<(), String> {
+        let x = self.panel.width() / 2;
+        if !matches!(pose, Miso::Sit) {
+            for b in [[x-60,y,10,1], [x-60,y,1,10], [x+51,y+109,10,1], [x+60,y+100,1,10]] {
+                self.fill(b, 0x40ffffff)?;
+            }
+        }
+        #[cfg(feature = "d2d")]
+        {
+            let r = self.rect([x - 48, y + 3, 96, 104]);
+            let s = gdi!(self, g => g.miso(r, pose));
+            let offset = pose as usize * 104 * 768 * 4;
+            return Self::bitmap(s, r, &MISO[offset..], 96, 104, 768 * 4);
+        }
+        #[cfg(not(feature = "d2d"))]
+        Ok(())
+    }
+
+    fn status_message(&self, y: i32, pose: Miso, title: &str, subtitle: &str) -> Result<(), String> {
+        let w = self.panel.width() - 26;
+        let mut top = y;
+        if self.height - y >= 172 {
+            self.miso(y, pose)?;
+            top += 114;
+        }
+        self.text([13, top, w, 26], title, 15, true, INK, true)?;
+        self.label([13, top+26, w, 24], subtitle, 12, MUTED, true)
+    }
+
     fn empty(&self, y: i32) -> Result<(), String> {
         let p = self.panel;
-        let text = if !p.loaded {
-            "Loading…"
+        let y = y + ((self.height - y - 164) / 3).max(0);
+        if !p.loaded {
+            self.status_message(y, Miso::Busy, "Loading…", "")
         } else if !p.query.is_empty() || p.tier.is_some() || p.kind.is_some() {
-            "No matches"
+            self.status_message(y, Miso::Loaf, "No matches", "Try another search or clear a filter")
         } else {
-            "No data available"
-        };
-        self.label([13, y, 400, 42], text, 16, MUTED, true)
+            self.status_message(y, Miso::Sad, "No data available", "")
+        }
     }
+
     pub fn draw(&mut self) -> Result<(), String> {
         #[allow(irrefutable_let_patterns)]
         if let Target::Gdi(s) = self.surface {
