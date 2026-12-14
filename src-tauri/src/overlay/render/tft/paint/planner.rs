@@ -344,15 +344,10 @@ impl Canvas<'_> {
             let label = cost.map_or_else(|| "All".into(), |n| n.to_string());
             self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
-        self.roster(bar+45, None)
+        self.roster(bar+45)
     }
 
-    pub(super) fn pick_unit(&mut self) -> Result<(), String> {
-        self.label([13, 96, 400, 36], "Pick a unit", 20, INK, false)?;
-        self.roster(140, None)
-    }
-
-    pub(super) fn roster(&mut self, bar: i32, picked: Option<&str>) -> Result<(), String> {
+    pub(super) fn roster(&mut self, bar: i32) -> Result<(), String> {
         let p = self.panel;
         self.search(bar, 400)?;
         let list = pool(p);
@@ -368,10 +363,7 @@ impl Canvas<'_> {
             let x = left + j as i32 % cols * pitch;
             let y = top + j as i32 / cols * pitch;
             let hot = self.hit([x, y, pitch, pitch], Add(id.clone()));
-            let selected = picked.map_or_else(
-                || p.tab == Tab::Plan && p.units.iter().any(|u| &u.api_name == id),
-                |unit| unit == id,
-            );
+            let selected = p.tab == Tab::Plan && p.units.iter().any(|u| &u.api_name == id);
             let b = [x + 1, y + 1, pitch - 3, pitch - 3];
             let highlighted = !p.query.is_empty() && matched;
             if highlighted || selected {
@@ -539,7 +531,7 @@ fn pool(p: &Panel) -> Vec<(&String, u8, &str, bool)> {
 impl Panel {
     // Preserve the sorted grid and bring the first highlighted portrait into view.
     pub(in crate::overlay::render::tft) fn search_offset(&self) -> usize {
-        if self.query.is_empty() || !(self.tab == Tab::Plan || self.tab == Tab::Items && self.quick.is_some()) {
+        if self.query.is_empty() || self.tab != Tab::Plan {
             return 0;
         }
         pool(self).iter().position(|row| row.3).unwrap_or_default() / 10

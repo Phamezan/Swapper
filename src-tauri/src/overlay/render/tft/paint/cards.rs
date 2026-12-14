@@ -160,11 +160,7 @@ impl Canvas<'_> {
                 id
             }
             Some(Tool(tools::Edit::Unit(id))) => id,
-            Some(Unhold(Some(i))) => {
-                let Some(id) = p.held.get(*i) else { return Ok(()) };
-                id
-            }
-            Some(Add(id) | Detail(id) | Component(id) | Hold(id)) => id,
+            Some(Add(id) | Detail(id) | Component(id)) => id,
             Some(Cell(i)) => {
                 placed = p.at(*i);
                 let Some(u) = placed else { return Ok(()) };
@@ -284,7 +280,7 @@ impl Canvas<'_> {
                 | stats::Edit::ClearExclusion(_)
                 | stats::Edit::RemoveTrait(_)
                 | stats::Edit::RemoveBoardItem(_),
-            ) | Unhold(Some(_))) => {
+            )) => {
                 hint = "Click to remove".into()
             }
             Some(ItemSlot(Some(_))) => hint = "Click to change item".into(),

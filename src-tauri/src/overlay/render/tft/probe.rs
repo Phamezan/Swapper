@@ -594,7 +594,7 @@ fn stand_in() {
             p.query = "kayle".into();
             show(&mut r, &mut p, &mut input, game);
             click(&r, &mut input, &mut p, game, Action::Explore(Edit::AddUnit(unit.clone(), Some(2))));
-            assert_eq!(p.stats.question.primary_unit().map(|u| u.id.as_str()), Some(unit.as_str()));
+            assert_eq!(p.stats.question.units.first().map(|u| u.id.as_str()), Some(unit.as_str()));
             input.hover = None;
             show(&mut r, &mut p, &mut input, game);
             save(&format!("picked-{scale}-{opacity}"), &r, &p);
@@ -653,23 +653,6 @@ fn stand_in() {
             p.act(Action::Open(Tab::Items), None, false);
             p.act(Action::Recipes(true), None, false);
             show(&mut r, &mut p, &mut input, game);
-            click(&r, &mut input, &mut p, game, Action::Quick);
-            input.hover = None;
-            show(&mut r, &mut p, &mut input, game);
-            save(&format!("quick-empty-{scale}-{opacity}"), &r, &p);
-            p.query = "kayle".into();
-            p.offsets[Tab::Items as usize] = p.search_offset();
-            show(&mut r, &mut p, &mut input, game);
-            click(&r, &mut input, &mut p, game, Action::Add(unit));
-            p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
-            show(&mut r, &mut p, &mut input, game);
-            for part in ["RecurveBow", "BFSword"] {
-                click(&r, &mut input, &mut p, game, Action::Hold(format!("DA_Component_{part}")));
-            }
-            show(&mut r, &mut p, &mut input, game);
-            save(&format!("quick-{scale}-{opacity}"), &r, &p);
-            click(&r, &mut input, &mut p, game, Action::Unhold(None));
-            p.act(Action::Recipes(true), None, false);
             p.act(Action::Open(Tab::Tools), None, false);
             input.hover = None;
             show(&mut r, &mut p, &mut input, game);
@@ -1419,7 +1402,7 @@ fn compositor_probe() {
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Detail(_))).map(|(_,a)| a.clone());
         save(&mut r, "item-card", &p, &mut input);
         input.hover = None;
-        click(&r, &mut input, &mut p, game, Action::Quick);
+        p.act(Action::Open(Tab::Plan), None, false);
         let locked = p.catalog.as_ref().unwrap().assets.champion_cards.iter()
             .filter(|(id, card)| p.catalog.as_ref().unwrap().shop_champion(id) && card.unlock.is_some())
             .max_by_key(|(_, card)| card.unlock.as_deref().is_some_and(|s| s.contains("25000")))
@@ -1431,15 +1414,6 @@ fn compositor_probe() {
         assert!(input.hits.iter().any(|(_, a)| Some(a) == input.hover.as_ref()));
         input.hover = None;
         p.query.clear();
-        p.act(Action::Add(EXPLORER_FIXTURE_UNIT.to_owned()), None, false);
-        p.held = ["RecurveBow", "BFSword"].map(|v| format!("DA_Component_{v}")).into();
-        p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
-        save(&mut r, "quick", &p, &mut input);
-        assert_eq!(input.hits.iter().filter(|(_,a)| matches!(a, Action::Hold(_))).count(), 10);
-        p.act(Action::QuickStars, None, false);
-        assert_eq!(p.quick.as_ref().unwrap().units[0].stars, Some(3));
-        click(&r, &mut input, &mut p, game, Action::Recipes(true));
-        assert!(p.quick.is_none() && !p.item_list);
         p.act(Action::Open(Tab::Augments), None, false);
         save(&mut r, "augments", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Overview(true));

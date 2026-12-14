@@ -215,10 +215,31 @@ pub(super) enum ItemTarget {
     Any,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SortColumn {
+    With,
+    Without,
+    Change,
+    Games,
+}
+
+impl SortColumn {
+    pub fn default_ascending(self) -> bool {
+        !matches!(self, Self::Games)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Sort {
+    pub column: SortColumn,
+    pub ascending: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Edit {
     Target(ItemTarget),
     Pick(Picker),
+    Sort(SortColumn),
     AddUnit(String, Option<u8>),
     ReplaceUnit(usize, String),
     FocusUnit(usize),
@@ -284,18 +305,6 @@ impl Question {
 
     pub fn active_unit(&self) -> Option<&UnitTerm> {
         self.units.get(self.active).or_else(|| self.units.first())
-    }
-
-    pub fn primary_unit(&self) -> Option<&UnitTerm> {
-        self.units.first()
-    }
-
-    pub fn set_primary_unit(&mut self, id: String, stars: Option<u8>) {
-        self.units = vec![UnitTerm::new(id, stars, true)];
-        self.active = 0;
-        self.board_items.clear();
-        self.traits.clear();
-        self.exclusions.clear();
     }
 
     pub fn is_holders_view(&self) -> bool {
@@ -437,6 +446,7 @@ pub(super) struct Explorer {
     pub question: Question,
     pub picker: Option<Picker>,
     pub target: Option<ItemTarget>,
+    pub sort: Option<Sort>,
     pub history: Vec<Question>,
     current: Option<Question>,
     pending: Option<oneshot::Receiver<Response>>,
@@ -485,6 +495,19 @@ impl Explorer {
                 }
                 return;
             }
+            Edit::Sort(column) => {
+                self.sort = Some(match self.sort {
+                    Some(current) if current.column == column => Sort {
+                        column,
+                        ascending: !current.ascending,
+                    },
+                    _ => Sort {
+                        column,
+                        ascending: column.default_ascending(),
+                    },
+                });
+                return;
+            }
             Edit::AddUnit(id, stars) => {
                 if let Some(pos) = q.units.iter().position(|u| u.id == id) {
                     if let Some(s) = stars {
@@ -526,11 +549,15 @@ impl Explorer {
             }
             Edit::FocusUnit(idx) => {
                 if idx < self.question.units.len() {
+                    let prev = (self.question.active, self.question.view);
                     self.question.active = idx;
                     if self.question.units[idx].items.len() >= MAX_ITEMS
                         && matches!(self.question.view, View::Items | View::Builds)
                     {
                         self.question.view = View::Units;
+                    }
+                    if (self.question.active, self.question.view) != prev {
+                        self.sort = None;
                     }
                 }
                 return;
@@ -575,12 +602,16 @@ impl Explorer {
                 q.days = days;
             }
             Edit::View(v) => {
-                self.question.view = v;
+                if self.question.view != v {
+                    self.question.view = v;
+                    self.sort = None;
+                }
                 return;
             }
             Edit::Undo => {
                 if let Some(old) = self.history.pop() {
                     self.question = old;
+                    self.sort = None;
                 }
                 return;
             }
@@ -695,6 +726,7 @@ impl Explorer {
             }
         }
         if q != self.question {
+            self.sort = None;
             if self.history.len() == 40 {
                 self.history.remove(0);
             }
@@ -708,14 +740,14 @@ impl Explorer {
         self.result = None;
     }
 
-    pub fn sync(&mut self, active: bool, quick: Option<&Question>) -> bool {
-        let question = quick.unwrap_or(&self.question);
-        if !active || question.is_empty() {
+    pub fn sync(&mut self, active: bool) -> bool {
+        if !active || self.question.is_empty() {
             self.stop();
             return false;
         }
-        if self.current.as_ref() != Some(question) {
-            let q = question.clone();
+        if self.current.as_ref() != Some(&self.question) {
+            let q = self.question.clone();
+            self.sort = None;
             self.stop();
             self.current = Some(q.clone());
             let (mut tx, rx) = oneshot::channel();
@@ -869,6 +901,46 @@ impl Report {
             rows,
         })
     }
+}
+
+pub(super) fn sort_rows(rows: &mut [&Entry], sort: Sort) {
+    let tie = |a: &Entry, b: &Entry| {
+        b.games
+            .cmp(&a.games)
+            .then_with(|| a.avg.total_cmp(&b.avg))
+            .then_with(|| a.ids.cmp(&b.ids))
+    };
+    let opt_f64 = |a: Option<f64>, b: Option<f64>, asc: bool| match (a, b) {
+        (Some(x), Some(y)) => if asc { x.total_cmp(&y) } else { y.total_cmp(&x) },
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    };
+    rows.sort_by(|a, b| {
+        let primary = match sort.column {
+            SortColumn::With => {
+                if sort.ascending {
+                    a.avg.total_cmp(&b.avg)
+                } else {
+                    b.avg.total_cmp(&a.avg)
+                }
+            }
+            SortColumn::Without => opt_f64(a.rest, b.rest, sort.ascending),
+            SortColumn::Change => {
+                let va = (a.verdict != Verdict::Thin).then_some(a.change).flatten();
+                let vb = (b.verdict != Verdict::Thin).then_some(b.change).flatten();
+                opt_f64(va, vb, sort.ascending)
+            }
+            SortColumn::Games => {
+                if sort.ascending {
+                    a.games.cmp(&b.games)
+                } else {
+                    b.games.cmp(&a.games)
+                }
+            }
+        };
+        primary.then_with(|| tie(a, b))
+    });
 }
 
 fn tier_rank(tier: Option<&str>) -> usize {
@@ -1331,23 +1403,23 @@ fn search_catalog_finds_units_traits_and_items() {
 #[test]
 fn empty_subjects_never_start_a_request() {
     let mut s = Explorer::default();
-    assert!(!s.sync(true, None));
+    assert!(!s.sync(true));
     s.edit(Edit::AddUnit("unit".into(), Some(2)));
-    assert!(!s.sync(true, Some(&Question::default())));
+    assert!(!s.sync(false));
     assert!(s.pending.is_none() && s.current.is_none());
     s.edit(Edit::Reset);
-    assert!(!s.sync(true, None));
+    assert!(!s.sync(true));
 }
 
 #[test]
 fn changing_question_cancels_the_previous_receiver() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.sync(true, None);
+    s.sync(true);
     let (sender, rx) = oneshot::channel();
     s.pending = Some(rx);
     s.edit(Edit::Stars(0, 3));
-    s.sync(true, None);
+    s.sync(true);
     assert!(sender.is_closed());
     s.stop();
     assert!(s.pending.is_none());
@@ -1419,11 +1491,11 @@ fn rank_and_days_params_and_session_memory() {
 
     // Changing rank or days cancels in-flight requests.
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.sync(true, None);
+    s.sync(true);
     let (sender, rx) = oneshot::channel();
     s.pending = Some(rx);
     s.edit(Edit::Days(1));
-    s.sync(true, None);
+    s.sync(true);
     assert!(sender.is_closed());
     s.stop();
 
@@ -1511,4 +1583,72 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
     let mut q = Question::for_unit("DA_Kayle19", Some(2));
     q.view = View::Teams;
     assert_eq!(q.request(false).path, "total");
+}
+
+#[test]
+fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
+    let row = |id: &str, avg: f64, rest: Option<f64>, change: Option<f64>, games: u64, verdict: Verdict| Entry {
+        ids: vec![id.into()],
+        copy: 1,
+        games,
+        avg,
+        rest,
+        change,
+        verdict,
+    };
+    let entries = vec![
+        row("mid", 4.40, Some(4.50), Some(-0.10), 400, Verdict::Even),
+        row("best_change", 3.90, Some(4.70), Some(-0.80), 900, Verdict::Better),
+        row("worst", 5.10, Some(4.30), Some(0.80), 1500, Verdict::Worse),
+        row("thin", 3.20, None, Some(-1.30), 25, Verdict::Thin),
+    ];
+    let sorted_ids = |sort: Sort| {
+        let mut refs: Vec<&Entry> = entries.iter().collect();
+        sort_rows(&mut refs, sort);
+        refs.into_iter().map(|r| r.ids[0].as_str()).collect::<Vec<_>>()
+    };
+
+    let mut exp = Explorer::default();
+    exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert_eq!(exp.sort, None);
+
+    // Change: most negative delta first, thin/blank always last; second click flips.
+    exp.edit(Edit::Sort(SortColumn::Change));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Change, ascending: true }));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["best_change", "mid", "worst", "thin"]);
+    exp.edit(Edit::Sort(SortColumn::Change));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Change, ascending: false }));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
+
+    // With: lowest avg placement first; second click flips.
+    exp.edit(Edit::Sort(SortColumn::With));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::With, ascending: true }));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "best_change", "mid", "worst"]);
+    exp.edit(Edit::Sort(SortColumn::With));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
+
+    // Without: lowest rest first, missing values always last; second click flips.
+    exp.edit(Edit::Sort(SortColumn::Without));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
+    exp.edit(Edit::Sort(SortColumn::Without));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["best_change", "mid", "worst", "thin"]);
+
+    // Games: largest sample first; second click flips.
+    exp.edit(Edit::Sort(SortColumn::Games));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Games, ascending: false }));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "best_change", "mid", "thin"]);
+    exp.edit(Edit::Sort(SortColumn::Games));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "mid", "best_change", "worst"]);
+
+    // Changing the query resets sort back to default.
+    exp.edit(Edit::Stars(0, 3));
+    assert_eq!(exp.sort, None);
+    exp.edit(Edit::Sort(SortColumn::Games));
+    assert!(exp.sort.is_some());
+    exp.edit(Edit::View(View::Builds));
+    assert_eq!(exp.sort, None);
+    exp.edit(Edit::Sort(SortColumn::With));
+    assert!(exp.sort.is_some());
+    exp.edit(Edit::Undo);
+    assert_eq!(exp.sort, None);
 }
