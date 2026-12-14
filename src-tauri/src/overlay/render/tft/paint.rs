@@ -477,7 +477,14 @@ impl Canvas<'_> {
                     (tools::DATA.sheets[i].title.as_str(), tools::Edit::Open(None))
                 };
                 self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
-                let left = if let Some(tier) = tools::DATA.sheets[i].tier {
+                let left = if let Some(id) = (!p.tools.calculator)
+                    .then_some(tools::DATA.sheets[i].image.as_ref())
+                    .flatten()
+                    .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
+                {
+                    self.icon([48, 52, 26, 26], id)?;
+                    82
+                } else if let Some(tier) = tools::DATA.sheets[i].tier {
                     self.metal_hex([51, 56, 16, 18], [3, 5, 6][tier as usize - 1])?;
                     75
                 } else {

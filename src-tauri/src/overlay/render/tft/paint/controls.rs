@@ -11,7 +11,182 @@ fn role_glyph(role: &str) -> Glyph {
     }
 }
 
+pub(super) const REWARD_ICON: i32 = 34;
+pub(super) const REWARD_GAP: i32 = 6;
+pub(super) const REWARD_ROW_GAP: i32 = 6;
+
+pub(super) fn reward_badge(qty: Option<&str>) -> Option<String> {
+    let raw = qty?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if raw.ends_with('×') {
+        return Some(raw.to_owned());
+    }
+    let bytes = raw.as_bytes();
+    if bytes.len() >= 2
+        && matches!(bytes[bytes.len() - 1], b'x' | b'X')
+        && bytes[bytes.len() - 2].is_ascii_digit()
+    {
+        return Some(format!("{}×", &raw[..raw.len() - 1]));
+    }
+    if raw.ends_with(|c: char| c.is_ascii_digit()) {
+        Some(format!("{raw}×"))
+    } else {
+        Some(raw.to_owned())
+    }
+}
+
+pub(super) fn reward_tooltip(reward: &tools::Reward) -> String {
+    let name = reward.name.trim();
+    let Some(badge) = reward_badge(reward.qty.as_deref()) else {
+        return name.to_owned();
+    };
+    if name.is_empty() {
+        return badge;
+    }
+    let bare = reward
+        .qty
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .trim_end_matches(['×', 'x', 'X']);
+    let has_prefix = !bare.is_empty()
+        && name
+            .strip_prefix(bare)
+            .is_some_and(|rest| rest.starts_with([' ', '×', 'x', 'X']));
+    if has_prefix {
+        name.to_owned()
+    } else {
+        format!("{badge} {name}")
+    }
+}
+
 impl<'a> Canvas<'a> {
+    pub(super) fn reward_token_size(
+        &self,
+        reward: &tools::Reward,
+        max_w: i32,
+    ) -> Result<(i32, i32), String> {
+        if reward.icon.as_deref().is_some_and(|id| !id.is_empty()) {
+            if let Some(badge) = reward_badge(reward.qty.as_deref()) {
+                let tw = self
+                    .font()?
+                    .width(&badge, self.px(12))
+                    .map_err(|e| e.to_string())?;
+                let pill = ((tw / self.scale).ceil() as i32 + 8).max(20);
+                let w = REWARD_ICON.max(pill).min(max_w);
+                return Ok((w, pill.min(w)));
+            }
+            return Ok((REWARD_ICON.min(max_w), 0));
+        }
+        let label = reward_tooltip(reward);
+        let tw = self
+            .font()?
+            .width(&label, self.px(13))
+            .map_err(|e| e.to_string())?;
+        Ok((((tw / self.scale).ceil() as i32 + 16).clamp(36, max_w), 0))
+    }
+
+    pub(super) fn reward_token_rows(
+        &self,
+        rewards: &[tools::Reward],
+        max_w: i32,
+    ) -> Result<Vec<Vec<(usize, i32, i32)>>, String> {
+        let mut rows: Vec<Vec<(usize, i32, i32)>> = Vec::new();
+        let mut row: Vec<(usize, i32, i32)> = Vec::new();
+        let mut used = 0;
+        for (i, reward) in rewards.iter().enumerate() {
+            let (w, pill_w) = self.reward_token_size(reward, max_w)?;
+            let next = if row.is_empty() {
+                w
+            } else {
+                used + REWARD_GAP + w
+            };
+            if !row.is_empty() && next > max_w {
+                rows.push(std::mem::take(&mut row));
+                used = w;
+            } else {
+                used = next;
+            }
+            row.push((i, w, pill_w));
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+        Ok(rows)
+    }
+
+    pub(super) fn reward_token(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: i32,
+        pill_w: i32,
+        reward: &tools::Reward,
+    ) -> Result<(), String> {
+        if let Some(id) = reward.icon.as_deref().filter(|id| !id.is_empty()) {
+            let has_card = asset(self.panel, id).is_some()
+                && self.panel.catalog.as_ref().is_some_and(|c| {
+                    !c.assets.champions.contains_key(id) || c.shop_champion(id)
+                });
+            let b = [x, y, w, REWARD_ICON];
+            let tip = reward_tooltip(reward);
+            let hot = if has_card {
+                self.hit(b, Detail(id.into()))
+            } else if !tip.is_empty() {
+                self.hit(b, Tool(tools::Edit::Reward(tip)))
+            } else {
+                false
+            };
+            let icon_b = [x, y, REWARD_ICON.min(w), REWARD_ICON];
+            self.slab(icon_b, 4, DEEP_WELL, None)?;
+            self.icon(icon_b, id)?;
+            self.slab(icon_b, 4, 0, Some(if hot { SAGE } else { 0x28ffffff }))?;
+            if let Some(badge) = reward_badge(reward.qty.as_deref()) {
+                let pw = if pill_w > 0 {
+                    pill_w.min(w)
+                } else {
+                    let tw = self
+                        .font()?
+                        .width(&badge, self.px(12))
+                        .map_err(|e| e.to_string())?;
+                    ((tw / self.scale).ceil() as i32 + 8).clamp(20, w)
+                };
+                let pill = [x + w - pw, y + REWARD_ICON - 16, pw, 16];
+                self.slab(
+                    pill,
+                    4,
+                    0xee0b0b0d,
+                    Some(if hot { SAGE } else { 0x56ffffff }),
+                )?;
+                self.text(pill, &badge, 12, true, INK, true)?;
+            }
+            return Ok(());
+        }
+        let label = reward_tooltip(reward);
+        let chip = [x, y + (REWARD_ICON - 26) / 2, w, 26];
+        let hot = if !label.is_empty() {
+            self.hit(chip, Tool(tools::Edit::Reward(label.clone())))
+        } else {
+            false
+        };
+        self.slab(
+            chip,
+            4,
+            if hot { HOVER } else { WELL },
+            Some(if hot { SAGE } else { 0x2cffffff }),
+        )?;
+        self.text(
+            [chip[0] + 8, chip[1], (chip[2] - 16).max(8), chip[3]],
+            &label,
+            13,
+            true,
+            INK,
+            false,
+        )
+    }
+
     pub(super) fn badge(&self, [x,y,max,h]: Box2, label: &str, icon: Option<Glyph>, color: u32) -> Result<i32, String> {
         let pad = if icon.is_some() { h + 2 } else { 6 };
         let text = self.font()?.width(label, self.px(12)).map_err(|e| e.to_string())?;
@@ -123,20 +298,45 @@ impl<'a> Canvas<'a> {
     }
 
     pub(super) fn dock_hint(&self) -> Result<(), String> {
-        let Some(([x, 1, w, _], Open(tab))) = self.anchor() else {
+        let Some((anchor, action)) = self.anchor() else {
             return Ok(());
         };
-        let hint = format!("{}   {} then", tab.title(), nav_chord(self.panel.settings));
-        let text = self.font()?.width(&hint, self.px(13)).map_err(|e| e.to_string())?;
-        let width = (text / self.scale).ceil() as i32 + 42;
-        let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
-        self.flush()?;
-        self.popover(b, WELL, LINE)?;
-        self.fill([b[0]+8, b[1], width-16, 2], SAGE)?;
-        let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
-        self.label([b[0]+8,b[1],width-35,28], &hint, 13, INK, false)?;
-        self.badge([b[0]+width-25,b[1]+5,22,18], &number.to_string(), None, SAGE)?;
-        Ok(())
+        match action {
+            Open(tab) => {
+                let [x, 1, w, _] = *anchor else {
+                    return Ok(());
+                };
+                let hint = format!("{}   {} then", tab.title(), nav_chord(self.panel.settings));
+                let text = self.font()?.width(&hint, self.px(13)).map_err(|e| e.to_string())?;
+                let width = (text / self.scale).ceil() as i32 + 42;
+                let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
+                self.flush()?;
+                self.popover(b, WELL, LINE)?;
+                self.fill([b[0]+8, b[1], width-16, 2], SAGE)?;
+                let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
+                self.label([b[0]+8,b[1],width-35,28], &hint, 13, INK, false)?;
+                self.badge([b[0]+width-25,b[1]+5,22,18], &number.to_string(), None, SAGE)?;
+                Ok(())
+            }
+            Tool(tools::Edit::Reward(label)) if !label.is_empty() => {
+                let p = self.panel;
+                let text_w = self.font()?.measure(label, self.px(13), false).map_err(|e| e.to_string())?;
+                let w = ((text_w / self.scale).ceil() as i32 + 28).clamp(84, 280);
+                let lines = self.wrap(label, w - 22, 13)?;
+                let count = lines.len().max(1) as i32;
+                let h = (count * 18 + 14).max(32);
+                let b = cards::flyout(p.width(), self.height, self.offset, self.gutter, anchor[1], w, h);
+                self.flush()?;
+                self.popover(b, WELL, LINE)?;
+                self.fill([b[0] + 8, b[1], b[2] - 16, 2], SAGE)?;
+                let top = b[1] + (b[3] - count * 18) / 2;
+                for (j, line) in lines.iter().enumerate() {
+                    self.text([b[0] + 10, top + j as i32 * 18, b[2] - 20, 18], line, 13, true, INK, true)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     pub(super) fn wash(&self, b: Box2, from: u32, to: u32, horizontal: bool) -> Result<(), String> {
@@ -319,5 +519,43 @@ mod tests {
             assert!(matches!(role_glyph(&format!("{prefix} Marksman")), Glyph::Bow));
         }
         assert!(matches!(role_glyph("Specialist"), Glyph::Gem));
+    }
+
+    #[test]
+    fn reward_badges_and_tooltips_format_cleanly() {
+        assert_eq!(reward_badge(None), None);
+        assert_eq!(reward_badge(Some("")), None);
+        assert_eq!(reward_badge(Some("  ")), None);
+        assert_eq!(reward_badge(Some("30")), Some("30×".into()));
+        assert_eq!(reward_badge(Some("2")), Some("2×".into()));
+        assert_eq!(reward_badge(Some("4–6")), Some("4–6×".into()));
+        assert_eq!(reward_badge(Some("30×")), Some("30×".into()));
+        assert_eq!(reward_badge(Some("2x")), Some("2×".into()));
+        assert_eq!(reward_badge(Some("2★")), Some("2★".into()));
+
+        assert_eq!(
+            reward_tooltip(&tools::Reward {
+                icon: Some("assistgivegold".into()),
+                qty: Some("30".into()),
+                name: "Gold".into(),
+            }),
+            "30× Gold"
+        );
+        assert_eq!(
+            reward_tooltip(&tools::Reward {
+                icon: Some("assistgivegold".into()),
+                qty: Some("30".into()),
+                name: "30 gold".into(),
+            }),
+            "30 gold"
+        );
+        assert_eq!(
+            reward_tooltip(&tools::Reward {
+                icon: None,
+                qty: None,
+                name: "+250 HP per unit".into(),
+            }),
+            "+250 HP per unit"
+        );
     }
 }

@@ -39,11 +39,21 @@ pub(super) struct Group {
     pub title: String,
     pub rows: Vec<Row>,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(super) struct Reward {
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub qty: Option<String>,
+    pub name: String,
+}
 #[derive(Deserialize)]
 pub(super) struct Row {
     pub label: String,
     pub value: String,
     pub icons: Vec<String>,
+    #[serde(default)]
+    pub rewards: Vec<Reward>,
     #[serde(default)]
     pub condition: String,
     pub unit: Option<String>,
@@ -72,6 +82,7 @@ pub(super) enum Edit {
     Gold(usize),
     Step(usize, i32, usize),
     Level(usize),
+    Reward(String),
 }
 
 pub(super) struct Tools {
@@ -137,6 +148,7 @@ impl Tools {
                     .clamp(usize::from(i == 0), max)
             }
             Edit::Level(level) => self.inputs[0] = level,
+            Edit::Reward(_) => (),
         }
     }
 }
@@ -171,4 +183,50 @@ fn odds_match_the_full_app() {
         .odds
         .iter()
         .all(|o| !o.next.is_empty() && o.next.iter().all(|s| !s.next.is_empty())));
+}
+
+#[test]
+fn row_rewards_deserialize_with_defaults() {
+    let legacy: Row = serde_json::from_str(
+        r#"{"label":"30 gold","value":"15%","icons":["assistgivegold"]}"#,
+    )
+    .unwrap();
+    assert!(legacy.rewards.is_empty());
+
+    let modern: Row = serde_json::from_str(
+        r#"{
+            "label": "4–6 gold, +250 HP per unit",
+            "value": "25%",
+            "icons": ["assistgivegold"],
+            "rewards": [
+                {"icon": "assistgivegold", "qty": "4–6", "name": "Gold"},
+                {"icon": "DA_TacticiansCrown", "qty": null, "name": "Tactician's Crown"},
+                {"icon": null, "qty": null, "name": "+250 HP per unit"}
+            ]
+        }"#,
+    )
+    .unwrap();
+    assert_eq!(
+        modern.rewards,
+        vec![
+            Reward {
+                icon: Some("assistgivegold".into()),
+                qty: Some("4–6".into()),
+                name: "Gold".into(),
+            },
+            Reward {
+                icon: Some("DA_TacticiansCrown".into()),
+                qty: None,
+                name: "Tactician's Crown".into(),
+            },
+            Reward {
+                icon: None,
+                qty: None,
+                name: "+250 HP per unit".into(),
+            },
+        ]
+    );
+    let magic = DATA.sheets.iter().find(|s| s.id == "magic-roll").unwrap();
+    assert!(magic.groups[0].rows.iter().all(|r| !r.rewards.is_empty()));
+    assert!(magic.groups[0].rows[0].rewards[0].icon.is_none());
 }

@@ -1,9 +1,15 @@
 use super::*;
+use controls::{REWARD_GAP, REWARD_ICON, REWARD_ROW_GAP};
 use tools::{Edit, Level, Sheet, DATA};
+
+enum Content<'a> {
+    Tokens(Vec<Vec<(usize, i32, i32)>>),
+    Legacy(Vec<String>, Vec<&'a str>),
+}
 
 enum Line<'a> {
     Header(usize, &'a str),
-    Payout(&'a tools::Row, Vec<String>, Vec<String>, Vec<&'a str>),
+    Payout(&'a tools::Row, Content<'a>, Vec<String>, i32),
 }
 
 fn rarity_ink(tone: u8) -> u32 {
@@ -38,7 +44,9 @@ impl Canvas<'_> {
                 || s.groups.iter().any(|g| {
                     matches_query(&g.title, &p.query)
                         || g.rows.iter().any(|r| {
-                            matches_query(&r.label, &p.query) || matches_query(&r.condition, &p.query)
+                            matches_query(&r.label, &p.query)
+                                || matches_query(&r.condition, &p.query)
+                                || r.rewards.iter().any(|item| matches_query(&item.name, &p.query))
                         })
                 });
             if !matched {
@@ -177,6 +185,10 @@ impl Canvas<'_> {
         for (j, row) in rows.enumerate() {
             let y = 120 + j as i32 * 44;
             self.fill([13, y, 400, 1], LINE)?;
+            if !costs {
+                self.fill([13, y + 1, width - 2, 43], 0x28090910)?;
+                self.fill([13 + width - 1, y + 10, 1, 24], LINE)?;
+            }
             for (i, n) in row.into_iter().enumerate() {
                 let x = 13 + i as i32 * width;
                 if costs && i == 0 {
@@ -186,11 +198,12 @@ impl Canvas<'_> {
                     )?;
                     self.label([x, y, width, 44], &n.to_string(), 16, RAIL, true)?;
                 } else {
-                    self.label(
+                    self.text(
                         [x, y, width, 44],
                         &n.to_string(),
-                        if i == 0 { 16 } else { 18 },
-                        if i == 0 { MUTED } else { INK },
+                        if i == 0 { 17 } else { 18 },
+                        true,
+                        INK,
                         true,
                     )?;
                 }
@@ -219,7 +232,7 @@ impl Canvas<'_> {
             {
                 let y = 122 + i as i32 * 56;
                 if j == 0 {
-                    self.label([13, y, 58, 49], ["2-1 Pick", "3-2 Pick", "4-2 Odds"][i], 12, MUTED, false)?;
+                    self.text([13, y, 60, 49], ["2-1 Pick", "3-2 Pick", "4-2 Odds"][i], 13, true, INK, false)?;
                 }
                 let cell = [x, y, 110, 49];
                 let percent = opts
@@ -252,6 +265,10 @@ impl Canvas<'_> {
     fn rewards(&mut self, s: &Sheet) -> Result<(), String> {
         let p = self.panel;
         let scores = s.id == "eight-bit";
+        let use_tokens = !matches!(
+            s.id.as_str(),
+            "encounters" | "solo-1-costs" | "backline-blueprint" | "frontline-foundation"
+        );
         let size = if scores { 13 } else { 14 };
         let (first, title, last) = match s.id.as_str() {
             "solo-1-costs" => ("", "Unit", "Position"),
@@ -270,7 +287,7 @@ impl Canvas<'_> {
             "" => 0,
             "Unit" => 170,
             "Trigger" => 124,
-            "Roll" if !last.is_empty() => 108,
+            "Roll" if !last.is_empty() => 116,
             _ => 78,
         };
         let right = if last.is_empty() {
@@ -306,6 +323,35 @@ impl Canvas<'_> {
                 }
             }
             for r in &g.rows {
+                let (condition, cond_size) = if scores || r.condition.is_empty() || r.unit.is_some() || left == 0 {
+                    (Vec::new(), 13)
+                } else {
+                    let key_w = left - 14;
+                    let wide = self
+                        .font()?
+                        .width(&r.condition, self.px(16))
+                        .map_err(|e| e.to_string())?
+                        / self.scale;
+                    if r.condition.chars().count() <= 6 && wide <= key_w as f32 {
+                        (vec![r.condition.clone()], 16)
+                    } else {
+                        (self.wrap(&r.condition, (key_w - 4).max(24), 13)?, 13)
+                    }
+                };
+                let cond_line_h = if cond_size >= 16 { 22 } else { 18 };
+                if use_tokens && !r.rewards.is_empty() {
+                    let right_pad = if right > 0 { 4 } else { 0 };
+                    let reward_w = (400 - left - right - right_pad).max(REWARD_ICON);
+                    let token_rows = self.reward_token_rows(&r.rewards, reward_w)?;
+                    let tokens_h = token_rows.len() as i32 * REWARD_ICON
+                        + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                    let h = tokens_h.max(condition.len() as i32 * cond_line_h);
+                    lines.push((
+                        Line::Payout(r, Content::Tokens(token_rows), condition, cond_size),
+                        (h + 12).max(if scores { 48 } else { 46 }),
+                    ));
+                    continue;
+                }
                 let icons: Vec<_> = r
                     .icons
                     .iter()
@@ -318,14 +364,12 @@ impl Canvas<'_> {
                 if s.id == "encounters" {
                     parts.extend(self.wrap(&r.value, 394-indent, 13)?);
                 }
-                let condition = if r.condition.is_empty() || r.unit.is_some() {
-                    Vec::new()
-                } else {
-                    self.wrap(&r.condition, left - 6, 13)?
-                };
                 let h = (parts.len() as i32 * 19 + if stacked { 32 } else { 0 })
-                    .max(condition.len() as i32 * 19);
-                lines.push((Line::Payout(r, parts, condition, icons), (h + 10).max(if scores { 45 } else { 40 })));
+                    .max(condition.len() as i32 * cond_line_h);
+                lines.push((
+                    Line::Payout(r, Content::Legacy(parts, icons), condition, cond_size),
+                    (h + 10).max(if scores { 45 } else { 40 }),
+                ));
             }
         }
         let mut room = self.height - y - 8;
@@ -369,18 +413,19 @@ impl Canvas<'_> {
                         MUTED,
                     )?;
                 }
-                Line::Payout(r, text, condition, icons) => {
+                Line::Payout(r, content, condition, cond_size) => {
                     if scores {
                         let tone = cost_color([1, 1, 2, 2, 3, 4, 5, 7][index.min(7)]);
+                        let score_ink = if index < 2 { INK } else { tone };
                         self.wash([5,y,190,h], (tone & 0xffffff) | 0x37000000, 0, true)?;
                         self.fill([2,y,3,h], tone)?;
-                        self.fill([80,y+h/2-11,1,22], LINE)?;
-                        self.text([13,y,70,h], &r.condition, 18, true, tone, true)?;
+                        self.fill([82,y+7,1,h-14], LINE)?;
+                        self.text([10,y,68,h], &r.condition, 18, true, score_ink, true)?;
                     } else if let Some(id) = &r.unit {
                         let b = [13, y + (h - 26) / 2, 26, 26];
                         self.hit(b, Detail(id.clone()));
                         self.icon(b, id)?;
-                        self.label([46, y, 96, h], &r.condition, 14, self.cost(id), false)?;
+                        self.text([46, y, 96, h], &r.condition, 14, true, self.cost(id), false)?;
                         for j in 0..r.stars.unwrap_or_default() {
                             self.glyph(
                                 [143 + j as i32 * 13, y + h / 2 - 6, 12, 12],
@@ -388,45 +433,70 @@ impl Canvas<'_> {
                                 GOLD,
                             )?;
                         }
-                    } else {
-                        let top = y + (h - condition.len() as i32 * 19) / 2;
+                    } else if left > 0 {
+                        self.fill([13 + left - 8, y + 7, 1, h - 14], LINE)?;
+                        let line_h = if cond_size >= 16 { 22 } else { 18 };
+                        let key_ink = match r.condition.as_str() {
+                            "–" | "—" => TEXT_3,
+                            "Jackpot" => GOLD,
+                            _ => INK,
+                        };
+                        let top = y + (h - condition.len() as i32 * line_h) / 2;
                         for (j, line) in condition.iter().enumerate() {
-                            self.label(
-                                [13, top + j as i32 * 19, left - 6, 19],
+                            self.text(
+                                [13, top + j as i32 * line_h, left - 14, line_h],
                                 line,
-                                13,
-                                MUTED,
+                                cond_size,
+                                true,
+                                key_ink,
                                 false,
                             )?;
                         }
                     }
-                    let stacked = icons.len() > 2;
-                    let mut x = 13 + left;
-                    let color = if s.id == "solo-1-costs" {
-                        r.icons.first().map_or(INK, |id| self.cost(id))
-                    } else {
-                        INK
-                    };
-                    for id in icons {
-                        let b = [x, if stacked { y + 5 } else { y + (h - 25) / 2 }, 25, 25];
-                        if asset(p, id).is_some() {
-                            self.hit(b, Detail(id.into()));
+                    match content {
+                        Content::Tokens(token_rows) => {
+                            let tokens_h = token_rows.len() as i32 * REWARD_ICON
+                                + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                            let mut ty = y + (h - tokens_h) / 2;
+                            for row in token_rows {
+                                let mut tx = 13 + left;
+                                for (idx, w, pill_w) in row {
+                                    self.reward_token(tx, ty, w, pill_w, &r.rewards[idx])?;
+                                    tx += w + REWARD_GAP;
+                                }
+                                ty += REWARD_ICON + REWARD_ROW_GAP;
+                            }
                         }
-                        self.icon(b, id)?;
-                        x += 30;
-                    }
-                    if stacked {
-                        x = 13 + left;
-                    }
-                    let top = y + (h - text.len() as i32 * 19) / 2 + if stacked { 16 } else { 0 };
-                    for (j, line) in text.iter().enumerate() {
-                        self.label(
-                            [x, top + j as i32 * 19, 413 - right - x, 19],
-                            line,
-                            if s.id == "encounters" && j > 0 { 13 } else { size },
-                            if s.id == "encounters" && j > 0 { MUTED } else { color },
-                            false,
-                        )?;
+                        Content::Legacy(text, icons) => {
+                            let stacked = icons.len() > 2;
+                            let mut x = 13 + left;
+                            let color = if s.id == "solo-1-costs" {
+                                r.icons.first().map_or(INK, |id| self.cost(id))
+                            } else {
+                                INK
+                            };
+                            for id in icons {
+                                let b = [x, if stacked { y + 5 } else { y + (h - 25) / 2 }, 25, 25];
+                                if asset(p, id).is_some() {
+                                    self.hit(b, Detail(id.into()));
+                                }
+                                self.icon(b, id)?;
+                                x += 30;
+                            }
+                            if stacked {
+                                x = 13 + left;
+                            }
+                            let top = y + (h - text.len() as i32 * 19) / 2 + if stacked { 16 } else { 0 };
+                            for (j, line) in text.iter().enumerate() {
+                                self.label(
+                                    [x, top + j as i32 * 19, 413 - right - x, 19],
+                                    line,
+                                    if s.id == "encounters" && j > 0 { 13 } else { size },
+                                    if s.id == "encounters" && j > 0 { MUTED } else { color },
+                                    false,
+                                )?;
+                            }
+                        }
                     }
                     if s.id != "encounters" && !r.value.is_empty() {
                         let tone = rarity(&r.value);
@@ -459,14 +529,15 @@ impl Canvas<'_> {
         if on {
             self.fill([2, y, 2, h], SAGE)?;
         }
-        self.label(
+        self.text(
             [13, y, 78, h],
             &if select {
                 format!("Lv. {}", r.level)
             } else {
                 r.level.to_string()
             },
-            14,
+            15,
+            true,
             if on { SAGE } else { INK },
             false,
         )?;

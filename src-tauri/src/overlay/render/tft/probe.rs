@@ -2187,3 +2187,212 @@ fn escape_dismisses_inline_pickers_and_rank_filter() {
     input.key(&mut p, KEY_ESC);
     assert!(!p.picker_open());
 }
+
+#[test]
+fn reward_tokens_render_real_data_and_register_hover_hits() {
+    let mut p = Panel::default();
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(WIDTH + CARD, 796).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+
+    for id in [
+        "orbs",
+        "pve",
+        "trait-ladder",
+        "magic-roll",
+        "eight-bit",
+        "golden-egg",
+        "cheat-code",
+        "call-to-chaos",
+        "true-damage",
+        "encounters",
+        "solo-1-costs",
+        "backline-blueprint",
+    ] {
+        let idx = tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
+        p.act(Action::Open(Tab::Tools), None, false);
+        p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+        let mut canvas = paint::Canvas {
+            surface: paint::Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height: 796,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            hover: None,
+            drag: None,
+        };
+        canvas.draw().unwrap();
+
+        for ([x, y, w, h], action) in &canvas.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= 796,
+                "clipped {action:?} in {id} at {x},{y} ({w}x{h})"
+            );
+        }
+        let token_hits: Vec<_> = canvas
+            .hits
+            .iter()
+            .filter(|(_, a)| matches!(a, Action::Tool(tools::Edit::Reward(_)) | Action::Detail(_)))
+            .collect();
+        if !matches!(id, "encounters" | "solo-1-costs" | "backline-blueprint") {
+            assert!(!token_hits.is_empty(), "{id} should register reward token hits");
+        }
+        if id == "magic-roll" {
+            assert!(
+                token_hits
+                    .iter()
+                    .any(|(_, a)| *a == Action::Tool(tools::Edit::Reward("+250 HP per unit".into()))),
+                "icon-less reward chip should register hover tooltip"
+            );
+            assert!(
+                token_hits
+                    .iter()
+                    .any(|(_, a)| *a == Action::Tool(tools::Edit::Reward("4–6× Gold".into()))),
+                "range badge reward should register hover tooltip"
+            );
+        }
+        if id == "golden-egg" {
+            assert!(
+                token_hits
+                    .iter()
+                    .any(|(_, a)| *a == Action::Tool(tools::Edit::Reward("88× Gold".into()))),
+                "golden-egg should register badged gold token"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D screenshots for tools reward tokens under .research/tools-tokens/"]
+fn tools_tokens_probe() {
+    let stage = std::env::var("SWX_STAGE").unwrap_or_else(|_| "after".into());
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(".research")
+        .join("tools-tokens");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    drop(runtime);
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds {
+        x: -20000,
+        y: -20000,
+        width: 1920,
+        height: 1080,
+    };
+
+    let save = |r: &mut Renderer, name: &str, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let b = layout(game, p).window;
+        let mut pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        for px in pixels.chunks_exact_mut(4) {
+            px.swap(0, 2);
+            for i in 0..3 {
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * [41, 51, 52][i] / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let path = out_dir.join(format!("{stage}-{name}.png"));
+        image::save_buffer(
+            &path,
+            &pixels,
+            b.width as u32,
+            b.height as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        println!("saved {}", path.display());
+    };
+
+    p.act(Action::Open(Tab::Tools), None, false);
+    for id in [
+        "orbs",
+        "pve",
+        "trait-ladder",
+        "magic-roll",
+        "eight-bit",
+        "golden-egg",
+    ] {
+        let i = tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
+        p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
+        input.hover = None;
+        save(&mut r, id, &p, &mut input);
+        if stage == "after" && id == "golden-egg" {
+            input.hover = input
+                .hits
+                .iter()
+                .find_map(|(_, a)| matches!(a, Action::Tool(tools::Edit::Reward(_))).then(|| a.clone()));
+            save(&mut r, "golden-egg-hover", &p, &mut input);
+            input.hover = None;
+        }
+        if stage == "after" && id == "magic-roll" {
+            input.hover = Some(Action::Tool(tools::Edit::Reward("4–6× Gold".into())));
+            save(&mut r, "magic-roll-hover", &p, &mut input);
+            input.hover = None;
+        }
+    }
+
+    if stage == "after" {
+        let i = tools::DATA.sheets.iter().position(|s| s.id == "pve").unwrap();
+        p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
+        p.act(Action::Tool(tools::Edit::Group(1)), None, false);
+        p.act(Action::Tool(tools::Edit::Group(2)), None, false);
+        present(&mut r, &p, &mut input, game).unwrap();
+        let cpu0 = crate::overlay::probe::cpu_ms();
+        let t0 = Instant::now();
+        let mut frames = 0usize;
+        while t0.elapsed() < Duration::from_secs(2) {
+            let step = if (frames / 5) % 2 == 0 { 1 } else { -1 };
+            p.scroll(step, input.scroll_limit);
+            present(&mut r, &p, &mut input, game).unwrap();
+            frames += 1;
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let cpu_ms = crate::overlay::probe::cpu_ms() - cpu0;
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get) as f64;
+        println!(
+            "scroll_perf: frames={frames} cpu={cpu_ms:.2}ms elapsed={elapsed_ms:.0}ms total_cpu_pct={:.2}% single_core_pct={:.2}%",
+            cpu_ms / (elapsed_ms * cores) * 100.0,
+            cpu_ms / elapsed_ms * 100.0,
+        );
+    }
+
+    drop(r);
+}
