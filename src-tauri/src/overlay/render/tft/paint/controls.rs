@@ -15,6 +15,18 @@ pub(super) const REWARD_ICON: i32 = 34;
 pub(super) const REWARD_GAP: i32 = 6;
 pub(super) const REWARD_ROW_GAP: i32 = 6;
 
+pub(super) fn icon_bleed(panel: &Panel, id: &str) -> bool {
+    if panel.catalog.as_ref().is_some_and(|c| {
+        c.assets.champions.contains_key(id) || c.assets.items.contains_key(id)
+    }) {
+        return true;
+    }
+    tools::DATA.art.get(id).is_some_and(|url| {
+        url.contains("assets.tftacademy.com/champions/")
+            || url.contains("assets.tftacademy.com/items/")
+    })
+}
+
 pub(super) fn reward_badge(qty: Option<&str>) -> Option<String> {
     let raw = qty?.trim();
     if raw.is_empty() {
@@ -194,6 +206,71 @@ impl<'a> Canvas<'a> {
             INK,
             false,
         )
+    }
+
+    /// R15-1 Obsidian Socket: uniform 28x28 recessed rounded-square well (5px radius)
+    /// with edge-to-edge bleed for square art, 3px inset for transparent art, and optional 1.5px rarity rim.
+    pub(super) fn icon_socket(
+        &self,
+        b: Box2,
+        id: Option<&str>,
+        tier: Option<u8>,
+    ) -> Result<(), String> {
+        const RADIUS: i32 = 5;
+        self.slab(b, RADIUS, DEEP_WELL, None)?;
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            if self.panel.icons.get(id).is_some_and(Option::is_some) {
+                if icon_bleed(self.panel, id) {
+                    self.clip_rounded(b, RADIUS, || self.icon(b, id))?;
+                } else {
+                    self.icon(inset(b, 3), id)?;
+                }
+            } else {
+                let fallback_color = match tier {
+                    Some(2) => 0xffe8c25a,
+                    Some(3) => 0xffdf96ff,
+                    _ => MUTED,
+                };
+                self.glyph(inset(b, 5), Glyph::Gem, fallback_color)?;
+            }
+        } else {
+            self.glyph(inset(b, 5), Glyph::Gem, MUTED)?;
+        }
+        let r = self.rect(b);
+        let rad = RADIUS as f32 * self.scale;
+        let stroke = |w: f32| {
+            let hw = w * 0.5;
+            RectF {
+                X: r.X + hw,
+                Y: r.Y + hw,
+                Width: (r.Width - w).max(1.),
+                Height: (r.Height - w).max(1.),
+            }
+        };
+        match tier {
+            Some(1) => {
+                let w = 1.5 * self.scale;
+                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((0xffb9c3cc, w)))
+            }
+            Some(2) => {
+                let w = 1.5 * self.scale;
+                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((0xffe8c25a, w)))
+            }
+            Some(3) => {
+                let w = 1.5 * self.scale;
+                self.rounded_gradient_edge(
+                    stroke(w),
+                    (rad - w * 0.5).max(1.),
+                    0xffdf96ff,
+                    0xff8fd0e6,
+                    w,
+                )
+            }
+            _ => {
+                let w = self.scale.max(1.);
+                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((0x1cffffff, w)))
+            }
+        }
     }
 
     pub(super) fn badge(&self, [x,y,max,h]: Box2, label: &str, icon: Option<Glyph>, color: u32) -> Result<i32, String> {
@@ -627,5 +704,33 @@ mod tests {
             }),
             "+250 HP per unit"
         );
+    }
+
+    #[test]
+    fn icon_socket_bleed_matches_square_vs_transparent_art() {
+        let p = Panel::default();
+        for id in [
+            "DA_19_Ahri",
+            "DA_SteadfastHeart",
+            "DA_TrueDamage19_Emblem",
+            "DA_MissFortune19",
+            "DA_Malzahar19",
+        ] {
+            assert!(icon_bleed(&p, id), "{id} should bleed edge-to-edge");
+        }
+        for id in [
+            "reroll_default",
+            "boost_default",
+            "prismaticdestiny_iii",
+            "loot-orb-unreal-prismatic",
+            "loot-orb-unreal-blue",
+            "doubleup_assistarmory_champ_1c",
+            "DA_GoldenEgg",
+            "DA_CheatCodeGold",
+            "DA_Expedition",
+            "DA_19_KDAPrismaticTour",
+        ] {
+            assert!(!icon_bleed(&p, id), "{id} should inset 3px");
+        }
     }
 }

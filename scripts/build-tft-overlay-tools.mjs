@@ -339,6 +339,11 @@ for (const a of AUGMENT_LOOT) {
   })));
 }
 const images = {
+  shop: icon(LOOT_ICONS.reroll),
+  pool: icon("https://assets.tftacademy.com/champions/champion_icons/DA_19_Ahri.webp"),
+  xp: icon(LOOT_ICONS.xp),
+  "player-damage": icon("https://assets.tftacademy.com/items/DA_SteadfastHeart.webp"),
+  "augment-odds": icon("https://raw.communitydragon.org/16.23/game/assets/maps/tft/icons/augments/hexcore/prismaticdestiny_iii.png"),
   encounters: icon(T.ENCOUNTERS[0].rows[0].icon),
   orbs: icon(T.ORB_GROUPS[0].icon),
   pve: icon(T.PVE_GROUPS[0].rows[1].icons[0]),

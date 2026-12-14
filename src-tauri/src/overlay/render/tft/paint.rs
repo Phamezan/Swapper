@@ -333,6 +333,22 @@ impl Canvas<'_> {
     fn rounded(&self, r: RectF, radius: f32, c: u32, edge: Option<(u32, f32)>) -> Result<(), String> {
         gdi!(self, g => g.rounded(r, radius, c, edge)).rounded(r, radius, c, edge)
     }
+    fn clip_rounded(&self, b: Box2, r: i32, draw: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            return g.clip_rounded(self.rect(b), r as f32 * self.scale, draw);
+        }
+        let _ = (b, r);
+        draw()
+    }
+    fn rounded_gradient_edge(&self, r: RectF, radius: f32, from: u32, to: u32, width: f32) -> Result<(), String> {
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            return g.rounded_gradient_edge(r, radius, from, to, width);
+        }
+        let _ = to;
+        self.rounded(r, radius, 0, Some((from, width)))
+    }
     fn tint(&self, color: u32) -> u32 {
         let alpha = self.panel.settings.opacity as u32 * 255 / 100;
         #[cfg(feature = "d2d")]
@@ -586,16 +602,9 @@ impl Canvas<'_> {
                     (sheet.title.as_str(), tools::Edit::Open(None))
                 };
                 self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
-                let left = if let Some(id) = (!p.tools.calculator)
-                    .then_some(sheet.image.as_ref())
-                    .flatten()
-                    .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
-                {
-                    self.icon([48, 52, 26, 26], id)?;
-                    82
-                } else if let Some(tier) = sheet.tier {
-                    self.metal_hex([51, 56, 16, 18], [3, 5, 6][tier as usize - 1])?;
-                    75
+                let left = if !p.tools.calculator && sheet.image.is_some() {
+                    self.icon_socket([48, 51, 28, 28], sheet.image.as_deref(), sheet.tier)?;
+                    84
                 } else {
                     52
                 };

@@ -327,6 +327,36 @@ impl Gpu {
         }
     }
 
+    pub(super) fn clip_rounded(
+        &self,
+        r: RectF,
+        radius: f32,
+        draw: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let shape = D2D1_ROUNDED_RECT { rect: rect(r), radiusX: radius, radiusY: radius };
+        let mask = unsafe {
+            self.dc
+                .GetFactory()
+                .map_err(err)?
+                .CreateRoundedRectangleGeometry(&shape)
+                .map_err(err)?
+        };
+        let mut layer = D2D1_LAYER_PARAMETERS1 {
+            geometricMask: ManuallyDrop::new(Some(mask.cast().map_err(err)?)),
+            maskTransform: Matrix3x2::identity(),
+            opacity: 1.,
+            contentBounds: rect(r),
+            ..Default::default()
+        };
+        unsafe {
+            self.dc.PushLayer(&layer, None);
+            ManuallyDrop::drop(&mut layer.geometricMask);
+            let result = draw();
+            self.dc.PopLayer();
+            result
+        }
+    }
+
     fn upload(&self, id: &str, width: u32, height: u32, bytes: &[u8]) -> Win<ID2D1Bitmap1> {
         let mut cache = self.icons.borrow_mut();
         if let Some(b) = cache.get(id) { return Ok(b.clone()); }
@@ -429,6 +459,30 @@ impl Gpu {
                 startPoint: pt(r.X,r.Y), endPoint: if horizontal { pt(r.X + r.Width, r.Y) } else { pt(r.X, r.Y + r.Height) },
             }, None, &stops).map_err(err)?;
             self.dc.FillRectangle(&rect(r), &brush);
+        }
+        Ok(())
+    }
+
+    pub(super) fn rounded_gradient_edge(
+        &self,
+        r: RectF,
+        radius: f32,
+        from: u32,
+        to: u32,
+        width: f32,
+    ) -> Result<(), String> {
+        let shape = D2D1_ROUNDED_RECT { rect: rect(r), radiusX: radius, radiusY: radius };
+        unsafe {
+            let stops = self.dc.CreateGradientStopCollection(&[
+                D2D1_GRADIENT_STOP { position: 0., color: color(from) },
+                D2D1_GRADIENT_STOP { position: 1., color: color(to) },
+            ], D2D1_COLOR_SPACE_SRGB, D2D1_COLOR_SPACE_SRGB, D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                D2D1_EXTEND_MODE_CLAMP, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED).map_err(err)?;
+            let brush = self.dc.CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                startPoint: pt(r.X, r.Y),
+                endPoint: pt(r.X + r.Width, r.Y + r.Height),
+            }, None, &stops).map_err(err)?;
+            self.dc.DrawRoundedRectangle(&shape, &brush, width, None);
         }
         Ok(())
     }
