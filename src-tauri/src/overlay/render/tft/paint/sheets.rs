@@ -101,28 +101,8 @@ impl Canvas<'_> {
                 self.wash(b, 0x574e963e, 0x1228603c, true)?;
                 self.fill([2,y,3,h], SAGE)?;
             }
-            if let Some(id) = s
-                .image
-                .as_ref()
-                .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
-            {
-                self.icon([13, y + 7, 27, 27], id)?;
-            } else {
-                let g = match s.id.as_str() {
-                    "shop" => Glyph::Die,
-                    "pool" => Glyph::Group,
-                    "xp" => Glyph::Up,
-                    "player-damage" => Glyph::Heart,
-                    "augment-odds" => Glyph::Crystal,
-                    "pve" => Glyph::Box,
-                    _ => Glyph::Gem,
-                };
-                self.glyph([16, y + 10, 21, 21], g, MUTED)?;
-            }
-            self.text([48, y, 324, h], &s.title, 14, true, if hot { SAGE } else { INK }, false)?;
-            if let Some(tier) = s.tier {
-                self.metal_hex([369,y+12,16,18], [3,5,6][tier as usize - 1])?;
-            }
+            self.icon_socket([13, y + 6, 28, 28], s.image.as_deref(), s.tier)?;
+            self.text([50, y, 336, h], &s.title, 14, true, if hot { SAGE } else { INK }, false)?;
             self.glyph([391, y + 12, 16, 16], Glyph::Next, MUTED)?;
             self.fill([2, y+h-1, 416, 1], LINE)?;
             y += h;

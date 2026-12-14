@@ -70,10 +70,15 @@ test("every row in tools.json obeys structured rewards rules", () => {
 test("every sheet header image resolves to native art", () => {
   const byId = new Map(tools.sheets.map(s => [s.id, s]));
   for (const sheet of tools.sheets) {
-    if (sheet.image === undefined) continue;
+    assert.ok(sheet.image, `Missing sheet header image for ${sheet.id}`);
     assert.ok(hasArt(sheet.image), `Missing art for sheet header ${sheet.id}: ${sheet.image}`);
   }
   for (const [id, expected] of [
+    ["shop", "reroll_default"],
+    ["pool", "DA_19_Ahri"],
+    ["xp", "boost_default"],
+    ["player-damage", "DA_SteadfastHeart"],
+    ["augment-odds", "prismaticdestiny_iii"],
     ["magic-roll", "DA_MagicRoll"],
     ["cheat-code", "DA_CheatCodeGold"],
     ["expedition", "DA_Expedition"],

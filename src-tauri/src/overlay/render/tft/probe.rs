@@ -2918,6 +2918,7 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
             scrollbar: None,
             hover: None,
             drag: None,
+            clip_y: None,
         };
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
@@ -3192,6 +3193,256 @@ fn r14_sheets_probe() {
 
     println!(
         "r14_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
+    );
+    assert!(ram_mib <= 105.0, "RAM budget exceeded: {ram_mib:.1} MiB > 105 MiB");
+    assert!(idle_total_pct <= 0.1, "Idle CPU budget exceeded: {idle_total_pct:.3}% > 0.1%");
+    assert!(scroll_total_pct <= 1.5, "Scroll CPU budget exceeded: {scroll_total_pct:.3}% > 1.5%");
+
+    drop(r);
+}
+
+#[test]
+fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
+    for s in &tools::DATA.sheets {
+        assert!(
+            s.image.as_deref().is_some_and(|id| !id.is_empty()),
+            "sheet {} must define an icon for R15-1 Obsidian Socket",
+            s.id
+        );
+    }
+    let mut p = Panel::default();
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(WIDTH + CARD, 796).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+
+    let draw = |p: &Panel, surface: &Surface| -> (Vec<Hit>, usize) {
+        let mut canvas = paint::Canvas {
+            surface: paint::Target::Gdi(surface),
+            panel: p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height: 796,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            hover: None,
+            drag: None,
+            clip_y: None,
+        };
+        canvas.draw().unwrap();
+        for ([x, y, w, h], action) in &canvas.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= 796,
+                "clipped {action:?} at {x},{y} ({w}x{h})"
+            );
+        }
+        (canvas.hits, canvas.scrollbar.map_or(0, |(_, limit)| limit))
+    };
+
+    // Tools index top & bottom
+    p.act(Action::Open(Tab::Tools), None, false);
+    let (hits_top, limit) = draw(&p, &surface);
+    assert!(limit > 0, "Tools index should scroll at 796px height");
+    assert!(hits_top.iter().any(|(_, a)| matches!(a, Action::Tool(tools::Edit::Open(Some(0))))));
+    p.scroll(limit as isize, limit);
+    let (hits_bot, _) = draw(&p, &surface);
+    let last = tools::DATA.sheets.len() - 1;
+    assert!(hits_bot.iter().any(|(_, a)| *a == Action::Tool(tools::Edit::Open(Some(last)))));
+
+    // Sheet headers: Shop odds (neutral socket) + The Golden Egg (prismatic socket)
+    for id in ["shop", "golden-egg"] {
+        let idx = tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
+        p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+        let (hits, _) = draw(&p, &surface);
+        assert!(hits.iter().any(|(_, a)| *a == Action::Tool(tools::Edit::Open(None))));
+    }
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D probe for R15-1 Obsidian Socket screenshots + idle/scroll CPU & RAM"]
+fn r15_icons_probe() {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(".research")
+        .join("r15-icons");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    drop(runtime);
+    for s in &tools::DATA.sheets {
+        let id = s.image.as_deref().expect("sheet image");
+        assert!(
+            p.icons.get(id).is_some_and(Option::is_some),
+            "loaded icon missing for sheet {} ({id})",
+            s.id
+        );
+    }
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds {
+        x: -20000,
+        y: -20000,
+        width: 1920,
+        height: 1080,
+    };
+
+    p.act(Action::Open(Tab::Tools), None, false);
+    let win = layout(game, &p).window;
+    let bg = stand_in_background(win, Some(&p));
+    let mut bg_bytes = vec![0u8; (win.width * win.height * 4) as usize];
+    unsafe {
+        GdiFlush();
+        assert_ne!(
+            GetBitmapBits(
+                bg.surface.as_ref().unwrap().bitmap,
+                bg_bytes.len() as i32,
+                bg_bytes.as_mut_ptr().cast(),
+            ),
+            0
+        );
+    }
+    drop(bg);
+
+    let save = |r: &mut Renderer, name: &str, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let b = l.window;
+        assert_eq!(b.width, win.width);
+        assert!(b.height <= win.height);
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let mut pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        for (j, px) in pixels.chunks_exact_mut(4).enumerate() {
+            px.swap(0, 2);
+            for i in 0..3 {
+                let back = bg_bytes[4 * j + (2 - i)] as u16;
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * back / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let path = out_dir.join(format!("{name}.png"));
+        image::save_buffer(
+            &path,
+            &pixels,
+            b.width as u32,
+            b.height as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        println!("saved {}", path.display());
+    };
+
+    // 1. Tools index scrolled top (hover The Golden Egg for hover-row parity)
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.offsets[Tab::Tools as usize] = 0;
+    let egg_idx = tools::DATA.sheets.iter().position(|s| s.id == "golden-egg").unwrap();
+    input.hover = Some(Action::Tool(tools::Edit::Open(Some(egg_idx))));
+    save(&mut r, "tools-index-top", &p, &mut input);
+
+    // 2. Tools index scrolled bottom
+    input.hover = None;
+    let limit = input.scroll_limit;
+    assert!(limit > 0, "Tools index must scroll");
+    p.scroll(limit as isize, limit);
+    save(&mut r, "tools-index-bottom", &p, &mut input);
+
+    // 3. Sheet header: Shop odds (neutral socket + reroll_default)
+    let shop_idx = tools::DATA.sheets.iter().position(|s| s.id == "shop").unwrap();
+    p.act(Action::Tool(tools::Edit::Open(Some(shop_idx))), None, false);
+    save(&mut r, "header-shop", &p, &mut input);
+
+    // 4. Sheet header: The Golden Egg (prismatic gradient rim socket + DA_GoldenEgg)
+    p.act(Action::Tool(tools::Edit::Open(Some(egg_idx))), None, false);
+    save(&mut r, "header-golden-egg", &p, &mut input);
+
+    drop(bg_bytes);
+
+    // Measure idle CPU (2s, 20ms poll, 0 redraws) and scroll CPU (2s scrolling Tools index).
+    let cores = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get) as f64;
+    p.act(Action::Tool(tools::Edit::Open(None)), None, false);
+    p.offsets[Tab::Tools as usize] = 0;
+    std::thread::sleep(Duration::from_millis(200));
+    present(&mut r, &p, &mut input, game).unwrap();
+    let idle_cpu0 = crate::overlay::probe::cpu_ms();
+    let idle_t0 = Instant::now();
+    let mut idle_redraws = 0usize;
+    while idle_t0.elapsed() < Duration::from_secs(2) {
+        let dirty = input.poll(r.hwnd, &mut p, game)
+            || r.gpu.as_ref().is_some_and(|g| g.animating());
+        if dirty {
+            present(&mut r, &p, &mut input, game).unwrap();
+            idle_redraws += 1;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let idle_cpu_ms = crate::overlay::probe::cpu_ms() - idle_cpu0;
+    let idle_elapsed_ms = idle_t0.elapsed().as_secs_f64() * 1000.0;
+    let idle_total_pct = idle_cpu_ms / (idle_elapsed_ms * cores) * 100.0;
+    let idle_core_pct = idle_cpu_ms / idle_elapsed_ms * 100.0;
+
+    assert!(input.scroll_limit > 0, "Tools index should scroll");
+    let scroll_cpu0 = crate::overlay::probe::cpu_ms();
+    let scroll_t0 = Instant::now();
+    let mut scroll_frames = 0usize;
+    while scroll_t0.elapsed() < Duration::from_secs(2) {
+        let step = if (scroll_frames / 3) % 2 == 0 { 1 } else { -1 };
+        p.scroll(step, input.scroll_limit);
+        present(&mut r, &p, &mut input, game).unwrap();
+        scroll_frames += 1;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let scroll_cpu_ms = crate::overlay::probe::cpu_ms() - scroll_cpu0;
+    let scroll_elapsed_ms = scroll_t0.elapsed().as_secs_f64() * 1000.0;
+    let scroll_total_pct = scroll_cpu_ms / (scroll_elapsed_ms * cores) * 100.0;
+    let scroll_core_pct = scroll_cpu_ms / scroll_elapsed_ms * 100.0;
+
+    let mut sys = sysinfo::System::new();
+    let pid = sysinfo::Pid::from_u32(std::process::id());
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[pid]),
+        false,
+        sysinfo::ProcessRefreshKind::nothing().with_memory(),
+    );
+    let ram_mib = sys.process(pid).unwrap().memory() as f64 / (1024.0 * 1024.0);
+
+    println!(
+        "r15_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
     );
     assert!(ram_mib <= 105.0, "RAM budget exceeded: {ram_mib:.1} MiB > 105 MiB");
     assert!(idle_total_pct <= 0.1, "Idle CPU budget exceeded: {idle_total_pct:.3}% > 0.1%");
