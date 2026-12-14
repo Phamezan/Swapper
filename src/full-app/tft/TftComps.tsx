@@ -17,7 +17,7 @@ import { TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
 import {
-  applyBoardPositions, assetName, carries, compGroups, dataAge, fillDetails, readStored, relatedComps, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, componentFits, componentIds, writeStored,
+  applyBoardPositions, assetName, carries, compGroups, dataAge, fillDetails, readStored, relatedComps, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, componentFits, componentIds, writeStored,
   type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type OverviewView, type Source, type StyleFilter,
 } from "./model";
 import "./tft-comps.css";
@@ -112,11 +112,14 @@ function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: 
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
   const extra = group.variants.length - 1;
+  const boardUnits = comp.units.some(unit => unit.board_index != null && unit.board_index < 28)
+    ? syncBeachPopInstruments(comp.units, assets)
+    : comp.units;
 
   return <article className="tft-card" data-pinned={pinned} data-tft-group={group.comp.id} data-fit={fit} onClick={() => onOpen(comp)}>
     <div className="tft-card-stage" data-covered={featured.length > 0}>
       <NearViewport className="tft-card-board" eager={eager}>
-        <OverviewBoard units={comp.units} assets={assets} id={comp.id} />
+        <OverviewBoard units={boardUnits} assets={assets} id={comp.id} />
         <CarryLayer units={featured} assets={assets} />
       </NearViewport>
       {pinned && <span className="tft-pin-mark" aria-hidden><Pin size={14} /></span>}

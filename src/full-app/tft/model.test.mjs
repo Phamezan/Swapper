@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -234,4 +234,77 @@ test("no held components or no overlap gives no best fit", () => {
   const rows = [{ comp: built("DA_Artifact"), variants: [built("DA_Artifact")] }];
   assert.deepEqual([...componentFits(rows, {}, () => recipes).values()], ["none"]);
   assert.deepEqual([...componentFits(rows, { DA_Component_BFSword: 1 }, () => recipes).values()], ["none"]);
+});
+
+test("Beach Pop spawns at 3 and 5, stays at 2 for 7, removes on drop, and avoids duplicates", () => {
+  const beachIds = ["DA_Taric19", "DA_Zoe19", "DA_Ashe19", "DA_Renekton19", "DA_Syndra19", "DA_Graves19", "DA_Zac19"];
+  const assets = {
+    set: 19,
+    champions: {},
+    items: {},
+    traits: { [BEACH_POP_TRAIT]: { name: "Beach Pop", icon_url: null } },
+    augments: {},
+    champion_costs: {
+      ...Object.fromEntries(beachIds.map(id => [id, 2])),
+      DA_Vayne19: 4,
+      TFT19_Maracas: 0,
+      TFT19_Ukelele: 0,
+    },
+    champion_traits: {
+      ...Object.fromEntries(beachIds.map(id => [id, { [BEACH_POP_TRAIT]: 1 }])),
+      DA_Vayne19: { DA_Trickshot19: 1 },
+    },
+    trait_breakpoints: { [BEACH_POP_TRAIT]: [0], DA_Trickshot19: [2] },
+    trait_colors: { [BEACH_POP_TRAIT]: [1] },
+    item_traits: { [BEACH_POP_EMBLEM]: BEACH_POP_TRAIT },
+  };
+  const placed = (api_name, board_index, items = []) => ({ api_name, stars: 2, items, board_index });
+  const instruments = units => units.filter(u => isBeachPopInstrument(u.api_name)).map(u => [u.api_name, u.board_index]);
+
+  // 2 -> 3 Beach Pop
+  const two = syncBeachPopInstruments([placed("DA_Taric19", 0), placed("DA_Zoe19", 1)], assets);
+  assert.deepEqual(instruments(two), []);
+  const three = syncBeachPopInstruments([...two, placed("DA_Ashe19", 2)], assets);
+  assert.deepEqual(instruments(three), [["TFT19_Maracas", 21]]);
+
+  // Drag Maracas to hex 10, then 3 -> 5 (using Beach Pop Emblem on Vayne)
+  const dragged = three.map(u => u.api_name === "TFT19_Maracas" ? { ...u, board_index: 10 } : u);
+  const five = syncBeachPopInstruments(
+    [...dragged, placed("DA_Renekton19", 3), placed("DA_Vayne19", 4, [BEACH_POP_EMBLEM])],
+    assets,
+  );
+  assert.deepEqual(instruments(five), [["TFT19_Maracas", 10], ["TFT19_Ukelele", 21]]);
+
+  // 5 -> 7 Beach Pop: no 3rd instrument
+  const seven = syncBeachPopInstruments([...five, placed("DA_Syndra19", 5), placed("DA_Graves19", 6)], assets);
+  assert.deepEqual(instruments(seven), [["TFT19_Maracas", 10], ["TFT19_Ukelele", 21]]);
+
+  // 7 -> 4 Beach Pop: drops newest (Ukelele), keeps dragged Maracas at 10
+  const four = syncBeachPopInstruments(
+    seven.filter(u => !["DA_Graves19", "DA_Syndra19", "DA_Vayne19"].includes(u.api_name)),
+    assets,
+  );
+  assert.deepEqual(instruments(four), [["TFT19_Maracas", 10]]);
+
+  // 5 -> 2 Beach Pop: drops all instruments
+  const backToTwo = syncBeachPopInstruments(
+    five.filter(u => !["DA_Ashe19", "DA_Renekton19", "DA_Vayne19"].includes(u.api_name)),
+    assets,
+  );
+  assert.deepEqual(instruments(backToTwo), []);
+
+  // Pre-existing instrument in comp (demo Vayne Graves) gets no duplicate
+  const demo = [
+    placed("DA_Taric19", 0),
+    placed("DA_Graves19", 2),
+    placed("DA_Zac19", 3),
+    { api_name: "TFT19_Maracas", stars: null, items: [], board_index: 11 },
+  ];
+  assert.deepEqual(instruments(syncBeachPopInstruments(demo, assets)), [["TFT19_Maracas", 11]]);
+
+  // traitRows activates Beach Pop at 3/5/7 despite placeholder [0] breakpoints and ignores instruments
+  assert.deepEqual(traitRows(comp("bp2", "BP", "A", two), assets), []);
+  assert.equal(traitRows(comp("bp3", "BP", "A", three), assets)[0]?.tone, "bronze");
+  assert.equal(traitRows(comp("bp5", "BP", "A", five), assets)[0]?.tone, "silver");
+  assert.equal(traitRows(comp("bp7", "BP", "A", seven), assets)[0]?.tone, "gold");
 });

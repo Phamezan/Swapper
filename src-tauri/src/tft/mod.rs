@@ -152,6 +152,30 @@ async fn load_catalog(root: &Path, refresh: bool, set: Option<u32>, overlay: boo
                 asset.icon_url = Some(format!("{META_CHAMPIONS}{}.png", id.to_ascii_lowercase()));
             }
         }
+        if catalog
+            .trait_breakpoints
+            .get("DA_OceanSong19")
+            .is_none_or(|b| b.iter().all(|&n| n == 0))
+        {
+            catalog
+                .trait_breakpoints
+                .insert("DA_OceanSong19".into(), vec![3, 5, 7]);
+            catalog
+                .assets
+                .trait_colors
+                .insert("DA_OceanSong19".into(), vec![1, 3, 5]);
+            if let Some(trait_asset) = catalog.assets.traits.get_mut("DA_OceanSong19") {
+                if trait_asset.effects.is_empty()
+                    || trait_asset.effects.iter().any(|e| e.contains("Placeholder"))
+                {
+                    trait_asset.effects = vec![
+                        "(3) 1 Instrument; 25% Attack Speed, 5 Mana".into(),
+                        "(5) 2 Instruments; 45% Attack Speed, 9 Mana".into(),
+                        "(7) Every 10s, an ocean breeze heals Beach Pop champions for 20% Health and grants 30 Mana".into(),
+                    ];
+                }
+            }
+        }
         let fetch = async {
             let lookup = get_json("https://data.metatft.com/lookups/TFTSet19_latest_en_us.json").await?;
             Ok((parse::unlocks(&lookup)?, parse::augment_fallbacks(&lookup)))

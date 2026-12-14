@@ -150,20 +150,26 @@ impl Canvas<'_> {
             .filter_map(|(id, n)| {
                 let mut reached = 0;
                 let mut tone = 0;
-                for (i, &need) in c
-                    .trait_breakpoints
-                    .get(&id)
-                    .into_iter()
-                    .flatten()
-                    .enumerate()
-                {
+                let fallback = c.assets.set == 19
+                    && id == super::plan::BEACH_POP_TRAIT
+                    && c.trait_breakpoints
+                        .get(&id)
+                        .is_none_or(|b| b.iter().all(|&need| need == 0));
+                let breaks: &[u8] = if fallback {
+                    &super::plan::BEACH_POP_BREAKPOINTS
+                } else {
+                    c.trait_breakpoints.get(&id).map_or(&[], Vec::as_slice)
+                };
+                let colors: &[u8] = if fallback {
+                    &super::plan::BEACH_POP_COLORS
+                } else {
+                    c.assets.trait_colors.get(&id).map_or(&[], Vec::as_slice)
+                };
+                for (i, &need) in breaks.iter().enumerate() {
                     if need > reached && need as u16 <= n {
                         reached = need;
-                        tone = c
-                            .assets
-                            .trait_colors
-                            .get(&id)
-                            .and_then(|v| v.get(i))
+                        tone = colors
+                            .get(i)
                             .copied()
                             .unwrap_or([1, 3, 5, 6][i.min(3)]);
                     }
