@@ -216,6 +216,10 @@ impl<'a> Canvas<'a> {
         id: Option<&str>,
         tier: Option<u8>,
     ) -> Result<(), String> {
+        self.socket(b, id, tier, Glyph::Gem)
+    }
+
+    fn socket(&self, b: Box2, id: Option<&str>, tier: Option<u8>, fallback: Glyph) -> Result<(), String> {
         const RADIUS: i32 = 5;
         self.slab(b, RADIUS, DEEP_WELL, None)?;
         if let Some(id) = id.filter(|id| !id.is_empty()) {
@@ -233,8 +237,11 @@ impl<'a> Canvas<'a> {
                 };
                 self.glyph(inset(b, 5), Glyph::Gem, fallback_color)?;
             }
+        } else if fallback == Glyph::Brand {
+            self.fill([b[0]+4, b[1]+1, b[2]-8, 1], HIGHLIGHT)?;
+            self.glyph(inset(b, 6), fallback, INK)?;
         } else {
-            self.glyph(inset(b, 5), Glyph::Gem, MUTED)?;
+            self.glyph(inset(b, 5), fallback, MUTED)?;
         }
         let r = self.rect(b);
         let rad = RADIUS as f32 * self.scale;
@@ -268,7 +275,7 @@ impl<'a> Canvas<'a> {
             }
             _ => {
                 let w = self.scale.max(1.);
-                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((0x1cffffff, w)))
+                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((LINE_2, w)))
             }
         }
     }
@@ -346,40 +353,50 @@ impl<'a> Canvas<'a> {
         let width = p.width();
         let b = [1, 1, width - 2, self.height - 2];
         self.pane(b, 8, 0xff101119, Some(0xff50606b))?;
-        self.pane([2, 2, width - 4, 41], 7, BASE, None)?;
-        self.pane([2, 34, width - 4, 10], 0, BASE, None)?;
-        self.glyph([13, 13, 17, 17], Glyph::Brand, INK)?;
-        self.text([36, 2, 106, 40], "Swapper", 15, true, INK, false)?;
+        self.pane([2, 2, width - 4, BAR - 3], 7, BASE, None)?;
+        self.pane([2, 34, width - 4, BAR - 10], 0, BASE, None)?;
+        self.socket([8, 8, 28, 28], None, None, Glyph::Brand)?;
+        self.slab([43, 2, width - 48, 40], 6, DEEP_WELL, Some(LINE_1))?;
+        self.fill([48, 3, width - 58, 1], 0x99000000)?;
+
+        // Round shared boundaries to distribute fractional pixels across visible keys.
+        let pitch = (width - 52) as f32 / Tab::enabled(p.settings).count() as f32;
+        let edge = |i: f32| 46 + (pitch * i).round() as i32;
+        let key = |i: usize| [edge(i as f32), 5, edge(i as f32 + 1.) - edge(i as f32) - 2, 34];
+        let selected = Tab::enabled(p.settings).position(|t| t == p.tab).unwrap_or(0);
+        let [x, y, w, h] = key(selected);
+        #[cfg(feature = "d2d")]
+        let x = match self.surface {
+            Target::Gpu(g) => edge(g.tab_position()),
+            _ => x,
+        };
         for (i, tab) in Tab::enabled(p.settings).enumerate() {
-            let x = width - WIDTH + 149 + i as i32 * 46;
+            let b = key(i);
+            if self.hit(b, Open(tab)) && tab != p.tab {
+                self.slab(b, 4, RAISED, None)?;
+            }
+        }
+        self.slab([x, y+1, w, h], 4, 0x8c000000, None)?;
+        self.slab([x, y, w, h], 4, WELL, None)?;
+        self.fill([x+3, y, w-6, 1], HIGHLIGHT)?;
+        self.fill([x+12, y+h-2, w-24, 2], SAGE)?;
+        for (i, tab) in Tab::enabled(p.settings).enumerate() {
+            let [x, y, w, _] = key(i);
             let on = tab == p.tab;
-            let hot = self.hit([x, 1, 46, 42], Open(tab));
-            self.fill([x, 2, 1, 41], 0x18ffffff)?;
-            if on {
-                self.fill([x, 2, 46, 41], 0x20ffffff)?;
-            } else if hot {
-                self.pane([x, 2, 46, 41], 0, HOVER, None)?;
-            }
-            #[cfg(feature = "d2d")]
-            if let Target::Gpu(g) = self.surface {
-                g.feedback(self.rect([x, 2, 46, 41]), &Open(tab))?;
-            }
-            if on {
-                #[cfg(feature = "d2d")]
-                let x = match self.surface { Target::Gpu(g) => width - WIDTH + g.tab_x(), _ => x };
-                self.fill([x, 1, 46, 2], INK)?;
-            }
+            let color = if on || self.hover.as_ref() == Some(&Open(tab)) { INK } else { TEXT_3 };
             let glyph = match tab {
-                Tab::Plan => Glyph::Team,
-                Tab::Comps => Glyph::Group,
-                Tab::Items => Glyph::Bag,
-                Tab::Augments => Glyph::Crystal,
-                Tab::Explorer => Glyph::Chart,
+                Tab::Plan => Glyph::Hexes,
+                Tab::Comps => Glyph::ShieldS,
+                Tab::Items => Glyph::Sword,
+                Tab::Augments => Glyph::Cards,
+                Tab::Explorer => Glyph::Bars,
                 Tab::Tools => Glyph::Die,
             };
-            self.glyph([x + 13, 12, 20, 20], glyph, if on { INK } else { MUTED })?;
+            let label = if tab == Tab::Explorer { "Stats" } else { tab.title() };
+            self.glyph([x+(w-15)/2, y, 15, 15], glyph, if on { SAGE } else { color })?;
+            self.text([x, y+17, w, 13], label, 12, true, color, true)?;
         }
-        self.fill([2, 43, width - 4, 1], LINE)?;
+        self.fill([2, BAR-1, width - 4, 1], LINE_2)?;
         Ok(())
     }
 
@@ -388,20 +405,6 @@ impl<'a> Canvas<'a> {
             return Ok(());
         };
         match action {
-            Open(tab) => {
-                let [x, 1, w, _] = *anchor else {
-                    return Ok(());
-                };
-                let hint = tab.title();
-                let text = self.font()?.width(hint, self.px(13)).map_err(|e| e.to_string())?;
-                let width = (text / self.scale).ceil() as i32 + 16;
-                let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
-                self.flush()?;
-                self.popover(b, WELL, LINE)?;
-                self.fill([b[0]+8, b[1], width-16, 2], SAGE)?;
-                self.label([b[0]+8,b[1],width-16,28], hint, 13, INK, false)?;
-                Ok(())
-            }
             Tool(tools::Edit::Reward(label)) if !label.is_empty() => {
                 let p = self.panel;
                 let text_w = self.font()?.measure(label, self.px(13), false).map_err(|e| e.to_string())?;

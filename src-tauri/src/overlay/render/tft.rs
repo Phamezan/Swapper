@@ -126,7 +126,7 @@ fn desktop() -> Bounds {
 
 const WIDTH: i32 = 426;
 const CARD: i32 = 330;
-const BAR: i32 = 43;
+const BAR: i32 = 44;
 /// Saved positions are parts of the game window, so they survive a resolution change.
 const PARTS: i32 = 10_000;
 

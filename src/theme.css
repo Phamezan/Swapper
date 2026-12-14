@@ -49,6 +49,7 @@
 :root {
   /* Surfaces, darkest to brightest: frame, canvas, card, raised. */
   --ui-surface-0: #0b0b0d;
+  --ui-well-deep: #0c0c0f;
   --ui-surface-1: #131316;
   --ui-surface-2: #19191d;
   --ui-surface-3: #202025;

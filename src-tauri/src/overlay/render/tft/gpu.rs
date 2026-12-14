@@ -113,15 +113,37 @@ fn transition_ends_at_140ms() {
 }
 
 struct Motion {
-    state: (Tab, Option<Action>, Option<Action>),
+    state: (Option<Action>, Option<Action>),
     since: Instant,
-    from: f32,
-    to: f32,
     progress: f32,
 }
 
-impl Motion {
-    fn x(&self) -> f32 { self.from + (self.to - self.from) * self.progress }
+struct TabGlide {
+    tab: Tab,
+    since: Instant,
+    from: f32,
+    position: f32,
+    moving: bool,
+}
+
+// Invert the x coordinate of cubic-bezier(.77, 0, .175, 1).
+fn glide(ms: u128) -> f32 {
+    if ms >= 160 { return 1.; }
+    if ms == 0 { return 0.; }
+    let (mut lo, mut hi) = (0., 1.);
+    for _ in 0..14 {
+        let t = (lo + hi) * 0.5;
+        let x = 3. * t * (1.-t) * (0.77 * (1.-t) + 0.175 * t) + t*t*t;
+        if x < ms as f32 / 160. { lo = t; } else { hi = t; }
+    }
+    lo * lo * (3. - 2. * lo)
+}
+
+#[test]
+fn tab_glide_stops_at_160ms() {
+    assert_eq!([0, 160, 200].map(glide), [0., 1., 1.]);
+    assert!((0.55..0.65).contains(&glide(80)));
+    assert!((0..160).all(|t| glide(t) <= glide(t+1)));
 }
 
 pub(in crate::overlay::render) struct Gpu {
@@ -137,6 +159,7 @@ pub(in crate::overlay::render) struct Gpu {
     symbols: RefCell<HashMap<(&'static str, u32), ID2D1SvgDocument>>,
     start: Instant,
     motion: Option<Motion>,
+    key: Option<TabGlide>,
     reduced: bool,
     pub(super) frost: bool,
     sprite: Cell<Option<(Miso, usize)>>,
@@ -164,7 +187,7 @@ impl Gpu {
                 backdrop: Backdrop::new(hwnd).ok(), comp, _target: target, root,
                 brush: dc.CreateSolidColorBrush(&color(ui::TEXT_1), None)?,
                 font: Type::with_target(Some(dc.cast()?))?, dc, frame: None,
-                icons: RefCell::default(), symbols: RefCell::default(), start: Instant::now(), motion: None,
+                icons: RefCell::default(), symbols: RefCell::default(), start: Instant::now(), motion: None, key: None,
                 reduced: animate == 0, sprite: Cell::new(None), frost: false,
             })
         }
@@ -180,6 +203,7 @@ impl Gpu {
 
     pub(super) fn animating(&self) -> bool {
         !self.reduced && (self.motion.as_ref().is_some_and(|m| m.progress < 1.)
+            || self.key.as_ref().is_some_and(|k| k.moving)
             || self.sprite.get().is_some_and(|(pose, i)| i != pose.frame(self.start.elapsed().as_millis())))
     }
 
@@ -187,14 +211,28 @@ impl Gpu {
         self.frost = self.backdrop_active();
         let b = l.window;
         let size = D2D_SIZE_U { width: b.width as u32, height: b.height as u32 };
-        let x = 149. + 46. * Tab::enabled(p.settings).position(|tab| tab == p.tab).unwrap_or(0) as f32;
-        let state = (p.tab, input.hover.clone(), input.pressed.clone());
+        let target = Tab::enabled(p.settings).position(|tab| tab == p.tab).unwrap_or(0) as f32;
+        let key = self.key.get_or_insert_with(|| TabGlide {
+            tab: p.tab, since: Instant::now(), from: target, position: target, moving: false,
+        });
+        if key.tab != p.tab {
+            key.tab = p.tab;
+            key.from = key.position;
+            key.since = Instant::now();
+            key.moving = !self.reduced && input.nav.is_none() && input.hover == Some(Action::Open(p.tab));
+        }
+        let progress = if key.moving { glide(key.since.elapsed().as_millis()) } else { 1. };
+        key.position = key.from + (target - key.from) * progress;
+        key.moving = progress < 1.;
+
+        // Only non-tab controls use fading hover/press feedback.
+        let control = |a: &Option<Action>| a.as_ref().filter(|a| !matches!(a, Action::Open(_))).cloned();
+        let state = (control(&input.hover), control(&input.pressed));
         if self.motion.as_ref().is_none_or(|m| m.state != state) {
-            let from = self.motion.as_ref().map_or(x, Motion::x);
-            self.motion = Some(Motion { state, since: Instant::now(), from, to: x, progress: 0. });
+            self.motion = Some(Motion { state, since: Instant::now(), progress: 0. });
         }
         let m = self.motion.as_mut().unwrap();
-        m.progress = if self.reduced { 1. } else { ease(m.since.elapsed().as_millis()) };
+        m.progress = if self.reduced || m.state == (None, None) { 1. } else { ease(m.since.elapsed().as_millis()) };
         self.sprite.set(None);
         unsafe {
             if self.frame.as_ref().is_none_or(|f| f.size != size) {
@@ -394,12 +432,16 @@ impl Gpu {
         use Glyph::*;
         let paths_svg = match kind {
             Brand => r#"<path d="M4 9h14l-4-4"></path><path d="M20 15H6l4 4"></path>"#,
-            Team => r#"<path d="M12 2l8.7 5v10L12 22l-8.7-5V7Z" fill="ink" fill-opacity=".16"></path><path d="M3.3 7l8.7 5 8.7-5M12 12v10"></path><path d="M12 2l8.7 5-8.7 5-8.7-5Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
+            Hexes => r#"<g stroke="well" stroke-width="1.6"><path d="M7 1.8 11.6 4.45V9.75L7 12.4 2.4 9.75V4.45ZM17 1.8 21.6 4.45V9.75L17 12.4 12.4 9.75V4.45ZM12 10.8 16.6 13.45V18.75L12 21.4 7.4 18.75V13.45Z"/><path d="M7 1.8 11.6 4.45V9.75L7 12.4 2.4 9.75V4.45ZM17 1.8 21.6 4.45V9.75L17 12.4 12.4 9.75V4.45ZM12 10.8 16.6 13.45V18.75L12 21.4 7.4 18.75V13.45Z" stroke="none" fill="ink"/></g>"#,
+            ShieldS => r#"<g stroke="well" stroke-width="1.6"><path d="M12 1.8 20.5 4.8v6.4c0 5.2-3.7 8.9-8.5 10.9-4.8-2-8.5-5.7-8.5-10.9V4.8Z"/><path d="M12 1.8 20.5 4.8v6.4c0 5.2-3.7 8.9-8.5 10.9-4.8-2-8.5-5.7-8.5-10.9V4.8Z" stroke="none" fill="ink"/><path fill="well" stroke="none" d="M15 9Q13 7 11 7Q8 7 8.5 10Q8.5 12 12 13Q14 14 12 14.5Q11 15 9 13L8 15Q10 17 13 16.5Q16 16 15.5 13Q15 11 12 10.5Q10 10 11.5 9Q12 8.5 14 10.5Z"/></g>"#,
+            Sword => r#"<g stroke="well" stroke-width="1.6"><g transform="rotate(45 12 12)"><path d="M12 .5 15 4V14H9V4Z"/><path d="M12 .5 15 4V14H9V4Z" stroke="none" fill="ink"/><rect x="5.5" y="14" width="13" height="3" rx="1.2"/><rect x="5.5" y="14" width="13" height="3" rx="1.2" stroke="none" fill="ink"/><rect x="10.5" y="17" width="3" height="4.2"/><rect x="10.5" y="17" width="3" height="4.2" stroke="none" fill="ink"/><circle cx="12" cy="22.2" r="2"/><circle cx="12" cy="22.2" r="2" stroke="none" fill="ink"/><path d="M12 4.5V12.5" fill="none" stroke="well" stroke-width="1.3"/></g></g>"#,
+            Cards => r#"<g stroke="well" stroke-width="1.6"><rect x="3.5" y="5" width="11" height="15.5" rx="2" transform="rotate(-14 9 12.75)"/><rect x="3.5" y="5" width="11" height="15.5" rx="2" transform="rotate(-14 9 12.75)" stroke="none" fill="ink"/><rect x="9.5" y="3.5" width="11" height="15.5" rx="2" transform="rotate(10 15 11.25)"/><rect x="9.5" y="3.5" width="11" height="15.5" rx="2" transform="rotate(10 15 11.25)" stroke="none" fill="ink"/><circle cx="15.3" cy="9.4" r="2.6" fill="well" stroke="none"/></g>"#,
+            Bars => r#"<g stroke="well" stroke-width="1.6"><rect x="2.5" y="13" width="5" height="9" rx="1"/><rect x="2.5" y="13" width="5" height="9" rx="1" stroke="none" fill="ink"/><rect x="9.5" y="8" width="5" height="14" rx="1"/><rect x="9.5" y="8" width="5" height="14" rx="1" stroke="none" fill="ink"/><rect x="16.5" y="2.5" width="5" height="19.5" rx="1"/><rect x="16.5" y="2.5" width="5" height="19.5" rx="1" stroke="none" fill="ink"/></g>"#,
+            Die => r#"<g stroke="well" stroke-width="1.6"><rect x="2.5" y="2.5" width="19" height="19" rx="4.5"/><rect x="2.5" y="2.5" width="19" height="19" rx="4.5" stroke="none" fill="ink"/><g fill="well" stroke="none"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></g>"#,
             Group => r#"<path d="M3 6l4-2v12l-4 2zM21 6l-4-2v12l4 2z" fill="ink" fill-opacity=".16"></path><path d="M10 5h4v11l-2 4-2-4Z"></path><path d="M9 4h6v12l-3 5-3-5Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
             Bag => r#"<path d="M4 3l5 1 10 11-4 4L4 8Z" fill="ink" fill-opacity=".16"></path><path d="M12 20l8-8M17 17l4 4M4 3l12 12"></path><path d="M4 3l5 1 10 11-2 2Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
             Crystal => r#"<path d="M2 9l5-6h10l5 6-10 12Z" fill="ink" fill-opacity=".16"></path><path d="M2 9h20M12 3L8 9l4 12 4-12Z"></path><path d="M2 9l5-6h10l5 6Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
             Chart => r#"<path d="M3 11a8 8 0 1 0 16 0 8 8 0 1 0-16 0" fill="ink" fill-opacity=".16"></path><path d="M17 17l5 5M8 13v-2m3 2V7m3 6V9"></path>"#,
-            Die => r#"<path d="M2 8h20v12H2zM8 8V4h8v4" fill="ink" fill-opacity=".16"></path><path d="M2 13h20M9 12v3h6v-3"></path><path d="M2 8h20v5H2Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
             Swords => r#"<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"></path>"#,
             _ => "",
         };
@@ -410,7 +452,7 @@ impl Gpu {
                     std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                     std::collections::hash_map::Entry::Vacant(e) => {
                         let ink = format!("#{:06x}", c & 0xffffff);
-                        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="{ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{}</svg>"#, paths_svg.replace("ink", &ink));
+                        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="{ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{}</svg>"#, paths_svg.replace("ink", &ink).replace("well", &format!("#{:06x}", ui::WELL_DEEP & 0xffffff)));
                         unsafe {
                             let stream = SHCreateMemStream(Some(svg.as_bytes())).ok_or("SVG stream unavailable")?;
                             e.insert(dc.CreateSvgDocument(&stream, D2D_SIZE_F { width: 24., height: 24. }).map_err(err)?)
@@ -532,15 +574,15 @@ impl Gpu {
 
     pub(super) fn feedback(&self, r: RectF, a: &Action) -> Result<(), String> {
         let m = self.motion.as_ref().unwrap();
-        let pressed = m.state.2.as_ref() == Some(a);
-        if pressed || m.state.1.as_ref() == Some(a) {
+        let pressed = m.state.1.as_ref() == Some(a);
+        if pressed || m.state.0.as_ref() == Some(a) {
             let alpha = if pressed { 28. } else { 14. };
             self.rounded(r, 0., (ui::TEXT_1 & 0xffffff) | (((alpha * m.progress) as u32) << 24), None)?;
         }
         Ok(())
     }
 
-    pub(super) fn tab_x(&self) -> i32 { self.motion.as_ref().unwrap().x().round() as i32 }
+    pub(super) fn tab_position(&self) -> f32 { self.key.as_ref().unwrap().position }
 }
 
 #[cfg(test)]

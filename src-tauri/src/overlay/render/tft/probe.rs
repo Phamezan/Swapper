@@ -3271,10 +3271,6 @@ fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
 #[test]
 #[ignore = "Off-screen D2D probe for R15-1 Obsidian Socket screenshots + idle/scroll CPU & RAM"]
 fn r15_icons_probe() {
-    let root = std::path::PathBuf::from(
-        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
-    );
-    assert_eq!(crate::vault::data_root().unwrap(), root);
     let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -3282,17 +3278,7 @@ fn r15_icons_probe() {
         .join("r15-icons");
     std::fs::create_dir_all(&out_dir).unwrap();
 
-    let mut p = Panel::default();
-    let (tx, rx) = mpsc::channel();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(data::load(tx));
-    for update in rx {
-        p.receive(update);
-    }
-    drop(runtime);
+    let mut p = loaded_probe_panel();
     for s in &tools::DATA.sheets {
         let id = s.image.as_deref().expect("sheet image");
         assert!(
@@ -3392,21 +3378,127 @@ fn r15_icons_probe() {
 
     drop(bg_bytes);
 
+    tools_performance("r15", &mut r, &mut p, &mut input, game);
+}
+
+#[cfg(feature = "d2d")]
+fn loaded_probe_panel() -> Panel {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    drop(runtime);
+    p
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen R16-C tab captures and process CPU/RAM budgets"]
+fn r16c_tabs_probe() {
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.research/r16c-tabs");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let tabs: Vec<_> = Tab::enabled(p.settings).collect();
+    assert_eq!(tabs.len(), 6);
+    // Measure the loaded overlay before allocating screenshot staging bitmaps.
+    p.act(Action::Open(Tab::Tools), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    let start = Instant::now();
+    let cpu = crate::overlay::probe::cpu_ms();
+    let mut frames = 0;
+    for &tab in &tabs {
+        input.hover = Some(Action::Open(tab));
+        p.act(Action::Open(tab), None, false);
+        for _ in 0..12 {
+            present(&mut r, &p, &mut input, game).unwrap();
+            frames += 1;
+            std::thread::sleep(Duration::from_millis(20));
+            if !r.gpu.as_ref().unwrap().animating() { break; }
+        }
+    }
+    let cores = std::thread::available_parallelism().unwrap().get() as f64;
+    let pct = (crate::overlay::probe::cpu_ms()-cpu) / (start.elapsed().as_secs_f64()*10.*cores);
+    println!("r16c switch_cpu={pct:.3}% frames={frames}");
+    input.hover = None;
+    tools_performance("r16c", &mut r, &mut p, &mut input, game);
+
+    let w = WIDTH + 28;
+    let h = 132;
+    let bg = stand_in_background(Bounds { width: w, height: h, ..game }, Some(&p));
+    let mut pixels = vec![0u8; (w*h*4) as usize];
+    unsafe {
+        GdiFlush();
+        assert_ne!(GetBitmapBits(bg.surface.as_ref().unwrap().bitmap, pixels.len() as i32,
+            pixels.as_mut_ptr().cast()), 0);
+    }
+    drop(bg);
+    for (i, tab) in tabs.iter().copied().chain([Tab::Plan, Tab::Tools]).enumerate() {
+        if i == 7 {
+            p.configure(TftSettings { pinned_comp: false, item_tiers: false, ..p.settings });
+        }
+        p.act(Action::Open(tab), None, false);
+        input.hover = (i == 6).then_some(Action::Open(Tab::Items));
+        present(&mut r, &p, &mut input, game).unwrap();
+        let hits: Vec<_> = input.hits.iter().filter(|(_,a)| matches!(a, Action::Open(_))).collect();
+        assert_eq!(hits.len(), if i == 7 { 4 } else { 6 });
+        assert!(input.hit_index(22, 22).is_none());
+        for (([x,y,width,height], action), expected) in hits.iter().copied().zip(Tab::enabled(p.settings)) {
+            assert_eq!(action, &Action::Open(expected));
+            assert_eq!((*y, *height), (5, 34));
+            assert!((*width - hits[0].0[2]).abs() <= 1);
+            assert_eq!(input.hits[input.hit_index(x+width/2, 22).unwrap()].1, *action);
+        }
+        let l = layout(game, &p);
+        let fg = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let mut shot = pixels.clone();
+        for (j, px) in shot.chunks_exact_mut(4).enumerate() {
+            let x = j as i32 % w - 14;
+            let y = j as i32 / w - 14;
+            if (0..WIDTH).contains(&x) && (0..l.window.height).contains(&y) {
+                let k = ((y*l.window.width + l.offset+x)*4) as usize;
+                for c in 0..3 {
+                    px[c] = fg[k+c].saturating_add(((255-fg[k+3] as u16)*px[c] as u16/255) as u8);
+                }
+            }
+            px.swap(0,2);
+            px[3] = 255;
+        }
+        let name = ["planner","comps","items","augments","stats","tools","hover","hidden"][i];
+        image::save_buffer(out.join(format!("{name}.png")), &shot, w as u32, h as u32, image::ColorType::Rgba8).unwrap();
+    }
+}
+
+#[cfg(feature = "d2d")]
+fn tools_performance(name: &str, r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds) {
     // Measure idle CPU (2s, 20ms poll, 0 redraws) and scroll CPU (2s scrolling Tools index).
     let cores = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get) as f64;
     p.act(Action::Tool(tools::Edit::Open(None)), None, false);
     p.offsets[Tab::Tools as usize] = 0;
     std::thread::sleep(Duration::from_millis(200));
-    present(&mut r, &p, &mut input, game).unwrap();
+    present(r, p, input, game).unwrap();
     let idle_cpu0 = crate::overlay::probe::cpu_ms();
     let idle_t0 = Instant::now();
     let mut idle_redraws = 0usize;
     while idle_t0.elapsed() < Duration::from_secs(2) {
-        let dirty = input.poll(r.hwnd, &mut p, game)
+        let dirty = input.poll(r.hwnd, p, game)
             || r.gpu.as_ref().is_some_and(|g| g.animating());
         if dirty {
-            present(&mut r, &p, &mut input, game).unwrap();
+            present(r, p, input, game).unwrap();
             idle_redraws += 1;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -3423,7 +3515,7 @@ fn r15_icons_probe() {
     while scroll_t0.elapsed() < Duration::from_secs(2) {
         let step = if (scroll_frames / 3) % 2 == 0 { 1 } else { -1 };
         p.scroll(step, input.scroll_limit);
-        present(&mut r, &p, &mut input, game).unwrap();
+        present(r, p, input, game).unwrap();
         scroll_frames += 1;
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -3442,13 +3534,12 @@ fn r15_icons_probe() {
     let ram_mib = sys.process(pid).unwrap().memory() as f64 / (1024.0 * 1024.0);
 
     println!(
-        "r15_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
+        "{name}_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
     );
+    assert_eq!(idle_redraws, 0);
     assert!(ram_mib <= 105.0, "RAM budget exceeded: {ram_mib:.1} MiB > 105 MiB");
     assert!(idle_total_pct <= 0.1, "Idle CPU budget exceeded: {idle_total_pct:.3}% > 0.1%");
     assert!(scroll_total_pct <= 1.5, "Scroll CPU budget exceeded: {scroll_total_pct:.3}% > 1.5%");
-
-    drop(r);
 }
 
 #[cfg(feature = "d2d")]
