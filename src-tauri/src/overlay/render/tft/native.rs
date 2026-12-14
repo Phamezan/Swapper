@@ -1,6 +1,7 @@
 //! GDI+ line icons for the native TFT panel.
 use super::{paint::{Canvas, Target, gdi}, *};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Glyph {
     Coin,
     Mouse,
@@ -30,6 +31,7 @@ pub(super) enum Glyph {
     Gem,
     Back,
     Next,
+    Swords,
 }
 
 impl Canvas<'_> {
@@ -231,6 +233,14 @@ impl Canvas<'_> {
             ],
             Back => &[&[(15, 5), (8, 12), (15, 19)]],
             Next => &[&[(9, 5), (16, 12), (9, 19)]],
+            Swords => &[
+                &[(4, 4), (17, 17)],
+                &[(14, 19), (19, 14)],
+                &[(17, 17), (20, 20)],
+                &[(20, 4), (7, 17)],
+                &[(5, 14), (10, 19)],
+                &[(7, 17), (4, 20)],
+            ],
         };
         let s = gdi!(self, gpu => gpu.glyph(kind, paths, point, d as f32 * self.scale, color));
         let g = s.graphics;
