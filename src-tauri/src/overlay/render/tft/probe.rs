@@ -2231,6 +2231,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
             focus: None,
             hover_index: None,
             scrollbar: None,
+            clip_y: None,
             hover: None,
             drag: None,
         };
@@ -2299,6 +2300,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         focus: None,
         hover_index: None,
         scrollbar: None,
+        clip_y: None,
         hover: None,
         drag: None,
     };
@@ -2310,6 +2312,192 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         );
     }
     p.tools.fixture = None;
+}
+
+#[test]
+fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
+    let mut p = Panel::default();
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let _running = Renderer::create(false).unwrap();
+    let idx = tools::DATA.sheets.iter().position(|s| s.id == "prismatic").unwrap();
+    let sheet = &tools::DATA.sheets[idx];
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+
+    // 1. All 5 traits expanded across multiple panel heights (100%, 125%, 150%).
+    for g in 0..5 {
+        p.tools.expanded.insert(g);
+    }
+    for height in [796, 691, 576] {
+        let mut surface = Surface::new(WIDTH + CARD, height).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        p.offsets[Tab::Tools as usize] = 0;
+
+        let mut canvas = paint::Canvas {
+            surface: paint::Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+        };
+        let (heights, content_h) = canvas.prismatic_measure(sheet).unwrap();
+        assert_eq!(heights.len(), 5);
+        let sum_h: i32 = heights.iter().sum();
+        assert!(
+            content_h >= sum_h,
+            "content_h {content_h} must be >= sum of card heights {sum_h}"
+        );
+        assert_eq!(content_h, sum_h + 4 * 8);
+
+        canvas.draw().unwrap();
+        let (_, limit) = canvas.scrollbar.expect("all 5 expanded must need scrolling");
+        assert!(limit > 0);
+        // Every hit box stays inside viewport and never leaks into header or past bottom.
+        for ([x, y, w, h], action) in &canvas.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= height,
+                "clipped {action:?} at top height={height}: {x},{y} ({w}x{h})"
+            );
+        }
+
+        // Scroll all the way to the bottom and verify Pentakill + True Damage + last card bottom.
+        p.scroll(999, limit);
+        assert_eq!(p.offsets[Tab::Tools as usize], limit);
+        let mut bottom_canvas = paint::Canvas {
+            surface: paint::Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+        };
+        bottom_canvas.draw().unwrap();
+        let (thumb, bottom_limit) = bottom_canvas.scrollbar.expect("scrollbar at bottom");
+        assert_eq!(bottom_limit, limit);
+        assert_eq!(thumb[1] + thumb[3], height - 8, "thumb must reach track bottom");
+
+        let pentakill_hdr = bottom_canvas
+            .hits
+            .iter()
+            .find(|(_, a)| *a == Action::Tool(tools::Edit::Group(3)))
+            .map(|(b, _)| *b)
+            .expect("Pentakill header must be visible at bottom");
+        let true_dmg_hdr = bottom_canvas
+            .hits
+            .iter()
+            .find(|(_, a)| *a == Action::Tool(tools::Edit::Group(4)))
+            .map(|(b, _)| *b)
+            .expect("True Damage header must be visible at bottom");
+        assert!(true_dmg_hdr[1] > pentakill_hdr[1]);
+        // Last card's bottom (header top + True Damage full height) lands flush at viewport bottom.
+        let last_card_bottom = true_dmg_hdr[1] + heights[4];
+        assert_eq!(
+            last_card_bottom,
+            height - 8,
+            "last card bottom must land flush at viewport bottom (no dead space)"
+        );
+        // Last card's reward token (True Damage 2x Gold) must be clickable and inside viewport.
+        let last_reward = bottom_canvas
+            .hits
+            .iter()
+            .rev()
+            .find(|(_, a)| *a == Action::Tool(tools::Edit::Reward("2× Gold".into())))
+            .map(|(b, _)| *b)
+            .expect("True Damage 2x Gold reward hit must be present at bottom");
+        assert!(last_reward[1] >= true_dmg_hdr[1] && last_reward[1] + last_reward[3] <= height - 8);
+        // Heartsteel (card 0) must not leak an invisible hit box into keyboard nav or header.
+        assert!(
+            !bottom_canvas
+                .hits
+                .iter()
+                .any(|(_, a)| *a == Action::Tool(tools::Edit::Group(0))),
+            "scrolled-out Heartsteel header must not register a hit box"
+        );
+        for ([x, y, w, h], action) in &bottom_canvas.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= height,
+                "clipped {action:?} at bottom height={height}: {x},{y} ({w}x{h})"
+            );
+        }
+    }
+
+    // 2. Every mix of open and closed cards (all 32 combinations) reaches the last card at bottom.
+    let mut surface = Surface::new(WIDTH + CARD, 796).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    for mask in 0u8..32 {
+        p.tools.expanded.clear();
+        for g in 0..5 {
+            if (mask & (1 << g)) != 0 {
+                p.tools.expanded.insert(g);
+            }
+        }
+        p.offsets[Tab::Tools as usize] = 0;
+        let mut c0 = paint::Canvas {
+            surface: paint::Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height: 796,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+        };
+        let (heights, content_h) = c0.prismatic_measure(sheet).unwrap();
+        c0.draw().unwrap();
+        let limit = c0.scrollbar.map_or(0, |(_, l)| l);
+        p.offsets[Tab::Tools as usize] = limit;
+        let mut c1 = paint::Canvas {
+            surface: paint::Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height: 796,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+        };
+        c1.draw().unwrap();
+        let last_hdr = c1
+            .hits
+            .iter()
+            .find(|(_, a)| *a == Action::Tool(tools::Edit::Group(4)))
+            .map(|(b, _)| *b)
+            .unwrap_or_else(|| panic!("True Damage unreachable for mask={mask:#07b}"));
+        if content_h > 796 - 94 - 8 {
+            assert_eq!(last_hdr[1] + heights[4], 796 - 8, "dead space for mask={mask:#07b}");
+        }
+    }
 }
 
 fn prismatic_fallback_fixture() -> tools::Sheet {
@@ -2616,10 +2804,33 @@ fn prismatic_probe() {
     p.act(Action::Tool(tools::Edit::Group(4)), None, false);
     save(&mut r, "pentakill-truedamage", &p, &mut input);
 
+    // 4. All 5 traits expanded, scrolled all the way to the bottom over busy backdrop.
+    for g in 0..5 {
+        p.tools.expanded.insert(g);
+    }
+    p.offsets[Tab::Tools as usize] = 0;
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(input.scroll_limit > 0, "all 5 expanded prismatic cards should scroll");
+    p.scroll(999, input.scroll_limit);
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(
+        input.hits.iter().any(|(_, a)| *a == Action::Tool(tools::Edit::Group(3))),
+        "Pentakill must be reachable at scroll bottom"
+    );
+    assert!(
+        input.hits.iter().any(|(_, a)| *a == Action::Tool(tools::Edit::Group(4))),
+        "True Damage must be reachable at scroll bottom"
+    );
+    input.hover = Some(Action::Tool(tools::Edit::Reward("2× Gold".into())));
+    save(&mut r, "all-expanded-bottom", &p, &mut input);
+    input.hover = None;
+    drop(bg_bytes);
+
     // 5. Measure idle CPU (2s, 20ms poll, no redraws) and scroll CPU (2s, all 5 groups expanded).
     let cores = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get) as f64;
-    // Settle any pending 140ms hover/tab motion before idle window.
+    // Start and complete the hover-exit transition before measuring steady-state idle.
+    present(&mut r, &p, &mut input, game).unwrap();
     std::thread::sleep(Duration::from_millis(200));
     present(&mut r, &p, &mut input, game).unwrap();
     let idle_cpu0 = crate::overlay::probe::cpu_ms();

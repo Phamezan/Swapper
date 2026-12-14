@@ -195,6 +195,16 @@ impl Type {
 
     /// Draws the queued lines over what `dc` already holds.
     pub fn flush(&self, dc: *mut core::ffi::c_void, width: i32, height: i32) -> Result<()> {
+        self.flush_clipped(dc, width, height, None)
+    }
+
+    pub fn flush_clipped(
+        &self,
+        dc: *mut core::ffi::c_void,
+        width: i32,
+        height: i32,
+        clip: Option<[f32; 4]>,
+    ) -> Result<()> {
         let lines = self.queue.take();
         if lines.is_empty() {
             return Ok(());
@@ -210,9 +220,25 @@ impl Type {
                 },
             )?;
             self.target.BeginDraw();
-            self.draw(lines)?;
-            self.target.EndDraw(None, None)?;
+            if let Some([x, y, w, h]) = clip {
+                self.target.PushAxisAlignedClip(
+                    &D2D_RECT_F {
+                        left: x,
+                        top: y,
+                        right: x + w,
+                        bottom: y + h,
+                    },
+                    D2D1_ANTIALIAS_MODE_ALIASED,
+                );
+            }
+            let drawn = self.draw(lines);
+            if clip.is_some() {
+                self.target.PopAxisAlignedClip();
+            }
+            let ended = self.target.EndDraw(None, None);
             let _ = GdiFlush();
+            drawn?;
+            ended?;
         }
         Ok(())
     }

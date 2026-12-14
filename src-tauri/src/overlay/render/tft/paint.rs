@@ -129,6 +129,7 @@ pub(super) struct Canvas<'a> {
     pub focus: Option<usize>,
     pub hover_index: Option<usize>,
     pub scrollbar: Option<(Box2, usize)>,
+    pub clip_y: Option<(i32, i32)>,
     pub hover: Option<Action>,
     pub drag: Option<&'a Drag>,
 }
@@ -263,6 +264,16 @@ impl Canvas<'_> {
     }
 
     fn hit(&mut self, b: Box2, a: Action) -> bool {
+        let b = if let Some((min_y, max_y)) = self.clip_y {
+            let y0 = b[1].max(min_y);
+            let y1 = (b[1] + b[3]).min(max_y);
+            if y1 - y0 < 4 {
+                return false;
+            }
+            [b[0], y0, b[2], y1 - y0]
+        } else {
+            b
+        };
         let hot = self.hover.as_ref() == Some(&a);
         self.hits.push((b, a));
         hot
@@ -372,6 +383,76 @@ impl Canvas<'_> {
             self.scrollbar = Some(([self.panel.width() - 7, y, 4, h], limit));
         }
         start
+    }
+
+    /// Pixel-offset scrolling for variable-height content, clamped so the last
+    /// step lands flush with the viewport bottom (zero dead space at the end).
+    fn scroll_pixels(&mut self, top: i32, content_h: i32, step: i32) -> i32 {
+        let view_h = (self.height - top - 8).max(1);
+        let overflow = (content_h - view_h).max(0);
+        if overflow == 0 {
+            return 0;
+        }
+        let step = step.max(1);
+        let limit = (overflow as usize).div_ceil(step as usize);
+        let pos = self.panel.offsets[self.panel.tab as usize].min(limit);
+        let thumb_h = (view_h * view_h / content_h.max(view_h)).max(22).min(view_h);
+        let thumb_y = top + (view_h - thumb_h) * pos as i32 / limit as i32;
+        self.scrollbar = Some(([self.panel.width() - 7, thumb_y, 4, thumb_h], limit));
+        if pos == limit {
+            overflow
+        } else {
+            (pos as i32 * step).min(overflow)
+        }
+    }
+
+    fn clip_scroll(
+        &mut self,
+        top: i32,
+        bottom: i32,
+        draw: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.flush()?;
+        let r = self.rect([2, top, self.panel.width() - 4, (bottom - top).max(0)]);
+        let prev = self.clip_y.replace((top, bottom));
+        match self.surface {
+            #[cfg(feature = "d2d")]
+            Target::Gpu(g) => {
+                g.push_clip(r);
+                let result = draw(self);
+                self.clip_y = prev;
+                let flushed = g.flush();
+                g.pop_clip();
+                result?;
+                flushed
+            }
+            Target::Gdi(s) => {
+                unsafe {
+                    status(GdipSetClipRect(
+                        s.graphics,
+                        r.X,
+                        r.Y,
+                        r.Width,
+                        r.Height,
+                        CombineModeReplace,
+                    ))?;
+                }
+                let result = draw(self);
+                self.clip_y = prev;
+                let gdi_res = unsafe {
+                    let flushed = status(GdipFlush(s.graphics, FlushIntentionSync));
+                    GdipResetClip(s.graphics);
+                    flushed
+                };
+                let text_res = self
+                    .font()?
+                    .flush_clipped(s.dc, s.width, s.height, Some([r.X, r.Y, r.Width, r.Height]))
+                    .map_err(|e| e.to_string());
+                result?;
+                gdi_res?;
+                text_res
+            }
+        }
     }
 
     fn cost(&self, id: &str) -> u32 {
@@ -615,6 +696,7 @@ fn matte_floor_applies_only_to_surfaces() {
         focus: None,
         hover_index: None,
         scrollbar: None,
+        clip_y: None,
         hover: None,
         drag: None,
     };
