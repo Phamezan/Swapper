@@ -807,7 +807,8 @@ pub(super) fn experimental_comps(data: &Value) -> Result<Vec<Comp>, String> {
     let mut comps = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         match serde_json::from_value::<Comp>(row.clone()) {
-            Ok(comp) => comps.push(comp),
+            // The scout writes this file; never let it label rows as another provider.
+            Ok(comp) => comps.push(Comp { source: Source::Experimental, ..comp }),
             Err(error) => {
                 eprintln!("Skipping invalid experimental comp at index {index}: {error}");
             }

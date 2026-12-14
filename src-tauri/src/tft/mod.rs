@@ -379,9 +379,7 @@ async fn experimental_comps(root: &Path, refresh: bool) -> Result<Entry<Vec<Comp
             parse::experimental_comps(&data)
         })
         .await;
-    if refresh {
-        return result;
-    }
+    // Optional source: a missing or unreachable file falls back silently, even on refresh.
     result.or_else(|error| {
         bundled_experimental_comps()
             .map(|data| Entry {
