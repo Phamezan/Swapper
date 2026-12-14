@@ -284,11 +284,11 @@ const groups = {
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
       const qtyText = T.bundleQty(g.name, b.when);
       const goldQty = normQty(/(\d+)\s*gold/i.exec(qtyText)?.[1]);
-      const dupQty = normQty(/(\d+)\s*(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
+      const dupQty = normQty(/(\d+)\s*(?:tiny\s+)?(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
       const items = ids.map(id => ({
         icon: id,
         qty: id === "assistgivegold" ? goldQty : id === "DA_Consumable_ChampionDuplicator" ? dupQty : null,
-        name: artName(id),
+        name: id === "DA_Consumable_ChampionDuplicator" && /tiny/i.test(qtyText) ? "Tiny Champion Duplicator" : artName(id),
       }));
       if (/\bplus gold\b/i.test(b.when) && !ids.includes("assistgivegold")) {
         items.push({ icon: "assistgivegold", qty: null, name: "Gold" });

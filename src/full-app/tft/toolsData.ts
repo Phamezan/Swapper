@@ -1706,7 +1706,7 @@ export function bundleQty(name: string, when: string) {
     "Heartsteel|Plus 3-2, 4-2": "2 gold",
     "Ionic Spark|2-1 Base": "7 gold",
     "Ionic Spark|Plus 3-2, 4-2": "10 gold",
-    "K/DA|2-1 Base": "2 duplicators 10 gold",
+    "K/DA|2-1 Base": "2 Tiny Duplicators 10 gold",
     "Pentakill|2-1 Base": "7 gold",
     "True Damage|4-2 Base": "2 gold",
   };
@@ -1814,7 +1814,7 @@ export const PRISMATIC: Quest[] = [
       },
       {
         "when": "Plus 3-2",
-        "note": "Sources disagree on the rest",
+        "note": "",
         "icons": [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Lillia19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Neeko19.webp",
