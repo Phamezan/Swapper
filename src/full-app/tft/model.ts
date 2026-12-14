@@ -518,18 +518,113 @@ const TRAIT_TONES: Record<number, string> = {
 };
 const TRAIT_ORDER = ["inactive", "unique", "bronze", "silver", "gold", "prismatic"];
 
+// Set 19 Beach Pop (DA_OceanSong19): 3 -> 1 instrument, 5 -> 2 instruments, 7 -> still 2 (Ocean Breeze).
+export const BEACH_POP_TRAIT = "DA_OceanSong19";
+export const BEACH_POP_EMBLEM = "DA_Oceansong19_Emblem";
+export const BEACH_POP_BREAKPOINTS = [3, 5, 7] as const;
+export const BEACH_POP_COLORS = [1, 3, 5] as const;
+export const BEACH_POP_INSTRUMENTS = [
+  "TFT19_Maracas",
+  "TFT19_Ukelele",
+  "TFT19_Bongos",
+  "TFT19_Panflute",
+  "TFT19_Rainstick",
+  "TFT19_Steeldrum",
+] as const;
+const BEACH_POP_DEFAULTS = ["TFT19_Maracas", "TFT19_Ukelele"] as const;
+const BEACH_POP_SET = new Set<string>(BEACH_POP_INSTRUMENTS);
+
+export function isBeachPopInstrument(id: string): boolean {
+  return BEACH_POP_SET.has(id);
+}
+
+export function beachPopInstrumentTarget(count: number): number {
+  return count >= 5 ? 2 : count >= 3 ? 1 : 0;
+}
+
+export function beachPopCount(units: readonly Unit[], assets?: Assets): number {
+  if (assets && assets.set !== 19) return 0;
+  const seen = new Set<string>();
+  let count = 0;
+  for (const unit of units) {
+    if (isBeachPopInstrument(unit.api_name) || seen.has(unit.api_name)) continue;
+    seen.add(unit.api_name);
+    const innate = assets?.champion_traits[unit.api_name]?.[BEACH_POP_TRAIT] ?? 0;
+    if (innate > 0) {
+      count += innate;
+    } else if (unit.items.some(item => item === BEACH_POP_EMBLEM || assets?.item_traits[item] === BEACH_POP_TRAIT)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function syncBeachPopInstruments(units: readonly Unit[], assets?: Assets): Unit[] {
+  if (assets && assets.set !== 19) return [...units];
+  const target = beachPopInstrumentTarget(beachPopCount(units, assets));
+  const current = units.filter(unit => isBeachPopInstrument(unit.api_name));
+  if (current.length === target) return [...units];
+  if (current.length > target) {
+    let drop = current.length - target;
+    const next = [...units];
+    for (let i = next.length - 1; i >= 0 && drop > 0; i--) {
+      if (isBeachPopInstrument(next[i].api_name)) {
+        next.splice(i, 1);
+        drop--;
+      }
+    }
+    return next;
+  }
+  const next = [...units];
+  const occupied = new Set(
+    next.map(unit => unit.board_index).filter((index): index is number => index != null && index >= 0 && index < 28),
+  );
+  const present = new Set(current.map(unit => unit.api_name));
+  const freeHex = () => {
+    for (let row = 3; row >= 0; row--) {
+      for (let col = 0; col < 7; col++) {
+        const index = row * 7 + col;
+        if (!occupied.has(index)) {
+          occupied.add(index);
+          return index;
+        }
+      }
+    }
+    return null;
+  };
+  let need = target - current.length;
+  for (const id of [...BEACH_POP_DEFAULTS, ...BEACH_POP_INSTRUMENTS]) {
+    if (need <= 0) break;
+    if (present.has(id)) continue;
+    const board_index = freeHex();
+    if (board_index == null) break;
+    present.add(id);
+    next.push({ api_name: id, stars: null, items: [], board_index });
+    need--;
+  }
+  return next;
+}
+
 export type TraitRow = { id: string; count?: number; tone: string; active: boolean };
 
 export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
   const counts = new Map<string, number>();
   const add = (id: string, value: number) => counts.set(id, (counts.get(id) ?? 0) + value);
   for (const [id, unit] of new Map(comp.units.map(unit => [unit.api_name, unit]))) {
+    if (isBeachPopInstrument(id)) continue;
+    const seen = new Set<string>();
     for (const [trait, value] of Object.entries(assets?.champion_traits[id] ?? {})) {
-      if (value > 0) add(trait, value);
+      if (value > 0) {
+        add(trait, value);
+        seen.add(trait);
+      }
     }
     for (const item of unit.items) {
-      const trait = assets?.item_traits[item];
-      if (trait) add(trait, 1);
+      const trait = assets?.item_traits[item] ?? (item === BEACH_POP_EMBLEM ? BEACH_POP_TRAIT : undefined);
+      if (trait && !seen.has(trait)) {
+        add(trait, 1);
+        seen.add(trait);
+      }
     }
   }
 
@@ -538,7 +633,9 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
   return Array.from(ids, id => {
     const report = reported.get(id);
     const count = report?.count ?? counts.get(id);
-    const breakpoints = assets?.trait_breakpoints[id];
+    const rawBreaks = assets?.trait_breakpoints[id];
+    const beachPopFallback = assets?.set === 19 && id === BEACH_POP_TRAIT && (!rawBreaks?.length || rawBreaks.every(n => n === 0));
+    const breakpoints = beachPopFallback ? BEACH_POP_BREAKPOINTS : rawBreaks;
     let level = (report?.level ?? 0) - 1;
     if (!report && breakpoints?.length && count != null) {
       level = -1;
@@ -552,7 +649,7 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
       });
     }
     const active = level >= 0;
-    const color = assets?.trait_colors[id]?.[level];
+    const color = (beachPopFallback ? BEACH_POP_COLORS : assets?.trait_colors[id])?.[level];
     const tone = active ? breakpointTone(color, level) : "inactive";
     return { id, count, tone, active };
   })

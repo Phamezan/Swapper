@@ -9,7 +9,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import {
-  assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, tierGroup,
+  assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
   type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow,
 } from "./model";
 
@@ -137,6 +137,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
       : `${comp.tier} tier`
     : null;
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
+  const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
   const alts = comp.alt_builds ?? [];
   const description = comp.description?.trim();
   return <div className="tft-detail" onKeyDown={event => {
@@ -172,7 +173,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         <section className="tft-board-open">
           <header><h2>{hasPositions ? "Final board" : "Final roster"}</h2>{hasPositions && <small>Front row at the top</small>}</header>
           <div className="tft-detail-stage">
-            <div className="tft-detail-board"><Board units={comp.units} assets={assets} id={comp.id} detail /></div>
+            <div className="tft-detail-board"><Board units={boardUnits} assets={assets} id={comp.id} detail /></div>
           </div>
           {traits.length > 0 && <div className="tft-traits">
             {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}

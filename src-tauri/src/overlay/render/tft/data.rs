@@ -52,7 +52,10 @@ fn shop_pickers_require_positive_cost_and_a_known_positive_trait() {
 impl Panel {
     pub fn receive(&mut self, update: Update) {
         match update {
-            Update::Catalog(c) => self.catalog = Some(*c),
+            Update::Catalog(c) => {
+                self.catalog = Some(*c);
+                self.sync_beach_pop();
+            }
             Update::Guide(id, Some(guide)) if self.pin.as_ref() == Some(&id) => {
                 self.guide = Some(guide);
                 if !self.edited {

@@ -2,6 +2,63 @@ use crate::overlay::TftSettings;
 use crate::tft::{auto_place, model::*};
 use std::collections::{BTreeMap, BTreeSet};
 
+// Set 19 Beach Pop (DA_OceanSong19): 3 -> 1 instrument, 5 -> 2 instruments, 7 -> still 2 (Ocean Breeze).
+pub(super) const BEACH_POP_TRAIT: &str = "DA_OceanSong19";
+pub(super) const BEACH_POP_EMBLEM: &str = "DA_Oceansong19_Emblem";
+pub(super) const BEACH_POP_BREAKPOINTS: [u8; 3] = [3, 5, 7];
+pub(super) const BEACH_POP_COLORS: [u8; 3] = [1, 3, 5];
+pub(super) const BEACH_POP_INSTRUMENTS: [&str; 6] = [
+    "TFT19_Maracas",
+    "TFT19_Ukelele",
+    "TFT19_Bongos",
+    "TFT19_Panflute",
+    "TFT19_Rainstick",
+    "TFT19_Steeldrum",
+];
+const BEACH_POP_DEFAULTS: [&str; 2] = ["TFT19_Maracas", "TFT19_Ukelele"];
+
+pub(super) fn is_beach_pop_instrument(id: &str) -> bool {
+    BEACH_POP_INSTRUMENTS.contains(&id)
+}
+
+pub(super) fn beach_pop_instrument_target(count: u32) -> usize {
+    if count >= 5 {
+        2
+    } else if count >= 3 {
+        1
+    } else {
+        0
+    }
+}
+
+pub(super) fn beach_pop_count(units: &[Unit], catalog: &Catalog) -> u32 {
+    if catalog.assets.set != 19 {
+        return 0;
+    }
+    let mut seen = BTreeSet::new();
+    let mut count = 0u32;
+    for unit in units {
+        if is_beach_pop_instrument(&unit.api_name) || !seen.insert(unit.api_name.as_str()) {
+            continue;
+        }
+        let innate = catalog
+            .champion_traits
+            .get(&unit.api_name)
+            .and_then(|traits| traits.get(BEACH_POP_TRAIT))
+            .copied()
+            .unwrap_or(0);
+        if innate > 0 {
+            count += u32::from(innate);
+        } else if unit.items.iter().any(|item| {
+            item == BEACH_POP_EMBLEM
+                || catalog.item_traits.get(item).map(String::as_str) == Some(BEACH_POP_TRAIT)
+        }) {
+            count += 1;
+        }
+    }
+    count
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub(super) enum Tab {
     #[default]
@@ -139,7 +196,7 @@ impl Panel {
     }
 
     pub fn playable(&self, id: &str) -> bool {
-        self.catalog.as_ref().is_none_or(|c| c.shop_champion(id))
+        !is_beach_pop_instrument(id) && self.catalog.as_ref().is_none_or(|c| c.shop_champion(id))
     }
 
     pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
@@ -184,8 +241,77 @@ impl Panel {
             unit.board_index = unit.board_index.filter(|&i| i < 28 && occupied.insert(i));
         }
         auto_place(&mut self.units, None, self.catalog.as_ref());
+        self.sync_beach_pop();
         self.offsets[Tab::Plan as usize] = 0;
         self.edited = false;
+    }
+
+    pub(super) fn sync_beach_pop(&mut self) {
+        let Some(catalog) = &self.catalog else {
+            return;
+        };
+        if catalog.assets.set != 19 {
+            return;
+        }
+        let target = beach_pop_instrument_target(beach_pop_count(&self.units, catalog));
+        let current = self
+            .units
+            .iter()
+            .filter(|u| is_beach_pop_instrument(&u.api_name))
+            .count();
+        if current == target {
+            return;
+        }
+        if current > target {
+            let mut drop = current - target;
+            let mut i = self.units.len();
+            while i > 0 && drop > 0 {
+                i -= 1;
+                if is_beach_pop_instrument(&self.units[i].api_name) {
+                    self.units.remove(i);
+                    drop -= 1;
+                }
+            }
+            return;
+        }
+        let mut occupied = [false; 28];
+        let mut present = BTreeSet::new();
+        for u in &self.units {
+            if let Some(idx) = u.board_index.filter(|&i| i < 28) {
+                occupied[idx as usize] = true;
+            }
+            if is_beach_pop_instrument(&u.api_name) {
+                present.insert(u.api_name.clone());
+            }
+        }
+        let mut need = target - current;
+        for id in BEACH_POP_DEFAULTS
+            .into_iter()
+            .chain(BEACH_POP_INSTRUMENTS.into_iter())
+        {
+            if need == 0 {
+                break;
+            }
+            if present.contains(id) {
+                continue;
+            }
+            let Some(cell) = (0..4)
+                .rev()
+                .flat_map(|row| (0..7).map(move |col| (row * 7 + col) as u8))
+                .find(|&idx| !occupied[idx as usize])
+            else {
+                break;
+            };
+            occupied[cell as usize] = true;
+            present.insert(id.to_owned());
+            self.units.push(Unit {
+                api_name: id.to_owned(),
+                stars: None,
+                items: Vec::new(),
+                board_index: Some(cell),
+            });
+            need -= 1;
+        }
     }
 
     pub fn at(&self, cell: u8) -> Option<&Unit> {
@@ -224,9 +350,15 @@ impl Panel {
         }
         if right {
             if let Cell(i) = action {
+                if self.at(i).is_some_and(|u| is_beach_pop_instrument(&u.api_name)) {
+                    return;
+                }
                 let count = self.units.len();
                 self.units.retain(|u| u.board_index != Some(i));
-                self.edited |= count != self.units.len();
+                if count != self.units.len() {
+                    self.edited = true;
+                    self.sync_beach_pop();
+                }
             }
             return;
         }
@@ -248,6 +380,7 @@ impl Panel {
                     }
                     self.edited = true;
                 }
+                self.sync_beach_pop();
                 self.query.clear();
                 self.offsets[Tab::Plan as usize] = 0;
             }
@@ -399,7 +532,37 @@ impl Panel {
             }
             Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
             Cell(cell) => {
-                if drop_cell.is_none() && self.at(cell).is_some_and(|u| !self.playable(&u.api_name)) { return; }
+                if drop_cell.is_none() {
+                    if let Some(current_id) = self
+                        .at(cell)
+                        .filter(|u| is_beach_pop_instrument(&u.api_name))
+                        .map(|u| u.api_name.clone())
+                    {
+                        let other: BTreeSet<&str> = self
+                            .units
+                            .iter()
+                            .filter(|u| u.board_index != Some(cell) && is_beach_pop_instrument(&u.api_name))
+                            .map(|u| u.api_name.as_str())
+                            .collect();
+                        let pos = BEACH_POP_INSTRUMENTS
+                            .iter()
+                            .position(|&id| id == current_id)
+                            .unwrap_or(0);
+                        if let Some(&next) = (1..BEACH_POP_INSTRUMENTS.len())
+                            .map(|step| &BEACH_POP_INSTRUMENTS[(pos + step) % BEACH_POP_INSTRUMENTS.len()])
+                            .find(|&&id| !other.contains(id))
+                        {
+                            if let Some(u) = self.units.iter_mut().find(|u| u.board_index == Some(cell)) {
+                                u.api_name = next.to_owned();
+                                self.edited = true;
+                            }
+                        }
+                        return;
+                    }
+                    if self.at(cell).is_some_and(|u| !self.playable(&u.api_name)) {
+                        return;
+                    }
+                }
                 self.edited = true;
                 for u in &mut self.units {
                     if u.board_index == Some(cell) {
@@ -417,6 +580,7 @@ impl Panel {
                 if let Some(i) = self.units.iter().position(|u| u.api_name == id) {
                     if drop_cell.is_none() {
                         self.units.remove(i);
+                        self.sync_beach_pop();
                         self.edited = true;
                     }
                     return;
@@ -438,6 +602,7 @@ impl Panel {
                     board_index,
                 });
                 auto_place(&mut self.units, None, self.catalog.as_ref());
+                self.sync_beach_pop();
                 self.edited = true;
             }
         }
@@ -510,5 +675,139 @@ mod tests {
         assert_eq!(p.units.len(), 1);
         p.act(Clear, None, false);
         assert!(p.units.is_empty());
+    }
+
+    #[test]
+    fn beach_pop_spawns_and_removes_instruments_across_breakpoints_without_duplicates() {
+        let mut p = Panel::default();
+        let beach_units = [
+            "DA_Taric19",
+            "DA_Zoe19",
+            "DA_Ashe19",
+            "DA_Renekton19",
+            "DA_Syndra19",
+            "DA_Graves19",
+            "DA_Zac19",
+        ];
+        let mut champs = serde_json::Map::new();
+        let mut costs = serde_json::Map::new();
+        let mut champ_traits = serde_json::Map::new();
+        for id in beach_units {
+            champs.insert(id.into(), serde_json::json!({"name": id}));
+            costs.insert(id.into(), serde_json::json!(2));
+            champ_traits.insert(id.into(), serde_json::json!({ BEACH_POP_TRAIT: 1 }));
+        }
+        champs.insert("DA_Vayne19".into(), serde_json::json!({"name": "Vayne"}));
+        costs.insert("DA_Vayne19".into(), serde_json::json!(4));
+        champ_traits.insert("DA_Vayne19".into(), serde_json::json!({"DA_Trickshot19": 1}));
+        for id in BEACH_POP_INSTRUMENTS {
+            champs.insert(id.into(), serde_json::json!({"name": id}));
+            costs.insert(id.into(), serde_json::json!(0));
+        }
+        p.catalog = Some(
+            serde_json::from_value(serde_json::json!({
+                "assets": {
+                    "set": 19,
+                    "champions": champs,
+                    "traits": {
+                        BEACH_POP_TRAIT: {"name": "Beach Pop"},
+                        "DA_Trickshot19": {"name": "Trickshot"}
+                    },
+                    "items": {
+                        BEACH_POP_EMBLEM: {"name": "Beach Pop Emblem"}
+                    },
+                    "augments": {},
+                    "wisps": {},
+                    "champion_costs": costs
+                },
+                "champion_traits": champ_traits,
+                "trait_breakpoints": { BEACH_POP_TRAIT: [0], "DA_Trickshot19": [2] },
+                "item_traits": { BEACH_POP_EMBLEM: BEACH_POP_TRAIT },
+                "augment_tiers": {},
+                "legends": []
+            }))
+            .unwrap(),
+        );
+
+        let instruments = |panel: &Panel| -> Vec<(String, Option<u8>)> {
+            panel
+                .units
+                .iter()
+                .filter(|u| is_beach_pop_instrument(&u.api_name))
+                .map(|u| (u.api_name.clone(), u.board_index))
+                .collect()
+        };
+
+        // 2 Beach Pop -> 0 instruments.
+        p.act(Add("DA_Taric19".into()), Some(0), false);
+        p.act(Add("DA_Zoe19".into()), Some(1), false);
+        assert!(instruments(&p).is_empty());
+        assert_eq!(p.roll_units().count(), 2);
+
+        // 2 -> 3 Beach Pop -> spawns Maracas on back row (hex 21); unit count stays 3.
+        p.act(Add("DA_Ashe19".into()), Some(2), false);
+        assert_eq!(instruments(&p), vec![("TFT19_Maracas".into(), Some(21))]);
+        assert_eq!(p.roll_units().count(), 3);
+
+        // Drag Maracas to hex 10, then 3 -> 5 (4th champ + emblem on Vayne): keeps Maracas at 10, adds Ukelele on back row 21.
+        p.act(Cell(21), Some(10), false);
+        assert_eq!(instruments(&p), vec![("TFT19_Maracas".into(), Some(10))]);
+        p.act(Add("DA_Renekton19".into()), Some(3), false);
+        assert_eq!(instruments(&p), vec![("TFT19_Maracas".into(), Some(10))]);
+        p.act(Add("DA_Vayne19".into()), Some(4), false);
+        p.act(ItemSlot(Some((4, 0))), None, false);
+        p.act(Equip(Some(BEACH_POP_EMBLEM.into())), None, false);
+        assert_eq!(
+            instruments(&p),
+            vec![
+                ("TFT19_Maracas".into(), Some(10)),
+                ("TFT19_Ukelele".into(), Some(21)),
+            ]
+        );
+        assert_eq!(p.roll_units().count(), 5);
+
+        // 5 -> 7 Beach Pop -> NO 3rd instrument.
+        p.act(Add("DA_Syndra19".into()), Some(5), false);
+        p.act(Add("DA_Graves19".into()), Some(6), false);
+        assert_eq!(instruments(&p).len(), 2);
+        assert_eq!(p.roll_units().count(), 7);
+
+        // 7 -> 4 Beach Pop -> removes newest (Ukelele), keeps Maracas where dragged (hex 10).
+        p.act(Add("DA_Graves19".into()), None, false);
+        p.act(Add("DA_Syndra19".into()), None, false);
+        p.act(Add("DA_Vayne19".into()), None, false);
+        assert_eq!(instruments(&p), vec![("TFT19_Maracas".into(), Some(10))]);
+        assert_eq!(p.roll_units().count(), 4);
+
+        // 4 -> 5 -> 2 Beach Pop -> drops all instruments.
+        p.act(Add("DA_Syndra19".into()), Some(5), false);
+        assert_eq!(instruments(&p).len(), 2);
+        p.act(Add("DA_Syndra19".into()), None, false);
+        p.act(Add("DA_Renekton19".into()), None, false);
+        p.act(Add("DA_Ashe19".into()), None, false);
+        assert!(instruments(&p).is_empty());
+        assert_eq!(p.roll_units().count(), 2);
+
+        // Loaded comp with 3 Beach Pop + pre-existing Maracas gets no duplicate.
+        p.guide = Some(
+            serde_json::from_value(serde_json::json!({
+                "id": "demo:vayne-graves",
+                "name": "Vayne Graves",
+                "source": "TFTAcademy",
+                "source_url": "",
+                "set": 19,
+                "units": [
+                    {"api_name": "DA_Taric19", "stars": 2, "items": [], "board_index": 0},
+                    {"api_name": "DA_Graves19", "stars": 2, "items": [], "board_index": 2},
+                    {"api_name": "DA_Zac19", "stars": 2, "items": [], "board_index": 3},
+                    {"api_name": "TFT19_Maracas", "stars": null, "items": [], "board_index": 11}
+                ],
+                "traits": []
+            }))
+            .unwrap(),
+        );
+        p.restore();
+        assert_eq!(instruments(&p), vec![("TFT19_Maracas".into(), Some(11))]);
+        assert_eq!(p.roll_units().count(), 3);
     }
 }
