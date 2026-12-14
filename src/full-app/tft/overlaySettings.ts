@@ -2,7 +2,7 @@
 
 export const TFT_SCALES = [80, 100, 125, 150] as const;
 export const TFT_OPACITIES = [60, 75, 85, 100] as const;
-export const TFT_SOURCES = ["TFTAcademy", "MetaTFT", "TFT Handbook"] as const;
+export const TFT_SOURCES = ["TFTAcademy", "MetaTFT", "TFT Handbook", "Experimental"] as const;
 
 export type TftSource = (typeof TFT_SOURCES)[number];
 export type TftSide = "left" | "right";

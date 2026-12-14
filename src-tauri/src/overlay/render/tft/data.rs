@@ -181,6 +181,7 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
         Some("metatft") => Some(Source::MetaTft),
         Some("tfthandbook") => Some(Source::TftHandbook),
         Some("lacasita") => Some(Source::LaCasita),
+        Some("experimental") => Some(Source::Experimental),
         _ => None,
     };
     let comp = match tft::tft_comp_detail(id.clone()).await {

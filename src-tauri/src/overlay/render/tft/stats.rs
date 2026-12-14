@@ -884,6 +884,7 @@ fn source_rank(source: Source) -> usize {
         Source::MetaTft => 1,
         Source::TftHandbook => 2,
         Source::LaCasita => 3,
+        Source::Experimental => 4,
     }
 }
 
@@ -893,6 +894,7 @@ fn source_label(source: Source) -> &'static str {
         Source::TftAcademy => "TFTAcademy",
         Source::TftHandbook => "TFT Handbook",
         Source::LaCasita => "La Casita",
+        Source::Experimental => "Experimental",
     }
 }
 
@@ -1487,6 +1489,8 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
         alt_builds: vec![],
         variant_group: None,
         variant_order: None,
+        description: None,
+        found_at: None,
     };
     let comps = vec![
         comp("1", "Kayle Reroll", Some("A"), Source::LaCasita, &["DA_Kayle19", "DA_Vi19"]),

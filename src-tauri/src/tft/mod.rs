@@ -34,6 +34,8 @@ const META_AUGMENTS: &str = "https://api-hc.metatft.com/tft-stat-api/augments_ti
 const HANDBOOK_AUGMENTS: &str = "https://tfthandbook.com/api/airtable/s-tier-augments";
 const HANDBOOK_COMPS: &str = "https://tfthandbook.com/api/airtable/comps";
 const CASITA_COMPS: &str = "https://lacasitadeltft.com/en/tierlist/comps";
+const EXPERIMENTAL_COMPS: &str = "https://raw.githubusercontent.com/Phamezan/Swapper/main/src-tauri/resources/tft/experimental-comps.json";
+const BUNDLED_EXPERIMENTAL_COMPS: &str = include_str!("../../resources/tft/experimental-comps.json");
 const MAX_BODY: usize = 2 * 1024 * 1024;
 const MAX_POSITION_BATCH: usize = 24;
 const POSITION_CONCURRENCY: usize = 6;
@@ -44,6 +46,7 @@ static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
 static CASITA_COMPS_CACHE: Cache = Cache::new("lacasita-comps.json");
 static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json");
 static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
+static EXPERIMENTAL_COMPS_CACHE: Cache = Cache::new("experimental-comps.json");
 static META_POSITIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CASITA_DETAIL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
@@ -362,6 +365,34 @@ async fn handbook_comps(
         .await
 }
 
+fn bundled_experimental_comps() -> Result<Vec<Comp>, String> {
+    let data: Value = serde_json::from_str(BUNDLED_EXPERIMENTAL_COMPS)
+        .map_err(|error| format!("Invalid bundled experimental TFT comps: {error}"))?;
+    parse::experimental_comps(&data)
+}
+
+async fn experimental_comps(root: &Path, refresh: bool) -> Result<Entry<Vec<Comp>>, String> {
+    let now_secs = now();
+    let result = EXPERIMENTAL_COMPS_CACHE
+        .load_entry(root, refresh, now_secs, async {
+            let data = get_json(EXPERIMENTAL_COMPS).await?;
+            parse::experimental_comps(&data)
+        })
+        .await;
+    if refresh {
+        return result;
+    }
+    result.or_else(|error| {
+        bundled_experimental_comps()
+            .map(|data| Entry {
+                fetched_at: now_secs,
+                data,
+                stale: true,
+            })
+            .map_err(|bundled_error| format!("{error}. {bundled_error}"))
+    })
+}
+
 async fn casita_detail(root: &Path, slug: &str) -> Result<Comp, String> {
     let existing = match read_casita_details(root).entries.remove(slug) {
         Some(entry) if now().checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL) => {
@@ -557,18 +588,21 @@ pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, Strin
         Some(Source::LaCasita) => Ok(casita_comps(&root, false, None).await?.data),
         Some(Source::MetaTft) => Ok(meta_comps(&root, false, None).await?.data),
         Some(Source::TftHandbook) => Ok(handbook_comps(&root, false, None).await?.data),
+        Some(Source::Experimental) => Ok(experimental_comps(&root, false).await?.data),
         None => {
-            let (academy, casita, meta, handbook) = tokio::join!(
+            let (academy, casita, meta, handbook, experimental) = tokio::join!(
                 academy_comps(&root, false, None),
                 casita_comps(&root, false, None),
                 meta_comps(&root, false, None),
                 handbook_comps(&root, false, None),
+                experimental_comps(&root, false),
             );
             available([
                 academy.map(|entry| entry.data),
                 casita.map(|entry| entry.data),
                 meta.map(|entry| entry.data),
                 handbook.map(|entry| entry.data),
+                experimental.map(|entry| entry.data),
             ])
         }
     }
@@ -591,6 +625,7 @@ pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, St
         Source::LaCasita => casita_comps(&root, false, None).await,
         Source::MetaTft => meta_comps(&root, false, None).await,
         Source::TftHandbook => handbook_comps(&root, false, None).await,
+        Source::Experimental => experimental_comps(&root, false).await,
     }
 }
 
@@ -739,11 +774,12 @@ pub(crate) async fn tft_refresh() -> Result<(), String> {
     let root = cache_root()?;
     let assets = catalog(&root, true).await;
     let loaded = assets.as_ref().ok();
-    let (academy, casita, meta, handbook, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
+    let (academy, casita, meta, handbook, experimental, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
         academy_comps(&root, true, loaded),
         casita_comps(&root, true, loaded),
         meta_comps(&root, true, loaded),
         handbook_comps(&root, true, loaded),
+        experimental_comps(&root, true),
         item_tiers(&root, true),
         provider_ratings(&root, true, loaded),
     );
@@ -753,6 +789,7 @@ pub(crate) async fn tft_refresh() -> Result<(), String> {
         casita.err(),
         meta.err(),
         handbook.err(),
+        experimental.err(),
         items.err(),
         academy_ratings.err(),
         meta_ratings.err(),

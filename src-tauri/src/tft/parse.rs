@@ -639,6 +639,8 @@ fn casita_comp(
         alt_builds: detail.then(|| casita_alt_builds(comp, index)).unwrap_or_default(),
         variant_group: text(&comp["variantGroupId"]).map(str::to_owned),
         variant_order: number(&comp["variantOrder"]),
+        description: None,
+        found_at: None,
     })
 }
 
@@ -791,9 +793,27 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             alt_builds: Vec::new(),
             variant_group: None,
             variant_order: None,
+            description: None,
+            found_at: None,
         });
     }
     nonempty(comps, "TFT Handbook comps")
+}
+
+pub(super) fn experimental_comps(data: &Value) -> Result<Vec<Comp>, String> {
+    let rows = data
+        .as_array()
+        .ok_or_else(|| "Experimental comps payload is not a JSON array".to_string())?;
+    let mut comps = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        match serde_json::from_value::<Comp>(row.clone()) {
+            Ok(comp) => comps.push(comp),
+            Err(error) => {
+                eprintln!("Skipping invalid experimental comp at index {index}: {error}");
+            }
+        }
+    }
+    Ok(comps)
 }
 
 pub(super) fn academy_set(champions: &Value) -> Result<u32, String> {
@@ -1133,6 +1153,8 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 alt_builds: academy_units(&row["altBuilds"]),
                 variant_group: None,
                 variant_order: None,
+                description: None,
+                found_at: None,
             })
         })
         .collect();
@@ -1315,6 +1337,8 @@ pub(super) fn meta_comps(
                 alt_builds: Vec::new(),
                 variant_group: None,
                 variant_order: None,
+                description: None,
+                found_at: None,
             })
         })
         .collect();
