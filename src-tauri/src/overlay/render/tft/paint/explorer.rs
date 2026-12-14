@@ -17,7 +17,7 @@ impl Canvas<'_> {
         if let Some(key) = loaded {
             self.icon(b, key)?;
             if dimmed {
-                self.slab(b, 3, 0x8c0c0c0f, None)?;
+                self.slab(b, 3, 0x480c0c0f, None)?;
             }
             Ok(())
         } else {
@@ -56,9 +56,12 @@ impl Canvas<'_> {
                     }
                 }
             };
-            if self.hit([13, y, 400, 38], Explore(edit)) {
-                self.pane([13, y, 400, 38], 4, HOVER, None)?;
+            let hot = self.hit([13, y, 400, 38], Explore(edit));
+            if hot || (q.is_empty() && y == y_start && self.hover.is_none()) {
+                self.wash([13,y,400,38], 0x383c986f, 0x091b5939, true)?;
+                self.fill([13,y,3,38], SAGE)?;
             }
+            self.fill([13,y+37,400,1], LINE)?;
             let icon_b = [18, y + 5, 28, 28];
             match hit.kind {
                 SearchKind::Unit => {
@@ -78,7 +81,7 @@ impl Canvas<'_> {
             } else {
                 INK
             };
-            self.label([56, y, 276, 38], &hit.name, 14, color, false)?;
+            self.text([56, y, 276, 38], &hit.name, 14, true, color, false)?;
             let tag = match hit.kind {
                 SearchKind::Unit => "Unit",
                 SearchKind::Trait => "Trait",
@@ -95,23 +98,20 @@ impl Canvas<'_> {
         if !p.stats.history.is_empty() {
             self.button([310, 49, 64, 32], "Undo", Explore(Edit::Undo), false)?;
         }
-        self.search(98, 400)?;
-        #[cfg(feature = "d2d")]
-        if let Target::Gpu(g) = self.surface {
-            g.miso(self.rect([189, 130 + gpu::ui::HEADING_GAP, 48, 52]))?;
+        self.search(97, 400)?;
+        let Some(c) = &p.catalog else { return self.empty(142); };
+        let mut bottom = 137;
+        if !p.query.trim().is_empty() {
+            let hits = stats::search_catalog(c, &p.query);
+            self.draw_search_hits(bottom, &hits, "No matching unit, trait or item")?;
+            bottom += 38 * (hits.len() as i32).max(1);
         }
-        let Some(c) = &p.catalog else {
-            return if p.query.trim().is_empty() {
-                Ok(())
-            } else {
-                self.empty(146)
-            };
-        };
-        if p.query.trim().is_empty() {
-            return Ok(());
+        let top = self.height - 172;
+        if top >= bottom {
+            self.miso(top, Miso::Sit)?;
+            self.label([13,top+110,400,22], "Type a unit, trait or item to query placement deltas", 12, MUTED, true)?;
         }
-        let hits = stats::search_catalog(c, &p.query);
-        self.draw_search_hits(138, &hits, "No matching unit, trait or item")
+        Ok(())
     }
 
     pub(super) fn explorer(&mut self) -> Result<(), String> {
@@ -135,23 +135,14 @@ impl Canvas<'_> {
             return self.empty(130);
         };
 
-        let mut y = 94;
+        let mut y = 87;
         for (idx, u) in q.units.iter().enumerate() {
             let focused = idx == q.active;
-            let card = [13, y, 400, 50];
-            self.pane(
-                card,
-                6,
-                RAISED,
-                Some(if focused && q.units.len() > 1 {
-                    SAGE_BORDER
-                } else {
-                    LINE
-                }),
-            )?;
-            if focused && q.units.len() > 1 {
-                self.fill([14, y + 6, 2, 38], SAGE)?;
+            if focused {
+                self.wash([2,y,422,52], 0x42399173, 0x07142927, true)?;
+                self.fill([2,y,2,52], SAGE)?;
             }
+            self.fill([2,y+51,422,1], LINE)?;
             let portrait_action = if focused {
                 Explore(Edit::Pick(Picker::ReplaceUnit(idx)))
             } else {
@@ -188,7 +179,7 @@ impl Canvas<'_> {
                     self.fill([bx, y + 26, 1, 18], SLAB_LINE)?;
                 }
                 if on {
-                    self.slab(sb, 3, SAGE_FILL, Some(SAGE_BORDER))?;
+                    self.fill(sb, SAGE)?;
                 } else if hot {
                     self.pane(inset(sb, 1), 2, HOVER, None)?;
                 }
@@ -197,7 +188,7 @@ impl Canvas<'_> {
                     &n.to_string(),
                     12,
                     if on {
-                        SAGE_INK
+                        RAIL
                     } else if hot {
                         INK
                     } else {
@@ -208,7 +199,7 @@ impl Canvas<'_> {
                 self.glyph(
                     [bx + 17, y + 30, 10, 10],
                     Glyph::Star,
-                    if on { GOLD } else { stats::dim_color(GOLD) },
+                    if on { RAIL } else { GOLD },
                 )?;
             }
 
@@ -252,7 +243,7 @@ impl Canvas<'_> {
                 self.pane(rm, 4, HOVER, None)?;
             }
             self.glyph(inset(rm, 5), Glyph::Cross, if rm_hot { SAGE } else { TEXT_3 })?;
-            y += 55;
+            y += 52;
         }
 
         // Trait and standalone board-item filter chips.
@@ -504,7 +495,8 @@ impl Canvas<'_> {
 
         // ---------- Summary Strip + Rank Trigger + Days Segmented Toggle (docs/design.md) ----------
         let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
-        self.pane([2, y, 422, 60], 0, SLAB, None)?;
+        self.wash([2,y,422,60], 0xcd075461, 0x99203848, true)?;
+        for x in [87, 167] { self.fill([x, y+9, 1, 42], LINE)?; }
         self.fill([2, y, 422, 1], SLAB_LINE)?;
         self.fill([2, y + 59, 422, 1], SLAB_LINE)?;
 
@@ -517,9 +509,9 @@ impl Canvas<'_> {
         let caption = 12;
         #[cfg(feature = "d2d")]
         let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
-        self.label([13, y + 6, 74, 16], "Games", caption, TEXT_3, false)?;
+        self.label([13, y + 6, 74, 16], "Games", caption, MUTED, false)?;
         self.label([13, y + 23, 74, 30], &games_text, 20, INK, false)?;
-        self.label([92, y + 6, 76, 16], "Avg place", caption, TEXT_3, false)?;
+        self.label([92, y + 6, 76, 16], "Avg place", caption, MUTED, false)?;
         self.label([92, y + 23, 76, 30], &avg_text, 20, avg_color, false)?;
 
         // Rank trigger styled after React RankPicker (.fa-rank-trigger) + Hairline Architect.
@@ -566,36 +558,9 @@ impl Canvas<'_> {
         // Sample days: hairline-joined 3-segment toggle (docs/design.md §8).
         let seg_box = [312, y + 6, 101, 28];
         self.pane(seg_box, 3, DEEP_WELL, Some(LINE))?;
-        let widths = [33, 34, 34];
-        let mut sx = seg_box[0];
         for (i, &days) in stats::DAYS.iter().enumerate() {
-            let w = widths[i];
-            let sb = [sx, seg_box[1], w, seg_box[3]];
-            let hot = self.hit(sb, Explore(Edit::Days(days)));
-            let on = q.days == days;
-            if i > 0 {
-                self.fill([sx, seg_box[1] + 1, 1, seg_box[3] - 2], SLAB_LINE)?;
-            }
-            if on {
-                self.slab(sb, 3, SAGE_FILL, Some(SAGE_BORDER))?;
-            } else if hot {
-                self.pane(inset(sb, 1), 2, HOVER, None)?;
-            }
-            let text = format!("{days}d");
-            self.label(
-                sb,
-                &text,
-                12,
-                if on {
-                    SAGE_INK
-                } else if hot {
-                    INK
-                } else {
-                    MUTED
-                },
-                true,
-            )?;
-            sx += w;
+            let b = [312 + i as i32 * 34, y + 6, 34, 28];
+            self.choice(b, &format!("{days}d"), Explore(Edit::Days(days)), q.days == days, MUTED)?;
         }
 
         // Clean spaced metadata row — no middle-dot chains (docs/design.md §6).
@@ -624,93 +589,49 @@ impl Canvas<'_> {
         }
         y += 66;
 
-        // ---------- Crest Hardware Dock (docs/design.md §8 & Picker.tsx reference) ----------
+        let before_results = self.hits.len();
+        self.results(y)?;
         if filter_open {
-            let dock = [13, y, 400, 130];
-            self.popover(dock, SLAB, SLAB_LINE)?;
-            self.fill([dock[0] + 8, dock[1] + 1, dock[2] - 16, 1], 0x12ffffff)?;
-
-            // Recessed obsidian key well (#0c0c0f).
-            let well = [21, y + 8, 384, 86];
-            self.pane(well, 6, DEEP_WELL, Some(0xff08080a))?;
-            self.fill([well[0] + 6, well[1] + well[3], well[2] - 12, 1], 0x0dffffff)?;
-
-            let preview = match self.hover {
-                Some(Explore(Edit::Rank(r))) => r,
-                _ => q.rank,
-            };
-
-            // 3x2 pad of ranked brackets with official crests + full tier names (no abbreviations).
-            for (i, rank) in Rank::ALL[1..].iter().copied().enumerate() {
-                let col = (i % 3) as i32;
-                let row = (i / 3) as i32;
-                let b = [26 + col * 126, y + 14 + row * 38, 122, 34];
-                self.hit(b, Explore(Edit::Rank(rank)));
-                let is_preview = rank == preview;
-                let is_selected = rank == q.rank;
-                let excluded = preview != Rank::All && rank.order() < preview.order();
-                if is_preview {
-                    self.pane(
-                        b,
-                        4,
-                        mix_rgb(rank.accent(), WELL, 56),
-                        Some(mix_rgb(rank.accent(), LINE, 145)),
-                    )?;
-                    self.fill([b[0] + 6, b[1] + 1, b[2] - 12, 1], 0x18ffffff)?;
-                } else if is_selected {
-                    self.pane(b, 4, WELL, Some(mix_rgb(rank.accent(), LINE, 85)))?;
-                }
-                self.rank_crest([b[0] + 8, b[1] + 7, 20, 20], rank, excluded)?;
-                let text_color = if is_preview || is_selected {
-                    INK
-                } else if excluded {
-                    0xff62626c
-                } else {
-                    MUTED
-                };
-                let label = 13;
-                #[cfg(feature = "d2d")]
-                let label = match self.surface { Target::Gpu(_) => gpu::ui::LABEL, _ => label };
-                self.label([b[0] + 32, b[1], 86, 34], rank.label(), label, text_color, false)?;
-            }
-
-            // Dock footer: Hairline Architect "All ranks" key + live bracket range readout.
-            let all_b = [21, y + 100, 108, 22];
-            let all_hot = self.hit(all_b, Explore(Edit::Rank(Rank::All)));
-            let all_on = q.rank == Rank::All;
-            self.pane(
-                all_b,
-                3,
-                if all_hot {
-                    HOVER
-                } else if all_on {
-                    WELL
-                } else {
-                    DEEP_WELL
-                },
-                Some(if all_on {
-                    SAGE_BORDER
-                } else if all_hot {
-                    LINE
-                } else {
-                    SLAB_LINE
-                }),
-            )?;
-            if all_on {
-                self.slab(all_b, 3, SAGE_FILL, Some(SAGE_BORDER))?;
-            }
-            self.rank_crest([all_b[0] + 7, all_b[1] + 4, 14, 14], Rank::All, false)?;
-            self.label(
-                [all_b[0] + 25, all_b[1], 78, 22],
-                Rank::All.label(),
-                12,
-                if all_on { SAGE_INK } else if all_hot { INK } else { MUTED },
-                false,
-            )?;
-            self.label([136, y + 100, 269, 22], preview.range_label(), 12, TEXT_3, false)?;
-            y += 138;
+            // Modal sheet draws last. Covered results must also leave keyboard navigation.
+            self.flush()?;
+            self.hits.truncate(before_results);
+            let top = y.min(self.height - 112);
+            self.hits.retain(|(b, _)| b[1] + b[3] <= top);
+            self.hit([2, top, 422, self.height-top], Explore(Edit::Pick(Picker::Filter)));
+            self.rank_sheet(top, q.rank)?;
         }
+        Ok(())
+    }
 
+    fn rank_sheet(&mut self, y: i32, selected: Rank) -> Result<(), String> {
+        self.popover([11, y, 404, 106], SLAB, SLAB_LINE)?;
+        self.fill([12, y+1, 402, 2], selected.accent())?;
+        let preview = match self.hover {
+            Some(Explore(Edit::Rank(r))) => r,
+            _ => selected,
+        };
+        let label = 13;
+        #[cfg(feature = "d2d")]
+        let label = match self.surface { Target::Gpu(_) => gpu::ui::LABEL, _ => label };
+        for (i, rank) in Rank::ALL[1..].iter().copied().enumerate() {
+            let x = 21 + i as i32 % 3 * 128;
+            let top = y + 7 + i as i32 / 3 * 32;
+            let b = [x, top, 128, 32];
+            let hot = self.hit(b, Explore(Edit::Rank(rank)));
+            let on = rank == selected;
+            self.slab(b, 1, if on { SAGE } else if hot { HOVER } else { DEEP_WELL }, Some(LINE))?;
+            self.rank_crest([x+8, top+7, 20, 20], rank, !on && rank.order() < preview.order())?;
+            self.text([x+34,top,91,32], rank.label(), label, on, if on { RAIL } else { INK }, false)?;
+        }
+        self.choice([21,y+76,80,24], Rank::All.label(), Explore(Edit::Rank(Rank::All)), selected == Rank::All, INK)?;
+        self.label([112,y+76,290,24], preview.range_label(), 12, MUTED, false)
+    }
+
+    fn results(&mut self, mut y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let q = &p.stats.question;
+        let Some(c) = &p.catalog else { return self.empty(y) };
+        let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         let active_unit = q.active_unit();
         let active_full = active_unit.is_none_or(|u| u.items.len() >= stats::MAX_ITEMS);
         for (i, (v, title)) in [
@@ -728,24 +649,7 @@ impl Canvas<'_> {
             if disabled {
                 self.label(b, title, 13, MUTED, true)?;
             } else {
-                let hot = self.hit(b, Explore(Edit::View(v)));
-                let on = q.view == v;
-                self.pane(
-                    b,
-                    4,
-                    if hot {
-                        HOVER
-                    } else if on {
-                        WELL
-                    } else {
-                        BASE
-                    },
-                    Some(LINE),
-                )?;
-                if on {
-                    self.fill([b[0] + 1, b[1] + b[3] - 2, b[2] - 2, 2], SAGE)?;
-                }
-                self.label(b, title, 13, if on { SAGE } else { INK }, true)?;
+                self.segment(b, title, Explore(Edit::View(v)), q.view == v)?;
             }
         }
         self.search(y, 184)?;
@@ -775,17 +679,8 @@ impl Canvas<'_> {
             })
             .collect();
         if list.is_empty() {
-            return self.label(
-                [13, y, 400, 44],
-                if r.games == 0 {
-                    "No games for this question"
-                } else {
-                    "No matching results"
-                },
-                14,
-                MUTED,
-                false,
-            );
+            let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
+            return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
         }
         for (x, w, title) in [
             (160, 46, "With"),
@@ -824,7 +719,8 @@ impl Canvas<'_> {
             } else {
                 "No guide teams include these units"
             };
-            return self.label([13, y, 400, 44], msg, 14, MUTED, false);
+            let pose = if p.comps_loaded { Miso::Loaf } else { Miso::Busy };
+            return self.status_message(y+12, pose, msg, "");
         }
         let row_h = 84;
         let visible = ((self.height - y - 5) / row_h).max(1) as usize;
@@ -898,13 +794,24 @@ impl Canvas<'_> {
     pub(super) fn stats_status(&mut self, y: i32) -> Result<(), String> {
         use crate::tft::explorer::Failure;
         let msg = match &self.panel.stats.result {
-            Some(Err(Failure::Offline)) => "MetaTFT is offline or timed out",
+            Some(Err(Failure::Offline)) => "Explorer offline. No cached query available.",
             Some(Err(Failure::Refused)) => "MetaTFT refused this request",
             Some(Err(_)) => "Could not read matching samples",
-            _ => return self.label([13, y, 400, 40], "Loading MetaTFT data…", 14, MUTED, false),
+            _ if self.panel.tab == Tab::Items => {
+                return self.label([13,y,400,40], "Loading MetaTFT data…", 14, MUTED, false);
+            }
+            _ => return self.status_message(y+8, Miso::Busy, "Loading MetaTFT data…", ""),
         };
-        self.label([13, y, 310, 40], msg, 14, MUTED, false)?;
-        self.button([337, y + 4, 76, 32], "Retry", Explore(Edit::Retry), false)
+        self.wash([2,y,422,36], 0x42db9a43, 0x08db9a43, true)?;
+        self.fill([2,y,3,36], GOLD)?;
+        self.label([14,y,310,36], msg, 13, INK, false)?;
+        if self.panel.tab == Tab::Items || self.height - y < 288 {
+            return self.button([337, y+2, 76, 32], "Retry", Explore(Edit::Retry), false);
+        }
+        let top = y + 42 + (self.height - y - 288) / 3;
+        self.status_message(top, Miso::Sad, "Could not reach stats feed", "Retry when your connection recovers.")?;
+        self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)?;
+        self.label([13,top+210,400,24], "Press R in keyboard navigation to retry", 12, MUTED, true)
     }
 
     fn stat_row(&mut self, y: i32, row: &Entry, color: u32) -> Result<(), String> {
@@ -924,6 +831,14 @@ impl Canvas<'_> {
         } else {
             Edit::AddItems(q.active, row.ids.clone())
         };
+        let rgb = color & 0xffffff;
+        let alpha = match row.verdict {
+            Verdict::Thin => 0x08000000,
+            Verdict::Even => 0x14000000,
+            _ => 0x30000000,
+        };
+        self.wash([2,y,414,38], rgb, alpha | rgb, true)?;
+        self.fill([416,y,3,38], color)?;
         if (!unit || can_add_unit) && self.hit([10, y, 378, 38], Explore(edit)) {
             self.pane([10, y, 378, 38], 3, HOVER, None)?;
         }
@@ -976,8 +891,8 @@ impl Canvas<'_> {
             if can_exclude {
                 let b = [389, y + 4, 24, 30];
                 let hot = self.hit(b, Explore(Edit::Exclude(id.clone(), unit)));
-                self.pane(b, 4, if hot { HOVER } else { RAISED }, None)?;
-                self.glyph([392, y + 10, 18, 18], Glyph::Exclude, MUTED)?;
+                if hot { self.slab(b, 4, HOVER, None)?; }
+                self.glyph([394, y + 12, 14, 14], Glyph::Exclude, MUTED)?;
             }
         }
         let avg_color = if thin {
@@ -995,7 +910,7 @@ impl Canvas<'_> {
                 }
             },
         );
-        self.label([160, y, 46, 38], &format!("{:.2}", row.avg), 14, avg_color, true)?;
+        self.text([160, y, 46, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
         self.label(
             [206, y, 58, 38],
             &row.rest.map_or("–".into(), |v| format!("{v:.2}")),

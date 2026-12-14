@@ -1,6 +1,6 @@
 //! TFT compositor. All device resources stay on the panel thread.
-use super::{native::Glyph, Action, Input, Layout, Panel, PointF, RectF, Tab, Type};
-use std::{cell::RefCell, collections::HashMap, mem::ManuallyDrop, time::Instant};
+use super::{native::Glyph, paint::Miso, Action, Input, Layout, Panel, PointF, RectF, Tab, Type};
+use std::{cell::{Cell, RefCell}, collections::HashMap, mem::ManuallyDrop, time::Instant};
 use windows::core::{Interface, Result as Win};
 use windows::Win32::{
     Foundation::{HMODULE, HWND, POINT},
@@ -36,7 +36,7 @@ fn props(bitmap_options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
 }
 
 // The bottom target only covers the panel. Keep the hover gutter transparent.
-// Unsupported Windows versions can still display the translucent D2D layer.
+// Without a host brush the panel uses the matte surface.
 struct Backdrop {
     _target: DesktopWindowTarget,
     visual: SpriteVisual,
@@ -123,7 +123,8 @@ pub(in crate::overlay::render) struct Gpu {
     start: Instant,
     motion: Option<Motion>,
     reduced: bool,
-    sprite: Option<u32>,
+    pub(super) frost: bool,
+    sprite: Cell<Option<(Miso, usize)>>,
 }
 
 impl Gpu {
@@ -149,19 +150,26 @@ impl Gpu {
                 brush: dc.CreateSolidColorBrush(&color(ui::TEXT_1), None)?,
                 font: Type::with_target(Some(dc.cast()?))?, dc, frame: None,
                 icons: RefCell::default(), symbols: RefCell::default(), start: Instant::now(), motion: None,
-                reduced: animate == 0, sprite: None,
+                reduced: animate == 0, sprite: Cell::new(None), frost: false,
             })
         }
     }
 
-    fn tick(&self) -> u32 { (self.start.elapsed().as_millis() / 125 % 8) as u32 }
+    pub(super) fn backdrop_active(&self) -> bool {
+        use windows::System::Power::{EnergySaverStatus, PowerManager};
+        self.backdrop.is_some()
+            && windows::UI::ViewManagement::UISettings::new()
+                .and_then(|s| s.AdvancedEffectsEnabled()).unwrap_or(false)
+            && PowerManager::EnergySaverStatus().is_ok_and(|s| s != EnergySaverStatus::On)
+    }
 
     pub(super) fn animating(&self) -> bool {
         !self.reduced && (self.motion.as_ref().is_some_and(|m| m.progress < 1.)
-            || self.sprite.is_some_and(|i| i != self.tick()))
+            || self.sprite.get().is_some_and(|(pose, i)| i != pose.frame(self.start.elapsed().as_millis())))
     }
 
     pub(super) fn prepare(&mut self, hwnd: Raw, l: &Layout, p: &Panel, input: &Input) -> Win<()> {
+        self.frost = self.backdrop_active();
         let b = l.window;
         let size = D2D_SIZE_U { width: b.width as u32, height: b.height as u32 };
         let x = 149. + 46. * Tab::enabled(p.settings).position(|tab| tab == p.tab).unwrap_or(0) as f32;
@@ -172,8 +180,7 @@ impl Gpu {
         }
         let m = self.motion.as_mut().unwrap();
         m.progress = if self.reduced { 1. } else { ease(m.since.elapsed().as_millis()) };
-        self.sprite = (p.tab == Tab::Explorer && !p.folded && p.stats.question.is_empty()
-            && p.query.is_empty()).then(|| if self.reduced { 0 } else { self.tick() });
+        self.sprite.set(None);
         unsafe {
             if self.frame.as_ref().is_none_or(|f| f.size != size) {
                 let surface = self.comp.CreateSurface(size.width, size.height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED)?;
@@ -290,13 +297,12 @@ impl Gpu {
         }
     }
 
-    fn upload(&self, id: &str, width: u32, height: u32, bytes: &[u8], rgba: bool) -> Win<ID2D1Bitmap1> {
+    fn upload(&self, id: &str, width: u32, height: u32, bytes: &[u8]) -> Win<ID2D1Bitmap1> {
         let mut cache = self.icons.borrow_mut();
         if let Some(b) = cache.get(id) { return Ok(b.clone()); }
         let mut pixels = bytes.to_vec();
         assert_eq!(pixels.len(), (width * height * 4) as usize);
         for p in pixels.chunks_exact_mut(4) {
-            if rgba { p.swap(0, 2); }
             let a = p[3] as u16;
             for c in &mut p[..3] { *c = ((*c as u16 * a + 127) / 255) as u8; }
         }
@@ -307,18 +313,19 @@ impl Gpu {
     }
 
     pub(super) fn icon(&self, r: RectF, id: &str, pixels: &image::RgbaImage) -> Result<(), String> {
-        let bitmap = self.upload(id, pixels.width(), pixels.height(), pixels.as_raw(), false).map_err(err)?;
+        let bitmap = self.upload(id, pixels.width(), pixels.height(), pixels.as_raw()).map_err(err)?;
         unsafe { self.dc.DrawBitmap(&bitmap, Some(&rect(r)), 1., D2D1_INTERPOLATION_MODE_LINEAR, None, None); }
         Ok(())
     }
 
-    pub(super) fn miso(&self, r: RectF) -> Result<(), String> {
-        if let Some(i) = self.sprite {
-            let strip = self.upload("miso:sit", 384, 52, include_bytes!(concat!(env!("OUT_DIR"), "/sit.rgba")), true).map_err(err)?;
-            let left = i as f32 * 48.;
-            let src = D2D_RECT_F { left, top: 0., right: left + 48., bottom: 52. };
-            unsafe { self.dc.DrawBitmap(&strip, Some(&rect(r)), 1., D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None); }
-        }
+    pub(super) fn miso(&self, r: RectF, pose: Miso) -> Result<(), String> {
+        let i = if self.reduced { 0 } else { pose.frame(self.start.elapsed().as_millis()) };
+        self.sprite.set(Some((pose, i)));
+        let bitmap = self.upload("miso", 768, 832, super::paint::MISO).map_err(err)?;
+        let left = i as f32 * 96.;
+        let top = pose as usize as f32 * 104.;
+        let src = D2D_RECT_F { left, top, right: left + 96., bottom: top + 104. };
+        unsafe { self.dc.DrawBitmap(&bitmap, Some(&rect(r)), 1., D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None); }
         Ok(())
     }
 
@@ -462,8 +469,6 @@ impl Gpu {
         }
         Ok(pixels)
     }
-
-    pub(super) fn backdrop_active(&self) -> bool { self.backdrop.is_some() }
 
     pub(super) fn svg(&self) -> bool { self.dc.cast::<ID2D1DeviceContext5>().is_ok() }
 }

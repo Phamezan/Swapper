@@ -20,10 +20,14 @@ impl Canvas<'_> {
             .find(|(_, a)| self.hover.as_ref() == Some(a));
         let y = anchor.map_or(90, |(b, _)| b[1]);
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
-            let sources = self.wrap(&tools::DATA.sheets[i].sources, 294, 14)?;
-            self.pane([x, y, 318, 16 + sources.len() as i32 * 20], 5, WELL, Some(LINE))?;
+            self.flush()?;
+            let sources = self.wrap(&tools::DATA.sheets[i].sources, 294, 12)?;
+            let w = if tools::DATA.sheets[i].sources.len() <= 22 { 184 } else { 318 };
+            let x = WIDTH - w - 12;
+            self.popover([x,82,w,10 + sources.len() as i32 * 18], WELL, LINE)?;
+            self.fill([x+1,82,w-2,2], SAGE)?;
             for (j, line) in sources.iter().enumerate() {
-                self.label([x + 12, y + 8 + j as i32 * 20, 294, 20], line, 14, INK, true)?;
+                self.label([x+6,87+j as i32*18,w-12,18], line, 12, INK, true)?;
             }
             return Ok(());
         }

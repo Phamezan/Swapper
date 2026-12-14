@@ -220,8 +220,10 @@ impl Panel {
                 self.act(Explore(super::stats::Edit::AddItems(idx, items)), None, false);
             }
             Explore(edit) => {
-                self.query.clear();
-                self.offsets[self.tab as usize] = 0;
+                if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter)) {
+                    self.query.clear();
+                    self.offsets[self.tab as usize] = 0;
+                }
                 self.stats.edit(edit);
             }
             Fold => {

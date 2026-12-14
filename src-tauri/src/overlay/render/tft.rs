@@ -175,6 +175,8 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
         }
     } else if p.tab == Tab::Plan {
         ((game.height as f32 * 0.80 / scale) as i32).min(696)
+    } else if p.tab == Tab::Comps && !p.overview && !p.comps_loaded && p.comps.is_empty() {
+        492
     } else if p.width() > WIDTH {
         ((game.height as f32 * 0.80 / scale) as i32).min(860)
     } else if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
@@ -190,6 +192,8 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
         ((game.height as f32 * 0.80 / scale) as i32).min(target)
     } else if p.tab == Tab::Items && !p.item_list {
         ((game.height as f32 * 0.80 / scale) as i32).min(576)
+    } else if p.tab == Tab::Explorer {
+        ((game.height as f32 * 0.80 / scale) as i32).min(774)
     } else if p.tab == Tab::Augments {
         ((game.height as f32 * 0.80 / scale) as i32).min(730)
     } else if p.tab == Tab::Comps {
@@ -284,6 +288,9 @@ impl Input {
             keys.extend(48..=57);
             keys.extend(65..=90);
         } else {
+            if self.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::Retry)) {
+                keys.push(82);
+            }
             keys.extend(49..=54);
             keys.extend([9, 33, 34, 37, 38, 39, 40, 46]);
         }
@@ -327,6 +334,10 @@ impl Input {
             }
             match k {
                 27 => self.release(),
+                82 if self.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::Retry)) => {
+                    p.act(Action::Explore(stats::Edit::Retry), None, false);
+                    self.release();
+                }
                 49..=54 => {
                     let tab = Tab::enabled(p.settings).nth((k - 49) as usize);
                     if let Some(tab) = tab {
