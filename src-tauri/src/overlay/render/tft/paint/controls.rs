@@ -94,6 +94,14 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    pub(super) fn filter_tab(&mut self, b: Box2, label: &str, a: Action, color: Option<u32>, on: bool) -> Result<(), String> {
+        let hot = self.control(b, a)?;
+        let line = if on { 2 } else { 1 };
+        self.fill([b[0], b[1] + b[3] - line, b[2], line], if on { INK } else { LINE })?;
+        let ink = color.unwrap_or(if hot || on { INK } else { MUTED });
+        self.text(b, label, 13, on || color.is_some(), ink, true)
+    }
+
     pub(super) fn filter_chip(&mut self, b: Box2, t: &str, a: Action, color: Option<u32>, on: bool) -> Result<(), String> {
         let fill = color.map_or(if on { 0x20ffffff } else { 0x10ffffff }, |c| {
             (c & 0xffffff) | if on { 0x47000000 } else { 0x28000000 }
