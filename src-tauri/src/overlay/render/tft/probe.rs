@@ -1191,7 +1191,7 @@ fn compositor_probe() {
             };
             // Use only our off-screen stand-in for the no-host-brush regression.
             let mut background = Vec::new();
-            if matte && matches!(view, "hover" | "locked" | "item-target" | "board-emblem" | "results") {
+            if matte && p.width() == WIDTH && !p.folded {
                 let bg = stand_in_background(b, Some(p));
                 background.resize(pixels.len(), 0u8);
                 unsafe {
@@ -1241,6 +1241,26 @@ fn compositor_probe() {
         save(&mut r, "no-items", &p, &mut input);
         p.guide = guide;
         p.restore();
+        present(&mut r, &p, &mut input, game).unwrap();
+        input.hover = input.hits.iter().find_map(|(_, a)| match a {
+            Action::Detail(id) if p.catalog.as_ref().unwrap().trait_breakpoints.contains_key(id) => Some(a.clone()),
+            _ => None,
+        });
+        save(&mut r, "trait", &p, &mut input);
+        input.hover = p.units.first().and_then(|u| u.board_index).map(Action::Cell);
+        save(&mut r, "placed", &p, &mut input);
+        for (view, unit) in [("samira", "Samira"), ("qiyana", "Qiyana")] {
+            let Some((id, _)) = p.catalog.as_ref().unwrap().assets.champions.iter()
+                .find(|(_, a)| a.name == unit) else { continue };
+            input.hover = Some(Action::Add(id.clone()));
+            p.query = unit.into();
+            p.offsets[Tab::Plan as usize] = p.search_offset();
+            save(&mut r, view, &p, &mut input);
+            assert!(input.hits.iter().any(|(_, a)| Some(a) == input.hover.as_ref()));
+        }
+        input.hover = None;
+        p.query.clear();
+        p.offsets[Tab::Plan as usize] = 0;
         save(&mut r, "planner", &p, &mut input);
         let pool = |input: &Input| input.hits.iter().filter_map(|(b, a)| {
             if let Action::Add(id) = a { Some((*b, id.clone())) } else { None }
@@ -1313,6 +1333,9 @@ fn compositor_probe() {
         save(&mut r, "recipes", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Recipes(false));
         save(&mut r, "item-tiers", &p, &mut input);
+        input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Detail(_))).map(|(_,a)| a.clone());
+        save(&mut r, "item-card", &p, &mut input);
+        input.hover = None;
         click(&r, &mut input, &mut p, game, Action::Quick);
         let locked = p.catalog.as_ref().unwrap().assets.champion_cards.iter()
             .filter(|(id, card)| p.catalog.as_ref().unwrap().shop_champion(id) && card.unlock.is_some())
@@ -1399,6 +1422,8 @@ fn compositor_probe() {
         p.act(Action::Explore(Edit::AddItems(0, vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()])), None, false);
         p.act(Action::Explore(Edit::AddUnit("DA_Zac19".into(), Some(2))), None, false);
         save(&mut r, "units", &p, &mut input);
+        p.act(Action::Explore(Edit::View(View::Teams)), None, false);
+        save(&mut r, "teams", &p, &mut input);
         p.act(Action::Open(Tab::Tools), None, false);
         present(&mut r, &p, &mut input, game).unwrap();
         p.scroll(999, input.scroll_limit);

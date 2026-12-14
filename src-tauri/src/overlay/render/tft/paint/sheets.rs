@@ -66,7 +66,7 @@ impl Canvas<'_> {
                 self.fill(b, 0x74090910)?;
                 self.fill([2,y,416,1], LINE)?;
                 self.text([13,y,350,h], &s.category, 12, true, MUTED, false)?;
-                self.label([389,y,30,h], &n.to_string(), 12, MUTED, true)?;
+                self.badge([384,y+(h-18)/2,32,18], &n.to_string(), None, MUTED)?;
                 y += h;
                 continue;
             }
@@ -95,7 +95,7 @@ impl Canvas<'_> {
             }
             self.text([48, y, 324, h], &s.title, 14, true, if hot { SAGE } else { INK }, false)?;
             if let Some(tier) = s.tier {
-                self.rarity([379,y+13,3,14], tier)?;
+                self.metal_hex([369,y+12,16,18], [3,5,6][tier as usize - 1])?;
             }
             self.glyph([391, y + 12, 16, 16], Glyph::Next, MUTED)?;
             self.fill([2, y+h-1, 416, 1], LINE)?;
@@ -254,7 +254,7 @@ impl Canvas<'_> {
         let size = if scores { 13 } else { 14 };
         let (first, title, last) = match s.id.as_str() {
             "solo-1-costs" => ("", "Unit", "Position"),
-            "cheat-code" => ("", "Code / reward", "Odds / tier"),
+            "cheat-code" => ("", "Code and reward", "Odds or tier"),
             "magic-roll" | "expected-unexpectedness" => ("Roll", "Reward", "Chance"),
             "slightly-magic-roll" => ("Roll", "Reward", ""),
             "trait-ladder" => ("Traits", "Reward", "Chance"),
@@ -502,13 +502,7 @@ impl Canvas<'_> {
             .unwrap_or_default() as usize;
         self.icon([13, 96, 30, 30], id)?;
         self.label([53, 96, 260, 30], name(p, id), 16, self.cost(id), false)?;
-        self.label(
-            [318, 96, 94, 30],
-            &format!("{cost} gold"),
-            14,
-            cost_color(cost),
-            true,
-        )?;
+        self.gold_badge(333, 100, cost as u8)?;
         let cols = if units.len() > 10 { 14 } else { 10 };
         let pitch = 400 / cols;
         for (i, u) in units.iter().enumerate() {

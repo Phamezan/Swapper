@@ -1,6 +1,82 @@
 use super::*;
 
-impl Canvas<'_> {
+fn role_glyph(role: &str) -> Glyph {
+    match role.split_whitespace().last() {
+        Some("Tank") => Glyph::Crest,
+        Some("Caster") => Glyph::Wand,
+        Some("Fighter") => Glyph::Bag,
+        Some("Marksman") => Glyph::Bow,
+        Some("Assassin") => Glyph::Dagger,
+        _ => Glyph::Gem,
+    }
+}
+
+impl<'a> Canvas<'a> {
+    pub(super) fn badge(&self, [x,y,max,h]: Box2, label: &str, icon: Option<Glyph>, color: u32) -> Result<i32, String> {
+        let pad = if icon.is_some() { h + 2 } else { 6 };
+        let text = self.font()?.width(label, self.px(12)).map_err(|e| e.to_string())?;
+        let w = ((text / self.scale).ceil() as i32 + pad + 7).min(max);
+        self.slab([x,y,w,h], 4, (color & 0xffffff) | 0x1c000000, None)?;
+        if let Some(icon) = icon {
+            self.glyph([x+4,y+3,h-6,h-6], icon, color)?;
+        }
+        self.text([x+pad,y,w-pad-3,h], label, 12, true, color, false)?;
+        Ok(w)
+    }
+
+    pub(super) fn comp_badge(&self, b: Box2, comp: &Comp) -> Result<(), String> {
+        let color = reference::tone(comp.tier.as_deref().unwrap_or("X"));
+        if let Some(style) = comp.style.as_deref().filter(|s| !s.trim().is_empty()) {
+            self.badge(b, style, Some(Glyph::Chart), color)?;
+        } else {
+            self.badge(b, &format!("{} units", comp.units.len()), Some(Glyph::Group), color)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn gold_badge(&self, x: i32, y: i32, cost: u8) -> Result<i32, String> {
+        self.badge([x,y,82,22], &format!("{cost} gold"), Some(Glyph::Coin), cost_color(cost as usize))
+    }
+
+    pub(super) fn unit_badges(&self, x: i32, y: i32, id: &str, role: Option<&str>, stars: Option<u8>) -> Result<(), String> {
+        let mut left = x;
+        if let Some(role) = role.filter(|r| !r.is_empty()) {
+            left += self.badge([left,y,154,22], role, Some(role_glyph(role)), INK)? + 6;
+        }
+        if let Some(&cost) = self.panel.catalog.as_ref().and_then(|c| c.assets.champion_costs.get(id)) {
+            left += self.gold_badge(left, y, cost)? + 6;
+        }
+        if let Some(n) = stars {
+            self.badge([left,y,42,22], &n.to_string(), Some(Glyph::Star), GOLD)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn trait_chip(&self, b: Box2, id: &str, label: &str, color: u32, hot: bool) -> Result<(), String> {
+        let [x,y,w,h] = b;
+        self.slab(b, 4, color, hot.then_some(SAGE))?;
+        self.icon([x+2,y+(h-16)/2,16,16], id)?;
+        if label.is_empty() { return Ok(()); }
+        let number = label.bytes().all(|c| c.is_ascii_digit());
+        self.text([x+17,y,w-17,h], label, if number { 14 } else { 12 }, true, RAIL, true)
+    }
+
+    pub(super) fn trait_labels(&self, id: &str, width: i32) -> Result<Vec<(&'a str, i32)>, String> {
+        let mut labels = Vec::new();
+        if let Some(traits) = self.panel.catalog.as_ref().and_then(|c| c.champion_traits.get(id)) {
+            for key in traits.keys() {
+                let w = self.font()?.width(name(self.panel, key), self.px(12)).map_err(|e| e.to_string())?;
+                labels.push((key.as_str(), (26 + (w / self.scale).ceil() as i32).min(width)));
+            }
+        }
+        Ok(labels)
+    }
+
+    pub(super) fn footer_hint(&self, [x,y,w,h]: Box2, hint: &str) -> Result<(), String> {
+        self.glyph([x,y+(h-16)/2,16,16], Glyph::Mouse, MUTED)?;
+        self.label([x+22,y,w-22,h], hint, 12, MUTED, false)
+    }
+
     pub(super) fn dock(&mut self) -> Result<(), String> {
         let p = self.panel;
         let width = p.width();
@@ -48,13 +124,16 @@ impl Canvas<'_> {
             .or_else(|| self.hits.iter().find(|(_, a)| self.hover.as_ref() == Some(a))) else {
             return Ok(());
         };
-        let width = if *tab == Tab::Explorer { 126 } else { 84 };
+        let text = self.font()?.width(tab.title(), self.px(13)).map_err(|e| e.to_string())?;
+        let width = (text / self.scale).ceil() as i32 + 42;
         let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
         self.flush()?;
         self.popover(b, WELL, LINE)?;
         self.fill([b[0]+1, b[1], width-2, 2], SAGE)?;
         let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
-        self.label(b, &format!("{}  {number}", tab.title()), 13, INK, true)
+        self.label([b[0]+8,b[1],width-35,28], tab.title(), 13, INK, false)?;
+        self.badge([b[0]+width-25,b[1]+5,22,18], &number.to_string(), None, SAGE)?;
+        Ok(())
     }
 
     pub(super) fn wash(&self, b: Box2, from: u32, to: u32, horizontal: bool) -> Result<(), String> {
@@ -212,5 +291,22 @@ impl Canvas<'_> {
             self.glyph(inset(cb, 6), Glyph::Cross, if clear_hot { SAGE } else { MUTED })?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn role_icons_follow_class_across_damage_types() {
+        for prefix in ["Attack", "Magic"] {
+            assert!(matches!(role_glyph(&format!("{prefix} Caster")), Glyph::Wand));
+            assert!(matches!(role_glyph(&format!("{prefix} Fighter")), Glyph::Bag));
+            assert!(matches!(role_glyph(&format!("{prefix} Tank")), Glyph::Crest));
+            assert!(matches!(role_glyph(&format!("{prefix} Assassin")), Glyph::Dagger));
+            assert!(matches!(role_glyph(&format!("{prefix} Marksman")), Glyph::Bow));
+        }
+        assert!(matches!(role_glyph("Specialist"), Glyph::Gem));
     }
 }

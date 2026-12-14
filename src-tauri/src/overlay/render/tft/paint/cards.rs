@@ -77,23 +77,12 @@ impl Canvas<'_> {
                     crate::tft::auto_place(&mut team, c.main_champion.as_deref(), Some(catalog));
                 }
                 self.label([x + 9, y + 3, 180, 30], &c.name, 16, INK, false)?;
-                self.label(
-                    [x + 191, y + 3, 124, 30],
-                    if estimated {
-                        "Estimated positions"
-                    } else {
-                        "Final board"
-                    },
-                    12,
-                    MUTED,
-                    true,
-                )?;
+                self.badge([x+190,y+7,124,22], if estimated { "Estimated positions" } else { "Final board" }, None, tier)?;
                 self.board(x + 160, y + 52, &team, false, true)?;
                 self.fill([x+1, y+215, 318, 1], LINE)?;
                 let action = if matches!(self.hover, Some(CompDetail(_))) { "View details" } else { "Click to pin" };
-                self.label([x+12, y+216, 129, 28], action, 12, MUTED, false)?;
-                let style = c.style.clone().unwrap_or_else(|| format!("{} units", team.len()));
-                self.text([x+151, y+216, 160, 28], &style, 13, true, INK, true)?;
+                self.footer_hint([x+12, y+216, 129, 28], action)?;
+                self.comp_badge([x+151, y+220, 160, 20], c)?;
                 return Ok(());
             }
             Some(Overview(all)) => {
@@ -171,25 +160,19 @@ impl Canvas<'_> {
         let mut hint = String::new();
         let mut condition = Vec::new();
         let mut required = None;
-        if let Some(card) = catalog.assets.champion_cards.get(id) {
-            let mut role = card.role.clone().unwrap_or_default();
-            if let Some(cost) = catalog.assets.champion_costs.get(id) {
-                role.push_str(&format!("    {cost} gold"));
+        let champion = catalog.assets.champion_cards.get(id);
+        let breaks = catalog.trait_breakpoints.get(id);
+        let mut traits = Vec::new();
+        let mut meta_height = 0;
+        if let Some(card) = champion {
+            meta_height = 28;
+            let mut left = 0;
+            for (key, w) in self.trait_labels(id, 296)? {
+                if left + w > 296 { left = 0; meta_height += 28; }
+                traits.push((key, left, meta_height, w));
+                left += w + 5;
             }
-            lines.push(role);
-            if let Some(traits) = catalog.champion_traits.get(id) {
-                lines.extend(
-                    self.wrap(
-                        &traits
-                            .keys()
-                            .map(|t| name(p, t))
-                            .collect::<Vec<_>>()
-                            .join(" / "),
-                        290,
-                        14,
-                    )?,
-                );
-            }
+            if left > 0 { meta_height += 28; }
             if let Some(unlock) = &card.unlock {
                 required = catalog.assets.champions.iter()
                     .filter(|(key, a)| *key != id && catalog.shop_champion(key) && !a.name.is_empty() && unlock.match_indices(&a.name).any(|(i, _)| {
@@ -200,22 +183,13 @@ impl Canvas<'_> {
                 condition = self.wrap(&unlock_condition(unlock), if required.is_some() { 230 } else { 270 }, 14)?;
             }
             gear = placed.map_or(&card.recommended, |u| &u.items);
-            if let Some(u) = placed {
-                hint = format!(
-                    "{}-star   Click for stars   Right-click to remove",
-                    u.stars.unwrap_or(2)
-                );
+            if placed.is_some() {
+                hint = "Click to change stars. Right-click to remove.".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
                 hint = "Click to add or drag onto a hex".into();
             }
-        } else if let Some(breaks) = catalog.trait_breakpoints.get(id) {
-            lines.push(
-                breaks
-                    .iter()
-                    .map(u8::to_string)
-                    .collect::<Vec<_>>()
-                    .join(" / "),
-            );
+        } else if let Some(values) = breaks {
+            meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
         } else if let Some(desc) = &asset.description {
             let mut in_tag = false;
             let plain: String = desc
@@ -240,8 +214,7 @@ impl Canvas<'_> {
             let rating = |provider| p.augments.iter()
                 .find(|r| r.augment_api_name == *id && r.provider == provider)
                 .and_then(|r| r.tier.as_deref());
-            let subtitle = rating(p.augment_source()).map_or_else(|| rarity.to_owned(),
-                |tier| format!("{rarity}    {tier} tier"));
+            let tier = rating(p.augment_source());
             lines.truncate(((self.height - 126) / 20) as usize);
             let h = 122 + lines.len() as i32 * 20;
             let y = y.min(self.height - h - 4);
@@ -249,7 +222,12 @@ impl Canvas<'_> {
             self.rarity([x+3, y, 314, 3], kind)?;
             self.icon([x+14, y+15, 36, 36], id)?;
             self.label([x+60, y+10, 248, 24], &asset.name, 16, INK, false)?;
-            self.label([x+60, y+34, 248, 20], &subtitle, 12, MUTED, false)?;
+            let metal = [0,3,5,6].get(kind as usize).copied().unwrap_or_default();
+            if metal != 0 { self.metal_hex([x+60,y+37,16,18], metal)?; }
+            self.text([x+82,y+35,85,22], rarity, 13, true, planner::metal(metal).1, false)?;
+            if let Some(t) = tier {
+                self.badge([x+166,y+35,98,22], &format!("Tier {t}"), None, reference::tone(t))?;
+            }
             self.fill([x+1, y+64, 318, 1], LINE)?;
             for (j, line) in lines.iter().enumerate() {
                 self.label([x+14, y+75+j as i32*20, 292, 20], line, 14, MUTED, false)?;
@@ -262,14 +240,14 @@ impl Canvas<'_> {
                 if provider == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
                 else { self.icon(icon, source(provider))?; }
                 let tier = rating(provider).unwrap_or("–");
-                self.text([left+48, bottom, 30, 34], tier, 14, true, reference::tone(tier), true)?;
+                self.badge([left+52, bottom+6, 32, 22], tier, None, reference::tone(tier))?;
             }
             return Ok(());
         }
         match self.hover {
             Some(Explore(stats::Edit::Exclude(..))) => hint = "Exclude from this question".into(),
             Some(Explore(stats::Edit::AddUnit(..))) => hint = "Add to filter".into(),
-            Some(Explore(stats::Edit::AddBoardItem(_))) => hint = "Add to board · Any unit".into(),
+            Some(Explore(stats::Edit::AddBoardItem(_))) => hint = "Add to board for any unit".into(),
             Some(Explore(stats::Edit::AddItems(i, _))) => {
                 if let Some(unit) = p.stats.question.units.get(i) {
                     hint = format!("Add to {}", name(p, &unit.id));
@@ -288,7 +266,8 @@ impl Canvas<'_> {
         }
         let locked = !condition.is_empty();
         let callout = if locked { (condition.len() as i32 * 19).max(34) + 18 } else { 0 };
-        let base = 62 + callout + if gear.is_empty() { 0 } else { 38 } + if hint.is_empty() { 0 } else { 24 };
+        let items_h = if gear.is_empty() { 0 } else { 26 + gear.len().min(3) as i32 * 30 };
+        let base = 60 + meta_height + callout + items_h + if hint.is_empty() { 0 } else { 30 };
         lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
         let y = y.min(self.height - h - 3);
@@ -297,14 +276,36 @@ impl Canvas<'_> {
         if catalog.assets.traits.contains_key(id) {
             self.slab(icon, 4, MUTED, None)?;
         }
-        self.icon(icon, id)?;
-        self.label([x + 54, y + 9, if locked { 168 } else { 256 }, 36], &asset.name, 16, INK, false)?;
+        let ink = if champion.is_some() {
+            self.cost_slot(icon, id)?;
+            self.cost(id)
+        } else {
+            self.icon(icon, id)?;
+            INK
+        };
+        self.label([x + 54, y + 9, if locked { 168 } else { 256 }, 36], &asset.name, 16, ink, false)?;
         if locked {
             self.slab([x+226,y+15,82,24], 4, 0x22f0b45a, Some(0x66f0b45a))?;
             self.glyph([x+232,y+19,16,16], Glyph::Lock, GOLD)?;
             self.text([x+251,y+15,54,24], "Locked", 13, true, GOLD, false)?;
         }
         let mut top = y + 51;
+        if let Some(card) = champion {
+            self.unit_badges(x+12, top, id, card.role.as_deref(), placed.map(|u| u.stars.unwrap_or(2)))?;
+            for (key, left, row, w) in traits {
+                self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), planner::metal(3).1, false)?;
+            }
+        } else if let Some(values) = breaks {
+            self.text([x+12,top,296,20], "Breakpoints", 12, true, MUTED, false)?;
+            for (i, n) in values.iter().enumerate() {
+                let tone = catalog.assets.trait_colors.get(id).and_then(|v| v.get(i)).copied()
+                    .unwrap_or([1,3,5,6][i.min(3)]);
+                let b = [x+12+(i%8) as i32*37,top+22+(i/8) as i32*28,32,23];
+                self.slab(b, 4, planner::metal(tone).1, None)?;
+                self.text(b, &n.to_string(), 13, true, RAIL, true)?;
+            }
+        }
+        top += meta_height;
         for line in lines {
             self.label([x + 12, top, 296, 20], &line, 14, MUTED, false)?;
             top += 20;
@@ -331,11 +332,20 @@ impl Canvas<'_> {
             }
             top += callout;
         }
-        for (i, item) in gear.iter().take(3).enumerate() {
-            self.icon([x + 12 + i as i32 * 36, top + 4, 30, 30], item)?;
+        if !gear.is_empty() {
+            let title = if placed.is_some() { "Equipped items" } else if champion.is_some() { "Best items" } else { "Components" };
+            self.fill([x+12,top+3,296,1], LINE)?;
+            self.text([x+12,top+6,296,20], title, 12, true, MUTED, false)?;
+            // The flyout is click-through. Item names must be readable without leaving the source.
+            for (i, item) in gear.iter().take(3).enumerate() {
+                let row = top+26+i as i32*30;
+                self.icon([x+12,row+2,26,26], item)?;
+                self.label([x+46,row,262,30], name(p,item), 13, INK, false)?;
+            }
         }
         if !hint.is_empty() {
-            self.label([x + 12, y + h - 30, 296, 22], &hint, 12, MUTED, false)?;
+            self.fill([x+1,y+h-33,318,1], LINE)?;
+            self.footer_hint([x+12,y+h-33,296,32], &hint)?;
         }
         Ok(())
     }
