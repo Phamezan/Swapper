@@ -1563,6 +1563,7 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
         variant_order: None,
         description: None,
         found_at: None,
+        change: None,
     };
     let comps = vec![
         comp("1", "Kayle Reroll", Some("A"), Source::LaCasita, &["DA_Kayle19", "DA_Vi19"]),

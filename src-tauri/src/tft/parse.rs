@@ -641,6 +641,7 @@ fn casita_comp(
         variant_order: number(&comp["variantOrder"]),
         description: None,
         found_at: None,
+        change: None,
     })
 }
 
@@ -795,6 +796,7 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             variant_order: None,
             description: None,
             found_at: None,
+            change: None,
         });
     }
     nonempty(comps, "TFT Handbook comps")
@@ -808,7 +810,7 @@ pub(super) fn experimental_comps(data: &Value) -> Result<Vec<Comp>, String> {
     for (index, row) in rows.iter().enumerate() {
         match serde_json::from_value::<Comp>(row.clone()) {
             // The scout writes this file; never let it label rows as another provider.
-            Ok(comp) => comps.push(Comp { source: Source::Experimental, ..comp }),
+            Ok(comp) => comps.push(Comp { source: Source::Experimental, change: None, ..comp }),
             Err(error) => {
                 eprintln!("Skipping invalid experimental comp at index {index}: {error}");
             }
@@ -1156,6 +1158,7 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 variant_order: None,
                 description: None,
                 found_at: None,
+                change: None,
             })
         })
         .collect();
@@ -1340,6 +1343,7 @@ pub(super) fn meta_comps(
                 variant_order: None,
                 description: None,
                 found_at: None,
+                change: None,
             })
         })
         .collect();

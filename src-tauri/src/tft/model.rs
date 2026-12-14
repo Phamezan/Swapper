@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub(crate) enum Source {
     #[serde(rename = "TFTAcademy", alias = "tftacademy")]
     TftAcademy,
@@ -54,6 +54,23 @@ pub(crate) struct Comp {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub found_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<CompChange>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum CompChangeKind {
+    New,
+    Up,
+    Down,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub(crate) struct CompChange {
+    pub kind: CompChangeKind,
+    pub prev_tier: Option<String>,
+    pub since: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

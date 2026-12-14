@@ -219,6 +219,7 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         variant_order: None,
         description: None,
         found_at: None,
+        change: None,
     };
     let comps = vec![
         comp("1", "DA_Vayne19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),

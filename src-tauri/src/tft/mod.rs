@@ -1,6 +1,7 @@
 mod cache;
 pub(crate) mod dashboard;
 pub(crate) mod explorer;
+mod history;
 pub(crate) mod model;
 pub(crate) use parse::auto_place;
 mod parse;
@@ -242,13 +243,18 @@ async fn academy_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, String> {
-    ACADEMY_COMPS
-        .load_entry(root, refresh, now(), async {
+    let now_secs = now();
+    let mut entry = ACADEMY_COMPS
+        .load_entry(root, refresh, now_secs, async {
             let (data, lookup) =
                 tokio::join!(academy("tierlist/comps"), optional_catalog(root, refresh));
-            parse::academy_comps(&data?, loaded.or(lookup.as_ref()))
+            let comps = parse::academy_comps(&data?, loaded.or(lookup.as_ref()))?;
+            history::record(root, Source::TftAcademy, &comps, now_secs);
+            Ok(comps)
         })
-        .await
+        .await?;
+    history::apply(root, Source::TftAcademy, &mut entry.data, now());
+    Ok(entry)
 }
 
 async fn meta_comps_raw(
@@ -256,8 +262,9 @@ async fn meta_comps_raw(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<MetaComps>, String> {
+    let now_secs = now();
     METATFT_COMPS
-        .load_entry(root, refresh, now(), async {
+        .load_entry(root, refresh, now_secs, async {
             let (data, lookup) =
                 tokio::join!(get_json(META_COMPS), optional_catalog(root, refresh));
             let data = data?;
@@ -269,6 +276,7 @@ async fn meta_comps_raw(
                 None => None,
             };
             let comps = parse::meta_comps(&data, augments.as_ref(), loaded.or(lookup.as_ref()))?;
+            history::record(root, Source::MetaTft, &comps, now_secs);
             Ok(MetaComps { cluster_id, comps })
         })
         .await
@@ -309,6 +317,7 @@ async fn meta_comps(
             }
         }
     }
+    history::apply(root, Source::MetaTft, &mut comps, now());
     Ok(Entry {
         fetched_at: entry.fetched_at,
         data: comps,
@@ -365,14 +374,18 @@ async fn casita_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, String> {
+    let now_secs = now();
     let mut entry = CASITA_COMPS_CACHE
-        .load_entry(root, refresh, now(), async {
+        .load_entry(root, refresh, now_secs, async {
             let (html, lookup) = tokio::join!(get_html(CASITA_COMPS), optional_catalog(root, refresh));
             let state = parse::ng_state(&html?)?;
-            parse::casita_comps(&state, loaded.or(lookup.as_ref()))
+            let comps = parse::casita_comps(&state, loaded.or(lookup.as_ref()))?;
+            history::record(root, Source::LaCasita, &comps, now_secs);
+            Ok(comps)
         })
         .await?;
     apply_casita_details(root, &mut entry.data);
+    history::apply(root, Source::LaCasita, &mut entry.data, now());
     Ok(entry)
 }
 
@@ -381,12 +394,17 @@ async fn handbook_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, String> {
-    HANDBOOK_COMPS_CACHE
-        .load_entry(root, refresh, now(), async {
+    let now_secs = now();
+    let mut entry = HANDBOOK_COMPS_CACHE
+        .load_entry(root, refresh, now_secs, async {
             let (data, lookup) = tokio::join!(get_json(HANDBOOK_COMPS), optional_catalog(root, refresh));
-            parse::handbook_comps(&data?, loaded.or(lookup.as_ref()))
+            let comps = parse::handbook_comps(&data?, loaded.or(lookup.as_ref()))?;
+            history::record(root, Source::TftHandbook, &comps, now_secs);
+            Ok(comps)
         })
-        .await
+        .await?;
+    history::apply(root, Source::TftHandbook, &mut entry.data, now());
+    Ok(entry)
 }
 
 fn bundled_experimental_comps() -> Result<Vec<Comp>, String> {
@@ -400,11 +418,13 @@ async fn experimental_comps(root: &Path, refresh: bool) -> Result<Entry<Vec<Comp
     let result = EXPERIMENTAL_COMPS_CACHE
         .load_entry(root, refresh, now_secs, async {
             let data = get_json(EXPERIMENTAL_COMPS).await?;
-            parse::experimental_comps(&data)
+            let comps = parse::experimental_comps(&data)?;
+            history::record(root, Source::Experimental, &comps, now_secs);
+            Ok(comps)
         })
         .await;
     // Optional source: a missing or unreachable file falls back silently, even on refresh.
-    result.or_else(|error| {
+    let mut entry = result.or_else(|error| {
         bundled_experimental_comps()
             .map(|data| Entry {
                 fetched_at: now_secs,
@@ -412,7 +432,9 @@ async fn experimental_comps(root: &Path, refresh: bool) -> Result<Entry<Vec<Comp
                 stale: true,
             })
             .map_err(|bundled_error| format!("{error}. {bundled_error}"))
-    })
+    })?;
+    history::apply(root, Source::Experimental, &mut entry.data, now());
+    Ok(entry)
 }
 
 async fn casita_detail(root: &Path, slug: &str) -> Result<Comp, String> {
