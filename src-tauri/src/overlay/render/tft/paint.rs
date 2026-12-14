@@ -55,14 +55,25 @@ use std::result::Result::Ok;
 
 #[cfg(feature = "d2d")]
 use gpu::ui::{
+    HIGHLIGHT, LINE_1, LINE_2,
     SURFACE_0 as RAIL, SURFACE_1 as BASE, SURFACE_2 as RAISED, SURFACE_3 as WELL,
     SURFACE_HOVER as HOVER, TEXT_1 as INK, TEXT_2 as MUTED, TEXT_3, BRAND as SAGE,
 };
 
+#[cfg(feature = "d2d")]
+pub(super) use gpu::ui::WELL_DEEP as DEEP_WELL;
+
 // Native equivalents of theme.css surface, text, brand and tier tokens.
 #[cfg(not(feature = "d2d"))]
 const RAIL: u32 = 0xff0b0b0d;
-const DEEP_WELL: u32 = 0xff0c0c0f;
+#[cfg(not(feature = "d2d"))]
+const LINE_1: u32 = 0x12ffffff;
+#[cfg(not(feature = "d2d"))]
+const LINE_2: u32 = 0x1cffffff;
+#[cfg(not(feature = "d2d"))]
+const HIGHLIGHT: u32 = 0x0fffffff;
+#[cfg(not(feature = "d2d"))]
+pub(super) const DEEP_WELL: u32 = 0xff0c0c0f;
 #[cfg(not(feature = "d2d"))]
 const BASE: u32 = 0xff131316;
 const SLAB: u32 = 0xff16161a;
