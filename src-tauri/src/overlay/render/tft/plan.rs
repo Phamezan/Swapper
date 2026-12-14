@@ -45,6 +45,7 @@ pub(super) enum Action {
     Tool(super::tools::Edit),
     BuildItem(String, Vec<String>),
     Explore(super::stats::Edit),
+    FilterPage(usize),
     Fold,
     Guide(bool),
     Cost(Option<u8>),
@@ -75,6 +76,7 @@ pub(super) struct Panel {
     pub tab: Tab,
     pub folded: bool,
     pub guide_open: bool,
+    pub filter_page: usize,
     pub cost: Option<u8>,
     pub overview: bool,
     pub aug_overview: bool,
@@ -132,8 +134,12 @@ impl Panel {
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
 
+    pub fn playable(&self, id: &str) -> bool {
+        self.catalog.as_ref().is_none_or(|c| c.shop_champion(id))
+    }
+
     pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
-        self.units.iter().filter(|u| self.catalog.as_ref().is_some_and(|c| c.shop_champion(&u.api_name)))
+        self.units.iter().filter(|u| self.playable(&u.api_name))
     }
 
     pub fn carousel(&self) -> Vec<&str> {
@@ -228,7 +234,9 @@ impl Panel {
                 let idx = self.stats.question.active;
                 self.act(Explore(super::stats::Edit::AddItems(idx, items)), None, false);
             }
+            FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
+                if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
@@ -364,13 +372,14 @@ impl Panel {
                 }
             }
             Cell(cell) => {
+                if drop_cell.is_none() && self.at(cell).is_some_and(|u| !self.playable(&u.api_name)) { return; }
                 self.edited = true;
                 for u in &mut self.units {
                     if u.board_index == Some(cell) {
                         if let Some(to) = drop_cell.filter(|&to| to != cell) {
                             u.board_index = Some(to);
                         } else {
-                            u.stars = Some(if u.stars == Some(3) { 2 } else { 3 });
+                            u.stars = Some(if matches!(u.stars, Some(1 | 3)) { 2 } else { 3 });
                             self.done.remove(&u.api_name);
                         }
                     } else if drop_cell.is_some() && u.board_index == drop_cell {

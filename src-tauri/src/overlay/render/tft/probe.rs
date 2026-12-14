@@ -1291,6 +1291,13 @@ fn compositor_probe() {
         p.query.clear();
         p.offsets[Tab::Plan as usize] = 0;
         save(&mut r, "planner", &p, &mut input);
+        if input.hits.iter().any(|(_,a)| *a == Action::Cost(Some(7))) {
+            p.cost = Some(7);
+            save(&mut r, "seven", &p, &mut input);
+            assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Add(_))));
+            p.cost = None;
+            present(&mut r, &p, &mut input, game).unwrap();
+        }
         let pool = |input: &Input| input.hits.iter().filter_map(|(b, a)| {
             if let Action::Add(id) = a { Some((*b, id.clone())) } else { None }
         }).collect::<Vec<_>>();
@@ -1399,6 +1406,9 @@ fn compositor_probe() {
         p.act(Action::Open(Tab::Augments), None, false);
         save(&mut r, "augments", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Overview(true));
+        p.query = "Golden Egg".into();
+        save(&mut r, "grid-search", &p, &mut input);
+        p.query.clear();
         save(&mut r, "augments-wide", &p, &mut input);
         assert!(input.scroll_limit > 0);
         p.scroll(999, input.scroll_limit);
@@ -1435,6 +1445,29 @@ fn compositor_probe() {
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         p.stats.result.as_mut().unwrap().as_mut().unwrap().games = 164_810;
         save(&mut r, "results", &p, &mut input);
+        let original = p.stats.question.clone();
+        let scale_setting = p.settings.scale;
+        p.settings.scale = 125;
+        let q = &mut p.stats.question;
+        let c = p.catalog.as_ref().unwrap();
+        for id in c.assets.champions.keys().filter(|id| c.shop_champion(id) && **id != EXPLORER_FIXTURE_UNIT).take(10) {
+            if q.units.len() < stats::MAX_UNITS {
+                let mut unit = q.units[0].clone();
+                unit.id = id.clone();
+                q.units.push(unit);
+            } else {
+                q.exclusions.push(stats::Exclusion { id: id.clone(), is_unit: true, on_unit: None });
+            }
+        }
+        save(&mut r, "stack", &p, &mut input);
+        assert!(input.hits.iter().filter(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(0,_)))).count() >= 4);
+        assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::FilterPage(1))));
+        p.filter_page = 1;
+        save(&mut r, "stack-page", &p, &mut input);
+        p.filter_page = 0;
+        p.settings.scale = scale_setting;
+        p.stats.question = original;
+        present(&mut r, &p, &mut input, game).unwrap();
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
         p.act(Action::Explore(Edit::Pick(Picker::Item(0))), None, false);
         p.query = "emblem".into();
@@ -2007,4 +2040,31 @@ fn input_probe() {
         assert_eq!(lost, Duration::ZERO);
         drop(r);
     }
+}
+
+#[test]
+fn shift_and_punctuation_survive_a_hotkey_conflict() {
+    let mut input = Input::default();
+    let mut p = Panel::default();
+    p.search = true;
+    assert!(input.register_keys(true, |id, _, _| id != 66));
+    assert!(!input.keys.contains(&66));
+    for id in [TEXT_KEY | 75, 65, 73, TEXT_KEY | 39, TEXT_KEY | 83, 65, TEXT_KEY | 45,
+               TEXT_KEY | 47, TEXT_KEY | 43, TEXT_KEY | 46] {
+        assert!(input.keys.contains(&id));
+        input.key(&mut p, id);
+    }
+    input.keys.clear();
+    assert_eq!(p.query, "Kai'Sa-/+.");
+}
+
+#[test]
+fn backspace_leaves_comp_detail_in_navigation() {
+    let mut p = Panel::default();
+    p.comp_detail = Some("comp".into());
+    let mut input = Input::default();
+    input.nav = Some(0);
+    input.hits.push(([0;4],Action::CompDetail(None)));
+    input.key(&mut p, KEY_BACK);
+    assert!(p.comp_detail.is_none());
 }

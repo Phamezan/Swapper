@@ -29,7 +29,7 @@ impl<'a> Canvas<'a> {
         if let Some(style) = comp.style.as_deref().filter(|s| !s.trim().is_empty()) {
             self.badge(b, style, Some(Glyph::Chart), color)?;
         } else {
-            self.badge(b, &format!("{} units", comp.units.len()), Some(Glyph::Group), color)?;
+            self.badge(b, &format!("{} units", comp.units.iter().filter(|u| self.panel.playable(&u.api_name)).count()), Some(Glyph::Group), color)?;
         }
         Ok(())
     }
@@ -123,14 +123,15 @@ impl<'a> Canvas<'a> {
         let Some(([x, 1, w, _], Open(tab))) = self.anchor() else {
             return Ok(());
         };
-        let text = self.font()?.width(tab.title(), self.px(13)).map_err(|e| e.to_string())?;
+        let hint = format!("{}   {} then", tab.title(), nav_chord(self.panel.settings));
+        let text = self.font()?.width(&hint, self.px(13)).map_err(|e| e.to_string())?;
         let width = (text / self.scale).ceil() as i32 + 42;
         let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
         self.flush()?;
         self.popover(b, WELL, LINE)?;
         self.fill([b[0]+1, b[1], width-2, 2], SAGE)?;
         let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
-        self.label([b[0]+8,b[1],width-35,28], tab.title(), 13, INK, false)?;
+        self.label([b[0]+8,b[1],width-35,28], &hint, 13, INK, false)?;
         self.badge([b[0]+width-25,b[1]+5,22,18], &number.to_string(), None, SAGE)?;
         Ok(())
     }

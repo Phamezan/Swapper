@@ -168,6 +168,7 @@ impl Canvas<'_> {
                 id
             }
         };
+        if catalog.assets.champions.contains_key(id) && !catalog.shop_champion(id) { return Ok(()); }
         let Some(asset) = asset(p, id) else {
             return Ok(());
         };

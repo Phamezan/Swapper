@@ -19,7 +19,7 @@ pub(super) enum Update {
 impl Catalog {
     // Keep summons and special pieces available for guide art, never for shop picks.
     pub(super) fn shop_champion(&self, id: &str) -> bool {
-        matches!(self.assets.champion_costs.get(id), Some(1..=5))
+        self.assets.champion_costs.get(id).is_some_and(|&cost| cost > 0)
             && self.assets.champions.contains_key(id)
             && self.champion_traits.get(id).is_some_and(|traits| {
                 traits.iter().any(|(key, &n)| n > 0 && self.assets.traits.contains_key(key))
@@ -28,7 +28,7 @@ impl Catalog {
 }
 
 #[test]
-fn shop_pickers_require_standard_cost_and_a_known_positive_trait() {
+fn shop_pickers_require_positive_cost_and_a_known_positive_trait() {
     let mut c: Catalog = serde_json::from_value(serde_json::json!({
         "assets": {
             "set": 19, "champions": {"unit": {"name": "Unit"}},
@@ -40,7 +40,7 @@ fn shop_pickers_require_standard_cost_and_a_known_positive_trait() {
     assert!(!c.shop_champion("unit"));
     for cost in 0..=7 {
         c.assets.champion_costs.insert("unit".into(), cost);
-        assert_eq!(c.shop_champion("unit"), (1..=5).contains(&cost));
+        assert_eq!(c.shop_champion("unit"), cost > 0);
     }
     c.assets.champion_costs.insert("unit".into(), 3);
     for contributions in [serde_json::json!({}), serde_json::json!({"trait": 0}), serde_json::json!({"unknown": 1})] {
@@ -111,9 +111,12 @@ fn rating_icon(id: &str) -> String {
 // The loader has already converted RGBA to BGRA.
 fn tint_augment(pixels: &mut RgbaImage, tier: Option<u8>, mask: bool) {
     // Some sources bake the glyph into an opaque dark tile (Big Grab Bag).
-    let opaque = pixels.pixels().all(|px| px[3] == 255);
+    let baked = !mask && pixels.pixels().all(|px| px[3] > 16);
+    let floor = if baked { pixels.pixels().map(|px| px[2]).min().unwrap_or(0).clamp(32, 96) } else { 0 };
     for (x, y, px) in pixels.enumerate_pixels_mut() {
-        let alpha = if mask || opaque { px[2] } else { px[3] };
+        let alpha = if baked {
+            (u16::from(px[2].saturating_sub(floor)) * 255 / u16::from(255 - floor)) as u8
+        } else if mask { px[2] } else { px[3] };
         let [r, g, b] = match tier {
             Some(2) => [248, 197, 62],
             Some(3) => {
@@ -131,9 +134,14 @@ fn rarity_uses_mask_red_or_art_alpha() {
     let mut art = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 92, 176]));
     let mut tile = RgbaImage::from_pixel(64, 64, image::Rgba([29, 29, 29, 255]));
     tint_augment(&mut tile, Some(2), false);
-    assert_eq!(tile[(0, 0)][3], 29);
+    assert_eq!(tile[(0, 0)][3], 0);
+    let mut tile = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 42, 111]));
+    tile[(1, 1)] = image::Rgba([0, 0, 255, 255]);
+    tint_augment(&mut tile, Some(3), false);
+    assert_eq!((tile[(0, 0)][3], tile[(1, 1)][3]), (0, 255));
     tint_augment(&mut art, Some(2), true);
     assert_eq!(art[(0, 0)].0, [62, 197, 248, 92]);
+    art[(1, 1)][3] = 0;
     tint_augment(&mut art, Some(3), false);
     assert_eq!(art[(0, 0)].0, [216, 145, 255, 92]);
     assert_eq!(art[(63, 63)].0, [255, 212, 113, 92]);

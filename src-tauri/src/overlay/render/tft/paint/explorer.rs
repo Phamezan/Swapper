@@ -173,7 +173,27 @@ impl Canvas<'_> {
         };
 
         let mut y = 87;
+        // Keep four result rows available even with every filter set. Page
+        // the filters separately so result scrolling never hides the controls.
+        let chips = q.traits.len() + q.board_items.len();
+        let chip_rows = chips.div_ceil(2);
+        let rows = q.units.len() + chip_rows + q.exclusions.len();
+        let space = (self.height - y - 66 - 40 - 28 - 4*38 - 5).max(0) as usize;
+        let needed = q.units.len()*52 + chip_rows*30 + q.exclusions.len()*28
+            + if q.exclusions.is_empty() { 0 } else { 34 };
+        let mut page = 0..rows;
+        if needed > space {
+            let size = (space.saturating_sub(64) / 52).max(1);
+            let pages = rows.div_ceil(size);
+            let current = p.filter_page.min(pages-1);
+            page = current*size..(current+1)*size;
+            self.label([13,y,290,28], &format!("Filters   {} of {pages}", current+1), 13, MUTED, false)?;
+            self.button([306,y,50,26], "Prev", FilterPage((current+pages-1)%pages), false)?;
+            self.button([361,y,52,26], "Next", FilterPage((current+1)%pages), false)?;
+            y += 30;
+        }
         for (idx, u) in q.units.iter().enumerate() {
+            if !page.contains(&idx) { continue; }
             let focused = idx == q.active;
             if focused {
                 self.wash([2,y,422,52], 0x42399173, 0x07142927, true)?;
@@ -286,6 +306,7 @@ impl Canvas<'_> {
         // Trait and standalone board-item filter chips.
         let mut chip_index = 0usize;
         for (i, id) in q.traits.iter().enumerate() {
+            if !page.contains(&(q.units.len()+i/2)) { continue; }
             let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
             let hot = self.hit(b, Explore(Edit::RemoveTrait(i)));
             self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
@@ -303,6 +324,7 @@ impl Canvas<'_> {
             }
         }
         for (i, id) in q.board_items.iter().enumerate() {
+            if !page.contains(&(q.units.len()+(q.traits.len()+i)/2)) { continue; }
             let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
             let hot = self.hit(b, Explore(Edit::RemoveBoardItem(i)));
             self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
@@ -322,8 +344,11 @@ impl Canvas<'_> {
             y += 30;
         }
 
-        if !q.exclusions.is_empty() {
-            let h = 26 + q.exclusions.len() as i32 * 28;
+        let first = q.units.len() + chip_rows;
+        let start = page.start.saturating_sub(first);
+        let end = page.end.saturating_sub(first).min(q.exclusions.len());
+        if start < end {
+            let h = 26 + (end-start) as i32 * 28;
             self.pane([13, y, 400, h], 6, RAISED, Some(LINE))?;
             self.label([22, y + 1, 280, 24], "Exclude", 12, MUTED, false)?;
             let clear_box = [342, y + 2, 66, 22];
@@ -338,7 +363,7 @@ impl Canvas<'_> {
                 if clear_hot { SAGE } else { MUTED },
                 true,
             )?;
-            for (k, ex) in q.exclusions.iter().enumerate() {
+            for (k, ex) in q.exclusions[start..end].iter().enumerate() {
                 let row_y = y + 26 + k as i32 * 28;
                 self.fill([14, row_y, 398, 1], LINE)?;
                 self.icon([21, row_y + 4, 20, 20], &ex.id)?;
@@ -359,7 +384,7 @@ impl Canvas<'_> {
                     false,
                 )?;
                 let rm = [384, row_y + 3, 22, 22];
-                let rm_hot = self.hit(rm, Explore(Edit::ClearExclusion(k)));
+                let rm_hot = self.hit(rm, Explore(Edit::ClearExclusion(start+k)));
                 if rm_hot {
                     self.pane(rm, 4, HOVER, None)?;
                 }
@@ -637,10 +662,6 @@ impl Canvas<'_> {
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
         }
-        if q.view == View::Items && !q.units.is_empty() {
-            self.item_targets(y, list.iter().all(|r| self.emblem(&r.ids[0])))?;
-            y += 34;
-        }
         for (x, w, title) in [
             (160, 46, "With"),
             (206, 58, "Without"),
@@ -711,7 +732,7 @@ impl Canvas<'_> {
             else { self.icon(icon, source(comp.source))?; }
             self.label([317, y+5, 96, 20], source(comp.source), 12, MUTED, false)?;
 
-            let mut units: Vec<_> = comp.units.iter().collect();
+            let mut units: Vec<_> = comp.units.iter().filter(|u| p.playable(&u.api_name)).collect();
             units.sort_by_key(|u| {
                 let cost = p
                     .catalog
@@ -771,7 +792,7 @@ impl Canvas<'_> {
             return self.button([337, y+2, 76, 32], "Retry", Explore(Edit::Retry), false);
         }
         let top = y + 42 + (self.height - y - 288) / 3;
-        self.status_message(top, Miso::Sad, "Could not reach stats feed", "Retry when your connection recovers.")?;
+        self.status_message(top, Miso::Sad, "Could not reach stats feed", &format!("{} then R to retry", nav_chord(self.panel.settings)))?;
         self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)?;
         self.label([13,top+210,400,24], "Press R in keyboard navigation to retry", 12, MUTED, true)
     }
@@ -790,8 +811,6 @@ impl Canvas<'_> {
             } else {
                 Edit::AddUnit(id.clone(), None)
             }
-        } else if q.view == View::Items {
-            p.stats.item_edit(id, self.emblem(id))
         } else {
             Edit::AddItems(q.active, row.ids.clone())
         };
@@ -833,9 +852,7 @@ impl Canvas<'_> {
             };
             let base_color = if unit { self.cost(id) } else { INK };
             let text_color = if thin { stats::dim_color(base_color) } else { base_color };
-            let mut lines = self.wrap(&title, 116, 12)?;
-            let board_default = q.view == View::Items && p.stats.item_target(self.emblem(id)) != p.stats.item_target(false);
-            if board_default && lines.len() == 1 { lines.push("Any unit".into()); }
+            let lines = self.wrap(&title, 116, 12)?;
             for (i, line) in lines.iter().take(2).enumerate() {
                 self.label(
                     [
@@ -850,7 +867,7 @@ impl Canvas<'_> {
                     ],
                     line,
                     12,
-                    if board_default && line == "Any unit" { SAGE_INK } else { text_color },
+                    text_color,
                     false,
                 )?;
             }

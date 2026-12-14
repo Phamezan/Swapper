@@ -30,7 +30,8 @@ impl Canvas<'_> {
     fn face(&mut self, b: Box2, u: &Unit, hot: bool, edit: bool, row_step: Option<i32>) -> Result<(), String> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
-        let stars = if u.stars == Some(3) { 3 } else { 2 };
+        if !self.panel.playable(&u.api_name) { return Ok(()); }
+        let stars = i32::from(u.stars.unwrap_or(2).clamp(1,4));
         // In staggered rows the portrait tips interlock. Reserve disjoint
         // horizontal bands for badges, including the item outline.
         let (top, d, bottom, size) = if let Some(step) = row_step {
@@ -127,7 +128,7 @@ impl Canvas<'_> {
         let p = self.panel;
         let Some(c) = &p.catalog else { return Ok(()) };
         let mut totals = BTreeMap::new();
-        for u in &p.units {
+        for u in p.roll_units() {
             let mut rows = c
                 .champion_traits
                 .get(&u.api_name)
@@ -195,7 +196,7 @@ impl Canvas<'_> {
             Fold
         };
         self.hit([2, 44, 422, self.height - 46], open);
-        if p.units.is_empty() || !p.settings.team_planner {
+        if p.roll_units().next().is_none() || !p.settings.team_planner {
             let (alt, key) = if p.settings.team_planner {
                 (p.settings.planner_alt, p.settings.planner_key)
             } else {
@@ -285,7 +286,7 @@ impl Canvas<'_> {
         if p.pin_failed {
             self.label([174, 44, 148, 42], "Could not reset pin", 13, 0xffffaba4, false)?;
         } else {
-            self.badge([29+w, 54, 294-w, 22], &format!("{} units", p.units.len()), Some(Glyph::Group), MUTED)?;
+            self.badge([29+w, 54, 294-w, 22], &format!("{} units", p.roll_units().count()), Some(Glyph::Group), MUTED)?;
         }
         self.button([330, 52, 50, 26], "Reset", Clear, false)?;
         let short = self.height < 650;
@@ -293,7 +294,7 @@ impl Canvas<'_> {
         self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
         self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
         self.board(213, 100, &p.units, true, short)?;
-        let traits = if !p.units.is_empty() {
+        let traits = if p.roll_units().next().is_some() {
             self.ribbon(y)?;
             y + 48
         } else { y };
@@ -308,12 +309,20 @@ impl Canvas<'_> {
         self.segment([10, bar, 42, 36], "Units", Guide(false), !show)?;
         if let Some(g) = guide {
             self.segment([53, bar, 49, 36], "Guide", Guide(true), show)?;
-            if show { return self.guide(g, bar+43); }
+            if show { return self.guide(g, bar+43, false); }
         }
-        for i in 0..=5 {
-            let cost = (i != 0).then_some(i);
+        let mut costs = vec![0];
+        if let Some(c) = &p.catalog {
+            costs.extend(c.assets.champion_costs.iter().filter_map(|(id,&n)| c.shop_champion(id).then_some(n)));
+        }
+        costs.sort_unstable();
+        costs.dedup();
+        let pitch = (310 / costs.len() as i32).min(36);
+        let start = 417 - pitch * costs.len() as i32;
+        for (i,n) in costs.into_iter().enumerate() {
+            let cost = (n != 0).then_some(n);
             let on = p.cost == cost;
-            let b = [201 + i as i32 * 36, bar + 4, 32, 28];
+            let b = [start + i as i32 * pitch, bar + 4, pitch-4, 28];
             let label = cost.map_or_else(|| "All".into(), |n| n.to_string());
             self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
@@ -361,7 +370,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    pub(super) fn guide(&mut self, g: &Comp, y: i32) -> Result<(), String> {
+    pub(super) fn guide(&mut self, g: &Comp, y: i32, show_final: bool) -> Result<(), String> {
         enum Row<'a> {
             Title(&'static str),
             Units(&'a [Unit]),
@@ -371,7 +380,7 @@ impl Canvas<'_> {
             Divider,
         }
         let mut lines = Vec::new();
-        if g.early_units.is_empty() && g.stage_tips.is_empty() {
+        if show_final && !g.units.is_empty() {
             lines.push((Row::Title("Final board"), 28));
             for group in g.units.chunks(9) { lines.push((Row::Units(group), 51)); }
         }
@@ -451,7 +460,7 @@ fn ranked_units(p: &Panel) -> Vec<&Unit> {
         g.guide_carries.as_deref().unwrap_or(g.main_champion.as_slice())
     });
     let costs = p.catalog.as_ref().map(|c| &c.assets.champion_costs);
-    rank_board(&p.units, carries, costs)
+    rank_board(&p.units, carries, costs).into_iter().filter(|u| p.playable(&u.api_name)).collect()
 }
 
 fn rank_board<'a>(units: &'a [Unit], carries: &[String], costs: Option<&BTreeMap<String, u8>>) -> Vec<&'a Unit> {

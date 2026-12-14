@@ -49,7 +49,7 @@ impl Ranked<'_> {
     fn shown(&self, p: &Panel) -> bool {
         p.tier.as_ref().is_none_or(|t| t == self.tier)
             && p.kind.is_none_or(|k| k == self.kind)
-            && (p.width() > WIDTH || matches_query(name(p, self.id), &p.query))
+            && matches_query(name(p, self.id), &p.query)
     }
 }
 
@@ -285,11 +285,9 @@ impl Canvas<'_> {
             let [x, y, w, h] = b;
             let hot = canvas.hit(b, Detail(row.id.to_owned()));
             let title = name(p, row.id);
-            let matched = matches_query(title, &p.query);
-            canvas.tile(b, hot, p.detail.as_deref() == Some(row.id), title, matched)?;
+            canvas.tile(b, hot, p.detail.as_deref() == Some(row.id), title)?;
             let d = (h - 44).min(32);
             canvas.icon([x + (w-d)/2, y + (h-34-d)/2, d, d], row.id)?;
-            if !matched { canvas.fill(b, 0xb70b0b0d)?; }
             Ok(())
         })
     }
@@ -376,7 +374,7 @@ fn filters_combine() {
     p.query = "aim".into();
     assert_eq!(ids(&p), "a");
     p.act(Overview(true), None, false);
-    assert_eq!(ids(&p), "a d"); // Grid search dims non-matches in place.
+    assert_eq!(ids(&p), "a");
     p.act(Overview(false), None, false);
     p.act(Kind(None), None, false);
     assert_eq!(ids(&p), "a c");

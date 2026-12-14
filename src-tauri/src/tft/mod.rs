@@ -131,6 +131,8 @@ fn fix_augment_icons(augments: &mut model::AssetMap) {
         ("DA_PandorasItemsIIMinus", "https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp"),
         ("DA_PandorasItemsIIPlusPlus", "https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp"),
         ("DA_Augment19_Manager_ManagementTrackPlus", "https://assets.tftacademy.com/augments/DA_Augment19_Manager_ManagementTrack.webp"),
+        // The Plus image is a translucent Academy placeholder.
+        ("DA_19_PentakillPrismaticTourPlus", "https://assets.tftacademy.com/augments/DA_19_PentakillPrismaticTour.webp"),
         ("DA_BigGrabBag", BIG_GRAB_BAG),
     ] {
         if let Some(asset) = augments.get_mut(id) {
