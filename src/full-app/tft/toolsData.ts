@@ -1706,8 +1706,10 @@ export function bundleQty(name: string, when: string) {
     "Heartsteel|Plus 3-2, 4-2": "2 gold",
     "Ionic Spark|2-1 Base": "7 gold",
     "Ionic Spark|Plus 3-2, 4-2": "10 gold",
-    "K/DA|2-1 Base": "2 Tiny Duplicators 10 gold",
+    "K/DA|2-1 Base": "2 Tiny Duplicators, 10 gold",
+    "K/DA|Plus 3-2": "6 free rerolls",
     "Pentakill|2-1 Base": "7 gold",
+    "Pentakill|Plus 3-2, 4-2": "10 gold",
     "True Damage|4-2 Base": "2 gold",
   };
   return known[`${name}|${when}`] ?? "";
@@ -1728,7 +1730,7 @@ export const PRISMATIC: Quest[] = [
       "3-2",
       "4-2"
     ],
-    "blurb": "With 7 Heartsteel, have allies deal damage, block damage and heal. Dec 8: physical 125,000, magic 75,000, mitigated 130,000.",
+    "blurb": "With 7 Heartsteel (Heartsteel units only): deal 125,000 physical damage, 75,000 magic damage, mitigate 130,000 damage, and heal 32,000 health.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1764,7 +1766,7 @@ export const PRISMATIC: Quest[] = [
       "3-2",
       "4-2"
     ],
-    "blurb": "With 7 Ionic Spark, collect album signatures over 10 rounds, then field 10 Ionic Spark.",
+    "blurb": "With 7 Ionic Spark, collect 10 unique album signatures in the fansign hex, then field 10 Ionic Spark.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1798,7 +1800,7 @@ export const PRISMATIC: Quest[] = [
       "2-1",
       "3-2"
     ],
-    "blurb": "Reach 21 star levels of K/DA champions.",
+    "blurb": "Reach 21 total star levels of K/DA champions.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1807,7 +1809,7 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Lillia19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Neeko19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Gragas19.webp",
-          "https://cdn.metatft.com/file/metatft/items/championduplicator_i.png",
+          LOOT_ICONS.tinyDuplicator,
           LOOT_ICONS.lesserDuplicator,
           LOOT_ICONS.gold
         ]
@@ -1818,7 +1820,10 @@ export const PRISMATIC: Quest[] = [
         "icons": [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Lillia19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Neeko19.webp",
-          "https://assets.tftacademy.com/champions/champion_icons/DA_Gragas19.webp"
+          "https://assets.tftacademy.com/champions/champion_icons/DA_Gragas19.webp",
+          LOOT_ICONS.tinyDuplicator,
+          LOOT_ICONS.lesserDuplicator,
+          LOOT_ICONS.reroll
         ]
       }
     ]
@@ -1831,7 +1836,7 @@ export const PRISMATIC: Quest[] = [
       "3-2",
       "4-2"
     ],
-    "blurb": "With 7 Pentakill, have the Lightbringer get kills and reach level 10.",
+    "blurb": "With 7 Pentakill, score a Pentakill to crown the Lightbringer, get 55 kills with them, and reach Level 10.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1845,14 +1850,15 @@ export const PRISMATIC: Quest[] = [
         ]
       },
       {
-        "when": "Plus 3-2, 4-2 plus gold",
+        "when": "Plus 3-2, 4-2",
         "note": "",
         "icons": [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Olaf19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Gnar19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Viego19.webp",
           "https://assets.tftacademy.com/items/DA_Component_BFSword.webp",
-          "https://assets.tftacademy.com/items/DA_Component_ChainVest.webp"
+          "https://assets.tftacademy.com/items/DA_Component_ChainVest.webp",
+          LOOT_ICONS.gold
         ]
       }
     ]
@@ -1863,7 +1869,7 @@ export const PRISMATIC: Quest[] = [
     "stages": [
       "4-2"
     ],
-    "blurb": "With 5 True Damage, hit the right sequence of wins and losses. No plus version.",
+    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. No plus version.",
     "bundles": [
       {
         "when": "4-2 Base",

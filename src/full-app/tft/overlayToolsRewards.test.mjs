@@ -118,11 +118,28 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
     { icon: "DA_Consumable_LesserChampionDuplicator", qty: "3", name: "Lesser Champion Duplicator" },
   ]);
 
-  const pentakillPlus = rows("prismatic").find(r => r.label === "Plus 3-2, 4-2 plus gold");
-  assert.deepEqual(pentakillPlus.rewards.at(-1), { icon: "assistgivegold", qty: null, name: "Gold" });
+  const pentakillPlus = tools.sheets.find(s => s.id === "prismatic")
+    .groups.find(g => g.title === "Pentakill").rows.find(r => r.kind === "plus");
+  assert.deepEqual(pentakillPlus.rewards.at(-1), { icon: "assistgivegold", qty: "10", name: "Gold" });
+
+  const kdaBase = tools.sheets.find(s => s.id === "prismatic")
+    .groups.find(g => g.title === "K/DA").rows.find(r => r.kind === "base");
+  assert.deepEqual(kdaBase.rewards.slice(3), [
+    { icon: "t_consumable_tinychampionduplicator", qty: "2", name: "Tiny Champion Duplicator" },
+    { icon: "DA_Consumable_LesserChampionDuplicator", qty: null, name: "Lesser Champion Duplicator" },
+    { icon: "assistgivegold", qty: "10", name: "Gold" },
+  ]);
+
+  const kdaPlus = tools.sheets.find(s => s.id === "prismatic")
+    .groups.find(g => g.title === "K/DA").rows.find(r => r.kind === "plus");
+  assert.deepEqual(kdaPlus.rewards.slice(3), [
+    { icon: "t_consumable_tinychampionduplicator", qty: null, name: "Tiny Champion Duplicator" },
+    { icon: "DA_Consumable_LesserChampionDuplicator", qty: null, name: "Lesser Champion Duplicator" },
+    { icon: "reroll_default", qty: "6", name: "Shop reroll" },
+  ]);
 });
 
-test("prismatic sheet has structured quests and parsed stage metadata", () => {
+test("prismatic sheet has structured quests, completion rewards and parsed stage metadata", () => {
   const allowedGoalIcons = new Set([
     "combat", "damage-physical", "damage-magic", "mitigated", "heal",
     "gold", "star", "signature", "units",
@@ -135,6 +152,8 @@ test("prismatic sheet has structured quests and parsed stage metadata", () => {
     assert.ok(questRow.quest, `Missing quest object on ${group.title}`);
     assert.equal(typeof questRow.quest.title, "string", `Missing quest title on ${group.title}`);
     assert.ok(questRow.quest.title.trim().length > 0, `Empty quest title on ${group.title}`);
+    assert.equal(typeof questRow.quest.reward, "string", `Missing quest reward on ${group.title}`);
+    assert.ok(questRow.quest.reward.trim().length > 0, `Empty quest reward on ${group.title}`);
     assert.ok(Array.isArray(questRow.quest.goals) && questRow.quest.goals.length >= 1, `Empty quest goals on ${group.title}`);
 
     for (const goal of questRow.quest.goals) {
@@ -154,6 +173,10 @@ test("prismatic sheet has structured quests and parsed stage metadata", () => {
       assert.equal(typeof stageRow.stage, "string", `Missing stage on ${group.title} / ${stageRow.label}`);
       assert.match(stageRow.stage, /^\d+-\d+(?:,\s*\d+-\d+)*$/, `Invalid stage ${stageRow.stage} on ${group.title}`);
       assert.ok(stageRow.kind === "base" || stageRow.kind === "plus", `Invalid kind ${stageRow.kind} on ${group.title}`);
+      if (stageRow.kind === "plus") {
+        const nonChamp = stageRow.rewards.filter(r => !r.icon || !catalog.champions[r.icon]);
+        assert.ok(nonChamp.length >= 1, `Plus row missing non-champion rewards on ${group.title}`);
+      }
     }
   }
 });

@@ -17,6 +17,7 @@ export const LOOT_ICONS = {
   goldenRemover: `${ITEMS}/DA_Consumable_GoldenItemRemover.webp`,
   duplicator: `${ITEMS}/DA_Consumable_ChampionDuplicator.webp`,
   lesserDuplicator: `${ITEMS}/DA_Consumable_LesserChampionDuplicator.webp`,
+  tinyDuplicator: "https://cdn.metatft.com/file/metatft/items/t_consumable_tinychampionduplicator.png",
   gloves: `${ITEMS}/DA_ThiefsGloves.webp`,
   radiantGloves: `${ITEMS}/DA_ThiefsGlovesRadiant.webp`,
   reforger: `${ITEMS}/DA_Reforger.webp`,
@@ -41,7 +42,7 @@ const REWARD_LABELS = {
   chest: "Lucky Item Chest", radiantChest: "Radiant Lucky Item Chest", remover: "Magnetic Remover",
   gloves: "Thief’s Gloves", radiantGloves: "Radiant Thief’s Gloves", reforger: "Reforger",
   crown: "Tactician’s Crown", cape: "Tactician’s Cape", egg: "Golden Egg", reroll: "Shop reroll",
-  lesserDuplicator: "Lesser Champion Duplicator", duplicator: "Champion Duplicator",
+  lesserDuplicator: "Lesser Champion Duplicator", duplicator: "Champion Duplicator", tinyDuplicator: "Tiny Champion Duplicator",
   uniqueComponent: "Distinct component", xp: "XP", golem: "RNGolem",
   sameComponent: "Same random component", magicEgg: "Special Golden Egg", boardHealth: "Health per unit on the board",
 };
