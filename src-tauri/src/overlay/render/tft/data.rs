@@ -87,18 +87,7 @@ impl Panel {
                 self.augments = rows;
             }
             Update::Items(rows) => self.items = rows,
-            Update::Icons(mut batch) => {
-                for (id, icon) in &mut batch {
-                    let Some(c) = &self.catalog else { continue };
-                    let Some(asset) = c.assets.augments.get(id) else { continue };
-                    let mask = asset.icon_url.as_deref().is_some_and(|url| url.starts_with(META_ART));
-                    let tier = c.augment_tiers.get(id).copied().or(asset.tier);
-                    if let Some(pixels) = icon.as_mut().filter(|_| mask || tier.is_some()) {
-                        tint_augment(pixels, tier, mask);
-                    }
-                }
-                self.icons.extend(batch);
-            }
+            Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
         }
     }
@@ -110,31 +99,36 @@ fn rating_icon(id: &str) -> String {
     format!("{META_ART}{}.png", id.to_ascii_lowercase())
 }
 
+const ACADEMY_ART: &str = "https://assets.tftacademy.com/augments/";
+
 // MetaTFT serves the game's channel mask. Red is coverage, blue is glow.
+// Full-colour transparent art (TFTAcademy) carries Riot's metallic shading and is left as is.
 // The loader has already converted RGBA to BGRA.
 fn tint_augment(pixels: &mut RgbaImage, tier: Option<u8>, mask: bool) {
     // Some sources bake the glyph into an opaque dark tile (Big Grab Bag).
     let baked = !mask && pixels.pixels().all(|px| px[3] > 16);
+    if !mask && !baked {
+        return;
+    }
     let floor = if baked { pixels.pixels().map(|px| px[2]).min().unwrap_or(0).clamp(32, 96) } else { 0 };
     for (x, y, px) in pixels.enumerate_pixels_mut() {
         let alpha = if baked {
             (u16::from(px[2].saturating_sub(floor)) * 255 / u16::from(255 - floor)) as u8
-        } else if mask { px[2] } else { px[3] };
+        } else { px[2] };
         let [r, g, b] = match tier {
             Some(2) => [248, 197, 62],
             Some(3) => {
                 let t = (x + y).saturating_sub(32).min(64);
                 [(255 - 142 * t / 64) as u8, (145 + 67 * t / 64) as u8, (216 + 39 * t / 64) as u8]
             }
-            _ => [213, 222, 230],
+            _ => [150, 164, 180],
         };
         px.0 = [b, g, r, alpha];
     }
 }
 
 #[test]
-fn rarity_uses_mask_red_or_art_alpha() {
-    let mut art = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 92, 176]));
+fn rarity_tints_masks_and_baked_tiles_but_not_full_colour_art() {
     let mut tile = RgbaImage::from_pixel(64, 64, image::Rgba([29, 29, 29, 255]));
     tint_augment(&mut tile, Some(2), false);
     assert_eq!(tile[(0, 0)][3], 0);
@@ -142,12 +136,21 @@ fn rarity_uses_mask_red_or_art_alpha() {
     tile[(1, 1)] = image::Rgba([0, 0, 255, 255]);
     tint_augment(&mut tile, Some(3), false);
     assert_eq!((tile[(0, 0)][3], tile[(1, 1)][3]), (0, 255));
-    tint_augment(&mut art, Some(2), true);
-    assert_eq!(art[(0, 0)].0, [62, 197, 248, 92]);
-    art[(1, 1)][3] = 0;
-    tint_augment(&mut art, Some(3), false);
-    assert_eq!(art[(0, 0)].0, [216, 145, 255, 92]);
-    assert_eq!(art[(63, 63)].0, [255, 212, 113, 92]);
+    let mut mask = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 92, 176]));
+    tint_augment(&mut mask, Some(2), true);
+    assert_eq!(mask[(0, 0)].0, [62, 197, 248, 92]);
+    let mut mask = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 92, 176]));
+    tint_augment(&mut mask, Some(3), true);
+    assert_eq!(mask[(63, 63)].0, [255, 212, 113, 92]);
+    let mut silver = RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 92, 176]));
+    tint_augment(&mut silver, Some(1), true);
+    assert!(silver[(0, 0)].0[..3].iter().all(|&c| c < 200), "silver mask fallback must not read white");
+    // Transparent shaded art keeps its exact colour.
+    let mut shaded = RgbaImage::from_pixel(64, 64, image::Rgba([181, 154, 132, 255]));
+    shaded[(0, 0)] = image::Rgba([0, 0, 0, 0]);
+    tint_augment(&mut shaded, Some(1), false);
+    assert_eq!(shaded[(32, 32)].0, [181, 154, 132, 255]);
+    assert_eq!(shaded[(0, 0)].0, [0, 0, 0, 0]);
 }
 
 // Like the desktop augment index, keep unresolved variant IDs searchable.
@@ -219,13 +222,17 @@ pub(super) async fn load(tx: Sender<Update>) {
     let legends = catalog.legends.clone();
     let a = &catalog.assets;
     let mut known_augments: std::collections::BTreeSet<_> = a.augments.keys().cloned().collect();
-    let wanted = [&a.champions, &a.traits, &a.items, &a.augments]
+    let wanted: Vec<Job> = [&a.champions, &a.traits, &a.items]
         .into_iter()
         .flatten()
-        .filter_map(|(id, asset)| Some((id.clone(), asset.icon_url.clone()?)))
+        .filter_map(|(id, asset)| Some(Job::plain(id.clone(), asset.icon_url.clone()?)))
+        .chain(a.augments.iter().filter_map(|(id, asset)| {
+            let tier = catalog.augment_tiers.get(id).copied().or(asset.tier);
+            Some(Job::augment(id.clone(), asset.icon_url.clone()?, tier))
+        }))
         .chain(super::tools::DATA.art.iter()
             .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
-            .map(|(id, url)| (id.clone(), url.clone())))
+            .map(|(id, url)| Job::plain(id.clone(), url.clone())))
         .collect();
     if tx.send(Update::Catalog(Box::new(catalog))).is_err() {
         return;
@@ -236,7 +243,7 @@ pub(super) async fn load(tx: Sender<Update>) {
         ));
     };
     let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
-    let fetch_icons = |wanted: Vec<(String, String)>| async {
+    let fetch_icons = |wanted: Vec<Job>| async {
         if let Ok(dir) = &icon_dir {
             if !wanted.is_empty() {
                 icons(tx.clone(), dir, wanted).await;
@@ -252,7 +259,7 @@ pub(super) async fn load(tx: Sender<Update>) {
         // Ratings can arrive with IDs absent from both catalog feeds.
         let extra: Vec<_> = rows.iter().map(|r| &r.augment_api_name)
             .filter(|id| known_augments.insert((*id).clone()))
-            .map(|id| (id.clone(), rating_icon(id))).collect();
+            .map(|id| Job::augment(id.clone(), rating_icon(id), None)).collect();
         let _ = tx.send(Update::Ratings(rows));
         let _ = tx.send(Update::Items(items.unwrap_or_default()));
         let _ = tx.send(Update::Loaded);
@@ -308,14 +315,27 @@ fn decode_emblem(bytes: &[u8]) -> Option<RgbaImage> {
 
 /// 64 px BGRA. Trait art is a mask for the metal chips.
 fn decode(bytes: &[u8], mask: bool) -> Option<RgbaImage> {
-    let mut pixels = image::load_from_memory(bytes)
-        .ok()?
-        .thumbnail_exact(64, 64)
-        .to_rgba8();
+    decode_art(bytes, mask, !mask)
+}
+
+// The resize weights colour by alpha, so soft edges come out premultiplied.
+// `straighten` undoes that; the GPU upload premultiplies exactly once.
+// MetaTFT channel masks keep their raw channels.
+fn decode_art(bytes: &[u8], mask: bool, straighten: bool) -> Option<RgbaImage> {
+    let img = image::load_from_memory(bytes).ok()?;
+    // A 64 px source is copied, not resized, so its colour is already straight.
+    let straighten = straighten && (img.width(), img.height()) != (64, 64);
+    let mut pixels = img.thumbnail_exact(64, 64).to_rgba8();
     for px in pixels.pixels_mut() {
         if mask {
             px.0[..3].fill(10);
         } else {
+            let a = u16::from(px.0[3]);
+            if straighten && a != 0 && a != 255 {
+                for c in &mut px.0[..3] {
+                    *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
             px.0.swap(0, 2);
         }
     }
@@ -331,9 +351,43 @@ fn is_mask(url: &str) -> bool {
     url.contains("/traits/")
 }
 
+/// One icon to load: the first URL that decodes wins. Augments with only a
+/// MetaTFT mask try the full-colour Academy art first.
+#[derive(Clone)]
+pub(super) struct Job {
+    id: String,
+    pub(super) urls: Vec<String>,
+    /// Some(tier) for augments: masks and baked tiles get that tint.
+    augment: Option<Option<u8>>,
+}
+
+impl Job {
+    fn plain(id: String, url: String) -> Self {
+        Self { id, urls: vec![url], augment: None }
+    }
+
+    pub(super) fn augment(id: String, url: String, tier: Option<u8>) -> Self {
+        let urls = if url.starts_with(META_ART) {
+            vec![format!("{ACADEMY_ART}{id}.webp"), url]
+        } else {
+            vec![url]
+        };
+        Self { id, urls, augment: Some(tier) }
+    }
+
+    pub(super) fn decode(&self, url: &str, bytes: &[u8]) -> Option<RgbaImage> {
+        let meta = url.starts_with(META_ART);
+        let mut pixels = decode_art(bytes, is_mask(url), !meta && !is_mask(url))?;
+        if let Some(tier) = self.augment {
+            tint_augment(&mut pixels, tier, meta);
+        }
+        Some(pixels)
+    }
+}
+
 /// Loads every icon before a page needs it: one update for all that is on
 /// disk, then one per group of downloads, so rows never fill one by one.
-async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
+async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<Job>) {
     const READERS: usize = 4;
     const GROUP: usize = 120;
     let readers: Vec<_> = wanted
@@ -342,10 +396,12 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
             let (dir, part) = (dir.to_owned(), part.to_vec());
             tauri::async_runtime::spawn_blocking(move || {
                 part.into_iter()
-                    .map(|(id, url)| {
-                        let bytes = std::fs::read(cache_path(&dir, &url));
-                        let pixels = bytes.ok().and_then(|b| decode(&b, is_mask(&url)));
-                        (id, url, pixels)
+                    .map(|job| {
+                        let pixels = job.urls.iter().find_map(|url| {
+                            let bytes = std::fs::read(cache_path(&dir, url)).ok()?;
+                            job.decode(url, &bytes)
+                        });
+                        (job, pixels)
                     })
                     .collect::<Vec<_>>()
             })
@@ -354,11 +410,11 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
     let mut cached = Vec::new();
     let mut missing = Vec::new();
     for reader in readers {
-        for (id, url, pixels) in reader.await.unwrap_or_default() {
+        for (job, pixels) in reader.await.unwrap_or_default() {
             if pixels.is_some() {
-                cached.push((id, pixels));
+                cached.push((job.id, pixels));
             } else {
-                missing.push((id, url));
+                missing.push(job);
             }
         }
     }
@@ -367,7 +423,16 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
     }
     for group in missing.chunks(GROUP) {
         let batch = stream::iter(group.to_vec())
-            .map(|(id, url)| async move { (id, download(dir, &url).await) })
+            .map(|job| async move {
+                let mut pixels = None;
+                for url in &job.urls {
+                    pixels = download(dir, url, &job).await;
+                    if pixels.is_some() {
+                        break;
+                    }
+                }
+                (job.id, pixels)
+            })
             .buffer_unordered(8)
             .collect()
             .await;
@@ -377,7 +442,7 @@ async fn icons(tx: Sender<Update>, dir: &Path, wanted: Vec<(String, String)>) {
     }
 }
 
-async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
+async fn download(dir: &Path, url: &str, job: &Job) -> Option<RgbaImage> {
     if !url.starts_with("https://assets.tftacademy.com/")
         && url != tft::BIG_GRAB_BAG
         && !url.starts_with(tft::META_CHAMPIONS)
@@ -387,7 +452,7 @@ async fn download(dir: &Path, url: &str) -> Option<RgbaImage> {
         return None;
     }
     let bytes = tft::get_bytes(url).await.ok()?;
-    let pixels = decode(&bytes, is_mask(url))?;
+    let pixels = job.decode(url, &bytes)?;
     if std::fs::create_dir_all(dir).is_ok() {
         let _ = std::fs::write(cache_path(dir, url), &bytes);
     }
@@ -400,14 +465,14 @@ fn cached_icons_arrive_in_one_batch() {
     std::fs::create_dir_all(&dir).unwrap();
     let url = |id: &str| format!("https://example.invalid/items/{id}.webp");
     let mut wanted: Vec<_> = (0..9)
-        .map(|i| (i.to_string(), url(&i.to_string())))
+        .map(|i| Job::plain(i.to_string(), url(&i.to_string())))
         .collect();
-    for (_, url) in &wanted {
+    for job in &wanted {
         RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]))
-            .save_with_format(cache_path(&dir, url), image::ImageFormat::Png)
+            .save_with_format(cache_path(&dir, &job.urls[0]), image::ImageFormat::Png)
             .unwrap();
     }
-    wanted.push(("gone".into(), url("gone")));
+    wanted.push(Job::plain("gone".into(), url("gone")));
     let (tx, rx) = std::sync::mpsc::channel();
     tokio::runtime::Builder::new_current_thread()
         .build()
@@ -422,4 +487,20 @@ fn cached_icons_arrive_in_one_batch() {
     p.receive(rx.recv().unwrap());
     assert!(p.icons["gone"].is_none());
     assert!(rx.recv().is_err());
+}
+
+#[test]
+fn resized_soft_edges_keep_straight_colour() {
+    let mut img = RgbaImage::from_pixel(256, 256, image::Rgba([0, 0, 0, 0]));
+    for y in 66..190 {
+        for x in 66..190 {
+            img.put_pixel(x, y, image::Rgba([200, 150, 100, 255]));
+        }
+    }
+    let mut png = std::io::Cursor::new(vec![]);
+    img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let out = decode(png.get_ref(), false).unwrap();
+    let edge = out[(16, 32)];
+    assert!(edge[3] > 0 && edge[3] < 255);
+    assert!(edge[0].abs_diff(100) <= 2 && edge[1].abs_diff(150) <= 2 && edge[2].abs_diff(200) <= 2, "{edge:?}");
 }
