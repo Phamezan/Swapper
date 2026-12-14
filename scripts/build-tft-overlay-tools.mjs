@@ -206,7 +206,7 @@ const PRISMATIC_QUESTS = {
   "Ionic Spark": {
     label: "With 7 Ionic Spark, collect 10 unique album signatures in the fansign hex, then field 10 Ionic Spark.",
     quest: {
-      title: "Field 7 Ionic Spark, then 10",
+      title: "Field 7 Ionic Spark",
       goals: [
         { qty: "10", icon: "signature", text: "unique album signatures in fansign hex" },
         { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
