@@ -440,6 +440,7 @@ fn stand_in() {
             (Action::Fold, "folded"),
             (Action::Open(Tab::Plan), "reopened"),
             (Action::Guide(false), "grid"),
+            (Action::Clear, "confirm"),
             (Action::Clear, "empty"),
         ] {
             click(&r, &mut input, &mut p, game, action);
@@ -556,6 +557,7 @@ fn stand_in() {
                     show(&mut r, &mut p, &mut input, game);
                     save(&format!("{label}-search-{scale}-{opacity}"), &r, &p);
                     p.query.clear();
+                    show(&mut r, &mut p, &mut input, game);
                 }
                 if label.starts_with("grid-") {
                     let source = p.aug_source.unwrap();
@@ -573,7 +575,7 @@ fn stand_in() {
                         save(&format!("{label}-end-{scale}-{opacity}"), &r, &p);
                     }
                 }
-                if matches!(label, "comps" | "tiers" | "augments") {
+                if matches!(label, "comps" | "augments") {
                     input.hover = Some(Action::Provider(Source::TftAcademy));
                     show(&mut r, &mut p, &mut input, game);
                     save(&format!("source-{label}-{scale}-{opacity}"), &r, &p);
@@ -759,6 +761,7 @@ fn stand_in() {
         p.receive(rx.recv().unwrap());
         assert!(!p.units.is_empty());
         show(&mut r, &mut p, &mut input, game);
+        click(&r, &mut input, &mut p, game, Action::Clear);
         click(&r, &mut input, &mut p, game, Action::Clear);
         assert!(crate::tft::tft_pinned_comp_get().unwrap().is_none());
         let start = Instant::now();
@@ -1291,6 +1294,29 @@ fn compositor_probe() {
         p.query.clear();
         p.offsets[Tab::Plan as usize] = 0;
         save(&mut r, "planner", &p, &mut input);
+        p.act(Action::Clear, None, false);
+        save(&mut r, "confirm", &p, &mut input);
+        let slot = input.hits.iter().rev().find_map(|(_,a)| match a {
+            Action::ItemSlot(Some((cell,0))) => Some(*cell), _ => None,
+        }).unwrap();
+        p.act(Action::ItemSlot(Some((slot,0))), None, false);
+        p.query = "emblem".into();
+        save(&mut r, "planner-picker", &p, &mut input);
+        let emblem = input.hits.iter().find_map(|(_,a)| match a {
+            Action::Equip(Some(id)) if p.catalog.as_ref().unwrap().item_traits.contains_key(id) => Some(id.clone()), _ => None,
+        }).unwrap();
+        p.act(Action::Equip(Some(emblem.clone())), None, false);
+        assert_eq!(p.at(slot).unwrap().items[0], emblem);
+        save(&mut r, "equipped", &p, &mut input);
+        p.restore();
+        present(&mut r, &p, &mut input, game).unwrap();
+        if input.hits.iter().any(|(_,a)| *a == Action::Cost(Some(7))) {
+            p.cost = Some(7);
+            save(&mut r, "seven", &p, &mut input);
+            assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Add(_))));
+            p.cost = None;
+            present(&mut r, &p, &mut input, game).unwrap();
+        }
         let pool = |input: &Input| input.hits.iter().filter_map(|(b, a)| {
             if let Action::Add(id) = a { Some((*b, id.clone())) } else { None }
         }).collect::<Vec<_>>();
@@ -1367,6 +1393,20 @@ fn compositor_probe() {
         }).unwrap();
         click(&r, &mut input, &mut p, game, Action::CompDetail(Some(detail.clone())));
         save(&mut r, "detail", &p, &mut input);
+        p.load_pin(Some(detail.clone()));
+        assert!(!p.units.is_empty());
+        p.receive(data::Update::Guide(detail.clone(), None));
+        assert!(!p.units.is_empty());
+        save(&mut r, "pinned-detail", &p, &mut input);
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Pin(_))));
+        p.pin = None;
+        present(&mut r, &p, &mut input, game).unwrap();
+        input.hover = input.hits.iter().find_map(|(_,a)| match a {
+            Action::Detail(id) if p.catalog.as_ref().unwrap().assets.augments.contains_key(id) => Some(a.clone()),
+            _ => None,
+        });
+        save(&mut r, "guide-augment", &p, &mut input);
+        input.hover = None;
         assert!(input.hits.iter().any(|(_, a)| a == &Action::Pin(detail.clone())));
         click(&r, &mut input, &mut p, game, Action::CompDetail(None));
         p.act(Action::Open(Tab::Items), None, false);
@@ -1375,6 +1415,7 @@ fn compositor_probe() {
         save(&mut r, "recipes", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Recipes(false));
         save(&mut r, "item-tiers", &p, &mut input);
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Provider(_))));
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Detail(_))).map(|(_,a)| a.clone());
         save(&mut r, "item-card", &p, &mut input);
         input.hover = None;
@@ -1394,11 +1435,17 @@ fn compositor_probe() {
         p.held = ["RecurveBow", "BFSword"].map(|v| format!("DA_Component_{v}")).into();
         p.stats.result = Some(Ok(stats::fixture(p.quick.as_ref().unwrap())));
         save(&mut r, "quick", &p, &mut input);
+        assert_eq!(input.hits.iter().filter(|(_,a)| matches!(a, Action::Hold(_))).count(), 10);
+        p.act(Action::QuickStars, None, false);
+        assert_eq!(p.quick.as_ref().unwrap().units[0].stars, Some(3));
         click(&r, &mut input, &mut p, game, Action::Recipes(true));
         assert!(p.quick.is_none() && !p.item_list);
         p.act(Action::Open(Tab::Augments), None, false);
         save(&mut r, "augments", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Overview(true));
+        p.query = "Golden Egg".into();
+        save(&mut r, "grid-search", &p, &mut input);
+        p.query.clear();
         save(&mut r, "augments-wide", &p, &mut input);
         assert!(input.scroll_limit > 0);
         p.scroll(999, input.scroll_limit);
@@ -1429,12 +1476,44 @@ fn compositor_probe() {
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         save(&mut r, "stats", &p, &mut input);
+        input.hover = Some(Action::Open(Tab::Comps));
+        save(&mut r, "rank-dock", &p, &mut input);
+        input.hover = None;
         both(&mut r, "stats", &mut p, &mut input);
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::Rank(_)))));
         assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         p.stats.result.as_mut().unwrap().as_mut().unwrap().games = 164_810;
         save(&mut r, "results", &p, &mut input);
+        let original = p.stats.question.clone();
+        let scale_setting = p.settings.scale;
+        p.settings.scale = 125;
+        let q = &mut p.stats.question;
+        let c = p.catalog.as_ref().unwrap();
+        for id in c.assets.champions.keys().filter(|id| c.shop_champion(id) && **id != EXPLORER_FIXTURE_UNIT).take(10) {
+            if q.units.len() < stats::MAX_UNITS {
+                let mut unit = q.units[0].clone();
+                unit.id = id.clone();
+                q.units.push(unit);
+            } else {
+                q.exclusions.push(stats::Exclusion { id: id.clone(), is_unit: true, on_unit: None });
+            }
+        }
+        save(&mut r, "stack", &p, &mut input);
+        assert!(input.hits.iter().filter(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(0,_)))).count() >= 4);
+        assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::FilterPage(1))));
+        p.filter_page = 1;
+        save(&mut r, "stack-page", &p, &mut input);
+        p.stats.picker = Some(Picker::Add);
+        p.query = "sona".into();
+        save(&mut r, "unit-cap", &p, &mut input);
+        assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddUnit(..)))));
+        p.stats.picker = None;
+        p.query.clear();
+        p.filter_page = 0;
+        p.settings.scale = scale_setting;
+        p.stats.question = original;
+        present(&mut r, &p, &mut input, game).unwrap();
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
         p.act(Action::Explore(Edit::Pick(Picker::Item(0))), None, false);
         p.query = "emblem".into();
@@ -1460,6 +1539,10 @@ fn compositor_probe() {
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.query = "zzzzzz".into();
         save(&mut r, "empty", &p, &mut input);
+        p.search = true;
+        p.query = "radiant guinsoos rageblade".into();
+        save(&mut r, "long-search", &p, &mut input);
+        p.search = false;
         p.query.clear();
         p.stats.result = Some(Err(crate::tft::explorer::Failure::Offline));
         save(&mut r, "offline", &p, &mut input);
@@ -1470,6 +1553,8 @@ fn compositor_probe() {
         p.act(Action::Explore(Edit::View(View::Teams)), None, false);
         save(&mut r, "teams", &p, &mut input);
         p.act(Action::Open(Tab::Tools), None, false);
+        if height == 1440 { assert!(p.tools.calculator); }
+        p.act(Action::Tool(tools::Edit::Open(None)), None, false);
         present(&mut r, &p, &mut input, game).unwrap();
         p.scroll(999, input.scroll_limit);
         let i = tools::DATA.sheets.iter().position(|s| s.id == "eight-bit").unwrap();
@@ -1482,8 +1567,17 @@ fn compositor_probe() {
         input.hover = None;
         p.act(Action::Tool(tools::Edit::Open(None)), None, false);
         p.act(Action::Open(Tab::Tools), None, false);
+        for id in ["encounters", "augment-odds", "cheat-code", "pve", "prismatic", "expected-unexpectedness"] {
+            let i = tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
+            p.act(Action::Tool(tools::Edit::Open(Some(i))), None, false);
+            save(&mut r, id, &p, &mut input);
+        }
         let shop = tools::DATA.sheets.iter().position(|s| s.id == "shop").unwrap();
         p.act(Action::Tool(tools::Edit::Open(Some(shop))), None, false);
+        p.units.clear();
+        p.act(Action::Tool(tools::Edit::Calculator(true)), None, false);
+        save(&mut r, "empty-rolls", &p, &mut input);
+        assert!(input.hits.iter().any(|(_,a)| *a == Action::Tool(tools::Edit::Level(11))));
         p.units = p.guide.as_ref().unwrap().units.clone();
         let mut prop = p.units[0].clone();
         prop.api_name = "TFT19_Maracas".into();
@@ -2007,4 +2101,89 @@ fn input_probe() {
         assert_eq!(lost, Duration::ZERO);
         drop(r);
     }
+}
+
+#[test]
+fn shift_and_punctuation_survive_a_hotkey_conflict() {
+    let mut input = Input::default();
+    let mut p = Panel::default();
+    p.search = true;
+    assert!(input.register_keys(true, |id, _, _| id != 66));
+    assert!(!input.keys.contains(&66));
+    for id in [TEXT_KEY | 75, 65, 73, TEXT_KEY | 39, TEXT_KEY | 83, 65, TEXT_KEY | 45,
+               TEXT_KEY | 47, TEXT_KEY | 43, TEXT_KEY | 46] {
+        assert!(input.keys.contains(&id));
+        input.key(&mut p, id);
+    }
+    input.keys.clear();
+    assert_eq!(p.query, "Kai'Sa-/+.");
+}
+
+#[test]
+fn backspace_leaves_comp_detail_in_navigation() {
+    let mut p = Panel::default();
+    p.comp_detail = Some("comp".into());
+    let mut input = Input::default();
+    input.nav = Some(0);
+    input.hits.push(([0;4],Action::CompDetail(None)));
+    input.key(&mut p, KEY_BACK);
+    assert!(p.comp_detail.is_none());
+}
+
+#[test]
+fn planner_slots_replace_remove_and_preserve_other_items() {
+    let mut p = Panel::default();
+    p.act(Action::Add("a".into()), Some(2), false);
+    for (j,id) in [(0,Some("a")), (1,Some("b")), (0,Some("c")), (1,None)] {
+        p.act(Action::ItemSlot(Some((2,j))), None, false);
+        p.act(Action::Equip(id.map(str::to_owned)), None, false);
+    }
+    assert_eq!(p.at(2).unwrap().items, ["c"]);
+    assert!(p.edited && p.item_slot.is_none());
+}
+
+#[test]
+fn teams_detail_returns_without_pinning_and_tools_survive_switch() {
+    let mut p = Panel::default();
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(0))), None, false);
+    p.act(Action::Open(Tab::Explorer), None, false);
+    p.act(Action::Pin("demo".into()), None, true);
+    assert_eq!(p.tab, Tab::Comps);
+    assert!(p.pin.is_none());
+    p.act(Action::CompDetail(None), None, false);
+    assert_eq!(p.tab, Tab::Explorer);
+    p.act(Action::Open(Tab::Tools), None, false);
+    assert_eq!(p.tools.sheet, Some(0));
+}
+
+#[test]
+fn enter_picks_first_visible_catalog_match() {
+    let mut p = Panel::default();
+    p.tab = Tab::Explorer;
+    p.search = true;
+    p.query = "kay".into();
+    let mut input = Input::default();
+    input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(),Some(2)))));
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.stats.question.units[0].id, "Kayn");
+    assert!(!p.search);
+}
+
+#[test]
+fn escape_dismisses_inline_pickers_and_rank_filter() {
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    p.tab = Tab::Explorer;
+    for picker in [stats::Picker::Add, stats::Picker::Filter, stats::Picker::Item(0)] {
+        p.stats.picker = Some(picker);
+        p.query = "ab".into();
+        p.search = true;
+        input.key(&mut p, KEY_ESC);
+        assert!(!p.picker_open() && !p.search && p.query.is_empty());
+    }
+    p.tab = Tab::Plan;
+    p.item_slot = Some((1,0));
+    input.key(&mut p, KEY_ESC);
+    assert!(!p.picker_open());
 }

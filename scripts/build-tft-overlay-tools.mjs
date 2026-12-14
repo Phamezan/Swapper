@@ -36,8 +36,8 @@ function icon(url) {
 }
 const group = (title, rows) => ({ title, rows });
 const row = (label, value = "", icons = []) => ({ label, value, icons });
-const prize = r => row(r.label, r.chance, r.icons.map(icon).filter(Boolean));
-const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join("   "), g.rows.map(prize)));
+const prize = r => row(r.label, r.chance === "0%" ? "–" : r.chance, r.icons.map(icon).filter(Boolean));
+const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join(", "), g.rows.map(prize)));
 function prizeIcons(entries) {
   return entries.map(({ kind, cost }) => icon(lootReward(kind === "champion" ? kind + cost : kind).icon)).filter(Boolean);
 }
@@ -57,6 +57,35 @@ const odds = tiers.map(first => ({
   tier: first, percent: parseInt(AUGMENT_OPENING[first]),
   next: secondTierOdds(first).map(option => ({ ...option, next: thirdTierOdds(first, option.tier) })),
 }));
+// Set 19 rules cross-checked against the patch fixture and LoLCHESS opening encounters.
+const encounters = {
+  "Augment Crescendo": "Silver, then Gold, then Prismatic augments.",
+  "Cheaper Levels": "Each level costs 2 less XP.",
+  "Golden Gala": "Every augment is Gold.",
+  "Scouting Party": "One extra augment reroll.",
+  "Completed Item Anvil": "Start with a completed item anvil.",
+  "Component Anvils": "Start with two component anvils.",
+  "Gold Subscription": "Collect gold at each stage start.",
+  "Golden Finale": "The last augment is Gold.",
+  "Golden Prelude": "The first augment is Gold.",
+  "Gwen's Gifts": "Gwen gives a component and scissors after the first two carousels.",
+  "Item Forge": "Stage 3-3 grants two completed items and two Reforgers.",
+  "Reroll Subscription": "Free shop rerolls each stage.",
+  "Scuttle Party": "Scuttlecrabs replace PvE enemies and drop extra loot.",
+  "2 Cost Start": "Start with a random 2-cost unit.",
+  "3 Cost Start": "Start with a random 3-cost unit.",
+  "Upgraded Start": "Your starting unit is 2-star.",
+  "Beat Drop": "Collect a loot orb at 40 health.",
+  "Emblem Ensemble": "Start with three random emblems.",
+  "Prismatic Finale": "The last augment is Prismatic.",
+  "Prismatic Opener": "The first augment is Prismatic.",
+  "Prismatic Party": "Every augment is Prismatic.",
+  "Star Attraction": "Gain a 5-cost with a recommended item. Field it from 4-6.",
+  "Lucky Treasure": "Get a Radiant Lucky Item Chest at 3-5.",
+  "Prismatic Tour": "All augments are Prismatic. Start with three different 1-cost Tour members.",
+  "Superstar": "Get another copy of your starter every two combats.",
+};
+
 const groups = {
   shop: [], pool: [], xp: [], "player-damage": [], "augment-odds": [],
   "golden-egg": [group("Hatch rewards", T.GOLDEN_EGG.map(prize))],
@@ -68,20 +97,23 @@ const groups = {
   "true-damage": loot(T.TRUE_DAMAGE),
   "eight-bit": [group("", T.EIGHT_BIT.flatMap(g => g.rows.map(r => ({ ...prize(r), condition: g.value }))))],
   "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit])) ?? [row("No recorded clears")])),
-  encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => row(r.name, "", [icon(r.icon)].filter(Boolean))))),
+  encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => {
+    if (!encounters[r.name]) throw Error("Missing encounter rule for " + r.name);
+    return row(r.name, encounters[r.name], [icon(r.icon)].filter(Boolean));
+  }))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
-    row(g.blurb),
+    row(g.blurb.replace(/Dec 8: physical/, "Physical")),
     ...g.bundles.map(b => {
       const ids = b.icons.map(url => icon(url.endsWith("/championduplicator_i.png") ? LOOT_ICONS.duplicator : url));
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
-      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join("   "), "", ids);
+      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids);
     }),
   ])),
 };
 for (const a of AUGMENT_LOOT) {
   groups[a.id] = a.groups.map(g => group("Stage " + g.stage, g.rows.map(r => {
     const emblem = EMBLEMS.find(e => e.id === r.emblem);
-    const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "");
+    const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "").replace(/^unknown$/, "–");
     const label = emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown";
     const chance = r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
     const icons = r.emblem ? [icon(emblem?.icon) ?? r.emblem] : prizeIcons(r.rewards);
@@ -89,6 +121,7 @@ for (const a of AUGMENT_LOOT) {
   })));
 }
 const images = {
+  encounters: icon(T.ENCOUNTERS[0].rows[0].icon),
   orbs: icon(T.ORB_GROUPS[0].icon),
   "golden-egg": icon(T.GOLDEN_EGG_ICON), "cheat-code": "DA_CheatCodeGold", "solo-1-costs": "DA_Kayle19",
   prismatic: icon(T.PRISMATIC_ICON), "true-damage": icon(T.TRUE_DAMAGE_ICON), "eight-bit": icon(T.EIGHT_BIT_ICON),
@@ -98,7 +131,7 @@ const sheets = Object.entries(buckets).flatMap(([tab, category]) => T.TOOL_TABLE
   .filter(t => groups[t.id] && (t.id === "augment-odds" ? "odds" : t.tab) === tab)
   .map(({ id, title, sources }) => ({
     id, title, category, sources: sources.join(" / "), groups: groups[id],
-    tier: AUGMENT_LOOT.find(a => a.id === id)?.tier,
+    tier: AUGMENT_LOOT.find(a => a.id === id)?.tier ?? ({ "golden-egg": 3, "cheat-code": 2 })[id],
     image: AUGMENT_LOOT.find(a => a.id === id)?.apiName || images[id],
   })));
 export const output = new URL("../src-tauri/src/overlay/render/tft/tools.json", import.meta.url);

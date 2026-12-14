@@ -249,6 +249,11 @@ impl Canvas<'_> {
             .flush(s.dc, s.width, s.height)
             .map_err(|e| e.to_string())
     }
+    fn rank_modal(&self) -> bool {
+        !self.panel.folded && self.panel.tab == Tab::Explorer
+            && self.panel.stats.picker == Some(stats::Picker::Filter)
+    }
+
     fn hit(&mut self, b: Box2, a: Action) -> bool {
         let hot = self.hover.as_ref() == Some(&a);
         self.hits.push((b, a));
@@ -486,7 +491,6 @@ impl Canvas<'_> {
                 self.segment([10, 44, 60, 42], "Recipes", Recipes(true), !p.item_list && p.quick.is_none())?;
                 self.segment([74, 44, 68, 42], "Item tiers", Recipes(false), p.item_list)?;
                 self.segment([146, 44, 86, 42], "Quick builds", Quick, p.quick.is_some())?;
-                if p.item_list { self.sources(Source::TftAcademy)?; }
             } else if p.tab != Tab::Plan && !(p.tab == Tab::Comps && p.comp_detail.is_some()) {
                 self.label([12, 45, 196, 40], p.tab.title(), 16, INK, false)?;
             }
@@ -517,7 +521,9 @@ impl Canvas<'_> {
                 self.card()?;
             }
         }
-        self.dock_hint()?;
+        if !self.rank_modal() {
+            self.dock_hint()?;
+        }
         if let Some((b, _)) = self.focus.and_then(|i| self.hits.get(i)) {
             self.slab(inset(*b, 1), 4, 0, Some(SAGE))?;
         }

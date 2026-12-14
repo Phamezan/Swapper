@@ -68,6 +68,8 @@ pub(super) enum Edit {
     Odds(usize, usize),
     Calculator(bool),
     Unit(String),
+    Cost(usize),
+    Gold(usize),
     Step(usize, i32, usize),
     Level(usize),
 }
@@ -78,6 +80,7 @@ pub(super) struct Tools {
     pub tiers: [usize; 2],
     pub calculator: bool,
     pub unit: Option<String>,
+    pub cost: Option<usize>,
     pub inputs: [usize; 3],
 }
 
@@ -89,6 +92,7 @@ impl Default for Tools {
             tiers: [0, 1],
             calculator: false,
             unit: None,
+            cost: None,
             inputs: [8, 0, 30],
         }
     }
@@ -117,7 +121,13 @@ impl Tools {
                 }
             }
             Edit::Calculator(on) => self.calculator = on,
+            Edit::Gold(gold) => self.inputs[2] = gold,
+            Edit::Cost(cost) => {
+                self.cost = Some(cost);
+                self.inputs[1] = 0;
+            }
             Edit::Unit(id) => {
+                self.cost = None;
                 self.unit = Some(id);
                 self.inputs[1] = 0;
             }

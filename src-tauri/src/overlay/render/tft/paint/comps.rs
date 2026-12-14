@@ -51,9 +51,12 @@ impl Canvas<'_> {
             self.badge([42, 53, 28, 24], grade(c), None, tone(grade(c)))?;
             self.text([72, 44, 177, 42], &c.name, 16, true, INK, false)?;
             let action = if p.pin_failed { "Retry pin" } else if p.settings.team_planner { "Pin to planner" } else { "Pin" };
-            self.choice([254, 52, 124, 26], action,
-                Pin(c.id.clone()), true, INK)?;
-            return self.guide(c, 96);
+            if p.pin.as_ref() == Some(&c.id) && !p.pin_failed {
+                self.badge([296, 52, 82, 26], "Pinned", Some(Glyph::Pin), MUTED)?;
+            } else {
+                self.choice([254, 52, 124, 26], action, Pin(c.id.clone()), true, INK)?;
+            }
+            return self.guide(c, 96, true);
         }
         if !p.comps_loaded && p.comps.is_empty() {
             let top = (self.height - 404) / 2 + 87;
@@ -111,7 +114,7 @@ impl Canvas<'_> {
             self.search(93, width - if p.pin_failed { 148 } else { 26 })?;
         }
         self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
-        rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && (p.overview || matches_comp(p, c)));
+        rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
         if rows.is_empty() {
             if !p.comps_loaded {
                 return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
@@ -203,14 +206,14 @@ impl Canvas<'_> {
         self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], &hint, 12, MUTED, false)
     }
 
-    pub(super) fn tile(&self, b: Box2, hot: bool, selected: bool, title: &str, matched: bool) -> Result<(), String> {
+    pub(super) fn tile(&self, b: Box2, hot: bool, selected: bool, title: &str) -> Result<(), String> {
         let [x, y, w, h] = b;
         self.fill([x, y, 1, h], 0x16ffffff)?;
         self.fill([x, y+h-1, w, 1], 0x14ffffff)?;
         if hot || selected {
             self.slab(b, 1, if selected { 0x26c6e697 } else { 0x10ffffff }, Some(if selected { SAGE } else { LINE }))?;
         }
-        let color = if matched { INK } else { MUTED };
+        let color = INK;
         let lines = self.wrap(title, w - 10, 13)?;
         if let Some(line) = lines.first() {
             self.label([x+4, y+h-34, w-8, 16], line, 13, color, true)?;
@@ -231,9 +234,8 @@ impl Canvas<'_> {
             std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len()))
         });
         if compact {
-            let matched = matches_comp(p, c);
             let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
-            self.tile(b, hot, pinned, title, matched)?;
+            self.tile(b, hot, pinned, title)?;
             let d = (h - 48).min(36);
             let support = ((w - d - 14) / 2).min(d * 5 / 6);
             let left = x + (w - d - 2 * support - 6) / 2;
@@ -243,11 +245,10 @@ impl Canvas<'_> {
                 self.cost_slot([x, y+h-40-size, size, size], &u.api_name)?;
             }
             if pinned { self.fill([x+w-13, y+7, 6, 8], SAGE)?; }
-            if !matched { self.slab(b, 5, 0xb70b0b0d, None)?; }
             return Ok(());
         }
         if pinned || hot {
-            self.wash(b, 0x292f9aaf, 0x162f9aaf, true)?;
+            self.fill(b, if hot { HOVER } else { RAISED })?;
         }
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {

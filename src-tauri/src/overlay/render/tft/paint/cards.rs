@@ -47,6 +47,7 @@ impl Canvas<'_> {
     }
 
     pub(super) fn card(&mut self) -> Result<(), String> {
+        if self.rank_modal() { return Ok(()); }
         let p = self.panel;
         let row = self.anchor().map_or(90, |(b, _)| b[1]);
         let place = |w, h| flyout(p.width(), self.height, self.offset, self.gutter, row, w, h);
@@ -57,7 +58,7 @@ impl Canvas<'_> {
             let b = place(w, 10 + sources.len() as i32 * 18);
             let [x,y,_,_] = b;
             self.popover(b, WELL, LINE)?;
-            self.fill([x+1,y,w-2,2], SAGE)?;
+            self.fill([x+8,y,w-16,2], SAGE)?;
             for (j, line) in sources.iter().enumerate() {
                 self.label([x+6,y+5+j as i32*18,w-12,18], line, 12, INK, true)?;
             }
@@ -85,8 +86,8 @@ impl Canvas<'_> {
                 let [x,y,_,_] = place(320,246);
                 self.popover([x, y, 320, 246], RAIL, LINE)?;
                 let tier = reference::tone(c.tier.as_deref().unwrap_or("X"));
-                self.wash([x+1, y+2, 318, 36], (tier & 0xffffff) | 0x50000000, 0, true)?;
-                self.fill([x+3, y, 314, 2], tier)?;
+                self.wash([x+3, y+3, 314, 35], (tier & 0xffffff) | 0x50000000, 0, true)?;
+                self.fill([x+8, y, 304, 2], tier)?;
                 let mut team = c.units.clone();
                 let estimated = team.iter().any(|u| u.board_index.is_none());
                 if estimated {
@@ -96,7 +97,8 @@ impl Canvas<'_> {
                 self.badge([x+190,y+7,124,22], if estimated { "Estimated positions" } else { "Final board" }, None, tier)?;
                 self.board(x + 160, y + 52, &team, false, true)?;
                 self.fill([x+1, y+215, 318, 1], LINE)?;
-                let action = if matches!(self.hover, Some(CompDetail(_))) { "View details" } else { "Click to pin" };
+                let action = if matches!(self.hover, Some(CompDetail(_))) { "View details" }
+                    else if p.overview || p.tab == Tab::Explorer { "Right-click details" } else { "Click to pin" };
                 self.footer_hint([x+12, y+216, 129, 28], action)?;
                 self.comp_badge([x+151, y+220, 160, 20], c)?;
                 return Ok(());
@@ -115,7 +117,11 @@ impl Canvas<'_> {
                     true,
                 );
             }
-            Some(BuildItem(id, _)) => id,
+            Some(ItemSlot(Some((cell,j)))) => {
+                let Some(id) = p.at(*cell).and_then(|u| u.items.get(*j)) else { return Ok(()) };
+                id
+            }
+            Some(Equip(Some(id)) | BuildItem(id, _)) => id,
             Some(Explore(stats::Edit::Pick(stats::Picker::ReplaceUnit(i)))) => {
                 let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
                 &u.id
@@ -158,7 +164,7 @@ impl Canvas<'_> {
                 id
             }
             Some(Add(id) | Detail(id) | Component(id) | Hold(id)) => id,
-            Some(Cell(i) | Done(i)) => {
+            Some(Cell(i)) => {
                 placed = p.at(*i);
                 let Some(u) = placed else { return Ok(()) };
                 &u.api_name
@@ -168,6 +174,7 @@ impl Canvas<'_> {
                 id
             }
         };
+        if catalog.assets.champions.contains_key(id) && !catalog.shop_champion(id) { return Ok(()); }
         let Some(asset) = asset(p, id) else {
             return Ok(());
         };
@@ -202,7 +209,9 @@ impl Canvas<'_> {
             if placed.is_some() {
                 hint = "Click to change stars. Right-click to remove.".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
-                hint = "Click to add or drag onto a hex".into();
+                hint = if p.units.iter().any(|u| u.api_name == *id) {
+                    "Click to remove from the board"
+                } else { "Click to add or drag onto a hex" }.into();
             }
         } else if let Some(values) = breaks {
             meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
@@ -224,7 +233,7 @@ impl Canvas<'_> {
                 .collect();
             lines = self.wrap(&plain, 290, 14)?;
         }
-        if p.tab == Tab::Augments && catalog.assets.augments.contains_key(id) {
+        if catalog.assets.augments.contains_key(id) {
             let kind = catalog.augment_tiers.get(id).copied().or(asset.tier).unwrap_or_default();
             let rarity = match kind { 1 => "Silver", 2 => "Gold", 3 => "Prismatic", _ => "Augment" };
             let rating = |provider| p.augments.iter()
@@ -235,7 +244,7 @@ impl Canvas<'_> {
             let h = 122 + lines.len() as i32 * 20;
             let [x,y,_,_] = place(320,h);
             self.popover([x, y, 320, h], RAISED, LINE)?;
-            self.rarity([x+3, y, 314, 3], kind)?;
+            self.rarity([x+8, y, 304, 3], kind)?;
             self.icon([x+14, y+15, 36, 36], id)?;
             self.label([x+60, y+10, 248, 24], &asset.name, 16, INK, false)?;
             let metal = [0,3,5,6].get(kind as usize).copied().unwrap_or_default();
@@ -277,9 +286,21 @@ impl Canvas<'_> {
             ) | Unhold(Some(_))) => {
                 hint = "Click to remove".into()
             }
+            Some(ItemSlot(Some(_))) => hint = "Click to change item".into(),
+            Some(Equip(Some(_))) => hint = "Click to equip".into(),
             Some(BuildItem(..)) => hint = "Click to use this build".into(),
             _ => (),
         }
+        let stats: Vec<_> = asset.stats.iter().filter_map(|(key, value)| {
+            if *value == 0. { return None; }
+            let label = match key.as_str() {
+                "hp" => " HP", "ar" => " Armor", "mr" => " MR", "mana" => " Mana",
+                "manaRegen" => " Mana regen", "ad" => "% AD", "ap" => "% AP", "as" => "% AS",
+                "crit" => "% Crit", "ov" => "% Omnivamp", "dr" => "% Durability", _ => return None,
+            };
+            Some(format!("{value:+}{label}"))
+        }).collect();
+        meta_height += stats.len().div_ceil(2) as i32 * 26;
         let locked = !condition.is_empty();
         let callout = if locked { (condition.len() as i32 * 19).max(34) + 18 } else { 0 };
         let items_h = if gear.is_empty() { 0 } else { 26 + gear.len().min(3) as i32 * 30 };
@@ -320,6 +341,9 @@ impl Canvas<'_> {
                 self.slab(b, 4, planner::metal(tone).1, None)?;
                 self.text(b, &n.to_string(), 13, true, RAIL, true)?;
             }
+        }
+        for (i, label) in stats.iter().enumerate() {
+            self.badge([x+12+(i%2) as i32*148,top+(i/2) as i32*26,144,22], label, None, SAGE)?;
         }
         top += meta_height;
         for line in lines {

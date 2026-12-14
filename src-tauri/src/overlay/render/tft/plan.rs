@@ -45,6 +45,7 @@ pub(super) enum Action {
     Tool(super::tools::Edit),
     BuildItem(String, Vec<String>),
     Explore(super::stats::Edit),
+    FilterPage(usize),
     Fold,
     Guide(bool),
     Cost(Option<u8>),
@@ -54,6 +55,9 @@ pub(super) enum Action {
     CompDetail(Option<String>),
     Recipes(bool),
     Quick,
+    QuickStars,
+    ItemSlot(Option<(u8, usize)>),
+    Equip(Option<String>),
     Hold(String),
     Unhold(Option<usize>),
     Component(String),
@@ -62,7 +66,6 @@ pub(super) enum Action {
     ClearSearch,
     Add(String),
     Cell(u8),
-    Done(u8),
     Tier(Option<String>),
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
@@ -75,6 +78,10 @@ pub(super) struct Panel {
     pub tab: Tab,
     pub folded: bool,
     pub guide_open: bool,
+    pub item_slot: Option<(u8, usize)>,
+    pub reset_until: Option<std::time::Instant>,
+    pub detail_from_teams: bool,
+    pub filter_page: usize,
     pub cost: Option<u8>,
     pub overview: bool,
     pub aug_overview: bool,
@@ -99,6 +106,7 @@ pub(super) struct Panel {
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
+    #[cfg(test)]
     pub done: BTreeSet<String>,
     pub pin: Option<String>,
     pub guide: Option<Comp>,
@@ -132,8 +140,16 @@ impl Panel {
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
 
+    pub fn picker_open(&self) -> bool {
+        !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
+    }
+
+    pub fn playable(&self, id: &str) -> bool {
+        self.catalog.as_ref().is_none_or(|c| c.shop_champion(id))
+    }
+
     pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
-        self.units.iter().filter(|u| self.catalog.as_ref().is_some_and(|c| c.shop_champion(&u.api_name)))
+        self.units.iter().filter(|u| self.playable(&u.api_name))
     }
 
     pub fn carousel(&self) -> Vec<&str> {
@@ -153,7 +169,16 @@ impl Panel {
         )
     }
 
+    pub fn load_pin(&mut self, pin: Option<String>) {
+        self.guide = pin.as_ref().and_then(|id| self.comps.iter().find(|c| &c.id == id)).cloned();
+        self.pin = pin;
+        self.guide_open = false;
+        self.restore();
+    }
+
     pub fn restore(&mut self) {
+        self.item_slot = None;
+        self.reset_until = None;
         self.units = self
             .guide
             .as_ref()
@@ -165,7 +190,6 @@ impl Panel {
             unit.board_index = unit.board_index.filter(|&i| i < 28 && occupied.insert(i));
         }
         auto_place(&mut self.units, None, self.catalog.as_ref());
-        self.done.clear();
         self.offsets[Tab::Plan as usize] = 0;
         self.edited = false;
     }
@@ -199,18 +223,45 @@ impl Panel {
         self.search = false;
         self.search_selected = false;
         let previous = self.detail.take();
+        if action != Clear { self.reset_until = None; }
+        if right && matches!(action, Pin(_)) {
+            if let Pin(id) = action { self.act(CompDetail(Some(id)), None, false); }
+            return;
+        }
         if right {
-            if let Cell(i) | Done(i) = action {
-                if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
-                    self.done.remove(&id);
-                    self.units.retain(|u| u.board_index != Some(i));
-                    self.edited = true;
-                }
+            if let Cell(i) = action {
+                let count = self.units.len();
+                self.units.retain(|u| u.board_index != Some(i));
+                self.edited |= count != self.units.len();
             }
             return;
         }
         match action {
             Credits => (),
+            QuickStars => {
+                if let Some(unit) = self.quick.as_mut().and_then(|q| q.units.first_mut()) {
+                    unit.stars = Some(if unit.stars == Some(3) { 2 } else { 3 });
+                }
+            }
+            ItemSlot(slot) => {
+                self.item_slot = slot;
+                self.query.clear();
+                self.offsets[Tab::Plan as usize] = 0;
+            }
+            Equip(item) => {
+                let Some((cell, index)) = self.item_slot.take() else { return };
+                if let Some(unit) = self.units.iter_mut().find(|u| u.board_index == Some(cell)) {
+                    match item {
+                        Some(id) if index < unit.items.len() => unit.items[index] = id,
+                        Some(id) if unit.items.len() < super::stats::MAX_ITEMS => unit.items.push(id),
+                        None if index < unit.items.len() => { unit.items.remove(index); }
+                        _ => return,
+                    }
+                    self.edited = true;
+                }
+                self.query.clear();
+                self.offsets[Tab::Plan as usize] = 0;
+            }
             Tool(edit) => {
                 if matches!(edit, super::tools::Edit::Open(_) | super::tools::Edit::Calculator(_)) {
                     self.offsets[Tab::Tools as usize] = 0;
@@ -228,7 +279,9 @@ impl Panel {
                 let idx = self.stats.question.active;
                 self.act(Explore(super::stats::Edit::AddItems(idx, items)), None, false);
             }
+            FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
+                if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
@@ -266,6 +319,13 @@ impl Panel {
                 self.tier = None;
             }
             CompDetail(id) => {
+                if id.is_some() {
+                    self.detail_from_teams = self.tab == Tab::Explorer;
+                    self.tab = Tab::Comps;
+                } else if self.detail_from_teams {
+                    self.tab = Tab::Explorer;
+                    self.detail_from_teams = false;
+                }
                 let offset = &mut self.offsets[Tab::Comps as usize];
                 if id.is_some() {
                     self.list_offset = *offset;
@@ -311,6 +371,11 @@ impl Panel {
             }
             Component(id) => self.component = Some(id),
             Clear => {
+                let now = std::time::Instant::now();
+                if self.reset_until.take().is_none_or(|t| now >= t) {
+                    self.reset_until = Some(now + std::time::Duration::from_secs(3));
+                    return;
+                }
                 self.pin_failed =
                     self.pin.is_some() && crate::tft::tft_pinned_comp_set(None).is_err();
                 if self.pin_failed {
@@ -323,7 +388,6 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
                 self.query.clear();
                 self.units.clear();
-                self.done.clear();
                 self.edited = true;
             }
             Search => self.search = true,
@@ -340,12 +404,14 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
+                self.item_slot = None;
+                self.detail_from_teams = false;
                 if self.comp_detail.take().is_some() {
                     self.offsets[Tab::Comps as usize] = self.list_offset;
                 }
                 self.stats.picker = None;
                 self.stats.target = None;
-                if tab == Tab::Tools {
+                if tab == Tab::Tools && self.tab == Tab::Tools {
                     self.tools.edit(super::tools::Edit::Open(None));
                 }
                 self.tier = None;
@@ -356,22 +422,15 @@ impl Panel {
                 self.query.clear();
             }
             Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
-            Done(cell) => {
-                if let Some(id) = self.at(cell).map(|u| u.api_name.clone()) {
-                    if !self.done.remove(&id) {
-                        self.done.insert(id);
-                    }
-                }
-            }
             Cell(cell) => {
+                if drop_cell.is_none() && self.at(cell).is_some_and(|u| !self.playable(&u.api_name)) { return; }
                 self.edited = true;
                 for u in &mut self.units {
                     if u.board_index == Some(cell) {
                         if let Some(to) = drop_cell.filter(|&to| to != cell) {
                             u.board_index = Some(to);
                         } else {
-                            u.stars = Some(if u.stars == Some(3) { 2 } else { 3 });
-                            self.done.remove(&u.api_name);
+                            u.stars = Some(if matches!(u.stars, Some(1 | 3)) { 2 } else { 3 });
                         }
                     } else if drop_cell.is_some() && u.board_index == drop_cell {
                         u.board_index = Some(cell);
@@ -386,7 +445,14 @@ impl Panel {
                     }
                     return;
                 }
-                if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
+                if let Some(i) = self.units.iter().position(|u| u.api_name == id) {
+                    if drop_cell.is_none() {
+                        self.units.remove(i);
+                        self.edited = true;
+                    }
+                    return;
+                }
+                if self.units.len() >= 28 {
                     return;
                 }
                 let items = self
@@ -462,16 +528,17 @@ mod tests {
         p.act(Add("a".into()), Some(0), false);
         p.act(Add("b".into()), Some(4), false);
         p.act(Add("b".into()), None, false);
+        assert_eq!(p.units.len(), 1);
+        p.act(Add("b".into()), Some(4), false);
         assert_eq!(p.units.len(), 2);
         p.act(Cell(0), Some(4), false);
         assert_eq!(p.at(0).unwrap().api_name, "b");
-        p.act(Done(4), None, false);
-        assert!(p.done.contains("a"));
         p.act(Cell(4), None, false);
         assert_eq!(p.at(4).unwrap().stars, Some(3));
-        assert!(p.done.is_empty());
         p.act(Cell(4), None, true);
         assert!(p.at(4).is_none());
+        p.act(Clear, None, false);
+        assert_eq!(p.units.len(), 1);
         p.act(Clear, None, false);
         assert!(p.units.is_empty());
     }

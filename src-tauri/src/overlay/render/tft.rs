@@ -175,10 +175,10 @@ fn layout_on(game: Bounds, p: &Panel, monitor: impl FnOnce(i32, i32) -> Option<B
         .min((game.width - 28) as f32 / (p.width() + wanted) as f32);
     let px = |n: i32| (n as f32 * scale).round() as i32;
     let height = if p.folded {
-        if p.units.is_empty() || !p.settings.team_planner {
+        if p.roll_units().next().is_none() || !p.settings.team_planner {
             86
         } else {
-            54 + 68 * p.units.len().div_ceil(12) as i32
+            54 + 68 * p.roll_units().count().div_ceil(12) as i32
                 + if p.carousel().is_empty() { 0 } else { 38 }
         }
     } else if p.tab == Tab::Plan {
@@ -278,6 +278,14 @@ struct Move {
 }
 
 const QUERY_MAX: usize = 32;
+fn nav_chord(settings: TftSettings) -> String {
+    let key = match settings.fold_key {
+        9 => "Tab".to_string(), 192 => "`".to_string(), n => format!("F{}", n.saturating_sub(111)),
+    };
+    format!("Shift+{}{key}", if settings.fold_alt { "Alt+" } else { "" })
+}
+
+const TEXT_KEY: u32 = 0x200;
 const CTRL_KEY: u32 = 0x100;
 const KEY_BACK: u32 = 8;
 const KEY_ENTER: u32 = 13;
@@ -490,13 +498,14 @@ fn apply_search_key(
             }
             SearchKeyEffect::StopRepeat
         }
-        KEY_SPACE | 48..=57 | 65..=90 => {
+        KEY_SPACE | 48..=57 | 65..=90 | 0x220..=0x27e | 0x620..=0x67e => {
             if p.search_selected {
                 p.query.clear();
                 p.search_selected = false;
             }
             if p.query.chars().count() < QUERY_MAX {
-                p.query.push((k as u8 as char).to_ascii_lowercase());
+                let ch = k as u8 as char;
+                p.query.push(if k & TEXT_KEY != 0 { ch } else { ch.to_ascii_lowercase() });
             }
             SearchKeyEffect::StopRepeat
         }
@@ -535,7 +544,13 @@ impl Input {
     }
     fn mode(&mut self, search: bool) -> bool {
         self.release();
-        // Windows delivers only these keys while the player explicitly edits.
+        self.register_keys(search, |id, mods, vk| unsafe {
+            RegisterHotKey(null_mut(), id as i32, MOD_NOREPEAT | mods, vk) != 0
+        })
+    }
+
+    fn register_keys(&mut self, search: bool, mut register: impl FnMut(u32, u32, u32) -> bool) -> bool {
+        // A conflict belongs to one chord, never the entire search field.
         let mut keys = vec![KEY_BACK, KEY_ENTER, KEY_ESC, KEY_SPACE];
         if search {
             keys.push(KEY_DELETE);
@@ -548,27 +563,25 @@ impl Input {
             keys.extend(49..=54);
             keys.extend([9, 33, 34, 37, 38, 39, 40, KEY_DELETE]);
         }
-        for key in keys {
-            if unsafe { RegisterHotKey(null_mut(), key as i32, MOD_NOREPEAT, key) } == 0 {
-                self.release();
-                return false;
-            }
-            self.keys.push(key);
-        }
+        let mut bind = |id, mods, vk| {
+            if register(id, mods, vk) { self.keys.push(id); }
+        };
+        for key in keys { bind(key, 0, key); }
         if search {
-            for (id, vk) in [
-                (KEY_CTRL_A, 65),
-                (KEY_CTRL_BACK, KEY_BACK),
-                (KEY_CTRL_V, 86),
-            ] {
-                if unsafe { RegisterHotKey(null_mut(), id as i32, MOD_CONTROL | MOD_NOREPEAT, vk) }
-                    != 0
-                {
-                    self.keys.push(id);
+            for vk in 65..=90 { bind(TEXT_KEY | vk, MOD_SHIFT, vk); }
+            // Resolve punctuation on the active layout (e.g. slash is Shift+7 on Danish).
+            for ch in b"'-/+." {
+                let key = unsafe { VkKeyScanW(u16::from(*ch)) };
+                if key >= 0 && key >> 8 <= 1 {
+                    bind(TEXT_KEY | u32::from(*ch), if key >> 8 == 1 { MOD_SHIFT } else { 0 }, key as u32 & 255);
                 }
             }
+            for (vk, ch) in [(VK_ADD,b'+'), (VK_SUBTRACT,b'-'), (VK_DIVIDE,b'/'), (VK_DECIMAL,b'.')] {
+                bind(0x600 | u32::from(ch), 0, u32::from(vk));
+            }
+            for vk in [65, KEY_BACK, 86] { bind(CTRL_KEY | vk, MOD_CONTROL, vk); }
         }
-        true
+        !self.keys.is_empty()
     }
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
         self.hits.iter().rposition(|([l, t, w, h], _)| x >= *l && x < l + w && y >= *t && y < t + h)
@@ -585,7 +598,29 @@ impl Input {
         rate: RepeatRate,
         paste: impl FnOnce() -> Option<String>,
     ) {
+        if k == KEY_ESC && p.picker_open() {
+            if p.item_slot.is_some() {
+                p.act(Action::ItemSlot(None), None, false);
+            } else {
+                p.act(Action::Explore(stats::Edit::View(p.stats.question.view)), None, false);
+                p.query.clear();
+            }
+            self.release();
+            self.hover = None;
+            return;
+        }
         if p.search {
+            if k == KEY_ENTER && !p.query.trim().is_empty()
+                && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
+                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_))))) {
+                use stats::Edit::*;
+                if let Some((_, action)) = self.hits.iter().find(|(_,a)| matches!(a,
+                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(_) | AddBoardItem(_) | AddItems(..) | ReplaceUnit(..)))) {
+                    p.act(action.clone(), None, false);
+                    self.release();
+                    return;
+                }
+            }
             match apply_search_key(p, k, paste) {
                 SearchKeyEffect::End => self.release(),
                 SearchKeyEffect::StopRepeat => self.repeat = None,
@@ -619,13 +654,34 @@ impl Input {
                     }
                 }
                 33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
-                13 | 32 | 46 => {
-                    if let Some((_, a)) = self.hits.get(i) {
-                        if *a != Action::Search {
-                            p.act(a.clone(), None, k == 46);
-                        }
+                KEY_BACK => {
+                    let back = self.hits.iter().find(|(_,a)| matches!(a,
+                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false))));
+                    if let Some((_,a)) = back {
+                        p.act(a.clone(), None, false);
+                    } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {
+                        p.stats.picker = None;
+                        p.stats.target = None;
+                    } else if !p.folded {
+                        p.act(Action::Fold, None, false);
                     }
                     self.release();
+                    self.hover = None;
+                }
+                KEY_ENTER | KEY_SPACE | KEY_DELETE => {
+                    if let Some((_, a)) = self.hits.get(i) {
+                        let action = a.clone();
+                        p.act(action, None, k == KEY_DELETE);
+                        if p.search {
+                            p.search = self.mode(true);
+                            p.search_failed = !p.search;
+                        } else if p.folded {
+                            self.release();
+                        } else {
+                            self.nav = Some(0);
+                        }
+                        self.hover = None;
+                    }
                 }
                 _ => {
                     let next = if matches!(k, 37 | 38) {
@@ -687,7 +743,7 @@ impl Input {
             .map(|id| Drag {
                 id: id.clone(),
                 target: match self.hover {
-                    Some(Action::Cell(i) | Action::Done(i)) => match self.pressed {
+                    Some(Action::Cell(i) | Action::ItemSlot(Some((i,_)))) => match self.pressed {
                         Some(Action::Add(_)) => p.add_target(id, i),
                         Some(Action::Cell(from)) if from != i => Some(i),
                         _ => None,
@@ -756,6 +812,10 @@ impl Input {
         let l = layout(game, p);
         let (b, s) = (l.window, l.scale);
         let mut dirty = false;
+        if p.reset_until.is_some_and(|t| now >= t) {
+            p.reset_until = None;
+            dirty = true;
+        }
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
@@ -840,7 +900,7 @@ impl Input {
                         let resume = std::mem::take(&mut self.clear_resume);
                         let drop = match a {
                             Some(Action::Cell(i)) => Some(i),
-                            Some(Action::Done(i)) if self.drag.is_some() => Some(i),
+                            Some(Action::ItemSlot(Some((i,_)))) if self.drag.is_some() => Some(i),
                             _ => None,
                         };
                         if self.drag.is_some()
@@ -915,7 +975,7 @@ impl Input {
                     self.release();
                     p.search = false;
                     p.search_selected = false;
-                    if down(16) && !p.folded && !self.hits.is_empty() && self.mode(false) {
+                    if down(16) && !self.hits.is_empty() && self.mode(false) {
                         self.nav = Some(0);
                         self.hover = Some(self.hits[0].1.clone());
                     } else {
@@ -930,6 +990,15 @@ impl Input {
                         );
                     }
                     dirty = true;
+                }
+            }
+            // Capture only Escape while an inline picker is open outside typing/navigation.
+            if !p.search && self.nav.is_none() {
+                if p.picker_open() && self.keys.is_empty() && !down(1)
+                    && RegisterHotKey(null_mut(), KEY_ESC as i32, MOD_NOREPEAT, KEY_ESC) != 0 {
+                    self.keys.push(KEY_ESC);
+                } else if !p.picker_open() && self.keys.as_slice() == [KEY_ESC] {
+                    self.release();
                 }
             }
             self.previous = states;
@@ -1122,10 +1191,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if current != revision {
             if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
                 revision = current;
-                panel.pin = pin.clone();
-                panel.guide = None;
-                panel.guide_open = false;
-                panel.restore();
+                panel.load_pin(pin.clone());
                 if let Some(id) = pin {
                     tauri::async_runtime::spawn(data::guide(tx.clone(), id));
                 }

@@ -92,7 +92,9 @@ impl Canvas<'_> {
                 SearchKind::Trait => Edit::AddTrait(hit.id.clone()),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
             };
-            let hot = self.hit([13, y, 400, 38], Explore(edit));
+            let capped = hit.kind == SearchKind::Unit && q.units.len() >= stats::MAX_UNITS
+                && !q.units.iter().any(|u| u.id == hit.id);
+            let hot = !capped && self.hit([13, y, 400, 38], Explore(edit));
             if hot || (q.is_empty() && y == y_start && self.hover.is_none()) {
                 self.wash([13,y,400,38], 0x383c986f, 0x091b5939, true)?;
                 self.fill([13,y,3,38], SAGE)?;
@@ -119,12 +121,13 @@ impl Canvas<'_> {
             };
             self.text([56, y, 276, 38], &hit.name, 14, true, color, false)?;
             let tag = match hit.kind {
+                SearchKind::Unit if capped => "5/5 full",
                 SearchKind::Unit => "Unit",
                 SearchKind::Trait => "Trait",
                 SearchKind::Item if !q.units.is_empty() && p.stats.item_target(self.emblem(&hit.id)) == ItemTarget::Any => "Any unit",
                 SearchKind::Item => "Item",
             };
-            self.badge([338, y+9, 70, 20], tag, None, if hit.kind == SearchKind::Unit { color } else { MUTED })?;
+            self.badge([338, y+9, 70, 20], tag, None, if capped { GOLD } else if hit.kind == SearchKind::Unit { color } else { MUTED })?;
             y += 38;
         }
         Ok(())
@@ -151,6 +154,46 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    pub(super) fn item_picker(&mut self, mut y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let s = &p.stats;
+        let planner = p.item_slot.is_some();
+        let Some(c) = &p.catalog else { return self.empty(y) };
+        let mut list: Vec<_> = c
+            .assets
+            .items
+            .keys()
+            .filter(|id| stats::is_searchable_item(id))
+            .collect();
+        list.retain(|id| matches_query(name(p, id), &p.query));
+        list.sort_by_key(|id| name(p, id));
+        let only_emblems = !list.is_empty() && list.iter().all(|id| self.emblem(id));
+        if !planner {
+            self.item_targets(y, only_emblems)?;
+            y += 34;
+        }
+        if list.is_empty() {
+            return self.label([13, y, 400, 40], "No matches", 14, MUTED, false);
+        }
+        let visible = ((self.height - y - 6) / 38).max(1) as usize;
+        let start = self.scroll_start(y, list.len(), visible);
+        for id in list.into_iter().skip(start).take(visible) {
+            if self.hit(
+                [12, y, 400, 38],
+                if planner { Equip(Some(id.clone())) } else { Explore(s.item_edit(id, self.emblem(id))) },
+            ) {
+                self.pane([12, y, 400, 38], 4, HOVER, None)?;
+            }
+            self.icon([14, y + 5, 28, 28], id)?;
+            self.label([52, y, 275, 38], name(p, id), 14, INK, false)?;
+            if !planner && !only_emblems && s.item_target(false) != s.item_target(self.emblem(id)) {
+                self.label([332,y,76,38], "Any unit", 12, SAGE_INK, true)?;
+            }
+            y += 38;
+        }
+        Ok(())
+    }
+
     pub(super) fn explorer(&mut self) -> Result<(), String> {
         let p = self.panel;
         let s = &p.stats;
@@ -173,7 +216,27 @@ impl Canvas<'_> {
         };
 
         let mut y = 87;
+        // Keep four result rows available even with every filter set. Page
+        // the filters separately so result scrolling never hides the controls.
+        let chips = q.traits.len() + q.board_items.len();
+        let chip_rows = chips.div_ceil(2);
+        let rows = q.units.len() + chip_rows + q.exclusions.len();
+        let space = (self.height - y - 66 - 40 - 28 - 4*38 - 5).max(0) as usize;
+        let needed = q.units.len()*52 + chip_rows*30 + q.exclusions.len()*28
+            + if q.exclusions.is_empty() { 0 } else { 34 };
+        let mut page = 0..rows;
+        if needed > space {
+            let size = (space.saturating_sub(64) / 52).max(1);
+            let pages = rows.div_ceil(size);
+            let current = p.filter_page.min(pages-1);
+            page = current*size..(current+1)*size;
+            self.label([13,y,290,28], &format!("Filters   {} of {pages}", current+1), 13, MUTED, false)?;
+            self.button([306,y,50,26], "Prev", FilterPage((current+pages-1)%pages), false)?;
+            self.button([361,y,52,26], "Next", FilterPage((current+1)%pages), false)?;
+            y += 30;
+        }
         for (idx, u) in q.units.iter().enumerate() {
+            if !page.contains(&idx) { continue; }
             let focused = idx == q.active;
             if focused {
                 self.wash([2,y,422,52], 0x42399173, 0x07142927, true)?;
@@ -286,6 +349,7 @@ impl Canvas<'_> {
         // Trait and standalone board-item filter chips.
         let mut chip_index = 0usize;
         for (i, id) in q.traits.iter().enumerate() {
+            if !page.contains(&(q.units.len()+i/2)) { continue; }
             let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
             let hot = self.hit(b, Explore(Edit::RemoveTrait(i)));
             self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
@@ -303,6 +367,7 @@ impl Canvas<'_> {
             }
         }
         for (i, id) in q.board_items.iter().enumerate() {
+            if !page.contains(&(q.units.len()+(q.traits.len()+i)/2)) { continue; }
             let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
             let hot = self.hit(b, Explore(Edit::RemoveBoardItem(i)));
             self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
@@ -322,8 +387,11 @@ impl Canvas<'_> {
             y += 30;
         }
 
-        if !q.exclusions.is_empty() {
-            let h = 26 + q.exclusions.len() as i32 * 28;
+        let first = q.units.len() + chip_rows;
+        let start = page.start.saturating_sub(first);
+        let end = page.end.saturating_sub(first).min(q.exclusions.len());
+        if start < end {
+            let h = 26 + (end-start) as i32 * 28;
             self.pane([13, y, 400, h], 6, RAISED, Some(LINE))?;
             self.label([22, y + 1, 280, 24], "Exclude", 12, MUTED, false)?;
             let clear_box = [342, y + 2, 66, 22];
@@ -338,7 +406,7 @@ impl Canvas<'_> {
                 if clear_hot { SAGE } else { MUTED },
                 true,
             )?;
-            for (k, ex) in q.exclusions.iter().enumerate() {
+            for (k, ex) in q.exclusions[start..end].iter().enumerate() {
                 let row_y = y + 26 + k as i32 * 28;
                 self.fill([14, row_y, 398, 1], LINE)?;
                 self.icon([21, row_y + 4, 20, 20], &ex.id)?;
@@ -359,7 +427,7 @@ impl Canvas<'_> {
                     false,
                 )?;
                 let rm = [384, row_y + 3, 22, 22];
-                let rm_hot = self.hit(rm, Explore(Edit::ClearExclusion(k)));
+                let rm_hot = self.hit(rm, Explore(Edit::ClearExclusion(start+k)));
                 if rm_hot {
                     self.pane(rm, 4, HOVER, None)?;
                 }
@@ -375,9 +443,9 @@ impl Canvas<'_> {
                 self.search(y, 358)?;
                 y += 40;
                 let hits = stats::search_catalog(c, &p.query);
-                if !q.units.is_empty() {
-                    let mut items = hits.iter().filter(|h| h.kind == SearchKind::Item).peekable();
-                    self.item_targets(y, items.peek().is_some() && items.all(|h| self.emblem(&h.id)))?;
+                if !q.units.is_empty() && hits.iter().any(|h| h.kind == SearchKind::Item) {
+                    let mut items = hits.iter().filter(|h| h.kind == SearchKind::Item);
+                    self.item_targets(y, items.all(|h| self.emblem(&h.id)))?;
                     y += 34;
                 }
                 if p.query.trim().is_empty() {
@@ -419,37 +487,7 @@ impl Canvas<'_> {
                 self.action([13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
                 self.search(y, 358)?;
                 y += 40;
-                let mut list: Vec<_> = c
-                    .assets
-                    .items
-                    .keys()
-                    .filter(|id| stats::is_searchable_item(id))
-                    .collect();
-                list.retain(|id| matches_query(name(p, id), &p.query));
-                list.sort_by_key(|id| name(p, id));
-                let only_emblems = !list.is_empty() && list.iter().all(|id| self.emblem(id));
-                self.item_targets(y, only_emblems)?;
-                y += 34;
-                if list.is_empty() {
-                    return self.label([13, y, 400, 40], "No matches", 14, MUTED, false);
-                }
-                let visible = ((self.height - y - 6) / 38).max(1) as usize;
-                let start = self.scroll_start(y, list.len(), visible);
-                for id in list.into_iter().skip(start).take(visible) {
-                    if self.hit(
-                        [12, y, 400, 38],
-                        Explore(s.item_edit(id, self.emblem(id))),
-                    ) {
-                        self.pane([12, y, 400, 38], 4, HOVER, None)?;
-                    }
-                    self.icon([14, y + 5, 28, 28], id)?;
-                    self.label([52, y, 275, 38], name(p, id), 14, INK, false)?;
-                    if !only_emblems && s.item_target(false) != s.item_target(self.emblem(id)) {
-                        self.label([332,y,76,38], "Any unit", 12, SAGE_INK, true)?;
-                    }
-                    y += 38;
-                }
-                return Ok(());
+                return self.item_picker(y);
             }
             None | Some(Picker::Filter) => {}
         }
@@ -555,6 +593,7 @@ impl Canvas<'_> {
             let top = y.min(self.height - 112);
             self.hits.retain(|(b, _)| b[1] + b[3] <= top);
             self.hit([2, top, 422, self.height-top], Explore(Edit::Pick(Picker::Filter)));
+            self.fill([2,top,422,self.height-top], 0xb0090910)?;
             self.rank_sheet(top, q.rank)?;
         }
         Ok(())
@@ -562,7 +601,7 @@ impl Canvas<'_> {
 
     fn rank_sheet(&mut self, y: i32, selected: Rank) -> Result<(), String> {
         self.popover([11, y, 404, 106], SLAB, SLAB_LINE)?;
-        self.fill([12, y+1, 402, 2], selected.accent())?;
+        self.fill([19, y+1, 388, 2], selected.accent())?;
         let preview = match self.hover {
             Some(Explore(Edit::Rank(r))) => r,
             _ => selected,
@@ -637,10 +676,6 @@ impl Canvas<'_> {
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
         }
-        if q.view == View::Items && !q.units.is_empty() {
-            self.item_targets(y, list.iter().all(|r| self.emblem(&r.ids[0])))?;
-            y += 34;
-        }
         for (x, w, title) in [
             (160, 46, "With"),
             (206, 58, "Without"),
@@ -699,19 +734,20 @@ impl Canvas<'_> {
                 name_x = 43;
             }
             self.text(
-                [name_x, y + 5, 294 - name_x, 20],
+                [name_x, y + 5, 266 - name_x, 20],
                 &comp.name,
                 14,
                 true,
                 if pinned { SAGE } else { INK },
                 false,
             )?;
-            let icon = [296,y+7,16,16];
+            self.action([382,y+1,32,28], Glyph::Next, CompDetail(Some(comp.id.clone())))?;
+            let icon = [270,y+7,16,16];
             if comp.source == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
             else { self.icon(icon, source(comp.source))?; }
-            self.label([317, y+5, 96, 20], source(comp.source), 12, MUTED, false)?;
+            self.label([290, y+5, 92, 20], source(comp.source), 12, MUTED, false)?;
 
-            let mut units: Vec<_> = comp.units.iter().collect();
+            let mut units: Vec<_> = comp.units.iter().filter(|u| p.playable(&u.api_name)).collect();
             units.sort_by_key(|u| {
                 let cost = p
                     .catalog
@@ -771,9 +807,8 @@ impl Canvas<'_> {
             return self.button([337, y+2, 76, 32], "Retry", Explore(Edit::Retry), false);
         }
         let top = y + 42 + (self.height - y - 288) / 3;
-        self.status_message(top, Miso::Sad, "Could not reach stats feed", "Retry when your connection recovers.")?;
-        self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)?;
-        self.label([13,top+210,400,24], "Press R in keyboard navigation to retry", 12, MUTED, true)
+        self.status_message(top, Miso::Sad, "Could not reach stats feed", &format!("{} then R to retry", nav_chord(self.panel.settings)))?;
+        self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)
     }
 
     fn stat_row(&mut self, y: i32, row: &Entry, color: u32) -> Result<(), String> {
@@ -790,8 +825,6 @@ impl Canvas<'_> {
             } else {
                 Edit::AddUnit(id.clone(), None)
             }
-        } else if q.view == View::Items {
-            p.stats.item_edit(id, self.emblem(id))
         } else {
             Edit::AddItems(q.active, row.ids.clone())
         };
@@ -834,8 +867,10 @@ impl Canvas<'_> {
             let base_color = if unit { self.cost(id) } else { INK };
             let text_color = if thin { stats::dim_color(base_color) } else { base_color };
             let mut lines = self.wrap(&title, 116, 12)?;
-            let board_default = q.view == View::Items && p.stats.item_target(self.emblem(id)) != p.stats.item_target(false);
-            if board_default && lines.len() == 1 { lines.push("Any unit".into()); }
+            if unit && !can_add_unit {
+                lines.truncate(1);
+                lines.push("5/5 units".into());
+            }
             for (i, line) in lines.iter().take(2).enumerate() {
                 self.label(
                     [
@@ -850,7 +885,7 @@ impl Canvas<'_> {
                     ],
                     line,
                     12,
-                    if board_default && line == "Any unit" { SAGE_INK } else { text_color },
+                    text_color,
                     false,
                 )?;
             }

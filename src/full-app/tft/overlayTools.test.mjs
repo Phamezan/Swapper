@@ -45,3 +45,14 @@ test("8-Bit shows every score and reward in one group with all icons", () => {
   assert.deepEqual(groups[0].rows.map(r => [r.condition, r.label, r.icons.length]),
     EIGHT_BIT.flatMap(g => g.rows.map(r => [g.value, r.label, r.icons.length])));
 });
+
+test("native sheets have encounter rules, rarity and display-ready rewards", () => {
+  const sheets = new Map(JSON.parse(data).sheets.map(sheet => [sheet.id, sheet]));
+  const rows = id => sheets.get(id).groups.flatMap(group => group.rows);
+  assert.ok(rows("encounters").every(row => row.value.trim()));
+  assert.equal(sheets.get("golden-egg").tier, 3);
+  assert.equal(sheets.get("cheat-code").tier, 2);
+  assert.ok(rows("expected-unexpectedness").every(row => row.condition !== "unknown"));
+  assert.ok(rows("pve").every(row => row.value !== "0%"));
+  assert.ok(rows("prismatic").every(row => !/Dec 8:| {3}/.test(row.label)));
+});
