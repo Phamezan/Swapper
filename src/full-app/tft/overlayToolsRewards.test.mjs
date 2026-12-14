@@ -121,3 +121,39 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
   const pentakillPlus = rows("prismatic").find(r => r.label === "Plus 3-2, 4-2 plus gold");
   assert.deepEqual(pentakillPlus.rewards.at(-1), { icon: "assistgivegold", qty: null, name: "Gold" });
 });
+
+test("prismatic sheet has structured quests and parsed stage metadata", () => {
+  const allowedGoalIcons = new Set([
+    "combat", "damage-physical", "damage-magic", "mitigated", "heal",
+    "gold", "star", "signature", "units",
+  ]);
+  const prismatic = tools.sheets.find(s => s.id === "prismatic");
+  assert.equal(prismatic.groups.length, 5);
+
+  for (const group of prismatic.groups) {
+    const [questRow, ...stageRows] = group.rows;
+    assert.ok(questRow.quest, `Missing quest object on ${group.title}`);
+    assert.equal(typeof questRow.quest.title, "string", `Missing quest title on ${group.title}`);
+    assert.ok(questRow.quest.title.trim().length > 0, `Empty quest title on ${group.title}`);
+    assert.ok(Array.isArray(questRow.quest.goals) && questRow.quest.goals.length >= 1, `Empty quest goals on ${group.title}`);
+
+    for (const goal of questRow.quest.goals) {
+      assert.deepEqual(Object.keys(goal).sort(), ["icon", "qty", "text"], `Unexpected goal keys on ${group.title}`);
+      assert.ok(goal.qty === null || typeof goal.qty === "string", `Invalid goal qty on ${group.title}`);
+      assert.ok(goal.icon === null || allowedGoalIcons.has(goal.icon), `Invalid goal icon ${goal.icon} on ${group.title}`);
+      assert.equal(typeof goal.text, "string", `Non-string goal text on ${group.title}`);
+      assert.ok(goal.text.trim().length > 0, `Empty goal text on ${group.title}`);
+      assert.doesNotMatch(goal.text, /\bthe (?:chart|plan)\b/i, `Non-self-contained goal text on ${group.title}`);
+      if (goal.qty !== null) {
+        assert.ok(!goal.text.includes(goal.qty), `Goal text repeats qty ${goal.qty} on ${group.title}: ${goal.text}`);
+      }
+    }
+
+    assert.ok(stageRows.length >= 1, `Missing stage rows on ${group.title}`);
+    for (const stageRow of stageRows) {
+      assert.equal(typeof stageRow.stage, "string", `Missing stage on ${group.title} / ${stageRow.label}`);
+      assert.match(stageRow.stage, /^\d+-\d+(?:,\s*\d+-\d+)*$/, `Invalid stage ${stageRow.stage} on ${group.title}`);
+      assert.ok(stageRow.kind === "base" || stageRow.kind === "plus", `Invalid kind ${stageRow.kind} on ${group.title}`);
+    }
+  }
+});

@@ -184,6 +184,83 @@ const encounters = {
   "Superstar": "Get another copy of your starter every two combats.",
 };
 
+const GOAL_ICONS = new Set([
+  "combat", "damage-physical", "damage-magic", "mitigated", "heal",
+  "gold", "star", "signature", "units",
+]);
+// Verified against Riot Patch 19.1 (Dec 8 hotfix), LittleBuddyBot (Patch 19.1c, Dec 9 2026),
+// MetaTFT Set 19 lookups (TFTSet19_latest_en_us.json), and TFTAcademy Set 19 API.
+const PRISMATIC_QUESTS = {
+  Heartsteel: {
+    label: "With 7 Heartsteel (Heartsteel units only): deal 125,000 physical damage, 75,000 magic damage, mitigate 130,000 damage, and heal 32,000 health.",
+    quest: {
+      title: "Field 7 Heartsteel (members only)",
+      goals: [
+        { qty: "125,000", icon: "damage-physical", text: "physical damage" },
+        { qty: "75,000", icon: "damage-magic", text: "magic damage" },
+        { qty: "130,000", icon: "mitigated", text: "damage mitigated" },
+        { qty: "32,000", icon: "heal", text: "health healed" },
+      ],
+    },
+  },
+  "Ionic Spark": {
+    label: "With 7 Ionic Spark, collect 10 unique album signatures in the fansign hex, then field 10 Ionic Spark.",
+    quest: {
+      title: "Field 7 Ionic Spark, then 10",
+      goals: [
+        { qty: "10", icon: "signature", text: "unique album signatures in fansign hex" },
+        { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
+      ],
+    },
+  },
+  "K/DA": {
+    label: "Reach 21 total star levels of K/DA champions.",
+    quest: {
+      title: "Upgrade K/DA champions",
+      goals: [
+        { qty: "21", icon: "star", text: "K/DA star levels fielded" },
+      ],
+    },
+  },
+  Pentakill: {
+    label: "With 7 Pentakill, score a Pentakill to crown the Lightbringer, get 55 kills with them, and reach Level 10.",
+    quest: {
+      title: "Field 7 Pentakill",
+      goals: [
+        { qty: null, icon: "combat", text: "Score a Pentakill to crown the Lightbringer" },
+        { qty: "55", icon: "combat", text: "kills by the Lightbringer" },
+        { qty: null, icon: null, text: "Reach Level 10" },
+      ],
+    },
+  },
+  "True Damage": {
+    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. No plus version.",
+    quest: {
+      title: "Field 5 True Damage",
+      goals: [
+        { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
+      ],
+    },
+  },
+};
+function prismaticQuestRow(name) {
+  const entry = PRISMATIC_QUESTS[name];
+  if (!entry) throw Error("Missing prismatic quest for " + name);
+  for (const goal of entry.quest.goals) {
+    if (goal.icon !== null && !GOAL_ICONS.has(goal.icon)) {
+      throw Error(`Invalid goal icon ${goal.icon} on ${name}`);
+    }
+  }
+  return { ...row(entry.label), quest: entry.quest };
+}
+function prismaticStageMeta(when) {
+  const stages = when.match(/\d+-\d+/g);
+  if (!stages?.length) throw Error("Missing stage in prismatic bundle " + when);
+  const kind = /^plus\b/i.test(when) ? "plus" : /\bbase\b/i.test(when) ? "base" : null;
+  if (!kind) throw Error("Missing base/plus kind in prismatic bundle " + when);
+  return { stage: stages.join(", "), kind };
+}
+
 const groups = {
   shop: [], pool: [], xp: [], "player-damage": [], "augment-odds": [],
   "golden-egg": [group("Hatch rewards", T.GOLDEN_EGG.map(prize))],
@@ -201,7 +278,7 @@ const groups = {
     return row(r.name, encounters[r.name], id ? [id] : [], [{ icon: id ?? null, qty: null, name: r.name }]);
   }))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
-    row(g.blurb.replace(/Dec 8: physical/, "Physical")),
+    prismaticQuestRow(g.name),
     ...g.bundles.map(b => {
       const ids = b.icons.map(url => icon(url.endsWith("/championduplicator_i.png") ? LOOT_ICONS.duplicator : url));
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
@@ -217,7 +294,10 @@ const groups = {
         items.push({ icon: "assistgivegold", qty: null, name: "Gold" });
       }
       if (b.note) items.push({ icon: null, qty: null, name: b.note });
-      return row([b.when, b.note, qtyText, ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids, items);
+      return {
+        ...row([b.when, b.note, qtyText, ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids, items),
+        ...prismaticStageMeta(b.when),
+      };
     }),
   ])),
 };
