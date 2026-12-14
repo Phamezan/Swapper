@@ -6,7 +6,9 @@ import { AUGMENT_OPENING, secondTierOdds, thirdTierOdds } from "../src/full-app/
 import { CHEAT_CODE_STAGES } from "../src/full-app/tft/cheatCodeData.ts";
 import { EMBLEMS } from "../src/full-app/tft/emblemData.ts";
 import { LOOT_ICONS, lootReward } from "../src/full-app/tft/lootIcons.ts";
+import explorer from "../src/full-app/tft/explorerFixture.json" with { type: "json" };
 
+const ACADEMY_AUGMENTS = "https://assets.tftacademy.com/augments";
 // TFTAcademy's loot PNG URLs serve AVIF. Use the same rewards from the
 // desktop orb tables, which the native PNG/WebP decoder can read.
 const lootArt = new Map([
@@ -22,6 +24,47 @@ const lootArt = new Map([
   [LOOT_ICONS.componentAnvil, "t_armorykeycomponent"],
   ...T.COST_ICONS.map((url, i) => [url, "doubleup_assistarmory_champ_" + (i + 1) + "c"]),
 ]);
+const ART_NAMES = {
+  assistgivegold: "Gold",
+  assistrandomcomponent: "Random component",
+  boost_default: "XP",
+  reroll_default: "Shop reroll",
+  TFT_BlueGolem: "RNGolem",
+  DA_GoldenEgg: "Golden Egg",
+  DA_LuckyItemChest: "Lucky Item Chest",
+  DA_MasterworkUpgrade: "Masterwork Upgrade",
+  DA_RandomCompletedItem: "Random completed item",
+  DA_RandomEmblem: "Random Emblem",
+  DA_RandomRadiantItem: "Random radiant item",
+  DA_Reforger: "Reforger",
+  DA_TacticiansCrown: "Tactician's Crown",
+  DA_Consumable_ChampionDuplicator: "Champion Duplicator",
+  DA_Consumable_ItemRemover: "Magnetic Remover",
+  DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator",
+  "loot-orb-unreal-silver": "Silver Orb",
+  "loot-orb-unreal-blue": "Blue Orb",
+  "loot-orb-unreal-gold": "Gold Orb",
+  "loot-orb-unreal-prismatic": "Prismatic Orb",
+  t_armorykeycompleted: "Completed Item Anvil",
+  t_armorykeycomponent: "Component Anvil",
+  t_armorykeyornn: "Artifact Item Anvil",
+  t_component_fryingpan: "Frying Pan",
+  t_component_spatula: "Spatula",
+  t_consumable_championduplicator: "Champion Duplicator",
+  t_consumable_itemremover: "Item Remover",
+  t_consumable_lesserchampionduplicator: "Lesser Champion Duplicator",
+  t_luckyitemchest: "Lucky Item Chest",
+  t_masterworkupgrade: "Masterwork Upgrade",
+  t_reforger: "Reforger",
+  t_thiefsgloves: "Thief's Gloves",
+  ...Object.fromEntries([1, 2, 3, 4, 5].map(c => [`doubleup_assistarmory_champ_${c}c`, `Random ${c}-cost`])),
+};
+function artName(id) {
+  const { catalog } = explorer;
+  const name = ART_NAMES[id] ?? catalog.items[id]?.name ?? catalog.champions[id]?.name ?? catalog.traits[id]?.name;
+  if (!name) throw Error("Missing display name for icon " + id);
+  return name;
+}
 const art = {};
 function icon(url) {
   if (!url?.startsWith("https://")) return;
@@ -34,12 +77,67 @@ function icon(url) {
   art[id] = url;
   return id;
 }
+const augmentIcon = id => icon(`${ACADEMY_AUGMENTS}/${id}.webp`);
 const group = (title, rows) => ({ title, rows });
-const row = (label, value = "", icons = []) => ({ label, value, icons });
-const prize = r => row(r.label, r.chance === "0%" ? "–" : r.chance, r.icons.map(icon).filter(Boolean));
+const row = (label, value = "", icons = [], rewardsList = []) => ({ label, value, icons, rewards: rewardsList });
+const normQty = q => (!q || q === "1" ? null : String(q));
+const KEEP_PHRASE = /\(Stage| or |^Radiant Lucky Item Chest$|^Artifact Item Anvil$|^Item Remover$/i;
+function prizeRewards(label, icons) {
+  const parts = label.split(/,\s*/);
+  if (parts.length === icons.length) {
+    return icons.map((id, i) => {
+      const part = parts[i].trim();
+      const m = /^(\d+(?:–\d+)?)(?:×\s+|\s+)(.+)$/.exec(part);
+      const qty = normQty(m?.[1]);
+      const text = (m ? m[2] : part).trim();
+      if (id === "assistgivegold") {
+        return { icon: id, qty, name: /unconfirmed/i.test(part) ? "Gold (amount unconfirmed)" : "Gold" };
+      }
+      if (/^tactician's item$/i.test(text)) return { icon: id, qty, name: "Tactician's item" };
+      if (/^True Damage (\d)-costs?$/i.test(text)) {
+        return { icon: id, qty, name: text.replace(/costs$/i, "cost") };
+      }
+      if (KEEP_PHRASE.test(text)) return { icon: id, qty, name: text };
+      return { icon: id, qty, name: artName(id) };
+    });
+  }
+  const qtys = new Map();
+  for (const part of parts) {
+    let m;
+    if ((m = /^(\d+(?:–\d+)?)\s*gold$/i.exec(part))) qtys.set("assistgivegold", m[1]);
+    else if ((m = /^(\d+)\s*Crowns?$/i.exec(part))) qtys.set("DA_TacticiansCrown", m[1]);
+    else if ((m = /^(\d+)\s*Radiant chests?$/i.exec(part))) qtys.set("DA_RadiantLuckyItemChest", m[1]);
+    else if ((m = /^(\d+)\s*Removers?$/i.exec(part))) {
+      const hasGolden = icons.includes("DA_Consumable_GoldenItemRemover");
+      qtys.set("DA_Consumable_ItemRemover", hasGolden ? String(Number(m[1]) - 1) : m[1]);
+    } else if ((m = /^(\d+)\s*radiant items?$/i.exec(part)) && icons.includes("DA_RandomRadiantItem")) {
+      qtys.set("DA_RandomRadiantItem", m[1]);
+    } else if ((m = /^(\d+)\s*random\s+([1-5])-costs?$/i.exec(part))) {
+      qtys.set(`doubleup_assistarmory_champ_${m[2]}c`, m[1]);
+    }
+  }
+  return icons.map(id => ({ icon: id, qty: normQty(qtys.get(id)), name: artName(id) }));
+}
+const prize = r => {
+  const icons = r.icons.map(icon).filter(Boolean);
+  return row(r.label, r.chance === "0%" ? "–" : r.chance, icons, prizeRewards(r.label, icons));
+};
 const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join(", "), g.rows.map(prize)));
 function prizeIcons(entries) {
   return entries.map(({ kind, cost }) => icon(lootReward(kind === "champion" ? kind + cost : kind).icon)).filter(Boolean);
+}
+function rewardItems(entries) {
+  return entries.map(({ kind, cost, count, maxCount }) => {
+    const { icon: url, label } = lootReward(kind === "champion" ? kind + cost : kind);
+    if (!label) throw Error("Unknown reward " + kind);
+    const amount = maxCount ? count + "–" + maxCount : String(count);
+    if (kind === "boardHealth") return { icon: null, qty: null, name: `+${amount} HP per unit` };
+    return {
+      icon: icon(url) ?? null,
+      qty: !maxCount && count === 1 ? null : amount,
+      name: kind === "gold" ? "Gold" : label,
+    };
+  });
 }
 function rewards(entries) {
   return entries.map(({ kind, cost, count, maxCount }) => {
@@ -91,22 +189,35 @@ const groups = {
   "golden-egg": [group("Hatch rewards", T.GOLDEN_EGG.map(prize))],
   "cheat-code": CHEAT_CODE_STAGES.map(g => group("Stage " + g.stage, [
     ...g.codes.map(r => row(r.steps.map(s => s === "xp" ? "XP" : s[0].toUpperCase() + s.slice(1)).join(" → "), r.chance + "%")),
-    ...g.rewards.map((r, i) => row(rewards(r), tiers[i], prizeIcons(r))),
+    ...g.rewards.map((r, i) => row(rewards(r), tiers[i], prizeIcons(r), rewardItems(r))),
   ])),
   orbs: loot(T.ORB_GROUPS), pve: loot(T.PVE_GROUPS),
   "true-damage": loot(T.TRUE_DAMAGE),
   "eight-bit": [group("", T.EIGHT_BIT.flatMap(g => g.rows.map(r => ({ ...prize(r), condition: g.value }))))],
-  "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit])) ?? [row("No recorded clears")])),
+  "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit], [{ icon: r.unit, qty: null, name: r.name }])) ?? [row("No recorded clears")])),
   encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => {
     if (!encounters[r.name]) throw Error("Missing encounter rule for " + r.name);
-    return row(r.name, encounters[r.name], [icon(r.icon)].filter(Boolean));
+    const id = icon(r.icon);
+    return row(r.name, encounters[r.name], id ? [id] : [], [{ icon: id ?? null, qty: null, name: r.name }]);
   }))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     row(g.blurb.replace(/Dec 8: physical/, "Physical")),
     ...g.bundles.map(b => {
       const ids = b.icons.map(url => icon(url.endsWith("/championduplicator_i.png") ? LOOT_ICONS.duplicator : url));
       const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
-      return row([b.when, b.note, T.bundleQty(g.name, b.when), ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids);
+      const qtyText = T.bundleQty(g.name, b.when);
+      const goldQty = normQty(/(\d+)\s*gold/i.exec(qtyText)?.[1]);
+      const dupQty = normQty(/(\d+)\s*(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
+      const items = ids.map(id => ({
+        icon: id,
+        qty: id === "assistgivegold" ? goldQty : id === "DA_Consumable_ChampionDuplicator" ? dupQty : null,
+        name: artName(id),
+      }));
+      if (/\bplus gold\b/i.test(b.when) && !ids.includes("assistgivegold")) {
+        items.push({ icon: "assistgivegold", qty: null, name: "Gold" });
+      }
+      if (b.note) items.push({ icon: null, qty: null, name: b.note });
+      return row([b.when, b.note, qtyText, ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids, items);
     }),
   ])),
 };
@@ -117,23 +228,29 @@ for (const a of AUGMENT_LOOT) {
     const label = emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown";
     const chance = r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
     const icons = r.emblem ? [icon(emblem?.icon) ?? r.emblem] : prizeIcons(r.rewards);
-    return { ...row(label, chance, icons), condition, unit: r.unit, stars: r.stars };
+    const items = r.emblem ? [{ icon: icons[0], qty: null, name: emblem?.name || r.emblemName }] : rewardItems(r.rewards);
+    return { ...row(label, chance, icons, items), condition, unit: r.unit, stars: r.stars };
   })));
 }
 const images = {
   encounters: icon(T.ENCOUNTERS[0].rows[0].icon),
   orbs: icon(T.ORB_GROUPS[0].icon),
-  "golden-egg": icon(T.GOLDEN_EGG_ICON), "cheat-code": "DA_CheatCodeGold", "solo-1-costs": "DA_Kayle19",
+  pve: icon(T.PVE_GROUPS[0].rows[1].icons[0]),
+  "golden-egg": icon(T.GOLDEN_EGG_ICON), "cheat-code": augmentIcon("DA_CheatCodeGold"),
+  "solo-1-costs": icon(T.COST_ICONS[0]),
   prismatic: icon(T.PRISMATIC_ICON), "true-damage": icon(T.TRUE_DAMAGE_ICON), "eight-bit": icon(T.EIGHT_BIT_ICON),
 };
 const buckets = { odds: "Odds and economy", loot: "Loot", augments: "Augment rewards", set19: "Set 19" };
 const sheets = Object.entries(buckets).flatMap(([tab, category]) => T.TOOL_TABLES
   .filter(t => groups[t.id] && (t.id === "augment-odds" ? "odds" : t.tab) === tab)
-  .map(({ id, title, sources }) => ({
-    id, title, category, sources: sources.join(" / "), groups: groups[id],
-    tier: AUGMENT_LOOT.find(a => a.id === id)?.tier ?? ({ "golden-egg": 3, "cheat-code": 2 })[id],
-    image: AUGMENT_LOOT.find(a => a.id === id)?.apiName || images[id],
-  })));
+  .map(({ id, title, sources }) => {
+    const augment = AUGMENT_LOOT.find(a => a.id === id);
+    return {
+      id, title, category, sources: sources.join(" / "), groups: groups[id],
+      tier: augment?.tier ?? ({ "golden-egg": 3, "cheat-code": 2 })[id],
+      image: (augment ? augmentIcon(augment.apiName) : undefined) || images[id],
+    };
+  }));
 export const output = new URL("../src-tauri/src/overlay/render/tft/tools.json", import.meta.url);
 export const data = JSON.stringify({
   sheets, odds, art, pools: T.POOL_ROWS.map(({ cost, copies, pool }) => ({ cost, copies, pool })),

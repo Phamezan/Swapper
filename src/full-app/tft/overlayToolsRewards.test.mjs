@@ -1,0 +1,123 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { output } from "../../../scripts/build-tft-overlay-tools.mjs";
+import explorer from "./explorerFixture.json" with { type: "json" };
+
+const tools = JSON.parse(readFileSync(output, "utf8"));
+const embedded = new Set(readdirSync(new URL("./loot/", output)).map(file => "DA_" + file.replace(/\.webp$/, "")));
+const { catalog } = explorer;
+const hasArt = id => Boolean(
+  tools.art[id] || embedded.has(id) || catalog.champions[id]?.icon_url ||
+  catalog.items[id]?.icon_url || catalog.traits[id]?.icon_url
+);
+
+const isNonRewardRow = (sheetId, group, row, index) =>
+  (sheetId === "cheat-code" && row.label.includes("→")) ||
+  (sheetId === "prismatic" && index === 0);
+
+test("every row in tools.json obeys structured rewards rules", () => {
+  let rowsWithRewards = 0;
+  for (const sheet of tools.sheets) {
+    for (const group of sheet.groups) {
+      group.rows.forEach((row, index) => {
+        const ctx = `${sheet.id} / ${group.title} / ${row.label}`;
+        assert.ok(Array.isArray(row.rewards), `Missing rewards array on ${ctx}`);
+        if (isNonRewardRow(sheet.id, group, row, index)) {
+          assert.equal(row.icons.length, 0, `Non-reward row unexpectedly has icons on ${ctx}`);
+          assert.equal(row.rewards.length, 0, `Non-reward row unexpectedly has rewards on ${ctx}`);
+          return;
+        }
+        assert.ok(row.rewards.length > 0, `Reward row has empty rewards on ${ctx}`);
+        rowsWithRewards++;
+
+        for (const entry of row.rewards) {
+          assert.deepEqual(Object.keys(entry).sort(), ["icon", "name", "qty"], `Unexpected keys on ${ctx}`);
+          assert.equal(typeof entry.name, "string", `Non-string name on ${ctx}`);
+          assert.ok(entry.name.trim().length > 0, `Empty name on ${ctx}`);
+          if (entry.icon === null) {
+            assert.equal(entry.qty, null, `No-icon reward must have qty null on ${ctx}`);
+          } else {
+            assert.equal(typeof entry.icon, "string", `Invalid icon on ${ctx}`);
+            assert.ok(hasArt(entry.icon), `Missing art for reward icon ${entry.icon} on ${ctx}`);
+            if (entry.icon === "assistgivegold") {
+              assert.ok(
+                entry.name === "Gold" || entry.name === "Gold (amount unconfirmed)",
+                `Gold reward must be named Gold on ${ctx}, got ${entry.name}`
+              );
+            }
+          }
+          if (entry.qty !== null) {
+            assert.equal(typeof entry.qty, "string", `qty must be string or null on ${ctx}`);
+            assert.notEqual(entry.qty, "1", `qty must be null when 1 on ${ctx}`);
+            assert.match(entry.qty, /^\d+(?:–\d+)?$/, `Invalid qty ${entry.qty} on ${ctx}`);
+          }
+        }
+
+        // Every icon in icons[] must have exactly one rewards entry, in the same order.
+        const iconEntries = row.rewards.filter(r => r.icon !== null).map(r => r.icon);
+        assert.ok(iconEntries.length >= row.icons.length, `Fewer icon rewards than icons[] on ${ctx}`);
+        assert.deepEqual(iconEntries.slice(0, row.icons.length), row.icons, `Icon order mismatch on ${ctx}`);
+        for (const extra of iconEntries.slice(row.icons.length)) {
+          assert.ok(!row.icons.includes(extra), `Duplicate icon ${extra} in rewards on ${ctx}`);
+        }
+      });
+    }
+  }
+  assert.ok(rowsWithRewards > 250, `Expected >250 reward rows, saw ${rowsWithRewards}`);
+});
+
+test("every sheet header image resolves to native art", () => {
+  const byId = new Map(tools.sheets.map(s => [s.id, s]));
+  for (const sheet of tools.sheets) {
+    if (sheet.image === undefined) continue;
+    assert.ok(hasArt(sheet.image), `Missing art for sheet header ${sheet.id}: ${sheet.image}`);
+  }
+  for (const [id, expected] of [
+    ["magic-roll", "DA_MagicRoll"],
+    ["cheat-code", "DA_CheatCodeGold"],
+    ["expedition", "DA_Expedition"],
+    ["slightly-magic-roll", "DA_SlightlyMagicRoll"],
+    ["backline-blueprint", "DA_BacklineBlueprint"],
+    ["frontline-foundation", "DA_FrontlineFoundation"],
+    ["trait-ladder", "DA_TraitLadder"],
+    ["call-to-chaos", "DA_CallToChaos"],
+    ["expected-unexpectedness", "DA_ExpectedUnexpectedness"],
+    ["pve", "loot-orb-unreal-blue"],
+    ["solo-1-costs", "doubleup_assistarmory_champ_1c"],
+  ]) {
+    assert.equal(byId.get(id)?.image, expected);
+    assert.ok(tools.art[expected], `${id} header ${expected} missing from tools.json art map`);
+  }
+});
+
+test("spot-checks structured reward quantities, ranges, text-only and gap-filled rows", () => {
+  const rows = id => tools.sheets.find(s => s.id === id).groups.flatMap(g => g.rows);
+
+  const egg2 = rows("golden-egg").find(r => r.label === "2 Crowns, Thief's Gloves, 30 gold");
+  assert.deepEqual(egg2.rewards, [
+    { icon: "DA_TacticiansCrown", qty: "2", name: "Tactician's Crown" },
+    { icon: "DA_ThiefsGloves", qty: null, name: "Thief's Gloves" },
+    { icon: "assistgivegold", qty: "30", name: "Gold" },
+  ]);
+
+  const egg5 = rows("golden-egg").find(r => r.label === "Crown, 2 Champion Duplicators, 4 random 5-costs, 30 gold");
+  assert.deepEqual(egg5.rewards, [
+    { icon: "DA_TacticiansCrown", qty: null, name: "Tactician's Crown" },
+    { icon: "DA_Consumable_ChampionDuplicator", qty: "2", name: "Champion Duplicator" },
+    { icon: "doubleup_assistarmory_champ_5c", qty: "4", name: "Random 5-cost" },
+    { icon: "assistgivegold", qty: "30", name: "Gold" },
+  ]);
+
+  const hp = rows("magic-roll").find(r => r.label === "+250 HP per unit");
+  assert.deepEqual(hp.rewards, [{ icon: null, qty: null, name: "+250 HP per unit" }]);
+
+  const range = rows("magic-roll").find(r => r.label === "4–6 gold, 3× Lesser Champion Duplicator");
+  assert.deepEqual(range.rewards, [
+    { icon: "assistgivegold", qty: "4–6", name: "Gold" },
+    { icon: "DA_Consumable_LesserChampionDuplicator", qty: "3", name: "Lesser Champion Duplicator" },
+  ]);
+
+  const pentakillPlus = rows("prismatic").find(r => r.label === "Plus 3-2, 4-2 plus gold");
+  assert.deepEqual(pentakillPlus.rewards.at(-1), { icon: "assistgivegold", qty: null, name: "Gold" });
+});
