@@ -157,6 +157,16 @@ struct Layout {
 }
 
 fn layout(game: Bounds, p: &Panel) -> Layout {
+    layout_on(game, p, |x, y| {
+        let work = crate::windows::monitor_for_point(x, y)?.work_area;
+        Some(Bounds {
+            x: work.position.x, y: work.position.y,
+            width: work.size.width as i32, height: work.size.height as i32,
+        })
+    })
+}
+
+fn layout_on(game: Bounds, p: &Panel, monitor: impl FnOnce(i32, i32) -> Option<Bounds>) -> Layout {
     let wanted = if p.folded { 0 } else { CARD };
     let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
     let scale = desired
@@ -212,8 +222,22 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
         None => (free - 14, game.height / 25),
     };
     let (x, y) = (x.min(free).max(0), y.min(fall).max(0));
-    let left = free - x < px(wanted) && x > free - x;
-    let room = if left { x } else { free - x };
+    // Select the monitor at the panel, not the primary display or the game origin.
+    // Keep the hit surface and its flyouts in the same physical coordinate space.
+    let mut limits = [0, 0, free, fall.max(0)];
+    if let Some(work) = monitor(game.x + x + px(p.width()) / 2, game.y + y + px(height) / 2) {
+        let l = work.x - game.x;
+        let t = work.y - game.y;
+        let r = free.min(l + work.width - px(p.width()));
+        let b = fall.min(t + work.height - px(height));
+        if l.max(0) <= r && t.max(0) <= b {
+            limits = [l.max(0), t.max(0), r, b];
+        }
+    }
+    let [l,t,r,b] = limits;
+    let (x, y) = (x.clamp(l, r), y.clamp(t, b));
+    let left = r - x < px(wanted) && x - l > r - x;
+    let room = if left { x - l } else { r - x };
     let gutter = wanted.min((room as f32 / scale) as i32);
     let offset = if left { gutter } else { 0 };
     Layout {
@@ -486,6 +510,7 @@ struct Input {
     bar_click: Option<u32>,
     hits: Vec<Hit>,
     hover: Option<Action>,
+    hover_index: Option<usize>,
     pressed: Option<Action>,
     clear_resume: bool,
     origin: (i32, i32),
@@ -545,12 +570,8 @@ impl Input {
         }
         true
     }
-    fn hit(&self, x: i32, y: i32) -> Option<Action> {
-        self.hits
-            .iter()
-            .rev()
-            .find(|([l, t, w, h], _)| x >= *l && x < l + w && y >= *t && y < t + h)
-            .map(|h| h.1.clone())
+    fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
+        self.hits.iter().rposition(|([l, t, w, h], _)| x >= *l && x < l + w && y >= *t && y < t + h)
     }
     #[cfg(test)]
     fn key(&mut self, p: &mut Panel, k: u32) {
@@ -740,14 +761,14 @@ impl Input {
             GetCursorPos(&mut pt);
             let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32 - l.offset;
             let cursor_y = ((pt.y - b.y) as f32 / s).floor() as i32;
-            let hit = self
-                .hit(cursor_x, cursor_y)
-                .filter(|_| self.moving.is_none());
+            let index = self.hit_index(cursor_x, cursor_y).filter(|_| self.moving.is_none());
+            let hit = index.map(|i| self.hits[i].1.clone());
             ON_BAR.store(
                 hit.is_none() && (0..p.width()).contains(&cursor_x) && (0..BAR).contains(&cursor_y),
                 Ordering::Relaxed,
             );
-            if self.nav.is_none() && self.hover != hit {
+            if self.nav.is_none() && (self.hover != hit || self.hover_index != index) {
+                self.hover_index = index;
                 if let Some(Action::Component(id)) = &hit {
                     p.component = Some(id.clone());
                 }
@@ -791,7 +812,7 @@ impl Input {
                 {
                     let x = (m.lParam as i16 as f32 / s) as i32 - l.offset;
                     let y = ((m.lParam >> 16) as i16 as f32 / s) as i32;
-                    let a = self.hit(x, y);
+                    let a = self.hit_index(x, y).map(|i| self.hits[i].1.clone());
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
                         self.pressed = a;
@@ -1164,6 +1185,7 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         height: l.height,
         hover: input.hover.clone(),
         focus: input.nav,
+        hover_index: input.nav.or(input.hover_index),
         scrollbar: None,
         drag: input.drag.as_ref(),
     };

@@ -120,8 +120,7 @@ impl<'a> Canvas<'a> {
     }
 
     pub(super) fn dock_hint(&self) -> Result<(), String> {
-        let Some(([x, 1, w, _], Open(tab))) = self.focus.and_then(|i| self.hits.get(i))
-            .or_else(|| self.hits.iter().find(|(_, a)| self.hover.as_ref() == Some(a))) else {
+        let Some(([x, 1, w, _], Open(tab))) = self.anchor() else {
             return Ok(());
         };
         let text = self.font()?.width(tab.title(), self.px(13)).map_err(|e| e.to_string())?;

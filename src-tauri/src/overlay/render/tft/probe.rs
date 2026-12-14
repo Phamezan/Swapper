@@ -850,6 +850,35 @@ const GAME: Bounds = Bounds {
 };
 
 #[test]
+fn work_area_constrains_both_docks_on_each_monitor() {
+    let mut p = Panel::default();
+    p.folded = false;
+    for game in [GAME, Bounds { x: 0, y: -320, ..GAME }] {
+        let work = Bounds { x: game.x + 60, y: game.y + 64, width: game.width - 120, height: game.height - 96 };
+        for side in [TftSide::Left, TftSide::Right] {
+            p.settings.side = side;
+            let l = layout_on(game, &p, |x, y| {
+                assert!((game.x..game.x + game.width).contains(&x));
+                assert!((game.y..game.y + game.height).contains(&y));
+                Some(work)
+            });
+            assert_eq!(l.offset, if side == TftSide::Left { 0 } else { CARD });
+            let b = l.window;
+            assert!(b.x >= work.x && b.x + b.width <= work.x + work.width);
+            assert!(b.y >= work.y && b.y + b.height <= work.y + work.height);
+        }
+    }
+}
+
+#[test]
+fn repeated_actions_anchor_to_the_hit_row() {
+    let mut input = Input::default();
+    for y in [20, 200] { input.hits.push(([10,y,40,30], Action::Detail("item".into()))); }
+    assert_eq!(input.hit_index(12, 210), Some(1));
+    assert_eq!(input.hit_index(12, 25), Some(0));
+}
+
+#[test]
 fn moved_panel_stays_in_the_game_and_above_the_shop() {
     let mut p = Panel::default();
     for (tab, overview) in [(Tab::Plan, false), (Tab::Comps, true)] {
@@ -1296,6 +1325,18 @@ fn compositor_probe() {
         input.hover = None;
         p.act(Action::Open(Tab::Comps), None, false);
         p.comp_source = Some(Source::TftAcademy);
+        let both = |r: &mut Renderer, view: &str, p: &mut Panel, input: &mut Input| {
+            let side = p.settings.side;
+            for (dock, name) in [(TftSide::Left, "left"), (TftSide::Right, "right")] {
+                p.settings.side = dock;
+                save(r, &format!("{view}-{name}"), p, input);
+            }
+            p.settings.side = side;
+        };
+        input.hover = Some(Action::Provider(Source::LaCasita));
+        both(&mut r, "provider", &mut p, &mut input);
+        assert!(input.hits.iter().any(|(_,a)| Some(a) == input.hover.as_ref()));
+        input.hover = None;
         save(&mut r, "comps", &p, &mut input);
         click(&r, &mut input, &mut p, game, Action::Overview(true));
         save(&mut r, "comps-wide", &p, &mut input);
@@ -1315,6 +1356,7 @@ fn compositor_probe() {
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Pin(_))).map(|(_,a)| a.clone());
         assert!(input.hover.is_some());
         save(&mut r, "hover", &p, &mut input);
+        both(&mut r, "hover", &mut p, &mut input);
         p.settings.position = Some([2300, 400]);
         save(&mut r, "overlap", &p, &mut input);
         p.settings.position = None;
@@ -1344,6 +1386,7 @@ fn compositor_probe() {
         p.query = p.catalog.as_ref().unwrap().assets.champions[&locked].name.clone();
         input.hover = Some(Action::Add(locked));
         save(&mut r, "locked", &p, &mut input);
+        both(&mut r, "locked", &mut p, &mut input);
         assert!(input.hits.iter().any(|(_, a)| Some(a) == input.hover.as_ref()));
         input.hover = None;
         p.query.clear();
@@ -1386,6 +1429,7 @@ fn compositor_probe() {
         p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
         save(&mut r, "stats", &p, &mut input);
+        both(&mut r, "stats", &mut p, &mut input);
         assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::Rank(_)))));
         assert!(!input.hits.iter().any(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(..)))));
         p.act(Action::Explore(Edit::Pick(Picker::Filter)), None, false);
@@ -1395,6 +1439,7 @@ fn compositor_probe() {
         p.act(Action::Explore(Edit::Pick(Picker::Item(0))), None, false);
         p.query = "emblem".into();
         save(&mut r, "item-target", &p, &mut input);
+        both(&mut r, "item-target", &mut p, &mut input);
         let emblem = input.hits.iter().find_map(|(_,a)| match a {
             Action::Explore(Edit::AddBoardItem(id)) => Some(id.clone()), _ => None,
         }).unwrap();
