@@ -324,6 +324,7 @@ fn apply_casita_details(root: &Path, comps: &mut [Comp]) {
         comp.units = detail.units;
         comp.traits = detail.traits;
         comp.main_champion = detail.main_champion;
+        comp.guide_carries = detail.guide_carries;
         comp.augments = detail.augments;
         comp.early_units = detail.early_units;
         comp.alt_builds = detail.alt_builds;

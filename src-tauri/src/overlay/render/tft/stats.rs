@@ -946,12 +946,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
     }
     let mut hits: Vec<(u8, SearchHit)> = Vec::new();
     for (id, asset) in &catalog.assets.champions {
-        let cost = catalog.assets.champion_costs.get(id).copied().unwrap_or(0);
-        let has_traits = catalog
-            .champion_traits
-            .get(id)
-            .is_some_and(|t| !t.is_empty());
-        if cost == 0 && !has_traits {
+        if !catalog.shop_champion(id) {
             continue;
         }
         if let Some(rank) = match_rank(&asset.name, &query) {
@@ -1251,7 +1246,7 @@ fn search_catalog_finds_units_traits_and_items() {
             "trait_breakpoints": { "DA_Juggernaut19": [2, 4, 6] },
             "trait_colors": {}
         },
-        "champion_traits": {},
+        "champion_traits": { "DA_Kayle19": { "DA_Juggernaut19": 1 } },
         "trait_breakpoints": { "DA_Juggernaut19": [2, 4, 6] },
         "item_traits": {},
         "augment_tiers": {},
@@ -1421,6 +1416,7 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
         style: None,
         difficulty: None,
         main_champion: None,
+        guide_carries: None,
         early_units: vec![],
         carousel: vec![],
         alt_builds: vec![],

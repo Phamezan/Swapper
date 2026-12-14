@@ -6,17 +6,17 @@ impl Canvas<'_> {
         let width = p.width();
         let b = [1, 1, width - 2, self.height - 2];
         self.pane(b, 8, 0xff101119, Some(0xff50606b))?;
-        self.pane([2, 2, width - 4, 41], 7, 0xff10161e, None)?;
-        self.pane([2, 34, width - 4, 10], 0, 0xff10161e, None)?;
+        self.pane([2, 2, width - 4, 41], 7, BASE, None)?;
+        self.pane([2, 34, width - 4, 10], 0, BASE, None)?;
         self.glyph([13, 13, 17, 17], Glyph::Brand, INK)?;
         self.text([36, 2, 106, 40], "Swapper", 15, true, INK, false)?;
         for (i, tab) in Tab::enabled(p.settings).enumerate() {
-            let x = 149 + i as i32 * 46;
+            let x = width - WIDTH + 149 + i as i32 * 46;
             let on = tab == p.tab;
             let hot = self.hit([x, 1, 46, 42], Open(tab));
             self.fill([x, 2, 1, 41], 0x18ffffff)?;
             if on {
-                self.wash([x, 2, 46, 41], 0x70c5e39e, 0x10c5e39e, false)?;
+                self.fill([x, 2, 46, 41], 0x20ffffff)?;
             } else if hot {
                 self.pane([x, 2, 46, 41], 0, HOVER, None)?;
             }
@@ -26,8 +26,8 @@ impl Canvas<'_> {
             }
             if on {
                 #[cfg(feature = "d2d")]
-                let x = match self.surface { Target::Gpu(g) => g.tab_x(), _ => x };
-                self.fill([x, 1, 46, 2], SAGE)?;
+                let x = match self.surface { Target::Gpu(g) => width - WIDTH + g.tab_x(), _ => x };
+                self.fill([x, 1, 46, 2], INK)?;
             }
             let glyph = match tab {
                 Tab::Plan => Glyph::Team,
@@ -37,7 +37,7 @@ impl Canvas<'_> {
                 Tab::Explorer => Glyph::Chart,
                 Tab::Tools => Glyph::Die,
             };
-            self.glyph([x + 13, 12, 20, 20], glyph, if on { SAGE_INK } else { 0xffceddea })?;
+            self.glyph([x + 13, 12, 20, 20], glyph, if on { INK } else { MUTED })?;
         }
         self.fill([2, 43, width - 4, 1], LINE)?;
         Ok(())
@@ -88,14 +88,20 @@ impl Canvas<'_> {
         self.text(b, t, 13, on, if on { SAGE } else if hot { INK } else { MUTED }, true)
     }
 
-    pub(super) fn chip(&mut self, b: Box2, t: &str, a: Action, color: u32, on: bool) -> Result<(), String> {
-        let hot = self.hit(b, a.clone());
-        self.slab(b, 3, color, (on || hot).then_some(INK))?;
-        #[cfg(feature = "d2d")]
-        if let Target::Gpu(g) = self.surface {
-            g.feedback(self.rect(b), &a)?;
-        }
-        self.text(b, t, 12, true, RAIL, true)
+    pub(super) fn switch_cell(&mut self, b: Box2, a: Action, on: bool) -> Result<(), String> {
+        self.slab(b, 2, if on { 0x20ffffff } else { 0 }, Some(LINE))?;
+        self.control(b, a)?;
+        Ok(())
+    }
+
+    pub(super) fn filter_chip(&mut self, b: Box2, t: &str, a: Action, color: Option<u32>, on: bool) -> Result<(), String> {
+        let fill = color.map_or(if on { 0x20ffffff } else { 0x10ffffff }, |c| {
+            (c & 0xffffff) | if on { 0x47000000 } else { 0x28000000 }
+        });
+        self.slab(b, 3, fill, on.then_some(color.unwrap_or(0x66ffffff)))?;
+        let hot = self.control(b, a)?;
+        let ink = color.unwrap_or(if hot || on { INK } else { MUTED });
+        self.text(b, t, 13, true, ink, true)
     }
 
     pub(super) fn action(&mut self, b: Box2, g: Glyph, a: Action) -> Result<(), String> {
@@ -135,7 +141,15 @@ impl Canvas<'_> {
         let p = self.panel;
         let [_, y, width, _] = b;
         let hot = self.hit(b, Search);
-        self.pane(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
+        let clear = (!p.query.is_empty() && width >= 96)
+            .then_some([b[0] + width - 28, y + 4, 24, 24]);
+        let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
+        self.pane(
+            b,
+            4,
+            RAIL,
+            Some(if hot || clear_hot || p.search { SAGE } else { LINE }),
+        )?;
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
@@ -156,8 +170,20 @@ impl Canvas<'_> {
             Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };
+        let text_w = if clear.is_some() { width - 60 } else { width - 34 };
+        let selected = p.search && p.search_selected && !p.query.is_empty() && !p.search_failed;
+        if selected {
+            let query_w = self
+                .font()?
+                .measure(&p.query, self.px(13), false)
+                .map_err(|e| e.to_string())?;
+            let sel_w = ((query_w / self.scale).ceil() as i32 + 4).clamp(6, text_w + 2);
+            self.slab([b[0] + 28, y + 6, sel_w, 20], 3, 0x52c5e39e, None)?;
+        }
         let text = if p.search_failed {
             "Keys unavailable".into()
+        } else if selected {
+            p.query.clone()
         } else if p.search {
             format!("{}|", p.query)
         } else if p.query.is_empty() {
@@ -166,7 +192,7 @@ impl Canvas<'_> {
             p.query.clone()
         };
         self.label(
-            [b[0] + 30, y, width - 32, 32],
+            [b[0] + 30, y, text_w, 32],
             &text,
             13,
             if p.query.is_empty() && !p.search {
@@ -175,6 +201,17 @@ impl Canvas<'_> {
                 INK
             },
             false,
-        )
+        )?;
+        if let Some(cb) = clear {
+            if clear_hot {
+                self.slab(cb, 3, HOVER, None)?;
+            }
+            #[cfg(feature = "d2d")]
+            if let Target::Gpu(g) = self.surface {
+                g.feedback(self.rect(cb), &ClearSearch)?;
+            }
+            self.glyph(inset(cb, 6), Glyph::Cross, if clear_hot { SAGE } else { MUTED })?;
+        }
+        Ok(())
     }
 }

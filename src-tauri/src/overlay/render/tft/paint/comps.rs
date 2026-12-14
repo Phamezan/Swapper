@@ -7,18 +7,22 @@ fn grade(c: &Comp) -> &str {
     c.tier.as_deref().unwrap_or("X")
 }
 
-fn grid(counts: &[usize], height: i32) -> (usize, i32) {
-    let rows = |cols| {
-        counts
-            .iter()
-            .map(|n| n.div_ceil(cols))
-            .sum::<usize>()
-            .max(1) as i32
-    };
-    // Keep the widest tiles that leave space for two lines and the carry.
-    let target = (height / rows(12)).min(72);
-    let cols = (6..=12).find(|&n| rows(n) * target <= height).unwrap_or(12);
-    (cols, (height / rows(cols)).min(96))
+const GRID_TOP: i32 = 137;
+const FOOTER: i32 = 34;
+
+fn grid(counts: &[usize], room: i32, comps: bool) -> (usize, i32) {
+    if comps {
+        // Prefer nine columns. On shorter screens, fit all boards when legible.
+        for cols in 9..=12 {
+            let lines = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>().max(1);
+            let pitch = room / lines as i32;
+            if pitch >= 68 {
+                return (cols, pitch.min(84));
+            }
+        }
+    }
+    let (cols, target) = if comps { (9, 84) } else { (10, 81) };
+    (cols, (room / (room / target).max(1)).min(target + 6))
 }
 
 fn matches_comp(p: &Panel, c: &Comp) -> bool {
@@ -72,8 +76,8 @@ impl Canvas<'_> {
         for (i, all) in [false, true].into_iter().enumerate() {
             let x = width - 102 + i as i32 * 30;
             let on = overview == all;
-            self.choice([x, 51, 30, 28], "", Overview(all), on, MUTED)?;
-            let color = if on { RAIL } else { MUTED };
+            self.switch_cell([x, 51, 30, 28], Overview(all), on)?;
+            let color = if on { INK } else { MUTED };
             if all {
                 for j in 0..4 {
                     self.slab(
@@ -101,15 +105,13 @@ impl Canvas<'_> {
         self.sources(provider)?;
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
         rows.sort_by_key(|c| tier_order(grade(c)));
-        if p.overview && !p.pin_failed {
-            self.search_at([width - 622, 49, 480, 32])?;
+        if p.overview {
+            self.search_at([485, 96, width - 485 - if p.pin_failed { 148 } else { 13 }, 32])?;
         } else {
             self.search(93, width - if p.pin_failed { 148 } else { 26 })?;
         }
-        if !p.overview {
-            self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
-            rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
-        }
+        self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
+        rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && (p.overview || matches_comp(p, c)));
         if rows.is_empty() {
             if !p.comps_loaded {
                 return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
@@ -117,21 +119,7 @@ impl Canvas<'_> {
             return self.empty(184);
         }
         if p.overview {
-            let groups: Vec<_> = rows.chunk_by(|a, b| grade(a) == grade(b)).collect();
-            let counts: Vec<_> = groups.iter().map(|g| g.len()).collect();
-            let first = if p.pin_failed { 138 } else { 94 };
-            let (cols, pitch) = grid(&counts, self.height - first - 8);
-            let mut y = first;
-            for group in groups {
-                let h = group.len().div_ceil(cols) as i32 * pitch;
-                self.tier_group(grade(group[0]), y, h, y != first)?;
-                for (i, c) in group.iter().enumerate() {
-                    let top = y + (i / cols) as i32 * pitch;
-                    let tile = self.tile_box(top, pitch, i % cols, cols);
-                    self.comp_row(c, tile, true)?;
-                }
-                y += h;
-            }
+            return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true));
         } else {
             let per = ((self.height - 168) / 68) as usize;
             let start = self.scroll_start(168, rows.len(), per);
@@ -160,35 +148,77 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    pub(super) fn tier_group(&self, tier: &str, y: i32, h: i32, divider: bool) -> Result<(), String> {
-        if divider {
-            self.fill([12, y - 1, self.panel.width() - 24, 1], LINE)?;
+    pub(super) fn overview<T>(
+        &mut self, rows: &[T], grade: impl Fn(&T) -> &str,
+        draw: impl Fn(&mut Self, &T, Box2) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let comps = self.panel.tab == Tab::Comps;
+        let width = self.panel.width();
+        let room = self.height - GRID_TOP - FOOTER;
+        let groups = || rows.chunk_by(|a, b| grade(a) == grade(b));
+        let counts: Vec<_> = groups().map(|g| g.len()).collect();
+        let (cols, pitch) = grid(&counts, room, comps);
+        let lines = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>();
+        let visible = (room / pitch) as usize;
+        let mut skip = self.scroll_start(GRID_TOP, lines, visible);
+        let mut y = GRID_TOP;
+        let mut first = 0;
+        let mut shown = 0usize;
+        let left = |col: usize| 53 + (width - 55) * col as i32 / cols as i32;
+        for group in groups() {
+            let n = group.len();
+            let skipped = (skip * cols).min(n);
+            skip -= skipped.div_ceil(cols);
+            first += skipped;
+            let take = (n - skipped).min(((self.height - FOOTER - y) / pitch) as usize * cols);
+            if take == 0 { continue; }
+            let tier = grade(&group[0]);
+            shown += take;
+            let h = take.div_ceil(cols) as i32 * pitch;
+            let color = tone(tier);
+            self.fill([2, y, 3, h], color)?;
+            self.fill([5, y, 48, h], (color & 0xffffff) | 0x24000000)?;
+            self.wash([53, y, width-55, h], (color & 0xffffff) | 0x0d000000, 0, true)?;
+            self.fill([2, y, width-4, 1], LINE)?;
+            let badge = [15, y + h/2 - 22, 26, 26];
+            self.slab(badge, 3, color, None)?;
+            self.text(badge, tier, 16, true, RAIL, true)?;
+            self.label([5,y+h/2+6,48,18], &n.to_string(), 12, MUTED, true)?;
+            for (i, row) in group[skipped..skipped + take].iter().enumerate() {
+                let col = i % cols;
+                let top = y + (i / cols) as i32 * pitch;
+                draw(self, row, [left(col), top, left(col+1)-left(col), pitch])?;
+            }
+            y += h;
         }
-        self.label([5, y, 35, h], tier, 20, tone(tier), true)
+        let foot = self.height - FOOTER;
+        self.fill([2, foot, width-4, 1], LINE)?;
+        let (noun, hint) = if comps { ("comps", "Hover for board · Click to pin") }
+            else { ("augments", "Hover for details") };
+        let range = if shown < rows.len() { format!("{}–{} of ", first+1, first+shown) } else { String::new() };
+        let more = if first + shown < rows.len() { " · Scroll for more ↓" } else { "" };
+        self.label([15, foot, 300, FOOTER], &format!("{range}{} {noun}", rows.len()), 12, MUTED, false)?;
+        let hint = format!("{hint}{more}");
+        let w = self.font()?.width(&hint, self.px(12)).map_err(|e| e.to_string())? / self.scale;
+        self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], &hint, 12, MUTED, false)
     }
 
-    pub(super) fn tile_box(&self, y: i32, pitch: i32, i: usize, cols: usize) -> Box2 {
-        let left = |col: usize| 40 + (self.panel.width() - 50) * col as i32 / cols as i32;
-        [left(i) + 3, y + 3, left(i + 1) - left(i) - 6, pitch - 6]
-    }
-
-    /// Reserve the caption before sizing the artwork.
-    pub(super) fn tile(&self, b: Box2, hot: bool, selected: bool, title: &str, matched: bool) -> Result<i32, String> {
+    pub(super) fn tile(&self, b: Box2, hot: bool, selected: bool, title: &str, matched: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
-        self.pane(b, 5, if hot { HOVER } else { WELL }, None)?;
-        if selected {
-            self.rounded(self.rect(inset(b, 1)), 4. * self.scale, 0, Some((SAGE, 2. * self.scale)))?;
+        self.fill([x, y, 1, h], 0x16ffffff)?;
+        self.fill([x, y+h-1, w, 1], 0x14ffffff)?;
+        if hot || selected {
+            self.slab(b, 1, if selected { 0x26c6e697 } else { 0x10ffffff }, Some(if selected { SAGE } else { LINE }))?;
         }
-        let color = if matched { INK } else { 0x48f2f2f4 };
-        let lines = self.wrap(title, w - 10, 12)?;
-        if h >= 52 && lines.len() > 1 {
-            self.label([x + 4, y + h - 32, w - 8, 15], &lines[0], 12, color, true)?;
-            self.label([x + 4, y + h - 17, w - 8, 15], &lines[1..].join(" "), 12, color, true)?;
-            Ok(32)
-        } else {
-            self.label([x + 4, y + h - if h >= 52 { 26 } else { 19 }, w - 8, 17], title, 12, color, true)?;
-            Ok(if h >= 52 { 32 } else { 19 })
+        let color = if matched { INK } else { MUTED };
+        let lines = self.wrap(title, w - 10, 13)?;
+        if let Some(line) = lines.first() {
+            self.label([x+4, y+h-34, w-8, 16], line, 13, color, true)?;
+            if lines.len() > 1 {
+                self.label([x+4, y+h-19, w-8, 16], &lines[1..].join(" "), 13, color, true)?;
+            }
         }
+        Ok(())
     }
 
     fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool) -> Result<(), String> {
@@ -203,17 +233,16 @@ impl Canvas<'_> {
         if compact {
             let matched = matches_comp(p, c);
             let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
-            let caption = self.tile(b, hot, pinned, title, matched)?;
-            let d = (h - caption - 6).clamp(12, 54).min(w / 2);
-            let support = ((w - d - 14) / 2).min(d * 3 / 4);
+            self.tile(b, hot, pinned, title, matched)?;
+            let d = (h - 48).min(36);
+            let support = ((w - d - 14) / 2).min(d * 5 / 6);
             let left = x + (w - d - 2 * support - 6) / 2;
-            if let Some(lead) = units.first() {
-                self.socket([left, y + 4, d, d], &lead.api_name)?;
+            for (j, u) in units.iter().take(3).enumerate() {
+                let size = if j == 0 { d } else { support };
+                let x = if j == 0 { left } else { left + d + 3 + (j as i32 - 1) * (support + 3) };
+                self.cost_slot([x, y+h-40-size, size, size], &u.api_name)?;
             }
-            for (j, u) in units.iter().skip(1).take(2).enumerate() {
-                self.socket([left + d + 3 + j as i32 * (support + 3), y + 4 + (d - support) / 2,
-                    support, support], &u.api_name)?;
-            }
+            if pinned { self.fill([x+w-13, y+7, 6, 8], SAGE)?; }
             if !matched { self.slab(b, 5, 0xb70b0b0d, None)?; }
             return Ok(());
         }
@@ -249,19 +278,17 @@ impl Canvas<'_> {
         self.fill([b[0], b[1]+b[3]-2, b[2], 2], self.cost(id))
     }
 
-    fn socket(&self, b: Box2, id: &str) -> Result<(), String> {
-        self.slab(b, 4, self.cost(id), None)?;
-        self.icon(inset(b, if b[2] >= 32 { 2 } else { 1 }), id)
-    }
 }
 
 #[test]
-fn all_comps_fit_above_shop() {
-    for height in [540, 691, 796] {
-        let counts = [5, 15, 22, 13, 8, 9];
-        let (cols, pitch) = grid(&counts, height - 148);
-        let rows = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>();
-        assert!(rows as i32 * pitch <= height - 148);
-        assert!(pitch >= 43);
+fn overview_uses_reference_columns_and_keeps_captions_readable() {
+    assert_eq!(grid(&[13, 21, 11, 9], 675, true), (9, 84));
+    assert_eq!(grid(&[46, 219, 85, 1], 649, false), (10, 81));
+    for room in [369, 520, 625, 675] {
+        for comps in [true, false] {
+            let (cols, pitch) = grid(&[5, 15, 22, 13, 8, 9], room, comps);
+            assert!(pitch >= 68 && pitch <= room);
+            assert!((9..=12).contains(&cols));
+        }
     }
 }

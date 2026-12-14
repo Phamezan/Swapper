@@ -59,6 +59,7 @@ pub(super) enum Action {
     Component(String),
     Clear,
     Search,
+    ClearSearch,
     Add(String),
     Cell(u8),
     Done(u8),
@@ -89,6 +90,7 @@ pub(super) struct Panel {
     pub held: Vec<String>,
     pub component: Option<String>,
     pub search: bool,
+    pub search_selected: bool,
     pub search_failed: bool,
     pub query: String,
     pub tier: Option<String>,
@@ -122,11 +124,16 @@ impl Panel {
             self.query.clear();
         }
         self.search = false;
+        self.search_selected = false;
     }
 
     pub fn scroll(&mut self, step: isize, limit: usize) {
         let offset = &mut self.offsets[self.tab as usize];
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
+    }
+
+    pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
+        self.units.iter().filter(|u| self.catalog.as_ref().is_some_and(|c| c.shop_champion(&u.api_name)))
     }
 
     pub fn carousel(&self) -> Vec<&str> {
@@ -190,6 +197,7 @@ impl Panel {
     pub fn act(&mut self, action: Action, drop_cell: Option<u8>, right: bool) {
         use Action::*;
         self.search = false;
+        self.search_selected = false;
         let previous = self.detail.take();
         if right {
             if let Cell(i) | Done(i) = action {
@@ -208,9 +216,10 @@ impl Panel {
                     self.offsets[Tab::Tools as usize] = 0;
                 }
                 if matches!(edit, super::tools::Edit::Calculator(true))
-                    && !self.units.iter().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
+                    && !self.roll_units().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
                 {
-                    self.tools.unit = self.units.first().map(|u| u.api_name.clone());
+                    let first = self.roll_units().next().map(|u| u.api_name.clone());
+                    self.tools.unit = first;
                     self.tools.inputs[1] = 0;
                 }
                 self.tools.edit(edit);
@@ -242,7 +251,6 @@ impl Panel {
                     self.aug_overview = on;
                 } else {
                     self.overview = on;
-                    self.tier = None;
                 }
                 self.offsets[self.tab as usize] = 0;
             }
@@ -319,6 +327,10 @@ impl Panel {
                 self.edited = true;
             }
             Search => self.search = true,
+            ClearSearch => {
+                self.query.clear();
+                self.offsets[self.tab as usize] = 0;
+            }
             Tier(tier) => {
                 self.tier = tier;
                 self.offsets[self.tab as usize] = 0;

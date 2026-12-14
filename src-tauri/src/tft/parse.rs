@@ -604,7 +604,8 @@ fn casita_comp(
     if units.is_empty() {
         return None;
     }
-    let main_champion = casita_main(comp, index)
+    let named = casita_main(comp, index);
+    let main_champion = named.clone()
         .or_else(|| units.first().map(|unit| unit.api_name.clone()));
     auto_place(&mut units, main_champion.as_deref(), catalog);
     let traits = {
@@ -632,6 +633,7 @@ fn casita_comp(
         style: text(&comp["playstyle"]).map(str::to_owned),
         difficulty: text(&comp["difficulty"]).map(str::to_owned),
         main_champion,
+        guide_carries: Some(named.into_iter().collect()),
         early_units: detail.then(|| casita_early_units(comp, index)).unwrap_or_default(),
         carousel: Vec::new(),
         alt_builds: detail.then(|| casita_alt_builds(comp, index)).unwrap_or_default(),
@@ -762,8 +764,11 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
                 }
             }
         }
-        let main_champion = airtable_text(&fields["Champ Name (from Featured Champion)"])
-            .and_then(|name| index.champion(name))
+        let featured = &fields["Champ Name (from Featured Champion)"];
+        let carries: Vec<_> = featured.as_array().map(Vec::as_slice)
+            .unwrap_or_else(|| std::slice::from_ref(featured))
+            .iter().filter_map(text).filter_map(|name| index.champion(name)).collect();
+        let main_champion = carries.first().cloned()
             .or_else(|| units.first().map(|unit| unit.api_name.clone()));
         auto_place(&mut units, main_champion.as_deref(), catalog);
         comps.push(Comp {
@@ -780,6 +785,7 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             style: None,
             difficulty: None,
             main_champion,
+            guide_carries: Some(carries),
             early_units: Vec::new(),
             carousel: Vec::new(),
             alt_builds: Vec::new(),
@@ -1117,6 +1123,7 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 stage_tips,
                 style: text(&row["style"]).map(str::to_owned),
                 difficulty: text(&row["difficulty"]).map(str::to_owned),
+                guide_carries: None,
                 main_champion: identifier(&row["mainChampion"]["apiName"]).map(str::to_owned),
                 early_units: academy_units(&row["earlyComp"]),
                 carousel: list(&row["carousel"])
@@ -1278,6 +1285,11 @@ pub(super) fn meta_comps(
                     .iter()
                     .filter_map(|row| identifier(&row["id"]))
             });
+            let carries: Vec<_> = list(&row["name"])
+                .iter()
+                .filter(|part| part["type"] == "unit")
+                .filter_map(|part| identifier(&part["name"]).map(str::to_owned))
+                .collect();
             Some(Comp {
                 id: format!("metatft:{cluster}"),
                 name,
@@ -1296,10 +1308,8 @@ pub(super) fn meta_comps(
                 stage_tips: Vec::new(),
                 style: text(&row["levelling"]).map(str::to_owned),
                 difficulty: None,
-                main_champion: list(&row["name"])
-                    .iter()
-                    .filter(|part| part["type"] == "unit")
-                    .find_map(|part| identifier(&part["name"]).map(str::to_owned)),
+                main_champion: carries.first().cloned(),
+                guide_carries: Some(carries),
                 early_units: Vec::new(),
                 carousel: Vec::new(),
                 alt_builds: Vec::new(),

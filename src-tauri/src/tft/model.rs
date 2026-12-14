@@ -31,6 +31,10 @@ pub(crate) struct Comp {
     pub difficulty: Option<String>,
     #[serde(default)]
     pub main_champion: Option<String>,
+    // None uses main_champion (Academy and legacy caches). An empty list means
+    // the provider named nobody, even if the display thumbnail uses unit one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_carries: Option<Vec<String>>,
     #[serde(default)]
     pub early_units: Vec<Unit>,
     #[serde(default)]

@@ -390,16 +390,9 @@ impl Canvas<'_> {
                 self.action([13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
                 self.search(y, 358)?;
                 y += 40;
-                let mut list: Vec<_> = c
-                    .assets
-                    .champion_costs
-                    .iter()
-                    .filter_map(|(id, &cost)| {
-                        (cost > 0 || c.champion_traits.get(id).is_some_and(|t| !t.is_empty()))
-                            .then_some(id)
-                    })
+                let mut list: Vec<_> = c.assets.champions.keys()
+                    .filter(|id| c.shop_champion(id) && matches_query(name(p, id), &p.query))
                     .collect();
-                list.retain(|id| matches_query(name(p, id), &p.query));
                 list.sort_by_key(|id| name(p, id));
                 if list.is_empty() {
                     return self.label([13, y, 400, 40], "No matches", 14, MUTED, false);
@@ -555,12 +548,9 @@ impl Canvas<'_> {
             if filter_open { SAGE } else { TEXT_3 },
         )?;
 
-        // Sample days: hairline-joined 3-segment toggle (docs/design.md §8).
-        let seg_box = [312, y + 6, 101, 28];
-        self.pane(seg_box, 3, DEEP_WELL, Some(LINE))?;
         for (i, &days) in stats::DAYS.iter().enumerate() {
-            let b = [312 + i as i32 * 34, y + 6, 34, 28];
-            self.choice(b, &format!("{days}d"), Explore(Edit::Days(days)), q.days == days, MUTED)?;
+            let b = [312 + i as i32 * 35, y + 6, 31, 28];
+            self.filter_chip(b, &format!("{days}d"), Explore(Edit::Days(days)), None, q.days == days)?;
         }
 
         // Clean spaced metadata row — no middle-dot chains (docs/design.md §6).
@@ -623,7 +613,7 @@ impl Canvas<'_> {
             self.rank_crest([x+8, top+7, 20, 20], rank, !on && rank.order() < preview.order())?;
             self.text([x+34,top,91,32], rank.label(), label, on, if on { RAIL } else { INK }, false)?;
         }
-        self.choice([21,y+76,80,24], Rank::All.label(), Explore(Edit::Rank(Rank::All)), selected == Rank::All, INK)?;
+        self.filter_chip([21,y+76,80,24], Rank::All.label(), Explore(Edit::Rank(Rank::All)), None, selected == Rank::All)?;
         self.label([112,y+76,290,24], preview.range_label(), 12, MUTED, false)
     }
 
@@ -666,12 +656,10 @@ impl Canvas<'_> {
             .rows
             .iter()
             .filter(|row| {
-                let assets = if q.view == View::Units {
-                    &c.assets.champions
-                } else {
-                    &c.assets.items
-                };
-                row.ids.iter().all(|id| assets.contains_key(id))
+                row.ids.iter().all(|id| match q.view {
+                    View::Units => c.shop_champion(id),
+                    _ => c.assets.items.contains_key(id),
+                })
                     && row
                         .ids
                         .iter()

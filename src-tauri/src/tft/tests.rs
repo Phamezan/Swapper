@@ -211,6 +211,7 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         style: None,
         difficulty: None,
         main_champion: Some(main.into()),
+        guide_carries: None,
         early_units: Vec::new(),
         carousel: Vec::new(),
         alt_builds: Vec::new(),
@@ -230,7 +231,7 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
 #[test]
 fn meta_comps_join_builds_and_parse_trait_levels() {
     let data = json!({"tft_set": "TFTSet19", "cluster_id": 430, "results": {"data": {"cluster_details": {
-        "430000": {"name": [{"name": "DA_Thresh19", "type": "unit"}], "levelling": "Fast 8",
+        "430000": {"name": [{"name": "DA_Thresh19", "type": "unit"}, {"name": "DA_Vayne19", "type": "unit"}], "levelling": "Fast 8",
             "units_string": "DA_Thresh19, DA_Vayne19", "traits_string": "DA_Jazz19_2",
             "stars": ["DA_Vayne19"], "overall": {"avg": 4.21},
             "builds": [{"unit": "DA_Thresh19", "buildName": ["DA_Crownguard"]}]},
@@ -247,6 +248,7 @@ fn meta_comps_join_builds_and_parse_trait_levels() {
     assert_eq!(comp.units[0].items, ["DA_Crownguard"]);
     assert_eq!(comp.units[0].board_index, None);
     assert_eq!(comp.main_champion.as_deref(), Some("DA_Thresh19"));
+    assert_eq!(comp.guide_carries.as_ref().unwrap(), &["DA_Thresh19", "DA_Vayne19"]);
     assert_eq!(comp.style.as_deref(), Some("Fast 8"));
     assert_eq!(comp.units[1].stars, Some(3));
     assert_eq!(comp.traits[0].api_name, "DA_Jazz19");
@@ -615,7 +617,7 @@ fn handbook_records() -> Value {
         {"id": "rec1", "fields": {
             "Comp Name": "4 Trick 4 Jugg", "Comp Tier": "A",
             "Team Planner Code": "024024473f63fa43743f442420435000TFTSet19",
-            "Champ Name (from Featured Champion)": ["Vayne"],
+            "Champ Name (from Featured Champion)": ["Vayne", "Zac"],
             "Champ Name (from Champion 1)": ["Vayne"],
             "Champ Name (from Champion 2)": ["Zac"],
             "Champ Name (from Champion 3)": ["Draven"],
@@ -629,7 +631,6 @@ fn handbook_records() -> Value {
         {"id": "rec2", "fields": {
             "Comp Name": "Hidden Jugg", "Comp Tier": "Hidden",
             "Team Planner Code": "024024473f63fa43743f442420435000TFTSet19",
-            "Champ Name (from Featured Champion)": ["Zac"],
             "href": "https://www.tfthandbook.com#Hidden%20Jugg"
         }}
     ])
@@ -752,6 +753,8 @@ fn handbook_comps_decode_team_planner_codes_and_attach_items() {
     assert_eq!(comps[1].tier.as_deref(), Some("X"));
     let comp = &comps[0];
     assert_eq!(comp.source, Source::TftHandbook);
+    assert_eq!(comp.guide_carries.as_ref().unwrap(), &["DA_Vayne19", "DA_Zac19"]);
+    assert!(comps[1].guide_carries.as_ref().unwrap().is_empty());
     assert_eq!(comp.set, Some(19));
     assert_eq!(comp.units.len(), 9);
     assert_eq!(comp.main_champion.as_deref(), Some("DA_Vayne19"));
