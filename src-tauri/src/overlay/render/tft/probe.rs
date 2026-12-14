@@ -3450,3 +3450,213 @@ fn r15_icons_probe() {
 
     drop(r);
 }
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D probe for full-colour augment art before/after screenshots + idle/scroll CPU & RAM"]
+fn silver_art_probe() {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(".research")
+        .join("silver-art");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    drop(runtime);
+    for s in &tools::DATA.sheets {
+        let id = s.image.as_deref().expect("sheet image");
+        assert!(
+            p.icons.get(id).is_some_and(Option::is_some),
+            "loaded icon missing for sheet {} ({id})",
+            s.id
+        );
+    }
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds {
+        x: -20000,
+        y: -20000,
+        width: 1920,
+        height: 1080,
+    };
+
+    p.act(Action::Open(Tab::Tools), None, false);
+    let win = layout(game, &p).window;
+    let bg = stand_in_background(win, Some(&p));
+    let mut bg_bytes = vec![0u8; (win.width * win.height * 4) as usize];
+    unsafe {
+        GdiFlush();
+        assert_ne!(
+            GetBitmapBits(
+                bg.surface.as_ref().unwrap().bitmap,
+                bg_bytes.len() as i32,
+                bg_bytes.as_mut_ptr().cast(),
+            ),
+            0
+        );
+    }
+    drop(bg);
+
+    let save = |r: &mut Renderer, name: &str, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let b = l.window;
+        assert_eq!(b.width, win.width);
+        assert!(b.height <= win.height);
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let mut pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        for (j, px) in pixels.chunks_exact_mut(4).enumerate() {
+            px.swap(0, 2);
+            for i in 0..3 {
+                let back = bg_bytes[4 * j + (2 - i)] as u16;
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * back / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let path = out_dir.join(format!("{name}.png"));
+        image::save_buffer(
+            &path,
+            &pixels,
+            b.width as u32,
+            b.height as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        println!("saved {}", path.display());
+    };
+
+    // The "before" shots emulate the pre-fix loader: one flat rarity colour filled by art alpha.
+    // SWAPPER_SILVER_PERF_ONLY skips the shots so their icon clones stay out of the RAM number.
+    let shots = std::env::var_os("SWAPPER_SILVER_PERF_ONLY").is_none();
+    let after_icons = if shots { p.icons.clone() } else { Default::default() };
+    let flat_icons = if !shots { Default::default() } else {
+        let catalog = p.catalog.as_ref().unwrap();
+        let mut icons = after_icons.clone();
+        for (id, icon) in &mut icons {
+            let Some(asset) = catalog.assets.augments.get(id) else { continue };
+            let tier = catalog.augment_tiers.get(id).copied().or(asset.tier);
+            for (x, y, px) in icon.iter_mut().flat_map(|i| i.enumerate_pixels_mut()) {
+                let [r, g, b] = match tier {
+                    Some(2) => [248, 197, 62],
+                    Some(3) => {
+                        let t = (x + y).saturating_sub(32).min(64);
+                        [(255 - 142 * t / 64) as u8, (145 + 67 * t / 64) as u8, (216 + 39 * t / 64) as u8]
+                    }
+                    _ => [213, 222, 230],
+                };
+                px.0 = [b, g, r, px[3]];
+            }
+        }
+        icons
+    };
+    for (phase, icons) in [("before", flat_icons), ("after", after_icons.clone())] {
+        if !shots {
+            break;
+        }
+        p.icons = icons;
+        // The GPU caches bitmaps by icon id, so each phase needs a fresh renderer.
+        r = Renderer::create(true).unwrap();
+        p.act(Action::Open(Tab::Augments), None, false);
+        present(&mut r, &p, &mut input, game).unwrap();
+        click(&r, &mut input, &mut p, game, Action::Kind(Some(1)));
+        p.offsets[Tab::Augments as usize] = 0;
+        save(&mut r, &format!("augments-silver-{phase}"), &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Kind(None));
+        p.act(Action::Open(Tab::Tools), None, false);
+        p.offsets[Tab::Tools as usize] = 0;
+        save(&mut r, &format!("tools-index-{phase}"), &p, &mut input);
+    }
+    if shots {
+        p.icons = after_icons;
+        r = Renderer::create(true).unwrap();
+    }
+    p.act(Action::Open(Tab::Augments), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    click(&r, &mut input, &mut p, game, Action::Kind(Some(1)));
+    p.offsets[Tab::Augments as usize] = 0;
+    present(&mut r, &p, &mut input, game).unwrap();
+
+    drop(bg_bytes);
+
+    // Measure idle CPU (2s, 20ms poll, 0 redraws) and scroll CPU (2s scrolling Tools index).
+    let cores = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get) as f64;
+    std::thread::sleep(Duration::from_millis(200));
+    present(&mut r, &p, &mut input, game).unwrap();
+    let idle_cpu0 = crate::overlay::probe::cpu_ms();
+    let idle_t0 = Instant::now();
+    let mut idle_redraws = 0usize;
+    while idle_t0.elapsed() < Duration::from_secs(2) {
+        let dirty = input.poll(r.hwnd, &mut p, game)
+            || r.gpu.as_ref().is_some_and(|g| g.animating());
+        if dirty {
+            present(&mut r, &p, &mut input, game).unwrap();
+            idle_redraws += 1;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let idle_cpu_ms = crate::overlay::probe::cpu_ms() - idle_cpu0;
+    let idle_elapsed_ms = idle_t0.elapsed().as_secs_f64() * 1000.0;
+    let idle_total_pct = idle_cpu_ms / (idle_elapsed_ms * cores) * 100.0;
+    let idle_core_pct = idle_cpu_ms / idle_elapsed_ms * 100.0;
+
+    assert!(input.scroll_limit > 0, "Silver grid should scroll");
+    let scroll_cpu0 = crate::overlay::probe::cpu_ms();
+    let scroll_t0 = Instant::now();
+    let mut scroll_frames = 0usize;
+    while scroll_t0.elapsed() < Duration::from_secs(2) {
+        let step = if (scroll_frames / 3) % 2 == 0 { 1 } else { -1 };
+        p.scroll(step, input.scroll_limit);
+        present(&mut r, &p, &mut input, game).unwrap();
+        scroll_frames += 1;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let scroll_cpu_ms = crate::overlay::probe::cpu_ms() - scroll_cpu0;
+    let scroll_elapsed_ms = scroll_t0.elapsed().as_secs_f64() * 1000.0;
+    let scroll_total_pct = scroll_cpu_ms / (scroll_elapsed_ms * cores) * 100.0;
+    let scroll_core_pct = scroll_cpu_ms / scroll_elapsed_ms * 100.0;
+
+    let mut sys = sysinfo::System::new();
+    let pid = sysinfo::Pid::from_u32(std::process::id());
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[pid]),
+        false,
+        sysinfo::ProcessRefreshKind::nothing().with_memory(),
+    );
+    let ram_mib = sys.process(pid).unwrap().memory() as f64 / (1024.0 * 1024.0);
+
+    println!(
+        "silver_art_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
+    );
+    assert!(shots || ram_mib <= 105.0, "RAM budget exceeded: {ram_mib:.1} MiB > 105 MiB");
+    assert!(idle_total_pct <= 0.1, "Idle CPU budget exceeded: {idle_total_pct:.3}% > 0.1%");
+    assert!(scroll_total_pct <= 1.5, "Scroll CPU budget exceeded: {scroll_total_pct:.3}% > 1.5%");
+
+    drop(r);
+}

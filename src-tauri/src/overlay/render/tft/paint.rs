@@ -732,3 +732,64 @@ fn matte_floor_applies_only_to_surfaces() {
     assert_eq!((alpha(170, 20), alpha(170, 50)), (255, 255));
     assert_eq!((10..60).map(|x| alpha(x, 70)).max(), Some(255));
 }
+
+#[test]
+fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
+    // Semi-transparent edge pixel and opaque body, as in shaded Academy art.
+    let mut src = image::RgbaImage::from_pixel(64, 64, image::Rgba([181, 154, 132, 255]));
+    for y in 0..32 {
+        for x in 0..64 {
+            src.put_pixel(x, y, image::Rgba([181, 154, 132, 128]));
+        }
+    }
+    // Real art has transparent corners; a fully opaque tile would count as baked.
+    src.put_pixel(0, 63, image::Rgba([0, 0, 0, 0]));
+    let mut png = std::io::Cursor::new(vec![]);
+    src.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let job = super::data::Job::augment(
+        "DA_Test".into(),
+        "https://assets.tftacademy.com/augments/DA_Test.webp".into(),
+        Some(1),
+    );
+    let art = job.decode(&job.urls[0], png.get_ref()).unwrap();
+    let mut p = Panel::default();
+    p.icons.insert("DA_Test".into(), Some(art));
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(64, 64).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let canvas = Canvas {
+        surface: Target::Gdi(&surface),
+        panel: &p,
+        hits: vec![],
+        scale: 1.,
+        offset: 0,
+        gutter: 0,
+        height: 64,
+        focus: None,
+        hover_index: None,
+        scrollbar: None,
+        clip_y: None,
+        hover: None,
+        drag: None,
+    };
+    const BACKDROP: u32 = 0xff202428;
+    unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
+    canvas.fill([0, 0, 64, 64], BACKDROP).unwrap();
+    canvas.icon([0, 0, 64, 64], "DA_Test").unwrap();
+    canvas.flush().unwrap();
+    let mut pixels = vec![0u8; 64 * 64 * 4];
+    unsafe {
+        GdiFlush();
+        GetBitmapBits(surface.bitmap, pixels.len() as i32, pixels.as_mut_ptr().cast());
+    }
+    let back = [BACKDROP & 0xff, BACKDROP >> 8 & 0xff, BACKDROP >> 16 & 0xff]; // B, G, R
+    let source = [132u32, 154, 181]; // B, G, R
+    for (y, alpha) in [(48usize, 255u32), (16, 128)] {
+        let at = (y * 64 + 32) * 4;
+        for c in 0..3 {
+            let want = (source[c] * alpha + back[c] * (255 - alpha)) / 255;
+            let got = u32::from(pixels[at + c]);
+            assert!(got.abs_diff(want) <= 3, "row {y} channel {c}: {got} vs {want} (bgra {:?})", &pixels[at..at + 4]);
+        }
+    }
+}
