@@ -25,6 +25,15 @@ fn rarity(tier: &str) -> Option<u8> {
     }
 }
 
+fn split_pve_title(title: &str) -> (&str, &str) {
+    let rest = title
+        .strip_prefix("Stages ")
+        .or_else(|| title.strip_prefix("Stage "))
+        .unwrap_or(title)
+        .trim();
+    rest.split_once(' ').unwrap_or((rest, ""))
+}
+
 impl Canvas<'_> {
     pub(super) fn sheets(&mut self) -> Result<(), String> {
         let p = self.panel;
@@ -168,6 +177,9 @@ impl Canvas<'_> {
                 Ok(())
             }
             "prismatic" => self.prismatic(s),
+            "true-damage" | "expected-unexpectedness" | "solo-1-costs" => self.flat_bundles(s),
+            "encounters" => self.flat_encounters(s),
+            "orbs" | "pve" | "cheat-code" => self.selector_sheet(s),
             _ => self.rewards(s),
         }
     }
@@ -520,6 +532,616 @@ impl Canvas<'_> {
                     }
                     self.fill([13, y + h - 1, 400, 1], LINE)?;
                 }
+            }
+            y += h;
+        }
+        Ok(())
+    }
+
+    fn text_right(
+        &self,
+        right_x: i32,
+        y: i32,
+        h: i32,
+        text: &str,
+        size: i32,
+        strong: bool,
+        c: u32,
+    ) -> Result<(), String> {
+        let w = (self
+            .font()?
+            .measure(text, self.px(size), strong)
+            .map_err(|e| e.to_string())?
+            / self.scale)
+            .ceil() as i32
+            + 2;
+        self.text([right_x - w, y, w, h], text, size, strong, c, false)
+    }
+
+    /// Pattern A (Flatten): one row per group, bold tabular left key, wrapped boxed option bundles.
+    fn flat_bundles(&mut self, s: &Sheet) -> Result<(), String> {
+        const KEY_X: i32 = 12;
+        const KEY_W: i32 = 62;
+        const DIV_X: i32 = 74;
+        const OPTS_X: i32 = 84;
+        const OPTS_W: i32 = 328;
+        const BUNDLE_PAD: i32 = 3;
+        const TOKEN_GAP: i32 = 4;
+        const BUNDLE_GAP: i32 = 5;
+        const LINE_GAP: i32 = 5;
+        const CAPTION_GAP: i32 = 2;
+        const CAPTION_H: i32 = 15;
+        const ROW_PAD_Y: i32 = 7;
+
+        let bare = s.id == "solo-1-costs";
+        let all_anywhere = bare
+            && s.groups
+                .iter()
+                .flat_map(|g| &g.rows)
+                .filter(|r| !r.value.trim().is_empty())
+                .all(|r| r.value.eq_ignore_ascii_case("Anywhere"));
+        let (head_l, head_m, head_r) = match s.id.as_str() {
+            "true-damage" => ("Bling", "Cashout options", "Equal odds per row"),
+            "expected-unexpectedness" => ("Stage", "Options & chance", "Jackpot = 3%"),
+            "solo-1-costs" => (
+                "Round",
+                "1★ itemless clears",
+                if all_anywhere { "Position: Anywhere" } else { "" },
+            ),
+            _ => ("", "Options", ""),
+        };
+
+        self.pane([2, 87, 422, 28], 0, RAIL, None)?;
+        self.fill([2, 114, 422, 1], LINE)?;
+        self.text([KEY_X, 87, KEY_W, 28], head_l, 12, false, TEXT_3, false)?;
+        self.text([OPTS_X, 87, 176, 28], head_m, 12, false, TEXT_3, false)?;
+        if !head_r.is_empty() {
+            self.text_right(OPTS_X + OPTS_W, 87, 28, head_r, 12, false, TEXT_3)?;
+        }
+
+        struct Bundle<'a> {
+            row: &'a tools::Row,
+            token_rows: Vec<Vec<(usize, i32, i32)>>,
+            bw: i32,
+            bh: i32,
+            unit_w: i32,
+        }
+        struct FlatRow<'a> {
+            key: &'a str,
+            key_size: i32,
+            show_captions: bool,
+            bare: bool,
+            bare_rows: Vec<Vec<(&'a tools::Reward, i32, i32)>>,
+            fallback: Option<&'a str>,
+            bundle_lines: Vec<(Vec<Bundle<'a>>, i32)>,
+            h: i32,
+        }
+
+        let mut rows = Vec::with_capacity(s.groups.len());
+        for g in &s.groups {
+            let key = if s.id == "true-damage" {
+                g.title.split(", ").next().unwrap_or(&g.title).trim()
+            } else {
+                g.title.trim()
+            };
+            let key_size = if s.id == "expected-unexpectedness" { 14 } else { 15 };
+
+            if bare {
+                let mut bare_rows: Vec<Vec<(&tools::Reward, i32, i32)>> = Vec::new();
+                let mut cur: Vec<(&tools::Reward, i32, i32)> = Vec::new();
+                let mut used = 0;
+                for r in &g.rows {
+                    for reward in &r.rewards {
+                        let (w, pill_w) = self.reward_token_size(reward, OPTS_W)?;
+                        let next = if cur.is_empty() { w } else { used + REWARD_GAP + w };
+                        if !cur.is_empty() && next > OPTS_W {
+                            bare_rows.push(std::mem::take(&mut cur));
+                            used = w;
+                        } else {
+                            used = next;
+                        }
+                        cur.push((reward, w, pill_w));
+                    }
+                }
+                if !cur.is_empty() {
+                    bare_rows.push(cur);
+                }
+                let fallback = bare_rows
+                    .is_empty()
+                    .then(|| g.rows.first().map(|r| r.label.as_str()).unwrap_or("None"));
+                let content_h = if bare_rows.is_empty() {
+                    24
+                } else {
+                    bare_rows.len() as i32 * REWARD_ICON
+                        + bare_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP
+                };
+                let h = (content_h + 2 * ROW_PAD_Y).max(50);
+                rows.push(FlatRow {
+                    key,
+                    key_size,
+                    show_captions: false,
+                    bare: true,
+                    bare_rows,
+                    fallback,
+                    bundle_lines: Vec::new(),
+                    h,
+                });
+                continue;
+            }
+
+            let show_captions = {
+                let mut first: Option<&str> = None;
+                let mut differs = false;
+                for r in &g.rows {
+                    let v = r.value.trim();
+                    if v.is_empty() {
+                        continue;
+                    }
+                    match first {
+                        None => first = Some(v),
+                        Some(f) if f != v => {
+                            differs = true;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                differs
+            };
+
+            let inner_max = OPTS_W - 2 * BUNDLE_PAD;
+            let mut bundle_lines: Vec<(Vec<Bundle<'_>>, i32)> = Vec::new();
+            let mut line: Vec<Bundle<'_>> = Vec::new();
+            let mut line_w = 0;
+            let mut line_h = 0;
+
+            for r in &g.rows {
+                if r.rewards.is_empty() {
+                    continue;
+                }
+                let token_rows = self.reward_token_rows_gap(&r.rewards, inner_max, TOKEN_GAP)?;
+                let content_w = token_rows
+                    .iter()
+                    .map(|tr| {
+                        tr.iter().map(|&(_, w, _)| w).sum::<i32>()
+                            + tr.len().saturating_sub(1) as i32 * TOKEN_GAP
+                    })
+                    .max()
+                    .unwrap_or(REWARD_ICON);
+                let inner_h = token_rows.len() as i32 * REWARD_ICON
+                    + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                let bw = (content_w + 2 * BUNDLE_PAD).min(OPTS_W);
+                let bh = inner_h + 2 * BUNDLE_PAD;
+                let cap_w = if show_captions && !r.value.is_empty() {
+                    (self
+                        .font()?
+                        .measure(&r.value, self.px(12), r.condition == "Jackpot")
+                        .map_err(|e| e.to_string())?
+                        / self.scale)
+                        .ceil() as i32
+                        + 4
+                } else {
+                    0
+                };
+                let unit_w = bw.max(cap_w).min(OPTS_W);
+                let unit_h = bh + if show_captions { CAPTION_GAP + CAPTION_H } else { 0 };
+                let next_w = if line.is_empty() {
+                    unit_w
+                } else {
+                    line_w + BUNDLE_GAP + unit_w
+                };
+                if !line.is_empty() && next_w > OPTS_W {
+                    bundle_lines.push((std::mem::take(&mut line), line_h));
+                    line_w = unit_w;
+                    line_h = unit_h;
+                } else {
+                    line_w = next_w;
+                    line_h = line_h.max(unit_h);
+                }
+                line.push(Bundle {
+                    row: r,
+                    token_rows,
+                    bw,
+                    bh,
+                    unit_w,
+                });
+            }
+            if !line.is_empty() {
+                bundle_lines.push((line, line_h));
+            }
+            let content_h: i32 = bundle_lines.iter().map(|(_, lh)| *lh).sum::<i32>()
+                + bundle_lines.len().saturating_sub(1) as i32 * LINE_GAP;
+            let h = (content_h + 2 * ROW_PAD_Y).max(50);
+            rows.push(FlatRow {
+                key,
+                key_size,
+                show_captions,
+                bare: false,
+                bare_rows: Vec::new(),
+                fallback: None,
+                bundle_lines,
+                h,
+            });
+        }
+
+        let top_y = 115;
+        let mut room = self.height - top_y - 6;
+        let visible = rows
+            .iter()
+            .rev()
+            .take_while(|row| {
+                room -= row.h;
+                room >= 0
+            })
+            .count();
+        let start = self.scroll_start(top_y, rows.len(), visible);
+        let mut y = top_y;
+        let last_idx = rows.len().saturating_sub(1);
+        for (idx, row) in rows.into_iter().enumerate().skip(start) {
+            if y + row.h > self.height - 6 {
+                break;
+            }
+            self.fill([DIV_X, y + 6, 1, (row.h - 12).max(16)], SLAB_LINE)?;
+            self.text(
+                [KEY_X, y + ROW_PAD_Y, KEY_W - 6, 38],
+                row.key,
+                row.key_size,
+                true,
+                INK,
+                false,
+            )?;
+
+            if row.bare {
+                if let Some(msg) = row.fallback {
+                    self.text([OPTS_X, y + ROW_PAD_Y, OPTS_W, 34], msg, 13, false, MUTED, false)?;
+                } else {
+                    let mut ty = y + ROW_PAD_Y;
+                    for tr in row.bare_rows {
+                        let mut tx = OPTS_X;
+                        for (reward, w, pill_w) in tr {
+                            self.reward_token(tx, ty, w, pill_w, reward)?;
+                            tx += w + REWARD_GAP;
+                        }
+                        ty += REWARD_ICON + REWARD_ROW_GAP;
+                    }
+                }
+            } else {
+                let mut ly = y + ROW_PAD_Y;
+                for (bundles, lh) in row.bundle_lines {
+                    let mut ux = OPTS_X;
+                    for b in bundles {
+                        let jackpot = b.row.condition == "Jackpot";
+                        let bx = ux + (b.unit_w - b.bw) / 2;
+                        let border = if jackpot {
+                            mix_rgb(GOLD, LINE, 140)
+                        } else {
+                            LINE
+                        };
+                        self.slab([bx, ly, b.bw, b.bh], 4, DEEP_WELL, Some(border))?;
+                        let mut ty = ly + BUNDLE_PAD;
+                        for tr in b.token_rows {
+                            let mut tx = bx + BUNDLE_PAD;
+                            for (ri, w, pill_w) in tr {
+                                self.reward_token(tx, ty, w, pill_w, &b.row.rewards[ri])?;
+                                tx += w + TOKEN_GAP;
+                            }
+                            ty += REWARD_ICON + REWARD_ROW_GAP;
+                        }
+                        if row.show_captions && !b.row.value.is_empty() {
+                            self.text(
+                                [ux, ly + b.bh + CAPTION_GAP, b.unit_w, CAPTION_H],
+                                &b.row.value,
+                                12,
+                                jackpot,
+                                if jackpot { GOLD } else { MUTED },
+                                true,
+                            )?;
+                        }
+                        ux += b.unit_w + BUNDLE_GAP;
+                    }
+                    ly += lh + LINE_GAP;
+                }
+            }
+
+            if idx < last_idx {
+                self.fill([12, y + row.h - 1, 400, 1], LINE)?;
+            }
+            y += row.h;
+        }
+        Ok(())
+    }
+
+    /// Pattern A (Flatten) for Opening encounters: flat scrollable list with inline odds %.
+    fn flat_encounters(&mut self, s: &Sheet) -> Result<(), String> {
+        self.pane([2, 87, 422, 28], 0, RAIL, None)?;
+        self.fill([2, 114, 422, 1], LINE)?;
+        self.text([12, 87, 320, 28], "Encounter", 12, false, TEXT_3, false)?;
+        self.text_right(412, 87, 28, "Odds", 12, false, TEXT_3)?;
+
+        struct EncRow<'a> {
+            row: &'a tools::Row,
+            odds: &'a str,
+            desc: Vec<String>,
+            h: i32,
+        }
+        let mut items = Vec::new();
+        for g in &s.groups {
+            for r in &g.rows {
+                let desc = self.wrap(&r.value, 304, 12)?;
+                let text_h = 18 + desc.len() as i32 * 16;
+                let h = (text_h + 14).max(46);
+                items.push(EncRow {
+                    row: r,
+                    odds: g.title.as_str(),
+                    desc,
+                    h,
+                });
+            }
+        }
+
+        let top_y = 115;
+        let mut room = self.height - top_y - 6;
+        let visible = items
+            .iter()
+            .rev()
+            .take_while(|item| {
+                room -= item.h;
+                room >= 0
+            })
+            .count();
+        let start = self.scroll_start(top_y, items.len(), visible);
+        let p = self.panel;
+        let mut y = top_y;
+        let last_idx = items.len().saturating_sub(1);
+        for (idx, item) in items.into_iter().enumerate().skip(start) {
+            if y + item.h > self.height - 6 {
+                break;
+            }
+            let ib = [12, y + (item.h - 28) / 2, 28, 28];
+            self.slab(ib, 4, DEEP_WELL, None)?;
+            if let Some(id) = item
+                .row
+                .icons
+                .first()
+                .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
+            {
+                let hot = if asset(p, id).is_some() {
+                    self.hit(ib, Detail(id.clone()))
+                } else {
+                    false
+                };
+                self.icon(ib, id)?;
+                self.slab(ib, 4, 0, Some(if hot { SAGE } else { 0x28ffffff }))?;
+            } else {
+                self.glyph(inset(ib, 5), Glyph::Gem, MUTED)?;
+                self.slab(ib, 4, 0, Some(0x28ffffff))?;
+            }
+            let text_h = 18 + item.desc.len() as i32 * 16;
+            let top = y + (item.h - text_h) / 2;
+            self.text([49, top, 304, 18], &item.row.label, 13, true, INK, false)?;
+            for (j, line) in item.desc.iter().enumerate() {
+                self.text([49, top + 18 + j as i32 * 16, 304, 16], line, 12, false, MUTED, false)?;
+            }
+            self.text_right(412, y, item.h, item.odds, 12, true, TEXT_3)?;
+            if idx < last_idx {
+                self.fill([12, y + item.h - 1, 400, 1], LINE)?;
+            }
+            y += item.h;
+        }
+        Ok(())
+    }
+
+    /// Pattern B (Selector): chip/pill selector bar + ONE flat table of rows (no nested dropdowns).
+    fn selector_sheet(&mut self, s: &Sheet) -> Result<(), String> {
+        if s.groups.is_empty() {
+            return Ok(());
+        }
+        let selected = self.panel.tools.selected_group(s);
+        let group = &s.groups[selected];
+
+        let mut y = 87;
+        match s.id.as_str() {
+            "orbs" => {
+                let tiers = tools::orb_tiers(s);
+                let active_tier = tiers
+                    .iter()
+                    .position(|t| t.groups.iter().any(|&(g, _)| g == selected))
+                    .unwrap_or(0);
+                self.pane([2, y, 422, 89], 0, BASE, None)?;
+                self.fill([2, y + 89, 422, 1], LINE)?;
+
+                let n = tiers.len().max(1) as i32;
+                let chip_w = (402 - (n - 1) * 6) / n;
+                for (ti, tier) in tiers.iter().enumerate() {
+                    let b = [12 + ti as i32 * (chip_w + 6), y + 10, chip_w, 36];
+                    self.selector_chip(
+                        b,
+                        tier.icon,
+                        tier.name,
+                        Tool(Edit::Orb(ti)),
+                        ti == active_tier,
+                    )?;
+                }
+
+                let stage_y = y + 54;
+                self.text([12, stage_y, 38, 26], "Stage", 12, false, TEXT_3, false)?;
+                let mut px = 52;
+                if let Some(tier) = tiers.get(active_tier) {
+                    for &(gi, stage_label) in &tier.groups {
+                        let tw = (self
+                            .font()?
+                            .measure(stage_label, self.px(12), gi == selected)
+                            .map_err(|e| e.to_string())?
+                            / self.scale)
+                            .ceil() as i32;
+                        let pw = (tw + 20).max(34);
+                        self.stage_pill(
+                            [px, stage_y, pw, 26],
+                            stage_label,
+                            Tool(Edit::Select(gi)),
+                            gi == selected,
+                        )?;
+                        px += pw + 6;
+                    }
+                }
+                let count = format!("{} drops", group.rows.len());
+                self.text_right(414, stage_y, 26, &count, 12, false, TEXT_3)?;
+                y += 90;
+            }
+            "pve" => {
+                self.pane([2, y, 422, 44], 0, BASE, None)?;
+                self.fill([2, y + 44, 422, 1], LINE)?;
+                let stage_y = y + 9;
+                self.text([12, stage_y, 36, 26], "Stage", 12, false, TEXT_3, false)?;
+                let mut px = 50;
+                for (gi, g) in s.groups.iter().enumerate() {
+                    let (stage_label, _) = split_pve_title(&g.title);
+                    let tw = (self
+                        .font()?
+                        .measure(stage_label, self.px(12), gi == selected)
+                        .map_err(|e| e.to_string())?
+                        / self.scale)
+                        .ceil() as i32;
+                    let pw = (tw + 16).max(26);
+                    self.stage_pill(
+                        [px, stage_y, pw, 26],
+                        stage_label,
+                        Tool(Edit::Select(gi)),
+                        gi == selected,
+                    )?;
+                    px += pw + 5;
+                }
+                let (_, boss) = split_pve_title(&group.title);
+                let meta = if boss.is_empty() {
+                    format!("{} drops", group.rows.len())
+                } else {
+                    format!("{boss} · {}", group.rows.len())
+                };
+                self.text_right(414, stage_y, 26, &meta, 12, false, TEXT_3)?;
+                y += 45;
+            }
+            _ => {
+                // cheat-code (stage pills)
+                self.pane([2, y, 422, 44], 0, BASE, None)?;
+                self.fill([2, y + 44, 422, 1], LINE)?;
+                let stage_y = y + 9;
+                self.text([12, stage_y, 36, 26], "Stage", 12, false, TEXT_3, false)?;
+                let mut px = 50;
+                for (gi, g) in s.groups.iter().enumerate() {
+                    let stage_label = g
+                        .title
+                        .strip_prefix("Stages ")
+                        .or_else(|| g.title.strip_prefix("Stage "))
+                        .unwrap_or(&g.title)
+                        .trim();
+                    let tw = (self
+                        .font()?
+                        .measure(stage_label, self.px(12), gi == selected)
+                        .map_err(|e| e.to_string())?
+                        / self.scale)
+                        .ceil() as i32;
+                    let pw = (tw + 18).max(30);
+                    self.stage_pill(
+                        [px, stage_y, pw, 26],
+                        stage_label,
+                        Tool(Edit::Select(gi)),
+                        gi == selected,
+                    )?;
+                    px += pw + 6;
+                }
+                let codes = group.rows.iter().filter(|r| r.rewards.is_empty()).count();
+                let meta = if codes == 1 {
+                    "1 code".into()
+                } else {
+                    format!("{codes} codes")
+                };
+                self.text_right(414, stage_y, 26, &meta, 12, false, TEXT_3)?;
+                y += 45;
+            }
+        }
+
+        let is_cheat = s.id == "cheat-code";
+        let (head_l, head_r) = if is_cheat {
+            ("Code and reward", "Odds or tier")
+        } else {
+            ("Reward", "Chance")
+        };
+        self.pane([2, y, 422, 28], 0, RAIL, None)?;
+        self.fill([2, y + 27, 422, 1], LINE)?;
+        self.text([12, y, 260, 28], head_l, 12, false, TEXT_3, false)?;
+        self.text_right(412, y, 28, head_r, 12, false, TEXT_3)?;
+        y += 28;
+
+        let right_w = if is_cheat { 82 } else { 64 };
+        let reward_w = (400 - right_w - 8).max(REWARD_ICON);
+
+        enum SelContent {
+            Tokens(Vec<Vec<(usize, i32, i32)>>),
+            Code(Vec<String>),
+        }
+        let mut items = Vec::with_capacity(group.rows.len());
+        for r in &group.rows {
+            if !r.rewards.is_empty() {
+                let token_rows = self.reward_token_rows(&r.rewards, reward_w)?;
+                let tokens_h = token_rows.len() as i32 * REWARD_ICON
+                    + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                items.push((r, SelContent::Tokens(token_rows), (tokens_h + 16).max(50)));
+            } else {
+                let parts = self.wrap(&r.label, reward_w, 13)?;
+                let h = (parts.len() as i32 * 19 + 14).max(40);
+                items.push((r, SelContent::Code(parts), h));
+            }
+        }
+
+        let mut room = self.height - y - 6;
+        let visible = items
+            .iter()
+            .rev()
+            .take_while(|(_, _, h)| {
+                room -= h;
+                room >= 0
+            })
+            .count();
+        let start = self.scroll_start(y, items.len(), visible);
+        let last_idx = items.len().saturating_sub(1);
+        for (idx, (r, content, h)) in items.into_iter().enumerate().skip(start) {
+            if y + h > self.height - 6 {
+                break;
+            }
+            match content {
+                SelContent::Tokens(token_rows) => {
+                    let tokens_h = token_rows.len() as i32 * REWARD_ICON
+                        + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                    let mut ty = y + (h - tokens_h) / 2;
+                    for row in token_rows {
+                        let mut tx = 12;
+                        for (ri, w, pill_w) in row {
+                            self.reward_token(tx, ty, w, pill_w, &r.rewards[ri])?;
+                            tx += w + REWARD_GAP;
+                        }
+                        ty += REWARD_ICON + REWARD_ROW_GAP;
+                    }
+                }
+                SelContent::Code(parts) => {
+                    let top = y + (h - parts.len() as i32 * 19) / 2;
+                    for (j, line) in parts.iter().enumerate() {
+                        self.text([12, top + j as i32 * 19, reward_w, 19], line, 13, false, INK, false)?;
+                    }
+                }
+            }
+            if !r.value.is_empty() {
+                let tone = rarity(&r.value);
+                let (val_size, val_ink) = if let Some(t) = tone {
+                    (14, rarity_ink(t))
+                } else if r.value == "–" {
+                    (15, TEXT_3)
+                } else {
+                    (15, INK)
+                };
+                self.text_right(412, y, h, &r.value, val_size, true, val_ink)?;
+            }
+            if idx < last_idx {
+                self.fill([12, y + h - 1, 400, 1], LINE)?;
             }
             y += h;
         }

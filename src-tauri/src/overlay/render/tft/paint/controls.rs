@@ -93,6 +93,15 @@ impl<'a> Canvas<'a> {
         rewards: &[tools::Reward],
         max_w: i32,
     ) -> Result<Vec<Vec<(usize, i32, i32)>>, String> {
+        self.reward_token_rows_gap(rewards, max_w, REWARD_GAP)
+    }
+
+    pub(super) fn reward_token_rows_gap(
+        &self,
+        rewards: &[tools::Reward],
+        max_w: i32,
+        gap: i32,
+    ) -> Result<Vec<Vec<(usize, i32, i32)>>, String> {
         let mut rows: Vec<Vec<(usize, i32, i32)>> = Vec::new();
         let mut row: Vec<(usize, i32, i32)> = Vec::new();
         let mut used = 0;
@@ -101,7 +110,7 @@ impl<'a> Canvas<'a> {
             let next = if row.is_empty() {
                 w
             } else {
-                used + REWARD_GAP + w
+                used + gap + w
             };
             if !row.is_empty() && next > max_w {
                 rows.push(std::mem::take(&mut row));
@@ -384,6 +393,67 @@ impl<'a> Canvas<'a> {
         let hot = self.control(b, a)?;
         let ink = color.unwrap_or(if hot || on { INK } else { MUTED });
         self.text(b, t, 13, true, ink, true)
+    }
+
+    /// Pattern B orb art chip: neutral deep-well idle, raised hover, sage-framed active with bottom bar.
+    pub(super) fn selector_chip(
+        &mut self,
+        b: Box2,
+        icon: Option<&str>,
+        label: &str,
+        a: Action,
+        selected: bool,
+    ) -> Result<(), String> {
+        let hot = self.control(b, a)?;
+        let (fill, border, ink) = if selected {
+            (WELL, SAGE, SAGE)
+        } else if hot {
+            (HOVER, 0x2effffff, INK)
+        } else {
+            (DEEP_WELL, 0x1cffffff, MUTED)
+        };
+        self.slab(b, 4, fill, Some(border))?;
+        if selected {
+            self.fill([b[0] + 1, b[1] + b[3] - 2, b[2] - 2, 2], SAGE)?;
+        }
+        if let Some(id) = icon.filter(|id| !id.is_empty()) {
+            let icon_sz = 20;
+            let gap = 5;
+            let tw = (self
+                .font()?
+                .width(label, self.px(12))
+                .map_err(|e| e.to_string())?
+                / self.scale)
+                .ceil() as i32;
+            let total = (icon_sz + gap + tw).min(b[2] - 8);
+            let ix = b[0] + (b[2] - total) / 2;
+            self.icon([ix, b[1] + (b[3] - icon_sz) / 2, icon_sz, icon_sz], id)?;
+            let tx = ix + icon_sz + gap;
+            let max_tw = (b[0] + b[2] - tx - 4).max(8);
+            self.text([tx, b[1], max_tw, b[3]], label, 12, true, ink, false)
+        } else {
+            self.text(b, label, 12, true, ink, true)
+        }
+    }
+
+    /// Pattern B stage pill: neutral deep-well idle, raised hover, sage-tinted active.
+    pub(super) fn stage_pill(
+        &mut self,
+        b: Box2,
+        label: &str,
+        a: Action,
+        selected: bool,
+    ) -> Result<(), String> {
+        let hot = self.control(b, a)?;
+        let (fill, border, ink) = if selected {
+            (SAGE_FILL, 0x73c5e39e, SAGE)
+        } else if hot {
+            (HOVER, 0x2effffff, INK)
+        } else {
+            (DEEP_WELL, 0x14ffffff, MUTED)
+        };
+        self.slab(b, 4, fill, Some(border))?;
+        self.text(b, label, 12, selected, ink, true)
     }
 
     pub(super) fn action(&mut self, b: Box2, g: Glyph, a: Action) -> Result<(), String> {

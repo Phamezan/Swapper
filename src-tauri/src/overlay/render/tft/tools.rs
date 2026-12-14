@@ -1,6 +1,9 @@
 //! Reference data exported by scripts/build-tft-overlay-tools.mjs.
 use serde::Deserialize;
-use std::{collections::BTreeSet, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 
 pub(super) static DATA: LazyLock<Tables> = LazyLock::new(|| {
     serde_json::from_str(include_str!("tools.json")).expect("generated overlay tables")
@@ -37,6 +40,8 @@ pub(super) struct Sheet {
 #[derive(Deserialize)]
 pub(super) struct Group {
     pub title: String,
+    #[serde(default)]
+    pub icon: Option<String>,
     pub rows: Vec<Row>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -95,6 +100,8 @@ pub(super) struct Pool {
 pub(super) enum Edit {
     Open(Option<usize>),
     Group(usize),
+    Select(usize),
+    Orb(usize),
     Odds(usize, usize),
     Calculator(bool),
     Unit(String),
@@ -105,11 +112,51 @@ pub(super) enum Edit {
     Reward(String),
 }
 
+pub(super) struct OrbTier<'a> {
+    pub name: &'a str,
+    pub icon: Option<&'a str>,
+    pub groups: Vec<(usize, &'a str)>,
+}
+
+pub(super) fn split_orb_title(title: &str) -> (&str, &str) {
+    if let Some((tier, rest)) = title.split_once(" orb ") {
+        let stage = rest
+            .strip_prefix("Stages ")
+            .or_else(|| rest.strip_prefix("Stage "))
+            .unwrap_or(rest)
+            .trim();
+        (tier.trim(), stage)
+    } else {
+        (title.trim(), title.trim())
+    }
+}
+
+pub(super) fn orb_tiers(sheet: &Sheet) -> Vec<OrbTier<'_>> {
+    let mut tiers: Vec<OrbTier<'_>> = Vec::new();
+    for (i, g) in sheet.groups.iter().enumerate() {
+        let (name, stage) = split_orb_title(&g.title);
+        if let Some(existing) = tiers.iter_mut().find(|t| t.name == name) {
+            existing.groups.push((i, stage));
+            if existing.icon.is_none() {
+                existing.icon = g.icon.as_deref();
+            }
+        } else {
+            tiers.push(OrbTier {
+                name,
+                icon: g.icon.as_deref(),
+                groups: vec![(i, stage)],
+            });
+        }
+    }
+    tiers
+}
+
 pub(super) struct Tools {
     pub sheet: Option<usize>,
     #[cfg(test)]
     pub fixture: Option<Sheet>,
     pub expanded: BTreeSet<usize>,
+    pub selected: BTreeMap<String, usize>,
     pub tiers: [usize; 2],
     pub calculator: bool,
     pub unit: Option<String>,
@@ -124,6 +171,7 @@ impl Default for Tools {
             #[cfg(test)]
             fixture: None,
             expanded: BTreeSet::new(),
+            selected: BTreeMap::new(),
             tiers: [0, 1],
             calculator: false,
             unit: None,
@@ -134,6 +182,22 @@ impl Default for Tools {
 }
 
 impl Tools {
+    fn current_sheet(&self) -> Option<&Sheet> {
+        #[cfg(test)]
+        if let Some(s) = &self.fixture {
+            return Some(s);
+        }
+        self.sheet.and_then(|i| DATA.sheets.get(i))
+    }
+
+    pub fn selected_group(&self, sheet: &Sheet) -> usize {
+        self.selected
+            .get(&sheet.id)
+            .copied()
+            .filter(|&i| i < sheet.groups.len())
+            .unwrap_or(0)
+    }
+
     pub fn edit(&mut self, edit: Edit) {
         match edit {
             Edit::Open(sheet) => {
@@ -147,6 +211,28 @@ impl Tools {
             Edit::Group(i) => {
                 if !self.expanded.remove(&i) {
                     self.expanded.insert(i);
+                }
+            }
+            Edit::Select(group) => {
+                if let Some((id, len)) = self.current_sheet().map(|s| (s.id.clone(), s.groups.len())) {
+                    if group < len {
+                        self.selected.insert(id, group);
+                    }
+                }
+            }
+            Edit::Orb(tier_idx) => {
+                let next = self.current_sheet().and_then(|sheet| {
+                    let tiers = orb_tiers(sheet);
+                    let tier = tiers.get(tier_idx)?;
+                    let cur = self.selected_group(sheet);
+                    if tier.groups.iter().any(|&(g, _)| g == cur) {
+                        None
+                    } else {
+                        tier.groups.first().map(|&(first, _)| (sheet.id.clone(), first))
+                    }
+                });
+                if let Some((id, first)) = next {
+                    self.selected.insert(id, first);
                 }
             }
             Edit::Odds(stage, i) => {
