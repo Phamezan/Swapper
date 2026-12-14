@@ -31,6 +31,12 @@ impl Canvas<'_> {
             }
             return Ok(());
         }
+        if let Some(Kind(Some(i))) = self.hover {
+            if let Some(name) = reference::kind_labels(p.tab).get(i as usize) {
+                self.pane([x, y, 110, 34], 4, WELL, Some(LINE))?;
+                return self.label([x, y, 110, 34], name, 14, INK, true);
+            }
+        }
         if let Some(Provider(s)) = self.hover {
             self.pane([x, y, 134, 34], 4, WELL, Some(LINE))?;
             return self.label([x, y, 134, 34], source(s), 14, INK, true);

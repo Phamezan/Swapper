@@ -525,14 +525,18 @@ fn stand_in() {
                     let source = p.comp_source.unwrap_or(Source::TftAcademy);
                     let count = p.comps.iter().filter(|c| c.source == source).count();
                     assert!(count > 0);
-                    assert_eq!(
-                        input
-                            .hits
-                            .iter()
-                            .filter(|(_, a)| matches!(a, Action::Pin(_)))
-                            .count(),
-                        count
-                    );
+                    let mut seen = std::collections::BTreeSet::new();
+                    loop {
+                        for (_, action) in &input.hits {
+                            if let Action::Pin(id) = action { seen.insert(id.clone()); }
+                        }
+                        if p.offsets[Tab::Comps as usize] >= input.scroll_limit { break; }
+                        p.scroll(1, input.scroll_limit);
+                        show(&mut r, &mut p, &mut input, game);
+                    }
+                    assert_eq!(seen.len(), count);
+                    p.offsets[Tab::Comps as usize] = 0;
+                    show(&mut r, &mut p, &mut input, game);
                 }
                 if matches!(label, "comps" | "tiers" | "augments" | "items" | "meta" | "overview") {
                     if p.overview && p.tab == Tab::Comps {
@@ -1251,6 +1255,21 @@ fn compositor_probe() {
         p.act(Action::Open(Tab::Comps), None, false);
         p.comp_source = Some(Source::TftAcademy);
         save(&mut r, "comps", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Overview(true));
+        save(&mut r, "comps-wide", &p, &mut input);
+        let tier = input.hits.iter().find_map(|(_, a)| match a {
+            Action::Tier(Some(t)) => Some(t.clone()), _ => None,
+        }).unwrap();
+        click(&r, &mut input, &mut p, game, Action::Tier(Some(tier.clone())));
+        save(&mut r, "comps-tier", &p, &mut input);
+        assert!(input.hits.iter().all(|(_, a)| match a {
+            Action::Pin(id) => p.comps.iter().any(|c| &c.id == id && c.tier.as_deref().unwrap_or("X") == tier),
+            _ => true,
+        }));
+        click(&r, &mut input, &mut p, game, Action::Tier(None));
+        present(&mut r, &p, &mut input, game).unwrap();
+        click(&r, &mut input, &mut p, game, Action::Overview(false));
+        present(&mut r, &p, &mut input, game).unwrap();
         input.hover = input.hits.iter().find(|(_, a)| matches!(a, Action::Pin(_))).map(|(_,a)| a.clone());
         assert!(input.hover.is_some());
         save(&mut r, "hover", &p, &mut input);
@@ -1281,6 +1300,17 @@ fn compositor_probe() {
         assert!(p.quick.is_none() && !p.item_list);
         p.act(Action::Open(Tab::Augments), None, false);
         save(&mut r, "augments", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Overview(true));
+        save(&mut r, "augments-wide", &p, &mut input);
+        assert!(input.scroll_limit > 0);
+        p.scroll(999, input.scroll_limit);
+        save(&mut r, "augments-end", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Kind(Some(2)));
+        save(&mut r, "augments-gold", &p, &mut input);
+        click(&r, &mut input, &mut p, game, Action::Kind(None));
+        present(&mut r, &p, &mut input, game).unwrap();
+        click(&r, &mut input, &mut p, game, Action::Overview(false));
+        present(&mut r, &p, &mut input, game).unwrap();
         hover_augment(&mut r, &mut p, &mut input, game);
         assert!(input.hover.is_some());
         save(&mut r, "augment-hover", &p, &mut input);

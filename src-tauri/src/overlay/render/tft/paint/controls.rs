@@ -11,7 +11,7 @@ impl Canvas<'_> {
         self.glyph([13, 13, 17, 17], Glyph::Brand, INK)?;
         self.text([36, 2, 106, 40], "Swapper", 15, true, INK, false)?;
         for (i, tab) in Tab::enabled(p.settings).enumerate() {
-            let x = 149 + i as i32 * 46;
+            let x = width - WIDTH + 149 + i as i32 * 46;
             let on = tab == p.tab;
             let hot = self.hit([x, 1, 46, 42], Open(tab));
             self.fill([x, 2, 1, 41], 0x18ffffff)?;
@@ -26,7 +26,7 @@ impl Canvas<'_> {
             }
             if on {
                 #[cfg(feature = "d2d")]
-                let x = match self.surface { Target::Gpu(g) => g.tab_x(), _ => x };
+                let x = match self.surface { Target::Gpu(g) => width - WIDTH + g.tab_x(), _ => x };
                 self.fill([x, 1, 46, 2], INK)?;
             }
             let glyph = match tab {
@@ -88,14 +88,20 @@ impl Canvas<'_> {
         self.text(b, t, 13, on, if on { SAGE } else if hot { INK } else { MUTED }, true)
     }
 
-    pub(super) fn chip(&mut self, b: Box2, t: &str, a: Action, color: u32, on: bool) -> Result<(), String> {
-        let hot = self.hit(b, a.clone());
-        self.slab(b, 3, color, (on || hot).then_some(INK))?;
-        #[cfg(feature = "d2d")]
-        if let Target::Gpu(g) = self.surface {
-            g.feedback(self.rect(b), &a)?;
-        }
-        self.text(b, t, 12, true, RAIL, true)
+    pub(super) fn switch_cell(&mut self, b: Box2, a: Action, on: bool) -> Result<(), String> {
+        self.slab(b, 2, if on { 0x20ffffff } else { 0 }, Some(LINE))?;
+        self.control(b, a)?;
+        Ok(())
+    }
+
+    pub(super) fn filter_chip(&mut self, b: Box2, t: &str, a: Action, color: Option<u32>, on: bool) -> Result<(), String> {
+        let fill = color.map_or(if on { 0x20ffffff } else { 0x10ffffff }, |c| {
+            (c & 0xffffff) | if on { 0x47000000 } else { 0x28000000 }
+        });
+        self.slab(b, 3, fill, on.then_some(color.unwrap_or(0x66ffffff)))?;
+        let hot = self.control(b, a)?;
+        let ink = color.unwrap_or(if hot || on { INK } else { MUTED });
+        self.text(b, t, 13, true, ink, true)
     }
 
     pub(super) fn action(&mut self, b: Box2, g: Glyph, a: Action) -> Result<(), String> {

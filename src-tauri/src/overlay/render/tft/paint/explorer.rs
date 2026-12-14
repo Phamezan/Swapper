@@ -548,12 +548,9 @@ impl Canvas<'_> {
             if filter_open { SAGE } else { TEXT_3 },
         )?;
 
-        // Sample days: hairline-joined 3-segment toggle (docs/design.md §8).
-        let seg_box = [312, y + 6, 101, 28];
-        self.pane(seg_box, 3, DEEP_WELL, Some(LINE))?;
         for (i, &days) in stats::DAYS.iter().enumerate() {
-            let b = [312 + i as i32 * 34, y + 6, 34, 28];
-            self.choice(b, &format!("{days}d"), Explore(Edit::Days(days)), q.days == days, MUTED)?;
+            let b = [312 + i as i32 * 35, y + 6, 31, 28];
+            self.filter_chip(b, &format!("{days}d"), Explore(Edit::Days(days)), None, q.days == days)?;
         }
 
         // Clean spaced metadata row — no middle-dot chains (docs/design.md §6).
@@ -616,7 +613,7 @@ impl Canvas<'_> {
             self.rank_crest([x+8, top+7, 20, 20], rank, !on && rank.order() < preview.order())?;
             self.text([x+34,top,91,32], rank.label(), label, on, if on { RAIL } else { INK }, false)?;
         }
-        self.choice([21,y+76,80,24], Rank::All.label(), Explore(Edit::Rank(Rank::All)), selected == Rank::All, INK)?;
+        self.filter_chip([21,y+76,80,24], Rank::All.label(), Explore(Edit::Rank(Rank::All)), None, selected == Rank::All)?;
         self.label([112,y+76,290,24], preview.range_label(), 12, MUTED, false)
     }
 

@@ -176,7 +176,7 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
     } else if p.tab == Tab::Comps && !p.overview && !p.comps_loaded && p.comps.is_empty() {
         492
     } else if p.width() > WIDTH {
-        ((game.height as f32 * 0.80 / scale) as i32).min(860)
+        ((game.height as f32 * 0.80 / scale) as i32).min(if p.tab == Tab::Comps { 846 } else { 820 })
     } else if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
         let target = match tools::DATA.sheets[i].id.as_str() {
             _ if p.tools.calculator => 630,

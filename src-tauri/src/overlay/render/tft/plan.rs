@@ -251,7 +251,6 @@ impl Panel {
                     self.aug_overview = on;
                 } else {
                     self.overview = on;
-                    self.tier = None;
                 }
                 self.offsets[self.tab as usize] = 0;
             }

@@ -10,7 +10,7 @@ pub(super) fn tier_order(tier: &str) -> usize {
 
 pub(super) fn tone(tier: &str) -> u32 {
     [
-        GOLD, 0xffff9189, 0xff6fd29a, 0xff74a9ff, 0xff9aaec4, 0xff9c8981, MUTED, MUTED,
+        GOLD, 0xffff9189, 0xff6fd29a, 0xff74a9ff, 0xff9aaec4, 0xff9c8981, 0xffaa998b, MUTED,
     ][tier_order(tier)]
 }
 
@@ -21,27 +21,28 @@ struct Ranked<'a> {
     kind: u8,
 }
 
-fn augment_layout(counts: &[usize], room: i32) -> (usize, i32) {
-    for cols in 8..=12 {
-        let lines = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>().max(1);
-        let pitch = room / lines as i32;
-        if pitch >= 68 {
-            return (cols, pitch.min(86));
-        }
+pub(super) fn kind_labels(tab: Tab) -> &'static [&'static str] {
+    match tab {
+        Tab::Augments => &["All", "Silver", "Gold", "Prismatic"],
+        Tab::Items => &["All", "Normal", "Artifact", "Radiant", "Emblem"],
+        _ => &[],
     }
-    (10, room / (room / 76).max(1))
 }
 
 #[test]
-fn overview_keeps_augment_captions_readable() {
-    for room in [547, 716] {
-        for (counts, fits) in [(&[91][..], true), (&[44, 219, 85, 3], false), (&[19, 106, 176, 52, 7], false)] {
-            let (cols, pitch) = augment_layout(counts, room);
-            let rows = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>();
-            assert!(pitch >= 68);
-            assert_eq!(rows as i32 * pitch <= room, fits);
-        }
+fn combined_filters_keep_each_target_separate() {
+    for (width, count) in [(166, 6), (209, 5), (213, 7), (162, 4), (294, 7), (471, 4)] {
+        let boxes: Vec<_> = (0..count).map(|i| chip_box(13, 134, width, i, count)).collect();
+        assert_eq!(boxes[0][0], 13);
+        assert!(boxes.iter().all(|b| b[2] >= 22));
+        assert!(boxes.windows(2).all(|pair| pair[0][0] + pair[0][2] + 6 == pair[1][0]));
+        assert_eq!(boxes[count-1][0] + boxes[count-1][2], 13 + width);
     }
+}
+
+fn chip_box(x: i32, y: i32, width: i32, index: usize, count: usize) -> Box2 {
+    let edge = |i: usize| (width + 6) * i as i32 / count as i32;
+    [x + edge(index), y, edge(index + 1) - edge(index) - 6, 30]
 }
 
 impl Ranked<'_> {
@@ -125,8 +126,8 @@ impl Canvas<'_> {
     pub(super) fn sources(&mut self, current: Source) -> Result<(), String> {
         let p = self.panel;
         let mut x = match p.tab {
-            Tab::Comps => 82,
-            Tab::Augments => 110,
+            Tab::Comps => 76,
+            Tab::Augments => 99,
             _ => 254,
         };
         for s in [
@@ -141,9 +142,9 @@ impl Canvas<'_> {
                 continue;
             }
             let b = [x, 51, 30, 28];
-            self.choice(b, "", Provider(s), current == s, INK)?;
+            self.switch_cell(b, Provider(s), current == s)?;
             if s == Source::TftAcademy {
-                self.glyph(inset(b, 5), Glyph::Academy, if current == s { RAIL } else { INK })?;
+                self.glyph(inset(b, 5), Glyph::Academy, if current == s { INK } else { MUTED })?;
             } else {
                 self.icon([x + 7, 57, 16, 16], source(s))?;
             }
@@ -156,13 +157,43 @@ impl Canvas<'_> {
         let mut choices: Vec<_> = tiers.collect();
         choices.sort_by_key(|s| tier_order(s));
         choices.dedup();
-        let y = if self.panel.width() > WIDTH { 96 } else { 132 };
-        let count = (choices.len() + 1) as i32;
+        let p = self.panel;
+        let wide = p.width() > WIDTH;
+        let kinds = kind_labels(p.tab);
+        let y = if wide { 97 } else { 134 };
+        let width = match (wide, p.tab) {
+            (true, Tab::Comps) => 448,
+            (true, _) => 294,
+            (false, Tab::Augments) => 213,
+            (false, Tab::Items) => 166,
+            _ => 400,
+        };
+        let count = choices.len() + 1;
         for (i, t) in std::iter::once(None).chain(choices.into_iter().map(Some)).enumerate() {
-            let left = i as i32 * 400 / count;
-            let b = [13 + left, y, (i as i32+1)*400/count-left, 28];
+            let b = chip_box(13, y, width, i, count);
             let label = t.as_deref().unwrap_or("All");
-            self.choice(b, label, Tier(t.clone()), self.panel.tier == t, tone(label))?;
+            self.filter_chip(b, label, Tier(t.clone()), t.as_deref().map(tone), p.tier == t)?;
+        }
+        if kinds.is_empty() { return Ok(()); }
+        self.fill([25 + width, y, 1, 30], LINE)?;
+        let left = 38 + width;
+        let end = if wide { p.width() - 357 } else { 413 };
+        for (i, name) in kinds.iter().enumerate() {
+            let b = chip_box(left, y, end - left, i, kinds.len());
+            let kind = (i > 0).then_some(i as u8);
+            let gem = p.tab == Tab::Augments && i > 0;
+            let label = if gem { "" } else if p.tab == Tab::Items {
+                ["All", "Std", "Art", "Rad", "Emb"][i]
+            } else { name };
+            self.filter_chip(b, label, Kind(kind), None, p.kind == kind)?;
+            if gem {
+                let w = if wide { [0, 35, 29, 59][i] } else { 0 };
+                let x = b[0] + (b[2] - 16 - w - if wide { 6 } else { 0 }) / 2;
+                self.metal_hex([x, y + 6, 16, 18], [0, 3, 5, 6][i])?;
+                if wide {
+                    self.text([x+22, y, w+6, 30], name, 13, false, if p.kind == kind { INK } else { MUTED }, false)?;
+                }
+            }
         }
         Ok(())
     }
@@ -176,23 +207,6 @@ impl Canvas<'_> {
         }
     }
 
-    fn kinds(&mut self) -> Result<(), String> {
-        let aug = self.panel.tab == Tab::Augments;
-        let kinds: &[&str] = if aug {
-            &["All", "Silver", "Gold", "Prismatic"]
-        } else {
-            &["All", "Normal", "Artifact", "Radiant", "Emblem"]
-        };
-        let (left, top) = if self.panel.width() > WIDTH { (429, 96) } else { (13, 166) };
-        let pitch = 400 / kinds.len() as i32;
-        for (i, name) in kinds.iter().enumerate() {
-            let b = [left + i as i32 * pitch, top, pitch, 28];
-            let kind = (i > 0).then_some(i as u8);
-            self.choice(b, name, Kind(kind), self.panel.kind == kind, MUTED)?;
-        }
-        Ok(())
-    }
-
     /// The trait chips' metals. Prismatic blends so it never reads as silver.
     pub(super) fn metal_hex(&self, b: Box2, tone: u8) -> Result<(), String> {
         let (_, color) = super::planner::metal(tone);
@@ -201,7 +215,7 @@ impl Canvas<'_> {
         }
         let r = self.rect(b);
         let points = hex_points(r);
-        let s = gdi!(self, g => g.path(&points, color, None));
+        let s = gdi!(self, g => g.clip(&points, || g.gradient(r, 0xffff91d8, 0xff71d4ff, true)));
         unsafe {
             let mut brush = null_mut();
             status(GdipCreateLineBrushFromRect(
@@ -232,12 +246,11 @@ impl Canvas<'_> {
             self.view_switch(p.aug_overview)?;
         }
         if p.width() > WIDTH {
-            self.search(96, p.width() - 858)?;
+            self.search(96, 320)?;
         } else {
             self.search(93, 400)?;
         }
         self.filters(rows.iter().map(|r| r.tier.to_owned()))?;
-        self.kinds()?;
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
             return self.empty(230);
@@ -245,11 +258,11 @@ impl Canvas<'_> {
         if p.width() > WIDTH {
             return self.augment_grid(&rows);
         }
-        let per = ((self.height - 202) / 44) as usize;
-        let start = self.scroll_start(202, rows.len(), per);
+        let per = ((self.height - 172) / 44) as usize;
+        let start = self.scroll_start(172, rows.len(), per);
         let mut last = None;
         for (j, Ranked { tier, id, .. }) in rows.into_iter().skip(start).take(per).enumerate() {
-            let y = 202 + j as i32 * 44;
+            let y = 172 + j as i32 * 44;
             let b = [2, y, 422, 44];
             let hot = self.hit(b, Detail(id.to_owned()));
             if hot || p.detail.as_deref() == Some(id) {
@@ -268,38 +281,17 @@ impl Canvas<'_> {
 
     fn augment_grid(&mut self, rows: &[Ranked<'_>]) -> Result<(), String> {
         let p = self.panel;
-        let groups = || rows.chunk_by(|a, b| a.tier == b.tier);
-        let room = self.height - 144;
-        let (cols, pitch) = augment_layout(&groups().map(|g| g.len()).collect::<Vec<_>>(), room);
-        let lines: Vec<_> = groups().flat_map(|group| group.chunks(cols)).collect();
-        let visible = (room / pitch) as usize;
-        let start = self.scroll_start(136, lines.len(), visible);
-        let mut y = 136;
-        for group in lines[start..(start + visible).min(lines.len())]
-            .chunk_by(|a, b| a[0].tier == b[0].tier)
-        {
-            self.tier_group(group[0][0].tier, y, group.len() as i32 * pitch, y != 136)?;
-            for line in group {
-                for (i, row) in line.iter().enumerate() {
-                    let b = self.tile_box(y, pitch, i, cols);
-                    let [x, top, w, h] = b;
-                    let hot = self.hit(b, Detail(row.id.to_owned()));
-                    let title = name(p, row.id);
-                    let matched = matches_query(title, &p.query);
-                    let caption = self.tile(b, hot, p.detail.as_deref() == Some(row.id), title, matched)?;
-                    let d = (h - caption - 6).min(42);
-                    self.icon([x + (w - d) / 2, top + 4, d, d], row.id)?;
-                    if let Some(&metal) = [0, 3, 5, 6].get(row.kind as usize).filter(|&&m| m != 0) {
-                        self.metal_hex([x + w - 17, top + 6, 11, 13], metal)?;
-                    }
-                    if !matched {
-                        self.slab(b, 5, 0xb70b0b0d, None)?;
-                    }
-                }
-                y += pitch;
-            }
-        }
-        Ok(())
+        self.overview(rows, |row| row.tier, |canvas, row, b| {
+            let [x, y, w, h] = b;
+            let hot = canvas.hit(b, Detail(row.id.to_owned()));
+            let title = name(p, row.id);
+            let matched = matches_query(title, &p.query);
+            canvas.tile(b, hot, p.detail.as_deref() == Some(row.id), title, matched)?;
+            let d = (h - 44).min(32);
+            canvas.icon([x + (w-d)/2, y + (h-34-d)/2, d, d], row.id)?;
+            if !matched { canvas.fill(b, 0xb70b0b0d)?; }
+            Ok(())
+        })
     }
 
     pub(super) fn recipes(&mut self) -> Result<(), String> {

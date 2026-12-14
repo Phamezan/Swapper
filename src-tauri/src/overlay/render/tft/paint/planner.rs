@@ -322,9 +322,9 @@ impl Canvas<'_> {
         for i in 0..=5 {
             let cost = (i != 0).then_some(i);
             let on = p.cost == cost;
-            let color = if i == 0 { if on { SAGE } else { MUTED } } else { cost_color(i as usize) };
-            let b = if i == 0 { [259, bar+9, 29, 19] } else { [268+i as i32*26, bar+9, 19, 19] };
-            self.chip(b, &cost.map_or_else(|| "All".into(), |n| n.to_string()), Cost(cost), color, on)?;
+            let b = [201 + i as i32 * 36, bar + 4, 32, 28];
+            let label = cost.map_or_else(|| "All".into(), |n| n.to_string());
+            self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
         self.roster(bar+45, None)
     }
