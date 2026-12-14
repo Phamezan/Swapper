@@ -135,7 +135,15 @@ impl Canvas<'_> {
         let p = self.panel;
         let [_, y, width, _] = b;
         let hot = self.hit(b, Search);
-        self.pane(b, 4, RAIL, Some(if hot || p.search { SAGE } else { LINE }))?;
+        let clear = (!p.query.is_empty() && width >= 96)
+            .then_some([b[0] + width - 28, y + 4, 24, 24]);
+        let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
+        self.pane(
+            b,
+            4,
+            RAIL,
+            Some(if hot || clear_hot || p.search { SAGE } else { LINE }),
+        )?;
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let hint = match p.tab {
             Tab::Plan => "Highlight unit or trait",
@@ -156,8 +164,20 @@ impl Canvas<'_> {
             Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };
+        let text_w = if clear.is_some() { width - 60 } else { width - 34 };
+        let selected = p.search && p.search_selected && !p.query.is_empty() && !p.search_failed;
+        if selected {
+            let query_w = self
+                .font()?
+                .measure(&p.query, self.px(13), false)
+                .map_err(|e| e.to_string())?;
+            let sel_w = ((query_w / self.scale).ceil() as i32 + 4).clamp(6, text_w + 2);
+            self.slab([b[0] + 28, y + 6, sel_w, 20], 3, 0x52c5e39e, None)?;
+        }
         let text = if p.search_failed {
             "Keys unavailable".into()
+        } else if selected {
+            p.query.clone()
         } else if p.search {
             format!("{}|", p.query)
         } else if p.query.is_empty() {
@@ -166,7 +186,7 @@ impl Canvas<'_> {
             p.query.clone()
         };
         self.label(
-            [b[0] + 30, y, width - 32, 32],
+            [b[0] + 30, y, text_w, 32],
             &text,
             13,
             if p.query.is_empty() && !p.search {
@@ -175,6 +195,17 @@ impl Canvas<'_> {
                 INK
             },
             false,
-        )
+        )?;
+        if let Some(cb) = clear {
+            if clear_hot {
+                self.slab(cb, 3, HOVER, None)?;
+            }
+            #[cfg(feature = "d2d")]
+            if let Target::Gpu(g) = self.surface {
+                g.feedback(self.rect(cb), &ClearSearch)?;
+            }
+            self.glyph(inset(cb, 6), Glyph::Cross, if clear_hot { SAGE } else { MUTED })?;
+        }
+        Ok(())
     }
 }

@@ -16,9 +16,7 @@ use plan::{Action, Panel, Tab};
 use std::result::Result::Ok;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::Duration;
-#[cfg(test)]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 #[cfg(test)]
@@ -255,6 +253,233 @@ struct Move {
     moved: bool,
 }
 
+const QUERY_MAX: usize = 32;
+const CTRL_KEY: u32 = 0x100;
+const KEY_BACK: u32 = 8;
+const KEY_ENTER: u32 = 13;
+const KEY_ESC: u32 = 27;
+const KEY_SPACE: u32 = 32;
+const KEY_DELETE: u32 = 46;
+const KEY_CTRL_BACK: u32 = CTRL_KEY | KEY_BACK;
+const KEY_CTRL_A: u32 = CTRL_KEY | 65;
+const KEY_CTRL_V: u32 = CTRL_KEY | 86;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RepeatRate {
+    delay: Duration,
+    interval: Duration,
+}
+
+impl RepeatRate {
+    fn from_spi(delay_code: u32, speed_code: u32) -> Self {
+        // SPI_GETKEYBOARDDELAY: 0..=3 -> 250ms, 500ms, 750ms, 1000ms.
+        let delay = Duration::from_millis((u64::from(delay_code.min(3)) + 1) * 250);
+        // SPI_GETKEYBOARDSPEED: 0..=31 -> ~2.5 to ~30 repeats/sec.
+        let rate = 2.5 + f64::from(speed_code.min(31)) * (30.0 - 2.5) / 31.0;
+        let interval = Duration::from_millis((1000.0 / rate).round() as u64);
+        Self { delay, interval }
+    }
+
+    fn system() -> Self {
+        let (mut delay, mut speed) = (1u32, 31u32);
+        unsafe {
+            SystemParametersInfoW(SPI_GETKEYBOARDDELAY, 0, (&raw mut delay).cast(), 0);
+            SystemParametersInfoW(SPI_GETKEYBOARDSPEED, 0, (&raw mut speed).cast(), 0);
+        }
+        Self::from_spi(delay, speed)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct KeyRepeat {
+    key: u32,
+    vk: i32,
+    ctrl: bool,
+    next: Instant,
+    interval: Duration,
+}
+
+impl KeyRepeat {
+    fn start(key: u32, now: Instant, rate: RepeatRate) -> Option<Self> {
+        let (vk, ctrl) = match key {
+            KEY_BACK => (KEY_BACK as i32, false),
+            KEY_DELETE => (KEY_DELETE as i32, false),
+            KEY_CTRL_BACK => (KEY_BACK as i32, true),
+            _ => return None,
+        };
+        Some(Self {
+            key,
+            vk,
+            ctrl,
+            next: now + rate.delay,
+            interval: rate.interval,
+        })
+    }
+
+    /// Returns how many repeat fires are due at `now`, or `None` if released.
+    fn poll(&mut self, now: Instant, key_down: bool, ctrl_down: bool) -> Option<usize> {
+        if !key_down || ctrl_down != self.ctrl {
+            return None;
+        }
+        let mut fires = 0;
+        while now >= self.next && fires < QUERY_MAX {
+            self.next += self.interval;
+            fires += 1;
+        }
+        Some(fires)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SearchKeyEffect {
+    End,
+    StopRepeat,
+    Repeatable,
+}
+
+fn delete_prev_word(text: &mut String) {
+    while text.ends_with(char::is_whitespace) {
+        text.pop();
+    }
+    while text.chars().last().is_some_and(|c| !c.is_whitespace()) {
+        text.pop();
+    }
+}
+
+fn sanitize_paste(raw: &str, max_chars: usize) -> String {
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    let mut out = String::new();
+    let mut prev_space = false;
+    for c in line.chars() {
+        if out.chars().count() >= max_chars {
+            break;
+        }
+        if c.is_whitespace() {
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else if !c.is_control() {
+            out.push(c);
+            prev_space = false;
+        }
+    }
+    while out.ends_with(' ') {
+        out.pop();
+    }
+    out
+}
+
+fn read_clipboard_text() -> Option<String> {
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        if OpenClipboard(null_mut()) == 0 {
+            return None;
+        }
+        let result = (|| {
+            let handle = GetClipboardData(CF_UNICODETEXT);
+            if handle.is_null() {
+                return None;
+            }
+            let ptr = GlobalLock(handle) as *const u16;
+            if ptr.is_null() {
+                return None;
+            }
+            let mut units = Vec::new();
+            for i in 0..512 {
+                let unit = *ptr.add(i);
+                if unit == 0 {
+                    break;
+                }
+                units.push(unit);
+            }
+            GlobalUnlock(handle);
+            Some(String::from_utf16_lossy(&units))
+        })();
+        CloseClipboard();
+        result
+    }
+}
+
+fn apply_search_key(
+    p: &mut Panel,
+    k: u32,
+    paste: impl FnOnce() -> Option<String>,
+) -> SearchKeyEffect {
+    match k {
+        KEY_ENTER | KEY_ESC => {
+            p.search = false;
+            p.search_selected = false;
+            SearchKeyEffect::End
+        }
+        KEY_CTRL_A => {
+            p.search_selected = !p.query.is_empty();
+            SearchKeyEffect::StopRepeat
+        }
+        KEY_BACK => {
+            if p.search_selected {
+                p.query.clear();
+                p.search_selected = false;
+            } else {
+                p.query.pop();
+            }
+            SearchKeyEffect::Repeatable
+        }
+        KEY_DELETE => {
+            if p.search_selected {
+                p.query.clear();
+                p.search_selected = false;
+            }
+            SearchKeyEffect::Repeatable
+        }
+        KEY_CTRL_BACK => {
+            if p.search_selected {
+                p.query.clear();
+                p.search_selected = false;
+            } else {
+                delete_prev_word(&mut p.query);
+            }
+            SearchKeyEffect::Repeatable
+        }
+        KEY_CTRL_V => {
+            if let Some(raw) = paste() {
+                let limit = if p.search_selected {
+                    QUERY_MAX
+                } else {
+                    QUERY_MAX.saturating_sub(p.query.chars().count())
+                };
+                let text = sanitize_paste(&raw, limit);
+                if !text.is_empty() {
+                    if p.search_selected {
+                        p.query = text;
+                        p.search_selected = false;
+                    } else {
+                        p.query.push_str(&text);
+                    }
+                }
+            }
+            SearchKeyEffect::StopRepeat
+        }
+        KEY_SPACE | 48..=57 | 65..=90 => {
+            if p.search_selected {
+                p.query.clear();
+                p.search_selected = false;
+            }
+            if p.query.chars().count() < QUERY_MAX {
+                p.query.push((k as u8 as char).to_ascii_lowercase());
+            }
+            SearchKeyEffect::StopRepeat
+        }
+        _ => SearchKeyEffect::StopRepeat,
+    }
+}
+
 #[derive(Default)]
 struct Input {
     moving: Option<Move>,
@@ -262,9 +487,11 @@ struct Input {
     hits: Vec<Hit>,
     hover: Option<Action>,
     pressed: Option<Action>,
+    clear_resume: bool,
     origin: (i32, i32),
     drag: Option<Drag>,
     keys: Vec<u32>,
+    repeat: Option<KeyRepeat>,
     nav: Option<usize>,
     scroll_limit: usize,
     wheel: i32,
@@ -279,12 +506,14 @@ impl Input {
             }
         }
         self.nav = None;
+        self.repeat = None;
     }
     fn mode(&mut self, search: bool) -> bool {
         self.release();
         // Windows delivers only these keys while the player explicitly edits.
-        let mut keys = vec![8, 13, 27, 32];
+        let mut keys = vec![KEY_BACK, KEY_ENTER, KEY_ESC, KEY_SPACE];
         if search {
+            keys.push(KEY_DELETE);
             keys.extend(48..=57);
             keys.extend(65..=90);
         } else {
@@ -292,7 +521,7 @@ impl Input {
                 keys.push(82);
             }
             keys.extend(49..=54);
-            keys.extend([9, 33, 34, 37, 38, 39, 40, 46]);
+            keys.extend([9, 33, 34, 37, 38, 39, 40, KEY_DELETE]);
         }
         for key in keys {
             if unsafe { RegisterHotKey(null_mut(), key as i32, MOD_NOREPEAT, key) } == 0 {
@@ -300,6 +529,19 @@ impl Input {
                 return false;
             }
             self.keys.push(key);
+        }
+        if search {
+            for (id, vk) in [
+                (KEY_CTRL_A, 65),
+                (KEY_CTRL_BACK, KEY_BACK),
+                (KEY_CTRL_V, 86),
+            ] {
+                if unsafe { RegisterHotKey(null_mut(), id as i32, MOD_CONTROL | MOD_NOREPEAT, vk) }
+                    != 0
+                {
+                    self.keys.push(id);
+                }
+            }
         }
         true
     }
@@ -310,20 +552,29 @@ impl Input {
             .find(|([l, t, w, h], _)| x >= *l && x < l + w && y >= *t && y < t + h)
             .map(|h| h.1.clone())
     }
+    #[cfg(test)]
     fn key(&mut self, p: &mut Panel, k: u32) {
+        self.key_at(p, k, Instant::now(), RepeatRate::system(), read_clipboard_text);
+    }
+    fn key_at(
+        &mut self,
+        p: &mut Panel,
+        k: u32,
+        now: Instant,
+        rate: RepeatRate,
+        paste: impl FnOnce() -> Option<String>,
+    ) {
         if p.search {
-            match k {
-                13 | 27 => {
-                    p.search = false;
-                    self.release();
+            match apply_search_key(p, k, paste) {
+                SearchKeyEffect::End => self.release(),
+                SearchKeyEffect::StopRepeat => self.repeat = None,
+                SearchKeyEffect::Repeatable => {
+                    self.repeat = if p.query.is_empty() {
+                        None
+                    } else {
+                        KeyRepeat::start(k, now, rate)
+                    };
                 }
-                8 => {
-                    p.query.pop();
-                }
-                32 | 48..=57 | 65..=90 if p.query.len() < 32 => {
-                    p.query.push((k as u8 as char).to_ascii_lowercase())
-                }
-                _ => (),
             }
             p.offsets[p.tab as usize] = p.search_offset();
         } else if let Some(i) = self.nav {
@@ -366,6 +617,37 @@ impl Input {
                 }
             }
         }
+    }
+    fn tick_repeat(&mut self, p: &mut Panel, now: Instant, is_down: impl Fn(i32) -> bool) -> bool {
+        let Some(repeat) = self.repeat.as_mut() else {
+            return false;
+        };
+        if !p.search || p.query.is_empty() {
+            self.repeat = None;
+            return false;
+        }
+        let Some(fires) = repeat.poll(now, is_down(repeat.vk), is_down(VK_CONTROL as i32)) else {
+            self.repeat = None;
+            return false;
+        };
+        if fires == 0 {
+            return false;
+        }
+        let key = repeat.key;
+        let mut changed = false;
+        for _ in 0..fires {
+            let before = p.query.len();
+            apply_search_key(p, key, || None);
+            changed |= p.query.len() != before;
+            if p.query.is_empty() {
+                self.repeat = None;
+                break;
+            }
+        }
+        if changed {
+            p.offsets[p.tab as usize] = p.search_offset();
+        }
+        changed
     }
     fn move_drag(&mut self, p: &Panel, x: i32, y: i32) -> bool {
         if self.pressed.is_none() {
@@ -437,6 +719,19 @@ impl Input {
     }
 
     fn poll(&mut self, hwnd: HWND, p: &mut Panel, game: Bounds) -> bool {
+        self.poll_with(hwnd, p, game, Instant::now(), |k| unsafe {
+            GetAsyncKeyState(k) < 0
+        })
+    }
+
+    fn poll_with(
+        &mut self,
+        hwnd: HWND,
+        p: &mut Panel,
+        game: Bounds,
+        now: Instant,
+        down: impl Fn(i32) -> bool,
+    ) -> bool {
         let l = layout(game, p);
         let (b, s) = (l.window, l.scale);
         let mut dirty = false;
@@ -459,17 +754,26 @@ impl Input {
                 self.hover = hit.clone();
                 dirty = true;
             }
-            let down = |k| GetAsyncKeyState(k) < 0;
-            if !self.keys.is_empty() && (down(1) || down(2)) && hit != Some(Action::Search) {
+            if !self.keys.is_empty()
+                && (down(1) || down(2))
+                && !matches!(hit, Some(Action::Search | Action::ClearSearch))
+            {
                 self.release();
                 p.search = false;
+                p.search_selected = false;
                 dirty = true;
             }
             let mut m = MSG::default();
             while PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE) != 0 {
                 if m.message == WM_HOTKEY {
                     if self.keys.contains(&(m.wParam as u32)) {
-                        self.key(p, m.wParam as u32);
+                        self.key_at(
+                            p,
+                            m.wParam as u32,
+                            now,
+                            RepeatRate::system(),
+                            read_clipboard_text,
+                        );
                         dirty = true;
                     }
                 } else if m.hwnd == hwnd && m.message == WM_MOUSEWHEEL {
@@ -491,9 +795,11 @@ impl Input {
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
                         self.pressed = a;
+                        self.clear_resume = p.search && self.pressed == Some(Action::ClearSearch);
                         p.search_failed = false;
                         self.release();
                         p.search = false;
+                        p.search_selected = false;
                         if self.pressed.is_none() && (0..p.width()).contains(&x) && y < BAR {
                             if self.press_bar(p, m.time, (pt.x, pt.y), (l.x, l.y)) {
                                 crate::overlay::save_tft_position(None);
@@ -507,8 +813,10 @@ impl Input {
                         if let Some(a) = a {
                             p.act(a, None, true);
                         }
+                        self.clear_resume = false;
                         self.release();
                     } else if let Some(start) = self.pressed.take() {
+                        let resume = std::mem::take(&mut self.clear_resume);
                         let drop = match a {
                             Some(Action::Cell(i)) => Some(i),
                             Some(Action::Done(i)) if self.drag.is_some() => Some(i),
@@ -524,7 +832,11 @@ impl Input {
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
+                            let keep_search = resume && start == Action::ClearSearch;
                             p.act(start, drop, false);
+                            if keep_search {
+                                p.search = true;
+                            }
                             if p.search {
                                 p.search = self.mode(true);
                                 p.search_failed = !p.search;
@@ -536,6 +848,9 @@ impl Input {
                     TranslateMessage(&m);
                     DispatchMessageW(&m);
                 }
+            }
+            if self.tick_repeat(p, now, &down) {
+                dirty = true;
             }
             // A release outside this non-activating window belongs to TFT.
             // Never apply that stale drag on an unrelated future mouse-up.
@@ -558,6 +873,7 @@ impl Input {
             }
             if !down(1) {
                 self.pressed = None;
+                self.clear_resume = false;
                 if let Some(m) = self.moving.take() {
                     ReleaseCapture();
                     if m.moved {
@@ -577,6 +893,7 @@ impl Input {
                 if on && !self.previous[i] {
                     self.release();
                     p.search = false;
+                    p.search_selected = false;
                     if down(16) && !p.folded && !self.hits.is_empty() && self.mode(false) {
                         self.nav = Some(0);
                         self.hover = Some(self.hits[0].1.clone());
@@ -763,6 +1080,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input.moving = None;
             input.hover = None;
             panel.search = false;
+            panel.search_selected = false;
             panel.stats.stop();
             last = None;
             continue;
@@ -823,6 +1141,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         settings.position = panel.settings.position;
         if input.moving.is_some() {
             delay = Duration::from_millis(5);
+        } else if input.repeat.is_some() {
+            delay = Duration::from_millis(10);
         }
     }
 }

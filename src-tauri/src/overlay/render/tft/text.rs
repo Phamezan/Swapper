@@ -131,6 +131,13 @@ impl Type {
         Ok(metrics.width)
     }
 
+    pub fn measure(&self, text: &str, px: f32, strong: bool) -> Result<f32> {
+        let layout = self.layout(text, px, strong, 4096., 64.)?;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        unsafe { layout.GetMetrics(&mut metrics)?; }
+        Ok(metrics.widthIncludingTrailingWhitespace)
+    }
+
     /// One line, centred vertically, ending in an ellipsis when it does not fit.
     /// Queued until `flush` because each Direct2D pass copies the whole panel.
     #[allow(clippy::too_many_arguments)]

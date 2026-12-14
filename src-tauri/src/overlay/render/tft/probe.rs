@@ -1455,3 +1455,402 @@ fn compositor_window() {
         UnregisterClassW(class.as_ptr(), instance);
     }
 }
+
+#[test]
+fn search_selection_replace_and_delete() {
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    p.act(Action::Search, None, false);
+    for k in [75, 65, 89, 76, 69] {
+        input.key(&mut p, k);
+    }
+    assert_eq!(p.query, "kayle");
+    assert!(!p.search_selected);
+
+    // Ctrl+A selects all; Backspace clears entire selection.
+    input.key(&mut p, KEY_CTRL_A);
+    assert!(p.search_selected);
+    input.key(&mut p, KEY_BACK);
+    assert_eq!(p.query, "");
+    assert!(!p.search_selected);
+
+    // Ctrl+A on empty query stays unselected.
+    input.key(&mut p, KEY_CTRL_A);
+    assert!(!p.search_selected);
+
+    // Delete does nothing when nothing is selected; clears when selected.
+    for k in [83, 79, 78, 65] {
+        input.key(&mut p, k);
+    }
+    input.key(&mut p, KEY_DELETE);
+    assert_eq!(p.query, "sona");
+    input.key(&mut p, KEY_CTRL_A);
+    assert!(p.search_selected);
+    input.key(&mut p, KEY_DELETE);
+    assert_eq!(p.query, "");
+    assert!(!p.search_selected);
+
+    // Typing replaces selected text even at max query length.
+    p.query = "a".repeat(QUERY_MAX);
+    input.key(&mut p, KEY_CTRL_A);
+    assert!(p.search_selected);
+    input.key(&mut p, 90);
+    assert_eq!(p.query, "z");
+    assert!(!p.search_selected);
+
+    // Escape ends editing, drops selection highlight, preserves query.
+    input.key(&mut p, KEY_CTRL_A);
+    assert!(p.search_selected);
+    input.key(&mut p, KEY_ESC);
+    assert!(!p.search);
+    assert!(!p.search_selected);
+    assert_eq!(p.query, "z");
+}
+
+#[test]
+fn search_ctrl_backspace_deletes_prev_word() {
+    let mut s = String::from("lucky kayle");
+    delete_prev_word(&mut s);
+    assert_eq!(s, "lucky ");
+    delete_prev_word(&mut s);
+    assert_eq!(s, "");
+    delete_prev_word(&mut s);
+    assert_eq!(s, "");
+
+    let mut s = String::from("a  b   ");
+    delete_prev_word(&mut s);
+    assert_eq!(s, "a  ");
+    delete_prev_word(&mut s);
+    assert_eq!(s, "");
+
+    let mut s = String::from("   ");
+    delete_prev_word(&mut s);
+    assert_eq!(s, "");
+
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    p.act(Action::Search, None, false);
+    p.query = "lucky kayle".into();
+    input.key(&mut p, KEY_CTRL_BACK);
+    assert_eq!(p.query, "lucky ");
+    input.key(&mut p, KEY_CTRL_A);
+    input.key(&mut p, KEY_CTRL_BACK);
+    assert_eq!(p.query, "");
+    assert!(!p.search_selected);
+}
+
+#[test]
+fn search_repeat_timing_state() {
+    assert_eq!(
+        RepeatRate::from_spi(0, 31),
+        RepeatRate {
+            delay: Duration::from_millis(250),
+            interval: Duration::from_millis(33),
+        }
+    );
+    assert_eq!(
+        RepeatRate::from_spi(1, 0),
+        RepeatRate {
+            delay: Duration::from_millis(500),
+            interval: Duration::from_millis(400),
+        }
+    );
+    assert_eq!(
+        RepeatRate::from_spi(3, 15),
+        RepeatRate {
+            delay: Duration::from_millis(1000),
+            interval: Duration::from_millis(63),
+        }
+    );
+    assert_eq!(
+        RepeatRate::from_spi(99, 99),
+        RepeatRate {
+            delay: Duration::from_millis(1000),
+            interval: Duration::from_millis(33),
+        }
+    );
+
+    let rate = RepeatRate::from_spi(0, 31);
+    let t0 = Instant::now();
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    p.act(Action::Search, None, false);
+    p.query = "kayle".into();
+
+    input.key_at(&mut p, KEY_BACK, t0, rate, || None);
+    assert_eq!(p.query, "kayl");
+    assert!(input.repeat.is_some());
+
+    // Not yet past initial repeat delay.
+    assert!(!input.tick_repeat(&mut p, t0 + Duration::from_millis(249), |vk| vk == KEY_BACK as i32));
+    assert_eq!(p.query, "kayl");
+
+    // Initial delay elapsed -> deletes 1 char.
+    assert!(input.tick_repeat(&mut p, t0 + Duration::from_millis(250), |vk| vk == KEY_BACK as i32));
+    assert_eq!(p.query, "kay");
+
+    // Next repeat interval elapsed -> deletes 1 more char.
+    assert!(input.tick_repeat(&mut p, t0 + Duration::from_millis(283), |vk| vk == KEY_BACK as i32));
+    assert_eq!(p.query, "ka");
+
+    // Releasing Backspace stops repeat immediately.
+    assert!(!input.tick_repeat(&mut p, t0 + Duration::from_millis(500), |_| false));
+    assert!(input.repeat.is_none());
+    assert_eq!(p.query, "ka");
+
+    // Ctrl+Backspace repeats while both Ctrl and Backspace are held, stops if Ctrl released.
+    p.query = "one two three".into();
+    input.key_at(&mut p, KEY_CTRL_BACK, t0, rate, || None);
+    assert_eq!(p.query, "one two ");
+    assert!(input.tick_repeat(
+        &mut p,
+        t0 + Duration::from_millis(250),
+        |vk| vk == KEY_BACK as i32 || vk == VK_CONTROL as i32,
+    ));
+    assert_eq!(p.query, "one ");
+    assert!(!input.tick_repeat(&mut p, t0 + Duration::from_millis(300), |vk| vk == KEY_BACK as i32));
+    assert!(input.repeat.is_none());
+    assert_eq!(p.query, "one ");
+
+    // Holding Backspace until empty clears repeat state.
+    p.query = "ab".into();
+    input.key_at(&mut p, KEY_BACK, t0, rate, || None);
+    assert_eq!(p.query, "a");
+    assert!(input.tick_repeat(&mut p, t0 + Duration::from_millis(250), |vk| vk == KEY_BACK as i32));
+    assert_eq!(p.query, "");
+    assert!(input.repeat.is_none());
+}
+
+#[test]
+fn search_paste_sanitizes_single_line_trimmed_and_capped() {
+    assert_eq!(
+        sanitize_paste("\n  Lucky\tKayle \r\nSecond line\x07", QUERY_MAX),
+        "Lucky Kayle"
+    );
+    assert_eq!(sanitize_paste("   \r\n  ", QUERY_MAX), "");
+    assert_eq!(sanitize_paste(&"x".repeat(50), QUERY_MAX).len(), QUERY_MAX);
+
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    let rate = RepeatRate::from_spi(0, 31);
+    let now = Instant::now();
+    p.act(Action::Search, None, false);
+    p.query = "old".into();
+    input.key_at(&mut p, KEY_CTRL_A, now, rate, || None);
+    // Empty paste does not wipe selected text.
+    input.key_at(&mut p, KEY_CTRL_V, now, rate, || Some("  \n ".into()));
+    assert_eq!(p.query, "old");
+    assert!(p.search_selected);
+    // Non-empty paste replaces selected text and clears selection.
+    input.key_at(&mut p, KEY_CTRL_V, now, rate, || Some("  Kayle\r\nExtra ".into()));
+    assert_eq!(p.query, "Kayle");
+    assert!(!p.search_selected);
+    // Appends up to QUERY_MAX when not selected.
+    input.key_at(&mut p, KEY_CTRL_V, now, rate, || Some("x".repeat(40)));
+    assert_eq!(p.query.chars().count(), QUERY_MAX);
+    assert!(p.query.starts_with("Kayle"));
+}
+
+#[test]
+fn search_clear_action_resets_query_and_offset() {
+    let mut p = Panel::default();
+    p.act(Action::Open(Tab::Explorer), None, false);
+    p.query = "kayle".into();
+    p.search_selected = true;
+    p.offsets[Tab::Explorer as usize] = 4;
+    p.act(Action::ClearSearch, None, false);
+    assert_eq!(p.query, "");
+    assert!(!p.search_selected);
+    assert_eq!(p.offsets[Tab::Explorer as usize], 0);
+}
+
+#[test]
+#[ignore = "Isolated off-screen overlay input probe: hold-Backspace repeat, Ctrl+A + Backspace, 0 ms focus loss, selection screenshot"]
+fn input_probe() {
+    unsafe {
+        let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+        let mut r = Renderer::create(true).unwrap();
+        let mut p = Panel::default();
+        p.configure(TftSettings {
+            enabled: true,
+            opacity: 100,
+            side: TftSide::Left,
+            scale: 100,
+            ..Default::default()
+        });
+        p.act(Action::Open(Tab::Explorer), None, false);
+        let mut input = Input::default();
+        present(&mut r, &p, &mut input, game).unwrap();
+
+        let hwnd = r.hwnd;
+        let foreground = GetForegroundWindow();
+        assert_ne!(foreground, hwnd);
+        let start = Instant::now();
+        let mut lost = Duration::ZERO;
+        let mut last = start;
+        let mut sample = || {
+            let now = Instant::now();
+            let cur = GetForegroundWindow();
+            assert_ne!(cur, hwnd, "overlay stole focus");
+            if !foreground.is_null() && cur != foreground {
+                lost += now - last;
+            }
+            last = now;
+        };
+        assert_eq!(
+            SendMessageW(hwnd, WM_MOUSEACTIVATE, foreground as usize, 0),
+            MA_NOACTIVATE as isize
+        );
+
+        // Helper to click a control without reading live user mouse buttons.
+        let click_at = |input: &mut Input, p: &mut Panel, a: Action| {
+            let l = layout(game, p);
+            let s = l.scale;
+            let [x, y, w, h] = input
+                .hits
+                .iter()
+                .rev()
+                .find(|(_, act)| *act == a)
+                .unwrap_or_else(|| panic!("Missing control {a:?}"))
+                .0;
+            let x = ((x + l.offset + w / 2) as f32 * s) as isize;
+            let y = ((y + h / 2) as f32 * s) as isize;
+            for msg in [WM_LBUTTONDOWN, WM_LBUTTONUP] {
+                assert_ne!(PostMessageW(hwnd, msg, 0, x | (y << 16)), 0);
+            }
+            assert!(input.poll_with(hwnd, p, game, Instant::now(), |_| false));
+        };
+
+        // Activate search via click and confirm all edit hotkeys registered.
+        click_at(&mut input, &mut p, Action::Search);
+        sample();
+        assert!(p.search);
+        for id in [KEY_BACK, KEY_DELETE, KEY_CTRL_A, KEY_CTRL_BACK, KEY_CTRL_V] {
+            assert!(input.keys.contains(&id), "missing hotkey {id:#x}");
+        }
+
+        // Type "lucky kayle" via WM_HOTKEY.
+        let type_str = |input: &mut Input, p: &mut Panel, s: &str| {
+            for b in s.bytes() {
+                let vk = b.to_ascii_uppercase() as usize;
+                assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, vk, (vk << 16) as isize), 0);
+            }
+            assert!(input.poll_with(hwnd, p, game, Instant::now(), |_| false));
+        };
+        type_str(&mut input, &mut p, "lucky kayle");
+        assert_eq!(p.query, "lucky kayle");
+        sample();
+
+        // Hold Backspace: initial WM_HOTKEY deletes 1 char, then poll_with repeats at system delay/rate.
+        let rate = RepeatRate::system();
+        let t0 = Instant::now();
+        assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, KEY_BACK as usize, (KEY_BACK << 16) as isize), 0);
+        assert!(input.poll_with(hwnd, &mut p, game, t0, |vk| vk == KEY_BACK as i32));
+        assert_eq!(p.query, "lucky kayl");
+        assert!(input.repeat.is_some());
+        let mut t = t0 + rate.delay;
+        for expected in ["lucky kay", "lucky ka", "lucky k", "lucky "] {
+            std::thread::sleep(Duration::from_millis(5));
+            sample();
+            assert!(input.poll_with(hwnd, &mut p, game, t, |vk| vk == KEY_BACK as i32));
+            assert_eq!(p.query, expected);
+            t += rate.interval;
+        }
+        assert!(!input.poll_with(hwnd, &mut p, game, t, |_| false));
+        assert!(input.repeat.is_none());
+
+        // Ctrl+Backspace deletes previous word.
+        assert_ne!(
+            PostMessageW(null_mut(), WM_HOTKEY, KEY_CTRL_BACK as usize, ((KEY_BACK << 16) | MOD_CONTROL) as isize),
+            0
+        );
+        assert!(input.poll_with(hwnd, &mut p, game, Instant::now(), |_| false));
+        assert_eq!(p.query, "");
+        sample();
+
+        // Type "kayle", Ctrl+A selects all, render & save screenshot under .research/overlay-input/.
+        type_str(&mut input, &mut p, "kayle");
+        assert_ne!(
+            PostMessageW(null_mut(), WM_HOTKEY, KEY_CTRL_A as usize, ((65 << 16) | MOD_CONTROL) as isize),
+            0
+        );
+        assert!(input.poll_with(hwnd, &mut p, game, Instant::now(), |_| false));
+        assert!(p.search && p.search_selected);
+        present(&mut r, &p, &mut input, game).unwrap();
+        assert!(input.hits.iter().any(|(_, a)| *a == Action::ClearSearch));
+        sample();
+
+        let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join(".research")
+            .join("overlay-input");
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let b = layout(game, &p).window;
+        let mut pixels = {
+            #[cfg(feature = "d2d")]
+            if let Some(g) = &r.gpu {
+                g.pixels().unwrap()
+            } else {
+                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
+                GdiFlush();
+                assert_ne!(
+                    GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
+                    0
+                );
+                bytes
+            }
+            #[cfg(not(feature = "d2d"))]
+            {
+                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
+                GdiFlush();
+                assert_ne!(
+                    GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
+                    0
+                );
+                bytes
+            }
+        };
+        for px in pixels.chunks_exact_mut(4) {
+            px.swap(0, 2);
+            for i in 0..3 {
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * [41, 51, 52][i] / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let shot_path = out_dir.join("explorer-selection.png");
+        image::save_buffer(&shot_path, &pixels, b.width as u32, b.height as u32, image::ColorType::Rgba8).unwrap();
+
+        // Ctrl+A + Backspace clears completely.
+        assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, KEY_BACK as usize, (KEY_BACK << 16) as isize), 0);
+        assert!(input.poll_with(hwnd, &mut p, game, Instant::now(), |_| false));
+        assert_eq!(p.query, "");
+        assert!(!p.search_selected);
+        sample();
+
+        // Clear button (x) clears text and stays in edit mode when already editing.
+        type_str(&mut input, &mut p, "sona");
+        present(&mut r, &p, &mut input, game).unwrap();
+        click_at(&mut input, &mut p, Action::ClearSearch);
+        assert_eq!(p.query, "");
+        assert!(p.search);
+        sample();
+
+        // Escape exits edit mode and releases all hotkeys.
+        assert_ne!(PostMessageW(null_mut(), WM_HOTKEY, KEY_ESC as usize, (KEY_ESC << 16) as isize), 0);
+        assert!(input.poll_with(hwnd, &mut p, game, Instant::now(), |_| false));
+        assert!(!p.search);
+        assert!(input.keys.is_empty());
+        sample();
+
+        println!(
+            "input_probe ok: delay={:?} interval={:?} focus_lost={:?} shot={}",
+            rate.delay,
+            rate.interval,
+            lost,
+            shot_path.display()
+        );
+        assert_eq!(lost, Duration::ZERO);
+        drop(r);
+    }
+}
