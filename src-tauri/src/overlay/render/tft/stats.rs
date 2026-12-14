@@ -1416,6 +1416,7 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
         style: None,
         difficulty: None,
         main_champion: None,
+        guide_carries: None,
         early_units: vec![],
         carousel: vec![],
         alt_builds: vec![],

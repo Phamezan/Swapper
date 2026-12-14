@@ -27,22 +27,30 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn face(&mut self, b: Box2, u: &Unit, hot: bool, edit: bool) -> Result<(), String> {
+    fn face(&mut self, b: Box2, u: &Unit, hot: bool, edit: bool, row_step: Option<i32>) -> Result<(), String> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
         let stars = if u.stars == Some(3) { 3 } else { 2 };
-        let d = (w / 3).min(11);
+        // In staggered rows the portrait tips interlock. Reserve disjoint
+        // horizontal bands for badges, including the item outline.
+        let (top, d, bottom, size) = if let Some(step) = row_step {
+            let d = (w / 5).min(10);
+            self.slab([x + (w - stars*d)/2 - 2, y, stars*d + 4, d + 1], 3, RAIL, None)?;
+            (y, d, y + step.min(h) - 2, w / 4)
+        } else {
+            let d = (w / 3).min(11);
+            (y - d + 2, d, y + h, (w / 3).min(16))
+        };
         for j in 0..stars {
             self.glyph(
-                [x + (w - stars * d) / 2 + j * d, y - d + 2, d, d],
+                [x + (w - stars * d) / 2 + j * d, top, d, d],
                 Glyph::Star,
                 0xffffd477,
             )?;
         }
-        let size = (w / 3).min(16);
         let left = x + (w - size * u.items.len().min(3) as i32) / 2;
         for (j, id) in u.items.iter().take(3).enumerate() {
-            let slot = [left + j as i32 * size, y + h - size, size, size];
+            let slot = [left + j as i32 * size, bottom - size, size, size];
             self.fill(inset(slot, -1), RAIL)?;
             self.icon(slot, id)?;
         }
@@ -82,7 +90,10 @@ impl Canvas<'_> {
             let b = cell(i);
             let hot = editable && self.hit([b[0], b[1], w, step], Cell(i)) && self.drag.is_none();
             if let Some(u) = units.iter().find(|u| u.board_index == Some(i)) {
-                self.face(b, u, hot, editable)?;
+                let crowded = units.iter().filter_map(|other| other.board_index).any(|j| {
+                    (i / 7).abs_diff(j / 7) == 1 && (cell(j)[0] - b[0]).abs() < w
+                });
+                self.face(b, u, hot, editable, crowded.then_some(step))?;
             } else {
                 self.polygon(self.rect(b), if hot { SAGE } else { 0xff434954 })?;
                 self.hex_pane(inset(b, 1), if hot { 0xff3c4734 } else { 0xff191e27 })?;
@@ -219,8 +230,7 @@ impl Canvas<'_> {
                 false,
             );
         }
-        let main = p.guide.as_ref().and_then(|g| g.main_champion.as_deref());
-        let team = ranked_units(&p.units, main);
+        let team = ranked_units(p);
         for (i, row) in team.chunks(12).enumerate() {
             let pitch = (400 / row.len() as i32).min(50);
             for (j, u) in row.iter().enumerate() {
@@ -230,6 +240,7 @@ impl Canvas<'_> {
                     u,
                     false,
                     false,
+                    None,
                 )?;
             }
         }
@@ -252,15 +263,15 @@ impl Canvas<'_> {
 
     fn ribbon(&mut self, y: i32) -> Result<(), String> {
         let p = self.panel;
-        let main = p.guide.as_ref().and_then(|g| g.main_champion.as_deref());
-        for (i, u) in ranked_units(&p.units, main).into_iter().filter(|u| !u.items.is_empty()).take(3).enumerate() {
+        for (i, u) in ranked_units(p).into_iter().take(3).enumerate() {
             let x = 2 + i as i32 * 141;
             let color = self.cost(&u.api_name);
             let hot = self.hit([x, y, 140, 48], Detail(u.api_name.clone()));
             self.wash([x, y, 140, 48], (color & 0xffffff) | 0x87000000, 0x18000000, true)?;
             self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
             self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
-            self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
+            let label = if u.items.is_empty() { [x+43, y, 94, 48] } else { [x+43, y+3, 94, 19] };
+            self.text(label, name(p, &u.api_name), 13, true, INK, false)?;
             for (j, id) in u.items.iter().take(3).enumerate() {
                 let b = [x+43+j as i32*21, y+23, 18, 18];
                 self.hit(b, Detail(id.clone()));
@@ -291,7 +302,7 @@ impl Canvas<'_> {
         self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
         self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
         self.board(213, 100, &p.units, true, short)?;
-        let traits = if p.units.iter().any(|u| !u.items.is_empty()) {
+        let traits = if !p.units.is_empty() {
             self.ribbon(y)?;
             y + 48
         } else { y };
@@ -444,10 +455,23 @@ impl Canvas<'_> {
     }
 }
 
-// Prefer the provider’s carry, then the most complete builds in provider order.
-fn ranked_units<'a>(units: &'a [Unit], main: Option<&str>) -> Vec<&'a Unit> {
+fn ranked_units(p: &Panel) -> Vec<&Unit> {
+    let carries = p.guide.as_ref().map_or(&[][..], |g| {
+        g.guide_carries.as_deref().unwrap_or(g.main_champion.as_slice())
+    });
+    let costs = p.catalog.as_ref().map(|c| &c.assets.champion_costs);
+    rank_board(&p.units, carries, costs)
+}
+
+fn rank_board<'a>(units: &'a [Unit], carries: &[String], costs: Option<&BTreeMap<String, u8>>) -> Vec<&'a Unit> {
+    use std::cmp::Reverse;
     let mut ranked: Vec<_> = units.iter().collect();
-    ranked.sort_by_key(|u| (u.items.is_empty(), Some(u.api_name.as_str()) != main, std::cmp::Reverse(u.items.len())));
+    // Stable sort preserves placement order, even after dragging to another hex.
+    ranked.sort_by_key(|u| {
+        let priority = carries.iter().position(|id| id == &u.api_name).unwrap_or(usize::MAX);
+        let cost = costs.and_then(|m| m.get(&u.api_name)).copied().unwrap_or(0);
+        (priority, Reverse((u.items.len(), cost, u.stars.unwrap_or(1))))
+    });
     ranked
 }
 
@@ -502,13 +526,23 @@ fn pool_rows(room: i32) -> usize {
 mod tests {
     use super::*;
     #[test]
-    fn ribbon_prioritizes_main_then_complete_builds() {
-        let units = [0, 1, 3, 3, 2].into_iter().enumerate().map(|(i, n)| Unit {
-            api_name: i.to_string(), items: vec!["item".into(); n], stars: None, board_index: None,
-        }).collect::<Vec<_>>();
-        let ids = |main| ranked_units(&units, main).into_iter().take(3).map(|u| u.api_name.as_str()).collect::<Vec<_>>();
-        assert_eq!(ids(Some("1")), ["1", "2", "3"]);
-        assert_eq!(ids(Some("0")), ["2", "3", "4"]);
+    fn ribbon_follows_named_carries_then_items_cost_stars_and_placement() {
+        let costs = [1, 5, 4, 4, 4, 5].into_iter().enumerate()
+            .map(|(i, cost)| (i.to_string(), cost)).collect();
+        let mut units: Vec<_> = [(3, 2), (1, 2), (3, 2), (3, 3), (3, 3), (0, 3)]
+            .into_iter().enumerate().map(|(i, (n, stars))| Unit {
+                api_name: i.to_string(), items: vec!["item".into(); n], stars: Some(stars),
+                board_index: Some(27 - i as u8),
+            }).collect();
+        let ids = |units: &[Unit], named: &[String]| rank_board(units, named, Some(&costs))
+            .into_iter().take(3).map(|u| u.api_name.clone()).collect::<Vec<_>>();
+        let named = ["5".into(), "1".into()];
+        assert_eq!(ids(&units, &named), ["5", "1", "3"]);
+        assert_eq!(ids(&units, &[]), ["3", "4", "2"]);
+        for u in &mut units { u.items.clear(); }
+        assert_eq!(ids(&units, &[]), ["5", "1", "3"]);
+        units.pop();
+        assert_eq!(ids(&units, &named), ["1", "3", "4"]);
     }
     #[test]
     fn strongest_metal_first() {

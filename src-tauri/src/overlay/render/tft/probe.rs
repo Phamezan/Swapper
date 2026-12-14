@@ -1195,6 +1195,26 @@ fn compositor_probe() {
             .max_by_key(|g| (g.name == "Vayne Graves", g.units.iter().filter(|u| u.items.len() >= 3).count().min(3),
                 !g.carousel.is_empty(), !g.stage_tips.is_empty(), g.units.len() == 8)).cloned();
         p.restore();
+        let guide = p.guide.take();
+        p.restore();
+        let c = p.catalog.as_ref().unwrap();
+        let mut ids: Vec<_> = c.assets.champion_cards.iter()
+            .filter(|(id, card)| c.shop_champion(id) && card.recommended.len() >= 3)
+            .map(|(id, _)| id.clone()).collect();
+        ids.sort_by_key(|id| c.assets.champion_costs[id]);
+        assert!(ids.len() >= 28);
+        for n in 0..28 {
+            let id = ids[n * ids.len() / 28].clone();
+            p.act(Action::Add(id), Some(n as u8), false);
+            p.units[n].stars = Some(if n % 3 == 0 { 3 } else { 2 });
+            assert_eq!(p.units[n].items.len(), 3);
+            assert_eq!(p.units[n].board_index, Some(n as u8));
+        }
+        save(&mut r, "full-board", &p, &mut input);
+        for u in &mut p.units { u.items.clear(); }
+        save(&mut r, "no-items", &p, &mut input);
+        p.guide = guide;
+        p.restore();
         save(&mut r, "planner", &p, &mut input);
         let pool = |input: &Input| input.hits.iter().filter_map(|(b, a)| {
             if let Action::Add(id) = a { Some((*b, id.clone())) } else { None }
