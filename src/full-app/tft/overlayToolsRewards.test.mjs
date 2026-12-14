@@ -137,6 +137,26 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
     { icon: "DA_Consumable_LesserChampionDuplicator", qty: null, name: "Lesser Champion Duplicator" },
     { icon: "reroll_default", qty: "6", name: "Shop reroll" },
   ]);
+
+  // R14 data fixes: rounded cheat-code odds, radiant chest icon, Pan+Spatula tokens, consistent titles, en dash.
+  const cheatStage3 = tools.sheets.find(s => s.id === "cheat-code").groups.find(g => g.title === "Stage 3");
+  assert.deepEqual(cheatStage3.rows.slice(0, 3).map(r => r.value), ["33.3%", "33.3%", "33.3%"]);
+
+  const orbs = tools.sheets.find(s => s.id === "orbs");
+  for (const g of orbs.groups) {
+    assert.match(g.title, /^(Prismatic|Gold|Blue|Silver) orb Stage (\d+–\d+|\d+\+)$/);
+    assert.ok(g.icon && hasArt(g.icon), `Missing orb group icon on ${g.title}`);
+  }
+  const radiantRow = orbs.groups[0].rows.find(r => r.label.includes("Radiant Lucky Item Chest"));
+  assert.equal(radiantRow.rewards[0].icon, "DA_RadiantLuckyItemChest");
+
+  for (const title of ["Gold orb Stage 2–3", "Gold orb Stage 4+"]) {
+    const panSpat = orbs.groups.find(g => g.title === title).rows.find(r => r.label.includes("Frying Pan or Spatula"));
+    assert.ok(panSpat.rewards.some(r => r.icon === "t_component_fryingpan"), `Missing pan in ${title}`);
+    assert.ok(panSpat.rewards.some(r => r.icon === "t_component_spatula"), `Missing spatula in ${title}`);
+  }
+  const silver5 = orbs.groups.find(g => g.title === "Silver orb Stage 5+");
+  assert.equal(silver5.rows[0].value, "–");
 });
 
 test("prismatic sheet has structured quests, completion rewards and parsed stage metadata", () => {

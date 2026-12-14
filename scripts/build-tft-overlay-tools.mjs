@@ -32,6 +32,7 @@ const ART_NAMES = {
   TFT_BlueGolem: "RNGolem",
   DA_GoldenEgg: "Golden Egg",
   DA_LuckyItemChest: "Lucky Item Chest",
+  DA_RadiantLuckyItemChest: "Radiant Lucky Item Chest",
   DA_MasterworkUpgrade: "Masterwork Upgrade",
   DA_RandomCompletedItem: "Random completed item",
   DA_RandomEmblem: "Random Emblem",
@@ -79,12 +80,16 @@ function icon(url) {
   return id;
 }
 const augmentIcon = id => icon(`${ACADEMY_AUGMENTS}/${id}.webp`);
-const group = (title, rows) => ({ title, rows });
+const group = (title, rows, groupIcon) => (groupIcon ? { title, icon: groupIcon, rows } : { title, rows });
 const row = (label, value = "", icons = [], rewardsList = []) => ({ label, value, icons, rewards: rewardsList });
 const normQty = q => (!q || q === "1" ? null : String(q));
 const KEEP_PHRASE = /\(Stage| or |^Radiant Lucky Item Chest$|^Artifact Item Anvil$|^Item Remover$/i;
 function prizeRewards(label, icons) {
-  const parts = label.split(/,\s*/);
+  const parts = label
+    .split(/,\s*/)
+    .flatMap(part => /^Frying Pan or Spatula$/i.test(part.trim())
+      ? ["Frying Pan (or Spatula)", "Spatula (or Frying Pan)"]
+      : [part]);
   if (parts.length === icons.length) {
     return icons.map((id, i) => {
       const part = parts[i].trim();
@@ -121,9 +126,13 @@ function prizeRewards(label, icons) {
 }
 const prize = r => {
   const icons = r.icons.map(icon).filter(Boolean);
-  return row(r.label, r.chance === "0%" ? "–" : r.chance, icons, prizeRewards(r.label, icons));
+  return row(r.label, r.chance === "0%" || r.chance === "—" ? "–" : r.chance, icons, prizeRewards(r.label, icons));
 };
-const loot = groups => groups.map(g => group(g.title || [g.value, g.note].filter(Boolean).join(", "), g.rows.map(prize)));
+const loot = groups => groups.map(g => group(
+  g.title || [g.value, g.note].filter(Boolean).join(", "),
+  g.rows.map(prize),
+  icon(g.icon),
+));
 function prizeIcons(entries) {
   return entries.map(({ kind, cost }) => icon(lootReward(kind === "champion" ? kind + cost : kind).icon)).filter(Boolean);
 }
@@ -271,7 +280,7 @@ const groups = {
   shop: [], pool: [], xp: [], "player-damage": [], "augment-odds": [],
   "golden-egg": [group("Hatch rewards", T.GOLDEN_EGG.map(prize))],
   "cheat-code": CHEAT_CODE_STAGES.map(g => group("Stage " + g.stage, [
-    ...g.codes.map(r => row(r.steps.map(s => s === "xp" ? "XP" : s[0].toUpperCase() + s.slice(1)).join(" → "), r.chance + "%")),
+    ...g.codes.map(r => row(r.steps.map(s => s === "xp" ? "XP" : s[0].toUpperCase() + s.slice(1)).join(" → "), Number(r.chance.toFixed(1)) + "%")),
     ...g.rewards.map((r, i) => row(rewards(r), tiers[i], prizeIcons(r), rewardItems(r))),
   ])),
   orbs: loot(T.ORB_GROUPS), pve: loot(T.PVE_GROUPS),

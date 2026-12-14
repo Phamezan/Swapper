@@ -2677,3 +2677,314 @@ fn prismatic_probe() {
 
     drop(r);
 }
+
+#[test]
+fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
+    let mut p = Panel::default();
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(WIDTH + CARD, 796).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+
+    let sheet_idx = |id: &str| tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
+    let draw = |p: &Panel, surface: &Surface| -> Vec<Hit> {
+        let mut canvas = paint::Canvas {
+            surface: paint::Target::Gdi(surface),
+            panel: p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height: 796,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            hover: None,
+            drag: None,
+        };
+        canvas.draw().unwrap();
+        for ([x, y, w, h], action) in &canvas.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= 796,
+                "clipped {action:?} at {x},{y} ({w}x{h})"
+            );
+        }
+        canvas.hits
+    };
+
+    // Pattern A: zero accordion Group hits; all rows render inline with reward token hits.
+    p.act(Action::Open(Tab::Tools), None, false);
+    for id in ["true-damage", "expected-unexpectedness", "solo-1-costs", "encounters"] {
+        p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx(id)))), None, false);
+        let hits = draw(&p, &surface);
+        assert!(
+            !hits.iter().any(|(_, a)| matches!(a, Action::Tool(tools::Edit::Group(_)))),
+            "Pattern A sheet {id} must not render accordion Group hits"
+        );
+        if id != "encounters" {
+            assert!(
+                hits.iter()
+                    .any(|(_, a)| matches!(a, Action::Tool(tools::Edit::Reward(_)) | Action::Detail(_))),
+                "Pattern A sheet {id} must register token hover hits"
+            );
+        }
+    }
+
+    // Pattern B: orbs chip strip + stage pills, keyboard Enter navigation, per-sheet persistence.
+    let orbs = sheet_idx("orbs");
+    let pve = sheet_idx("pve");
+    let cheat = sheet_idx("cheat-code");
+    let prismatic = sheet_idx("prismatic");
+
+    p.act(Action::Tool(tools::Edit::Open(Some(orbs))), None, false);
+    let hits = draw(&p, &surface);
+    assert!(!hits.iter().any(|(_, a)| matches!(a, Action::Tool(tools::Edit::Group(_)))));
+    assert_eq!(
+        hits.iter()
+            .filter(|(_, a)| matches!(a, Action::Tool(tools::Edit::Orb(_))))
+            .count(),
+        4,
+        "orbs should render 4 orb art chips"
+    );
+
+    // Use keyboard nav + Enter to select Gold orb (Orb(1)), then Stage 4+ (Select(2)).
+    let mut input = Input::default();
+    input.hits = hits;
+    let gold_idx = input
+        .hits
+        .iter()
+        .position(|(_, a)| *a == Action::Tool(tools::Edit::Orb(1)))
+        .unwrap();
+    input.nav = Some(gold_idx);
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[orbs]), 1);
+
+    input.hits = draw(&p, &surface);
+    let stage4_idx = input
+        .hits
+        .iter()
+        .position(|(_, a)| *a == Action::Tool(tools::Edit::Select(2)))
+        .unwrap();
+    input.nav = Some(stage4_idx);
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[orbs]), 2);
+
+    // Switch to pve and cheat-code, select non-default stages, verify no Group hits.
+    p.act(Action::Tool(tools::Edit::Open(Some(pve))), None, false);
+    let hits = draw(&p, &surface);
+    assert!(!hits.iter().any(|(_, a)| matches!(a, Action::Tool(tools::Edit::Group(_)))));
+    p.act(Action::Tool(tools::Edit::Select(3)), None, false);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[pve]), 3);
+
+    p.act(Action::Tool(tools::Edit::Open(Some(cheat))), None, false);
+    let hits = draw(&p, &surface);
+    assert!(!hits.iter().any(|(_, a)| matches!(a, Action::Tool(tools::Edit::Group(_)))));
+    p.act(Action::Tool(tools::Edit::Select(1)), None, false);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[cheat]), 1);
+
+    // Close and reopen sheets: selections persist per sheet.
+    p.act(Action::Tool(tools::Edit::Open(None)), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(orbs))), None, false);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[orbs]), 2);
+    p.act(Action::Tool(tools::Edit::Open(Some(pve))), None, false);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[pve]), 3);
+    p.act(Action::Tool(tools::Edit::Open(Some(cheat))), None, false);
+    assert_eq!(p.tools.selected_group(&tools::DATA.sheets[cheat]), 1);
+
+    // Prismatic Tour stays on R13-A dossier accordions.
+    p.act(Action::Tool(tools::Edit::Open(Some(prismatic))), None, false);
+    let hits = draw(&p, &surface);
+    assert_eq!(
+        hits.iter()
+            .filter(|(_, a)| matches!(a, Action::Tool(tools::Edit::Group(_))))
+            .count(),
+        5,
+        "prismatic must stay on its R13-A dossier accordions"
+    );
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D probe for R14 Pattern A & B sheets screenshots + idle/scroll CPU & RAM"]
+fn r14_sheets_probe() {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(".research")
+        .join("r14-sheets");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    drop(runtime);
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds {
+        x: -20000,
+        y: -20000,
+        width: 1920,
+        height: 1080,
+    };
+
+    let sheet_idx = |id: &str| tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("true-damage")))), None, false);
+
+    // Busy stand-in backdrop (colour mosaic + game blocks + tiled icons + text).
+    let win = layout(game, &p).window;
+    let bg = stand_in_background(win, Some(&p));
+    let mut bg_bytes = vec![0u8; (win.width * win.height * 4) as usize];
+    unsafe {
+        GdiFlush();
+        assert_ne!(
+            GetBitmapBits(
+                bg.surface.as_ref().unwrap().bitmap,
+                bg_bytes.len() as i32,
+                bg_bytes.as_mut_ptr().cast(),
+            ),
+            0
+        );
+    }
+    drop(bg);
+
+    let save = |r: &mut Renderer, name: &str, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let b = l.window;
+        assert_eq!((b.width, b.height), (win.width, win.height));
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let mut pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        for (j, px) in pixels.chunks_exact_mut(4).enumerate() {
+            px.swap(0, 2);
+            for i in 0..3 {
+                let back = bg_bytes[4 * j + (2 - i)] as u16;
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * back / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let path = out_dir.join(format!("{name}.png"));
+        image::save_buffer(
+            &path,
+            &pixels,
+            b.width as u32,
+            b.height as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        println!("saved {}", path.display());
+    };
+
+    // Pattern A: true-damage + expected-unexpectedness
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("true-damage")))), None, false);
+    input.hover = None;
+    save(&mut r, "true-damage", &p, &mut input);
+
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("expected-unexpectedness")))), None, false);
+    input.hover = None;
+    save(&mut r, "expected-unexpectedness", &p, &mut input);
+
+    // Pattern B: orbs (Gold Stage 2-3 showing Pan+Spatula & stage pills), pve (Stage 3 Wolves), cheat-code (Stage 3 rounded 33.3%)
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("orbs")))), None, false);
+    p.act(Action::Tool(tools::Edit::Orb(1)), None, false);
+    input.hover = None;
+    save(&mut r, "orbs", &p, &mut input);
+
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("pve")))), None, false);
+    p.act(Action::Tool(tools::Edit::Select(2)), None, false);
+    input.hover = None;
+    save(&mut r, "pve", &p, &mut input);
+
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("cheat-code")))), None, false);
+    p.act(Action::Tool(tools::Edit::Select(1)), None, false);
+    input.hover = None;
+    save(&mut r, "cheat-code", &p, &mut input);
+
+    // Measure idle CPU (2s, 20ms poll, no redraws) on Pattern B (orbs) and scroll CPU (2s) on Pattern A (true-damage).
+    let cores = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get) as f64;
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("orbs")))), None, false);
+    std::thread::sleep(Duration::from_millis(200));
+    present(&mut r, &p, &mut input, game).unwrap();
+    let idle_cpu0 = crate::overlay::probe::cpu_ms();
+    let idle_t0 = Instant::now();
+    let mut idle_redraws = 0usize;
+    while idle_t0.elapsed() < Duration::from_secs(2) {
+        let dirty = input.poll(r.hwnd, &mut p, game)
+            || r.gpu.as_ref().is_some_and(|g| g.animating());
+        if dirty {
+            present(&mut r, &p, &mut input, game).unwrap();
+            idle_redraws += 1;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let idle_cpu_ms = crate::overlay::probe::cpu_ms() - idle_cpu0;
+    let idle_elapsed_ms = idle_t0.elapsed().as_secs_f64() * 1000.0;
+    let idle_total_pct = idle_cpu_ms / (idle_elapsed_ms * cores) * 100.0;
+    let idle_core_pct = idle_cpu_ms / idle_elapsed_ms * 100.0;
+
+    p.act(Action::Tool(tools::Edit::Open(Some(sheet_idx("true-damage")))), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(input.scroll_limit > 0, "true-damage Pattern A should scroll");
+    let scroll_cpu0 = crate::overlay::probe::cpu_ms();
+    let scroll_t0 = Instant::now();
+    let mut scroll_frames = 0usize;
+    while scroll_t0.elapsed() < Duration::from_secs(2) {
+        let step = if (scroll_frames / 3) % 2 == 0 { 1 } else { -1 };
+        p.scroll(step, input.scroll_limit);
+        present(&mut r, &p, &mut input, game).unwrap();
+        scroll_frames += 1;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let scroll_cpu_ms = crate::overlay::probe::cpu_ms() - scroll_cpu0;
+    let scroll_elapsed_ms = scroll_t0.elapsed().as_secs_f64() * 1000.0;
+    let scroll_total_pct = scroll_cpu_ms / (scroll_elapsed_ms * cores) * 100.0;
+    let scroll_core_pct = scroll_cpu_ms / scroll_elapsed_ms * 100.0;
+
+    let mut sys = sysinfo::System::new();
+    let pid = sysinfo::Pid::from_u32(std::process::id());
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[pid]),
+        false,
+        sysinfo::ProcessRefreshKind::nothing().with_memory(),
+    );
+    let ram_mib = sys.process(pid).unwrap().memory() as f64 / (1024.0 * 1024.0);
+
+    println!(
+        "r14_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
+    );
+    assert!(ram_mib <= 105.0, "RAM budget exceeded: {ram_mib:.1} MiB > 105 MiB");
+    assert!(idle_total_pct <= 0.1, "Idle CPU budget exceeded: {idle_total_pct:.3}% > 0.1%");
+    assert!(scroll_total_pct <= 1.5, "Scroll CPU budget exceeded: {scroll_total_pct:.3}% > 1.5%");
+
+    drop(r);
+}

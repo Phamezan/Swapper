@@ -276,7 +276,7 @@ export const ORB_GROUPS: LootGroup[] = [
         "chance": "15%",
         "label": "Radiant Lucky Item Chest, 10× Gold Coin",
         "icons": [
-          "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_luckyitemchest.png",
+          LOOT_ICONS.radiantChest,
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/assistgivegold.png"
         ]
       },
@@ -295,7 +295,7 @@ export const ORB_GROUPS: LootGroup[] = [
   },
   {
     "id": "gold-orb-stages-2-3",
-    "title": "Gold orb Stages 2–3",
+    "title": "Gold orb Stage 2–3",
     "icon": "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-gold.png",
     "rows": [
       {
@@ -311,6 +311,7 @@ export const ORB_GROUPS: LootGroup[] = [
         "icons": [
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/assistgivegold.png",
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_component_fryingpan.png",
+          "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_component_spatula.png",
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_reforger.png"
         ]
       },
@@ -423,6 +424,7 @@ export const ORB_GROUPS: LootGroup[] = [
         "icons": [
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/assistgivegold.png",
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_component_fryingpan.png",
+          "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_component_spatula.png",
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/t_reforger.png",
           "https://tftflow.com/wp-content/uploads/tftImages/loot/icon/t_armorykeycomponent.png"
         ]
@@ -447,7 +449,7 @@ export const ORB_GROUPS: LootGroup[] = [
   },
   {
     "id": "blue-orb-stages-1-3",
-    "title": "Blue orb Stages 1–3",
+    "title": "Blue orb Stage 1–3",
     "icon": "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-blue.png",
     "rows": [
       {
@@ -539,7 +541,7 @@ export const ORB_GROUPS: LootGroup[] = [
   },
   {
     "id": "silver-orb-stages-1-2",
-    "title": "Silver orb Stages 1–2",
+    "title": "Silver orb Stage 1–2",
     "icon": "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-silver.png",
     "rows": [
       {
@@ -632,7 +634,7 @@ export const ORB_GROUPS: LootGroup[] = [
     "icon": "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-silver.png",
     "rows": [
       {
-        "chance": "—",
+        "chance": "–",
         "label": "Random 3-cost",
         "icons": [
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/doubleup_assistarmory_champ_3c.png"
@@ -1107,7 +1109,7 @@ export const PVE_GROUPS: LootGroup[] = [
   },
   {
     "id": "stages-6-elder-dragon",
-    "title": "Stages 6+ Elder Dragon",
+    "title": "Stage 6+ Elder Dragon",
     "rows": [
       {
         "chance": "66%",

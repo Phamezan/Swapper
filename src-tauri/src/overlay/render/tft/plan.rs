@@ -263,7 +263,13 @@ impl Panel {
                 self.offsets[Tab::Plan as usize] = 0;
             }
             Tool(edit) => {
-                if matches!(edit, super::tools::Edit::Open(_) | super::tools::Edit::Calculator(_)) {
+                if matches!(
+                    edit,
+                    super::tools::Edit::Open(_)
+                        | super::tools::Edit::Calculator(_)
+                        | super::tools::Edit::Select(_)
+                        | super::tools::Edit::Orb(_)
+                ) {
                     self.offsets[Tab::Tools as usize] = 0;
                 }
                 if matches!(edit, super::tools::Edit::Calculator(true))
