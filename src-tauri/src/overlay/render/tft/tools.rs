@@ -47,6 +47,20 @@ pub(super) struct Reward {
     pub qty: Option<String>,
     pub name: String,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(super) struct Goal {
+    #[serde(default)]
+    pub qty: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    pub text: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(super) struct Quest {
+    pub title: String,
+    #[serde(default)]
+    pub goals: Vec<Goal>,
+}
 #[derive(Deserialize)]
 pub(super) struct Row {
     pub label: String,
@@ -58,6 +72,12 @@ pub(super) struct Row {
     pub condition: String,
     pub unit: Option<String>,
     pub stars: Option<usize>,
+    #[serde(default)]
+    pub quest: Option<Quest>,
+    #[serde(default)]
+    pub stage: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 #[derive(Deserialize)]
 pub(super) struct Level {
@@ -87,6 +107,8 @@ pub(super) enum Edit {
 
 pub(super) struct Tools {
     pub sheet: Option<usize>,
+    #[cfg(test)]
+    pub fixture: Option<Sheet>,
     pub expanded: BTreeSet<usize>,
     pub tiers: [usize; 2],
     pub calculator: bool,
@@ -99,6 +121,8 @@ impl Default for Tools {
     fn default() -> Self {
         Self {
             sheet: None,
+            #[cfg(test)]
+            fixture: None,
             expanded: BTreeSet::new(),
             tiers: [0, 1],
             calculator: false,
@@ -229,4 +253,65 @@ fn row_rewards_deserialize_with_defaults() {
     let magic = DATA.sheets.iter().find(|s| s.id == "magic-roll").unwrap();
     assert!(magic.groups[0].rows.iter().all(|r| !r.rewards.is_empty()));
     assert!(magic.groups[0].rows[0].rewards[0].icon.is_none());
+}
+
+#[test]
+fn prismatic_quest_and_stage_deserialize_with_defaults() {
+    let legacy: Row = serde_json::from_str(
+        r#"{"label":"With 7 Heartsteel","value":"","icons":[]}"#,
+    )
+    .unwrap();
+    assert!(legacy.quest.is_none());
+    assert!(legacy.stage.is_none());
+    assert!(legacy.kind.is_none());
+
+    let quest_row: Row = serde_json::from_str(
+        r#"{
+            "label": "With 7 Ionic Spark",
+            "value": "",
+            "icons": [],
+            "quest": {
+                "title": "With 7 Ionic Spark",
+                "goals": [
+                    {"qty": "10", "icon": "combat", "text": "with 10 Ionic Spark fielded"},
+                    {"qty": null, "icon": "unknown-key", "text": "fallback goal"}
+                ]
+            }
+        }"#,
+    )
+    .unwrap();
+    let quest = quest_row.quest.unwrap();
+    assert_eq!(quest.title, "With 7 Ionic Spark");
+    assert_eq!(
+        quest.goals,
+        vec![
+            Goal {
+                qty: Some("10".into()),
+                icon: Some("combat".into()),
+                text: "with 10 Ionic Spark fielded".into(),
+            },
+            Goal {
+                qty: None,
+                icon: Some("unknown-key".into()),
+                text: "fallback goal".into(),
+            },
+        ]
+    );
+
+    let stage_row: Row = serde_json::from_str(
+        r#"{
+            "label": "Plus 3-2, 4-2, 2 gold",
+            "value": "",
+            "icons": ["assistgivegold"],
+            "stage": "3-2, 4-2",
+            "kind": "plus",
+            "rewards": [{"icon": "assistgivegold", "qty": "2", "name": "Gold"}]
+        }"#,
+    )
+    .unwrap();
+    assert_eq!(stage_row.stage.as_deref(), Some("3-2, 4-2"));
+    assert_eq!(stage_row.kind.as_deref(), Some("plus"));
+
+    let prismatic = DATA.sheets.iter().find(|s| s.id == "prismatic").unwrap();
+    assert_eq!(prismatic.groups.len(), 5);
 }

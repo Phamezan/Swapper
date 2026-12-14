@@ -2212,6 +2212,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         "cheat-code",
         "call-to-chaos",
         "true-damage",
+        "prismatic",
         "encounters",
         "solo-1-costs",
         "backline-blueprint",
@@ -2271,7 +2272,97 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
                 "golden-egg should register badged gold token"
             );
         }
+        if id == "prismatic" {
+            assert!(
+                token_hits
+                    .iter()
+                    .any(|(_, a)| *a == Action::Tool(tools::Edit::Reward("7× Gold".into()))),
+                "prismatic should register badged 7x Gold token"
+            );
+        }
     }
+
+    // Verify Prismatic Tour fallback when quest/stage metadata is absent and unknown icon keys appear.
+    let idx = tools::DATA.sheets.iter().position(|s| s.id == "prismatic").unwrap();
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+    p.tools.fixture = Some(prismatic_fallback_fixture());
+    p.tools.expanded.insert(1);
+    let mut canvas = paint::Canvas {
+        surface: paint::Target::Gdi(&surface),
+        panel: &p,
+        hits: vec![],
+        scale: 1.,
+        offset: 0,
+        gutter: CARD,
+        height: 796,
+        focus: None,
+        hover_index: None,
+        scrollbar: None,
+        hover: None,
+        drag: None,
+    };
+    canvas.draw().unwrap();
+    for ([x, y, w, h], action) in &canvas.hits {
+        assert!(
+            *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= 796,
+            "clipped {action:?} in prismatic fallback at {x},{y} ({w}x{h})"
+        );
+    }
+    p.tools.fixture = None;
+}
+
+fn prismatic_fallback_fixture() -> tools::Sheet {
+    serde_json::from_str(
+        r#"{
+            "id": "prismatic",
+            "category": "Set 19",
+            "title": "Prismatic Tour",
+            "tier": null,
+            "sources": "TFTAcademy / MetaTFT / Riot",
+            "image": "DA_19_KDAPrismaticTour",
+            "groups": [
+                {
+                    "title": "Heartsteel",
+                    "rows": [
+                        {"label": "Legacy quest blurb without quest object.", "value": "", "icons": []},
+                        {
+                            "label": "2-1 Base, 7 gold",
+                            "value": "",
+                            "icons": ["assistgivegold"],
+                            "rewards": [{"icon": "assistgivegold", "qty": "7", "name": "Gold"}]
+                        }
+                    ]
+                },
+                {
+                    "title": "Unknown Icon Test",
+                    "rows": [
+                        {
+                            "label": "Unknown icon test",
+                            "value": "",
+                            "icons": [],
+                            "quest": {
+                                "title": "Field 7 Units",
+                                "goals": [
+                                    {"qty": "10", "icon": "nonexistent-key", "text": "qty + text only"},
+                                    {"qty": "7", "icon": "gold", "text": "gold icon goal"}
+                                ]
+                            }
+                        },
+                        {
+                            "label": "3-2 Plus",
+                            "value": "",
+                            "icons": [],
+                            "stage": "3-2",
+                            "kind": "plus",
+                            "rewards": [{"icon": null, "qty": null, "name": "Sources disagree on the rest"}]
+                        }
+                    ]
+                }
+            ]
+        }"#,
+    )
+    .expect("valid fallback prismatic fixture")
 }
 
 #[cfg(feature = "d2d")]
@@ -2393,6 +2484,196 @@ fn tools_tokens_probe() {
             cpu_ms / elapsed_ms * 100.0,
         );
     }
+
+    drop(r);
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D probe for Prismatic Tour R13-A screenshots + idle/scroll CPU & RAM"]
+fn prismatic_probe() {
+    let stage = std::env::var("SWX_STAGE").unwrap_or_else(|_| "after".into());
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(".research")
+        .join("prismatic-r13a");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    drop(runtime);
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds {
+        x: -20000,
+        y: -20000,
+        width: 1920,
+        height: 1080,
+    };
+
+    let idx = tools::DATA.sheets.iter().position(|s| s.id == "prismatic").unwrap();
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+
+    // Build one busy stand-in backdrop (colour mosaic + game blocks + tiled icons + text).
+    let win = layout(game, &p).window;
+    let bg = stand_in_background(win, Some(&p));
+    let mut bg_bytes = vec![0u8; (win.width * win.height * 4) as usize];
+    unsafe {
+        GdiFlush();
+        assert_ne!(
+            GetBitmapBits(
+                bg.surface.as_ref().unwrap().bitmap,
+                bg_bytes.len() as i32,
+                bg_bytes.as_mut_ptr().cast(),
+            ),
+            0
+        );
+    }
+    drop(bg);
+
+    let save = |r: &mut Renderer, name: &str, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let b = l.window;
+        assert_eq!((b.width, b.height), (win.width, win.height));
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let mut pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        for (j, px) in pixels.chunks_exact_mut(4).enumerate() {
+            px.swap(0, 2);
+            for i in 0..3 {
+                let back = bg_bytes[4 * j + (2 - i)] as u16;
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * back / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let path = out_dir.join(format!("{stage}-{name}.png"));
+        image::save_buffer(
+            &path,
+            &pixels,
+            b.width as u32,
+            b.height as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        println!("saved {}", path.display());
+    };
+
+    if stage == "before" {
+        input.hover = None;
+        save(&mut r, "heartsteel", &p, &mut input);
+        p.act(Action::Tool(tools::Edit::Group(0)), None, false);
+        p.act(Action::Tool(tools::Edit::Group(1)), None, false);
+        p.act(Action::Tool(tools::Edit::Group(2)), None, false);
+        save(&mut r, "ionic-kda", &p, &mut input);
+        drop(r);
+        return;
+    }
+
+    // 1. Real tools.json: Heartsteel expanded + 4 collapsed + hover tooltip on 7x Gold.
+    p.tools.fixture = None;
+    p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    input.hover = Some(Action::Tool(tools::Edit::Reward("7× Gold".into())));
+    save(&mut r, "heartsteel", &p, &mut input);
+
+    // 2. Real tools.json: Ionic Spark + K/DA expanded, Heartsteel collapsed.
+    input.hover = None;
+    p.act(Action::Tool(tools::Edit::Group(0)), None, false);
+    p.act(Action::Tool(tools::Edit::Group(1)), None, false);
+    p.act(Action::Tool(tools::Edit::Group(2)), None, false);
+    save(&mut r, "ionic-kda", &p, &mut input);
+
+    // 3. Real tools.json: Pentakill + True Damage expanded.
+    p.act(Action::Tool(tools::Edit::Group(1)), None, false);
+    p.act(Action::Tool(tools::Edit::Group(2)), None, false);
+    p.act(Action::Tool(tools::Edit::Group(3)), None, false);
+    p.act(Action::Tool(tools::Edit::Group(4)), None, false);
+    save(&mut r, "pentakill-truedamage", &p, &mut input);
+
+    // 5. Measure idle CPU (2s, 20ms poll, no redraws) and scroll CPU (2s, all 5 groups expanded).
+    let cores = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get) as f64;
+    // Settle any pending 140ms hover/tab motion before idle window.
+    std::thread::sleep(Duration::from_millis(200));
+    present(&mut r, &p, &mut input, game).unwrap();
+    let idle_cpu0 = crate::overlay::probe::cpu_ms();
+    let idle_t0 = Instant::now();
+    let mut idle_redraws = 0usize;
+    while idle_t0.elapsed() < Duration::from_secs(2) {
+        let dirty = input.poll(r.hwnd, &mut p, game)
+            || r.gpu.as_ref().is_some_and(|g| g.animating());
+        if dirty {
+            present(&mut r, &p, &mut input, game).unwrap();
+            idle_redraws += 1;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let idle_cpu_ms = crate::overlay::probe::cpu_ms() - idle_cpu0;
+    let idle_elapsed_ms = idle_t0.elapsed().as_secs_f64() * 1000.0;
+    let idle_total_pct = idle_cpu_ms / (idle_elapsed_ms * cores) * 100.0;
+    let idle_core_pct = idle_cpu_ms / idle_elapsed_ms * 100.0;
+
+    for g in 0..5 {
+        p.tools.expanded.insert(g);
+    }
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(input.scroll_limit > 0, "all 5 expanded prismatic cards should scroll");
+    let scroll_cpu0 = crate::overlay::probe::cpu_ms();
+    let scroll_t0 = Instant::now();
+    let mut scroll_frames = 0usize;
+    while scroll_t0.elapsed() < Duration::from_secs(2) {
+        let step = if (scroll_frames / 3) % 2 == 0 { 1 } else { -1 };
+        p.scroll(step, input.scroll_limit);
+        present(&mut r, &p, &mut input, game).unwrap();
+        scroll_frames += 1;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let scroll_cpu_ms = crate::overlay::probe::cpu_ms() - scroll_cpu0;
+    let scroll_elapsed_ms = scroll_t0.elapsed().as_secs_f64() * 1000.0;
+    let scroll_total_pct = scroll_cpu_ms / (scroll_elapsed_ms * cores) * 100.0;
+    let scroll_core_pct = scroll_cpu_ms / scroll_elapsed_ms * 100.0;
+
+    let mut sys = sysinfo::System::new();
+    let pid = sysinfo::Pid::from_u32(std::process::id());
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[pid]),
+        false,
+        sysinfo::ProcessRefreshKind::nothing().with_memory(),
+    );
+    let ram_mib = sys.process(pid).unwrap().memory() as f64 / (1024.0 * 1024.0);
+
+    println!(
+        "prismatic_perf: ram={ram_mib:.1}MiB idle_cpu={idle_total_pct:.3}% (1core={idle_core_pct:.3}%, redraws={idle_redraws}) scroll_cpu={scroll_total_pct:.3}% (1core={scroll_core_pct:.3}%, frames={scroll_frames})"
+    );
+    assert!(ram_mib <= 105.0, "RAM budget exceeded: {ram_mib:.1} MiB > 105 MiB");
+    assert!(idle_total_pct <= 0.1, "Idle CPU budget exceeded: {idle_total_pct:.3}% > 0.1%");
+    assert!(scroll_total_pct <= 1.5, "Scroll CPU budget exceeded: {scroll_total_pct:.3}% > 1.5%");
 
     drop(r);
 }

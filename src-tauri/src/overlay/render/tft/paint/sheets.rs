@@ -32,7 +32,7 @@ impl Canvas<'_> {
             return self.rolls();
         }
         if let Some(i) = p.tools.sheet {
-            return self.sheet(&DATA.sheets[i]);
+            return self.sheet(active_sheet(p, i));
         }
         self.search(96, 400)?;
         let mut rows = Vec::new();
@@ -46,6 +46,11 @@ impl Canvas<'_> {
                         || g.rows.iter().any(|r| {
                             matches_query(&r.label, &p.query)
                                 || matches_query(&r.condition, &p.query)
+                                || r.stage.as_deref().is_some_and(|st| matches_query(st, &p.query))
+                                || r.quest.as_ref().is_some_and(|q| {
+                                    matches_query(&q.title, &p.query)
+                                        || q.goals.iter().any(|g| matches_query(&g.text, &p.query))
+                                })
                                 || r.rewards.iter().any(|item| matches_query(&item.name, &p.query))
                         })
                 });
@@ -162,6 +167,7 @@ impl Canvas<'_> {
                 }
                 Ok(())
             }
+            "prismatic" => self.prismatic(s),
             _ => self.rewards(s),
         }
     }
@@ -651,5 +657,912 @@ impl Canvas<'_> {
             self.level_row(y + j as i32 * pitch, pitch, r, true)?;
         }
         Ok(())
+    }
+}
+
+const PRISMATIC_CARD_X: i32 = 10;
+const PRISMATIC_CARD_W: i32 = 404;
+const PRISMATIC_INNER_X: i32 = 22;
+const PRISMATIC_INNER_W: i32 = 380;
+const PRISMATIC_GAP: i32 = 8;
+const PRISMATIC_COLLAPSED_H: i32 = 46;
+const PRISMATIC_STAGE_W: i32 = 86;
+const PRISMATIC_REWARD_X: i32 = PRISMATIC_INNER_X + PRISMATIC_STAGE_W;
+const PRISMATIC_REWARD_W: i32 = PRISMATIC_INNER_W - PRISMATIC_STAGE_W;
+
+#[derive(Clone, Copy)]
+enum Emblem<'a> {
+    Trait(&'a str),
+    Icon(&'a str),
+    Fallback,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GoalVisual {
+    Glyph(Glyph, u32),
+    GoldIcon,
+}
+
+fn prismatic_accent(title: &str, idx: usize) -> u32 {
+    match title {
+        "Heartsteel" => 0xffd5dee6,
+        "Ionic Spark" => 0xffe8a4ff,
+        "K/DA" => 0xfff284c6,
+        "Pentakill" => GOLD,
+        "True Damage" => 0xff8fd0e6,
+        _ => [0xffd5dee6, 0xffe8a4ff, 0xfff284c6, GOLD, 0xff8fd0e6][idx % 5],
+    }
+}
+
+fn prismatic_emblem<'a>(p: &'a Panel, g: &'a tools::Group) -> Emblem<'a> {
+    if let Some(id) = p.catalog.as_ref().and_then(|c| {
+        c.assets
+            .traits
+            .iter()
+            .find(|(_, a)| a.name.eq_ignore_ascii_case(&g.title))
+            .map(|(id, _)| id.as_str())
+    }) {
+        if p.icons.get(id).is_some_and(Option::is_some) {
+            return Emblem::Trait(id);
+        }
+    }
+    for r in &g.rows {
+        for id in r
+            .rewards
+            .iter()
+            .filter_map(|item| item.icon.as_deref())
+            .chain(r.icons.iter().map(String::as_str))
+        {
+            if p.icons.get(id).is_some_and(Option::is_some) {
+                return Emblem::Icon(id);
+            }
+        }
+    }
+    Emblem::Fallback
+}
+
+fn goal_visual(key: Option<&str>, accent: u32) -> Option<GoalVisual> {
+    match key?.trim() {
+        "combat" => Some(GoalVisual::Glyph(Glyph::Swords, accent)),
+        "damage-physical" => Some(GoalVisual::Glyph(Glyph::Bag, 0xffe06c4e)),
+        "damage-magic" => Some(GoalVisual::Glyph(Glyph::Wand, 0xff4ea8de)),
+        "mitigated" => Some(GoalVisual::Glyph(Glyph::Crest, 0xff5fcfb4)),
+        "heal" => Some(GoalVisual::Glyph(Glyph::Heart, 0xff6fd29a)),
+        "gold" => Some(GoalVisual::GoldIcon),
+        "star" => Some(GoalVisual::Glyph(Glyph::Star, 0xffffd477)),
+        "signature" => Some(GoalVisual::Glyph(Glyph::Crystal, 0xffe8a4ff)),
+        "units" => Some(GoalVisual::Glyph(Glyph::Group, 0xff8fd0e6)),
+        _ => None,
+    }
+}
+
+fn goal_tone(key: Option<&str>, accent: u32) -> u32 {
+    match goal_visual(key, accent) {
+        Some(GoalVisual::Glyph(_, c)) => c,
+        Some(GoalVisual::GoldIcon) => GOLD,
+        None => accent,
+    }
+}
+
+fn format_goal_qty(qty: Option<&str>, icon: Option<&str>) -> Option<String> {
+    let raw = qty?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if raw.ends_with('×') {
+        return Some(raw.to_owned());
+    }
+    let bytes = raw.as_bytes();
+    if bytes.len() >= 2
+        && matches!(bytes[bytes.len() - 1], b'x' | b'X')
+        && bytes[bytes.len() - 2].is_ascii_digit()
+    {
+        return Some(format!("{}×", &raw[..raw.len() - 1]));
+    }
+    if matches!(icon, Some("combat" | "gold" | "signature" | "units"))
+        && raw.bytes().all(|b| b.is_ascii_digit())
+    {
+        Some(format!("{raw}×"))
+    } else {
+        Some(raw.to_owned())
+    }
+}
+
+fn compact_qty(qty: &str) -> String {
+    if let Some(prefix) = qty.strip_suffix(",000") {
+        if !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit()) {
+            return format!("{prefix}k");
+        }
+    }
+    qty.to_owned()
+}
+
+struct StackedGoal {
+    qty: Option<String>,
+    qty_w: i32,
+    visual: Option<GoalVisual>,
+    tone: u32,
+    lines: Vec<String>,
+    h: i32,
+}
+
+enum QuestWell<'a> {
+    None,
+    StatGrid { cols: usize, cell_h: i32, goals: &'a [tools::Goal], h: i32 },
+    Stacked { goals: Vec<StackedGoal>, accent: u32, h: i32 },
+    Text { lines: Vec<String>, h: i32 },
+}
+
+enum StageKind {
+    Rail {
+        stage_lines: Vec<String>,
+        kind_label: Option<(&'static str, bool)>,
+        tokens: Vec<Vec<(usize, i32, i32)>>,
+        fallback: Vec<String>,
+    },
+    Legacy {
+        label_lines: Vec<String>,
+        tokens: Vec<Vec<(usize, i32, i32)>>,
+    },
+}
+
+struct StageLayout<'a> {
+    row: &'a tools::Row,
+    kind: StageKind,
+    h: i32,
+}
+
+struct PrismaticCard<'a> {
+    index: usize,
+    group: &'a tools::Group,
+    accent: u32,
+    expanded: bool,
+    head_h: i32,
+    sub_lines: Vec<String>,
+    well: QuestWell<'a>,
+    stages: Vec<StageLayout<'a>>,
+    h: i32,
+}
+
+impl Canvas<'_> {
+    fn prismatic(&mut self, s: &Sheet) -> Result<(), String> {
+        let top = 94;
+        let mut cards = Vec::with_capacity(s.groups.len());
+        for (i, g) in s.groups.iter().enumerate() {
+            cards.push(self.measure_prismatic_card(i, g)?);
+        }
+        let mut room = self.height - top - 8;
+        let visible = cards
+            .iter()
+            .rev()
+            .take_while(|c| {
+                room -= c.h + PRISMATIC_GAP;
+                room + PRISMATIC_GAP >= 0
+            })
+            .count()
+            .max(1);
+        let start = self.scroll_start(top, cards.len(), visible);
+        let mut y = top;
+        for card in cards.into_iter().skip(start) {
+            if y > top && y + card.h > self.height - 8 {
+                break;
+            }
+            if card.expanded {
+                self.draw_prismatic_expanded(y, &card)?;
+            } else {
+                self.draw_prismatic_collapsed(y, &card)?;
+            }
+            y += card.h + PRISMATIC_GAP;
+        }
+        Ok(())
+    }
+
+    fn measure_prismatic_card<'a>(
+        &self,
+        index: usize,
+        group: &'a tools::Group,
+    ) -> Result<PrismaticCard<'a>, String> {
+        let accent = prismatic_accent(&group.title, index);
+        let expanded = self.panel.tools.expanded.contains(&index);
+        if !expanded {
+            return Ok(PrismaticCard {
+                index,
+                group,
+                accent,
+                expanded: false,
+                head_h: PRISMATIC_COLLAPSED_H,
+                sub_lines: Vec::new(),
+                well: QuestWell::None,
+                stages: Vec::new(),
+                h: PRISMATIC_COLLAPSED_H,
+            });
+        }
+        let quest_row = group.rows.first();
+        let quest = quest_row.and_then(|r| r.quest.as_ref());
+        let sub_lines = if let Some(q) = quest.filter(|q| !q.title.trim().is_empty() && !q.goals.is_empty()) {
+            let mut lines = self.wrap(q.title.trim(), 302, 12)?;
+            lines.truncate(2);
+            lines
+        } else {
+            Vec::new()
+        };
+        let head_h = if sub_lines.is_empty() {
+            54
+        } else {
+            (33 + sub_lines.len() as i32 * 16 + 7).max(56)
+        };
+        let well = if let Some(q) = quest.filter(|q| !q.goals.is_empty()) {
+            let stat_grid = matches!(q.goals.len(), 3 | 4)
+                && q.goals
+                    .iter()
+                    .all(|g| g.qty.as_deref().is_some_and(|s| !s.trim().is_empty()));
+            if stat_grid {
+                let cols = if q.goals.len() == 4 { 2 } else { 3 };
+                let rows = q.goals.len().div_ceil(cols) as i32;
+                let cell_h = if cols == 2 { 50 } else { 54 };
+                QuestWell::StatGrid {
+                    cols,
+                    cell_h,
+                    goals: &q.goals,
+                    h: rows * cell_h,
+                }
+            } else {
+                let mut stacked = Vec::with_capacity(q.goals.len());
+                let mut total = 2;
+                for goal in &q.goals {
+                    let qty = format_goal_qty(goal.qty.as_deref(), goal.icon.as_deref());
+                    let qty_w = if let Some(qs) = &qty {
+                        let tw = self
+                            .font()?
+                            .width(qs, self.px(15))
+                            .map_err(|e| e.to_string())?;
+                        ((tw / self.scale).ceil() as i32 + 14).clamp(30, 116)
+                    } else {
+                        0
+                    };
+                    let visual = goal_visual(goal.icon.as_deref(), accent);
+                    let tone = goal_tone(goal.icon.as_deref(), accent);
+                    let prefix_w =
+                        if qty_w > 0 { qty_w + 8 } else { 0 } + if visual.is_some() { 22 } else { 0 };
+                    let text_w = (360 - prefix_w).max(60);
+                    let lines = self.wrap(&goal.text, text_w, 13)?;
+                    let h = (lines.len().max(1) as i32 * 18 + 14).max(38);
+                    total += h;
+                    stacked.push(StackedGoal {
+                        qty,
+                        qty_w,
+                        visual,
+                        tone,
+                        lines,
+                        h,
+                    });
+                }
+                let primary = stacked.first().map_or(accent, |g| g.tone);
+                QuestWell::Stacked {
+                    goals: stacked,
+                    accent: primary,
+                    h: total,
+                }
+            }
+        } else {
+            let text = quest
+                .map(|q| q.title.trim())
+                .filter(|s| !s.is_empty())
+                .or_else(|| quest_row.map(|r| r.label.trim()).filter(|s| !s.is_empty()));
+            if let Some(text) = text {
+                let lines = self.wrap(text, 360, 13)?;
+                let h = (lines.len().max(1) as i32 * 18 + 16).max(36);
+                QuestWell::Text { lines, h }
+            } else {
+                QuestWell::None
+            }
+        };
+        let well_h = match &well {
+            QuestWell::None => 0,
+            QuestWell::StatGrid { h, .. }
+            | QuestWell::Stacked { h, .. }
+            | QuestWell::Text { h, .. } => *h,
+        };
+        let mut stages = Vec::new();
+        let mut stages_h = 0;
+        for row in group.rows.iter().skip(1) {
+            let layout = if let Some(st) = row
+                .stage
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let display = st.replace(", ", " · ");
+                let stage_lines = self.wrap(&display, 68, 13)?;
+                let kind_label = match row.kind.as_deref().map(str::trim) {
+                    Some("plus") => Some(("Plus", true)),
+                    Some("base") => Some(("Base", false)),
+                    _ => None,
+                };
+                let stage_h = stage_lines.len().max(1) as i32 * 17
+                    + if kind_label.is_some() { 16 } else { 0 };
+                let tokens = if !row.rewards.is_empty() {
+                    self.reward_token_rows(&row.rewards, PRISMATIC_REWARD_W)?
+                } else {
+                    Vec::new()
+                };
+                let tokens_h = if tokens.is_empty() {
+                    0
+                } else {
+                    tokens.len() as i32 * REWARD_ICON
+                        + tokens.len().saturating_sub(1) as i32 * REWARD_ROW_GAP
+                };
+                let fallback = if tokens.is_empty() {
+                    self.wrap(&row.label, PRISMATIC_REWARD_W, 13)?
+                } else {
+                    Vec::new()
+                };
+                let content_h = tokens_h.max(fallback.len() as i32 * 18);
+                let h = stage_h.max(content_h) + 14;
+                StageLayout {
+                    row,
+                    kind: StageKind::Rail {
+                        stage_lines,
+                        kind_label,
+                        tokens,
+                        fallback,
+                    },
+                    h: h.max(48),
+                }
+            } else {
+                let label_lines = self.wrap(&row.label, PRISMATIC_INNER_W, 12)?;
+                let tokens = if !row.rewards.is_empty() {
+                    self.reward_token_rows(&row.rewards, PRISMATIC_INNER_W)?
+                } else {
+                    Vec::new()
+                };
+                let tokens_h = if tokens.is_empty() {
+                    0
+                } else {
+                    tokens.len() as i32 * REWARD_ICON
+                        + tokens.len().saturating_sub(1) as i32 * REWARD_ROW_GAP
+                };
+                let gap = if !label_lines.is_empty() && tokens_h > 0 { 6 } else { 0 };
+                let h = 8 + label_lines.len() as i32 * 16 + gap + tokens_h + 8;
+                StageLayout {
+                    row,
+                    kind: StageKind::Legacy {
+                        label_lines,
+                        tokens,
+                    },
+                    h: h.max(44),
+                }
+            };
+            stages_h += layout.h;
+            stages.push(layout);
+        }
+        let h = head_h
+            + if well_h > 0 { 10 + well_h } else { 0 }
+            + if stages_h > 0 { 6 + stages_h } else { 0 }
+            + 8;
+        Ok(PrismaticCard {
+            index,
+            group,
+            accent,
+            expanded: true,
+            head_h,
+            sub_lines,
+            well,
+            stages,
+            h,
+        })
+    }
+
+    fn draw_prismatic_emblem(
+        &self,
+        b: Box2,
+        radius: i32,
+        pad: i32,
+        accent: u32,
+        emblem: Emblem<'_>,
+    ) -> Result<(), String> {
+        match emblem {
+            Emblem::Trait(id) => {
+                self.slab(b, radius, accent, Some(0x52ffffff))?;
+                self.icon(inset(b, pad), id)
+            }
+            Emblem::Icon(id) => {
+                self.slab(b, radius, DEEP_WELL, Some((accent & 0xffffff) | 0x88000000))?;
+                self.icon(inset(b, 2), id)
+            }
+            Emblem::Fallback => {
+                self.slab(b, radius, DEEP_WELL, Some((accent & 0xffffff) | 0x88000000))?;
+                self.glyph(inset(b, pad), Glyph::Crystal, accent)
+            }
+        }
+    }
+
+    fn draw_goal_visual(&self, b: Box2, vis: GoalVisual) -> Result<(), String> {
+        match vis {
+            GoalVisual::Glyph(g, color) => self.glyph(b, g, color),
+            GoalVisual::GoldIcon => {
+                if self.panel.icons.get("assistgivegold").is_some_and(Option::is_some) {
+                    self.icon(b, "assistgivegold")
+                } else {
+                    self.glyph(b, Glyph::Coin, GOLD)
+                }
+            }
+        }
+    }
+
+    fn draw_prismatic_collapsed(&mut self, y: i32, card: &PrismaticCard<'_>) -> Result<(), String> {
+        let b = [PRISMATIC_CARD_X, y, PRISMATIC_CARD_W, card.h];
+        let hot = self.hit(b, Tool(Edit::Group(card.index)));
+        self.pane(
+            b,
+            6,
+            if hot { HOVER } else { RAISED },
+            Some(if hot { SAGE } else { SLAB_LINE }),
+        )?;
+        let emblem = prismatic_emblem(self.panel, card.group);
+        self.draw_prismatic_emblem([PRISMATIC_CARD_X + 10, y + 10, 26, 26], 4, 4, card.accent, emblem)?;
+        let title_w = ((self
+            .font()?
+            .width(&card.group.title, self.px(14))
+            .map_err(|e| e.to_string())?
+            / self.scale)
+            .ceil() as i32
+            + 6)
+        .min(160);
+        self.text(
+            [PRISMATIC_CARD_X + 44, y, title_w, card.h],
+            &card.group.title,
+            14,
+            true,
+            if hot { SAGE } else { INK },
+            false,
+        )?;
+        let peek_left = PRISMATIC_CARD_X + 44 + title_w + 8;
+        let peek_right = PRISMATIC_CARD_X + PRISMATIC_CARD_W - 28;
+        let max_peek = peek_right - peek_left;
+        if let Some(q) = card
+            .group
+            .rows
+            .first()
+            .and_then(|r| r.quest.as_ref())
+            .filter(|q| !q.goals.is_empty() && max_peek >= 80)
+        {
+            self.draw_prismatic_peek(y + 11, peek_right, max_peek, card.accent, &q.goals)?;
+        }
+        self.glyph(
+            [PRISMATIC_CARD_X + PRISMATIC_CARD_W - 24, y + 15, 16, 16],
+            Glyph::Next,
+            if hot { SAGE } else { MUTED },
+        )
+    }
+
+    fn draw_prismatic_peek(
+        &self,
+        y: i32,
+        right: i32,
+        max_w: i32,
+        accent: u32,
+        goals: &[tools::Goal],
+    ) -> Result<(), String> {
+        let all_qty = matches!(goals.len(), 3 | 4)
+            && goals
+                .iter()
+                .all(|g| g.qty.as_deref().is_some_and(|s| !s.trim().is_empty()));
+        if all_qty {
+            let mut parts = Vec::with_capacity(goals.len());
+            let mut total = 14;
+            for (i, goal) in goals.iter().enumerate() {
+                let qty = compact_qty(goal.qty.as_deref().unwrap_or("").trim());
+                let vis = goal_visual(goal.icon.as_deref(), accent);
+                let tone = goal_tone(goal.icon.as_deref(), accent);
+                let qw = (self
+                    .font()?
+                    .width(&qty, self.px(12))
+                    .map_err(|e| e.to_string())?
+                    / self.scale)
+                    .ceil() as i32
+                    + 2;
+                let iw = if vis.is_some() { 14 } else { 0 };
+                let seg_w = iw + qw;
+                if i > 0 {
+                    total += 8;
+                }
+                total += seg_w;
+                parts.push((qty, vis, tone, iw, qw));
+            }
+            if total <= max_w {
+                let px = right - total;
+                self.slab([px, y, total, 24], 4, DEEP_WELL, Some(0x22ffffff))?;
+                let mut cx = px + 7;
+                for (i, (qty, vis, tone, iw, qw)) in parts.into_iter().enumerate() {
+                    if i > 0 {
+                        cx += 8;
+                    }
+                    if let Some(v) = vis {
+                        self.draw_goal_visual([cx, y + 6, 12, 12], v)?;
+                    }
+                    self.text([cx + iw, y, qw, 24], &qty, 12, true, tone, false)?;
+                    cx += iw + qw;
+                }
+                return Ok(());
+            }
+        }
+        let goal = &goals[0];
+        let qty = format_goal_qty(goal.qty.as_deref(), goal.icon.as_deref());
+        let vis = goal_visual(goal.icon.as_deref(), accent);
+        let tone = goal_tone(goal.icon.as_deref(), accent);
+        let qw = if let Some(qs) = &qty {
+            (self
+                .font()?
+                .width(qs, self.px(12))
+                .map_err(|e| e.to_string())?
+                / self.scale)
+                .ceil() as i32
+                + 4
+        } else {
+            0
+        };
+        let iw = if vis.is_some() { 16 } else { 0 };
+        let tw = (self
+            .font()?
+            .measure(&goal.text, self.px(12), false)
+            .map_err(|e| e.to_string())?
+            / self.scale)
+            .ceil() as i32
+            + 4;
+        let w = (14 + qw + iw + tw).min(max_w);
+        let px = right - w;
+        self.slab([px, y, w, 24], 4, DEEP_WELL, Some(0x22ffffff))?;
+        let mut cx = px + 7;
+        if let Some(qs) = &qty {
+            self.text([cx, y, qw, 24], qs, 12, true, tone, false)?;
+            cx += qw;
+        }
+        if let Some(v) = vis {
+            self.draw_goal_visual([cx, y + 6, 12, 12], v)?;
+            cx += iw;
+        }
+        let rem = (right - 6 - cx).max(16);
+        self.label([cx, y, rem, 24], &goal.text, 12, MUTED, false)
+    }
+
+    fn draw_prismatic_expanded(&mut self, y: i32, card: &PrismaticCard<'_>) -> Result<(), String> {
+        let card_b = [PRISMATIC_CARD_X, y, PRISMATIC_CARD_W, card.h];
+        self.pane(card_b, 6, RAISED, Some(0x38ffffff))?;
+        self.wash(
+            [PRISMATIC_CARD_X + 2, y + 1, PRISMATIC_CARD_W - 4, 2],
+            0xfff284c6,
+            0xff8fd0e6,
+            true,
+        )?;
+        let head_b = [PRISMATIC_CARD_X, y, PRISMATIC_CARD_W, card.head_h];
+        let hot = self.hit(head_b, Tool(Edit::Group(card.index)));
+        self.wash(
+            [PRISMATIC_CARD_X + 1, y + 3, 240, card.head_h - 3],
+            (card.accent & 0xffffff) | 0x22000000,
+            0,
+            true,
+        )?;
+        if hot {
+            self.fill(
+                [PRISMATIC_CARD_X + 1, y + 3, PRISMATIC_CARD_W - 2, card.head_h - 4],
+                0x10ffffff,
+            )?;
+        }
+        let emblem = prismatic_emblem(self.panel, card.group);
+        self.draw_prismatic_emblem(
+            [PRISMATIC_INNER_X, y + (card.head_h - 40) / 2, 40, 40],
+            6,
+            6,
+            card.accent,
+            emblem,
+        )?;
+        let title_y = if card.sub_lines.is_empty() {
+            y + (card.head_h - 22) / 2
+        } else {
+            y + 9
+        };
+        self.text(
+            [PRISMATIC_INNER_X + 50, title_y, 302, 22],
+            &card.group.title,
+            16,
+            true,
+            if hot { SAGE } else { INK },
+            false,
+        )?;
+        for (j, line) in card.sub_lines.iter().enumerate() {
+            self.label(
+                [PRISMATIC_INNER_X + 50, y + 32 + j as i32 * 16, 302, 16],
+                line,
+                12,
+                MUTED,
+                false,
+            )?;
+        }
+        self.glyph(
+            [
+                PRISMATIC_CARD_X + PRISMATIC_CARD_W - 26,
+                y + (card.head_h - 16) / 2,
+                16,
+                16,
+            ],
+            Glyph::Down,
+            if hot { SAGE } else { MUTED },
+        )?;
+        self.fill(
+            [PRISMATIC_CARD_X + 1, y + card.head_h - 1, PRISMATIC_CARD_W - 2, 1],
+            0x18ffffff,
+        )?;
+
+        let mut cy = y + card.head_h;
+        match &card.well {
+            QuestWell::None => {}
+            QuestWell::StatGrid {
+                cols,
+                cell_h,
+                goals,
+                h,
+            } => {
+                cy += 10;
+                self.slab([PRISMATIC_INNER_X, cy, PRISMATIC_INNER_W, *h], 4, DEEP_WELL, Some(0x24ffffff))?;
+                let cols_i = *cols as i32;
+                let base_w = PRISMATIC_INNER_W / cols_i;
+                for (idx, goal) in goals.iter().enumerate() {
+                    let col = (idx % *cols) as i32;
+                    let row = (idx / *cols) as i32;
+                    let cx = PRISMATIC_INNER_X + col * base_w;
+                    let cw = if col == cols_i - 1 {
+                        PRISMATIC_INNER_X + PRISMATIC_INNER_W - cx
+                    } else {
+                        base_w
+                    };
+                    let ry = cy + row * cell_h;
+                    let vis = goal_visual(goal.icon.as_deref(), card.accent);
+                    let tone = goal_tone(goal.icon.as_deref(), card.accent);
+                    if row > 0 {
+                        self.fill([cx + 1, ry, cw - 2, 1], 0x18ffffff)?;
+                    }
+                    if col > 0 {
+                        self.fill([cx, ry + 2, 1, cell_h - 4], 0x18ffffff)?;
+                    }
+                    self.fill([cx + 1, ry + 1, cw - 2, 2], (tone & 0xffffff) | 0xbb000000)?;
+                    let mut lx = cx + 10;
+                    if let Some(v) = vis {
+                        self.draw_goal_visual([lx, ry + 9, 13, 13], v)?;
+                        lx += 18;
+                    }
+                    self.label(
+                        [lx, ry + 7, (cx + cw - 8 - lx).max(20), 17],
+                        &goal.text,
+                        12,
+                        TEXT_3,
+                        false,
+                    )?;
+                    self.text(
+                        [cx + 10, ry + 25, cw - 18, 22],
+                        goal.qty.as_deref().unwrap_or(""),
+                        18,
+                        true,
+                        tone,
+                        false,
+                    )?;
+                }
+                cy += *h;
+            }
+            QuestWell::Stacked { goals, accent, h } => {
+                cy += 10;
+                self.slab([PRISMATIC_INNER_X, cy, PRISMATIC_INNER_W, *h], 4, DEEP_WELL, Some(0x24ffffff))?;
+                self.fill(
+                    [PRISMATIC_INNER_X + 1, cy + 1, PRISMATIC_INNER_W - 2, 2],
+                    (*accent & 0xffffff) | 0xbb000000,
+                )?;
+                let mut gy = cy + 2;
+                let single = goals.len() == 1;
+                for (idx, item) in goals.iter().enumerate() {
+                    if idx > 0 {
+                        self.fill([PRISMATIC_INNER_X + 8, gy, PRISMATIC_INNER_W - 16, 1], 0x18ffffff)?;
+                    }
+                    let row_cy = gy + item.h / 2;
+                    let mut gx = PRISMATIC_INNER_X + 10;
+                    if let Some(qs) = &item.qty {
+                        let pill = [gx, row_cy - 12, item.qty_w, 24];
+                        self.slab(
+                            pill,
+                            4,
+                            (item.tone & 0xffffff) | 0x22000000,
+                            Some((item.tone & 0xffffff) | 0x66000000),
+                        )?;
+                        self.text(pill, qs, 15, true, item.tone, true)?;
+                        gx += item.qty_w + 8;
+                    }
+                    if let Some(v) = item.visual {
+                        self.draw_goal_visual([gx, row_cy - 8, 16, 16], v)?;
+                        gx += 22;
+                    }
+                    let text_w = (PRISMATIC_INNER_X + PRISMATIC_INNER_W - 10 - gx).max(40);
+                    let top = gy + (item.h - item.lines.len().max(1) as i32 * 18) / 2;
+                    for (j, line) in item.lines.iter().enumerate() {
+                        self.text(
+                            [gx, top + j as i32 * 18, text_w, 18],
+                            line,
+                            13,
+                            single,
+                            INK,
+                            false,
+                        )?;
+                    }
+                    gy += item.h;
+                }
+                cy += *h;
+            }
+            QuestWell::Text { lines, h } => {
+                cy += 10;
+                self.slab([PRISMATIC_INNER_X, cy, PRISMATIC_INNER_W, *h], 4, DEEP_WELL, Some(0x24ffffff))?;
+                self.fill(
+                    [PRISMATIC_INNER_X + 1, cy + 1, PRISMATIC_INNER_W - 2, 2],
+                    (card.accent & 0xffffff) | 0xbb000000,
+                )?;
+                let top = cy + (*h - lines.len().max(1) as i32 * 18) / 2;
+                for (j, line) in lines.iter().enumerate() {
+                    self.label(
+                        [PRISMATIC_INNER_X + 10, top + j as i32 * 18, PRISMATIC_INNER_W - 20, 18],
+                        line,
+                        13,
+                        INK,
+                        false,
+                    )?;
+                }
+                cy += *h;
+            }
+        }
+
+        if !card.stages.is_empty() {
+            cy += 6;
+            let count = card.stages.len();
+            for (idx, stage) in card.stages.iter().enumerate() {
+                if idx > 0 {
+                    self.fill([PRISMATIC_INNER_X, cy, PRISMATIC_INNER_W, 1], 0x16ffffff)?;
+                }
+                match &stage.kind {
+                    StageKind::Rail {
+                        stage_lines,
+                        kind_label,
+                        tokens,
+                        fallback,
+                    } => {
+                        let stage_h = stage_lines.len().max(1) as i32 * 17
+                            + if kind_label.is_some() { 16 } else { 0 };
+                        let st_top = cy + (stage.h - stage_h) / 2;
+                        let node_cy = st_top + 8;
+                        if idx + 1 < count {
+                            let next = &card.stages[idx + 1];
+                            let next_stage_h = match &next.kind {
+                                StageKind::Rail { stage_lines, kind_label, .. } => {
+                                    stage_lines.len().max(1) as i32 * 17
+                                        + if kind_label.is_some() { 16 } else { 0 }
+                                }
+                                StageKind::Legacy { .. } => 0,
+                            };
+                            let next_cy = cy + stage.h + (next.h - next_stage_h) / 2 + 8;
+                            self.fill(
+                                [PRISMATIC_INNER_X + 4, node_cy + 6, 1, (next_cy - node_cy - 12).max(4)],
+                                0x32ffffff,
+                            )?;
+                        }
+                        if kind_label.is_some_and(|(_, plus)| plus) {
+                            self.diamond([PRISMATIC_INNER_X, node_cy - 4, 9, 9], 0xffe8a4ff)?;
+                        } else {
+                            self.slab([PRISMATIC_INNER_X + 1, node_cy - 4, 7, 7], 4, MUTED, None)?;
+                        }
+                        for (j, line) in stage_lines.iter().enumerate() {
+                            self.text(
+                                [PRISMATIC_INNER_X + 14, st_top + j as i32 * 17, 68, 17],
+                                line,
+                                13,
+                                true,
+                                INK,
+                                false,
+                            )?;
+                        }
+                        if let Some((label, plus)) = kind_label {
+                            self.text(
+                                [
+                                    PRISMATIC_INNER_X + 14,
+                                    st_top + stage_lines.len().max(1) as i32 * 17,
+                                    68,
+                                    16,
+                                ],
+                                label,
+                                12,
+                                *plus,
+                                if *plus { 0xffe8a4ff } else { TEXT_3 },
+                                false,
+                            )?;
+                        }
+                        if !tokens.is_empty() {
+                            let tokens_h = tokens.len() as i32 * REWARD_ICON
+                                + tokens.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                            let mut ty = cy + (stage.h - tokens_h) / 2;
+                            for row in tokens {
+                                let mut tx = PRISMATIC_REWARD_X;
+                                for &(ri, w, pill_w) in row {
+                                    self.reward_token(tx, ty, w, pill_w, &stage.row.rewards[ri])?;
+                                    tx += w + REWARD_GAP;
+                                }
+                                ty += REWARD_ICON + REWARD_ROW_GAP;
+                            }
+                        } else {
+                            let top = cy + (stage.h - fallback.len().max(1) as i32 * 18) / 2;
+                            for (j, line) in fallback.iter().enumerate() {
+                                self.label(
+                                    [PRISMATIC_REWARD_X, top + j as i32 * 18, PRISMATIC_REWARD_W, 18],
+                                    line,
+                                    13,
+                                    MUTED,
+                                    false,
+                                )?;
+                            }
+                        }
+                    }
+                    StageKind::Legacy {
+                        label_lines,
+                        tokens,
+                    } => {
+                        let mut ry = cy + 8;
+                        for line in label_lines {
+                            self.label([PRISMATIC_INNER_X, ry, PRISMATIC_INNER_W, 16], line, 12, MUTED, false)?;
+                            ry += 16;
+                        }
+                        if !label_lines.is_empty() && !tokens.is_empty() {
+                            ry += 6;
+                        }
+                        for row in tokens {
+                            let mut tx = PRISMATIC_INNER_X;
+                            for &(ri, w, pill_w) in row {
+                                self.reward_token(tx, ry, w, pill_w, &stage.row.rewards[ri])?;
+                                tx += w + REWARD_GAP;
+                            }
+                            ry += REWARD_ICON + REWARD_ROW_GAP;
+                        }
+                    }
+                }
+                cy += stage.h;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod prismatic_tests {
+    use super::*;
+
+    #[test]
+    fn goal_keys_and_qty_formatting_cover_schema_and_fallbacks() {
+        assert_eq!(format_goal_qty(Some("10"), Some("combat")), Some("10×".into()));
+        assert_eq!(format_goal_qty(Some("10"), Some("signature")), Some("10×".into()));
+        assert_eq!(format_goal_qty(Some("10"), Some("units")), Some("10×".into()));
+        assert_eq!(format_goal_qty(Some("7"), Some("gold")), Some("7×".into()));
+        assert_eq!(format_goal_qty(Some("21"), Some("star")), Some("21".into()));
+        assert_eq!(format_goal_qty(Some("125,000"), Some("damage-physical")), Some("125,000".into()));
+        assert_eq!(format_goal_qty(Some("5x"), None), Some("5×".into()));
+        assert_eq!(format_goal_qty(None, Some("combat")), None);
+        assert_eq!(format_goal_qty(Some("  "), Some("combat")), None);
+
+        assert_eq!(compact_qty("125,000"), "125k");
+        assert_eq!(compact_qty("32,000"), "32k");
+        assert_eq!(compact_qty("55"), "55");
+
+        assert!(matches!(goal_visual(Some("combat"), INK), Some(GoalVisual::Glyph(Glyph::Swords, _))));
+        assert!(matches!(goal_visual(Some("damage-physical"), INK), Some(GoalVisual::Glyph(Glyph::Bag, _))));
+        assert!(matches!(goal_visual(Some("damage-magic"), INK), Some(GoalVisual::Glyph(Glyph::Wand, _))));
+        assert!(matches!(goal_visual(Some("mitigated"), INK), Some(GoalVisual::Glyph(Glyph::Crest, _))));
+        assert!(matches!(goal_visual(Some("heal"), INK), Some(GoalVisual::Glyph(Glyph::Heart, _))));
+        assert_eq!(goal_visual(Some("gold"), INK), Some(GoalVisual::GoldIcon));
+        assert!(matches!(goal_visual(Some("star"), INK), Some(GoalVisual::Glyph(Glyph::Star, _))));
+        assert!(matches!(goal_visual(Some("signature"), INK), Some(GoalVisual::Glyph(Glyph::Crystal, _))));
+        assert!(matches!(goal_visual(Some("units"), INK), Some(GoalVisual::Glyph(Glyph::Group, _))));
+        assert_eq!(goal_visual(Some("unknown"), INK), None);
+        assert_eq!(goal_visual(None, INK), None);
     }
 }

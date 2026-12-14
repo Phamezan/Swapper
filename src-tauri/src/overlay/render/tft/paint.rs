@@ -133,6 +133,14 @@ pub(super) struct Canvas<'a> {
     pub drag: Option<&'a Drag>,
 }
 
+fn active_sheet<'a>(_p: &'a Panel, i: usize) -> &'a tools::Sheet {
+    #[cfg(test)]
+    if let Some(s) = &_p.tools.fixture {
+        return s;
+    }
+    &tools::DATA.sheets[i]
+}
+
 fn asset<'a>(p: &'a Panel, id: &str) -> Option<&'a Asset> {
     let a = &p.catalog.as_ref()?.assets;
     a.champions
@@ -384,6 +392,25 @@ impl Canvas<'_> {
             )
         })
     }
+    fn diamond(&self, b: Box2, color: u32) -> Result<(), String> {
+        let r = self.rect(b);
+        let points = [
+            PointF { X: r.X + r.Width * 0.5, Y: r.Y },
+            PointF { X: r.X + r.Width, Y: r.Y + r.Height * 0.5 },
+            PointF { X: r.X + r.Width * 0.5, Y: r.Y + r.Height },
+            PointF { X: r.X, Y: r.Y + r.Height * 0.5 },
+        ];
+        let s = gdi!(self, g => g.path(&points, color, None));
+        s.with_brush(color, |brush| unsafe {
+            GdipFillPolygon(
+                s.graphics,
+                brush,
+                points.as_ptr(),
+                4,
+                FillModeAlternate,
+            )
+        })
+    }
     fn portrait(&self, b: Box2, id: &str, hot: bool) -> Result<(), String> {
         self.polygon(self.rect(b), if hot { SAGE } else { self.cost(id) })?;
         let points = hex_points(self.rect(inset(b, 2)));
@@ -471,20 +498,21 @@ impl Canvas<'_> {
                 Fold,
             )?;
             if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
+                let sheet = active_sheet(p, i);
                 let (title, back) = if p.tools.calculator {
                     ("Roll odds", tools::Edit::Calculator(false))
                 } else {
-                    (tools::DATA.sheets[i].title.as_str(), tools::Edit::Open(None))
+                    (sheet.title.as_str(), tools::Edit::Open(None))
                 };
                 self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
                 let left = if let Some(id) = (!p.tools.calculator)
-                    .then_some(tools::DATA.sheets[i].image.as_ref())
+                    .then_some(sheet.image.as_ref())
                     .flatten()
                     .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
                 {
                     self.icon([48, 52, 26, 26], id)?;
                     82
-                } else if let Some(tier) = tools::DATA.sheets[i].tier {
+                } else if let Some(tier) = sheet.tier {
                     self.metal_hex([51, 56, 16, 18], [3, 5, 6][tier as usize - 1])?;
                     75
                 } else {
