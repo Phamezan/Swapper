@@ -465,7 +465,7 @@ fn pool(p: &Panel) -> Vec<(&String, u8, &str, bool)> {
                 return None;
             }
             let traits = c.champion_traits.get(id);
-            if cost == 0 && !traits.is_some_and(|t| !t.is_empty()) {
+            if !c.shop_champion(id) {
                 return None;
             }
             let n = name(p, id);

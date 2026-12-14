@@ -189,7 +189,6 @@ impl Canvas<'_> {
             let b = [left + i as i32 * pitch, top, pitch, 28];
             let kind = (i > 0).then_some(i as u8);
             self.choice(b, name, Kind(kind), self.panel.kind == kind, MUTED)?;
-            if aug { self.rarity([b[0]+8, top+8, 3, 12], i as u8)?; }
         }
         Ok(())
     }
@@ -249,7 +248,7 @@ impl Canvas<'_> {
         let per = ((self.height - 202) / 44) as usize;
         let start = self.scroll_start(202, rows.len(), per);
         let mut last = None;
-        for (j, Ranked { tier, id, kind }) in rows.into_iter().skip(start).take(per).enumerate() {
+        for (j, Ranked { tier, id, .. }) in rows.into_iter().skip(start).take(per).enumerate() {
             let y = 202 + j as i32 * 44;
             let b = [2, y, 422, 44];
             let hot = self.hit(b, Detail(id.to_owned()));
@@ -259,10 +258,9 @@ impl Canvas<'_> {
             self.fill([2, y, 422, 1], 0x20ffffff)?;
             self.tier_edge(y, 44, tier, last != Some(tier))?;
             last = Some(tier);
-            if p.tab == Tab::Augments { self.rarity([43, y+11, 3, 22], kind)?; }
-            self.slab([55, y+8, 28, 28], 3, 0x18ffffff, Some(0x24ffffff))?;
-            self.icon([56, y + 9, 26, 26], id)?;
-            self.text([94, y, 292, 44], name(p, id), 14, true, INK, false)?;
+            self.slab([43, y+8, 28, 28], 3, 0x18ffffff, Some(0x24ffffff))?;
+            self.icon([44, y + 9, 26, 26], id)?;
+            self.text([82, y, 304, 44], name(p, id), 14, true, INK, false)?;
             self.glyph([394, y + 15, 14, 14], Glyph::Next, MUTED)?;
         }
         Ok(())

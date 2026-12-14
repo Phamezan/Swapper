@@ -390,16 +390,9 @@ impl Canvas<'_> {
                 self.action([13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
                 self.search(y, 358)?;
                 y += 40;
-                let mut list: Vec<_> = c
-                    .assets
-                    .champion_costs
-                    .iter()
-                    .filter_map(|(id, &cost)| {
-                        (cost > 0 || c.champion_traits.get(id).is_some_and(|t| !t.is_empty()))
-                            .then_some(id)
-                    })
+                let mut list: Vec<_> = c.assets.champions.keys()
+                    .filter(|id| c.shop_champion(id) && matches_query(name(p, id), &p.query))
                     .collect();
-                list.retain(|id| matches_query(name(p, id), &p.query));
                 list.sort_by_key(|id| name(p, id));
                 if list.is_empty() {
                     return self.label([13, y, 400, 40], "No matches", 14, MUTED, false);
@@ -666,12 +659,10 @@ impl Canvas<'_> {
             .rows
             .iter()
             .filter(|row| {
-                let assets = if q.view == View::Units {
-                    &c.assets.champions
-                } else {
-                    &c.assets.items
-                };
-                row.ids.iter().all(|id| assets.contains_key(id))
+                row.ids.iter().all(|id| match q.view {
+                    View::Units => c.shop_champion(id),
+                    _ => c.assets.items.contains_key(id),
+                })
                     && row
                         .ids
                         .iter()

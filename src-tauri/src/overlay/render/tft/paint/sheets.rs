@@ -481,13 +481,13 @@ impl Canvas<'_> {
     fn rolls(&mut self) -> Result<(), String> {
         let p = self.panel;
         let state = &p.tools;
-        let Some(unit) = p
-            .units
+        let units: Vec<_> = p.roll_units().collect();
+        let Some(unit) = units
             .iter()
             .find(|u| Some(&u.api_name) == state.unit.as_ref())
-            .or_else(|| p.units.first())
+            .or_else(|| units.first())
         else {
-            self.label([13, 96, 226, 38], "No units planned", 14, MUTED, false)?;
+            self.label([13, 96, 226, 38], "No shop units planned", 14, MUTED, false)?;
             if p.settings.team_planner {
                 self.button([250, 96, 163, 36], "Plan team", Open(Tab::Plan), false)?;
             }
@@ -509,9 +509,9 @@ impl Canvas<'_> {
             cost_color(cost),
             true,
         )?;
-        let cols = if p.units.len() > 10 { 14 } else { 10 };
+        let cols = if units.len() > 10 { 14 } else { 10 };
         let pitch = 400 / cols;
-        for (i, u) in p.units.iter().enumerate() {
+        for (i, u) in units.iter().enumerate() {
             let b = [
                 13 + i as i32 % cols * pitch,
                 136 + i as i32 / cols * pitch,
@@ -524,7 +524,7 @@ impl Canvas<'_> {
             }
             self.icon(b, &u.api_name)?;
         }
-        let y = 144 + p.units.len().div_ceil(cols as usize) as i32 * pitch;
+        let y = 144 + units.len().div_ceil(cols as usize) as i32 * pitch;
         let Some(pool) = DATA
             .pools
             .iter()

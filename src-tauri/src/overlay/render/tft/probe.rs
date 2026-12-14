@@ -381,15 +381,9 @@ fn stand_in() {
                 .as_ref()
                 .unwrap()
                 .assets
-                .champion_costs
-                .iter()
-                .filter(|(id, cost)| **cost > 0
-                    || p.catalog
-                        .as_ref()
-                        .unwrap()
-                        .champion_traits
-                        .get(*id)
-                        .is_some_and(|t| !t.is_empty()))
+                .champions
+                .keys()
+                .filter(|id| p.catalog.as_ref().unwrap().shop_champion(id))
                 .count()
         );
         let roster = |input: &Input| {
@@ -1313,6 +1307,18 @@ fn compositor_probe() {
         save(&mut r, "scores", &p, &mut input);
         input.hover = None;
         p.act(Action::Tool(tools::Edit::Open(None)), None, false);
+        p.act(Action::Open(Tab::Tools), None, false);
+        let shop = tools::DATA.sheets.iter().position(|s| s.id == "shop").unwrap();
+        p.act(Action::Tool(tools::Edit::Open(Some(shop))), None, false);
+        p.units = p.guide.as_ref().unwrap().units.clone();
+        let mut prop = p.units[0].clone();
+        prop.api_name = "TFT19_Maracas".into();
+        p.tools.unit = Some(prop.api_name.clone());
+        p.units.insert(0, prop);
+        p.act(Action::Tool(tools::Edit::Calculator(true)), None, false);
+        save(&mut r, "rolls", &p, &mut input);
+        assert!(p.catalog.as_ref().unwrap().shop_champion(p.tools.unit.as_ref().unwrap()));
+        assert!(input.hits.iter().all(|(_, a)| !matches!(a, Action::Tool(tools::Edit::Unit(id)) if id == "TFT19_Maracas")));
         p.act(Action::Open(Tab::Comps), None, false);
         let comps = std::mem::take(&mut p.comps);
         p.comps_loaded = false;

@@ -6,8 +6,8 @@ impl Canvas<'_> {
         let width = p.width();
         let b = [1, 1, width - 2, self.height - 2];
         self.pane(b, 8, 0xff101119, Some(0xff50606b))?;
-        self.pane([2, 2, width - 4, 41], 7, 0xff10161e, None)?;
-        self.pane([2, 34, width - 4, 10], 0, 0xff10161e, None)?;
+        self.pane([2, 2, width - 4, 41], 7, BASE, None)?;
+        self.pane([2, 34, width - 4, 10], 0, BASE, None)?;
         self.glyph([13, 13, 17, 17], Glyph::Brand, INK)?;
         self.text([36, 2, 106, 40], "Swapper", 15, true, INK, false)?;
         for (i, tab) in Tab::enabled(p.settings).enumerate() {
@@ -16,7 +16,7 @@ impl Canvas<'_> {
             let hot = self.hit([x, 1, 46, 42], Open(tab));
             self.fill([x, 2, 1, 41], 0x18ffffff)?;
             if on {
-                self.wash([x, 2, 46, 41], 0x70c5e39e, 0x10c5e39e, false)?;
+                self.fill([x, 2, 46, 41], 0x20ffffff)?;
             } else if hot {
                 self.pane([x, 2, 46, 41], 0, HOVER, None)?;
             }
@@ -27,7 +27,7 @@ impl Canvas<'_> {
             if on {
                 #[cfg(feature = "d2d")]
                 let x = match self.surface { Target::Gpu(g) => g.tab_x(), _ => x };
-                self.fill([x, 1, 46, 2], SAGE)?;
+                self.fill([x, 1, 46, 2], INK)?;
             }
             let glyph = match tab {
                 Tab::Plan => Glyph::Team,
@@ -37,7 +37,7 @@ impl Canvas<'_> {
                 Tab::Explorer => Glyph::Chart,
                 Tab::Tools => Glyph::Die,
             };
-            self.glyph([x + 13, 12, 20, 20], glyph, if on { SAGE_INK } else { 0xffceddea })?;
+            self.glyph([x + 13, 12, 20, 20], glyph, if on { INK } else { MUTED })?;
         }
         self.fill([2, 43, width - 4, 1], LINE)?;
         Ok(())

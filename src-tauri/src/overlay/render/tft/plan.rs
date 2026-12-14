@@ -129,6 +129,10 @@ impl Panel {
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
 
+    pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
+        self.units.iter().filter(|u| self.catalog.as_ref().is_some_and(|c| c.shop_champion(&u.api_name)))
+    }
+
     pub fn carousel(&self) -> Vec<&str> {
         if let Some(g) = self.guide.as_ref().filter(|g| !g.carousel.is_empty()) {
             return g.carousel.iter().map(String::as_str).collect();
@@ -208,9 +212,10 @@ impl Panel {
                     self.offsets[Tab::Tools as usize] = 0;
                 }
                 if matches!(edit, super::tools::Edit::Calculator(true))
-                    && !self.units.iter().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
+                    && !self.roll_units().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
                 {
-                    self.tools.unit = self.units.first().map(|u| u.api_name.clone());
+                    let first = self.roll_units().next().map(|u| u.api_name.clone());
+                    self.tools.unit = first;
                     self.tools.inputs[1] = 0;
                 }
                 self.tools.edit(edit);

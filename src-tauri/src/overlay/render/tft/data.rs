@@ -16,6 +16,39 @@ pub(super) enum Update {
     Loaded,
 }
 
+impl Catalog {
+    // Keep summons and special pieces available for guide art, never for shop picks.
+    pub(super) fn shop_champion(&self, id: &str) -> bool {
+        matches!(self.assets.champion_costs.get(id), Some(1..=5))
+            && self.assets.champions.contains_key(id)
+            && self.champion_traits.get(id).is_some_and(|traits| {
+                traits.iter().any(|(key, &n)| n > 0 && self.assets.traits.contains_key(key))
+            })
+    }
+}
+
+#[test]
+fn shop_pickers_require_standard_cost_and_a_known_positive_trait() {
+    let mut c: Catalog = serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19, "champions": {"unit": {"name": "Unit"}},
+            "traits": {"trait": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
+        },
+        "champion_traits": {"unit": {"trait": 1}}, "trait_breakpoints": {},
+        "item_traits": {}, "augment_tiers": {}, "legends": []
+    })).unwrap();
+    assert!(!c.shop_champion("unit"));
+    for cost in 0..=7 {
+        c.assets.champion_costs.insert("unit".into(), cost);
+        assert_eq!(c.shop_champion("unit"), (1..=5).contains(&cost));
+    }
+    c.assets.champion_costs.insert("unit".into(), 3);
+    for contributions in [serde_json::json!({}), serde_json::json!({"trait": 0}), serde_json::json!({"unknown": 1})] {
+        c.champion_traits.insert("unit".into(), serde_json::from_value(contributions).unwrap());
+        assert!(!c.shop_champion("unit"));
+    }
+}
+
 impl Panel {
     pub fn receive(&mut self, update: Update) {
         match update {
