@@ -599,6 +599,17 @@ impl Input {
         paste: impl FnOnce() -> Option<String>,
     ) {
         if p.search {
+            if k == KEY_ENTER && !p.query.trim().is_empty()
+                && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
+                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_))))) {
+                use stats::Edit::*;
+                if let Some((_, action)) = self.hits.iter().find(|(_,a)| matches!(a,
+                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(_) | AddBoardItem(_) | AddItems(..) | ReplaceUnit(..)))) {
+                    p.act(action.clone(), None, false);
+                    self.release();
+                    return;
+                }
+            }
             match apply_search_key(p, k, paste) {
                 SearchKeyEffect::End => self.release(),
                 SearchKeyEffect::StopRepeat => self.repeat = None,
@@ -634,7 +645,7 @@ impl Input {
                 33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
                 KEY_BACK => {
                     let back = self.hits.iter().find(|(_,a)| matches!(a,
-                        Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false))));
+                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false))));
                     if let Some((_,a)) = back {
                         p.act(a.clone(), None, false);
                     } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {
@@ -721,7 +732,7 @@ impl Input {
             .map(|id| Drag {
                 id: id.clone(),
                 target: match self.hover {
-                    Some(Action::Cell(i) | Action::Done(i)) => match self.pressed {
+                    Some(Action::Cell(i) | Action::Done(i) | Action::ItemSlot(Some((i,_)))) => match self.pressed {
                         Some(Action::Add(_)) => p.add_target(id, i),
                         Some(Action::Cell(from)) if from != i => Some(i),
                         _ => None,
@@ -790,6 +801,10 @@ impl Input {
         let l = layout(game, p);
         let (b, s) = (l.window, l.scale);
         let mut dirty = false;
+        if p.reset_until.is_some_and(|t| now >= t) {
+            p.reset_until = None;
+            dirty = true;
+        }
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
@@ -874,7 +889,7 @@ impl Input {
                         let resume = std::mem::take(&mut self.clear_resume);
                         let drop = match a {
                             Some(Action::Cell(i)) => Some(i),
-                            Some(Action::Done(i)) if self.drag.is_some() => Some(i),
+                            Some(Action::Done(i) | Action::ItemSlot(Some((i,_)))) if self.drag.is_some() => Some(i),
                             _ => None,
                         };
                         if self.drag.is_some()
@@ -1156,10 +1171,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if current != revision {
             if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
                 revision = current;
-                panel.pin = pin.clone();
-                panel.guide = None;
-                panel.guide_open = false;
-                panel.restore();
+                panel.load_pin(pin.clone());
                 if let Some(id) = pin {
                     tauri::async_runtime::spawn(data::guide(tx.clone(), id));
                 }

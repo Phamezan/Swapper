@@ -231,6 +231,7 @@ impl<'a> Canvas<'a> {
         )?;
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let hint = match p.tab {
+            Tab::Plan if p.item_slot.is_some() => "Find item",
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items if p.quick.is_some() => "Find a unit",
@@ -269,9 +270,16 @@ impl<'a> Canvas<'a> {
         } else {
             p.query.clone()
         };
+        let mut visible = text.as_str();
+        if p.search && !p.search_failed {
+            while !visible.is_empty() && self.font()?.measure(visible, self.px(13), false)
+                .map_err(|e| e.to_string())? > (text_w-3) as f32 * self.scale {
+                visible = &visible[visible.chars().next().unwrap().len_utf8()..];
+            }
+        }
         self.label(
             [b[0] + 30, y, text_w, 32],
-            &text,
+            visible,
             13,
             if p.query.is_empty() && !p.search {
                 MUTED

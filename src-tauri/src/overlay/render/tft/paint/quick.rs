@@ -37,6 +37,7 @@ impl Canvas<'_> {
             x += w+4;
         }
         let stars = unit.stars.unwrap_or(2);
+        self.hit([265,96,44,21], QuickStars);
         self.badge([265,96,44,21], &stars.to_string(), Some(Glyph::Star), GOLD)?;
         if let Some(r) = report {
             let rank = r.ranks_used.as_deref().map(stats::format_ranks_used)
@@ -57,8 +58,8 @@ impl Canvas<'_> {
         }
         self.button([358, 153, 55, 26], "Clear", Unhold(None), false)?;
         self.pane([2, 188, 422, 44], 0, RAIL, None)?;
-        for (i, id) in reference::components(c).iter().take(8).enumerate() {
-            let b = [13 + i as i32 * 53, 195, 30, 30];
+        for (i, id) in reference::components(c).iter().enumerate() {
+            let b = [18 + i as i32 * 40, 195, 30, 30];
             if self.hit(inset(b, -4), Hold(id.clone())) {
                 self.slab(inset(b, -2), 4, SAGE, None)?;
             }
@@ -86,7 +87,9 @@ impl Canvas<'_> {
                     )
                 })
                 .collect();
-            rows.sort_by_key(|(score, row)| std::cmp::Reverse((*score, row.games)));
+            rows.sort_by(|(a, x), (b, y)| b.cmp(a)
+                .then_with(|| x.avg.total_cmp(&y.avg))
+                .then_with(|| y.games.cmp(&x.games)));
             if rows.is_empty() {
                 self.label(
                     [13, 275, 400, 40],

@@ -55,6 +55,9 @@ pub(super) enum Action {
     CompDetail(Option<String>),
     Recipes(bool),
     Quick,
+    QuickStars,
+    ItemSlot(Option<(u8, usize)>),
+    Equip(Option<String>),
     Hold(String),
     Unhold(Option<usize>),
     Component(String),
@@ -76,6 +79,9 @@ pub(super) struct Panel {
     pub tab: Tab,
     pub folded: bool,
     pub guide_open: bool,
+    pub item_slot: Option<(u8, usize)>,
+    pub reset_until: Option<std::time::Instant>,
+    pub detail_from_teams: bool,
     pub filter_page: usize,
     pub cost: Option<u8>,
     pub overview: bool,
@@ -159,7 +165,16 @@ impl Panel {
         )
     }
 
+    pub fn load_pin(&mut self, pin: Option<String>) {
+        self.guide = pin.as_ref().and_then(|id| self.comps.iter().find(|c| &c.id == id)).cloned();
+        self.pin = pin;
+        self.guide_open = false;
+        self.restore();
+    }
+
     pub fn restore(&mut self) {
+        self.item_slot = None;
+        self.reset_until = None;
         self.units = self
             .guide
             .as_ref()
@@ -205,6 +220,11 @@ impl Panel {
         self.search = false;
         self.search_selected = false;
         let previous = self.detail.take();
+        if action != Clear { self.reset_until = None; }
+        if right && matches!(action, Pin(_)) {
+            if let Pin(id) = action { self.act(CompDetail(Some(id)), None, false); }
+            return;
+        }
         if right {
             if let Cell(i) | Done(i) = action {
                 if let Some(id) = self.at(i).map(|u| u.api_name.clone()) {
@@ -217,6 +237,30 @@ impl Panel {
         }
         match action {
             Credits => (),
+            QuickStars => {
+                if let Some(unit) = self.quick.as_mut().and_then(|q| q.units.first_mut()) {
+                    unit.stars = Some(if unit.stars == Some(3) { 2 } else { 3 });
+                }
+            }
+            ItemSlot(slot) => {
+                self.item_slot = slot;
+                self.query.clear();
+                self.offsets[Tab::Plan as usize] = 0;
+            }
+            Equip(item) => {
+                let Some((cell, index)) = self.item_slot.take() else { return };
+                if let Some(unit) = self.units.iter_mut().find(|u| u.board_index == Some(cell)) {
+                    match item {
+                        Some(id) if index < unit.items.len() => unit.items[index] = id,
+                        Some(id) if unit.items.len() < super::stats::MAX_ITEMS => unit.items.push(id),
+                        None if index < unit.items.len() => { unit.items.remove(index); }
+                        _ => return,
+                    }
+                    self.edited = true;
+                }
+                self.query.clear();
+                self.offsets[Tab::Plan as usize] = 0;
+            }
             Tool(edit) => {
                 if matches!(edit, super::tools::Edit::Open(_) | super::tools::Edit::Calculator(_)) {
                     self.offsets[Tab::Tools as usize] = 0;
@@ -274,6 +318,13 @@ impl Panel {
                 self.tier = None;
             }
             CompDetail(id) => {
+                if id.is_some() {
+                    self.detail_from_teams = self.tab == Tab::Explorer;
+                    self.tab = Tab::Comps;
+                } else if self.detail_from_teams {
+                    self.tab = Tab::Explorer;
+                    self.detail_from_teams = false;
+                }
                 let offset = &mut self.offsets[Tab::Comps as usize];
                 if id.is_some() {
                     self.list_offset = *offset;
@@ -319,6 +370,11 @@ impl Panel {
             }
             Component(id) => self.component = Some(id),
             Clear => {
+                let now = std::time::Instant::now();
+                if self.reset_until.take().is_none_or(|t| now >= t) {
+                    self.reset_until = Some(now + std::time::Duration::from_secs(3));
+                    return;
+                }
                 self.pin_failed =
                     self.pin.is_some() && crate::tft::tft_pinned_comp_set(None).is_err();
                 if self.pin_failed {
@@ -348,12 +404,14 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             Open(tab) => {
+                self.item_slot = None;
+                self.detail_from_teams = false;
                 if self.comp_detail.take().is_some() {
                     self.offsets[Tab::Comps as usize] = self.list_offset;
                 }
                 self.stats.picker = None;
                 self.stats.target = None;
-                if tab == Tab::Tools {
+                if tab == Tab::Tools && self.tab == Tab::Tools {
                     self.tools.edit(super::tools::Edit::Open(None));
                 }
                 self.tier = None;
@@ -481,6 +539,8 @@ mod tests {
         assert!(p.done.is_empty());
         p.act(Cell(4), None, true);
         assert!(p.at(4).is_none());
+        p.act(Clear, None, false);
+        assert_eq!(p.units.len(), 1);
         p.act(Clear, None, false);
         assert!(p.units.is_empty());
     }

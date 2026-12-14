@@ -57,6 +57,35 @@ const odds = tiers.map(first => ({
   tier: first, percent: parseInt(AUGMENT_OPENING[first]),
   next: secondTierOdds(first).map(option => ({ ...option, next: thirdTierOdds(first, option.tier) })),
 }));
+// Set 19 rules cross-checked against the patch fixture and LoLCHESS opening encounters.
+const encounters = {
+  "Augment Crescendo": "Silver, then Gold, then Prismatic augments.",
+  "Cheaper Levels": "Each level costs 2 less XP.",
+  "Golden Gala": "Every augment is Gold.",
+  "Scouting Party": "One extra augment reroll.",
+  "Completed Item Anvil": "Start with a completed item anvil.",
+  "Component Anvils": "Start with two component anvils.",
+  "Gold Subscription": "Collect gold at each stage start.",
+  "Golden Finale": "The last augment is Gold.",
+  "Golden Prelude": "The first augment is Gold.",
+  "Gwen's Gifts": "Gwen gives a component and scissors after the first two carousels.",
+  "Item Forge": "Stage 3-3 grants two completed items and two Reforgers.",
+  "Reroll Subscription": "Free shop rerolls each stage.",
+  "Scuttle Party": "Scuttlecrabs replace PvE enemies and drop extra loot.",
+  "2 Cost Start": "Start with a random 2-cost unit.",
+  "3 Cost Start": "Start with a random 3-cost unit.",
+  "Upgraded Start": "Your starting unit is 2-star.",
+  "Beat Drop": "Collect a loot orb at 40 health.",
+  "Emblem Ensemble": "Start with three random emblems.",
+  "Prismatic Finale": "The last augment is Prismatic.",
+  "Prismatic Opener": "The first augment is Prismatic.",
+  "Prismatic Party": "Every augment is Prismatic.",
+  "Star Attraction": "Gain a 5-cost with a recommended item. Field it from 4-6.",
+  "Lucky Treasure": "Get a Radiant Lucky Item Chest at 3-5.",
+  "Prismatic Tour": "All augments are Prismatic. Start with three different 1-cost Tour members.",
+  "Superstar": "Get another copy of your starter every two combats.",
+};
+
 const groups = {
   shop: [], pool: [], xp: [], "player-damage": [], "augment-odds": [],
   "golden-egg": [group("Hatch rewards", T.GOLDEN_EGG.map(prize))],
@@ -68,7 +97,10 @@ const groups = {
   "true-damage": loot(T.TRUE_DAMAGE),
   "eight-bit": [group("", T.EIGHT_BIT.flatMap(g => g.rows.map(r => ({ ...prize(r), condition: g.value }))))],
   "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit])) ?? [row("No recorded clears")])),
-  encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => row(r.name, "", [icon(r.icon)].filter(Boolean))))),
+  encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => {
+    if (!encounters[r.name]) throw Error("Missing encounter rule for " + r.name);
+    return row(r.name, encounters[r.name], [icon(r.icon)].filter(Boolean));
+  }))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     row(g.blurb),
     ...g.bundles.map(b => {

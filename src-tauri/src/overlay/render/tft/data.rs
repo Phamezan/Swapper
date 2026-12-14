@@ -53,8 +53,8 @@ impl Panel {
     pub fn receive(&mut self, update: Update) {
         match update {
             Update::Catalog(c) => self.catalog = Some(*c),
-            Update::Guide(id, guide) if self.pin.as_ref() == Some(&id) => {
-                self.guide = guide;
+            Update::Guide(id, Some(guide)) if self.pin.as_ref() == Some(&id) => {
+                self.guide = Some(guide);
                 if !self.edited {
                     self.restore();
                 }
@@ -67,6 +67,9 @@ impl Panel {
             }
             Update::Comps(rows) => {
                 self.comps = rows;
+                if self.guide.is_none() && self.pin.is_some() && !self.edited {
+                    self.load_pin(self.pin.clone());
+                }
                 self.comps_loaded = true;
             }
             Update::Ratings(rows) => {

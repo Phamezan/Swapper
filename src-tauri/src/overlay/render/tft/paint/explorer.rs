@@ -151,6 +151,46 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    pub(super) fn item_picker(&mut self, mut y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let s = &p.stats;
+        let planner = p.item_slot.is_some();
+        let Some(c) = &p.catalog else { return self.empty(y) };
+        let mut list: Vec<_> = c
+            .assets
+            .items
+            .keys()
+            .filter(|id| stats::is_searchable_item(id))
+            .collect();
+        list.retain(|id| matches_query(name(p, id), &p.query));
+        list.sort_by_key(|id| name(p, id));
+        let only_emblems = !list.is_empty() && list.iter().all(|id| self.emblem(id));
+        if !planner {
+            self.item_targets(y, only_emblems)?;
+            y += 34;
+        }
+        if list.is_empty() {
+            return self.label([13, y, 400, 40], "No matches", 14, MUTED, false);
+        }
+        let visible = ((self.height - y - 6) / 38).max(1) as usize;
+        let start = self.scroll_start(y, list.len(), visible);
+        for id in list.into_iter().skip(start).take(visible) {
+            if self.hit(
+                [12, y, 400, 38],
+                if planner { Equip(Some(id.clone())) } else { Explore(s.item_edit(id, self.emblem(id))) },
+            ) {
+                self.pane([12, y, 400, 38], 4, HOVER, None)?;
+            }
+            self.icon([14, y + 5, 28, 28], id)?;
+            self.label([52, y, 275, 38], name(p, id), 14, INK, false)?;
+            if !planner && !only_emblems && s.item_target(false) != s.item_target(self.emblem(id)) {
+                self.label([332,y,76,38], "Any unit", 12, SAGE_INK, true)?;
+            }
+            y += 38;
+        }
+        Ok(())
+    }
+
     pub(super) fn explorer(&mut self) -> Result<(), String> {
         let p = self.panel;
         let s = &p.stats;
@@ -444,37 +484,7 @@ impl Canvas<'_> {
                 self.action([13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
                 self.search(y, 358)?;
                 y += 40;
-                let mut list: Vec<_> = c
-                    .assets
-                    .items
-                    .keys()
-                    .filter(|id| stats::is_searchable_item(id))
-                    .collect();
-                list.retain(|id| matches_query(name(p, id), &p.query));
-                list.sort_by_key(|id| name(p, id));
-                let only_emblems = !list.is_empty() && list.iter().all(|id| self.emblem(id));
-                self.item_targets(y, only_emblems)?;
-                y += 34;
-                if list.is_empty() {
-                    return self.label([13, y, 400, 40], "No matches", 14, MUTED, false);
-                }
-                let visible = ((self.height - y - 6) / 38).max(1) as usize;
-                let start = self.scroll_start(y, list.len(), visible);
-                for id in list.into_iter().skip(start).take(visible) {
-                    if self.hit(
-                        [12, y, 400, 38],
-                        Explore(s.item_edit(id, self.emblem(id))),
-                    ) {
-                        self.pane([12, y, 400, 38], 4, HOVER, None)?;
-                    }
-                    self.icon([14, y + 5, 28, 28], id)?;
-                    self.label([52, y, 275, 38], name(p, id), 14, INK, false)?;
-                    if !only_emblems && s.item_target(false) != s.item_target(self.emblem(id)) {
-                        self.label([332,y,76,38], "Any unit", 12, SAGE_INK, true)?;
-                    }
-                    y += 38;
-                }
-                return Ok(());
+                return self.item_picker(y);
             }
             None | Some(Picker::Filter) => {}
         }
@@ -720,17 +730,18 @@ impl Canvas<'_> {
                 name_x = 43;
             }
             self.text(
-                [name_x, y + 5, 294 - name_x, 20],
+                [name_x, y + 5, 266 - name_x, 20],
                 &comp.name,
                 14,
                 true,
                 if pinned { SAGE } else { INK },
                 false,
             )?;
-            let icon = [296,y+7,16,16];
+            self.action([382,y+1,32,28], Glyph::Next, CompDetail(Some(comp.id.clone())))?;
+            let icon = [270,y+7,16,16];
             if comp.source == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
             else { self.icon(icon, source(comp.source))?; }
-            self.label([317, y+5, 96, 20], source(comp.source), 12, MUTED, false)?;
+            self.label([290, y+5, 92, 20], source(comp.source), 12, MUTED, false)?;
 
             let mut units: Vec<_> = comp.units.iter().filter(|u| p.playable(&u.api_name)).collect();
             units.sort_by_key(|u| {
@@ -793,8 +804,7 @@ impl Canvas<'_> {
         }
         let top = y + 42 + (self.height - y - 288) / 3;
         self.status_message(top, Miso::Sad, "Could not reach stats feed", &format!("{} then R to retry", nav_chord(self.panel.settings)))?;
-        self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)?;
-        self.label([13,top+210,400,24], "Press R in keyboard navigation to retry", 12, MUTED, true)
+        self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)
     }
 
     fn stat_row(&mut self, y: i32, row: &Entry, color: u32) -> Result<(), String> {

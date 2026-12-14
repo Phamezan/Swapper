@@ -200,7 +200,7 @@ impl Canvas<'_> {
         let second = &DATA.odds[a].next;
         for (j, o) in DATA.odds.iter().enumerate() {
             let tone = rarity(&o.tier).unwrap_or(3);
-            let x = 56 + j as i32 * 120;
+            let x = 76 + j as i32 * 114;
             self.metal_hex([x + 9, 99, 13, 15], tone)?;
             self.label(
                 [x + 25, 90, 88, 32],
@@ -215,20 +215,17 @@ impl Canvas<'_> {
             {
                 let y = 122 + i as i32 * 56;
                 if j == 0 {
-                    self.label([13, y, 42, 49], ["2-1", "3-2", "4-2"][i], 14, MUTED, false)?;
+                    self.label([13, y, 58, 49], ["2-1 Pick", "3-2 Pick", "4-2 Odds"][i], 12, MUTED, false)?;
                 }
-                let cell = [x, y, 114, 49];
+                let cell = [x, y, 110, 49];
                 let percent = opts
                     .iter()
                     .find(|r| r.tier == o.tier)
                     .map_or(0, |r| r.percent);
+                let selected = i < 2 && self.panel.tools.tiers[i] == j;
                 if i < 2 {
-                    self.button(
-                        cell,
-                        "",
-                        Tool(Edit::Odds(i, j)),
-                        self.panel.tools.tiers[i] == j,
-                    )?;
+                    let hot = self.hit(cell, Tool(Edit::Odds(i,j)));
+                    self.pane(cell, 4, if selected { SAGE } else if hot { HOVER } else { BASE }, Some(LINE))?;
                 } else {
                     self.pane(cell, 4, RAIL, Some(LINE))?;
                 }
@@ -236,7 +233,7 @@ impl Canvas<'_> {
                     cell,
                     &format!("{percent}%"),
                     18,
-                    if percent == 0 {
+                    if selected { RAIL } else if percent == 0 {
                         MUTED
                     } else {
                         planner::metal(tone).1
@@ -313,7 +310,10 @@ impl Canvas<'_> {
                     .collect();
                 let stacked = icons.len() > 2;
                 let indent = if stacked { 0 } else { icons.len() as i32 * 30 };
-                let parts = self.wrap(&r.label, 394 - left - right - indent, size)?;
+                let mut parts = self.wrap(&r.label, 394 - left - right - indent, size)?;
+                if s.id == "encounters" {
+                    parts.extend(self.wrap(&r.value, 394-indent, 13)?);
+                }
                 let condition = if r.condition.is_empty() || r.unit.is_some() {
                     Vec::new()
                 } else {
@@ -419,12 +419,12 @@ impl Canvas<'_> {
                         self.label(
                             [x, top + j as i32 * 19, 413 - right - x, 19],
                             line,
-                            size,
-                            color,
+                            if s.id == "encounters" && j > 0 { 13 } else { size },
+                            if s.id == "encounters" && j > 0 { MUTED } else { color },
                             false,
                         )?;
                     }
-                    if !r.value.is_empty() {
+                    if s.id != "encounters" && !r.value.is_empty() {
                         let tone = rarity(&r.value);
                         self.label(
                             [413 - right, y, right, h],
@@ -482,27 +482,19 @@ impl Canvas<'_> {
         let p = self.panel;
         let state = &p.tools;
         let units: Vec<_> = p.roll_units().collect();
-        let Some(unit) = units
-            .iter()
-            .find(|u| Some(&u.api_name) == state.unit.as_ref())
-            .or_else(|| units.first())
-        else {
-            self.label([13, 96, 226, 38], "No shop units planned", 14, MUTED, false)?;
-            if p.settings.team_planner {
-                self.button([250, 96, 163, 36], "Plan team", Open(Tab::Plan), false)?;
-            }
-            return Ok(());
-        };
-        let id = &unit.api_name;
-        let cost = p
-            .catalog
-            .as_ref()
-            .and_then(|c| c.assets.champion_costs.get(id))
-            .copied()
-            .unwrap_or_default() as usize;
-        self.icon([13, 96, 30, 30], id)?;
-        self.label([53, 96, 260, 30], name(p, id), 16, self.cost(id), false)?;
-        self.gold_badge(333, 100, cost as u8)?;
+        let unit = units.iter().find(|u| Some(&u.api_name) == state.unit.as_ref()).or_else(|| units.first());
+        let id = unit.filter(|_| state.cost.is_none()).map(|u| &u.api_name);
+        let cost = state.cost.or_else(|| p.catalog.as_ref()?.assets.champion_costs.get(id?).map(|&n| n as usize)).unwrap_or(1);
+        if let Some(id) = id {
+            self.icon([13,96,30,30], id)?;
+            self.label([48,96,140,30], name(p,id), 14, self.cost(id), false)?;
+        } else {
+            self.gold_badge(13,100,cost as u8)?;
+        }
+        for (i,pool) in DATA.pools.iter().filter(|pool| pool.pool > 0).enumerate() {
+            self.filter_chip([193+i as i32*44,97,40,28], &pool.cost.to_string(), Tool(Edit::Cost(pool.cost)),
+                Some(cost_color(pool.cost)), pool.cost == cost)?;
+        }
         let cols = if units.len() > 10 { 14 } else { 10 };
         let pitch = 400 / cols;
         for (i, u) in units.iter().enumerate() {
@@ -513,7 +505,7 @@ impl Canvas<'_> {
                 pitch - 4,
             ];
             let hot = self.hit(b, Tool(Edit::Unit(u.api_name.clone())));
-            if hot || u.api_name == *id {
+            if hot || Some(&u.api_name) == id {
                 self.slab(inset(b, -2), 4, SAGE, None)?;
             }
             self.icon(b, &u.api_name)?;
@@ -522,7 +514,7 @@ impl Canvas<'_> {
         let Some(pool) = DATA
             .pools
             .iter()
-            .find(|r| r.cost == cost && (1..=5).contains(&cost))
+            .find(|r| r.cost == cost && r.pool > 0)
         else {
             return self.label(
                 [13, y, 400, 44],
@@ -534,8 +526,8 @@ impl Canvas<'_> {
         };
         let values = state.inputs;
         for (i, (label, max)) in [
-            ("Level", 10),
-            ("Copies held", pool.copies),
+            ("Level", DATA.levels.len()),
+            ("Copies out of pool", pool.copies),
             ("Roll gold", 200),
         ]
         .into_iter()
@@ -559,7 +551,12 @@ impl Canvas<'_> {
                 )?;
             }
         }
-        let y = y + 68;
+        let y = y + 66;
+        self.label([13,y,117,26], "Roll gold", 12, MUTED, false)?;
+        for (i,gold) in [10,20,30,50].into_iter().enumerate() {
+            self.button([138+i as i32*69,y,66,26], &format!("{gold}g"), Tool(Edit::Gold(gold)), values[2]==gold)?;
+        }
+        let y = y + 32;
         self.pane([2, y, 422, 68], 0, RAIL, None)?;
         for (i, odds) in tools::chances(pool, values).into_iter().enumerate() {
             let x = 13 + i as i32 * 136;
@@ -573,8 +570,9 @@ impl Canvas<'_> {
             self.label([x, y + 26, 128, 35], &format!("{odds}%"), 23, INK, true)?;
         }
         let y = y + 72;
-        let pitch = ((self.height - y - 6) / 8).min(36);
-        for (j, r) in DATA.levels[2..10].iter().enumerate() {
+        let levels = &DATA.levels[2..];
+        let pitch = ((self.height - y - 6) / levels.len() as i32).min(36);
+        for (j, r) in levels.iter().enumerate() {
             self.level_row(y + j as i32 * pitch, pitch, r, true)?;
         }
         Ok(())

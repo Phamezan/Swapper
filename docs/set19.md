@@ -4,6 +4,8 @@ Refresh the native overlay’s Explorer fixture in `src-tauri/src/overlay/render
 
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 
+Refresh the encounter rules in `scripts/build-tft-overlay-tools.mjs` against the patch notes and [LoLCHESS opening encounters](https://lolchess.gg/rewards/set19/opening-encounters?hl=en) at rollover.
+
 Native Tools embeds `src-tauri/src/overlay/render/tft/tools.json`. Run `node scripts/build-tft-overlay-tools.mjs` after updating the Set 19 tool, emblem, loot and odds sources. Check the sheet icon IDs in the exporter and the standard cost range in `tools.rs`. Run `node --test src/full-app/tft/overlayTools.test.mjs` to check parity.
 
 8-Bit exports one group with a score column. The overlay in `paint/sheets.rs` maps its eight thresholds to cost colours 1, 1, 2, 2, 3, 4, 5 and 7 in order. Recheck that sequence if the thresholds change. Recheck the Pentakill Prismatic Tour+ fallback to the base glyph in `fix_augment_icons` and the four instrument portraits in `src-tauri/src/tft/mod.rs` against the next Academy catalog. Native random completed item, radiant item and emblem art in `src-tauri/src/overlay/render/tft/loot/` is lossless WebP converted from Academy’s AVIF loot files (`https://assets.tftacademy.com/loot/DA_<name>.png`).
