@@ -53,6 +53,7 @@ const ART_NAMES = {
   t_consumable_championduplicator: "Champion Duplicator",
   t_consumable_itemremover: "Item Remover",
   t_consumable_lesserchampionduplicator: "Lesser Champion Duplicator",
+  t_consumable_tinychampionduplicator: "Tiny Champion Duplicator",
   t_luckyitemchest: "Lucky Item Chest",
   t_masterworkupgrade: "Masterwork Upgrade",
   t_reforger: "Reforger",
@@ -201,6 +202,7 @@ const PRISMATIC_QUESTS = {
         { qty: "130,000", icon: "mitigated", text: "damage mitigated" },
         { qty: "32,000", icon: "heal", text: "health healed" },
       ],
+      reward: "Bandwagon stuns all enemies (% max HP physical damage); band gains massive bonus stats",
     },
   },
   "Ionic Spark": {
@@ -211,6 +213,7 @@ const PRISMATIC_QUESTS = {
         { qty: "10", icon: "signature", text: "unique album signatures in fansign hex" },
         { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
       ],
+      reward: "Fans rush the stage every 1.5s dealing magic damage; band gains massive bonus HP",
     },
   },
   "K/DA": {
@@ -220,6 +223,7 @@ const PRISMATIC_QUESTS = {
       goals: [
         { qty: "21", icon: "star", text: "K/DA star levels fielded" },
       ],
+      reward: "K/DA releases a new track: members ascend to 4-star every 2.5s",
     },
   },
   Pentakill: {
@@ -231,6 +235,7 @@ const PRISMATIC_QUESTS = {
         { qty: "55", icon: "combat", text: "kills by the Lightbringer" },
         { qty: null, icon: null, text: "Reach Level 10" },
       ],
+      reward: "Ghouls form a mosh pit pulsing every 1s (% max HP physical damage to enemies, healing band)",
     },
   },
   "True Damage": {
@@ -240,6 +245,7 @@ const PRISMATIC_QUESTS = {
       goals: [
         { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
       ],
+      reward: "A-Side: true damage to all enemies every 4 beats; B-Side: band becomes GIANTS with bonus HP and % max HP heal",
     },
   },
 };
@@ -280,20 +286,31 @@ const groups = {
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     prismaticQuestRow(g.name),
     ...g.bundles.map(b => {
-      const ids = b.icons.map(url => icon(url.endsWith("/championduplicator_i.png") ? LOOT_ICONS.duplicator : url));
-      const extras = { DA_LuckyItemChest: "Lucky Item Chest", DA_Consumable_LesserChampionDuplicator: "Lesser Champion Duplicator" };
+      const ids = b.icons.map(url => icon(url));
       const qtyText = T.bundleQty(g.name, b.when);
       const goldQty = normQty(/(\d+)\s*gold/i.exec(qtyText)?.[1]);
-      const dupQty = normQty(/(\d+)\s*(?:tiny\s+)?(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
+      const tinyDupQty = normQty(/(\d+)\s*tiny\s+(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
+      const lesserDupQty = normQty(/(\d+)\s*lesser\s+(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
+      const dupQty = normQty(/(\d+)\s*(?:champion\s+)?duplicators?/i.exec(qtyText)?.[1]);
+      const rerollQty = normQty(/(\d+)\s*(?:free\s+)?(?:shop\s+)?rerolls?/i.exec(qtyText)?.[1]);
+      const qtys = {
+        assistgivegold: goldQty,
+        t_consumable_tinychampionduplicator: tinyDupQty,
+        DA_Consumable_LesserChampionDuplicator: lesserDupQty,
+        DA_Consumable_ChampionDuplicator: dupQty,
+        reroll_default: rerollQty,
+      };
       const items = ids.map(id => ({
         icon: id,
-        qty: id === "assistgivegold" ? goldQty : id === "DA_Consumable_ChampionDuplicator" ? dupQty : null,
-        name: id === "DA_Consumable_ChampionDuplicator" && /tiny/i.test(qtyText) ? "Tiny Champion Duplicator" : artName(id),
+        qty: qtys[id] ?? null,
+        name: artName(id),
       }));
-      if (/\bplus gold\b/i.test(b.when) && !ids.includes("assistgivegold")) {
-        items.push({ icon: "assistgivegold", qty: null, name: "Gold" });
-      }
       if (b.note) items.push({ icon: null, qty: null, name: b.note });
+      const extras = {
+        DA_LuckyItemChest: "Lucky Item Chest",
+        t_consumable_tinychampionduplicator: /tiny/i.test(qtyText) ? "" : "Tiny Champion Duplicator",
+        DA_Consumable_LesserChampionDuplicator: /lesser/i.test(qtyText) ? "" : "Lesser Champion Duplicator",
+      };
       return {
         ...row([b.when, b.note, qtyText, ...ids.map(id => extras[id])].filter(Boolean).join(", "), "", ids, items),
         ...prismaticStageMeta(b.when),
