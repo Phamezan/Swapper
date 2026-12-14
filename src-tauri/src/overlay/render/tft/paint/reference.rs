@@ -322,7 +322,7 @@ impl Canvas<'_> {
         }).collect();
         self.wash([2, 131, 422, 36], 0x66356574, 0, true)?;
         self.label([13, 131, 254, 36], name(p, selected), 16, INK, false)?;
-        self.label([276, 131, 136, 36], &format!("{} combinations", recipes.len()), 12, MUTED, true)?;
+        self.badge([276, 138, 136, 22], &format!("{} combinations", recipes.len()), Some(Glyph::Box), INK)?;
         let pitch = ((self.height - 168) / 10).min(41);
         for (i, (part, id)) in recipes.into_iter().enumerate() {
             let y = 167 + i as i32 * pitch;

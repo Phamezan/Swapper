@@ -25,35 +25,28 @@ impl Canvas<'_> {
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         self.hit([13, 96, 44, 44], Detail(unit.id.clone()));
         self.cost_slot([13, 96, 44, 44], &unit.id)?;
-        self.label([65, 96, 190, 22], name(p, &unit.id), 16, self.cost(&unit.id), false)?;
-        let traits = c
-            .champion_traits
-            .get(&unit.id)
-            .into_iter()
-            .flat_map(|m| m.keys())
-            .map(|id| name(p, id))
-            .collect::<Vec<_>>()
-            .join("   ");
-        self.label([65, 118, 219, 22], &traits, 13, MUTED, false)?;
+        self.label([65, 96, if report.is_some_and(|r| r.stale) { 130 } else { 190 }, 22], name(p, &unit.id), 16, self.cost(&unit.id), false)?;
+        let traits = self.trait_labels(&unit.id, 240)?;
+        let compact = traits.iter().map(|(_, w)| w+4).sum::<i32>() > 244;
+        let mut x = 65;
+        for (key, w) in traits {
+            let w = if compact { 22 } else { w };
+            let b = [x,120,w,21];
+            let hot = self.hit(b, Detail(key.to_owned()));
+            self.trait_chip(b, key, if compact { "" } else { name(p,key) }, planner::metal(3).1, hot)?;
+            x += w+4;
+        }
         let stars = unit.stars.unwrap_or(2);
-        self.label([278, 96, 16, 44], &stars.to_string(), 14, GOLD, true)?;
-        self.glyph([292, 111, 14, 14], Glyph::Star, GOLD)?;
+        self.badge([265,96,44,21], &stars.to_string(), Some(Glyph::Star), GOLD)?;
         if let Some(r) = report {
-            let rank = r
-                .ranks_used
-                .as_deref()
-                .map(stats::format_ranks_used)
+            let rank = r.ranks_used.as_deref().map(stats::format_ranks_used)
                 .unwrap_or_else(|| q.rank.label().to_owned());
-            self.label(
-                [310, 96, 104, 44],
-                &format!("{}  {}", r.patch, rank),
-                12,
-                if r.ranks_used.is_some() { GOLD } else { MUTED },
-                true,
-            )?;
-            if r.stale {
-                self.label([310, 125, 104, 20], "Cached", 12, GOLD, true)?;
+            self.badge([311,96,103,21], &rank, Some(Glyph::Crest),
+                if r.ranks_used.is_some() { GOLD } else { q.rank.accent() })?;
+            if !r.patch.is_empty() {
+                self.badge([311,120,103,21], &format!("Patch {}", r.patch), None, MUTED)?;
             }
+            if r.stale { self.badge([201,96,60,21], "Cached", None, GOLD)?; }
         }
         self.fill([2, 146, 422, 1], LINE)?;
         self.label([13, 148, 48, 36], "Held", 13, MUTED, false)?;

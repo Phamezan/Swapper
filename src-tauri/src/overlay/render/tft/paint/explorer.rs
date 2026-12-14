@@ -124,7 +124,7 @@ impl Canvas<'_> {
                 SearchKind::Item if !q.units.is_empty() && p.stats.item_target(self.emblem(&hit.id)) == ItemTarget::Any => "Any unit",
                 SearchKind::Item => "Item",
             };
-            self.label([338, y, 68, 38], tag, 12, TEXT_3, true)?;
+            self.badge([338, y+9, 70, 20], tag, None, if hit.kind == SearchKind::Unit { color } else { MUTED })?;
             y += 38;
         }
         Ok(())
@@ -521,7 +521,6 @@ impl Canvas<'_> {
             self.filter_chip(b, &format!("{days}d"), Explore(Edit::Days(days)), None, q.days == days)?;
         }
 
-        // Clean spaced metadata row — no middle-dot chains (docs/design.md §6).
         let patch_text = report
             .filter(|r| !r.patch.is_empty())
             .map(|r| format!("Patch {}", r.patch));
@@ -535,15 +534,15 @@ impl Canvas<'_> {
             ),
             Some(r) if r.stale => (Some("Cached".into()), GOLD),
             _ if q.active_unit().is_some_and(|u| u.full) => {
-                (Some("3-item builds".into()), TEXT_3)
+                (Some("3-item builds".into()), MUTED)
             }
             _ => (None, TEXT_3),
         };
         if let Some(patch) = patch_text {
-            self.label([174, y + 38, 132, 18], &patch, 12, TEXT_3, false)?;
+            self.badge([174, y+37, 132, 19], &patch, None, MUTED)?;
         }
         if let Some(status) = status_text {
-            self.label([312, y + 38, 101, 18], &status, 12, status_color, false)?;
+            self.badge([312, y+37, 101, 19], &status, None, status_color)?;
         }
         y += 66;
 
@@ -696,8 +695,8 @@ impl Canvas<'_> {
             self.fill([13, y, 400, 1], LINE)?;
             let mut name_x = 13;
             if let Some(tier) = comp.tier.as_deref() {
-                self.text([13, y + 5, 24, 20], tier, 14, true, reference::tone(tier), false)?;
-                name_x = 39;
+                self.badge([13,y+4,25,22], tier, None, reference::tone(tier))?;
+                name_x = 43;
             }
             self.text(
                 [name_x, y + 5, 294 - name_x, 20],
@@ -707,7 +706,10 @@ impl Canvas<'_> {
                 if pinned { SAGE } else { INK },
                 false,
             )?;
-            self.label([300, y + 5, 113, 20], source(comp.source), 12, MUTED, true)?;
+            let icon = [296,y+7,16,16];
+            if comp.source == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
+            else { self.icon(icon, source(comp.source))?; }
+            self.label([317, y+5, 96, 20], source(comp.source), 12, MUTED, false)?;
 
             let mut units: Vec<_> = comp.units.iter().collect();
             units.sort_by_key(|u| {

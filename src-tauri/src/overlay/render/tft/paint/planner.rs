@@ -182,16 +182,7 @@ impl Canvas<'_> {
             let x = 13 + j as i32 * pitch;
             let b = [x, y, pitch - 6, 24];
             let hot = self.hit(b, Detail(id.clone()));
-            self.slab(b, 4, color, hot.then_some(SAGE))?;
-            self.icon([x + 2, y + 4, 16, 16], &id)?;
-            self.text(
-                [x + 17, y, pitch - 23, 24],
-                &n.to_string(),
-                14,
-                true,
-                RAIL,
-                true,
-            )?;
+            self.trait_chip(b, &id, &n.to_string(), color, hot)?;
         }
         Ok(())
     }
@@ -217,7 +208,7 @@ impl Canvas<'_> {
                 _ => char::from(key as u8).to_string(),
             };
             let shortcut = if alt { format!("Alt+{key}") } else { key };
-            self.label([348, 45, 70, 38], &shortcut, 12, MUTED, true)?;
+            self.badge([348, 53, 70, 22], &shortcut, None, SAGE)?;
             return self.label(
                 [12, 45, 300, 38],
                 if p.settings.team_planner {
@@ -289,12 +280,12 @@ impl Canvas<'_> {
         );
         self.fill([13, 57, 2, 16], SAGE)?;
         let title_w = self.font()?.width(title, self.px(17)).map_err(|e| e.to_string())?;
-        let w = ((title_w / self.scale).ceil() as i32 + 3).min(if p.pin_failed { 144 } else { 232 });
+        let w = ((title_w / self.scale).ceil() as i32 + 3).min(if p.pin_failed { 144 } else { 214 });
         self.text([23, 44, w, 42], title, 17, true, INK, false)?;
         if p.pin_failed {
             self.label([174, 44, 148, 42], "Could not reset pin", 13, 0xffffaba4, false)?;
         } else {
-            self.label([29+w, 44, 294-w, 42], &format!("{} units", p.units.len()), 12, INK, false)?;
+            self.badge([29+w, 54, 294-w, 22], &format!("{} units", p.units.len()), Some(Glyph::Group), MUTED)?;
         }
         self.button([330, 52, 50, 26], "Reset", Clear, false)?;
         let short = self.height < 650;
@@ -445,7 +436,7 @@ impl Canvas<'_> {
                 },
                 Row::Divider => self.fill([13, top+7, 400, 1], 0x20ffffff)?,
                 Row::Tip(stage, text) => {
-                    self.text([13, top, 72, h], stage, 12, true, GOLD, false)?;
+                    if !stage.is_empty() { self.badge([13, top, 72, h], stage, None, GOLD)?; }
                     self.label([88, top, 322, h], &text, 13, INK, false)?;
                 }
             }

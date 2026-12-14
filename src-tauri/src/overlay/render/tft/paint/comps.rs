@@ -48,7 +48,7 @@ impl Canvas<'_> {
             let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                 return self.empty(100);
             };
-            self.text([42, 44, 26, 42], grade(c), 17, true, tone(grade(c)), true)?;
+            self.badge([42, 53, 28, 24], grade(c), None, tone(grade(c)))?;
             self.text([72, 44, 177, 42], &c.name, 16, true, INK, false)?;
             let action = if p.pin_failed { "Retry pin" } else if p.settings.team_planner { "Pin to planner" } else { "Pin" };
             self.choice([254, 52, 124, 26], action,
@@ -264,8 +264,7 @@ impl Canvas<'_> {
             self.cost_slot([284 + j as i32*35, y+18, 31, 31], &u.api_name)?;
         }
         self.text([95, y+6, 184, 20], &c.name, 14, true, if pinned { SAGE } else { INK }, false)?;
-        self.label([95, y+25, 184, 18], c.style.as_deref().filter(|s| !s.trim().is_empty())
-            .unwrap_or(&format!("{} units", c.units.len())), 12, MUTED, false)?;
+        self.comp_badge([95, y+25, 184, 18], c)?;
         if pinned || hot {
             if !pinned { self.glyph([357, y+11, 14, 14], Glyph::Pin, SAGE)?; }
             self.text([if pinned { 353 } else { 360 }, y+5, 59, 26], if pinned { "Pinned" } else { "Pin" }, 12, true, SAGE, true)?;
