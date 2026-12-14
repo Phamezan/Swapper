@@ -117,7 +117,15 @@ pub(super) fn diff(
     fresh: &[Comp],
     now: u64,
 ) -> (BTreeMap<String, HistoryEntry>, BTreeMap<String, CompChange>) {
-    let seed_only = history.is_empty();
+    diff_with(history, fresh, now, history.is_empty())
+}
+
+fn diff_with(
+    history: &BTreeMap<String, HistoryEntry>,
+    fresh: &[Comp],
+    now: u64,
+    seed_only: bool,
+) -> (BTreeMap<String, HistoryEntry>, BTreeMap<String, CompChange>) {
     let mut next = BTreeMap::new();
     let mut changes = BTreeMap::new();
     let mut present = std::collections::BTreeSet::new();
@@ -163,7 +171,9 @@ pub(super) fn record(root: &Path, source: Source, comps: &[Comp], now: u64) {
     let _guard = HISTORY_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut history = read_history(root);
     let existing = history.get(&source).cloned().unwrap_or_default();
-    let (updated, _changes) = diff(&existing, comps, now);
+    // Scout comps are new by definition, so the first Experimental batch is badged, not seeded.
+    let seed = existing.is_empty() && source != Source::Experimental;
+    let (updated, _changes) = diff_with(&existing, comps, now, seed);
     history.insert(source, updated);
     if let Err(error) = cache::save_json(&root.join(HISTORY_FILE), &history) {
         eprintln!("Couldn't save TFT comp history: {error}");
@@ -213,6 +223,12 @@ mod tests {
     }
 
     const DAY: u64 = 24 * 60 * 60;
+
+    #[test]
+    fn first_experimental_batch_is_badged_new() {
+        let (_, changes) = diff_with(&BTreeMap::new(), &[comp("scout", Some("X"))], 1_000, false);
+        assert!(matches!(changes.get("scout"), Some(c) if c.kind == CompChangeKind::New));
+    }
 
     #[test]
     fn first_seen_seeds_silently_then_keeps_quiet() {
