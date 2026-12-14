@@ -392,16 +392,14 @@ impl<'a> Canvas<'a> {
                 let [x, 1, w, _] = *anchor else {
                     return Ok(());
                 };
-                let hint = format!("{}   {} then", tab.title(), nav_chord(self.panel.settings));
-                let text = self.font()?.width(&hint, self.px(13)).map_err(|e| e.to_string())?;
-                let width = (text / self.scale).ceil() as i32 + 42;
+                let hint = tab.title();
+                let text = self.font()?.width(hint, self.px(13)).map_err(|e| e.to_string())?;
+                let width = (text / self.scale).ceil() as i32 + 16;
                 let b = [(x + w / 2 - width / 2).min(self.panel.width() - width - 6), 46, width, 28];
                 self.flush()?;
                 self.popover(b, WELL, LINE)?;
                 self.fill([b[0]+8, b[1], width-16, 2], SAGE)?;
-                let number = Tab::enabled(self.panel.settings).position(|t| t == *tab).unwrap_or_default() + 1;
-                self.label([b[0]+8,b[1],width-35,28], &hint, 13, INK, false)?;
-                self.badge([b[0]+width-25,b[1]+5,22,18], &number.to_string(), None, SAGE)?;
+                self.label([b[0]+8,b[1],width-16,28], hint, 13, INK, false)?;
                 Ok(())
             }
             Tool(tools::Edit::Reward(label)) if !label.is_empty() => {
