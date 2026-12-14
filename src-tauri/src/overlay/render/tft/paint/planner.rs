@@ -321,7 +321,8 @@ impl Canvas<'_> {
         self.fill([2, bar, 422, 1], LINE)?;
         self.fill([2, bar+36, 422, 1], LINE)?;
         let guide = p.guide.as_ref().filter(|g| p.settings.stage_tips
-            && (!g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty()));
+            && (!g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty()
+                || g.description.as_deref().is_some_and(|d| !d.trim().is_empty())));
         let show = guide.is_some() && p.guide_open;
         self.segment([10, bar, 42, 36], "Units", Guide(false), !show)?;
         if let Some(g) = guide {
@@ -393,6 +394,7 @@ impl Canvas<'_> {
             Units(&'a [Unit]),
             Parts(&'a [String], usize),
             Augments(&'a [String]),
+            Note(String),
             Tip(&'a str, String),
             Divider,
         }
@@ -414,6 +416,12 @@ impl Canvas<'_> {
         if !g.augments.is_empty() {
             lines.push((Row::Title("Key augments"), 28));
             for group in g.augments.chunks(2) { lines.push((Row::Augments(group), 32)); }
+        }
+        if let Some(desc) = g.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+            lines.push((Row::Title("Notes"), 28));
+            for line in self.wrap(desc, 396, 13)? {
+                lines.push((Row::Note(line), 20));
+            }
         }
         if !g.stage_tips.is_empty() { lines.push((Row::Title("Stage plan"), 28)); }
         for tip in &g.stage_tips {
@@ -461,6 +469,9 @@ impl Canvas<'_> {
                     self.label([x+30, top, 166, 28], name(self.panel, id), 12, INK, false)?;
                 },
                 Row::Divider => self.fill([13, top+7, 400, 1], 0x20ffffff)?,
+                Row::Note(text) => {
+                    self.label([13, top, 396, h], &text, 13, INK, false)?;
+                }
                 Row::Tip(stage, text) => {
                     if !stage.is_empty() { self.badge([13, top, 72, h], stage, None, GOLD)?; }
                     self.label([88, top, 322, h], &text, 13, INK, false)?;

@@ -217,6 +217,8 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         alt_builds: Vec::new(),
         variant_group: None,
         variant_order: None,
+        description: None,
+        found_at: None,
     };
     let comps = vec![
         comp("1", "DA_Vayne19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),
@@ -934,4 +936,83 @@ fn fallback_augments_validate_icons_and_only_use_constant_curves() {
     assert_eq!(rows["DA_Example"].description.as_deref(), Some("Gain 12% speed."));
     assert!(rows["DA_Example"].icon_url.as_ref().unwrap().ends_with("/t_icon.png"));
     assert!(rows["DA_Other"].icon_url.is_none() && rows["DA_Other"].description.is_none());
+}
+
+#[test]
+fn experimental_comp_deserializes_without_augments_or_stage_tips() {
+    let raw = serde_json::json!({
+        "id": "experimental:jazz-bard",
+        "name": "Jazz Bard Reroll",
+        "set": 19,
+        "source": "experimental",
+        "source_url": "https://www.reddit.com/r/CompetitiveTFT/comments/example",
+        "tier": "X",
+        "units": [
+            {
+                "api_name": "DA_Bard19",
+                "stars": 3,
+                "items": ["DA_GuinsoosRageblade", "DA_SpearOfShojin"],
+                "board_index": 21
+            },
+            {
+                "api_name": "DA_Neeko19",
+                "stars": null,
+                "items": [],
+                "board_index": 3
+            }
+        ],
+        "traits": [
+            { "api_name": "DA_Jazz19", "level": 1, "count": 2 }
+        ],
+        "main_champion": "DA_Bard19",
+        "description": "Slow roll at level 6 for Bard 3 and splash traits for Jazz value.",
+        "found_at": "2026-12-15"
+    });
+    let comp: super::model::Comp = serde_json::from_value(raw).unwrap();
+    assert_eq!(comp.id, "experimental:jazz-bard");
+    assert_eq!(comp.source, Source::Experimental);
+    assert_eq!(comp.tier.as_deref(), Some("X"));
+    assert!(comp.augments.is_empty());
+    assert!(comp.stage_tips.is_empty());
+    assert_eq!(comp.units.len(), 2);
+    assert_eq!(comp.units[1].stars, None);
+    assert_eq!(
+        comp.description.as_deref(),
+        Some("Slow roll at level 6 for Bard 3 and splash traits for Jazz value.")
+    );
+    assert_eq!(comp.found_at.as_deref(), Some("2026-12-15"));
+}
+
+#[test]
+fn experimental_comps_drops_invalid_entries_and_keeps_valid_ones() {
+    let payload = serde_json::json!([
+        {
+            "id": "experimental:broken-missing-fields"
+        },
+        {
+            "id": "experimental:valid-comp",
+            "name": "Double Trouble Senna",
+            "set": 19,
+            "source": "experimental",
+            "source_url": "https://www.reddit.com/r/CompetitiveTFT/comments/example2",
+            "tier": "X",
+            "units": [
+                {
+                    "api_name": "DA_Senna19",
+                    "stars": 3,
+                    "items": ["DA_InfinityEdge"],
+                    "board_index": 27
+                }
+            ],
+            "traits": [],
+            "main_champion": "DA_Senna19",
+            "description": "Reroll Senna on level 6.",
+            "found_at": "2026-12-15"
+        }
+    ]);
+    let comps = super::parse::experimental_comps(&payload).unwrap();
+    assert_eq!(comps.len(), 1);
+    assert_eq!(comps[0].id, "experimental:valid-comp");
+    assert_eq!(comps[0].source, Source::Experimental);
+    assert_eq!(comps[0].description.as_deref(), Some("Reroll Senna on level 6."));
 }

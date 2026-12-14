@@ -132,10 +132,13 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier
-    ? comp.tier.toUpperCase() === "X" ? "Situational" : `${comp.tier} tier`
+    ? comp.tier.toUpperCase() === "X"
+      ? comp.source === "Experimental" ? "Experimental" : "Situational"
+      : `${comp.tier} tier`
     : null;
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
   const alts = comp.alt_builds ?? [];
+  const description = comp.description?.trim();
   return <div className="tft-detail" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onBack(); }
   }}>
@@ -175,6 +178,11 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
             {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
           </div>}
         </section>
+        {description && <section className="tft-stage-plan">
+          <div>
+            <h3>Notes</h3><p>{description}</p>
+          </div>
+        </section>}
         {comp.stage_tips.length > 0 && <section className="tft-stage-plan">
           {comp.stage_tips.map(({ stage, tip }, index) => <div key={index}>
             <h3>{stage}</h3><p>{tip}</p>

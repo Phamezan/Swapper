@@ -47,6 +47,8 @@ pub enum TftSource {
     MetaTft,
     #[serde(rename = "TFT Handbook")]
     TftHandbook,
+    #[serde(rename = "Experimental")]
+    Experimental,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]

@@ -207,6 +207,7 @@ fn source(s: Source) -> &'static str {
         Source::TftAcademy => "TFTAcademy",
         Source::TftHandbook => "TFT Handbook",
         Source::LaCasita => "La Casita",
+        Source::Experimental => "Experimental",
     }
 }
 

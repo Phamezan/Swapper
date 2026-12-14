@@ -1,10 +1,11 @@
-export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook"] as const;
+export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook", "Experimental"] as const;
 export type Source = typeof SOURCES[number];
 export const SOURCE_ICONS = {
   TFTAcademy: "https://tftacademy.com/favicon.svg",
   "La Casita": "/tft-sources/lacasita.png",
   MetaTFT: "https://www.metatft.com/MetaTFTLogo.png",
   "TFT Handbook": "/tft-sources/handbook.png",
+  Experimental: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2f2f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2'/%3E%3Cpath d='M8.5 2h7'/%3E%3Cpath d='M7 16h10'/%3E%3C/svg%3E",
   Riot: "/tft-sources/riot.png",
 } satisfies Record<Source | "Riot", string>;
 
@@ -34,6 +35,8 @@ export type Comp = {
   alt_builds?: Unit[];
   variant_group?: string | null;
   variant_order?: number | null;
+  description?: string | null;
+  found_at?: string | null;
   avg_place?: number | null;
   top4_rate?: number | null;
   pick_rate?: number | null;
@@ -101,7 +104,7 @@ export function tierGroup(comp: Comp): Tier {
 }
 
 export function tierLabel(tier: Tier, source: Source) {
-  return tier !== "X" ? `${tier} tier` : source === "TFTAcademy" ? "Situational" : "Other comps";
+  return tier !== "X" ? `${tier} tier` : source === "TFTAcademy" ? "Situational" : source === "Experimental" ? "Experimental" : "Other comps";
 }
 
 export function assetName(id: string, asset?: Asset) {

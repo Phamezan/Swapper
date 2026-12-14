@@ -744,6 +744,7 @@ impl Canvas<'_> {
             self.action([382,y+1,32,28], Glyph::Next, CompDetail(Some(comp.id.clone())))?;
             let icon = [270,y+7,16,16];
             if comp.source == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
+            else if comp.source == Source::Experimental { self.glyph(icon, Glyph::Wand, INK)?; }
             else { self.icon(icon, source(comp.source))?; }
             self.label([290, y+5, 92, 20], source(comp.source), 12, MUTED, false)?;
 

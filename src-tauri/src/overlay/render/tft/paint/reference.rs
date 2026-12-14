@@ -99,6 +99,7 @@ impl Panel {
                 TftSource::MetaTft => Source::MetaTft,
                 TftSource::TftAcademy => Source::TftAcademy,
                 TftSource::TftHandbook => Source::TftHandbook,
+                TftSource::Experimental => Source::Experimental,
             })
     }
 }
@@ -131,14 +132,17 @@ impl Canvas<'_> {
             Source::LaCasita,
             Source::MetaTft,
             Source::TftHandbook,
+            Source::Experimental,
         ] {
-            if p.tab == Tab::Augments && s == Source::LaCasita {
+            if p.tab == Tab::Augments && matches!(s, Source::LaCasita | Source::Experimental) {
                 continue;
             }
             let b = [x, 51, 30, 28];
             self.switch_cell(b, Provider(s), current == s)?;
             if s == Source::TftAcademy {
                 self.glyph(inset(b, 5), Glyph::Academy, if current == s { INK } else { MUTED })?;
+            } else if s == Source::Experimental {
+                self.glyph(inset(b, 5), Glyph::Wand, if current == s { INK } else { MUTED })?;
             } else {
                 self.icon([x + 7, 57, 16, 16], source(s))?;
             }

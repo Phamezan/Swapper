@@ -11,6 +11,8 @@ pub(crate) enum Source {
     MetaTft,
     #[serde(rename = "TFT Handbook", alias = "tfthandbook")]
     TftHandbook,
+    #[serde(rename = "Experimental", alias = "experimental")]
+    Experimental,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -22,8 +24,11 @@ pub(crate) struct Comp {
     pub source_url: String,
     pub set: Option<u32>,
     pub units: Vec<Unit>,
+    #[serde(default)]
     pub traits: Vec<Trait>,
+    #[serde(default)]
     pub augments: Vec<String>,
+    #[serde(default)]
     pub stage_tips: Vec<StageTip>,
     #[serde(default)]
     pub style: Option<String>,
@@ -45,6 +50,10 @@ pub(crate) struct Comp {
     pub variant_group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant_order: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -105,9 +114,13 @@ pub(crate) struct ChampionCard {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Unit {
+    #[serde(alias = "champion")]
     pub api_name: String,
+    #[serde(default)]
     pub stars: Option<u8>,
+    #[serde(default)]
     pub items: Vec<String>,
+    #[serde(default)]
     pub board_index: Option<u8>,
 }
 
