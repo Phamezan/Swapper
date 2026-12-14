@@ -16,7 +16,30 @@ fn unlock_numbers_preserve_stars_and_punctuation() {
     assert_eq!(unlock_condition("Earn 1000+ or 2,500."), "Earn 1,000+ or 2,500.");
 }
 
+// The whole gutter is reserved for the largest sheet. Align the near edge
+// of the actual popup with the panel, including for narrow provider labels.
+pub(super) fn flyout(panel: i32, height: i32, offset: i32, gutter: i32, row: i32, w: i32, h: i32) -> Box2 {
+    let x = if offset > 0 { -w - 6 } else { panel + 6 };
+    let x = x.clamp(4 - offset, panel + gutter - offset - w - 4);
+    [x, row.clamp(2, (height - h - 2).max(2)), w, h]
+}
+
+#[test]
+fn flyouts_use_their_own_width_and_clamp_at_the_bottom() {
+    for w in [110, 134, 320] {
+        assert_eq!(flyout(WIDTH, 780, CARD, CARD, 51, w, 34), [-w-6,51,w,34]);
+        assert_eq!(flyout(WIDTH, 780, 0, CARD, 51, w, 34), [WIDTH+6,51,w,34]);
+    }
+    assert_eq!(flyout(WIDTH, 780, 90, 90, 752, 320, 246), [-86,532,320,246]);
+}
+
 impl Canvas<'_> {
+    pub(super) fn anchor(&self) -> Option<&Hit> {
+        self.hover_index.and_then(|i| self.hits.get(i))
+            .filter(|(_, a)| self.hover.as_ref() == Some(a))
+            .or_else(|| self.hits.iter().find(|(_, a)| self.hover.as_ref() == Some(a)))
+    }
+
     pub(super) fn wrap(&self, text: &str, width: i32, size: i32) -> Result<Vec<String>, String> {
         self.font()?
             .wrap(text, self.px(size), width as f32 * self.scale)
@@ -25,37 +48,30 @@ impl Canvas<'_> {
 
     pub(super) fn card(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let x = if self.offset == 0 {
-            p.width() + self.gutter - CARD + 6
-        } else {
-            4 - self.gutter
-        };
-        let anchor = self
-            .hits
-            .iter()
-            .find(|(_, a)| self.hover.as_ref() == Some(a));
-        let y = anchor.map_or(90, |(b, _)| b[1]);
+        let row = self.anchor().map_or(90, |(b, _)| b[1]);
+        let place = |w, h| flyout(p.width(), self.height, self.offset, self.gutter, row, w, h);
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
             let sources = self.wrap(&tools::DATA.sheets[i].sources, 294, 12)?;
             let w = if tools::DATA.sheets[i].sources.len() <= 22 { 184 } else { 318 };
-            let x = WIDTH - w - 12;
-            self.popover([x,82,w,10 + sources.len() as i32 * 18], WELL, LINE)?;
-            self.fill([x+1,82,w-2,2], SAGE)?;
+            let b = place(w, 10 + sources.len() as i32 * 18);
+            let [x,y,_,_] = b;
+            self.popover(b, WELL, LINE)?;
+            self.fill([x+1,y,w-2,2], SAGE)?;
             for (j, line) in sources.iter().enumerate() {
-                self.label([x+6,87+j as i32*18,w-12,18], line, 12, INK, true)?;
+                self.label([x+6,y+5+j as i32*18,w-12,18], line, 12, INK, true)?;
             }
             return Ok(());
         }
         if let Some(Kind(Some(i))) = self.hover {
             if let Some(name) = reference::kind_labels(p.tab).get(i as usize) {
-                self.popover([x, y, 110, 34], WELL, LINE)?;
-                return self.label([x, y, 110, 34], name, 14, INK, true);
+                self.popover(place(110, 34), WELL, LINE)?;
+                return self.label(place(110, 34), name, 14, INK, true);
             }
         }
         if let Some(Provider(s)) = self.hover {
-            self.popover([x, y, 134, 34], WELL, LINE)?;
-            return self.label([x, y, 134, 34], source(s), 14, INK, true);
+            self.popover(place(134, 34), WELL, LINE)?;
+            return self.label(place(134, 34), source(s), 14, INK, true);
         }
         let Some(catalog) = &p.catalog else {
             return Ok(());
@@ -66,7 +82,7 @@ impl Canvas<'_> {
                 let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                     return Ok(());
                 };
-                let y = y.min(self.height - 250);
+                let [x,y,_,_] = place(320,246);
                 self.popover([x, y, 320, 246], RAIL, LINE)?;
                 let tier = reference::tone(c.tier.as_deref().unwrap_or("X"));
                 self.wash([x+1, y+2, 318, 36], (tier & 0xffffff) | 0x50000000, 0, true)?;
@@ -86,9 +102,9 @@ impl Canvas<'_> {
                 return Ok(());
             }
             Some(Overview(all)) => {
-                self.popover([x, y, 110, 34], WELL, LINE)?;
+                self.popover(place(110, 34), WELL, LINE)?;
                 return self.label(
-                    [x, y, 110, 34],
+                    place(110, 34),
                     match (*all, p.tab) {
                         (false, _) => "List",
                         (_, Tab::Augments) => "All augments",
@@ -217,7 +233,7 @@ impl Canvas<'_> {
             let tier = rating(p.augment_source());
             lines.truncate(((self.height - 126) / 20) as usize);
             let h = 122 + lines.len() as i32 * 20;
-            let y = y.min(self.height - h - 4);
+            let [x,y,_,_] = place(320,h);
             self.popover([x, y, 320, h], RAISED, LINE)?;
             self.rarity([x+3, y, 314, 3], kind)?;
             self.icon([x+14, y+15, 36, 36], id)?;
@@ -270,7 +286,7 @@ impl Canvas<'_> {
         let base = 60 + meta_height + callout + items_h + if hint.is_empty() { 0 } else { 30 };
         lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
-        let y = y.min(self.height - h - 3);
+        let [x,y,_,_] = place(320,h);
         self.popover([x, y, 320, h], RAISED, LINE)?;
         let icon = [x + 12, y + 10, 34, 34];
         if catalog.assets.traits.contains_key(id) {
