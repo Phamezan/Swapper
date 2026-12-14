@@ -54,12 +54,8 @@ pub(super) enum Action {
     Pin(String),
     CompDetail(Option<String>),
     Recipes(bool),
-    Quick,
-    QuickStars,
     ItemSlot(Option<(u8, usize)>),
     Equip(Option<String>),
-    Hold(String),
-    Unhold(Option<usize>),
     Component(String),
     Clear,
     Search,
@@ -93,8 +89,6 @@ pub(super) struct Panel {
     pub comps_loaded: bool,
     pub pin_failed: bool,
     pub item_list: bool,
-    pub quick: Option<super::stats::Question>,
-    pub held: Vec<String>,
     pub component: Option<String>,
     pub search: bool,
     pub search_selected: bool,
@@ -238,11 +232,6 @@ impl Panel {
         }
         match action {
             Credits => (),
-            QuickStars => {
-                if let Some(unit) = self.quick.as_mut().and_then(|q| q.units.first_mut()) {
-                    unit.stars = Some(if unit.stars == Some(3) { 2 } else { 3 });
-                }
-            }
             ItemSlot(slot) => {
                 self.item_slot = slot;
                 self.query.clear();
@@ -288,7 +277,9 @@ impl Panel {
             FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
                 if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
-                if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
+                if matches!(edit, super::stats::Edit::Sort(_)) {
+                    self.offsets[self.tab as usize] = 0;
+                } else if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
                 }
@@ -347,28 +338,7 @@ impl Panel {
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
-            Quick if self.quick.is_some() => (),
-            Quick => {
-                self.offsets[Tab::Items as usize] = 0;
-                self.item_list = false;
-                self.quick = Some(super::stats::Question {
-                    view: super::stats::View::Builds,
-                    ..Default::default()
-                });
-                self.query.clear();
-            }
-            Hold(id) => {
-                if self.held.len() < 6 {
-                    self.held.push(id);
-                }
-            }
-            Unhold(i) => match i {
-                Some(i) if i < self.held.len() => { self.held.remove(i); }
-                None => self.held.clear(),
-                _ => (),
-            },
             Recipes(on) => {
-                self.quick = None;
                 self.item_list = !on;
                 self.query.clear();
                 self.tier = None;
@@ -444,13 +414,6 @@ impl Panel {
                 }
             }
             Add(id) => {
-                if self.tab == Tab::Items {
-                    if let Some(q) = &mut self.quick {
-                        q.set_primary_unit(id, Some(2));
-                        self.query.clear();
-                    }
-                    return;
-                }
                 if let Some(i) = self.units.iter().position(|u| u.api_name == id) {
                     if drop_cell.is_none() {
                         self.units.remove(i);

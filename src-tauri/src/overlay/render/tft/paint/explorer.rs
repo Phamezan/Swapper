@@ -658,7 +658,7 @@ impl Canvas<'_> {
         let Some(r) = report else {
             return self.stats_status(y);
         };
-        let list: Vec<_> = r
+        let mut list: Vec<_> = r
             .rows
             .iter()
             .filter(|row| {
@@ -676,13 +676,43 @@ impl Canvas<'_> {
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
         }
-        for (x, w, title) in [
-            (160, 46, "With"),
-            (206, 58, "Without"),
-            (264, 73, "Change"),
-            (337, 52, "Games"),
+        if let Some(sort) = p.stats.sort {
+            stats::sort_rows(&mut list, sort);
+        }
+        for (x, w, title, col) in [
+            (160, 46, "With", stats::SortColumn::With),
+            (206, 58, "Without", stats::SortColumn::Without),
+            (264, 73, "Change", stats::SortColumn::Change),
+            (337, 52, "Games", stats::SortColumn::Games),
         ] {
-            self.label([x, y, w, 28], title, 12, MUTED, true)?;
+            let b = [x, y, w, 28];
+            let hot = self.hit(b, Explore(Edit::Sort(col)));
+            let active = p.stats.sort.filter(|s| s.column == col);
+            if hot {
+                self.slab([x + 1, y + 3, w - 2, 22], 3, HOVER, None)?;
+            }
+            let ink = if active.is_some() || hot { INK } else { MUTED };
+            if let Some(sort) = active {
+                let tw = (self
+                    .font()?
+                    .width(title, self.px(12))
+                    .map_err(|e| e.to_string())?
+                    / self.scale)
+                    .ceil() as i32;
+                let caret = 9;
+                let gap = 2;
+                let total = (tw + gap + caret).min(w - 2);
+                let left = x + (w - total) / 2;
+                let label_w = (total - gap - caret).max(8);
+                self.text([left, y, label_w, 28], title, 12, true, ink, false)?;
+                self.glyph(
+                    [left + label_w + gap, y + 10, caret, caret],
+                    if sort.ascending { Glyph::Up } else { Glyph::Down },
+                    SAGE,
+                )?;
+            } else {
+                self.label(b, title, 12, ink, true)?;
+            }
         }
         y += 28;
         let visible = ((self.height - y - 5) / 38).max(1) as usize;
@@ -796,15 +826,12 @@ impl Canvas<'_> {
             Some(Err(Failure::Offline)) => "Explorer offline. No cached query available.",
             Some(Err(Failure::Refused)) => "MetaTFT refused this request",
             Some(Err(_)) => "Could not read matching samples",
-            _ if self.panel.tab == Tab::Items => {
-                return self.label([13,y,400,40], "Loading MetaTFT data…", 14, MUTED, false);
-            }
             _ => return self.status_message(y+8, Miso::Busy, "Loading MetaTFT data…", ""),
         };
         self.wash([2,y,422,36], 0x42db9a43, 0x08db9a43, true)?;
         self.fill([2,y,3,36], GOLD)?;
         self.label([14,y,310,36], msg, 13, INK, false)?;
-        if self.panel.tab == Tab::Items || self.height - y < 288 {
+        if self.height - y < 288 {
             return self.button([337, y+2, 76, 32], "Retry", Explore(Edit::Retry), false);
         }
         let top = y + 42 + (self.height - y - 288) / 3;

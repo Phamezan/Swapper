@@ -585,7 +585,6 @@ impl<'a> Canvas<'a> {
             Tab::Plan if p.item_slot.is_some() => "Find item",
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
-            Tab::Items if p.quick.is_some() => "Find a unit",
             Tab::Items => "Find item",
             Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait or item",
             Tab::Explorer => match &p.stats.picker {

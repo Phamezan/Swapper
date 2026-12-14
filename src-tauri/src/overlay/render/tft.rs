@@ -1219,8 +1219,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if let Some(gpu) = &r.gpu {
             dirty |= gpu.animating();
         }
-        let quick = panel.quick.as_ref().filter(|_| panel.tab == Tab::Items);
-        dirty |= panel.stats.sync(!panel.folded && (panel.tab == Tab::Explorer || quick.is_some()), quick);
+        dirty |= panel.stats.sync(!panel.folded && panel.tab == Tab::Explorer);
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);
