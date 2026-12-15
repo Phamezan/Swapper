@@ -1343,7 +1343,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 }
             }
             let current_pin = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
-            revision = if restored { current_pin } else { current_pin.wrapping_sub(1) };
+            revision = if restored { current_pin } else { current_pin.wrapping_sub(2) };
             saved_plan = Some(panel.plan_snapshot());
             dirty = true;
         }
@@ -1351,7 +1351,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if current != revision {
             if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
                 revision = current;
-                if let Some(id) = panel.apply_external_pin(pin) {
+                let explicit = crate::tft::pin_revision_explicit(current);
+                if let Some(id) = panel.apply_external_pin(pin, explicit) {
                     tauri::async_runtime::spawn(data::guide(tx.clone(), id));
                 }
                 dirty = true;

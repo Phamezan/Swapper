@@ -89,7 +89,7 @@ pub(crate) fn spawn_watch(app: AppHandle) {
             if pin_expiry_pending || (modified.is_some() && modified != seen) {
                 // `seen` only advances on success, so anything else is retried next round.
                 match record_game(&source, &dir, &mut pin_expiry_pending, || {
-                    crate::tft::tft_pinned_comp_set(None)?;
+                    crate::tft::tft_pinned_comp_expire()?;
                     if let Err(error) = app.emit("tft_pinned_comp_cleared", ()) {
                         eprintln!("TFT pin notification failed: {error}");
                     }
@@ -170,14 +170,20 @@ mod tests {
             let first = Some("tftacademy:first".to_owned());
             let next = Some("metatft:123".to_owned());
             let mut pending = false;
-            let clear = || crate::tft::tft_pinned_comp_set(None);
+            let clear = || crate::tft::tft_pinned_comp_expire();
             crate::tft::tft_pinned_comp_set(first.clone()).unwrap();
+            assert!(crate::tft::pin_revision_explicit(
+                crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire)
+            ));
 
             fs::write(&source, r#"{"gameId":10}"#).unwrap();
             assert!(record_game(&source, &dir, &mut pending, || Err("locked".into())).is_err());
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), first);
             record_game(&source, &dir, &mut pending, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+            assert!(!crate::tft::pin_revision_explicit(
+                crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire)
+            ));
 
             crate::tft::tft_pinned_comp_set(next.clone()).unwrap();
             record_game(&source, &dir, &mut pending, clear).unwrap();

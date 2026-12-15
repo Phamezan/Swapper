@@ -536,6 +536,20 @@ fn pinned_comp_round_trips_and_can_be_cleared() {
         assert_eq!(super::tft_pinned_comp_get().unwrap(), id);
         super::tft_pinned_comp_set(None).unwrap();
         assert_eq!(super::tft_pinned_comp_get().unwrap(), None);
+        let after_unpin = super::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
+        assert!(super::pin_revision_explicit(after_unpin));
+
+        // Automatic expiry on an already-unpinned state must not overwrite the explicit unpin signal.
+        super::tft_pinned_comp_expire().unwrap();
+        assert_eq!(super::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire), after_unpin);
+
+        // Automatic expiry on a pinned comp clears it with explicit=false.
+        super::tft_pinned_comp_set(id).unwrap();
+        super::tft_pinned_comp_expire().unwrap();
+        assert_eq!(super::tft_pinned_comp_get().unwrap(), None);
+        assert!(!super::pin_revision_explicit(
+            super::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire)
+        ));
     });
 }
 
