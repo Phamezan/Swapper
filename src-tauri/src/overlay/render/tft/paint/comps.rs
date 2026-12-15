@@ -2,7 +2,7 @@ use super::{
     reference::{tier_order, tone},
     *,
 };
-use crate::tft::items::{family_items, item_start_match, ItemFamily};
+use crate::tft::items::{item_start_match, usable_family_items, ItemFamily};
 use crate::tft::model::{CompChange, CompChangeKind};
 
 fn grade(c: &Comp) -> &str {
@@ -187,24 +187,44 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn item_start_drawer(&mut self, y: i32, width: i32) -> Result<i32, String> {
+    fn item_start_drawer(&mut self, y: i32, width: i32, provider: Source) -> Result<i32, String> {
         let p = self.panel;
         let Some(catalog) = p.catalog.as_ref() else { return Ok(0) };
+        let source_comps: Vec<&Comp> = p.comps.iter().filter(|c| c.source == provider).collect();
+        let families: Vec<(ItemFamily, Vec<String>)> = ItemFamily::ALL
+            .into_iter()
+            .filter_map(|family| {
+                let ids = usable_family_items(catalog, &source_comps, family);
+                (!ids.is_empty()).then_some((family, ids))
+            })
+            .collect();
+        if families.is_empty() && p.held_items.is_empty() {
+            return Ok(0);
+        }
         let inner = width - 26;
         let gap = 4;
-        let chip = (inner - gap * 4) / 5;
-        for (i, family) in ItemFamily::ALL.into_iter().enumerate() {
-            let b = [13 + i as i32 * (chip + gap), y, chip, 26];
-            self.filter_chip(b, family.label(), Family(family), None, p.item_family == family)?;
+        let mut cy = y;
+        let active = families
+            .iter()
+            .find(|(family, _)| *family == p.item_family)
+            .or_else(|| families.first());
+        if !families.is_empty() {
+            let n = families.len() as i32;
+            let chip = (inner - gap * (n - 1)) / n;
+            for (i, (family, _)) in families.iter().enumerate() {
+                let b = [13 + i as i32 * (chip + gap), cy, chip, 26];
+                let selected = active.is_some_and(|(cur, _)| cur == family);
+                self.filter_chip(b, family.label(), Family(*family), None, selected)?;
+            }
+            cy += 30;
         }
-        let mut cy = y + 30;
         if !p.held_items.is_empty() {
             let n = p.held_items.len();
             self.label([13, cy, width - 96, 24], &format!("Held {n} · click to remove"), 12, SAGE, false)?;
             self.button([width - 80, cy, 67, 24], "Clear", ClearHeld, false)?;
             cy += 28;
         }
-        let ids = family_items(catalog, p.item_family);
+        let ids = active.map_or(&[][..], |(_, ids)| ids.as_slice());
         let cols = 10usize;
         let cell = ((inner - gap * (cols as i32 - 1)) / cols as i32).max(24);
         let available_rows = (((self.height - cy - 3 * 68) / (cell + gap)).max(1) as usize).min(4);
@@ -249,7 +269,7 @@ impl Canvas<'_> {
         }
         let mut list_top = if tiered { 168 } else { 134 };
         if p.item_start_open && !p.overview && p.comp_detail.is_none() {
-            list_top += self.item_start_drawer(list_top, width)?;
+            list_top += self.item_start_drawer(list_top, width, provider)?;
         }
         if rows.is_empty() {
             if !p.comps_loaded {
@@ -453,7 +473,13 @@ impl Canvas<'_> {
             if let Some(hit) = item_start_match(c, &p.held_items, catalog) {
                 let item = name(p, &hit.item);
                 let unit = name(p, &hit.unit);
-                let note = format!("{item} → {unit}{}", if hit.alt { " · alt" } else { "" });
+                let suffix = if hit.alt { " · alt" } else { "" };
+                let note = if hit.target != hit.item {
+                    let target = name(p, &hit.target);
+                    format!("{item} → {target} ({unit}{suffix})")
+                } else {
+                    format!("{item} → {unit}{suffix}")
+                };
                 self.label([text_x, y+44, 260, 18], &note, 12, if hit.alt { GOLD } else { MUTED }, false)?;
             }
         }

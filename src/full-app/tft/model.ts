@@ -564,6 +564,8 @@ export function carryBuildOptions(comp: Comp): { unit: Unit; alt: Unit }[] {
 export type ItemStartMatch = {
   score: number;
   item: string;
+  /** The listed item on `unit` that `item` directly matches or builds into. */
+  target: string;
   unit: string;
   alt: boolean;
 };
@@ -576,6 +578,17 @@ function buildHits(held: string, built: string, assets?: Assets): boolean {
   return assets?.items[builtBase]?.composition?.includes(heldBase) ?? false;
 }
 
+function betterMatch(
+  next: { item: string; target: string; alt: boolean },
+  prev: { item: string; target: string; alt: boolean } | null,
+): boolean {
+  if (!prev) return true;
+  if (prev.alt !== next.alt) return !next.alt;
+  const nextDirect = next.item === next.target;
+  const prevDirect = prev.item === prev.target;
+  return nextDirect && !prevDirect;
+}
+
 /** Comps that can use any held item on a main or alt carry build. */
 export function itemStartMatch(comp: Comp, held: Held, assets?: Assets): ItemStartMatch | null {
   const ids = Object.keys(held);
@@ -585,13 +598,14 @@ export function itemStartMatch(comp: Comp, held: Held, assets?: Assets): ItemSta
     ...(comp.alt_builds ?? []).filter(unit => unit.items.length).map(unit => ({ unit, alt: true })),
   ];
   const matched = new Set<string>();
-  let note: { item: string; unit: string; alt: boolean } | null = null;
+  let note: { item: string; target: string; unit: string; alt: boolean } | null = null;
   for (const { unit, alt } of builds) {
     for (const item of unit.items) {
       for (const heldId of ids) {
         if (!buildHits(heldId, item, assets)) continue;
         matched.add(heldId);
-        if (!note || (note.alt && !alt)) note = { item: heldId, unit: unit.api_name, alt };
+        const candidate = { item: heldId, target: item, unit: unit.api_name, alt };
+        if (betterMatch(candidate, note)) note = candidate;
       }
     }
   }
@@ -601,7 +615,76 @@ export function itemStartMatch(comp: Comp, held: Held, assets?: Assets): ItemSta
 export function itemStartNote(match: ItemStartMatch, assets?: Assets): string {
   const item = assetName(match.item, assets?.items[match.item]);
   const unit = assetName(match.unit, assets?.champions[match.unit]);
-  return `${item} → ${unit}${match.alt ? " · alt" : ""}`;
+  const suffix = match.alt ? " · alt" : "";
+  if (match.target && match.target !== match.item) {
+    const target = assetName(match.target, assets?.items[match.target]);
+    return `${item} → ${target} (${unit}${suffix})`;
+  }
+  return `${item} → ${unit}${suffix}`;
+}
+
+/** Items in `family` that at least one comp in `comps` can actually use via `itemStartMatch`. */
+export function availableFamilyIds(family: ItemFamily, comps: readonly Comp[], assets?: Assets): string[] {
+  if (!assets || !comps.length) return [];
+  const usedBases = new Set<string>();
+  const usedParts = new Set<string>();
+  for (const comp of comps) {
+    for (const unit of [...comp.units, ...(comp.alt_builds ?? [])]) {
+      for (const item of unit.items) {
+        const base = radiantBase(item, assets);
+        usedBases.add(base);
+        for (const part of assets.items[base]?.composition ?? []) usedParts.add(part);
+      }
+    }
+  }
+  return itemFamilyIds(family, assets).filter(id => {
+    const base = radiantBase(id, assets);
+    return usedBases.has(base) || (isComponentItem(base, assets) && usedParts.has(base));
+  });
+}
+
+/** Non-empty item-start tabs for the current source's comps. */
+export function availableItemFamilies(
+  comps: readonly Comp[],
+  assets?: Assets,
+): { id: ItemFamily; label: string; ids: string[] }[] {
+  return ITEM_FAMILIES
+    .map(family => ({ ...family, ids: availableFamilyIds(family.id, comps, assets) }))
+    .filter(family => family.ids.length > 0);
+}
+
+/** Filters groups by held items and promotes the best-matching variant so cards/rows never show an unrelated lead. */
+export function matchCompGroups(
+  groups: readonly CompGroup[],
+  held: Held,
+  assetsOf: (comp: Comp) => Assets | undefined,
+): { groups: CompGroup[]; matches: Map<string, ItemStartMatch>; fits: Map<string, Fit> } {
+  const entries: { group: CompGroup; match: ItemStartMatch }[] = [];
+  for (const group of groups) {
+    let best: ItemStartMatch | null = null;
+    let bestVariant = group.comp;
+    for (const variant of group.variants) {
+      const hit = itemStartMatch(variant, held, assetsOf(variant));
+      if (!hit) continue;
+      const better = !best
+        || hit.score > best.score
+        || (hit.score === best.score && betterMatch(hit, best));
+      if (better) {
+        best = hit;
+        bestVariant = variant;
+      }
+    }
+    if (!best) continue;
+    const promoted = bestVariant.id === group.comp.id
+      ? group
+      : { comp: bestVariant, variants: [bestVariant, ...group.variants.filter(v => v.id !== bestVariant.id)] };
+    entries.push({ group: promoted, match: best });
+  }
+  entries.sort((a, b) => b.match.score - a.match.score);
+  const top = entries.reduce((max, row) => Math.max(max, row.match.score), 0);
+  const matches = new Map(entries.map(row => [row.group.comp.id, row.match]));
+  const fits = new Map<string, Fit>(entries.map(row => [row.group.comp.id, row.match.score === top ? "best" : "some"]));
+  return { groups: entries.map(row => row.group), matches, fits };
 }
 
 // In-game bench order. Anything the catalog adds later sorts after these.
