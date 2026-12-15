@@ -272,8 +272,8 @@ export function isBoardChampion(id: string, assets?: Assets) {
 /** `0/30` when start is known, `/30` when the catalog only sends the pool. */
 export function manaLabel(start: number | null | undefined, total: number | null | undefined) {
   if (total == null || !Number.isFinite(total)) return null;
-  if (start == null || !Number.isFinite(start)) return `/${total}`;
-  return `${start}/${total}`;
+  // TFTAcademy omits manaStart when it is 0 (MetaTFT's initialMana confirms), so missing means 0.
+  return `${start != null && Number.isFinite(start) ? start : 0}/${total}`;
 }
 
 const CDRAGON_CHARACTERS = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters";

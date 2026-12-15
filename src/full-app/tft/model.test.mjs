@@ -64,7 +64,7 @@ test("board props have no champion card, and mana shows start only when the cata
   assert.equal(isBoardChampion("TFT19_Maracas", assets), false);
   assert.equal(isBoardChampion("TFT19_Idol", assets), false);
   assert.equal(manaLabel(0, 30), "0/30");
-  assert.equal(manaLabel(null, 30), "/30");
+  assert.equal(manaLabel(null, 30), "0/30");
   assert.equal(manaLabel(0, null), null);
 });
 
