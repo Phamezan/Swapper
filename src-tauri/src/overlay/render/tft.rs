@@ -1407,7 +1407,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             present(r, &panel, &mut input, game)?;
             last = Some(game);
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
-            shop_clear = l.y + (l.hit_h as f32 * l.scale).ceil() as i32 <= game.y + game.height * 3 / 4;
+            shop_clear = shop::clear_of_panel(game, &l);
         }
         let target = active.zip(window.verified).filter(|_| shop_clear);
         shop.poll(target, &panel, dirty);
