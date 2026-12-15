@@ -1,4 +1,5 @@
 mod cards;
+pub(super) mod banner;
 pub(super) mod hud;
 mod controls;
 mod comps;
@@ -814,4 +815,34 @@ fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
             assert!(got.abs_diff(want) <= 3, "row {y} channel {c}: {got} vs {want} (bgra {:?})", &pixels[at..at + 4]);
         }
     }
+}
+
+pub(super) fn cheat_layer(
+    surface: Target<'_>,
+    panel: &Panel,
+    view: &super::cheat::View,
+    scale: f32,
+    now: Instant,
+    reduced: bool,
+) -> Result<(), String> {
+    if let Target::Gdi(s) = surface {
+        unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
+    }
+    let height = super::cheat::banner_height(view);
+    let mut canvas = Canvas {
+        surface,
+        panel,
+        hits: vec![],
+        scale,
+        offset: 0,
+        gutter: 0,
+        height,
+        focus: None,
+        hover_index: None,
+        scrollbar: None,
+        clip_y: None,
+        hover: None,
+        drag: None,
+    };
+    canvas.cheat_banner(view, now, reduced)
 }

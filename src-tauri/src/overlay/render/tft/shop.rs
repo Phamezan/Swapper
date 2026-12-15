@@ -1,5 +1,6 @@
 //! Player shop and XP HUD. A vanished offer cannot prove a purchase, and a
 //! purchase cannot prove a merge. Only use direct, own-view star evidence.
+mod cheat;
 mod diagnostic;
 
 use super::{
@@ -390,6 +391,7 @@ fn title(i: usize) -> [i32; 4] {
 enum Update {
     Clear([bool; 5]),
     Frame(Option<(Row, Reading)>),
+    Cheat(super::cheat::Signal),
 }
 
 #[derive(Default)]
@@ -562,6 +564,7 @@ pub(super) struct Live {
     reading: Option<(Row, Reading)>,
     drawn: Option<Display>,
     layer: Option<Renderer>,
+    cheat: Vec<super::cheat::Signal>,
 }
 
 fn read_frame(
@@ -612,36 +615,58 @@ fn watch(
     };
     let engine = std::sync::OnceLock::new();
     let debug = diagnostic::enabled();
+    let mut detector = cheat::Detector::default();
     while let Ok((marks, xp)) = jobs.recv() {
+        let mut signal = None;
         let result = (|| {
             if !active() { return None; }
-            let pixels = crate::overlay::capture::capture(strip.x, strip.y, strip.width, strip.height)?;
+            let full = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)?;
             if !active() { return None; }
-            let frame = read_frame(&mut scanner, &engine, strip, &pixels, marks, xp)?;
-            if debug && active() {
-                diagnostic::record(game, strip, &scanner, &frame.1, &pixels);
+            let pixels = cheat::crop_region(
+                &full,
+                game.width as usize,
+                strip.x - game.x,
+                strip.y - game.y,
+                strip.width,
+                strip.height,
+            )?;
+            let frame = read_frame(&mut scanner, &engine, strip, &pixels, marks, xp);
+            if active() {
+                let observed = detector.observe(&engine, game, &full, strip, &pixels, Instant::now());
+                if debug && active() {
+                    if let Some((_, reading)) = &frame {
+                        diagnostic::record(game, strip, &scanner, reading, &pixels);
+                    }
+                }
+                signal = Some(observed);
             }
-            Some(frame)
+            frame
         })();
         if result.is_none() {
             if debug { eprintln!("TFT vision: no verified shop or OCR unavailable"); }
             scanner.last = None;
+        }
+        if let Some(signal) = signal {
+            if tx.send(Update::Cheat(signal)).is_err() { break; }
         }
         if tx.send(Update::Frame(result)).is_err() { break; }
     }
 }
 
 impl Live {
-    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool) {
-        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty)).is_none() {
+    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool) {
+        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show)).is_none() {
             *self = Self { failed: true, ..Self::default() };
         }
     }
 
-    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool) {
+    pub(super) fn drain_cheat(&mut self) -> Vec<super::cheat::Signal> {
+        std::mem::take(&mut self.cheat)
+    }
+
+    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool) {
         let marks = panel.settings.shop_marks && !panel.units.is_empty();
         let xp = panel.settings.xp_helper;
-        let target = target.filter(|_| marks || xp);
         if self.target != target {
             if diagnostic::enabled() {
                 eprintln!("TFT vision: active={} xp={} marks={}", target.is_some(), xp, marks);
@@ -674,6 +699,9 @@ impl Live {
                     self.pending = false;
                     self.reading = result;
                 }
+                Update::Cheat(signal) => {
+                    self.cheat.push(signal);
+                }
             }
             changed = true;
         }
@@ -684,6 +712,11 @@ impl Live {
         if !self.pending && self.sent.is_none_or(|t| t.elapsed() >= Duration::from_millis(250)) {
             self.pending = requests.send((marks, xp)).is_ok();
             self.sent = Some(Instant::now());
+        }
+        if !show {
+            if let Some(layer) = &mut self.layer { layer.hide(); }
+            self.drawn = None;
+            return;
         }
         if !changed { return; }
         let next = self.reading.as_ref().and_then(|(row, reading)| Display::new(*row, reading, panel));

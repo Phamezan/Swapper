@@ -1,0 +1,366 @@
+//! R22-A2 Hardware Strip: the standalone Cheat Code banner. Coordinates are
+//! logical pixels at 426 px width; Canvas applies the game HUD scale.
+use super::*;
+use super::super::cheat::{self, Action, Mode, Reset, RewardToken, View};
+
+const BANNER_W: i32 = 426;
+const OVERLAY: u32 = 0xee111114;
+const SURFACE1: u32 = 0xff131316;
+const MATTE: u32 = 0xff111114;
+const SAGE_FILL: u32 = 0x1fc5e39e;
+const SAGE_EDGE: u32 = 0x73c5e39e;
+const LOSS_FILL: u32 = 0x29ef8f89;
+const LOSS_EDGE: u32 = 0x7aef8f89;
+const WIN_FILL: u32 = 0x2e5fcfb4;
+const WIN_EDGE: u32 = 0x805fcfb4;
+
+fn fade(color: u32, alpha: u8) -> u32 {
+    (color & 0x00ffffff) | (u32::from(alpha) << 24)
+}
+
+fn ease_out(t: f32) -> f32 {
+    let x = 1. - t.clamp(0., 1.);
+    1. - x * x * x
+}
+
+impl Canvas<'_> {
+    fn measure_text(&self, text: &str, size: i32, strong: bool) -> Result<i32, String> {
+        let w = self.font()?.measure(text, self.px(size), strong).map_err(|e| e.to_string())?;
+        Ok((w / self.scale).ceil() as i32)
+    }
+
+    fn banner_pill(&self, x: i32, y: i32, text: &str, fill: u32, edge: u32, ink: u32) -> Result<i32, String> {
+        let tw = self.measure_text(text, 12, true)?;
+        let w = tw + 12;
+        self.slab([x, y, w, 18], 4, fill, Some(edge))?;
+        self.text([x, y, w, 18], text, 12, true, ink, true)?;
+        Ok(w)
+    }
+
+    fn action_mark(&self, b: Box2, action: Action, size: i32, ink: u32, icon_ink: u32) -> Result<(), String> {
+        match action.icon() {
+            Some(id) => {
+                let x = b[0] + (b[2] - size) / 2;
+                let y = b[1] + (b[3] - size) / 2;
+                let _ = ink;
+                self.icon([x, y, size, size], id)
+            }
+            None => {
+                let x = b[0] + (b[2] - size + 1) / 2;
+                let y = b[1] + (b[3] - size + 1) / 2;
+                self.glyph([x, y, size, size], Glyph::Trash, icon_ink)
+            }
+        }
+    }
+
+    fn reward_pill(&self, right: i32, y: i32, tokens: &[RewardToken]) -> Result<(), String> {
+        if tokens.is_empty() { return Ok(()); }
+        let mut widths = Vec::new();
+        for token in tokens {
+            let tw = self.measure_text(&token.text, 12, true)?;
+            widths.push(15 + 3 + tw);
+        }
+        let inner: i32 = widths.iter().sum::<i32>() + 6 * (tokens.len() as i32 - 1).max(0);
+        let w = inner + 14;
+        let x = right - w;
+        self.slab([x, y, w, 18], 4, DEEP_WELL, Some(LINE_1))?;
+        let mut tx = x + 7;
+        for (token, width) in tokens.iter().zip(widths) {
+            if let Some(id) = token.icon.as_deref() {
+                self.icon([tx, y + 1, 15, 15], id)?;
+            }
+            self.text([tx + 18, y, width - 18, 18], &token.text, 12, true, INK, false)?;
+            tx += width + 6;
+        }
+        Ok(())
+    }
+
+    fn complete_band(&self, b: Box2) -> Result<(), String> {
+        let c0 = mix_rgb(SAGE, SURFACE1, 41);
+        let c1 = mix_rgb(WIN, SURFACE1, 26);
+        let c2 = mix_rgb(GOLD, SURFACE1, 28);
+        let steps = 128;
+        for i in 0..steps {
+            let f = (i as f32 + 0.5) / steps as f32;
+            let color = if f < 0.38 {
+                mix_rgb(c0, c1, (f / 0.38 * 255.) as u8)
+            } else if f < 0.68 {
+                mix_rgb(c1, c2, ((f - 0.38) / 0.30 * 255.) as u8)
+            } else {
+                mix_rgb(c2, SURFACE1, ((f - 0.68) / 0.32 * 255.) as u8)
+            };
+            let x0 = b[0] + b[2] * i / steps;
+            let x1 = b[0] + b[2] * (i + 1) / steps;
+            self.fill([x0, b[1], x1 - x0, b[3]], color)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn cheat_banner(&mut self, view: &View, now: Instant, reduced: bool) -> Result<(), String> {
+        let h = cheat::banner_height(view);
+        let table = cheat::table_for_stage(view.stage).ok_or("Cheat Code stage unavailable")?;
+        let err = view.reset.is_some();
+
+        // Outer matte slab and header.
+        self.slab([0, 0, BANNER_W, h], 8, OVERLAY, None)?;
+        self.slab([1, 1, BANNER_W - 2, 31], 7, SURFACE1, None)?;
+        self.fill([1, 32, BANNER_W - 2, 1], LINE_1)?;
+        if err {
+            self.fill([1, 2, 3, h - 4], LOSS)?;
+        }
+
+        // Grip dots.
+        for col in 0..2 {
+            for row in 0..3 {
+                self.fill([9 + col * 4, 12 + row * 3, 2, 2], fade(TEXT_3, 170))?;
+            }
+        }
+        self.icon([27, 7, 18, 18], cheat::augment_icon(view.tier))?;
+        let stage = table.label.as_str();
+        self.text([52, 1, 120, 30], stage, 12, true, INK, false)?;
+        let stage_w = self.measure_text(stage, 12, true)?;
+        let px = 52 + stage_w + 7;
+
+        let code_len = match &view.mode {
+            Mode::Complete { code } | Mode::Progress { code, .. } => table.codes.get(*code).map(|c| c.steps.len()).unwrap_or(0),
+            Mode::Candidates { .. } => 0,
+        };
+        let pill = match &view.mode {
+            Mode::Candidates { possible, .. } => {
+                let text = if view.reset.is_some() {
+                    format!("Reset · {} possible", possible)
+                } else {
+                    format!("{} possible", possible)
+                };
+                let (fill, edge, ink) = if view.reset.is_some() {
+                    (LOSS_FILL, LOSS_EDGE, LOSS)
+                } else {
+                    (RAISED, LINE_1, MUTED)
+                };
+                self.banner_pill(px, 7, &text, fill, edge, ink)?
+            }
+            Mode::Progress { pos, .. } => {
+                let text = if view.reset.is_some() {
+                    format!("Reset · {} / {}", pos, code_len)
+                } else {
+                    format!("{} / {}", (pos + 1).min(code_len.max(1)), code_len)
+                };
+                let (fill, edge, ink) = if view.reset.is_some() {
+                    (LOSS_FILL, LOSS_EDGE, LOSS)
+                } else {
+                    (SAGE_FILL, SAGE_EDGE, SAGE)
+                };
+                self.banner_pill(px, 7, &text, fill, edge, ink)?
+            }
+            Mode::Complete { .. } => {
+                let text = format!("{} / {}", code_len, code_len);
+                self.banner_pill(px, 7, &text, WIN_FILL, WIN_EDGE, WIN)?
+            }
+        };
+        let _ = pill;
+
+        match &view.mode {
+            Mode::Complete { code } => {
+                let tw = self.measure_text("Reward claimed", 12, false)?;
+                self.text([416 - tw, 1, tw, 30], "Reward claimed", 12, false, SAGE, false)?;
+                let elapsed = view.complete_at.map_or(COMPLETE_MS_MS, |at| now.duration_since(at).as_secs_f32() * 1000.);
+                let enter = ease_out(elapsed / 240.);
+                let body = [1, 32, BANNER_W - 2, 54];
+                self.complete_band(body)?;
+                // Single sheen, left to right inside the body.
+                if !reduced && (150. ..=600.).contains(&elapsed) {
+                    let t = ((elapsed - 150.) / 450.).clamp(0., 1.);
+                    let sweep = 1. + (1. - (1. - t).powi(3)) * ((BANNER_W - 2 - 68) as f32);
+                    self.fill([sweep as i32, body[1], 68, body[3]], 0x18ffffff)?;
+                }
+                // Check socket pops 0.85 -> 1.03 -> 1 during its intro.
+                let pop = if reduced { 1. } else if elapsed < 180. {
+                    0.85 + (1.03 - 0.85) * (elapsed / 180.).clamp(0., 1.)
+                } else if elapsed < 380. {
+                    1.03 - 0.03 * ((elapsed - 180.) / 200.).clamp(0., 1.)
+                } else { 1. };
+                let badge = ((30. as f32 * pop).round() as i32).clamp(24, 32);
+                let bx = 12 + (30 - badge) / 2;
+                let by = 32 + 12 + (30 - badge) / 2;
+                self.slab([bx, by, badge, badge], 7, mix_rgb(SAGE, DEEP_WELL, 56), Some(SAGE))?;
+                self.text([bx, by, badge, badge], "✓", 16, true, SAGE, true)?;
+                self.text([52, 42, 190, 19], "Cheat Code complete!", 13, true, INK, false)?;
+                let sub = format!("{} ({})", cheat::augment_name(view.tier), cheat::tier_label(view.tier));
+                self.text([52, 60, 190, 17], &sub, 12, true, SAGE, false)?;
+
+                // Reward chips, staggered 40 ms.
+                let mut chips = Vec::new();
+                for (i, token) in view.reward.iter().enumerate() {
+                    let tw = self.measure_text(&token.complete, 12, true)?;
+                    let w = 8 + 18 + 5 + tw + 8;
+                    chips.push((i, token, w));
+                }
+                let total: i32 = chips.iter().map(|(_, _, w)| *w).sum::<i32>()
+                    + 7 * (chips.len() as i32 - 1).max(0);
+                let mut cx = 414 - total;
+                for (i, token, w) in chips {
+                    let appear = 100. + i as f32 * 40.;
+                    if reduced || elapsed >= appear || enter >= 1. {
+                        let e = if reduced { 1. } else { ease_out((elapsed - appear).max(0.) / 180.) };
+                        let oy = if reduced { 0 } else { ((1. - e) * 3.).round() as i32 };
+                        let y = 32 + (54 - 26) / 2 + oy;
+                        self.slab([cx, y, w, 26], 5, DEEP_WELL, Some(mix_rgb(GOLD, SLAB, 110)))?;
+                        if let Some(id) = token.icon.as_deref() {
+                            self.icon([cx + 8, y + 4, 18, 18], id)?;
+                        }
+                        self.text([cx + 31, y, w - 35, 26], &token.complete, 12, true, INK, false)?;
+                    }
+                    cx += w + 7;
+                }
+
+                // Dismiss hairline, draining linearly over 1750 ms.
+                let remain = if reduced { 1. } else { 1. - (elapsed / 1750.).clamp(0., 1.) };
+                self.fill([1, 86, BANNER_W - 2, 3], DEEP_WELL)?;
+                let fill_w = ((BANNER_W - 2) as f32 * remain).round() as i32;
+                if fill_w > 0 {
+                    let c = mix_rgb(SAGE, WIN, (elapsed / 1750. * 255.).clamp(0., 255.) as u8);
+                    self.fill([1, 86, fill_w, 3], c)?;
+                }
+                let _ = code;
+                let edge = mix_rgb(SAGE, WIN, 145);
+                self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
+                self.fill([1, 2, 3, h - 4], SAGE)?;
+            }
+            Mode::Candidates { candidates, .. } => {
+                self.reward_pill(416, 7, &view.reward)?;
+                let well_h = 5 + 25 * candidates.len() as i32;
+                self.slab([10, 40, 406, well_h], 6, DEEP_WELL, Some(LINE_1))?;
+                for (row, cand) in candidates.iter().enumerate() {
+                    let code = table.codes.get(cand.code).ok_or("Cheat Code candidate missing")?;
+                    let ry = 40 + 4 + row as i32 * 25;
+                    self.text([15, ry, 30, 22], &code.odds, 12, true, TEXT_3, false)?;
+                    let steps_area = [50, ry, 361, 22];
+                    let len = code.steps.len();
+                    let start = if len <= 7 { 0 } else { cand.pos.saturating_sub(2).min(len - 7) };
+                    let shown = len.min(7);
+                    let cell_w = (steps_area[2] - 3 * (shown as i32 - 1)) / shown as i32;
+                    for j in 0..shown {
+                        let idx = start + j;
+                        let action = code.steps[idx];
+                        let cx = steps_area[0] + j as i32 * (cell_w + 3);
+                        let chip = [cx, ry, cell_w, 22];
+                        let state = if idx < cand.pos { 0 } else if idx == cand.pos { 1 } else { 2 };
+                        let (fill, edge) = match state {
+                            0 => (mix_rgb(RAISED, DEEP_WELL, 80), None),
+                            1 => (mix_rgb(SAGE, RAISED, 26), Some(SAGE)),
+                            _ => (RAISED, Some(LINE_1)),
+                        };
+                        self.slab(chip, 4, fill, edge)?;
+                        let label = action.label();
+                        let ink = match (state, action) {
+                            (0, Action::Sell) => mix_rgb(mix_rgb(LOSS, INK, 209), DEEP_WELL, 90),
+                            (0, _) => mix_rgb(MUTED, DEEP_WELL, 90),
+                            (1, _) => INK,
+                            (_, Action::Sell) => mix_rgb(LOSS, INK, 209),
+                            _ => MUTED,
+                        };
+                        let tw = self.measure_text(label, 12, true)?;
+                        let total = 14 + 3 + tw;
+                        let ix = cx + ((cell_w - total) / 2).max(3);
+                        self.action_mark([ix, ry + 4, 14, 14], action, 14, ink, ink)?;
+                        self.text([ix + 17, ry, tw + 4, 22], label, 12, true, ink, false)?;
+                    }
+                }
+                if let Some(reset) = &view.reset {
+                    let note_y = 40 + well_h + 2;
+                    self.reset_note(note_y, reset)?;
+                }
+                let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
+                self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
+            }
+            Mode::Progress { code, pos } => {
+                self.reward_pill(416, 7, &view.reward)?;
+                let step_code = table.codes.get(*code).ok_or("Cheat Code progress missing")?;
+                let len = step_code.steps.len();
+                let shown = len.min(10);
+                let start = if len <= 10 { 0 } else { pos.saturating_sub(4).min(len - 10) };
+                self.slab([10, 40, 406, 54], 6, DEEP_WELL, Some(LINE_1))?;
+                let inner_w = 396;
+                let gap = 3;
+                let tile_w = (inner_w - gap * (shown as i32 - 1)) / shown as i32;
+                for j in 0..shown {
+                    let idx = start + j;
+                    let action = step_code.steps[idx];
+                    let x = 15 + j as i32 * (tile_w + gap);
+                    let y = 45;
+                    let missed = view.reset.as_ref().and_then(|r| r.missed) == Some(idx) && idx != *pos;
+                    let done = idx < *pos;
+                    let now_step = idx == *pos;
+                    let (fill, edge) = if now_step {
+                        (WELL, Some(SAGE))
+                    } else if missed {
+                        (mix_rgb(LOSS, RAISED, 41), Some(LOSS))
+                    } else if done {
+                        (mix_rgb(BASE, DEEP_WELL, 90), None)
+                    } else {
+                        (RAISED, Some(LINE_1))
+                    };
+                    let tile = [x, y, tile_w, 44];
+                    self.slab(tile, 5, fill, edge)?;
+                    if now_step {
+                        let cx = x + tile_w / 2;
+                        self.fill([cx - 2, y - 4, 4, 4], SAGE)?;
+                    }
+                    if done {
+                        self.slab([x + tile_w - 8, y + 3, 4, 4], 2, SAGE, None)?;
+                    }
+                    let ink = if now_step {
+                        SAGE
+                    } else if missed {
+                        LOSS
+                    } else if done {
+                        mix_rgb(MUTED, DEEP_WELL, 75)
+                    } else if action == Action::Sell {
+                        mix_rgb(LOSS, INK, 209)
+                    } else {
+                        MUTED
+                    };
+                    let icon_ink = if done { mix_rgb(LOSS, DEEP_WELL, 75) } else if action == Action::Sell { LOSS } else { ink };
+                    let icon_y = y + 5;
+                    match action.icon() {
+                        Some(id) => {
+                            let ix = x + (tile_w - 18) / 2;
+                            if done {
+                                // Dim the bitmap via a light matte veil over it.
+                                let _ = self.icon([ix, icon_y, 18, 18], id)?;
+                                self.fill([ix, icon_y, 18, 18], 0x8c0c0c0f)?;
+                            } else {
+                                self.icon([ix, icon_y, 18, 18], id)?;
+                            }
+                        }
+                        None => {
+                            let ix = x + (tile_w - 17) / 2;
+                            self.glyph([ix, icon_y, 17, 17], Glyph::Trash, icon_ink)?;
+                        }
+                    }
+                    self.text([x, y + 24, tile_w, 16], action.label(), 12, now_step || missed, ink, true)?;
+                }
+                if let Some(reset) = &view.reset {
+                    self.reset_note(99, reset)?;
+                }
+                let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
+                self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
+            }
+        }
+        self.flush()?;
+        Ok(())
+    }
+
+    fn reset_note(&self, y: i32, reset: &Reset) -> Result<(), String> {
+        let left = match reset.expected {
+            Some(expected) => format!("Did {} instead of {} · sequence restarted", reset.actual.label(), expected.label()),
+            None => format!("Did {} · sequence restarted", reset.actual.label()),
+        };
+        self.text([10, y, 330, 18], &left, 12, false, LOSS, false)?;
+        let right = format!("Start at {}", reset.start.label());
+        let tw = self.measure_text(&right, 12, false)?;
+        self.text([416 - tw, y, tw, 18], &right, 12, false, TEXT_3, false)
+    }
+}
+
+const COMPLETE_MS_MS: f32 = cheat::COMPLETE_MS as f32;
