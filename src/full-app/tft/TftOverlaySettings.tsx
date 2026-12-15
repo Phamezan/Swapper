@@ -140,6 +140,25 @@ function Custom({ kind, tft, disabled, onChange }: {
   return <><p>Dim shop units outside the plan.</p><Switch aria-label="Shop veil" checked={tft.shopVeil} disabled={disabled} onCheckedChange={shopVeil => onChange({ shopVeil })} /></>;
 }
 
+const CHEAT_TIERS = ["Silver", "Gold", "Prismatic"];
+const CHEAT_STAGES = [2, 3, 4, 5, 6].map(stage => ({ value: String(stage), label: stage === 6 ? "6+" : String(stage) }));
+const CHEAT_ACTIONS = ["Roll", "Buy", "Lvl", "Sell"];
+
+/** Dev only: fakes picking Cheat Code (the overlay rolls the stage's code with the real odds) and fakes shop actions. */
+function CheatCodeTest({ disabled, onError }: { disabled: boolean; onError: (message: string) => void }) {
+  const [stage, setStage] = useState("2");
+  const send = (args: { tier?: number; stage?: number; action?: string }) =>
+    void invoke("simulate_tft_cheat_code", args).catch(reason => onError(String(reason)));
+  return <div className="tft-ov-controls tft-ov-test">
+    <strong>Test Cheat Code</strong>
+    <Field label="Stage" disabled={disabled} value={stage} options={CHEAT_STAGES} onChange={setStage} />
+    {CHEAT_TIERS.map((name, tier) => <Button key={name} type="button" className="fa-secondary tft-button" disabled={disabled} onClick={() => send({ tier, stage: Number(stage) })}>{name}</Button>)}
+    <span className="tft-ov-test-sep" aria-hidden />
+    {CHEAT_ACTIONS.map(action => <Button key={action} type="button" className="fa-secondary tft-button" disabled={disabled} onClick={() => send({ action })}>{action}</Button>)}
+    <Button type="button" className="fa-secondary tft-button" disabled={disabled} onClick={() => send({})}>Stop</Button>
+  </div>;
+}
+
 export default function TftOverlaySettings() {
   const [stored, setStored] = useState<Stored | null>(null);
   const [error, setError] = useState("");
@@ -178,6 +197,7 @@ export default function TftOverlaySettings() {
           <Field label="Fold key" disabled={locked} value={hotkeyCode(tft.foldAlt, tft.foldKey)} options={FOLD_HOTKEYS} onChange={value => { const next = parseHotkey(value); void update({ foldAlt: next.alt, foldKey: next.key }); }} />
           <span className="tft-ov-fold">Start folded <Switch aria-label="Start folded" checked={tft.startCollapsed} disabled={locked} onCheckedChange={startCollapsed => void update({ startCollapsed })} /></span>
         </div>
+        {import.meta.env.DEV && <CheatCodeTest disabled={locked} onError={setError} />}
       </div>
       <div className="tft-ov-grid">{MODULES.map(module => {
         const on = tft[module.id];

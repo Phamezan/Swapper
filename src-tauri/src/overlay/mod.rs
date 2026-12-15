@@ -275,6 +275,11 @@ pub fn observe(app: &tauri::AppHandle, phase: &str) {
 }
 
 #[tauri::command]
+pub fn simulate_tft_cheat_code(tier: Option<u8>, stage: Option<u8>, action: Option<String>) -> Result<(), String> {
+    render::tft::simulate_cheat_code(tier, stage, action.as_deref())
+}
+
+#[tauri::command]
 pub fn get_overlay_settings(state: State<'_, crate::AppState>) -> Result<Settings, String> {
     Ok(state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?.overlay)
 }

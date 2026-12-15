@@ -361,6 +361,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 full_app::ui_data::full_app_champion_pool,
                 overlay::get_overlay_settings,
                 overlay::set_overlay_settings,
+                overlay::simulate_tft_cheat_code,
                 commands::settings::get_state,
                 commands::accounts::open_riot,
                 commands::accounts::riot_client_icon,

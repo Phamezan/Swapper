@@ -20,6 +20,7 @@
 .tft-ov-master p { margin-top: 6px; }
 .tft-ov-controls { flex-wrap: wrap; gap: 10px; padding: 12px 16px 12px 24px; }
 .tft-ov-controls > strong { margin-right: 6px; font-size: 14px; font-weight: 600; }
+.tft-ov-test-sep { width: 1px; height: 20px; background: var(--ui-line-2); }
 .tft-ov-fold { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; color: var(--ui-text-2); font-size: 13px; }
 .fa-frame .tft-ov-pick.fa-picker { min-height: 32px; height: 32px; padding: 0 8px 0 10px; border-radius: var(--ui-btn-r); font-size: 13px; font-weight: 500; box-shadow: none; }
 .tft-ov-k { color: var(--ui-text-3); font-weight: 500; }

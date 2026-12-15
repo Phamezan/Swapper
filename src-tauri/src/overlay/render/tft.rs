@@ -57,6 +57,19 @@ impl Controller {
     }
 }
 
+/// App test button: `action` fakes a shop action, else `tier` (0 Silver, 1 Gold, 2 Prismatic) fakes
+/// picking Cheat Code at `stage`, and no tier stops the test.
+pub(crate) fn simulate_cheat_code(tier: Option<u8>, stage: Option<u8>, action: Option<&str>) -> Result<(), String> {
+    let sim = match (action, tier) {
+        (Some(a), _) => cheat::Sim::Act(cheat::Action::from_token(a).ok_or("Unknown Cheat Code action")?),
+        (None, Some(tier)) if tier <= 2 => cheat::Sim::Pick { tier, stage: stage.unwrap_or(2).clamp(2, 6) },
+        (None, Some(_)) => return Err("Unknown Cheat Code tier".into()),
+        (None, None) => cheat::Sim::Stop,
+    };
+    cheat::queue_sim(sim);
+    Ok(())
+}
+
 /// The cursor is on the bar that moves the panel.
 static ON_BAR: AtomicBool = AtomicBool::new(false);
 
@@ -1326,7 +1339,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             Panel::clear_saved_plan();
             saved_plan = None;
             renderer = None;
-            cheat.reset();
+            cheat.end_game();
             input = Input::default();
             panel = Panel::default();
             (tx, updates) = mpsc::channel();
@@ -1422,6 +1435,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         for signal in shop.drain_cheat() {
             cheat.observe(signal, Instant::now());
         }
+        cheat.drain_sim(Instant::now());
         cheat.poll(Some(game), &panel);
         settings.position = panel.settings.position;
         settings.minimized = panel.minimized;

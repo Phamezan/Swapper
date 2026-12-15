@@ -400,6 +400,21 @@ pub(super) struct Tracker {
     round_done: bool,
     halted: bool,
     level: Option<usize>,
+    /// Test pick from the app: deal one code per stage like the game does.
+    sim: bool,
+}
+
+/// Weighted pick by the sheet odds ("33%", "50%"). shortcut: clock-seeded, fine for a test button.
+fn roll_code(table: &StageTable, cands: &[Candidate]) -> Option<usize> {
+    let weight = |c: &Candidate| table.codes[c.code].odds.trim_end_matches('%').parse::<f32>().unwrap_or(1.).max(0.);
+    let total: f32 = cands.iter().map(weight).sum();
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+    let mut left = (nanos % 1_000_000) as f32 / 1_000_000. * total;
+    for c in cands {
+        left -= weight(c);
+        if left < 0. { return Some(c.code); }
+    }
+    cands.last().map(|c| c.code)
 }
 
 impl Tracker {
@@ -422,6 +437,11 @@ impl Tracker {
             let pos = skip_xp(c, 0, self.level);
             (pos < c.steps.len()).then_some(Candidate { code, pos })
         }).collect();
+        if self.sim {
+            if let Some(code) = roll_code(table, &self.cands) {
+                self.cands.retain(|c| c.code == code);
+            }
+        }
         if let Some(code) = self.auto_complete_code() {
             self.complete_code = Some(code);
             self.complete_at = Some(Instant::now());
@@ -606,6 +626,18 @@ mod tests {
             stage: Some(stage),
             presence: Presence::Present(tier),
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn test_pick_deals_one_code_from_the_stage() {
+        let table = table_for_stage(3).unwrap();
+        assert!(table.codes.len() > 1);
+        for _ in 0..20 {
+            let mut t = Tracker { sim: true, ..Tracker::default() };
+            t.observe(signal(3, 1), Instant::now());
+            let Mode::Progress { code, pos: 0 } = t.view(Instant::now()).unwrap().mode else { panic!("expected one dealt code") };
+            assert!(code < table.codes.len());
         }
     }
 
@@ -858,24 +890,62 @@ fn banner_scale(game: Bounds, panel: &super::plan::Panel) -> f32 {
         .min((game.width - 28) as f32 / 426.)
 }
 
+/// Test hooks from the app's overlay settings: fake a Cheat Code pick or a shop action.
+pub(super) enum Sim {
+    Pick { tier: u8, stage: u8 },
+    Act(Action),
+    Stop,
+}
+
+static SIM: std::sync::Mutex<Vec<Sim>> = std::sync::Mutex::new(Vec::new());
+
+pub(super) fn queue_sim(sim: Sim) {
+    SIM.lock().unwrap_or_else(|e| e.into_inner()).push(sim);
+}
+
 #[derive(Default)]
 pub(super) struct Live {
     tracker: Tracker,
     layer: Option<Renderer>,
     drawn: Option<(View, u8, Bounds, u32)>,
+    /// Tier of a test pick; overrides what the screen says about the augment.
+    sim: Option<u8>,
 }
 
 impl Live {
     pub(super) fn reset(&mut self) {
-        self.tracker = Tracker::default();
+        self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
         self.drawn = None;
         if let Some(layer) = &mut self.layer {
             layer.hide();
         }
     }
 
-    pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
+    pub(super) fn end_game(&mut self) {
+        self.sim = None;
+        self.reset();
+    }
+
+    pub(super) fn observe(&mut self, mut signal: Signal, now: Instant) {
+        if let Some(tier) = self.sim {
+            signal.presence = Presence::Present(tier);
+        }
         self.tracker.observe(signal, now);
+    }
+
+    pub(super) fn drain_sim(&mut self, now: Instant) {
+        let queued = std::mem::take(&mut *SIM.lock().unwrap_or_else(|e| e.into_inner()));
+        for sim in queued {
+            match sim {
+                Sim::Pick { tier, stage } => {
+                    self.sim = Some(tier);
+                    self.reset();
+                    self.observe(Signal { stage: Some(stage), ..Signal::default() }, now);
+                }
+                Sim::Act(action) => self.observe(Signal { actions: vec![action], ..Signal::default() }, now),
+                Sim::Stop => self.end_game(),
+            }
+        }
     }
 
     pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &super::plan::Panel) {
