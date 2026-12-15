@@ -2,9 +2,17 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art } from "./TftBoard";
+import { LOOT_ICONS } from "./lootIcons";
 import { assetName, availableItemFamilies, type Assets, type Comp, type Held, type ItemFamily } from "./model";
 
 const MAX_HELD = 9;
+const FAMILY_ICONS: Record<ItemFamily, string> = {
+  components: LOOT_ICONS.component,
+  completed: LOOT_ICONS.completed,
+  artifacts: LOOT_ICONS.artifactAnvil,
+  radiant: LOOT_ICONS.radiant,
+  emblems: LOOT_ICONS.emblem,
+};
 
 export function TftComponentFinder({ assets, comps, held, onChange }: {
   assets: Assets; comps: readonly Comp[]; held: Held; onChange: (held: Held) => void;
@@ -23,8 +31,12 @@ export function TftComponentFinder({ assets, comps, held, onChange }: {
     <div className="tft-finder-top">
       <span className="tft-finder-label">Item start</span>
       {families.length > 0 && <div className="tft-finder-families" role="group" aria-label="Item family">
-        {families.map(item => <button key={item.id} type="button" aria-pressed={active?.id === item.id}
-          onClick={() => setFamily(item.id)}>{item.label}</button>)}
+        {families.map(item => <Tooltip key={item.id} label={item.label}>
+          <button type="button" aria-label={item.label} aria-pressed={active?.id === item.id}
+            onClick={() => setFamily(item.id)}>
+            <img src={FAMILY_ICONS[item.id]} alt="" draggable={false} />
+          </button>
+        </Tooltip>)}
       </div>}
       {heldIds.length > 0 && <div className="tft-finder-held" role="group" aria-label="Held items">
         {heldIds.map(id => {

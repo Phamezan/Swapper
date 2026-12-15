@@ -211,7 +211,9 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
 
 pub(super) async fn load(tx: Sender<Update>) {
     let embedded = [
+        ("DA_RandomComponent", include_bytes!("loot/RandomComponent.webp").as_slice()),
         ("DA_RandomCompletedItem", include_bytes!("loot/RandomCompletedItem.webp").as_slice()),
+        ("DA_AnvilArtifact", include_bytes!("loot/AnvilArtifact.webp").as_slice()),
         ("DA_RandomEmblem", include_bytes!("loot/RandomEmblem.webp").as_slice()),
         ("DA_RandomRadiantItem", include_bytes!("loot/RandomRadiantItem.webp").as_slice()),
         ("cheat_xp", include_bytes!("../../../../../src/full-app/tft/cheatIcons/buy-xp.png").as_slice()),

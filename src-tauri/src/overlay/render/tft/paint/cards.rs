@@ -75,6 +75,14 @@ impl Canvas<'_> {
             self.popover(place(134, 34), WELL, LINE)?;
             return self.label(place(134, 34), source(s), 14, INK, true);
         }
+        if let Some(Family(family)) = self.hover {
+            self.popover(place(120, 34), WELL, LINE)?;
+            return self.label(place(120, 34), family.label(), 14, INK, true);
+        }
+        if matches!(self.hover, Some(ItemStart(_))) {
+            self.popover(place(110, 34), WELL, LINE)?;
+            return self.label(place(110, 34), "Item start", 14, INK, true);
+        }
         let Some(catalog) = &p.catalog else {
             return Ok(());
         };

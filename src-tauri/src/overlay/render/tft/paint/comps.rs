@@ -121,6 +121,40 @@ fn matches_comp(p: &Panel, c: &Comp) -> bool {
         })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CompRowFitLayout {
+    held_icon: Box2,
+    arrow: Box2,
+    target_icon: Option<Box2>,
+    label: Box2,
+}
+
+/// Line 3 of a comp list row when an item-start match replaces the lead's item strip.
+/// Stays strictly inside `[text_x .. text_x + text_w]` (left of support portraits at x=284)
+/// and below `comp_badge` (`y+25..y+43`).
+fn comp_row_fit_layout(y: i32, text_x: i32, text_w: i32, indirect: bool) -> CompRowFitLayout {
+    let held_icon = [text_x, y + 45, 16, 16];
+    let arrow = [text_x + 18, y + 44, 12, 18];
+    if indirect {
+        let target_icon = [text_x + 32, y + 45, 16, 16];
+        let label_x = text_x + 53;
+        CompRowFitLayout {
+            held_icon,
+            arrow,
+            target_icon: Some(target_icon),
+            label: [label_x, y + 44, (text_x + text_w - label_x).max(0), 18],
+        }
+    } else {
+        let label_x = text_x + 33;
+        CompRowFitLayout {
+            held_icon,
+            arrow,
+            target_icon: None,
+            label: [label_x, y + 44, (text_x + text_w - label_x).max(0), 18],
+        }
+    }
+}
+
 impl Canvas<'_> {
     pub(super) fn comps(&mut self) -> Result<(), String> {
         let p = self.panel;
@@ -203,27 +237,35 @@ impl Canvas<'_> {
         }
         let inner = width - 26;
         let gap = 4;
-        let mut cy = y;
         let active = families
             .iter()
             .find(|(family, _)| *family == p.item_family)
             .or_else(|| families.first());
+        let btn = 28;
+        let mut right_x = 13;
         if !families.is_empty() {
-            let n = families.len() as i32;
-            let chip = (inner - gap * (n - 1)) / n;
             for (i, (family, _)) in families.iter().enumerate() {
-                let b = [13 + i as i32 * (chip + gap), cy, chip, 26];
+                let b = [13 + i as i32 * (btn + gap), y, btn, btn];
                 let selected = active.is_some_and(|(cur, _)| cur == family);
-                self.filter_chip(b, family.label(), Family(*family), None, selected)?;
+                let hot = self.hit(b, Family(*family));
+                self.slab(
+                    b,
+                    3,
+                    if selected { SAGE_FILL } else if hot { HOVER } else { RAIL },
+                    Some(if selected || hot { SAGE } else { LINE }),
+                )?;
+                self.icon(inset(b, 3), family.icon_id())?;
+                right_x = b[0] + b[2];
             }
-            cy += 30;
         }
         if !p.held_items.is_empty() {
             let n = p.held_items.len();
-            self.label([13, cy, width - 96, 24], &format!("Held {n} · click to remove"), 12, SAGE, false)?;
-            self.button([width - 80, cy, 67, 24], "Clear", ClearHeld, false)?;
-            cy += 28;
+            let label_x = if families.is_empty() { 13 } else { right_x + 10 };
+            let label_w = (width - 84 - label_x).max(40);
+            self.label([label_x, y + 2, label_w, 24], &format!("Held {n}"), 12, SAGE, false)?;
+            self.button([width - 80, y + 2, 67, 24], "Clear", ClearHeld, false)?;
         }
+        let cy = y + btn + 6;
         let ids = active.map_or(&[][..], |(_, ids)| ids.as_slice());
         let cols = 10usize;
         let cell = ((inner - gap * (cols as i32 - 1)) / cols as i32).max(24);
@@ -250,8 +292,24 @@ impl Canvas<'_> {
             self.label([width - 124, 96, 111, 32], "Pin failed", 14, 0xffff7d76, true)?;
         }
         self.sources(provider)?;
-        let skill = format!("Items · {}", p.held_items.len());
-        self.filter_chip([width - 196, 51, 86, 28], &skill, ItemStart(!p.item_start_open), None, p.item_start_open)?;
+        let item_btn = [width - 138, 51, 30, 28];
+        let active_items = !p.held_items.is_empty();
+        let item_hot = self.hit(item_btn, ItemStart(!p.item_start_open));
+        let fill = if p.item_start_open {
+            SAGE_FILL
+        } else if item_hot || active_items {
+            0x20ffffff
+        } else {
+            0
+        };
+        let edge = if p.item_start_open || active_items || item_hot { SAGE } else { LINE };
+        self.slab(item_btn, 2, fill, Some(edge))?;
+        self.icon([item_btn[0] + 6, item_btn[1] + 5, 18, 18], "DA_RandomComponent")?;
+        if active_items {
+            let badge = [item_btn[0] + 18, item_btn[1] + 16, 14, 14];
+            self.slab(badge, 7, SAGE, None)?;
+            self.text(badge, &p.held_items.len().to_string(), 11, true, RAIL, true)?;
+        }
         let tiered = is_tiered_source(provider);
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
         order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
@@ -446,10 +504,17 @@ impl Canvas<'_> {
         let lead_x = if tiered { 41 } else { 13 };
         let text_x = if tiered { 95 } else { 67 };
         let text_w = if tiered { 184 } else { 212 };
+        let fit_hit = p
+            .catalog
+            .as_ref()
+            .filter(|_| !p.held_items.is_empty())
+            .and_then(|catalog| item_start_match(c, &p.held_items, catalog));
         if let Some(lead) = units.first() {
             self.cost_slot([lead_x, y+12, 44, 44], &lead.api_name)?;
-            for (j, id) in lead.items.iter().take(3).enumerate() {
-                self.icon([text_x+j as i32*17, y+45, 15, 15], id)?;
+            if fit_hit.is_none() {
+                for (j, id) in lead.items.iter().take(3).enumerate() {
+                    self.icon([text_x+j as i32*17, y+45, 15, 15], id)?;
+                }
             }
         }
         for (j, u) in units.iter().skip(1).take(2).enumerate() {
@@ -469,19 +534,17 @@ impl Canvas<'_> {
             self.text([text_x, y+6, text_w, 20], &c.name, 14, true, name_color, false)?;
         }
         self.comp_badge([text_x, y+25, text_w, 18], c)?;
-        if let Some(catalog) = p.catalog.as_ref().filter(|_| !p.held_items.is_empty()) {
-            if let Some(hit) = item_start_match(c, &p.held_items, catalog) {
-                let item = name(p, &hit.item);
-                let unit = name(p, &hit.unit);
-                let suffix = if hit.alt { " · alt" } else { "" };
-                let note = if hit.target != hit.item {
-                    let target = name(p, &hit.target);
-                    format!("{item} → {target} ({unit}{suffix})")
-                } else {
-                    format!("{item} → {unit}{suffix}")
-                };
-                self.label([text_x, y+44, 260, 18], &note, 12, if hit.alt { GOLD } else { MUTED }, false)?;
+        if let Some(hit) = fit_hit {
+            let indirect = hit.target != hit.item;
+            let fit = comp_row_fit_layout(y, text_x, text_w, indirect);
+            self.icon(fit.held_icon, &hit.item)?;
+            self.text(fit.arrow, "→", 12, true, SAGE, true)?;
+            if let Some(target_box) = fit.target_icon {
+                self.icon(target_box, &hit.target)?;
             }
+            let unit = name(p, &hit.unit);
+            let holder = if hit.alt { format!("{unit} · alt") } else { unit.to_owned() };
+            self.label(fit.label, &holder, 12, if hit.alt { GOLD } else { INK }, false)?;
         }
         if pinned || hot {
             if !pinned { self.glyph([357, y+11, 14, 14], Glyph::Pin, SAGE)?; }
@@ -531,6 +594,40 @@ fn comp_change_chip_labels_previous_tier() {
     assert!(change_chip(plain.change.as_ref()).is_none());
     let missing = comp(Some(serde_json::json!({"kind": "up", "prev_tier": null, "since": 1})));
     assert!(change_chip(missing.change.as_ref()).is_none());
+}
+
+#[test]
+fn comp_row_fit_layout_stays_clear_of_badge_icons_and_supports() {
+    let row_y = 200;
+    let badge_bottom = row_y + 25 + 18;
+    let row_bottom = row_y + 68;
+    let support_left = 284;
+
+    for (tiered, text_x, text_w) in [(true, 95, 184), (false, 67, 212)] {
+        for indirect in [false, true] {
+            let fit = comp_row_fit_layout(row_y, text_x, text_w, indirect);
+            let mut boxes = vec![fit.held_icon, fit.arrow];
+            if let Some(target) = fit.target_icon {
+                boxes.push(target);
+            }
+            boxes.push(fit.label);
+
+            // Strictly ordered left-to-right with positive gap and staying clear of support portraits.
+            for pair in boxes.windows(2) {
+                assert!(
+                    pair[0][0] + pair[0][2] < pair[1][0],
+                    "overlap tiered={tiered} indirect={indirect}: {pair:?}"
+                );
+            }
+            for b in &boxes {
+                assert!(b[0] >= text_x, "left overflow: {b:?}");
+                assert!(b[0] + b[2] <= support_left - 5, "collides with support portrait: {b:?}");
+                assert!(b[1] >= badge_bottom + 1, "collides with style badge: {b:?}");
+                assert!(b[1] + b[3] <= row_bottom - 4, "overflows row bottom: {b:?}");
+            }
+            assert!(fit.label[2] >= 131, "holder label too narrow: {:?}", fit.label);
+        }
+    }
 }
 
 #[test]

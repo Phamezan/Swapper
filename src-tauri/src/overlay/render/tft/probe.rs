@@ -3822,3 +3822,52 @@ fn silver_art_probe() {
 
     drop(r);
 }
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D preview of Comps tab with held items, square icon toggle, and family icon buttons"]
+fn comp_row_fit_preview_probe() {
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::ItemStart(true), None, false);
+    p.act(Action::HoldItem("DA_Component_BFSword".into()), None, false);
+    p.act(Action::HoldItem("DA_Component_FryingPan".into()), None, false);
+    for scale in [100u8, 80u8] {
+        p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale, ..Default::default() });
+        present(&mut r, &p, &mut input, game).unwrap();
+        let l = layout(game, &p);
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let panel_w = (p.width() as f32 * l.scale).round() as usize;
+        let win_w = l.window.width as usize;
+        let win_h = l.window.height as usize;
+        let left = (l.x - l.window.x).max(0) as usize;
+        let mut rgba = vec![0u8; panel_w * win_h * 4];
+        for row in 0..win_h {
+            for col in 0..panel_w {
+                let src = (row * win_w + left + col) * 4;
+                let dst = (row * panel_w + col) * 4;
+                let a = pixels[src + 3] as u16;
+                let bg = [0x10u16, 0x11u16, 0x19u16];
+                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+                rgba[dst + 3] = 255;
+            }
+        }
+        image::save_buffer(
+            out.join(format!("comps-held-{scale}.png")),
+            &rgba,
+            panel_w as u32,
+            win_h as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+}

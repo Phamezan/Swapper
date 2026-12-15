@@ -1300,13 +1300,15 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r); background: var(--ui-well);
 }
 .tft-finder-families button {
-  height: 24px; padding: 0 9px; border: 0; border-radius: 2px; background: transparent;
-  color: var(--ui-text-2); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
-  transition: transform 140ms var(--tft-flight), background-color 120ms ease, color 120ms ease;
+  display: inline-grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 2px;
+  background: transparent; color: var(--ui-text-2); cursor: pointer;
+  transition: transform 140ms var(--tft-flight), background-color 120ms ease;
 }
-.tft-finder-families button:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+.tft-finder-families button img { width: 18px; height: 18px; object-fit: contain; opacity: .72; }
+.tft-finder-families button:hover { background: var(--ui-surface-hover); }
+.tft-finder-families button:hover img, .tft-finder-families button[aria-pressed="true"] img { opacity: 1; }
 .tft-finder-families button:active { transform: scale(.97); }
-.tft-finder-families button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-text-1); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
+.tft-finder-families button[aria-pressed="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
 .tft-comps .tft-finder-families button:focus-visible { outline: 0; box-shadow: inset 0 0 0 1.5px var(--ui-brand); }
 .tft-finder-held { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tft-fit-note { color: var(--ui-text-2); }
