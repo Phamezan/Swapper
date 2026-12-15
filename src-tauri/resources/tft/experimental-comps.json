@@ -1,1 +1,368 @@
-[]
+[
+  {
+    "id": "experimental:boy-band-rakan-fast-9",
+    "name": "Boy Band Rakan Fast 9",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "https://x.com/Phineas0503/status/2132171020081737888",
+    "set": 19,
+    "description": "A Fast 9 board built around Rakan: go to 8 quickly, give up about three rounds to find Rakan, then push level 9. Rell, Vi, Nunu, Braum and Illaoi hold the front, Rakan copies fill row 3, and Nidalee, Twisted Fate and Draven play from the back. Bard works as an item holder, and the board still works when Vayne is heavily contested.",
+    "found_at": "2026-12-14",
+    "style": "Fast 9",
+    "difficulty": null,
+    "main_champion": "DA_Rakan19",
+    "guide_carries": [
+      "DA_Rakan19",
+      "DA_Draven19"
+    ],
+    "units": [
+      {
+        "api_name": "DA_Rell19",
+        "stars": null,
+        "items": [],
+        "board_index": 1
+      },
+      {
+        "api_name": "DA_Vi19",
+        "stars": null,
+        "items": [],
+        "board_index": 2
+      },
+      {
+        "api_name": "DA_Nunu19",
+        "stars": null,
+        "items": [],
+        "board_index": 3
+      },
+      {
+        "api_name": "DA_Braum19",
+        "stars": null,
+        "items": [],
+        "board_index": 4
+      },
+      {
+        "api_name": "DA_Illaoi19",
+        "stars": null,
+        "items": [],
+        "board_index": 5
+      },
+      {
+        "api_name": "DA_Rakan19",
+        "stars": null,
+        "items": [],
+        "board_index": 15
+      },
+      {
+        "api_name": "DA_Rakan19",
+        "stars": null,
+        "items": [],
+        "board_index": 17
+      },
+      {
+        "api_name": "DA_Rakan19",
+        "stars": null,
+        "items": [],
+        "board_index": 19
+      },
+      {
+        "api_name": "DA_Nidalee19",
+        "stars": null,
+        "items": [],
+        "board_index": 21
+      },
+      {
+        "api_name": "DA_TwistedFate19",
+        "stars": null,
+        "items": [],
+        "board_index": 23
+      },
+      {
+        "api_name": "DA_Draven19",
+        "stars": null,
+        "items": [],
+        "board_index": 25
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_Illbeats19",
+        "level": 2,
+        "count": 3
+      },
+      {
+        "api_name": "DA_Choreographer19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Frontman19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Juggernaut19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Trickshot19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Nidalee19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Nunu19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Rakan19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Rell19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_RnB19",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_TwistedFate19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      }
+    ],
+    "stage_tips": [
+      {
+        "stage": "Stage 4",
+        "tip": "Go 8 fast and give up about three rounds to find Rakan, then go 9."
+      }
+    ],
+    "variant_group": null,
+    "variant_order": null
+  },
+  {
+    "id": "experimental:ionic-spark-double-lux",
+    "name": "Ionic Spark Double Lux",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "https://x.com/fairly_dan_sing/status/2132298599275135360",
+    "set": 19,
+    "description": "A level-7 Ionic Spark board with two Lux copies carrying from the back, two Annie copies, and Elise, Ekko and Swain in front. It came up off an emblem encounter. The post suggests it as an alternative when Ashe and Lulu aren't available.",
+    "found_at": "2026-12-14",
+    "style": null,
+    "difficulty": null,
+    "main_champion": "DA_Lux19",
+    "units": [
+      {
+        "api_name": "DA_Annie19",
+        "stars": null,
+        "items": [],
+        "board_index": 3
+      },
+      {
+        "api_name": "DA_Elise19",
+        "stars": null,
+        "items": [],
+        "board_index": 15
+      },
+      {
+        "api_name": "DA_Annie19",
+        "stars": null,
+        "items": [],
+        "board_index": 16
+      },
+      {
+        "api_name": "DA_Ekko19",
+        "stars": null,
+        "items": [],
+        "board_index": 17
+      },
+      {
+        "api_name": "DA_Swain19",
+        "stars": null,
+        "items": [],
+        "board_index": 18
+      },
+      {
+        "api_name": "DA_Lux19",
+        "stars": null,
+        "items": [],
+        "board_index": 21
+      },
+      {
+        "api_name": "DA_Lux19",
+        "stars": null,
+        "items": [],
+        "board_index": 22
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_IonicSpark19",
+        "level": 1,
+        "count": 3
+      },
+      {
+        "api_name": "DA_Arcanist19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Frontman19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Juggernaut19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Prodigy19",
+        "level": 1,
+        "count": 2
+      }
+    ],
+    "variant_group": null,
+    "variant_order": null
+  },
+  {
+    "id": "experimental:true-damage-gu-feng-xayah",
+    "name": "True Damage into Gu Feng Xayah",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "https://x.com/Amakumo_V/status/2132110368818487326",
+    "set": 19,
+    "description": "Go on a win streak with True Damage, then cash out and transition into Gu Feng 4. Xayah holds the True Damage emblem so both traits stay active. Yasuo, Yorick, Yone, Akali, Lee Sin and Wukong form the front, with Ekko behind them and Xayah, Senna and Janna in the back row.",
+    "found_at": "2026-12-14",
+    "style": null,
+    "difficulty": null,
+    "main_champion": "DA_Xayah19",
+    "guide_carries": [
+      "DA_Xayah19",
+      "DA_Senna19"
+    ],
+    "units": [
+      {
+        "api_name": "DA_Yasuo19",
+        "stars": null,
+        "items": [],
+        "board_index": 0
+      },
+      {
+        "api_name": "DA_Yorick19",
+        "stars": null,
+        "items": [],
+        "board_index": 1
+      },
+      {
+        "api_name": "DA_Yone19",
+        "stars": null,
+        "items": [],
+        "board_index": 2
+      },
+      {
+        "api_name": "DA_Akali_TrueDamage19",
+        "stars": null,
+        "items": [],
+        "board_index": 3
+      },
+      {
+        "api_name": "DA_LeeSin19",
+        "stars": null,
+        "items": [],
+        "board_index": 4
+      },
+      {
+        "api_name": "DA_Wukong19",
+        "stars": null,
+        "items": [],
+        "board_index": 5
+      },
+      {
+        "api_name": "DA_Ekko19",
+        "stars": null,
+        "items": [],
+        "board_index": 12
+      },
+      {
+        "api_name": "DA_Xayah19",
+        "stars": null,
+        "items": [
+          "DA_TrueDamage19_Emblem"
+        ],
+        "board_index": 21
+      },
+      {
+        "api_name": "DA_Senna19",
+        "stars": null,
+        "items": [],
+        "board_index": 22
+      },
+      {
+        "api_name": "DA_Janna19",
+        "stars": null,
+        "items": [],
+        "board_index": 26
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_Heavenscale19",
+        "level": 3,
+        "count": 4
+      },
+      {
+        "api_name": "DA_TrueDamage19",
+        "level": 2,
+        "count": 5
+      },
+      {
+        "api_name": "DA_Hitmaker19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Juggernaut19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Mosher19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Prodigy19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Akali_TrueDamage19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Heartsteel19",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Janna19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      }
+    ],
+    "variant_group": null,
+    "variant_order": null
+  }
+]
