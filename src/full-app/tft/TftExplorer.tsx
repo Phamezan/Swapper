@@ -25,16 +25,16 @@ const FAILED: Record<ExplorerFailure, string> = {
 };
 
 type Focus = { kind: "unit" | "item"; id: string };
-type Memory = { question: Question; focus: Focus | null; view: View; kept: Saved[]; history: Question[] };
+type Memory = { question: Question; focus: Focus | null; view: View; history: Question[] };
 // The question survives a look at another page. It ends with the session, like the patch data behind it.
-let memory: Memory = { question: emptyQuestion, focus: null, view: "builds", kept: [], history: [] };
+let memory: Memory = { question: emptyQuestion, focus: null, view: "builds", history: [] };
 
 const savedKey = (question: Question) => requestKey(totalRequest(question));
 
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
   const [state, setState] = useState(memory);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
-  const { question, focus, kept, history } = state;
+  const { question, focus, history } = state;
   const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
@@ -95,7 +95,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     change(putTerm(question, itemTerm(hit.id)), { kind: "item", id: hit.id });
   }
 
-  const keep = (saved: Saved) => setState(last => ({ ...last, kept: last.kept.some(other => other.key === saved.key) ? last.kept : [...last.kept, saved] }));
   const openSite = (url: string) => void invoke("open_guide_source", { url }).catch(() => {});
   const site = siteUrl(question, view);
 
@@ -153,23 +152,19 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
             {answer.stale && <Notice tone="warn" action={siteButton}>MetaTFT didn’t answer. These numbers are from {dataAge(answer.fetchedAt)}.</Notice>}
             {answer.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {answer.ranksUsed.toLowerCase().replace(/,/g, ", ")}.</Notice>}
             {!stats ? <>
-              <Compare question={question} now={answer.total} before={trail.before} kept={kept} assets={assets} onOpen={saved => change(saved.question)} onKeep={keep} onDrop={drop} />
+              <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />
               <EmptyState title="No games match all of this" action={removeSuggestion && <Button variant="outline" type="button" className="xp-button" onClick={() => change(removeSuggestion.next)}>Remove {removeSuggestion.name}</Button>}>
                 Nobody finished a ranked game with this board at this rank in these days.</EmptyState>
             </> : <>
-              <Headline places={answer.total} stats={stats} kept={kept.some(saved => saved.key === trail.now?.key)} onKeep={() => trail.now && keep(trail.now)} />
+              <Headline places={answer.total} stats={stats} />
               {stats.games < MIN_GAMES && <Notice tone="warn">Only {stats.games} {stats.games === 1 ? "game" : "games"} match. That is too few to call anything good or bad. Lower the rank, add days or drop a condition.</Notice>}
-              <Compare question={question} now={answer.total} before={trail.before} kept={kept.filter(saved => saved.key !== trail.now?.key)} assets={assets} onOpen={saved => change(saved.question)} onKeep={keep} onDrop={drop} />
+              <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />
               <AnswerRows key={answer.view + answer.subject} answer={answer} assets={assets} onChange={change} />
             </>}
           </div>}
       </div>
     </div>}
   </section>;
-
-  function drop(saved: Saved) {
-    setState(last => ({ ...last, kept: last.kept.filter(other => other.key !== saved.key) }));
-  }
 }
 
 function ViewTabs({ views, view, subject, assets, onView }: { views: View[]; view: View; subject: Term | undefined; assets: Assets; onView: (view: View) => void }) {

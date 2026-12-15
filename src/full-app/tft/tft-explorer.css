@@ -214,7 +214,8 @@ button.xp-term-name { cursor: pointer; }
 .xp-table tbody tr:not(.xp-more):hover > * { background: var(--ui-surface-2); }
 .xp-table .xp-more td { height: 40px; text-align: left; color: var(--ui-text-2); font-size: 13px; }
 .xp-more button { height: 28px; padding: 0 8px; color: var(--ui-text-2); font-size: 13px; }
-.xp-thin-divider td { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Flex on an inner div: a flex td stops being a table cell and drops its colSpan. */
+.xp-thin-divider td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .xp-thin tr:not(.xp-more) > * { color: var(--ui-text-2); opacity: .72; }
 .xp-table .xp-thin td.is-avg { font-size: 14px; font-weight: 400; }
 .xp-thin .xp-item { opacity: .7; }

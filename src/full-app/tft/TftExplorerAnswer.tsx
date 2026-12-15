@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Ban, Bookmark, X } from "@/components/icons/lucide";
+import { Ban } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../ui/Tooltip";
@@ -39,7 +39,7 @@ function Figure({ label, children, tip, tone }: { label: string; children: React
   return <Tooltip label={tip}><div className="xp-figure" tabIndex={tip ? 0 : undefined} data-place-tone={tone}><span>{label}</span><strong>{children}</strong></div></Tooltip>;
 }
 
-export function Headline({ places, stats, kept, onKeep }: { places: Places; stats: Summary; kept: boolean; onKeep: () => void }) {
+export function Headline({ places, stats }: { places: Places; stats: Summary }) {
   const thin = stats.games < MIN_GAMES;
   return <div className="xp-headline" data-thin={thin || undefined}>
     <div className="xp-kpis">
@@ -58,31 +58,25 @@ export function Headline({ places, stats, kept, onKeep }: { places: Places; stat
       </div>
       <Finishes places={places} />
     </div>
-    <Tooltip label={kept ? "Kept below" : "Keep this snapshot, then change the question"}>
-      <Button variant="outline" type="button" className="xp-button" aria-pressed={kept} disabled={kept} onClick={onKeep}><Bookmark size={14} aria-hidden />{kept ? "Kept" : "Keep snapshot"}</Button>
-    </Tooltip>
   </div>;
 }
 
-/** The answer before the last change, and the kept ones, each against the current answer. */
-export function Compare({ question, now, before, kept, assets, onOpen, onKeep, onDrop }: {
-  question: Question; now: Places; before: Saved | null; kept: Saved[]; assets: Assets; onOpen: (saved: Saved) => void; onKeep: (saved: Saved) => void; onDrop: (saved: Saved) => void;
+/** The answer before the last change, against the current answer. */
+export function Compare({ question, now, before, assets, onOpen }: {
+  question: Question; now: Places; before: Saved | null; assets: Assets; onOpen: (saved: Saved) => void;
 }) {
-  const rows = [...before && !kept.some(saved => saved.key === before.key) ? [{ saved: before, pinned: false }] : [], ...kept.map(saved => ({ saved, pinned: true }))];
-  if (!rows.length) return null;
-  return <ul className="xp-compare" aria-label="Compared with">{rows.map(({ saved, pinned }) => {
+  if (!before) return null;
+  return <ul className="xp-compare" aria-label="Compared with">{[before].map(saved => {
     const stats = summarize(saved.places);
     // From the current question's side: "better" means the change helped.
     const change = compare(now, saved.places);
     return <li key={saved.key}>
-      <span className="xp-compare-kind">{pinned ? "Kept" : "Before"}</span>
+      <span className="xp-compare-kind">Before</span>
       <Tooltip label="Go back to this question"><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
       <span className="xp-compare-change" data-verdict={change?.verdict}>{change ? <>
         <b>Now {signed(change.diff)}</b> {VERDICT[change.verdict]}</> : "No games now"}</span>
-      {pinned ? <Tooltip label="Remove"><button type="button" className="xp-icon" aria-label="Remove kept answer" onClick={() => onDrop(saved)}><X size={14} aria-hidden /></button></Tooltip>
-        : <Tooltip label="Keep"><button type="button" className="xp-icon" aria-label="Keep the answer before" onClick={() => onKeep(saved)}><Bookmark size={14} aria-hidden /></button></Tooltip>}
     </li>;
   })}</ul>;
 }
@@ -222,9 +216,9 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
       {!filtered.length && <tbody><tr className="xp-more"><td colSpan={columns}>No rows match that filter.</td></tr></tbody>}
       {!all && solid.length > PAGE && <tbody><tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {solid.length - PAGE} more</Button></td></tr></tbody>}
       {thin.length > 0 && <tbody className="xp-thin">
-        <tr className="xp-more xp-thin-divider"><td colSpan={columns}>{solid.length > 0
+        <tr className="xp-more xp-thin-divider"><td colSpan={columns}><div>{solid.length > 0
           ? <><span>Too few games (&lt;{MIN_GAMES}) · low confidence</span><Button variant="ghost" type="button" aria-expanded={thinOpen} onClick={() => setThinOpen(!thinOpen)}>{thinOpen ? "Hide" : "Show"} {thin.length}</Button></>
-          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Most played first.</span>}</td></tr>
+          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Most played first.</span>}</div></td></tr>
         {thinShown.map(row => line(row, null))}
       </tbody>}
     </table>}
