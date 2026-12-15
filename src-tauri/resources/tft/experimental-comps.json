@@ -6,7 +6,7 @@
     "source": "Experimental",
     "source_url": "https://x.com/Phineas0503/status/2132171020081737888",
     "set": 19,
-    "description": "A Fast 9 board built around Rakan: go to 8 quickly, give up about three rounds to find Rakan, then push level 9. Rell, Vi, Nunu, Braum and Illaoi hold the front, Rakan copies fill row 3, and Nidalee, Twisted Fate and Draven play from the back. Bard works as an item holder, and the board still works when Vayne is heavily contested.",
+    "description": "A Fast 9 board built around Rakan: go to 8 quickly, give up about three rounds to find Rakan, then push level 9. Rell, Vi, Nunu, Braum and Illaoi hold the front, Rakan (2-star) holds row 3, and Nidalee, Twisted Fate and Draven play from the back. Bard works as an item holder, and the board still works when Vayne is heavily contested.",
     "found_at": "2026-12-14",
     "style": "Fast 9",
     "difficulty": null,
@@ -18,67 +18,77 @@
     "units": [
       {
         "api_name": "DA_Rell19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_GargoyleStoneplate",
+          "DA_BrambleVest",
+          "DA_WarmogsArmor"
+        ],
         "board_index": 1
       },
       {
         "api_name": "DA_Vi19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_LastWhisper",
+          "DA_SpiritVisage",
+          "DA_EdgeOfNight"
+        ],
         "board_index": 2
       },
       {
         "api_name": "DA_Nunu19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_Component_GiantsBelt"
+        ],
         "board_index": 3
       },
       {
         "api_name": "DA_Braum19",
-        "stars": null,
+        "stars": 1,
         "items": [],
         "board_index": 4
       },
       {
         "api_name": "DA_Illaoi19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 5
       },
       {
         "api_name": "DA_Rakan19",
-        "stars": null,
-        "items": [],
-        "board_index": 15
-      },
-      {
-        "api_name": "DA_Rakan19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_ThiefsGloves",
+          "DA_Crownguard",
+          "DA_GargoyleStoneplate"
+        ],
         "board_index": 17
       },
       {
-        "api_name": "DA_Rakan19",
-        "stars": null,
-        "items": [],
-        "board_index": 19
-      },
-      {
         "api_name": "DA_Nidalee19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_JeweledGauntlet",
+          "DA_RabadonsDeathcap",
+          "DA_BlueBuff"
+        ],
         "board_index": 21
       },
       {
         "api_name": "DA_TwistedFate19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_Artifact_GamblersBlade",
+          "DA_GuinsoosRageblade",
+          "DA_VoidStaff"
+        ],
         "board_index": 23
       },
       {
         "api_name": "DA_Draven19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 25
       }
@@ -156,7 +166,7 @@
     "source": "Experimental",
     "source_url": "https://x.com/fairly_dan_sing/status/2132298599275135360",
     "set": 19,
-    "description": "A level-7 Ionic Spark board with two Lux copies carrying from the back, two Annie copies, and Elise, Ekko and Swain in front. It came up off an emblem encounter. The post suggests it as an alternative when Ashe and Lulu aren't available.",
+    "description": "A level-9 Ionic Spark board built on Annie and Lux, each with a 3-star copy and a 2-star copy. Mel, Ekko, Briar, Gwen and Swain fill the rest of the board, and Ionic Spark, Arcanist and Slayer emblems on Ekko, Lux and Mel push those traits up. It came up off an emblem encounter. The post suggests it as an alternative when Ashe and Lulu aren't available.",
     "found_at": "2026-12-14",
     "style": null,
     "difficulty": null,
@@ -164,62 +174,90 @@
     "units": [
       {
         "api_name": "DA_Annie19",
-        "stars": null,
-        "items": [],
+        "stars": 3,
+        "items": [
+          "DA_SpiritVisage",
+          "DA_GargoyleStoneplate",
+          "DA_WarmogsArmor"
+        ],
         "board_index": 3
       },
       {
-        "api_name": "DA_Elise19",
-        "stars": null,
-        "items": [],
-        "board_index": 15
-      },
-      {
         "api_name": "DA_Annie19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_WarmogsArmor",
+          "DA_IonicSpark",
+          "DA_Bloodthirster"
+        ],
         "board_index": 16
       },
       {
         "api_name": "DA_Ekko19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_IonicSpark19_Emblem"
+        ],
         "board_index": 17
       },
       {
         "api_name": "DA_Swain19",
-        "stars": null,
+        "stars": 1,
         "items": [],
         "board_index": 18
       },
       {
         "api_name": "DA_Lux19",
-        "stars": null,
-        "items": [],
+        "stars": 3,
+        "items": [
+          "DA_NashorsTooth",
+          "DA_StrikersFlail",
+          "DA_Arcanist19_Emblem"
+        ],
         "board_index": 21
       },
       {
         "api_name": "DA_Lux19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_NashorsTooth",
+          "DA_NashorsTooth",
+          "DA_ArchangelsStaff"
+        ],
         "board_index": 22
+      },
+      {
+        "api_name": "DA_Mel19",
+        "stars": 2,
+        "items": [
+          "DA_Component_SparringGloves",
+          "DA_Mosher19_Emblem"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Briar19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Gwen19",
+        "stars": 1,
+        "items": [],
+        "board_index": null
       }
     ],
     "traits": [
       {
         "api_name": "DA_IonicSpark19",
-        "level": 1,
-        "count": 3
+        "level": 2,
+        "count": 5
       },
       {
         "api_name": "DA_Arcanist19",
-        "level": 1,
-        "count": 2
-      },
-      {
-        "api_name": "DA_Frontman19",
-        "level": 1,
-        "count": 2
+        "level": 2,
+        "count": 4
       },
       {
         "api_name": "DA_Juggernaut19",
@@ -227,9 +265,24 @@
         "count": 2
       },
       {
+        "api_name": "DA_Mosher19",
+        "level": 1,
+        "count": 2
+      },
+      {
         "api_name": "DA_Prodigy19",
         "level": 1,
         "count": 2
+      },
+      {
+        "api_name": "DA_Gwen19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_RnB19",
+        "level": 1,
+        "count": 1
       }
     ],
     "variant_group": null,
@@ -254,64 +307,79 @@
     "units": [
       {
         "api_name": "DA_Yasuo19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_SteraksGage"
+        ],
         "board_index": 0
       },
       {
         "api_name": "DA_Yorick19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 1
       },
       {
         "api_name": "DA_Yone19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 2
       },
       {
         "api_name": "DA_Akali_TrueDamage19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 3
       },
       {
         "api_name": "DA_LeeSin19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_SteraksGage",
+          "DA_HandOfJustice",
+          "DA_Heavenscale19_DangerousItem"
+        ],
         "board_index": 4
       },
       {
         "api_name": "DA_Wukong19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_SteadfastHeart",
+          "DA_SpiritVisage",
+          "DA_DragonsClaw"
+        ],
         "board_index": 5
       },
       {
         "api_name": "DA_Ekko19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 12
       },
       {
         "api_name": "DA_Xayah19",
-        "stars": null,
+        "stars": 2,
         "items": [
-          "DA_TrueDamage19_Emblem"
+          "DA_TrueDamage19_Emblem",
+          "DA_LastWhisper"
         ],
         "board_index": 21
       },
       {
         "api_name": "DA_Senna19",
-        "stars": null,
+        "stars": 2,
         "items": [],
         "board_index": 22
       },
       {
         "api_name": "DA_Janna19",
-        "stars": null,
-        "items": [],
+        "stars": 2,
+        "items": [
+          "DA_VoidStaff",
+          "DA_RedBuff",
+          "DA_SpearOfShojin"
+        ],
         "board_index": 26
       }
     ],
