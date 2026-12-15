@@ -55,12 +55,24 @@ function Panel({ title, source, action, children }: { title: string; source?: So
   </section>;
 }
 
+export function DifficultyChip({ difficulty, className = "tft-plan-chip", iconSize = 16 }: {
+  difficulty: string | null; className?: string; iconSize?: number;
+}) {
+  const tone = difficultyTone(difficulty);
+  const name = difficultyLabel(difficulty);
+  const hard = difficultyHint(difficulty);
+  if (!tone || !name || !hard) return null;
+  return <Tooltip label={hard}>
+    <span className={`${className} tft-diff is-${tone}`} tabIndex={0}>
+      <GaugeIcon size={iconSize} />
+      {name}
+    </span>
+  </Tooltip>;
+}
+
 function PlanIcons({ comp }: { comp: Comp }) {
   const label = planLabel(comp);
   const hint = styleHint(comp);
-  const tone = difficultyTone(comp.difficulty);
-  const name = difficultyLabel(comp.difficulty);
-  const hard = difficultyHint(comp.difficulty);
   const reroll = /reroll/i.test(comp.style ?? "");
   return <div className="tft-plan">
     {label && hint && <Tooltip label={hint}>
@@ -69,12 +81,7 @@ function PlanIcons({ comp }: { comp: Comp }) {
         {label}
       </span>
     </Tooltip>}
-    {tone && name && hard && <Tooltip label={hard}>
-      <span className={`tft-plan-chip tft-diff is-${tone}`} tabIndex={0}>
-        <GaugeIcon size={16} />
-        {name}
-      </span>
-    </Tooltip>}
+    <DifficultyChip difficulty={comp.difficulty} />
   </div>;
 }
 

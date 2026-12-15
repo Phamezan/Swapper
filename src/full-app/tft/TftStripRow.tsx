@@ -1,12 +1,12 @@
 import { Pin } from "lucide-react";
 import { useState } from "react";
-import { GaugeIcon } from "@/components/icons/gauge-icon";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, TraitChip } from "./TftBoard";
+import { DifficultyChip } from "./TftCompDetail";
 import {
-  assetName, carries, compChangeChip, difficultyHint, difficultyLabel, difficultyTone, itemsFirst, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
+  assetName, carries, compChangeChip, itemsFirst, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Fit, type Unit,
 } from "./model";
 
@@ -157,9 +157,6 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, showTie
   const comp = group.comp;
   const tier = tierGroup(comp);
   const traits = traitRows(comp, assets);
-  const diffTone = difficultyTone(comp.difficulty);
-  const diffText = difficultyLabel(comp.difficulty);
-  const diffTip = difficultyHint(comp.difficulty);
   const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
 
   return <article className="tft-strip-family" data-tier={showTier ? tier : undefined} data-pinned={pinned} data-open={variantsOpen || undefined} data-tft-group={comp.id} data-fit={fit}>
@@ -177,12 +174,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, showTie
           <div className="tft-strip-tags">
             {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
             <StyleTag comp={comp} />
-            {diffTone && diffText && diffTip && <Tooltip label={diffTip}>
-              <span className={`tft-strip-tag tft-diff is-${diffTone}`} tabIndex={0}>
-                <GaugeIcon size={13} />
-                {diffText}
-              </span>
-            </Tooltip>}
+            <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
             {extraVariants.length > 0 && <button type="button" className="tft-var-toggle"
               aria-expanded={variantsOpen}
               aria-label={variantsOpen ? "Hide variants" : `Show ${extraVariants.length} ${extraVariants.length === 1 ? "variant" : "variants"}`}
