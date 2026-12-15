@@ -12,13 +12,13 @@ import { Tooltip } from "../ui/Tooltip";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { CompsIcon } from "../ui/icons";
 import { Art, Board, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
-import { CompStyle, PinButton, TftCompDetail } from "./TftCompDetail";
+import { DifficultyChip, PinButton, TftCompDetail } from "./TftCompDetail";
 import { CompChangeChip, TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
 import {
-  applyBoardPositions, assetName, carries, compGroups, dataAge, fillDetails, isTieredSource, itemStartNote, matchCompGroups, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
-  type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type OverviewView, type Source, type StyleFilter,
+  applyBoardPositions, assetName, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
+  type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter,
 } from "./model";
 import "./tft-comps.css";
 
@@ -102,8 +102,8 @@ function VariantPopover({ group, assets, activeId, showTier = true, onPick }: { 
   </Popover.Root>;
 }
 
-function CompCard({ group, assets, pinnedId, busy, fit, fitNote, eager, showTier = true, onOpen, onPin }: {
-  group: CompGroup; assets?: Assets; pinnedId: string | null; busy: boolean; fit?: Fit; fitNote?: string; eager: boolean; showTier?: boolean;
+function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager, showTier = true, onOpen, onPin }: {
+  group: CompGroup; assets?: Assets; pinnedId: string | null; busy: boolean; fit?: Fit; fitMatch?: ItemStartMatch; fitNote?: string; eager: boolean; showTier?: boolean;
   onOpen: (comp: Comp) => void; onPin: (id: string) => void;
 }) {
   const [activeId, setActiveId] = useState(group.comp.id);
@@ -115,6 +115,9 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitNote, eager, showTier
   const boardUnits = comp.units.some(unit => unit.board_index != null && unit.board_index < 28)
     ? syncBeachPopInstruments(comp.units, assets)
     : comp.units;
+  const hasMeta = Boolean(comp.style || difficultyLabel(comp.difficulty));
+  const isExperimental = comp.source === "Experimental";
+  const indirectTarget = fitMatch && fitMatch.target !== fitMatch.item ? fitMatch.target : undefined;
 
   return <article className="tft-card" data-pinned={pinned} data-tft-group={group.comp.id} data-fit={fit} onClick={() => onOpen(comp)}>
     <div className="tft-card-stage" data-covered={featured.length > 0}>
@@ -122,27 +125,44 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitNote, eager, showTier
         <OverviewBoard units={boardUnits} assets={assets} id={comp.id} />
         <CarryLayer units={featured} assets={assets} />
       </NearViewport>
-      {pinned && <span className="tft-pin-mark" aria-hidden><Pin size={14} /></span>}
+      <Tooltip label={pinned ? "Pinned for next game" : "Show in the in-game overlay"}>
+        <Button type="button" variant="ghost" className="tft-button tft-card-pin"
+          aria-pressed={pinned} aria-disabled={busy}
+          onClick={event => { event.stopPropagation(); if (!busy) onPin(comp.id); }}>
+          <Pin size={13} aria-hidden />{pinned ? "Pinned" : "Pin"}
+        </Button>
+      </Tooltip>
     </div>
     <div className="tft-card-footer">
       <div className="tft-card-info">
-        <h3>
-          <Tooltip label={comp.name}><Button variant="ghost" className="tft-button tft-open-card" type="button"><span>{comp.name}</span></Button></Tooltip>
-          <CompChangeChip comp={comp} />
-          {extra > 0 && <VariantPopover group={group} assets={assets} activeId={comp.id} showTier={showTier} onPick={setActiveId} />}
-        </h3>
-        <div className="tft-meta">
-          <CompStyle comp={comp} />
-          {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
+        <div className="tft-card-title">
+          <h3>
+            <Tooltip label={comp.name}><Button variant="ghost" className="tft-button tft-open-card" type="button"><span>{comp.name}</span></Button></Tooltip>
+            {extra > 0 && <VariantPopover group={group} assets={assets} activeId={comp.id} showTier={showTier} onPick={setActiveId} />}
+          </h3>
+          {(isExperimental || comp.change) && <div className="tft-card-badges">
+            {isExperimental && <span className="tft-exp-badge">Exp</span>}
+            <CompChangeChip comp={comp} />
+          </div>}
         </div>
+        {hasMeta && <div className="tft-card-meta">
+          {comp.style ? <span className="tft-card-style">{caption(comp.style)}</span> : <span />}
+          <DifficultyChip difficulty={comp.difficulty} className="tft-card-diff" iconSize={14} />
+        </div>}
         {traits.length > 0 && <div className="tft-traits tft-traits-compact">
           {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
         </div>}
       </div>
-      <div className="tft-card-actions">
-        <PinButton pinned={pinned} busy={busy} onPin={() => onPin(comp.id)} />
-      </div>
     </div>
+    {fitNote && <div className="tft-card-match">
+      {fitMatch && <Art id={fitMatch.item} asset={assets?.items[fitMatch.item]} />}
+      {indirectTarget && <>
+        <span className="tft-card-match-arrow" aria-hidden>→</span>
+        <Art id={indirectTarget} asset={assets?.items[indirectTarget]} />
+      </>}
+      <span className="tft-card-match-text">{fitNote}</span>
+      <span className="tft-card-match-tag">Match</span>
+    </div>}
   </article>;
 }
 
@@ -611,6 +631,7 @@ export default function TftComps() {
           {visibleGroups.map((group, index) => <CompCard key={group.comp.id} group={group} showTier={false}
             assets={assetsFor(group.comp, assets)}
             fit={fits?.get(group.comp.id)}
+            fitMatch={startFilter?.matches.get(group.comp.id)}
             fitNote={noteFor(group.comp)}
             eager={index < 3 || group.comp.id === returnBoardId.current}
             pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
@@ -638,6 +659,7 @@ export default function TftComps() {
             {rows.map((group, index) => <CompCard key={group.comp.id} group={group}
               assets={assetsFor(group.comp, assets)}
               fit={fits?.get(group.comp.id)}
+              fitMatch={startFilter?.matches.get(group.comp.id)}
               fitNote={noteFor(group.comp)}
               eager={(tiers[0]?.tier === tier && index < 3) || group.comp.id === returnBoardId.current}
               pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
