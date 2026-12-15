@@ -325,7 +325,7 @@ impl Canvas<'_> {
         }
         let mut top = y + 51;
         if let Some(card) = champion {
-            self.unit_badges(x+12, top, id, card.role.as_deref(), placed.map(|u| u.stars.unwrap_or(2)))?;
+            self.unit_badges(x+12, top, id, card.role.as_deref(), placed.and_then(|u| u.stars))?;
             for (key, left, row, w) in traits {
                 self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), planner::metal(3).1, false)?;
             }

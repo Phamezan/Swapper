@@ -331,7 +331,7 @@ impl Panel {
         team.push(Unit {
             api_name: id.into(),
             items: vec![],
-            stars: Some(2),
+            stars: None,
             board_index: None,
         });
         auto_place(&mut team, None, self.catalog.as_ref());
@@ -598,7 +598,7 @@ impl Panel {
                 self.units.push(Unit {
                     api_name: id,
                     items,
-                    stars: Some(2),
+                    stars: None,
                     board_index,
                 });
                 auto_place(&mut self.units, None, self.catalog.as_ref());

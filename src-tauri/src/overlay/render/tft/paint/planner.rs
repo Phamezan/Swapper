@@ -40,23 +40,27 @@ impl Canvas<'_> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
         if !self.panel.playable(&u.api_name) { return Ok(()); }
-        let stars = i32::from(u.stars.unwrap_or(2).clamp(1,4));
+        let stars = u.stars.filter(|&s| s > 0).map(|s| i32::from(s.clamp(1, 4)));
         // In staggered rows the portrait tips interlock. Reserve disjoint
         // horizontal bands for badges, including the item outline.
         let (top, d, bottom, size) = if let Some(step) = row_step {
             let d = (w / 5).min(10);
-            self.slab([x + (w - stars*d)/2 - 2, y, stars*d + 4, d + 1], 3, RAIL, None)?;
+            if let Some(stars) = stars {
+                self.slab([x + (w - stars*d)/2 - 2, y, stars*d + 4, d + 1], 3, RAIL, None)?;
+            }
             (y, d, y + step.min(h) - 2, w / 4)
         } else {
             let d = (w / 3).min(11);
             (y - d + 2, d, y + h, (w / 3).min(16))
         };
-        for j in 0..stars {
-            self.glyph(
-                [x + (w - stars * d) / 2 + j * d, top, d, d],
-                Glyph::Star,
-                0xffffd477,
-            )?;
+        if let Some(stars) = stars {
+            for j in 0..stars {
+                self.glyph(
+                    [x + (w - stars * d) / 2 + j * d, top, d, d],
+                    Glyph::Star,
+                    0xffffd477,
+                )?;
+            }
         }
         let editing = edit && self.drag.is_none() && (hot || matches!(self.hover, Some(ItemSlot(Some((i,_)))) if Some(i) == u.board_index));
         let slots = (u.items.len() + usize::from(editing)).min(3);

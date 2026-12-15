@@ -1099,7 +1099,8 @@ fn academy_units(value: &Value) -> Vec<Unit> {
         .filter_map(|unit| {
             Some(Unit {
                 api_name: identifier(&unit["apiName"])?.into(),
-                stars: number(&unit["stars"]),
+                // TFTAcademy's editor defaults every unedited unit to stars: 1.
+                stars: number(&unit["stars"]).filter(|&stars| stars >= 2),
                 items: ids(&unit["items"]).map(str::to_owned).collect(),
                 board_index: number(&unit["boardIndex"]),
             })
@@ -1267,15 +1268,15 @@ pub(super) fn meta_comps(
                         .find(|items| !items.is_empty())
                         .unwrap_or_default();
                     let stars = if four_stars.contains(id) {
-                        4
+                        Some(4)
                     } else if stars.contains(id) {
-                        3
+                        Some(3)
                     } else {
-                        2
+                        None
                     };
                     Unit {
                         api_name: id.into(),
-                        stars: Some(stars),
+                        stars,
                         items,
                         board_index: None,
                     }
