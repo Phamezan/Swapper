@@ -13,7 +13,7 @@ import {
 export function CompChangeChip({ comp }: { comp: Comp }) {
   const chip = compChangeChip(comp);
   if (!chip) return null;
-  return <span className="tft-change" data-kind={chip.kind} aria-label={chip.ariaLabel}>
+  return <span className="tft-change" data-kind={chip.kind} role="img" aria-label={chip.ariaLabel}>
     {chip.kind === "new" ? "New" : <>
       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d={chip.kind === "up" ? "M6 10V2M2.5 5.5 6 2l3.5 3.5" : "M6 2v8M2.5 6.5 6 10l3.5-3.5"} />
