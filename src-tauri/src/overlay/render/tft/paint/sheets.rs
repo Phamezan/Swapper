@@ -1,6 +1,6 @@
 use super::*;
 use controls::{REWARD_GAP, REWARD_ICON, REWARD_ROW_GAP};
-use tools::{Edit, Level, Sheet, DATA};
+use tools::{cheat_beats, cheat_steps, Edit, Level, Sheet, DATA};
 
 enum Content<'a> {
     Tokens(Vec<Vec<(usize, i32, i32)>>),
@@ -22,6 +22,16 @@ fn rarity(tier: &str) -> Option<u8> {
         "Gold" => Some(5),
         "Prismatic" => Some(6),
         _ => None,
+    }
+}
+
+fn cheat_action(step: &str) -> (&'static str, Option<&'static str>, u32) {
+    match step.to_ascii_lowercase().as_str() {
+        "buy" => ("Buy", Some("cheat_buy"), 0xff74a9ff),
+        "xp" => ("XP", Some("cheat_xp"), 0xffff7ac8),
+        "roll" => ("Roll", Some("cheat_roll"), 0xff6fd29a),
+        "sell" => ("Sell", None, LOSS),
+        _ => ("?", None, MUTED),
     }
 }
 
@@ -159,7 +169,8 @@ impl Canvas<'_> {
             "prismatic" => self.prismatic(s),
             "true-damage" | "expected-unexpectedness" | "solo-1-costs" => self.flat_bundles(s),
             "encounters" => self.flat_encounters(s),
-            "orbs" | "pve" | "cheat-code" => self.selector_sheet(s),
+            "cheat-code" => self.cheat_code(s),
+            "orbs" | "pve" => self.selector_sheet(s),
             _ => self.rewards(s),
         }
     }
@@ -270,7 +281,6 @@ impl Canvas<'_> {
         let size = if scores { 13 } else { 14 };
         let (first, title, last) = match s.id.as_str() {
             "solo-1-costs" => ("", "Unit", "Position"),
-            "cheat-code" => ("", "Code and reward", "Odds or tier"),
             "magic-roll" | "expected-unexpectedness" => ("Roll", "Reward", "Chance"),
             "slightly-magic-roll" => ("Roll", "Reward", ""),
             "trait-ladder" => ("Traits", "Reward", "Chance"),
@@ -911,6 +921,159 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    /// R20-OB static Cheat Code sheet: stage + tier view filters, reward banner, fixed 4-step beats.
+    fn cheat_code(&mut self, s: &Sheet) -> Result<(), String> {
+        if s.groups.is_empty() {
+            return Ok(());
+        }
+        let selected = self.panel.tools.selected_group(s);
+        let group = &s.groups[selected];
+        let tier = self.panel.tools.cheat_tier.min(2);
+        let tier_labels = ["Silver", "Gold", "Prismatic"];
+        let tier_icons = ["DA_CheatCode", "DA_CheatCodeGold", "DA_CheatCodePrismatic"];
+        let tier_label = tier_labels[tier];
+
+        let mut y = 87;
+        self.pane([2, y, 422, 44], 0, BASE, None)?;
+        self.fill([2, y + 44, 422, 1], LINE)?;
+        let stage_y = y + 9;
+        self.text([12, stage_y, 36, 26], "Stage", 12, false, TEXT_3, false)?;
+        let mut px = 50;
+        for (gi, g) in s.groups.iter().enumerate() {
+            let stage_label = g
+                .title
+                .strip_prefix("Stages ")
+                .or_else(|| g.title.strip_prefix("Stage "))
+                .unwrap_or(&g.title)
+                .trim();
+            let tw = (self
+                .font()?
+                .measure(stage_label, self.px(12), gi == selected)
+                .map_err(|e| e.to_string())?
+                / self.scale)
+                .ceil() as i32;
+            let pw = (tw + 18).max(30);
+            self.stage_pill(
+                [px, stage_y, pw, 26],
+                stage_label,
+                Tool(Edit::Select(gi)),
+                gi == selected,
+            )?;
+            px += pw + 6;
+        }
+        let codes: Vec<_> = group
+            .rows
+            .iter()
+            .filter(|r| r.rewards.is_empty())
+            .filter_map(|r| {
+                let steps = cheat_steps(&r.label);
+                (!steps.is_empty()).then_some((r, steps))
+            })
+            .collect();
+        let meta = if codes.len() == 1 {
+            "1 code".into()
+        } else {
+            format!("{} codes", codes.len())
+        };
+        self.text_right(414, stage_y, 26, &meta, 12, false, TEXT_3)?;
+        y += 45;
+
+        self.pane([2, y, 422, 42], 0, BASE, None)?;
+        self.fill([2, y + 42, 422, 1], LINE)?;
+        self.text([12, y + 7, 36, 28], "Tier", 12, false, TEXT_3, false)?;
+        let chip_x = 50;
+        let gap = 6;
+        let chip_w = (414 - chip_x - gap * 2) / 3;
+        for (i, label) in tier_labels.iter().enumerate() {
+            let b = [chip_x + i as i32 * (chip_w + gap), y + 7, chip_w, 28];
+            self.selector_chip(
+                b,
+                Some(tier_icons[i]),
+                label,
+                Tool(Edit::CheatTier(i)),
+                i == tier,
+            )?;
+        }
+        y += 43;
+
+        let reward_row = group
+            .rows
+            .iter()
+            .find(|r| !r.rewards.is_empty() && r.value.eq_ignore_ascii_case(tier_label));
+        if let Some(row) = reward_row {
+            let h = 36;
+            let tone = match tier {
+                0 => 0xffd5dee6,
+                1 => GOLD,
+                _ => 0xffc084fc,
+            };
+            self.pane([2, y, 422, h], 0, BASE, None)?;
+            self.fill([2, y, 3, h], tone)?;
+            self.text([12, y, 130, h], &format!("{tier_label} reward"), 12, true, tone, false)?;
+            let mut sizes = Vec::new();
+            for reward in &row.rewards {
+                sizes.push(self.reward_token_size(reward, 130)?);
+            }
+            let token_gap = 6;
+            let total = sizes.iter().map(|(w, _)| *w).sum::<i32>()
+                + token_gap * (sizes.len() as i32 - 1).max(0);
+            let mut tx = (414 - total).max(140);
+            for (i, (w, pill)) in sizes.into_iter().enumerate() {
+                self.reward_token(tx, y + 1, w, pill, &row.rewards[i])?;
+                tx += w + token_gap;
+            }
+            y += h + 1;
+        } else {
+            y += 1;
+        }
+
+        for (ci, (row, steps)) in codes.iter().enumerate() {
+            let beats = cheat_beats(steps);
+            let block_h = 26 + beats.len() as i32 * 37 + 6;
+            if y + block_h > self.height - 6 {
+                break;
+            }
+            self.pane([2, y, 422, block_h], 0, BASE, None)?;
+            let name = if codes.len() > 1 {
+                format!("Alt {} · {}", ci + 1, row.value)
+            } else {
+                format!("Code · {}", row.value)
+            };
+            self.text([12, y + 3, 300, 22], &name, 12, true, INK, false)?;
+            let mut ry = y + 26;
+            for (bi, beat) in beats.iter().enumerate() {
+                let start = bi * 4 + 1;
+                let end = start + beat.len() - 1;
+                self.text([12, ry, 34, 32], &format!("{start}-{end}"), 12, false, TEXT_3, false)?;
+                let cell_x = 51;
+                let cell_gap = 5;
+                let cell_w = (400 - 34 - 20) / 4;
+                for (j, &(number, step)) in beat.iter().enumerate() {
+                    let (label, icon, color) = cheat_action(step);
+                    let x = cell_x + j as i32 * (cell_w + cell_gap);
+                    let cell = [x, ry, cell_w, 32];
+                    self.slab(
+                        cell,
+                        4,
+                        (color & 0xffffff) | 0x1f000000,
+                        Some((color & 0xffffff) | 0x66000000),
+                    )?;
+                    if let Some(icon) = icon {
+                        self.icon([x + 6, ry + 8, 16, 16], icon)?;
+                    } else {
+                        self.glyph([x + 6, ry + 8, 16, 16], Glyph::Trash, LOSS)?;
+                    }
+                    self.text([x + 26, ry, cell_w - 48, 32], label, 12, true, INK, false)?;
+                    self.text_right(x + cell_w - 5, ry, 32, &number.to_string(), 12, false, TEXT_3)?;
+                }
+                ry += 37;
+            }
+            self.fill([12, y + block_h - 1, 400, 1], LINE)?;
+            y += block_h + 1;
+        }
+        Ok(())
+    }
+
     /// Pattern B (Selector): chip/pill selector bar + ONE flat table of rows (no nested dropdowns).
     fn selector_sheet(&mut self, s: &Sheet) -> Result<(), String> {
         if s.groups.is_empty() {
@@ -1000,59 +1163,17 @@ impl Canvas<'_> {
                 self.text_right(414, stage_y, 26, &meta, 12, false, TEXT_3)?;
                 y += 45;
             }
-            _ => {
-                // cheat-code (stage pills)
-                self.pane([2, y, 422, 44], 0, BASE, None)?;
-                self.fill([2, y + 44, 422, 1], LINE)?;
-                let stage_y = y + 9;
-                self.text([12, stage_y, 36, 26], "Stage", 12, false, TEXT_3, false)?;
-                let mut px = 50;
-                for (gi, g) in s.groups.iter().enumerate() {
-                    let stage_label = g
-                        .title
-                        .strip_prefix("Stages ")
-                        .or_else(|| g.title.strip_prefix("Stage "))
-                        .unwrap_or(&g.title)
-                        .trim();
-                    let tw = (self
-                        .font()?
-                        .measure(stage_label, self.px(12), gi == selected)
-                        .map_err(|e| e.to_string())?
-                        / self.scale)
-                        .ceil() as i32;
-                    let pw = (tw + 18).max(30);
-                    self.stage_pill(
-                        [px, stage_y, pw, 26],
-                        stage_label,
-                        Tool(Edit::Select(gi)),
-                        gi == selected,
-                    )?;
-                    px += pw + 6;
-                }
-                let codes = group.rows.iter().filter(|r| r.rewards.is_empty()).count();
-                let meta = if codes == 1 {
-                    "1 code".into()
-                } else {
-                    format!("{codes} codes")
-                };
-                self.text_right(414, stage_y, 26, &meta, 12, false, TEXT_3)?;
-                y += 45;
-            }
+            _ => {}
         }
 
-        let is_cheat = s.id == "cheat-code";
-        let (head_l, head_r) = if is_cheat {
-            ("Code and reward", "Odds or tier")
-        } else {
-            ("Reward", "Chance")
-        };
+        let (head_l, head_r) = ("Reward", "Chance");
         self.pane([2, y, 422, 28], 0, RAIL, None)?;
         self.fill([2, y + 27, 422, 1], LINE)?;
         self.text([12, y, 260, 28], head_l, 12, false, TEXT_3, false)?;
         self.text_right(412, y, 28, head_r, 12, false, TEXT_3)?;
         y += 28;
 
-        let right_w = if is_cheat { 82 } else { 64 };
+        let right_w = 64;
         let reward_w = (400 - right_w - 8).max(REWARD_ICON);
 
         enum SelContent {

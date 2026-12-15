@@ -4,7 +4,7 @@ Refresh the native overlay’s Explorer fixture in `src-tauri/src/overlay/render
 
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 
-Check Golden Egg and Cheat Code rarity, Heartsteel thresholds and the opening encounter portrait at rollover. Refresh the encounter rules in `scripts/build-tft-overlay-tools.mjs` against the patch notes and [LoLCHESS opening encounters](https://lolchess.gg/rewards/set19/opening-encounters?hl=en) at rollover.
+Check Golden Egg and Cheat Code rarity, Heartsteel thresholds and the opening encounter portrait at rollover. Cheat Code's redesigned app and overlay sheets use bundled action icons in `src/full-app/tft/cheatIcons/` (Buy XP from CommunityDragon `boost_default.png`, buy champion from the Set 19 helmet icon, roll from `reroll_default.png`; Sell uses the house loss-coloured trash glyph). Refresh the encounter rules in `scripts/build-tft-overlay-tools.mjs` against the patch notes and [LoLCHESS opening encounters](https://lolchess.gg/rewards/set19/opening-encounters?hl=en) at rollover.
 
 At rollover, verify the shop divider, English Buy XP control, 4 XP per 4 gold and level thresholds in `src-tauri/src/overlay/render/tft/shop.rs` against the new HUD. Refresh the isolated `shop.png` fixture and the expected offers in `calibrated_row`.
 

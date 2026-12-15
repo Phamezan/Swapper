@@ -1,9 +1,14 @@
 import { useState } from "react";
-import { ChevronUp, Heart, RefreshCw, Trash2 } from "@/components/icons/lucide";
-import { adaptSnapIcon } from "@/components/icons/adapt";
-import { UserPlusIcon } from "@/components/icons/user-plus-icon";
+import { Heart, Trash2 } from "@/components/icons/lucide";
 import { Tooltip } from "../ui/Tooltip";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData";
+import {
+  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatStepState, cheatTierRewards, markCheatStep, resetCheatProgress,
+  type CheatCodeTier,
+} from "./cheatCodeModel";
+import buyChampionIcon from "./cheatIcons/buy-champion.png";
+import buyXpIcon from "./cheatIcons/buy-xp.png";
+import rollIcon from "./cheatIcons/roll.png";
 import { AUGMENT_LOOT, SOLO_ROUNDS } from "./augmentLootData";
 import { COST_ICONS, LOOT_ICONS, lootReward } from "./lootIcons";
 import type { Assets } from "./model";
@@ -11,19 +16,27 @@ import { lootRowId, soloRoundId } from "./toolsSearch";
 import { STAGE_DAMAGE, SURVIVOR_DAMAGE } from "./toolsData";
 
 export const CHEAT_CODE_TIERS = [
-  { label: "I", icon: "https://assets.tftacademy.com/augments/DA_CheatCode.webp" },
-  { label: "II", icon: "https://assets.tftacademy.com/augments/DA_CheatCodeGold.webp" },
-  { label: "III", icon: "https://assets.tftacademy.com/augments/DA_CheatCodePrismatic.webp" },
-];
+  { id: "silver", label: "Silver", icon: "https://assets.tftacademy.com/augments/DA_CheatCode.webp" },
+  { id: "gold", label: "Gold", icon: "https://assets.tftacademy.com/augments/DA_CheatCodeGold.webp" },
+  { id: "prismatic", label: "Prismatic", icon: "https://assets.tftacademy.com/augments/DA_CheatCodePrismatic.webp" },
+] as const;
 
 const ACTIONS = {
-  roll: { label: "Roll the shop", Icon: RefreshCw },
-  buy: { label: "Buy a champion", Icon: adaptSnapIcon(UserPlusIcon, "UserPlus") },
-  xp: { label: "Buy XP", Icon: ChevronUp },
-  sell: { label: "Sell a champion", Icon: Trash2 },
-};
+  roll: { long: "Roll the shop", short: "Roll", icon: rollIcon },
+  buy: { long: "Buy a champion", short: "Buy", icon: buyChampionIcon },
+  xp: { long: "Buy XP", short: "XP", icon: buyXpIcon },
+  sell: { long: "Sell a champion", short: "Sell", icon: null },
+} as const;
 
+type CheatAction = keyof typeof ACTIONS;
 type Reward = (typeof CHEAT_CODE_STAGES)[number]["rewards"][number][number];
+
+function ActionIcon({ action, size = 16 }: { action: CheatAction; size?: number }) {
+  const { icon } = ACTIONS[action];
+  return icon
+    ? <img className="tool-cheat-action-icon" src={icon} width={size} height={size} alt="" />
+    : <Trash2 className="tool-cheat-action-icon" size={size} aria-hidden trigger="manual" />;
+}
 
 function RewardIcon({ reward }: { reward: Reward }) {
   const [unavailable, setUnavailable] = useState(false);
@@ -41,37 +54,91 @@ function RewardIcon({ reward }: { reward: Reward }) {
 }
 
 export function CheatCodeTable() {
-  return <>
-    <ul className="tool-code-legend" aria-label="Cheat Code actions">
-      {Object.entries(ACTIONS).map(([action, { label, Icon }]) => <li key={label}>
-        <span className="tool-code-step" data-action={action}><Icon size={16} aria-hidden trigger="manual" /></span>{label}
-      </li>)}
-    </ul>
-    <table className="tool-table tool-code-table" aria-label="Cheat Code sequences and rewards by stage">
-      <colgroup><col className="tool-code-stage" /><col className="tool-code-chance" /><col /><col className="tool-code-tier" span={3} /></colgroup>
-      <thead><tr>
-        <th scope="col">Stage</th><th scope="col">Chance</th><th scope="col">Code</th>
-        {CHEAT_CODE_TIERS.map(({ label }, index) => <th scope="col" key={label} aria-label={`Cheat Code ${label} reward`} data-augment-tier={index + 1}>
-          <span className={index === 2 ? "ui-tier-prismatic" : undefined}>{label}</span></th>)}
-      </tr></thead>
-      {CHEAT_CODE_STAGES.map(({ stage, codes, rewards }) => <tbody key={stage}>
-        {codes.map(({ steps, chance }, index) => <tr key={steps.join("-")}>
-          {index === 0 && <th scope="rowgroup" rowSpan={codes.length}>{stage}</th>}
-          <td className="tool-code-percent">{Number(chance.toFixed(1))}%</td>
-          <td className="tool-code-sequence"><ol aria-label="Actions in order">
-            {steps.map((step, position) => {
-              const { label, Icon } = ACTIONS[step];
-              return <li className="tool-code-step" data-action={step} key={position}><Icon size={16} aria-hidden trigger="manual" /><span className="sr-only">{label}</span></li>;
+  const [tier, setTier] = useState<CheatCodeTier>(1);
+  const [progress, setProgress] = useState<Record<string, number>>({});
+  const mark = (key: string, index: number, total: number) => {
+    setProgress(previous => ({ ...previous, [key]: markCheatStep(previous[key] ?? 0, index, total) }));
+  };
+  const reset = (key: string) => {
+    setProgress(previous => ({ ...previous, [key]: resetCheatProgress() }));
+  };
+  const tierLabel = CHEAT_CODE_TIER_LABELS[tier];
+  return <div className="tool-cheat">
+    <div className="tool-cheat-head">
+      <div className="tool-cheat-tier" role="group" aria-label="Cheat Code augment tier">
+        {CHEAT_CODE_TIERS.map(({ label, icon }, index) => <button type="button" key={label}
+          data-tier={index} aria-pressed={tier === index} onClick={() => setTier(index as CheatCodeTier)}>
+          <img src={icon} alt="" />
+          <span className={index === 2 ? "ui-tier-prismatic" : undefined}>{label}</span>
+        </button>)}
+      </div>
+      <ul className="tool-cheat-legend" aria-label="Cheat Code actions">
+        {(Object.keys(ACTIONS) as CheatAction[]).map(action => <li key={action} data-action={action}>
+          <span className="tool-cheat-legend-icon"><ActionIcon action={action} size={16} /></span>
+          {ACTIONS[action].long}
+        </li>)}
+      </ul>
+    </div>
+    <div className="tool-cheat-stages">
+      {CHEAT_CODE_STAGES.map(stageData => {
+        const { stage, codes } = stageData;
+        const bundle = cheatTierRewards(stageData, tier);
+        return <section className="tool-cheat-stage" key={stage} aria-labelledby={`tool-cheat-stage-${stage}`}>
+          <header className="tool-cheat-stage-head">
+            <div className="tool-cheat-stage-title">
+              <b id={`tool-cheat-stage-${stage}`}>Stage {stage}</b>
+              <span>{codes.length === 1 ? "1 code" : `${codes.length} alternative codes`}</span>
+            </div>
+            <div className="tool-cheat-payout" data-tier={tier}>
+              <b>{tierLabel} reward</b>
+              {bundle.map(reward => <RewardIcon key={`${reward.kind}-${"cost" in reward ? reward.cost : ""}-${reward.count}`} reward={reward} />)}
+            </div>
+          </header>
+          <div className="tool-cheat-codes">
+            {codes.map(({ steps, chance }, codeIndex) => {
+              const key = `${stage}:${codeIndex}`;
+              const done = progress[key] ?? 0;
+              const beats = cheatCodeBeats(steps);
+              const next = done < steps.length ? steps[done] as CheatAction : null;
+              const codeLabel = codes.length > 1 ? `Alt ${codeIndex + 1}` : "Code";
+              return <div className="tool-cheat-code" key={key} data-live={done > 0 || undefined}>
+                <div className="tool-cheat-code-head">
+                  <span className="tool-cheat-code-name">{codeLabel}</span>
+                  <span className="tool-cheat-chance">{Number(chance.toFixed(1))}%</span>
+                  {done > 0 && <span className="tool-cheat-code-ctrl">
+                    <span className="tool-cheat-progress" role="status">
+                      {next ? `Next ${done + 1}/${steps.length} · ${ACTIONS[next].short}` : "Complete"}
+                    </span>
+                    <button type="button" className="tool-cheat-reset" onClick={() => reset(key)}>Reset</button>
+                  </span>}
+                </div>
+                <div className="tool-cheat-beats">
+                  {beats.map(beat => <div className="tool-cheat-beat" key={beat.label}>
+                    <span className="tool-cheat-beat-label" aria-hidden>{beat.label}</span>
+                    <div className="tool-cheat-steps" role="group" aria-label={`Steps ${beat.label}`}>
+                      {beat.steps.map(step => {
+                        const action = step.action as CheatAction;
+                        const state = cheatStepState(done, step.index, steps.length);
+                        return <button type="button" key={step.index} className="tool-cheat-step"
+                          data-action={action} data-state={state} aria-pressed={state === "done"}
+                          aria-label={`Step ${step.number} of ${steps.length}: ${ACTIONS[action].long}. ${state === "done" ? "Done" : state === "next" ? "Next" : "Not done"}`}
+                          onClick={() => mark(key, step.index, steps.length)}>
+                          <span className="tool-cheat-step-num" aria-hidden>{step.number}</span>
+                          <span className="tool-cheat-step-icon"><ActionIcon action={action} size={15} /></span>
+                          <span className="tool-cheat-step-label" aria-hidden>{ACTIONS[action].short}</span>
+                        </button>;
+                      })}
+                    </div>
+                  </div>)}
+                </div>
+              </div>;
             })}
-          </ol></td>
-          {index === 0 && rewards.map((bundle, tier) => <td className="tool-code-payout" key={CHEAT_CODE_TIERS[tier].label} rowSpan={codes.length}>
-            <div>{bundle.map(reward => <RewardIcon key={reward.kind} reward={reward} />)}</div>
-          </td>)}
-        </tr>)}
-      </tbody>)}
-    </table>
+          </div>
+        </section>;
+      })}
+    </div>
     <p className="tool-code-note">From Stage 6, the two codes alternate after the first draw.</p>
-  </>;
+  </div>;
 }
 
 type AugmentLoot = (typeof AUGMENT_LOOT)[number];

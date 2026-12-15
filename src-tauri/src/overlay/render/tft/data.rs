@@ -214,6 +214,9 @@ pub(super) async fn load(tx: Sender<Update>) {
         ("DA_RandomCompletedItem", include_bytes!("loot/RandomCompletedItem.webp").as_slice()),
         ("DA_RandomEmblem", include_bytes!("loot/RandomEmblem.webp").as_slice()),
         ("DA_RandomRadiantItem", include_bytes!("loot/RandomRadiantItem.webp").as_slice()),
+        ("cheat_xp", include_bytes!("../../../../../src/full-app/tft/cheatIcons/buy-xp.png").as_slice()),
+        ("cheat_buy", include_bytes!("../../../../../src/full-app/tft/cheatIcons/buy-champion.png").as_slice()),
+        ("cheat_roll", include_bytes!("../../../../../src/full-app/tft/cheatIcons/roll.png").as_slice()),
         (
             "MetaTFT",
             include_bytes!("../../../../../public/tft-sources/metatft.png").as_slice(),
