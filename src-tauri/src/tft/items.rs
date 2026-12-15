@@ -43,11 +43,21 @@ impl ItemFamily {
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::Components => "Parts",
-            Self::Completed => "Craft",
-            Self::Artifacts => "Artifact",
+            Self::Components => "Components",
+            Self::Completed => "Completed",
+            Self::Artifacts => "Artifacts",
             Self::Radiant => "Radiant",
-            Self::Emblems => "Emblem",
+            Self::Emblems => "Emblems",
+        }
+    }
+
+    pub(crate) const fn icon_id(self) -> &'static str {
+        match self {
+            Self::Components => "DA_RandomComponent",
+            Self::Completed => "DA_RandomCompletedItem",
+            Self::Artifacts => "DA_AnvilArtifact",
+            Self::Radiant => "DA_RandomRadiantItem",
+            Self::Emblems => "DA_RandomEmblem",
         }
     }
 }
