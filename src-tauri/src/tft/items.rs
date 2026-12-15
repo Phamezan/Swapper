@@ -109,6 +109,35 @@ pub(crate) fn family_items(catalog: &Catalog, family: ItemFamily) -> Vec<String>
     ids
 }
 
+pub(crate) fn usable_family_items(
+    catalog: &Catalog,
+    comps: &[&Comp],
+    family: ItemFamily,
+) -> Vec<String> {
+    let mut used_bases = BTreeSet::new();
+    let mut used_parts = BTreeSet::new();
+    for comp in comps {
+        for unit in comp.units.iter().chain(comp.alt_builds.iter()) {
+            for item in &unit.items {
+                let base = base_item(item, catalog);
+                used_bases.insert(base);
+                if let Some(asset) = catalog.assets.items.get(base) {
+                    for part in &asset.composition {
+                        used_parts.insert(part.as_str());
+                    }
+                }
+            }
+        }
+    }
+    family_items(catalog, family)
+        .into_iter()
+        .filter(|id| {
+            let base = base_item(id, catalog);
+            used_bases.contains(base) || (is_component(base, catalog) && used_parts.contains(base))
+        })
+        .collect()
+}
+
 /// Carries whose alt build differs from their main build and can flip.
 pub(crate) fn alt_build_carries(comp: &Comp) -> BTreeSet<String> {
     comp.alt_builds
@@ -153,8 +182,27 @@ pub(crate) struct ItemStartMatch {
     /// Distinct held item types this comp can use.
     pub score: u32,
     pub item: String,
+    /// The item listed on `unit` that `item` matches directly or builds into.
+    pub target: String,
     pub unit: String,
     pub alt: bool,
+}
+
+fn better_match(
+    next_item: &str,
+    next_target: &str,
+    next_alt: bool,
+    prev: Option<&(String, String, String, bool)>,
+) -> bool {
+    let Some((prev_item, prev_target, _, prev_alt)) = prev else {
+        return true;
+    };
+    if *prev_alt != next_alt {
+        return !next_alt;
+    }
+    let next_direct = next_item == next_target;
+    let prev_direct = prev_item == prev_target;
+    next_direct && !prev_direct
 }
 
 fn builds(comp: &Comp) -> impl Iterator<Item = (&Unit, bool)> {
@@ -176,23 +224,24 @@ pub(crate) fn item_start_match(
     catalog: &Catalog,
 ) -> Option<ItemStartMatch> {
     let mut matched = BTreeSet::new();
-    let mut note: Option<(String, String, bool)> = None;
+    let mut note: Option<(String, String, String, bool)> = None;
     for (unit, alt) in builds(comp) {
         for item in &unit.items {
             for held_id in held.keys() {
                 if build_hits(held_id, item, catalog) {
                     matched.insert(held_id.clone());
-                    if note.is_none() || (note.as_ref().is_some_and(|n| n.2) && !alt) {
-                        note = Some((held_id.clone(), unit.api_name.clone(), alt));
+                    if better_match(held_id, item, alt, note.as_ref()) {
+                        note = Some((held_id.clone(), item.clone(), unit.api_name.clone(), alt));
                     }
                 }
             }
         }
     }
-    let (item, unit, alt) = note?;
+    let (item, target, unit, alt) = note?;
     Some(ItemStartMatch {
         score: matched.len() as u32,
         item,
+        target,
         unit,
         alt,
     })
@@ -283,19 +332,31 @@ mod tests {
             ],
             vec![unit("Vayne", &["DA_GuinsoosRagebladeRadiant"])],
         );
-        for (held_id, alt) in [
-            ("DA_Component_BFSword", false),
-            ("DA_InfinityEdge", false),
-            ("DA_GuinsoosRageblade", true),
-            ("DA_Artifact_StatikkShiv", false),
-            ("DA_Jazz19_Emblem", false),
+        for (held_id, target_id, alt) in [
+            ("DA_Component_BFSword", "DA_InfinityEdge", false),
+            ("DA_InfinityEdge", "DA_InfinityEdge", false),
+            ("DA_GuinsoosRageblade", "DA_GuinsoosRagebladeRadiant", true),
+            ("DA_Artifact_StatikkShiv", "DA_Artifact_StatikkShiv", false),
+            ("DA_Jazz19_Emblem", "DA_Jazz19_Emblem", false),
         ] {
             let hit = item_start_match(&base, &held(&[held_id]), &catalog)
                 .unwrap_or_else(|| panic!("no match for {held_id}"));
             assert_eq!(hit.alt, alt, "{held_id}");
+            assert_eq!(hit.target, target_id, "{held_id}");
             assert_eq!(hit.score, 1, "{held_id}");
         }
         assert!(item_start_match(&base, &held(&["DA_Component_ChainVest"]), &catalog).is_none());
+        let no_artifacts = comp(vec![unit("Jhin", &["DA_InfinityEdge"])], vec![]);
+        assert!(usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Artifacts).is_empty());
+        assert!(usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Emblems).is_empty());
+        assert_eq!(
+            usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Completed),
+            vec!["DA_InfinityEdge"]
+        );
+        assert_eq!(
+            usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Components),
+            vec!["DA_Component_BFSword", "DA_Component_RecurveBow"]
+        );
         let all = item_start_match(
             &base,
             &held(&["DA_Component_BFSword", "DA_Artifact_StatikkShiv"]),

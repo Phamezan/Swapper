@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, sortExperimentalGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, sortExperimentalGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -377,8 +377,116 @@ test("item start matches components, completed, radiant base, artifact, emblem a
   }
   assert.equal(itemStartMatch(base, { DA_Component_ChainVest: 1 }, assets), null);
   assert.equal(itemStartMatch(base, { DA_Component_BFSword: 1, DA_Artifact_StatikkShiv: 1 }, assets)?.score, 2);
-  assert.equal(itemStartNote(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets), assets), "Guinsoo's Rageblade → Vayne · alt");
+  assert.equal(
+    itemStartNote(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets), assets),
+    "Guinsoo's Rageblade → Radiant Guinsoo's Rageblade (Vayne · alt)",
+  );
+  assert.equal(
+    itemStartNote(itemStartMatch(base, { DA_InfinityEdge: 1 }, assets), assets),
+    "Infinity Edge → Jhin",
+  );
+  assert.equal(
+    itemStartNote(itemStartMatch(base, { DA_Component_BFSword: 1 }, assets), assets),
+    "B. F. Sword → Infinity Edge (Jhin)",
+  );
   assert.deepEqual(carryBuildOptions(base).map(row => row.alt.api_name), ["DA_Vayne19"]);
+});
+
+test("item availability only offers items used by current source and hides empty tabs", () => {
+  const assets = {
+    items: {
+      DA_Component_BFSword: { name: "B. F. Sword" },
+      DA_Component_RecurveBow: { name: "Recurve Bow" },
+      DA_Component_FryingPan: { name: "Frying Pan" },
+      DA_Component_ChainVest: { name: "Chain Vest" },
+      DA_InfinityEdge: { name: "Infinity Edge", composition: ["DA_Component_BFSword", "DA_Component_RecurveBow"] },
+      DA_InfinityEdgeRadiant: { name: "Radiant Infinity Edge" },
+      DA_BrambleVest: { name: "Bramble Vest", composition: ["DA_Component_ChainVest", "DA_Component_ChainVest"] },
+      DA_Artifact_Fishbones: { name: "Fishbones" },
+      DA_Renegade19_Emblem: { name: "Renegade Emblem", composition: ["DA_Component_FryingPan", "DA_Component_RecurveBow"] },
+    },
+    item_traits: { DA_Renegade19_Emblem: "DA_Renegade19" },
+    champions: { DA_Jhin19: { name: "Jhin" }, DA_Vayne19: { name: "Vayne" } },
+  };
+  const simple = {
+    ...comp("simple", "Simple", "A", []),
+    units: [{ api_name: "DA_Jhin19", stars: null, items: ["DA_InfinityEdge"], board_index: null }],
+    alt_builds: [],
+  };
+  // No comp uses Chain Vest, Frying Pan, Bramble Vest, Fishbones, or Renegade Emblem.
+  assert.deepEqual(availableFamilyIds("components", [simple], assets), ["DA_Component_BFSword", "DA_Component_RecurveBow"]);
+  assert.deepEqual(availableFamilyIds("completed", [simple], assets), ["DA_InfinityEdge"]);
+  assert.deepEqual(availableFamilyIds("radiant", [simple], assets), ["DA_InfinityEdgeRadiant"]);
+  assert.deepEqual(availableFamilyIds("artifacts", [simple], assets), []);
+  assert.deepEqual(availableFamilyIds("emblems", [simple], assets), []);
+  assert.deepEqual(availableItemFamilies([simple], assets).map(f => f.id), ["components", "completed", "radiant"]);
+
+  // Adding a comp with Renegade Emblem in alt_builds makes Frying Pan + Emblems appear.
+  const withAlt = {
+    ...comp("with-alt", "Vayne Graves", "A", []),
+    units: [{ api_name: "DA_Vayne19", stars: null, items: ["DA_InfinityEdge"], board_index: null }],
+    alt_builds: [{ api_name: "DA_Vayne19", stars: null, items: ["DA_Renegade19_Emblem"], board_index: null }],
+  };
+  assert.equal(availableFamilyIds("components", [withAlt], assets).includes("DA_Component_FryingPan"), true);
+  assert.deepEqual(availableFamilyIds("emblems", [withAlt], assets), ["DA_Renegade19_Emblem"]);
+});
+
+test("matchCompGroups promotes matching variant and explains indirect Frying Pan emblem matches", () => {
+  const assets = {
+    items: {
+      DA_Component_FryingPan: { name: "Frying Pan" },
+      DA_Component_RecurveBow: { name: "Recurve Bow" },
+      DA_Component_SparringGloves: { name: "Sparring Gloves" },
+      DA_HandOfJustice: { name: "Hand of Justice", composition: ["DA_Component_SparringGloves", "DA_Component_SparringGloves"] },
+      DA_Swiftstriker19_Emblem: { name: "Swiftstriker Emblem", composition: ["DA_Component_FryingPan", "DA_Component_RecurveBow"] },
+      DA_Renegade19_Emblem: { name: "Renegade Emblem", composition: ["DA_Component_FryingPan", "DA_Component_SparringGloves"] },
+    },
+    item_traits: {
+      DA_Swiftstriker19_Emblem: "DA_Swiftstriker19",
+      DA_Renegade19_Emblem: "DA_Renegade19",
+    },
+    champions: { DA_Graves19: { name: "Graves" }, DA_Vayne19: { name: "Vayne" } },
+  };
+  const beachBeats = {
+    ...comp("beach-beats", "Beach Beats", "A", []),
+    main_champion: "DA_Graves19",
+    units: [
+      { api_name: "DA_Graves19", stars: null, items: ["DA_HandOfJustice"], board_index: null },
+      { api_name: "DA_Zac19", stars: null, items: [], board_index: null },
+      { api_name: "DA_Pyke19", stars: null, items: [], board_index: null },
+    ],
+    alt_builds: [],
+  };
+  const swiftGraves = {
+    ...comp("swift-graves", "Swiftstriker Graves", "A", []),
+    main_champion: "DA_Graves19",
+    units: [
+      { api_name: "DA_Graves19", stars: null, items: ["DA_Swiftstriker19_Emblem"], board_index: null },
+      { api_name: "DA_Zac19", stars: null, items: [], board_index: null },
+      { api_name: "DA_Pyke19", stars: null, items: [], board_index: null },
+    ],
+    alt_builds: [],
+  };
+  const vayneGraves = {
+    ...comp("vayne-graves", "Vayne Graves", "A", []),
+    main_champion: "DA_Vayne19",
+    units: [{ api_name: "DA_Vayne19", stars: null, items: ["DA_HandOfJustice"], board_index: null }],
+    alt_builds: [{ api_name: "DA_Vayne19", stars: null, items: ["DA_Renegade19_Emblem"], board_index: null }],
+  };
+  const groups = compGroups([beachBeats, swiftGraves, vayneGraves]);
+  assert.equal(groups[0].comp.id, "beach-beats");
+  assert.equal(groups[0].variants.length, 2);
+
+  const filtered = matchCompGroups(groups, { DA_Component_FryingPan: 1 }, () => assets);
+  assert.deepEqual(filtered.groups.map(g => g.comp.id), ["swift-graves", "vayne-graves"]);
+  assert.equal(
+    itemStartNote(filtered.matches.get("swift-graves"), assets),
+    "Frying Pan → Swiftstriker Emblem (Graves)",
+  );
+  assert.equal(
+    itemStartNote(filtered.matches.get("vayne-graves"), assets),
+    "Frying Pan → Renegade Emblem (Vayne · alt)",
+  );
 });
 
 test("Experimental source is untiered and sorts flat newest-first by found_at then name", () => {
