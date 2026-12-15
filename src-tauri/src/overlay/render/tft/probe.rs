@@ -3919,3 +3919,46 @@ fn item_tiers_filter_preview_probe() {
         .unwrap();
     }
 }
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D preview of Planner item tooltip with neutral stat icon chips"]
+fn item_tooltip_stats_preview_probe() {
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    p.act(Action::Open(Tab::Items), None, false);
+    p.act(Action::Recipes(false), None, false);
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    for (slug, item_id) in [("steraks", "DA_SteraksGage"), ("bloodthirster", "DA_Bloodthirster")] {
+        input.hover = Some(Action::Detail(item_id.into()));
+        present(&mut r, &p, &mut input, game).unwrap();
+        let l = layout(game, &p);
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let win_w = l.window.width as usize;
+        let win_h = l.window.height as usize;
+        let mut rgba = vec![0u8; win_w * win_h * 4];
+        for i in 0..(win_w * win_h) {
+            let src = i * 4;
+            let a = pixels[src + 3] as u16;
+            let bg = [0x10u16, 0x11u16, 0x19u16];
+            rgba[src] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+            rgba[src + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+            rgba[src + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+            rgba[src + 3] = 255;
+        }
+        image::save_buffer(
+            out.join(format!("item-tooltip-{slug}-100.png")),
+            &rgba,
+            win_w as u32,
+            win_h as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+}

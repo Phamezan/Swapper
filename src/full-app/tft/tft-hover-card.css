@@ -48,10 +48,9 @@
 .tft-card-recipe > span { display: inline-flex; align-items: center; gap: 6px; }
 .tft-card-recipe i { color: var(--ui-text-3); font-style: normal; }
 .tft-card-recipe .tft-art { width: 22px; height: 22px; border-radius: 4px; }
-.tft-card-stats { display: grid; gap: 4px; margin: 0; padding: 0 14px 10px; list-style: none; font-size: 13px; font-variant-numeric: tabular-nums; }
-.tft-card-stats li { display: flex; align-items: center; gap: 8px; }
-.tft-card-stats img { width: 16px; height: 16px; object-fit: contain; }
-.tft-card-stats span { color: var(--ui-text-2); }
+.tft-card-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 14px 10px; list-style: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tft-card-stats li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); color: var(--ui-text-1); font-weight: 650; line-height: 1.25; }
+.tft-card-stats img { width: 15px; height: 15px; object-fit: contain; }
 .tft-card-breaks { display: grid; gap: 4px; margin: 0; padding: 0 10px 12px; list-style: none; }
 .tft-card-breaks li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 6px; border: 1px solid var(--ui-line-1); border-radius: 4px; }
 .tft-card-breaks b { flex: none; display: grid; place-items: center; min-width: 24px; height: 20px; border-radius: 4px; background: color-mix(in srgb, var(--tft-trait, var(--ui-text-3)) 18%, var(--ui-surface-0)); color: color-mix(in srgb, var(--tft-trait, var(--ui-text-1)) 75%, var(--ui-text-1)); font-size: 12px; font-variant-numeric: tabular-nums; }

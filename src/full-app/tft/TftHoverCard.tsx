@@ -4,9 +4,9 @@ import {
   abilityParts, assetName, breakpointTone, effectRows, itemStats, manaLabel, unitSplashUrls, STATS, TONE_STAT,
   type Asset, type Assets,
 } from "./model";
+import { STAT_ICONS } from "./statIcons";
 import "./tft-hover-card.css";
 
-const TEXT_ICONS = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/fonts/texticons";
 const AUGMENT_TIER_NAMES = ["Silver", "Gold", "Prismatic"];
 
 export function Art({ id, asset }: { id: string; asset?: Asset }) {
@@ -24,9 +24,11 @@ export function Art({ id, asset }: { id: string; asset?: Asset }) {
 
 function Rich({ text }: { text: string }) {
   return abilityParts(text).map((part, index) => {
-    const stat = STATS[TONE_STAT[part.tone ?? ""]];
+    const statKey = TONE_STAT[part.tone ?? ""];
+    const stat = statKey ? STATS[statKey] : undefined;
+    const src = statKey ? STAT_ICONS[statKey] : undefined;
     return <span key={index} data-tone={part.tone}>{part.text}
-      {stat && <img className="tft-stat-icon" src={`${TEXT_ICONS}/${stat.icon}.png`} alt={` ${stat.name}`} />}</span>;
+      {stat && src && <img className="tft-stat-icon" src={src} alt={` ${stat.name}`} />}</span>;
   });
 }
 
@@ -140,10 +142,15 @@ export function ItemCard({ id, asset, assets }: { id: string; asset?: Asset; ass
         <Art id={part} asset={assets?.items[part]} />{assetName(part, assets?.items[part])}
       </span>)}
     </div>}
-    {stats.length > 0 && <ul className="tft-card-stats">{stats.map(stat => <li key={stat.key}>
-      <img src={`${TEXT_ICONS}/${stat.icon}.png`} alt="" />
-      <b>{stat.value}</b><span>{stat.name}</span>
-    </li>)}</ul>}
+    {stats.length > 0 && <ul className="tft-card-stats" aria-label="Item stats">{stats.map(stat => {
+      const src = STAT_ICONS[stat.key];
+      return <Tooltip key={stat.key} label={stat.name}>
+        <li tabIndex={0} aria-label={`${stat.name} ${stat.value}`}>
+          {src && <img src={src} alt="" aria-hidden />}
+          <b>{stat.value}</b>
+        </li>
+      </Tooltip>;
+    })}</ul>}
     <Texts asset={asset} />
   </Card>;
 }

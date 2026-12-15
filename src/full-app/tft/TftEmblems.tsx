@@ -1,9 +1,9 @@
 import { Tooltip } from "../ui/Tooltip";
 import { EMBLEMS, type Emblem } from "./emblemData";
 import { STATS as STAT } from "./model";
+import { STAT_ICONS } from "./statIcons";
 import { emblemId } from "./toolsSearch";
 
-const TEXT_ICONS = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/fonts/texticons";
 const GROUPS: { kind: Emblem["kind"]; title: string }[] = [
   { kind: "origin", title: "Origin emblems" },
   { kind: "class", title: "Class emblems" },
@@ -21,9 +21,12 @@ export function EmblemTables({ matches }: { matches: ReadonlySet<string> | undef
             <span tabIndex={0}><img src={part.icon} alt={part.name} /></span>
           </Tooltip>)}</span>
           : <span className="tool-emblem-uncraftable">Not craftable</span>}</td>
-        <td><ul className="tool-emblem-stats">{emblem.stats.map(({ stat, value }) => <Tooltip key={stat} label={STAT[stat].name}>
-          <li tabIndex={0}><img src={`${TEXT_ICONS}/${STAT[stat].icon}.png`} alt={STAT[stat].name} />{value}{STAT[stat].percent && "%"}</li>
-        </Tooltip>)}</ul></td>
+        <td><ul className="tool-emblem-stats" aria-label="Emblem stats">{emblem.stats.map(({ stat, value }) => {
+          const text = `${value}${STAT[stat].percent ? "%" : ""}`;
+          return <Tooltip key={stat} label={STAT[stat].name}>
+            <li tabIndex={0} aria-label={`${STAT[stat].name} ${text}`}><img src={STAT_ICONS[stat]} alt="" aria-hidden />{text}</li>
+          </Tooltip>;
+        })}</ul></td>
         <td>{emblem.effect}</td>
       </tr>)}</tbody>
     </table>

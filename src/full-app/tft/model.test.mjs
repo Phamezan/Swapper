@@ -177,7 +177,7 @@ test("card text drops the stray number and runtime blocks, keeping real values",
 
 test("item stats and trait breakpoint rows", () => {
   assert.deepEqual(itemStats({ ad: 35, hp: 150, nope: 1 }).map(stat => [stat.name, stat.value]),
-    [["Attack Damage", "+35%"], ["Health", "+150"]]);
+    [["Attack Damage", "35%"], ["Health", "150"]]);
   assert.deepEqual(effectRows(["(2) 22", "Prismatic"]), [{ need: 2, text: "22" }, { need: null, text: "Prismatic" }]);
   assert.deepEqual(effectRows(undefined, [3, 5, 5]), [{ need: 3, text: "" }, { need: 5, text: "" }]);
 });
