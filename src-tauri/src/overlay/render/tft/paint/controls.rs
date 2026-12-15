@@ -280,10 +280,15 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    pub(super) fn badge(&self, [x,y,max,h]: Box2, label: &str, icon: Option<Glyph>, color: u32) -> Result<i32, String> {
+    pub(super) fn badge_width(&self, label: &str, icon: Option<Glyph>, max: i32, h: i32) -> Result<i32, String> {
         let pad = if icon.is_some() { h + 2 } else { 6 };
         let text = self.font()?.width(label, self.px(12)).map_err(|e| e.to_string())?;
-        let w = ((text / self.scale).ceil() as i32 + pad + 7).min(max);
+        Ok(((text / self.scale).ceil() as i32 + pad + 7).min(max))
+    }
+
+    pub(super) fn badge(&self, [x,y,max,h]: Box2, label: &str, icon: Option<Glyph>, color: u32) -> Result<i32, String> {
+        let pad = if icon.is_some() { h + 2 } else { 6 };
+        let w = self.badge_width(label, icon, max, h)?;
         self.slab([x,y,w,h], 4, (color & 0xffffff) | 0x1c000000, None)?;
         if let Some(icon) = icon {
             self.glyph([x+4,y+3,h-6,h-6], icon, color)?;

@@ -2,9 +2,39 @@ use super::{
     reference::{tier_order, tone},
     *,
 };
+use crate::tft::model::{CompChange, CompChangeKind};
 
 fn grade(c: &Comp) -> &str {
     c.tier.as_deref().unwrap_or("X")
+}
+
+struct ChangeChip {
+    label: String,
+    icon: Option<Glyph>,
+    color: u32,
+}
+
+fn change_chip(change: Option<&CompChange>) -> Option<ChangeChip> {
+    let change = change?;
+    match change.kind {
+        CompChangeKind::New => Some(ChangeChip {
+            label: "New".into(),
+            icon: None,
+            color: GOLD,
+        }),
+        CompChangeKind::Up | CompChangeKind::Down => {
+            let prev = change.prev_tier.as_deref()?.trim().to_ascii_uppercase();
+            if prev.is_empty() {
+                return None;
+            }
+            let up = change.kind == CompChangeKind::Up;
+            Some(ChangeChip {
+                label: prev,
+                icon: Some(if up { Glyph::Up } else { Glyph::Down }),
+                color: if up { WIN } else { LOSS },
+            })
+        }
+    }
 }
 
 const GRID_TOP: i32 = 137;
@@ -264,7 +294,19 @@ impl Canvas<'_> {
         for (j, u) in units.iter().skip(1).take(2).enumerate() {
             self.cost_slot([284 + j as i32*35, y+18, 31, 31], &u.api_name)?;
         }
-        self.text([95, y+6, 184, 20], &c.name, 14, true, if pinned { SAGE } else { INK }, false)?;
+        let name_color = if pinned { SAGE } else { INK };
+        if let Some(chip) = change_chip(c.change.as_ref()) {
+            let gap = 6;
+            let chip_h = 19;
+            let chip_w = self.badge_width(&chip.label, chip.icon, 64, chip_h)?;
+            let room = (184 - chip_w - gap).max(0);
+            let width = self.font()?.width(&c.name, self.px(14)).map_err(|e| e.to_string())?;
+            let drawn = ((width / self.scale).ceil() as i32).min(room);
+            self.text([95, y+6, room, 20], &c.name, 14, true, name_color, false)?;
+            self.badge([95 + drawn + gap, y+6, 64, chip_h], &chip.label, chip.icon, chip.color)?;
+        } else {
+            self.text([95, y+6, 184, 20], &c.name, 14, true, name_color, false)?;
+        }
         self.comp_badge([95, y+25, 184, 18], c)?;
         if pinned || hot {
             if !pinned { self.glyph([357, y+11, 14, 14], Glyph::Pin, SAGE)?; }
@@ -278,6 +320,42 @@ impl Canvas<'_> {
         self.fill([b[0], b[1]+b[3]-2, b[2], 2], self.cost(id))
     }
 
+}
+
+#[test]
+fn comp_change_chip_labels_previous_tier() {
+    let comp = |change: Option<serde_json::Value>| -> Comp {
+        let mut value = serde_json::json!({
+            "id": "x", "name": "Test Comp", "tier": "S", "source": "TFTAcademy",
+            "source_url": "", "units": []
+        });
+        if let Some(change) = change {
+            value["change"] = change;
+        }
+        serde_json::from_value(value).unwrap()
+    };
+    let new = comp(Some(serde_json::json!({"kind": "new", "prev_tier": null, "since": 1})));
+    let chip = change_chip(new.change.as_ref()).unwrap();
+    assert_eq!(chip.label, "New");
+    assert_eq!(chip.icon, None);
+    assert_eq!(chip.color, GOLD);
+
+    let up = comp(Some(serde_json::json!({"kind": "up", "prev_tier": "b", "since": 1})));
+    let chip = change_chip(up.change.as_ref()).unwrap();
+    assert_eq!(chip.label, "B");
+    assert_eq!(chip.icon, Some(Glyph::Up));
+    assert_eq!(chip.color, WIN);
+
+    let down = comp(Some(serde_json::json!({"kind": "down", "prev_tier": "A", "since": 1})));
+    let chip = change_chip(down.change.as_ref()).unwrap();
+    assert_eq!(chip.label, "A");
+    assert_eq!(chip.icon, Some(Glyph::Down));
+    assert_eq!(chip.color, LOSS);
+
+    let plain = comp(None);
+    assert!(change_chip(plain.change.as_ref()).is_none());
+    let missing = comp(Some(serde_json::json!({"kind": "up", "prev_tier": null, "since": 1})));
+    assert!(change_chip(missing.change.as_ref()).is_none());
 }
 
 #[test]

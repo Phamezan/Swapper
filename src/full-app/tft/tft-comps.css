@@ -790,10 +790,12 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   line-height: 1;
 }
 .tft-strip-head { display: grid; gap: 5px; min-width: 0; }
-.tft-strip-head :is(h3, h4) { margin: 0; }
+.tft-strip-head :is(h3, h4) { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; }
 .tft-strip-head .tft-strip-name {
+  flex: 0 1 auto;
   justify-content: flex-start;
   height: auto;
+  min-width: 0;
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -825,6 +827,39 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   white-space: nowrap;
 }
 .tft-strip-tag img { width: 13px; height: 13px; object-fit: contain; }
+.tft-change {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-btn-r);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tft-change svg { width: 10px; height: 10px; flex: none; display: block; }
+.tft-change[data-kind="new"] {
+  color: var(--ui-gold);
+  background: color-mix(in srgb, var(--ui-gold) 13%, var(--ui-well-deep));
+  border-color: color-mix(in srgb, var(--ui-gold) 44%, transparent);
+}
+.tft-change[data-kind="up"] {
+  color: var(--ui-win);
+  background: color-mix(in srgb, var(--ui-win) 13%, var(--ui-well-deep));
+  border-color: color-mix(in srgb, var(--ui-win) 44%, transparent);
+}
+.tft-change[data-kind="down"] {
+  color: var(--ui-loss);
+  background: color-mix(in srgb, var(--ui-loss) 13%, var(--ui-well-deep));
+  border-color: color-mix(in srgb, var(--ui-loss) 44%, transparent);
+}
 .tft-var-toggle {
   display: inline-flex;
   align-items: center;

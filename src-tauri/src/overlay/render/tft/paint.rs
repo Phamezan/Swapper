@@ -95,6 +95,8 @@ const SAGE_INK: u32 = 0xffd6eeb5;
 const SAGE_FILL: u32 = 0x21c5e39e;
 const SAGE_BORDER: u32 = 0x99c5e39e;
 const GOLD: u32 = 0xfff0b45a;
+const WIN: u32 = 0xff5fcfb4;
+const LOSS: u32 = 0xffef8f89;
 
 /// Blends `fg` over `bg` by `weight` in `0..=255`, returning an opaque ARGB colour.
 fn mix_rgb(fg: u32, bg: u32, weight: u8) -> u32 {

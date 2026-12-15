@@ -13,7 +13,7 @@ import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { CompsIcon } from "../ui/icons";
 import { Art, Board, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { CompStyle, PinButton, TftCompDetail } from "./TftCompDetail";
-import { TftStripRow, VariantDiffChips } from "./TftStripRow";
+import { CompChangeChip, TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
 import {
@@ -128,6 +128,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, eager, onOpen, onPin }: 
       <div className="tft-card-info">
         <h3>
           <Tooltip label={comp.name}><Button variant="ghost" className="tft-button tft-open-card" type="button"><span>{comp.name}</span></Button></Tooltip>
+          <CompChangeChip comp={comp} />
           {extra > 0 && <VariantPopover group={group} assets={assets} activeId={comp.id} onPick={setActiveId} />}
         </h3>
         <div className="tft-meta"><CompStyle comp={comp} /></div>
@@ -153,6 +154,7 @@ function CompChip({ group, assets, fit, onOpen }: { group: CompGroup; assets?: A
     return <button type="button" className="tft-chip" data-tft-group={comp.id} data-fit={fit} onClick={() => onOpen(comp)}>
       {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
       <span className="tft-chip-name">{comp.name}</span>
+      <CompChangeChip comp={comp} />
       <i data-tier={tier}>{tier === "X" ? "X" : tier}</i>
     </button>;
   }
@@ -162,6 +164,7 @@ function CompChip({ group, assets, fit, onOpen }: { group: CompGroup; assets?: A
       <button type="button" className="tft-chip tft-chip-lead" onClick={() => onOpen(comp)}>
         {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
         <span className="tft-chip-name">{comp.name}</span>
+        <CompChangeChip comp={comp} />
         <i data-tier={tier}>{tier === "X" ? "X" : tier}</i>
       </button>
       <button type="button" className="tft-chip-var-btn" aria-expanded={open}
