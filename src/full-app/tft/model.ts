@@ -316,7 +316,7 @@ export const STATS: Record<string, { name: string; icon: string; percent?: boole
 export function itemStats(stats?: Record<string, number>) {
   return Object.entries(stats ?? {}).flatMap(([key, value]) => {
     const stat = STATS[key];
-    return stat && value ? [{ key, name: stat.name, icon: stat.icon, value: `+${value}${stat.percent ? "%" : ""}` }] : [];
+    return stat && value ? [{ key, name: stat.name, icon: stat.icon, value: `${value}${stat.percent ? "%" : ""}` }] : [];
   });
 }
 

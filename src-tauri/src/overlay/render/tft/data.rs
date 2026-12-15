@@ -209,8 +209,30 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
     let _ = tx.send(Update::Guide(id, comp));
 }
 
+pub(super) struct StatIcon {
+    pub(super) key: &'static str,
+    pub(super) icon_id: &'static str,
+    pub(super) percent: bool,
+    pub(super) bytes: &'static [u8],
+}
+
+/// Official Riot TFT stat icons bundled from CommunityDragon (`texticons`).
+pub(super) const STAT_ICONS: &[StatIcon] = &[
+    StatIcon { key: "hp",        icon_id: "stat:hp",        percent: false, bytes: include_bytes!("stats/hp.png") },
+    StatIcon { key: "ad",        icon_id: "stat:ad",        percent: true,  bytes: include_bytes!("stats/ad.png") },
+    StatIcon { key: "ap",        icon_id: "stat:ap",        percent: true,  bytes: include_bytes!("stats/ap.png") },
+    StatIcon { key: "as",        icon_id: "stat:as",        percent: true,  bytes: include_bytes!("stats/as.png") },
+    StatIcon { key: "crit",      icon_id: "stat:crit",      percent: true,  bytes: include_bytes!("stats/crit.png") },
+    StatIcon { key: "ar",        icon_id: "stat:ar",        percent: false, bytes: include_bytes!("stats/ar.png") },
+    StatIcon { key: "mr",        icon_id: "stat:mr",        percent: false, bytes: include_bytes!("stats/mr.png") },
+    StatIcon { key: "mana",      icon_id: "stat:mana",      percent: false, bytes: include_bytes!("stats/mana.png") },
+    StatIcon { key: "manaRegen", icon_id: "stat:manaRegen", percent: false, bytes: include_bytes!("stats/manaRegen.png") },
+    StatIcon { key: "ov",        icon_id: "stat:ov",        percent: true,  bytes: include_bytes!("stats/ov.png") },
+    StatIcon { key: "dr",        icon_id: "stat:dr",        percent: true,  bytes: include_bytes!("stats/dr.png") },
+];
+
 pub(super) async fn load(tx: Sender<Update>) {
-    let embedded = [
+    let mut embedded: Vec<(String, Option<RgbaImage>)> = [
         ("DA_RandomComponent", include_bytes!("loot/RandomComponent.webp").as_slice()),
         ("DA_RandomCompletedItem", include_bytes!("loot/RandomCompletedItem.webp").as_slice()),
         ("DA_AnvilArtifact", include_bytes!("loot/AnvilArtifact.webp").as_slice()),
@@ -235,8 +257,11 @@ pub(super) async fn load(tx: Sender<Update>) {
             include_bytes!("../../../../../public/tft-sources/handbook.png").as_slice(),
         ),
     ]
-    .map(|(id, bytes)| (id.into(), decode(bytes, false)));
-    let _ = tx.send(Update::Icons(embedded.into()));
+    .into_iter()
+    .map(|(id, bytes)| (id.into(), decode(bytes, false)))
+    .collect();
+    embedded.extend(STAT_ICONS.iter().map(|s| (s.icon_id.into(), decode_stat(s.bytes))));
+    let _ = tx.send(Update::Icons(embedded));
     let Ok(catalog) = tft::overlay_catalog().await else {
         let _ = tx.send(Update::Comps(vec![]));
         let _ = tx.send(Update::Loaded);
@@ -334,6 +359,35 @@ fn decode_emblem(bytes: &[u8]) -> Option<RgbaImage> {
         px.0.swap(0, 2);
     }
     Some(out)
+}
+
+/// Letterboxes non-square stat icons (e.g. 24x20 Mana Regen) into 64x64 BGRA without stretching.
+fn decode_stat(bytes: &[u8]) -> Option<RgbaImage> {
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let side = w.max(h);
+    let mut square = RgbaImage::new(side, side);
+    let ox = (side - w) / 2;
+    let oy = (side - h) / 2;
+    for y in 0..h {
+        for x in 0..w {
+            square.put_pixel(ox + x, oy + y, *img.get_pixel(x, y));
+        }
+    }
+    let mut pixels = image::imageops::resize(&square, 64, 64, image::imageops::FilterType::Triangle);
+    for px in pixels.pixels_mut() {
+        let a = u16::from(px.0[3]);
+        if a != 0 && a != 255 {
+            for c in &mut px.0[..3] {
+                *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+        px.0.swap(0, 2);
+    }
+    Some(pixels)
 }
 
 /// 64 px BGRA. Trait art is a mask for the metal chips.
@@ -526,4 +580,13 @@ fn resized_soft_edges_keep_straight_colour() {
     let edge = out[(16, 32)];
     assert!(edge[3] > 0 && edge[3] < 255);
     assert!(edge[0].abs_diff(100) <= 2 && edge[1].abs_diff(150) <= 2 && edge[2].abs_diff(200) <= 2, "{edge:?}");
+}
+
+#[test]
+fn bundled_stat_icons_decode_to_64x64() {
+    for stat in STAT_ICONS {
+        let img = decode_stat(stat.bytes).unwrap_or_else(|| panic!("Failed to decode stat icon {}", stat.key));
+        assert_eq!(img.dimensions(), (64, 64), "{}", stat.key);
+        assert!(img.pixels().any(|px| px.0[3] > 0), "blank stat icon {}", stat.key);
+    }
 }

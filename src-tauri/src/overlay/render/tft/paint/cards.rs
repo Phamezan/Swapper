@@ -1,4 +1,48 @@
 use super::*;
+use super::super::data::STAT_ICONS;
+use std::collections::BTreeMap;
+
+fn format_stat_value(value: f32, percent: bool) -> String {
+    let num = if value.fract() == 0.0 {
+        format!("{}", value as i64)
+    } else {
+        format!("{value}")
+    };
+    if percent { format!("{num}%") } else { num }
+}
+
+fn stat_chips(stats: &BTreeMap<String, f32>) -> Vec<(&'static str, String)> {
+    STAT_ICONS
+        .iter()
+        .filter_map(|meta| {
+            let &value = stats.get(meta.key)?;
+            if value == 0.0 {
+                return None;
+            }
+            Some((meta.icon_id, format_stat_value(value, meta.percent)))
+        })
+        .collect()
+}
+
+#[test]
+fn stat_chips_follow_canonical_order_and_format_values_without_plus() {
+    let mut stats = BTreeMap::new();
+    stats.insert("crit".into(), 35.0);
+    stats.insert("ad".into(), 45.0);
+    stats.insert("hp".into(), 300.0);
+    stats.insert("manaRegen".into(), 1.5);
+    stats.insert("ar".into(), 0.0);
+    stats.insert("unknown".into(), 99.0);
+    assert_eq!(
+        stat_chips(&stats),
+        vec![
+            ("stat:hp", "300".into()),
+            ("stat:ad", "45%".into()),
+            ("stat:crit", "35%".into()),
+            ("stat:manaRegen", "1.5".into()),
+        ]
+    );
+}
 
 fn unlock_condition(text: &str) -> String {
     text.split_whitespace().map(|word| {
@@ -301,16 +345,27 @@ impl Canvas<'_> {
             Some(BuildItem(..)) => hint = "Click to use this build".into(),
             _ => (),
         }
-        let stats: Vec<_> = asset.stats.iter().filter_map(|(key, value)| {
-            if *value == 0. { return None; }
-            let label = match key.as_str() {
-                "hp" => " HP", "ar" => " Armor", "mr" => " MR", "mana" => " Mana",
-                "manaRegen" => " Mana regen", "ad" => "% AD", "ap" => "% AP", "as" => "% AS",
-                "crit" => "% Crit", "ov" => "% Omnivamp", "dr" => "% Durability", _ => return None,
-            };
-            Some(format!("{value:+}{label}"))
-        }).collect();
-        meta_height += stats.len().div_ceil(2) as i32 * 26;
+        let stats = stat_chips(&asset.stats);
+        let mut stat_layout = Vec::with_capacity(stats.len());
+        let mut stat_rows = 0;
+        if !stats.is_empty() {
+            let (mut sx, mut sy) = (0, 0);
+            stat_rows = 1;
+            for (icon_id, value) in &stats {
+                let tw = (self.font()?.measure(value, self.px(13), true).map_err(|e| e.to_string())?
+                    / self.scale)
+                    .ceil() as i32;
+                let w = (25 + tw + 9).max(56).min(296);
+                if sx > 0 && sx + w > 296 {
+                    sx = 0;
+                    sy += 28;
+                    stat_rows += 1;
+                }
+                stat_layout.push((*icon_id, value.as_str(), sx, sy, w));
+                sx += w + 6;
+            }
+        }
+        meta_height += stat_rows * 28;
         let locked = !condition.is_empty();
         let callout = if locked { (condition.len() as i32 * 19).max(34) + 18 } else { 0 };
         let items_h = if gear.is_empty() { 0 } else { 26 + gear.len().min(3) as i32 * 30 };
@@ -352,8 +407,11 @@ impl Canvas<'_> {
                 self.text(b, &n.to_string(), 13, true, RAIL, true)?;
             }
         }
-        for (i, label) in stats.iter().enumerate() {
-            self.badge([x+12+(i%2) as i32*148,top+(i/2) as i32*26,144,22], label, None, SAGE)?;
+        for (icon_id, value, sx, sy, w) in stat_layout {
+            let b = [x + 12 + sx, top + sy, w, 24];
+            self.slab(b, 4, WELL, Some(LINE))?;
+            self.icon([b[0] + 7, b[1] + 5, 14, 14], icon_id)?;
+            self.text([b[0] + 25, b[1], b[2] - 31, b[3]], value, 13, true, INK, false)?;
         }
         top += meta_height;
         for line in lines {
