@@ -935,6 +935,102 @@ fn dragging_the_bar_moves_and_a_double_click_resets() {
     assert_eq!(p.settings.position, None);
 }
 
+#[test]
+fn r19a_brand_socket_click_toggles_puck_and_drag_moves_without_toggling() {
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    p.folded = false;
+    p.tab = Tab::Comps;
+
+    // 1. Click (< 4px) on bar brand socket collapses to puck, keeping open tab state.
+    let start = layout(GAME, &p);
+    let from = (start.x + 20, start.y + 20);
+    input.press_socket(from, (start.x, start.y));
+    assert!(!input.move_panel(&mut p, GAME, (from.0 + 3, from.1 + 2)));
+    assert_eq!(input.finish_move(&mut p, (from.0 + 3, from.1 + 2)), (false, true));
+    assert!(p.minimized);
+    assert!(!p.folded);
+    assert_eq!(p.tab, Tab::Comps);
+    assert_eq!(p.settings.position, None);
+
+    // 2. Idle puck shrinks window & hit region to 36x36; hover widens hit region to 52x36.
+    let idle = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    assert_eq!((idle.window.width, idle.window.height), (PUCK_IDLE, PUCK_HEIGHT));
+    assert_eq!((idle.hit_w, idle.hit_h), (PUCK_IDLE, PUCK_HEIGHT));
+    input.hover = Some(Action::ToggleMini);
+    assert!(input.puck_expanded(&p));
+    let hovered = layout_on_mode(GAME, &p, input.puck_expanded(&p), |_, _| Some(GAME));
+    assert_eq!((hovered.hit_w, hovered.hit_h), (PUCK_HOVER, PUCK_HEIGHT));
+    assert!(hovered.window.height > PUCK_HEIGHT);
+
+    // 3. Drag (>= 4px) on puck moves without restoring.
+    let puck_origin = (idle.x + 18, idle.y + 18);
+    input.press_socket(puck_origin, (idle.x, idle.y));
+    assert!(input.move_panel(&mut p, GAME, (puck_origin.0 + 120, puck_origin.1 + 40)));
+    assert_eq!(
+        input.finish_move(&mut p, (puck_origin.0 + 120, puck_origin.1 + 40)),
+        (true, false)
+    );
+    assert!(p.minimized);
+    assert!(p.settings.position.is_some());
+
+    // 4. Click (< 4px) on puck restores exact previous open panel + tab.
+    let moved = layout(GAME, &p);
+    input.press_socket((moved.x + 18, moved.y + 18), (moved.x, moved.y));
+    assert_eq!(
+        input.finish_move(&mut p, (moved.x + 20, moved.y + 19)),
+        (false, true)
+    );
+    assert!(!p.minimized);
+    assert!(!p.folded);
+    assert_eq!(p.tab, Tab::Comps);
+
+    // 5. Drag (>= 4px) on bar brand socket moves bar without collapsing.
+    let before_drag = p.settings.position;
+    let bar = layout(GAME, &p);
+    input.press_socket((bar.x + 20, bar.y + 20), (bar.x, bar.y));
+    assert!(input.move_panel(&mut p, GAME, (bar.x + 100, bar.y + 40)));
+    assert_eq!(
+        input.finish_move(&mut p, (bar.x + 100, bar.y + 40)),
+        (true, false)
+    );
+    assert!(!p.minimized);
+    assert_ne!(p.settings.position, before_drag);
+
+    // 6. Folded bar -> puck -> restores exact folded bar + tab.
+    p.folded = true;
+    p.tab = Tab::Items;
+    p.act(Action::ToggleMini, None, false);
+    assert!(p.minimized);
+    p.act(Action::ToggleMini, None, false);
+    assert!(!p.minimized);
+    assert!(p.folded);
+    assert_eq!(p.tab, Tab::Items);
+
+    // 7. Paint verifies brand socket & puck hit targets on GDI surface.
+    let bar_layout = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    let mut bar_surface = Surface::new(bar_layout.window.width, bar_layout.window.height).unwrap();
+    bar_surface.tft_text = Some(Type::new().unwrap());
+    paint_panel(paint::Target::Gdi(&bar_surface), &p, &mut input, &bar_layout).unwrap();
+    assert_eq!(input.hit_index(20, 20).map(|i| &input.hits[i].1), Some(&Action::ToggleMini));
+
+    p.minimized = true;
+    let puck_layout = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    let mut puck_surface = Surface::new(puck_layout.window.width, puck_layout.window.height).unwrap();
+    puck_surface.tft_text = Some(Type::new().unwrap());
+    input.hover = None;
+    paint_panel(paint::Target::Gdi(&puck_surface), &p, &mut input, &puck_layout).unwrap();
+    assert_eq!(input.hit_index(18, 18).map(|i| &input.hits[i].1), Some(&Action::ToggleMini));
+
+    input.hover = Some(Action::ToggleMini);
+    let hover_layout = layout_on_mode(GAME, &p, true, |_, _| Some(GAME));
+    let mut hover_surface = Surface::new(hover_layout.window.width, hover_layout.window.height).unwrap();
+    hover_surface.tft_text = Some(Type::new().unwrap());
+    paint_panel(paint::Target::Gdi(&hover_surface), &p, &mut input, &hover_layout).unwrap();
+    assert_eq!(input.hit_index(40, 18).map(|i| &input.hits[i].1), Some(&Action::ToggleMini));
+    assert_eq!(input.hit_index(40, PUCK_HEIGHT + 10), None);
+}
+
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
 
 #[test]

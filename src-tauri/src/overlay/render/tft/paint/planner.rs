@@ -223,9 +223,18 @@ impl Canvas<'_> {
                 _ => char::from(key as u8).to_string(),
             };
             let shortcut = if alt { format!("Alt+{key}") } else { key };
-            self.badge([348, 53, 70, 22], &shortcut, None, SAGE)?;
+            self.badge([318, 53, 70, 22], &shortcut, None, SAGE)?;
+            let mini = [394, 53, 22, 22];
+            let mini_hot = self.hit(mini, ToggleMini);
+            self.slab(
+                mini,
+                5,
+                if mini_hot { HOVER } else { DEEP_WELL },
+                Some(if mini_hot { SAGE } else { LINE_2 }),
+            )?;
+            self.glyph(inset(mini, 4), Glyph::Back, if mini_hot { SAGE } else { TEXT_3 })?;
             return self.label(
-                [12, 45, 300, 38],
+                [12, 45, 296, 38],
                 if p.settings.team_planner {
                     "Open planner"
                 } else {

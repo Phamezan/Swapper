@@ -117,6 +117,7 @@ pub(super) enum Action {
     Explore(super::stats::Edit),
     FilterPage(usize),
     Fold,
+    ToggleMini,
     Guide(bool),
     Cost(Option<u8>),
     Overview(bool),
@@ -143,6 +144,7 @@ pub(super) struct Panel {
     pub settings: TftSettings,
     pub tab: Tab,
     pub folded: bool,
+    pub minimized: bool,
     pub guide_open: bool,
     pub item_slot: Option<(u8, usize)>,
     pub reset_until: Option<std::time::Instant>,
@@ -205,7 +207,7 @@ impl Panel {
     }
 
     pub fn picker_open(&self) -> bool {
-        !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
+        !self.minimized && !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
     }
 
     pub fn playable(&self, id: &str) -> bool {
@@ -523,7 +525,14 @@ impl Panel {
                 self.stats.edit(edit);
             }
             Fold => {
-                self.folded = !self.folded;
+                if self.minimized {
+                    self.minimized = false;
+                } else {
+                    self.folded = !self.folded;
+                }
+            }
+            ToggleMini => {
+                self.minimized = !self.minimized;
             }
             Cost(cost) => {
                 self.cost = cost;
@@ -629,6 +638,7 @@ impl Panel {
                 }
                 self.tier = None;
                 self.kind = None;
+                self.minimized = false;
                 self.folded = false;
                 self.tab = tab;
                 self.guide_open = false;

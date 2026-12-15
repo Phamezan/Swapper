@@ -242,14 +242,18 @@ impl Gpu {
                 self.frame = Some(Frame { size, surface, canvas });
             }
             let left = l.x - b.x;
-            let right = left + (p.width() as f32 * l.scale).round() as i32;
+            let right = left + (l.hit_w as f32 * l.scale).round() as i32;
+            let bottom = (l.hit_h as f32 * l.scale).round() as i32;
             if let Some(backdrop) = &self.backdrop {
                 backdrop.popup.visual.SetIsVisible(false)?;
                 backdrop.panel.place(RectF {
-                    X: left as f32, Y: 0., Width: (right-left) as f32, Height: b.height as f32,
+                    X: left as f32, Y: 0., Width: (right - left) as f32, Height: bottom as f32,
                 }, l.scale)?;
             }
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (left | (right << 16)) as isize);
+            let edges = (left.max(0) as u16 as usize)
+                | ((right.max(0) as u16 as usize) << 16)
+                | ((bottom.max(0) as u16 as usize) << 32);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, edges as isize);
             if SetWindowPos(hwnd, HWND_TOPMOST, b.x, b.y, b.width, b.height, SWP_NOACTIVATE) == 0 {
                 return Err(windows::core::Error::from_win32());
             }
