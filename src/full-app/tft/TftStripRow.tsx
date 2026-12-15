@@ -6,9 +6,22 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, TraitChip } from "./TftBoard";
 import {
-  assetName, carries, difficultyHint, difficultyLabel, difficultyTone, itemsFirst, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
+  assetName, carries, compChangeChip, difficultyHint, difficultyLabel, difficultyTone, itemsFirst, orderedBoardUnits, planLabel, STYLE_ICONS, styleHint, tierGroup, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Fit, type Unit,
 } from "./model";
+
+export function CompChangeChip({ comp }: { comp: Comp }) {
+  const chip = compChangeChip(comp);
+  if (!chip) return null;
+  return <span className="tft-change" data-kind={chip.kind} role="img" aria-label={chip.ariaLabel}>
+    {chip.kind === "new" ? "New" : <>
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={chip.kind === "up" ? "M6 10V2M2.5 5.5 6 2l3.5 3.5" : "M6 2v8M2.5 6.5 6 10l3.5-3.5"} />
+      </svg>
+      <span>{chip.prevTier}</span>
+    </>}
+  </span>;
+}
 
 function formatPct(value: number) {
   const pct = value <= 1 ? value * 100 : value;
@@ -157,6 +170,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, onOpen, onPin }:
               event.stopPropagation();
               onOpen(comp);
             }}>{comp.name}</Button>
+            <CompChangeChip comp={comp} />
           </h3>
           <div className="tft-strip-tags">
             <StyleTag comp={comp} />
@@ -213,6 +227,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, onOpen, onPin }:
                   event.stopPropagation();
                   onOpen(variant);
                 }}>{variant.name}</Button>
+                <CompChangeChip comp={variant} />
               </h4>
               <div className="tft-strip-tags"><StyleTag comp={variant} /></div>
             </div>

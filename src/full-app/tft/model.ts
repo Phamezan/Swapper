@@ -105,6 +105,27 @@ export type Assets = {
 export const TIERS = ["S", "A", "B", "C", "D", "X"] as const;
 export type Tier = typeof TIERS[number];
 
+export type CompChangeChipInfo = {
+  kind: "new" | "up" | "down";
+  label: string;
+  ariaLabel: string;
+  prevTier: string | null;
+};
+
+export function compChangeChip(comp: Pick<Comp, "change">): CompChangeChipInfo | null {
+  const change = comp.change;
+  if (!change) return null;
+  if (change.kind === "new") {
+    return { kind: "new", label: "New", ariaLabel: "New comp", prevTier: null };
+  }
+  const prev = change.prev_tier?.trim().toUpperCase();
+  if (!prev) return null;
+  if (change.kind === "up") {
+    return { kind: "up", label: `↑ ${prev}`, ariaLabel: `Up from ${prev}`, prevTier: prev };
+  }
+  return { kind: "down", label: `↓ ${prev}`, ariaLabel: `Down from ${prev}`, prevTier: prev };
+}
+
 export function tierGroup(comp: Comp): Tier {
   const tier = comp.tier?.toUpperCase();
   return TIERS.find(value => value === tier) ?? "X";

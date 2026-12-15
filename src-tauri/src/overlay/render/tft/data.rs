@@ -65,7 +65,9 @@ impl Panel {
             Update::Guide(..) => (),
             Update::CompDetail(comp) => {
                 if let Some(row) = self.comps.iter_mut().find(|c| c.id == comp.id) {
+                    let change = row.change.take();
                     *row = *comp;
+                    row.change = change;
                 }
             }
             Update::Comps(rows) => {

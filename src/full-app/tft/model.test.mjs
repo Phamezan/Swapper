@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, compChangeChip, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -307,4 +307,17 @@ test("Beach Pop spawns at 3 and 5, stays at 2 for 7, removes on drop, and avoids
   assert.equal(traitRows(comp("bp3", "BP", "A", three), assets)[0]?.tone, "bronze");
   assert.equal(traitRows(comp("bp5", "BP", "A", five), assets)[0]?.tone, "silver");
   assert.equal(traitRows(comp("bp7", "BP", "A", seven), assets)[0]?.tone, "gold");
+});
+
+test("comp change chip maps new, up and down labels and hides when absent", () => {
+  assert.equal(compChangeChip(graves), null);
+  assert.equal(compChangeChip({ change: undefined }), null);
+  assert.equal(compChangeChip({ change: null }), null);
+  assert.deepEqual(compChangeChip({ change: { kind: "new", prev_tier: null, since: 1 } }),
+    { kind: "new", label: "New", ariaLabel: "New comp", prevTier: null });
+  assert.deepEqual(compChangeChip({ change: { kind: "up", prev_tier: "B", since: 1 } }),
+    { kind: "up", label: "↑ B", ariaLabel: "Up from B", prevTier: "B" });
+  assert.deepEqual(compChangeChip({ change: { kind: "down", prev_tier: "a", since: 1 } }),
+    { kind: "down", label: "↓ A", ariaLabel: "Down from A", prevTier: "A" });
+  assert.equal(compChangeChip({ change: { kind: "up", prev_tier: null, since: 1 } }), null);
 });
