@@ -558,6 +558,19 @@ impl<'a> Canvas<'a> {
         self.text(b, t, 13, true, ink, true)
     }
 
+    /// Square loot-asset icon toggle (Comps item-start families, Items tier filter).
+    pub(super) fn icon_toggle(&mut self, b: Box2, icon: &str, a: Action, selected: bool) -> Result<(), String> {
+        let hot = self.hover.as_ref() == Some(&a);
+        self.slab(
+            b,
+            3,
+            if selected { SAGE_FILL } else if hot { HOVER } else { RAIL },
+            Some(if selected || hot { SAGE } else { LINE }),
+        )?;
+        self.control(b, a)?;
+        self.icon(inset(b, 3), icon)
+    }
+
     /// Pattern B orb art chip: neutral deep-well idle, raised hover, sage-framed active with bottom bar.
     pub(super) fn selector_chip(
         &mut self,
