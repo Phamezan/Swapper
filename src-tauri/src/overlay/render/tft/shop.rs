@@ -278,6 +278,11 @@ impl Row {
         (n * self.span + 558) / 1116
     }
 
+    // Reserve room for the widest cost and level, including the gap to the shop.
+    fn hint_space(self) -> i32 {
+        self.px(160).max(96)
+    }
+
     fn find(pixels: &[u32], width: usize) -> Option<Self> {
         let height = pixels.len() / width;
         let gold = |pixel: u32| {
@@ -411,6 +416,7 @@ impl Scanner {
             Some(text)
         };
         let hud = (|| {
+            if row.x < row.hint_space() { return None; }
             let level = get(0, [67, 20, 37, 32], true)?.parse().ok()?;
             let bar = get(1, [154, 21, 70, 30], false)?;
             let (xp, goal) = bar.split_once('/')?;
@@ -436,6 +442,8 @@ impl Scanner {
 fn level_cost() {
     let hud = Hud { level: 4, xp: 2, goal: 10, gold: 3, buy: true };
     assert_eq!(hud.cost(), Some(8));
+    let late = Hud { level: 9, xp: 0, goal: 68, gold: 68, buy: true };
+    assert_eq!(Hint::from_hud(late), Some(Hint { cost: 68, level: 10, affordable: true }));
     assert_eq!(Hud { xp: 0, ..hud }.cost(), Some(12));
     assert_eq!(Hud { xp: 10, ..hud }.cost(), None);
     assert_eq!(Hud { goal: 12, ..hud }.cost(), None);
@@ -472,7 +480,7 @@ fn calibrated_row() {
         })).unwrap());
         let display = Display::new(row, &second, &panel).unwrap();
         assert_eq!(display.marks, [Mark::Pin, Mark::Veil, Mark::None, Mark::None, Mark::None]);
-        assert_eq!(display.hint, Some((8, false)));
+        assert_eq!(display.hint, Some(Hint { cost: 8, level: 5, affordable: false }));
 
         // Blank the first name and the XP label while retaining the shop.
         for [x, y, w, h] in [[262, 214, 178, 31], [154, 21, 70, 30]] {
@@ -486,6 +494,14 @@ fn calibrated_row() {
         assert_eq!(changed.names[1].as_deref(), Some("Kayn"));
         pixels.fill(0);
         assert!(scanner.scan(&engine, &pixels, width as usize, true).is_none());
+
+        // With no space left of Buy XP, suppress only the hint.
+        let narrow = w + 20;
+        let (pixels, _) = fixture(narrow, height);
+        scanner.scan(&engine, &pixels, narrow as usize, true).unwrap();
+        let (_, crowded) = scanner.scan(&engine, &pixels, narrow as usize, true).unwrap();
+        assert!(crowded.hud.is_none());
+        assert_eq!(crowded.names, second.names);
     }
 }
 
@@ -579,11 +595,25 @@ impl Live {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hint {
+    cost: usize,
+    level: usize,
+    affordable: bool,
+}
+
+impl Hint {
+    fn from_hud(hud: Hud) -> Option<Self> {
+        let cost = hud.cost()?;
+        Some(Self { cost, level: hud.level + 1, affordable: hud.gold >= cost })
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 struct Display {
     row: Row,
     marks: [Mark; 5],
-    hint: Option<(usize, bool)>,
+    hint: Option<Hint>,
 }
 
 impl Display {
@@ -596,7 +626,7 @@ impl Display {
             });
             mark(panel, id, None)
         });
-        let hint = reading.hud.and_then(|hud| hud.cost().map(|cost| (cost, hud.gold >= cost)));
+        let hint = reading.hud.and_then(Hint::from_hud);
         (marks != [Mark::None; 5] || hint.is_some()).then_some(Self { row, marks, hint })
     }
 
@@ -604,7 +634,7 @@ impl Display {
         if layer.is_none() { *layer = Some(Renderer::new()?); }
         let r = layer.as_mut().unwrap();
         let row = self.row;
-        let hint_w = row.px(100).max(68);
+        let hint_w = row.hint_space();
         let b = Bounds {
             x: row.x - hint_w,
             y: row.y + row.px(78),
@@ -618,14 +648,18 @@ impl Display {
             let x = hint_w + row.px(262 + i as i32 * 240);
             draw_mark(s, mark, x, row.px(220), b.height)?;
         }
-        if let Some((cost, affordable)) = self.hint {
-            let h = row.px(32).max(22) as f32;
-            let y = row.px(38) as f32 - h / 2.;
-            let w = (hint_w - 3) as f32;
-            s.rounded(RectF { X: 0., Y: y, Width: w, Height: h }, 3., super::paint::DEEP_WELL, None)?;
+        if let Some(hint) = self.hint {
             let font = s.tft_text.as_ref().unwrap();
-            font.line([0., y, w, h], &format!("{cost}g to lvl"), row.px(17).max(12) as f32,
-                true, true, super::paint::xp_color(affordable)).map_err(|e| e.to_string())?;
+            let text = format!("{}g to Lv. {}", hint.cost, hint.level);
+            let size = row.px(20).max(12) as f32;
+            let w = font.width(&text, size).map_err(|e| e.to_string())?.ceil() + 2. * row.px(12) as f32;
+            let h = row.px(40).max(24) as f32;
+            // Keep the right edge fixed beside Buy XP as the number of digits changes.
+            let x = (hint_w - row.px(12)) as f32 - w;
+            let y = row.px(38) as f32 - h / 2.;
+            s.rounded(RectF { X: x, Y: y, Width: w, Height: h }, 3., super::paint::DEEP_WELL, None)?;
+            font.line([x, y, w, h], &text, size, true, true, super::paint::xp_color(hint.affordable))
+                .map_err(|e| e.to_string())?;
             unsafe { super::status(GdipFlush(s.graphics, FlushIntentionSync))?; }
             font.flush(s.dc, b.width, b.height).map_err(|e| e.to_string())?;
         }
@@ -676,7 +710,7 @@ fn shop_probe() {
     Display {
         row,
         marks: [Mark::Pin, Mark::Veil, Mark::Pin, Mark::None, Mark::Veil],
-        hint: Some((reading.hud.unwrap().cost().unwrap(), false)),
+        hint: reading.hud.and_then(Hint::from_hud),
     }.show(&mut layer).unwrap();
     let start = Instant::now();
     let before = cpu_ms();
