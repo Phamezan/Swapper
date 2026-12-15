@@ -256,9 +256,12 @@ impl Panel {
         self.restore();
     }
 
-    /// Applies an external `tft-pinned-comp.json` change without wiping an active in-game board.
+    /// Applies an external `tft-pinned-comp.json` change.
+    /// An explicit user unpin clears an unedited pinned board back to its empty/default state,
+    /// while preserving an edited custom board (dropping only the pinned-comp identity).
+    /// Automatic clears (EoG stats write) keep active units intact.
     /// Returns the comp ID to fetch if a new comp guide needs to be loaded.
-    pub fn apply_external_pin(&mut self, pin: Option<String>) -> Option<String> {
+    pub fn apply_external_pin(&mut self, pin: Option<String>, explicit: bool) -> Option<String> {
         if pin == self.pin {
             return None;
         }
@@ -271,7 +274,16 @@ impl Panel {
                 self.pin = None;
                 self.guide = None;
                 self.guide_open = false;
-                if !self.edited && self.units.is_empty() {
+                self.alt_carries.clear();
+                if explicit && !self.edited {
+                    self.cost = None;
+                    self.item_slot = None;
+                    self.reset_until = None;
+                    self.offsets[Tab::Plan as usize] = 0;
+                    self.query.clear();
+                    self.units.clear();
+                    self.edited = false;
+                } else if !self.edited && self.units.is_empty() {
                     self.restore();
                 }
                 None
@@ -1015,7 +1027,7 @@ mod tests {
             assert_eq!(restarted.units.len(), 2);
             assert_eq!(restarted.units[0].api_name, "DA_Vayne19");
 
-            // External pin clear (e.g. mid-game history write) does not wipe active units or fold,
+            // Automatic external pin clear (e.g. mid-game history write) does not wipe active units or fold,
             // even for an unedited pinned comp.
             let mut pinned = Panel::default();
             pinned.folded = false;
@@ -1023,13 +1035,13 @@ mod tests {
             pinned.receive(Update::Comps(vec![comp.clone()]));
             assert!(!pinned.edited);
             assert_eq!(pinned.units.len(), 1);
-            assert_eq!(pinned.apply_external_pin(None), None);
+            assert_eq!(pinned.apply_external_pin(None, false), None);
             assert!(!pinned.folded);
             assert_eq!(pinned.units.len(), 1);
 
             restarted.pin = Some("tftacademy:vayne".into());
             restarted.guide = Some(comp.clone());
-            assert_eq!(restarted.apply_external_pin(None), None);
+            assert_eq!(restarted.apply_external_pin(None, false), None);
             assert!(restarted.pin.is_none());
             assert_eq!(restarted.units.len(), 2);
 
@@ -1054,6 +1066,79 @@ mod tests {
             let mut next_game = Panel::default();
             assert!(!next_game.load_saved_plan());
         });
+    }
+
+    #[test]
+    fn explicit_unpin_vs_auto_clear_planner_behaviour() {
+        use super::super::data::Update;
+        let comp: Comp = serde_json::from_value(serde_json::json!({
+            "id": "tftacademy:jazz-jhin",
+            "name": "Jazz Jhin",
+            "source": "TFTAcademy",
+            "source_url": "",
+            "set": 19,
+            "carousel": ["BFSword", "RecurveBow"],
+            "units": [
+                {"api_name": "DA_Taric19", "stars": 2, "items": [], "board_index": 0},
+                {"api_name": "DA_Graves19", "stars": 2, "items": [], "board_index": 2}
+            ],
+            "traits": []
+        }))
+        .unwrap();
+
+        // 1. Explicit unpin while unedited -> clears planner back to empty/default state.
+        let mut unedited = Panel::default();
+        unedited.folded = false;
+        unedited.load_pin(Some(comp.id.clone()));
+        unedited.receive(Update::Comps(vec![comp.clone()]));
+        unedited.guide_open = true;
+        unedited.alt_carries.insert("DA_Graves19".into());
+        assert!(!unedited.edited);
+        assert_eq!(unedited.units.len(), 2);
+        assert_eq!(unedited.carousel(), vec!["BFSword", "RecurveBow"]);
+
+        assert_eq!(unedited.apply_external_pin(None, true), None);
+        assert!(unedited.pin.is_none());
+        assert!(unedited.guide.is_none());
+        assert!(!unedited.guide_open);
+        assert!(unedited.alt_carries.is_empty());
+        assert!(unedited.units.is_empty());
+        assert!(!unedited.edited);
+        assert!(unedited.carousel().is_empty());
+
+        // 2. Explicit unpin while edited (custom team) -> keeps units, drops pinned-comp identity.
+        let mut edited = Panel::default();
+        edited.folded = false;
+        edited.load_pin(Some(comp.id.clone()));
+        edited.receive(Update::Comps(vec![comp.clone()]));
+        edited.guide_open = true;
+        edited.alt_carries.insert("DA_Graves19".into());
+        edited.act(Add("DA_Vayne19".into()), Some(21), false);
+        assert!(edited.edited);
+        assert_eq!(edited.units.len(), 3);
+
+        assert_eq!(edited.apply_external_pin(None, true), None);
+        assert!(edited.pin.is_none());
+        assert!(edited.guide.is_none());
+        assert!(!edited.guide_open);
+        assert!(edited.alt_carries.is_empty());
+        assert!(edited.edited);
+        assert_eq!(edited.units.len(), 3);
+        assert!(edited.carousel().is_empty());
+
+        // 3. Automatic clear (EoG stats write) -> keeps unedited units and open state.
+        let mut auto = Panel::default();
+        auto.folded = false;
+        auto.load_pin(Some(comp.id.clone()));
+        auto.receive(Update::Comps(vec![comp]));
+        assert!(!auto.edited);
+        assert_eq!(auto.units.len(), 2);
+
+        assert_eq!(auto.apply_external_pin(None, false), None);
+        assert!(auto.pin.is_none());
+        assert!(auto.guide.is_none());
+        assert!(!auto.folded);
+        assert_eq!(auto.units.len(), 2);
     }
 
     #[test]

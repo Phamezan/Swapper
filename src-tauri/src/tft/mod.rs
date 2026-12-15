@@ -813,10 +813,15 @@ pub(crate) fn tft_pinned_comp_get() -> Result<Option<String>, String> {
     }
 }
 
+/// Monotonic pin change counter: `(seq << 1) | explicit`.
+/// Low bit 1 = explicit user pin/unpin (app or overlay); 0 = automatic expiry (EoG).
 pub(crate) static PIN_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-#[tauri::command]
-pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
+pub(crate) fn pin_revision_explicit(revision: u64) -> bool {
+    (revision & 1) != 0
+}
+
+fn set_pinned_comp(id: Option<String>, explicit: bool) -> Result<(), String> {
     if id
         .as_ref()
         .is_some_and(|id| id.is_empty() || id.len() > 200 || id.chars().any(char::is_control))
@@ -827,8 +832,26 @@ pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
         &crate::vault::data_root()?.join("tft-pinned-comp.json"),
         &id,
     )?;
-    PIN_REVISION.fetch_add(1, std::sync::atomic::Ordering::Release);
+    let _ = PIN_REVISION.fetch_update(
+        std::sync::atomic::Ordering::Release,
+        std::sync::atomic::Ordering::Relaxed,
+        |prev| Some((((prev >> 1).wrapping_add(1)) << 1) | u64::from(explicit)),
+    );
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
+    set_pinned_comp(id, true)
+}
+
+/// Clears the persisted pin automatically (e.g. end-of-game stats write) without
+/// signaling an explicit user unpin.
+pub(crate) fn tft_pinned_comp_expire() -> Result<(), String> {
+    if tft_pinned_comp_get().ok().flatten().is_none() {
+        return Ok(());
+    }
+    set_pinned_comp(None, false)
 }
 
 #[tauri::command]
