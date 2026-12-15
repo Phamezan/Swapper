@@ -181,7 +181,6 @@ pub(super) struct Panel {
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
-    #[cfg(test)]
     pub done: BTreeSet<String>,
     pub pin: Option<String>,
     pub guide: Option<Comp>,

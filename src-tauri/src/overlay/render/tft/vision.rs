@@ -1,4 +1,5 @@
-//! Offline calibration. Input is a tightly cropped title, never an entire board.
+//! Input is a tightly cropped HUD field, never an entire board.
+#[cfg(test)]
 use crate::tft::model::{AugmentRating, Catalog, Source};
 use image::GrayImage;
 use windows::{
@@ -40,6 +41,7 @@ pub(super) fn stable<T: PartialEq + Clone>(
     agreed
 }
 
+#[cfg(test)]
 fn card<'a>(c: &Catalog, rows: &'a [AugmentRating], text: &str) -> Vec<(Source, &'a str)> {
     let key = normalize(text);
     let mut ids = c
@@ -69,12 +71,14 @@ fn card<'a>(c: &Catalog, rows: &'a [AugmentRating], text: &str) -> Vec<(Source, 
     out
 }
 
+#[cfg(test)]
 #[derive(Default)]
 struct Stages {
     previous: Option<u8>,
     last: u8,
 }
 
+#[cfg(test)]
 impl Stages {
     fn observe(&mut self, label: &str) -> Option<u8> {
         let stage = match label.trim() {
@@ -111,6 +115,7 @@ fn reroll_and_stage_debounce() {
     assert_eq!(seen, vec![2, 4]);
 }
 
+#[cfg(test)]
 pub(super) fn sample(file: &str) -> GrayImage {
     let root = std::env::var_os("TFT_CAPTURE_DIR").expect("Folder of isolated reference crops");
     image::open(std::path::Path::new(&root).join(file))

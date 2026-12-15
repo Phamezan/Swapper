@@ -4,7 +4,7 @@ use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
-struct Sample {
+pub(super) struct Sample {
     threads: u32,
     resident_bytes: u64,
 }
@@ -65,7 +65,7 @@ pub(super) fn cpu_ms() -> f64 {
     }
 }
 
-fn measure(label: &str) -> Sample {
+pub(super) fn measure(label: &str) -> Sample {
     let before = cpu_ms();
     let started = Instant::now();
     std::thread::sleep(Duration::from_secs(4));
