@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, MIN_GAMES, rankRows, summarize, verdict } from "./explorerStats.ts";
+import { compare, MIN_GAMES, placeTone, rankRows, splitRow, summarize, verdict, withoutPlaces } from "./explorerStats.ts";
 
 const times = (places, factor) => places.map(count => count * factor);
 const even = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -48,4 +48,32 @@ test("the default order puts a proven row above a lucky one, and thin rows apart
   assert.deepEqual(names(rankRows(rows, "proven").solid), ["proven", "lucky"]);
   assert.deepEqual(names(rankRows(rows, "avg").solid), ["lucky", "proven"]);
   assert.deepEqual(names(rankRows(rows, "avg").thin), ["thin"]);
+});
+
+test("place colours follow the overlay's five thresholds", () => {
+  assert.deepEqual(
+    [3.4, 4.05, 4.06, 4.35, 4.36, 4.64, 4.65, 4.94, 4.95, 5.2].map(placeTone),
+    ["better", "better", "good", "good", "neutral", "neutral", "bad", "bad", "worse", "worse"],
+  );
+});
+
+test("Without subtracts the row from the total, and thin rest stays apart", () => {
+  assert.deepEqual(withoutPlaces([10, 20, 30, 40, 50, 60, 70, 80], [1, 2, 3, 4, 5, 6, 7, 8]),
+    [9, 18, 27, 36, 45, 54, 63, 72]);
+  assert.deepEqual(withoutPlaces([1, 1, 0, 0, 0, 0, 0, 0], [2, 1, 0, 0, 0, 0, 0, 0]), [0, 0, 0, 0, 0, 0, 0, 0]);
+
+  const total = times(even, 1000);
+  const row = times(good, 100);
+  const split = splitRow(row, total);
+  assert.equal(split?.with.games, 1200);
+  assert.equal(split?.without?.games, 6800);
+  assert.deepEqual(withoutPlaces(total, row), [700, 800, 800, 900, 900, 900, 900, 900]);
+  assert.ok(Math.abs((split?.delta ?? 0) - (split.with.avg - split.without.avg)) < 1e-9);
+  assert.equal(split?.verdict, "better");
+
+  const smallRest = splitRow([100, 5, 0, 0, 0, 0, 0, 0], [100, 50, 0, 0, 0, 0, 0, 0]);
+  assert.equal(smallRest?.without, null);
+  assert.equal(smallRest?.delta, null);
+  assert.equal(smallRest?.verdict, "even");
+  assert.equal(splitRow([0, 0, 0, 0, 0, 0, 0, 0], total), null);
 });

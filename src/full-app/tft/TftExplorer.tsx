@@ -6,9 +6,9 @@ import { RankPicker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { AnswerRows, Compare, Headline, type Saved } from "./TftExplorerAnswer";
-import { ExplorerSearch, ExplorerStart, TermCard, termName } from "./TftExplorerQuestion";
+import { ExclusionsPanel, ExplorerSearch, ExplorerStart, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import {
-  addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, holdItem, itemTerm, levelTerm, putTerm, requestKey, siteUrl, totalRequest, traitTerm, viewsFor,
+  addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, holdItem, itemTerm, levelTerm, pushHistory, putTerm, requestKey, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
@@ -25,16 +25,16 @@ const FAILED: Record<ExplorerFailure, string> = {
 };
 
 type Focus = { kind: "unit" | "item"; id: string };
-type Memory = { question: Question; focus: Focus | null; view: View; kept: Saved[] };
+type Memory = { question: Question; focus: Focus | null; view: View; kept: Saved[]; history: Question[] };
 // The question survives a look at another page. It ends with the session, like the patch data behind it.
-let memory: Memory = { question: emptyQuestion, focus: null, view: "builds", kept: [] };
+let memory: Memory = { question: emptyQuestion, focus: null, view: "builds", kept: [], history: [] };
 
 const savedKey = (question: Question) => requestKey(totalRequest(question));
 
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
   const [state, setState] = useState(memory);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
-  const { question, focus, kept } = state;
+  const { question, focus, kept, history } = state;
   const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
@@ -54,8 +54,34 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       const focus = known(focused) ?? known(last.focus) ?? (fallback ? { kind: fallback.kind as Focus["kind"], id: fallback.id } : null);
       // A new subject opens on its own best view; otherwise the player keeps the one they are reading.
       const moved = focused && (last.focus?.kind !== focused.kind || last.focus.id !== focused.id);
-      return { ...last, question: next, focus, view: moved ? viewsFor(next.terms.find(term => term.kind === focused.kind && term.id === focused.id))[0] : last.view };
+      const history = next !== last.question ? pushHistory(last.history, last.question) : last.history;
+      return { ...last, question: next, focus, view: moved ? viewsFor(next.terms.find(term => term.kind === focused.kind && term.id === focused.id))[0] : last.view, history };
     });
+  }
+
+  function undoLast() {
+    setState(last => {
+      const undone = undoQuestion(last.history);
+      if (!undone) return last;
+      const next = undone.question;
+      const focus = last.focus && next.terms.some(term => term.kind === last.focus?.kind && term.id === last.focus?.id && !term.not)
+        ? last.focus
+        : (() => {
+          const fallback = [...next.terms].reverse().find(term => (term.kind === "unit" || term.kind === "item") && !term.not);
+          return fallback ? { kind: fallback.kind as Focus["kind"], id: fallback.id } : null;
+        })();
+      const views = viewsFor(focus ? next.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined);
+      return { ...last, question: next, focus, history: undone.history, view: views.includes(last.view) ? last.view : views[0] };
+    });
+  }
+
+  function reset() {
+    setState(last => ({
+      ...last,
+      question: { terms: [], rank: last.question.rank, days: last.question.days },
+      focus: null,
+      history: [],
+    }));
   }
 
   function add(hit: Hit) {
@@ -80,7 +106,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   // What to take back when nothing matches: the last item in hand, else the last condition.
   const last = question.terms[question.terms.length - 1];
   const item = subject?.kind === "unit" ? subject.held[subject.held.length - 1] : undefined;
-  const undo = subject && item ? { name: assetName(item, assets.items[item]), next: dropHeld(question, subject.id, (subject as UnitTerm).held.length - 1) }
+  const removeSuggestion = subject && item ? { name: assetName(item, assets.items[item]), next: dropHeld(question, subject.id, (subject as UnitTerm).held.length - 1) }
     : last && { name: termName(last, assets), next: dropTerm(question, last) };
   const siteButton = <Button variant="outline" type="button" className="xp-button" onClick={() => openSite(site)}>Open MetaTFT <ExternalLink size={14} /></Button>;
   return <section className="xp" aria-label="Stats explorer">
@@ -95,15 +121,29 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       </Tooltip>
     </div>
 
-    {!question.terms.length ? <ExplorerStart assets={assets} onPick={add} /> : <div className="xp-body">
+    {!question.terms.length ? <>
+      {history.length > 0 && <div className="xp-toolbar"><div className="xp-tb-group">
+        <Button variant="outline" type="button" className="xp-button" onClick={undoLast}>Undo</Button>
+      </div></div>}
+      <ExplorerStart assets={assets} onPick={add} />
+    </> : <div className="xp-body">
       <div className="xp-question">
-        <ul className="xp-terms" aria-label="Conditions">{question.terms.map(term => <TermCard key={term.kind + term.id} term={term} question={question} assets={assets}
-          selected={focus?.kind === term.kind && focus.id === term.id} onChange={change}
-          onSelect={() => change(question, { kind: term.kind as Focus["kind"], id: term.id })} />)}</ul>
-        <Button variant="ghost" type="button" className="xp-clear" onClick={() => change({ ...question, terms: [] })}>Start over</Button>
+        <section className="xp-builder-panel" aria-label="Question builder">
+          <header className="xp-panel-head"><b>Question builder</b><small>Unit, item, trait, level</small></header>
+          <ul className="xp-terms" aria-label="Conditions">{question.terms.filter(term => !term.not).map(term => <TermCard key={termKey(term)} term={term} question={question} assets={assets}
+            selected={focus?.kind === term.kind && focus.id === term.id} onChange={change}
+            onSelect={() => change(question, { kind: term.kind as Focus["kind"], id: term.id })} />)}</ul>
+        </section>
+        <ExclusionsPanel question={question} assets={assets} onChange={change} />
       </div>
 
       <div className="xp-answer" aria-busy={busy}>
+        <div className="xp-toolbar">
+          <div className="xp-tb-group">
+            <Button variant="outline" type="button" className="xp-button" disabled={!history.length} onClick={undoLast}>Undo</Button>
+            <Button variant="outline" type="button" className="xp-button" disabled={!question.terms.length} onClick={reset}>Reset</Button>
+          </div>
+        </div>
         <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
         <p className="sr-only" role="status">{busy ? "Loading" : stats ? `Average place ${stats.avg.toFixed(2)} over ${stats.games} games` : ""}</p>
         {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
@@ -114,7 +154,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
             {answer.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {answer.ranksUsed.toLowerCase().replace(/,/g, ", ")}.</Notice>}
             {!stats ? <>
               <Compare question={question} now={answer.total} before={trail.before} kept={kept} assets={assets} onOpen={saved => change(saved.question)} onKeep={keep} onDrop={drop} />
-              <EmptyState title="No games match all of this" action={undo && <Button variant="outline" type="button" className="xp-button" onClick={() => change(undo.next)}>Remove {undo.name}</Button>}>
+              <EmptyState title="No games match all of this" action={removeSuggestion && <Button variant="outline" type="button" className="xp-button" onClick={() => change(removeSuggestion.next)}>Remove {removeSuggestion.name}</Button>}>
                 Nobody finished a ranked game with this board at this rank in these days.</EmptyState>
             </> : <>
               <Headline places={answer.total} stats={stats} kept={kept.some(saved => saved.key === trail.now?.key)} onKeep={() => trail.now && keep(trail.now)} />

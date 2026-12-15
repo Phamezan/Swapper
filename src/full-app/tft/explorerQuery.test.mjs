@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addUnit, breakpointLabel, dropHeld, emptyQuestion, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, putTerm, questionParams,
-  requestKey, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, unitTerm, viewRequest, viewsFor,
+  addUnit, breakpointLabel, clearExclusions, dropHeld, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, pushHistory, putTerm, questionParams,
+  requestKey, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -55,12 +55,50 @@ test("boards without something leave its other conditions out", () => {
   assert.deepEqual(conditions(ask(unitTerm(KAYLE, { not: true, full: true, held: [GUINSOO] }), itemTerm(GUINSOO, true))), [`unit_unique=!${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
 });
 
-test("only the first unit starts with three items, and adding it again keeps what was set", () => {
+test("only the first unit starts with three items and defaults to two stars, and adding it again keeps what was set", () => {
   const two = addUnit(addUnit(emptyQuestion, KAYLE), "DA_Zac19");
   assert.deepEqual(two.terms.map(term => term.full), [true, false]);
+  assert.deepEqual([two.terms[0].stars, two.terms[1].stars], [{ at: 2, up: false }, null]);
   const again = addUnit(holdItem(two, KAYLE, GUINSOO), KAYLE, 2);
   assert.equal(again.terms.length, 2);
   assert.deepEqual([again.terms[0].held, again.terms[0].stars], [[GUINSOO], { at: 2, up: false }]);
+});
+
+test("exclusions cover units and items, including an item on one unit", () => {
+  const held = holdItem(holdItem(addUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO), KAYLE, GUINSOO);
+  const itemOnUnit = excludeItem(held, GUINSOO, KAYLE);
+  assert.deepEqual(conditions(itemOnUnit).at(-1), `unit_item_unique=!${KAYLE}-1&${GUINSOO}-3`);
+  assert.equal(isNoise(itemOnUnit, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 3 }), true);
+
+  const globalItem = excludeItem(ask(unitTerm(KAYLE)), GUINSOO);
+  assert.deepEqual(conditions(globalItem), [`unit_unique=${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
+  assert.equal(isNoise(globalItem, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 1 }), true);
+
+  const bannedUnit = excludeUnit(emptyQuestion, KAYLE);
+  assert.deepEqual(conditions(bannedUnit), [`unit_unique=!${KAYLE}-1`]);
+  assert.equal(isNoise(bannedUnit, "units", "", { kind: "unit", id: KAYLE, copy: 1 }), true);
+  assert.deepEqual(exclusionsOf(clearExclusions(bannedUnit)), []);
+
+  let capped = emptyQuestion;
+  for (const id of ["a", "b", "c", "d", "e", "f", "g"]) capped = excludeUnit(capped, id);
+  assert.equal(exclusionsOf(capped).length, 6);
+});
+
+test("undo history restores the previous question and caps at forty entries", () => {
+  let question = emptyQuestion;
+  let history = [];
+  const apply = next => { history = pushHistory(history, question); question = next; };
+  apply(addUnit(question, KAYLE));
+  assert.deepEqual(question.terms[0].stars, { at: 2, up: false });
+  apply(putTerm(question, traitTerm(JUGGERNAUT, 2)));
+  const once = undoQuestion(history);
+  assert.equal(once?.question.terms.length, 1);
+  assert.equal(once?.history.length, 1);
+  const twice = undoQuestion(once.history);
+  assert.deepEqual(twice?.question, emptyQuestion);
+  assert.equal(undoQuestion([]), null);
+  for (let i = 0; i < 45; i++) history = pushHistory(history, question);
+  assert.equal(history.length, 40);
 });
 
 test("questions never carry augments", () => {
