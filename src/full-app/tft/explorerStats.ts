@@ -52,6 +52,42 @@ export function compare(now: Places, before: Places): { diff: number; verdict: V
   return { diff, verdict: Math.abs(diff) <= margin ? "even" : diff < 0 ? "better" : "worse" };
 }
 
+/** Five-step colour scale for average placement, matching the overlay's thresholds. */
+export type PlaceTone = "better" | "good" | "neutral" | "bad" | "worse";
+
+export function placeTone(avg: number): PlaceTone {
+  if (avg <= 4.05) return "better";
+  if (avg <= 4.35) return "good";
+  if (avg < 4.65) return "neutral";
+  if (avg < 4.95) return "bad";
+  return "worse";
+}
+
+/** The games in a row removed from every placement bucket of the total. */
+export function withoutPlaces(total: Places, row: Places): Places {
+  return total.map((count, index) => Math.max(0, count - (row[index] ?? 0)));
+}
+
+export type Split = {
+  with: Summary;
+  without: Summary | null;
+  delta: number | null;
+  verdict: Verdict;
+};
+
+/** A row against the rest of the question (total minus row), like the overlay ledger. */
+export function splitRow(rowPlaces: Places, totalPlaces: Places): Split | null {
+  const withStats = summarize(rowPlaces);
+  if (!withStats || !summarize(totalPlaces)) return null;
+  const restPlaces = withoutPlaces(totalPlaces, rowPlaces);
+  const rest = summarize(restPlaces);
+  const without = rest && rest.games >= MIN_GAMES ? rest : null;
+  const delta = without ? withStats.avg - without.avg : null;
+  const verdict: Verdict = withStats.games < MIN_GAMES ? "thin"
+    : without ? compare(rowPlaces, restPlaces)?.verdict ?? "even" : "even";
+  return { with: withStats, without, delta, verdict };
+}
+
 export type SortKey = "proven" | "avg" | "top4" | "win" | "games";
 
 const ORDER: Record<SortKey, (row: Summary) => number> = {
