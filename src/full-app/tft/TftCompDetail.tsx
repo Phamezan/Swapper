@@ -9,8 +9,8 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import {
-  assetName, caption, difficultyHint, difficultyLabel, difficultyTone, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
-  type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow,
+  assetName, buildItems, caption, carryBuildOptions, difficultyHint, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
+  type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 
 export function CompSourceLink({ comp, onError, attribution = false }: {
@@ -82,6 +82,30 @@ function NamedArt({ id, asset }: { id: string; asset?: Asset }) {
   return <span className="tft-named-art"><Art id={id} asset={asset} />{assetName(id, asset)}</span>;
 }
 
+function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt: Unit; assets?: Assets }) {
+  const [side, setSide] = useState<"main" | "alt">("main");
+  const items = buildItems(side === "main" ? unit.items : alt.items);
+  const playerName = assetName(unit.api_name, assets?.champions[unit.api_name]);
+  const solo = items.length === 1 && isThiefsGloves(items[0]);
+  return <div className="tft-carry-row tft-carry-build">
+    <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+    <div className="tft-carry-build-body">
+      <div className="tft-carry-seg" role="group" aria-label={`${playerName} build`}>
+        <button type="button" aria-pressed={side === "main"} onClick={() => setSide("main")}>Main</button>
+        <button type="button" aria-pressed={side === "alt"} onClick={() => setSide("alt")}>Alt</button>
+      </div>
+      {solo ? <div className="tft-solo-build">
+        <Art id={items[0]} asset={assets?.items[items[0]]} />
+        <b>{assetName(items[0], assets?.items[items[0]])}</b>
+        <span>Fills all 3 slots</span>
+      </div> : <div className="tft-carry-items">{items.map((id, itemIndex) =>
+        <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
+          <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
+        </CardTip>)}</div>}
+    </div>
+  </div>;
+}
+
 function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   const [pack, setPack] = useState<LevelPack | null>(null);
   useEffect(() => {
@@ -138,7 +162,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     : null;
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
   const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
-  const alts = comp.alt_builds ?? [];
+  const carryBuilds = carryBuildOptions(comp);
   const description = comp.description?.trim();
   return <div className="tft-detail" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onBack(); }
@@ -202,14 +226,8 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
             <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
           </CardTip>)}</div>
         </Panel>}
-        {alts.length > 0 && <Panel title="Alt builds" source={comp.source}>
-          {alts.map((unit, index) => <div className="tft-carry-row" key={index}>
-            <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-            <div className="tft-carry-items">{unit.items.map((id, itemIndex) =>
-              <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
-                <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
-              </CardTip>)}</div>
-          </div>)}
+        {carryBuilds.length > 0 && <Panel title="Carry builds" source={comp.source}>
+          {carryBuilds.map(({ unit, alt }) => <CarryBuildRow key={unit.api_name} unit={unit} alt={alt} assets={assets} />)}
         </Panel>}
         {comp.early_units.length > 0 && <Panel title="Early board" source={comp.source}>
           <div className="tft-icon-row">{comp.early_units.map((unit, index) => {

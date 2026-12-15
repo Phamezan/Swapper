@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, compChangeChip, compGroups, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, itemFamily, itemFamilyIds, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -320,4 +320,63 @@ test("comp change chip maps new, up and down labels and hides when absent", () =
   assert.deepEqual(compChangeChip({ change: { kind: "down", prev_tier: "a", since: 1 } }),
     { kind: "down", label: "↓ A", ariaLabel: "Down from A", prevTier: "A" });
   assert.equal(compChangeChip({ change: { kind: "up", prev_tier: null, since: 1 } }), null);
+});
+
+test("item families split components, completed, artifacts, radiant and emblems", () => {
+  const assets = {
+    items: {
+      DA_Component_RecurveBow: { name: "Recurve Bow" },
+      DA_InfinityEdge: { name: "Infinity Edge", composition: ["DA_Component_BFSword", "DA_Component_RecurveBow"] },
+      DA_GuinsoosRageblade: { name: "Guinsoo's Rageblade", composition: ["DA_Component_RecurveBow", "DA_Component_RecurveBow"] },
+      DA_GuinsoosRagebladeRadiant: { name: "Radiant Guinsoo's Rageblade" },
+      DA_Artifact_StatikkShiv: { name: "Statikk Shiv" },
+      DA_Jazz19_Emblem: { name: "Jazz Emblem", composition: ["DA_Component_BFSword", "DA_Component_BFSword"] },
+      DA_ThiefsGloves: { name: "Thief's Gloves" },
+    },
+    item_traits: { DA_Jazz19_Emblem: "DA_Jazz19" },
+    champions: {},
+  };
+  assert.equal(itemFamily("DA_Component_RecurveBow", assets), "components");
+  assert.equal(itemFamily("DA_InfinityEdge", assets), "completed");
+  assert.equal(itemFamily("DA_Artifact_StatikkShiv", assets), "artifacts");
+  assert.equal(itemFamily("DA_GuinsoosRagebladeRadiant", assets), "radiant");
+  assert.equal(itemFamily("DA_Jazz19_Emblem", assets), "emblems");
+  assert.deepEqual(itemFamilyIds("emblems", assets), ["DA_Jazz19_Emblem"]);
+  assert.equal(isThiefsGloves("DA_ThiefsGloves"), true);
+  assert.deepEqual(buildItems(["DA_GuinsoosRageblade", "DA_ThiefsGloves"]), ["DA_ThiefsGloves"]);
+});
+
+test("item start matches components, completed, radiant base, artifact, emblem and alt builds", () => {
+  const assets = {
+    items: {
+      DA_Component_RecurveBow: { name: "Recurve Bow" },
+      DA_Component_BFSword: { name: "B. F. Sword" },
+      DA_Component_ChainVest: { name: "Chain Vest" },
+      DA_GuinsoosRageblade: { name: "Guinsoo's Rageblade", composition: ["DA_Component_RecurveBow", "DA_Component_RecurveBow"] },
+      DA_GuinsoosRagebladeRadiant: { name: "Radiant Guinsoo's Rageblade" },
+      DA_InfinityEdge: { name: "Infinity Edge", composition: ["DA_Component_BFSword", "DA_Component_RecurveBow"] },
+      DA_Artifact_StatikkShiv: { name: "Statikk Shiv" },
+      DA_Jazz19_Emblem: { name: "Jazz Emblem", composition: ["DA_Component_BFSword", "DA_Component_BFSword"] },
+    },
+    item_traits: { DA_Jazz19_Emblem: "DA_Jazz19" },
+    champions: { DA_Vayne19: { name: "Vayne" } },
+  };
+  const base = {
+    ...comp("item-start", "Item Start", "A", unit("DA_Vayne19", "DA_Jhin19")),
+    units: [
+      { api_name: "DA_Vayne19", stars: null, items: ["DA_Component_RecurveBow", "DA_Artifact_StatikkShiv"], board_index: null },
+      { api_name: "DA_Jhin19", stars: null, items: ["DA_InfinityEdge", "DA_Jazz19_Emblem"], board_index: null },
+    ],
+    alt_builds: [{ api_name: "DA_Vayne19", stars: null, items: ["DA_GuinsoosRagebladeRadiant"], board_index: null }],
+  };
+  for (const [id, alt] of [["DA_Component_BFSword", false], ["DA_InfinityEdge", false],
+    ["DA_GuinsoosRageblade", true], ["DA_Artifact_StatikkShiv", false], ["DA_Jazz19_Emblem", false]]) {
+    const hit = itemStartMatch(base, { [id]: 1 }, assets);
+    assert.equal(hit?.alt, alt, id);
+    assert.equal(hit?.score, 1, id);
+  }
+  assert.equal(itemStartMatch(base, { DA_Component_ChainVest: 1 }, assets), null);
+  assert.equal(itemStartMatch(base, { DA_Component_BFSword: 1, DA_Artifact_StatikkShiv: 1 }, assets)?.score, 2);
+  assert.equal(itemStartNote(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets), assets), "Guinsoo's Rageblade → Vayne · alt");
+  assert.deepEqual(carryBuildOptions(base).map(row => row.alt.api_name), ["DA_Vayne19"]);
 });

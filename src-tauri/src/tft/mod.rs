@@ -2,6 +2,7 @@ mod cache;
 pub(crate) mod dashboard;
 pub(crate) mod explorer;
 mod history;
+pub(crate) mod items;
 pub(crate) mod model;
 pub(crate) use parse::auto_place;
 mod parse;
@@ -643,15 +644,19 @@ fn available<T, const N: usize>(sources: [Result<Vec<T>, String>; N]) -> Result<
     }
 }
 
+fn sanitize(comps: &mut [Comp]) {
+    items::sanitize_comp_items(comps);
+}
+
 #[tauri::command]
 pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, String> {
     let root = cache_root()?;
-    match source {
-        Some(Source::TftAcademy) => Ok(academy_comps(&root, false, None).await?.data),
-        Some(Source::LaCasita) => Ok(casita_comps(&root, false, None).await?.data),
-        Some(Source::MetaTft) => Ok(meta_comps(&root, false, None).await?.data),
-        Some(Source::TftHandbook) => Ok(handbook_comps(&root, false, None).await?.data),
-        Some(Source::Experimental) => Ok(experimental_comps(&root, false).await?.data),
+    let mut comps = match source {
+        Some(Source::TftAcademy) => academy_comps(&root, false, None).await?.data,
+        Some(Source::LaCasita) => casita_comps(&root, false, None).await?.data,
+        Some(Source::MetaTft) => meta_comps(&root, false, None).await?.data,
+        Some(Source::TftHandbook) => handbook_comps(&root, false, None).await?.data,
+        Some(Source::Experimental) => experimental_comps(&root, false).await?.data,
         None => {
             let (academy, casita, meta, handbook, experimental) = tokio::join!(
                 academy_comps(&root, false, None),
@@ -666,9 +671,11 @@ pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, Strin
                 meta.map(|entry| entry.data),
                 handbook.map(|entry| entry.data),
                 experimental.map(|entry| entry.data),
-            ])
+            ])?
         }
-    }
+    };
+    sanitize(&mut comps);
+    Ok(comps)
 }
 
 #[tauri::command]
@@ -683,13 +690,15 @@ pub(crate) async fn tft_comp_detail(id: String) -> Result<Option<Comp>, String> 
 #[tauri::command]
 pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, String> {
     let root = cache_root()?;
-    match source {
-        Source::TftAcademy => academy_comps(&root, false, None).await,
-        Source::LaCasita => casita_comps(&root, false, None).await,
-        Source::MetaTft => meta_comps(&root, false, None).await,
-        Source::TftHandbook => handbook_comps(&root, false, None).await,
-        Source::Experimental => experimental_comps(&root, false).await,
-    }
+    let mut entry = match source {
+        Source::TftAcademy => academy_comps(&root, false, None).await?,
+        Source::LaCasita => casita_comps(&root, false, None).await?,
+        Source::MetaTft => meta_comps(&root, false, None).await?,
+        Source::TftHandbook => handbook_comps(&root, false, None).await?,
+        Source::Experimental => experimental_comps(&root, false).await?,
+    };
+    sanitize(&mut entry.data);
+    Ok(entry)
 }
 
 #[tauri::command]
