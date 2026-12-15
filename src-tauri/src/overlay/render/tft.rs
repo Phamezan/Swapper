@@ -1,4 +1,5 @@
 //! TFT uses a separate, panel-sized non-activating window. No game hooks.
+mod cheat;
 mod data;
 #[cfg(feature = "d2d")]
 pub(super) mod gpu;
@@ -1192,12 +1193,16 @@ fn layer_surface(r: &mut Renderer, b: Bounds) -> Result<&Surface, String> {
 }
 
 fn show_layer(r: &mut Renderer, b: Bounds) -> Result<(), String> {
+    show_layer_alpha(r, b, 255)
+}
+
+fn show_layer_alpha(r: &mut Renderer, b: Bounds, opacity: u8) -> Result<(), String> {
     let surface = r.surface.as_ref().unwrap();
     unsafe {
         let alpha = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: 255,
+            SourceConstantAlpha: opacity,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         if UpdateLayeredWindow(
@@ -1287,6 +1292,7 @@ impl GameWindow {
 fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
     let mut window = GameWindow::default();
     let mut shop = shop::Live::default();
+    let mut cheat = cheat::Live::default();
     let mut shop_clear = false;
     let mut last = None;
     let mut renderer = None;
@@ -1320,12 +1326,14 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             Panel::clear_saved_plan();
             saved_plan = None;
             renderer = None;
+            cheat.reset();
             input = Input::default();
             panel = Panel::default();
             (tx, updates) = mpsc::channel();
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             shop = shop::Live::default();
+            cheat.reset();
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
             }
@@ -1409,8 +1417,12 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
         }
-        let target = active.zip(window.verified).filter(|_| shop_clear);
-        shop.poll(target, &panel, dirty);
+        let target = active.zip(window.verified);
+        shop.poll(target, &panel, dirty, shop_clear);
+        for signal in shop.drain_cheat() {
+            cheat.observe(signal, Instant::now());
+        }
+        cheat.poll(Some(game), &panel);
         settings.position = panel.settings.position;
         settings.minimized = panel.minimized;
         if input.moving.is_some() {
