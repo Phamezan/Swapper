@@ -13,6 +13,7 @@ pub(super) struct SavedPlan {
 }
 
 const PLAN_FILE: &str = "tft-planner.json";
+pub(super) const MAX_BOARD_UNITS: usize = 10;
 
 // Set 19 Beach Pop (DA_OceanSong19): 3 -> 1 instrument, 5 -> 2 instruments, 7 -> still 2 (Ocean Breeze).
 pub(super) const BEACH_POP_TRAIT: &str = "DA_OceanSong19";
@@ -213,6 +214,10 @@ impl Panel {
 
     pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
         self.units.iter().filter(|u| self.playable(&u.api_name))
+    }
+
+    pub fn board_full(&self) -> bool {
+        self.roll_units().count() >= MAX_BOARD_UNITS
     }
 
     pub fn carousel(&self) -> Vec<&str> {
@@ -417,7 +422,10 @@ impl Panel {
     // A roster drop on an occupied hex uses normal auto-placement. Preview
     // that exact result instead of promising to replace the current occupant.
     pub fn add_target(&self, id: &str, cell: u8) -> Option<u8> {
-        if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
+        if self.units.len() >= 28
+            || self.units.iter().any(|u| u.api_name == id)
+            || (self.playable(id) && self.board_full())
+        {
             return None;
         }
         if self.at(cell).is_none() {
@@ -681,7 +689,7 @@ impl Panel {
                     }
                     return;
                 }
-                if self.units.len() >= 28 {
+                if self.units.len() >= 28 || (self.playable(&id) && self.board_full()) {
                     return;
                 }
                 let items = self
@@ -773,9 +781,7 @@ mod tests {
         assert!(p.units.is_empty());
     }
 
-    #[test]
-    fn beach_pop_spawns_and_removes_instruments_across_breakpoints_without_duplicates() {
-        let mut p = Panel::default();
+    fn beach_pop_catalog() -> Catalog {
         let beach_units = [
             "DA_Taric19",
             "DA_Zoe19",
@@ -796,34 +802,55 @@ mod tests {
         champs.insert("DA_Vayne19".into(), serde_json::json!({"name": "Vayne"}));
         costs.insert("DA_Vayne19".into(), serde_json::json!(4));
         champ_traits.insert("DA_Vayne19".into(), serde_json::json!({"DA_Trickshot19": 1}));
+        for i in 0..10 {
+            let id = format!("DA_Unit{i}_19");
+            champs.insert(id.clone(), serde_json::json!({"name": &id}));
+            costs.insert(id.clone(), serde_json::json!(2));
+            champ_traits.insert(id, serde_json::json!({"DA_Trickshot19": 1}));
+        }
+        for i in 0..5 {
+            let id = format!("DA_Fill{i}_19");
+            champs.insert(id.clone(), serde_json::json!({"name": &id}));
+            costs.insert(id.clone(), serde_json::json!(2));
+            champ_traits.insert(id, serde_json::json!({"DA_Trickshot19": 1}));
+        }
+        for id in ["DA_Extra19", "DA_Eleventh19"] {
+            champs.insert(id.into(), serde_json::json!({"name": id}));
+            costs.insert(id.into(), serde_json::json!(2));
+            champ_traits.insert(id.into(), serde_json::json!({"DA_Trickshot19": 1}));
+        }
         for id in BEACH_POP_INSTRUMENTS {
             champs.insert(id.into(), serde_json::json!({"name": id}));
             costs.insert(id.into(), serde_json::json!(0));
         }
-        p.catalog = Some(
-            serde_json::from_value(serde_json::json!({
-                "assets": {
-                    "set": 19,
-                    "champions": champs,
-                    "traits": {
-                        BEACH_POP_TRAIT: {"name": "Beach Pop"},
-                        "DA_Trickshot19": {"name": "Trickshot"}
-                    },
-                    "items": {
-                        BEACH_POP_EMBLEM: {"name": "Beach Pop Emblem"}
-                    },
-                    "augments": {},
-                    "wisps": {},
-                    "champion_costs": costs
+        serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19,
+                "champions": champs,
+                "traits": {
+                    BEACH_POP_TRAIT: {"name": "Beach Pop"},
+                    "DA_Trickshot19": {"name": "Trickshot"}
                 },
-                "champion_traits": champ_traits,
-                "trait_breakpoints": { BEACH_POP_TRAIT: [0], "DA_Trickshot19": [2] },
-                "item_traits": { BEACH_POP_EMBLEM: BEACH_POP_TRAIT },
-                "augment_tiers": {},
-                "legends": []
-            }))
-            .unwrap(),
-        );
+                "items": {
+                    BEACH_POP_EMBLEM: {"name": "Beach Pop Emblem"}
+                },
+                "augments": {},
+                "wisps": {},
+                "champion_costs": costs
+            },
+            "champion_traits": champ_traits,
+            "trait_breakpoints": { BEACH_POP_TRAIT: [0], "DA_Trickshot19": [2] },
+            "item_traits": { BEACH_POP_EMBLEM: BEACH_POP_TRAIT },
+            "augment_tiers": {},
+            "legends": []
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn beach_pop_spawns_and_removes_instruments_across_breakpoints_without_duplicates() {
+        let mut p = Panel::default();
+        p.catalog = Some(beach_pop_catalog());
 
         let instruments = |panel: &Panel| -> Vec<(String, Option<u8>)> {
             panel
@@ -978,5 +1005,53 @@ mod tests {
             let mut next_game = Panel::default();
             assert!(!next_game.load_saved_plan());
         });
+    }
+
+    #[test]
+    fn custom_board_enforces_ten_unit_cap_excluding_instruments() {
+        let mut p = Panel::default();
+        p.catalog = Some(beach_pop_catalog());
+        for i in 0..10 {
+            let id = format!("DA_Unit{i}_19");
+            assert!(p.add_target(&id, i as u8).is_some());
+            p.act(Add(id), Some(i as u8), false);
+        }
+        assert_eq!(p.roll_units().count(), MAX_BOARD_UNITS);
+        assert!(p.board_full());
+
+        // 11th champion is rejected by both preview target and Add action.
+        assert_eq!(p.add_target("DA_Extra19", 15), None);
+        p.act(Add("DA_Extra19".into()), Some(15), false);
+        assert_eq!(p.roll_units().count(), MAX_BOARD_UNITS);
+
+        // Beach Pop instruments still spawn at 5 Beach Pop without counting toward the 10-unit cap.
+        let mut bp = Panel::default();
+        bp.catalog = Some(beach_pop_catalog());
+        for id in [
+            "DA_Taric19",
+            "DA_Graves19",
+            "DA_Zac19",
+            "DA_Syndra19",
+            "DA_Renekton19",
+        ] {
+            bp.act(Add(id.into()), None, false);
+        }
+        for i in 0..5 {
+            bp.act(Add(format!("DA_Fill{i}_19")), None, false);
+        }
+        assert_eq!(bp.roll_units().count(), 10);
+        assert_eq!(
+            bp.units.iter().filter(|u| is_beach_pop_instrument(&u.api_name)).count(),
+            2
+        );
+        bp.act(Add("DA_Eleventh19".into()), None, false);
+        assert_eq!(bp.roll_units().count(), 10);
+
+        // Clicking an already-placed champion removes it and frees a slot.
+        bp.act(Add("DA_Fill0_19".into()), None, false);
+        assert_eq!(bp.roll_units().count(), 9);
+        assert!(!bp.board_full());
+        bp.act(Add("DA_Eleventh19".into()), None, false);
+        assert_eq!(bp.roll_units().count(), 10);
     }
 }

@@ -1245,8 +1245,8 @@ fn compositor_probe() {
             .map(|(id, _)| id.clone()).collect();
         ids.sort_by_key(|id| c.assets.champion_costs[id]);
         assert!(ids.len() >= 28);
-        for n in 0..28 {
-            let id = ids[n * ids.len() / 28].clone();
+        for n in 0..plan::MAX_BOARD_UNITS {
+            let id = ids[n * ids.len() / plan::MAX_BOARD_UNITS].clone();
             p.act(Action::Add(id), Some(n as u8), false);
             p.units[n].stars = Some(if n % 3 == 0 { 3 } else { 2 });
             assert_eq!(p.units[n].items.len(), 3);

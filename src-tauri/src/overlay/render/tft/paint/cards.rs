@@ -208,7 +208,12 @@ impl Canvas<'_> {
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
                 hint = if p.units.iter().any(|u| u.api_name == *id) {
                     "Click to remove from the board"
-                } else { "Click to add or drag onto a hex" }.into();
+                } else if p.board_full() {
+                    "Board full (10/10)"
+                } else {
+                    "Click to add or drag onto a hex"
+                }
+                .into();
             }
         } else if let Some(values) = breaks {
             meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
