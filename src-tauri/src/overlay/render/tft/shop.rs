@@ -1,11 +1,20 @@
-//! Offline shop experiments. A vanished offer cannot prove a purchase, and a
+//! Player shop and XP HUD. A vanished offer cannot prove a purchase, and a
 //! purchase cannot prove a merge. Only use direct, own-view star evidence.
 use super::{
-    plan::{Action, Panel},
-    vision::{normalize, read, sample, stable},
+    Bounds, Renderer, Surface, Duration, Instant, mpsc,
+    plan::Panel,
+    vision::{normalize, read, stable},
 };
+#[cfg(test)]
+use super::{plan::Action, vision::sample};
 use image::{imageops, GrayImage};
 use windows::Media::Ocr::OcrEngine;
+use windows_sys::Win32::{
+    Foundation::HWND,
+    Graphics::GdiPlus::*,
+    UI::{HiDpi::*, WindowsAndMessaging::GetForegroundWindow},
+};
+use std::result::Result::Ok;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mark {
@@ -44,6 +53,7 @@ fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> 
 
 // Compare the entire star strip, including the spaces beside it. Templates
 // must come from the same UI scale, theme and position on the player's HUD.
+#[cfg(test)]
 fn stars(strip: &GrayImage, templates: &[GrayImage; 3]) -> Option<u8> {
     if strip.width() == 0 || strip.height() == 0 {
         return None;
@@ -71,11 +81,13 @@ fn stars(strip: &GrayImage, templates: &[GrayImage; 3]) -> Option<u8> {
     matched
 }
 
+#[cfg(test)]
 #[derive(Default)]
 struct Ownership {
     previous: Option<(String, u8)>,
 }
 
+#[cfg(test)]
 impl Ownership {
     // The caller must verify the player's own view BEFORE obtaining a crop.
     // Unknown view never runs the pixel reader. Never latch a past purchase.
@@ -250,4 +262,429 @@ fn marks_only_touch_art() {
         assert!(paint(Mark::None, width, 150).pixels().all(|p| p[3] == 0));
         assert!(paint(Mark::Veil, width, 150).pixels().all(|p| p[3] == 142));
     }
+}
+
+// Coordinates in the isolated 1460 × 278 shop reference. The long gold rule
+// above the five cards measures 1116 units, one slot pitch measures 240.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Row {
+    x: i32,
+    y: i32,
+    span: i32,
+}
+
+impl Row {
+    fn px(self, n: i32) -> i32 {
+        (n * self.span + 558) / 1116
+    }
+
+    fn find(pixels: &[u32], width: usize) -> Option<Self> {
+        let height = pixels.len() / width;
+        let gold = |pixel: u32| {
+            let [b, g, r, _] = pixel.to_le_bytes();
+            (75..=165).contains(&r) && r > g && g.saturating_sub(b) > 15 && r - b >= 31
+        };
+        for (y, line) in pixels.chunks_exact(width).enumerate() {
+            if !gold(line[width / 2]) { continue; }
+            let mut start = 0;
+            for (x, pixel) in line.iter().enumerate() {
+                if gold(*pixel) {
+                    continue;
+                }
+                let span = (x - start) as i32;
+                if span >= (width as i32 / 4).max(600) {
+                    let mut row = Row { x: start as i32, y: y as i32, span };
+                    row.x -= row.px(258);
+                    row.y -= row.px(60);
+                    if row.x >= 0 && row.y >= 0 && row.x + row.px(1448) <= width as i32
+                        && row.y + row.px(250) <= height as i32
+                        && (row.x + row.px(730) - width as i32 / 2).abs() < row.px(120)
+                        && (height as i32 - row.y - row.px(250)) < row.px(100) {
+                        // A divider alone is insufficient. Verify the dark gaps
+                        // between cards at the inferred pitch before any OCR.
+                        let gaps = (0..5).filter(|i| {
+                            let x = row.x + row.px(253 + i * 240);
+                            [95, 180, 235].into_iter().all(|dy| {
+                                let y = row.y + row.px(dy);
+                                let p = pixels[y as usize * width + x as usize];
+                                (p >> 8) & 255 < 55
+                            })
+                        });
+                        if gaps.count() >= 4 { return Some(row); }
+                    }
+                }
+                start = x + 1;
+            }
+        }
+        None
+    }
+
+    fn crop(self, pixels: &[u32], width: usize, [x, y, w, h]: [i32; 4], blue: bool) -> GrayImage {
+        let left = self.x + self.px(x);
+        let top = self.y + self.px(y);
+        GrayImage::from_fn(self.px(w) as u32, self.px(h) as u32, |i, j| {
+            let pixel = pixels[(top as usize + j as usize) * width + left as usize + i as usize];
+            // Gold digits are white, the adjacent coin has little blue.
+            image::Luma([if blue { pixel as u8 } else { (pixel >> 8) as u8 }])
+        })
+    }
+}
+
+fn field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    let w = crop.width() * 64 / crop.height();
+    let mut img = imageops::resize(crop, w, 64, imageops::FilterType::Triangle);
+    for p in img.as_mut() { *p = 255 - *p; }
+    read(engine, &img).ok()
+}
+
+// Windows OCR often drops a single digit. Require four identical copies
+// of the tightly bounded numeral, including any leading digits.
+fn number(engine: &OcrEngine, crop: &GrayImage) -> Option<usize> {
+    let ink = |x: &u32| (0..crop.height()).any(|y| crop.get_pixel(*x, y)[0] > 150);
+    let left = (0..crop.width()).find(ink)?;
+    let right = (0..crop.width()).rfind(ink)? + 1;
+    let digits = imageops::crop_imm(crop, left, 0, right - left, crop.height()).to_image();
+    let pad = (crop.height() / 5).max(2);
+    let step = digits.width() + pad;
+    let mut line = GrayImage::new(4 * step + pad, digits.height());
+    for i in 0..4 {
+        imageops::replace(&mut line, &digits, (pad + i * step).into(), 0);
+    }
+    let text = field(engine, &line)?.replace(' ', "");
+    if !text.bytes().all(|c| c.is_ascii_digit()) || !(4..=12).contains(&text.len()) {
+        return None;
+    }
+    let n = &text[..text.len() / 4];
+    (n.repeat(4) == text).then(|| n.parse().ok()).flatten()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hud {
+    level: usize,
+    xp: usize,
+    goal: usize,
+    gold: usize,
+    buy: bool,
+}
+
+impl Hud {
+    fn cost(self) -> Option<usize> {
+        let [_, goal, _] = *super::tools::DATA.xp.iter().find(|r| r[0] == self.level + 1)?;
+        if !self.buy || self.goal != goal || self.xp >= goal {
+            return None;
+        }
+        Some((goal - self.xp).div_ceil(4) * 4)
+    }
+}
+
+#[derive(Default, Debug)]
+struct Reading {
+    names: [Option<String>; 5],
+    hud: Option<Hud>,
+}
+
+#[derive(Default)]
+struct Scanner {
+    last: Option<Row>,
+    previous: Reading,
+    cache: [Option<(GrayImage, String)>; 9],
+}
+
+impl Scanner {
+    fn scan(&mut self, engine: &OcrEngine, pixels: &[u32], width: usize, marks: bool) -> Option<(Row, Reading)> {
+        let row = Row::find(pixels, width);
+        if self.last != row || row.is_none() {
+            *self = Self { last: row, ..Self::default() };
+        }
+        let row = row?;
+        let mut get = |i: usize, rect, numeric| {
+            let crop = row.crop(pixels, width, rect, i == 2);
+            if let Some((old, text)) = &self.cache[i] {
+                if old == &crop { return Some(text.clone()); }
+            }
+            let text = if numeric {
+                number(engine, &crop)?.to_string()
+            } else {
+                field(engine, &crop)?
+            };
+            self.cache[i] = Some((crop, text.clone()));
+            Some(text)
+        };
+        let hud = (|| {
+            let level = get(0, [67, 20, 37, 32], true)?.parse().ok()?;
+            let bar = get(1, [154, 21, 70, 30], false)?;
+            let (xp, goal) = bar.split_once('/')?;
+            let gold = get(2, [800, 22, 70, 33], true)?.parse().ok()?;
+            let button = get(3, [28, 86, 96, 34], false)?;
+            // The button dims below 4g. A dim button with enough gold indicates
+            // that XP is unavailable, even when the ordinary label remains.
+            let enabled = row.crop(pixels, width, [28, 86, 96, 34], false).as_raw().iter().any(|&v| v > 150);
+            let buy = normalize(&button) == "buy xp" && (gold < 4 || enabled);
+            Some(Hud { level, xp: xp.trim().parse().ok()?, goal: goal.trim().parse().ok()?, gold, buy })
+        })();
+        let names = std::array::from_fn(|i| {
+            let name = if marks {
+                get(4 + i, [262 + i as i32 * 240, 214, 178, 31], false).filter(|s| !s.is_empty())
+            } else { None };
+            stable(&mut self.previous.names[i], name)
+        });
+        Some((row, Reading { names, hud: stable(&mut self.previous.hud, hud) }))
+    }
+}
+
+#[test]
+fn level_cost() {
+    let hud = Hud { level: 4, xp: 2, goal: 10, gold: 3, buy: true };
+    assert_eq!(hud.cost(), Some(8));
+    assert_eq!(Hud { xp: 0, ..hud }.cost(), Some(12));
+    assert_eq!(Hud { xp: 10, ..hud }.cost(), None);
+    assert_eq!(Hud { goal: 12, ..hud }.cost(), None);
+    assert_eq!(Hud { level: 10, ..hud }.cost(), None);
+    assert_eq!(Hud { buy: false, ..hud }.cost(), None);
+    assert_eq!(Hud { level: 1, xp: 0, goal: 2, ..hud }.cost(), Some(4));
+}
+
+#[test]
+fn calibrated_row() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    for (width, height) in [(1920, 1080), (2000, 1163), (2560, 1440)] {
+        let width = (width * 84 / 100).min(height * 3 / 2);
+        let (mut pixels, w) = fixture(width, height);
+        let mut scanner = Scanner::default();
+        let first = scanner.scan(&engine, &pixels, width as usize, true).unwrap().1;
+        assert!(first.names.iter().all(Option::is_none) && first.hud.is_none());
+        let (row, second) = scanner.scan(&engine, &pixels, width as usize, true).unwrap();
+        assert_eq!(second.names.each_ref().map(|n| n.as_deref()), [Some("Zoe"), Some("Kayn"), Some("Olaf"), None, Some("Katarina")]);
+        assert_eq!(second.hud, Some(Hud { level: 4, xp: 2, goal: 10, gold: 3, buy: true }));
+        assert!((row.x - ((width-w)/2) as i32).abs() <= 2);
+        assert!((row.px(240) - (240*height/1440) as i32).abs() <= 1);
+        let mut panel = Panel::default();
+        panel.act(Action::Add("a".into()), Some(1), false);
+        panel.settings.shop_veil = true;
+        panel.catalog = Some(serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19, "champions": {"a": {"name": "Zoe"}, "b": {"name": "Kayn"}},
+                "champion_costs": {"a": 1, "b": 1},
+                "traits": {"t": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
+            },
+            "champion_traits": {"a": {"t": 1}, "b": {"t": 1}}, "trait_breakpoints": {},
+            "item_traits": {}, "augment_tiers": {}, "legends": []
+        })).unwrap());
+        let display = Display::new(row, &second, &panel).unwrap();
+        assert_eq!(display.marks, [Mark::Pin, Mark::Veil, Mark::None, Mark::None, Mark::None]);
+        assert_eq!(display.hint, Some((8, false)));
+
+        // Blank the first name and the XP label while retaining the shop.
+        for [x, y, w, h] in [[262, 214, 178, 31], [154, 21, 70, 30]] {
+            for dy in 0..row.px(h) {
+                let start = (row.y + row.px(y) + dy) * width as i32 + row.x + row.px(x);
+                pixels[start as usize..(start + row.px(w)) as usize].fill(0);
+            }
+        }
+        let (_, changed) = scanner.scan(&engine, &pixels, width as usize, true).unwrap();
+        assert!(changed.hud.is_none() && changed.names[0].is_none());
+        assert_eq!(changed.names[1].as_deref(), Some("Kayn"));
+        pixels.fill(0);
+        assert!(scanner.scan(&engine, &pixels, width as usize, true).is_none());
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Live {
+    target: Option<(Bounds, (HWND, u32))>,
+    requests: Option<mpsc::Sender<bool>>,
+    results: Option<mpsc::Receiver<Option<(Row, Reading)>>>,
+    pending: bool,
+    sent: Option<Instant>,
+    reading: Option<(Row, Reading)>,
+    drawn: Option<Display>,
+    layer: Option<Renderer>,
+}
+
+fn watch(
+    game: Bounds,
+    hwnd: HWND,
+    pid: u32,
+    jobs: mpsc::Receiver<bool>,
+    tx: mpsc::Sender<Option<(Row, Reading)>>,
+) {
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
+    let active = || unsafe { GetForegroundWindow() == hwnd } && super::bounds(hwnd, &[pid]) == Some(game);
+    let mut scanner = Scanner::default();
+    let engine = std::sync::OnceLock::new();
+    let w = (game.width * 84 / 100).min(game.height * 3 / 2);
+    let h = game.height / 4;
+    let x = game.x + (game.width - w) / 2;
+    let y = game.y + game.height - h;
+    while let Ok(marks) = jobs.recv() {
+        let result = (|| {
+            if !active() { return None; }
+            let pixels = crate::overlay::capture::capture(x, y, w, h)?;
+            if !active() { return None; }
+            if engine.get().is_none() { Row::find(&pixels, w as usize)?; }
+            let ocr = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok());
+            let (mut row, reading) = scanner.scan(ocr.as_ref()?, &pixels, w as usize, marks)?;
+            row.x += x;
+            row.y += y;
+            Some((row, reading))
+        })();
+        if result.is_none() { scanner = Scanner::default(); }
+        if tx.send(result).is_err() { break; }
+    }
+}
+
+impl Live {
+    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool) {
+        if self.target != target {
+            *self = Self { target, ..Self::default() };
+            let Some((game, (hwnd, pid))) = target else { return };
+            let (requests, jobs) = mpsc::channel();
+            let (tx, results) = mpsc::channel();
+            self.requests = Some(requests);
+            self.results = Some(results);
+            let handle = hwnd as usize;
+            if let Err(e) = std::thread::Builder::new().name("tft-shop".into()).spawn(move || {
+                watch(game, handle as HWND, pid, jobs, tx);
+            }) {
+                eprintln!("TFT shop worker: {e}");
+            }
+        }
+        let (Some(requests), Some(results)) = (&self.requests, &self.results) else { return };
+        let mut changed = dirty;
+        if let Ok(result) = results.try_recv() {
+            self.pending = false;
+            self.reading = result;
+            changed = true;
+        }
+        if self.sent.is_some_and(|t| t.elapsed() > Duration::from_millis(500)) {
+            self.reading = None;
+            changed = true;
+        }
+        if !self.pending && self.sent.is_none_or(|t| t.elapsed() >= Duration::from_millis(300)) {
+            self.pending = requests.send(panel.settings.shop_marks && !panel.units.is_empty()).is_ok();
+            self.sent = Some(Instant::now());
+        }
+        if !changed { return; }
+        let next = self.reading.as_ref().and_then(|(row, reading)| Display::new(*row, reading, panel));
+        if next == self.drawn { return; }
+        self.drawn = next;
+        if let Some(display) = next {
+            if let Err(e) = display.show(&mut self.layer) {
+                self.layer = None;
+                eprintln!("TFT shop layer: {e}");
+            }
+        } else if let Some(layer) = &mut self.layer {
+            layer.hide();
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Display {
+    row: Row,
+    marks: [Mark; 5],
+    hint: Option<(usize, bool)>,
+}
+
+impl Display {
+    fn new(row: Row, reading: &Reading, panel: &Panel) -> Option<Self> {
+        let marks = reading.names.each_ref().map(|name| {
+            let id = name.as_ref().and_then(|name| {
+                let c = panel.catalog.as_ref()?;
+                identify(c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
+                    .map(|(id, a)| (id.as_str(), a.name.as_str())), name)
+            });
+            mark(panel, id, None)
+        });
+        let hint = reading.hud.and_then(|hud| hud.cost().map(|cost| (cost, hud.gold >= cost)));
+        (marks != [Mark::None; 5] || hint.is_some()).then_some(Self { row, marks, hint })
+    }
+
+    fn show(self, layer: &mut Option<Renderer>) -> Result<(), String> {
+        if layer.is_none() { *layer = Some(Renderer::new()?); }
+        let r = layer.as_mut().unwrap();
+        let row = self.row;
+        let hint_w = row.px(100).max(68);
+        let b = Bounds {
+            x: row.x - hint_w,
+            y: row.y + row.px(78),
+            width: row.px(1448) + hint_w,
+            height: row.px(130),
+        };
+        let s = super::layer_surface(r, b)?;
+        unsafe { super::status(GdipGraphicsClear(s.graphics, 0))?; }
+        for (i, mark) in self.marks.into_iter().enumerate() {
+            if mark == Mark::None { continue; }
+            let x = hint_w + row.px(262 + i as i32 * 240);
+            draw_mark(s, mark, x, row.px(220), b.height)?;
+        }
+        if let Some((cost, affordable)) = self.hint {
+            let h = row.px(32).max(22) as f32;
+            let y = row.px(38) as f32 - h / 2.;
+            let w = (hint_w - 3) as f32;
+            s.rounded(RectF { X: 0., Y: y, Width: w, Height: h }, 3., super::paint::DEEP_WELL, None)?;
+            let font = s.tft_text.as_ref().unwrap();
+            font.line([0., y, w, h], &format!("{cost}g to lvl"), row.px(17).max(12) as f32,
+                true, true, super::paint::xp_color(affordable)).map_err(|e| e.to_string())?;
+            unsafe { super::status(GdipFlush(s.graphics, FlushIntentionSync))?; }
+            font.flush(s.dc, b.width, b.height).map_err(|e| e.to_string())?;
+        }
+        super::show_layer(r, b)
+    }
+}
+
+fn draw_mark(s: &Surface, mark: Mark, x: i32, w: i32, h: i32) -> Result<(), String> {
+    let mut pixels = paint(mark, w as u32, h as u32);
+    for p in pixels.pixels_mut() { p.0.swap(0, 2); }
+    unsafe {
+        let mut image = std::ptr::null_mut();
+        super::status(GdipCreateBitmapFromScan0(w, h, w * 4, 0x0026_200A, pixels.as_mut_ptr(), &mut image))?;
+        let result = super::status(GdipDrawImageRectI(s.graphics, image.cast(), x, 0, w, h));
+        GdipDisposeImage(image.cast());
+        result
+    }
+}
+
+#[cfg(test)]
+fn fixture(width: u32, height: u32) -> (Vec<u32>, u32) {
+    let img = image::load_from_memory(include_bytes!("shop.png")).unwrap();
+    let w = 1460 * height / 1440;
+    let h = 278 * height / 1440;
+    let scaled = img.resize_exact(w, h, imageops::FilterType::Triangle).to_rgb8();
+    let mut pixels = vec![0; (width * (height / 4)) as usize];
+    for (x, y, p) in scaled.enumerate_pixels() {
+        pixels[((height/4-h+y)*width+(width-w)/2+x) as usize] = u32::from_be_bytes([0,p[0],p[1],p[2]]);
+    }
+    (pixels, w)
+}
+
+#[test]
+#[ignore = "Run alone for off-screen native panel and shop OCR measurements"]
+fn shop_probe() {
+    use crate::overlay::probe::cpu_ms;
+    let mut panel = Renderer::create(true).unwrap();
+    let game = Bounds { x: -20000, y: -20000, width: 2560, height: 1440 };
+    super::present(&mut panel, &Panel::default(), &mut super::Input::default(), game).unwrap();
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let mut scanner = Scanner::default();
+    let (pixels, _) = fixture(2150, 1440);
+    let mut layer = None;
+    scanner.scan(&engine, &pixels, 2150, true).unwrap();
+    let (mut row, reading) = scanner.scan(&engine, &pixels, 2150, true).unwrap();
+    row.x += game.x;
+    row.y += game.y;
+    Display {
+        row,
+        marks: [Mark::Pin, Mark::Veil, Mark::Pin, Mark::None, Mark::Veil],
+        hint: Some((reading.hud.unwrap().cost().unwrap(), false)),
+    }.show(&mut layer).unwrap();
+    let start = Instant::now();
+    let before = cpu_ms();
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(scanner.scan(&engine, &pixels, 2150, true).is_some());
+    }
+    let pct = (cpu_ms() - before) / start.elapsed().as_secs_f64() / 10.;
+    println!("unchanged shop: {pct:.3}% of one core");
+    crate::overlay::probe::measure("native panel + warm OCR + shop layer");
 }

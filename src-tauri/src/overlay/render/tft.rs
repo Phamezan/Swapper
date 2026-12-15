@@ -1170,6 +1170,12 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         }
         return Ok(());
     }
+    let surface = layer_surface(r, b)?;
+    paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
+    show_layer(r, b)
+}
+
+fn layer_surface(r: &mut Renderer, b: Bounds) -> Result<&Surface, String> {
     if r.surface
         .as_ref()
         .is_none_or(|s| s.width != b.width || s.height != b.height)
@@ -1182,8 +1188,11 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         });
         r.surface = Some(surface);
     }
+    Ok(r.surface.as_ref().unwrap())
+}
+
+fn show_layer(r: &mut Renderer, b: Bounds) -> Result<(), String> {
     let surface = r.surface.as_ref().unwrap();
-    paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
     unsafe {
         let alpha = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -1277,6 +1286,8 @@ impl GameWindow {
 
 fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
     let mut window = GameWindow::default();
+    let mut shop = shop::Live::default();
+    let mut shop_clear = false;
     let mut last = None;
     let mut renderer = None;
     let mut input = Input::default();
@@ -1299,6 +1310,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             _ => (),
         }
         let mut game = window.active(unsafe { GetForegroundWindow() });
+        let active = game;
         if PREVIEW && game.is_none() {
             game = last.or_else(|| Some(desktop()));
         }
@@ -1313,6 +1325,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             (tx, updates) = mpsc::channel();
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
+            shop = shop::Live::default();
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
             }
@@ -1393,7 +1406,11 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);
+            let l = layout_for(game, &panel, input.puck_expanded(&panel));
+            shop_clear = l.y + (l.hit_h as f32 * l.scale).ceil() as i32 <= game.y + game.height * 3 / 4;
         }
+        let target = active.zip(window.verified).filter(|_| shop_clear);
+        shop.poll(target, &panel, dirty);
         settings.position = panel.settings.position;
         settings.minimized = panel.minimized;
         if input.moving.is_some() {
@@ -1404,10 +1421,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     }
 }
 
-// Keep screen reading out of release builds until full-frame calibration passes.
-#[cfg(test)]
 mod shop;
-#[cfg(test)]
 mod vision;
 
 fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Layout) -> Result<(), String> {
