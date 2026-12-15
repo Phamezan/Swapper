@@ -9,6 +9,58 @@ fn grade(c: &Comp) -> &str {
     c.tier.as_deref().unwrap_or("X")
 }
 
+pub(super) fn is_tiered_source(source: Source) -> bool {
+    source != Source::Experimental
+}
+
+/// Badge text and tone for a comp when shown alongside tiered sources (e.g. merged Explorer Teams or detail header).
+pub(super) fn comp_badge_label(c: &Comp) -> Option<(&str, u32)> {
+    if c.source == Source::Experimental {
+        return Some(("Exp", MUTED));
+    }
+    c.tier.as_deref().map(|tier| (tier, tone(tier)))
+}
+
+fn order_comp_rows<'a>(
+    rows: &mut Vec<&'a Comp>,
+    provider: Source,
+    catalog: Option<&crate::tft::model::Catalog>,
+    held: &crate::tft::items::HeldItems,
+) {
+    let filtering = !held.is_empty() && catalog.is_some();
+    if is_tiered_source(provider) {
+        if filtering {
+            if let Some(catalog) = catalog {
+                rows.sort_by_key(|c| {
+                    let score = item_start_match(c, held, catalog).map_or(0, |m| m.score);
+                    (std::cmp::Reverse(score), tier_order(grade(c)))
+                });
+                rows.retain(|c| item_start_match(c, held, catalog).is_some());
+            }
+        } else {
+            rows.sort_by_key(|c| tier_order(grade(c)));
+        }
+    } else {
+        let cmp_exp = |a: &Comp, b: &Comp| {
+            let da = a.found_at.as_deref().filter(|s| !s.is_empty());
+            let db = b.found_at.as_deref().filter(|s| !s.is_empty());
+            db.cmp(&da).then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+        };
+        if filtering {
+            if let Some(catalog) = catalog {
+                rows.retain(|c| item_start_match(c, held, catalog).is_some());
+                rows.sort_by(|a, b| {
+                    let sa = item_start_match(a, held, catalog).map_or(0, |m| m.score);
+                    let sb = item_start_match(b, held, catalog).map_or(0, |m| m.score);
+                    sb.cmp(&sa).then_with(|| cmp_exp(a, b))
+                });
+            }
+        } else {
+            rows.sort_by(|a, b| cmp_exp(a, b));
+        }
+    }
+}
+
 struct ChangeChip {
     label: String,
     icon: Option<Glyph>,
@@ -79,8 +131,12 @@ impl Canvas<'_> {
             let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                 return self.empty(100);
             };
-            self.badge([42, 53, 28, 24], grade(c), None, tone(grade(c)))?;
-            self.text([72, 44, 177, 42], &c.name, 16, true, INK, false)?;
+            let mut title_x = 46;
+            if let Some((label, color)) = comp_badge_label(c) {
+                let w = self.badge([42, 53, 44, 24], label, None, color)?;
+                title_x = 42 + w + 6;
+            }
+            self.text([title_x, 44, (249 - title_x).max(80), 42], &c.name, 16, true, INK, false)?;
             let action = if p.pin_failed { "Retry pin" } else if p.settings.team_planner { "Pin to planner" } else { "Pin" };
             if p.pin.as_ref() == Some(&c.id) && !p.pin_failed {
                 self.badge([296, 52, 82, 26], "Pinned", Some(Glyph::Pin), MUTED)?;
@@ -176,27 +232,22 @@ impl Canvas<'_> {
         self.sources(provider)?;
         let skill = format!("Items · {}", p.held_items.len());
         self.filter_chip([width - 196, 51, 86, 28], &skill, ItemStart(!p.item_start_open), None, p.item_start_open)?;
+        let tiered = is_tiered_source(provider);
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
-        let filtering = !p.held_items.is_empty() && p.catalog.is_some();
-        if filtering {
-            if let Some(catalog) = p.catalog.as_ref() {
-                rows.sort_by_key(|c| {
-                    let score = item_start_match(c, &p.held_items, catalog).map_or(0, |m| m.score);
-                    (std::cmp::Reverse(score), tier_order(grade(c)))
-                });
-                rows.retain(|c| item_start_match(c, &p.held_items, catalog).is_some());
-            }
-        } else {
-            rows.sort_by_key(|c| tier_order(grade(c)));
-        }
+        order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
         if p.overview {
-            self.search_at([485, 96, width - 485 - if p.pin_failed { 148 } else { 13 }, 32])?;
+            let search_x = if tiered { 485 } else { 13 };
+            self.search_at([search_x, 96, width - search_x - if p.pin_failed { 148 } else { 13 }, 32])?;
         } else {
             self.search(93, width - if p.pin_failed { 148 } else { 26 })?;
         }
-        self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
-        rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
-        let mut list_top = 168;
+        if tiered {
+            self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
+            rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
+        } else {
+            rows.retain(|c| matches_comp(p, c));
+        }
+        let mut list_top = if tiered { 168 } else { 134 };
         if p.item_start_open && !p.overview && p.comp_detail.is_none() {
             list_top += self.item_start_drawer(list_top, width)?;
         }
@@ -207,20 +258,52 @@ impl Canvas<'_> {
             return self.empty(184);
         }
         if p.overview {
-            return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true));
+            if tiered {
+                return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true));
+            }
+            return self.flat_overview(&rows);
         } else {
             let per = ((self.height - list_top) / 68).max(1) as usize;
             let start = self.scroll_start(list_top, rows.len(), per);
             let mut last = None;
             for (j, c) in rows.iter().skip(start).take(per).enumerate() {
                 let y = list_top + j as i32 * 68;
-                let tier = grade(c);
-                self.tier_edge(y, 68, tier, last != Some(tier))?;
-                self.comp_row(c, [2, y, 422, 68], false)?;
-                last = Some(tier);
+                if tiered {
+                    let tier = grade(c);
+                    self.tier_edge(y, 68, tier, last != Some(tier))?;
+                    last = Some(tier);
+                }
+                self.comp_row(c, [2, y, 422, 68], false, tiered)?;
             }
         }
         Ok(())
+    }
+
+    fn flat_overview(&mut self, rows: &[&Comp]) -> Result<(), String> {
+        let width = self.panel.width();
+        let room = self.height - GRID_TOP - FOOTER;
+        let counts = [rows.len()];
+        let (cols, pitch) = grid(&counts, room, true);
+        let lines = rows.len().div_ceil(cols);
+        let visible = (room / pitch).max(1) as usize;
+        let skip = self.scroll_start(GRID_TOP, lines, visible);
+        let first = (skip * cols).min(rows.len());
+        let take = (rows.len() - first).min(((self.height - FOOTER - GRID_TOP) / pitch).max(1) as usize * cols);
+        let left = |col: usize| 13 + (width - 26) * col as i32 / cols as i32;
+        self.fill([2, GRID_TOP, width - 4, 1], LINE)?;
+        for (i, row) in rows[first..first + take].iter().enumerate() {
+            let col = i % cols;
+            let top = GRID_TOP + (i / cols) as i32 * pitch;
+            self.comp_row(row, [left(col), top, left(col + 1) - left(col), pitch], true, false)?;
+        }
+        let foot = self.height - FOOTER;
+        self.fill([2, foot, width - 4, 1], LINE)?;
+        let range = if take < rows.len() { format!("{}–{} of ", first + 1, first + take) } else { String::new() };
+        let more = if first + take < rows.len() { " · Scroll for more ↓" } else { "" };
+        self.label([15, foot, 300, FOOTER], &format!("{range}{} comps", rows.len()), 12, MUTED, false)?;
+        let hint = format!("Hover for board · Click to pin{more}");
+        let w = self.font()?.width(&hint, self.px(12)).map_err(|e| e.to_string())? / self.scale;
+        self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], &hint, 12, MUTED, false)
     }
 
     pub(super) fn tier_edge(&self, y: i32, h: i32, tier: &str, first: bool) -> Result<(), String> {
@@ -309,7 +392,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool) -> Result<(), String> {
+    fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool, tiered: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
@@ -340,10 +423,13 @@ impl Canvas<'_> {
             g.feedback(self.rect(b), &Pin(c.id.clone()))?;
         }
         self.fill([x, y, w, 1], 0x20ffffff)?;
+        let lead_x = if tiered { 41 } else { 13 };
+        let text_x = if tiered { 95 } else { 67 };
+        let text_w = if tiered { 184 } else { 212 };
         if let Some(lead) = units.first() {
-            self.cost_slot([41, y+12, 44, 44], &lead.api_name)?;
+            self.cost_slot([lead_x, y+12, 44, 44], &lead.api_name)?;
             for (j, id) in lead.items.iter().take(3).enumerate() {
-                self.icon([95+j as i32*17, y+45, 15, 15], id)?;
+                self.icon([text_x+j as i32*17, y+45, 15, 15], id)?;
             }
         }
         for (j, u) in units.iter().skip(1).take(2).enumerate() {
@@ -354,21 +440,21 @@ impl Canvas<'_> {
             let gap = 6;
             let chip_h = 19;
             let chip_w = self.badge_width(&chip.label, chip.icon, 64, chip_h)?;
-            let room = (184 - chip_w - gap).max(0);
+            let room = (text_w - chip_w - gap).max(0);
             let width = self.font()?.width(&c.name, self.px(14)).map_err(|e| e.to_string())?;
             let drawn = ((width / self.scale).ceil() as i32).min(room);
-            self.text([95, y+6, room, 20], &c.name, 14, true, name_color, false)?;
-            self.badge([95 + drawn + gap, y+6, 64, chip_h], &chip.label, chip.icon, chip.color)?;
+            self.text([text_x, y+6, room, 20], &c.name, 14, true, name_color, false)?;
+            self.badge([text_x + drawn + gap, y+6, 64, chip_h], &chip.label, chip.icon, chip.color)?;
         } else {
-            self.text([95, y+6, 184, 20], &c.name, 14, true, name_color, false)?;
+            self.text([text_x, y+6, text_w, 20], &c.name, 14, true, name_color, false)?;
         }
-        self.comp_badge([95, y+25, 184, 18], c)?;
+        self.comp_badge([text_x, y+25, text_w, 18], c)?;
         if let Some(catalog) = p.catalog.as_ref().filter(|_| !p.held_items.is_empty()) {
             if let Some(hit) = item_start_match(c, &p.held_items, catalog) {
                 let item = name(p, &hit.item);
                 let unit = name(p, &hit.unit);
                 let note = format!("{item} → {unit}{}", if hit.alt { " · alt" } else { "" });
-                self.label([95, y+44, 260, 18], &note, 12, if hit.alt { GOLD } else { MUTED }, false)?;
+                self.label([text_x, y+44, 260, 18], &note, 12, if hit.alt { GOLD } else { MUTED }, false)?;
             }
         }
         if pinned || hot {
@@ -419,6 +505,35 @@ fn comp_change_chip_labels_previous_tier() {
     assert!(change_chip(plain.change.as_ref()).is_none());
     let missing = comp(Some(serde_json::json!({"kind": "up", "prev_tier": null, "since": 1})));
     assert!(change_chip(missing.change.as_ref()).is_none());
+}
+
+#[test]
+fn experimental_comps_order_flat_newest_first_and_badge_as_exp() {
+    assert!(!is_tiered_source(Source::Experimental));
+    assert!(is_tiered_source(Source::TftAcademy));
+
+    let mk = |id: &str, name: &str, source: &str, tier: &str, found_at: Option<&str>| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "tier": tier, "source": source,
+            "source_url": "", "units": [], "found_at": found_at
+        }))
+        .unwrap()
+    };
+    let comps = [
+        mk("e1", "Zebra", "experimental", "X", Some("2026-04-10")),
+        mk("e2", "Alpha Undated", "experimental", "X", None),
+        mk("e3", "Beta Tie", "experimental", "X", Some("2026-04-14")),
+        mk("e4", "Alpha Tie", "experimental", "X", Some("2026-04-14")),
+        mk("e5", "Newest", "experimental", "X", Some("2026-04-15")),
+    ];
+    let mut rows: Vec<&Comp> = comps.iter().collect();
+    order_comp_rows(&mut rows, Source::Experimental, None, &Default::default());
+    let ids: Vec<&str> = rows.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec!["e5", "e4", "e3", "e1", "e2"]);
+
+    assert_eq!(comp_badge_label(&comps[0]), Some(("Exp", MUTED)));
+    let tiered_comp = mk("a1", "Jazz Jhin", "TFTAcademy", "S", None);
+    assert_eq!(comp_badge_label(&tiered_comp), Some(("S", tone("S"))));
 }
 
 #[test]

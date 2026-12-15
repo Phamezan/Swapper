@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, itemFamily, itemFamilyIds, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, sortExperimentalGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -379,4 +379,29 @@ test("item start matches components, completed, radiant base, artifact, emblem a
   assert.equal(itemStartMatch(base, { DA_Component_BFSword: 1, DA_Artifact_StatikkShiv: 1 }, assets)?.score, 2);
   assert.equal(itemStartNote(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets), assets), "Guinsoo's Rageblade → Vayne · alt");
   assert.deepEqual(carryBuildOptions(base).map(row => row.alt.api_name), ["DA_Vayne19"]);
+});
+
+test("Experimental source is untiered and sorts flat newest-first by found_at then name", () => {
+  assert.equal(isTieredSource("Experimental"), false);
+  assert.equal(isTieredSource("TFTAcademy"), true);
+  assert.equal(isTieredSource("MetaTFT"), true);
+
+  const exp = (id, name, found_at, change = null) => ({
+    ...comp(id, name, "X", unit("v"), "Experimental"),
+    found_at,
+    change,
+  });
+  const rows = [
+    exp("e1", "Zebra Board", "2026-04-10"),
+    exp("e2", "Alpha Undated", null),
+    exp("e3", "Beta Tie", "2026-04-14"),
+    exp("e4", "Alpha Tie", "2026-04-14", { kind: "new", prev_tier: null, since: 1 }),
+    exp("e5", "Newest Timestamp", "2026-04-15T12:00:00Z"),
+    exp("e6", "Omega Undated", undefined),
+  ];
+  const sorted = sortExperimentalGroups(compGroups(rows));
+  assert.deepEqual(sorted.map(g => g.comp.id), ["e5", "e4", "e3", "e1", "e2", "e6"]);
+  assert.deepEqual(compChangeChip(sorted[1].comp), {
+    kind: "new", label: "New", ariaLabel: "New comp", prevTier: null,
+  });
 });

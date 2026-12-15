@@ -131,6 +131,24 @@ export function tierGroup(comp: Comp): Tier {
   return TIERS.find(value => value === tier) ?? "X";
 }
 
+export function isTieredSource(source: Source): boolean {
+  return source !== "Experimental";
+}
+
+function foundAtTime(value?: string | null): number {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+}
+
+/** Flat sort for untiered Experimental comps: newest `found_at` first, then alphabetical by name. */
+export function sortExperimentalGroups(groups: CompGroup[]): CompGroup[] {
+  return [...groups].sort((a, b) => {
+    const diff = foundAtTime(b.comp.found_at) - foundAtTime(a.comp.found_at);
+    return diff !== 0 ? diff : a.comp.name.localeCompare(b.comp.name);
+  });
+}
+
 export function tierLabel(tier: Tier, source: Source) {
   return tier !== "X" ? `${tier} tier` : source === "TFTAcademy" ? "Situational" : source === "Experimental" ? "Experimental" : "Other comps";
 }
