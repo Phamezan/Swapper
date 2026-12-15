@@ -353,6 +353,67 @@ impl<'a> Canvas<'a> {
         self.label([x+22,y,w-22,h], hint, 12, MUTED, false)
     }
 
+    fn brand_tile(&self, b: Box2, hot: bool) -> Result<(), String> {
+        let fill = if hot {
+            mix_rgb(SAGE, BRAND_INK, 41)
+        } else {
+            mix_rgb(BRAND_INK, RAISED, 224)
+        };
+        let rim = if hot {
+            SAGE
+        } else {
+            mix_rgb(SAGE, DEEP_WELL, 133)
+        };
+        self.slab(b, 6, fill, Some(rim))?;
+        self.fill([b[0] + 5, b[1] + 1, b[2] - 10, 1], HIGHLIGHT)?;
+        self.glyph(inset(b, 5), Glyph::Brand, SAGE)
+    }
+
+    fn corner_pip(&self, b: Box2, glyph: Glyph, inside: bool) -> Result<(), String> {
+        let pip = if inside {
+            [b[0] + b[2] - 11, b[1] + b[3] - 11, 13, 13]
+        } else {
+            [b[0] + b[2] - 9, b[1] + b[3] - 9, 13, 13]
+        };
+        self.slab(pip, 3, WELL, Some(SAGE))?;
+        self.glyph(inset(pip, 2), glyph, SAGE)
+    }
+
+    pub(super) fn puck(&mut self) -> Result<(), String> {
+        let expanded = self.hover == Some(ToggleMini) || self.gutter > 0;
+        let w = if expanded { PUCK_HOVER } else { PUCK_IDLE };
+        let b = [0, 0, w, PUCK_HEIGHT];
+        let _ = self.hit(b, ToggleMini);
+        if expanded {
+            self.pane(b, 8, BASE, Some(SAGE))?;
+            // 6-dot drag grip on the left (2 cols x 3 rows).
+            for row in 0..3 {
+                for col in 0..2 {
+                    self.fill([7 + col * 5, 11 + row * 5, 2, 2], TEXT_3)?;
+                }
+            }
+            let tile = [20, 4, 28, 28];
+            self.brand_tile(tile, true)?;
+            self.corner_pip(tile, Glyph::Next, true)?;
+            let tip_w = PUCK_TIP_W;
+            let tip_x = if self.offset > 0 { w - tip_w } else { 0 };
+            let tip = [tip_x, PUCK_HEIGHT + 6, tip_w, 26];
+            self.slab(tip, 6, RAIL, Some(LINE_2))?;
+            self.text(
+                [tip[0] + 8, tip[1], tip[2] - 16, tip[3]],
+                "Click restore bar · Drag grip to move",
+                12,
+                false,
+                MUTED,
+                true,
+            )?;
+        } else {
+            self.pane(b, 8, (DEEP_WELL & 0x00ff_ffff) | 0xc200_0000, Some(LINE_3))?;
+            self.brand_tile([4, 4, 28, 28], false)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn dock(&mut self) -> Result<(), String> {
         let p = self.panel;
         let width = p.width();
@@ -360,7 +421,12 @@ impl<'a> Canvas<'a> {
         self.pane(b, 8, 0xff101119, Some(0xff50606b))?;
         self.pane([2, 2, width - 4, BAR - 3], 7, BASE, None)?;
         self.pane([2, 34, width - 4, BAR - 10], 0, BASE, None)?;
-        self.socket([8, 8, 28, 28], None, None, Glyph::Brand)?;
+        let brand_box = [8, 8, 28, 28];
+        let brand_hot = self.hit(brand_box, ToggleMini);
+        self.brand_tile(brand_box, brand_hot)?;
+        if brand_hot {
+            self.corner_pip(brand_box, Glyph::Back, false)?;
+        }
         self.slab([43, 2, width - 48, 40], 6, DEEP_WELL, Some(LINE_1))?;
         self.fill([48, 3, width - 58, 1], 0x99000000)?;
 
@@ -426,6 +492,20 @@ impl<'a> Canvas<'a> {
                     self.text([b[0] + 10, top + j as i32 * 18, b[2] - 20, 18], line, 13, true, INK, true)?;
                 }
                 Ok(())
+            }
+            ToggleMini => {
+                let p = self.panel;
+                let label = "Shrink to icon · Drag bar to move";
+                let tip_w = 216;
+                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
+                let y = if anchor[1] < BAR {
+                    BAR + 4
+                } else {
+                    (anchor[1] - 30).max(4)
+                };
+                self.flush()?;
+                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
+                self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
             _ => Ok(()),
         }

@@ -33,10 +33,14 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
         return Ok(false);
     }
     let target = dir.join(format!("{id}.json"));
+    let mut already_finished = false;
     if let Ok(stored) = fs::read(&target) {
         let stored = serde_json::from_slice::<serde_json::Value>(&stored).unwrap_or_default();
-        if finished(&stored) && game_length(&stored) >= game_length(&game) {
-            return Ok(false);
+        if finished(&stored) {
+            already_finished = true;
+            if game_length(&stored) >= game_length(&game) {
+                return Ok(false);
+            }
         }
     }
     fs::create_dir_all(dir)?;
@@ -44,7 +48,7 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
     let partial = target.with_extension("tmp");
     fs::write(&partial, bytes)?;
     fs::rename(partial, target)?;
-    Ok(true)
+    Ok(!already_finished)
 }
 
 fn record_game(
@@ -182,6 +186,16 @@ mod tests {
             fs::write(&source, r#"{"gameId":11}"#).unwrap();
             record_game(&source, &dir, &mut pending, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+
+            // A longer mid-game/post-elimination write for the same finished gameId must not clear a newer pin again.
+            crate::tft::tft_pinned_comp_set(next.clone()).unwrap();
+            fs::write(
+                &source,
+                r#"{"gameId":11,"statsBlock":{"gameLengthSeconds":2100,"players":[{"ffaStanding":4}]}}"#,
+            )
+            .unwrap();
+            record_game(&source, &dir, &mut pending, clear).unwrap();
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), next);
         });
     }
 }

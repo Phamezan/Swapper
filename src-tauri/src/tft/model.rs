@@ -129,7 +129,7 @@ pub(crate) struct ChampionCard {
     pub stats: Option<ChampionStats>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Unit {
     #[serde(alias = "champion")]
     pub api_name: String,

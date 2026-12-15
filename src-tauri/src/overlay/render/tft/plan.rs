@@ -1,6 +1,19 @@
 use crate::overlay::TftSettings;
 use crate::tft::{auto_place, model::*};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub(super) struct SavedPlan {
+    pub pin: Option<String>,
+    pub units: Vec<Unit>,
+    pub edited: bool,
+    #[serde(default)]
+    pub folded: Option<bool>,
+}
+
+const PLAN_FILE: &str = "tft-planner.json";
+pub(super) const MAX_BOARD_UNITS: usize = 10;
 
 // Set 19 Beach Pop (DA_OceanSong19): 3 -> 1 instrument, 5 -> 2 instruments, 7 -> still 2 (Ocean Breeze).
 pub(super) const BEACH_POP_TRAIT: &str = "DA_OceanSong19";
@@ -104,6 +117,7 @@ pub(super) enum Action {
     Explore(super::stats::Edit),
     FilterPage(usize),
     Fold,
+    ToggleMini,
     Guide(bool),
     Cost(Option<u8>),
     Overview(bool),
@@ -130,6 +144,7 @@ pub(super) struct Panel {
     pub settings: TftSettings,
     pub tab: Tab,
     pub folded: bool,
+    pub minimized: bool,
     pub guide_open: bool,
     pub item_slot: Option<(u8, usize)>,
     pub reset_until: Option<std::time::Instant>,
@@ -192,7 +207,7 @@ impl Panel {
     }
 
     pub fn picker_open(&self) -> bool {
-        !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
+        !self.minimized && !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
     }
 
     pub fn playable(&self, id: &str) -> bool {
@@ -201,6 +216,10 @@ impl Panel {
 
     pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
         self.units.iter().filter(|u| self.playable(&u.api_name))
+    }
+
+    pub fn board_full(&self) -> bool {
+        self.roll_units().count() >= MAX_BOARD_UNITS
     }
 
     pub fn carousel(&self) -> Vec<&str> {
@@ -225,6 +244,90 @@ impl Panel {
         self.pin = pin;
         self.guide_open = false;
         self.restore();
+    }
+
+    /// Applies an external `tft-pinned-comp.json` change without wiping an active in-game board.
+    /// Returns the comp ID to fetch if a new comp guide needs to be loaded.
+    pub fn apply_external_pin(&mut self, pin: Option<String>) -> Option<String> {
+        if pin == self.pin {
+            return None;
+        }
+        match pin {
+            Some(id) => {
+                self.load_pin(Some(id.clone()));
+                Some(id)
+            }
+            None => {
+                self.pin = None;
+                self.guide = None;
+                self.guide_open = false;
+                if !self.edited && self.units.is_empty() {
+                    self.restore();
+                }
+                None
+            }
+        }
+    }
+
+    pub(super) fn plan_snapshot(&self) -> SavedPlan {
+        SavedPlan {
+            pin: self.pin.clone(),
+            units: self.units.clone(),
+            edited: self.edited,
+            folded: Some(self.folded),
+        }
+    }
+
+    pub(super) fn save_plan(&self) {
+        let Ok(root) = crate::vault::data_root() else {
+            return;
+        };
+        let path = root.join(PLAN_FILE);
+        if self.units.is_empty() && self.pin.is_none() && !self.edited {
+            let _ = std::fs::remove_file(path);
+            return;
+        }
+        let Ok(bytes) = serde_json::to_vec(&self.plan_snapshot()) else {
+            return;
+        };
+        let pending = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+        let result = (|| -> std::io::Result<()> {
+            std::fs::create_dir_all(&root)?;
+            std::fs::write(&pending, bytes)?;
+            std::fs::rename(&pending, &path)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(pending);
+        }
+    }
+
+    pub(super) fn clear_saved_plan() {
+        if let Ok(root) = crate::vault::data_root() {
+            let _ = std::fs::remove_file(root.join(PLAN_FILE));
+        }
+    }
+
+    /// Restores the persisted in-game plan after an app restart. Returns `true` if a plan was loaded.
+    pub(super) fn load_saved_plan(&mut self) -> bool {
+        let Ok(root) = crate::vault::data_root() else {
+            return false;
+        };
+        let Ok(bytes) = std::fs::read(root.join(PLAN_FILE)) else {
+            return false;
+        };
+        let Ok(saved) = serde_json::from_slice::<SavedPlan>(&bytes) else {
+            return false;
+        };
+        if saved.units.is_empty() && saved.pin.is_none() && !saved.edited {
+            return false;
+        }
+        self.pin = saved.pin;
+        self.units = saved.units;
+        self.edited = saved.edited;
+        if let Some(folded) = saved.folded {
+            self.folded = folded;
+        }
+        true
     }
 
     pub fn restore(&mut self) {
@@ -321,7 +424,10 @@ impl Panel {
     // A roster drop on an occupied hex uses normal auto-placement. Preview
     // that exact result instead of promising to replace the current occupant.
     pub fn add_target(&self, id: &str, cell: u8) -> Option<u8> {
-        if self.units.len() >= 28 || self.units.iter().any(|u| u.api_name == id) {
+        if self.units.len() >= 28
+            || self.units.iter().any(|u| u.api_name == id)
+            || (self.playable(id) && self.board_full())
+        {
             return None;
         }
         if self.at(cell).is_none() {
@@ -331,7 +437,7 @@ impl Panel {
         team.push(Unit {
             api_name: id.into(),
             items: vec![],
-            stars: Some(2),
+            stars: None,
             board_index: None,
         });
         auto_place(&mut team, None, self.catalog.as_ref());
@@ -419,7 +525,14 @@ impl Panel {
                 self.stats.edit(edit);
             }
             Fold => {
-                self.folded = !self.folded;
+                if self.minimized {
+                    self.minimized = false;
+                } else {
+                    self.folded = !self.folded;
+                }
+            }
+            ToggleMini => {
+                self.minimized = !self.minimized;
             }
             Cost(cost) => {
                 self.cost = cost;
@@ -525,6 +638,7 @@ impl Panel {
                 }
                 self.tier = None;
                 self.kind = None;
+                self.minimized = false;
                 self.folded = false;
                 self.tab = tab;
                 self.guide_open = false;
@@ -585,7 +699,7 @@ impl Panel {
                     }
                     return;
                 }
-                if self.units.len() >= 28 {
+                if self.units.len() >= 28 || (self.playable(&id) && self.board_full()) {
                     return;
                 }
                 let items = self
@@ -598,7 +712,7 @@ impl Panel {
                 self.units.push(Unit {
                     api_name: id,
                     items,
-                    stars: Some(2),
+                    stars: None,
                     board_index,
                 });
                 auto_place(&mut self.units, None, self.catalog.as_ref());
@@ -677,9 +791,7 @@ mod tests {
         assert!(p.units.is_empty());
     }
 
-    #[test]
-    fn beach_pop_spawns_and_removes_instruments_across_breakpoints_without_duplicates() {
-        let mut p = Panel::default();
+    fn beach_pop_catalog() -> Catalog {
         let beach_units = [
             "DA_Taric19",
             "DA_Zoe19",
@@ -700,34 +812,55 @@ mod tests {
         champs.insert("DA_Vayne19".into(), serde_json::json!({"name": "Vayne"}));
         costs.insert("DA_Vayne19".into(), serde_json::json!(4));
         champ_traits.insert("DA_Vayne19".into(), serde_json::json!({"DA_Trickshot19": 1}));
+        for i in 0..10 {
+            let id = format!("DA_Unit{i}_19");
+            champs.insert(id.clone(), serde_json::json!({"name": &id}));
+            costs.insert(id.clone(), serde_json::json!(2));
+            champ_traits.insert(id, serde_json::json!({"DA_Trickshot19": 1}));
+        }
+        for i in 0..5 {
+            let id = format!("DA_Fill{i}_19");
+            champs.insert(id.clone(), serde_json::json!({"name": &id}));
+            costs.insert(id.clone(), serde_json::json!(2));
+            champ_traits.insert(id, serde_json::json!({"DA_Trickshot19": 1}));
+        }
+        for id in ["DA_Extra19", "DA_Eleventh19"] {
+            champs.insert(id.into(), serde_json::json!({"name": id}));
+            costs.insert(id.into(), serde_json::json!(2));
+            champ_traits.insert(id.into(), serde_json::json!({"DA_Trickshot19": 1}));
+        }
         for id in BEACH_POP_INSTRUMENTS {
             champs.insert(id.into(), serde_json::json!({"name": id}));
             costs.insert(id.into(), serde_json::json!(0));
         }
-        p.catalog = Some(
-            serde_json::from_value(serde_json::json!({
-                "assets": {
-                    "set": 19,
-                    "champions": champs,
-                    "traits": {
-                        BEACH_POP_TRAIT: {"name": "Beach Pop"},
-                        "DA_Trickshot19": {"name": "Trickshot"}
-                    },
-                    "items": {
-                        BEACH_POP_EMBLEM: {"name": "Beach Pop Emblem"}
-                    },
-                    "augments": {},
-                    "wisps": {},
-                    "champion_costs": costs
+        serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19,
+                "champions": champs,
+                "traits": {
+                    BEACH_POP_TRAIT: {"name": "Beach Pop"},
+                    "DA_Trickshot19": {"name": "Trickshot"}
                 },
-                "champion_traits": champ_traits,
-                "trait_breakpoints": { BEACH_POP_TRAIT: [0], "DA_Trickshot19": [2] },
-                "item_traits": { BEACH_POP_EMBLEM: BEACH_POP_TRAIT },
-                "augment_tiers": {},
-                "legends": []
-            }))
-            .unwrap(),
-        );
+                "items": {
+                    BEACH_POP_EMBLEM: {"name": "Beach Pop Emblem"}
+                },
+                "augments": {},
+                "wisps": {},
+                "champion_costs": costs
+            },
+            "champion_traits": champ_traits,
+            "trait_breakpoints": { BEACH_POP_TRAIT: [0], "DA_Trickshot19": [2] },
+            "item_traits": { BEACH_POP_EMBLEM: BEACH_POP_TRAIT },
+            "augment_tiers": {},
+            "legends": []
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn beach_pop_spawns_and_removes_instruments_across_breakpoints_without_duplicates() {
+        let mut p = Panel::default();
+        p.catalog = Some(beach_pop_catalog());
 
         let instruments = |panel: &Panel| -> Vec<(String, Option<u8>)> {
             panel
@@ -809,5 +942,126 @@ mod tests {
         p.restore();
         assert_eq!(instruments(&p), vec![("TFT19_Maracas".into(), Some(11))]);
         assert_eq!(p.roll_units().count(), 3);
+    }
+
+    #[test]
+    fn planner_survives_data_refresh_restart_and_external_pin_clear() {
+        use super::super::data::Update;
+        crate::vault::with_test_data(|_| {
+            let mut p = Panel::default();
+            p.act(Add("DA_Vayne19".into()), Some(21), false);
+            p.act(Add("DA_Graves19".into()), Some(22), false);
+            p.folded = false;
+            p.save_plan();
+
+            // App restart: restore saved plan, then receive Catalog + Comps refreshes.
+            let mut restarted = Panel::default();
+            restarted.folded = true;
+            assert!(restarted.load_saved_plan());
+            assert!(!restarted.folded);
+            assert_eq!(restarted.units.len(), 2);
+            assert_eq!(restarted.units[0].api_name, "DA_Vayne19");
+
+            let comp: Comp = serde_json::from_value(serde_json::json!({
+                "id": "tftacademy:vayne",
+                "name": "Vayne",
+                "source": "TFTAcademy",
+                "source_url": "",
+                "set": 19,
+                "units": [{"api_name": "DA_Taric19", "stars": 2, "items": [], "board_index": 0}],
+                "traits": []
+            }))
+            .unwrap();
+            restarted.receive(Update::Comps(vec![comp.clone()]));
+            assert_eq!(restarted.units.len(), 2);
+            assert_eq!(restarted.units[0].api_name, "DA_Vayne19");
+
+            // External pin clear (e.g. mid-game history write) does not wipe active units or fold,
+            // even for an unedited pinned comp.
+            let mut pinned = Panel::default();
+            pinned.folded = false;
+            pinned.load_pin(Some("tftacademy:vayne".into()));
+            pinned.receive(Update::Comps(vec![comp.clone()]));
+            assert!(!pinned.edited);
+            assert_eq!(pinned.units.len(), 1);
+            assert_eq!(pinned.apply_external_pin(None), None);
+            assert!(!pinned.folded);
+            assert_eq!(pinned.units.len(), 1);
+
+            restarted.pin = Some("tftacademy:vayne".into());
+            restarted.guide = Some(comp.clone());
+            assert_eq!(restarted.apply_external_pin(None), None);
+            assert!(restarted.pin.is_none());
+            assert_eq!(restarted.units.len(), 2);
+
+            // Late Update::Guide or repeated Update::Comps keeps edited units and open state intact.
+            restarted.pin = Some("tftacademy:vayne".into());
+            restarted.receive(Update::Guide("tftacademy:vayne".into(), Some(comp.clone())));
+            restarted.receive(Update::Comps(vec![comp]));
+            assert!(!restarted.folded);
+            assert_eq!(restarted.units.len(), 2);
+            assert_eq!(restarted.units[0].api_name, "DA_Vayne19");
+
+            // Tab switches and fold/unfold never drop the plan.
+            restarted.act(Open(Tab::Comps), None, false);
+            restarted.act(Open(Tab::Explorer), None, false);
+            restarted.act(Fold, None, false);
+            assert!(restarted.folded);
+            restarted.act(Open(Tab::Plan), None, false);
+            assert!(!restarted.folded);
+            assert_eq!(restarted.units.len(), 2);
+
+            Panel::clear_saved_plan();
+            let mut next_game = Panel::default();
+            assert!(!next_game.load_saved_plan());
+        });
+    }
+
+    #[test]
+    fn custom_board_enforces_ten_unit_cap_excluding_instruments() {
+        let mut p = Panel::default();
+        p.catalog = Some(beach_pop_catalog());
+        for i in 0..10 {
+            let id = format!("DA_Unit{i}_19");
+            assert!(p.add_target(&id, i as u8).is_some());
+            p.act(Add(id), Some(i as u8), false);
+        }
+        assert_eq!(p.roll_units().count(), MAX_BOARD_UNITS);
+        assert!(p.board_full());
+
+        // 11th champion is rejected by both preview target and Add action.
+        assert_eq!(p.add_target("DA_Extra19", 15), None);
+        p.act(Add("DA_Extra19".into()), Some(15), false);
+        assert_eq!(p.roll_units().count(), MAX_BOARD_UNITS);
+
+        // Beach Pop instruments still spawn at 5 Beach Pop without counting toward the 10-unit cap.
+        let mut bp = Panel::default();
+        bp.catalog = Some(beach_pop_catalog());
+        for id in [
+            "DA_Taric19",
+            "DA_Graves19",
+            "DA_Zac19",
+            "DA_Syndra19",
+            "DA_Renekton19",
+        ] {
+            bp.act(Add(id.into()), None, false);
+        }
+        for i in 0..5 {
+            bp.act(Add(format!("DA_Fill{i}_19")), None, false);
+        }
+        assert_eq!(bp.roll_units().count(), 10);
+        assert_eq!(
+            bp.units.iter().filter(|u| is_beach_pop_instrument(&u.api_name)).count(),
+            2
+        );
+        bp.act(Add("DA_Eleventh19".into()), None, false);
+        assert_eq!(bp.roll_units().count(), 10);
+
+        // Clicking an already-placed champion removes it and frees a slot.
+        bp.act(Add("DA_Fill0_19".into()), None, false);
+        assert_eq!(bp.roll_units().count(), 9);
+        assert!(!bp.board_full());
+        bp.act(Add("DA_Eleventh19".into()), None, false);
+        assert_eq!(bp.roll_units().count(), 10);
     }
 }

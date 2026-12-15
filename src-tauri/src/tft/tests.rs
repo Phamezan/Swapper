@@ -1017,3 +1017,38 @@ fn experimental_comps_drops_invalid_entries_and_keeps_valid_ones() {
     assert_eq!(comps[0].source, Source::Experimental);
     assert_eq!(comps[0].description.as_deref(), Some("Reroll Senna on level 6."));
 }
+
+#[test]
+fn missing_or_default_stars_stay_none_instead_of_fake_stars() {
+    let academy = json!({"guides": [{
+        "compSlug": "set-19-jhin-flex",
+        "title": "Jazz Jhin",
+        "tier": "A",
+        "set": 19,
+        "finalComp": [
+            {"apiName": "DA_Jhin19", "stars": 1, "boardIndex": 21, "items": []},
+            {"apiName": "DA_Thresh19", "stars": 2, "boardIndex": 3, "items": []},
+            {"apiName": "DA_Vayne19", "stars": 3, "boardIndex": 27, "items": []}
+        ]
+    }]});
+    let comps = parse::academy_comps(&academy, None).unwrap();
+    assert_eq!(comps[0].units[0].stars, None);
+    assert_eq!(comps[0].units[1].stars, Some(2));
+    assert_eq!(comps[0].units[2].stars, Some(3));
+
+    let meta = json!({"results": {"data": {"cluster_details": {
+        "430099": {
+            "units_string": "DA_Jhin19, DA_Vayne19, DA_Kayle19",
+            "traits_string": "DA_Jazz19_1",
+            "stars": ["DA_Vayne19"],
+            "stars_4": ["DA_Kayle19"],
+            "builds": [],
+            "overall": {"avg": 4.2},
+            "name": [{"type": "unit", "name": "DA_Jhin19"}]
+        }
+    }}}});
+    let mcomps = parse::meta_comps(&meta, None, None).unwrap();
+    assert_eq!(mcomps[0].units[0].stars, None);
+    assert_eq!(mcomps[0].units[1].stars, Some(3));
+    assert_eq!(mcomps[0].units[2].stars, Some(4));
+}

@@ -57,8 +57,9 @@ impl Panel {
                 self.sync_beach_pop();
             }
             Update::Guide(id, Some(guide)) if self.pin.as_ref() == Some(&id) => {
+                let keep = self.edited || (!self.units.is_empty() && guide.units.is_empty());
                 self.guide = Some(guide);
-                if !self.edited {
+                if !keep {
                     self.restore();
                 }
             }
@@ -72,8 +73,16 @@ impl Panel {
             }
             Update::Comps(rows) => {
                 self.comps = rows;
-                if self.guide.is_none() && self.pin.is_some() && !self.edited {
-                    self.load_pin(self.pin.clone());
+                if self.guide.is_none() && self.pin.is_some() {
+                    if !self.edited && self.units.is_empty() {
+                        self.load_pin(self.pin.clone());
+                    } else {
+                        self.guide = self
+                            .pin
+                            .as_ref()
+                            .and_then(|id| self.comps.iter().find(|c| &c.id == id))
+                            .cloned();
+                    }
                 }
                 self.comps_loaded = true;
             }

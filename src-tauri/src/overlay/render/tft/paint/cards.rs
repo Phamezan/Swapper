@@ -208,7 +208,12 @@ impl Canvas<'_> {
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
                 hint = if p.units.iter().any(|u| u.api_name == *id) {
                     "Click to remove from the board"
-                } else { "Click to add or drag onto a hex" }.into();
+                } else if p.board_full() {
+                    "Board full (10/10)"
+                } else {
+                    "Click to add or drag onto a hex"
+                }
+                .into();
             }
         } else if let Some(values) = breaks {
             meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
@@ -325,7 +330,7 @@ impl Canvas<'_> {
         }
         let mut top = y + 51;
         if let Some(card) = champion {
-            self.unit_badges(x+12, top, id, card.role.as_deref(), placed.map(|u| u.stars.unwrap_or(2)))?;
+            self.unit_badges(x+12, top, id, card.role.as_deref(), placed.and_then(|u| u.stars))?;
             for (key, left, row, w) in traits {
                 self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), planner::metal(3).1, false)?;
             }
