@@ -25,6 +25,7 @@ export type TftOverlay = {
   stageTips: boolean;
   shopMarks: boolean;
   shopVeil: boolean;
+  xpHelper: boolean;
 };
 
 export const TFT_OVERLAY_DEFAULT: TftOverlay = {
@@ -45,6 +46,7 @@ export const TFT_OVERLAY_DEFAULT: TftOverlay = {
   stageTips: true,
   shopMarks: true,
   shopVeil: false,
+  xpHelper: true,
 };
 
 const FOLD_KEYS = new Set([9, 192, ...Array.from({ length: 12 }, (_, i) => 112 + i)]);
@@ -80,6 +82,7 @@ export function readTft(raw: unknown): TftOverlay {
     stageTips: value.stageTips ?? TFT_OVERLAY_DEFAULT.stageTips,
     shopMarks: value.shopMarks ?? TFT_OVERLAY_DEFAULT.shopMarks,
     shopVeil: value.shopVeil ?? TFT_OVERLAY_DEFAULT.shopVeil,
+    xpHelper: value.xpHelper ?? TFT_OVERLAY_DEFAULT.xpHelper,
   };
 }
 

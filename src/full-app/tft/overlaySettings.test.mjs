@@ -5,6 +5,8 @@ import { hotkeyLabel, readTft, TFT_OVERLAY_DEFAULT } from "./overlaySettings.ts"
 test("a settings file with no TFT section uses the defaults", () => {
   assert.deepEqual(readTft(undefined), TFT_OVERLAY_DEFAULT);
   assert.equal(readTft({}).shopVeil, false);
+  assert.equal(readTft({}).xpHelper, true);
+  assert.equal(readTft({ xpHelper: false }).xpHelper, false);
   assert.equal(readTft({}).enabled, false);
   assert.equal(readTft({ teamPlanner: false }).teamPlanner, false);
 });

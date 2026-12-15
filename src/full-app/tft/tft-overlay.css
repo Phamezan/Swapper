@@ -150,7 +150,7 @@
   border-radius: 5px;
   background: var(--ui-surface-3) center / cover;
 }
-.tft-ov-shop-card.is-marked { border-color: var(--ui-brand); }
+.tft-ov-shop[data-veil="true"] .tft-ov-shop-card:not(.is-marked) img { opacity: .44; }
 .tft-ov-shop-card img { width: 100%; height: 100%; object-fit: cover; }
 .tft-ov-shop-card span {
   position: absolute;
@@ -167,19 +167,32 @@
 }
 .tft-ov-shop-card i {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 6px;
+  left: 6px;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  background: var(--ui-brand);
-  color: var(--ui-brand-ink);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 800;
+  width: 20px;
+  height: 20px;
+  border-radius: 28%;
+  background: var(--ui-brand-ink);
+  box-shadow: inset 0 0 0 1px var(--ui-brand-line);
+  color: var(--ui-brand);
 }
+.tft-ov-xp {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-surface-1) 90%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ui-line-2);
+  color: var(--ui-text-1);
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tft-ov-xp div { display: flex; align-items: center; gap: 7px; }
+.tft-ov-xp span { color: var(--ui-text-3); font-weight: 500; }
 
 @media (prefers-reduced-motion: reduce) {
   .tft-ov .tft-button:active { transform: none; }

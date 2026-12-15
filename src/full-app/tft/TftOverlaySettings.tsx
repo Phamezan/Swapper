@@ -28,7 +28,8 @@ const MODULES = [
   { id: "augmentTiers", title: "Augment tiers", description: "Choose your default source. Switch sources in the panel.", custom: "source" },
   { id: "itemTiers", title: "Items", description: "Check component recipes and search item tiers.", custom: null },
   { id: "stageTips", title: "Planner guide", description: "Show early teams, item priority, augments and stage tips when available.", custom: null },
-  { id: "shopMarks", title: "Shop marks", description: "Live marks are unavailable. Your settings are saved for later.", custom: "veil" },
+  { id: "shopMarks", title: "Shop marks", description: "Mark units in your plan or pinned comp.", custom: "veil" },
+  { id: "xpHelper", title: "XP helper", description: "See the cost to level up and your remaining gold.", custom: null },
 ] as const;
 
 type ModuleId = (typeof MODULES)[number]["id"];
@@ -89,7 +90,11 @@ function Preview({ id, tft }: { id: ModuleId; tft: TftOverlay }) {
     <b>Stage 4-1</b>
     <div className="tft-ov-tip"><strong>Level to 8</strong><p>Roll down until Vayne is 2★.</p></div>
   </div>;
-  return <div className="tft-ov-shop">
+  if (id === "xpHelper") return <div className="tft-ov-xp">
+    <div><Coin />28<span>to level</span></div>
+    <div><Coin />52<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--ui-text-3)" strokeWidth="2.4" strokeLinecap="round"><path d="m9 6 6 6-6 6" /></svg>24<span>left</span></div>
+  </div>;
+  return <div className="tft-ov-shop" data-veil={tft.shopVeil}>
     <Shop id="vayne" name="Vayne" cost="4g" marked />
     <Shop id="kaisa" name="Kai'Sa" cost="3g" />
     <Shop id="camille" name="Camille" cost="2g" marked />
@@ -108,6 +113,13 @@ function Recipe({ parts, result, name }: { parts: string[]; result: string; name
     <Icon src={item(parts[0])} alt={parts[0]} />+<Icon src={item(parts[1])} alt={parts[1]} />=
     <Icon className="is-result" src={item(result)} alt={name} /><strong>{name}</strong>
   </div>;
+}
+
+function Coin() {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="var(--ui-gold)">
+    <ellipse cx="8" cy="9.5" rx="6.5" ry="4" opacity=".55" />
+    <ellipse cx="8" cy="7" rx="6.5" ry="4" />
+  </svg>;
 }
 
 function Shop({ id, name, cost, marked = false }: { id: string; name: string; cost: string; marked?: boolean }) {
