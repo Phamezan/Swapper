@@ -9,7 +9,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyHint, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
+  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
   type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 
@@ -60,14 +60,11 @@ export function DifficultyChip({ difficulty, className = "tft-plan-chip", iconSi
 }) {
   const tone = difficultyTone(difficulty);
   const name = difficultyLabel(difficulty);
-  const hard = difficultyHint(difficulty);
-  if (!tone || !name || !hard) return null;
-  return <Tooltip label={hard}>
-    <span className={`${className} tft-diff is-${tone}`} tabIndex={0}>
-      <GaugeIcon size={iconSize} />
-      {name}
-    </span>
-  </Tooltip>;
+  if (!tone || !name) return null;
+  return <span className={`${className} tft-diff is-${tone}`}>
+    <GaugeIcon size={iconSize} />
+    {name}
+  </span>;
 }
 
 function PlanIcons({ comp }: { comp: Comp }) {

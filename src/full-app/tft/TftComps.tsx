@@ -582,12 +582,12 @@ export default function TftComps() {
             {value}
           </button>)}
         </div>
-        {finderAssets && <TftComponentFinder assets={finderAssets} comps={placed} held={held} onChange={setHeld} />}
+        <div className="tft-meta">
+          {result && !result.stale && <p className="tft-updated">Updated {age}</p>}
+          {fits && <p className="tft-updated tft-finder-summary" role="status">{used} of {groups.length} comps use what you hold{used > 0 && `, ${fitCount("best")} best ${fitCount("best") === 1 ? "fit" : "fits"}`}</p>}
+        </div>
       </div>
-      <div className="tft-meta">
-        {result && !result.stale && <p className="tft-updated">Updated {age}</p>}
-        {fits && <p className="tft-updated tft-finder-summary" role="status">{used} of {groups.length} comps use what you hold{used > 0 && `, ${fitCount("best")} best ${fitCount("best") === 1 ? "fit" : "fits"}`}</p>}
-      </div>
+      {finderAssets && <TftComponentFinder assets={finderAssets} comps={placed} held={held} onChange={setHeld} />}
     </div>}
     {result?.stale && <Notice tone="warn">Can't reach {source}. Showing comps from {age}.</Notice>}
     {assets === null && !!result?.data.length && <Notice tone="warn">TFT art and trait data are unavailable.</Notice>}

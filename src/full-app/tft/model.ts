@@ -226,14 +226,6 @@ export function difficultyTone(difficulty: string | null) {
   return null;
 }
 
-export function difficultyHint(difficulty: string | null) {
-  const tone = difficultyTone(difficulty);
-  if (tone === "easy") return "Easy. The board comes together without a tight roll.";
-  if (tone === "medium") return "Medium. You need a real roll timing, but the lines are standard.";
-  if (tone === "hard") return "Hard. The line is narrow and punishes a bad roll.";
-  return difficulty ? caption(difficulty) : null;
-}
-
 const STAT_TONE: Record<string, string> = {
   ad: "ad", attackdamage: "ad", physical: "ad",
   ap: "ap", magic: "ap", abilitypower: "ap",
