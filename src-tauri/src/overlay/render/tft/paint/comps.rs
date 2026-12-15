@@ -247,14 +247,7 @@ impl Canvas<'_> {
             for (i, (family, _)) in families.iter().enumerate() {
                 let b = [13 + i as i32 * (btn + gap), y, btn, btn];
                 let selected = active.is_some_and(|(cur, _)| cur == family);
-                let hot = self.hit(b, Family(*family));
-                self.slab(
-                    b,
-                    3,
-                    if selected { SAGE_FILL } else if hot { HOVER } else { RAIL },
-                    Some(if selected || hot { SAGE } else { LINE }),
-                )?;
-                self.icon(inset(b, 3), family.icon_id())?;
+                self.icon_toggle(b, family.icon_id(), Family(*family), selected)?;
                 right_x = b[0] + b[2];
             }
         }

@@ -1,5 +1,18 @@
 use super::*;
 use crate::overlay::TftSource;
+use crate::tft::items::ItemFamily;
+
+const ITEM_KIND_FAMILIES: [ItemFamily; 4] = [
+    ItemFamily::Completed,
+    ItemFamily::Artifacts,
+    ItemFamily::Radiant,
+    ItemFamily::Emblems,
+];
+const ITEM_ALL_W: i32 = 34;
+const ITEM_ICON_SIZE: i32 = 30;
+const ITEM_FILTER_GAP: i32 = 6;
+const ITEM_KINDS_W: i32 =
+    ITEM_ALL_W + ITEM_KIND_FAMILIES.len() as i32 * (ITEM_ICON_SIZE + ITEM_FILTER_GAP);
 
 pub(super) fn tier_order(tier: &str) -> usize {
     ["S+", "S", "A", "B", "C", "D", "X"]
@@ -43,6 +56,17 @@ fn combined_filters_keep_each_target_separate() {
 fn chip_box(x: i32, y: i32, width: i32, index: usize, count: usize) -> Box2 {
     let edge = |i: usize| (width + 6) * i as i32 / count as i32;
     [x + edge(index), y, edge(index + 1) - edge(index) - 6, 30]
+}
+
+fn item_kind_boxes(left: i32, y: i32) -> [Box2; 5] {
+    let mut boxes = [[0; 4]; 5];
+    boxes[0] = [left, y, ITEM_ALL_W, ITEM_ICON_SIZE];
+    let mut x = left + ITEM_ALL_W + ITEM_FILTER_GAP;
+    for slot in &mut boxes[1..] {
+        *slot = [x, y, ITEM_ICON_SIZE, ITEM_ICON_SIZE];
+        x += ITEM_ICON_SIZE + ITEM_FILTER_GAP;
+    }
+    boxes
 }
 
 impl Ranked<'_> {
@@ -163,7 +187,7 @@ impl Canvas<'_> {
             (true, Tab::Comps) => 448,
             (true, _) => 294,
             (false, Tab::Augments) => 213,
-            (false, Tab::Items) => 166,
+            (false, Tab::Items) => 413 - 38 - ITEM_KINDS_W,
             _ => 400,
         };
         let count = choices.len() + 1;
@@ -175,14 +199,21 @@ impl Canvas<'_> {
         if kinds.is_empty() { return Ok(()); }
         self.fill([25 + width, y, 1, 30], LINE)?;
         let left = 38 + width;
+        if p.tab == Tab::Items {
+            let boxes = item_kind_boxes(left, y);
+            self.filter_chip(boxes[0], "All", Kind(None), None, p.kind.is_none())?;
+            for (i, family) in ITEM_KIND_FAMILIES.into_iter().enumerate() {
+                let kind = Some((i + 1) as u8);
+                self.icon_toggle(boxes[i + 1], family.icon_id(), Kind(kind), p.kind == kind)?;
+            }
+            return Ok(());
+        }
         let end = if wide { p.width() - 357 } else { 413 };
         for (i, name) in kinds.iter().enumerate() {
             let b = chip_box(left, y, end - left, i, kinds.len());
             let kind = (i > 0).then_some(i as u8);
             let gem = p.tab == Tab::Augments && i > 0;
-            let label = if gem { "" } else if p.tab == Tab::Items {
-                ["All", "Core", "Art", "Rad", "Emb"][i]
-            } else { name };
+            let label = if gem { "" } else { name };
             self.filter_chip(b, label, Kind(kind), None, p.kind == kind)?;
             if gem {
                 let w = if wide { [0, 35, 29, 59][i] } else { 0 };
@@ -394,4 +425,27 @@ fn filters_combine() {
     assert_eq!(ids(&p), "y");
     p.act(Kind(None), None, false);
     assert_eq!(ids(&p), "x y z");
+}
+
+#[test]
+fn item_kind_buttons_are_square_non_overlapping_and_flush() {
+    let tier_w = 413 - 38 - ITEM_KINDS_W;
+    let left = 38 + tier_w;
+    let boxes = item_kind_boxes(left, 134);
+    assert_eq!(boxes[0], [left, 134, ITEM_ALL_W, ITEM_ICON_SIZE]);
+    for b in &boxes[1..] {
+        assert_eq!(b[2], b[3]);
+        assert_eq!(b[2], ITEM_ICON_SIZE);
+    }
+    assert!(boxes.windows(2).all(|pair| pair[0][0] + pair[0][2] + ITEM_FILTER_GAP == pair[1][0]));
+    assert_eq!(boxes[4][0] + boxes[4][2], 413);
+    assert_eq!(
+        ITEM_KIND_FAMILIES.map(ItemFamily::icon_id),
+        [
+            "DA_RandomCompletedItem",
+            "DA_AnvilArtifact",
+            "DA_RandomRadiantItem",
+            "DA_RandomEmblem",
+        ]
+    );
 }
