@@ -484,6 +484,108 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
 /** Component id to how many the player holds. */
 export type Held = Record<string, number>;
 
+export function isThiefsGloves(id: string) {
+  return id === "DA_ThiefsGloves" || id === "DA_ThiefsGlovesRadiant";
+}
+
+/** Thief's Gloves locks all three slots, so it is shown alone. */
+export function buildItems(items: string[]): string[] {
+  const gloves = items.find(isThiefsGloves);
+  return gloves ? [gloves] : items;
+}
+
+export type ItemFamily = "components" | "completed" | "artifacts" | "radiant" | "emblems";
+export const ITEM_FAMILIES: { id: ItemFamily; label: string }[] = [
+  { id: "components", label: "Components" },
+  { id: "completed", label: "Completed" },
+  { id: "artifacts", label: "Artifacts" },
+  { id: "radiant", label: "Radiant" },
+  { id: "emblems", label: "Emblems" },
+];
+
+function isRadiantItem(id: string) {
+  return /_?Radiant$/.test(id);
+}
+
+export function radiantBase(id: string, assets?: Assets): string {
+  const base = id.replace(/_?Radiant$/, "");
+  return base !== id && assets?.items[base] ? base : id;
+}
+
+export function isComponentItem(id: string, assets?: Assets): boolean {
+  if (id.includes("_Component_")) return true;
+  return Object.values(assets?.items ?? {}).some(item => item.composition?.includes(id));
+}
+
+export function itemFamily(id: string, assets?: Assets): ItemFamily | null {
+  const item = assets?.items[id];
+  if (!item) return null;
+  if (assets?.item_traits[id] || id.endsWith("_Emblem")) return "emblems";
+  if (isRadiantItem(id)) return "radiant";
+  if (id.startsWith("DA_Artifact_")) return "artifacts";
+  if (isComponentItem(id, assets)) return "components";
+  if (item.composition?.length) return "completed";
+  return null;
+}
+
+export function itemFamilyIds(family: ItemFamily, assets?: Assets): string[] {
+  return Object.keys(assets?.items ?? {})
+    .filter(id => itemFamily(id, assets) === family)
+    .sort((a, b) => (assets?.items[a]?.name ?? a).localeCompare(assets?.items[b]?.name ?? b));
+}
+
+/** Carries that have an alt build to flip to, keyed to their main unit. */
+export function carryBuildOptions(comp: Comp): { unit: Unit; alt: Unit }[] {
+  return (comp.alt_builds ?? []).flatMap(alt => {
+    if (!alt.items.length) return [];
+    const unit = comp.units.find(row => row.api_name === alt.api_name && row.items.length);
+    return unit ? [{ unit, alt }] : [];
+  });
+}
+
+export type ItemStartMatch = {
+  score: number;
+  item: string;
+  unit: string;
+  alt: boolean;
+};
+
+function buildHits(held: string, built: string, assets?: Assets): boolean {
+  const heldBase = radiantBase(held, assets);
+  const builtBase = radiantBase(built, assets);
+  if (heldBase === builtBase) return true;
+  if (!isComponentItem(heldBase, assets)) return false;
+  return assets?.items[builtBase]?.composition?.includes(heldBase) ?? false;
+}
+
+/** Comps that can use any held item on a main or alt carry build. */
+export function itemStartMatch(comp: Comp, held: Held, assets?: Assets): ItemStartMatch | null {
+  const ids = Object.keys(held);
+  if (!ids.length) return null;
+  const builds: { unit: Unit; alt: boolean }[] = [
+    ...comp.units.filter(unit => unit.items.length).map(unit => ({ unit, alt: false })),
+    ...(comp.alt_builds ?? []).filter(unit => unit.items.length).map(unit => ({ unit, alt: true })),
+  ];
+  const matched = new Set<string>();
+  let note: { item: string; unit: string; alt: boolean } | null = null;
+  for (const { unit, alt } of builds) {
+    for (const item of unit.items) {
+      for (const heldId of ids) {
+        if (!buildHits(heldId, item, assets)) continue;
+        matched.add(heldId);
+        if (!note || (note.alt && !alt)) note = { item: heldId, unit: unit.api_name, alt };
+      }
+    }
+  }
+  return note ? { score: matched.size, ...note } : null;
+}
+
+export function itemStartNote(match: ItemStartMatch, assets?: Assets): string {
+  const item = assetName(match.item, assets?.items[match.item]);
+  const unit = assetName(match.unit, assets?.champions[match.unit]);
+  return `${item} → ${unit}${match.alt ? " · alt" : ""}`;
+}
+
 // In-game bench order. Anything the catalog adds later sorts after these.
 const COMPONENT_ORDER = ["BFSword", "RecurveBow", "NeedlesslyLargeRod", "TearOfTheGoddess", "ChainVest", "NegatronCloak", "GiantsBelt", "SparringGloves", "Spatula", "FryingPan"];
 

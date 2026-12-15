@@ -1,5 +1,5 @@
 use crate::overlay::TftSettings;
-use crate::tft::{auto_place, model::*};
+use crate::tft::{auto_place, items::{HeldItems, ItemFamily}, model::*};
 use std::collections::{BTreeMap, BTreeSet};
 
 // Set 19 Beach Pop (DA_OceanSong19): 3 -> 1 instrument, 5 -> 2 instruments, 7 -> still 2 (Ocean Breeze).
@@ -123,6 +123,11 @@ pub(super) enum Action {
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
     Detail(String),
+    ItemStart(bool),
+    Family(ItemFamily),
+    HoldItem(String),
+    ClearHeld,
+    CarryAlt(String, bool),
 }
 
 #[derive(Default)]
@@ -153,6 +158,10 @@ pub(super) struct Panel {
     pub query: String,
     pub tier: Option<String>,
     pub kind: Option<u8>,
+    pub item_start_open: bool,
+    pub item_family: ItemFamily,
+    pub held_items: HeldItems,
+    pub alt_carries: BTreeSet<String>,
     pub offsets: [usize; 6],
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
@@ -224,6 +233,7 @@ impl Panel {
         self.guide = pin.as_ref().and_then(|id| self.comps.iter().find(|c| &c.id == id)).cloned();
         self.pin = pin;
         self.guide_open = false;
+        self.alt_carries.clear();
         self.restore();
     }
 
@@ -497,6 +507,7 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
                 self.query.clear();
                 self.units.clear();
+                self.alt_carries.clear();
                 self.edited = true;
             }
             Search => self.search = true,
@@ -511,6 +522,34 @@ impl Panel {
             Kind(kind) => {
                 self.kind = kind;
                 self.offsets[self.tab as usize] = 0;
+            }
+            ItemStart(open) => {
+                self.item_start_open = open;
+                if open {
+                    self.overview = false;
+                    self.comp_detail = None;
+                }
+                self.offsets[Tab::Comps as usize] = 0;
+            }
+            Family(family) => self.item_family = family,
+            HoldItem(id) => {
+                if self.held_items.remove(&id).is_none() {
+                    if self.held_items.len() < usize::from(crate::tft::items::MAX_HELD) {
+                        self.held_items.insert(id, 1);
+                    }
+                }
+                self.offsets[Tab::Comps as usize] = 0;
+            }
+            ClearHeld => {
+                self.held_items.clear();
+                self.offsets[Tab::Comps as usize] = 0;
+            }
+            CarryAlt(id, on) => {
+                if on {
+                    self.alt_carries.insert(id);
+                } else {
+                    self.alt_carries.remove(&id);
+                }
             }
             Open(tab) => {
                 self.item_slot = None;

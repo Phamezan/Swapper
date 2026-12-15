@@ -2,6 +2,7 @@ use super::{
     reference::{tier_order, tone},
     *,
 };
+use crate::tft::items::{family_items, item_start_match, ItemFamily};
 use crate::tft::model::{CompChange, CompChangeKind};
 
 fn grade(c: &Comp) -> &str {
@@ -130,14 +131,64 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    fn item_start_drawer(&mut self, y: i32, width: i32) -> Result<i32, String> {
+        let p = self.panel;
+        let Some(catalog) = p.catalog.as_ref() else { return Ok(0) };
+        let inner = width - 26;
+        let gap = 4;
+        let chip = (inner - gap * 4) / 5;
+        for (i, family) in ItemFamily::ALL.into_iter().enumerate() {
+            let b = [13 + i as i32 * (chip + gap), y, chip, 26];
+            self.filter_chip(b, family.label(), Family(family), None, p.item_family == family)?;
+        }
+        let mut cy = y + 30;
+        if !p.held_items.is_empty() {
+            let n = p.held_items.len();
+            self.label([13, cy, width - 96, 24], &format!("Held {n} · click to remove"), 12, SAGE, false)?;
+            self.button([width - 80, cy, 67, 24], "Clear", ClearHeld, false)?;
+            cy += 28;
+        }
+        let ids = family_items(catalog, p.item_family);
+        let cols = 10usize;
+        let cell = ((inner - gap * (cols as i32 - 1)) / cols as i32).max(24);
+        let available_rows = (((self.height - cy - 3 * 68) / (cell + gap)).max(1) as usize).min(4);
+        let count = ids.len().min(cols * available_rows);
+        for (i, id) in ids.iter().take(count).enumerate() {
+            let col = i % cols;
+            let row = i / cols;
+            let b = [13 + col as i32 * (cell + gap), cy + row as i32 * (cell + gap), cell, cell];
+            let on = p.held_items.contains_key(id);
+            let hot = self.hit(b, HoldItem(id.clone()));
+            self.slab(b, 3, if on { SAGE_FILL } else { RAIL }, Some(if on || hot { SAGE } else { LINE }))?;
+            self.icon(inset(b, 4), id)?;
+        }
+        let rows = count.div_ceil(cols) as i32;
+        let height = cy - y + rows * (cell + gap) + 4;
+        self.fill([2, y + height - 1, width - 4, 1], LINE)?;
+        Ok(height)
+    }
+
     fn comp_list(&mut self, provider: Source, width: i32) -> Result<(), String> {
         let p = self.panel;
         if p.pin_failed {
             self.label([width - 124, 96, 111, 32], "Pin failed", 14, 0xffff7d76, true)?;
         }
         self.sources(provider)?;
+        let skill = format!("Items · {}", p.held_items.len());
+        self.filter_chip([width - 196, 51, 86, 28], &skill, ItemStart(!p.item_start_open), None, p.item_start_open)?;
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
-        rows.sort_by_key(|c| tier_order(grade(c)));
+        let filtering = !p.held_items.is_empty() && p.catalog.is_some();
+        if filtering {
+            if let Some(catalog) = p.catalog.as_ref() {
+                rows.sort_by_key(|c| {
+                    let score = item_start_match(c, &p.held_items, catalog).map_or(0, |m| m.score);
+                    (std::cmp::Reverse(score), tier_order(grade(c)))
+                });
+                rows.retain(|c| item_start_match(c, &p.held_items, catalog).is_some());
+            }
+        } else {
+            rows.sort_by_key(|c| tier_order(grade(c)));
+        }
         if p.overview {
             self.search_at([485, 96, width - 485 - if p.pin_failed { 148 } else { 13 }, 32])?;
         } else {
@@ -145,6 +196,10 @@ impl Canvas<'_> {
         }
         self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
         rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
+        let mut list_top = 168;
+        if p.item_start_open && !p.overview && p.comp_detail.is_none() {
+            list_top += self.item_start_drawer(list_top, width)?;
+        }
         if rows.is_empty() {
             if !p.comps_loaded {
                 return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
@@ -154,11 +209,11 @@ impl Canvas<'_> {
         if p.overview {
             return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true));
         } else {
-            let per = ((self.height - 168) / 68) as usize;
-            let start = self.scroll_start(168, rows.len(), per);
+            let per = ((self.height - list_top) / 68).max(1) as usize;
+            let start = self.scroll_start(list_top, rows.len(), per);
             let mut last = None;
             for (j, c) in rows.iter().skip(start).take(per).enumerate() {
-                let y = 168 + j as i32 * 68;
+                let y = list_top + j as i32 * 68;
                 let tier = grade(c);
                 self.tier_edge(y, 68, tier, last != Some(tier))?;
                 self.comp_row(c, [2, y, 422, 68], false)?;
@@ -308,6 +363,14 @@ impl Canvas<'_> {
             self.text([95, y+6, 184, 20], &c.name, 14, true, name_color, false)?;
         }
         self.comp_badge([95, y+25, 184, 18], c)?;
+        if let Some(catalog) = p.catalog.as_ref().filter(|_| !p.held_items.is_empty()) {
+            if let Some(hit) = item_start_match(c, &p.held_items, catalog) {
+                let item = name(p, &hit.item);
+                let unit = name(p, &hit.unit);
+                let note = format!("{item} → {unit}{}", if hit.alt { " · alt" } else { "" });
+                self.label([95, y+44, 260, 18], &note, 12, if hit.alt { GOLD } else { MUTED }, false)?;
+            }
+        }
         if pinned || hot {
             if !pinned { self.glyph([357, y+11, 14, 14], Glyph::Pin, SAGE)?; }
             self.text([if pinned { 353 } else { 360 }, y+5, 59, 26], if pinned { "Pinned" } else { "Pin" }, 12, true, SAGE, true)?;

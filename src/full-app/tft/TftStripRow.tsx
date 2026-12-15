@@ -142,12 +142,13 @@ export function VariantDiffChips({ base, variant, assets }: { base: Comp; varian
   </span>;
 }
 
-export function TftStripRow({ group, assets, pinned, busy, fit, onOpen, onPin }: {
+export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, onOpen, onPin }: {
   group: CompGroup;
   assets?: Assets;
   pinned: boolean;
   busy: boolean;
   fit?: Fit;
+  fitNote?: string;
   onOpen: (comp: Comp) => void;
   onPin: (id: string) => void;
 }) {
@@ -173,6 +174,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, onOpen, onPin }:
             <CompChangeChip comp={comp} />
           </h3>
           <div className="tft-strip-tags">
+            {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
             <StyleTag comp={comp} />
             {diffTone && diffText && diffTip && <Tooltip label={diffTip}>
               <span className={`tft-strip-tag tft-diff is-${diffTone}`} tabIndex={0}>

@@ -1,4 +1,5 @@
 use super::*;
+use crate::tft::items::{alt_build_carries, carry_items, is_thiefs_gloves};
 
 pub(super) fn metal(tone: u8) -> (u8, u32) {
     match tone {
@@ -263,21 +264,58 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn ribbon(&mut self, y: i32) -> Result<(), String> {
-        let p = self.panel;
-        for (i, u) in ranked_units(p).into_iter().take(3).enumerate() {
-            let x = 2 + i as i32 * 141;
-            let color = self.cost(&u.api_name);
-            let hot = self.hit([x, y, 140, 48], Detail(u.api_name.clone()));
-            self.wash([x, y, 140, 48], (color & 0xffffff) | 0x87000000, 0x18000000, true)?;
-            self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
-            self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
-            self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
-            for j in 0..3 {
-                self.gear_slot([x+43+j as i32*23, y+23, 19, 19], u, j)?;
+    fn ribbon_slots(&mut self, b: Box2, items: &[String], editable: Option<&Unit>) -> Result<(), String> {
+        let [x, y, _, _] = b;
+        if let Some(glove) = items.iter().find(|id| is_thiefs_gloves(id)) {
+            let b = [x, y, 92, 20];
+            self.slab(b, 3, 0x1ef0b45a, Some(GOLD))?;
+            self.icon([x + 2, y + 2, 16, 16], glove)?;
+            self.text([x + 22, y, 26, 20], "TG", 12, true, GOLD, false)?;
+            self.text([x + 52, y, 38, 20], "3/3", 12, true, MUTED, true)?;
+            return Ok(());
+        }
+        for j in 0..3 {
+            let slot = [x + j as i32 * 31, y, 27, 20];
+            if let Some(u) = editable {
+                if let Some(cell) = u.board_index {
+                    let hot = self.hit(slot, ItemSlot(Some((cell, j))));
+                    self.slab(slot, 2, RAIL, Some(if hot { SAGE } else { LINE }))?;
+                }
+                if let Some(id) = items.get(j) { self.icon(slot, id)?; }
+                else { self.glyph(inset(slot, 2), Glyph::Plus, MUTED)?; }
+            } else {
+                self.slab(slot, 2, RAIL, Some(LINE))?;
+                if let Some(id) = items.get(j) { self.icon(slot, id)?; }
+                else { self.glyph(inset(slot, 2), Glyph::Plus, MUTED)?; }
             }
         }
         Ok(())
+    }
+
+    fn ribbon(&mut self, y: i32) -> Result<i32, String> {
+        let p = self.panel;
+        let alt_carries = p.guide.as_ref().map(alt_build_carries).unwrap_or_default();
+        let height = if alt_carries.is_empty() { 48 } else { 72 };
+        for (i, u) in ranked_units(p).into_iter().take(3).enumerate() {
+            let x = 2 + i as i32 * 141;
+            let color = self.cost(&u.api_name);
+            let hot = self.hit([x, y, 140, height], Detail(u.api_name.clone()));
+            self.wash([x, y, 140, height], (color & 0xffffff) | 0x87000000, 0x18000000, true)?;
+            self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
+            self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
+            self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
+            let alt_items = p.guide.as_ref().and_then(|g| carry_items(g, &u.api_name, true));
+            if alt_carries.contains(&u.api_name) && alt_items.is_some() {
+                let alt_on = p.alt_carries.contains(&u.api_name);
+                self.filter_chip([x+43, y+23, 46, 18], "Main", CarryAlt(u.api_name.clone(), false), None, !alt_on)?;
+                self.filter_chip([x+89, y+23, 46, 18], "Alt", CarryAlt(u.api_name.clone(), true), None, alt_on)?;
+                let items = alt_items.unwrap();
+                self.ribbon_slots([x+43, y+45, 92, 20], if alt_on { items } else { &u.items }, (!alt_on).then_some(u))?;
+            } else {
+                self.ribbon_slots([x+43, y+23, 92, 20], &u.items, Some(u))?;
+            }
+        }
+        Ok(height)
     }
 
     pub(super) fn planner(&mut self) -> Result<(), String> {
@@ -318,8 +356,7 @@ impl Canvas<'_> {
         self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
         self.board(213, 100, &p.units, true, short)?;
         let traits = if p.roll_units().next().is_some() {
-            self.ribbon(y)?;
-            y + 48
+            y + self.ribbon(y)?
         } else { y };
         self.fill([2, traits, 422, 1], LINE)?;
         self.traits(traits + 7)?;
