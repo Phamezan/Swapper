@@ -110,6 +110,29 @@ pub(super) enum Edit {
     Step(usize, i32, usize),
     Level(usize),
     Reward(String),
+    CheatTier(usize),
+}
+
+pub(super) fn cheat_steps(label: &str) -> Vec<&str> {
+    if label.contains('→') {
+        label.split('→').map(str::trim).filter(|step| !step.is_empty()).collect()
+    } else {
+        label.split_whitespace().collect()
+    }
+}
+
+pub(super) fn cheat_beats<'a>(steps: &'a [&'a str]) -> Vec<Vec<(usize, &'a str)>> {
+    steps
+        .chunks(4)
+        .enumerate()
+        .map(|(beat, slice)| {
+            slice
+                .iter()
+                .enumerate()
+                .map(|(offset, &step)| (beat * 4 + offset + 1, step))
+                .collect()
+        })
+        .collect()
 }
 
 pub(super) struct OrbTier<'a> {
@@ -158,6 +181,7 @@ pub(super) struct Tools {
     pub expanded: BTreeSet<usize>,
     pub selected: BTreeMap<String, usize>,
     pub tiers: [usize; 2],
+    pub cheat_tier: usize,
     pub calculator: bool,
     pub unit: Option<String>,
     pub cost: Option<usize>,
@@ -173,6 +197,7 @@ impl Default for Tools {
             expanded: BTreeSet::new(),
             selected: BTreeMap::new(),
             tiers: [0, 1],
+            cheat_tier: 1,
             calculator: false,
             unit: None,
             cost: None,
@@ -259,6 +284,7 @@ impl Tools {
             }
             Edit::Level(level) => self.inputs[0] = level,
             Edit::Reward(_) => (),
+            Edit::CheatTier(tier) => self.cheat_tier = tier.min(2),
         }
     }
 }
@@ -400,4 +426,31 @@ fn prismatic_quest_and_stage_deserialize_with_defaults() {
 
     let prismatic = DATA.sheets.iter().find(|s| s.id == "prismatic").unwrap();
     assert_eq!(prismatic.groups.len(), 5);
+}
+
+#[test]
+fn cheat_code_steps_keep_numbers_and_four_step_beats() {
+    let steps = cheat_steps("Buy → XP → Roll → Sell → Roll → Sell → Buy → XP → Sell → Roll");
+    assert_eq!(steps, ["Buy", "XP", "Roll", "Sell", "Roll", "Sell", "Buy", "XP", "Sell", "Roll"]);
+    let beats = cheat_beats(&steps);
+    assert_eq!(beats.len(), 3);
+    assert_eq!(beats.iter().map(Vec::len).collect::<Vec<_>>(), [4, 4, 2]);
+    let numbers: Vec<usize> = beats.iter().flatten().map(|(n, _)| *n).collect();
+    assert_eq!(numbers, (1..=10).collect::<Vec<_>>());
+    assert_eq!(beats[1][0], (5, "Roll"));
+    assert_eq!(beats[2][1], (10, "Roll"));
+    let four = cheat_steps("Buy → XP → Roll → Sell");
+    assert_eq!(cheat_beats(&four).len(), 1);
+}
+
+#[test]
+fn cheat_tier_pick_clamps_to_three_named_tiers() {
+    let mut tools = Tools::default();
+    assert_eq!(tools.cheat_tier, 1);
+    tools.edit(Edit::CheatTier(0));
+    assert_eq!(tools.cheat_tier, 0);
+    tools.edit(Edit::CheatTier(2));
+    assert_eq!(tools.cheat_tier, 2);
+    tools.edit(Edit::CheatTier(9));
+    assert_eq!(tools.cheat_tier, 2);
 }

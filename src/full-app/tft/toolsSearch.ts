@@ -54,7 +54,7 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
       if (match(context)) hits.push({ table, label, anchor, icon, tier });
     };
     if (table.id === "cheat-code") {
-      if (match("Cheat Code I II III")) hits.push({ table, label: table.title, group: "Codes and rewards" });
+      if (match("Cheat Code Silver Gold Prismatic I II III")) hits.push({ table, label: table.title, group: "Codes and rewards" });
     } else {
       const sheet = AUGMENT_LOOT.find(entry => entry.id === table.id);
       if (sheet) {

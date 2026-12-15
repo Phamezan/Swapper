@@ -55,7 +55,7 @@ use std::result::Result::Ok;
 
 #[cfg(feature = "d2d")]
 use gpu::ui::{
-    BRAND as SAGE, BRAND_INK, HIGHLIGHT, LINE_1, LINE_2, LINE_3,
+    BRAND as SAGE, BRAND_INK, HIGHLIGHT, LINE_1, LINE_2, LINE_3, LOSS,
     SURFACE_0 as RAIL, SURFACE_1 as BASE, SURFACE_2 as RAISED, SURFACE_3 as WELL,
     SURFACE_HOVER as HOVER, TEXT_1 as INK, TEXT_2 as MUTED, TEXT_3,
 };
@@ -102,6 +102,7 @@ const SAGE_FILL: u32 = 0x21c5e39e;
 const SAGE_BORDER: u32 = 0x99c5e39e;
 const GOLD: u32 = 0xfff0b45a;
 const WIN: u32 = 0xff5fcfb4;
+#[cfg(not(feature = "d2d"))]
 const LOSS: u32 = 0xffef8f89;
 
 /// Blends `fg` over `bg` by `weight` in `0..=255`, returning an opaque ARGB colour.
