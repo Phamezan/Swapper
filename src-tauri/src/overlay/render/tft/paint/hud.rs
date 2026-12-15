@@ -30,7 +30,8 @@ pub(in super::super) fn pin(s: &Surface, x: i32, y: i32, scale: f32) -> Result<(
 }
 
 fn coin(s: &Surface, panel: &Panel, x: f32, y: f32, size: f32) -> Result<(), String> {
-    if let Some(Some(icon)) = panel.icons.get("assistgivegold") {
+    if let Some(icon) = panel.icons.get("assistgivegold").and_then(Option::as_ref)
+        .filter(|img| img.dimensions() == (64, 64)) {
         let rect = RectF { X: x, Y: y - size / 2., Width: size, Height: size };
         return Canvas::bitmap(s, rect, icon.as_raw(), 64, 64, 256);
     }
@@ -48,7 +49,7 @@ pub(in super::super) fn xp(
     s: &Surface, panel: &Panel, right: i32, scale: f32, cost: usize, gold: usize,
 ) -> Result<(), String> {
     let k = scale.max(0.8);
-    let font = s.tft_text.as_ref().unwrap();
+    let font = s.tft_text.as_ref().ok_or("TFT text unavailable")?;
     let size = 15. * k;
     let measure = |text: &str, bold| font.measure(text, size, bold).map_err(|e| e.to_string());
     let cost_text = cost.to_string();

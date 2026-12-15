@@ -244,6 +244,7 @@ impl Row {
     }
 
     fn find(pixels: &[u32], width: usize) -> Option<Self> {
+        if width == 0 || pixels.len() % width != 0 { return None; }
         let height = pixels.len() / width;
         let gold = |pixel: u32| {
             let [b, g, r, _] = pixel.to_le_bytes();
@@ -284,14 +285,19 @@ impl Row {
         None
     }
 
-    fn crop(self, pixels: &[u32], width: usize, [x, y, w, h]: [i32; 4], blue: bool) -> GrayImage {
+    fn crop(self, pixels: &[u32], width: usize, [x, y, w, h]: [i32; 4], blue: bool) -> Option<GrayImage> {
         let left = self.x + self.px(x);
         let top = self.y + self.px(y);
-        GrayImage::from_fn(self.px(w) as u32, self.px(h) as u32, |i, j| {
+        let (w, h) = (self.px(w), self.px(h));
+        if left < 0 || top < 0 || w <= 0 || h <= 0
+            || (left + w) as usize > width || (top + h) as usize > pixels.len().checked_div(width)? {
+            return None;
+        }
+        Some(GrayImage::from_fn(w as u32, h as u32, |i, j| {
             let pixel = pixels[(top as usize + j as usize) * width + left as usize + i as usize];
             // Gold digits are white, the adjacent coin has little blue.
             image::Luma([if blue { pixel as u8 } else { (pixel >> 8) as u8 }])
-        })
+        }))
     }
 }
 
@@ -363,7 +369,7 @@ impl Scanner {
         }
         let row = row?;
         let mut get = |i: usize, rect, numeric| {
-            let crop = row.crop(pixels, width, rect, i == 2);
+            let crop = row.crop(pixels, width, rect, i == 2)?;
             if let Some((old, text)) = &self.cache[i] {
                 if old == &crop { return Some(text.clone()); }
             }
@@ -384,7 +390,7 @@ impl Scanner {
             let button = get(3, [28, 86, 96, 34], false)?;
             // The button dims below 4g. A dim button with enough gold indicates
             // that XP is unavailable, even when the ordinary label remains.
-            let enabled = row.crop(pixels, width, [28, 86, 96, 34], false).as_raw().iter().any(|&v| v > 150);
+            let enabled = row.crop(pixels, width, [28, 86, 96, 34], false)?.as_raw().iter().any(|&v| v > 150);
             let buy = normalize(&button) == "buy xp" && (gold < 4 || enabled);
             Some(Hud { level, xp: xp.trim().parse().ok()?, goal: goal.trim().parse().ok()?, gold, buy })
         })();
@@ -470,8 +476,18 @@ fn calibrated_row() {
     }
 }
 
+// Unwind only across the optional shop boundary. Discard its thread-local
+// state on failure rather than reusing a partially painted surface.
+fn guarded<T>(work: impl FnOnce() -> T) -> Option<T> {
+    static WARN: std::sync::Once = std::sync::Once::new();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).map_err(|_| {
+        WARN.call_once(|| eprintln!("TFT vision failed. Skipping shop overlay."));
+    }).ok()
+}
+
 #[derive(Default)]
 pub(super) struct Live {
+    failed: bool,
     target: Option<(Bounds, (HWND, u32))>,
     requests: Option<mpsc::Sender<(bool, bool)>>,
     results: Option<mpsc::Receiver<Option<(Row, Reading)>>>,
@@ -480,6 +496,24 @@ pub(super) struct Live {
     reading: Option<(Row, Reading)>,
     drawn: Option<Display>,
     layer: Option<Renderer>,
+}
+
+fn read_frame(
+    scanner: &mut Scanner,
+    engine: &std::sync::OnceLock<Option<OcrEngine>>,
+    strip: Bounds,
+    pixels: &[u32],
+    marks: bool,
+    xp: bool,
+) -> Option<(Row, Reading)> {
+    let width = usize::try_from(strip.width).ok()?;
+    if width.checked_mul(usize::try_from(strip.height).ok()?)? != pixels.len() { return None; }
+    if engine.get().is_none() { Row::find(pixels, width)?; }
+    let ocr = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok());
+    let (mut row, reading) = scanner.scan(ocr.as_ref()?, pixels, width, marks, xp)?;
+    row.x += strip.x;
+    row.y += strip.y;
+    Some((row, reading))
 }
 
 fn watch(
@@ -502,12 +536,7 @@ fn watch(
             if !active() { return None; }
             let pixels = crate::overlay::capture::capture(x, y, w, h)?;
             if !active() { return None; }
-            if engine.get().is_none() { Row::find(&pixels, w as usize)?; }
-            let ocr = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok());
-            let (mut row, reading) = scanner.scan(ocr.as_ref()?, &pixels, w as usize, marks, xp)?;
-            row.x += x;
-            row.y += y;
-            Some((row, reading))
+            read_frame(&mut scanner, &engine, Bounds { x, y, width: w, height: h }, &pixels, marks, xp)
         })();
         if result.is_none() { scanner = Scanner::default(); }
         if tx.send(result).is_err() { break; }
@@ -516,6 +545,12 @@ fn watch(
 
 impl Live {
     pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool) {
+        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty)).is_none() {
+            *self = Self { failed: true, ..Self::default() };
+        }
+    }
+
+    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool) {
         let marks = panel.settings.shop_marks && !panel.units.is_empty();
         let xp = panel.settings.xp_helper;
         let target = target.filter(|_| marks || xp);
@@ -528,7 +563,7 @@ impl Live {
             self.results = Some(results);
             let handle = hwnd as usize;
             if let Err(e) = std::thread::Builder::new().name("tft-shop".into()).spawn(move || {
-                watch(game, handle as HWND, pid, jobs, tx);
+                guarded(|| watch(game, handle as HWND, pid, jobs, tx));
             }) {
                 eprintln!("TFT shop worker: {e}");
             }
@@ -599,7 +634,7 @@ impl Display {
 
     fn show(self, layer: &mut Option<Renderer>, panel: &Panel) -> Result<(), String> {
         if layer.is_none() { *layer = Some(Renderer::new()?); }
-        let r = layer.as_mut().unwrap();
+        let r = layer.as_mut().ok_or("TFT shop window unavailable")?;
         let row = self.row;
         let hint_w = row.hint_space();
         let b = Bounds {
@@ -697,4 +732,21 @@ fn pins_stay_in_the_corner_and_balance_requires_enough_gold() {
         assert!(alpha(100, 15) > 0);
         assert_eq!(alpha(100, 46) > 0, gold >= 28);
     }
+}
+
+#[test]
+fn live_reader_skips_empty_truncated_and_odd_loading_frames() {
+    let mut scanner = Scanner::default();
+    let engine = std::sync::OnceLock::new();
+    for (width, height) in [(0, 0), (1, 1), (801, 151), (1681, 291), (2151, 361)] {
+        let strip = Bounds { x: -1800, y: -56, width, height };
+        let mut pixels = vec![0; (width * height) as usize];
+        for _ in 0..2 {
+            assert!(read_frame(&mut scanner, &engine, strip, &pixels, true, true).is_none());
+            pixels.pop();
+        }
+    }
+    assert!(engine.get().is_none());
+    assert!(guarded(|| panic!("injected shop failure")).is_none());
+    assert_eq!(guarded(|| 42), Some(42));
 }
