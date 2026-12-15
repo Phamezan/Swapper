@@ -73,6 +73,8 @@ pub struct TftSettings {
     pub shop_veil: bool,
     /// Where the player dragged the panel, in 1/10000 of the game window. `None` follows `side`.
     pub position: Option<[u16; 2]>,
+    /// Collapsed to the 36x36 brand socket puck (R19-A).
+    pub minimized: bool,
 }
 
 impl Default for TftSettings {
@@ -96,6 +98,7 @@ impl Default for TftSettings {
             shop_marks: true,
             shop_veil: false,
             position: None,
+            minimized: false,
         }
     }
 }
@@ -104,7 +107,7 @@ impl TftSettings {
     /// Settings pages may hold an old copy, so only a drag or picking a side moves the panel.
     fn with_position(self, saved: Self, reset: bool) -> Self {
         let position = saved.position.filter(|_| !reset && self.side == saved.side);
-        Self { position, ..self }
+        Self { position, minimized: saved.minimized, ..self }
     }
 
     fn validate(self) -> Result<(), String> {
@@ -315,6 +318,21 @@ fn save_tft_position(position: Option<[u16; 2]>) {
         match crate::vault::save(&saved) {
             Ok(_) => *config = saved,
             Err(e) => eprintln!("TFT overlay position: {e}"),
+        }
+    });
+}
+
+/// Saves whether the TFT panel is collapsed to the brand socket puck, off the overlay's input loop.
+fn save_tft_minimized(minimized: bool) {
+    let Some(app) = APP.get() else { return };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<crate::AppState>();
+        let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        let mut saved = config.clone();
+        saved.overlay.tft.minimized = minimized;
+        match crate::vault::save(&saved) {
+            Ok(_) => *config = saved,
+            Err(e) => eprintln!("TFT overlay minimized: {e}"),
         }
     });
 }
@@ -806,16 +824,20 @@ mod tests {
         let old: TftSettings =
             serde_json::from_str(r#"{"enabled":true,"side":"right","opacity":85}"#).unwrap();
         assert_eq!((old.side, old.opacity, old.position), (TftSide::Right, 85, None));
-        let saved = TftSettings { position: Some([2_500, 400]), ..old };
+        let saved = TftSettings { position: Some([2_500, 400]), minimized: true, ..old };
         let text = serde_json::to_string(&saved).unwrap();
         assert_eq!(serde_json::from_str::<TftSettings>(&text).unwrap(), saved);
-        // The settings page never sends a position, or sends an old one.
+        // The settings page never sends a position or minimized state, or sends an old one.
         let page = TftSettings { opacity: 60, ..old };
         assert_eq!(page.with_position(saved, false).position, saved.position);
+        assert!(page.with_position(saved, false).minimized);
         assert_eq!(saved.with_position(old, false).position, None);
+        assert!(!saved.with_position(old, false).minimized);
         assert_eq!(page.with_position(saved, true).position, None);
+        assert!(page.with_position(saved, true).minimized);
         let left = TftSettings { side: TftSide::Left, ..page };
         assert_eq!(left.with_position(saved, false).position, None);
+        assert!(left.with_position(saved, false).minimized);
     }
 
     #[test]

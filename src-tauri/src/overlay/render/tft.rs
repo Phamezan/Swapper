@@ -70,8 +70,12 @@ pub(super) unsafe extern "system" fn panel_proc(
         WM_NCHITTEST if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP as isize != 0 => {
             let mut pt = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
             ScreenToClient(hwnd, &mut pt);
-            let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-            if (edges as u16 as i32..(edges >> 16) as i32).contains(&pt.x) {
+            let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
+            let left = (edges & 0xffff) as u16 as i32;
+            let right = ((edges >> 16) & 0xffff) as u16 as i32;
+            let bottom = ((edges >> 32) & 0xffff) as u16 as i32;
+            let in_y = bottom == 0 || (0..bottom).contains(&pt.y);
+            if (left..right).contains(&pt.x) && in_y {
                 HTCLIENT as LRESULT
             } else { HTTRANSPARENT as LRESULT }
         }
@@ -127,6 +131,11 @@ fn desktop() -> Bounds {
 const WIDTH: i32 = 426;
 const CARD: i32 = 330;
 const BAR: i32 = 44;
+pub(super) const PUCK_IDLE: i32 = 36;
+pub(super) const PUCK_HOVER: i32 = 52;
+pub(super) const PUCK_HEIGHT: i32 = 36;
+pub(super) const PUCK_TIP_W: i32 = 228;
+const PUCK_TIP_H: i32 = 34;
 /// Saved positions are parts of the game window, so they survive a resolution change.
 const PARTS: i32 = 10_000;
 
@@ -154,10 +163,18 @@ struct Layout {
     /// Room for hover cards on the roomier side, and how much of it is left of the panel.
     gutter: i32,
     offset: i32,
+    /// Interactive logical size of the panel or puck (excluding transparent tooltip/card gutters).
+    hit_w: i32,
+    hit_h: i32,
 }
 
+#[cfg(test)]
 fn layout(game: Bounds, p: &Panel) -> Layout {
-    layout_on(game, p, |x, y| {
+    layout_for(game, p, false)
+}
+
+fn layout_for(game: Bounds, p: &Panel, puck_expanded: bool) -> Layout {
+    layout_on_mode(game, p, puck_expanded, |x, y| {
         let work = crate::windows::monitor_for_point(x, y)?.work_area;
         Some(Bounds {
             x: work.position.x, y: work.position.y,
@@ -166,7 +183,75 @@ fn layout(game: Bounds, p: &Panel) -> Layout {
     })
 }
 
+#[cfg(test)]
 fn layout_on(game: Bounds, p: &Panel, monitor: impl FnOnce(i32, i32) -> Option<Bounds>) -> Layout {
+    layout_on_mode(game, p, false, monitor)
+}
+
+fn layout_on_mode(
+    game: Bounds,
+    p: &Panel,
+    puck_expanded: bool,
+    monitor: impl FnOnce(i32, i32) -> Option<Bounds>,
+) -> Layout {
+    if p.minimized {
+        let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
+        let scale = desired.max(0.82).min(game.height as f32 * 0.8 / 540.);
+        let px = |n: i32| (n as f32 * scale).round() as i32;
+        let puck_w = if puck_expanded { PUCK_HOVER } else { PUCK_IDLE };
+        let puck_h = PUCK_HEIGHT;
+        let free = (game.width - px(puck_w)).max(0);
+        let fall = (game.height - px(puck_h)).max(0);
+        let (x, y) = match p.settings.position {
+            Some([x, y]) => (
+                (x as i32 * game.width + PARTS / 2) / PARTS,
+                (y as i32 * game.height + PARTS / 2) / PARTS,
+            ),
+            None if p.settings.side == TftSide::Left => (14, game.height / 25),
+            None => (free - 14, game.height / 25),
+        };
+        let (x, y) = (x.min(free).max(0), y.min(fall).max(0));
+        let mut limits = [0, 0, free, fall];
+        if let Some(work) = monitor(game.x + x + px(puck_w) / 2, game.y + y + px(puck_h) / 2) {
+            let l = work.x - game.x;
+            let t = work.y - game.y;
+            let r = free.min(l + work.width - px(puck_w));
+            let b = fall.min(t + work.height - px(puck_h));
+            if l.max(0) <= r && t.max(0) <= b {
+                limits = [l.max(0), t.max(0), r, b];
+            }
+        }
+        let [l, t, r, b] = limits;
+        let (x, y) = (x.clamp(l, r), y.clamp(t, b));
+        let (gutter, offset, win_h) = if puck_expanded {
+            let extra = PUCK_TIP_W - puck_w;
+            let (gutter, offset) = if r - x >= px(extra) {
+                (extra, 0)
+            } else {
+                let off = extra.min(((x - l).max(0) as f32 / scale) as i32);
+                (off, off)
+            };
+            (gutter, offset, px(puck_h + PUCK_TIP_H))
+        } else {
+            (0, 0, px(puck_h))
+        };
+        return Layout {
+            window: Bounds {
+                x: game.x + x - px(offset),
+                y: game.y + y,
+                width: px(puck_w + gutter),
+                height: win_h,
+            },
+            x: game.x + x,
+            y: game.y + y,
+            scale,
+            height: puck_h,
+            gutter,
+            offset,
+            hit_w: puck_w,
+            hit_h: puck_h,
+        };
+    }
     let wanted = if p.folded { 0 } else { CARD };
     let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
     let scale = desired
@@ -253,6 +338,8 @@ fn layout_on(game: Bounds, p: &Panel, monitor: impl FnOnce(i32, i32) -> Option<B
         height,
         gutter,
         offset,
+        hit_w: p.width(),
+        hit_h: height,
     }
 }
 
@@ -270,11 +357,12 @@ struct Drag {
     y: i32,
 }
 
-/// A press on the bar. The panel follows once the cursor has clearly moved.
+/// A press on the bar or brand socket. The panel follows once the cursor has clearly moved.
 struct Move {
     from: (i32, i32),
     panel: (i32, i32),
     moved: bool,
+    toggle: bool,
 }
 
 const QUERY_MAX: usize = 32;
@@ -761,6 +849,10 @@ impl Input {
         changed
     }
 
+    fn puck_expanded(&self, p: &Panel) -> bool {
+        p.minimized && (self.hover == Some(Action::ToggleMini) || self.moving.is_some())
+    }
+
     /// Second press in a row on the bar puts the panel back. True when it did.
     fn press_bar(&mut self, p: &mut Panel, time: u32, from: (i32, i32), panel: (i32, i32)) -> bool {
         let again = self.bar_click.take();
@@ -773,8 +865,38 @@ impl Input {
             from,
             panel,
             moved: false,
+            toggle: false,
         });
         false
+    }
+
+    /// Press on the brand socket or collapsed puck: drag >= 4px moves, click < 4px toggles mini.
+    fn press_socket(&mut self, from: (i32, i32), panel: (i32, i32)) {
+        self.bar_click = None;
+        self.moving = Some(Move {
+            from,
+            panel,
+            moved: false,
+            toggle: true,
+        });
+    }
+
+    /// Finishes an active bar/socket/puck press. Returns `(moved, toggled_mini)`.
+    fn finish_move(&mut self, p: &mut Panel, end: (i32, i32)) -> (bool, bool) {
+        let Some(mut m) = self.moving.take() else {
+            return (false, false);
+        };
+        m.moved |= (end.0 - m.from.0).abs().max((end.1 - m.from.1).abs()) >= 4;
+        if m.moved {
+            (true, false)
+        } else if m.toggle {
+            p.act(Action::ToggleMini, None, false);
+            self.hover = None;
+            self.hover_index = None;
+            (false, true)
+        } else {
+            (false, false)
+        }
     }
 
     /// True once the panel has a new position.
@@ -790,7 +912,7 @@ impl Input {
         self.bar_click = None;
         p.settings.position = Some(position(game, m.panel.0 + dx, m.panel.1 + dy));
         // Keep what is shown, so a drag past an edge does not stick there later.
-        let l = layout(game, p);
+        let l = layout_for(game, p, self.puck_expanded(p));
         p.settings.position = Some(position(game, l.x, l.y));
         true
     }
@@ -809,7 +931,7 @@ impl Input {
         now: Instant,
         down: impl Fn(i32) -> bool,
     ) -> bool {
-        let l = layout(game, p);
+        let l = layout_for(game, p, self.puck_expanded(p));
         let (b, s) = (l.window, l.scale);
         let mut dirty = false;
         if p.reset_until.is_some_and(|t| now >= t) {
@@ -824,7 +946,11 @@ impl Input {
             let index = self.hit_index(cursor_x, cursor_y).filter(|_| self.moving.is_none());
             let hit = index.map(|i| self.hits[i].1.clone());
             ON_BAR.store(
-                hit.is_none() && (0..p.width()).contains(&cursor_x) && (0..BAR).contains(&cursor_y),
+                self.moving.as_ref().is_some_and(|m| m.moved)
+                    || (!p.minimized
+                        && hit.is_none()
+                        && (0..p.width()).contains(&cursor_x)
+                        && (0..BAR).contains(&cursor_y)),
                 Ordering::Relaxed,
             );
             if self.nav.is_none() && (self.hover != hit || self.hover_index != index) {
@@ -881,7 +1007,15 @@ impl Input {
                         self.release();
                         p.search = false;
                         p.search_selected = false;
-                        if self.pressed.is_none() && (0..p.width()).contains(&x) && y < BAR {
+                        if self.pressed == Some(Action::ToggleMini) && (p.minimized || y < BAR) {
+                            self.pressed = None;
+                            self.press_socket((pt.x, pt.y), (l.x, l.y));
+                            SetCapture(hwnd);
+                        } else if self.pressed.is_none()
+                            && !p.minimized
+                            && (0..p.width()).contains(&x)
+                            && y < BAR
+                        {
                             if self.press_bar(p, m.time, (pt.x, pt.y), (l.x, l.y)) {
                                 crate::overlay::save_tft_position(None);
                             } else {
@@ -896,6 +1030,12 @@ impl Input {
                         }
                         self.clear_resume = false;
                         self.release();
+                    } else if self.moving.is_some() {
+                        ReleaseCapture();
+                        let (save_pos, _) = self.finish_move(p, (pt.x, pt.y));
+                        if save_pos {
+                            crate::overlay::save_tft_position(p.settings.position);
+                        }
                     } else if let Some(start) = self.pressed.take() {
                         let resume = std::mem::take(&mut self.clear_resume);
                         let drop = match a {
@@ -936,7 +1076,7 @@ impl Input {
             // A release outside this non-activating window belongs to TFT.
             // Never apply that stale drag on an unrelated future mouse-up.
             if self.move_panel(p, game, (pt.x, pt.y)) {
-                let next = layout(game, p);
+                let next = layout_for(game, p, self.puck_expanded(p));
                 // Only a card side change needs new pixels.
                 if (next.offset, next.gutter) != (l.offset, l.gutter) {
                     dirty = true;
@@ -955,11 +1095,13 @@ impl Input {
             if !down(1) {
                 self.pressed = None;
                 self.clear_resume = false;
-                if let Some(m) = self.moving.take() {
+                if self.moving.is_some() {
                     ReleaseCapture();
-                    if m.moved {
+                    let (save_pos, toggled) = self.finish_move(p, (pt.x, pt.y));
+                    if save_pos {
                         crate::overlay::save_tft_position(p.settings.position);
                     }
+                    dirty |= toggled;
                 }
             }
             let settings = p.settings;
@@ -1014,7 +1156,7 @@ impl Drop for Input {
 }
 
 fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Result<(), String> {
-    let l = layout(game, p);
+    let l = layout_for(game, p, input.puck_expanded(p));
     let b = l.window;
     #[cfg(feature = "d2d")]
     if let Some(gpu) = &mut r.gpu {
@@ -1089,6 +1231,8 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
 struct GameWindow {
     verified: Option<(HWND, u32)>,
     rejected: Option<(HWND, u32)>,
+    /// Set when the verified game PID itself exits (a genuinely finished game, not just an HWND swap).
+    ended: bool,
 }
 
 impl GameWindow {
@@ -1107,7 +1251,9 @@ impl GameWindow {
             }
             self.verified = None;
             self.rejected = None;
-            // Give the worker a tick to discard the previous game's state.
+            if let Ok(list) = crate::windows::process::matching(&["TFTClient-Win64-Shipping.exe"]) {
+                self.ended = !list.iter().any(|p| p.pid == owner);
+            }
             return None;
         }
         let mut pid = 0;
@@ -1124,6 +1270,7 @@ impl GameWindow {
         }
         let b = bounds(foreground, &[pid])?;
         self.verified = Some((foreground, pid));
+        self.ended = false;
         Some(b)
     }
 }
@@ -1137,6 +1284,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let (mut tx, mut updates) = mpsc::channel();
     let mut delay = Duration::ZERO;
     let mut revision = 0;
+    let mut saved_plan: Option<plan::SavedPlan> = None;
+    let mut last_minimized = settings.minimized;
     loop {
         let mut dirty = false;
         match rx.recv_timeout(delay) {
@@ -1154,7 +1303,10 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             game = last.or_else(|| Some(desktop()));
         }
         delay = Duration::from_millis(150);
-        if !PREVIEW && window.verified.is_none() && renderer.is_some() {
+        if !PREVIEW && window.ended && renderer.is_some() {
+            window.ended = false;
+            Panel::clear_saved_plan();
+            saved_plan = None;
             renderer = None;
             input = Input::default();
             panel = Panel::default();
@@ -1180,19 +1332,26 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if renderer.is_none() {
             panel.configure(settings);
             panel.folded = settings.start_collapsed;
+            panel.minimized = settings.minimized;
+            last_minimized = panel.minimized;
+            let restored = panel.load_saved_plan();
             renderer = Some(Renderer::create(true)?);
             tauri::async_runtime::spawn(data::load(tx.clone()));
-            revision = crate::tft::PIN_REVISION
-                .load(std::sync::atomic::Ordering::Acquire)
-                .wrapping_sub(1);
+            if restored {
+                if let Some(id) = panel.pin.clone() {
+                    tauri::async_runtime::spawn(data::guide(tx.clone(), id));
+                }
+            }
+            let current_pin = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
+            revision = if restored { current_pin } else { current_pin.wrapping_sub(1) };
+            saved_plan = Some(panel.plan_snapshot());
             dirty = true;
         }
         let current = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
         if current != revision {
             if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
                 revision = current;
-                panel.load_pin(pin.clone());
-                if let Some(id) = pin {
+                if let Some(id) = panel.apply_external_pin(pin) {
                     tauri::async_runtime::spawn(data::guide(tx.clone(), id));
                 }
                 dirty = true;
@@ -1215,16 +1374,27 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 });
             }
         }
+        let snapshot = panel.plan_snapshot();
+        if saved_plan.as_ref() != Some(&snapshot) {
+            panel.save_plan();
+            saved_plan = Some(snapshot);
+        }
+        if panel.minimized != last_minimized {
+            last_minimized = panel.minimized;
+            panel.settings.minimized = panel.minimized;
+            crate::overlay::save_tft_minimized(panel.minimized);
+        }
         #[cfg(feature = "d2d")]
         if let Some(gpu) = &r.gpu {
             dirty |= gpu.animating();
         }
-        dirty |= panel.stats.sync(!panel.folded && panel.tab == Tab::Explorer);
+        dirty |= panel.stats.sync(!panel.minimized && !panel.folded && panel.tab == Tab::Explorer);
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);
         }
         settings.position = panel.settings.position;
+        settings.minimized = panel.minimized;
         if input.moving.is_some() {
             delay = Duration::from_millis(5);
         } else if input.repeat.is_some() {

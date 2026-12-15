@@ -254,6 +254,18 @@ async fn academy_comps(
             Ok(comps)
         })
         .await?;
+    for comp in &mut entry.data {
+        for unit in comp
+            .units
+            .iter_mut()
+            .chain(&mut comp.early_units)
+            .chain(&mut comp.alt_builds)
+        {
+            if unit.stars == Some(1) {
+                unit.stars = None;
+            }
+        }
+    }
     history::apply(root, Source::TftAcademy, &mut entry.data, now());
     Ok(entry)
 }
@@ -305,6 +317,13 @@ async fn meta_comps(
 ) -> Result<Entry<Vec<Comp>>, String> {
     let entry = meta_comps_raw(root, refresh, loaded).await?;
     let mut comps = entry.data.comps;
+    for comp in &mut comps {
+        for unit in &mut comp.units {
+            if unit.stars.is_some_and(|s| s < 3) {
+                unit.stars = None;
+            }
+        }
+    }
     if let Some(cluster_id) = entry.data.cluster_id {
         let _guard = META_POSITIONS_LOCK.lock().await;
         let cached = read_positions_cache(root);

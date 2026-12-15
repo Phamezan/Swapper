@@ -54,9 +54,9 @@ use std::result::Result::Ok;
 
 #[cfg(feature = "d2d")]
 use gpu::ui::{
-    HIGHLIGHT, LINE_1, LINE_2,
+    BRAND as SAGE, BRAND_INK, HIGHLIGHT, LINE_1, LINE_2, LINE_3,
     SURFACE_0 as RAIL, SURFACE_1 as BASE, SURFACE_2 as RAISED, SURFACE_3 as WELL,
-    SURFACE_HOVER as HOVER, TEXT_1 as INK, TEXT_2 as MUTED, TEXT_3, BRAND as SAGE,
+    SURFACE_HOVER as HOVER, TEXT_1 as INK, TEXT_2 as MUTED, TEXT_3,
 };
 
 #[cfg(feature = "d2d")]
@@ -69,6 +69,8 @@ const RAIL: u32 = 0xff0b0b0d;
 const LINE_1: u32 = 0x12ffffff;
 #[cfg(not(feature = "d2d"))]
 const LINE_2: u32 = 0x1cffffff;
+#[cfg(not(feature = "d2d"))]
+const LINE_3: u32 = 0x2effffff;
 #[cfg(not(feature = "d2d"))]
 const HIGHLIGHT: u32 = 0x0fffffff;
 #[cfg(not(feature = "d2d"))]
@@ -91,6 +93,8 @@ const MUTED: u32 = 0xffb6b6be;
 const TEXT_3: u32 = 0xff8d8d97;
 #[cfg(not(feature = "d2d"))]
 const SAGE: u32 = 0xffc5e39e;
+#[cfg(not(feature = "d2d"))]
+const BRAND_INK: u32 = 0xff15200d;
 const SAGE_INK: u32 = 0xffd6eeb5;
 const SAGE_FILL: u32 = 0x21c5e39e;
 const SAGE_BORDER: u32 = 0x99c5e39e;
@@ -591,6 +595,10 @@ impl Canvas<'_> {
             unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
         }
         let p = self.panel;
+        if p.minimized {
+            self.puck()?;
+            return self.flush();
+        }
         let width = p.width();
         self.dock()?;
         if p.folded {
