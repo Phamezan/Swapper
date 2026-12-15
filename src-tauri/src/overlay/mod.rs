@@ -71,6 +71,7 @@ pub struct TftSettings {
     pub stage_tips: bool,
     pub shop_marks: bool,
     pub shop_veil: bool,
+    pub xp_helper: bool,
     /// Where the player dragged the panel, in 1/10000 of the game window. `None` follows `side`.
     pub position: Option<[u16; 2]>,
     /// Collapsed to the 36x36 brand socket puck (R19-A).
@@ -97,6 +98,7 @@ impl Default for TftSettings {
             stage_tips: true,
             shop_marks: true,
             shop_veil: false,
+            xp_helper: true,
             position: None,
             minimized: false,
         }

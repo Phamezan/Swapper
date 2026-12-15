@@ -1,4 +1,5 @@
 mod cards;
+pub(super) mod hud;
 mod controls;
 mod comps;
 mod planner;
@@ -95,9 +96,6 @@ const TEXT_3: u32 = 0xff8d8d97;
 const SAGE: u32 = 0xffc5e39e;
 #[cfg(not(feature = "d2d"))]
 const BRAND_INK: u32 = 0xff15200d;
-pub(super) fn xp_color(affordable: bool) -> u32 {
-    if affordable { SAGE } else { INK }
-}
 
 const SAGE_INK: u32 = 0xffd6eeb5;
 const SAGE_FILL: u32 = 0x21c5e39e;
