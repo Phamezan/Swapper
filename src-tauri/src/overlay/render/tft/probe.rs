@@ -754,6 +754,7 @@ fn stand_in() {
         let mut window = GameWindow {
             verified: Some((bg.hwnd, owner)),
             rejected: None,
+            ended: false,
         };
         assert!(window.active(r.hwnd).is_none());
         for _ in 0..500 {

@@ -1089,6 +1089,8 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
 struct GameWindow {
     verified: Option<(HWND, u32)>,
     rejected: Option<(HWND, u32)>,
+    /// Set when the verified game PID itself exits (a genuinely finished game, not just an HWND swap).
+    ended: bool,
 }
 
 impl GameWindow {
@@ -1107,7 +1109,9 @@ impl GameWindow {
             }
             self.verified = None;
             self.rejected = None;
-            // Give the worker a tick to discard the previous game's state.
+            if let Ok(list) = crate::windows::process::matching(&["TFTClient-Win64-Shipping.exe"]) {
+                self.ended = !list.iter().any(|p| p.pid == owner);
+            }
             return None;
         }
         let mut pid = 0;
@@ -1124,6 +1128,7 @@ impl GameWindow {
         }
         let b = bounds(foreground, &[pid])?;
         self.verified = Some((foreground, pid));
+        self.ended = false;
         Some(b)
     }
 }
@@ -1137,6 +1142,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let (mut tx, mut updates) = mpsc::channel();
     let mut delay = Duration::ZERO;
     let mut revision = 0;
+    let mut saved_plan: Option<plan::SavedPlan> = None;
     loop {
         let mut dirty = false;
         match rx.recv_timeout(delay) {
@@ -1154,7 +1160,10 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             game = last.or_else(|| Some(desktop()));
         }
         delay = Duration::from_millis(150);
-        if !PREVIEW && window.verified.is_none() && renderer.is_some() {
+        if !PREVIEW && window.ended && renderer.is_some() {
+            window.ended = false;
+            Panel::clear_saved_plan();
+            saved_plan = None;
             renderer = None;
             input = Input::default();
             panel = Panel::default();
@@ -1180,19 +1189,24 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if renderer.is_none() {
             panel.configure(settings);
             panel.folded = settings.start_collapsed;
+            let restored = panel.load_saved_plan();
             renderer = Some(Renderer::create(true)?);
             tauri::async_runtime::spawn(data::load(tx.clone()));
-            revision = crate::tft::PIN_REVISION
-                .load(std::sync::atomic::Ordering::Acquire)
-                .wrapping_sub(1);
+            if restored {
+                if let Some(id) = panel.pin.clone() {
+                    tauri::async_runtime::spawn(data::guide(tx.clone(), id));
+                }
+            }
+            let current_pin = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
+            revision = if restored { current_pin } else { current_pin.wrapping_sub(1) };
+            saved_plan = Some(panel.plan_snapshot());
             dirty = true;
         }
         let current = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
         if current != revision {
             if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
                 revision = current;
-                panel.load_pin(pin.clone());
-                if let Some(id) = pin {
+                if let Some(id) = panel.apply_external_pin(pin) {
                     tauri::async_runtime::spawn(data::guide(tx.clone(), id));
                 }
                 dirty = true;
@@ -1214,6 +1228,11 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                     }
                 });
             }
+        }
+        let snapshot = panel.plan_snapshot();
+        if saved_plan.as_ref() != Some(&snapshot) {
+            panel.save_plan();
+            saved_plan = Some(snapshot);
         }
         #[cfg(feature = "d2d")]
         if let Some(gpu) = &r.gpu {
