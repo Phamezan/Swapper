@@ -434,26 +434,38 @@ fn bundled_experimental_comps() -> Result<Vec<Comp>, String> {
 }
 
 async fn experimental_comps(root: &Path, refresh: bool) -> Result<Entry<Vec<Comp>>, String> {
-    let now_secs = now();
+    experimental_comps_with(root, refresh, now(), get_json(EXPERIMENTAL_COMPS)).await
+}
+
+async fn experimental_comps_with<F>(
+    root: &Path,
+    refresh: bool,
+    now_secs: u64,
+    fetch: F,
+) -> Result<Entry<Vec<Comp>>, String>
+where
+    F: std::future::Future<Output = Result<Value, String>>,
+{
     let result = EXPERIMENTAL_COMPS_CACHE
         .load_entry(root, refresh, now_secs, async {
-            let data = get_json(EXPERIMENTAL_COMPS).await?;
+            let data = fetch.await?;
             let comps = parse::experimental_comps(&data)?;
             history::record(root, Source::Experimental, &comps, now_secs);
             Ok(comps)
         })
         .await;
-    // Optional source: a missing or unreachable file falls back silently, even on refresh.
+    // Optional source: bundled copy is a valid source of truth (never stale);
+    // a previously cached remote fetch keeps normal stale behaviour via load_entry.
     let mut entry = result.or_else(|error| {
         bundled_experimental_comps()
             .map(|data| Entry {
                 fetched_at: now_secs,
                 data,
-                stale: true,
+                stale: false,
             })
             .map_err(|bundled_error| format!("{error}. {bundled_error}"))
     })?;
-    history::apply(root, Source::Experimental, &mut entry.data, now());
+    history::apply(root, Source::Experimental, &mut entry.data, now_secs);
     Ok(entry)
 }
 

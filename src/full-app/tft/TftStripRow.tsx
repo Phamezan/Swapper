@@ -142,13 +142,14 @@ export function VariantDiffChips({ base, variant, assets }: { base: Comp; varian
   </span>;
 }
 
-export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, onOpen, onPin }: {
+export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, showTier = true, onOpen, onPin }: {
   group: CompGroup;
   assets?: Assets;
   pinned: boolean;
   busy: boolean;
   fit?: Fit;
   fitNote?: string;
+  showTier?: boolean;
   onOpen: (comp: Comp) => void;
   onPin: (id: string) => void;
 }) {
@@ -161,10 +162,10 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, onOpen,
   const diffTip = difficultyHint(comp.difficulty);
   const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
 
-  return <article className="tft-strip-family" data-tier={tier} data-pinned={pinned} data-open={variantsOpen || undefined} data-tft-group={comp.id} data-fit={fit}>
+  return <article className="tft-strip-family" data-tier={showTier ? tier : undefined} data-pinned={pinned} data-open={variantsOpen || undefined} data-tft-group={comp.id} data-fit={fit}>
     <div className="tft-strip-row" onClick={() => onOpen(comp)}>
       <div className="tft-strip-id">
-        <span className="tft-strip-tier" data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</span>
+        {showTier && <span className="tft-strip-tier" data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</span>}
         <div className="tft-strip-head">
           <h3>
             <Button variant="ghost" type="button" className="tft-button tft-strip-name" onClick={event => {
@@ -219,10 +220,10 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, onOpen,
     {variantsOpen && extraVariants.length > 0 && <div className="tft-strip-variants" role="group" aria-label={`${comp.name} variants`}>
       {extraVariants.map(variant => {
         const vTier = tierGroup(variant);
-        return <div key={variant.id} className="tft-strip-row tft-strip-subrow" data-tier={vTier}
+        return <div key={variant.id} className="tft-strip-row tft-strip-subrow" data-tier={showTier ? vTier : undefined}
           onClick={() => onOpen(variant)}>
           <div className="tft-strip-id">
-            <span className="tft-strip-tier" data-tier={vTier} aria-label={vTier === "X" ? "Situational" : `${vTier} tier`}>{vTier}</span>
+            {showTier && <span className="tft-strip-tier" data-tier={vTier} aria-label={vTier === "X" ? "Situational" : `${vTier} tier`}>{vTier}</span>}
             <div className="tft-strip-head">
               <h4>
                 <Button variant="ghost" type="button" className="tft-button tft-strip-name" onClick={event => {

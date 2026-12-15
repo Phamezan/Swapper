@@ -759,9 +759,9 @@ impl Canvas<'_> {
             }
             self.fill([13, y, 400, 1], LINE)?;
             let mut name_x = 13;
-            if let Some(tier) = comp.tier.as_deref() {
-                self.badge([13,y+4,25,22], tier, None, reference::tone(tier))?;
-                name_x = 43;
+            if let Some((label, color)) = comps::comp_badge_label(comp) {
+                let w = self.badge([13, y + 4, 44, 22], label, None, color)?;
+                name_x = 13 + w + 5;
             }
             self.text(
                 [name_x, y + 5, 266 - name_x, 20],

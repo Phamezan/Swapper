@@ -1033,6 +1033,56 @@ fn experimental_comps_drops_invalid_entries_and_keeps_valid_ones() {
 }
 
 #[test]
+fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
+    let dir = std::env::temp_dir().join(format!("swapper-exp-test-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+
+    // No cache + fetch failure -> bundled copy, NOT stale.
+    let bundled = rt
+        .block_on(super::experimental_comps_with(
+            &dir,
+            false,
+            1_000,
+            async { Err("404 Not Found".into()) },
+        ))
+        .unwrap();
+    assert!(!bundled.stale);
+
+    // Seed cache from a successful remote fetch, then fail a forced refresh -> cached copy IS stale.
+    let payload = json!([{
+        "id": "experimental:cached-one",
+        "name": "Cached One",
+        "set": 19,
+        "source": "experimental",
+        "source_url": "",
+        "tier": "X",
+        "units": [],
+        "traits": []
+    }]);
+    let fetched = rt
+        .block_on(super::experimental_comps_with(&dir, true, 2_000, async {
+            Ok(payload)
+        }))
+        .unwrap();
+    assert!(!fetched.stale);
+    assert_eq!(fetched.data.len(), 1);
+
+    let stale_cached = rt
+        .block_on(super::experimental_comps_with(
+            &dir,
+            false,
+            2_000 + super::cache::TTL + 1,
+            async { Err("offline".into()) },
+        ))
+        .unwrap();
+    assert!(stale_cached.stale);
+    assert_eq!(stale_cached.data.len(), 1);
+    assert_eq!(stale_cached.data[0].id, "experimental:cached-one");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn missing_or_default_stars_stay_none_instead_of_fake_stars() {
     let academy = json!({"guides": [{
         "compSlug": "set-19-jhin-flex",
