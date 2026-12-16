@@ -33,6 +33,40 @@ fn search(game: Bounds) -> Rect {
     [game.width - p(245), p(200), p(232), p(1010)]
 }
 
+/// Is the glyph at `centre`, give or take a few pixels? The scoreboard tab draws
+/// it about 14 px wide, so this correlates brightness instead of thresholding.
+pub(super) fn present(height: i32, [cx, cy]: [i32; 2], luma: impl Fn(i32, i32) -> i32) -> bool {
+    let p = |n| px(height, n);
+    (p(13).max(6)..=p(18)).any(|size| {
+        let n = size as usize;
+        // How much of each screen pixel the glyph covers, from 4x4 samples.
+        let shape: Vec<f32> = (0..n * n).map(|i| (0..16).filter(|k| {
+            let x = ((i % n) * 4 + k % 4) * 2 + 1;
+            let y = ((i / n) * 4 + k / 4) * 2 + 1;
+            glyph(x, y, n * 8, n * 8)
+        }).count() as f32 / 16.).collect();
+        let cover: f32 = shape.iter().sum();
+        let mean = cover / shape.len() as f32;
+        let spread: f32 = shape.iter().map(|s| (s - mean).powi(2)).sum();
+        (-p(4)..=p(4)).any(|dx| (-p(4)..=p(4)).any(|dy| {
+            let (left, top) = (cx + dx - size / 2, cy + dy - size / 2);
+            let seen: Vec<f32> = (0..n * n)
+                .map(|i| luma(left + (i % n) as i32, top + (i / n) as i32) as f32).collect();
+            let level = seen.iter().sum::<f32>() / seen.len() as f32;
+            let (mut both, mut own, mut lit) = (0., 0., 0.);
+            for (s, v) in shape.iter().zip(&seen) {
+                both += (s - mean) * (v - level);
+                own += (v - level).powi(2);
+                lit += s * v;
+            }
+            // Cream on the navy tab, not a pale shape on bright arena art.
+            let inside = lit / cover;
+            let outside = (level * seen.len() as f32 - lit) / (seen.len() as f32 - cover);
+            own > 0. && both / (spread * own).sqrt() >= 0.65 && inside >= 110. && outside <= 120.
+        }))
+    })
+}
+
 pub(super) struct Sample {
     pub origin: [i32; 2],
     pub pixels: RgbImage,
