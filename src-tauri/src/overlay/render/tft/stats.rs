@@ -254,7 +254,8 @@ pub(super) enum Edit {
     Patch(Option<PatchInfo>),
     RemoveItem(usize, usize),
     AddItems(usize, Vec<String>),
-    AddTrait(String),
+    /// The breakpoint number, counted from 1; `None` is any level.
+    AddTrait(String, Option<u8>),
     RemoveTrait(usize),
     AddBoardItem(String),
     RemoveBoardItem(usize),
@@ -273,7 +274,8 @@ pub(super) struct Question {
     pub units: Vec<UnitTerm>,
     pub active: usize,
     pub board_items: Vec<String>,
-    pub traits: Vec<String>,
+    /// Trait id and breakpoint, as in [`Edit::AddTrait`].
+    pub traits: Vec<(String, Option<u8>)>,
     pub exclusions: Vec<Exclusion>,
     pub rank: Rank,
     pub days: u8,
@@ -378,8 +380,8 @@ impl Question {
         for id in &self.board_items {
             params.push(("item_unique".into(), format!("{id}-1")));
         }
-        for id in &self.traits {
-            let levels = (1..=BREAKPOINTS_CAP)
+        for (id, at) in &self.traits {
+            let levels = at.map_or(1..=BREAKPOINTS_CAP, |at| at..=at)
                 .map(|lvl| format!("{id}_{lvl}"))
                 .collect::<Vec<_>>()
                 .join(",");
@@ -695,9 +697,10 @@ impl Explorer {
                     q.view = View::Units;
                 }
             }
-            Edit::AddTrait(id) => {
-                if !q.traits.contains(&id) {
-                    q.traits.push(id);
+            Edit::AddTrait(id, at) => {
+                match q.traits.iter_mut().find(|(t, _)| *t == id) {
+                    Some(term) => term.1 = at,
+                    None => q.traits.push((id, at)),
                 }
                 if q.units.is_empty() {
                     q.view = View::Units;
@@ -1035,6 +1038,32 @@ pub(super) struct SearchHit {
     pub kind: SearchKind,
     pub id: String,
     pub name: String,
+    /// Trait breakpoint rows only, see [`Edit::AddTrait`].
+    pub at: Option<u8>,
+}
+
+/// "4", or "7 prismatic" / "3 B-side" where a trait repeats a count.
+pub(super) fn breakpoint_label(catalog: &crate::tft::model::Catalog, id: &str, at: u8) -> String {
+    let i = usize::from(at.saturating_sub(1));
+    let needs = catalog.trait_breakpoints.get(id).map_or(&[][..], Vec::as_slice);
+    let Some(&need) = needs.get(i).filter(|&&need| need > 0) else {
+        return format!("Tier {at}");
+    };
+    if needs.iter().position(|&n| n == need) == Some(i) {
+        return need.to_string();
+    }
+    let prismatic = if breakpoint_tone(catalog, id, at) == 6 { " prismatic" } else { "" };
+    // Set 19: True Damage lists its B-side steps after the A-side ones.
+    let b_side = catalog.assets.traits.get(id).is_some_and(|a| {
+        a.effects.iter().take(i + 1).any(|e| e.to_ascii_lowercase().contains("b-side"))
+    });
+    format!("{need}{prismatic}{}", if b_side { " B-side" } else { "" })
+}
+
+pub(super) fn breakpoint_tone(catalog: &crate::tft::model::Catalog, id: &str, at: u8) -> u8 {
+    let i = usize::from(at.saturating_sub(1));
+    catalog.assets.trait_colors.get(id).and_then(|c| c.get(i)).copied()
+        .unwrap_or([1, 3, 5, 6][i.min(3)])
 }
 
 fn plain_words(s: &str) -> String {
@@ -1108,6 +1137,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
                     kind: SearchKind::Unit,
                     id: id.clone(),
                     name: asset.name.clone(),
+                    at: None,
                 },
             ));
         }
@@ -1125,8 +1155,21 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
                     kind: SearchKind::Trait,
                     id: id.clone(),
                     name: asset.name.clone(),
+                    at: None,
                 },
             ));
+            // Behind units and items that match as well; the stable sort keeps them ascending.
+            for (at, _) in (1u8..).zip(breakpoints.into_iter().flatten()).filter(|(_, &need)| need > 0) {
+                hits.push((
+                    rank * 10 + 4,
+                    SearchHit {
+                        kind: SearchKind::Trait,
+                        id: id.clone(),
+                        name: format!("{} {}", breakpoint_label(catalog, id, at), asset.name),
+                        at: Some(at),
+                    },
+                ));
+            }
         }
     }
     for (id, asset) in &catalog.assets.items {
@@ -1141,6 +1184,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
                     kind: SearchKind::Item,
                     id: id.clone(),
                     name: asset.name.clone(),
+                    at: None,
                 },
             ));
         }
@@ -1450,11 +1494,17 @@ fn start_from_item_or_trait_and_assign_holder() {
     assert_eq!(s.question.units[0].items, vec!["DA_Juggernaut19_Emblem"]);
 
     // Adding a trait emits trait breakpoint params.
-    s.edit(Edit::AddTrait("DA_Juggernaut19".into()));
+    s.edit(Edit::AddTrait("DA_Juggernaut19".into(), None));
     let params = s.question.request(true).params;
     assert!(params
         .iter()
         .any(|(k, v)| k == "trait" && v.starts_with("DA_Juggernaut19_1,")));
+
+    // Picking a breakpoint narrows the same filter instead of adding a second one.
+    s.edit(Edit::AddTrait("DA_Juggernaut19".into(), Some(2)));
+    let params = s.question.request(true).params;
+    let traits: Vec<_> = params.iter().filter(|(k, _)| k == "trait").map(|(_, v)| v.as_str()).collect();
+    assert_eq!(traits, ["DA_Juggernaut19_2"]);
 }
 
 #[test]
@@ -1488,6 +1538,15 @@ fn search_catalog_finds_units_traits_and_items() {
     assert_eq!(search_catalog(&catalog, "jg")[0].kind, SearchKind::Item);
     assert_eq!(search_catalog(&catalog, "jg")[0].id, "DA_JeweledGauntlet");
     assert!(search_catalog(&catalog, "sword").is_empty());
+
+    // The plain trait first, then one row per breakpoint.
+    let rows: Vec<_> = search_catalog(&catalog, "juggernaut").into_iter().map(|h| (h.name, h.at)).collect();
+    assert_eq!(rows, [
+        ("Juggernaut".to_owned(), None),
+        ("2 Juggernaut".to_owned(), Some(1)),
+        ("4 Juggernaut".to_owned(), Some(2)),
+        ("6 Juggernaut".to_owned(), Some(3)),
+    ]);
 }
 
 #[test]

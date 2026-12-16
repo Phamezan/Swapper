@@ -413,7 +413,7 @@ function matchRank(name: string, query: string): number | null {
 }
 
 /** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut. `holder` takes the items that are typed. */
-export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 8): Hit[] {
+export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 12): Hit[] {
   const words = plain(raw).split(/\s+/).filter(Boolean);
   const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));
   if (level && LEVELS.includes(Number(level[1]))) return [{ kind: "level", id: "level", name: `Level ${level[1]}`, at: Number(level[1]) }];
@@ -435,6 +435,10 @@ export function searchTerms(raw: string, assets: Assets, holder: string | null, 
     if (isOwnTrait(id, assets) || !assets.trait_breakpoints[id]?.some(Boolean)) continue;
     const index = value == null ? -1 : assets.trait_breakpoints[id].indexOf(value);
     add(asset.name, .1, { kind: "trait", id, name: asset.name, at: index < 0 ? null : index + 1 });
+    // No number typed: offer every step, behind units and items that match as well.
+    if (value == null) assets.trait_breakpoints[id].forEach((need, step) => {
+      if (need) add(asset.name, .4, { kind: "trait", id, name: asset.name, at: step + 1 });
+    });
   }
   for (const [id, asset] of Object.entries(assets.items)) {
     if (!itemGroup(id, assets)) continue;
