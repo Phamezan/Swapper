@@ -12,6 +12,8 @@ use std::{
 use tokio::sync::oneshot;
 
 const EXPLORER: &str = "https://api-hc.metatft.com/tft-explorer-api";
+/// MetaTFT's explorer page reads its patch list from the same filter-values endpoint.
+const PATCH_LIST: &str = "https://api-hc.metatft.com/tft-stat-api/games?days=7";
 /// MetaTFT adds games all day. Half an hour keeps a session's answers comparable and its requests few.
 const TTL: u64 = 30 * 60;
 const MAX_ANSWERS: usize = 120;
@@ -19,12 +21,19 @@ const MAX_PARAMS: usize = 40;
 const VIEWS: [&str; 6] = ["total", "items", "units_unique", "traits", "level", "rank"];
 const UNIT_VIEWS: [&str; 3] = ["unit_builds", "unit_items_unique", "item_units_unique"];
 /// No augment key on purpose: Riot does not allow augment win rates or placements, not even as a filter.
-const PARAMS: [&str; 8] = [
-    "rank", "days", "level", "trait", "unit_unique", "unit_tier_numitems_unique", "unit_item_unique", "item_unique",
+const PARAMS: [&str; 10] = [
+    "patch", "b_patch", "rank", "days", "level", "trait", "unit_unique", "unit_tier_numitems_unique", "unit_item_unique", "item_unique",
 ];
 
 static ANSWERS: LazyLock<Mutex<HashMap<String, Answer>>> = LazyLock::new(Mutex::default);
 static RUNNING: LazyLock<Mutex<HashMap<String, oneshot::Sender<()>>>> = LazyLock::new(Mutex::default);
+static PATCHES: LazyLock<Mutex<Option<(u64, Vec<PatchInfo>)>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct PatchInfo {
+    pub patch: String,
+    pub b_patch: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct Row {
@@ -73,30 +82,73 @@ fn is_value(value: &str) -> bool {
         && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_-,.*&!".contains(&byte))
 }
 
+fn is_patch_version(value: &str) -> bool {
+    let Some((major, minor)) = value.split_once('.') else {
+        return false;
+    };
+    !major.is_empty()
+        && !minor.is_empty()
+        && major.bytes().all(|byte| byte.is_ascii_digit())
+        && minor.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_b_patch_version(value: &str) -> bool {
+    value.is_empty() || (value.len() == 1 && value.bytes().all(|byte| byte.is_ascii_lowercase()))
+}
+
 fn url(request: &Request) -> Result<String, Failure> {
     let known = VIEWS.contains(&request.path.as_str())
         || request.path.split_once('/').is_some_and(|(view, id)| UNIT_VIEWS.contains(&view) && is_id(id));
+    let patch_count = request.params.iter().filter(|(key, _)| key == "patch").count();
+    let b_patch_count = request.params.iter().filter(|(key, _)| key == "b_patch").count();
     let allowed = request.params.len() <= MAX_PARAMS
-        && request.params.iter().all(|(key, value)| PARAMS.contains(&key.as_str()) && is_value(value));
+        && patch_count <= 1
+        && b_patch_count <= 1
+        && request.params.iter().all(|(key, value)| {
+            PARAMS.contains(&key.as_str()) && (key == "b_patch" || is_value(value))
+        });
     if !known || !allowed {
         return Err(Failure::Invalid);
     }
-    // Match the explorer website's own request: current patch, ranked queue, and rank adjustment
-    // allowed just as its default filters do. Its filter order is days, rank, then adjustment.
+    let patch = request.params.iter().find(|(key, _)| key == "patch").map(|(_, value)| value.as_str());
+    let b_patch = request.params.iter().find(|(key, _)| key == "b_patch").map(|(_, value)| value.as_str());
+    let (patch, b_patch) = match (patch, b_patch) {
+        (None, None) | (Some("current"), None) => ("current", None),
+        (Some(patch), Some(b_patch)) if is_patch_version(patch) && is_b_patch_version(b_patch) => (patch, Some(b_patch)),
+        _ => return Err(Failure::Invalid),
+    };
+    // Match the explorer website's own request: ranked queue, its patch filters, days, rank, then
+    // rank adjustment. A past patch is sent as two filters, e.g. patch=19.1&b_patch=c.
     let mut url = format!(
-        "{EXPLORER}/{}?formatnoarray=true&compact=true&queue=1100&patch=current",
+        "{EXPLORER}/{}?formatnoarray=true&compact=true&queue=1100&patch={patch}",
         request.path
     );
+    if let Some(b_patch) = b_patch {
+        url.push_str(&format!("&b_patch={b_patch}"));
+    }
     for (key, value) in request.params.iter().filter(|(key, _)| key == "days" || key == "rank") {
         url.push_str(&format!("&{key}={}", value.replace('&', "%26")));
     }
     url.push_str("&permit_filter_adjustment=true");
     for (key, value) in &request.params {
-        if key != "days" && key != "rank" {
+        if !matches!(key.as_str(), "patch" | "b_patch" | "days" | "rank") {
             url.push_str(&format!("&{key}={}", value.replace('&', "%26")));
         }
     }
     Ok(url)
+}
+
+fn parse_patches(body: &[u8]) -> Result<Vec<PatchInfo>, Failure> {
+    let data: Value = serde_json::from_slice(body).map_err(|_| Failure::Changed)?;
+    let entries = data["patch"]["patch_data"].as_array().ok_or(Failure::Changed)?;
+    let patches: Vec<PatchInfo> = entries.iter().filter_map(|entry| {
+        let patch = entry["patch"].as_str()?;
+        Some(PatchInfo {
+            patch: patch.to_owned(),
+            b_patch: entry["b_patch_version"].as_str().unwrap_or_default().to_owned(),
+        })
+    }).collect();
+    if patches.is_empty() { Err(Failure::Changed) } else { Ok(patches) }
 }
 
 fn places(row: &Value) -> Option<[u32; 8]> {
@@ -176,6 +228,20 @@ pub(crate) async fn tft_explorer(id: String, request: Request) -> Result<Answer,
     result
 }
 
+/// MetaTFT's recent patches, newest first. The explorer site uses the same list for its patch filter.
+#[tauri::command]
+pub(crate) async fn tft_explorer_patches() -> Result<Vec<PatchInfo>, Failure> {
+    if let Some((fetched_at, patches)) = PATCHES.lock().unwrap().as_ref() {
+        if now().saturating_sub(*fetched_at) < TTL {
+            return Ok(patches.clone());
+        }
+    }
+    let body = get_bytes(PATCH_LIST).await.map_err(|error| failure(&error))?;
+    let patches = parse_patches(&body)?;
+    *PATCHES.lock().unwrap() = Some((now(), patches.clone()));
+    Ok(patches)
+}
+
 /// Drops the request, so MetaTFT is not asked for answers nobody will read.
 #[tauri::command]
 pub(crate) fn tft_explorer_cancel(id: String) {
@@ -212,12 +278,47 @@ mod tests {
     }
 
     #[test]
+    fn builds_a_previous_patch_url_like_the_site() {
+        let previous = url(&request("total", &[
+            ("patch", "19.1"), ("b_patch", "c"), ("days", "3"),
+            ("rank", "DIAMOND,EMERALD,GOLD,PLATINUM"), ("unit_unique", "DA_Draven19-1"),
+        ])).unwrap();
+        assert_eq!(previous, "https://api-hc.metatft.com/tft-explorer-api/total?formatnoarray=true&compact=true&queue=1100&patch=19.1&b_patch=c&days=3&rank=DIAMOND,EMERALD,GOLD,PLATINUM&permit_filter_adjustment=true&unit_unique=DA_Draven19-1");
+        // The full URL is the answer cache key, so each patch keeps its own cached answer.
+        assert_ne!(previous, url(&request("total", &[
+            ("days", "3"), ("rank", "DIAMOND,EMERALD,GOLD,PLATINUM"), ("unit_unique", "DA_Draven19-1"),
+        ])).unwrap());
+        assert_eq!(
+            url(&request("total", &[("patch", "current"), ("days", "3")])).unwrap(),
+            url(&request("total", &[("days", "3")])).unwrap(),
+        );
+        assert!(url(&request("total", &[("patch", "19.2"), ("b_patch", ""), ("days", "3")])).unwrap()
+            .contains("?formatnoarray=true&compact=true&queue=1100&patch=19.2&b_patch=&days=3&permit_filter_adjustment=true"));
+    }
+
+    #[test]
+    fn reads_recent_patch_versions() {
+        let body = br#"{"patch":{"patch_data":[{"patch":"19.2","b_patch_version":""},{"patch":"19.1","b_patch_version":"c"}]}}"#;
+        assert_eq!(parse_patches(body).unwrap(), vec![
+            PatchInfo { patch: "19.2".into(), b_patch: "".into() },
+            PatchInfo { patch: "19.1".into(), b_patch: "c".into() },
+        ]);
+        assert_eq!(parse_patches(br#"{"patch":{}}"#), Err(Failure::Changed));
+    }
+
+    #[test]
     fn refuses_augments_and_anything_unknown() {
         for (path, params) in [
             ("augments", vec![]),
             ("total", vec![("augment", "DA_GlassCannon")]),
             ("total", vec![("augment1", "DA_GlassCannon")]),
             ("total", vec![("patch", "18.7")]),
+            ("total", vec![("patch", "19.1")]),
+            ("total", vec![("b_patch", "c")]),
+            ("total", vec![("patch", "current"), ("b_patch", "c")]),
+            ("total", vec![("patch", "19.1"), ("b_patch", "C")]),
+            ("total", vec![("patch", "19"), ("b_patch", "c")]),
+            ("total", vec![("patch", "19.1"), ("b_patch", "c"), ("patch", "19.2")]),
             ("total", vec![("days", "3#x")]),
             ("total", vec![("days", "")]),
             ("unit_builds/../total", vec![]),

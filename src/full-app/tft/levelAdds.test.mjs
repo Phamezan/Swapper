@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyQuestion, rankKey } from "./explorerQuery.ts";
+import { emptyQuestion, patchKey, rankKey } from "./explorerQuery.ts";
 import { baseUnitId, LEVEL_ADD_MIN_BOARDS, levelAddRequest, pickLevelAdd } from "./levelAdds.ts";
 
 // Real MetaTFT units_unique rows for Choreographer Ahri, Gold–Diamond, 3 days.
@@ -42,4 +42,18 @@ test("level add request repeats unit_unique for the full board with rank, days a
     params: [["days", "3"], ["rank", "DIAMOND,EMERALD,GOLD,PLATINUM"], ["unit_unique", "DA_A-1"], ["unit_unique", "DA_B-1"], ["level", "9"]],
   });
   assert.deepEqual(levelAddRequest({ ...question, rank: "all" }, ["DA_A"], 10).params, [["days", "3"], ["unit_unique", "DA_A-1"], ["level", "10"]]);
+});
+
+test("level add request carries a previous patch before days and rank", () => {
+  const question = {
+    ...emptyQuestion, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]), days: 3,
+    patch: patchKey({ patch: "19.1", b_patch: "c" }),
+  };
+  assert.deepEqual(levelAddRequest(question, ["DA_A"], 9), {
+    path: "units_unique",
+    params: [
+      ["patch", "19.1"], ["b_patch", "c"], ["days", "3"], ["rank", "DIAMOND,EMERALD,GOLD,PLATINUM"],
+      ["unit_unique", "DA_A-1"], ["level", "9"],
+    ],
+  });
 });

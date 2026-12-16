@@ -18,12 +18,29 @@ export type ItemTerm = { kind: "item"; id: string; not: boolean; on_unit?: strin
 export type LevelTerm = { kind: "level"; id: "level"; not: false; step: Step };
 export type Term = UnitTerm | TraitTerm | ItemTerm | LevelTerm;
 export type Days = 1 | 3 | 7;
-export type Question = { terms: Term[]; rank: string; days: Days };
+export type PatchInfo = { patch: string; b_patch: string };
+export type Question = { terms: Term[]; rank: string; days: Days; patch: string };
 
 export type View = "builds" | "items" | "holders" | "units" | "traits" | "levels" | "teams";
 export type Request = { path: string; params: [string, string][] };
 
 export const DAYS: Days[] = [1, 3, 7];
+export const PATCH_CURRENT = "current";
+/** MetaTFT's patch option value for a past patch, e.g. `19.1_c`. */
+export const patchKey = (patch: PatchInfo) => `${patch.patch}_${patch.b_patch}`;
+/** The value shown for a chosen patch. The current patch label comes from the answer. */
+export function patchLabel(patch: string): string {
+  if (!patch || patch === PATCH_CURRENT) return "";
+  const cut = patch.indexOf("_");
+  return cut < 0 ? patch : `${patch.slice(0, cut)}${patch.slice(cut + 1)}`;
+}
+/** MetaTFT's site splits a past patch option into separate `patch` and `b_patch` filters. */
+export function patchParams(patch: string): [string, string][] {
+  if (!patch || patch === PATCH_CURRENT) return [];
+  const cut = patch.indexOf("_");
+  if (cut <= 0) return [];
+  return [["patch", patch.slice(0, cut)], ["b_patch", patch.slice(cut + 1)]];
+}
 export const DAY_LABEL: Record<Days, string> = { 1: "1 day", 3: "3 days", 7: "7 days" };
 /** MetaTFT's explorer rank codes, in the order its filter menu lists them. */
 export const RANK_TIERS = ["RANKUNKNOWN", "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] as const;
@@ -81,7 +98,7 @@ export const MAX_EXCLUSIONS = 6;
 export const HISTORY_LIMIT = 40;
 const BREAKPOINTS_CAP = 8;
 
-export const emptyQuestion: Question = { terms: [], rank: DEFAULT_RANK_KEY, days: 3 };
+export const emptyQuestion: Question = { terms: [], rank: DEFAULT_RANK_KEY, days: 3, patch: PATCH_CURRENT };
 
 export const unitTerm = (id: string, patch: Partial<UnitTerm> = {}): UnitTerm =>
   ({ kind: "unit", id, not: false, stars: null, full: false, held: [], ...patch });
@@ -134,7 +151,7 @@ function termParams(term: Term, question: Question): [string, string][] {
 
 export function questionParams(question: Question): [string, string][] {
   const rank = rankParam(question.rank);
-  return [["days", String(question.days)], ...(rank ? [["rank", rank] as [string, string]] : []), ...question.terms.flatMap(term => termParams(term, question))];
+  return [...patchParams(question.patch), ["days", String(question.days)], ...(rank ? [["rank", rank] as [string, string]] : []), ...question.terms.flatMap(term => termParams(term, question))];
 }
 
 const PATHS: Record<View, (subject: string) => string> = {
@@ -152,6 +169,7 @@ export function viewRequest(question: Question, view: View, subject: string): Re
   return { path: PATHS[view](subject), params: questionParams(question) };
 }
 export const totalRequest = (question: Question): Request => ({ path: "total", params: questionParams(question) });
+export const rankCountsRequest = (patch: string, days: Days): Request => ({ path: "rank", params: [...patchParams(patch), ["days", String(days)]] });
 export const requestKey = (request: Request) =>
   `${request.path}?${request.params.map(([key, value]) => `${key}=${value}`).join("&")}`;
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, pushHistory, putTerm, questionParams,
+  addItem, addUnit, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -30,6 +30,24 @@ test("ranks are sent as MetaTFT's sorted list, or omitted for ALL ranks", () => 
   assert.equal(rankKey([...RANK_TIERS]), "all");
   assert.deepEqual(rankSelection("all"), [...RANK_TIERS]);
   assert.deepEqual(rankSelection(rankKey(["GOLD", "DIAMOND"])), ["GOLD", "DIAMOND"]);
+});
+
+test("a previous patch asks with MetaTFT's patch and b_patch pair", () => {
+  const previous = { ...emptyQuestion, patch: patchKey({ patch: "19.1", b_patch: "c" }) };
+  assert.equal(previous.patch, "19.1_c");
+  assert.equal(patchLabel(previous.patch), "19.1c");
+  assert.deepEqual(patchParams(previous.patch), [["patch", "19.1"], ["b_patch", "c"]]);
+  assert.deepEqual(questionParams(previous), [
+    ["patch", "19.1"], ["b_patch", "c"], ["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"],
+  ]);
+  assert.deepEqual(patchParams(PATCH_CURRENT), []);
+  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"]]);
+});
+
+test("rank counts follow the selected patch and days", () => {
+  const request = rankCountsRequest("19.1_c", 7);
+  assert.deepEqual(request, { path: "rank", params: [["patch", "19.1"], ["b_patch", "c"], ["days", "7"]] });
+  assert.equal(requestKey(request), "rank?patch=19.1&b_patch=c&days=7");
 });
 
 test("rank labels are plain words with ranges and All ranks", () => {
@@ -153,6 +171,18 @@ test("every captured row reads as something the catalog knows", () => {
     }
   }
   assert.ok(rows > 500);
+});
+
+test("the captured previous-patch query is present with its patch label", () => {
+  const question = {
+    ...emptyQuestion, terms: [unitTerm("DA_Draven19")], rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]),
+    patch: patchKey({ patch: "19.1", b_patch: "c" }),
+  };
+  const total = answers[requestKey(totalRequest(question))];
+  const builds = answers[requestKey(viewRequest(question, "builds", "DA_Draven19"))];
+  assert.equal(total.patch, "19.1c");
+  assert.ok(total.rows[0][1].reduce((sum, count) => sum + count, 0) > 0);
+  assert.ok(builds.rows.length > 100);
 });
 
 test("rows that repeat the question are left out", () => {

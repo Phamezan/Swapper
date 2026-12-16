@@ -1,4 +1,4 @@
-import { rankParam, type Question, type Request } from "./explorerQuery.ts";
+import { patchParams, rankParam, type Question, type Request } from "./explorerQuery.ts";
 
 export const LEVEL_ADD_MIN_BOARDS = 30;
 export type LevelCount = { key: string; total: number };
@@ -40,6 +40,7 @@ export function levelAddRequest(question: Question, boardUnits: readonly string[
   return {
     path: "units_unique",
     params: [
+      ...patchParams(question.patch),
       ["days", String(question.days)],
       ...(rank ? [["rank", rank] as [string, string]] : []),
       ...[...new Set(boardUnits)].sort().map(id => ["unit_unique", `${id}-1`] as [string, string]),

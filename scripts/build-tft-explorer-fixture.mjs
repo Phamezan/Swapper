@@ -1,5 +1,5 @@
 // Write the preview's stats explorer answers: real MetaTFT answers for a short list of questions,
-// and the unit, item and trait list they need. About 45 requests, one a second. Rows under 10 games are left out.
+// and the unit, item and trait list they need. About 50 requests, one a second. Rows under 10 games are left out.
 // Run: node scripts/build-tft-explorer-fixture.mjs [cache directory, to ask only what is new]
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,15 +7,27 @@ import { dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
-  addUnit, emptyQuestion, holdItem, itemTerm, putTerm, rankKey, requestKey, totalRequest, traitTerm, unitTerm, viewRequest,
+  addUnit, emptyQuestion, holdItem, itemTerm, patchKey, putTerm, rankKey, requestKey, totalRequest, traitTerm, unitTerm, viewRequest,
 } from "../src/full-app/tft/explorerQuery.ts";
 
 const SET = 19;
 const ACADEMY = "https://tftacademy.com/api/assets";
 const ICONS = "https://assets.tftacademy.com";
 const EXPLORER = "https://api-hc.metatft.com/tft-explorer-api";
-const FIXED = "formatnoarray=true&compact=true&queue=1100&patch=current&permit_filter_adjustment=true";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "full-app", "tft", "explorerFixture.json");
+// Match the site/Rust filter order: queue, patch, b_patch, days, rank, adjustment, other terms.
+function explorerUrl(request) {
+  const patch = request.params.find(([name]) => name === "patch")?.[1] ?? "current";
+  const bPatch = request.params.find(([name]) => name === "b_patch")?.[1];
+  const fixed = request.params.filter(([name]) => name === "days" || name === "rank");
+  const rest = request.params.filter(([name]) => !["patch", "b_patch", "days", "rank"].includes(name));
+  const filters = fixed.map(([name, value]) => `&${name}=${value.replaceAll("&", "%26")}`).join("");
+  const terms = rest.map(([name, value]) => `&${name}=${value.replaceAll("&", "%26")}`).join("");
+  return `${EXPLORER}/${request.path}?formatnoarray=true&compact=true&queue=1100&patch=${patch}${bPatch == null ? "" : `&b_patch=${bPatch}`}${filters}&permit_filter_adjustment=true${terms}`;
+}
+const resolvedPatch = (body, request) => body.resolved_patch
+  ? `${body.resolved_patch.patch}${body.resolved_patch.b_patch_version ?? ""}`
+  : `${request.params.find(([name]) => name === "patch")?.[1] ?? "current"}${request.params.find(([name]) => name === "b_patch")?.[1] ?? ""}`;
 const cache = process.argv[2];
 if (cache) mkdirSync(cache, { recursive: true });
 
@@ -64,6 +76,7 @@ const none = { ...putTerm(held2, unitTerm(KAYLE, { stars: { at: 3, up: false }, 
 const DRAVEN = "DA_Draven19";
 const draven = { ...emptyQuestion, terms: [unitTerm(DRAVEN)] };
 const dravenGoldDiamond = { ...draven, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]) };
+const dravenPrevious = { ...dravenGoldDiamond, patch: patchKey({ patch: "19.1", b_patch: "c" }) };
 const dravenAll = { ...draven, rank: "all" };
 
 const asked = [
@@ -76,26 +89,27 @@ const asked = [
   ...[2, 3].flatMap(at => ["builds", "units", "traits", "levels"].map(view => [jug(at), view, "DA_Zac19"])),
   ...[EMBLEM, ARTIFACT].flatMap(item => ["holders", "units", "traits"].map(view => [only(item), view, item])),
   ...["builds", "items"].map(view => [rare, view, KAYLE]), [none, "builds", KAYLE],
-  [draven, "builds", DRAVEN], [dravenGoldDiamond, "builds", DRAVEN], [dravenAll, "builds", DRAVEN],
+  [draven, "builds", DRAVEN], [dravenGoldDiamond, "builds", DRAVEN], [dravenPrevious, "builds", DRAVEN], [dravenAll, "builds", DRAVEN],
 ];
 
 const answers = {};
 for (const request of asked.flatMap(([question, view, subject]) => [totalRequest(question), viewRequest(question, view, subject)])) {
   const key = requestKey(request);
   if (answers[key]) continue;
-  const body = await get(`${EXPLORER}/${request.path}?${FIXED}${request.params.map(([name, value]) => `&${name}=${value.replaceAll("&", "%26")}`).join("")}`);
+  const body = await get(explorerUrl(request));
   const rows = body.data.map(({ placement_count, ...row }) => [Object.values(row).find(value => typeof value === "string") ?? null, placement_count]);
   answers[key] = {
-    patch: `${body.resolved_patch.patch}${body.resolved_patch.b_patch_version ?? ""}`,
+    patch: resolvedPatch(body, request),
     rows: request.path === "total" ? rows : rows.filter(([, places]) => places.reduce((sum, count) => sum + count, 0) >= 10),
   };
 }
 for (const days of [1, 3, 7]) {
   const key = requestKey({ path: "rank", params: [["days", String(days)]] });
   if (answers[key]) continue;
-  const body = await get(`${EXPLORER}/rank?${FIXED}&days=${days}`);
+  const request = { path: "rank", params: [["days", String(days)]] };
+  const body = await get(explorerUrl(request));
   const rows = body.data.map(({ placement_count, ...row }) => [Object.values(row).find(value => typeof value === "string") ?? null, placement_count]);
-  answers[key] = { patch: `${body.resolved_patch.patch}${body.resolved_patch.b_patch_version ?? ""}`, rows };
+  answers[key] = { patch: resolvedPatch(body, request), rows };
 }
 writeFileSync(OUT, `${JSON.stringify({ captured: new Date().toISOString().slice(0, 10), catalog, answers })}\n`);
 console.log(`${Object.keys(answers).length} answers`);

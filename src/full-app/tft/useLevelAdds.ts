@@ -65,6 +65,6 @@ export function useLevelRows(compId: string, boardUnits: readonly string[], ques
     return () => { live = false; cancelQueued(); cancelActive?.(); };
     // The request depends only on these values; question terms do not affect a board-level query.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, boardKey, question.rank, question.days, level, attempt]);
+  }, [compId, boardKey, question.rank, question.days, question.patch, level, attempt]);
   return { state, retry: () => setAttempt(n => n + 1) };
 }

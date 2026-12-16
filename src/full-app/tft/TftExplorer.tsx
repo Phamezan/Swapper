@@ -10,13 +10,14 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, type Assets } from "./model";
 import { useExplorer, type ExplorerFailure } from "./useExplorer";
+import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
 import "./tft-explorer.css";
 
@@ -51,7 +52,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
   const { answer, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
-  const rankCounts = useRankCounts(question.days);
+  const rankCounts = useRankCounts(question.patch, question.days);
+  const patches = useExplorerPatches();
 
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => {
@@ -94,7 +96,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   function reset() {
     setState(last => ({
       ...last,
-      question: { terms: [], rank: last.question.rank, days: last.question.days },
+      question: { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch },
       focus: null, target: null, history: [], view: "builds",
     }));
   }
@@ -116,6 +118,10 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   function swapUnit(index: number, id: string) {
     const next = replaceUnit(question, index, id);
     if (next !== question) change(next, { kind: "unit", id });
+  }
+
+  function choosePatch(patch: string) {
+    if (patch && question.patch !== patch) change({ ...question, patch });
   }
 
   const openSite = (url: string) => void invoke("open_guide_source", { url }).catch(() => {});
@@ -143,9 +149,14 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const removeSuggestion = subject && item ? { name: assetName(item, assets.items[item]), next: dropHeld(question, subject.id, (subject as UnitTerm).held.length - 1) }
     : last && { name: termName(last, assets), next: dropTerm(question, last) };
   const siteButton = <Button variant="outline" type="button" className="xp-button" onClick={() => openSite(site)}>Open MetaTFT <ExternalLink size={14} /></Button>;
-  const sourceLink = <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set rank and days on their page.">
+  const previous = patches && patches.length > 1 ? patches[1] : null;
+  const previousKey = previous ? patchKey(previous) : "";
+  const previousPatch = question.patch !== PATCH_CURRENT;
+  const shownPatch = (answer?.question.patch === question.patch ? answer.patch : null)
+    ?? (previousPatch ? patchLabel(question.patch) : null);
+  const sourceLink = <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set patch, rank and days on their page.">
     <button type="button" className="xp-source" onClick={() => openSite(site)}>
-      <img src={SOURCE_ICONS.MetaTFT} alt="MetaTFT" />{answer?.patch ? `Patch ${answer.patch}` : "MetaTFT"}<ExternalLink size={14} aria-hidden />
+      <img src={SOURCE_ICONS.MetaTFT} alt="MetaTFT" />{shownPatch ? `Patch ${shownPatch}` : "MetaTFT"}<ExternalLink size={14} aria-hidden />
     </button>
   </Tooltip>;
 
@@ -154,6 +165,10 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       actions={<>
         {sourceLink}
         <TftRankPicker value={question.rank} counts={rankCounts} onChange={rank => change({ ...question, rank })} />
+        <div className="xp-steps" role="group" aria-label="Patch">
+          <button type="button" aria-pressed={!previousPatch} onClick={() => choosePatch(PATCH_CURRENT)}>Current patch</button>
+          <button type="button" aria-pressed={previousPatch} disabled={!previousKey} aria-label={previousKey ? `Previous patch ${patchLabel(previousKey)}` : "Previous patch"} onClick={() => choosePatch(previousKey)}>Previous patch</button>
+        </div>
         <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
           <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
       </>} />
