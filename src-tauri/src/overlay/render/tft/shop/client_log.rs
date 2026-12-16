@@ -215,6 +215,9 @@ pub(super) struct Observation {
     /// Age in ms of each log buy when the job was sent.
     #[serde(default)]
     pub buys: Vec<u32>,
+    /// Catalog-verified champion IDs aligned with buys. Older corpora only have ages.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub purchase_units: Vec<Option<String>>,
     pub choosing: bool,
     /// (event kind, arrival delay in ms) since the last recorded sample.
     #[serde(default)]

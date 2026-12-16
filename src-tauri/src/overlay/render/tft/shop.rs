@@ -7,6 +7,8 @@ mod diagnostic;
 mod icon;
 #[cfg(test)]
 mod replay;
+#[cfg(test)]
+mod audit;
 
 pub(super) use client_log::ClientLog;
 pub(super) use corpus::Recorder;
@@ -57,13 +59,67 @@ fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
 }
 
 fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> Option<&'a str> {
-    let key = normalize(text);
-    if key.is_empty() {
-        return None;
+    let text = normalize(text);
+    let title = text.rsplit_once(' ').filter(|(_, cost)| matches!(*cost, "1" | "2" | "3" | "4" | "5" | "6" | "7"))
+        .map_or(text.as_str(), |(name, _)| name);
+    let key = shop_name_key(title);
+    if key.is_empty() { return None; }
+    let mut exact = None;
+    let mut exact_count = 0;
+    let mut similar = None;
+    let mut similar_count = 0;
+    let ocr_key = shop_ocr_key(&key);
+    for (id, name) in names {
+        let name_key = shop_name_key(&normalize(name));
+        if name_key == key {
+            exact = Some(id);
+            exact_count += 1;
+        } else if shop_ocr_key(&name_key) == ocr_key {
+            similar = Some(id);
+            similar_count += 1;
+        }
     }
-    let mut ids = names.filter(|(_, name)| normalize(name) == key);
-    let id = ids.next()?.0;
-    ids.next().is_none().then_some(id)
+    match (exact_count, similar_count) {
+        (1, _) => exact,
+        (0, 1) => similar,
+        _ => None,
+    }
+}
+
+fn shop_name_key(text: &str) -> String {
+    text.chars().filter(|&ch| !matches!(ch, ' ' | '\'' | '.')).collect()
+}
+
+fn shop_ocr_key(text: &str) -> String {
+    text.chars().map(|ch| match ch { 'i' | 'l' | '1' => 'i', 'o' | '0' => 'o', _ => ch }).collect()
+}
+
+#[test]
+fn set19_shop_roster_matches_ocr_without_guessing_neighbours() {
+    let roster: Vec<(String, String)> =
+        serde_json::from_slice(include_bytes!("shop/fixtures/set19-shop-roster.json")).unwrap();
+    assert_eq!(roster.len(), 94);
+    let read = |s: &str| identify(roster.iter().map(|(id, name)| (id.as_str(), name.as_str())), s);
+    for (id, name) in &roster {
+        let expected = (roster.iter().filter(|(_, other)| other == name).count() == 1).then_some(id.as_str());
+        assert_eq!(read(name), expected, "{name}");
+        for label in [
+            format!("  {name}  4 "),
+            name.replace([' ', '\'', '’', '.'], ""),
+            name.replace(['o', 'O'], "0"),
+            name.replace(['i', 'I', 'l', 'L'], "1"),
+        ] {
+            assert_eq!(read(&label), expected, "{label}");
+        }
+    }
+    for name in ["Yone", "Yorick", "Yasuo", "Vi", "Zac", "Jax", "Twisted Fate", "Renata Glasc", "Dr. Mundo"] {
+        assert!(read(name).is_some(), "{name}");
+    }
+    assert_eq!(read("Yonee"), None);
+    assert_eq!(read("Yorik"), None);
+    assert_eq!(read("Akali"), None);
+    assert_eq!(identify([("cho", "Cho'Gath")].into_iter(), "Cho Gath 3"), Some("cho"));
+    assert_eq!(identify([("a", "Lo"), ("b", "Io")].into_iter(), "10"), None);
 }
 
 // Compare the entire star strip, including the spaces beside it. Templates
@@ -674,7 +730,7 @@ pub(super) struct Live {
     layer: Option<Renderer>,
     cheat: Vec<super::cheat::Signal>,
     // Log findings waiting for the next job.
-    bought: Vec<Instant>,
+    bought: Vec<(Instant, Option<String>)>,
     observed: client_log::Observation,
     scan: bool,
     rescan: bool,
@@ -886,7 +942,8 @@ impl Live {
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
-            self.bought.push(purchase.when);
+            let unit_id = purchase.unit.as_ref().filter(|id| panel.catalog.as_ref().is_some_and(|c| c.shop_champion(id))).cloned();
+            self.bought.push((purchase.when, unit_id));
             self.rescan = true;
             self.stale |= self.pending;
             if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
@@ -929,9 +986,12 @@ impl Live {
             || self.sent.is_none_or(|t| t.elapsed() >= SHOP_POLL))
         {
             let record = recorder.map(|r| (r.clone(), corpus::Context::from_panel(panel, show)));
-            self.bought.retain(|when| when.elapsed() <= client_log::MAX_BUY_AGE);
+            self.bought.retain(|(when, _)| when.elapsed() <= client_log::MAX_BUY_AGE);
+            let (buys, purchase_units) = self.bought.drain(..)
+                .map(|(when, unit)| (when.elapsed().as_millis() as u32, unit)).unzip();
             let log = client_log::Observation {
-                buys: self.bought.drain(..).map(|when| when.elapsed().as_millis() as u32).collect(),
+                buys,
+                purchase_units,
                 ..std::mem::take(&mut self.observed)
             };
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);

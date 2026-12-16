@@ -44,7 +44,7 @@ impl Canvas<'_> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
         if !self.panel.playable(&u.api_name) { return Ok(()); }
-        if edit && self.panel.reached(u) { self.polygon(self.rect(b), DIM)?; }
+        if (edit || self.panel.folded) && self.panel.reached(u) { self.polygon(self.rect(b), DIM)?; }
         let stars = u.stars.filter(|&s| s > 0).map(|s| i32::from(s.clamp(1, 4)));
         // In staggered rows the portrait tips interlock. Reserve disjoint
         // horizontal bands for badges, including the item outline.

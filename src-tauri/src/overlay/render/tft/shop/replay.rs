@@ -36,6 +36,39 @@ fn planner_filter_replay() {
     imageops::crop_imm(&pixels(s), x, y, w, h).to_image().save(path).unwrap();
 }
 
+#[test]
+fn folded_planner_dims_only_reached_portraits() {
+    let mut panel = pin_fixture_panel();
+    panel.folded = true;
+    panel.units[0].stars = Some(3);
+    panel.icons.insert("zoe".into(), Some(RgbaImage::from_pixel(64, 64, Rgba([180, 190, 220, 255]))));
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let l = super::super::layout(game, &panel);
+    let mut r = Renderer::new().unwrap();
+    let mut snapshot = |panel: &Panel| {
+        let s = super::super::layer_surface(&mut r, l.window).unwrap();
+        super::super::paint_panel(super::super::paint::Target::Gdi(s), panel,
+            &mut super::super::Input::default(), &l).unwrap();
+        let x = (l.x - l.window.x) as u32;
+        imageops::crop_imm(&pixels(s), x, 0, (l.hit_w as f32 * l.scale).round() as u32, l.window.height as u32).to_image()
+    };
+    panel.log_stars(false, &[("zoe".into(), 2)]);
+    let before = snapshot(&panel);
+    assert!(!panel.reached(&panel.units[0]));
+    panel.log_stars(false, &[("zoe".into(), 3)]);
+    let after = snapshot(&panel);
+    assert!(panel.reached(&panel.units[0]));
+    let x = (32. * l.scale).round() as u32;
+    let y = (84. * l.scale).round() as u32;
+    assert!(after.get_pixel(x, y)[0] < before.get_pixel(x, y)[0]);
+    if let Some(out) = std::env::var_os("SWAPPER_FOLDED_REPLAY") {
+        let out = PathBuf::from(out);
+        fs::create_dir_all(&out).unwrap();
+        before.save(out.join("planner-folded-before.png")).unwrap();
+        after.save(out.join("planner-folded-after.png")).unwrap();
+    }
+}
+
 fn image(dir: &Path, name: &str) -> Option<DynamicImage> {
     let path = dir.join(format!("{name}.png"));
     path.is_file().then(|| image::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
