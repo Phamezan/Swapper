@@ -384,11 +384,24 @@ impl Canvas<'_> {
         let guide = p.guide.as_ref().filter(|g| p.settings.stage_tips
             && (!g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty()
                 || g.description.as_deref().is_some_and(|d| !d.trim().is_empty())));
+        let augments = p.guide.as_ref().map(|g| g.augments.as_slice())
+            .filter(|a| p.settings.augment_tiers && !a.is_empty());
+        let ledger = augments.filter(|_| p.augments_open);
         let show = guide.is_some() && p.guide_open;
-        self.segment([10, bar, 42, 36], "Units", Guide(false), !show)?;
-        if let Some(g) = guide {
-            self.segment([53, bar, 49, 36], "Guide", Guide(true), show)?;
-            if show { return self.guide(g, bar+43, false); }
+        self.segment([10, bar, 42, 36], "Units", Guide(false), !show && ledger.is_none())?;
+        let mut x = 53;
+        if guide.is_some() {
+            self.segment([x, bar, 49, 36], "Guide", Guide(true), show)?;
+            x += 50;
+        }
+        if augments.is_some() {
+            self.segment([x, bar, 78, 36], "Augments", CompAugments, ledger.is_some())?;
+        }
+        if let Some(g) = guide.filter(|_| show) {
+            return self.guide(g, bar+43, false);
+        }
+        if let Some(ids) = ledger {
+            return self.comp_augments(ids, bar);
         }
         let mut costs = vec![0];
         if let Some(c) = &p.catalog {
@@ -406,6 +419,48 @@ impl Canvas<'_> {
             self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
         self.roster(bar+45)
+    }
+
+    /// Reference list of the pinned comp's augments, best tier first.
+    fn comp_augments(&mut self, ids: &[String], bar: i32) -> Result<(), String> {
+        let p = self.panel;
+        let label = format!("{} tiers", source(p.augment_source()));
+        let w = self.font()?.width(&label, self.px(12)).map_err(|e| e.to_string())? / self.scale;
+        let w = w.ceil() as i32 + 4;
+        self.label([413 - w, bar, w, 36], &label, 12, MUTED, false)?;
+        for (i, label) in reference::kind_labels(Tab::Augments).iter().enumerate() {
+            let kind = (i > 0).then_some(i as u8);
+            let b = [13 + i as i32 * 101, bar + 42, 97, 28];
+            self.filter_chip(b, label, Kind(kind), None, p.kind == kind)?;
+            if let Some(kind) = kind {
+                self.rarity([b[0] + 7, b[1] + 7, 3, 14], kind)?;
+            }
+        }
+        let rows = comp_augment_rows(p, ids);
+        let top = bar + 76;
+        if rows.is_empty() {
+            return self.empty(top);
+        }
+        let visible = ((self.height - top - 4) / 32).max(1) as usize;
+        let start = self.scroll_start(top, rows.len(), visible);
+        let mut last = None;
+        for (j, (tier, rarity, id)) in rows.into_iter().skip(start).take(visible).enumerate() {
+            let y = top + j as i32 * 32;
+            let b = [2, y, 422, 32];
+            if self.hit(b, Detail(id.to_owned())) || p.detail.as_deref() == Some(id) {
+                self.fill(b, HOVER)?;
+            }
+            self.fill([2, y, 422, 1], 0x20ffffff)?;
+            self.tier_edge(y, 32, tier.unwrap_or(""), false)?;
+            if last != Some(tier) {
+                self.text([8, y, 26, 32], tier.unwrap_or("–"), 16, true, reference::tone(tier.unwrap_or("")), true)?;
+            }
+            last = Some(tier);
+            self.rarity([42, y + 6, 3, 20], rarity)?;
+            self.icon([54, y + 4, 24, 24], id)?;
+            self.text([86, y, 320, 32], name(p, id), 13, true, INK, false)?;
+        }
+        Ok(())
     }
 
     pub(super) fn roster(&mut self, bar: i32) -> Result<(), String> {
@@ -536,6 +591,26 @@ impl Canvas<'_> {
     }
 }
 
+/// (tier from the chosen source, rarity, id), best tier first and unrated last.
+fn comp_augment_rows<'a>(p: &'a Panel, ids: &'a [String]) -> Vec<(Option<&'a str>, u8, &'a str)> {
+    let provider = p.augment_source();
+    let mut rows: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            let tier = p.augments.iter()
+                .find(|r| r.provider == provider && r.augment_api_name == *id)
+                .and_then(|r| r.tier.as_deref());
+            let rarity = p.catalog.as_ref()
+                .and_then(|c| c.augment_tiers.get(id).copied().or_else(|| c.assets.augments.get(id)?.tier))
+                .unwrap_or(0);
+            (tier, rarity, id.as_str())
+        })
+        .filter(|row| p.kind.is_none_or(|k| k == row.1))
+        .collect();
+    rows.sort_by_key(|row| row.0.map_or(usize::MAX, reference::tier_order));
+    rows
+}
+
 fn ranked_units(p: &Panel) -> Vec<&Unit> {
     let carries = p.guide.as_ref().map_or(&[][..], |g| {
         g.guide_carries.as_deref().unwrap_or(g.main_champion.as_slice())
@@ -624,6 +699,26 @@ mod tests {
         assert_eq!(ids(&units, &[]), ["5", "1", "3"]);
         units.pop();
         assert_eq!(ids(&units, &named), ["1", "3", "4"]);
+    }
+    #[test]
+    fn comp_augments_rank_by_chosen_source_and_filter_by_rarity() {
+        let catalog = serde_json::from_value(serde_json::json!({
+            "assets": {"set": 19, "champions": {}, "items": {}, "traits": {}, "augments": {}, "wisps": {}},
+            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
+            "augment_tiers": {"a": 1, "s": 3, "none": 1}
+        }));
+        let rating = |id: &str, provider: &str, tier: &str| serde_json::from_value(serde_json::json!(
+            {"augment_api_name": id, "tier": tier, "provider": provider, "source_url": ""}
+        )).unwrap();
+        let mut p = Panel {
+            catalog: Some(catalog.unwrap()),
+            augments: vec![rating("a", "TFTAcademy", "A"), rating("s", "TFTAcademy", "S"), rating("none", "MetaTFT", "S")],
+            ..Default::default()
+        };
+        let ids = ["none", "a", "s"].map(String::from);
+        assert_eq!(comp_augment_rows(&p, &ids), [(Some("S"), 3, "s"), (Some("A"), 1, "a"), (None, 1, "none")]);
+        p.kind = Some(1);
+        assert_eq!(comp_augment_rows(&p, &ids), [(Some("A"), 1, "a"), (None, 1, "none")]);
     }
     #[test]
     fn strongest_metal_first() {

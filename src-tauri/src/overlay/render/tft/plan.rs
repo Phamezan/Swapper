@@ -124,6 +124,7 @@ pub(super) enum Action {
     Fold,
     ToggleMini,
     Guide(bool),
+    CompAugments,
     Cost(Option<u8>),
     Overview(bool),
     Provider(Source),
@@ -156,6 +157,8 @@ pub(super) struct Panel {
     pub folded: bool,
     pub minimized: bool,
     pub guide_open: bool,
+    /// The pinned comp's augment ledger, the planner's third segment.
+    pub augments_open: bool,
     pub item_slot: Option<(u8, usize)>,
     pub reset_until: Option<std::time::Instant>,
     pub detail_from_teams: bool,
@@ -272,6 +275,7 @@ impl Panel {
         self.guide = pin.as_ref().and_then(|id| self.comps.iter().find(|c| &c.id == id)).cloned();
         self.pin = pin;
         self.guide_open = false;
+        self.augments_open = false;
         self.alt_carries.clear();
         self.restore();
     }
@@ -294,6 +298,7 @@ impl Panel {
                 self.pin = None;
                 self.guide = None;
                 self.guide_open = false;
+                self.augments_open = false;
                 self.alt_carries.clear();
                 if explicit && !self.edited {
                     self.cost = None;
@@ -582,6 +587,12 @@ impl Panel {
             }
             Guide(on) => {
                 self.guide_open = on;
+                self.augments_open = false;
+                self.offsets[Tab::Plan as usize] = 0;
+            }
+            CompAugments => {
+                self.augments_open = true;
+                self.guide_open = false;
                 self.offsets[Tab::Plan as usize] = 0;
             }
             Overview(on) => {
@@ -649,6 +660,7 @@ impl Panel {
                 self.cost = None;
                 self.pin = None;
                 self.guide_open = false;
+                self.augments_open = false;
                 self.offsets[self.tab as usize] = 0;
                 self.query.clear();
                 self.units.clear();
@@ -713,6 +725,7 @@ impl Panel {
                 self.folded = false;
                 self.tab = tab;
                 self.guide_open = false;
+                self.augments_open = false;
                 self.query.clear();
             }
             Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
@@ -1112,6 +1125,7 @@ mod tests {
         unedited.load_pin(Some(comp.id.clone()));
         unedited.receive(Update::Comps(vec![comp.clone()]));
         unedited.guide_open = true;
+        unedited.augments_open = true;
         unedited.alt_carries.insert("DA_Graves19".into());
         assert!(!unedited.edited);
         assert_eq!(unedited.units.len(), 2);
@@ -1121,6 +1135,7 @@ mod tests {
         assert!(unedited.pin.is_none());
         assert!(unedited.guide.is_none());
         assert!(!unedited.guide_open);
+        assert!(!unedited.augments_open);
         assert!(unedited.alt_carries.is_empty());
         assert!(unedited.units.is_empty());
         assert!(!unedited.edited);
@@ -1132,6 +1147,7 @@ mod tests {
         edited.load_pin(Some(comp.id.clone()));
         edited.receive(Update::Comps(vec![comp.clone()]));
         edited.guide_open = true;
+        edited.augments_open = true;
         edited.alt_carries.insert("DA_Graves19".into());
         edited.act(Add("DA_Vayne19".into()), Some(21), false);
         assert!(edited.edited);
@@ -1141,6 +1157,7 @@ mod tests {
         assert!(edited.pin.is_none());
         assert!(edited.guide.is_none());
         assert!(!edited.guide_open);
+        assert!(!edited.augments_open);
         assert!(edited.alt_carries.is_empty());
         assert!(edited.edited);
         assert_eq!(edited.units.len(), 3);

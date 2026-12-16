@@ -3962,3 +3962,67 @@ fn item_tooltip_stats_preview_probe() {
         .unwrap();
     }
 }
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen D2D preview of the planner's Augments segment"]
+fn planner_augments_preview_probe() {
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let save = |name: &str, r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let panel_w = (p.width() as f32 * l.scale).round() as usize;
+        let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
+        let left = (l.x - l.window.x).max(0) as usize;
+        let mut rgba = vec![0u8; panel_w * win_h * 4];
+        for row in 0..win_h {
+            for col in 0..panel_w {
+                let src = (row * win_w + left + col) * 4;
+                let dst = (row * panel_w + col) * 4;
+                let a = pixels[src + 3] as u16;
+                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
+                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
+                }
+                rgba[dst + 3] = 255;
+            }
+        }
+        let path = out.join(format!("{name}.png"));
+        image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
+        println!("saved {}", path.display());
+    };
+    let full = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let short = Bounds { x: -20000, y: -20000, width: 1280, height: 720 };
+    p.act(Action::Open(Tab::Plan), None, false);
+    p.load_pin(Some("tftacademy:set-19-vayne-graves".into()));
+    assert!(p.guide.as_ref().is_some_and(|g| !g.augments.is_empty()));
+    save("1-units", &mut r, &p, &mut input, full);
+    click(&r, &mut input, &mut p, full, Action::Guide(true));
+    save("2-guide", &mut r, &p, &mut input, full);
+    click(&r, &mut input, &mut p, full, Action::CompAugments);
+    save("3-augments", &mut r, &p, &mut input, full);
+    click(&r, &mut input, &mut p, full, Action::Kind(Some(2)));
+    save("4-augments-gold", &mut r, &p, &mut input, full);
+    p.load_pin(Some("tftacademy:set-19-backstage-access".into()));
+    p.act(Action::Kind(None), None, false);
+    p.act(Action::CompAugments, None, false);
+    save("5-augments-long", &mut r, &p, &mut input, full);
+    assert!(input.scroll_limit > 0, "Long list should scroll");
+    p.scroll(input.scroll_limit as isize, input.scroll_limit);
+    save("6-augments-long-end", &mut r, &p, &mut input, full);
+    p.scroll(-(input.scroll_limit as isize), input.scroll_limit);
+    save("7-augments-short-screen", &mut r, &p, &mut input, short);
+}
