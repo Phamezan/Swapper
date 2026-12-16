@@ -1,4 +1,4 @@
-import type { Asset, Assets, Comp, CompList, Unit } from "./model";
+import type { Asset, Assets, Comp, CompList, Unit, UnitItemization } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
@@ -20,6 +20,7 @@ const unitIds = {
   Vayne: "DA_Vayne19", Graves: "DA_Graves19", Kayle: "DA_Kayle19", Zac: "DA_Zac19",
   Lux: "DA_Lux19", Elise: "DA_Elise19", Annie: "DA_Annie19", Ekko: "DA_Ekko19",
   Jax: "DA_Jax19", Nasus: "DA_Nasus19", Seraphine: "DA_Seraphine19_Indie",
+  Kennen: "DA_Kennen19",
   Zeri: "DA_Zeri19", Mundo: "DA_DrMundo19", Nunu: "DA_Nunu19",
   Qiyana: "DA_Qiyana19", Gragas: "DA_Gragas19", Evelynn: "DA_Evelynn19",
   Pyke: "DA_Pyke19", Maracas: "TFT19_Maracas",
@@ -37,7 +38,7 @@ for (const name of ["Jax", "Nasus", "Seraphine", "Qiyana", "Gragas", "Lux", "Ann
 for (const name of ["Zeri", "Mundo", "Nunu", "Pyke"] as const) catalog.champion_costs[unitIds[name]] = 5;
 catalog.champion_costs[unitIds.Maracas] = 0;
 catalog.champion_costs[unitIds.Leona] = 4;
-for (const [name, cost] of [["Vi", 5], ["Akali", 5], ["Tibbers", 3], ["Lillia", 1]] as const) {
+for (const [name, cost] of [["Vi", 5], ["Akali", 5], ["Tibbers", 3], ["Lillia", 1], ["Kennen", 1]] as const) {
   catalog.champion_costs[unitIds[name]] = cost;
 }
 for (const [key, name] of [
@@ -321,6 +322,48 @@ const handbookComps: Comp[] = [
   },
 ];
 
+function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Unit, second: Unit, rest: Unit[]): Comp {
+  const mains = [main, tank, second];
+  const itemizations: Record<string, UnitItemization> = {};
+  for (const carry of mains) {
+    itemizations[carry.api_name] = { alt: ["DA_ThiefsGloves"], radiant: [], artifact: [], emblem: ["DA_Bodyguard19_Emblem"] };
+  }
+  return {
+    id: `bamboo:${id}`, name, tier, source: "Bamboo", set: 19,
+    source_url: "https://bambootft.com/", style: null, difficulty: null,
+    units: [...mains, ...rest.filter(unit => !mains.some(carry => carry.api_name === unit.api_name))],
+    main_champion: main.api_name, guide_carries: [main.api_name, second.api_name],
+    traits: [
+      { api_name: "DA_Bodyguard19", level: 3, count: 6 },
+      { api_name: "DA_KDA19", level: 2, count: 5 },
+    ],
+    itemizations,
+    special_items: [
+      { api_name: "DA_Artifact_StatikkShiv", kind: "Artifact" },
+      { api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" },
+    ],
+    early_units: [], stage_tips: [], carousel: [], augments: [],
+  };
+}
+
+const bambooComps: Comp[] = [
+  bambooComp("jaxbodyguards", "Jax Bodyguards", "S",
+    unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"),
+    unit("Nasus", 1, "WarmogsArmor", "GargoyleStoneplate", "Crownguard"),
+    unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "RabadonsDeathcap"),
+    [unit("Leona", 3), unit("K'Sante", 4), unit("Lillia", 2), unit("Kennen", 5), unit("Garen", 0), unit("Tibbers", 13), unit("Vi", 15)]),
+  bambooComp("verticalkda", "Vertical K/DA", "B",
+    unit("Ahri", 27, "SpearOfShojin", "RabadonsDeathcap", "JeweledGauntlet"),
+    unit("Leona", 1, "GargoyleStoneplate", "Crownguard", "WarmogsArmor"),
+    unit("Ekko", 21, "Morellonomicon", "SpearOfShojin"),
+    [unit("Garen", 3), unit("Lillia", 2), unit("Akali", 5), unit("Gragas", 4)]),
+  bambooComp("lilliahero", "Lillia Hero", "X",
+    unit("Lillia", 27, "Bloodthirster", "TitansResolve", "GuinsoosRageblade"),
+    unit("Gragas", 1, "GargoyleStoneplate", "WarmogsArmor"),
+    unit("Zeri", 21, "SpearOfShojin", "Morellonomicon"),
+    [unit("Leona", 3), unit("Jax", 4), unit("Kennen", 5), unit("Nasus", 0)]),
+];
+
 // Tiny real MetaTFT units_unique slices for the Choreographer Ahri board, Gold–Diamond, 3 days.
 const levelAddBoard = [unitIds.Ahri, unitIds.Alune, unitIds.Garen, unitIds["K'Sante"], unitIds.Leona, unitIds.Malzahar, unitIds.Viego, unitIds.Yone];
 const levelAddQuestion = { ...emptyQuestion, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]) };
@@ -364,6 +407,7 @@ export function tftPreview(params: URLSearchParams) {
           : source === "MetaTFT" ? metaComps
           : source === "La Casita" ? casita
           : source === "TFT Handbook" ? handbookComps
+          : source === "Bamboo" ? bambooComps
           : academy,
         fetched_at: Math.floor(Date.now() / 1000) - 7200,
         stale: params.get("tft-state") === "stale",

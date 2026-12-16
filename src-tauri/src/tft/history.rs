@@ -219,6 +219,8 @@ mod tests {
             description: None,
             found_at: None,
             change: None,
+            itemizations: BTreeMap::new(),
+            special_items: Vec::new(),
         }
     }
 

@@ -6,6 +6,7 @@ const ACADEMY: &str = "https://tftacademy.com";
 const META: &str = "https://www.metatft.com";
 const HANDBOOK: &str = "https://tfthandbook.com";
 const CASITA: &str = "https://lacasitadeltft.com";
+const BAMBOO: &str = "https://bambootft.com/";
 const ICONS: &str = "https://assets.tftacademy.com";
 
 /// Riot's 12-bit Set 19 team planner codes. CommunityDragon's team planner
@@ -279,6 +280,9 @@ impl CatalogIndex {
             ("kdakali", "DA_AkaliKDA19"),
             ("akalitruedamage", "DA_Akali_TrueDamage19"),
             ("truedamageakali", "DA_Akali_TrueDamage19"),
+            // Bamboo writes the True Damage Akali as "Akali (TD)".
+            ("akalitd", "DA_Akali_TrueDamage19"),
+            ("tdakali", "DA_Akali_TrueDamage19"),
         ] {
             if catalog.assets.champions.contains_key(api_name) {
                 index.champions.insert(key.into(), api_name.into());
@@ -642,6 +646,8 @@ fn casita_comp(
         description: None,
         found_at: None,
         change: None,
+        itemizations: BTreeMap::new(),
+        special_items: Vec::new(),
     })
 }
 
@@ -797,9 +803,251 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             description: None,
             found_at: None,
             change: None,
+            itemizations: BTreeMap::new(),
+            special_items: Vec::new(),
         });
     }
     nonempty(comps, "TFT Handbook comps")
+}
+
+/// Extracts the inline `<script id="data" type="application/json">` document from a Bamboo page.
+pub(super) fn bamboo_data(html: &str) -> Result<Value, String> {
+    let marker = html.find("id=\"data\"").ok_or("Bamboo page has no inline data")?;
+    let open = html[marker..].find('>').ok_or("Bamboo data tag is incomplete")?;
+    let from = marker + open + 1;
+    let end = html[from..].find("</script>").ok_or("Bamboo data script is incomplete")?;
+    serde_json::from_str(&html[from..from + end])
+        .map_err(|error| format!("Invalid Bamboo inline JSON: {error}"))
+}
+
+fn bamboo_slug(name: &str) -> String {
+    name.chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn bamboo_tier(raw: &str) -> Option<String> {
+    match raw {
+        "S" | "A" | "B" | "C" => Some(raw.into()),
+        "H" | "X" => Some("X".into()),
+        _ => None,
+    }
+}
+
+fn bamboo_champion(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> Option<String> {
+    match text(&entry[0]).and_then(|name| index.champion(name)) {
+        Some(api_name) => Some(api_name),
+        None => {
+            *skipped += 1;
+            None
+        }
+    }
+}
+
+fn bamboo_items(rows: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<String> {
+    let mut items = Vec::new();
+    for entry in list(rows) {
+        match text(&entry[0]).and_then(|name| index.item(name)) {
+            Some(api_name) => items.push(api_name),
+            None => *skipped += 1,
+        }
+    }
+    items
+}
+
+fn bamboo_itemization(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> UnitItemization {
+    UnitItemization {
+        alt: bamboo_items(&entry["alt"], index, skipped),
+        radiant: bamboo_items(&entry["rad"], index, skipped),
+        artifact: bamboo_items(&entry["art"], index, skipped),
+        emblem: bamboo_items(&entry["emb"], index, skipped),
+    }
+}
+
+fn bamboo_comp(
+    comp: &Value,
+    index: &CatalogIndex,
+    catalog: &Catalog,
+    skipped: &mut usize,
+) -> Option<Comp> {
+    let name = text(&comp["n"])?.to_owned();
+    let tier = bamboo_tier(text(&comp["t"])?)?;
+    let set = catalog.assets.set;
+
+    let main = bamboo_champion(&comp["c"], index, skipped);
+    let k2 = bamboo_champion(&comp["k2"], index, skipped);
+    let tk = bamboo_champion(&comp["tk"], index, skipped);
+
+    // The team-planner code is the authoritative final board; the roster is the fallback.
+    let mut units: Vec<Unit> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut push = |api_name: String, units: &mut Vec<Unit>| {
+        if seen.insert(api_name.clone()) {
+            units.push(Unit { api_name, stars: None, items: Vec::new(), board_index: None });
+        }
+    };
+    if let Some((_, names)) = text(&comp["tc"]).and_then(decode_team_planner) {
+        for unit_name in names {
+            match index.champion(unit_name) {
+                Some(api_name) => push(api_name, &mut units),
+                None => *skipped += 1,
+            }
+        }
+    }
+    if units.is_empty() {
+        for entry in list(&comp["un"]) {
+            if let Some(api_name) = bamboo_champion(entry, index, skipped) {
+                push(api_name, &mut units);
+            }
+        }
+    }
+    if units.is_empty() {
+        return None;
+    }
+
+    // The carry, second carry and tank hold the BIS items and per-carry itemization.
+    let main_entry = list(&comp["it"]).first();
+    let k2_entry = list(&comp["k2"][3]).first();
+    let tk_entry = list(&comp["tk"][3]).first();
+    let mut itemizations = BTreeMap::new();
+    for (api, entry) in [(main.as_deref(), main_entry), (k2.as_deref(), k2_entry), (tk.as_deref(), tk_entry)] {
+        let (Some(api), Some(entry)) = (api, entry) else {
+            continue;
+        };
+        if !units.iter().any(|unit| unit.api_name == api) {
+            units.push(Unit { api_name: api.to_owned(), stars: None, items: Vec::new(), board_index: None });
+        }
+        if let Some(unit) = units.iter_mut().find(|unit| unit.api_name == api) {
+            unit.items = bamboo_items(&entry["bis"], index, skipped);
+        }
+        itemizations.insert(api.to_owned(), bamboo_itemization(entry, index, skipped));
+    }
+
+    let main_champion = main.clone().or_else(|| units.first().map(|unit| unit.api_name.clone()));
+    auto_place(&mut units, main_champion.as_deref(), Some(catalog));
+    let traits = board_traits(&units, catalog);
+
+    let augments: Vec<String> = ["a", "xa"]
+        .into_iter()
+        .flat_map(|key| list(&comp[key]))
+        .filter_map(|entry| match text(&entry[0]).and_then(|name| index.augment(name)) {
+            Some(api_name) => Some(api_name),
+            None => {
+                *skipped += 1;
+                None
+            }
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let special_items: Vec<SpecialItem> = list(&comp["sp"])
+        .iter()
+        .filter_map(|entry| {
+            let kind = text(&entry[1])?.to_owned();
+            match text(&entry[0]).and_then(|name| index.item(name)) {
+                Some(api_name) => Some(SpecialItem { api_name, kind }),
+                None => {
+                    *skipped += 1;
+                    None
+                }
+            }
+        })
+        .collect();
+
+    let carries: Vec<String> = [main.clone(), k2.clone()].into_iter().flatten().collect();
+
+    Some(Comp {
+        id: format!("bamboo:{}", bamboo_slug(&name)),
+        name,
+        tier: Some(tier),
+        source: Source::Bamboo,
+        source_url: BAMBOO.into(),
+        set: Some(set),
+        units,
+        traits,
+        augments,
+        stage_tips: Vec::new(),
+        style: None,
+        difficulty: None,
+        main_champion,
+        guide_carries: Some(carries),
+        early_units: Vec::new(),
+        carousel: Vec::new(),
+        alt_builds: Vec::new(),
+        variant_group: None,
+        variant_order: None,
+        description: None,
+        found_at: text(&comp["upd"]).map(str::to_owned),
+        change: None,
+        itemizations,
+        special_items,
+    })
+}
+
+fn bracketed_id(name: &str) -> Option<&str> {
+    let open = name.rfind('[')?;
+    let close = name.rfind(']')?;
+    (open < close).then(|| name[open + 1..close].trim()).filter(|id| !id.is_empty())
+}
+
+fn bamboo_tips(
+    tips: &Value,
+    index: &CatalogIndex,
+    catalog: &Catalog,
+    skipped: &mut usize,
+) -> Vec<BambooTip> {
+    list(tips)
+        .iter()
+        .filter_map(|tip| {
+            let category = text(&tip[0])?.to_owned();
+            let text_tip = text(&tip[1])?.to_owned();
+            let date = text(&tip[5])?.to_owned();
+            let subject_name = text(&tip[3]);
+            let kind = match text(&tip[4]) {
+                Some("c") => Some(TipKind::Unit),
+                Some("a") => Some(TipKind::Augment),
+                Some("i") => Some(TipKind::Item),
+                Some("t") => Some(TipKind::Trait),
+                _ => None,
+            };
+            let subject = kind.and_then(|kind| {
+                let resolved = subject_name.and_then(|name| match kind {
+                    TipKind::Unit => index.champion(name),
+                    TipKind::Item => index.item(name),
+                    TipKind::Trait => index.trait_name(name),
+                    // Augment names sometimes carry their api id in brackets.
+                    TipKind::Augment => index
+                        .augment(name)
+                        .or_else(|| {
+                            bracketed_id(name)
+                                .filter(|id| catalog.assets.augments.contains_key(*id))
+                                .map(str::to_owned)
+                        }),
+                });
+                if resolved.is_none() {
+                    *skipped += 1;
+                }
+                resolved
+            });
+            Some(BambooTip { category, text: text_tip, subject, kind, date })
+        })
+        .collect()
+}
+
+pub(super) fn bamboo(data: &Value, catalog: &Catalog) -> Result<(Vec<Comp>, Vec<BambooTip>), String> {
+    let index = CatalogIndex::new(catalog);
+    let mut skipped = 0usize;
+    let comps: Vec<Comp> = list(&data["comps"])
+        .iter()
+        .filter_map(|row| bamboo_comp(row, &index, catalog, &mut skipped))
+        .collect();
+    let tips = bamboo_tips(&data["tips"], &index, catalog, &mut skipped);
+    if skipped > 0 {
+        eprintln!("Bamboo: skipped {skipped} unresolvable names across {} comps and {} tips", comps.len(), tips.len());
+    }
+    nonempty(comps, "Bamboo comps").map(|comps| (comps, tips))
 }
 
 pub(super) fn experimental_comps(data: &Value) -> Result<Vec<Comp>, String> {
@@ -1160,6 +1408,8 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 description: None,
                 found_at: None,
                 change: None,
+                itemizations: BTreeMap::new(),
+                special_items: Vec::new(),
             })
         })
         .collect();
@@ -1345,6 +1595,8 @@ pub(super) fn meta_comps(
                 description: None,
                 found_at: None,
                 change: None,
+                itemizations: BTreeMap::new(),
+                special_items: Vec::new(),
             })
         })
         .collect();
