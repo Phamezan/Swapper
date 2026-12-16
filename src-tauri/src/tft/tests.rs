@@ -1116,3 +1116,51 @@ fn missing_or_default_stars_stay_none_instead_of_fake_stars() {
     assert_eq!(mcomps[0].units[1].stars, Some(3));
     assert_eq!(mcomps[0].units[2].stars, Some(4));
 }
+
+#[test]
+fn casita_list_refresh_brings_new_comps_and_tier_moves_without_opening_a_comp() {
+    use super::model::{Comp, CompChangeKind};
+    let catalog = test_catalog();
+    let before = casita_list_state();
+    let mut after = casita_list_state();
+    let tiers = &mut after["casita-composition-page-v1"]["tiers"];
+    let mut moved = tiers[1][1][0].clone(); // jugg-vayne: A
+    tiers[1][1].as_array_mut().unwrap().clear();
+    let mut added = moved.clone();
+    added["slug"] = json!("yummi-carry");
+    moved["name"] = json!("Jugg Vayne");
+    tiers[0][1].as_array_mut().unwrap().push(moved); // to S
+    tiers[1][1].as_array_mut().unwrap().push(added);
+
+    let root = std::env::temp_dir().join(format!("swapper-casita-refresh-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let load = |state: &Value, now| {
+        let comps = parse::casita_comps(state, Some(&catalog));
+        rt.block_on(super::casita_comps_with(&root, false, now, async { comps })).unwrap().data
+    };
+    let find = |comps: &[Comp], id: &str| comps.iter().find(|comp| comp.id == id).cloned().unwrap();
+
+    let start = 1_000;
+    let first = load(&before, start);
+    let old_page = find(&first, "lacasita:jugg-vayne");
+    let later = start + super::CASITA_LIST_TTL;
+    let comps = load(&after, later);
+
+    let new = find(&comps, "lacasita:yummi-carry");
+    assert_eq!(new.change.map(|change| change.kind), Some(CompChangeKind::New));
+    let up = find(&comps, "lacasita:jugg-vayne");
+    assert_eq!(up.tier.as_deref(), Some("S"));
+    assert_eq!(up.change.map(|change| change.kind), Some(CompChangeKind::Up));
+
+    // A comp page cached before the move must not bring the old tier back.
+    let opened = super::follow_casita_list(&root, old_page, later);
+    assert_eq!(opened.tier.as_deref(), Some("S"));
+    assert_eq!(opened.change.map(|change| change.kind), Some(CompChangeKind::Up));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn every_bundled_experimental_comp_parses() {
+    let rows: Vec<Value> = serde_json::from_str(super::BUNDLED_EXPERIMENTAL_COMPS).unwrap();
+    assert_eq!(super::bundled_experimental_comps().unwrap().len(), rows.len());
+}

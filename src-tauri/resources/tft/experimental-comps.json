@@ -432,5 +432,262 @@
     ],
     "variant_group": null,
     "variant_order": null
+  },
+  {
+    "id": "experimental:dig-on-this-jazz",
+    "name": "Dig on This Jazz",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "",
+    "set": 19,
+    "description": "Requires the Dig on This augment. This board only works with it. The augment greatly increases the Health and Damage Amp your Jazz champions get from the Jazz trait, and gives you a Lucian and a Galio. Galio holds the front, Bard and Lucian carry from the back, and Ezreal, Ziggs, Tristana and Swain fill out the traits at level 7.",
+    "found_at": "2026-12-16",
+    "style": null,
+    "difficulty": null,
+    "main_champion": "DA_Bard19",
+    "guide_carries": [
+      "DA_Bard19",
+      "DA_Lucian19"
+    ],
+    "augments": [
+      "DA_Jazz19_DigOnThis"
+    ],
+    "units": [
+      {
+        "api_name": "DA_Galio19",
+        "items": [
+          "DA_SpiritVisage",
+          "DA_GargoyleStoneplate"
+        ],
+        "board_index": 3
+      },
+      {
+        "api_name": "DA_Bard19",
+        "items": [
+          "DA_NashorsTooth",
+          "DA_JeweledGauntlet",
+          "DA_StrikersFlail"
+        ],
+        "board_index": 21
+      },
+      {
+        "api_name": "DA_Lucian19",
+        "items": [
+          "DA_SpearOfShojin",
+          "DA_InfinityEdge"
+        ],
+        "board_index": 22
+      },
+      {
+        "api_name": "DA_Ezreal19",
+        "items": [],
+        "board_index": 23
+      },
+      {
+        "api_name": "DA_Ziggs19",
+        "items": [],
+        "board_index": 25
+      },
+      {
+        "api_name": "DA_Tristana19",
+        "items": [],
+        "board_index": 26
+      },
+      {
+        "api_name": "DA_Swain19",
+        "items": [],
+        "board_index": 27
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_Jazz19",
+        "level": 2,
+        "count": 3
+      },
+      {
+        "api_name": "DA_Arcanist19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Encore19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Frontman19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Hitmaker19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_GlitterBomb19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Swiftstriker19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Heartsteel19",
+        "level": 1,
+        "count": 1
+      }
+    ],
+    "stage_tips": [],
+    "variant_group": null,
+    "variant_order": null
+  },
+  {
+    "id": "experimental:platinum-illaoi",
+    "name": "Platinum Illaoi",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "",
+    "set": 19,
+    "description": "A lose streak into Seraphine that farms over 100 gold for free. Three-star Illaoi, Renekton, Seraphine and Sett (or Irelia) and play 6 Frontman. Promised Protection for a Protector's Vow is great but not required: Adaptive Helm and Guinsoo's Rageblade can supply the mana instead.",
+    "found_at": "2026-12-16",
+    "style": null,
+    "difficulty": null,
+    "main_champion": "DA_Illaoi19",
+    "guide_carries": [
+      "DA_Illaoi19",
+      "DA_Seraphine19_Indie"
+    ],
+    "augments": [
+      "DA_PromisedProtection"
+    ],
+    "units": [
+      {
+        "api_name": "DA_Elise19",
+        "items": [],
+        "board_index": 2
+      },
+      {
+        "api_name": "DA_Sett19",
+        "stars": 3,
+        "items": [],
+        "board_index": 3
+      },
+      {
+        "api_name": "DA_Swain19",
+        "items": [],
+        "board_index": 4
+      },
+      {
+        "api_name": "DA_Illaoi19",
+        "stars": 3,
+        "items": [
+          "DA_ProtectorsVow",
+          "DA_ProtectorsVow",
+          "DA_AdaptiveHelm"
+        ],
+        "board_index": 5
+      },
+      {
+        "api_name": "DA_Renekton19",
+        "stars": 3,
+        "items": [
+          "DA_ThiefsGloves"
+        ],
+        "board_index": 6
+      },
+      {
+        "api_name": "DA_Nunu19",
+        "items": [],
+        "board_index": 20
+      },
+      {
+        "api_name": "DA_Mel19",
+        "items": [],
+        "board_index": 23
+      },
+      {
+        "api_name": "DA_Sona19",
+        "items": [],
+        "board_index": 25
+      },
+      {
+        "api_name": "DA_Seraphine19_Indie",
+        "stars": 3,
+        "items": [
+          "DA_VoidStaff",
+          "DA_Morellonomicon"
+        ],
+        "board_index": 27
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_Frontman19",
+        "level": 3,
+        "count": 6
+      },
+      {
+        "api_name": "DA_Arcanist19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Nunu19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Sona19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Seraphine19_IndieTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Heartsteel19",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_RnB19",
+        "level": 1,
+        "count": 1
+      }
+    ],
+    "stage_tips": [
+      {
+        "stage": "Best starts",
+        "tip": "Kennen to make 10 gold, an early Illaoi, Promised Protection or an Illaoi Collab. Reroll augments or a portal help you get Seraphine cheaply."
+      },
+      {
+        "stage": "Stage 3",
+        "tip": "Hitting Illaoi as late as 3-1 is fine. You can sit at 70 gold for more stacks."
+      },
+      {
+        "stage": "Level 8",
+        "tip": "Play 6 Frontman and add Mel."
+      },
+      {
+        "stage": "Level 9",
+        "tip": "Add Nunu & Willump or Nidalee. If you reach Sona, the game is yours."
+      },
+      {
+        "stage": "Illbeats Emblem",
+        "tip": "With an Illbeats Emblem, play Kai'Sa and Draven."
+      },
+      {
+        "stage": "Items",
+        "tip": "Avoid Gargoyle Stoneplate on Illaoi, because you do not want Illaoi targeted first."
+      }
+    ],
+    "variant_group": null,
+    "variant_order": null
   }
 ]
