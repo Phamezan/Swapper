@@ -242,6 +242,45 @@ export function unitOrder(entries: TftEntry[], assets: PatchAssets): { entry: Tf
     .sort((a, b) => a.tier - b.tier || Number(card(a.entry)) - Number(card(b.entry)));
 }
 
+/** The width a card asks for, in px: its longest stat row decides and extra rows add a little. A long list takes its own line. */
+export function cardWidth(entry: TftEntry, unit: boolean): number {
+  const lines = entry.groups.flatMap(group => group.lines);
+  if (lines.length > 8) return 2000;
+  // A unit stacks label over change, leaving room beside the first label for the note button.
+  const button = entry.context || entry.devNotes?.length ? 12 : 0;
+  const chars = lines.map(line => {
+    if (line.before == null || line.after == null) return Math.min((line.text ?? line.after ?? "").length, 36);
+    const pair = line.before.length + line.after.length + 5;
+    return unit ? Math.max(pair, (line.label?.length ?? 0) + button) : pair + (line.label?.length ?? 0);
+  });
+  return Math.min(Math.max(Math.round(Math.max(0, ...chars) * 7) + 30 + (lines.length - 1) * 12, 250), 520);
+}
+
+/** Flex bases that break a run of cards into the fewest, most even lines, so no card is left stretched on its own. */
+export function fitLines(widths: number[], room: number, gap: number): number[] {
+  if (room <= 0) return widths;
+  // best[i] lays out cards i onward: [lines, summed squared slack, end of its first line].
+  const best: [number, number, number][] = [];
+  best[widths.length] = [0, 0, widths.length];
+  for (let i = widths.length - 1; i >= 0; i--) {
+    let used = -gap;
+    for (let j = i; j < widths.length; j++) {
+      used += widths[j] + gap;
+      if (used > room && j > i) break;
+      const [lines, cost] = best[j + 1];
+      const next: [number, number, number] = [lines + 1, cost + Math.max(0, room - used) ** 2, j + 1];
+      if (!best[i] || next[0] < best[i][0] || (next[0] === best[i][0] && next[1] < best[i][1])) best[i] = next;
+    }
+  }
+  const bases: number[] = [];
+  for (let i = 0; i < widths.length; i = best[i][2]) {
+    const line = widths.slice(i, best[i][2]);
+    const total = line.reduce((sum, width) => sum + width, 0);
+    bases.push(...line.map(width => Math.floor((room - gap * (line.length - 1)) * width / total)));
+  }
+  return bases;
+}
+
 export type TftRailStop = { id: string; label: string; icon: TftIcon | null; trait: boolean };
 export type TftRailSection = TftRailStop & { children: TftRailStop[] };
 

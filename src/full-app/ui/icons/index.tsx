@@ -29,9 +29,12 @@ import { SwordsIcon } from "@/components/icons/swords-icon";
 import { UserPlusIcon } from "@/components/icons/user-plus-icon";
 import { UsersIcon } from "@/components/icons/users-icon";
 import { WrenchIcon as SnapWrenchIcon } from "@/components/icons/wrench-icon";
-import type { IconProps } from "./Icon";
+import { Icon, type IconProps } from "./Icon";
 
 export type { IconProps };
+
+/** Riot designer commentary. */
+export const MessageIcon = (props: IconProps) => <Icon {...props}><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z" /><path d="M7.5 9h9m-9 4h5" /></Icon>;
 
 const fromSnap = (
   IconComponent: ForwardRefExoticComponent<AnimatedIconProps & RefAttributes<AnimatedIconHandle>>,
