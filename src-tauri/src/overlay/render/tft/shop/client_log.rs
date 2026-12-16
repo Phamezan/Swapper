@@ -4,7 +4,7 @@ use super::diagnostic;
 use chrono::{NaiveDateTime, Utc};
 use std::{
     fs::{File, OpenOptions},
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender, TrySendError},
@@ -21,7 +21,7 @@ const MAX_LINE: usize = 16 * 1024;
 pub(super) const MAX_BUY_AGE: Duration = Duration::from_millis(400);
 const MAX_PHASE_AGE: Duration = Duration::from_secs(2);
 const SCOUT_LEASE: Duration = Duration::from_secs(6);
-// Star-ups and match starts stay true for longer; this only excludes history.
+// Star-ups and match joins stay true for longer; this only excludes history.
 const MAX_STATE_AGE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -30,8 +30,9 @@ enum Event {
     Purchase(Option<String>),
     StarUp { unit: String, stars: u8 },
     Augment(Phase),
-    /// The client sets up each player's shop once, at the start of a match.
-    NewMatch,
+    /// The client joined this match. A reconnect logs the same id again.
+    /// (`TrySetupShop` marks the lobby loading, also mid-match, so it is not used.)
+    Match(String),
 }
 
 impl Event {
@@ -40,7 +41,7 @@ impl Event {
             Self::Purchase(_) => "purchase",
             Self::StarUp { .. } => "star_up",
             Self::Augment(_) => "augment",
-            Self::NewMatch => "new_match",
+            Self::Match(_) => "match",
         }
     }
 }
@@ -83,6 +84,14 @@ fn unit(line: &str) -> Option<String> {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then(|| id.to_owned())
 }
 
+/// Only the id: the text before it holds the player's name.
+fn match_id(body: &str) -> Option<String> {
+    let (head, rest) = body.split_once(": MatchId replicated to client MatchId[")?;
+    let (id, _) = rest.split_once(']')?;
+    (head.trim_start().starts_with("[Client] ") && id.len() == 36
+        && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then(|| id.to_owned())
+}
+
 fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
     let line = std::str::from_utf8(bytes).ok()?;
     let (stamp, rest) = line.strip_prefix('[')?.split_once(']')?;
@@ -107,10 +116,8 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
             hidden: flag(body, " WasViewHiddenByScouting[")?,
             expected: flag(body, " SelectionExpected[")?,
         })
-    } else if body.contains("TFTShopPlayerSubsystem_") && body.contains("TrySetupShop") {
-        Event::NewMatch
     } else {
-        return None;
+        Event::Match(match_id(body)?)
     };
     let stamp = NaiveDateTime::parse_from_str(stamp, "%Y.%m.%d-%H.%M.%S:%3f").ok()?;
     Some((stamp, event))
@@ -124,8 +131,19 @@ fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
     Ok((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
 }
 
+/// The match the log already named: what was playing before this tail started.
+fn last_match(mut log: impl BufRead) -> Option<String> {
+    let (mut line, mut found) = (Vec::new(), None);
+    while log.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+        if let Some((_, Event::Match(id))) = parse(&line) { found = Some(id); }
+        line.clear();
+    }
+    found
+}
+
 enum Message {
     Reset,
+    History(String),
     /// `delay`: line timestamp (UTC) to the tail reading it, in ms.
     Event { event: Event, delay: i64, read: Instant },
 }
@@ -145,12 +163,13 @@ struct Tail {
 }
 
 impl Tail {
-    fn poll(&mut self, path: &Path, mut on_line: impl FnMut(Option<(NaiveDateTime, Event)>)) -> io::Result<()> {
+    /// The first read skips to the end and returns only the last match id before it.
+    fn poll(&mut self, path: &Path, mut on_line: impl FnMut(Option<(NaiveDateTime, Event)>)) -> io::Result<Option<String>> {
         let mut file = match OpenOptions::new().read(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).open(path)
         {
             Ok(file) => file,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
         let id = file_id(&file)?;
@@ -158,7 +177,7 @@ impl Tail {
         if self.id.is_none() {
             self.offset = len;
             self.id = Some(id);
-            return Ok(());
+            return Ok(last_match(BufReader::new(file.take(len))));
         }
         if self.id != Some(id) || len < self.offset {
             self.id = Some(id);
@@ -167,7 +186,7 @@ impl Tail {
             self.discard = false;
             on_line(None);
         }
-        if len <= self.offset { return Ok(()); }
+        if len <= self.offset { return Ok(None); }
         file.seek(SeekFrom::Start(self.offset))?;
         let mut bytes = [0; 64 * 1024];
         let n = file.read(&mut bytes)?;
@@ -187,7 +206,7 @@ impl Tail {
                 self.discard = false;
             }
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -200,9 +219,12 @@ pub(in super::super) struct Purchase {
 #[derive(Default)]
 pub(in super::super) struct Update {
     pub purchases: Vec<Purchase>,
-    /// (unit id, stars), after any new match in this batch.
+    /// (unit id, stars), after any match join in this batch.
     pub stars: Vec<(String, u8)>,
-    pub new_match: bool,
+    /// A match joined just now: the same id again after a reconnect.
+    pub joined: Option<String>,
+    /// A match the log named too long ago to act on.
+    pub seen: Option<String>,
     pub delays: Vec<(String, i64)>,
     pub scouting: bool,
     pub choosing: bool,
@@ -233,16 +255,22 @@ pub(in super::super) struct ClientLog {
 
 impl ClientLog {
     pub(in super::super) fn start() -> Option<Self> {
-        let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"TFT\Saved\Logs\TFT.log");
+        Self::follow(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"TFT\Saved\Logs\TFT.log"))
+    }
+
+    pub(in super::super) fn follow(path: PathBuf) -> Option<Self> {
         let (stop, closed) = mpsc::channel();
         let (tx, messages) = mpsc::sync_channel(64);
         std::thread::Builder::new().name("tft-client-log".into()).spawn(move || {
             let mut tail = Tail::default();
             loop {
                 let mut disconnected = false;
-                let _ = tail.poll(&path, |line| {
+                let history = tail.poll(&path, |line| {
                     disconnected |= matches!(tx.try_send(message(line)), Err(TrySendError::Disconnected(_)));
                 });
+                if let Ok(Some(id)) = history {
+                    disconnected |= matches!(tx.try_send(Message::History(id)), Err(TrySendError::Disconnected(_)));
+                }
                 if disconnected || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
                 }
@@ -252,10 +280,11 @@ impl ClientLog {
     }
 
     #[cfg(test)]
-    pub(super) fn fake(lines: &[String]) -> Self {
+    pub(in super::super) fn fake(lines: &[String]) -> Self {
         let (stop, _) = mpsc::channel();
         let (tx, messages) = mpsc::sync_channel(64);
-        for line in lines { tx.send(message(Some(parse(line.as_bytes()).expect("synthetic line")))).unwrap(); }
+        // Like the tail, skip lines that carry no event.
+        for event in lines.iter().filter_map(|line| parse(line.as_bytes())) { tx.send(message(Some(event))).unwrap(); }
         Self { _stop: stop, messages, scouting_since: None, choosing_since: None }
     }
 
@@ -263,11 +292,18 @@ impl ClientLog {
         let mut update = Update::default();
         let now = Instant::now();
         for message in self.messages.try_iter() {
-            let Message::Event { event, delay, read } = message else {
-                update = Update { delays: update.delays, ..Update::default() };
-                self.scouting_since = None;
-                self.choosing_since = None;
-                continue;
+            let (event, delay, read) = match message {
+                Message::Event { event, delay, read } => (event, delay, read),
+                Message::History(id) => {
+                    update.seen = Some(id);
+                    continue;
+                }
+                Message::Reset => {
+                    update = Update { delays: update.delays, joined: update.joined, seen: update.seen, ..Update::default() };
+                    self.scouting_since = None;
+                    self.choosing_since = None;
+                    continue;
+                }
             };
             if diagnostic::enabled() {
                 eprintln!("TFT log: {} delay={delay}ms", event.kind());
@@ -276,16 +312,20 @@ impl ClientLog {
             // Allow a little clock jitter, never a timestamp from the future.
             if delay < -50 { continue; }
             let age = Duration::from_millis(delay.max(0) as u64) + now.saturating_duration_since(read);
-            let Some(when) = now.checked_sub(age) else { continue };
+            let Some(when) = now.checked_sub(age) else {
+                if let Event::Match(id) = event { update.seen = Some(id); }
+                continue;
+            };
             match event {
                 Event::Purchase(unit) if age <= MAX_BUY_AGE => {
                     update.purchases.push(Purchase { unit, when });
                 }
                 Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => update.stars.push((unit, stars)),
-                Event::NewMatch if age <= MAX_STATE_AGE => {
+                Event::Match(id) if age <= MAX_STATE_AGE => {
                     update.stars.clear();
-                    update.new_match = true;
+                    update.joined = Some(id);
                 }
+                Event::Match(id) => update.seen = Some(id),
                 Event::Augment(phase) if age <= MAX_PHASE_AGE => {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
@@ -306,7 +346,12 @@ impl ClientLog {
 }
 
 #[cfg(test)]
-pub(super) fn line(age_ms: i64, body: &str) -> String {
+pub(in super::super) fn join(id: u8) -> String {
+    format!("[Client] SyntheticPlayer: MatchId replicated to client MatchId[00000000-0000-0000-0000-0000000000{id:02x}]")
+}
+
+#[cfg(test)]
+pub(in super::super) fn line(age_ms: i64, body: &str) -> String {
     let stamp = (Utc::now() - chrono::Duration::milliseconds(age_ms)).format("%Y.%m.%d-%H.%M.%S:%3f");
     format!("[{stamp}][591]TFT: {body}\n")
 }
@@ -317,7 +362,7 @@ pub(super) fn buy(unit: &str) -> String {
 }
 
 #[cfg(test)]
-pub(super) fn star_up(unit: &str, stars: u8) -> String {
+pub(in super::super) fn star_up(unit: &str, stars: u8) -> String {
     format!("Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.StarUp.{stars}Star] x[TFTCharacter_2147234722 {{{unit}}}] x")
 }
 
@@ -347,7 +392,10 @@ mod tests {
         assert!(phase.choosing() && !phase.hidden);
         let Some(Event::Augment(idle)) = event(&augment([1, 0, 0, 0, 0, 0])) else { panic!("augment") };
         assert!(!idle.choosing());
-        assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), Some(Event::NewMatch));
+        assert_eq!(event(&join(7)), Some(Event::Match("00000000-0000-0000-0000-000000000007".into())));
+        assert_eq!(event(&join(7).replace("[Client]", "[Other]")), None);
+        assert_eq!(event(&join(7).replace("0000-0000-0000-", "not-an-id-")), None);
+        assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), None, "the lobby loading");
         assert!(parse(b"[bad][1]TFT: x").is_none());
     }
 
@@ -367,15 +415,19 @@ mod tests {
     }
 
     #[test]
-    fn a_new_match_drops_the_stars_before_it() {
+    fn a_match_join_drops_the_stars_before_it() {
         let update = ClientLog::fake(&[
             line(3_000, &star_up("DA_Old19", 2)),
-            line(2_000, "TFTShopPlayerSubsystem_1: TrySetupShop"),
+            line(2_000, &join(1)),
             line(1_000, &star_up("DA_Ahri19", 3)),
             line(60_000, &star_up("DA_History19", 2)),
         ]).poll();
-        assert!(update.new_match);
+        assert!(update.joined.is_some());
         assert_eq!(update.stars, [("DA_Ahri19".to_string(), 3)]);
+        for age in [11_000, 3 * 3_600_000] {
+            let old = ClientLog::fake(&[line(age, &join(1))]).poll();
+            assert!(old.joined.is_none() && old.seen.is_some(), "{age}");
+        }
     }
 
     #[test]
@@ -395,9 +447,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("TFT.log");
         let mut tail = Tail::default();
+        let mut history = None;
         let mut poll = || {
             let mut seen = Vec::new();
-            tail.poll(&path, |line| seen.push(line.map(|(_, event)| event))).unwrap();
+            let before = tail.poll(&path, |line| seen.push(line.map(|(_, event)| event))).unwrap();
+            history = history.take().or(before);
             seen
         };
         let append = |text: &str| {
@@ -405,6 +459,8 @@ mod tests {
             OpenOptions::new().append(true).create(true).open(&path).unwrap().write_all(text.as_bytes()).unwrap();
         };
         assert!(poll().is_empty(), "missing file");
+        append(&line(0, &join(1)));
+        append(&line(0, &join(2)));
         append(&line(0, &buy("DA_Old19")));
         assert!(poll().is_empty(), "history is skipped");
         let next = line(0, &buy("DA_Ahri19"));
@@ -416,6 +472,7 @@ mod tests {
         assert!(poll().is_empty(), "between rename and create");
         append(&line(0, &buy("DA_Zoe19")));
         assert_eq!(poll(), [None, Some(Event::Purchase(Some("DA_Zoe19".into())))]);
+        assert_eq!(history.as_deref(), Some("00000000-0000-0000-0000-000000000002"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

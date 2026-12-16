@@ -1339,14 +1339,15 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             client_log = shop::ClientLog::start();
         }
         let logged = client_log.as_mut().map(shop::ClientLog::poll).unwrap_or_default();
-        dirty |= panel.log_stars(logged.new_match, &logged.stars);
+        dirty |= panel.log_match(logged.seen.as_deref(), logged.joined.as_deref(), &logged.stars);
         if PREVIEW && game.is_none() {
             game = last.or_else(|| Some(desktop()));
         }
         delay = Duration::from_millis(150);
         if !PREVIEW && window.ended && renderer.is_some() {
             window.ended = false;
-            Panel::clear_saved_plan();
+            // The plan stays saved: a crashed client rejoins the same match, and
+            // only joining a new one empties the planner.
             saved_plan = None;
             renderer = None;
             cheat.end_game();

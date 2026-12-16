@@ -4070,3 +4070,45 @@ fn planner_augments_preview_probe() {
     p.scroll(-(input.scroll_limit as isize), input.scroll_limit);
     save("7-augments-short-screen", &mut r, &p, &mut input, short);
 }
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Off-screen planner screenshots before and after a simulated new match. Needs a scratch SWAPPER_DATA_DIR."]
+fn new_match_probe() {
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.research/new-match");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let mut save = |name: &str, p: &Panel| {
+        present(&mut r, p, &mut input, game).unwrap();
+        let b = layout(game, p).window;
+        let mut pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        for px in pixels.chunks_exact_mut(4) {
+            px.swap(0, 2);
+            for i in 0..3 {
+                px[i] = px[i].saturating_add(((255 - px[3] as u16) * [41, 51, 52][i] / 255) as u8);
+            }
+            px[3] = 255;
+        }
+        let path = out.join(format!("{name}.png"));
+        image::save_buffer(&path, &pixels, b.width as u32, b.height as u32, image::ColorType::Rgba8).unwrap();
+        println!("saved {}", path.display());
+    };
+    let join = |p: &mut Panel, id| {
+        let log = shop::ClientLog::fake(&[shop::line(0, &shop::join(id))]).poll();
+        p.log_match(log.seen.as_deref(), log.joined.as_deref(), &log.stars);
+    };
+    join(&mut p, 1);
+    let comp = p.comps.iter().find(|c| c.source == Source::TftAcademy).expect("a comp").id.clone();
+    crate::tft::tft_pinned_comp_set(Some(comp.clone())).unwrap();
+    p.load_pin(Some(comp));
+    p.act(Action::Open(Tab::Plan), None, false);
+    assert!(!p.units.is_empty());
+    save("1-before-new-match", &p);
+    join(&mut p, 2);
+    assert!(p.units.is_empty() && p.pin.is_none());
+    save("2-after-new-match", &p);
+}
