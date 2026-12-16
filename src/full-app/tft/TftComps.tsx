@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { Pin } from "lucide-react";
 import { Popover } from "radix-ui";
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -18,6 +17,7 @@ import { DifficultyChip, PinButton, TftCompDetail } from "./TftCompDetail";
 import { CompChangeChip, TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
+import { useTftPin } from "./useTftPin";
 import {
   applyBoardPositions, activeTierFilter, assetName, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, presentTiers, previewSelection, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
   type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
@@ -261,8 +261,6 @@ export default function TftComps() {
   const listScroll = useRef(0);
   const returnBoardId = useRef<string | null>(null);
   const transition = useRef<ViewTransition | null>(null);
-  const pinRevision = useRef(0);
-  const pinPending = useRef(false);
   const [source, setSource] = useState<Source>(storedSource);
   const listSource = useDeferredValue(source);
   const [view, setView] = useState<OverviewView>(storedView);
@@ -272,9 +270,7 @@ export default function TftComps() {
   const [load, setLoad] = useState<LoadState>();
   const [assets, setAssets] = useState<Assets | null | undefined>(() => assetsCache.value);
   const [retry, setRetry] = useState(0);
-  const [error, setError] = useState("");
-  const [pinned, setPinned] = useState<string | null>(null);
-  const [pinBusy, setPinBusy] = useState(true);
+  const { pinned, busy: pinBusy, error, setError, togglePin } = useTftPin();
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
   const [selected, setSelected] = useState<Comp | null>(null);
@@ -318,49 +314,7 @@ export default function TftComps() {
     return () => { active = false; };
   }, [retry]);
 
-  const readPin = useCallback(async () => {
-    const revision = ++pinRevision.current;
-    try {
-      const id = await invoke<string | null>("tft_pinned_comp_get");
-      if (pinRevision.current === revision) setPinned(id);
-    } catch {
-      if (pinRevision.current === revision) setError("Couldn't read the pinned comp.");
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const stop = listen("tft_pinned_comp_cleared", () => { if (active) void readPin(); });
-    const initialize = async () => {
-      if (!active) return;
-      await readPin();
-      if (active) setPinBusy(false);
-    };
-    void stop.then(initialize, initialize);
-    return () => {
-      active = false;
-      pinRevision.current++;
-      void stop.then(unlisten => unlisten()).catch(() => {});
-    };
-  }, [readPin]);
-
   useEffect(() => () => transition.current?.skipTransition(), []);
-
-  async function togglePin(id: string) {
-    if (pinPending.current) return;
-    pinPending.current = true;
-    setPinBusy(true);
-    setError("");
-    try {
-      await invoke("tft_pinned_comp_set", { id: pinned === id ? null : id });
-      await readPin();
-    } catch {
-      setError("Couldn't update the pinned comp.");
-    } finally {
-      pinPending.current = false;
-      setPinBusy(false);
-    }
-  }
 
   function showComp(next: Comp | null) {
     const comp = next ?? selected;
