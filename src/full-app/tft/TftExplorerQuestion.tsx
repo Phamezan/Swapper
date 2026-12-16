@@ -6,6 +6,7 @@ import { TIER_OPTIONS } from "../../runes/types";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
+import "./tool-search.css";
 import {
   breakpointLabel, clearExclusions, DAY_LABEL, dropHeld, dropTerm, exclusionsOf, holdItem, isOwnTrait, ITEM_GROUPS, itemGroup, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, searchTerms, SLOTS, STARS,
   type Hit, type ItemTarget, type Question, type Step, type Term, type UnitTerm,
@@ -262,59 +263,6 @@ export function ItemTargetRow({ question, target, assets, onChange }: {
   </div>;
 }
 
-const ADD_LABEL = { unit: "+ Unit", trait: "+ Trait", level: "+ Level" } as const;
-type AddKind = keyof typeof ADD_LABEL;
-
-/** Explicit add controls under the question conditions: unit, trait or level. */
-export function QuestionAdd({ assets, onPick }: { assets: Assets; onPick: (hit: Hit) => void }) {
-  const [kind, setKind] = useState<AddKind | null>(null);
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
-  const units = useMemo(() => Object.keys(assets.champions)
-    .filter(id => (assets.champion_costs[id] ?? 0) > 0)
-    .filter(id => !needle || assetName(id, assets.champions[id]).toLowerCase().includes(needle))
-    .sort((a, b) => assetName(a, assets.champions[a]).localeCompare(assetName(b, assets.champions[b]))), [assets, needle]);
-  const traits = useMemo(() => Object.keys(assets.traits)
-    .filter(id => !isOwnTrait(id, assets) && assets.trait_breakpoints[id]?.some(Boolean))
-    .filter(id => !needle || assetName(id, assets.traits[id]).toLowerCase().includes(needle))
-    .sort((a, b) => assetName(a, assets.traits[a]).localeCompare(assetName(b, assets.traits[b]))), [assets, needle]);
-  const pick = (hit: Hit) => { onPick(hit); setKind(null); setQuery(""); };
-  return <div className="xp-add-row" role="group" aria-label="Add condition">
-    {(Object.keys(ADD_LABEL) as AddKind[]).map(item => <Popover.Root key={item} open={kind === item}
-      onOpenChange={next => { setKind(next ? item : null); setQuery(""); }}>
-      <Popover.Trigger asChild>
-        <button type="button" className="xp-add-button" aria-label={`Add ${item}`} aria-expanded={kind === item}>{ADD_LABEL[item]}</button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content className="fa-picker-popover xp-add-popover" align="start" sideOffset={6} collisionPadding={12} aria-label={`Add ${item}`}>
-          {item !== "level" && <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label={`Search ${item}s`} placeholder={`Search ${item}s`}
-            value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")}
-            onKeyDown={event => {
-              if (event.key !== "Enter") return;
-              if (item === "unit" && units[0]) pick({ kind: "unit", id: units[0], name: assetName(units[0], assets.champions[units[0]]), stars: null });
-              if (item === "trait" && traits[0]) pick({ kind: "trait", id: traits[0], name: assetName(traits[0], assets.traits[traits[0]]), at: null });
-            }} />}
-          <div className="xp-swap-list">
-            {item === "unit" && units.map(id => <button key={id} type="button" className="xp-swap-option" onClick={() => pick({ kind: "unit", id, name: assetName(id, assets.champions[id]), stars: null })}>
-              <span className="xp-art" data-kind="unit" data-cost={assets.champion_costs[id]}><Art id={id} asset={assets.champions[id]} /></span>
-              <strong>{assetName(id, assets.champions[id])}</strong><small>{assets.champion_costs[id]}-cost</small>
-            </button>)}
-            {item === "trait" && traits.map(id => <button key={id} type="button" className="xp-swap-option" onClick={() => pick({ kind: "trait", id, name: assetName(id, assets.traits[id]), at: null })}>
-              <span className="xp-art" data-kind="trait"><Art id={id} asset={assets.traits[id]} /></span>
-              <strong>{assetName(id, assets.traits[id])}</strong><small>Trait</small>
-            </button>)}
-            {item === "level" && LEVELS.map(at => <button key={at} type="button" className="xp-swap-option" onClick={() => pick({ kind: "level", id: "level", name: `Level ${at}`, at })}>
-              <span className="xp-art"><img src={STYLE_ICONS.boost} alt="" /></span>
-              <strong>Level {at}</strong><small>Player level</small>
-            </button>)}
-            {(item === "unit" ? units : item === "trait" ? traits : LEVELS).length === 0 && <p className="xp-empty-rows">No matches.</p>}
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>)}
-  </div>;
-}
-
 const starText = (step: Step) => `${step.at}${STAR}${step.up ? "+" : ""}`;
 
 function UnitBrief({ term, assets }: { term: UnitTerm; assets: Assets }) {
@@ -343,11 +291,13 @@ export function QuestionLine({ question, against, assets }: { question: Question
 
 // ---------- Search ----------
 
-function hitNote(hit: Hit, assets: Assets, holder: string | null) {
-  if (hit.kind === "unit") return hit.stars ? `${hit.stars}${STAR} unit` : "Unit";
-  if (hit.kind === "trait") return "Trait";
-  if (hit.kind === "level") return "Player level";
-  return hit.on ? `On ${assetName(hit.on, assets.champions[hit.on])}` : holder ? "Anywhere on the board" : "Item";
+const HIT_KIND: Record<Hit["kind"], string> = { unit: "Unit", item: "Item", trait: "Trait", level: "Level" };
+
+function hitDetail(hit: Hit, assets: Assets, holder: string | null) {
+  if (hit.kind === "unit" && hit.stars) return `${hit.stars}★`;
+  if (hit.kind !== "item") return "";
+  if (hit.on) return `On ${assetName(hit.on, assets.champions[hit.on])}`;
+  return holder ? "Any unit" : "";
 }
 
 export function ExplorerSearch({ assets, holder, onPick }: { assets: Assets; holder: string | null; onPick: (hit: Hit) => void }) {
@@ -373,21 +323,22 @@ export function ExplorerSearch({ assets, holder, onPick }: { assets: Assets; hol
   const pick = (hit: Hit) => { type(""); onPick(hit); };
   function onKeyDown(event: ReactKeyboardEvent) {
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (step && shown && hits.length) {
+    if (step) {
       event.preventDefault();
-      setActive(index => (index + step + hits.length) % hits.length);
+      if (!shown && query.trim()) setOpen(true);
+      else if (shown && hits.length) setActive(index => (index + step + hits.length) % hits.length);
     } else if (event.key === "Enter" && shown && hits[active]) {
       event.preventDefault();
       pick(hits[active]);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      if (shown) type(""); else input.current?.blur();
+      if (shown) setOpen(false); else type("");
     }
   }
 
   return <div className="tool-search xp-search">
     <SearchField ref={input} aria-label="Add a condition" aria-keyshortcuts="/" value={query}
-      placeholder={holder ? `Add an item to ${assetName(holder, assets.champions[holder])}, or a unit or trait` : "Add a unit, trait or item, like kayle 2"}
+      placeholder="Add unit, item, trait or level"
       role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={list}
       aria-activedescendant={shown && hits[active] ? `${list}-${active}` : undefined}
       trailing={!query && <kbd>/</kbd>} onClear={() => { type(""); input.current?.focus(); }}
@@ -395,14 +346,18 @@ export function ExplorerSearch({ assets, holder, onPick }: { assets: Assets; hol
     {shown && <div className="tool-suggest" onPointerDown={event => event.preventDefault()}>
       <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
         const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
-        return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
+        const detail = hitDetail(hit, assets, holder);
+        return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
           onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
           {hit.kind === "level" ? <img src={STYLE_ICONS.boost} alt="" /> : <Art id={hit.id} asset={table[hit.id]} />}
-          <span className="tool-suggest-copy"><strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)} ` : ""}{hit.name}</strong></span>
-          <span className="tool-suggest-tab">{hitNote(hit, assets, holder)}</span>
+          <span className="tool-suggest-copy">
+            <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)} ` : ""}{hit.name}</strong>
+            {detail && <small>{detail}</small>}
+          </span>
+          <span className="tool-suggest-tab">{HIT_KIND[hit.kind]}</span>
         </div>;
       })}</div>
-      {!hits.length && <div className="tool-suggest-empty" role="status">No unit, trait or item with that name in this set.</div>}
+      {!hits.length && <div className="tool-suggest-empty" role="status">No unit, item, trait or level with that name in this set.</div>}
     </div>}
   </div>;
 }
