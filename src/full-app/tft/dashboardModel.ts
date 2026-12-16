@@ -208,24 +208,24 @@ export function durationLabel(seconds?: number | null) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-const PLACEMENT_MATCH_MS = 3 * 60 * 1000;
+const SNAPSHOT_SLACK_MS = 5 * 60 * 1000;
 
-/** Placement only when a saved game ended within three minutes of the snapshot. */
+/** A poll can capture several ranked results. Its dot represents the latest one. */
 export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
-  const points = lpWindow(lp, count);
+  const points = lpWindow(lp, count + 1);
+  const hasPrevious = points.length > count;
+  const ranked = games.flatMap(game => game.queue === "ranked" && game.ended_at != null
+    ? [{ game, end: game.ended_at }] : []).sort((a, b) => a.end - b.end);
+  let next = 0;
+  // Process one off-screen snapshot so widening the window can't reuse its games.
   return points.map(point => {
-    let placement: number | undefined;
-    let best = PLACEMENT_MATCH_MS + 1;
-    for (const game of games) {
-      if (game.queue !== "ranked" || game.ended_at == null) continue;
-      const gap = Math.abs(game.ended_at - point.at);
-      if (gap <= PLACEMENT_MATCH_MS && gap < best) {
-        placement = game.placement;
-        best = gap;
-      }
+    const matches: SavedGame[] = [];
+    while (next < ranked.length && ranked[next].end <= point.at + SNAPSHOT_SLACK_MS) {
+      matches.push(ranked[next].game);
+      next++;
     }
-    return { ...point, placement };
-  });
+    return { ...point, placement: matches[matches.length - 1]?.placement, matches };
+  }).slice(hasPrevious ? 1 : 0);
 }
 
 function tally(games: SavedGame[], ids: (game: SavedGame) => string[]) {
