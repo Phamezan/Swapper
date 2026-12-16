@@ -872,6 +872,11 @@ pub(crate) async fn tft_patch_notes(force: Option<bool>, version: Option<String>
 }
 
 #[tauri::command]
+pub(crate) async fn newest_tft_patch_notes() -> Result<String, String> {
+    patch_notes::newest_patch().await
+}
+
+#[tauri::command]
 pub(crate) async fn tft_patch_banner(version: String) -> Result<String, String> {
     patch_notes::banner(&version).await
 }

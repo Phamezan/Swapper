@@ -222,6 +222,11 @@ fn image_kind(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+pub async fn newest_patch() -> Result<String, String> {
+    let ([newest, _], _) = patch_links(false).await?;
+    Ok(newest.0)
+}
+
 pub async fn latest(force: bool, version: Option<String>) -> Result<TftNotes, String> {
     let (links, index_stale) = patch_links(force).await?;
     let index = match version.as_deref() {
