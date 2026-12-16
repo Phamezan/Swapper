@@ -26,7 +26,7 @@ const MODULES = [
   { id: "teamPlanner", title: "Team planner", description: "Build a team or edit your pinned board. Click a unit to target 3★.", custom: "hotkey" },
   { id: "pinnedComp", title: "Comps", description: "Browse four sources and pin a team to the planner.", custom: null },
   { id: "augmentTiers", title: "Augment tiers", description: "Choose your default source. Switch sources in the panel.", custom: "source" },
-  { id: "itemTiers", title: "Items", description: "Check component recipes and search item tiers.", custom: null },
+  { id: "itemTiers", title: "Items", description: "Check recipes and item tiers, including four-item anvil choices.", custom: null },
   { id: "stageTips", title: "Planner guide", description: "Show early teams, item priority, augments and stage tips when available.", custom: null },
   { id: "shopMarks", title: "Shop marks", description: "Mark units in your plan or pinned comp.", custom: "veil" },
   { id: "xpHelper", title: "XP helper", description: "See the cost to level up and your remaining gold.", custom: null },

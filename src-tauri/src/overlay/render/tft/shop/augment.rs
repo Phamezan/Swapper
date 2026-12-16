@@ -1,92 +1,46 @@
-//! R30-D2. The client log opens the scan window. Exact title OCR verifies the cards.
-use super::{field, high_contrast_field, normalize, Bounds, Duration, GrayImage, Instant, Panel, Renderer};
+//! R30-D2. The screen establishes the choice. The log can speed up sampling.
+use super::{choice::{self, Anchor, Layout, Names, px}, Bounds, Duration, Instant, Panel, Renderer};
 use crate::tft::model::Source;
-use std::{collections::{BTreeMap, BTreeSet}, sync::Arc};
+use std::collections::BTreeSet;
 use windows::Media::Ocr::OcrEngine;
 use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
 
-pub(in super::super) const REFERENCE_HEIGHT: i32 = 1440;
+pub(in super::super) const REFERENCE_HEIGHT: i32 = choice::REFERENCE_HEIGHT;
 const CENTERS: [i32; 3] = [-573, 0, 574];
-const TITLE_Y: i32 = 676;
-const STRIP_Y: i32 = 1070;
-const REROLL_Y: i32 = 1116;
+const TITLE_Y: i32 = 456;
+const STRIP_Y: i32 = 812;
+const REROLL_Y: i32 = 868;
 const STRIP_HEIGHT: i32 = 42;
-const CHIP_Y: i32 = 927;
+const CHIP_Y: i32 = 738;
 const VISIBLE: usize = 5;
-
-pub(super) type Names = Arc<BTreeMap<String, Option<String>>>;
 
 pub(super) fn names(panel: &Panel) -> Option<Names> {
     let c = panel.catalog.as_ref()?;
-    let mut names = BTreeMap::new();
-    for (id, asset) in &c.assets.augments {
-        if c.legends.contains(&id.to_ascii_lowercase()) { continue; }
-        names.entry(normalize(&asset.name)).and_modify(|id| *id = None).or_insert(Some(id.clone()));
-    }
-    Some(Arc::new(names))
+    Some(choice::names(c.assets.augments.iter().filter(|(id, _)| !c.legends.contains(&id.to_ascii_lowercase()))))
 }
-
-fn px(height: i32, n: i32) -> i32 { (n * height + n.signum() * (REFERENCE_HEIGHT / 2)) / REFERENCE_HEIGHT }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Offer {
     pub ids: [Option<String>; 3],
-    offset: i32,
+    anchor: Anchor,
 }
 
-#[derive(Default)]
-pub(super) struct Reader {
-    last: Offer,
-    probe: usize,
-    anchored: bool,
+pub(super) fn observe(reader: &mut choice::Reader<3>, engine: &OcrEngine, game: Bounds,
+    pixels: &[u32], names: &Names, record: bool,
+) -> (Offer, Option<choice::Sample>) {
+    let layout = Layout::Augment;
+    let Some(anchor) = layout.heading(engine, game, pixels) else {
+        reader.clear();
+        return (Offer::default(), None);
+    };
+    let rects = std::array::from_fn(|i| title_rect(game, i, anchor));
+    let (ids, sample) = reader.observe(engine, game, pixels, names, layout, anchor, rects, record);
+    (Offer { ids, anchor }, sample)
 }
 
-impl Reader {
-    pub(super) fn clear(&mut self) { *self = Self::default(); }
-    pub(super) fn active(&self) -> bool { self.anchored }
-
-    pub(super) fn observe(&mut self, engine: &OcrEngine, game: Bounds, pixels: &[u32], catalog: &Names, phase: bool) -> Offer {
-        if !phase && !self.anchored { return Offer::default(); }
-        let offsets = [0, -48, 48, -96, 96, -144, 144, -192, 192];
-        let offset = if self.anchored { self.last.offset } else { offsets[self.probe % offsets.len()] };
-        let current = Offer { offset, ids: std::array::from_fn(|i| read_title(engine, game, pixels, catalog, i, offset)) };
-        let visible = current.ids.iter().filter(|id| id.is_some()).count();
-        if visible < if self.anchored { 1 } else { 3 } {
-            self.last = Offer::default();
-            self.anchored = false;
-            self.probe = (self.probe + 1) % offsets.len();
-            return Offer::default();
-        }
-        // Keep reading the same title band to confirm before probing elsewhere.
-        self.anchored = true;
-        let ids = std::array::from_fn(|i| {
-            if self.last.offset == offset && self.last.ids[i] == current.ids[i] { current.ids[i].clone() } else { None }
-        });
-        self.last = current;
-        Offer { ids, offset }
-    }
-}
-
-fn read_title(engine: &OcrEngine, game: Bounds, pixels: &[u32], names: &Names, slot: usize, offset: i32) -> Option<String> {
-    let [x, y, w, h] = title_rect(game, slot, offset);
-    if x < 0 || y < 0 || x + w > game.width || y + h > game.height
-        || pixels.len() != game.width as usize * game.height as usize { return None; }
-    let crop = GrayImage::from_fn(w as u32, h as u32, |dx, dy| {
-        let p = pixels[(y as usize + dy as usize) * game.width as usize + x as usize + dx as usize];
-        image::Luma([(p >> 8) as u8])
-    });
-    match_title(names, &field(engine, &crop).unwrap_or_default())
-        .or_else(|| match_title(names, &high_contrast_field(engine, &crop).unwrap_or_default()))
-        .map(str::to_owned)
-}
-
-fn match_title<'a>(names: &'a Names, text: &str) -> Option<&'a str> {
-    names.get(&normalize(text))?.as_deref()
-}
-
-fn title_rect(game: Bounds, slot: usize, offset: i32) -> [i32; 4] {
+fn title_rect(game: Bounds, slot: usize, anchor: Anchor) -> [i32; 4] {
     let p = |n| px(game.height, n);
-    [game.width / 2 + p(CENTERS[slot] - 215), p(TITLE_Y + offset), p(430), p(67)]
+    [anchor.x + p(CENTERS[slot] - 197), anchor.y + p(TITLE_Y - 25), p(394), p(50)]
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +59,7 @@ pub(in super::super) struct Card {
     pub popup: [i32; 4],
 }
 
-fn card(panel: &Panel, id: &str, game: Bounds, slot: usize, offset: i32) -> Card {
+fn card(panel: &Panel, id: &str, game: Bounds, slot: usize, anchor: Anchor) -> Card {
     let grade = panel.settings.augment_tiers.then(|| panel.augment_grade(id, Source::TftAcademy)).flatten().map(str::to_owned);
     let mut guides = BTreeSet::new();
     let mut ordered: Vec<_> = panel.guide.iter().chain(panel.comps.iter())
@@ -120,12 +74,12 @@ fn card(panel: &Panel, id: &str, game: Bounds, slot: usize, offset: i32) -> Card
         (panel.playable(id) && seen.insert(id.as_str())).then(|| Carry { id: id.clone(), tier: guide.tier.clone() })
     }).collect();
     let p = |n| px(game.height, n);
-    let center = game.width / 2 + p(CENTERS[slot]);
-    let center_box = |width, y, h| [center - width / 2, p(y + offset), width, p(h)];
+    let center = anchor.x + p(CENTERS[slot]);
+    let center_box = |width, y, h| [center - width / 2, anchor.y + p(y), width, p(h)];
     let count = carry.len().min(VISIBLE) as i32;
     let width = p(12 + 44 * count + if carry.len() > VISIBLE { 58 } else { 0 });
     let strip = center_box(width, STRIP_Y, STRIP_HEIGHT);
-    debug_assert!(strip[1] + strip[3] <= p(REROLL_Y + offset));
+    debug_assert!(strip[1] + strip[3] <= anchor.y + p(REROLL_Y));
     let popup_w = p(496).min(game.width);
     let rows = carry.len().saturating_sub(VISIBLE).div_ceil(VISIBLE) as i32;
     let popup_bottom = strip[1] - p(9);
@@ -140,7 +94,7 @@ fn card(panel: &Panel, id: &str, game: Bounds, slot: usize, offset: i32) -> Card
 
 fn cards(panel: &Panel, game: Bounds, offer: &Offer) -> [Option<Card>; 3] {
     std::array::from_fn(|i| {
-        let card = card(panel, offer.ids[i].as_deref()?, game, i, offer.offset);
+        let card = card(panel, offer.ids[i].as_deref()?, game, i, offer.anchor);
         (card.grade.is_some() || !card.carry.is_empty()).then_some(card)
     })
 }
@@ -255,6 +209,9 @@ mod tests {
     fn composite(game: Bounds) -> RgbaImage {
         let p = |n| px(game.height, n);
         let mut frame = RgbaImage::from_pixel(game.width as u32, game.height as u32, Rgba([22,22,25,255]));
+        let heading = image::load_from_memory(include_bytes!("fixtures/augment-choose-heading.webp")).unwrap().to_rgba8();
+        let heading = imageops::resize(&heading, p(320) as u32, p(52) as u32, imageops::FilterType::Triangle);
+        imageops::replace(&mut frame, &heading, (game.width/2 - p(160)).into(), p(249).into());
         for (i, bytes) in [
             &include_bytes!("fixtures/augment-offer-1.webp")[..],
             &include_bytes!("fixtures/augment-offer-2.webp")[..],
@@ -262,7 +219,7 @@ mod tests {
         ].into_iter().enumerate() {
             let crop = image::load_from_memory(bytes).unwrap().to_rgba8();
             let crop = imageops::resize(&crop, p(520) as u32, p(864) as u32, imageops::FilterType::Triangle);
-            imageops::replace(&mut frame, &crop, (game.width/2 + p(CENTERS[i] - 260)).into(), p(330).into());
+            imageops::replace(&mut frame, &crop, (game.width/2 + p(CENTERS[i] - 260)).into(), p(360).into());
         }
         frame
     }
@@ -275,9 +232,10 @@ mod tests {
     fn augment_ocr_confirms_twice_and_clears_on_reroll_and_close() {
         let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
         let catalog = names(&fixture(8)).unwrap();
-        let line = super::super::client_log::augment([1, 3, 1, 1, 0, 1]);
+        let line = super::super::client_log::augment([1, 0, 0, 0, 0, 0]);
         let phase = super::super::client_log::ClientLog::fake(&[super::super::client_log::line(0, &line)]).poll();
-        assert!(phase.choosing);
+        assert!(!phase.choosing);
+        use choice::match_title;
         assert_eq!(match_title(&catalog, "Urf’s  Grab Bag"), Some("urf"));
         assert_eq!(match_title(&catalog, "Urf's Grab Bag+"), Some("urf-plus"));
         assert_eq!(match_title(&catalog, "Urf's Grab Bac"), None);
@@ -286,19 +244,24 @@ mod tests {
             let game = Bounds { x: 0, y: 0, width, height };
             let mut frame = composite(game);
             let data = packed(&frame);
-            let mut reader = Reader::default();
-            assert_eq!(reader.observe(&engine, game, &data, &catalog, false), Offer::default());
-            assert_eq!(reader.observe(&engine, game, &data, &catalog, phase.choosing), Offer::default());
-            let seen = reader.observe(&engine, game, &data, &catalog, phase.choosing);
+            let mut reader = choice::Reader::default();
+            let (first, sample) = observe(&mut reader, &engine, game, &data, &catalog, true);
+            assert!(first.ids.iter().all(Option::is_none));
+            assert!(sample.is_some());
+            let (seen, _) = observe(&mut reader, &engine, game, &data, &catalog, false);
             assert_eq!(seen.ids, [Some("royalties".into()),Some("urf".into()),Some("line".into())]);
-            let [x,y,w,h] = title_rect(game,1,0);
+            let [x,y,w,h] = title_rect(game,1,seen.anchor);
             let empty = RgbaImage::from_pixel(w as u32,h as u32,Rgba([22,22,25,255]));
             imageops::replace(&mut frame,&empty,x.into(),y.into());
-            let changed = reader.observe(&engine,game,&packed(&frame),&catalog,true);
+            let (changed, _) = observe(&mut reader,&engine,game,&packed(&frame),&catalog,true);
             assert_eq!(changed.ids, [Some("royalties".into()),None,Some("line".into())]);
-            assert!(reader.observe(&engine,game,&data,&catalog,true).ids[1].is_none());
-            assert_eq!(reader.observe(&engine,game,&data,&catalog,true),seen);
-            assert_eq!(reader.observe(&engine,game,&vec![0;data.len()],&catalog,false),Offer::default());
+            assert!(observe(&mut reader,&engine,game,&data,&catalog,true).0.ids[1].is_none());
+            assert_eq!(observe(&mut reader,&engine,game,&data,&catalog,true).0,seen);
+            assert_eq!(observe(&mut reader,&engine,game,&vec![0;data.len()],&catalog,false).0,Offer::default());
+            reader.clear();
+            let unknown = packed(&frame);
+            observe(&mut reader,&engine,game,&unknown,&catalog,true);
+            assert_eq!(observe(&mut reader,&engine,game,&unknown,&catalog,true).0.ids, changed.ids);
         }
     }
 
@@ -319,21 +282,23 @@ mod tests {
         assert_eq!(live.hover(None, cursor, now + Duration::from_millis(251)), None);
         for (width,height) in [(1920,1080),(2560,1440)] {
             let game = Bounds { x:-2100,y:80,width,height };
-            let c = card(&panel,"urf",game,1,0);
+            let anchor = Anchor { x: width / 2, y: px(height, 280) };
+            let c = card(&panel,"urf",game,1,anchor);
             assert_eq!(c.carry.len(),20);
             assert_eq!(c.guides,21);
             assert_eq!(c.carry[0].id,"unit5");
             assert_eq!(c.carry[1].id,"unit0");
             assert_eq!(c.grade.as_deref(),Some("S"));
             assert!(c.popup[1]+c.popup[3] < c.strip[1]);
-            assert!(c.strip[1]+c.strip[3] <= px(game.height,REROLL_Y));
-            assert_eq!(card(&panel,"royalties",game,0,0).carry.len(),0);
-            assert_eq!(card(&panel,"line",game,2,0).carry.len(),1);
+            assert!(c.strip[1]+c.strip[3] <= anchor.y + px(game.height,REROLL_Y));
+            assert_eq!(card(&panel,"royalties",game,0,anchor).carry.len(),0);
+            assert_eq!(card(&panel,"line",game,2,anchor).carry.len(),1);
         }
         panel.settings.augment_tiers = false;
         let game = Bounds {x:0,y:0,width:1920,height:1080};
-        assert!(card(&panel,"urf",game,1,0).grade.is_none());
-        assert_eq!(card(&panel,"urf",game,1,0).carry.len(),20);
+        let anchor = Anchor { x: 960, y: 210 };
+        assert!(card(&panel,"urf",game,1,anchor).grade.is_none());
+        assert_eq!(card(&panel,"urf",game,1,anchor).carry.len(),20);
     }
 
     #[test]
@@ -356,9 +321,9 @@ mod tests {
                     panel.icons.insert(format!("unit{i}"),Some(tile));
                 }
                 let catalog = names(&panel).unwrap();
-                let mut reader = Reader::default();
-                reader.observe(&engine,game,&data,&catalog,true);
-                let offer = reader.observe(&engine,game,&data,&catalog,true);
+                let mut reader = choice::Reader::default();
+                observe(&mut reader,&engine,game,&data,&catalog,false);
+                let (offer, _) = observe(&mut reader,&engine,game,&data,&catalog,false);
                 assert!(offer.ids.iter().all(Option::is_some));
                 let cards = cards(&panel,game,&offer);
                 let b = bounds(game,&cards,expanded);
@@ -368,6 +333,10 @@ mod tests {
                 imageops::overlay(&mut layer,&super::super::replay::pixels(s),b.x.into(),b.y.into());
                 let p = |n| px(game.height,n);
                 let crop = imageops::crop_imm(&layer, (width/2-p(850)) as u32, p(310) as u32, p(1700) as u32, p(900) as u32);
+                if label == "collapsed" {
+                    imageops::crop_imm(&source, (width/2-p(850)) as u32, p(310) as u32, p(1700) as u32, p(900) as u32)
+                        .to_image().save(out.join(format!("augments-{height}p-before.png"))).unwrap();
+                }
                 let path = out.join(format!("augments-{height}p-{label}.png"));
                 crop.to_image().save(&path).unwrap();
                 println!("{}",path.display());
