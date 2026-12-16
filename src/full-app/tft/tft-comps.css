@@ -287,13 +287,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tft-card-style::before {
-  content: "";
+.tft-card-style img {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--ui-line-3);
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 .tft-card-diff {
   flex: none;

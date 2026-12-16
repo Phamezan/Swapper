@@ -14,7 +14,7 @@ import {
 } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
+  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup,
   type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 
@@ -77,11 +77,10 @@ function PlanIcons({ comp, hideLevelPlan = false }: { comp: Comp; hideLevelPlan?
   const rawLabel = planLabel(comp);
   const label = hideLevelPlan && rawLabel && /^(?:lvl|level)\s*\d+$/i.test(rawLabel) ? null : rawLabel;
   const hint = styleHint(comp);
-  const reroll = /reroll/i.test(comp.style ?? "");
   return <div className="tft-plan">
     {label && hint && <Tooltip label={hint}>
       <span className="tft-plan-chip" tabIndex={0}>
-        <img src={reroll && !/fast/i.test(comp.style ?? "") ? STYLE_ICONS.reroll : STYLE_ICONS.boost} alt="" />
+        <img src={styleIcon(comp)} alt="" />
         {label}
       </span>
     </Tooltip>}

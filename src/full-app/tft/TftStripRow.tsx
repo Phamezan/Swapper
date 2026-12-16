@@ -6,7 +6,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, CarryLayer, TraitChip } from "./TftBoard";
 import { DifficultyChip } from "./TftCompDetail";
 import {
-  assetName, carries, compChangeChip, planLabel, STYLE_ICONS, styleHint, traitRows, variantDiff,
+  assetName, carries, compChangeChip, planLabel, styleHint, styleIcon, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
 
@@ -84,10 +84,9 @@ function StripPlan({ comp }: { comp: Comp }) {
   const text = planLabel(comp);
   const tip = styleHint(comp);
   if (!text || !tip) return null;
-  const reroll = /reroll/i.test(comp.style ?? "") && !/fast/i.test(comp.style ?? "");
   return <Tooltip label={tip}>
     <span className="tft-strip-plan-text" tabIndex={0}>
-      <img src={reroll ? STYLE_ICONS.reroll : STYLE_ICONS.boost} alt="" />
+      <img src={styleIcon(comp)} alt="" />
       {text}
     </span>
   </Tooltip>;

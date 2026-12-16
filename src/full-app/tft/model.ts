@@ -193,6 +193,11 @@ const BOOST_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/sh
 const REROLL_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/reroll_default.png";
 export const STYLE_ICONS = { boost: BOOST_ICON, reroll: REROLL_ICON };
 
+export function styleIcon(comp: Comp) {
+  const style = comp.style ?? "";
+  return /reroll/i.test(style) && !/fast/i.test(style) ? STYLE_ICONS.reroll : STYLE_ICONS.boost;
+}
+
 export function styleKeys(comp: Comp, cost?: number | null): StyleFilter[] {
   const style = comp.style ?? "";
   const keys: StyleFilter[] = [];
