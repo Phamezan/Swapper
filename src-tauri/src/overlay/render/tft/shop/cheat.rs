@@ -26,6 +26,7 @@ impl RawHud {
     }
 }
 
+#[cfg(test)]
 pub(super) fn crop_region(pixels: &[u32], width: usize, x: i32, y: i32, w: i32, h: i32) -> Option<Vec<u32>> {
     if x < 0 || y < 0 || w <= 0 || h <= 0 { return None; }
     let height = pixels.len() / width;
@@ -63,41 +64,66 @@ fn slot_signature(crop: &GrayImage) -> Slot {
     }
 }
 
-fn bench_fingerprint(pixels: &[u32], width: usize, height: usize) -> u64 {
-    let [fx, fy, fw, fh] = BENCH_RECT;
-    let x = width as i32 * fx / 100;
-    let y = height as i32 * fy / 100;
-    let w = width as i32 * fw / 100;
-    let h = height as i32 * fh / 100;
-    if w <= 0 || h <= 0 { return 0; }
-    let cols = 16;
-    let rows = 6;
-    let mut hash = 0xcbf29ce484222325u64;
-    for cy in 0..rows {
-        for cx in 0..cols {
-            let x0 = x + cx * w / cols;
-            let x1 = x + (cx + 1) * w / cols;
-            let y0 = y + cy * h / rows;
-            let y1 = y + (cy + 1) * h / rows;
-            let mut sum = 0u64;
-            let mut n = 0u64;
-            for yy in y0..y1 {
-                for xx in x0..x1 {
-                    if xx < 0 || yy < 0 || xx >= width as i32 || yy >= height as i32 { continue; }
-                    let p = pixels[yy as usize * width + xx as usize];
-                    sum += u64::from((p >> 8) & 255);
-                    n += 1;
-                }
+pub(super) fn round_bounds(game: Bounds) -> [i32; 4] {
+    [game.width * 415 / 1000, game.height * 4 / 1000,
+        game.width * 42 / 1000, game.height * 31 / 1000]
+}
+
+pub(super) fn bench_bounds(game: Bounds) -> [i32; 4] {
+    let [x, y, w, h] = BENCH_RECT;
+    [game.width * x / 100, game.height * y / 100, game.width * w / 100, game.height * h / 100]
+}
+
+fn bench_grid(pixels: &[u32], game: Bounds) -> GrayImage {
+    let [x, y, w, h] = bench_bounds(game);
+    if w < 16 || h < 6 { return GrayImage::new(16, 6); }
+    GrayImage::from_fn(16, 6, |cx, cy| {
+        let (cx, cy) = (cx as i32, cy as i32);
+        let x0 = x + cx * w / 16;
+        let x1 = x + (cx + 1) * w / 16;
+        let y0 = y + cy * h / 6;
+        let y1 = y + (cy + 1) * h / 6;
+        let mut sum = 0u32;
+        for yy in y0..y1 {
+            for xx in x0..x1 {
+                sum += (pixels[(yy * game.width + xx) as usize] >> 8) & 255;
             }
-            let v = if n == 0 { 0 } else { (sum / n) as u8 };
-            hash ^= u64::from(v);
-            hash = hash.wrapping_mul(0x100000001b3);
         }
+        image::Luma([(sum / ((x1 - x0) * (y1 - y0)) as u32) as u8])
+    })
+}
+
+pub(super) struct Scene {
+    pub round: Option<GrayImage>,
+    pub bench: GrayImage,
+    pub icons: [Option<image::RgbImage>; 2],
+}
+
+impl Scene {
+    pub(super) fn sample(game: Bounds, pixels: &[u32]) -> Option<Self> {
+        if game.width <= 0 || game.height <= 0 || pixels.len() != game.width as usize * game.height as usize { return None; }
+        let [x, y, w, h] = round_bounds(game);
+        let mut icons = icon::sample(game, pixels);
+        super::corpus::mask_icons(game, &mut icons);
+        Some(Self {
+            round: gray_crop(pixels, game.width as usize, x, y, w, h),
+            bench: bench_grid(pixels, game),
+            icons,
+        })
     }
-    hash
+
+    fn bench_hash(&self) -> u64 {
+        // Only cell averages cross the recorder boundary, with no board imagery.
+        self.bench.as_raw().iter().fold(0xcbf29ce484222325, |hash, &p| {
+            (hash ^ u64::from(p)).wrapping_mul(0x100000001b3)
+        })
+    }
 }
 
 fn parse_round(text: &str) -> Option<(u8, u8)> {
+    if !text.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || matches!(c, '-' | '–' | '—')) {
+        return None;
+    }
     let compact: String = text.chars().filter(|c| c.is_ascii_digit() || matches!(c, '-' | '–' | '—')).collect();
     let mut parts = compact.split(['-', '–', '—']);
     let stage: u8 = parts.next()?.parse().ok()?;
@@ -125,7 +151,6 @@ fn stable_value<T: Clone + PartialEq>(raw: Option<T>, previous: &mut Option<Opti
 
 #[derive(Default)]
 pub(super) struct Detector {
-    tick: u64,
     round: Option<(u8, u8)>,
     raw_round: Option<Option<(u8, u8)>>,
     presence: Option<Option<u8>>,
@@ -136,44 +161,43 @@ pub(super) struct Detector {
     previous_shop: Option<ShopState>,
     grace_until: Option<Instant>,
     last_debug: Option<Instant>,
-    fast_ticks: u32,
-    shop_seen: bool,
 }
 
 impl Detector {
-    fn stage(&mut self, engine: &OcrEngine, pixels: &[u32], game: Bounds) -> Option<(u8, u8)> {
-        let [fx, fy, fw, fh] = [415, 4, 42, 31];
-        let crop = gray_crop(
-            pixels,
-            game.width as usize,
-            game.width * fx / 1000,
-            game.height * fy / 1000,
-            game.width * fw / 1000,
-            game.height * fh / 1000,
-        )?;
+    pub(super) fn round_label(&self) -> Option<(u8, u8)> {
+        self.round
+    }
+
+    pub(super) fn verified_round(&self) -> bool {
+        self.stage_cache.as_ref().is_some_and(|(_, round)| round.is_some())
+    }
+
+    fn stage(&mut self, engine: &OcrEngine, crop: Option<&GrayImage>, now: Instant) -> Option<(u8, u8)> {
+        let Some(crop) = crop else {
+            self.raw_round = None;
+            return self.round;
+        };
         let raw = if let Some((old, value)) = &self.stage_cache {
-            if *old == crop { *value } else {
+            if old == crop { *value } else {
                 let value = field(engine, &crop).and_then(|t| parse_round(&t));
-                self.stage_cache = Some((crop, value));
+                self.stage_cache = Some((crop.clone(), value));
                 value
             }
         } else {
             let value = field(engine, &crop).and_then(|t| parse_round(&t));
-            self.stage_cache = Some((crop, value));
+            self.stage_cache = Some((crop.clone(), value));
             value
         };
         if let Some(round) = raw {
             if self.round != Some(round) {
-                self.grace_until = Some(Instant::now() + Duration::from_millis(MAX_ROUND_DELAY_MS));
-                self.fast_ticks = self.fast_ticks.max(6);
+                self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
             }
         }
         if stable_value(raw, &mut self.raw_round, &mut self.round) {
             if self.round.is_some() {
-                self.grace_until = Some(Instant::now() + Duration::from_millis(MAX_ROUND_DELAY_MS));
+                self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
                 self.previous_shop = None;
                 self.slot_crops = None;
-                self.fast_ticks = self.fast_ticks.max(4);
             }
         }
         self.round
@@ -215,7 +239,7 @@ impl Detector {
         &mut self,
         engine: &OnceLock<Option<OcrEngine>>,
         game: Bounds,
-        pixels: &[u32],
+        scene: &Scene,
         strip: Bounds,
         strip_pixels: &[u32],
         now: Instant,
@@ -224,52 +248,28 @@ impl Detector {
         let Some(ocr) = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref() else {
             return signal;
         };
-        let width = game.width as usize;
-        let height = game.height as usize;
-        if width == 0 || height == 0 || pixels.len() < width.saturating_mul(height) {
-            return signal;
+        signal.stage = self.stage(ocr, scene.round.as_ref(), now).map(|(stage, _)| stage);
+        let debug_dir = if diagnostic::enabled()
+            && self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5))
+        {
+            self.last_debug = Some(now);
+            crate::vault::data_root().ok().and_then(|root| {
+                let dir = root.join("tft-vision-debug").join("cheat");
+                std::fs::create_dir_all(&dir).ok()?;
+                Some(dir)
+            })
+        } else {
+            None
+        };
+        let raw = match icon::detect_crops(game, &scene.icons, debug_dir.as_deref()) {
+            Presence::Unknown => None,
+            Presence::Absent => Some(None),
+            Presence::Present(tier) => Some(Some(tier)),
+        };
+        if raw.is_some() && self.raw_presence == raw {
+            self.presence = raw;
         }
-        let round = self.stage(ocr, pixels, game);
-        signal.stage = round.map(|(stage, _)| stage);
-        let fast = self.fast_ticks > 0;
-        let do_presence = self.tick % 4 == 0 || fast;
-        self.tick = self.tick.wrapping_add(1);
-        self.fast_ticks = self.fast_ticks.saturating_sub(1);
-        if do_presence {
-            let debug_dir = if diagnostic::enabled()
-                && self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5))
-            {
-                self.last_debug = Some(now);
-                match crate::vault::data_root().and_then(|root| {
-                    let dir = root.join("tft-vision-debug").join("cheat");
-                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                    Ok(dir)
-                }) {
-                    Ok(dir) => Some(dir),
-                    Err(e) => {
-                        eprintln!("TFT Cheat Code diagnostic directory: {e}");
-                        None
-                    }
-                }
-            } else {
-                None
-            };
-            let raw_presence = match icon::detect(game, pixels, debug_dir.as_deref()) {
-                Presence::Unknown => None,
-                Presence::Absent => Some(None),
-                Presence::Present(tier) => Some(Some(tier)),
-            };
-            match raw_presence {
-                Some(raw) => {
-                    if self.raw_presence == Some(raw) {
-                        self.presence = Some(raw);
-                    } else {
-                        self.raw_presence = Some(raw);
-                    }
-                }
-                None => self.raw_presence = None,
-            }
-        }
+        self.raw_presence = raw;
         signal.presence = match self.presence {
             Some(Some(tier)) => Presence::Present(tier),
             Some(None) => Presence::Absent,
@@ -277,17 +277,13 @@ impl Detector {
         };
         let grace = self.grace_until.is_some_and(|t| now < t);
         let row = Row::find(strip_pixels, strip.width as usize);
-        if row.is_some() && !self.shop_seen {
-            self.fast_ticks = self.fast_ticks.max(4);
-        }
-        self.shop_seen = row.is_some();
         if let Some(row) = row {
             if self.slot_crops.as_ref().is_some_and(|(_, old)| *old != row) {
                 self.previous_shop = None;
             }
             let hud = self.read_hud(ocr, row, strip_pixels, strip.width as usize);
             let slots = self.slots(row, strip_pixels, strip.width as usize);
-            let bench = bench_fingerprint(pixels, width, height);
+            let bench = scene.bench_hash();
             if let (Some(hud), Some(slots)) = (hud, slots) {
                 signal.level = Some(hud.level);
                 let next = hud.shop_state(slots, bench);
@@ -314,13 +310,30 @@ mod tests {
     use image::imageops;
 
     fn fixture_icon(frame: &mut [u32], game: Bounds, panel: bool) {
+        fixture_icon_at(frame, game, panel, 0, None);
+    }
+
+    fn fixture_icon_at(frame: &mut [u32], game: Bounds, panel: bool, slot: i32, override_art: Option<&[u8]>) {
         let (bytes, x, y): (&[u8], _, _) = if panel {
             (include_bytes!("fixtures/cheat-panel-icon-crop.png"), 615, 255)
         } else {
             (include_bytes!("fixtures/cheat-board-icon-crop.png"), 500, 225)
         };
-        let crop = image::load_from_memory(bytes).unwrap().to_rgba8();
-        paste(frame, game, &crop, x, y);
+        let mut crop = image::load_from_memory(bytes).unwrap().to_rgba8();
+        if let Some(art) = override_art {
+            let (left, top, size) = if panel { (12, 9, 78) } else { (16, 13, 40) };
+            for yy in top..top + size {
+                for xx in left..left + size {
+                    crop.put_pixel(xx, yy, image::Rgba([16, 17, 20, 255]));
+                }
+            }
+            if !art.is_empty() {
+                let art = image::load_from_memory(art).unwrap().to_rgba8();
+                let art = imageops::resize(&art, size, size, imageops::FilterType::Triangle);
+                imageops::overlay(&mut crop, &art, left.into(), top.into());
+            }
+        }
+        paste(frame, game, &crop, x, y + slot * 44);
     }
 
     fn paste(frame: &mut [u32], game: Bounds, crop: &image::RgbaImage, x: i32, y: i32) {
@@ -351,7 +364,7 @@ mod tests {
                 }
             }
             assert_eq!(root.read_dir().unwrap().count(), 3);
-            for (file, width, height) in [("board.png", 91, 144), ("panel.png", 116, 105)] {
+            for (file, width, height) in [("board.png", 91, 158), ("panel.png", 116, 193)] {
                 let crop = image::open(root.join(file)).unwrap();
                 assert_eq!((crop.width(), crop.height()), (width * 1440 / 1132, height * 1440 / 1132));
             }
@@ -389,6 +402,38 @@ mod tests {
     }
 
     #[test]
+    fn composited_tiers_and_negatives_cover_three_slots_and_scales() {
+        let cases: [(Option<&[u8]>, Option<u8>); 7] = [
+            (None, Some(2)),
+            (Some(include_bytes!("../loot/DA_CheatCode.webp")), Some(0)),
+            (Some(include_bytes!("../loot/DA_CheatCodeGold.webp")), Some(1)),
+            (Some(include_bytes!("../loot/DA_CheatCodePrismatic.webp")), Some(2)),
+            (Some(include_bytes!("fixtures/pandoras-items.webp")), None),
+            (Some(include_bytes!("fixtures/pentakill-tour.webp")), None),
+            (Some(&[]), None),
+        ];
+        for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440)] {
+            let game = Bounds { x: 0, y: 0, width, height };
+            let mut frame = vec![0x191b1d; (width * height) as usize];
+            for panel in [false, true] {
+                for slot in 0..3 {
+                    for (art, tier) in cases {
+                        frame.fill(0x191b1d);
+                        fixture_icon_at(&mut frame, game, panel, slot, art);
+                        let scene = Scene::sample(game, &frame).unwrap();
+                        let actual = icon::detect_crops(game, &scene.icons, None);
+                        if let Some(tier) = tier {
+                            assert_eq!(actual, Presence::Present(tier), "{width} panel={panel} slot={slot} asset={}", art.is_some());
+                        } else {
+                            assert!(!matches!(actual, Presence::Present(_)), "{width} panel={panel} slot={slot} false positive");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "Release timing on synthetic game frames with tight HUD fixtures"]
     fn frame_timing() {
         for (width, height) in [(1920, 1080), (2560, 1440)] {
@@ -406,13 +451,12 @@ mod tests {
             scanner.inset = strip.x;
             let mut detector = Detector::default();
             for tick in 0..7 {
-                detector.fast_ticks = 1;
                 let start = Instant::now();
                 let pixels = crop_region(&frame, width as usize, strip.x, strip.y, strip.width, strip.height).unwrap();
                 let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
                 if tick > 0 { assert!(reading.hud.is_some()); }
                 let shop_ms = start.elapsed().as_secs_f64() * 1000.;
-                let signal = detector.observe(&engine, game, &frame, strip, &pixels, start);
+                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, start);
                 let total_ms = start.elapsed().as_secs_f64() * 1000.;
                 if tick > 0 { assert_eq!(signal.presence, Presence::Present(2)); }
                 println!("{width}x{height} tick={tick} shop={shop_ms:.2}ms cheat={:.2}ms total={total_ms:.2}ms", total_ms - shop_ms);

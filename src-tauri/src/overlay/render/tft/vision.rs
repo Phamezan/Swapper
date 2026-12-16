@@ -32,6 +32,7 @@ pub(super) fn normalize(text: &str) -> String {
         .to_lowercase()
 }
 
+#[cfg(test)]
 pub(super) fn stable<T: PartialEq + Clone>(
     previous: &mut Option<T>,
     current: Option<T>,

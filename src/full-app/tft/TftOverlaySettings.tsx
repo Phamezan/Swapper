@@ -197,6 +197,10 @@ export default function TftOverlaySettings() {
           <Field label="Fold key" disabled={locked} value={hotkeyCode(tft.foldAlt, tft.foldKey)} options={FOLD_HOTKEYS} onChange={value => { const next = parseHotkey(value); void update({ foldAlt: next.alt, foldKey: next.key }); }} />
           <span className="tft-ov-fold">Start folded <Switch aria-label="Start folded" checked={tft.startCollapsed} disabled={locked} onCheckedChange={startCollapsed => void update({ startCollapsed })} /></span>
         </div>
+        <div className="tft-ov-master">
+          <div><strong>Record TFT vision</strong><p>Save local game HUD crops for replay. Keeps up to five games.</p></div>
+          <Switch aria-label="Record TFT vision" checked={tft.visionRecording} disabled={busy} onCheckedChange={visionRecording => void update({ visionRecording })} />
+        </div>
         {import.meta.env.DEV && <CheatCodeTest disabled={locked} onError={setError} />}
       </div>
       <div className="tft-ov-grid">{MODULES.map(module => {

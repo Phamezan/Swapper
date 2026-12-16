@@ -62,14 +62,7 @@ pub(super) fn record(game: Bounds, strip: Bounds, scanner: &Scanner, reading: &R
 
 // Only the five card title fields, no artwork, board, chat or player list.
 pub(super) fn crops(row: super::Row, pixels: &[u32], width: usize) -> Option<[GrayImage; 4]> {
-    // Confirm both button rims even if label OCR failed. No fallback to a
-    // broader area when the geometry is uncertain.
-    for y in [75, 165] {
-        let rim = row.crop(pixels, width, [34, y, 190, 8], false)?;
-        if !rim.rows().any(|line| line.filter(|p| p[0] > 55).count() * 10 >= rim.width() as usize * 9) {
-            return None;
-        }
-    }
+    if !verified_rims(row, pixels, width) { return None; }
     let mut shop = GrayImage::new(row.px(178) as u32 * 5, row.px(31) as u32);
     for i in 0..5 {
         let name = row.crop(pixels, width, title(i), false)?;
@@ -77,6 +70,18 @@ pub(super) fn crops(row: super::Row, pixels: &[u32], width: usize) -> Option<[Gr
     }
     Some([shop, row.crop(pixels, width, [14, 18, 212, 36], false)?,
         row.crop(pixels, width, XP, false)?, row.crop(pixels, width, GOLD, true)?])
+}
+
+pub(super) fn verified_rims(row: super::Row, pixels: &[u32], width: usize) -> bool {
+    // Confirm both button rims even if label OCR failed. No fallback to a
+    // broader area when the geometry is uncertain.
+    for y in [75, 165] {
+        let Some(rim) = row.crop(pixels, width, [34, y, 190, 8], false) else { return false };
+        if !rim.rows().any(|line| line.filter(|p| p[0] > 55).count() * 10 >= rim.width() as usize * 9) {
+            return false;
+        }
+    }
+    true
 }
 
 fn save(root: &Path, crops: [GrayImage; 4], report: &serde_json::Value) -> Result<(), Box<dyn std::error::Error>> {

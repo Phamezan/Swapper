@@ -1305,6 +1305,7 @@ impl GameWindow {
 fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
     let mut window = GameWindow::default();
     let mut shop = shop::Live::default();
+    let mut recorder = None;
     let mut cheat = cheat::Live::default();
     let mut shop_clear = false;
     let mut last = None;
@@ -1340,6 +1341,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             saved_plan = None;
             renderer = None;
             cheat.end_game();
+            recorder = None;
             input = Input::default();
             panel = Panel::default();
             (tx, updates) = mpsc::channel();
@@ -1431,7 +1433,13 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             shop_clear = shop::clear_of_panel(game, &l);
         }
         let target = active.zip(window.verified);
-        shop.poll(target, &panel, dirty, shop_clear);
+        if let Some((_, (_, pid))) = target.filter(|_| settings.vision_recording) {
+            if recorder.as_ref().is_none_or(|(owner, _)| *owner != pid) {
+                recorder = shop::Recorder::start().map(|handle| (pid, handle));
+            }
+        }
+        let recording = recorder.as_ref().filter(|_| settings.vision_recording).map(|(_, handle)| handle);
+        shop.poll(target, &panel, dirty, shop_clear, recording);
         for signal in shop.drain_cheat() {
             cheat.observe(signal, Instant::now());
         }

@@ -72,6 +72,7 @@ pub struct TftSettings {
     pub shop_marks: bool,
     pub shop_veil: bool,
     pub xp_helper: bool,
+    pub vision_recording: bool,
     /// Where the player dragged the panel, in 1/10000 of the game window. `None` follows `side`.
     pub position: Option<[u16; 2]>,
     /// Collapsed to the 36x36 brand socket puck (R19-A).
@@ -99,6 +100,7 @@ impl Default for TftSettings {
             shop_marks: true,
             shop_veil: false,
             xp_helper: true,
+            vision_recording: cfg!(debug_assertions),
             position: None,
             minimized: false,
         }

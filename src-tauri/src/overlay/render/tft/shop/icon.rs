@@ -2,7 +2,7 @@ use super::{super::cheat::Presence, Bounds};
 use image::{imageops, Rgb, RgbImage};
 use std::{ops::RangeInclusive, path::Path, sync::LazyLock};
 
-const REFERENCE_HEIGHT: i32 = 1132;
+pub(super) const REFERENCE_HEIGHT: i32 = 1132;
 const GRID: usize = 12;
 const POINTS: usize = GRID * GRID;
 const MIN_SHAPE: f32 = 0.80;
@@ -15,24 +15,31 @@ struct Region {
 }
 
 const REGIONS: [Region; 2] = [
-    Region { name: "board", rect: [-510, 218, 91, 144], sizes: 14..=24 },
-    Region { name: "panel", rect: [-390, 249, 116, 105], sizes: 27..=39 },
+    Region { name: "board", rect: [-510, 218, 91, 158], sizes: 14..=24 },
+    Region { name: "panel", rect: [-390, 249, 116, 193], sizes: 27..=39 },
 ];
 
 impl Region {
-    fn crop(&self, game: Bounds, pixels: &[u32]) -> Option<([i32; 4], RgbImage)> {
+    fn rect(&self, game: Bounds) -> Option<[i32; 4]> {
         let [x, y, w, h] = self.rect;
         let scale = |p| p * game.height / REFERENCE_HEIGHT;
         let (x, y, w, h) = (game.width / 2 + scale(x), scale(y), scale(w), scale(h));
-        if x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > game.width || y + h > game.height {
-            return None;
-        }
-        let crop = RgbImage::from_fn(w as u32, h as u32, |dx, dy| {
-            let [b, g, r, _] = pixels[(y as usize + dy as usize) * game.width as usize + x as usize + dx as usize].to_le_bytes();
-            Rgb([r, g, b])
-        });
-        Some(([x, y, w, h], crop))
+        (x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= game.width && y + h <= game.height).then_some([x, y, w, h])
     }
+}
+
+pub(super) fn bounds(game: Bounds) -> [Option<[i32; 4]>; 2] {
+    std::array::from_fn(|i| REGIONS[i].rect(game))
+}
+
+pub(super) fn sample(game: Bounds, pixels: &[u32]) -> [Option<RgbImage>; 2] {
+    if game.width <= 0 || game.height <= 0 || pixels.len() != game.width as usize * game.height as usize {
+        return [None, None];
+    }
+    bounds(game).map(|rect| rect.map(|[x, y, w, h]| RgbImage::from_fn(w as u32, h as u32, |dx, dy| {
+        let [b, g, r, _] = pixels[(y as usize + dy as usize) * game.width as usize + x as usize + dx as usize].to_le_bytes();
+        Rgb([r, g, b])
+    })))
 }
 
 fn luma([r, g, b]: [u8; 3]) -> i32 {
@@ -146,19 +153,16 @@ fn best_match(img: &RgbImage, sizes: &RangeInclusive<usize>) -> Match {
     best
 }
 
-pub(super) fn detect(game: Bounds, pixels: &[u32], debug_dir: Option<&Path>) -> Presence {
-    if game.width <= 0 || game.height <= 0 || pixels.len() != game.width as usize * game.height as usize {
-        return Presence::Unknown;
-    }
+pub(super) fn detect_crops(game: Bounds, crops: &[Option<RgbImage>; 2], debug_dir: Option<&Path>) -> Presence {
     let mut presence = Presence::Absent;
     let mut reports = Vec::new();
-    for region in REGIONS {
-        let Some((rect, crop)) = region.crop(game, pixels) else {
+    for (region, crop) in REGIONS.into_iter().zip(crops) {
+        let Some(crop) = crop else {
             if presence == Presence::Absent { presence = Presence::Unknown; }
             continue;
         };
         let [_, _, w, h] = region.rect;
-        let scaled = imageops::resize(&crop, w as u32 / 2, h as u32 / 2, imageops::FilterType::Triangle);
+        let scaled = imageops::resize(crop, w as u32 / 2, h as u32 / 2, imageops::FilterType::Triangle);
         let best = best_match(&scaled, &region.sizes);
         presence = match (presence, best.presence()) {
             (Presence::Present(a), Presence::Present(b)) if a != b => Presence::Unknown,
@@ -170,7 +174,7 @@ pub(super) fn detect(game: Bounds, pixels: &[u32], debug_dir: Option<&Path>) -> 
             if let Err(e) = crop.save(dir.join(format!("{}.png", region.name))) {
                 eprintln!("TFT Cheat Code crop: {e}");
             }
-            reports.push(serde_json::json!({"region": region.name, "bounds": rect, "match": best}));
+            reports.push(serde_json::json!({"region": region.name, "bounds": region.rect(game), "match": best}));
         }
     }
     if let Some(dir) = debug_dir {
@@ -184,4 +188,9 @@ pub(super) fn detect(game: Bounds, pixels: &[u32], debug_dir: Option<&Path>) -> 
         }
     }
     presence
+}
+
+#[cfg(test)]
+pub(super) fn detect(game: Bounds, pixels: &[u32], debug_dir: Option<&Path>) -> Presence {
+    detect_crops(game, &sample(game, pixels), debug_dir)
 }
