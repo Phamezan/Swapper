@@ -108,7 +108,9 @@ export function isPrismatic(entry: TftEntry) {
 
 export const entryAnchor = (section: string, index: number) => `${sectionId(section)}-${index}`;
 
-const LOWER_IS_BETTER = /\b(?:cost|cooldown|delay|damage taken|(?:reroll|xp) price)\b|\b(?:total |max(?:imum)? |starting |initial |base )?mana(?:$| per 1% hp\b)/i;
+const LOWER_IS_BETTER = /\b(?:cost|cooldown|delay|damage taken|(?:reroll|xp) price|requirements?|required|needed|penalty|minimum hp)\b|\b(?:total |max(?:imum)? |base )?mana(?:$| per 1% hp\b)/i;
+const STARTING_MANA = /\b(?:starting|initial) mana\b/i;
+const MANA_PAIR = /^(?:base )?mana$/i;
 const NUMERIC_VALUE = /[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)%?/;
 const SERIES = new RegExp(`^\\s*(${NUMERIC_VALUE.source}(?:\\s*/\\s*(?:${NUMERIC_VALUE.source})?)*)(.*)$`);
 
@@ -119,7 +121,8 @@ function statParts(value: string) {
   return { positions, suffix: match[2], values: positions.map(part => part ? Number(part.replace(/[,%]/g, "")) : null) };
 }
 
-function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[] } {
+/** `group` is the heading the line sits under. */
+function lineChange(line: TftLine, group?: string | null): { kind: ChangeKind; segments: ChangeSegment[] } {
   const neutral: ChangeSegment[] = [{ text: line.after ?? "", tone: "neutral" }];
   const after = statParts(line.after ?? "");
   const old = line.before ?? "";
@@ -128,14 +131,17 @@ function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[
   if (!before || (!after && line.after !== "") || !line.before || [...before.values, ...(after?.values ?? [])].some(Number.isNaN)) {
     return { kind: "adjust", segments: neutral };
   }
-  const lower = LOWER_IS_BETTER.test(line.label ?? prefix?.[1] ?? "") || LOWER_IS_BETTER.test(prefix?.[1] ?? "");
+  const label = (line.label ?? prefix?.[1] ?? "").trim();
+  const lower = !STARTING_MANA.test(label) && (/\brequirements?\b/i.test(group ?? "") || LOWER_IS_BETTER.test(label) || LOWER_IS_BETTER.test(prefix?.[1] ?? ""));
+  // "40/180" is starting/total mana: more to start with and less to fill are both buffs.
+  const manaPair = MANA_PAIR.test(label) && before.values.length === 2;
   const next = after?.values ?? [];
   const tones = Array.from({ length: Math.max(before.values.length, next.length) }, (_, index): ChangeSegment["tone"] => {
     const a = before.values[index], b = next[index];
     if (a == null && b == null || a === b) return "neutral";
     if (b == null) return "nerf";
     if (a == null) return "buff";
-    return (b > a) !== lower ? "buff" : "nerf";
+    return (b > a) !== (lower && !(manaPair && index === 0)) ? "buff" : "nerf";
   });
   const changed = new Set(tones.filter(tone => tone !== "neutral"));
   let index = 0;
@@ -153,14 +159,45 @@ function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[
   return { kind: changed.size === 1 ? changed.has("buff") ? "buff" : "nerf" : "adjust", segments };
 }
 
-export function tftChangeSegments(line: TftLine) {
-  return lineChange(line).segments;
+export function tftChangeSegments(line: TftLine, group?: string | null) {
+  return lineChange(line, group).segments;
 }
 
 export function classifyTftChange(entry: TftEntry): ChangeKind {
   if (entry.verdict) return entry.verdict;
-  const verdicts = new Set(entry.groups.flatMap(group => group.lines.map(line => lineChange(line).kind)));
+  const verdicts = new Set(entry.groups.flatMap(group => group.lines.map(line => lineChange(line, group.title).kind)));
   return verdicts.size === 1 ? (verdicts.has("buff") ? "buff" : verdicts.has("nerf") ? "nerf" : "adjust") : "adjust";
+}
+
+export type StatKey = "hp" | "ar" | "mr" | "ad" | "ap" | "as" | "crit" | "mana" | "manaRegen" | "ov" | "dr";
+
+const UNIT_STATS: Record<string, StatKey[]> = { ad: ["ad"], ap: ["ap"], hp: ["hp"], as: ["as"], "ad/ap": ["ad", "ap"], "ad or ap": ["ad", "ap"] };
+const NAMED_STATS: [RegExp, StatKey[]][] = [
+  [/\bresists\b|\bresist bonus$|^ar & mr$/i, ["ar", "mr"]],
+  [/^(?:base )?armou?r$/i, ["ar"]],
+  [/^magic resist\b/i, ["mr"]],
+  [/^(?:base |max )?health\b/i, ["hp"]],
+  [/^base ad$/i, ["ad"]],
+  [/\bmana regen\b/i, ["manaRegen"]],
+  [/^(?:base |total |starting )?mana$/i, ["mana"]],
+  [/^(?:base )?attack speed$/i, ["as"]],
+  [/\bomnivamp$/i, ["ov"]],
+  [/\b(?:damage reduction|durability)$/i, ["dr"]],
+  [/\bcrit(?:ical strike)? chance$/i, ["crit"]],
+];
+
+/** The stat a change label names. A "(AP)" tail gives way to its icon; a bare "AD/AP" is the whole label, so it stays. */
+export function labelStats(label: string): { text: string; stats: StatKey[] } {
+  const tail = /\s*\((AD or AP|AD\/AP|AD|AP|HP)\)\s*$/i.exec(label);
+  if (tail) return { text: label.slice(0, tail.index), stats: UNIT_STATS[tail[1].toLowerCase()] };
+  if (/^(?:AD|AP|AS|AD\/AP)$/.test(label)) return { text: label, stats: UNIT_STATS[label.toLowerCase()] };
+  return { text: label, stats: NAMED_STATS.find(([pattern]) => pattern.test(label))?.[1] ?? [] };
+}
+
+/** Splits the trailing "AD" / "AP" off a value so it can be drawn as the stat icon. */
+export function splitUnit(value: string): { value: string; stats: StatKey[] } {
+  const unit = /\s+(AD\/AP|AD|AP)\s*$/.exec(value);
+  return unit ? { value: value.slice(0, unit.index), stats: UNIT_STATS[unit[1].toLowerCase()] } : { value, stats: [] };
 }
 
 const REWARDS: [string, string][] = [
@@ -193,6 +230,12 @@ export function rewardParts(text: string): { text: string; icon?: string; cost?:
   }
   if (end < text.length) parts.push({ text: text.slice(end) });
   return parts;
+}
+
+/** Unit cards in one run by cost. Editorial notes lead so they never split a row. */
+export function unitOrder(entries: TftEntry[], assets: PatchAssets): { entry: TftEntry; index: number }[] {
+  const rank = (entry: TftEntry) => !entry.name || entry.editorial || !entry.groups.length ? 0 : Math.min(entryIcon("Units", entry, assets).cost ?? 5, 5);
+  return entries.map((entry, index) => ({ entry, index })).sort((a, b) => rank(a.entry) - rank(b.entry));
 }
 
 export type TftRailStop = { id: string; label: string; icon: TftIcon | null; trait: boolean };

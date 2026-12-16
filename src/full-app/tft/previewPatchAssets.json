@@ -894,61 +894,99 @@
     },
     "champion_cards": {
       "DA_Illaoi19": {
-        "ability": "Active: Heal <stat type=\"heal\">300/350/550</stat> and deal <stat type=\"ap\">120/180/270</stat> magic damage in a 2 hex line.\n\nQuest: On cast during player combat, Illaoi gains 3 Fame + 1 more for every 10g you have, up to 70g. At 175 Fame, Illaoi goes Platinum, gaining 15% Durability and dropping 1 gold on cast instead. \n\n<TFTConditionalStyle tag=\"Set19.Unit.Illaoi.BlingedOut\" activeStyle=\"hide\" inactiveStyle=\"Rules\">(Current Fame: 0/175)<TFTConditionalStyle tag=\"Set19.Unit.Illaoi.BlingedOut\" activeStyle=\"Keyword\" inactiveStyle=\"hide\">Illaoi has gone Platinum!<TFTConditionalStyle tag=\"Set19.Unit.Illaoi.BlingedOut\" activeStyle=\"Rules\" inactiveStyle=\"hide\"> (Gold Generated: 0)"
+        "ability": "Active: Heal <stat type=\"heal\">300/350/550</stat> and deal <stat type=\"ap\">120/180/270</stat> magic damage in a 2 hex line.\n\nQuest: On cast during player combat, Illaoi gains 3 Fame + 1 more for every 10g you have, up to 70g. At 175 Fame, Illaoi goes Platinum, gaining 15% Durability and dropping 1 gold on cast instead. \n\n<TFTConditionalStyle tag=\"Set19.Unit.Illaoi.BlingedOut\" activeStyle=\"hide\" inactiveStyle=\"Rules\">(Current Fame: 0/175)<TFTConditionalStyle tag=\"Set19.Unit.Illaoi.BlingedOut\" activeStyle=\"Keyword\" inactiveStyle=\"hide\">Illaoi has gone Platinum!<TFTConditionalStyle tag=\"Set19.Unit.Illaoi.BlingedOut\" activeStyle=\"Rules\" inactiveStyle=\"hide\"> (Gold Generated: 0)",
+        "ability_name": "Smash-Hit Royalties",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Illaoi19.webp"
       },
       "DA_Seraphine19_Indie": {
-        "ability": "Indie: Release a stream of notes at the target while posing for the fans, dealing <stat type=\"ap\">550/825/1160</stat> magic damage over 2.5 seconds.\n\nRising Star: Release bonus notes at nearby enemies.\n\nSuperstar: Toss high notes at every enemy."
+        "ability": "Indie: Release a stream of notes at the target while posing for the fans, dealing <stat type=\"ap\">550/825/1160</stat> magic damage over 2.5 seconds.\n\nRising Star: Release bonus notes at nearby enemies.\n\nSuperstar: Toss high notes at every enemy.",
+        "ability_name": "Livestream of Note",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Seraphine19_Indie.webp"
       },
       "DA_Kaisa19": {
-        "ability": "Passive: Every 3 attacks, fire 3 missiles that deal <stat type=\"ad\">35/53/85</stat> physical damage. \n\nActive: Gain 15% Attack Speed for the rest of combat."
+        "ability": "Passive: Every 3 attacks, fire 3 missiles that deal <stat type=\"ad\">35/53/85</stat> physical damage. \n\nActive: Gain 15% Attack Speed for the rest of combat.",
+        "ability_name": "Make it Rain",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Kaisa19.webp"
       },
       "DA_19_Ahri": {
-        "ability": "Passive: Start combat with 6 fox-fires and gain 2 after casting, up to 14. Then enter a flow state, moving faster and empowering subsequent casts.\n\nActive: Launch all fox-fires at the target, each dealing <stat type=\"ap\">27/40/400</stat> magic damage. If in the flow, instead launch a heart at the target that deals <stat type=\"ap\">235/350/2000</stat> magic damage and split the fox-fires among all enemies within 2 hexes of them."
+        "ability": "Passive: Start combat with 6 fox-fires and gain 2 after casting, up to 14. Then enter a flow state, moving faster and empowering subsequent casts.\n\nActive: Launch all fox-fires at the target, each dealing <stat type=\"ap\">27/40/400</stat> magic damage. If in the flow, instead launch a heart at the target that deals <stat type=\"ap\">235/350/2000</stat> magic damage and split the fox-fires among all enemies within 2 hexes of them.",
+        "ability_name": "Burn it Down",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_19_Ahri.webp"
       },
       "DA_Garen19": {
-        "ability": "Heal <stat type=\"heal\">375/435/2400</stat>, then fire a wave towards the current target, dealing <stat type=\"ad\">70/105/2800</stat> physical damage to enemies hit and 10% Weakening them for 4 seconds."
+        "ability": "Heal <stat type=\"heal\">375/435/2400</stat>, then fire a wave towards the current target, dealing <stat type=\"ad\">70/105/2800</stat> physical damage to enemies hit and 10% Weakening them for 4 seconds.",
+        "ability_name": "Sword of Truth",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Garen19.webp"
       },
       "DA_Kayle19": {
-        "ability": "Passive: Attacks deal <stat type=\"ap\">45/67/500</stat> bonus magic damage.\n\nActive: For 4 seconds, gain 80% Attack Speed, infinite range, and summon a sword with each attack. Afterwards, rain swords on the target, dealing <stat type=\"ap\">180/270/2000</stat> to all enemies within 2 hexes, plus <stat type=\"ap\">45/68/480</stat> magic damage to the target for each sword."
+        "ability": "Passive: Attacks deal <stat type=\"ap\">45/67/500</stat> bonus magic damage.\n\nActive: For 4 seconds, gain 80% Attack Speed, infinite range, and summon a sword with each attack. Afterwards, rain swords on the target, dealing <stat type=\"ap\">180/270/2000</stat> to all enemies within 2 hexes, plus <stat type=\"ap\">45/68/480</stat> magic damage to the target for each sword.",
+        "ability_name": "Stairway to Hell",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Kayle19.webp"
       },
       "DA_Vayne19": {
-        "ability": "Passive: On cast or when hit, tumble and gain <stat type=\"ap\">40%</stat> Durability for 2 seconds. 4 \n\nActive: Gain demonic power, enhancing the next 3 attacks to deal <stat type=\"ad\">175/265/2400</stat> physical damage + 1.5%/2.5%/20% of the target's max Health as true damage."
+        "ability": "Passive: On cast or when hit, tumble and gain <stat type=\"ap\">40%</stat> Durability for 2 seconds. 4 \n\nActive: Gain demonic power, enhancing the next 3 attacks to deal <stat type=\"ad\">175/265/2400</stat> physical damage + 1.5%/2.5%/20% of the target's max Health as true damage.",
+        "ability_name": "Darkest Hour",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Vayne19.webp"
       },
       "DA_Wukong19": {
-        "ability": "Heal <stat type=\"heal\">400/500/2000</stat> and send out 6 clones in a 2 Hex circle that quickly return. Clones steal 5 Armor and Magic Resist from enemies they pass through and deal <stat type=\"ad\">30/45/2500</stat> physical damage. When they return, Wukong gains the stolen defenses."
+        "ability": "Heal <stat type=\"heal\">400/500/2000</stat> and send out 6 clones in a 2 Hex circle that quickly return. Clones steal 5 Armor and Magic Resist from enemies they pass through and deal <stat type=\"ad\">30/45/2500</stat> physical damage. When they return, Wukong gains the stolen defenses.",
+        "ability_name": "The Tricks of the Many Mythical Tricksters",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Wukong19.webp"
       },
       "DA_Yone19": {
-        "ability": "Passive: This ability scales Attack Damage or Ability Power, whichever is higher. Attacks deal <stat type=\"ad\">58/87/130.5</stat> physical damage.\n\nActive: Rapidly strike the target and up to 2 nearby enemies 10 times, each dealing <stat type=\"ad\">42/63/350</stat> physical damage. After the assault, unleash a massive slash that deals <stat type=\"ad\">235/350/1500</stat> physical damage to target.\n\n<TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" activeStyle=\"bright\" inactiveStyle=\"Rules\">Heartsteel Upgrade: <TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" inactiveStyle=\"Rules\">Casts strike 2 more times and ignore <TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" inactiveStyle=\"hide\">30%<TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" activeStyle=\"hide\">30% of Armor."
+        "ability": "Passive: This ability scales Attack Damage or Ability Power, whichever is higher. Attacks deal <stat type=\"ad\">58/87/130.5</stat> physical damage.\n\nActive: Rapidly strike the target and up to 2 nearby enemies 10 times, each dealing <stat type=\"ad\">42/63/350</stat> physical damage. After the assault, unleash a massive slash that deals <stat type=\"ad\">235/350/1500</stat> physical damage to target.\n\n<TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" activeStyle=\"bright\" inactiveStyle=\"Rules\">Heartsteel Upgrade: <TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" inactiveStyle=\"Rules\">Casts strike 2 more times and ignore <TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" inactiveStyle=\"hide\">30%<TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" activeStyle=\"hide\">30% of Armor.",
+        "ability_name": "Two Sides",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Yone19.webp"
       },
       "DA_AkaliKDA19": {
-        "ability": "Skateboard through the longest line of unpainted enemies, dealing <stat type=\"ad\">70/105/5000</stat> physical damage to enemies hit and spray-painting them and any hexes along the path. Enemies covered in paint or standing in painted hexes are 10% Vulnerable.\n\nAfter every 3rd cast, ignite the paint, dealing <stat type=\"ad\">3.25</stat> physical damage to all enemies who are painted or are standing in a painted hex."
+        "ability": "Skateboard through the longest line of unpainted enemies, dealing <stat type=\"ad\">70/105/5000</stat> physical damage to enemies hit and spray-painting them and any hexes along the path. Enemies covered in paint or standing in painted hexes are 10% Vulnerable.\n\nAfter every 3rd cast, ignite the paint, dealing <stat type=\"ad\">3.25</stat> physical damage to all enemies who are painted or are standing in a painted hex.",
+        "ability_name": "Sk8er Gurl",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_AkaliKDA19.webp"
       },
       "DA_Akali_TrueDamage19": {
-        "ability": "B-Side Passive: After every 4 takedowns, gain 1 Player Health. 04\n\nActive: Rapidly slash through the current target, dealing <stat type=\"ap\">550/835/9999</stat> magic damage, increased by 50% against Tanks. While casting, gain 30% Durability and become untargetable by attacks. \n\nAfterwards, blink over the target and throw a bomb that deals <stat type=\"ap\">560/875/9999</stat> magic damage split amongst all enemies within 2 hexes."
+        "ability": "B-Side Passive: After every 4 takedowns, gain 1 Player Health. 04\n\nActive: Rapidly slash through the current target, dealing <stat type=\"ap\">550/835/9999</stat> magic damage, increased by 50% against Tanks. While casting, gain 30% Durability and become untargetable by attacks. \n\nAfterwards, blink over the target and throw a bomb that deals <stat type=\"ap\">560/875/9999</stat> magic damage split amongst all enemies within 2 hexes.",
+        "ability_name": "Killin' Like Domino",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Akali_TrueDamage19.webp"
       },
       "DA_Aphelios19": {
-        "ability": "Passive: Gain a Chakram every 4 attacks, up to 15. Attacks deal <stat type=\"ad\">9/14/200</stat> bonus physical damage for every Chakram equipped. After collecting 15, gain 30% Attack Damage and infinite range.\n\nActive: Fire bolts at the 3 nearest enemies that deal <stat type=\"ad\">315/475/3000</stat> physical damage, then split into 16 bolts that deal <stat type=\"ad\">15%</stat> physical damage to enemies they pass through. Gain 75% Attack Speed for 4 seconds.\n\n<TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" activeStyle=\"bright\" inactiveStyle=\"Rules\">Heartsteel Upgrade: <TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" inactiveStyle=\"Rules\">Start combat with 5 Chakrams equipped."
+        "ability": "Passive: Gain a Chakram every 4 attacks, up to 15. Attacks deal <stat type=\"ad\">9/14/200</stat> bonus physical damage for every Chakram equipped. After collecting 15, gain 30% Attack Damage and infinite range.\n\nActive: Fire bolts at the 3 nearest enemies that deal <stat type=\"ad\">315/475/3000</stat> physical damage, then split into 16 bolts that deal <stat type=\"ad\">15%</stat> physical damage to enemies they pass through. Gain 75% Attack Speed for 4 seconds.\n\n<TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" activeStyle=\"bright\" inactiveStyle=\"Rules\">Heartsteel Upgrade: <TFTConditionalStyle tag=\"Set19.Trait.Heartsteel.SelectedANDUpgradeTierIsActive\" inactiveStyle=\"Rules\">Start combat with 5 Chakrams equipped.",
+        "ability_name": "BANG BANG BANGERS",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Aphelios19.webp"
       },
       "DA_Gwen19": {
-        "ability": "Passive: Attacks deal <stat type=\"ap\">60/90/1000</stat> bonus magic damage to the target and <stat type=\"ap\">22/35/500</stat> to other enemies in a cone. Dash to new targets.\n\nActive: Summon a massive pair of scissors over the battlefield. After a short delay, snip a horizontal line on the target, dealing <stat type=\"ap\">90/135/4000</stat> magic damage to all enemies hit + <stat type=\"ap\">870/1375/8000</stat> split between them. If 1 or fewer enemies are hit, refund 50 Mana."
+        "ability": "Passive: Attacks deal <stat type=\"ap\">60/90/1000</stat> bonus magic damage to the target and <stat type=\"ap\">22/35/500</stat> to other enemies in a cone. Dash to new targets.\n\nActive: Summon a massive pair of scissors over the battlefield. After a short delay, snip a horizontal line on the target, dealing <stat type=\"ap\">90/135/4000</stat> magic damage to all enemies hit + <stat type=\"ap\">870/1375/8000</stat> split between them. If 1 or fewer enemies are hit, refund 50 Mana.",
+        "ability_name": "Glimmer in the Night",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Gwen19.webp"
       },
       "DA_Mordekaiser19": {
-        "ability": "Briefly gain 40% Durability. Summon a claw that deals <stat type=\"ap\">100/150/800</stat> magic damage in a massive line. The 4 closest enemies take <stat type=\"ap\">25%</stat> more damage and are pulled towards Mordekaiser.\n\nFor the rest of combat, gain 20% Omnivamp, +1 Attack Range, and replace attacks with a slam that deals <stat type=\"ap\">315/500/3000</stat> magic damage to the target and <stat type=\"ap\">70/105/1500</stat> damage to other enemies within 2 hexes."
+        "ability": "Briefly gain 40% Durability. Summon a claw that deals <stat type=\"ap\">100/150/800</stat> magic damage in a massive line. The 4 closest enemies take <stat type=\"ap\">25%</stat> more damage and are pulled towards Mordekaiser.\n\nFor the rest of combat, gain 20% Omnivamp, +1 Attack Range, and replace attacks with a slam that deals <stat type=\"ap\">315/500/3000</stat> magic damage to the target and <stat type=\"ap\">70/105/1500</stat> damage to other enemies within 2 hexes.",
+        "ability_name": "Hand of Doom",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Mordekaiser19.webp"
       },
       "DA_Sona19": {
-        "ability": "Passive: Cannot attack, instead every 3 seconds, gain <stat type=\"mana\">30</stat> Mana, deal <stat type=\"ap\">120/180/1000</stat> magic damage to the 3 nearest enemies, and 2 allies gain <stat type=\"ap\">40/65/9999</stat> Shield for 3 seconds. Sona is Unstoppable.\n\nActive: Unleash a sonic wave across the battlefield, dealing <stat type=\"ap\">1750/2750/9999999</stat> magic damage split between all enemies and Stunning them for 2 seconds. Allies gain <stat type=\"ap\">300/650/99999</stat> Shield split amongst allies for 5 seconds."
+        "ability": "Passive: Cannot attack, instead every 3 seconds, gain <stat type=\"mana\">30</stat> Mana, deal <stat type=\"ap\">120/180/1000</stat> magic damage to the 3 nearest enemies, and 2 allies gain <stat type=\"ap\">40/65/9999</stat> Shield for 3 seconds. Sona is Unstoppable.\n\nActive: Unleash a sonic wave across the battlefield, dealing <stat type=\"ap\">1750/2750/9999999</stat> magic damage split between all enemies and Stunning them for 2 seconds. Allies gain <stat type=\"ap\">300/650/99999</stat> Shield split amongst allies for 5 seconds.",
+        "ability_name": "feat. Sona",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Sona19.webp"
       },
       "DA_Smeech19": {
-        "ability": "Passive: Gain between 1 and 4 Beats per attack. Every 4 seconds, cast.\n\nActive: Gain <stat type=\"ap\">200/300/40000</stat> Shield for 3 seconds and deal <stat type=\"ad\">225/350/6600</stat> physical damage to all enemies within 2 hexes. Then strike the current target 4 times, each dealing <stat type=\"ad\">200/300/2600</stat> physical damage + <stat type=\"ad\">10/15/350</stat> per Beat.\n\nAfter unleashing 15 Beats, gain an emblem of a trait you don't have active and increase the number of Beats required.\n\n015"
+        "ability": "Passive: Gain between 1 and 4 Beats per attack. Every 4 seconds, cast.\n\nActive: Gain <stat type=\"ap\">200/300/40000</stat> Shield for 3 seconds and deal <stat type=\"ad\">225/350/6600</stat> physical damage to all enemies within 2 hexes. Then strike the current target 4 times, each dealing <stat type=\"ad\">200/300/2600</stat> physical damage + <stat type=\"ad\">10/15/350</stat> per Beat.\n\nAfter unleashing 15 Beats, gain an emblem of a trait you don't have active and increase the number of Beats required.\n\n015",
+        "ability_name": "Upswing",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Smeech19.webp"
       },
       "DA_TwistedFate19": {
-        "ability": "Passive: At Combat Start, draw a card for each champion in the shop. If your shop has refreshed this round, gain loot based on the cards drawn!\n\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"1,2\" activeStyle=\"bright\" inactiveStyle=\"dim\">1 or 2 of a Kind: 1 Gold\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"3\" activeStyle=\"bright\" inactiveStyle=\"dim\">3 of a Kind: Random champion\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"4\" activeStyle=\"bright\" inactiveStyle=\"dim\">4 of a Kind: Mystery Box\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"5\" activeStyle=\"bright\" inactiveStyle=\"dim\">5 of a Kind: Royale Mystery Box!\n\nActive: The next 5 attacks gain 100% Attack Speed and are replaced with cards that deal <stat type=\"ap\">110/165/2000</stat> magic damage to the target and <stat type=\"ap\">30/45/1000</stat> magic damage to 2 nearby enemies."
+        "ability": "Passive: At Combat Start, draw a card for each champion in the shop. If your shop has refreshed this round, gain loot based on the cards drawn!\n\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"1,2\" activeStyle=\"bright\" inactiveStyle=\"dim\">1 or 2 of a Kind: 1 Gold\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"3\" activeStyle=\"bright\" inactiveStyle=\"dim\">3 of a Kind: Random champion\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"4\" activeStyle=\"bright\" inactiveStyle=\"dim\">4 of a Kind: Mystery Box\n<TFTConditionalStyle attributeId=\"TFTCalculationAttributes.GenericCalc2\" value=\"5\" activeStyle=\"bright\" inactiveStyle=\"dim\">5 of a Kind: Royale Mystery Box!\n\nActive: The next 5 attacks gain 100% Attack Speed and are replaced with cards that deal <stat type=\"ap\">110/165/2000</stat> magic damage to the target and <stat type=\"ap\">30/45/1000</stat> magic damage to 2 nearby enemies.",
+        "ability_name": "Wildcard Cortado",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_TwistedFate19.webp"
       },
       "DA_Zeri19": {
-        "ability": "Quickly dash around the arena, aiming 6 lasers at the current target. Lasers fire in rapid succession, each dealing <stat type=\"ad\">30/45/500</stat> physical damage to enemies hit and ignoring 35% of their Armor."
+        "ability": "Quickly dash around the arena, aiming 6 lasers at the current target. Lasers fire in rapid succession, each dealing <stat type=\"ad\">30/45/500</stat> physical damage to enemies hit and ignoring 35% of their Armor.",
+        "ability_name": "Lasers After Midnight",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_Zeri19.webp"
       },
       "DA_LeeSin19": {
-        "ability": "Unleash a devastating 2/2/99-part combo attack, starting from Dragon Slam and performing moves in sequence. Subsequent casts increase the length of the combo.\n\nDragon Slam: Deal <stat type=\"ad\">200/320/9900</stat> physical damage to the target. Other enemies within 2 hexes take <stat type=\"ad\">40%</stat> of the damage.\n\nTempest Spin: Deal <stat type=\"ad\">1.35</stat> physical damage to the target, knocking them up for 1/1/10 second. Other enemies within 1 hex take <stat type=\"ad\">50%</stat> of the damage.\n\nCelestial Punch: Deal <stat type=\"ad\">2.25</stat> physical damage to the target and mark them. If they are already marked, the punch strikes their core, dealing 400% bonus true damage."
+        "ability": "Unleash a devastating 2/2/99-part combo attack, starting from Dragon Slam and performing moves in sequence. Subsequent casts increase the length of the combo.\n\nDragon Slam: Deal <stat type=\"ad\">200/320/9900</stat> physical damage to the target. Other enemies within 2 hexes take <stat type=\"ad\">40%</stat> of the damage.\n\nTempest Spin: Deal <stat type=\"ad\">1.35</stat> physical damage to the target, knocking them up for 1/1/10 second. Other enemies within 1 hex take <stat type=\"ad\">50%</stat> of the damage.\n\nCelestial Punch: Deal <stat type=\"ad\">2.25</stat> physical damage to the target and mark them. If they are already marked, the punch strikes their core, dealing 400% bonus true damage.",
+        "ability_name": "Celestial Combo To Impress The Heavens",
+        "ability_icon": "https://assets.tftacademy.com/champions/champion_abilities/DA_LeeSin19.webp"
       }
     }
   },
