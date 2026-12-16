@@ -28,6 +28,7 @@
 .tft-pn .pn-entry-body { padding: 0 22px 20px; }
 .tft-pn .pn-entry-identity :is(h3, h4) { font-size: 21px; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; }
 .tft-pn .pn-context, .tft-pn .pn-prose, .tft-pn .pn-note { font-size: 14px; line-height: 1.5; }
+.tft-pn .pn-cards > h3.pn-section-title { margin: 8px 0 0; }
 .tft-pn-subheading { margin: 0; color: var(--ui-text-2); font-size: 16px; font-weight: 650; }
 .tft-pn .tft-pn-prose { padding: 18px 22px; }
 .tft-pn .pn-note:last-child { margin-bottom: 0; }
@@ -74,6 +75,8 @@
 /* Tiles are narrow, so a label always sits over its change. */
 .tft-pn .is-tiles .tft-pn-row { grid-template-columns: minmax(0, 1fr); }
 .tft-pn .is-tiles .tft-pn-row:not(.is-wide) > .pn-line-label { flex-basis: 100%; }
+/* A sentence-only change reads at the size of the labels beside it. */
+.tft-pn .tft-pn-row .pn-line-text, .tft-pn .tft-pn-row.pn-line-text { font-size: 13px; }
 .tft-pn .tft-pn-group-title { margin: 8px 0 0; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
 .tft-pn-stat { display: inline-block; width: 15px; height: 15px; margin-left: 4px; vertical-align: -2px; object-fit: contain; }
 .tft-pn-reason { display: grid; gap: 6px; padding: 9px 14px 11px; border-top: 1px solid var(--ui-line-1); }

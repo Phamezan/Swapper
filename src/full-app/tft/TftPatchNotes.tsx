@@ -150,14 +150,15 @@ export default function TftPatchNotes() {
                 {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
                   {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
                 </article>}
-                {(section.title === "Units" ? unitOrder(section.entries, patchAssets) : section.entries.map((entry, index) => ({ entry, index }))).map(({ entry, index }) => <Fragment key={index}>
+                {(section.title === "Units" ? unitOrder(section.entries, patchAssets) : section.entries.map((entry, index) => ({ entry, index, tier: 0 }))).map(({ entry, index, tier }, row, rows) => <Fragment key={index}>
+                  {tier > 0 && tier !== rows[row - 1]?.tier && <h3 className="pn-section-title">{tier === 5 ? "5-cost +" : `${tier}-cost`} units<span>{rows.filter(other => other.tier === tier && !other.entry.editorial).length}</span></h3>}
                   {section.title !== "Units" && entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
                     && <h3 className="tft-pn-subheading">{entry.heading}</h3>}
                   {GRID_OF[section.title] && entry.name && !entry.editorial && entry.groups.length > 0
                     ? <ChangeCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />
-                    : section.title === "Units" && entry.editorial && entry.devNotes?.length && !entry.context && !entry.notes.length && !entry.groups.length && !entry.names?.length
-                    // A note about one cost group leads the grid; as a titled block it would read as a header for every card below.
-                    ? <DevNotes notes={entry.devNotes} about={entry.name} />
+                    : entry.editorial && entry.devNotes?.length && !entry.context && !entry.notes.length && !entry.groups.length && !entry.names?.length
+                    // Commentary with no card of its own is a quiet note under its title.
+                    ? <DevNotes notes={entry.devNotes} />
                     : <EntryCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />}
                 </Fragment>)}
               </div>
@@ -481,11 +482,11 @@ function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   </nav>;
 }
 
-function DevNotes({ notes, about }: { notes?: DevNote[]; about?: string }) {
+function DevNotes({ notes }: { notes?: DevNote[] }) {
   if (!notes?.length) return null;
   const designers = [...new Set(notes.flatMap(note => note.designer ?? []))].join(", ");
   return <blockquote className="tft-pn-dev">
-    <p className="tft-pn-dev-label">Dev note{about && ` · ${about}`}{designers && <span>{designers}</span>}</p>
+    <p className="tft-pn-dev-label">Dev note{designers && <span>{designers}</span>}</p>
     {notes.map((note, index) => <p key={index}>{note.text}</p>)}
   </blockquote>;
 }

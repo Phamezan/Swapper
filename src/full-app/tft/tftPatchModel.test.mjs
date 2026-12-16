@@ -245,10 +245,9 @@ test("a Requirement heading makes a lower value a buff", () => {
   assert.equal(tftChangeSegments(entry(null).groups[0].lines[0], "Double Up Requirements")[0].tone, "buff");
 });
 
-test("units run in one list by cost, with notes first", () => {
+test("units group by cost tier, each tier's note ahead of its cards", () => {
   const unit = (name, cost) => ({ name, cost, context: null, notes: [], groups: [{ title: null, lines: [] }] });
-  const note = { name: "5-COST + UNITS", context: null, notes: [], groups: [], editorial: true };
-  const order = unitOrder([unit("Five", 5), note, unit("Two", 2), unit("Seven", 7)], null);
-  assert.deepEqual(order.map(row => row.index), [1, 2, 0, 3]);
+  const note = (name, cost) => ({ name, cost, context: null, notes: [], groups: [], editorial: true });
+  const order = unitOrder([unit("Five", 5), note("5-COST + UNITS"), unit("Two", 2), note("Set Mechanic"), note("2-cost units", 2), unit("Seven", 7)], null);
+  assert.deepEqual(order.map(row => [row.index, row.tier]), [[3, 0], [4, 2], [2, 2], [1, 5], [0, 5], [5, 5]]);
 });
-
