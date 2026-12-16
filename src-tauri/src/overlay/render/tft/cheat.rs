@@ -218,7 +218,7 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool) -> Infe
         .collect();
     let dgold = next.gold as i64 - previous.gold as i64;
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
-    if changed.is_empty() && dgold == 0 && dxp == 0 && previous.bench == next.bench {
+    if changed.is_empty() && dgold == 0 && dxp == 0 {
         return Infer::Quiet;
     }
     if changed.len() >= 4 {
@@ -641,6 +641,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn queued_test_pick_and_actions_ignore_live_game_signals() {
+        let now = Instant::now();
+        let mut live = Live::default();
+        super::super::simulate_cheat_code(Some(2), Some(2), None).unwrap();
+        live.drain_sim(now);
+        assert!(matches!(live.tracker.view(now).unwrap().mode, Mode::Progress { pos: 0, .. }));
+        live.observe(Signal { stage: Some(5), uncertain: true, ..Signal::default() }, now);
+        assert_eq!(live.tracker.stage, Some(2));
+        assert!(!live.tracker.halted);
+        let first = table_for_stage(2).unwrap().codes[0].steps[0];
+        queue_sim(Sim::Act(first));
+        live.drain_sim(now);
+        assert!(matches!(live.tracker.view(now).unwrap().mode, Mode::Progress { pos: 1, .. }));
+        super::super::simulate_cheat_code(None, None, None).unwrap();
+        live.drain_sim(now);
+        assert!(live.tracker.view(now).is_none());
+    }
+
     fn act(mut s: Signal, actions: &[Action]) -> Signal {
         s.actions = actions.to_vec();
         s
@@ -845,6 +864,8 @@ mod tests {
         let sell = ShopState { gold: 22, bench: 2, ..base.clone() };
         assert_eq!(infer(&base, &sell, false), Infer::Actions(vec![Action::Sell]));
         assert_eq!(infer(&base, &sell, true), Infer::Quiet);
+        let bench_only = ShopState { bench: 2, ..base.clone() };
+        assert_eq!(infer(&base, &bench_only, false), Infer::Quiet);
         let ambiguous = ShopState { gold: 16, bench: 2, ..base.clone() };
         assert_eq!(infer(&base, &ambiguous, false), Infer::Uncertain);
     }
@@ -926,11 +947,10 @@ impl Live {
         self.reset();
     }
 
-    pub(super) fn observe(&mut self, mut signal: Signal, now: Instant) {
-        if let Some(tier) = self.sim {
-            signal.presence = Presence::Present(tier);
+    pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
+        if self.sim.is_none() {
+            self.tracker.observe(signal, now);
         }
-        self.tracker.observe(signal, now);
     }
 
     pub(super) fn drain_sim(&mut self, now: Instant) {
@@ -940,9 +960,11 @@ impl Live {
                 Sim::Pick { tier, stage } => {
                     self.sim = Some(tier);
                     self.reset();
-                    self.observe(Signal { stage: Some(stage), ..Signal::default() }, now);
+                    self.tracker.observe(Signal { stage: Some(stage), presence: Presence::Present(tier), ..Signal::default() }, now);
                 }
-                Sim::Act(action) => self.observe(Signal { actions: vec![action], ..Signal::default() }, now),
+                Sim::Act(action) if self.sim.is_some() =>
+                    self.tracker.observe(Signal { actions: vec![action], ..Signal::default() }, now),
+                Sim::Act(_) => (),
                 Sim::Stop => self.end_game(),
             }
         }

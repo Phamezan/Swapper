@@ -3,13 +3,11 @@
 use super::{
     super::cheat::{self, Presence, ShopState, Signal, Slot},
     Bounds, Duration, GrayImage, Row, field, number, title, GOLD, LEVEL, XP,
-    diagnostic,
+    diagnostic, icon,
     Instant,
 };
-use image::imageops;
 use windows::Media::Ocr::OcrEngine;
-use std::sync::{LazyLock, OnceLock};
-use std::time::SystemTime;
+use std::sync::OnceLock;
 
 const MAX_ROUND_DELAY_MS: u64 = 1500;
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
@@ -25,168 +23,6 @@ struct RawHud {
 impl RawHud {
     fn shop_state(self, slots: [Slot; 5], bench: u64) -> ShopState {
         ShopState { level: self.level, xp: self.xp, goal: self.goal, gold: self.gold, slots, bench }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Point {
-    x: u16,
-    y: u16,
-    rgb: [u8; 3],
-}
-
-struct IconTemplate {
-    tier: u8,
-    size: u16,
-    anchors: Vec<Point>,
-    points: Vec<Point>,
-}
-
-struct MatchReport {
-    best: Option<(u8, u32, u16, u16, u16)>,
-    second: Option<(u8, u32)>,
-}
-
-fn opaque_points(img: &image::RgbaImage, limit: usize) -> Vec<Point> {
-    let mut all = Vec::new();
-    for (x, y, px) in img.enumerate_pixels() {
-        if px.0[3] > 170 {
-            all.push(Point { x: x as u16, y: y as u16, rgb: [px.0[0], px.0[1], px.0[2]] });
-        }
-    }
-    if all.len() <= limit { return all; }
-    let step = (all.len() / limit).max(1);
-    all.into_iter().step_by(step).take(limit).collect()
-}
-
-static TEMPLATES: LazyLock<Vec<IconTemplate>> = LazyLock::new(|| {
-    let sources: [&[u8]; 3] = [
-        include_bytes!("../loot/DA_CheatCode.webp"),
-        include_bytes!("../loot/DA_CheatCodeGold.webp"),
-        include_bytes!("../loot/DA_CheatCodePrismatic.webp"),
-    ];
-    let mut out = Vec::new();
-    for (tier, bytes) in sources.into_iter().enumerate() {
-        let Ok(img) = image::load_from_memory(bytes) else { continue };
-        let img = img.thumbnail_exact(64, 64).to_rgba8();
-        for size in (10..=24).step_by(2) {
-            let scaled = imageops::resize(&img, size, size, imageops::FilterType::Triangle);
-            let points = opaque_points(&scaled, 90);
-            if points.len() < 24 { continue; }
-            let mut anchors = Vec::new();
-            for i in 0..6 {
-                anchors.push(points[i * points.len() / 6].clone());
-            }
-            out.push(IconTemplate { tier: tier as u8, size: size as u16, anchors, points });
-        }
-    }
-    out
-});
-
-struct HalfFrame {
-    width: usize,
-    height: usize,
-    pixels: Vec<u8>,
-}
-
-impl HalfFrame {
-    fn new(pixels: &[u32], width: usize, height: usize) -> Option<Self> {
-        if width == 0 || height == 0 || pixels.len() < width.checked_mul(height)? { return None; }
-        let (w, h) = (width / 2, height / 2);
-        if w < 32 || h < 32 { return None; }
-        let mut out = vec![0u8; w * h * 3];
-        for y in 0..h {
-            for x in 0..w {
-                let mut sum = [0u32; 3];
-                for dy in 0..2 {
-                    let row = (y * 2 + dy) * width;
-                    for dx in 0..2 {
-                        let bgra = pixels[row + x * 2 + dx].to_le_bytes();
-                        sum[0] += u32::from(bgra[2]);
-                        sum[1] += u32::from(bgra[1]);
-                        sum[2] += u32::from(bgra[0]);
-                    }
-                }
-                let o = (y * w + x) * 3;
-                out[o] = (sum[0] / 4) as u8;
-                out[o + 1] = (sum[1] / 4) as u8;
-                out[o + 2] = (sum[2] / 4) as u8;
-            }
-        }
-        Some(Self { width: w, height: h, pixels: out })
-    }
-
-    fn score(&self, left: usize, top: usize, points: &[Point]) -> u32 {
-        let mut total = 0u32;
-        for p in points {
-            let o = ((top + p.y as usize) * self.width + left + p.x as usize) * 3;
-            total += p.rgb[0].abs_diff(self.pixels[o]) as u32;
-            total += p.rgb[1].abs_diff(self.pixels[o + 1]) as u32;
-            total += p.rgb[2].abs_diff(self.pixels[o + 2]) as u32;
-        }
-        total / ((points.len().max(1) * 3) as u32)
-    }
-
-    fn match_templates(&self) -> MatchReport {
-        let mut tier_best = [u32::MAX; 3];
-        let mut best = None;
-        for template in TEMPLATES.iter() {
-            let size = template.size as usize;
-            if self.width <= size || self.height <= size { continue; }
-            let max_x = self.width - size;
-            let max_y = self.height - size;
-            let mut coarse = (u32::MAX, 0usize, 0usize);
-            let mut y = 0;
-            while y <= max_y {
-                let mut x = 0;
-                while x <= max_x {
-                    let score = self.score(x, y, &template.anchors);
-                    if score < coarse.0 { coarse = (score, x, y); }
-                    x += 2;
-                }
-                y += 2;
-            }
-            let y0 = coarse.2.saturating_sub(2);
-            let x0 = coarse.1.saturating_sub(2);
-            let y1 = (coarse.2 + 2).min(max_y);
-            let x1 = (coarse.1 + 2).min(max_x);
-            let mut fine = (u32::MAX, coarse.1 as u16, coarse.2 as u16);
-            for yy in y0..=y1 {
-                for xx in x0..=x1 {
-                    let score = self.score(xx, yy, &template.points);
-                    if score < fine.0 { fine = (score, xx as u16, yy as u16); }
-                }
-            }
-            if fine.0 < tier_best[template.tier as usize] {
-                tier_best[template.tier as usize] = fine.0;
-            }
-            if best.as_ref().is_none_or(|b: &(u8, u32, u16, u16, u16)| fine.0 < b.1) {
-                best = Some((template.tier, fine.0, fine.1, fine.2, template.size));
-            }
-        }
-        let second = best.as_ref().and_then(|b| {
-            (0u8..3).filter(|&t| t != b.0)
-                .map(|t| (t, tier_best[t as usize]))
-                .filter(|(_, s)| *s != u32::MAX)
-                .min_by_key(|(_, s)| *s)
-        });
-        MatchReport { best, second }
-    }
-
-    fn presence(&self) -> (Presence, MatchReport) {
-        let report = self.match_templates();
-        let presence = match &report.best {
-            Some((tier, score, _, _, _)) if *score <= 34 => {
-                match &report.second {
-                    Some((_, second)) if *second < score.saturating_add(8) => Presence::Unknown,
-                    _ => Presence::Present(*tier),
-                }
-            }
-            Some((_, score, _, _, _)) if *score >= 52 => Presence::Absent,
-            None => Presence::Absent,
-            _ => Presence::Unknown,
-        };
-        (presence, report)
     }
 }
 
@@ -400,27 +236,29 @@ impl Detector {
         self.tick = self.tick.wrapping_add(1);
         self.fast_ticks = self.fast_ticks.saturating_sub(1);
         if do_presence {
-            let half = HalfFrame::new(pixels, width, height);
-            let raw_presence: Option<Option<u8>> = half.as_ref().and_then(|h| {
-                let (presence, report) = h.presence();
-                let raw = match presence {
-                    Presence::Unknown => None,
-                    Presence::Absent => Some(None),
-                    Presence::Present(tier) => Some(Some(tier)),
-                };
-                if diagnostic::enabled() {
-                    let report = serde_json::json!({
-                        "best": report.best.map(|(t,s,x,y,z)| serde_json::json!({"tier":t,"score":s,"x":x*2,"y":y*2,"size":z*2})),
-                        "second": report.second.map(|(t,s)| serde_json::json!({"tier":t,"score":s})),
-                    });
-                    eprintln!("TFT cheat vision: {report}");
-                    if self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5)) {
-                        self.last_debug = Some(now);
-                        let _ = debug_capture(game, pixels, &report);
+            let debug_dir = if diagnostic::enabled()
+                && self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5))
+            {
+                self.last_debug = Some(now);
+                match crate::vault::data_root().and_then(|root| {
+                    let dir = root.join("tft-vision-debug").join("cheat");
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    Ok(dir)
+                }) {
+                    Ok(dir) => Some(dir),
+                    Err(e) => {
+                        eprintln!("TFT Cheat Code diagnostic directory: {e}");
+                        None
                     }
                 }
-                raw
-            });
+            } else {
+                None
+            };
+            let raw_presence = match icon::detect(game, pixels, debug_dir.as_deref()) {
+                Presence::Unknown => None,
+                Presence::Absent => Some(None),
+                Presence::Present(tier) => Some(Some(tier)),
+            };
             match raw_presence {
                 Some(raw) => {
                     if self.raw_presence == Some(raw) {
@@ -470,27 +308,117 @@ impl Detector {
     }
 }
 
-fn debug_capture(game: Bounds, pixels: &[u32], report: &serde_json::Value) -> Result<(), Box<dyn std::error::Error>> {
-    let root = crate::vault::data_root()?;
-    let dir = root.join("tft-vision-debug").join("cheat");
-    std::fs::create_dir_all(&dir)?;
-    let width = game.width as usize;
-    let band_h = (game.height / 6).max(1) as usize;
-    let band = crop_region(pixels, width, 0, 0, game.width, band_h as i32).ok_or("bad debug crop")?;
-    let gray = gray_crop(&band, width, 0, 0, game.width, band_h as i32).ok_or("bad debug crop")?;
-    gray.save(dir.join("top-hud.png"))?;
-    let doc = serde_json::json!({
-        "timestamp_ms": SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis(),
-        "game": [game.width, game.height],
-        "prefilter": report,
-    });
-    std::fs::write(dir.join("decision.json"), serde_json::to_vec_pretty(&doc)?)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::imageops;
+
+    fn fixture_icon(frame: &mut [u32], game: Bounds, panel: bool) {
+        let (bytes, x, y): (&[u8], _, _) = if panel {
+            (include_bytes!("fixtures/cheat-panel-icon-crop.png"), 615, 255)
+        } else {
+            (include_bytes!("fixtures/cheat-board-icon-crop.png"), 500, 225)
+        };
+        let crop = image::load_from_memory(bytes).unwrap().to_rgba8();
+        paste(frame, game, &crop, x, y);
+    }
+
+    fn paste(frame: &mut [u32], game: Bounds, crop: &image::RgbaImage, x: i32, y: i32) {
+        let scale = |p: i32| (p * game.height + 566) / 1132;
+        let (x, y) = (game.width / 2 + scale(x - 1000), scale(y));
+        let crop = imageops::resize(crop, scale(crop.width() as i32) as u32, scale(crop.height() as i32) as u32,
+            imageops::FilterType::Triangle);
+        for (dx, dy, p) in crop.enumerate_pixels() {
+            let pixel = &mut frame[((y + dy as i32) * game.width + x + dx as i32) as usize];
+            let background = pixel.to_be_bytes();
+            let [r, g, b, a] = p.0.map(u32::from);
+            let over = |value, old| ((value * a + u32::from(old) * (255 - a)) / 255) as u8;
+            *pixel = u32::from_be_bytes([0, over(r, background[1]), over(g, background[2]), over(b, background[3])]);
+        }
+    }
+
+    #[test]
+    fn real_prismatic_icons_match_in_both_regions_at_game_scales() {
+        crate::vault::with_test_data(|root| {
+            for (width, height) in [(1920, 1080), (2560, 1440)] {
+                let game = Bounds { x: -2560, y: 80, width, height };
+                for panel in [false, true] {
+                    let mut frame = vec![0x191b1d; (width * height) as usize];
+                    fixture_icon(&mut frame, game, panel);
+                    let presence = icon::detect(game, &frame, Some(root));
+                    let report = std::fs::read_to_string(root.join("decision.json")).unwrap();
+                    assert_eq!(presence, Presence::Present(2), "{width}x{height} panel={panel} {report}");
+                }
+            }
+            assert_eq!(root.read_dir().unwrap().count(), 3);
+            for (file, width, height) in [("board.png", 91, 144), ("panel.png", 116, 105)] {
+                let crop = image::open(root.join(file)).unwrap();
+                assert_eq!((crop.width(), crop.height()), (width * 1440 / 1132, height * 1440 / 1132));
+            }
+        });
+    }
+
+    #[test]
+    fn tier_hue_and_shape_reject_empty_unrelated_and_misplaced_icons() {
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let mut frame = vec![0x191b1d; (game.width * game.height) as usize];
+        assert_eq!(icon::detect(game, &frame, None), Presence::Absent);
+        for (bytes, tier) in [
+            (&include_bytes!("../loot/DA_CheatCode.webp")[..], 0),
+            (&include_bytes!("../loot/DA_CheatCodeGold.webp")[..], 1),
+        ] {
+            let art = image::load_from_memory(bytes).unwrap().to_rgba8();
+            let art = imageops::resize(&art, 42, 42, imageops::FilterType::Triangle);
+            frame.fill(0x191b1d);
+            paste(&mut frame, game, &art, 516, 237);
+            assert_eq!(icon::detect(game, &frame, None), Presence::Present(tier));
+            frame.fill(0x191b1d);
+            paste(&mut frame, game, &art, 1100, 237);
+            assert_eq!(icon::detect(game, &frame, None), Presence::Absent);
+        }
+        let radiant = image::load_from_memory(include_bytes!("../loot/RandomRadiantItem.webp")).unwrap().to_rgba8();
+        let prismatic = image::load_from_memory(include_bytes!("../loot/DA_CheatCodePrismatic.webp")).unwrap().to_rgba8();
+        for art in [radiant, imageops::rotate90(&prismatic)] {
+            for (size, x, y) in [(42, 516, 237), (78, 626, 263)] {
+                let art = imageops::resize(&art, size, size, imageops::FilterType::Triangle);
+                frame.fill(0x191b1d);
+                paste(&mut frame, game, &art, x, y);
+                assert!(!matches!(icon::detect(game, &frame, None), Presence::Present(_)));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "Release timing on synthetic game frames with tight HUD fixtures"]
+    fn frame_timing() {
+        for (width, height) in [(1920, 1080), (2560, 1440)] {
+            let game = Bounds { x: 0, y: 0, width, height };
+            let strip = super::super::capture_strip(game);
+            let (shop, _) = super::super::fixture(strip.width as u32, height as u32);
+            let mut frame = vec![0x191b1d; (width * height) as usize];
+            for (dy, row) in shop.chunks_exact(strip.width as usize).enumerate() {
+                let i = (strip.y as usize + dy) * width as usize + strip.x as usize;
+                frame[i..i + row.len()].copy_from_slice(row);
+            }
+            fixture_icon(&mut frame, game, false);
+            let engine = OnceLock::new();
+            let mut scanner = super::super::Scanner::default();
+            scanner.inset = strip.x;
+            let mut detector = Detector::default();
+            for tick in 0..7 {
+                detector.fast_ticks = 1;
+                let start = Instant::now();
+                let pixels = crop_region(&frame, width as usize, strip.x, strip.y, strip.width, strip.height).unwrap();
+                let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
+                if tick > 0 { assert!(reading.hud.is_some()); }
+                let shop_ms = start.elapsed().as_secs_f64() * 1000.;
+                let signal = detector.observe(&engine, game, &frame, strip, &pixels, start);
+                let total_ms = start.elapsed().as_secs_f64() * 1000.;
+                if tick > 0 { assert_eq!(signal.presence, Presence::Present(2)); }
+                println!("{width}x{height} tick={tick} shop={shop_ms:.2}ms cheat={:.2}ms total={total_ms:.2}ms", total_ms - shop_ms);
+            }
+        }
+    }
 
     #[test]
     fn round_parser_accepts_hud_dashes_and_rejects_other_text() {
@@ -520,16 +448,4 @@ mod tests {
         assert!(!e.occupied && e.signature == 0);
     }
 
-    #[test]
-    fn template_matcher_finds_a_bundled_tier_icon() {
-        let template = TEMPLATES.iter().find(|t| t.tier == 1 && t.size == 16).unwrap();
-        let mut frame = HalfFrame { width: 160, height: 160, pixels: vec![0; 160 * 160 * 3] };
-        for p in &template.points {
-            let o = ((40 + p.y as usize) * 160 + 40 + p.x as usize) * 3;
-            frame.pixels[o..o + 3].copy_from_slice(&p.rgb);
-        }
-        let (presence, report) = frame.presence();
-        assert!(matches!(presence, Presence::Present(1)), "report best={:?} second={:?}", report.best, report.second);
-        assert!(report.best.unwrap().1 <= 2);
-    }
 }

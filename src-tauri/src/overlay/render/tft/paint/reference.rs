@@ -53,6 +53,54 @@ fn combined_filters_keep_each_target_separate() {
     }
 }
 
+#[test]
+fn tiers_apply_source_rarity_family_and_query_filters() {
+    use crate::tft::model::{AugmentRating, ItemTier};
+
+    let mut p = Panel::default();
+    p.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19, "champions": {}, "items": {"item-a": {"name": "Radiant Bow"}},
+            "traits": {}, "augments": {"aug-a": {"name": "Extra Roll"}}, "wisps": {}
+        },
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {},
+        "augment_tiers": {"aug-a": 3, "aug-b": 2}, "legends": []
+    })).unwrap());
+    p.augments = [
+        ("aug-a", Source::TftAcademy, Some("A")),
+        ("aug-b", Source::TftAcademy, Some("S")),
+        ("unrated", Source::TftAcademy, None),
+        ("aug-a", Source::MetaTft, Some("B")),
+    ].map(|(id, provider, tier)| AugmentRating {
+        augment_api_name: id.into(), provider, tier: tier.map(str::to_owned),
+        source_url: String::new(), avg_placement: None, pick_rate: None,
+    }).into();
+    p.items = [("item-a", "radiants", "A"), ("item-b", "craftables", "S+")]
+        .map(|(id, category, tier)| ItemTier {
+            item_api_name: id.into(), category: category.into(), tier: tier.into(),
+            provider: Source::TftAcademy, source_url: String::new(),
+        }).into();
+
+    let shown = |p: &Panel| ranked(p).into_iter().filter(|r| r.shown(p))
+        .map(|r| (r.id.to_owned(), r.tier.to_owned())).collect::<Vec<_>>();
+    for (tab, kind, query, all, filtered) in [
+        (Tab::Augments, 3, "extra-roll", ["aug-b", "aug-a"], ("aug-a", "A")),
+        (Tab::Items, 3, "radiant bow", ["item-b", "item-a"], ("item-a", "A")),
+    ] {
+        p.act(Open(tab), None, false);
+        assert_eq!(shown(&p).into_iter().map(|(id, _)| id).collect::<Vec<_>>(), all);
+        p.act(Kind(Some(kind)), None, false);
+        p.query = query.into();
+        p.act(Tier(Some("S".into())), None, false);
+        assert!(shown(&p).is_empty());
+        p.act(Tier(None), None, false);
+        assert_eq!(shown(&p), [(filtered.0.to_owned(), filtered.1.to_owned())]);
+    }
+    p.act(Open(Tab::Augments), None, false);
+    p.act(Provider(Source::MetaTft), None, false);
+    assert_eq!(shown(&p), [("aug-a".into(), "B".into())]);
+}
+
 fn chip_box(x: i32, y: i32, width: i32, index: usize, count: usize) -> Box2 {
     let edge = |i: usize| (width + 6) * i as i32 / count as i32;
     [x + edge(index), y, edge(index + 1) - edge(index) - 6, 30]
