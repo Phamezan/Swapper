@@ -120,8 +120,20 @@ pub(super) fn masked_shop(game: Bounds, strip: Bounds, pixels: &[u32], row: Row)
     if pixels.len() != width * strip.height as usize || !diagnostic::verified_rims(row, pixels, width) {
         return None;
     }
+    masked(game, strip, pixels, shop_rects(row))
+}
+
+/// The sell panel has no button rims to verify, so keep the level and XP fields only.
+pub(super) fn masked_hud(game: Bounds, strip: Bounds, pixels: &[u32], row: Row) -> Option<RgbImage> {
+    if pixels.len() != strip.width as usize * strip.height as usize { return None; }
+    masked(game, strip, pixels, [LEVEL, XP].into_iter()
+        .map(|[x, y, w, h]| [row.x + row.px(x), row.y + row.px(y), row.px(w), row.px(h)]))
+}
+
+fn masked(game: Bounds, strip: Bounds, pixels: &[u32], rects: impl Iterator<Item = [i32; 4]>) -> Option<RgbImage> {
+    let width = strip.width as usize;
     let mut image = RgbImage::new(strip.width as u32, strip.height as u32);
-    for rect @ [x, y, w, h] in shop_rects(row) {
+    for rect @ [x, y, w, h] in rects {
         if !inside(rect, [0, 0, strip.width, strip.height])
             || !shop_allowed(game, [x + strip.x - game.x, y + strip.y - game.y, w, h])
         {

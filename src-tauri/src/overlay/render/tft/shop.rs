@@ -416,6 +416,8 @@ struct Scanner {
     previous: Reading,
     confirmed_hud: Option<Hud>,
     cache: [Option<(GrayImage, String)>; 9],
+    /// Where the HUD last read in full, for when the cards are covered.
+    held: Option<(Row, Hud)>,
 }
 
 impl Scanner {
@@ -431,7 +433,7 @@ impl Scanner {
             self.confirmed_hud = None;
             self.cache = Default::default();
         }
-        let row = row?;
+        let Some(row) = row else { return self.covered(engine, pixels, width, xp) };
         // Never wait for Windows OCR to finish before clearing a rerolled slot.
         let titles: [_; 5] = std::array::from_fn(|i| marks.then(|| row.crop(pixels, width, title(i), false)).flatten());
         let changed = std::array::from_fn(|i| {
@@ -466,10 +468,7 @@ impl Scanner {
         let mut d = Decision { room, xp_enabled: xp, marks_enabled: marks, ..Default::default() };
         if xp && room {
             d.level = get(0, LEVEL, true).and_then(|v| v.parse().ok());
-            d.bar = get(1, XP, false).and_then(|v| {
-                let (xp, goal) = v.split_once('/')?;
-                Some([xp.trim().parse().ok()?, goal.trim().parse().ok()?])
-            });
+            d.bar = get(1, XP, false).and_then(|v| parse_bar(&v));
             d.gold = get(2, GOLD, true).and_then(|v| v.parse().ok());
             d.buy_label = get(3, BUY, false).is_some_and(|v| normalize(&v) == "buy xp");
             d.bright = row.crop(pixels, width, BUY, false)?.as_raw().iter().any(|&v| v > 150);
@@ -493,8 +492,29 @@ impl Scanner {
             self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
         });
         self.previous.names.clone_from(&names);
+        if let Some(hud) = self.confirmed_hud { self.held = Some((row, hud)); }
         Some((row, Reading { names, hud: self.confirmed_hud }))
     }
+
+    /// Dragging a unit swaps the cards for the sell panel, but the level and XP
+    /// strip stays. Keep the hint while that strip reads, with the last gold.
+    fn covered(&mut self, engine: &OcrEngine, pixels: &[u32], width: usize, xp: bool) -> Option<(Row, Reading)> {
+        let (row, last) = self.held.filter(|_| xp)?;
+        let crop = |rect| row.crop(pixels, width, rect, false);
+        let hud = (|| {
+            let [xp, goal] = parse_bar(&field(engine, &crop(XP)?)?)?;
+            let level = crop(LEVEL).and_then(|c| number(engine, &c)).unwrap_or(last.level);
+            let hud = Hud { level, xp, goal, ..last };
+            hud.cost().map(|_| hud)
+        })()?;
+        self.held = Some((row, hud));
+        Some((row, Reading { hud: Some(hud), ..Default::default() }))
+    }
+}
+
+fn parse_bar(text: &str) -> Option<[usize; 2]> {
+    let (xp, goal) = text.split_once('/')?;
+    Some([xp.trim().parse().ok()?, goal.trim().parse().ok()?])
 }
 
 #[test]
@@ -708,6 +728,7 @@ fn watch(
         let focused = active();
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
+        let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         if debug {
             if let Some((_, reading)) = &frame {
                 diagnostic::record(game, strip, &scanner, reading, &pixels);
@@ -761,7 +782,8 @@ fn watch(
         if let Some((recorder, mut sample)) = recording {
             last_record = Some(start);
             sample.meta.log.delays = std::mem::take(&mut delays);
-            sample.shop = scanner.last.and_then(|row| corpus::masked_shop(game, strip, &pixels, row));
+            sample.shop = scanner.last.and_then(|row| corpus::masked_shop(game, strip, &pixels, row))
+                .or_else(|| covered.and_then(|row| corpus::masked_hud(game, strip, &pixels, row)));
             recorder.submit(sample);
         }
     }
@@ -909,6 +931,36 @@ fn live_retains_xp_during_slow_reads_and_clears_on_fresh_absence() {
     tx.send(Update::Frame(None)).unwrap();
     live.poll_inner(None, &panel, false, false, None);
     assert!(live.reading.is_none());
+}
+
+#[test]
+fn the_xp_hint_survives_the_sell_panel_while_dragging() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let (pixels, _) = fixture(2150, 1440);
+    let mut scanner = Scanner::default();
+    let mut scan = |pixels: &[u32]| scanner.scan(&engine, pixels, 2150, true, true).map(|(_, reading)| reading);
+    scan(&pixels).unwrap();
+    let shop = scan(&pixels).unwrap().hud;
+    assert_eq!(shop.and_then(Hud::cost), Some(8));
+
+    // Only the level and XP strip stays; the sell panel hides the rest.
+    let row = Row::find(&pixels, 2150).unwrap();
+    let mut drag = vec![0; pixels.len()];
+    for [x, y, w, h] in [LEVEL, XP] {
+        for dy in 0..row.px(h) {
+            let start = ((row.y + row.px(y) + dy) * 2150 + row.x + row.px(x)) as usize;
+            let end = start + row.px(w) as usize;
+            drag[start..end].copy_from_slice(&pixels[start..end]);
+        }
+    }
+    assert!(Row::find(&drag, 2150).is_none());
+    for _ in 0..3 {
+        let held = scan(&drag).unwrap();
+        assert_eq!(held.hud, shop);
+        assert!(held.names.iter().all(Option::is_none));
+    }
+    // Strip gone too (scouting, carousel, end of game).
+    assert!(scan(&vec![0; pixels.len()]).is_none());
 }
 
 #[test]
