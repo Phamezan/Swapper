@@ -396,6 +396,7 @@ impl Canvas<'_> {
         }
         if augments.is_some() {
             self.segment([x, bar, 78, 36], "Augments", CompAugments, ledger.is_some())?;
+            x += 79;
         }
         if let Some(g) = guide.filter(|_| show) {
             return self.guide(g, bar+43, false);
@@ -409,12 +410,10 @@ impl Canvas<'_> {
         }
         costs.sort_unstable();
         costs.dedup();
-        let pitch = (310 / costs.len() as i32).min(36);
-        let start = 417 - pitch * costs.len() as i32;
-        for (i,n) in costs.into_iter().enumerate() {
+        let boxes = cost_filter_boxes(x, bar, costs.len());
+        for (n, b) in costs.into_iter().zip(boxes) {
             let cost = (n != 0).then_some(n);
             let on = p.cost == cost;
-            let b = [start + i as i32 * pitch, bar + 4, pitch-4, 28];
             let label = cost.map_or_else(|| "All".into(), |n| n.to_string());
             self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
@@ -588,6 +587,23 @@ impl Canvas<'_> {
             top += h;
         }
         Ok(())
+    }
+}
+
+fn cost_filter_boxes(segments_end: i32, bar: i32, count: usize) -> impl Iterator<Item = Box2> {
+    let pitch = ((417 - segments_end - 6) / count as i32).min(36);
+    let start = 417 - pitch * count as i32;
+    (0..count).map(move |i| [start + i as i32 * pitch, bar + 4, pitch - 4, 28])
+}
+
+#[test]
+fn cost_filters_clear_the_planner_segments() {
+    for end in [53, 103, 132, 182] {
+        for count in 1..=8 {
+            let boxes = cost_filter_boxes(end, 0, count).collect::<Vec<_>>();
+            assert!(boxes[0][0] >= end + 6);
+            assert!(boxes.iter().all(|b| b[2] >= 24 && b[0] + b[2] <= 417));
+        }
     }
 }
 

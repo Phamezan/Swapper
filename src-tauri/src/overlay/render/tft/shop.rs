@@ -326,6 +326,27 @@ fn field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
     read(engine, &img).ok()
 }
 
+fn high_contrast_field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    let mask = GrayImage::from_fn(crop.width(), crop.height(), |x, y| {
+        image::Luma([if crop[(x, y)][0] >= 155 { 255 } else { 0 }])
+    });
+    field(engine, &mask)
+}
+
+fn shop_title(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    if !crop.as_raw().iter().any(|&v| v > 145) {
+        return Some(String::new());
+    }
+    // The title well can be bright enough for grayscale OCR to drop all ink.
+    field(engine, crop).filter(|s| !s.trim().is_empty())
+        .or_else(|| high_contrast_field(engine, crop))
+}
+
+fn xp_bar_text(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    field(engine, crop).filter(|s| parse_bar(s).is_some())
+        .or_else(|| high_contrast_field(engine, crop).filter(|s| parse_bar(s).is_some()))
+}
+
 // Windows OCR often drops a single digit. Require four identical copies
 // of the tightly bounded numeral, including any leading digits.
 fn number(engine: &OcrEngine, crop: &GrayImage) -> Option<usize> {
@@ -462,6 +483,8 @@ impl Scanner {
             }
             let text = if numeric {
                 number(engine, &crop)?.to_string()
+            } else if i == 1 {
+                xp_bar_text(engine, &crop)?
             } else {
                 field(engine, &crop)?
             };
@@ -487,10 +510,7 @@ impl Scanner {
             if !marks { return None; }
             if changed[i] {
                 self.cache[4 + i] = titles[i].as_ref().and_then(|crop| {
-                    if !crop.as_raw().iter().any(|&v| v > 145) {
-                        return Some((crop.clone(), String::new()));
-                    }
-                    field(engine, crop).map(|name| (crop.clone(), name))
+                    shop_title(engine, crop).map(|name| (crop.clone(), name))
                 });
             }
             self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
@@ -517,12 +537,37 @@ impl Scanner {
 }
 
 fn strip_bar(engine: &OcrEngine, row: Row, pixels: &[u32], width: usize) -> Option<[usize; 2]> {
-    parse_bar(&field(engine, &row.crop(pixels, width, XP, false)?)?)
+    parse_bar(&xp_bar_text(engine, &row.crop(pixels, width, XP, false)?)?)
+}
+
+#[test]
+fn live_shop_fields_recover_xp_and_viego() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let green = |bytes| {
+        let rgb = image::load_from_memory(bytes).unwrap().to_rgb8();
+        GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| image::Luma([rgb[(x, y)][1]]))
+    };
+    let xp = green(include_bytes!("shop/fixtures/live-xp-2121.png"));
+    let bar = parse_bar(&xp_bar_text(&engine, &xp).unwrap()).unwrap();
+    assert_eq!(bar, [16, 20]);
+    assert_eq!(Hud { level: 5, xp: bar[0], goal: bar[1], gold: 47, buy: true }.cost(), Some(4));
+
+    let title = green(include_bytes!("shop/fixtures/live-title-2292.png"));
+    let offer = shop_title(&engine, &title).unwrap();
+    assert_eq!(identify([("DA_Viego19", "Viego")].into_iter(), &offer), Some("DA_Viego19"));
+    let mut panel = Panel::default();
+    panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
+    panel.units[0].stars = Some(3);
+    panel.log_stars(false, &[("DA_Viego19".into(), 2)]);
+    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::Pin);
+    panel.log_stars(false, &[("DA_Viego19".into(), 3)]);
+    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::None);
 }
 
 fn parse_bar(text: &str) -> Option<[usize; 2]> {
     let (xp, goal) = text.split_once('/')?;
-    Some([xp.trim().parse().ok()?, goal.trim().parse().ok()?])
+    let digits = |part: &str| part.chars().filter(|c| !c.is_whitespace()).collect::<String>().parse().ok();
+    Some([digits(xp)?, digits(goal)?])
 }
 
 #[test]

@@ -5,6 +5,37 @@ use super::super::cheat::{Signal, Tracker, View};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/overlay/render/tft/shop/fixtures/corpus");
 
+#[test]
+#[ignore = "Export the planner's segments and filters from an offline fixture"]
+fn planner_filter_replay() {
+    let path = PathBuf::from(std::env::var_os("SWAPPER_PLANNER_REPLAY").unwrap());
+    let mut panel = pin_fixture_panel();
+    let catalog = panel.catalog.as_mut().unwrap();
+    for (n, cost) in [1, 2, 3, 4, 5, 7].into_iter().enumerate() {
+        let id = format!("fixture{n}");
+        catalog.assets.champions.insert(id.clone(), serde_json::from_value(serde_json::json!({"name": id})).unwrap());
+        catalog.assets.champion_costs.insert(id.clone(), cost);
+        catalog.champion_traits.insert(id, [("t".into(), 1)].into());
+    }
+    panel.guide = Some(serde_json::from_value(serde_json::json!({
+        "id":"fixture","name":"Planner fixture","source":"TFTAcademy","source_url":"",
+        "units":[],"carousel":["DA_BFSword"],"augments":["fixture"]
+    })).unwrap());
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let l = super::super::layout(game, &panel);
+    let mut r = Renderer::new().unwrap();
+    let s = super::super::layer_surface(&mut r, l.window).unwrap();
+    let mut input = super::super::Input::default();
+    super::super::paint_panel(super::super::paint::Target::Gdi(s), &panel, &mut input, &l).unwrap();
+    let y = input.hits.iter().find(|(_, a)| *a == Action::CompAugments).unwrap().0[1];
+    let origin = l.x - l.window.x;
+    let x = origin as u32;
+    let y = (y as f32 * l.scale).round() as u32;
+    let w = (l.hit_w as f32 * l.scale).round() as u32;
+    let h = (36. * l.scale).round() as u32;
+    imageops::crop_imm(&pixels(s), x, y, w, h).to_image().save(path).unwrap();
+}
+
 fn image(dir: &Path, name: &str) -> Option<DynamicImage> {
     let path = dir.join(format!("{name}.png"));
     path.is_file().then(|| image::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
