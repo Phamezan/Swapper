@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -573,4 +573,31 @@ test("tier filter options follow present groups in tier order and a vanished sel
   assert.equal(activeTierFilter("B", groups), null);
   assert.equal(activeTierFilter(null, groups), null);
   assert.equal(activeTierFilter("A", groups.filter(group => group.comp.id !== "a")), null);
+});
+
+test("comp search ranks name, then how many of the trait, then carry, then the rest", () => {
+  const assets = {
+    champions: { a: { name: "Aphelios" }, s: { name: "Sett" } },
+    items: { i: { name: "Heartsteel Blade" } },
+    traits: { hs: { name: "Heartsteel" } },
+    champion_traits: {}, item_traits: {},
+  };
+  const row = (id, name, tier, units, count = 0) => ({
+    ...comp(id, name, tier, unit(...units)), main_champion: null,
+    traits: count ? [{ api_name: "hs", level: 1, count }] : [],
+  });
+  const item = row("item", "Poke", "S", ["x"]);
+  item.units[0].items = ["i"];
+  const rows = [
+    item, row("one", "Qiyana", "S", ["a"], 1), row("three", "JAXD", "A", ["a"], 3), row("seven", "Sett Flex", "B", ["s"], 7),
+    row("inside", "Superheartsteel", "S", ["x"]), row("max", "Max Heartsteel", "C", ["s"], 7), row("none", "Yummi", "S", ["x"]),
+  ];
+  const groups = rows.map(comp => ({ comp, variants: [comp] }));
+  const found = groups.filter(group => searchRank(group.comp, "heartsteel", assets));
+  assert.deepEqual(rankGroups(found, "heartsteel", () => assets).map(group => group.comp.id), ["max", "inside", "seven", "three", "one", "item"]);
+  assert.deepEqual(searchRank(rows[3], "sett", assets), [2, 0, 0, 1]);
+  // A group leads with the variant that answers best, unless its head must stay.
+  const pair = [{ comp: rows[1], variants: [rows[1], rows[5]] }];
+  assert.equal(rankGroups(pair, "heartsteel", () => assets)[0].comp.id, "max");
+  assert.equal(rankGroups(pair, "heartsteel", () => assets, true)[0].comp.id, "one");
 });

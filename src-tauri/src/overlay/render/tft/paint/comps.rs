@@ -108,17 +108,67 @@ fn grid(counts: &[usize], room: i32, comps: bool) -> (usize, i32) {
     (cols, (room / (room / target).max(1)).min(target + 6))
 }
 
-fn matches_comp(p: &Panel, c: &Comp) -> bool {
-    let hit = |s: &str| matches_query(s, &p.query);
-    hit(&c.name)
-        || c.traits.iter().any(|t| hit(name(p, &t.api_name)))
-        || c.units.iter().any(|u| {
-            hit(name(p, &u.api_name))
-                || p.catalog
-                    .as_ref()
-                    .and_then(|cat| cat.champion_traits.get(&u.api_name))
-                    .is_some_and(|ts| ts.keys().any(|id| hit(name(p, id))))
-        })
+// Comp search ranking. One rule for both surfaces; the app's copy is `searchRank` in
+// src/full-app/tft/model.ts. Matching ignores case and punctuation. Highest first:
+//   1. comp name: a word (or run of words) starting with the query, then any substring;
+//   2. trait, weighted by how many of it the board fields (7 Heartsteel beats 1);
+//   3. carry: the main champion or a unit holding two or more items;
+//   4. any other unit or item.
+// Equal relevance falls back to tier, then the list's usual order.
+type Relevance = (u8, u32, bool, bool);
+
+fn plain(value: &str) -> String {
+    value.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+fn name_relevance(name: &str, query: &str) -> u8 {
+    let words: Vec<String> = name.split(|c: char| c.is_whitespace() || c == '-').map(plain).collect();
+    if (0..words.len()).any(|i| words[i..].concat().starts_with(query)) {
+        2
+    } else {
+        u8::from(words.concat().contains(query))
+    }
+}
+
+/// How well `c` answers `query` (already `plain`), or `None` when it does not.
+fn relevance(p: &Panel, c: &Comp, query: &str) -> Option<Relevance> {
+    let hit = |id: &str| plain(name(p, id)).contains(query);
+    let mut counts = std::collections::BTreeMap::<&str, u32>::new();
+    if let Some(catalog) = &p.catalog {
+        let mut seen = std::collections::BTreeSet::new();
+        for u in c.units.iter().filter(|u| seen.insert(u.api_name.as_str())) {
+            for (id, n) in catalog.champion_traits.get(&u.api_name).into_iter().flatten() {
+                *counts.entry(id).or_default() += u32::from(*n);
+            }
+            for id in u.items.iter().filter_map(|item| catalog.item_traits.get(item)) {
+                *counts.entry(id).or_default() += 1;
+            }
+        }
+    }
+    for t in &c.traits {
+        let n = counts.entry(&t.api_name).or_default();
+        *n = (*n).max(t.count.unwrap_or(1));
+    }
+    let traits = counts.iter().filter(|(id, _)| hit(id)).map(|(_, &n)| n.max(1)).max().unwrap_or(0);
+    let carry = c.units.iter().any(|u| {
+        (c.main_champion.as_ref() == Some(&u.api_name) || u.items.len() >= 2) && hit(&u.api_name)
+    });
+    let other = c.units.iter().any(|u| hit(&u.api_name) || u.items.iter().any(|item| hit(item)));
+    let found = (name_relevance(&c.name, query), traits, carry, other);
+    (found != (0, 0, false, false)).then_some(found)
+}
+
+/// Keeps the comps that answer the search, best first. Returns false, leaving `rows`
+/// alone, when nothing is being searched.
+fn search_comps(p: &Panel, rows: &mut Vec<&Comp>, tiered: bool) -> bool {
+    let query = plain(&p.query);
+    if query.is_empty() {
+        return false;
+    }
+    let mut found: Vec<_> = rows.iter().filter_map(|&c| Some((relevance(p, c, &query)?, c))).collect();
+    found.sort_by_key(|&(score, c)| (std::cmp::Reverse(score), if tiered { tier_order(grade(c)) } else { 0 }));
+    *rows = found.into_iter().map(|(_, c)| c).collect();
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -314,10 +364,10 @@ impl Canvas<'_> {
         }
         if tiered {
             self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
-            rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t) && matches_comp(p, c));
-        } else {
-            rows.retain(|c| matches_comp(p, c));
+            rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t));
         }
+        // A search is one list in relevance order, so each row carries its own tier.
+        let ranked = search_comps(p, &mut rows, tiered);
         let mut list_top = if tiered { 168 } else { 134 };
         if p.item_start_open && !p.overview && p.comp_detail.is_none() {
             list_top += self.item_start_drawer(list_top, width, provider)?;
@@ -329,10 +379,10 @@ impl Canvas<'_> {
             return self.empty(184);
         }
         if p.overview {
-            if tiered {
+            if tiered && !ranked {
                 return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true));
             }
-            return self.flat_overview(&rows);
+            return self.flat_overview(&rows, tiered);
         } else {
             let per = ((self.height - list_top) / 68).max(1) as usize;
             let start = self.scroll_start(list_top, rows.len(), per);
@@ -341,7 +391,7 @@ impl Canvas<'_> {
                 let y = list_top + j as i32 * 68;
                 if tiered {
                     let tier = grade(c);
-                    self.tier_edge(y, 68, tier, last != Some(tier))?;
+                    self.tier_edge(y, 68, tier, ranked || last != Some(tier))?;
                     last = Some(tier);
                 }
                 self.comp_row(c, [2, y, 422, 68], false, tiered)?;
@@ -350,7 +400,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn flat_overview(&mut self, rows: &[&Comp]) -> Result<(), String> {
+    fn flat_overview(&mut self, rows: &[&Comp], badges: bool) -> Result<(), String> {
         let width = self.panel.width();
         let room = self.height - GRID_TOP - FOOTER;
         let counts = [rows.len()];
@@ -366,6 +416,12 @@ impl Canvas<'_> {
             let col = i % cols;
             let top = GRID_TOP + (i / cols) as i32 * pitch;
             self.comp_row(row, [left(col), top, left(col + 1) - left(col), pitch], true, false)?;
+            if badges {
+                let tier = grade(row);
+                let b = [left(col) + 3, top + 3, 16, 16];
+                self.slab(b, 3, tone(tier), None)?;
+                self.text(b, tier, 12, true, RAIL, true)?;
+            }
         }
         let foot = self.height - FOOTER;
         self.fill([2, foot, width - 4, 1], LINE)?;
@@ -663,4 +719,51 @@ fn overview_uses_reference_columns_and_keeps_captions_readable() {
             assert!((9..=12).contains(&cols));
         }
     }
+}
+
+#[test]
+fn search_ranks_name_then_trait_count_then_carry_then_the_rest() {
+    let mut p = Panel {
+        catalog: Some(
+            serde_json::from_value(serde_json::json!({
+                "assets": {"set": 19, "augments": {}, "wisps": {},
+                    "champions": {"a": {"name": "Aphelios"}, "b": {"name": "Sett"}, "h": {"name": "Heart"}},
+                    "items": {"i": {"name": "Heartsteel Blade"}},
+                    "traits": {"hs": {"name": "Heartsteel"}}},
+                "champion_traits": {"a": {"hs": 1}, "b": {"hs": 1}},
+                "trait_breakpoints": {}, "item_traits": {}, "legends": [], "augment_tiers": {}
+            }))
+            .unwrap(),
+        ),
+        ..Default::default()
+    };
+    let comp = |id: &str, name: &str, tier: &str, units: &[(&str, &[&str])], count: u32| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "tier": tier, "source": "La Casita", "source_url": "",
+            "units": units.iter().map(|(u, items)| serde_json::json!({"api_name": u, "items": items})).collect::<Vec<_>>(),
+            "traits": if count > 0 { serde_json::json!([{"api_name": "hs", "level": 1, "count": count}]) } else { serde_json::json!([]) }
+        }))
+        .unwrap()
+    };
+    let comps = [
+        comp("item", "Poke", "S+", &[("x", &["i"])], 0),
+        comp("one", "Qiyana", "S", &[("a", &[])], 1),
+        comp("three", "JAXD", "A", &[("a", &[])], 3),
+        comp("seven", "Sett Flex", "B", &[("b", &[])], 7),
+        comp("inside", "Superheartsteel", "S+", &[("x", &[])], 0),
+        comp("max", "Max Heartsteel", "C", &[("b", &[])], 7),
+        comp("none", "Yummi", "S+", &[("x", &[])], 0),
+    ];
+    let ids = |p: &Panel| {
+        let mut rows: Vec<&Comp> = comps.iter().collect();
+        search_comps(p, &mut rows, true);
+        rows.iter().map(|c| c.id.clone()).collect::<Vec<_>>().join(" ")
+    };
+    // No search: the list is left exactly as it was.
+    assert_eq!(ids(&p), "item one three seven inside max none");
+    p.query = "heartsteel".into();
+    assert_eq!(ids(&p), "max inside seven three one item");
+    // A carry beats a unit that is only on the board.
+    p.query = "sett".into();
+    assert_eq!(ids(&p), "seven max");
 }

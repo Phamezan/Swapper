@@ -413,6 +413,60 @@ export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
   return groups.filter(group => tierGroup(group.comp) === tier);
 }
 
+// Comp search ranking. One rule for both surfaces; the overlay's copy is `relevance` in
+// src-tauri/src/overlay/render/tft/paint/comps.rs. Matching ignores case and punctuation. Highest first:
+//   1. comp name: a word (or run of words) starting with the query, then any substring;
+//   2. trait, weighted by how many of it the board fields (7 Heartsteel beats 1);
+//   3. carry: the main champion or a unit holding two or more items;
+//   4. any other unit or item.
+// Equal relevance falls back to tier, then the list's usual order.
+export type Relevance = [name: number, trait: number, carry: number, other: number];
+
+export const plainQuery = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** How well `comp` answers `query` (already `plainQuery`), or null when it does not. */
+export function searchRank(comp: Comp, query: string, assets?: Assets): Relevance | null {
+  const words = comp.name.split(/[\s-]+/).map(plainQuery);
+  const name = words.some((_, i) => words.slice(i).join("").startsWith(query)) ? 2 : words.join("").includes(query) ? 1 : 0;
+  const hitUnit = (id: string) => plainQuery(assetName(id, assets?.champions[id])).includes(query);
+  const counts = new Map<string, number>();
+  const add = (id: string, value: number) => counts.set(id, (counts.get(id) ?? 0) + value);
+  for (const [id, unit] of new Map(comp.units.map(unit => [unit.api_name, unit]))) {
+    for (const [trait, value] of Object.entries(assets?.champion_traits[id] ?? {})) add(trait, value);
+    for (const item of unit.items) {
+      const trait = assets?.item_traits[item];
+      if (trait) add(trait, 1);
+    }
+  }
+  for (const trait of comp.traits) counts.set(trait.api_name, Math.max(counts.get(trait.api_name) ?? 0, trait.count ?? 1));
+  let traits = 0;
+  for (const [id, count] of counts) {
+    if (plainQuery(assetName(id, assets?.traits[id])).includes(query)) traits = Math.max(traits, count, 1);
+  }
+  const carry = comp.units.some(unit => (unit.api_name === comp.main_champion || unit.items.length >= 2) && hitUnit(unit.api_name));
+  const other = comp.units.some(unit => hitUnit(unit.api_name)
+    || unit.items.some(item => plainQuery(assetName(item, assets?.items[item])).includes(query)));
+  const rank: Relevance = [name, traits, Number(carry), Number(other)];
+  return rank.some(Boolean) ? rank : null;
+}
+
+const compareRank = (a: Relevance, b: Relevance) => a.reduce((diff, value, i) => diff || value - b[i], 0);
+
+/** Search results as one list, best first. A row leads with its best matching variant unless `keepHead`. */
+export function rankGroups(groups: readonly CompGroup[], query: string, assetsOf: (comp: Comp) => Assets | undefined, keepHead = false): CompGroup[] {
+  const none: Relevance = [0, 0, 0, 0];
+  return groups.map(group => {
+    let comp = group.comp;
+    let rank = searchRank(comp, query, assetsOf(comp)) ?? none;
+    for (const variant of group.variants) {
+      const next = searchRank(variant, query, assetsOf(variant)) ?? none;
+      if (compareRank(next, rank) > 0) [comp, rank] = [variant, next];
+    }
+    return { group: keepHead || comp === group.comp ? group : { ...group, comp }, rank };
+  }).sort((a, b) => compareRank(b.rank, a.rank) || TIERS.indexOf(tierGroup(a.group.comp)) - TIERS.indexOf(tierGroup(b.group.comp)))
+    .map(row => row.group);
+}
+
 /** Tiers present in `groups`, in tier order. */
 export function presentTiers(groups: readonly CompGroup[]): Tier[] {
   const present = new Set(groups.map(group => tierGroup(group.comp)));

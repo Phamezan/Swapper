@@ -615,6 +615,11 @@ fn apply_search_key(
     }
 }
 
+/// Clicks that act on the search field's text or results, so typing carries on after them.
+fn keeps_search(p: &Panel, a: &Action) -> bool {
+    matches!(a, Action::ClearSearch) || p.tab == Tab::Comps && matches!(a, Action::Provider(_))
+}
+
 #[derive(Default)]
 struct Input {
     moving: Option<Move>,
@@ -977,7 +982,8 @@ impl Input {
             }
             if !self.keys.is_empty()
                 && (down(1) || down(2))
-                && !matches!(hit, Some(Action::Search | Action::ClearSearch))
+                && !matches!(hit, Some(Action::Search))
+                && !hit.as_ref().is_some_and(|a| keeps_search(p, a))
             {
                 self.release();
                 p.search = false;
@@ -1016,7 +1022,7 @@ impl Input {
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
                         self.pressed = a;
-                        self.clear_resume = p.search && self.pressed == Some(Action::ClearSearch);
+                        self.clear_resume = p.search && self.pressed.as_ref().is_some_and(|a| keeps_search(p, a));
                         p.search_failed = false;
                         self.release();
                         p.search = false;
@@ -1067,9 +1073,8 @@ impl Input {
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
-                            let keep_search = resume && start == Action::ClearSearch;
                             p.act(start, drop, false);
-                            if keep_search {
+                            if resume {
                                 p.search = true;
                             }
                             if p.search {

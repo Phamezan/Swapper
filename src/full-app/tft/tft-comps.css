@@ -231,6 +231,8 @@
   min-width: 0;
   flex: 1 1 auto;
 }
+.tft-ranked-tier { display: inline-flex; flex: none; }
+.tft-ranked-tier .tft-crest { width: 24px; height: 21px; }
 .tft-card-badges {
   display: inline-flex;
   align-items: center;
