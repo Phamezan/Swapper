@@ -295,7 +295,7 @@ impl Canvas<'_> {
             return Ok(());
         }
         for j in 0..3 {
-            let slot = [x + j as i32 * 31, y, 27, 20];
+            let slot = [x + j as i32 * 31, y, 24, 24];
             if let Some(u) = editable {
                 if let Some(cell) = u.board_index {
                     let hot = self.hit(slot, ItemSlot(Some((cell, j))));
