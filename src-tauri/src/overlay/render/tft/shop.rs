@@ -8,6 +8,7 @@ mod icon;
 #[cfg(test)]
 mod replay;
 
+pub(super) use client_log::ClientLog;
 pub(super) use corpus::Recorder;
 
 // Changed offers can appear just after a scan.
@@ -17,7 +18,7 @@ const SCENE_POLL: Duration = Duration::from_millis(250);
 use super::{
     Bounds, Renderer, Duration, Instant, mpsc,
     paint::hud,
-    plan::Panel,
+    plan::{star_target, Panel},
     vision::{normalize, read},
 };
 #[cfg(test)]
@@ -44,8 +45,7 @@ fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
         return Mark::None;
     }
     if let Some(unit) = panel.units.iter().find(|u| u.api_name == id) {
-        let target = if unit.stars == Some(3) { 3 } else { 2 };
-        if !panel.done.contains(id) && !own_stars.is_some_and(|s| s >= target && s <= 3) {
+        if !panel.reached(unit) && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3) {
             return Mark::Pin;
         }
     }
@@ -135,9 +135,13 @@ fn targets_require_direct_evidence_and_respect_corrections() {
     p.act(Action::Cell(1), None, false);
     assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Pin);
     assert_eq!(mark(&p, Some("a"), Some(3)), Mark::Veil);
-    p.done.insert("a".into());
+    // The client's star-up counts once it meets the target (3 here).
+    assert!(p.log_stars(false, &[("a".into(), 2)]));
+    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
+    p.log_stars(false, &[("a".into(), 3)]);
     assert_eq!(mark(&p, Some("a"), None), Mark::Veil);
-    p.done.clear();
+    assert!(super::Panel::reached(&p, &p.units[0]));
+    p.log_stars(true, &[]);
     assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
     p.settings.shop_marks = false;
     assert_eq!(mark(&p, Some("a"), None), Mark::None);
@@ -620,7 +624,6 @@ pub(super) struct Live {
     drawn: Option<Display>,
     layer: Option<Renderer>,
     cheat: Vec<super::cheat::Signal>,
-    log: Option<client_log::ClientLog>,
     // Log findings waiting for the next job.
     bought: Vec<Instant>,
     observed: client_log::Observation,
@@ -790,8 +793,8 @@ fn watch(
 }
 
 impl Live {
-    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>) {
-        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show, recorder)).is_none() {
+    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>, log: client_log::Update) {
+        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show, recorder, log)).is_none() {
             *self = Self { failed: true, ..Self::default() };
         }
     }
@@ -800,7 +803,7 @@ impl Live {
         std::mem::take(&mut self.cheat)
     }
 
-    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>) {
+    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>, update: client_log::Update) {
         let marks = panel.settings.shop_marks && !panel.units.is_empty();
         let xp = panel.settings.xp_helper;
         if self.target != target {
@@ -809,7 +812,6 @@ impl Live {
             }
             *self = Self { target, ..Self::default() };
             let Some((game, (hwnd, pid))) = target else { return };
-            self.log = client_log::ClientLog::start();
             let (requests, jobs) = mpsc::channel();
             let (tx, results) = mpsc::channel();
             self.requests = Some(requests);
@@ -823,24 +825,21 @@ impl Live {
         }
         let (Some(requests), Some(results)) = (&self.requests, &self.results) else { return };
         let mut changed = dirty;
-        if let Some(log) = &mut self.log {
-            let update = log.poll();
-            changed |= self.scouting != update.scouting;
-            self.scouting = update.scouting;
-            self.observed.choosing = update.choosing;
-            self.observed.delays.extend(update.delays);
-            self.scan |= update.scan_scene;
-            for purchase in update.purchases {
-                self.bought.push(purchase.when);
-                self.rescan = true;
-                self.stale |= self.pending;
-                if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
-                    // Which copy was bought is unknown: clear them all, the rescan restores the rest.
-                    for name in &mut reading.names {
-                        if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit.as_str()) {
-                            *name = None;
-                            changed = true;
-                        }
+        changed |= self.scouting != update.scouting;
+        self.scouting = update.scouting;
+        self.observed.choosing = update.choosing;
+        self.observed.delays.extend(update.delays);
+        self.scan |= update.scan_scene;
+        for purchase in update.purchases {
+            self.bought.push(purchase.when);
+            self.rescan = true;
+            self.stale |= self.pending;
+            if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
+                // Which copy was bought is unknown: clear them all, the rescan restores the rest.
+                for name in &mut reading.names {
+                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit.as_str()) {
+                        *name = None;
+                        changed = true;
                     }
                 }
             }
@@ -925,11 +924,11 @@ fn live_retains_xp_during_slow_reads_and_clears_on_fresh_absence() {
         ..Default::default()
     };
     let panel = Panel::default();
-    live.poll_inner(None, &panel, false, false, None);
+    live.poll_inner(None, &panel, false, false, None, Default::default());
     let (row, reading) = live.reading.as_ref().unwrap();
     assert_eq!(Display::new(*row, reading, &panel).unwrap().hint, Some(Hint { cost: 8, gold: 3 }));
     tx.send(Update::Frame(None)).unwrap();
-    live.poll_inner(None, &panel, false, false, None);
+    live.poll_inner(None, &panel, false, false, None, Default::default());
     assert!(live.reading.is_none());
 }
 
@@ -971,14 +970,12 @@ fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
     let row = Row { x: 200, y: 860, span: 837 };
     let names = ["Zoe", "Kayn", "Zoe", "Olaf", "Katarina"].map(|n| Some(n.to_string()));
     let reading = Reading { names, hud: None };
-    let buy = |age, unit| client_log::ClientLog::fake(&[client_log::line(age, &client_log::buy(unit))]);
     let mut live = Live {
         requests: Some(requests),
         results: Some(results),
         pending: true,
         sent: Some(Instant::now()),
         reading: Some((row, reading.clone())),
-        log: Some(buy(0, "DA_Zoe19")),
         ..Default::default()
     };
     // The catalog id is what the log names.
@@ -989,23 +986,24 @@ fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
     let traits = panel.catalog.as_ref().unwrap().champion_traits["zoe"].clone();
     panel.catalog.as_mut().unwrap().champion_traits.insert("DA_Zoe19".into(), traits);
 
-    live.poll_inner(None, &panel, false, false, None);
+    let bought = client_log::ClientLog::fake(&[client_log::line(0, &client_log::buy("DA_Zoe19"))]).poll();
+    live.poll_inner(None, &panel, false, false, None, bought);
     let cleared = [None, Some("Kayn"), None, Some("Olaf"), Some("Katarina")];
     assert_eq!(live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref()), cleared);
     assert!(jobs.try_recv().is_err());
 
     // The frame captured before the buy must not restore the pins.
     tx.send(Update::Frame(Some((row, reading)))).unwrap();
-    live.poll_inner(None, &panel, false, false, None);
+    live.poll_inner(None, &panel, false, false, None, Default::default());
     assert_eq!(live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref()), cleared);
     let job = jobs.try_recv().unwrap();
     assert!(job.rescan && !job.scouting);
     assert_eq!(job.log.purchases, 1);
 
     live.pending = false;
-    live.log = Some(client_log::ClientLog::fake(&[client_log::line(0, &client_log::augment([1, 0, 0, 0, 1, 0]))]));
+    let scouting = client_log::ClientLog::fake(&[client_log::line(0, &client_log::augment([1, 0, 0, 0, 1, 0]))]).poll();
     live.sent = None;
-    live.poll_inner(None, &panel, false, false, None);
+    live.poll_inner(None, &panel, false, false, None, scouting);
     let job = jobs.try_recv().unwrap();
     assert!(job.scouting && !job.rescan && job.log.purchases == 0);
 }

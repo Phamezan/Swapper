@@ -30,6 +30,11 @@ pub(super) const BEACH_POP_INSTRUMENTS: [&str; 6] = [
 ];
 const BEACH_POP_DEFAULTS: [&str; 2] = ["TFT19_Maracas", "TFT19_Ukelele"];
 
+/// A planner unit wants 2★ unless it is set to 3★.
+pub(super) fn star_target(unit: &Unit) -> u8 {
+    if unit.stars == Some(3) { 3 } else { 2 }
+}
+
 pub(super) fn is_beach_pop_instrument(id: &str) -> bool {
     BEACH_POP_INSTRUMENTS.contains(&id)
 }
@@ -181,7 +186,9 @@ pub(super) struct Panel {
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub units: Vec<Unit>,
-    pub done: BTreeSet<String>,
+    /// Highest star-up the client logged for each unit this match.
+    /// shortcut: sells are never logged, so a sold 2★ stays reached until the next match.
+    pub starred: BTreeMap<String, u8>,
     pub pin: Option<String>,
     pub guide: Option<Comp>,
     pub catalog: Option<Catalog>,
@@ -216,6 +223,20 @@ impl Panel {
 
     pub fn picker_open(&self) -> bool {
         !self.minimized && !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
+    }
+
+    /// Returns whether anything may have changed on screen.
+    pub fn log_stars(&mut self, new_match: bool, stars: &[(String, u8)]) -> bool {
+        if new_match { self.starred.clear(); }
+        for (unit, n) in stars {
+            let best = self.starred.entry(unit.clone()).or_default();
+            *best = (*best).max(*n);
+        }
+        new_match || !stars.is_empty()
+    }
+
+    pub fn reached(&self, unit: &Unit) -> bool {
+        self.starred.get(&unit.api_name).is_some_and(|&n| n >= star_target(unit))
     }
 
     pub fn playable(&self, id: &str) -> bool {

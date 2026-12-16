@@ -32,7 +32,7 @@ impl Context {
                 .map(|(id, asset)| (id.clone(), asset.name.clone()))
         }).collect::<Vec<_>>();
         let pins = roster.iter().filter(|(id, _)| {
-            panel.units.iter().any(|unit| &unit.api_name == id) && !panel.done.contains(id)
+            panel.units.iter().any(|unit| &unit.api_name == id && !panel.reached(unit))
         }).map(|(id, _)| id.clone()).collect();
         Self {
             roster, pins, marks: panel.settings.shop_marks && !panel.units.is_empty(),

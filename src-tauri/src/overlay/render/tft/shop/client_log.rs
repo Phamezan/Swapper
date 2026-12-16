@@ -21,21 +21,26 @@ const MAX_LINE: usize = 16 * 1024;
 pub(super) const MAX_BUY_AGE: Duration = Duration::from_millis(400);
 const MAX_PHASE_AGE: Duration = Duration::from_secs(2);
 const SCOUT_LEASE: Duration = Duration::from_secs(6);
+// Star-ups and match starts stay true for longer; this only excludes history.
+const MAX_STATE_AGE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
     /// A few real lines name no unit; they still prove a buy.
     Purchase(Option<String>),
-    StarUp,
+    StarUp { unit: String, stars: u8 },
     Augment(Phase),
+    /// The client sets up each player's shop once, at the start of a match.
+    NewMatch,
 }
 
 impl Event {
     fn kind(&self) -> &'static str {
         match self {
             Self::Purchase(_) => "purchase",
-            Self::StarUp => "star_up",
+            Self::StarUp { .. } => "star_up",
             Self::Augment(_) => "augment",
+            Self::NewMatch => "new_match",
         }
     }
 }
@@ -85,10 +90,13 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
     let event = if body.contains("TFTAudioEventSubsystem:") {
         if body.contains("[Audio.Event.VO.Unit.Purchase]") && body.contains("[AC_VO_Action_Shop]") {
             Event::Purchase(unit(body))
-        } else if matches!(field(body, "[Audio.Event.VO.Unit.StarUp.")?, "2Star" | "3Star") {
-            Event::StarUp
         } else {
-            return None;
+            let stars = match field(body, "[Audio.Event.VO.Unit.StarUp.")? {
+                "2Star" => 2,
+                "3Star" => 3,
+                _ => return None,
+            };
+            Event::StarUp { unit: unit(body)?, stars }
         }
     } else if body.contains("TFTAugmentPlayerSubsystem_") && body.contains("Augment choice") {
         Event::Augment(Phase {
@@ -99,6 +107,8 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
             hidden: flag(body, " WasViewHiddenByScouting[")?,
             expected: flag(body, " SelectionExpected[")?,
         })
+    } else if body.contains("TFTShopPlayerSubsystem_") && body.contains("TrySetupShop") {
+        Event::NewMatch
     } else {
         return None;
     };
@@ -182,14 +192,17 @@ impl Tail {
 }
 
 #[derive(Debug)]
-pub(super) struct Purchase {
+pub(in super::super) struct Purchase {
     pub unit: Option<String>,
     pub when: Instant,
 }
 
 #[derive(Default)]
-pub(super) struct Update {
+pub(in super::super) struct Update {
     pub purchases: Vec<Purchase>,
+    /// (unit id, stars), after any new match in this batch.
+    pub stars: Vec<(String, u8)>,
+    pub new_match: bool,
     pub delays: Vec<(String, i64)>,
     pub scouting: bool,
     pub choosing: bool,
@@ -206,7 +219,7 @@ pub(super) struct Observation {
     pub delays: Vec<(String, i64)>,
 }
 
-pub(super) struct ClientLog {
+pub(in super::super) struct ClientLog {
     _stop: Sender<()>,
     messages: Receiver<Message>,
     scouting_since: Option<Instant>,
@@ -214,7 +227,7 @@ pub(super) struct ClientLog {
 }
 
 impl ClientLog {
-    pub(super) fn start() -> Option<Self> {
+    pub(in super::super) fn start() -> Option<Self> {
         let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"TFT\Saved\Logs\TFT.log");
         let (stop, closed) = mpsc::channel();
         let (tx, messages) = mpsc::sync_channel(64);
@@ -241,7 +254,7 @@ impl ClientLog {
         Self { _stop: stop, messages, scouting_since: None, choosing_since: None }
     }
 
-    pub(super) fn poll(&mut self) -> Update {
+    pub(in super::super) fn poll(&mut self) -> Update {
         let mut update = Update::default();
         let now = Instant::now();
         for message in self.messages.try_iter() {
@@ -258,13 +271,17 @@ impl ClientLog {
             // Allow a little clock jitter, never a timestamp from the future.
             if delay < -50 { continue; }
             let age = Duration::from_millis(delay.max(0) as u64) + now.saturating_duration_since(read);
-            if age > MAX_PHASE_AGE { continue; }
             let Some(when) = now.checked_sub(age) else { continue };
             match event {
                 Event::Purchase(unit) if age <= MAX_BUY_AGE => {
                     update.purchases.push(Purchase { unit, when });
                 }
-                Event::Augment(phase) => {
+                Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => update.stars.push((unit, stars)),
+                Event::NewMatch if age <= MAX_STATE_AGE => {
+                    update.stars.clear();
+                    update.new_match = true;
+                }
+                Event::Augment(phase) if age <= MAX_PHASE_AGE => {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
                     self.scouting_since = phase.hidden.then_some(when);
@@ -295,6 +312,11 @@ pub(super) fn buy(unit: &str) -> String {
 }
 
 #[cfg(test)]
+pub(super) fn star_up(unit: &str, stars: u8) -> String {
+    format!("Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.StarUp.{stars}Star] x[TFTCharacter_2147234722 {{{unit}}}] x")
+}
+
+#[cfg(test)]
 pub(super) fn augment(flags: [u8; 6]) -> String {
     let [ready, count, received, displayed, hidden, expected] = flags;
     format!("TFTAugmentPlayerSubsystem_4: Augment choice x ChoicesReady[{ready}] ChoiceCount[{count}] ReceivedChoices[{received}] x WidgetDisplayed[{displayed}] WasViewHiddenByScouting[{hidden}] SelectionExpected[{expected}]")
@@ -313,14 +335,14 @@ mod tests {
         assert_eq!(event(&buy("DA_Akali_TrueDamage19")), Some(Event::Purchase(Some("DA_Akali_TrueDamage19".into()))));
         assert_eq!(event(&buy("not a unit")), Some(Event::Purchase(None)));
         assert_eq!(event(&buy("DA_Ahri19").replace("AC_VO_Action_Shop", "AC_VO_Other")), None);
-        for stars in ["2Star", "3Star"] {
-            assert_eq!(event(&format!("TFTAudioEventSubsystem: [Audio.Event.VO.Unit.StarUp.{stars}]")), Some(Event::StarUp));
+        for stars in [2, 3] {
+            assert_eq!(event(&star_up("DA_Ahri19", stars)), Some(Event::StarUp { unit: "DA_Ahri19".into(), stars }));
         }
         let Some(Event::Augment(phase)) = event(&augment([1, 3, 1, 0, 0, 1])) else { panic!("augment") };
         assert!(phase.choosing() && !phase.hidden);
         let Some(Event::Augment(idle)) = event(&augment([1, 0, 0, 0, 0, 0])) else { panic!("augment") };
         assert!(!idle.choosing());
-        assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), None);
+        assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), Some(Event::NewMatch));
         assert!(parse(b"[bad][1]TFT: x").is_none());
     }
 
@@ -337,6 +359,18 @@ mod tests {
             assert_eq!(update.delays.len(), 1);
             assert!((update.delays[0].1 - age).abs() < 100);
         }
+    }
+
+    #[test]
+    fn a_new_match_drops_the_stars_before_it() {
+        let update = ClientLog::fake(&[
+            line(3_000, &star_up("DA_Old19", 2)),
+            line(2_000, "TFTShopPlayerSubsystem_1: TrySetupShop"),
+            line(1_000, &star_up("DA_Ahri19", 3)),
+            line(60_000, &star_up("DA_History19", 2)),
+        ]).poll();
+        assert!(update.new_match);
+        assert_eq!(update.stars, [("DA_Ahri19".to_string(), 3)]);
     }
 
     #[test]
