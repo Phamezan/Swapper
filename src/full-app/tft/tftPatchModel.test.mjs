@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { classifyTftChange, entryIcon, isPrismatic, labelStats, matchNamed, splitUnit, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail, unitOrder } from "./tftPatchModel.ts";
+import { classifyTftChange, entryIcon, isPrismatic, labelStats, matchNamed, splitUnit, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail, unitOrder, cardWidth, fitLines } from "./tftPatchModel.ts";
 
 const assets = {
   champions: {
@@ -250,4 +250,20 @@ test("units group by cost tier, each tier's note ahead of its cards", () => {
   const note = (name, cost) => ({ name, cost, context: null, notes: [], groups: [], editorial: true });
   const order = unitOrder([unit("Five", 5), note("5-COST + UNITS"), unit("Two", 2), note("Set Mechanic"), note("2-cost units", 2), unit("Seven", 7)], null);
   assert.deepEqual(order.map(row => [row.index, row.tier]), [[3, 0], [4, 2], [2, 2], [1, 5], [0, 5], [5, 5]]);
+});
+
+test("a card asks for more width with longer values or more rows", () => {
+  const entry = (...lines) => ({ name: "Unit", context: null, notes: [], groups: [{ title: null, lines }] });
+  const line = (before, after) => ({ label: "Damage", before, after, text: null });
+  const short = cardWidth(entry(line("60%", "45%")), true);
+  const long = cardWidth(entry(line("180/270/450/800 AD", "195/290/475/825 AD")), true);
+  const rows = cardWidth(entry(...Array(4).fill(line("180/270/450/800 AD", "195/290/475/825 AD"))), true);
+  assert.ok(short < long && long < rows);
+  assert.equal(cardWidth(entry(...Array(9).fill(line("1", "2"))), false), 2000);
+});
+
+test("cards break into even lines that fill the width", () => {
+  assert.deepEqual(fitLines([300, 300, 250, 250], 896, 12), [442, 442, 442, 442]);
+  assert.deepEqual(fitLines([2000, 250], 896, 12), [896, 896]);
+  assert.deepEqual(fitLines([250, 250, 250], 896, 12), [290, 290, 290]);
 });

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,11 @@ import { SOURCE_ICONS, type Assets } from "./model";
 import { CardTip, cardFor, type CardKind } from "./TftHoverCard";
 import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, labelStats, rewardParts, splitUnit, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail, unitOrder,
+  cardWidth, classifyTftChange, entryAnchor, fitLines, entryIcon, isPrismatic, labelStats, rewardParts, splitUnit, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail, unitOrder,
   type DevNote, type StatKey, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
 } from "./tftPatchModel";
 import { STAT_ICONS } from "./statIcons";
+import { NoteScope, NoteShelf, NoteToggle, shelfId, useNotes } from "./TftDevNote";
 import "../patch-notes.css";
 import "../patch-overview.css";
 import "./tft-patch-notes.css";
@@ -24,14 +25,15 @@ const KIND_LABEL: Record<ChangeKind, string> = { buff: "Buff", nerf: "Nerf", adj
 const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adjust: "↔" };
 const OVERVIEW_SYMBOL: Record<ChangeKind, string> = { buff: "▲", nerf: "▼", adjust: "↻" };
 const KIND_OF: Record<string, CardKind> = { Units: "unit", Traits: "trait", Items: "item", Augments: "augment" };
-// Sections drawn as compact cards in a grid; the rest keep the full-width article.
-const GRID_OF: Record<string, string> = { Units: "is-units", Traits: "is-tiles", Items: "is-tiles" };
+// Sections drawn as rows of content-sized cards; the rest keep the full-width article.
+const CARD_SECTIONS = new Set(["Units", "Traits", "Augments", "Items", "Systems"]);
+const CARD_GAP = 12;
 const STAT_NAMES: Record<StatKey, string> = {
   hp: "Health", ar: "Armor", mr: "Magic resist", ad: "AD", ap: "AP", as: "Attack speed", crit: "Crit chance",
   mana: "Mana", manaRegen: "Mana regen", ov: "Omnivamp", dr: "Durability",
 };
 // Past this many characters a value no longer fits beside its label.
-const WIDE_VALUE = 14;
+const WIDE_VALUE = 28;
 // A trait quest article borrows an augment's catalog entry, so augments are the second table to try.
 const patchCard = (kind: CardKind, id: string | undefined, assets: Assets | null) => cardFor(kind, id, assets) ?? cardFor("augment", id, assets);
 const GROUPS = [
@@ -142,26 +144,10 @@ export default function TftPatchNotes() {
               <Collapsible.Trigger asChild><Button variant="ghost" className="pn-bugfix-toggle">Bug fixes</Button></Collapsible.Trigger>
               <Collapsible.Content><DevNotes notes={section.devNotes} /><ul className="pn-bugfix-list">{bugfixLines(section).map((text, index) => <li key={index}><WrenchIcon size={18} className="pn-bugfix-wrench" /><span>{text}</span></li>)}</ul></Collapsible.Content>
             </Collapsible.Root>;
-            const named = section.entries.filter(entry => entry.name);
+            const named = section.entries.filter(entry => entry.name && !isNoteOnly(entry));
             return <section key={section.title} id={sectionId(section.title)} className="pn-section" aria-labelledby={`${sectionId(section.title)}-title`} tabIndex={-1}>
               <h2 id={`${sectionId(section.title)}-title`} className="pn-section-title">{section.title}<span>{named.length || ""}</span></h2>
-              <div className={`pn-cards ${GRID_OF[section.title] ?? ""}`}>
-                <DevNotes notes={section.devNotes} />
-                {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
-                  {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
-                </article>}
-                {(section.title === "Units" ? unitOrder(section.entries, patchAssets) : section.entries.map((entry, index) => ({ entry, index, tier: 0 }))).map(({ entry, index, tier }, row, rows) => <Fragment key={index}>
-                  {tier > 0 && tier !== rows[row - 1]?.tier && <h3 className="pn-section-title tft-pn-tier" data-cost={tier}>{tier === 5 ? "5-cost +" : `${tier}-cost`} units<span>{rows.filter(other => other.tier === tier && !other.entry.editorial).length}</span></h3>}
-                  {section.title !== "Units" && entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
-                    && <h3 className="tft-pn-subheading">{entry.heading}</h3>}
-                  {GRID_OF[section.title] && entry.name && !entry.editorial && entry.groups.length > 0
-                    ? <ChangeCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />
-                    : entry.editorial && entry.devNotes?.length && !entry.context && !entry.notes.length && !entry.groups.length && !entry.names?.length
-                    // Commentary with no card of its own is a quiet note under its title.
-                    ? <DevNotes notes={entry.devNotes} />
-                    : <EntryCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />}
-                </Fragment>)}
-              </div>
+              <SectionBody section={section} assets={patchAssets} />
             </section>;
           })}
         </div>
@@ -323,7 +309,7 @@ function StatIcons({ stats }: { stats: StatKey[] }) {
 }
 
 /** `icons` draws named stats and AD/AP units as their icons. */
-function ChangeLine({ line, group, icons }: { line: TftLine; group: string | null; icons?: boolean }) {
+function ChangeLine({ line, group, icons, action }: { line: TftLine; group: string | null; icons?: boolean; action?: ReactNode }) {
   if (line.before == null || line.after == null) {
     // Older saved notes contain label/after pairs even for prose, including quoted colons.
     const text = line.text ?? (line.label && line.after
@@ -339,7 +325,7 @@ function ChangeLine({ line, group, icons }: { line: TftLine; group: string | nul
   const label = icons && line.label ? labelStats(line.label) : { text: line.label, stats: [] };
   const after = rewardParts(to.value);
   return <>
-    {line.label && <span className="pn-line-label">{label.text}<StatIcons stats={label.stats.filter(stat => !toStats.includes(stat))} /></span>}
+    {line.label && <span className="pn-line-label"><span>{label.text}<StatIcons stats={label.stats.filter(stat => !toStats.includes(stat))} /></span>{action}</span>}
     <span className="pn-change">
       <span className="pn-before"><span className="pn-sr">Before: </span><RewardText parts={rewardParts(from.value)} /><StatIcons stats={fromStats} /></span>
       <span className="pn-arrow" aria-hidden>→</span>
@@ -366,41 +352,153 @@ function AbilityBadge({ name, icon }: { name: string; icon?: string | null }) {
   </p>;
 }
 
-/** Unit card or trait/item tile: identity, one row per change, then Riot's reasoning. */
-function ChangeCard({ id, section, entry, assets }: { id: string; section: string; entry: TftEntry; assets: Assets | null }) {
+/** The flow's width, and `open`'s shelf placed after the last card sharing its line. */
+function useCardFlow(open: string | null) {
+  const flow = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const box = flow.current;
+    if (!box) return;
+    const measure = () => setRoom(box.clientWidth);
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const box = flow.current;
+    if (!box || !open) return;
+    const cards = [...box.querySelectorAll<HTMLElement>(":scope > .tft-pn-card")];
+    const card = cards.find(card => card.id === open);
+    const shelf = box.querySelector<HTMLElement>(`:scope > #${CSS.escape(shelfId(open))}`);
+    if (!card || !shelf) return;
+    const place = () => {
+      const line = cards.filter(other => other.offsetTop === card.offsetTop);
+      const last = line[line.length - 1] ?? card;
+      shelf.style.order = String(Number(last.style.order) + 1);
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, [open, room]);
+  return { flow, room };
+}
+
+const isCard = (section: string, entry: TftEntry) => CARD_SECTIONS.has(section) && !!entry.name && !entry.editorial && entry.groups.length > 0;
+
+/** Each card's flex basis, fitted per run: a heading or article between cards always starts a new line. */
+function cardBases(section: string, rows: Row[], room: number) {
+  const bases = new Map<number, number>();
+  let run: Row[] = [];
+  const flush = () => {
+    fitLines(run.map(row => cardWidth(row.entry, section === "Units")), room, CARD_GAP).forEach((basis, i) => bases.set(run[i].index, basis));
+    run = [];
+  };
+  rows.forEach(row => {
+    const headed = section !== "Units" && row.entry.heading !== rows[row.index - 1]?.entry.heading;
+    if (headed || !isCard(section, row.entry)) flush();
+    if (isCard(section, row.entry)) run.push(row);
+  });
+  flush();
+  return bases;
+}
+
+type Row = { entry: TftEntry; index: number; tier: number };
+
+/** A note with no card of its own: nothing to show but Riot's reasoning. */
+const isNoteOnly = (entry: TftEntry) => !!entry.editorial && !!entry.devNotes?.length && !entry.context && !entry.notes.length && !entry.groups.length && !entry.names?.length;
+
+function SectionBody({ section, assets }: { section: TftNotes["sections"][number]; assets: Assets | null }) {
+  const rows: Row[] = section.title === "Units" ? unitOrder(section.entries, assets)
+    : section.entries.map((entry, index) => ({ entry, index, tier: 0 }));
+  const tiers = [...new Set(rows.map(row => row.tier))];
+  return <NoteScope>
+    <div className="pn-cards">
+      <DevNotes notes={section.devNotes} />
+      {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
+        {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
+      </article>}
+      {tiers.map(tier => <Tier key={tier} tier={tier} section={section} rows={rows.filter(row => row.tier === tier)} assets={assets} />)}
+    </div>
+  </NoteScope>;
+}
+
+function Tier({ tier, section, rows, assets }: { tier: number; section: TftNotes["sections"][number]; rows: Row[]; assets: Assets | null }) {
+  const { open } = useNotes();
+  const { flow, room } = useCardFlow(open);
+  const bases = cardBases(section.title, rows, room);
+  // Commentary shared by several units sits behind a button on the tier heading.
+  const shared = tier > 0 ? rows.filter(row => isNoteOnly(row.entry)).flatMap(row => row.entry.devNotes ?? []) : [];
+  const names = shared.length === 1 ? /^([^:.!?]{2,60}):\s/.exec(shared[0].text)?.[1] : undefined;
+  const title = `${tier === 5 ? "5-cost +" : `${tier}-cost`} units`;
+  const noteId = `${sectionId(section.title)}-tier-${tier}`;
+  return <>
+    {tier > 0 && <div className="tft-pn-tierhead">
+      <h3 className="pn-section-title tft-pn-tier" data-cost={tier}>{title}<span>{rows.filter(row => !row.entry.editorial).length}</span></h3>
+      {shared.length > 0 && <NoteToggle id={noteId} label={names ? `${names} dev note` : "Dev note"} subject={title} />}
+    </div>}
+    {shared.length > 0 && <NoteShelf id={noteId} title={names ?? title} notes={shared} />}
+    <div ref={flow} className={`tft-pn-flow${section.title === "Units" ? " is-units" : ""}`}>
+      {rows.map(({ entry, index }, row) => {
+        const id = entryAnchor(section.title, index);
+        const heading = section.title !== "Units" && entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
+          && <h3 className="tft-pn-subheading" style={{ order: row * 2 }}>{entry.heading}</h3>;
+        if (isCard(section.title, entry)) {
+          return <Fragment key={index}>{heading}<ChangeCard id={id} order={row * 2} basis={bases.get(index) ?? 0} section={section.title} entry={entry} assets={assets} /></Fragment>;
+        }
+        if (tier > 0 && isNoteOnly(entry)) return null;
+        return <Fragment key={index}>{heading}<div className="tft-pn-full" style={{ order: row * 2 }}>
+          {isNoteOnly(entry) ? <DevNotes notes={entry.devNotes} /> : <EntryCard id={id} section={section.title} entry={entry} assets={assets} />}
+        </div></Fragment>;
+      })}
+    </div>
+  </>;
+}
+
+/** Identity and one row per change. Riot's reasoning opens in a shelf under the card's line. */
+function ChangeCard({ id, order, basis, section, entry, assets }: { id: string; order: number; basis: number; section: string; entry: TftEntry; assets: Assets | null }) {
+  const { open } = useNotes();
   const icon = entryIcon(section, entry, assets);
   const kind = classifyTftChange(entry);
   const prismatic = isPrismatic(entry);
-  const ability = section === "Units" && icon.id ? assets?.champion_cards?.[icon.id] : undefined;
-  const lines = entry.groups.flatMap(group => group.lines);
-  const wide = section !== "Units" && (entry.notes.length > 0 || lines.some(line => Math.max(line.text?.length ?? 0, line.before?.length ?? 0, line.after?.length ?? 0) > WIDE_VALUE * 2));
-  // Riot opens a note with "Name:", which the card header already says.
-  const reasons: DevNote[] = [...(entry.context ? [{ text: entry.context }] : []), ...(entry.devNotes ?? [])]
-    .map(note => note.text.startsWith(`${entry.name}: `) ? { ...note, text: note.text.slice(entry.name.length + 2) } : note);
-  const Heading = entry.heading && section !== "Units" ? "h4" : "h3";
-  return <article id={id} className={`pn-entry tft-pn-card is-${kind}${wide ? " is-wide" : ""}`} tabIndex={-1} aria-label={entry.name}>
-    <header className="tft-pn-card-head">
-      <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} name={entry.name} card={patchCard(KIND_OF[section], icon.id, assets)} />
-      <div className="tft-pn-card-title">
-        <Heading className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</Heading>
-        <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>
-        {section === "Units" && icon.cost && <span className="tft-pn-cost"><RewardText parts={rewardParts(`${icon.cost}-cost`)} /></span>}
+  const unit = section === "Units";
+  const ability = unit && icon.id ? assets?.champion_cards?.[icon.id] : undefined;
+  const reasons: DevNote[] = [...(entry.context ? [{ text: entry.context }] : []), ...(entry.devNotes ?? [])];
+  const toggle = reasons.length > 0 && <NoteToggle id={id} subject={entry.name} />;
+  // On a unit the button shares the first stat's label line.
+  const host = unit ? entry.groups.flatMap(group => group.lines).find(line => line.label && line.before != null && line.after != null) : undefined;
+  const Heading = entry.heading && !unit ? "h4" : "h3";
+  const mark = (card: boolean) => <Mark icon={icon.url} cost={unit ? icon.cost : null} trait={section === "Traits" && !prismatic}
+    name={card ? entry.name : undefined} card={card ? patchCard(KIND_OF[section], icon.id, assets) : undefined} />;
+  const style = { order, "--tft-basis": basis } as CSSProperties;
+  return <>
+    <article id={id} style={style} className={`pn-entry tft-pn-card is-${kind}${open === id ? " is-open" : ""}`} tabIndex={-1} aria-label={entry.name}>
+      <header className="tft-pn-card-head">
+        {mark(true)}
+        <div className="tft-pn-card-title">
+          <Heading className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</Heading>
+          <div className="tft-pn-kind">
+            <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>
+            {unit && icon.cost && <span className="tft-pn-cost"><RewardText parts={rewardParts(`${icon.cost}-cost`)} /></span>}
+          </div>
+        </div>
+        {ability?.ability_name && <AbilityBadge name={ability.ability_name} icon={ability.ability_icon} />}
+        {!unit && toggle}
+      </header>
+      <div className="tft-pn-card-body">
+        {entry.groups.map((group, index) => <div key={index}>
+          {group.title && <p className="tft-pn-group-title">{group.title}</p>}
+          <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className={`tft-pn-row${isWideLine(line) ? " is-wide" : ""}`}>
+            <ChangeLine line={line} group={group.title} icons action={line === host ? toggle : undefined} />
+          </li>)}</ul>
+        </div>)}
+        {entry.notes.map((note, index) => <p key={index} className="tft-pn-row is-wide pn-line-text">{note}</p>)}
+        {unit && !host && toggle && <div className="tft-pn-note-end">{toggle}</div>}
       </div>
-      {ability?.ability_name && <AbilityBadge name={ability.ability_name} icon={ability.ability_icon} />}
-    </header>
-    <div className="tft-pn-card-body">
-      {entry.groups.map((group, index) => <div key={index}>
-        {group.title && <p className="tft-pn-group-title">{group.title}</p>}
-        <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className={`tft-pn-row${isWideLine(line) ? " is-wide" : ""}`}>
-          <ChangeLine line={line} group={group.title} icons />
-        </li>)}</ul>
-      </div>)}
-      {entry.notes.map((note, index) => <p key={index} className="tft-pn-row is-wide pn-line-text">{note}</p>)}
-    </div>
-    {reasons.length > 0 && <div className="tft-pn-reason">
-      {reasons.map((note, index) => <p key={index}><span className="pn-sr">Dev note: </span>{note.text}{note.designer && <cite>{note.designer}</cite>}</p>)}
-    </div>}
-  </article>;
+    </article>
+    {reasons.length > 0 && <NoteShelf id={id} title={entry.name} art={mark(false)} notes={reasons} />}
+  </>;
 }
 
 function EntryCard({ id, section, entry, assets }: { id: string; section: string; entry: TftEntry; assets: Assets | null }) {

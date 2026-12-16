@@ -272,11 +272,12 @@ where
 
 // Reparse saved articles when online, while keeping legacy notes available offline.
 fn article_key(patch: &str) -> String {
-    format!("v6:{patch}")
+    format!("v7:{patch}")
 }
 
 fn cached_article(patch: &str) -> Option<crate::runes::cache::Cached<TftNotes>> {
     cache().lookup(&article_key(patch))
+        .or_else(|| cache().lookup(&format!("v6:{patch}")))
         .or_else(|| cache().lookup(&format!("v5:{patch}")))
         .or_else(|| cache().lookup(&format!("v4:{patch}")))
         .or_else(|| cache().lookup(&format!("v3:{patch}")))
@@ -961,7 +962,29 @@ impl Doc {
                     lines.push(line);
                 }
             } else {
-                let nested = child.nested.iter().filter_map(|leaf| line_of(&leaf.text)).collect::<Vec<_>>();
+                let mut nested = Vec::new();
+                for leaf in &child.nested {
+                    if leaf.nested.is_empty() {
+                        nested.extend(line_of(&leaf.text));
+                        continue;
+                    }
+                    // "Gold Per Kill:" heads its own values one level further down.
+                    let head = patch_notes::clean_text(&leaf.text);
+                    let head = head.trim_end_matches(':').trim();
+                    // A full sentence with sub-points is its own line, not their heading.
+                    if head.ends_with(['.', '!', '?']) {
+                        nested.extend(line_of(&leaf.text));
+                        nested.extend(leaf.nested.iter().filter_map(|deep| line_of(&deep.text)));
+                        continue;
+                    }
+                    for mut line in leaf.nested.iter().filter_map(|deep| line_of(&deep.text)) {
+                        match &line.text {
+                            Some(text) => line.text = Some(format!("{head}: {text}")),
+                            None => line.label = Some(line.label.map_or_else(|| head.to_string(), |label| format!("{head}, {label}"))),
+                        }
+                        nested.push(line);
+                    }
+                }
                 if !nested.is_empty() {
                     groups.push(TftGroup { title: Some(cap(&patch_notes::clean_text(&child.text), 80)), lines: nested });
                 }
@@ -1576,5 +1599,21 @@ mod tests {
         assert_eq!(doc.sections[0].entries[0].dev_notes[0].text, format!("Lulu: {}", long.trim()));
         let capped = cap_prose(&"word ".repeat(MAX_PROSE));
         assert!(capped.ends_with("word…") && capped.chars().count() <= MAX_PROSE + 1);
+    }
+
+    #[test]
+    fn values_three_lists_deep_keep_their_heading() {
+        let mut doc = Doc::default();
+        doc.prose_entry("TRAITS", "<ul><li>Illbeats<ul><li>Gold Outputs<ul><li>Gold Chance: 0-18% → 0-24%</li>\
+            <li>Gold Per Kill:<ul><li>Stage 4: 2 → 1</li><li>Stage 6+: 3/4/6 → 2</li></ul></li></ul></li></ul></li></ul>");
+        let lines = &doc.sections[0].entries[0].groups[0].lines;
+        assert_eq!(lines.iter().filter_map(|line| line.label.as_deref()).collect::<Vec<_>>(), ["Gold Chance", "Gold Per Kill, Stage 4", "Gold Per Kill, Stage 6+"]);
+        assert_eq!(lines[1].after.as_deref(), Some("1"));
+
+        let mut doc = Doc::default();
+        doc.prose_entry("SYSTEMS", "<ul><li>Augments<ul><li>Pandora's Bench<ul><li>Odds now match the pool.:<ul>\
+            <li>Empty units can no longer be rolled.</li></ul></li></ul></li></ul></li></ul>");
+        let texts = doc.sections[0].entries[0].groups[0].lines.iter().filter_map(|line| line.text.as_deref()).collect::<Vec<_>>();
+        assert_eq!(texts, ["Odds now match the pool.:", "Empty units can no longer be rolled."]);
     }
 }
