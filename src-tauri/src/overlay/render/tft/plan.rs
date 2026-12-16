@@ -610,10 +610,11 @@ impl Panel {
             }
             Provider(_) if self.tab == Tab::Items => (),
             Provider(source) => {
-                self.query.clear();
+                // A comp search carries over: the new source's list is searched again.
                 if self.tab == Tab::Comps {
                     self.comp_source = Some(source);
                 } else {
+                    self.query.clear();
                     self.aug_source = Some(source);
                 }
                 self.offsets[self.tab as usize] = 0;

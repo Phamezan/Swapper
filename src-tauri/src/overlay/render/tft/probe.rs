@@ -1078,6 +1078,42 @@ fn explorer_patch_live_probe() {
 }
 
 #[test]
+#[ignore = "Live providers: comp search across a source switch. Needs SWAPPER_DATA_DIR."]
+fn comp_search_live_probe() {
+    let root = std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch data folder");
+    let dir = Path::new(&root).join("shots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let bg = backdrop(game);
+    let mut r = Renderer::create_window(true, false).unwrap();
+    let mut input = Input::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, ..Default::default() });
+    p.act(Action::Open(Tab::Comps), None, false);
+    let mut save = |p: &mut Panel, label: &str| {
+        present(&mut r, p, &mut input, game).unwrap();
+        shot(&dir.join(format!("{label}.png")), game, &bg, &r, p);
+    };
+    p.act(Action::Provider(Source::LaCasita), None, false);
+    p.query = "heartsteel".into();
+    save(&mut p, "casita-heartsteel");
+    p.act(Action::Provider(Source::Experimental), None, false);
+    p.query = "heartsteel".into();
+    save(&mut p, "experimental-heartsteel");
+    p.act(Action::Provider(Source::LaCasita), None, false);
+    assert_eq!(p.query, "heartsteel");
+    save(&mut p, "casita-after-experimental");
+    p.act(Action::Overview(true), None, false);
+    save(&mut p, "casita-heartsteel-grid");
+    r.hide();
+}
+
+#[test]
 #[ignore = "Explorer stand-in probe saving screenshots at 1080p and 1440p"]
 fn explorer_probe() {
     use stats::{Edit, Picker, View};
@@ -2025,6 +2061,26 @@ fn search_clear_action_resets_query_and_offset() {
     assert_eq!(p.query, "");
     assert!(!p.search_selected);
     assert_eq!(p.offsets[Tab::Explorer as usize], 0);
+}
+
+#[test]
+fn comp_search_survives_a_source_switch() {
+    let mut p = Panel::default();
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.query = "heartsteel".into();
+    p.offsets[Tab::Comps as usize] = 4;
+    let switch = Action::Provider(Source::LaCasita);
+    assert!(keeps_search(&p, &switch), "typing must carry on after the click");
+    p.act(switch, None, false);
+    assert_eq!((p.query.as_str(), p.comp_source), ("heartsteel", Some(Source::LaCasita)));
+    assert_eq!(p.offsets[Tab::Comps as usize], 0);
+    // Augments keeps its old behaviour.
+    p.act(Action::Open(Tab::Augments), None, false);
+    p.query = "gold".into();
+    let switch = Action::Provider(Source::TftAcademy);
+    assert!(!keeps_search(&p, &switch));
+    p.act(switch, None, false);
+    assert_eq!(p.query, "");
 }
 
 #[test]

@@ -3,9 +3,10 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
-import { Art, CarryLayer, TraitChip } from "./TftBoard";
+import { Art, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { DifficultyChip } from "./TftCompDetail";
 import {
+  tierGroup,
   assetName, carries, compChangeChip, planLabel, styleHint, styleIcon, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
@@ -39,6 +40,12 @@ function StripStats({ comp }: { comp: Comp }) {
       <strong>{comp.pick_rate!.toFixed(2)}</strong>
     </div>}
   </div>;
+}
+
+/** The row's own tier, for search results, which have no tier headings. */
+export function RankedTier({ comp }: { comp: Comp }) {
+  const tier = tierGroup(comp);
+  return <span className="tft-ranked-tier" role="img" aria-label={tier === "X" ? "Situational tier" : `${tier} tier`}><TierCrest tier={tier} /></span>;
 }
 
 export function CompChangeChip({ comp }: { comp: Comp }) {
@@ -92,7 +99,7 @@ function StripPlan({ comp }: { comp: Comp }) {
   </Tooltip>;
 }
 
-export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selected = false, onSelect, onOpen, onPin }: {
+export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selected = false, rankedTier = false, onSelect, onOpen, onPin }: {
   group: CompGroup;
   assets?: Assets;
   pinned: boolean;
@@ -100,6 +107,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selecte
   fit?: Fit;
   fitNote?: string;
   selected?: boolean;
+  rankedTier?: boolean;
   onSelect: (comp: Comp) => void;
   onOpen: (comp: Comp) => void;
   onPin: (id: string) => void;
@@ -119,6 +127,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selecte
       </div>
       <div className="tft-strip-body">
         <div className="tft-strip-title">
+          {rankedTier && <RankedTier comp={comp} />}
           <h3 className="tft-strip-name">{comp.name}</h3>
           <CompChangeChip comp={comp} />
           {extraVariants.length > 0 && <button type="button" className="tft-var-toggle"
