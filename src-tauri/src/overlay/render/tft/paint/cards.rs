@@ -261,7 +261,7 @@ impl Canvas<'_> {
                 hint = if p.units.iter().any(|u| u.api_name == *id) {
                     "Click to remove from the board"
                 } else if p.board_full() {
-                    "Board full (10/10)"
+                    "Board full"
                 } else {
                     "Click to add or drag onto a hex"
                 }
