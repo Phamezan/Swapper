@@ -672,7 +672,7 @@ export default function TftComps() {
         <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
           {tiers.map(({ tier, groups: rows }, index) => {
             const label = tierLabel(tier, source);
-            return <section className="tft-tier tft-strip-tier" role="group" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
+            return <section className="tft-tier tft-strip-section" role="group" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
               <div className="tft-tier-tint" aria-hidden />
               <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
                 <small>{source}</small>
