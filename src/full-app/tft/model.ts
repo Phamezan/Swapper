@@ -164,6 +164,22 @@ export function carries(comp: Comp) {
   return (main ? [main, ...itemized] : itemized).slice(0, 3);
 }
 
+/** Itemized real champions for the quick-look panel: main carry first, then most items first. */
+export function itemHolders(comp: Comp, assets?: Assets): Unit[] {
+  const mainIndex = comp.units.findIndex(unit => unit.api_name === comp.main_champion);
+  return comp.units
+    .map((unit, index) => ({ unit, index }))
+    .filter(({ unit }) => unit.items.length > 0 && !isProp(unit.api_name, assets))
+    .sort((a, b) => {
+      const aMain = a.index === mainIndex ? 0 : 1;
+      const bMain = b.index === mainIndex ? 0 : 1;
+      if (aMain !== bMain) return aMain - bMain;
+      if (b.unit.items.length !== a.unit.items.length) return b.unit.items.length - a.unit.items.length;
+      return a.index - b.index;
+    })
+    .map(({ unit }) => unit);
+}
+
 export const STYLE_FILTERS = [
   { id: "fast8", label: "Fast 8", mark: "8", icon: "boost", hint: "Fast 8. Level to 8, then roll for a 4-cost carry." },
   { id: "fast9", label: "Fast 9", mark: "9", icon: "boost", hint: "Fast 9. Level to 9 for a 5-cost carry." },
@@ -390,6 +406,35 @@ export function compGroups(comps: Comp[]): CompGroup[] {
 /** All comp groups for a tier, without default truncation. */
 export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
   return groups.filter(group => tierGroup(group.comp) === tier);
+}
+
+/** Tiers present in `groups`, in tier order. */
+export function presentTiers(groups: readonly CompGroup[]): Tier[] {
+  const present = new Set(groups.map(group => tierGroup(group.comp)));
+  return TIERS.filter(tier => present.has(tier));
+}
+
+/** Keeps a selected tier while it is still present; otherwise falls back to All (null). */
+export function activeTierFilter(filter: Tier | null, groups: readonly CompGroup[]): Tier | null {
+  if (!filter) return null;
+  return presentTiers(groups).includes(filter) ? filter : null;
+}
+
+export function tierFilterGroups(groups: readonly CompGroup[], tier: Tier | null): CompGroup[] {
+  return tier ? groups.filter(group => tierGroup(group.comp) === tier) : [...groups];
+}
+
+export type PreviewSelection = { group: CompGroup; comp: Comp };
+
+/** Keeps the selected comp when it is still visible, else selects the first visible group. */
+export function previewSelection(groups: readonly CompGroup[], selectedId: string | null): PreviewSelection | null {
+  if (!groups.length) return null;
+  for (const group of groups) {
+    if (selectedId && group.comp.id === selectedId) return { group, comp: group.comp };
+    const variant = selectedId ? group.variants.find(row => row.id === selectedId) : undefined;
+    if (variant) return { group, comp: variant };
+  }
+  return { group: groups[0], comp: groups[0].comp };
 }
 
 /** The catalog lists board props at cost 0. A unit it does not list yet still shows, as on the board. */

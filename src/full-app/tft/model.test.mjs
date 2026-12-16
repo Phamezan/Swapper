@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, sortExperimentalGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -512,4 +512,50 @@ test("Experimental source is untiered and sorts flat newest-first by found_at th
   assert.deepEqual(compChangeChip(sorted[1].comp), {
     kind: "new", label: "New", ariaLabel: "New comp", prevTier: null,
   });
+});
+
+test("item holders put the main carry first, most items next, keep order on ties and skip board props", () => {
+  const row = {
+    ...comp("hold", "Holders", "A", []),
+    main_champion: "main",
+    units: [
+      { api_name: "side-one", stars: null, items: ["a"], board_index: null },
+      { api_name: "tank-two", stars: null, items: ["a", "b"], board_index: null },
+      { api_name: "main", stars: null, items: ["a"], board_index: null },
+      { api_name: "side-two", stars: null, items: ["a"], board_index: null },
+      { api_name: "props", stars: null, items: ["a"], board_index: null },
+    ],
+  };
+  const assets = { set: 19, champions: {}, items: {}, traits: {}, augments: {}, champion_costs: { props: 0 }, champion_traits: {}, trait_breakpoints: {}, trait_colors: {}, item_traits: {} };
+  assert.deepEqual(itemHolders(row, assets).map(unit => unit.api_name), ["main", "tank-two", "side-one", "side-two"]);
+  assert.deepEqual(itemHolders({ ...row, main_champion: null }, assets).map(unit => unit.api_name), ["tank-two", "side-one", "main", "side-two"]);
+});
+
+test("preview selection keeps a visible comp or variant and falls back to the first visible group", () => {
+  const a = comp("a", "Alpha", "A", unit("v"));
+  const b = { ...comp("b", "Beta", "B", unit("v")), variant_group: "beta", variant_order: 0 };
+  const bAlt = { ...comp("b-alt", "Beta Alt", "B", unit("v")), variant_group: "beta", variant_order: 1 };
+  const groups = compGroups([a, b, bAlt]);
+  assert.equal(previewSelection(groups, null).comp.id, "a");
+  assert.equal(previewSelection(groups, "b-alt").comp.id, "b-alt");
+  assert.equal(previewSelection(groups, "b-alt").group.comp.id, "b");
+
+  const filtered = tierFilterGroups(groups, "B");
+  assert.deepEqual(filtered.map(group => group.comp.id), ["b"]);
+  assert.equal(previewSelection(filtered, "a").comp.id, "b");
+  assert.equal(previewSelection([], "a"), null);
+});
+
+test("tier filter options follow present groups in tier order and a vanished selection falls back to All", () => {
+  const groups = compGroups([
+    comp("c", "Charlie", "C", unit("c")),
+    comp("s", "Sierra", "S", unit("s")),
+    comp("x", "Situational", "X", unit("x")),
+    comp("a", "Alpha", "A", unit("a")),
+  ]);
+  assert.deepEqual(presentTiers(groups), ["S", "A", "C", "X"]);
+  assert.equal(activeTierFilter("A", groups), "A");
+  assert.equal(activeTierFilter("B", groups), null);
+  assert.equal(activeTierFilter(null, groups), null);
+  assert.equal(activeTierFilter("A", groups.filter(group => group.comp.id !== "a")), null);
 });
