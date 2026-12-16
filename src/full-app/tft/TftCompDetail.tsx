@@ -3,11 +3,16 @@ import { Pin } from "lucide-react";
 import { GaugeIcon } from "@/components/icons/gauge-icon";
 import { ChevronLeft, ExternalLink } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
+import {
+  AUGMENT_RATING_SOURCES, groupCompAugments, topCompAugments, totalCompAugments,
+  type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
+} from "./compAugments";
+import { useAugmentRatings } from "./useAugmentRatings";
 import {
   assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, syncBeachPopInstruments, tierGroup,
   type Asset, type Assets, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
@@ -155,6 +160,69 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   </>;
 }
 
+function AugmentSourceSwitch({ value, onChange }: { value: AugmentRatingSource; onChange: (value: AugmentRatingSource) => void }) {
+  return <div className="tft-well tft-aug-source-switch" role="group" aria-label="Augment tier source">
+    {AUGMENT_RATING_SOURCES.map(source => <Tooltip key={source} label={`Tier letters from ${source}`}>
+      <button type="button" className="tft-glyph" aria-pressed={value === source} onClick={() => onChange(source)}>{source}</button>
+    </Tooltip>)}
+  </div>;
+}
+
+function AugmentSource({ value, onChange }: { value: AugmentRatingSource; onChange: (value: AugmentRatingSource) => void }) {
+  return <div className="tft-aug-source"><span>Tiers from</span><AugmentSourceSwitch value={value} onChange={onChange} /></div>;
+}
+
+function AugmentLetter({ tier }: { tier: string | null }) {
+  return <b className={tier ? "tft-aug-letter" : "tft-aug-letter is-unrated"} data-tier={tier ?? undefined} aria-hidden="true">{tier ?? "–"}</b>;
+}
+
+function AugmentLine({ item, assets }: { item: CompAugment; assets?: Assets }) {
+  return <CardTip label={item.name} card={cardFor("augment", item.id, assets)}>
+    <span className="tft-aug-row" tabIndex={0}>
+      <AugmentLetter tier={item.tier} />
+      <Art id={item.id} asset={assets?.augments[item.id]} />
+      <span>{item.name}</span>
+    </span>
+  </CardTip>;
+}
+
+function AugmentPanel({ groups, assets, source, onSource, total, onSeeAll }: {
+  groups: CompAugmentGroup[]; assets?: Assets; source: AugmentRatingSource;
+  onSource: (source: AugmentRatingSource) => void; total: number; onSeeAll: () => void;
+}) {
+  return <section className="tft-panel tft-aug-panel">
+    <header>
+      <h2>Augments</h2>
+      <small>{total} in this guide</small>
+      <AugmentSource value={source} onChange={onSource} />
+    </header>
+    {topCompAugments(groups).map(group => <div className="tft-aug-shelf" key={group.rarity}>
+      <div className="tft-aug-rarity"><i className="tft-aug-rarity-mark" data-rarity={group.rarity} aria-hidden="true" />{group.rarity}</div>
+      <div className="tft-aug-grid">{group.items.map(item => <AugmentLine key={item.id} item={item} assets={assets} />)}</div>
+    </div>)}
+    <div className="tft-aug-foot"><button type="button" className="tft-aug-all" onClick={onSeeAll}>See all {total}</button></div>
+  </section>;
+}
+
+function AugmentFullRow({ item, assets }: { item: CompAugment; assets?: Assets }) {
+  return <CardTip label={item.name} card={cardFor("augment", item.id, assets)}>
+    <span className="tft-aug-full-row" tabIndex={0}>
+      <AugmentLetter tier={item.tier} />
+      <Art id={item.id} asset={assets?.augments[item.id]} />
+      <span className="tft-aug-full-copy"><strong>{item.name}</strong>{item.description && <em>{item.description}</em>}</span>
+    </span>
+  </CardTip>;
+}
+
+function AugmentColumns({ groups, assets }: { groups: CompAugmentGroup[]; assets?: Assets }) {
+  return <div className="tft-aug-columns">
+    {groups.map(group => <section className="tft-aug-column" key={group.rarity} aria-label={`${group.rarity} augments`}>
+      <header><i className="tft-aug-rarity-mark" data-rarity={group.rarity} aria-hidden="true" /><h2>{group.rarity}</h2><small>{group.items.length}</small></header>
+      <div className="tft-aug-full-list">{group.items.map(item => <AugmentFullRow key={item.id} item={item} assets={assets} />)}</div>
+    </section>)}
+  </div>;
+}
+
 export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
   onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
@@ -169,6 +237,25 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
   const carryBuilds = carryBuildOptions(comp);
   const description = comp.description?.trim();
+  const [tab, setTab] = useState<"plan" | "augments">("plan");
+  const [augmentSource, setAugmentSource] = useState<AugmentRatingSource>("TFTAcademy");
+  const ratings = useAugmentRatings();
+  const augmentGroups = useMemo(() => groupCompAugments(comp.augments, assets?.augments, ratings, augmentSource), [comp.augments, assets?.augments, ratings, augmentSource]);
+  const totalAugments = totalCompAugments(augmentGroups);
+  const hasAugments = totalAugments > 0;
+  const tabBase = useId();
+  useEffect(() => { setTab("plan"); }, [comp.id]);
+  useEffect(() => { if (!hasAugments) setTab("plan"); }, [hasAugments]);
+  const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+      : (current + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+    setTab(index === 0 ? "plan" : "augments");
+    buttons[index]?.focus();
+  };
   return <div className="tft-detail" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onBack(); }
   }}>
@@ -187,6 +274,16 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         {pin}
       </>}
     />
+    {hasAugments && <div className="tft-toolbar-main tft-detail-tabs">
+      <div className="tft-tabs" role="tablist" aria-label="Comp sections" onKeyDown={onTabKey}>
+        <button type="button" role="tab" id={`${tabBase}-plan-tab`} aria-selected={tab === "plan"} aria-controls={`${tabBase}-plan`} tabIndex={tab === "plan" ? 0 : -1} className="tft-tab" onClick={() => setTab("plan")}>Board and plan</button>
+        <button type="button" role="tab" id={`${tabBase}-augments-tab`} aria-selected={tab === "augments"} aria-controls={`${tabBase}-augments`} tabIndex={tab === "augments" ? 0 : -1} className="tft-tab" onClick={() => setTab("augments")}>Augments · {totalAugments}</button>
+      </div>
+      {tab === "augments" && <div className="tft-aug-tab-source"><AugmentSource value={augmentSource} onChange={setAugmentSource} /></div>}
+    </div>}
+    {hasAugments && tab === "augments" ? <div id={`${tabBase}-augments`} role="tabpanel" aria-labelledby={`${tabBase}-augments-tab`}>
+      <AugmentColumns groups={augmentGroups} assets={assets} />
+    </div> : <div id={hasAugments ? `${tabBase}-plan` : undefined} role={hasAugments ? "tabpanel" : undefined} aria-labelledby={hasAugments ? `${tabBase}-plan-tab` : undefined}>
     {variants.length > 1 && <div className="tft-variants" role="group" aria-label="Board variations">
       {variants.map(variant => {
         const letter = tierGroup(variant);
@@ -221,11 +318,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
       </div>
       <div className="tft-detail-column">
         <LevelPlans comp={comp} assets={assets} />
-        {comp.augments.length > 0 && <Panel title="Augments" source={comp.source}>
-          <div className="tft-icon-row">{comp.augments.map(id => <CardTip key={id} label={assetName(id, assets?.augments[id])} card={cardFor("augment", id, assets)}>
-            <span tabIndex={0} role="img" aria-label={assetName(id, assets?.augments[id])}><Art id={id} asset={assets?.augments[id]} /></span>
-          </CardTip>)}</div>
-        </Panel>}
+        {hasAugments && <AugmentPanel groups={augmentGroups} assets={assets} source={augmentSource} onSource={setAugmentSource} total={totalAugments} onSeeAll={() => setTab("augments")} />}
         {comp.carousel.length > 0 && <Panel title="Carousel" source={comp.source}>
           <div className="tft-icon-row">{comp.carousel.map((id, index) => <CardTip key={index} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
             <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
@@ -246,5 +339,6 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         </Panel>}
       </div>
     </div>
+    </div>}
   </div>;
 }
