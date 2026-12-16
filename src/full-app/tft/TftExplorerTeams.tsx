@@ -180,7 +180,7 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     return <TftCompDetail comp={detail} assets={assetsFor(detail)} traits={traitRows(detail, assetsFor(detail))} variants={variants}
       onOpen={openDetail} onBack={() => setDetail(null)} onError={setError}
       pin={<PinButton pinned={pin.pinned === detail.id} busy={pin.busy} onPin={() => void pin.togglePin(detail.id)} />}
-      backLabel="Teams" />;
+      backLabel="Teams" hideLevelPlan />;
   }
 
   return <div className="xp-team-shell">

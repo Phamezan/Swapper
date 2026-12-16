@@ -54,7 +54,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const view = views.includes(state.view) ? state.view : views[0];
   const { answer, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
   const rankCounts = useRankCounts(question.patch, question.days);
-  const patches = useExplorerPatches();
+  const { patches, loading: patchesLoading } = useExplorerPatches();
 
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => {
@@ -150,11 +150,27 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const removeSuggestion = subject && item ? { name: assetName(item, assets.items[item]), next: dropHeld(question, subject.id, (subject as UnitTerm).held.length - 1) }
     : last && { name: termName(last, assets), next: dropTerm(question, last) };
   const siteButton = <Button variant="outline" type="button" className="xp-button" onClick={() => openSite(site)}>Open MetaTFT <ExternalLink size={14} /></Button>;
-  const previous = patches && patches.length > 1 ? patches[1] : null;
+  const currentInfo = patches?.[0] ?? null;
+  const previous = patches?.[1] ?? null;
+  const currentLabel = currentInfo ? patchLabel(patchKey(currentInfo)) : null;
+  const previousLabel = previous ? patchLabel(patchKey(previous)) : null;
   const previousKey = previous ? patchKey(previous) : "";
   const previousPatch = question.patch !== PATCH_CURRENT;
   const shownPatch = (answer?.question.patch === question.patch ? answerPatch(answer.question, answer.patch) : null)
     ?? (previousPatch ? patchLabel(question.patch) : null);
+  const patchControl = currentLabel ?
+    <div className="xp-steps xp-patch-steps" role="group" aria-label="Patch" aria-busy={patchesLoading || undefined}>
+      <button type="button" aria-pressed={!previousPatch} disabled={patchesLoading} onClick={() => choosePatch(PATCH_CURRENT)}>{currentLabel}</button>
+      {previousLabel
+        ? <button type="button" aria-pressed={previousPatch} disabled={patchesLoading} onClick={() => choosePatch(previousKey)}>{previousLabel}</button>
+        : <button type="button" disabled aria-hidden="true"><span className="xp-step-skeleton" /></button>}
+    </div>
+    : patchesLoading
+      ? <div className="xp-steps xp-patch-steps" role="group" aria-label="Patch" aria-busy="true">
+        <button type="button" disabled aria-hidden="true"><span className="xp-step-skeleton" /></button>
+        <button type="button" disabled aria-hidden="true"><span className="xp-step-skeleton" /></button>
+      </div>
+      : null;
   const sourceLink = <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set patch, rank and days on their page.">
     <button type="button" className="xp-source" onClick={() => openSite(site)}>
       <img src={SOURCE_ICONS.MetaTFT} alt="MetaTFT" />{shownPatch ? `Patch ${shownPatch}` : "MetaTFT"}<ExternalLink size={14} aria-hidden />
@@ -166,10 +182,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       actions={<>
         {sourceLink}
         <TftRankPicker value={question.rank} counts={rankCounts} onChange={rank => change({ ...question, rank })} />
-        <div className="xp-steps" role="group" aria-label="Patch">
-          <button type="button" aria-pressed={!previousPatch} onClick={() => choosePatch(PATCH_CURRENT)}>Current patch</button>
-          <button type="button" aria-pressed={previousPatch} disabled={!previousKey} aria-label={previousKey ? `Previous patch ${patchLabel(previousKey)}` : "Previous patch"} onClick={() => choosePatch(previousKey)}>Previous patch</button>
-        </div>
+        {patchControl}
         <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
           <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
       </>} />

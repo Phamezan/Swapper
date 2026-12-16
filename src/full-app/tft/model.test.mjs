@@ -309,6 +309,21 @@ test("Beach Pop spawns at 3 and 5, stays at 2 for 7, removes on drop, and avoids
   assert.equal(traitRows(comp("bp7", "BP", "A", seven), assets)[0]?.tone, "gold");
 });
 
+test("reported traits with no unit contributor still show their reached breakpoint count", () => {
+  const assets = {
+    set: 19, champions: {}, items: {}, augments: {}, champion_costs: { DA_Seraphine19_Indie: 2 },
+    champion_traits: { DA_Seraphine19_Indie: { DA_Seraphine19_IndieTrait: 1 } },
+    traits: { DA_Seraphine19_SuperstarTrait: { name: "Superstar", icon_url: null } },
+    trait_breakpoints: { DA_Seraphine19_SuperstarTrait: [1] }, trait_colors: { DA_Seraphine19_SuperstarTrait: [4] }, item_traits: {},
+  };
+  const superstar = {
+    ...comp("superstar", "Superstar", "S", unit("DA_Seraphine19_Indie")),
+    traits: [{ api_name: "DA_Seraphine19_SuperstarTrait", level: 1, count: null }],
+  };
+  assert.deepEqual(traitRows(superstar, assets).map(row => [row.id, row.count, row.tone, row.active]),
+    [["DA_Seraphine19_SuperstarTrait", 1, "unique", true]]);
+});
+
 test("comp change chip maps new, up and down labels and hides when absent", () => {
   assert.equal(compChangeChip(graves), null);
   assert.equal(compChangeChip({ change: undefined }), null);

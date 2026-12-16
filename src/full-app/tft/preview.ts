@@ -263,12 +263,12 @@ const casitaDetails: Record<string, Comp> = {
     alt_builds: [unit("Jax", null, "TitansResolve", "Bloodthirster"), unit("Vi", null, "Bloodthirster", "SteraksGage")],
   },
   "lacasita:jax-bodyguard": {
-    ...comp("casita-jax-alt", "Bodyguard Jax", "A", "2-Cost Reroll",
-      unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)),
+    ...comp("casita-jax-alt", "Bodyguard Jax", "S", "Lvl 6",
+      unit("Jax", null, "TitansResolve", "Bloodthirster"), unit("Nasus", null, "WarmogsArmor"), unit("K'Sante", null), unit("Seraphine", null)),
     id: "lacasita:jax-bodyguard", source: "La Casita", source_url: "https://lacasitadeltft.com/en/tierlist/comps/19/bodyguard-jax",
     difficulty: "Medium", variant_group: "casita-jax", variant_order: 1,
-    units: [unit("Jax", 8, "TitansResolve", "Bloodthirster"), unit("Nasus", 2, "WarmogsArmor"), unit("K'Sante", 4)],
-    traits: [{ api_name: "DA_Bodyguard19", level: 1, count: 3 }],
+    units: [unit("Jax", null, "TitansResolve", "Bloodthirster"), unit("Nasus", null, "WarmogsArmor"), unit("K'Sante", null), unit("Seraphine", null)],
+    traits: [{ api_name: "DA_Bodyguard19", level: 1, count: 3 }, { api_name: "DA_Seraphine19_SuperstarTrait", level: 1, count: null }],
   },
   "lacasita:kpop-seraphine": {
     ...comp("casita-kpop", "Kpop Seraphine", "A", "3-Cost Reroll", ahri, alune, garen),
@@ -369,6 +369,7 @@ export function tftPreview(params: URLSearchParams) {
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
       const empty = { boards: [], curve: [] };
+      if (key === "lacasita:jax-bodyguard") return { curve: [{ label: "3-1", level: 6, roll: false }], boards: [] };
       if (!key.includes("vayne") && !key.startsWith("metatft:")) return empty;
       return {
         curve: [
