@@ -67,8 +67,9 @@ export function DifficultyChip({ difficulty, className = "tft-plan-chip", iconSi
   </span>;
 }
 
-function PlanIcons({ comp }: { comp: Comp }) {
-  const label = planLabel(comp);
+function PlanIcons({ comp, hideLevelPlan = false }: { comp: Comp; hideLevelPlan?: boolean }) {
+  const rawLabel = planLabel(comp);
+  const label = hideLevelPlan && rawLabel && /^(?:lvl|level)\s*\d+$/i.test(rawLabel) ? null : rawLabel;
   const hint = styleHint(comp);
   const reroll = /reroll/i.test(comp.style ?? "");
   return <div className="tft-plan">
@@ -154,9 +155,9 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   </>;
 }
 
-export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps" }: {
+export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
-  onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string;
+  onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier
@@ -195,7 +196,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         </Button>;
       })}
     </div>}
-    <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} /></div>
+    <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} hideLevelPlan={hideLevelPlan} /></div>
     <div className="tft-detail-grid">
       <div className="tft-detail-column">
         <section className="tft-board-open">

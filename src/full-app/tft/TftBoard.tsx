@@ -125,6 +125,11 @@ export function Board({ units, assets, detail = false, id, added }: {
   </div>;
 }
 
+/** The shared trait hex: icon or count inside a breakpoint-coloured hexagon. */
+export function TraitHex({ tone, className, children }: { tone: string; className?: string; children: ReactNode }) {
+  return <span className={className ? `tft-trait-icon ${className}` : "tft-trait-icon"} data-trait-tone={tone}>{children}</span>;
+}
+
 /** `assets` upgrades the plain name tooltip to the trait card. */
 export function TraitChip({ row, asset, assets, compact = false }: { row: TraitRow; asset?: Asset; assets?: Assets; compact?: boolean }) {
   const name = assetName(row.id, asset);
@@ -132,7 +137,7 @@ export function TraitChip({ row, asset, assets, compact = false }: { row: TraitR
   const focusable = compact || card != null;
   const chip = <span className="tft-trait" data-tone={row.tone} tabIndex={focusable ? 0 : undefined}
     aria-label={focusable ? `${row.count ?? ""} ${name}`.trim() : undefined}>
-    <span className="tft-trait-icon"><Art id={row.id} asset={asset} /></span>
+    <TraitHex tone={row.tone}><Art id={row.id} asset={asset} /></TraitHex>
     {row.count != null && <strong>{row.count}</strong>}
     {!compact && <span>{name}</span>}
   </span>;

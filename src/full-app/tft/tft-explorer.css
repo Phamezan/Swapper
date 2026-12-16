@@ -1,6 +1,7 @@
 /* The stats explorer tab. Sits inside .tft-tools, which is the size container. */
 .xp {
   container-type: inline-size;
+  --tft-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   display: grid; gap: 14px; margin-top: 0;
   --xp-place-better: var(--ui-win);
   --xp-place-good: color-mix(in srgb, var(--ui-win) 58%, var(--ui-text-1));
@@ -28,6 +29,8 @@
 .xp-steps button:disabled { color: var(--ui-text-3); opacity: .55; cursor: default; }
 .xp-steps button:disabled:hover { background: transparent; color: var(--ui-text-3); }
 .xp-steps button:focus-visible { position: relative; z-index: 1; outline: 0; box-shadow: var(--ui-focus); }
+.xp-patch-steps button { min-width: 46px; padding-inline: 9px; font-variant-numeric: tabular-nums; }
+.xp-step-skeleton { display: block; width: 24px; height: 10px; border-radius: 3px; background: var(--ui-surface-3); }
 .xp-source {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 138px; height: 36px; padding: 0 10px; border: 1px solid var(--ui-line-2);
   border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font-size: 13px; white-space: nowrap; cursor: pointer;
@@ -190,9 +193,10 @@ button.xp-term-name { cursor: pointer; }
 .xp-finish-col:hover .xp-finish-bar, .xp-finish-col:focus-visible .xp-finish-bar { outline: 1px solid var(--ui-text-2); outline-offset: 1px; }
 .xp-finish-count { color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .xp-finish-bar { display: block; width: 100%; min-height: 4px; border-radius: 3px 3px 1px 1px; background: var(--xp-bar, color-mix(in srgb, var(--ui-text-3) 58%, var(--ui-surface-2))); }
-.xp-finish-col[data-tone="gold"] { --xp-bar: var(--ui-gold); }
-.xp-finish-col[data-tone="bronze"] { --xp-bar: var(--ui-tier-d); }
-.xp-finish-col[data-tone="gold"] .xp-finish-count, .xp-finish-col[data-tone="gold"] .xp-finish-place { color: var(--ui-text-1); }
+.xp-finish-col[data-finish="first"] { --xp-bar: var(--ui-win); }
+.xp-finish-col[data-finish="top"] { --xp-bar: color-mix(in srgb, var(--ui-win) 76%, var(--ui-surface-2)); }
+.xp-finish-col[data-finish="bottom"] { --xp-bar: color-mix(in srgb, var(--ui-text-3) 38%, var(--ui-surface-2)); }
+.xp-finish-col[data-finish="first"] .xp-finish-count, .xp-finish-col[data-finish="first"] .xp-finish-place { color: var(--ui-text-1); }
 .xp-finish-place { color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
 
 .xp-compare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-md); background: var(--ui-surface-1); list-style: none; }
@@ -280,12 +284,15 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp-trait { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--ui-line-1); }
 .xp-trait-name { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--ui-text-1); font-size: 14px; border-radius: var(--ui-btn-r); }
 .xp-trait-name b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.xp-trait-name .tft-art { flex: none; width: 24px; height: 24px; background: transparent; }
+.xp-trait-name .xp-trait-hex { flex: none; width: 26px; height: 28px; }
+.xp-trait-name .xp-trait-hex .tft-art { width: 18px; height: 18px; }
 .xp-trait-steps { display: flex; flex-wrap: wrap; gap: 5px; }
 .xp-step { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 8px; min-width: 86px; padding: 5px 8px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-2); color: var(--ui-text-1); text-align: right; cursor: pointer; }
 .xp-step:hover { border-color: var(--ui-line-3); background: var(--ui-surface-hover); }
 .xp-step[aria-pressed="true"] { border-color: var(--ui-brand); }
-.xp-step > span { grid-row: span 2; align-self: center; color: var(--ui-text-2); font-size: 13px; font-weight: 650; text-align: left; }
+.xp-step-break { grid-row: span 2; align-self: center; display: inline-flex; align-items: center; gap: 5px; min-width: 0; text-align: left; }
+.xp-step-break em { color: var(--ui-text-2); font-size: 12px; font-style: normal; font-weight: 500; white-space: nowrap; }
+.xp .xp-step-hex { flex: none; display: grid; place-items: center; width: auto; min-width: 27px; height: 25px; padding: 0 5px; color: var(--ui-surface-0); font-size: 12px; font-weight: 750; line-height: 1; font-style: normal; font-variant-numeric: tabular-nums; }
 .xp-step strong { color: var(--tone, var(--ui-text-1)); font-size: 15px; font-weight: 650; line-height: 18px; }
 .xp-step small { color: var(--ui-text-3); font-size: 12px; line-height: 15px; }
 .xp-step[data-verdict="thin"] strong { color: var(--ui-text-3); font-size: 13px; font-weight: 400; }
@@ -412,6 +419,17 @@ button.xp-team-add.is-empty { cursor: pointer; }
 .xp .ui-page-header { margin-bottom: 0; flex-wrap: wrap; }
 .xp .ui-page-actions { flex-wrap: wrap; justify-content: flex-end; }
 .xp .ui-page-actions .xp-source { height: 36px; }
+
+/* Stats explorer reuses the Comps detail components outside .tft-comps. */
+.xp .tft-detail { --tft-flight: cubic-bezier(.23, 1, .32, 1); font-variant-numeric: tabular-nums; }
+.xp .tft-detail [data-tier] { --tft-tier: var(--ui-text-3); }
+.xp .tft-detail [data-tier="S"] { --tft-tier: var(--ui-tier-s); --tft-halo: 11px; }
+.xp .tft-detail [data-tier="A"] { --tft-tier: var(--ui-tier-a); --tft-halo: 7px; }
+.xp .tft-detail [data-tier="B"] { --tft-tier: var(--ui-tier-b); --tft-halo: 4px; }
+.xp .tft-detail [data-tier="C"] { --tft-tier: var(--ui-tier-c); }
+.xp .tft-detail [data-tier="D"] { --tft-tier: var(--ui-tier-d); }
+.xp .tft-detail .tft-back { margin-left: -6px; height: 30px; color: var(--ui-text-2); }
+.xp .tft-detail .tft-roster { justify-content: flex-start; width: 100%; max-width: none; }
 
 /* MetaTFT rank multi-select */
 .fa-frame .xp-rank-trigger { max-width: 280px; }

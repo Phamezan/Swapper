@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
+import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
   addUnit, applyBuild, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm, unitTerm,
@@ -32,7 +33,7 @@ function Finishes({ places }: { places: Places }) {
   const top = Math.max(...places, 1);
   return <div className="xp-finishes" role="group" aria-label="Placement distribution">
     {places.map((value, index) => <Tooltip key={index} label={`Place ${index + 1}: ${percent(value / total)}, ${count(value)} games`}>
-      <button type="button" className="xp-finish-col" data-tone={index === 0 ? "gold" : index === 2 ? "bronze" : "neutral"}
+      <button type="button" className="xp-finish-col" data-finish={index === 0 ? "first" : index < 4 ? "top" : "bottom"}
         aria-label={`${count(value)} games finished ${ordinal(index + 1)}`}>
         <span className="xp-finish-count">{count(value)}</span>
         <i className="xp-finish-bar" aria-hidden style={{ height: `${Math.max(4, Math.round((value / top) * 104))}px` }} />
@@ -313,15 +314,21 @@ function TraitRows({ rows, total, question, assets, onChange }: { rows: Row[]; t
   return <div className="xp-traits">{groups.map(({ id, steps }) => {
     const name = assetName(id, assets.traits[id]);
     const asked = question.terms.find(term => term.kind === "trait" && term.id === id);
+    const colors = assets.trait_colors[id] ?? [];
+    const topTone = breakpointTone(colors[colors.length - 1], Math.max(0, colors.length - 1));
     return <section key={id} className="xp-trait">
-      <CardTip label={name} card={cardFor("trait", id, assets)}><span className="xp-trait-name" tabIndex={0}><Art id={id} asset={assets.traits[id]} /><b>{name}</b></span></CardTip>
+      <CardTip label={name} card={cardFor("trait", id, assets)}><span className="xp-trait-name" tabIndex={0}><TraitHex tone={topTone} className="xp-trait-hex"><Art id={id} asset={assets.traits[id]} /></TraitHex><b>{name}</b></span></CardTip>
       <div className="xp-trait-steps">{steps.map(({ at, stats }) => {
         const label = breakpointLabel(id, at, assets);
-        const tone = verdict(stats, total);
+        const [rawCount, ...rest] = label.split(" ");
+        const suffix = rest.join(" ");
+        const hex = /^\d+$/.test(rawCount) ? rawCount : label;
+        const tone = breakpointTone(assets.trait_colors[id]?.[at - 1], at - 1);
+        const rating = verdict(stats, total);
         const on = asked?.kind === "trait" && asked.step?.at === at && !asked.step.up;
-        return <Tooltip key={at} label={tone === "thin" ? `${label} ${name}: only ${stats.games} games` : `${label} ${name}: likely between ${place(stats.low)} and ${place(stats.high)}, top 4 ${percent(stats.top4)}`}>
-          <button type="button" className="xp-step" data-verdict={tone} aria-pressed={on} onClick={() => onChange(on && asked ? dropTerm(question, asked) : putTerm(question, traitTerm(id, at)))}>
-            <span data-trait-tone={breakpointTone(assets.trait_colors[id]?.[at - 1], at - 1)}>{label}</span>
+        return <Tooltip key={at} label={rating === "thin" ? `${label} ${name}: only ${stats.games} games` : `${label} ${name}: likely between ${place(stats.low)} and ${place(stats.high)}, top 4 ${percent(stats.top4)}`}>
+          <button type="button" className="xp-step" data-verdict={rating} aria-pressed={on} onClick={() => onChange(on && asked ? dropTerm(question, asked) : putTerm(question, traitTerm(id, at)))}>
+            <span className="xp-step-break"><TraitHex tone={tone} className="xp-step-hex">{hex}</TraitHex>{suffix && <em>{suffix}</em>}</span>
             <strong>{place(stats.avg)}</strong><small>{count(stats.games)}</small>
           </button>
         </Tooltip>;

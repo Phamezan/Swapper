@@ -900,23 +900,26 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
   const ids = comp.traits.length > 0 ? new Set(reported.keys()) : new Set(counts.keys());
   return Array.from(ids, id => {
     const report = reported.get(id);
-    const count = report?.count ?? counts.get(id);
+    const reportedCount = report?.count ?? counts.get(id);
     const rawBreaks = assets?.trait_breakpoints[id];
     const beachPopFallback = assets?.set === 19 && id === BEACH_POP_TRAIT && (!rawBreaks?.length || rawBreaks.every(n => n === 0));
     const breakpoints = beachPopFallback ? BEACH_POP_BREAKPOINTS : rawBreaks;
     let level = (report?.level ?? 0) - 1;
-    if (!report && breakpoints?.length && count != null) {
+    if (!report && breakpoints?.length && reportedCount != null) {
       level = -1;
       let reached = -1;
       // Repeated breakpoints have extra activation rules beyond the unit count.
       breakpoints.forEach((need, index) => {
-        if (need > reached && need <= count) {
+        if (need > reached && need <= reportedCount) {
           level = index;
           reached = need;
         }
       });
     }
     const active = level >= 0;
+    // Some reported traits (for example Seraphine's Superstar) have no unit contributor.
+    // Show the reached breakpoint count instead of dropping the number from the chip.
+    const count = reportedCount ?? (active ? breakpoints?.[Math.max(0, level)] ?? 1 : undefined);
     const color = (beachPopFallback ? BEACH_POP_COLORS : assets?.trait_colors[id])?.[level];
     const tone = active ? breakpointTone(color, level) : "inactive";
     return { id, count, tone, active };
