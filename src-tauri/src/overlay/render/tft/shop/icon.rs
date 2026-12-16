@@ -15,7 +15,8 @@ struct Region {
 }
 
 const REGIONS: [Region; 2] = [
-    Region { name: "board", rect: [-510, 218, 91, 158], sizes: 14..=24 },
+    // Picked augments sit in a centred row: each new one pushes the first left.
+    Region { name: "board", rect: [-550, 218, 160, 80], sizes: 14..=24 },
     Region { name: "panel", rect: [-390, 249, 116, 193], sizes: 27..=39 },
 ];
 
@@ -161,8 +162,9 @@ pub(super) fn detect_crops(game: Bounds, crops: &[Option<RgbImage>; 2], debug_di
             if presence == Presence::Absent { presence = Presence::Unknown; }
             continue;
         };
-        let [_, _, w, h] = region.rect;
-        let scaled = imageops::resize(crop, w as u32 / 2, h as u32 / 2, imageops::FilterType::Triangle);
+        // Half reference units, from the crop itself so older recordings keep their shape.
+        let half = |p: u32| (p * REFERENCE_HEIGHT as u32 + game.height as u32) / (2 * game.height as u32);
+        let scaled = imageops::resize(crop, half(crop.width()), half(crop.height()), imageops::FilterType::Triangle);
         let best = best_match(&scaled, &region.sizes);
         presence = match (presence, best.presence()) {
             (Presence::Present(a), Presence::Present(b)) if a != b => Presence::Unknown,

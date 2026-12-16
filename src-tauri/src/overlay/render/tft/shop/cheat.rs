@@ -6,6 +6,7 @@ use super::{
     client_log::Observation, diagnostic, icon, strip_bar,
     Instant,
 };
+use image::imageops;
 use windows::Media::Ocr::OcrEngine;
 use std::{collections::VecDeque, sync::OnceLock};
 
@@ -14,6 +15,14 @@ const MAX_ROUND_DELAY_MS: u64 = 1500;
 /// applied until it is this old and every earlier line has arrived.
 const HOLD: Duration = Duration::from_millis(300);
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
+/// The round crop spans both places the stage label takes: left from stage 2 on,
+/// right in stage 1, whose row of rounds is shorter. Units of a 1132 px tall game.
+const ROUND_LEFT: i32 = -204;
+const ROUND_WIDTH: i32 = 108;
+const ROUND_SPOTS: [[u32; 2]; 2] = [[6, 42], [58, 50]];
+/// The icon leaves the screen for up to 5 s during camera moves, so only a
+/// longer absence means the augment is gone.
+const ABSENT_HOLD: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, PartialEq)]
 struct RawHud {
@@ -68,8 +77,33 @@ fn slot_signature(crop: &GrayImage) -> Slot {
 }
 
 pub(super) fn round_bounds(game: Bounds) -> [i32; 4] {
-    [game.width * 415 / 1000, game.height * 4 / 1000,
-        game.width * 42 / 1000, game.height * 31 / 1000]
+    let scale = |p| p * game.height / icon::REFERENCE_HEIGHT;
+    [game.width / 2 + scale(ROUND_LEFT), game.height * 4 / 1000,
+        scale(ROUND_WIDTH), game.height * 31 / 1000]
+}
+
+/// Windows OCR often returns nothing for one short label, so it reads three
+/// copies of the label's ink and they must agree.
+fn read_round(engine: &OcrEngine, crop: &GrayImage) -> Option<(u8, u8)> {
+    ROUND_SPOTS.iter().find_map(|&[x, w]| {
+        let scale = |p| p * crop.width() / ROUND_WIDTH as u32;
+        let spot = imageops::crop_imm(crop, scale(x), 0, scale(w), crop.height()).to_image();
+        let ink = |x, y| spot.get_pixel(x, y)[0] >= 130;
+        let columns = |x: &u32| (0..spot.height()).any(|y| ink(*x, y));
+        let rows = |y: &u32| (0..spot.width()).any(|x| ink(x, *y));
+        let (left, top) = ((0..spot.width()).find(columns)?, (0..spot.height()).find(rows)?);
+        let (right, bottom) = ((0..spot.width()).rfind(columns)?, (0..spot.height()).rfind(rows)?);
+        let label = imageops::crop_imm(&spot, left, top, right - left + 1, bottom - top + 1).to_image();
+        let pad = (label.height() / 3).max(2);
+        let step = label.width() + label.height() / 2;
+        let mut line = GrayImage::from_pixel(3 * step + pad, label.height() + 2 * pad, image::Luma([30]));
+        for i in 0..3 {
+            imageops::replace(&mut line, &label, (pad + i * step).into(), pad.into());
+        }
+        let text: Vec<char> = field(engine, &line)?.chars().filter(|c| !c.is_whitespace()).collect();
+        if text.len() != 9 || text[..3] != text[3..6] || text[..3] != text[6..] { return None; }
+        parse_round(&text[..3].iter().collect::<String>())
+    })
 }
 
 pub(super) fn bench_bounds(game: Bounds) -> [i32; 4] {
@@ -236,6 +270,7 @@ pub(super) struct Detector {
     raw_round: Option<Option<(u8, u8)>>,
     presence: Option<Option<u8>>,
     raw_presence: Option<Option<u8>>,
+    absent_since: Option<Instant>,
     stage_cache: Option<(GrayImage, Option<(u8, u8)>)>,
     hud_cache: [Option<(GrayImage, String)>; 3],
     slot_crops: Option<([GrayImage; 5], Row)>,
@@ -249,6 +284,7 @@ impl Detector {
         self.timeline.gap(now);
         self.slot_crops = None;
         self.raw_presence = None;
+        self.absent_since = None;
         self.raw_round = None;
     }
 
@@ -272,12 +308,12 @@ impl Detector {
         };
         let raw = if let Some((old, value)) = &self.stage_cache {
             if old == crop { *value } else {
-                let value = field(engine, &crop).and_then(|t| parse_round(&t));
+                let value = read_round(engine, crop);
                 self.stage_cache = Some((crop.clone(), value));
                 value
             }
         } else {
-            let value = field(engine, &crop).and_then(|t| parse_round(&t));
+            let value = read_round(engine, crop);
             self.stage_cache = Some((crop.clone(), value));
             value
         };
@@ -371,13 +407,18 @@ impl Detector {
         } else {
             None
         };
-        let raw = if log.choosing { None } else {
+        let mut raw = if log.choosing { None } else {
             match icon::detect_crops(game, &scene.icons, debug_dir.as_deref()) {
                 Presence::Unknown => None,
                 Presence::Absent => Some(None),
                 Presence::Present(tier) => Some(Some(tier)),
             }
         };
+        if raw == Some(None) && matches!(self.presence, Some(Some(_))) {
+            if now.duration_since(*self.absent_since.get_or_insert(now)) < ABSENT_HOLD { raw = None; }
+        } else {
+            self.absent_since = None;
+        }
         if raw.is_some() && self.raw_presence == raw {
             self.presence = raw;
         }
@@ -412,7 +453,6 @@ impl Detector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::imageops;
 
     fn fixture_icon(frame: &mut [u32], game: Bounds, panel: bool) {
         fixture_icon_at(frame, game, panel, 0, None);
@@ -438,7 +478,10 @@ mod tests {
                 imageops::overlay(&mut crop, &art, left.into(), top.into());
             }
         }
-        paste(frame, game, &crop, x, y + slot * 44);
+        // The popup lists augments downwards; on the board `slot` more augments
+        // push the first one half a 40 px step left each.
+        let (x, y) = if panel { (x, y + slot * 44) } else { (x - slot * 20, y) };
+        paste(frame, game, &crop, x, y);
     }
 
     fn paste(frame: &mut [u32], game: Bounds, crop: &image::RgbaImage, x: i32, y: i32) {
@@ -469,7 +512,7 @@ mod tests {
                 }
             }
             assert_eq!(root.read_dir().unwrap().count(), 3);
-            for (file, width, height) in [("board.png", 91, 158), ("panel.png", 116, 193)] {
+            for (file, width, height) in [("board.png", 160, 80), ("panel.png", 116, 193)] {
                 let crop = image::open(root.join(file)).unwrap();
                 assert_eq!((crop.width(), crop.height()), (width * 1440 / 1132, height * 1440 / 1132));
             }
@@ -536,6 +579,71 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Crops of the real 2560×1440 game: the gold icon, pasted where it sits as
+    /// the first of one, two and three augments.
+    #[test]
+    fn gold_icon_stays_detected_when_more_augments_join_its_row() {
+        let gold = image::load_from_memory(include_bytes!("fixtures/cheat-row-gold.png")).unwrap().to_rgba8();
+        for (width, height) in [(1920, 1080), (2560, 1440)] {
+            let game = Bounds { x: 0, y: 0, width, height };
+            for extra in 0..3 {
+                let mut frame = vec![0x9a948a; (width * height) as usize];
+                // 41 px wide at 1132 tall, centred on 528 for a single augment.
+                let left = 508 - extra * 20;
+                paste(&mut frame, game, &imageops::resize(&gold, 41, 41, imageops::FilterType::Triangle), left, 238);
+                for n in 1..=extra {
+                    let other = image::RgbaImage::from_pixel(40, 41, image::Rgba([30, 30, 30, 255]));
+                    paste(&mut frame, game, &other, left + 1 + n * 40, 238);
+                }
+                let scene = Scene::sample(game, &frame).unwrap();
+                assert_eq!(icon::detect_crops(game, &scene.icons, None), Presence::Present(1), "{height}p +{extra}");
+            }
+        }
+    }
+
+    /// Stage bar crops (140×40 at 1132 tall, from x 770 of 2000) of real games.
+    fn stage_scene(game: Bounds, bytes: &[u8]) -> Scene {
+        let mut frame = vec![0x191b1d; (game.width * game.height) as usize];
+        paste(&mut frame, game, &image::load_from_memory(bytes).unwrap().to_rgba8(), 770, 0);
+        Scene::sample(game, &frame).unwrap()
+    }
+
+    #[test]
+    fn stage_label_reads_in_both_of_its_places() {
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+        let cases: [(&[u8], (u8, u8)); 3] = [
+            (include_bytes!("fixtures/round-1-3.png"), (1, 3)),
+            (include_bytes!("fixtures/round-2-1.png"), (2, 1)),
+            (include_bytes!("fixtures/round-3-1.png"), (3, 1)),
+        ];
+        for (width, height) in [(1920, 1080), (2560, 1440), (3440, 1440)] {
+            let game = Bounds { x: 0, y: 0, width, height };
+            for (bytes, round) in cases {
+                let scene = stage_scene(game, bytes);
+                assert_eq!(read_round(&engine, scene.round.as_ref().unwrap()), Some(round), "{width}x{height}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_brief_icon_blackout_keeps_the_augment() {
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let strip = super::super::capture_strip(game);
+        let blank = vec![0; (strip.width * strip.height) as usize];
+        let mut frame = vec![0x191b1d; (game.width * game.height) as usize];
+        let gone = Scene::sample(game, &frame).unwrap();
+        fixture_icon(&mut frame, game, false);
+        let shown = Scene::sample(game, &frame).unwrap();
+        let (engine, mut detector, zero) = (OnceLock::new(), Detector::default(), Instant::now());
+        let mut see = |ms, scene: &Scene| detector.observe(&engine, game, scene, strip, &blank,
+            zero + Duration::from_millis(ms), &Observation::default()).presence;
+        see(0, &shown);
+        assert_eq!(see(250, &shown), Presence::Present(2));
+        for ms in [500, 750, 5_500] { assert_eq!(see(ms, &gone), Presence::Present(2), "{ms}"); }
+        see(10_600, &gone);
+        assert_eq!(see(10_850, &gone), Presence::Absent);
     }
 
     #[test]

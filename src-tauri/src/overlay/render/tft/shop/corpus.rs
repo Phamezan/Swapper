@@ -102,11 +102,12 @@ fn shop_allowed(game: Bounds, rect: [i32; 4]) -> bool {
 }
 
 fn icon_allowed(game: Bounds, rect: [i32; 4]) -> bool {
-    inside(rect, [game.width / 5, game.height * 18 / 100, game.width / 2, game.height * 40 / 100])
+    inside(rect, [game.width * 18 / 100, game.height * 18 / 100, game.width / 2, game.height * 40 / 100])
 }
 
 fn round_allowed(game: Bounds, rect: [i32; 4]) -> bool {
-    inside(rect, [game.width * 41 / 100, 0, game.width * 46 / 100, game.height * 4 / 100])
+    let (centre, h) = (game.width / 2, game.height);
+    inside(rect, [centre - h * 19 / 100, 0, centre - h * 8 / 100, h * 4 / 100])
 }
 
 fn shop_rects(row: Row) -> impl Iterator<Item = [i32; 4]> {
@@ -161,19 +162,19 @@ pub(super) fn mask_icons(game: Bounds, icons: &mut [Option<RgbImage>; 2]) {
         if !rect.is_some_and(|rect| icon_allowed(game, rect)) {
             *crop = None;
         } else if let Some(img) = crop {
-            // Retain icon-sized windows at the three picked-augment positions.
-            // The intervening pixels can contain text from the board or popup.
+            // Retain the board's augment row, and the three popup entries. The
+            // rest can contain text from the board or popup.
             let (w, h) = img.dimensions();
-            let (left, top, right, height, pitch) = if i == 0 {
-                (17, 18, 68, 51, 44)
+            let (left, top, right, height, pitch, rows) = if i == 0 {
+                (0, 18, 160, 51, 0, 1)
             } else {
-                (10, 9, 100, 89, 44)
+                (10, 9, 100, 89, 44, 3)
             };
             let scale = |p| p * game.height as u32 / 1132;
             for y in 0..h {
                 for x in 0..w {
                     if x < scale(left) || x >= scale(right)
-                        || !(0..3).any(|i| (scale(top + i * pitch)..scale(top + i * pitch + height)).contains(&y))
+                        || !(0..rows).any(|i| (scale(top + i * pitch)..scale(top + i * pitch + height)).contains(&y))
                     {
                         img.put_pixel(x, y, Rgb([16; 3]));
                     }
