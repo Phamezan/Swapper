@@ -1232,7 +1232,7 @@ impl Display {
         Bounds {
             x: row.x - hint_w,
             y: row.y + row.px(10),
-            width: row.px(1450) + hint_w,
+            width: row.px(1453) + hint_w,
             height: row.px(255) - row.px(10),
         }
     }
@@ -1435,6 +1435,7 @@ fn framed_pins_preserve_the_card_labels_and_tft_badge() {
         assert_eq!(pixel(left + row.px(250), middle) >> 24, 142);
         let last_left = row.hint_space() + row.px(1216);
         assert_eq!(pixel(last_left + row.px(232) - 1, middle), sage);
+        assert!(surface.width >= last_left + row.px(232) + thickness);
         assert_eq!(pixel(last_left + row.px(115), row.px(251) - row.px(10) - 1), sage);
     }
 }
