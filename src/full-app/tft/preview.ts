@@ -389,6 +389,7 @@ export function tftPreview(params: URLSearchParams) {
       const notes = version === "18.7" ? patchNotes["18.7"] : patchNotes["19.1"];
       return notes.bannerUrl;
     },
+    newest_tft_patch_notes: () => patchVersion,
     tft_patch_notes: ({ version }: Record<string, unknown>) => {
       if (version != null && version !== "19.1" && version !== "18.7") throw new Error("Only the current and previous patches are available.");
       const notes = patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];

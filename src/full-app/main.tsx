@@ -82,11 +82,30 @@ type HostedPage = AppPage | typeof DRAFT_PAGE;
 // Pages hosted by the flyout's own App component, and the App view each opens.
 const appViews: Record<HostedPage, View> = { Accounts: "accounts", "Champion select": "runes", Settings: "settings" };
 const appPageOf = (view: View): HostedPage => view === "runes" ? DRAFT_PAGE : view === "settings" ? "Settings" : "Accounts";
-const SEEN_PATCH_KEY = "pn-seen-patch";
 // The listing itself is cached for six hours by the backend; an hourly check is mostly a cache hit.
 const NOTES_CHECK_MS = 60 * 60 * 1000;
 const TFT_AMBIENT_ART = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const TFT_PROFILE_FALLBACK = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/tftevent5yr_pengugarennpc/hud/tftevent5yr_pengugarennpc_square.png";
+
+// Notes can land before or after the game patch.
+function useUnreadPatch(command: string, storageKey: string, viewingNotes: boolean) {
+  const [notesPatch, setNotesPatch] = useState<string | null>(null);
+  const [seenPatch, setSeenPatch] = useState(() => { try { return localStorage.getItem(storageKey); } catch { return null; } });
+  useEffect(() => {
+    if (!isTauri()) return;
+    let live = true;
+    const check = () => void invoke<string>(command).then(p => { if (live) setNotesPatch(p); }).catch(() => {});
+    check();
+    const timer = window.setInterval(check, NOTES_CHECK_MS);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [command]);
+  useEffect(() => {
+    if (!viewingNotes || !notesPatch || seenPatch === notesPatch) return;
+    setSeenPatch(notesPatch);
+    try { localStorage.setItem(storageKey, notesPatch); } catch { /* badge only */ }
+  }, [viewingNotes, notesPatch, seenPatch, storageKey]);
+  return !viewingNotes && seenPatch !== notesPatch ? notesPatch : null;
+}
 
 function App() {
   useUiScale();
@@ -270,23 +289,8 @@ function App() {
   const [launchError, setLaunchError] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [patch, setPatch] = useState<string | null>(null);
-  // Newest patch in Riot's notes listing (not the game patch: notes can land before or after it).
-  // A version newer than the last one opened earns the sidebar's NEW badge.
-  const [notesPatch, setNotesPatch] = useState<string | null>(null);
-  const [seenPatch, setSeenPatch] = useState(() => { try { return localStorage.getItem(SEEN_PATCH_KEY); } catch { return null; } });
-  useEffect(() => {
-    if (!isTauri()) return;
-    let live = true;
-    const check = () => void invoke<string>("newest_patch_notes").then(p => { if (live) setNotesPatch(p); }).catch(() => {});
-    check();
-    const timer = window.setInterval(check, NOTES_CHECK_MS);
-    return () => { live = false; window.clearInterval(timer); };
-  }, []);
-  useEffect(() => {
-    if (current !== "Patch notes" || !notesPatch || seenPatch === notesPatch) return;
-    setSeenPatch(notesPatch);
-    try { localStorage.setItem(SEEN_PATCH_KEY, notesPatch); } catch { /* badge only */ }
-  }, [current, notesPatch, seenPatch]);
+  const leagueNotesPatch = useUnreadPatch("newest_patch_notes", "pn-seen-patch", current === "Patch notes");
+  const tftNotesPatch = useUnreadPatch("newest_tft_patch_notes", "pn-seen-tft-patch", current === "TFT Patch notes");
   // The switch flow reports no stages, only started / done / failed.
   const [switching, setSwitching] = useState<{ id: string; name: string; target?: DockTarget; restart: boolean } | null>(null);
   const activeIdRef = useRef<string | null>(null);
@@ -517,14 +521,19 @@ function App() {
           {gameGroups(game).map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
             {group.pages.every(item => item.later) && <span className="nav-later-label" aria-hidden>{group.label}</span>}
             {group.pages.filter(item => item.requires === "draft" ? inChampSelect || inGame : item.requires !== "mods" || accounts?.customMods)
-              .map(({ id, label = pageLabel(id), icon: Icon, later }) =>
-              <button key={id} type="button" aria-label={label} disabled={later}
-                aria-current={current === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
-                <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
-                {id === "Patch notes" && notesPatch && seenPatch !== notesPatch && current !== id && <Tooltip label={`Patch ${displayPatch(notesPatch)} notes are out`}><span className="nav-badge new">NEW!</span></Tooltip>}
-                {id === DRAFT_PAGE && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
-              </button>
-            )}
+              .map(({ id, label = pageLabel(id), icon: Icon, later }) => {
+                const isTftNotes = id === "TFT Patch notes";
+                const button = <button key={id} type="button" aria-label={label} disabled={later}
+                  aria-current={current === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
+                  <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
+                  {id === "Patch notes" && leagueNotesPatch && <Tooltip label={`Patch ${displayPatch(leagueNotesPatch)} notes are out`}><span className="nav-badge new">NEW!</span></Tooltip>}
+                  {isTftNotes && tftNotesPatch && <span className="nav-badge new">NEW!</span>}
+                  {id === DRAFT_PAGE && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
+                </button>;
+                return isTftNotes
+                  ? <Tooltip key={id} keepTrigger label={tftNotesPatch ? `TFT patch ${tftNotesPatch} notes are out` : undefined}>{button}</Tooltip>
+                  : button;
+              })}
           </div>)}
         </nav>
         <SidebarFoot app={globalPage} onApp={sidebarGo} />

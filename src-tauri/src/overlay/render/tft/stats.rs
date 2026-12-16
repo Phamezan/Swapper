@@ -1164,7 +1164,16 @@ pub(super) fn fixture(q: &Question) -> Report {
             r.path,
             r.params
                 .iter()
-                .map(|(k, v)| format!("{k}={v}"))
+                .map(|(k, v)| {
+                    if k == "rank" {
+                        // The web fixture records rank codes in alphabetical order.
+                        let mut ranks: Vec<_> = v.split(',').collect();
+                        ranks.sort_unstable();
+                        format!("{k}={}", ranks.join(","))
+                    } else {
+                        format!("{k}={v}")
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join("&")
         );
@@ -1192,21 +1201,18 @@ pub(super) fn fixture(q: &Question) -> Report {
 #[test]
 fn matches_explorer_fixture() {
     let mut q = Question::for_unit("DA_Kayle19", Some(2));
+    q.rank = Rank::PlatinumPlus;
     let r = fixture(&q);
     let first = &r.rows[0];
-    assert_eq!(first.ids, ["DA_Mosher19_Emblem"]);
+    assert_eq!(first.ids, ["DA_Artifact_StatikkShiv"]);
     assert_eq!(first.verdict, Verdict::Better);
     assert_eq!(
         r.rows.iter().filter(|r| r.verdict == Verdict::Thin).count(),
-        41
+        40
     );
-    // Values from judge() in the checked-in and audited 19.1c captures.
-    let (games, with, without) = match r.games {
-        21684 => (258, 3.3604651163, 4.1670400448),
-        21931 => (261, 3.3448275862, 4.1709736964),
-        n => panic!("Update expected values for the new {n}-game capture"),
-    };
-    assert_eq!(first.games, games);
+    assert_eq!(r.games, 15058);
+    assert_eq!(first.games, 396);
+    let (with, without) = (3.5707070707, 4.1060564725);
     assert!((first.avg - with).abs() < 1e-8);
     assert!((first.rest.unwrap() - without).abs() < 1e-8);
     assert!((first.change.unwrap() - (with - without)).abs() < 1e-8);
@@ -1349,7 +1355,10 @@ fn start_from_item_or_trait_and_assign_holder() {
     assert!(req.params.contains(&("item_unique".into(), "DA_Juggernaut19_Emblem-1".into())));
 
     // Fixture check: item holders fixture parses unit ids cleanly.
-    let report = fixture(&s.question);
+    let report = fixture(&Question {
+        rank: Rank::PlatinumPlus,
+        ..s.question.clone()
+    });
     assert!(!report.rows.is_empty());
 
     // Picking a holder moves the board item onto that unit.
