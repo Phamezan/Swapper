@@ -12,7 +12,7 @@ import { SOURCE_ICONS, type Assets } from "./model";
 import { CardTip, cardFor, type CardKind } from "./TftHoverCard";
 import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, labelStats, rewardParts, splitUnit, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail,
+  classifyTftChange, entryAnchor, entryIcon, isPrismatic, labelStats, rewardParts, splitUnit, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail, unitOrder,
   type DevNote, type StatKey, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
 } from "./tftPatchModel";
 import { STAT_ICONS } from "./statIcons";
@@ -150,11 +150,14 @@ export default function TftPatchNotes() {
                 {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
                   {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
                 </article>}
-                {section.entries.map((entry, index) => <Fragment key={index}>
-                  {entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
+                {(section.title === "Units" ? unitOrder(section.entries, patchAssets) : section.entries.map((entry, index) => ({ entry, index }))).map(({ entry, index }) => <Fragment key={index}>
+                  {section.title !== "Units" && entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
                     && <h3 className="tft-pn-subheading">{entry.heading}</h3>}
                   {GRID_OF[section.title] && entry.name && !entry.editorial && entry.groups.length > 0
                     ? <ChangeCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />
+                    : section.title === "Units" && entry.editorial && entry.devNotes?.length && !entry.context && !entry.notes.length && !entry.groups.length && !entry.names?.length
+                    // A note about one cost group leads the grid; as a titled block it would read as a header for every card below.
+                    ? <DevNotes notes={entry.devNotes} about={entry.name} />
                     : <EntryCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />}
                 </Fragment>)}
               </div>
@@ -319,7 +322,7 @@ function StatIcons({ stats }: { stats: StatKey[] }) {
 }
 
 /** `icons` draws named stats and AD/AP units as their icons. */
-function ChangeLine({ line, icons }: { line: TftLine; icons?: boolean }) {
+function ChangeLine({ line, group, icons }: { line: TftLine; group: string | null; icons?: boolean }) {
   if (line.before == null || line.after == null) {
     // Older saved notes contain label/after pairs even for prose, including quoted colons.
     const text = line.text ?? (line.label && line.after
@@ -340,7 +343,7 @@ function ChangeLine({ line, icons }: { line: TftLine; icons?: boolean }) {
       <span className="pn-before"><span className="pn-sr">Before: </span><RewardText parts={rewardParts(from.value)} /><StatIcons stats={fromStats} /></span>
       <span className="pn-arrow" aria-hidden>→</span>
       <strong className="pn-after"><span className="pn-sr">After: </span>
-        {after.some(part => part.icon) ? <RewardText parts={after} /> : tftChangeSegments({ ...line, before: from.value, after: to.value }).map((part, index) =>
+        {after.some(part => part.icon) ? <RewardText parts={after} /> : tftChangeSegments({ ...line, before: from.value, after: to.value }, group).map((part, index) =>
           <span key={index} className={`pn-number is-${part.tone}`}>{part.text}</span>
         )}
         <StatIcons stats={toStats} />
@@ -373,13 +376,14 @@ function ChangeCard({ id, section, entry, assets }: { id: string; section: strin
   // Riot opens a note with "Name:", which the card header already says.
   const reasons: DevNote[] = [...(entry.context ? [{ text: entry.context }] : []), ...(entry.devNotes ?? [])]
     .map(note => note.text.startsWith(`${entry.name}: `) ? { ...note, text: note.text.slice(entry.name.length + 2) } : note);
-  const Heading = entry.heading ? "h4" : "h3";
+  const Heading = entry.heading && section !== "Units" ? "h4" : "h3";
   return <article id={id} className={`pn-entry tft-pn-card is-${kind}${wide ? " is-wide" : ""}`} tabIndex={-1} aria-label={entry.name}>
     <header className="tft-pn-card-head">
       <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} name={entry.name} card={patchCard(KIND_OF[section], icon.id, assets)} />
       <div className="tft-pn-card-title">
         <Heading className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</Heading>
         <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>
+        {section === "Units" && icon.cost && <span className="tft-pn-cost"><RewardText parts={rewardParts(`${icon.cost}-cost`)} /></span>}
       </div>
       {ability?.ability_name && <AbilityBadge name={ability.ability_name} icon={ability.ability_icon} />}
     </header>
@@ -387,7 +391,7 @@ function ChangeCard({ id, section, entry, assets }: { id: string; section: strin
       {entry.groups.map((group, index) => <div key={index}>
         {group.title && <p className="tft-pn-group-title">{group.title}</p>}
         <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className={`tft-pn-row${isWideLine(line) ? " is-wide" : ""}`}>
-          <ChangeLine line={line} icons />
+          <ChangeLine line={line} group={group.title} icons />
         </li>)}</ul>
       </div>)}
       {entry.notes.map((note, index) => <p key={index} className="tft-pn-row is-wide pn-line-text">{note}</p>)}
@@ -423,7 +427,7 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
       {entry.groups.map((group, index) => <div key={index} className="pn-group">
         {group.title && <h4>{group.title}</h4>}
         <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className="pn-line">
-          <ChangeLine line={line} />
+          <ChangeLine line={line} group={group.title} />
         </li>)}</ul>
       </div>)}
       {entry.notes.map((note, index) => <p key={index} className="pn-note">{note}</p>)}
@@ -433,7 +437,8 @@ function EntryCard({ id, section, entry, assets }: { id: string; section: string
 
 function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   const rail = useRef<HTMLElement>(null);
-  const active = useScrollSpy(rail, sections, .4);
+  const aimed = useRef<string | null>(null);
+  const active = useScrollSpy(rail, sections, .4, aimed);
   // Keyboard focus opens a section too. CSS focus selectors drop out mid-Tab and lose the next stop.
   const [peek, setPeek] = useState(-1);
   // The marker follows the active stop after its section has expanded.
@@ -442,6 +447,7 @@ function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   const go = (stop: TftRailStop, keyboard: boolean) => {
     const target = document.getElementById(stop.id);
     if (!target) return;
+    aimed.current = stop.id;
     target.querySelector<HTMLButtonElement>(".pn-bugfix-toggle[aria-expanded=false]")?.click();
     if (keyboard) target.focus({ preventScroll: true });
     scrollToStop(target, .27);
@@ -475,11 +481,11 @@ function ScrollRail({ sections }: { sections: TftRailSection[] }) {
   </nav>;
 }
 
-function DevNotes({ notes }: { notes?: DevNote[] }) {
+function DevNotes({ notes, about }: { notes?: DevNote[]; about?: string }) {
   if (!notes?.length) return null;
   const designers = [...new Set(notes.flatMap(note => note.designer ?? []))].join(", ");
   return <blockquote className="tft-pn-dev">
-    <p className="tft-pn-dev-label">Dev note{designers && <span>{designers}</span>}</p>
+    <p className="tft-pn-dev-label">Dev note{about && ` · ${about}`}{designers && <span>{designers}</span>}</p>
     {notes.map((note, index) => <p key={index}>{note.text}</p>)}
   </blockquote>;
 }

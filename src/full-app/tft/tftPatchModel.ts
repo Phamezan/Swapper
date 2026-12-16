@@ -108,7 +108,7 @@ export function isPrismatic(entry: TftEntry) {
 
 export const entryAnchor = (section: string, index: number) => `${sectionId(section)}-${index}`;
 
-const LOWER_IS_BETTER = /\b(?:cost|cooldown|delay|damage taken|(?:reroll|xp) price|required|needed|penalty|minimum hp)\b|\b(?:total |max(?:imum)? |base )?mana(?:$| per 1% hp\b)/i;
+const LOWER_IS_BETTER = /\b(?:cost|cooldown|delay|damage taken|(?:reroll|xp) price|requirements?|required|needed|penalty|minimum hp)\b|\b(?:total |max(?:imum)? |base )?mana(?:$| per 1% hp\b)/i;
 const STARTING_MANA = /\b(?:starting|initial) mana\b/i;
 const MANA_PAIR = /^(?:base )?mana$/i;
 const NUMERIC_VALUE = /[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)%?/;
@@ -121,7 +121,8 @@ function statParts(value: string) {
   return { positions, suffix: match[2], values: positions.map(part => part ? Number(part.replace(/[,%]/g, "")) : null) };
 }
 
-function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[] } {
+/** `group` is the heading the line sits under. */
+function lineChange(line: TftLine, group?: string | null): { kind: ChangeKind; segments: ChangeSegment[] } {
   const neutral: ChangeSegment[] = [{ text: line.after ?? "", tone: "neutral" }];
   const after = statParts(line.after ?? "");
   const old = line.before ?? "";
@@ -131,7 +132,7 @@ function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[
     return { kind: "adjust", segments: neutral };
   }
   const label = (line.label ?? prefix?.[1] ?? "").trim();
-  const lower = !STARTING_MANA.test(label) && (LOWER_IS_BETTER.test(label) || LOWER_IS_BETTER.test(prefix?.[1] ?? ""));
+  const lower = !STARTING_MANA.test(label) && (/\brequirements?\b/i.test(group ?? "") || LOWER_IS_BETTER.test(label) || LOWER_IS_BETTER.test(prefix?.[1] ?? ""));
   // "40/180" is starting/total mana: more to start with and less to fill are both buffs.
   const manaPair = MANA_PAIR.test(label) && before.values.length === 2;
   const next = after?.values ?? [];
@@ -158,13 +159,13 @@ function lineChange(line: TftLine): { kind: ChangeKind; segments: ChangeSegment[
   return { kind: changed.size === 1 ? changed.has("buff") ? "buff" : "nerf" : "adjust", segments };
 }
 
-export function tftChangeSegments(line: TftLine) {
-  return lineChange(line).segments;
+export function tftChangeSegments(line: TftLine, group?: string | null) {
+  return lineChange(line, group).segments;
 }
 
 export function classifyTftChange(entry: TftEntry): ChangeKind {
   if (entry.verdict) return entry.verdict;
-  const verdicts = new Set(entry.groups.flatMap(group => group.lines.map(line => lineChange(line).kind)));
+  const verdicts = new Set(entry.groups.flatMap(group => group.lines.map(line => lineChange(line, group.title).kind)));
   return verdicts.size === 1 ? (verdicts.has("buff") ? "buff" : verdicts.has("nerf") ? "nerf" : "adjust") : "adjust";
 }
 
@@ -185,11 +186,11 @@ const NAMED_STATS: [RegExp, StatKey[]][] = [
   [/\bcrit(?:ical strike)? chance$/i, ["crit"]],
 ];
 
-/** The stat a change label names. A bare abbreviation or "(AP)" tail gives way to its icon. */
+/** The stat a change label names. A "(AP)" tail gives way to its icon; a bare "AD/AP" is the whole label, so it stays. */
 export function labelStats(label: string): { text: string; stats: StatKey[] } {
   const tail = /\s*\((AD or AP|AD\/AP|AD|AP|HP)\)\s*$/i.exec(label);
   if (tail) return { text: label.slice(0, tail.index), stats: UNIT_STATS[tail[1].toLowerCase()] };
-  if (/^(?:AD|AP|AS|AD\/AP)$/.test(label)) return { text: "", stats: UNIT_STATS[label.toLowerCase()] };
+  if (/^(?:AD|AP|AS|AD\/AP)$/.test(label)) return { text: label, stats: UNIT_STATS[label.toLowerCase()] };
   return { text: label, stats: NAMED_STATS.find(([pattern]) => pattern.test(label))?.[1] ?? [] };
 }
 
@@ -229,6 +230,12 @@ export function rewardParts(text: string): { text: string; icon?: string; cost?:
   }
   if (end < text.length) parts.push({ text: text.slice(end) });
   return parts;
+}
+
+/** Unit cards in one run by cost. Editorial notes lead so they never split a row. */
+export function unitOrder(entries: TftEntry[], assets: PatchAssets): { entry: TftEntry; index: number }[] {
+  const rank = (entry: TftEntry) => !entry.name || entry.editorial || !entry.groups.length ? 0 : Math.min(entryIcon("Units", entry, assets).cost ?? 5, 5);
+  return entries.map((entry, index) => ({ entry, index })).sort((a, b) => rank(a.entry) - rank(b.entry));
 }
 
 export type TftRailStop = { id: string; label: string; icon: TftIcon | null; trait: boolean };

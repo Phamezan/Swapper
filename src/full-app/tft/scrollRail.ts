@@ -22,7 +22,11 @@ export function useScrollSpy(rail: RefObject<HTMLElement | null>, sections: SpyS
       if (scroller.scrollTop > 1) sections.forEach((stop, index) => { if (passed(stop)) section = index; });
       const clicked = atEnd ? sections.findIndex(stop => stop.id === aimed?.current) : -1;
       if (clicked >= 0) section = clicked;
-      const child = scroller.scrollTop > 1 ? sections[section].children?.filter(passed).slice(-1)[0] : undefined;
+      const kids = scroller.scrollTop > 1 ? sections[section].children?.filter(passed) ?? [] : [];
+      // Cards sharing a grid row tie: keep the clicked one, else the first.
+      const top = (stop: { id: string }) => document.getElementById(stop.id)?.getBoundingClientRect().top;
+      const row = kids.filter(stop => top(stop) === top(kids[kids.length - 1]));
+      const child = row.find(stop => stop.id === aimed?.current) ?? row[0];
       const id = (child ?? sections[section]).id;
       setActive(old => old.id === id && old.section === section ? old : { section, id });
     };
