@@ -12,6 +12,8 @@ mod audit;
 pub(super) mod augment;
 
 pub(super) use client_log::ClientLog;
+#[cfg(test)]
+pub(super) use client_log::{join, line, star_up};
 pub(super) use corpus::Recorder;
 
 // Changed offers can appear just after a scan.

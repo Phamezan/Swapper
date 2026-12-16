@@ -13,6 +13,7 @@ pub(super) struct SavedPlan {
 }
 
 const PLAN_FILE: &str = "tft-planner.json";
+const MATCH_FILE: &str = "tft-last-match.txt";
 pub(super) const MAX_BOARD_UNITS: usize = 10;
 
 // Set 19 Beach Pop (DA_OceanSong19): 3 -> 1 instrument, 5 -> 2 instruments, 7 -> still 2 (Ocean Breeze).
@@ -31,6 +32,21 @@ pub(super) const BEACH_POP_INSTRUMENTS: [&str; 6] = [
 const BEACH_POP_DEFAULTS: [&str; 2] = ["TFT19_Maracas", "TFT19_Ukelele"];
 
 /// A planner unit wants 2★ unless it is set to 3★.
+/// Remembers the match being played. True if it is not the one already remembered.
+fn remember_match(id: &str) -> bool {
+    let Ok(root) = crate::vault::data_root() else {
+        return false;
+    };
+    let path = root.join(MATCH_FILE);
+    if std::fs::read_to_string(&path).is_ok_and(|last| last == id) {
+        return false;
+    }
+    if let Err(error) = std::fs::create_dir_all(&root).and_then(|()| std::fs::write(path, id)) {
+        eprintln!("Couldn't remember the TFT match: {error}");
+    }
+    true
+}
+
 pub(super) fn star_target(unit: &Unit) -> u8 {
     if unit.stars == Some(3) { 3 } else { 2 }
 }
@@ -233,6 +249,21 @@ impl Panel {
         !self.minimized && !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
     }
 
+    /// Applies one log batch. Joining a match other than the last one empties the
+    /// planner; `seen` (history) is only remembered, so a restart keeps the plan.
+    /// Returns whether anything may have changed on screen.
+    pub fn log_match(&mut self, seen: Option<&str>, joined: Option<&str>, stars: &[(String, u8)]) -> bool {
+        // History first: a rejoin in the same batch as the history is not new.
+        if let Some(id) = seen {
+            remember_match(id);
+        }
+        let new_match = joined.is_some_and(remember_match);
+        if new_match {
+            self.new_match();
+        }
+        self.log_stars(new_match, stars)
+    }
+
     /// Returns whether anything may have changed on screen.
     pub fn log_stars(&mut self, new_match: bool, stars: &[(String, u8)]) -> bool {
         if new_match { self.starred.clear(); }
@@ -351,6 +382,37 @@ impl Panel {
         if result.is_err() {
             let _ = std::fs::remove_file(pending);
         }
+    }
+
+    /// Reset without the confirm click: nothing from the last game carries over.
+    fn new_match(&mut self) {
+        if self.clear_plan() {
+            self.edited = false;
+            Self::clear_saved_plan();
+        }
+    }
+
+    /// Unpins and empties the planner. False, changing nothing else, if unpinning failed.
+    fn clear_plan(&mut self) -> bool {
+        // The saved pin counts too: the panel may not have loaded it yet.
+        let pinned = self.pin.is_some() || crate::tft::tft_pinned_comp_get().is_ok_and(|pin| pin.is_some());
+        self.pin_failed = pinned && crate::tft::tft_pinned_comp_set(None).is_err();
+        if self.pin_failed {
+            return false;
+        }
+        self.guide = None;
+        self.cost = None;
+        self.pin = None;
+        self.item_slot = None;
+        self.reset_until = None;
+        self.guide_open = false;
+        self.augments_open = false;
+        self.offsets[self.tab as usize] = 0;
+        self.offsets[Tab::Plan as usize] = 0;
+        self.query.clear();
+        self.units.clear();
+        self.alt_carries.clear();
+        true
     }
 
     pub(super) fn clear_saved_plan() {
@@ -657,21 +719,9 @@ impl Panel {
                     self.reset_until = Some(now + std::time::Duration::from_secs(3));
                     return;
                 }
-                self.pin_failed =
-                    self.pin.is_some() && crate::tft::tft_pinned_comp_set(None).is_err();
-                if self.pin_failed {
-                    return;
+                if self.clear_plan() {
+                    self.edited = true;
                 }
-                self.guide = None;
-                self.cost = None;
-                self.pin = None;
-                self.guide_open = false;
-                self.augments_open = false;
-                self.offsets[self.tab as usize] = 0;
-                self.query.clear();
-                self.units.clear();
-                self.alt_carries.clear();
-                self.edited = true;
             }
             Search => self.search = true,
             ClearSearch => {
@@ -1104,6 +1154,102 @@ mod tests {
             Panel::clear_saved_plan();
             let mut next_game = Panel::default();
             assert!(!next_game.load_saved_plan());
+        });
+    }
+
+    /// A running game's planner with a pinned comp, saved to disk as the overlay does.
+    fn planned() -> Panel {
+        let mut p = Panel::default();
+        p.act(Add("DA_Vayne19".into()), Some(21), false);
+        p.pin = Some("tftacademy:vayne".into());
+        crate::tft::tft_pinned_comp_set(p.pin.clone()).unwrap();
+        p.starred.insert("DA_Vayne19".into(), 3);
+        p.save_plan();
+        p
+    }
+
+    /// One log batch of synthetic lines, applied as the overlay loop applies it.
+    fn read_log(p: &mut Panel, lines: &[(i64, String)]) {
+        use super::super::shop::{line, ClientLog};
+        let lines: Vec<_> = lines.iter().map(|(age, body)| line(*age, body)).collect();
+        let log = ClientLog::fake(&lines).poll();
+        p.log_match(log.seen.as_deref(), log.joined.as_deref(), &log.stars);
+    }
+
+    #[test]
+    fn a_new_match_empties_the_planner_once() {
+        use super::super::shop::join;
+        crate::vault::with_test_data(|_| {
+            read_log(&mut Panel::default(), &[(0, join(1))]);
+            let mut p = planned();
+            read_log(&mut p, &[(0, join(2))]);
+            assert!(p.units.is_empty() && p.pin.is_none() && p.guide.is_none() && !p.edited);
+            assert!(p.starred.is_empty() && p.carousel().is_empty());
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+            assert!(!Panel::default().load_saved_plan(), "saved plan deleted");
+            // The same id again mid-match leaves what the player built since.
+            p.act(Add("DA_Graves19".into()), Some(22), false);
+            read_log(&mut p, &[(0, join(2))]);
+            assert_eq!(p.units.len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_new_match_clears_a_plan_the_panel_never_loaded() {
+        use super::super::shop::join;
+        crate::vault::with_test_data(|_| {
+            planned();
+            // No renderer yet: the saved plan and pin are still only on disk.
+            read_log(&mut Panel::default(), &[(0, join(2))]);
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+            assert!(!Panel::default().load_saved_plan());
+        });
+    }
+
+    #[test]
+    fn reconnecting_keeps_the_plan() {
+        use super::super::shop::{join, star_up};
+        crate::vault::with_test_data(|_| {
+            let mut p = Panel::default();
+            read_log(&mut p, &[(0, join(1))]);
+            let mut p = planned();
+            // A dropped connection loads the lobby, then rejoins the same match.
+            read_log(&mut p, &[(0, "TFTShopPlayerSubsystem_1: TrySetupShop".into())]);
+            read_log(&mut p, &[(0, join(1)), (0, star_up("DA_Graves19", 2))]);
+            assert_eq!((p.units.len(), p.pin.is_some()), (1, true));
+            assert_eq!(p.starred.get("DA_Vayne19"), Some(&3), "reached marks stay");
+            // A client that crashed rejoins with an empty log and a new panel.
+            let mut restarted = Panel::default();
+            assert!(restarted.load_saved_plan());
+            read_log(&mut restarted, &[(0, join(1))]);
+            assert_eq!((restarted.units.len(), restarted.pin.is_some()), (1, true));
+        });
+    }
+
+    #[test]
+    fn restarting_the_app_mid_game_keeps_the_plan() {
+        use super::super::shop::{join, line, ClientLog};
+        crate::vault::with_test_data(|root| {
+            planned();
+            // The running match was joined before the app started, so only the log has it.
+            let log = root.join("TFT.log");
+            std::fs::write(&log, line(0, &join(5))).unwrap();
+            let mut p = Panel::default();
+            assert!(p.load_saved_plan());
+            let mut tail = ClientLog::follow(log).unwrap();
+            let seen = (0..200)
+                .find_map(|_| {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    let update = tail.poll();
+                    assert_eq!(update.joined, None, "old lines never count as joining");
+                    update.seen
+                })
+                .expect("history read");
+            p.log_match(Some(&seen), None, &[]);
+            read_log(&mut p, &[(0, join(5))]);
+            assert_eq!((p.units.len(), p.pin.is_some()), (1, true));
+            read_log(&mut p, &[(0, join(6))]);
+            assert!(p.units.is_empty() && p.pin.is_none());
         });
     }
 
