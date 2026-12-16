@@ -151,7 +151,7 @@ export default function TftPatchNotes() {
                   {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
                 </article>}
                 {(section.title === "Units" ? unitOrder(section.entries, patchAssets) : section.entries.map((entry, index) => ({ entry, index, tier: 0 }))).map(({ entry, index, tier }, row, rows) => <Fragment key={index}>
-                  {tier > 0 && tier !== rows[row - 1]?.tier && <h3 className="pn-section-title">{tier === 5 ? "5-cost +" : `${tier}-cost`} units<span>{rows.filter(other => other.tier === tier && !other.entry.editorial).length}</span></h3>}
+                  {tier > 0 && tier !== rows[row - 1]?.tier && <h3 className="pn-section-title tft-pn-tier" data-cost={tier}>{tier === 5 ? "5-cost +" : `${tier}-cost`} units<span>{rows.filter(other => other.tier === tier && !other.entry.editorial).length}</span></h3>}
                   {section.title !== "Units" && entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
                     && <h3 className="tft-pn-subheading">{entry.heading}</h3>}
                   {GRID_OF[section.title] && entry.name && !entry.editorial && entry.groups.length > 0

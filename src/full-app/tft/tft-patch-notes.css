@@ -28,7 +28,10 @@
 .tft-pn .pn-entry-body { padding: 0 22px 20px; }
 .tft-pn .pn-entry-identity :is(h3, h4) { font-size: 21px; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; }
 .tft-pn .pn-context, .tft-pn .pn-prose, .tft-pn .pn-note { font-size: 14px; line-height: 1.5; }
-.tft-pn .pn-cards > h3.pn-section-title { margin: 8px 0 0; }
+/* Section over cost tier over card name: 24 / 20 / 18px. Each tier opens on a hairline with its cost colour. */
+.tft-pn .pn-section > .pn-section-title { color: var(--ui-text-1); font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
+.tft-pn .pn-cards > .tft-pn-tier { margin: 12px 0 0; padding-top: 20px; border-top: 1px solid var(--ui-line-2); color: var(--ui-text-1); font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
+.tft-pn-tier::before { content: ""; align-self: center; width: 4px; height: 20px; border-radius: var(--ui-radius-xs); background: var(--tft-cost); }
 .tft-pn-subheading { margin: 0; color: var(--ui-text-2); font-size: 16px; font-weight: 650; }
 .tft-pn .tft-pn-prose { padding: 18px 22px; }
 .tft-pn .pn-note:last-child { margin-bottom: 0; }
