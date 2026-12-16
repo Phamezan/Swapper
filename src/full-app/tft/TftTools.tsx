@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus, Swords } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
@@ -11,20 +12,21 @@ import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
-import { Art } from "./TftBoard";
+import { Art, TraitChip } from "./TftBoard";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, orderedBoardUnits, type Assets, type Comp } from "./model";
+import { assetName, breakpointTone, orderedBoardUnits, type Assets, type Comp } from "./model";
 import { loadPinnedComp } from "./tftGuideData";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
-import { augmentId, augmentIndex, encounterId, recipeId, rewardId, type ToolHit } from "./toolsSearch";
+import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
   bundleQty, COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
   FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
   PVE_GROUPS, RATING_ICONS, RATING_SOURCES, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_BAG, SHOP_COSTS, SHOP_LEVELS,
-  TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
+  SMEECH_ICON, TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
+import "./tft-comps.css";
 import "./tft-tools.css";
 
 type Rating = {
@@ -126,6 +128,7 @@ function markFor(id: string, className?: string) {
     pve: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-blue.png",
     "solo-1-costs": COST_ICONS[0],
     prismatic: PRISMATIC_ICON, "true-damage": TRUE_DAMAGE_ICON, "eight-bit": EIGHT_BIT_ICON,
+    "smeech-unlock": SMEECH_ICON,
     encounters: "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp",
   };
   return <img className={className} src={marks[id]} alt="" />;
@@ -670,6 +673,48 @@ function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches
   <p className="tool-note">MetaTFT lists 4% for every encounter. These odds are TFTAcademy, matched by LittleBuddyBot.</p></div>;
 }
 
+type SmeechData = { rule: string | null; rows: SmeechRow[] };
+
+function SmeechBoards({ data, failed, pin, assets, anchor }: {
+  data: SmeechData | null; failed: boolean; pin: string | null; assets: Assets | null; anchor: string;
+}) {
+  const [query, setQuery] = useState("");
+  if (failed) return <p className="tool-note" role="status">Couldn’t load the Smeech boards.</p>;
+  if (!data || !assets) return <Skeleton label="Loading Smeech boards" rows={3} height={100} />;
+  const rows = filterSmeech(data.rows, query, assets).sort((a, b) => Number(b.comp_id === pin) - Number(a.comp_id === pin));
+  const champion = (id: string) => assetName(id, assets.champions[id]);
+  const unitChip = (id: string) => <span className="tft-var-chip smeech-chip" key={id}>
+    <Art id={id} asset={assets.champions[id]} />{champion(id)}
+  </span>;
+  return <section className="smeech-boards" aria-label="Smeech boards">
+    <SearchField aria-label="Find a Smeech board by unit or trait" placeholder="Find a unit or trait" value={query}
+      onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
+    {rows.length ? <div className="smeech-ledger">{rows.map(row => <article className="smeech-row" key={row.id}
+      id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>
+      <header className="smeech-comp"><h3>{row.title}</h3><span>{row.source}</span>
+        {row.comp_id === pin && <strong>Pinned</strong>}
+      </header>
+      <div className="smeech-board">
+        <div className="smeech-units">{row.units.map(({ api_name: id }) => <Tooltip key={id} label={champion(id)}>
+          <span tabIndex={0} role="img" aria-label={champion(id)}><Art id={id} asset={assets.champions[id]} /></span>
+        </Tooltip>)}</div>
+        <div className="smeech-traits" aria-label="Active non-unique traits">{row.traits.map(trait => <TraitChip compact key={trait.id}
+          row={{ id: trait.id, tone: breakpointTone(trait.tone, 0), active: true }} asset={assets.traits[trait.id]} assets={assets} />)}</div>
+      </div>
+      <div className="smeech-swaps">
+        <div className="smeech-diff" aria-label="Unit changes">
+          {row.removed.length ? <>{row.removed.map(unitChip)}<ArrowRight size={14} aria-label="Replace with" /></> : <span>{row.added.length ? "Add" : "Keep this board"}</span>}
+          {row.added.map(unitChip)}
+        </div>
+        {row.emblems.length > 0 && <div className="smeech-diff">{row.emblems.map(({ item, unit }) => <span className="tft-var-chip smeech-chip" key={`${item}-${unit}`}>
+          <Art id={item} asset={assets.items[item]} />{assetName(item, assets.items[item])} on {champion(unit)}
+        </span>)}</div>}
+        <p>{row.emblems.length ? "Keep the emblem holders fielded for the unlock." : row.added.length ? "Field the additions when you reach level 9." : "This board already meets the trait requirement."}</p>
+      </div>
+    </article>)}</div> : <p className="tool-note" role="status">{query.trim() ? "No boards match that unit or trait." : "No qualifying boards in the available guides."}</p>}
+  </section>;
+}
+
 export default function TftTools() {
   const page = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<ToolTab>(() => tabFromParam(readParam("tft-tab")));
@@ -679,6 +724,9 @@ export default function TftTools() {
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
   const [assets, setAssets] = useState<Assets | null>(null);
+  const [smeech, setSmeech] = useState<SmeechData | null>(null);
+  const [smeechFailed, setSmeechFailed] = useState(false);
+  const [pin, setPin] = useState<string | null>(null);
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
@@ -687,11 +735,25 @@ export default function TftTools() {
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
-  useEffect(() => { void invoke<Assets>("tft_assets").then(setAssets, () => {}); }, []);
+  useEffect(() => {
+    let active = true;
+    const fail = () => { if (active) setSmeechFailed(true); };
+    void invoke<Assets>("tft_assets").then(value => { if (active) setAssets(value); }, fail);
+    void invoke<SmeechData>("tft_smeech_unlock").then(value => { if (active) setSmeech(value); }, fail);
+    const refreshPin = () => { void invoke<string | null>("tft_pinned_comp_get").then(id => { if (active) setPin(id); }, () => {}); };
+    const clear = listen("tft_pinned_comp_cleared", refreshPin);
+    refreshPin();
+    window.addEventListener("focus", refreshPin);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshPin);
+      void clear.then(unlisten => unlisten()).catch(() => {});
+    };
+  }, []);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);
-  }, [picked]);
+  }, [picked, smeech]);
 
   function show(next: ToolTab, id: string | null, anchor = "") {
     setTab(next);
@@ -737,7 +799,7 @@ export default function TftTools() {
       <h1>Tools</h1>
       <div className="tool-page-search">
         <small>Patch {TOOLS_PATCH}</small>
-        <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} />
+        <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} smeech={smeech?.rows} assets={assets} />
       </div>
     </header>
     <div className={inlineSub ? "tool-top-row" : undefined}>
@@ -757,7 +819,7 @@ export default function TftTools() {
           <span data-augment-tier={sheet?.tier}
             className={table.id === "prismatic" || sheet?.tier === 3 ? "ui-tier-prismatic" : undefined}>{table.title}</span>
           {sheet && <span className="tool-loot-round">{sheet.rounds.join(", ")}</span>}
-        </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
+        </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.id === "smeech-unlock" ? smeech?.rule || table.blurb : table.blurb}</p>}</div>
         {table.id === "recipes" && <nav className="tool-switch tool-item-jumps" aria-label="Item tables">
           <Button variant="ghost" onClick={() => jumpTo("recipes")}>Recipes</Button>
           <Button variant="ghost" onClick={() => jumpTo("emblems-origin")}>Origin emblems</Button>
@@ -767,6 +829,7 @@ export default function TftTools() {
       </header>}
       {table.id === "shop" ? <ShopTable assets={assets} />
         : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
+        : table.id === "smeech-unlock" ? <SmeechBoards key={picked.n} data={smeech} failed={smeechFailed} pin={pin} assets={assets} anchor={picked.anchor} />
         : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
         onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />}
     </> : <>

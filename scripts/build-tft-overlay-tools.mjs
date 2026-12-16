@@ -286,6 +286,7 @@ const groups = {
   orbs: loot(T.ORB_GROUPS), pve: loot(T.PVE_GROUPS),
   "true-damage": loot(T.TRUE_DAMAGE),
   "eight-bit": [group("", T.EIGHT_BIT.flatMap(g => g.rows.map(r => ({ ...prize(r), condition: g.value }))))],
+  "smeech-unlock": [],
   "solo-1-costs": SOLO_ROUNDS.map(g => group(g.stage, g.clears?.map(r => row(r.name, r.placement, [r.unit], [{ icon: r.unit, qty: null, name: r.name }])) ?? [row("No recorded clears")])),
   encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => {
     if (!encounters[r.name]) throw Error("Missing encounter rule for " + r.name);
@@ -350,6 +351,7 @@ const images = {
   "golden-egg": icon(T.GOLDEN_EGG_ICON), "cheat-code": augmentIcon("DA_CheatCodeGold"),
   "solo-1-costs": icon(T.COST_ICONS[0]),
   prismatic: icon(T.PRISMATIC_ICON), "true-damage": icon(T.TRUE_DAMAGE_ICON), "eight-bit": icon(T.EIGHT_BIT_ICON),
+  "smeech-unlock": icon(T.SMEECH_ICON),
 };
 const buckets = { odds: "Odds and economy", loot: "Loot", augments: "Augment rewards", set19: "Set 19" };
 const sheets = Object.entries(buckets).flatMap(([tab, category]) => T.TOOL_TABLES

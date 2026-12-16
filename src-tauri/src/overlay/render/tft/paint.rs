@@ -626,6 +626,8 @@ impl Canvas<'_> {
                 let sheet = active_sheet(p, i);
                 let (title, back) = if p.tools.calculator {
                     ("Roll odds", tools::Edit::Calculator(false))
+                } else if sheet.id == "smeech-unlock" && p.tools.smeech_detail.is_some() {
+                    (sheet.title.as_str(), tools::Edit::Smeech(None))
                 } else {
                     (sheet.title.as_str(), tools::Edit::Open(None))
                 };

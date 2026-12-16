@@ -1,0 +1,403 @@
+{
+  "rule": null,
+  "rows": [
+    {
+      "id": "tftacademy:set-19-jaxdd",
+      "comp_id": "tftacademy:set-19-jaxdd",
+      "title": "JAXDD",
+      "source": "TFTAcademy",
+      "source_url": "https://tftacademy.com/tierlist/comps/set-19-jaxdd",
+      "units": [
+        {
+          "api_name": "DA_Lillia19",
+          "stars": 3,
+          "items": [
+            "DA_GlitterBomb19_Emblem"
+          ],
+          "board_index": 5
+        },
+        {
+          "api_name": "DA_Jax19",
+          "stars": 3,
+          "items": [
+            "DA_TitansResolve",
+            "DA_Bloodthirster",
+            "DA_SpearOfShojin"
+          ],
+          "board_index": 7
+        },
+        {
+          "api_name": "DA_Seraphine19_Indie",
+          "stars": 3,
+          "items": [
+            "DA_Morellonomicon",
+            "DA_VoidStaff",
+            "DA_SpearOfShojin"
+          ],
+          "board_index": 21
+        },
+        {
+          "api_name": "DA_KSante19",
+          "stars": null,
+          "items": [],
+          "board_index": 3
+        },
+        {
+          "api_name": "DA_Leona19",
+          "stars": null,
+          "items": [],
+          "board_index": 15
+        },
+        {
+          "api_name": "DA_Vi19",
+          "stars": null,
+          "items": [
+            "DA_ThiefsGloves"
+          ],
+          "board_index": 4
+        },
+        {
+          "api_name": "DA_Ziggs19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        },
+        {
+          "api_name": "DA_Gragas19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        },
+        {
+          "api_name": "DA_Mel19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        }
+      ],
+      "traits": [
+        {
+          "id": "DA_Arcanist19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Bodyguard19",
+          "tone": 3
+        },
+        {
+          "id": "DA_EDM19",
+          "tone": 5
+        },
+        {
+          "id": "DA_GlitterBomb19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Heartsteel19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Juggernaut19",
+          "tone": 1
+        },
+        {
+          "id": "DA_KDA19",
+          "tone": 1
+        },
+        {
+          "id": "DA_RnB19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Swiftstriker19",
+          "tone": 1
+        }
+      ],
+      "removed": [
+        "DA_Kennen19",
+        "DA_Nasus19"
+      ],
+      "added": [
+        "DA_Ziggs19",
+        "DA_Gragas19",
+        "DA_Mel19"
+      ],
+      "emblems": [
+        {
+          "item": "DA_GlitterBomb19_Emblem",
+          "unit": "DA_Lillia19"
+        }
+      ]
+    },
+    {
+      "id": "tftacademy:set-19-beach-rock",
+      "comp_id": "tftacademy:set-19-beach-rock",
+      "title": "Beach Beats",
+      "source": "TFTAcademy",
+      "source_url": "https://tftacademy.com/tierlist/comps/set-19-beach-rock",
+      "units": [
+        {
+          "api_name": "DA_Taric19",
+          "stars": null,
+          "items": [
+            "DA_DemonVision19_Emblem",
+            "DA_Heartsteel19_Emblem"
+          ],
+          "board_index": 17
+        },
+        {
+          "api_name": "DA_Illaoi19",
+          "stars": 2,
+          "items": [],
+          "board_index": 11
+        },
+        {
+          "api_name": "DA_Graves19",
+          "stars": null,
+          "items": [
+            "DA_HandOfJustice",
+            "DA_SteraksGage",
+            "DA_Quicksilver"
+          ],
+          "board_index": 14
+        },
+        {
+          "api_name": "DA_Zac19",
+          "stars": null,
+          "items": [
+            "DA_WarmogsArmor",
+            "DA_GargoyleStoneplate",
+            "DA_Crownguard"
+          ],
+          "board_index": 3
+        },
+        {
+          "api_name": "DA_Yuumi19",
+          "stars": 2,
+          "items": [
+            "DA_Morellonomicon",
+            "DA_VoidStaff",
+            "DA_Oceansong19_Emblem"
+          ],
+          "board_index": 22
+        },
+        {
+          "api_name": "DA_Pyke19",
+          "stars": null,
+          "items": [
+            "DA_ThiefsGloves"
+          ],
+          "board_index": 16
+        },
+        {
+          "api_name": "DA_Taliyah19",
+          "stars": null,
+          "items": [
+            "DA_SpearOfShojin",
+            "DA_JeweledGauntlet",
+            "DA_RabadonsDeathcap"
+          ],
+          "board_index": 21
+        },
+        {
+          "api_name": "DA_Swain19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        },
+        {
+          "api_name": "DA_Mel19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        }
+      ],
+      "traits": [
+        {
+          "id": "DA_Arcanist19",
+          "tone": 1
+        },
+        {
+          "id": "DA_DemonVision19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Encore19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Frontman19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Heartsteel19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Illbeats19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Juggernaut19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Renegade19",
+          "tone": 1
+        },
+        {
+          "id": "DA_RnB19",
+          "tone": 1
+        }
+      ],
+      "removed": [
+        "DA_Zoe19",
+        "DA_Renekton19"
+      ],
+      "added": [
+        "DA_Swain19",
+        "DA_Mel19"
+      ],
+      "emblems": [
+        {
+          "item": "DA_DemonVision19_Emblem",
+          "unit": "DA_Taric19"
+        },
+        {
+          "item": "DA_Heartsteel19_Emblem",
+          "unit": "DA_Taric19"
+        }
+      ]
+    },
+    {
+      "id": "tftacademy:set-19-ionic-spark",
+      "comp_id": "tftacademy:set-19-ionic-spark",
+      "title": "Ionic Spark",
+      "source": "TFTAcademy",
+      "source_url": "https://tftacademy.com/tierlist/comps/set-19-ionic-spark",
+      "units": [
+        {
+          "api_name": "DA_Jinx19",
+          "stars": null,
+          "items": [
+            "DA_GuinsoosRageblade",
+            "DA_LastWhisper",
+            "DA_InfinityEdge"
+          ],
+          "board_index": 21
+        },
+        {
+          "api_name": "DA_MissFortune19",
+          "stars": null,
+          "items": [
+            "DA_Juggernaut19_Emblem",
+            "DA_Swiftstriker19_Emblem"
+          ],
+          "board_index": 23
+        },
+        {
+          "api_name": "DA_Gwen19",
+          "stars": null,
+          "items": [
+            "DA_Morellonomicon",
+            "DA_JeweledGauntlet",
+            "DA_HandOfJustice"
+          ],
+          "board_index": 17
+        },
+        {
+          "api_name": "DA_KSante19",
+          "stars": 2,
+          "items": [],
+          "board_index": 10
+        },
+        {
+          "api_name": "DA_Annie19",
+          "stars": null,
+          "items": [],
+          "board_index": 18
+        },
+        {
+          "api_name": "DA_Elise19",
+          "stars": null,
+          "items": [],
+          "board_index": 16
+        },
+        {
+          "api_name": "DA_Tibbers19",
+          "stars": null,
+          "items": [],
+          "board_index": 9
+        },
+        {
+          "api_name": "DA_Kobuko19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        },
+        {
+          "api_name": "DA_Ziggs19",
+          "stars": null,
+          "items": [],
+          "board_index": null
+        }
+      ],
+      "traits": [
+        {
+          "id": "DA_Arcanist19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Bodyguard19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Frontman19",
+          "tone": 1
+        },
+        {
+          "id": "DA_GlitterBomb19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Heartsteel19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Hitmaker19",
+          "tone": 1
+        },
+        {
+          "id": "DA_IonicSpark19",
+          "tone": 3
+        },
+        {
+          "id": "DA_Juggernaut19",
+          "tone": 1
+        },
+        {
+          "id": "DA_Swiftstriker19",
+          "tone": 1
+        }
+      ],
+      "removed": [
+        "DA_Shyvana19",
+        "DA_Aurora19"
+      ],
+      "added": [
+        "DA_Kobuko19",
+        "DA_Ziggs19"
+      ],
+      "emblems": [
+        {
+          "item": "DA_Juggernaut19_Emblem",
+          "unit": "DA_MissFortune19"
+        },
+        {
+          "item": "DA_Swiftstriker19_Emblem",
+          "unit": "DA_MissFortune19"
+        }
+      ]
+    }
+  ]
+}

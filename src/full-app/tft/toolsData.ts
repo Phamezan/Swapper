@@ -24,6 +24,7 @@ export const TOOL_TABS: { id: ToolTab; label: string }[] = [
 ];
 
 export type ToolTable = { id: string; tab: ToolTab; title: string; blurb: string; sources: FactSource[] };
+export const SMEECH_ICON = "https://assets.tftacademy.com/champions/champion_icons/DA_Smeech19.webp";
 export const TOOL_TABLES: ToolTable[] = [
   { id: "shop", tab: "odds", title: "Shop odds", blurb: "Shop slot chances by level, and a roll calculator.", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "pool", tab: "odds", title: "Champion pool", blurb: "Copies per champion and the pool at each cost.", sources: ["TFTAcademy", "Riot"] },
@@ -46,6 +47,7 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "orbs", tab: "loot", title: "Loot orb contents", blurb: "Open a tier and stage for its reward bundles.", sources: ["TFT Flow"] },
   { id: "pve", tab: "loot", title: "PvE loot distribution", blurb: "Loot rolls and boss checkpoints.", sources: ["TFT Flow"] },
   { id: "solo-1-costs", tab: "loot", title: "Solo 1-costs", blurb: "Itemless, one-star clears for the opening PvE rounds.", sources: ["LittleBuddyBot", "MetaTFT"] },
+  { id: "smeech-unlock", tab: "set19", title: "Smeech unlock", blurb: "Reach level 9 with at least 9 active non-unique traits. Each counts once at its first breakpoint.", sources: ["Riot"] },
   { id: "prismatic", tab: "set19", title: "Prismatic Tour", blurb: "A trait quest, three of its champions, and a bundle. Plus arrives later.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "true-damage", tab: "set19", title: "True Damage cashouts", blurb: "Every 4 rounds, cash out Bling or keep rising. Cashout rolls one option from the highest checkpoint reached.", sources: ["MetaTFT", "TFTAcademy", "LittleBuddyBot"] },
   { id: "eight-bit", tab: "set19", title: "8-Bit high scores", blurb: "Team damage adds to the score. Miss Fortune's counts triple. Each checkpoint pays once.", sources: ["MetaTFT", "TFTAcademy"] },

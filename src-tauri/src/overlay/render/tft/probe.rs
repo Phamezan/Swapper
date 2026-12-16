@@ -3,6 +3,74 @@ use crate::tft::model::Source;
 use std::path::Path;
 
 #[test]
+#[ignore = "Render Smeech's native list and detail from cached guide/catalog data, offline"]
+fn smeech_tool_preview() {
+    use crate::tft::{model::{Catalog, Comp}, smeech::Unlock};
+    use windows_sys::Win32::Graphics::GdiPlus::{GdipBitmapGetPixel, GdipFlush, FlushIntentionSync};
+    let root = std::path::PathBuf::from(std::env::var_os("SWAPPER_SMEECH_CACHE").unwrap());
+    let out = std::path::PathBuf::from(std::env::var_os("SWAPPER_SMEECH_OUT").unwrap());
+    std::fs::create_dir_all(&out).unwrap();
+    let data = |name| -> serde_json::Value {
+        let value: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join(name)).unwrap()).unwrap();
+        value["data"].clone()
+    };
+    let catalog: Catalog = serde_json::from_value(data("tftacademy-assets-v4.json")).unwrap();
+    let sources = ["tftacademy-comps.json", "lacasita-comps.json", "metatft-comps.json", "tfthandbook-comps.json"];
+    let comps: Vec<Comp> = sources.into_iter().flat_map(|source| {
+        let value = data(source);
+        let list = if value.is_array() { value } else { value["comps"].clone() };
+        serde_json::from_value::<Vec<Comp>>(list).unwrap()
+    }).collect();
+    let start = Instant::now();
+    let mut unlock = Unlock::new(&catalog, &comps);
+    println!("{} qualifying guides from {} in {:?}", unlock.rows.len(), comps.len(), start.elapsed());
+    assert!(unlock.rows.iter().all(|row| row.units.len() == 9 && row.traits.len() >= 9 && row.removed.len() <= 2));
+    unlock.rows.sort_by_key(|row| (row.added.is_empty(), row.emblems.is_empty(), row.removed.is_empty()));
+    unlock.rows.truncate(6);
+    let row = &unlock.rows[0];
+    std::fs::write(out.join("smeech-preview.json"), serde_json::to_vec_pretty(&unlock).unwrap()).unwrap();
+    let id = row.id.clone();
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let mut panel = Panel::default();
+    panel.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    panel.act(Action::Open(Tab::Tools), None, false);
+    panel.tools.sheet = tools::DATA.sheets.iter().position(|sheet| sheet.id == "smeech-unlock");
+    panel.pin = Some(row.comp_id.clone());
+    let dir = root.join("overlay-icons");
+    for (id, asset) in catalog.assets.champions.iter().chain(&catalog.assets.traits).chain(&catalog.assets.items) {
+        if let Some(img) = asset.icon_url.as_deref().and_then(|url| data::cached_tool_art(&dir, url)) {
+            panel.icons.insert(id.clone(), Some(img));
+        }
+    }
+    panel.catalog = Some(catalog);
+    panel.tools.smeech = Some(unlock);
+    panel.loaded = true;
+    let mut render = Renderer::new().unwrap();
+    let save = |r: &mut Renderer, p: &Panel, label: &str| {
+        let l = layout(game, p);
+        let b = l.window;
+        let s = layer_surface(r, b).unwrap();
+        let mut input = Input::default();
+        paint_panel(paint::Target::Gdi(s), p, &mut input, &l).unwrap();
+        unsafe { status(GdipFlush(s.graphics, FlushIntentionSync)).unwrap(); }
+        let x0 = (l.x - b.x) as u32;
+        let img = image::RgbaImage::from_fn((p.width() as f32 * l.scale).round() as u32, b.height as u32, |x, y| {
+            let mut color = 0;
+            unsafe { status(GdipBitmapGetPixel(s.image, (x + x0) as i32, y as i32, &mut color)).unwrap(); }
+            let [a, r, g, b] = color.to_be_bytes();
+            image::Rgba([r, g, b, a])
+        });
+        img.save(out.join(format!("smeech-overlay-{label}.png"))).unwrap();
+        input
+    };
+    let input = save(&mut render, &panel, "list");
+    let pick = input.hits.iter().find(|(_, action)| *action == Action::Tool(tools::Edit::Smeech(Some(id.clone())))).unwrap().1.clone();
+    panel.act(pick, None, false);
+    let input = save(&mut render, &panel, "detail");
+    assert!(input.hits.iter().any(|(_, action)| *action == Action::Tool(tools::Edit::Smeech(None))));
+}
+
+#[test]
 fn dock_numbers_follow_enabled_tabs_only_in_navigation() {
     let mut p = Panel::default();
     p.settings.pinned_comp = false;

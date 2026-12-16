@@ -1,13 +1,31 @@
 import { EMBLEMS } from "./emblemData.ts";
 import { AUGMENT_LOOT, SOLO_ROUNDS } from "./augmentLootData.ts";
 import { lootReward } from "./lootIcons.ts";
-import { assetName, type Assets } from "./model.ts";
+import { assetName, type Assets, type Source, type Unit } from "./model.ts";
 import {
   EIGHT_BIT, ENCOUNTERS, GOLDEN_EGG, ORB_GROUPS, PRISMATIC, PVE_GROUPS, RECIPE_COMPONENTS,
   RECIPE_GRID, TOOL_TABLES, TRAIT_ICONS, TRUE_DAMAGE, type ToolTable,
 } from "./toolsData.ts";
 
 export type ToolHit = { table: ToolTable; section: string; anchor?: string; label: string; group?: string; icon?: string; tier?: number | null };
+export type SmeechRow = {
+  id: string; comp_id: string; title: string; source: Source; source_url: string; units: Unit[];
+  traits: { id: string; tone: number }[]; removed: string[]; added: string[]; emblems: { item: string; unit: string }[];
+};
+export const smeechId = (id: string) => `smeech-${id}`;
+export function smeechTerms(row: SmeechRow, assets?: Assets | null) {
+  return [row.title, ...row.units.map(unit => assetName(unit.api_name, assets?.champions[unit.api_name])),
+    ...row.traits.map(trait => assetName(trait.id, assets?.traits[trait.id])),
+    ...row.emblems.map(({ item }) => assetName(item, assets?.items[item]))].join(" ");
+}
+
+export function filterSmeech(rows: readonly SmeechRow[], query: string, assets?: Assets | null) {
+  const tokens = words(query);
+  return rows.filter(row => {
+    const terms = words(smeechTerms(row, assets));
+    return tokens.every(token => terms.some(term => term.startsWith(token)));
+  });
+}
 
 /** Section names that would otherwise read like the hit itself. */
 const SECTIONS: Record<string, string> = { "augment-list": "Tier list", "cheat-code": "Cheat Code sheet" };
@@ -41,7 +59,7 @@ export function augmentIndex(assets: Assets["augments"] = {}, ratings: readonly 
   return index;
 }
 
-export function searchTools(query: string, augments: Assets["augments"] = {}): ToolHit[] {
+export function searchTools(query: string, augments: Assets["augments"] = {}, smeech: readonly SmeechRow[] = [], assets?: Assets | null): ToolHit[] {
   const tokens = words(query).map(normalizedWord);
   if (!tokens.length) return [];
   const match = (text: string) => {
@@ -113,6 +131,9 @@ export function searchTools(query: string, augments: Assets["augments"] = {}): T
           hits.push({ table, section, label: emblem.name, anchor: emblemId(emblem.id), icon: emblem.icon });
         }
       }
+    }
+    if (table.id === "smeech-unlock" && !match(table.title)) {
+      for (const row of smeech) add(row.title, smeechId(row.id), smeechTerms(row, assets));
     }
     if (table.id === "augment-list") {
       for (const [id, asset] of Object.entries(augments)) {
