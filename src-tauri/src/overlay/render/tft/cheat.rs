@@ -218,18 +218,23 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         .collect();
     let dgold = next.gold as i64 - previous.gold as i64;
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
+    // `purchases` comes from the client log, the only proof of a buy.
     if purchases > 0 {
         // A log event can arrive between captures. Only reject it when the
         // pixels also suggest an independent action whose order is unknown.
-        return if changed.len() == emptied.len() && emptied.len() <= usize::from(purchases)
-            && (grace || (dgold <= 0 && dxp == 0))
-        {
+        return if changed.len() == emptied.len() && (grace || (dgold <= 0 && dxp == 0)) {
             Infer::Actions(vec![Action::Buy; purchases.into()])
         } else {
             Infer::Uncertain
         };
     }
     if changed.is_empty() && dgold == 0 && dxp == 0 {
+        return Infer::Quiet;
+    }
+    // Slots that only emptied prove nothing either way: the log reports buys.
+    if !emptied.is_empty() && changed.len() == emptied.len() && dxp == 0
+        && (-5 * emptied.len() as i64..=0).contains(&dgold)
+    {
         return Infer::Quiet;
     }
     if changed.len() >= 4 {
@@ -243,11 +248,6 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
             return Infer::Quiet;
         }
         return Infer::Uncertain;
-    }
-    if changed.len() == 1 && emptied.len() == 1 && filled.is_empty()
-        && dxp == 0 && (-5..=-1).contains(&dgold)
-    {
-        return Infer::Quiet;
     }
     if changed.is_empty() && filled.is_empty() && dxp > 0 && dxp % 4 == 0 && dgold < 0
         && dgold == -dxp && dxp <= 80
@@ -867,6 +867,14 @@ mod tests {
         assert_eq!(infer(&base, &buy, false, 0), Infer::Quiet);
         assert_eq!(infer(&base, &buy, false, 1), Infer::Actions(vec![Action::Buy]));
         assert_eq!(infer(&base, &base, false, 1), Infer::Actions(vec![Action::Buy]));
+        let two = ShopState {
+            gold: 14,
+            slots: std::array::from_fn(|i| if i > 1 { base.slots[i] } else { Slot { occupied: false, signature: 0 } }),
+            ..base.clone()
+        };
+        assert_eq!(infer(&base, &two, false, 0), Infer::Quiet);
+        // The second buy's line can still be on its way.
+        assert_eq!(infer(&base, &two, false, 1), Infer::Actions(vec![Action::Buy]));
         let lvl = ShopState {
             gold: 12,
             level: 5,

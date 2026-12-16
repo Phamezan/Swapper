@@ -250,7 +250,7 @@ impl Detector {
         strip: Bounds,
         strip_pixels: &[u32],
         now: Instant,
-        log: Observation,
+        log: &Observation,
     ) -> Signal {
         let mut signal = Signal::default();
         let Some(ocr) = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref() else {
@@ -470,7 +470,7 @@ mod tests {
                 let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
                 if tick > 0 { assert!(reading.hud.is_some()); }
                 let shop_ms = start.elapsed().as_secs_f64() * 1000.;
-                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, start, Observation::default());
+                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, start, &Observation::default());
                 let total_ms = start.elapsed().as_secs_f64() * 1000.;
                 if tick > 0 { assert_eq!(signal.presence, Presence::Present(2)); }
                 println!("{width}x{height} tick={tick} shop={shop_ms:.2}ms cheat={:.2}ms total={total_ms:.2}ms", total_ms - shop_ms);

@@ -70,5 +70,9 @@
   "round": [
     2,
     1
-  ]
+  ],
+  "log": {
+    "purchases": 1,
+    "choosing": false
+  }
 }

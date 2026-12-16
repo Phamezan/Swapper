@@ -1,4 +1,6 @@
-//! Tail the TFT client's own log. Only typed fields leave this module.
+//! Tail the TFT client's own log. Only typed fields leave this module: the
+//! raw lines hold player names and are never printed or stored.
+use super::diagnostic;
 use chrono::{NaiveDateTime, Utc};
 use std::{
     fs::{File, OpenOptions},
@@ -14,17 +16,28 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 const TAIL_POLL: Duration = Duration::from_millis(25);
 const MAX_LINE: usize = 16 * 1024;
+// A late or batched log flush must never act: older events are only timed.
+// Measured in a live game (2026-12-16): the client flushes about every 200 ms, delays 20-240 ms.
 pub(super) const MAX_BUY_AGE: Duration = Duration::from_millis(400);
-pub(in super::super) const MAX_PIN_AGE: Duration = Duration::from_millis(150);
 const MAX_PHASE_AGE: Duration = Duration::from_secs(2);
 const SCOUT_LEASE: Duration = Duration::from_secs(6);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
-    Purchase(String),
-    StarUp { unit: String, stars: u8 },
+    /// A few real lines name no unit; they still prove a buy.
+    Purchase(Option<String>),
+    StarUp,
     Augment(Phase),
-    ShopSetup,
+}
+
+impl Event {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Purchase(_) => "purchase",
+            Self::StarUp => "star_up",
+            Self::Augment(_) => "augment",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -71,14 +84,11 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
     let (_, body) = rest.strip_prefix('[')?.split_once("]TFT:")?;
     let event = if body.contains("TFTAudioEventSubsystem:") {
         if body.contains("[Audio.Event.VO.Unit.Purchase]") && body.contains("[AC_VO_Action_Shop]") {
-            Event::Purchase(unit(body)?)
+            Event::Purchase(unit(body))
+        } else if matches!(field(body, "[Audio.Event.VO.Unit.StarUp.")?, "2Star" | "3Star") {
+            Event::StarUp
         } else {
-            let stars = match field(body, "[Audio.Event.VO.Unit.StarUp.")? {
-                "2Star" => 2,
-                "3Star" => 3,
-                _ => return None,
-            };
-            Event::StarUp { unit: unit(body)?, stars }
+            return None;
         }
     } else if body.contains("TFTAugmentPlayerSubsystem_") && body.contains("Augment choice") {
         Event::Augment(Phase {
@@ -89,8 +99,6 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
             hidden: flag(body, " WasViewHiddenByScouting[")?,
             expected: flag(body, " SelectionExpected[")?,
         })
-    } else if body.contains("TFTShopPlayerSubsystem_") && body.contains("TrySetupShop") {
-        Event::ShopSetup
     } else {
         return None;
     };
@@ -108,13 +116,14 @@ fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
 
 enum Message {
     Reset,
-    Event { event: Event, when: Instant },
+    /// `delay`: line timestamp (UTC) to the tail reading it, in ms.
+    Event { event: Event, delay: i64, read: Instant },
 }
 
-fn event_time(stamp: NaiveDateTime, now: Instant) -> Option<Instant> {
-    let age = Utc::now().signed_duration_since(stamp.and_utc()).num_milliseconds();
-    if !(-50..=MAX_PHASE_AGE.as_millis() as i64).contains(&age) { return None; }
-    now.checked_sub(Duration::from_millis(age.max(0) as u64))
+fn message(line: Option<(NaiveDateTime, Event)>) -> Message {
+    let Some((stamp, event)) = line else { return Message::Reset };
+    let delay = Utc::now().signed_duration_since(stamp.and_utc()).num_milliseconds();
+    Message::Event { event, delay, read: Instant::now() }
 }
 
 #[derive(Default)]
@@ -172,28 +181,32 @@ impl Tail {
     }
 }
 
-#[derive(Clone, Debug)]
-pub(in super::super) struct Purchase {
-    pub unit: String,
+#[derive(Debug)]
+pub(super) struct Purchase {
+    pub unit: Option<String>,
     pub when: Instant,
 }
 
 #[derive(Default)]
-pub(in super::super) struct Update {
+pub(super) struct Update {
     pub purchases: Vec<Purchase>,
+    pub delays: Vec<(String, i64)>,
     pub scouting: bool,
     pub choosing: bool,
     pub scan_scene: bool,
-    pub refresh_shop: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+/// What one vision job takes from the log, also kept in the corpus.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Observation {
     pub purchases: u8,
     pub choosing: bool,
+    /// (event kind, arrival delay in ms) since the last recorded sample.
+    #[serde(default)]
+    pub delays: Vec<(String, i64)>,
 }
 
-pub(in super::super) struct ClientLog {
+pub(super) struct ClientLog {
     _stop: Sender<()>,
     messages: Receiver<Message>,
     scouting_since: Option<Instant>,
@@ -201,7 +214,7 @@ pub(in super::super) struct ClientLog {
 }
 
 impl ClientLog {
-    pub(in super::super) fn start() -> Option<Self> {
+    pub(super) fn start() -> Option<Self> {
         let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"TFT\Saved\Logs\TFT.log");
         let (stop, closed) = mpsc::channel();
         let (tx, messages) = mpsc::sync_channel(64);
@@ -210,14 +223,7 @@ impl ClientLog {
             loop {
                 let mut disconnected = false;
                 let _ = tail.poll(&path, |line| {
-                    let msg = match line {
-                        None => Message::Reset,
-                        Some((stamp, event)) => {
-                            let Some(when) = event_time(stamp, Instant::now()) else { return };
-                            Message::Event { event, when }
-                        }
-                    };
-                    disconnected |= matches!(tx.try_send(msg), Err(TrySendError::Disconnected(_)));
+                    disconnected |= matches!(tx.try_send(message(line)), Err(TrySendError::Disconnected(_)));
                 });
                 if disconnected || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
@@ -227,36 +233,150 @@ impl ClientLog {
         Some(Self { _stop: stop, messages, scouting_since: None, choosing_since: None })
     }
 
-    pub(in super::super) fn poll(&mut self, active: bool) -> Update {
+    #[cfg(test)]
+    pub(super) fn fake(lines: &[String]) -> Self {
+        let (stop, _) = mpsc::channel();
+        let (tx, messages) = mpsc::sync_channel(64);
+        for line in lines { tx.send(message(Some(parse(line.as_bytes()).expect("synthetic line")))).unwrap(); }
+        Self { _stop: stop, messages, scouting_since: None, choosing_since: None }
+    }
+
+    pub(super) fn poll(&mut self) -> Update {
         let mut update = Update::default();
         let now = Instant::now();
         for message in self.messages.try_iter() {
-            let Message::Event { event, when } = message else {
-                update = Update::default();
+            let Message::Event { event, delay, read } = message else {
+                update = Update { delays: update.delays, ..Update::default() };
                 self.scouting_since = None;
                 self.choosing_since = None;
                 continue;
             };
-            let age = now.saturating_duration_since(when);
+            if diagnostic::enabled() {
+                eprintln!("TFT log: {} delay={delay}ms", event.kind());
+            }
+            update.delays.push((event.kind().into(), delay));
+            // Allow a little clock jitter, never a timestamp from the future.
+            if delay < -50 { continue; }
+            let age = Duration::from_millis(delay.max(0) as u64) + now.saturating_duration_since(read);
+            if age > MAX_PHASE_AGE { continue; }
+            let Some(when) = now.checked_sub(age) else { continue };
             match event {
-                Event::Purchase(unit) if active && age <= MAX_BUY_AGE => {
+                Event::Purchase(unit) if age <= MAX_BUY_AGE => {
                     update.purchases.push(Purchase { unit, when });
-                    update.refresh_shop |= age <= MAX_PIN_AGE;
                 }
-                Event::Augment(phase) if age <= MAX_PHASE_AGE => {
+                Event::Augment(phase) => {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
                     self.scouting_since = phase.hidden.then_some(when);
                 }
-                Event::ShopSetup if active && age <= MAX_PIN_AGE => update.refresh_shop = true,
                 _ => (),
             }
         }
+        // The client may never log the end of a phase, so both states expire.
         self.scouting_since = self.scouting_since.filter(|&when| now.duration_since(when) <= SCOUT_LEASE);
         self.choosing_since = self.choosing_since.filter(|&when| now.duration_since(when) <= SCOUT_LEASE);
         update.scouting = self.scouting_since.is_some();
         update.choosing = self.choosing_since.is_some();
+        // shortcut: unverified whether scouting plays others' buy lines, so drop them all.
         if update.scouting { update.purchases.clear(); }
         update
+    }
+}
+
+#[cfg(test)]
+pub(super) fn line(age_ms: i64, body: &str) -> String {
+    let stamp = (Utc::now() - chrono::Duration::milliseconds(age_ms)).format("%Y.%m.%d-%H.%M.%S:%3f");
+    format!("[{stamp}][591]TFT: {body}\n")
+}
+
+#[cfg(test)]
+pub(super) fn buy(unit: &str) -> String {
+    format!("Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.Purchase] x[TFTCharacter_2147234722 {{{unit}}}] x Event[A_VO_Purchase_Cue] x [AC_VO_Action_Shop]")
+}
+
+#[cfg(test)]
+pub(super) fn augment(flags: [u8; 6]) -> String {
+    let [ready, count, received, displayed, hidden, expected] = flags;
+    format!("TFTAugmentPlayerSubsystem_4: Augment choice x ChoicesReady[{ready}] ChoiceCount[{count}] ReceivedChoices[{received}] x WidgetDisplayed[{displayed}] WasViewHiddenByScouting[{hidden}] SelectionExpected[{expected}]")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(body: &str) -> Option<Event> {
+        parse(line(0, body).as_bytes()).map(|(_, event)| event)
+    }
+
+    #[test]
+    fn parses_only_the_typed_fields() {
+        assert_eq!(event(&buy("DA_Akali_TrueDamage19")), Some(Event::Purchase(Some("DA_Akali_TrueDamage19".into()))));
+        assert_eq!(event(&buy("not a unit")), Some(Event::Purchase(None)));
+        assert_eq!(event(&buy("DA_Ahri19").replace("AC_VO_Action_Shop", "AC_VO_Other")), None);
+        for stars in ["2Star", "3Star"] {
+            assert_eq!(event(&format!("TFTAudioEventSubsystem: [Audio.Event.VO.Unit.StarUp.{stars}]")), Some(Event::StarUp));
+        }
+        let Some(Event::Augment(phase)) = event(&augment([1, 3, 1, 0, 0, 1])) else { panic!("augment") };
+        assert!(phase.choosing() && !phase.hidden);
+        let Some(Event::Augment(idle)) = event(&augment([1, 0, 0, 0, 0, 0])) else { panic!("augment") };
+        assert!(!idle.choosing());
+        assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), None);
+        assert!(parse(b"[bad][1]TFT: x").is_none());
+    }
+
+    #[test]
+    fn age_limits_what_an_event_may_do() {
+        let buys = |age| ClientLog::fake(&[line(age, &buy("DA_Ahri19"))]).poll();
+        let fresh = buys(0);
+        assert_eq!(fresh.purchases.len(), 1);
+        assert_eq!(buys(250).purchases.len(), 1, "a normal flush delay");
+        for age in [500, 60_000, -5_000] {
+            let update = buys(age);
+            assert!(update.purchases.is_empty(), "{age}");
+            // Still measured.
+            assert_eq!(update.delays.len(), 1);
+            assert!((update.delays[0].1 - age).abs() < 100);
+        }
+    }
+
+    #[test]
+    fn augment_and_scouting_flags() {
+        let mut log = ClientLog::fake(&[line(0, &augment([1, 3, 1, 0, 0, 1]))]);
+        let update = log.poll();
+        assert!(update.choosing && update.scan_scene && !update.scouting);
+        assert!(!log.poll().scan_scene);
+        let update = ClientLog::fake(&[line(0, &augment([1, 0, 0, 0, 1, 0])), line(0, &buy("DA_Ahri19"))]).poll();
+        assert!(update.scouting && update.purchases.is_empty());
+        assert!(!ClientLog::fake(&[line(3_000, &augment([1, 0, 0, 0, 1, 0]))]).poll().scouting);
+    }
+
+    #[test]
+    fn tail_starts_at_the_end_and_follows_rotation() {
+        let dir = std::env::temp_dir().join(format!("swapper-tft-log-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("TFT.log");
+        let mut tail = Tail::default();
+        let mut poll = || {
+            let mut seen = Vec::new();
+            tail.poll(&path, |line| seen.push(line.map(|(_, event)| event))).unwrap();
+            seen
+        };
+        let append = |text: &str| {
+            use std::io::Write;
+            OpenOptions::new().append(true).create(true).open(&path).unwrap().write_all(text.as_bytes()).unwrap();
+        };
+        assert!(poll().is_empty(), "missing file");
+        append(&line(0, &buy("DA_Old19")));
+        assert!(poll().is_empty(), "history is skipped");
+        let next = line(0, &buy("DA_Ahri19"));
+        append(&next[..20]);
+        assert!(poll().is_empty(), "partial line");
+        append(&next[20..]);
+        assert_eq!(poll(), [Some(Event::Purchase(Some("DA_Ahri19".into())))]);
+        std::fs::rename(&path, dir.join("TFT-backup.log")).unwrap();
+        assert!(poll().is_empty(), "between rename and create");
+        append(&line(0, &buy("DA_Zoe19")));
+        assert_eq!(poll(), [None, Some(Event::Purchase(Some("DA_Zoe19".into())))]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
