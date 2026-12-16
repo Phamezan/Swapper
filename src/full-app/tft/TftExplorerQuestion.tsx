@@ -2,13 +2,12 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import { Popover } from "radix-ui";
 import { ArrowLeftRight, Ban, Check, Plus, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
-import { TIER_OPTIONS } from "../../runes/types";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import "./tool-search.css";
 import {
-  breakpointLabel, clearExclusions, DAY_LABEL, dropHeld, dropTerm, exclusionsOf, holdItem, isOwnTrait, ITEM_GROUPS, itemGroup, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, searchTerms, SLOTS, STARS,
+  breakpointLabel, clearExclusions, DAY_LABEL, dropHeld, dropTerm, exclusionsOf, holdItem, isOwnTrait, ITEM_GROUPS, itemGroup, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, SLOTS, STARS,
   type Hit, type ItemTarget, type Question, type Step, type Term, type UnitTerm,
 } from "./explorerQuery";
 
@@ -284,7 +283,7 @@ export function QuestionLine({ question, against, assets }: { question: Question
     {term.kind === "trait" && term.step && !term.not && <span className="xp-brief">{breakpointLabel(term.id, term.step.at, assets)}{term.step.up && "+"}</span>}
     {term.kind === "level" && <span className="xp-brief">{term.step.at}{term.step.up && "+"}</span>}
   </span>)}
-    {question.rank !== against.rank && <span className="xp-brief">{TIER_OPTIONS.find(option => option.value === question.rank)?.label}</span>}
+    {question.rank !== against.rank && <span className="xp-brief">{rankLabel(question.rank)}</span>}
     {question.days !== against.days && <span className="xp-brief">{DAY_LABEL[question.days]}</span>}
   </span>;
 }

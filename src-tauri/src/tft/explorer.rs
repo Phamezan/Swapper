@@ -16,7 +16,7 @@ const EXPLORER: &str = "https://api-hc.metatft.com/tft-explorer-api";
 const TTL: u64 = 30 * 60;
 const MAX_ANSWERS: usize = 120;
 const MAX_PARAMS: usize = 40;
-const VIEWS: [&str; 5] = ["total", "items", "units_unique", "traits", "level"];
+const VIEWS: [&str; 6] = ["total", "items", "units_unique", "traits", "level", "rank"];
 const UNIT_VIEWS: [&str; 3] = ["unit_builds", "unit_items_unique", "item_units_unique"];
 /// No augment key on purpose: Riot does not allow augment win rates or placements, not even as a filter.
 const PARAMS: [&str; 8] = [
@@ -81,13 +81,20 @@ fn url(request: &Request) -> Result<String, Failure> {
     if !known || !allowed {
         return Err(Failure::Invalid);
     }
-    // Without `permit_filter_adjustment=false` MetaTFT swaps in lower ranks when the asked ones have few games.
+    // Match the explorer website's own request: current patch, ranked queue, and rank adjustment
+    // allowed just as its default filters do. Its filter order is days, rank, then adjustment.
     let mut url = format!(
-        "{EXPLORER}/{}?formatnoarray=true&compact=true&queue=1100&patch=current&permit_filter_adjustment=false",
+        "{EXPLORER}/{}?formatnoarray=true&compact=true&queue=1100&patch=current",
         request.path
     );
-    for (key, value) in &request.params {
+    for (key, value) in request.params.iter().filter(|(key, _)| key == "days" || key == "rank") {
         url.push_str(&format!("&{key}={}", value.replace('&', "%26")));
+    }
+    url.push_str("&permit_filter_adjustment=true");
+    for (key, value) in &request.params {
+        if key != "days" && key != "rank" {
+            url.push_str(&format!("&{key}={}", value.replace('&', "%26")));
+        }
     }
     Ok(url)
 }
@@ -193,7 +200,15 @@ mod tests {
             ("days", "3"), ("rank", "CHALLENGER,MASTER"), ("unit_tier_numitems_unique", "DA_Kayle19-1_2_3"),
             ("unit_item_unique", "DA_Kayle19-1&DA_GuinsoosRageblade-1"), ("trait", "!DA_Juggernaut19_2"),
         ])).unwrap();
-        assert_eq!(url, "https://api-hc.metatft.com/tft-explorer-api/unit_builds/DA_Kayle19?formatnoarray=true&compact=true&queue=1100&patch=current&permit_filter_adjustment=false&days=3&rank=CHALLENGER,MASTER&unit_tier_numitems_unique=DA_Kayle19-1_2_3&unit_item_unique=DA_Kayle19-1%26DA_GuinsoosRageblade-1&trait=!DA_Juggernaut19_2");
+        assert_eq!(url, "https://api-hc.metatft.com/tft-explorer-api/unit_builds/DA_Kayle19?formatnoarray=true&compact=true&queue=1100&patch=current&days=3&rank=CHALLENGER,MASTER&permit_filter_adjustment=true&unit_tier_numitems_unique=DA_Kayle19-1_2_3&unit_item_unique=DA_Kayle19-1%26DA_GuinsoosRageblade-1&trait=!DA_Juggernaut19_2");
+    }
+
+    #[test]
+    fn builds_the_rank_counts_url() {
+        assert_eq!(
+            url(&request("rank", &[("days", "3")])).unwrap(),
+            "https://api-hc.metatft.com/tft-explorer-api/rank?formatnoarray=true&compact=true&queue=1100&patch=current&days=3&permit_filter_adjustment=true"
+        );
     }
 
     #[test]

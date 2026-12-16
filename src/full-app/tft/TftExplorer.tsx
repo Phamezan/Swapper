@@ -2,15 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ExternalLink } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
-import { RankPicker } from "../Picker";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { AnswerRows, Compare, Headline, type Saved } from "./TftExplorerAnswer";
 import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
+import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -148,7 +148,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     <PageHeader title={<><span>Stats explorer</span><small className="xp-page-set">Set 19</small></>}
       actions={<>
         {sourceLink}
-        <RankPicker value={question.rank} onChange={rank => change({ ...question, rank })} />
+        <TftRankPicker value={question.rank} days={question.days} onChange={rank => change({ ...question, rank })} />
         <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
           <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
       </>} />
@@ -175,7 +175,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
         {!question.terms.length ? <ExplorerStart assets={assets} onPick={add} /> : <>
           {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
           {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
-          {answer && stats && <Headline places={answer.total} stats={stats} />}
+          {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(answer.ranksUsed ?? question.rank)} />}
           {answer && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
           <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
           {view === "teams" ? <TftExplorerTeams assets={assets} question={question} /> : <>
@@ -183,7 +183,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
               : !answer ? <Skeleton label="Loading the answer" rows={9} height={44} />
               : <div className="xp-result" data-busy={busy || undefined}>
                 {answer.stale && <Notice tone="warn" action={siteButton}>MetaTFT didn't answer. These numbers are from {dataAge(answer.fetchedAt)}.</Notice>}
-                {answer.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {answer.ranksUsed.toLowerCase().replace(/,/g, ", ")}.</Notice>}
+                {answer.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {rankLabel(answer.ranksUsed)}.</Notice>}
                 {!stats ? <>
                   <EmptyState title="No games match all of this" action={removeSuggestion && <Button variant="outline" type="button" className="xp-button" onClick={() => change(removeSuggestion.next)}>Remove {removeSuggestion.name}</Button>}>
                     Nobody finished a ranked game with this board at this rank in these days.

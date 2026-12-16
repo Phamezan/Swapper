@@ -25,6 +25,53 @@ export type Request = { path: string; params: [string, string][] };
 
 export const DAYS: Days[] = [1, 3, 7];
 export const DAY_LABEL: Record<Days, string> = { 1: "1 day", 3: "3 days", 7: "7 days" };
+/** MetaTFT's explorer rank codes, in the order its filter menu lists them. */
+export const RANK_TIERS = ["RANKUNKNOWN", "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] as const;
+export type RankCode = (typeof RANK_TIERS)[number];
+export const RANK_LABELS: Record<RankCode, string> = {
+  RANKUNKNOWN: "Unknown", IRON: "Iron", BRONZE: "Bronze", SILVER: "Silver", GOLD: "Gold",
+  PLATINUM: "Platinum", EMERALD: "Emerald", DIAMOND: "Diamond", MASTER: "Master", GRANDMASTER: "Grandmaster", CHALLENGER: "Challenger",
+};
+/** MetaTFT's default stats filter: Platinum through Challenger. */
+export const DEFAULT_RANKS: readonly RankCode[] = ["CHALLENGER", "DIAMOND", "EMERALD", "GRANDMASTER", "MASTER", "PLATINUM"];
+export const DEFAULT_RANK_KEY = [...DEFAULT_RANKS].sort().join(",");
+export const ALL_RANKS = "all";
+const isRank = (value: string): value is RankCode => (RANK_TIERS as readonly string[]).includes(value);
+const chosenRanks = (rank: string) => new Set(rank.split(",").filter(isRank));
+/** Checked tiers for the picker; "all" means every tier (no API rank filter). */
+export function rankSelection(rank: string): RankCode[] {
+  if (!rank || rank === ALL_RANKS) return [...RANK_TIERS];
+  const chosen = chosenRanks(rank);
+  return RANK_TIERS.filter(code => chosen.has(code));
+}
+/** Stored form of a multi-select: sorted MetaTFT codes, or "all" when every tier is chosen. */
+export function rankKey(ranks: readonly string[]): string {
+  const chosen = new Set(ranks.filter(isRank));
+  if (!chosen.size || chosen.size === RANK_TIERS.length) return ALL_RANKS;
+  return [...chosen].sort().join(",");
+}
+/** MetaTFT's own site sorts the selected rank codes alphabetically before joining them. */
+export function rankParam(rank: string): string | null {
+  if (!rank || rank === ALL_RANKS) return null;
+  const chosen = chosenRanks(rank);
+  if (!chosen.size || chosen.size === RANK_TIERS.length) return null;
+  return [...chosen].sort().join(",");
+}
+/** Plain words for the selected tiers, e.g. "Gold–Diamond", "Platinum–Challenger", or "All ranks". */
+export function rankLabel(rank: string): string {
+  if (!rank || rank === ALL_RANKS) return "All ranks";
+  const chosen = chosenRanks(rank);
+  if (!chosen.size || chosen.size === RANK_TIERS.length) return "All ranks";
+  const runs: [number, number][] = [];
+  for (const tier of RANK_TIERS) {
+    if (!chosen.has(tier)) continue;
+    const index = RANK_TIERS.indexOf(tier);
+    const last = runs[runs.length - 1];
+    if (last && last[1] === index - 1) last[1] = index;
+    else runs.push([index, index]);
+  }
+  return runs.map(([from, to]) => from === to ? RANK_LABELS[RANK_TIERS[from]] : `${RANK_LABELS[RANK_TIERS[from]]}–${RANK_LABELS[RANK_TIERS[to]]}`).join(", ");
+}
 export const LEVELS = [5, 6, 7, 8, 9, 10];
 export const STARS = [1, 2, 3];
 const MAX_STARS = 4;
@@ -34,13 +81,7 @@ export const MAX_EXCLUSIONS = 6;
 export const HISTORY_LIMIT = 40;
 const BREAKPOINTS_CAP = 8;
 
-const RANKS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"];
-const RANK_FLOOR: Record<string, string> = {
-  all: "IRON", gold_plus: "GOLD", platinum_plus: "PLATINUM", emerald_plus: "EMERALD",
-  diamond_plus: "DIAMOND", master_plus: "MASTER", challenger: "CHALLENGER",
-};
-
-export const emptyQuestion: Question = { terms: [], rank: "diamond_plus", days: 3 };
+export const emptyQuestion: Question = { terms: [], rank: DEFAULT_RANK_KEY, days: 3 };
 
 export const unitTerm = (id: string, patch: Partial<UnitTerm> = {}): UnitTerm =>
   ({ kind: "unit", id, not: false, stars: null, full: false, held: [], ...patch });
@@ -92,8 +133,8 @@ function termParams(term: Term, question: Question): [string, string][] {
 }
 
 export function questionParams(question: Question): [string, string][] {
-  const floor = RANKS.indexOf(RANK_FLOOR[question.rank] ?? "DIAMOND");
-  return [["days", String(question.days)], ["rank", RANKS.slice(floor).join(",")], ...question.terms.flatMap(term => termParams(term, question))];
+  const rank = rankParam(question.rank);
+  return [["days", String(question.days)], ...(rank ? [["rank", rank] as [string, string]] : []), ...question.terms.flatMap(term => termParams(term, question))];
 }
 
 const PATHS: Record<View, (subject: string) => string> = {
