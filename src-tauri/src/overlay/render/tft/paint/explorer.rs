@@ -559,9 +559,6 @@ impl Canvas<'_> {
             self.filter_chip(b, &format!("{days}d"), Explore(Edit::Days(days)), None, q.days == days)?;
         }
 
-        let patch_text = report
-            .filter(|r| !r.patch.is_empty())
-            .map(|r| format!("Patch {}", r.patch));
         let (status_text, status_color) = match report {
             Some(r) if r.ranks_used.is_some() => (
                 Some(format!(
@@ -576,8 +573,13 @@ impl Canvas<'_> {
             }
             _ => (None, TEXT_3),
         };
-        if let Some(patch) = patch_text {
-            self.badge([174, y+37, 132, 19], &patch, None, MUTED)?;
+        // Current and previous patch, as in the React explorer.
+        for (i, patch) in s.patches.iter().take(2).enumerate() {
+            let past = (i > 0).then(|| patch.clone());
+            let on = q.patch.is_some() == past.is_some();
+            let b = [174 + i as i32 * 68, y + 36, 64, 22];
+            let label = format!("{}{}", patch.patch, patch.b_patch);
+            self.filter_chip(b, &label, Explore(Edit::Patch(past)), None, on)?;
         }
         if let Some(status) = status_text {
             self.badge([312, y+37, 101, 19], &status, None, status_color)?;
@@ -630,16 +632,16 @@ impl Canvas<'_> {
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         let active_unit = q.active_unit();
         let active_full = active_unit.is_none_or(|u| u.items.len() >= stats::MAX_ITEMS);
-        for (i, (v, title)) in [
-            (View::Items, "Items"),
-            (View::Builds, "Builds"),
-            (View::Units, "Units"),
-            (View::Teams, "Teams"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = [13 + 52 * i as i32, y, 52, 32];
+        // An item with no unit: Holders takes the place of the unit's two tabs, as in the React explorer.
+        let tabs: &[(View, &str, i32)] = if q.has_holders() {
+            &[(View::Holders, "Holders", 64), (View::Units, "Units", 52), (View::Teams, "Teams", 52)]
+        } else {
+            &[(View::Items, "Items", 52), (View::Builds, "Builds", 52), (View::Units, "Units", 52), (View::Teams, "Teams", 52)]
+        };
+        let mut x = 13;
+        for &(v, title, w) in tabs {
+            let b = [x, y, w, 32];
+            x += w;
             let disabled = (active_full && matches!(v, View::Items | View::Builds))
                 || (q.units.is_empty() && v == View::Teams);
             if disabled {
@@ -663,7 +665,7 @@ impl Canvas<'_> {
             .iter()
             .filter(|row| {
                 row.ids.iter().all(|id| match q.view {
-                    View::Units => c.shop_champion(id),
+                    View::Units | View::Holders => c.shop_champion(id),
                     _ => c.assets.items.contains_key(id),
                 })
                     && row
@@ -843,7 +845,7 @@ impl Canvas<'_> {
         let p = self.panel;
         let q = &p.stats.question;
         let id = &row.ids[0];
-        let unit = q.view == View::Units;
+        let unit = matches!(q.view, View::Units | View::Holders);
         let thin = row.verdict == Verdict::Thin;
         let can_add_unit = q.units.len() < stats::MAX_UNITS;
         let can_exclude = q.exclusions.len() < stats::MAX_EXCLUSIONS;

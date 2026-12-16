@@ -644,7 +644,7 @@ fn stand_in() {
                 save(&format!("{label}-{scale}-{opacity}"), &r, &p);
             }
             p.stats.result = Some(Ok(stats::Report {
-                games: 0, avg: 0., patch: String::new(), ranks_used: None, stale: false, rows: vec![],
+                games: 0, avg: 0., ranks_used: None, stale: false, rows: vec![],
             }));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("no-results-{scale}-{opacity}"), &r, &p);
@@ -1032,6 +1032,50 @@ fn r19a_brand_socket_click_toggles_puck_and_drag_moves_without_toggling() {
 }
 
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
+
+#[test]
+#[ignore = "Live MetaTFT: patch switch and Slayer Emblem + Viego screenshots. Needs SWAPPER_DATA_DIR."]
+fn explorer_patch_live_probe() {
+    use stats::{Edit, View};
+    let root = std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch data folder");
+    let dir = Path::new(&root).join("shots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = Panel::default();
+    let (tx, rx) = mpsc::channel();
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(data::load(tx));
+    for update in rx {
+        p.receive(update);
+    }
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let bg = backdrop(game);
+    let mut r = Renderer::create_window(true, false).unwrap();
+    let mut input = Input::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, ..Default::default() });
+    p.act(Action::Open(Tab::Explorer), None, false);
+    let mut save = |p: &mut Panel, label: &str| {
+        let started = Instant::now();
+        p.stats.sync(true);
+        while p.stats.result.is_none() || p.stats.patches.is_empty() {
+            assert!(started.elapsed() < Duration::from_secs(60), "no MetaTFT answer for {label}");
+            std::thread::sleep(Duration::from_millis(100));
+            p.stats.sync(true);
+        }
+        present(&mut r, p, &mut input, game).unwrap();
+        let report = p.stats.result.as_ref().unwrap().as_ref().unwrap();
+        let viego = report.rows.iter().find(|row| row.ids[0] == "DA_Viego19").map(|row| (row.games, row.avg));
+        println!("{label}: patches={:?} games={} rows={} viego={viego:?}", p.stats.patches, report.games, report.rows.len());
+        shot(&dir.join(format!("{label}.png")), game, &bg, &r, p);
+    };
+    p.act(Action::Explore(Edit::AddBoardItem("DA_Mosher19_Emblem".into())), None, false);
+    save(&mut p, "holders-current");
+    p.act(Action::Explore(Edit::View(View::Units)), None, false);
+    p.query = "vieg".into();
+    save(&mut p, "units-viego-current");
+    let past = p.stats.patches[1].clone();
+    p.act(Action::Explore(Edit::Patch(Some(past))), None, false);
+    save(&mut p, "units-viego-previous");
+    r.hide();
+}
 
 #[test]
 #[ignore = "Explorer stand-in probe saving screenshots at 1080p and 1440p"]
