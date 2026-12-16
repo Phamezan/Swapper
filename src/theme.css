@@ -222,7 +222,7 @@
   --ui-card-edge: rgb(255 255 255 / .12);
 }
 /* One tone per tier; the LP graph colors its line by these. */
-.fa-frame[data-look] .rank-card { --ui-tier-iron: #aaa29b; --ui-tier-bronze: #c39171; --ui-tier-silver: #b8c5d0; --ui-tier-gold: var(--ui-gold); --ui-tier-platinum: #8ad4cf;
+.fa-frame[data-look] :is(.rank-card, .tft-dash-graph) { --ui-tier-iron: #aaa29b; --ui-tier-bronze: #c39171; --ui-tier-silver: #b8c5d0; --ui-tier-gold: var(--ui-gold); --ui-tier-platinum: #8ad4cf;
   --ui-tier-emerald: var(--ui-win); --ui-tier-diamond: var(--ui-champ); --ui-tier-master: #c6a1e9; --ui-tier-grandmaster: var(--ui-loss); --ui-tier-challenger: var(--ui-gold); }
 .fa-frame[data-look] .rank-card[data-tier="iron"] { --ui-rank-tone: var(--ui-tier-iron); }
 .fa-frame[data-look] .rank-card[data-tier="bronze"] { --ui-rank-tone: var(--ui-tier-bronze); }

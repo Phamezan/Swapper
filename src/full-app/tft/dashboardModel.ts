@@ -97,6 +97,30 @@ export function lpWindow(points: LpPoint[], count: number) {
   return points.slice(0, count).reverse();
 }
 
+/** Ladder score of Master 0 LP; above it there are no divisions to climb. */
+const APEX = 2800;
+
+export type LpGuide = { score: number; label: string; tier: string; major: boolean };
+
+/** Chart range from division floor to division ceiling, its labelled rank lines, and the next promotion. */
+export function lpScale(scores: number[]) {
+  const latest = scores[scores.length - 1];
+  const lo = Math.floor(Math.min(...scores) / 100) * 100;
+  const hi = (Math.floor(Math.max(...scores) / 100) + 1) * 100;
+  const gate = latest < APEX ? (Math.floor(latest / 100) + 1) * 100 : null;
+  // At most about five lines, counted from the next promotion so that one always shows.
+  const step = Math.ceil((hi - lo) / 100 / 5) * 100;
+  const guides: LpGuide[] = [];
+  for (let score = lo; score <= hi; score += 100) {
+    if ((score - (gate ?? hi)) % step) continue;
+    const tier = score < APEX ? LADDER[Math.floor(score / 400)] : "MASTER";
+    const label = score < APEX ? `${titleTier(tier)} ${DIVISIONS[(score % 400) / 100]}`
+      : score === APEX ? "Master" : `${score - APEX} LP`;
+    guides.push({ score, label, tier, major: score <= APEX && score % 400 === 0 });
+  }
+  return { lo, hi, guides, gate, toGate: gate == null ? null : gate - latest };
+}
+
 /** Net ladder LP from the oldest snapshot in the series to the newest. */
 export function lpDelta(points: LpPoint[]) {
   if (points.length < 2) return null;
