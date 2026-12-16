@@ -7,6 +7,9 @@ mod diagnostic;
 mod icon;
 #[cfg(test)]
 mod replay;
+#[cfg(test)]
+mod audit;
+pub(super) mod augment;
 
 pub(super) use client_log::ClientLog;
 pub(super) use corpus::Recorder;
@@ -57,13 +60,67 @@ fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
 }
 
 fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> Option<&'a str> {
-    let key = normalize(text);
-    if key.is_empty() {
-        return None;
+    let text = normalize(text);
+    let title = text.rsplit_once(' ').filter(|(_, cost)| matches!(*cost, "1" | "2" | "3" | "4" | "5" | "6" | "7"))
+        .map_or(text.as_str(), |(name, _)| name);
+    let key = shop_name_key(title);
+    if key.is_empty() { return None; }
+    let mut exact = None;
+    let mut exact_count = 0;
+    let mut similar = None;
+    let mut similar_count = 0;
+    let ocr_key = shop_ocr_key(&key);
+    for (id, name) in names {
+        let name_key = shop_name_key(&normalize(name));
+        if name_key == key {
+            exact = Some(id);
+            exact_count += 1;
+        } else if shop_ocr_key(&name_key) == ocr_key {
+            similar = Some(id);
+            similar_count += 1;
+        }
     }
-    let mut ids = names.filter(|(_, name)| normalize(name) == key);
-    let id = ids.next()?.0;
-    ids.next().is_none().then_some(id)
+    match (exact_count, similar_count) {
+        (1, _) => exact,
+        (0, 1) => similar,
+        _ => None,
+    }
+}
+
+fn shop_name_key(text: &str) -> String {
+    text.chars().filter(|&ch| !matches!(ch, ' ' | '\'' | '.')).collect()
+}
+
+fn shop_ocr_key(text: &str) -> String {
+    text.chars().map(|ch| match ch { 'i' | 'l' | '1' => 'i', 'o' | '0' => 'o', _ => ch }).collect()
+}
+
+#[test]
+fn set19_shop_roster_matches_ocr_without_guessing_neighbours() {
+    let roster: Vec<(String, String)> =
+        serde_json::from_slice(include_bytes!("shop/fixtures/set19-shop-roster.json")).unwrap();
+    assert_eq!(roster.len(), 94);
+    let read = |s: &str| identify(roster.iter().map(|(id, name)| (id.as_str(), name.as_str())), s);
+    for (id, name) in &roster {
+        let expected = (roster.iter().filter(|(_, other)| other == name).count() == 1).then_some(id.as_str());
+        assert_eq!(read(name), expected, "{name}");
+        for label in [
+            format!("  {name}  4 "),
+            name.replace([' ', '\'', '’', '.'], ""),
+            name.replace(['o', 'O'], "0"),
+            name.replace(['i', 'I', 'l', 'L'], "1"),
+        ] {
+            assert_eq!(read(&label), expected, "{label}");
+        }
+    }
+    for name in ["Yone", "Yorick", "Yasuo", "Vi", "Zac", "Jax", "Twisted Fate", "Renata Glasc", "Dr. Mundo"] {
+        assert!(read(name).is_some(), "{name}");
+    }
+    assert_eq!(read("Yonee"), None);
+    assert_eq!(read("Yorik"), None);
+    assert_eq!(read("Akali"), None);
+    assert_eq!(identify([("cho", "Cho'Gath")].into_iter(), "Cho Gath 3"), Some("cho"));
+    assert_eq!(identify([("a", "Lo"), ("b", "Io")].into_iter(), "10"), None);
 }
 
 // Compare the entire star strip, including the spaces beside it. Templates
@@ -326,6 +383,27 @@ fn field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
     read(engine, &img).ok()
 }
 
+fn high_contrast_field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    let mask = GrayImage::from_fn(crop.width(), crop.height(), |x, y| {
+        image::Luma([if crop[(x, y)][0] >= 155 { 255 } else { 0 }])
+    });
+    field(engine, &mask)
+}
+
+fn shop_title(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    if !crop.as_raw().iter().any(|&v| v > 145) {
+        return Some(String::new());
+    }
+    // The title well can be bright enough for grayscale OCR to drop all ink.
+    field(engine, crop).filter(|s| !s.trim().is_empty())
+        .or_else(|| high_contrast_field(engine, crop))
+}
+
+fn xp_bar_text(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+    field(engine, crop).filter(|s| parse_bar(s).is_some())
+        .or_else(|| high_contrast_field(engine, crop).filter(|s| parse_bar(s).is_some()))
+}
+
 // Windows OCR often drops a single digit. Require four identical copies
 // of the tightly bounded numeral, including any leading digits.
 fn number(engine: &OcrEngine, crop: &GrayImage) -> Option<usize> {
@@ -408,6 +486,7 @@ enum Update {
     Clear([bool; 5]),
     Frame(Option<(Row, Reading)>),
     Cheat(super::cheat::Signal),
+    Augments(augment::Offer),
 }
 
 #[derive(Default)]
@@ -462,6 +541,8 @@ impl Scanner {
             }
             let text = if numeric {
                 number(engine, &crop)?.to_string()
+            } else if i == 1 {
+                xp_bar_text(engine, &crop)?
             } else {
                 field(engine, &crop)?
             };
@@ -487,10 +568,7 @@ impl Scanner {
             if !marks { return None; }
             if changed[i] {
                 self.cache[4 + i] = titles[i].as_ref().and_then(|crop| {
-                    if !crop.as_raw().iter().any(|&v| v > 145) {
-                        return Some((crop.clone(), String::new()));
-                    }
-                    field(engine, crop).map(|name| (crop.clone(), name))
+                    shop_title(engine, crop).map(|name| (crop.clone(), name))
                 });
             }
             self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
@@ -517,12 +595,37 @@ impl Scanner {
 }
 
 fn strip_bar(engine: &OcrEngine, row: Row, pixels: &[u32], width: usize) -> Option<[usize; 2]> {
-    parse_bar(&field(engine, &row.crop(pixels, width, XP, false)?)?)
+    parse_bar(&xp_bar_text(engine, &row.crop(pixels, width, XP, false)?)?)
+}
+
+#[test]
+fn live_shop_fields_recover_xp_and_viego() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let green = |bytes| {
+        let rgb = image::load_from_memory(bytes).unwrap().to_rgb8();
+        GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| image::Luma([rgb[(x, y)][1]]))
+    };
+    let xp = green(include_bytes!("shop/fixtures/live-xp-2121.png"));
+    let bar = parse_bar(&xp_bar_text(&engine, &xp).unwrap()).unwrap();
+    assert_eq!(bar, [16, 20]);
+    assert_eq!(Hud { level: 5, xp: bar[0], goal: bar[1], gold: 47, buy: true }.cost(), Some(4));
+
+    let title = green(include_bytes!("shop/fixtures/live-title-2292.png"));
+    let offer = shop_title(&engine, &title).unwrap();
+    assert_eq!(identify([("DA_Viego19", "Viego")].into_iter(), &offer), Some("DA_Viego19"));
+    let mut panel = Panel::default();
+    panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
+    panel.units[0].stars = Some(3);
+    panel.log_stars(false, &[("DA_Viego19".into(), 2)]);
+    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::Pin);
+    panel.log_stars(false, &[("DA_Viego19".into(), 3)]);
+    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::None);
 }
 
 fn parse_bar(text: &str) -> Option<[usize; 2]> {
     let (xp, goal) = text.split_once('/')?;
-    Some([xp.trim().parse().ok()?, goal.trim().parse().ok()?])
+    let digits = |part: &str| part.chars().filter(|c| !c.is_whitespace()).collect::<String>().parse().ok();
+    Some([digits(xp)?, digits(goal)?])
 }
 
 #[test]
@@ -629,13 +732,15 @@ pub(super) struct Live {
     layer: Option<Renderer>,
     cheat: Vec<super::cheat::Signal>,
     // Log findings waiting for the next job.
-    bought: Vec<Instant>,
+    bought: Vec<(Instant, Option<String>)>,
     observed: client_log::Observation,
     scan: bool,
     rescan: bool,
     scouting: bool,
     /// The frame in flight predates a buy: drop it.
     stale: bool,
+    augment_names: Option<augment::Names>,
+    augment_marks: augment::Live,
 }
 
 struct Job {
@@ -646,6 +751,7 @@ struct Job {
     scan: bool,
     rescan: bool,
     scouting: bool,
+    augment_names: Option<augment::Names>,
 }
 
 fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
@@ -703,18 +809,22 @@ fn watch(
     let engine = std::sync::OnceLock::new();
     let debug = diagnostic::enabled();
     let mut detector = cheat::Detector::default();
+    let mut augment_reader = augment::Reader::default();
     let mut last_scene: Option<Instant> = None;
     let mut last_record: Option<Instant> = None;
     let mut delays = Vec::new();
     let mut last_reading = None;
-    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting }) = jobs.recv() {
+    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
         delays.append(&mut log.delays);
         if record.is_none() { delays.clear(); }
         // Another player's board and augments are on screen while scouting.
-        if scouting { detector.pause_shop(start); }
+        if scouting {
+            detector.pause_shop(start);
+            augment_reader.clear();
+        }
         let captured = (|| {
             if !active() { return None; }
             let pixels = crate::overlay::capture::capture(strip.x, strip.y, strip.width, strip.height)?;
@@ -738,8 +848,9 @@ fn watch(
         let reading = frame.as_ref().map(|(_, reading)| (reading.names.clone(), reading.hud));
         let moved = reading != last_reading;
         last_reading = reading;
+        let scene_rate = if log.choosing || augment_reader.active() { Duration::from_millis(120) } else { SCENE_POLL };
         let scene_due = !scouting && (scan || !log.buys.is_empty() || moved || detector.due(start)
-            || last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL));
+            || last_scene.is_none_or(|last| start.duration_since(last) >= scene_rate));
         let record_due = record.is_some() && (scene_due
             || last_record.is_none_or(|last| start.duration_since(last) >= Duration::from_millis(120)));
         if debug {
@@ -773,9 +884,13 @@ fn watch(
         if scene_due {
             last_scene = Some(start);
             let cheat_start = Instant::now();
-            if let Some(scene) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)
-                .filter(|_| active()).and_then(|full| cheat::Scene::sample(game, &full))
+            if let Some(full) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height).filter(|_| active())
             {
+                if let (Some(names), Some(ocr)) = (&augment_names, engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref()) {
+                    let offer = augment_reader.observe(ocr, game, &full, names, log.choosing);
+                    if tx.send(Update::Augments(offer)).is_err() { break; }
+                }
+                let Some(scene) = cheat::Scene::sample(game, &full) else { continue };
                 let signal = detector.observe(&engine, game, &scene, strip, &pixels, start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
@@ -838,10 +953,14 @@ impl Live {
         changed |= self.scouting != update.scouting;
         self.scouting = update.scouting;
         self.observed.choosing = update.choosing;
+        if update.choosing && self.augment_names.is_none() {
+            self.augment_names = augment::names(panel);
+        }
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
-            self.bought.push(purchase.when);
+            let unit_id = purchase.unit.as_ref().filter(|id| panel.catalog.as_ref().is_some_and(|c| c.shop_champion(id))).cloned();
+            self.bought.push((purchase.when, unit_id));
             self.rescan = true;
             self.stale |= self.pending;
             if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
@@ -875,6 +994,7 @@ impl Live {
                 Update::Cheat(signal) => {
                     self.cheat.push(signal);
                 }
+                Update::Augments(offer) => self.augment_marks.update(offer),
             }
             changed = true;
         };
@@ -884,14 +1004,24 @@ impl Live {
             || self.sent.is_none_or(|t| t.elapsed() >= SHOP_POLL))
         {
             let record = recorder.map(|r| (r.clone(), corpus::Context::from_panel(panel, show)));
-            self.bought.retain(|when| when.elapsed() <= client_log::MAX_BUY_AGE);
+            self.bought.retain(|(when, _)| when.elapsed() <= client_log::MAX_BUY_AGE);
+            let (buys, purchase_units) = self.bought.drain(..)
+                .map(|(when, unit)| (when.elapsed().as_millis() as u32, unit)).unzip();
             let log = client_log::Observation {
-                buys: self.bought.drain(..).map(|when| when.elapsed().as_millis() as u32).collect(),
+                buys,
+                purchase_units,
                 ..std::mem::take(&mut self.observed)
             };
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
-            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting }).is_ok();
+            let augment_names = self.augment_names.clone();
+            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names }).is_ok();
             self.sent = Some(Instant::now());
+        }
+        if let Some((game, _)) = target {
+            if let Err(e) = self.augment_marks.poll(game, panel, self.scouting || disconnected) {
+                eprintln!("TFT augment layer: {e}");
+                self.augment_marks = augment::Live::default();
+            }
         }
         if !show {
             if let Some(layer) = &mut self.layer { layer.hide(); }
