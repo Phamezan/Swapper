@@ -142,18 +142,20 @@ async function navigate(url, selector) {
 }
 
 async function shell() {
-  await page.visible('nav[aria-label="Swapper pages"]');
+  await page.visible('nav[aria-label="League pages"]');
   // Draft only shows while champion select or a game is live.
-  for (const label of ["Dashboard", "Tier list", "Matchups", "Accounts", "Settings"]) {
-    await page.text('nav[aria-label="Swapper pages"] button', label);
-  }
-  assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].filter(b => b.textContent.includes('Live game')).length"), 0);
-  if (!await page.evaluate("document.querySelector('nav[aria-label=\"Swapper pages\"] [aria-current=\"page\"]')?.textContent.includes('Draft')")) await page.visible(".ui-page-header h1");
+  for (const label of ["Dashboard", "Tier list", "Matchups"]) await page.text('nav[aria-label="League pages"] button', label);
+  for (const label of ["Accounts", "Settings"]) await page.text(".sidebar-foot button", label);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].filter(b => b.textContent.includes('Live game')).length"), 0);
+  if (!await page.evaluate("document.querySelector('nav[aria-label=\"League pages\"] [aria-current=\"page\"]')?.textContent.includes('Draft')")) await page.visible(".ui-page-header h1, .ui-dash-empty h2");
 }
 
 async function nav(label, selector) {
-  await page.click(`nav[aria-label="Swapper pages"] button[aria-label="${label}"]`);
-  await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', label);
+  // Accounts and Settings belong to the app, not a game, so they sit below the page list.
+  const app = label === "Accounts" || label === "Settings";
+  if (app) await page.click(".sidebar-foot button", label);
+  else await page.click(`nav[aria-label="League pages"] button[aria-label="${label}"]`);
+  await page.text(`${app ? ".sidebar-foot" : 'nav[aria-label="League pages"]'} [aria-current="page"]`, label);
   if (label === "Tier list") await page.text(".cv-tier-head h1", "Tier list");
   else if (label !== "Draft") await page.text(".ui-page-header h1", label);
   await page.visible(selector);
@@ -1392,9 +1394,9 @@ async function main() {
   });
   await check("Sidebar Patch notes", async () => {
     await navigate(fullApp, ".match-row");
-    await page.text('nav[aria-label="Swapper pages"] .nav-badge.new', "NEW!");
-    await page.click('nav[aria-label="Swapper pages"] button', "Patch notesNEW!");
-    await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', "Patch notes");
+    await page.text('nav[aria-label="League pages"] .nav-badge.new', "NEW!");
+    await page.click('nav[aria-label="League pages"] button', "Patch notesNEW!");
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Patch notes");
     await page.visible(".pn-entry");
     assert.equal(await page.evaluate("document.querySelector('.sidebar .nav-badge.new')"), null);
     await page.text(".pn-entry", "Azir");
@@ -1565,7 +1567,7 @@ async function main() {
         main.scrollTop = 200; window.__sidebarScroll = null;
       })()`);
       assert.equal(await page.evaluate("(document.querySelector('.dashboard-main') ?? document.querySelector('.full-app-embed .main-panel')).scrollTop > 0"), true);
-      await page.click('nav[aria-label="Swapper pages"] button', label);
+      await page.click('nav[aria-label="League pages"] button, .sidebar-foot button', label);
       await page.wait("(document.querySelector('.dashboard-main') ?? document.querySelector('.full-app-embed .main-panel')).scrollTop === 0");
       assert.deepEqual(await page.evaluate("window.__sidebarScroll"), { top: 0, behavior: reduce ? "instant" : "smooth" });
       assert.equal(await page.evaluate("Boolean(document.getElementById('sidebar-scroll-probe'))"), true, "same-page clicks preserve page content");
@@ -1584,12 +1586,12 @@ async function main() {
   });
   await check("Sidebar Draft appears only with champion select", async () => {
     await navigate(fullApp, ".match-row");
-    assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))"), false, "hidden while idle");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].some(b => b.textContent.includes('Draft'))"), false, "hidden while idle");
     await page.evaluate("window.previewGamePhase('ChampSelect')");
     await page.visible(".cs-band");
-    await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', "Draft");
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
     await page.evaluate("window.previewGamePhase('None')");
-    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", "Draft hidden again");
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].some(b => b.textContent.includes('Draft'))", "Draft hidden again");
     await navigate(fullApp, ".nav-group");
   });
   await check("Sidebar Accounts", async () => {
@@ -1640,11 +1642,11 @@ async function main() {
     await page.text('.location-trail [aria-current="page"]', 'Dashboard');
     await key('k', 2);
     await page.visible(searchInput);
-    await page.evaluate("document.querySelector('nav[aria-label=\"Swapper pages\"] button').focus()");
+    await page.evaluate("document.querySelector('nav[aria-label=\"League pages\"] button').focus()");
     await page.wait("!document.querySelector('.palette')", 'blur closes search');
-    assert.equal(await page.evaluate("document.activeElement.closest('nav').getAttribute('aria-label')"), 'Swapper pages');
+    assert.equal(await page.evaluate("document.activeElement.closest('nav').getAttribute('aria-label')"), 'League pages');
     await page.click('.location-search-button');
-    await page.click('nav[aria-label="Swapper pages"] button', 'Dashboard');
+    await page.click('nav[aria-label="League pages"] button', 'Dashboard');
     await page.wait("!document.querySelector('.palette')", 'outside click closes search');
   });
   await check('Palette icons, groups, focus and empty results', async () => {
@@ -1817,12 +1819,12 @@ async function main() {
     for (const [width, height] of [[1920, 1080], [1280, 820]]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       const trail = await page.evaluate(`(() => {
-        const view = document.querySelector('.location-view'), middle = view.querySelector('li:nth-child(2) button');
+        const view = document.querySelector('.location-view'), middle = view.querySelector('li:nth-child(3) button');
         return { tooltip: view.dataset.tooltip, label: middle.textContent, clipped: middle.scrollWidth > middle.clientWidth,
           ellipsis: getComputedStyle(middle).textOverflow,
           fits: view.querySelector('ol').getBoundingClientRect().right < view.querySelector('kbd').getBoundingClientRect().left };
       })()`);
-      assert.equal(trail.tooltip, `Player › ${trail.label} › Lee Sin · Victory`);
+      assert.equal(trail.tooltip, `League / Player / ${trail.label} / Lee Sin · Victory`);
       assert.equal(trail.clipped, true);
       assert.equal(trail.ellipsis, 'ellipsis');
       assert.equal(trail.fits, true);
@@ -1943,8 +1945,8 @@ async function main() {
     await page.visible(".fa-reorder-hint");
     await page.text(".fa-reorder-toggle", "Done");
     // Leaving and coming back the normal way starts outside reorder mode.
-    await page.click('nav[aria-label="Swapper pages"] button', 'Dashboard');
-    await page.click('nav[aria-label="Swapper pages"] button', 'Accounts');
+    await page.click('nav[aria-label="League pages"] button', 'Dashboard');
+    await page.click('.sidebar-foot button', 'Accounts');
     await page.visible(".fa-account-card");
     await page.text(".fa-reorder-toggle", "Reorder");
   });
@@ -2114,7 +2116,7 @@ async function main() {
     ["stale", ".match-row", null],
     ["loading", '[aria-label="Loading today"]', null],
     ["disconnected", ".ui-empty", "Sign in to League Client"],
-    ["empty", ".ui-empty", "No games yet"],
+    ["empty", ".ui-dash-empty", "Waiting for your first game"],
     ["live=1", ".lg-team", "Blue team"],
   ]) {
     await check(`Full app ?${query}`, async () => {
@@ -2394,15 +2396,15 @@ async function main() {
       await page.evaluate(`window.previewGamePhase('${phase}')`);
       await page.visible(".lg-team");
       await page.text('.ui-page-header h1', 'Live game');
-      await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', "Draft");
+      await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
       assert.equal(await page.evaluate("document.querySelectorAll('.lg-row').length"), 10);
     }
     await nav("Dashboard", ".match-row");
     await page.evaluate("window.previewNavigate('live')");
     await page.visible(".lg-team");
-    await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', "Draft");
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
     await page.evaluate("window.previewGamePhase('EndOfGame')");
-    await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', "Dashboard");
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Dashboard");
     await shell();
   });
 
@@ -2427,9 +2429,9 @@ async function main() {
   })()`);
   let draftLayout;
   await check("Roleless draft keeps its main lane and loads other main runes", async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="League pages"] button[aria-label="Draft"]');
     await page.evaluate("window.previewGamePhase('None')");
-    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(async () => {
       localStorage.setItem('cs-role', 'mid');
       const invoke = window.__TAURI_INTERNALS__.invoke;
@@ -2560,14 +2562,14 @@ async function main() {
     assert.equal(await page.evaluate("!!document.querySelector('.cs-matchup-guide, .cs-guide-record-only')"), false);
   });
   await check("Open full guide navigates the real app to this pair and Guide tab", async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="League pages"]');
     await nav('Draft', '.cs-matchup-guide');
     const runeTop = await page.evaluate("document.querySelector('.fa-build-section .fa-rune-row').getBoundingClientRect().top");
     assert.ok(runeTop < 820 - 24, `full-app runes must stay in view: ${runeTop}`);
     await screenshot('draft-matchup-guide-shell');
     await page.click('.cs-matchup-guide > summary');
     await page.click('.cs-guide-footer button', 'Open full guide');
-    await page.text('nav[aria-label="Swapper pages"] [aria-current="page"]', 'Matchups');
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', 'Matchups');
     await page.text('.mg-workspace-tabs [aria-selected="true"]', 'Guide');
     await page.text('.mg-context strong', 'Ahri vs Zed');
     await page.text('.mg-context', 'Mid');
@@ -2590,9 +2592,9 @@ async function main() {
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   });
   await check("General guide fallback renders in Draft and the Matchups carousel", async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="League pages"] button[aria-label="Draft"]');
     await page.evaluate("window.previewGamePhase('None')");
-    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(() => {
       const invoke = window.__TAURI_INTERNALS__.invoke;
       const tip = { scope: "champion", text: "General Ahri advice." };
@@ -2630,9 +2632,9 @@ async function main() {
     await page.visible('.mg-tabs');
   });
   await check("Guide tips inline listed items and rune names without duplicate reference chips", async () => {
-    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="Swapper pages"] button[aria-label="Draft"]');
+    await navigate(`${fullApp}?draft-guide`, 'nav[aria-label="League pages"] button[aria-label="Draft"]');
     await page.evaluate("window.previewGamePhase('None')");
-    await page.wait("![...document.querySelectorAll('nav[aria-label=\"Swapper pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
+    await page.wait("![...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].some(b => b.textContent.includes('Draft'))", 'Draft left');
     await page.evaluate(`(() => {
       const invoke = window.__TAURI_INTERNALS__.invoke;
       const tip = { scope: "champion", text: "Take Conqueror or Second Wind. Open Black Cleaver with Triumph, Alacrity and Haste; ability haste and Eclipse stay plain.", itemIds: [3071] };
