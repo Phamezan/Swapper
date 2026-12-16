@@ -408,8 +408,17 @@ export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
   return groups.filter(group => tierGroup(group.comp) === tier);
 }
 
-/** Tier letters offered by the tier filter; null means All. */
-export const TIER_FILTERS: readonly Tier[] = ["S", "A", "B", "C", "X"];
+/** Tiers present in `groups`, in tier order. */
+export function presentTiers(groups: readonly CompGroup[]): Tier[] {
+  const present = new Set(groups.map(group => tierGroup(group.comp)));
+  return TIERS.filter(tier => present.has(tier));
+}
+
+/** Keeps a selected tier while it is still present; otherwise falls back to All (null). */
+export function activeTierFilter(filter: Tier | null, groups: readonly CompGroup[]): Tier | null {
+  if (!filter) return null;
+  return presentTiers(groups).includes(filter) ? filter : null;
+}
 
 export function tierFilterGroups(groups: readonly CompGroup[], tier: Tier | null): CompGroup[] {
   return tier ? groups.filter(group => tierGroup(group.comp) === tier) : [...groups];

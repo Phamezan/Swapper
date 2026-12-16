@@ -4,10 +4,42 @@ import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CarryLayer, TraitChip } from "./TftBoard";
+import { DifficultyChip } from "./TftCompDetail";
 import {
   assetName, carries, compChangeChip, planLabel, STYLE_ICONS, styleHint, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
+
+function formatPct(value: number) {
+  const pct = value <= 1 ? value * 100 : value;
+  return `${pct.toFixed(1)}%`;
+}
+
+function StripStats({ comp }: { comp: Comp }) {
+  const hasAvg = comp.avg_place != null && Number.isFinite(comp.avg_place);
+  const hasTop4 = comp.top4_rate != null && Number.isFinite(comp.top4_rate);
+  const hasPick = comp.pick_rate != null && Number.isFinite(comp.pick_rate);
+  if (!hasAvg && !hasTop4 && !hasPick) return null;
+
+  const avgTone = hasAvg ? (comp.avg_place! < 4.2 ? "good" : comp.avg_place! > 4.5 ? "bad" : undefined) : undefined;
+  const top4Pct = hasTop4 ? (comp.top4_rate! <= 1 ? comp.top4_rate! * 100 : comp.top4_rate!) : 0;
+  const top4Tone = hasTop4 && top4Pct >= 55 ? "good" : undefined;
+
+  return <div className="tft-strip-stats">
+    {hasAvg && <div className="tft-strip-stat">
+      <span>Avg place</span>
+      <strong data-tone={avgTone}>{comp.avg_place!.toFixed(2)}</strong>
+    </div>}
+    {hasTop4 && <div className="tft-strip-stat">
+      <span>Top 4</span>
+      <strong data-tone={top4Tone}>{formatPct(comp.top4_rate!)}</strong>
+    </div>}
+    {hasPick && <div className="tft-strip-stat">
+      <span>Pick rate</span>
+      <strong>{comp.pick_rate!.toFixed(2)}</strong>
+    </div>}
+  </div>;
+}
 
 export function CompChangeChip({ comp }: { comp: Comp }) {
   const chip = compChangeChip(comp);
@@ -89,6 +121,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selecte
       <div className="tft-strip-body">
         <div className="tft-strip-title">
           <h3 className="tft-strip-name">{comp.name}</h3>
+          <CompChangeChip comp={comp} />
           {extraVariants.length > 0 && <button type="button" className="tft-var-toggle"
             aria-expanded={variantsOpen}
             aria-label={variantsOpen ? "Hide variants" : `Show ${extraVariants.length} ${extraVariants.length === 1 ? "variant" : "variants"}`}
@@ -99,12 +132,14 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selecte
         </div>
         <div className="tft-strip-plan">
           <StripPlan comp={comp} />
+          <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
           {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
         </div>
       </div>
       {traits.length > 0 && <div className="tft-strip-traits">
         {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
       </div>}
+      <StripStats comp={comp} />
       <div className="tft-strip-actions">
         <Tooltip label={pinned ? "Pinned for next game" : "Pin to overlay"}>
           <Button type="button" variant="ghost"

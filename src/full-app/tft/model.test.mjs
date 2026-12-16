@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, previewSelection, sortExperimentalGroups, tierFilterGroups, TIER_FILTERS, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -544,5 +544,18 @@ test("preview selection keeps a visible comp or variant and falls back to the fi
   assert.deepEqual(filtered.map(group => group.comp.id), ["b"]);
   assert.equal(previewSelection(filtered, "a").comp.id, "b");
   assert.equal(previewSelection([], "a"), null);
-  assert.deepEqual(TIER_FILTERS, ["S", "A", "B", "C", "X"]);
+});
+
+test("tier filter options follow present groups in tier order and a vanished selection falls back to All", () => {
+  const groups = compGroups([
+    comp("c", "Charlie", "C", unit("c")),
+    comp("s", "Sierra", "S", unit("s")),
+    comp("x", "Situational", "X", unit("x")),
+    comp("a", "Alpha", "A", unit("a")),
+  ]);
+  assert.deepEqual(presentTiers(groups), ["S", "A", "C", "X"]);
+  assert.equal(activeTierFilter("A", groups), "A");
+  assert.equal(activeTierFilter("B", groups), null);
+  assert.equal(activeTierFilter(null, groups), null);
+  assert.equal(activeTierFilter("A", groups.filter(group => group.comp.id !== "a")), null);
 });

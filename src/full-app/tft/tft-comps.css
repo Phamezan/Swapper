@@ -1503,3 +1503,17 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 @container (max-width: 1060px) {
   .tft-strip-layout .tft-strip-preview { margin-top: 0; }
 }
+
+.tft-guide-row .tft-strip-stats { flex: none; gap: 12px; }
+.tft-strip-plan .tft-strip-tag.tft-fit-note { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+@container (max-width: 760px) {
+  .tft-guide-row .tft-strip-stats { order: 3; flex-wrap: wrap; justify-content: flex-end; }
+}
+
+.tft-guide-row { gap: 12px; }
+.tft-strip-carries { width: 130px; }
+.tft-guide-row .tft-strip-traits { flex: 0 1 170px; gap: 4px 6px; }
+.tft-guide-row .tft-strip-stats { display: grid; gap: 2px; flex: none; }
+.tft-guide-row .tft-strip-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.tft-guide-row .tft-strip-stat > span { font-size: 12px; line-height: 1.2; }
+.tft-guide-row .tft-strip-stat > strong { font-size: 13px; line-height: 1.2; white-space: nowrap; }

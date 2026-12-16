@@ -19,7 +19,7 @@ import { CompChangeChip, TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
 import {
-  applyBoardPositions, assetName, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, previewSelection, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierFilterGroups, TIER_FILTERS, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
+  applyBoardPositions, activeTierFilter, assetName, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, presentTiers, previewSelection, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
   type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -450,14 +450,15 @@ export default function TftComps() {
     [holding, orderedGroups, held, assets],
   );
   const visibleGroups = startFilter ? startFilter.groups : orderedGroups;
+  const tierFilterOptions = useMemo((): readonly Tier[] => tiered ? presentTiers(visibleGroups) : [], [visibleGroups, tiered]);
+  const activeTier = tiered ? activeTierFilter(tierFilter, visibleGroups) : null;
+  useEffect(() => {
+    if (tierFilter && !activeTier) setTierFilter(null);
+  }, [tierFilter, activeTier]);
   const shownGroups = useMemo(
-    () => tiered ? tierFilterGroups(visibleGroups, tierFilter) : visibleGroups,
-    [visibleGroups, tiered, tierFilter],
+    () => tiered ? tierFilterGroups(visibleGroups, activeTier) : visibleGroups,
+    [visibleGroups, tiered, activeTier],
   );
-  const tierFilterOptions = useMemo((): readonly Tier[] => {
-    const present = new Set(groups.map(group => tierGroup(group.comp)));
-    return present.has("D") ? [...TIER_FILTERS.slice(0, 4), "D" as Tier, "X" as Tier] : TIER_FILTERS;
-  }, [groups]);
   const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(shownGroups, tier) })) : [], [shownGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
   const showRail = tiered && tiers.length > 0 && view !== "strip";
@@ -580,7 +581,7 @@ export default function TftComps() {
     };
   }, [selected, view, source, query, styles, result]);
 
-  const hasFilter = Boolean(search || styles.length || holding || tierFilter);
+  const hasFilter = Boolean(search || styles.length || holding || activeTier);
   const pickSource = (value: Source) => {
     setSource(value); setStyles([]); setTierFilter(null); setError(""); writeStored(SOURCE_KEY, value);
   };
@@ -650,7 +651,7 @@ export default function TftComps() {
           </Tooltip>)}
         </div>
         {finderAssets && <TftComponentFinder assets={finderAssets} comps={placed} held={held} onChange={setHeld} />}
-        {tiered && <TierFilter value={tierFilter} options={tierFilterOptions} onChange={setTierFilter} />}
+        {tiered && <TierFilter value={activeTier} options={tierFilterOptions} onChange={setTierFilter} />}
       </div>
       <div className="tft-meta tft-chrome-meta">
         {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
