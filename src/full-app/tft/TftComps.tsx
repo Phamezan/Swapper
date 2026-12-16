@@ -19,7 +19,7 @@ import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, activeTierFilter, assetName, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, presentTiers, previewSelection, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
+  applyBoardPositions, activeTierFilter, assetName, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, presentTiers, previewSelection, readStored, relatedComps, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
   type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -178,7 +178,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
           </div>}
         </div>
         {hasMeta && <div className="tft-card-meta">
-          {comp.style ? <span className="tft-card-style">{caption(comp.style)}</span> : <span />}
+          {comp.style ? <span className="tft-card-style"><img src={styleIcon(comp)} alt="" />{caption(comp.style)}</span> : <span />}
           <DifficultyChip difficulty={comp.difficulty} className="tft-card-diff" iconSize={14} />
         </div>}
         {traits.length > 0 && <div className="tft-traits tft-traits-compact">

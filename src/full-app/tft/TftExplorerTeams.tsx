@@ -9,7 +9,7 @@ import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
 import { pickLevelAdd, type LevelPick } from "./levelAdds";
 import {
-  assetName, buildItems, compGroups, fillDetails, isBoardChampion, planLabel, relatedComps, STYLE_ICONS, styleHint, tierGroup, traitRows,
+  assetName, buildItems, compGroups, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, traitRows,
   type Assets, type Comp, type Unit,
 } from "./model";
 import { loadGuideComps, loadTftCompDetail } from "./tftGuideData";
@@ -22,9 +22,8 @@ function Playstyle({ comp }: { comp: Comp }) {
   const label = planLabel(comp);
   const hint = styleHint(comp);
   if (!label) return null;
-  const reroll = /reroll/i.test(comp.style ?? "");
   return <Tooltip label={hint ?? label}>
-    <span className="xp-team-style" tabIndex={0}><img src={reroll ? STYLE_ICONS.reroll : STYLE_ICONS.boost} alt="" />{label}</span>
+    <span className="xp-team-style" tabIndex={0}><img src={styleIcon(comp)} alt="" />{label}</span>
   </Tooltip>;
 }
 
