@@ -43,6 +43,41 @@
 .tft-pn .pn-bugfix-toggle { justify-content: flex-start; width: 100%; height: auto; padding: 14px 0; color: var(--ui-text-2); }
 .tft-pn .pn-checkpoint { white-space: normal; }
 
+/* Unit cards two-up, trait and item tiles four-across; everything else spans the row. */
+.tft-pn .pn-cards.is-units, .tft-pn .pn-cards.is-tiles { align-items: start; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.tft-pn .pn-cards.is-tiles { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 8px; }
+.tft-pn :is(.is-units, .is-tiles) > :not(.tft-pn-card) { grid-column: 1 / -1; }
+.tft-pn .is-tiles > .tft-pn-card.is-wide { grid-column: span 2; }
+.tft-pn .pn-entry.tft-pn-card { display: grid; min-width: 0; border-color: var(--ui-line-2); border-radius: var(--ui-radius-md); }
+.tft-pn-card:focus-visible { box-shadow: var(--ui-focus); }
+.tft-pn-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 14px; }
+.tft-pn-card-title { flex: 1; min-width: 0; }
+.tft-pn-card-title :is(h3, h4) { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.tft-pn .tft-pn-card-title .pn-tag { margin: 0; }
+.tft-pn .tft-pn-card-head .tft-pn-face { width: 48px; height: 48px; flex: none; border-radius: var(--ui-radius-sm); }
+.tft-pn .tft-pn-card-head .tft-pn-hex { width: 40px; height: 44px; flex: none; }
+.tft-pn .is-tiles .tft-pn-card-title :is(h3, h4) { font-size: 14.5px; }
+.tft-pn .tft-pn-ability { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; max-width: 45%; margin: 0; color: var(--ui-text-2); font-size: 12px; line-height: 1.3; text-align: right; }
+.tft-pn-ability img { width: 36px; height: 36px; flex: none; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); }
+.tft-pn-card-body { padding: 2px 14px 4px; border-top: 1px solid var(--ui-line-1); }
+.tft-pn-card-body ul { margin: 0; padding: 0; list-style: none; }
+.tft-pn-row { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); align-items: center; gap: 2px 10px; margin: 0; padding: 7px 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.tft-pn-row.is-wide { grid-template-columns: minmax(0, 1fr); }
+.tft-pn-card-body > * + *, .tft-pn-row + .tft-pn-row { border-top: 1px solid var(--ui-line-1); }
+.tft-pn .tft-pn-row .pn-line-label { margin: 0; color: var(--ui-text-2); }
+.tft-pn .tft-pn-row .pn-arrow { margin-inline: 6px; }
+/* Tiles are narrow, so a label always sits over its change. */
+.tft-pn .is-tiles .tft-pn-row { grid-template-columns: minmax(0, 1fr); }
+.tft-pn .tft-pn-group-title { margin: 8px 0 0; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
+.tft-pn-stat { display: inline-block; width: 15px; height: 15px; margin-left: 4px; vertical-align: -2px; object-fit: contain; }
+.tft-pn-reason { display: grid; gap: 6px; padding: 9px 14px 11px; border-top: 1px solid var(--ui-line-1); }
+.tft-pn .tft-pn-reason p { margin: 0; color: var(--ui-text-3); font-size: 12px; line-height: 1.45; }
+.tft-pn-reason cite { display: block; font-style: normal; font-weight: 600; }
+
+@container (max-width: 520px) {
+  .tft-pn .is-tiles > .tft-pn-card.is-wide { grid-column: auto; }
+}
+
 /* Riot designer commentary: quiet inset quote, never mistaken for a change line. */
 .tft-pn-dev { display: grid; gap: 8px; margin: 0; padding: 12px 16px; border-left: 2px solid var(--ui-brand-line); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; background: var(--ui-well); }
 .tft-pn .tft-pn-dev p { max-width: 68ch; margin: 0; color: var(--ui-text-2); font-size: 14px; line-height: 1.55; }

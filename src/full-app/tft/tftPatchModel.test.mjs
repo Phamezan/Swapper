@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { classifyTftChange, entryIcon, isPrismatic, matchNamed, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail } from "./tftPatchModel.ts";
+import { classifyTftChange, entryIcon, isPrismatic, labelStats, matchNamed, splitUnit, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail } from "./tftPatchModel.ts";
 
 const assets = {
   champions: {
@@ -183,7 +183,8 @@ test("19.1 overview and counts follow the selected step", () => {
   assert.ok(latest.adjusted.some(row => row.name === "Twisted Fate"));
   assert.ok(latest.adjusted.some(row => row.name === "Lee Sin"));
   assert.equal(latest.bugFixes, 10);
-  assert.deepEqual(latest.counts, { buff: 8, nerf: 8, adjust: 6 });
+  assert.deepEqual(latest.counts, { buff: 10, nerf: 8, adjust: 4 });
+  assert.ok(["Illaoi", "Aphelios"].every(name => latest.buffs.some(row => row.name === name)));
   assert.deepEqual(tftOverview(current.sections, null).counts, latest.counts);
   const prodigy = current.sections.find(section => section.title === "Items").entries.find(row => row.name === "Prodigy Emblem");
   assert.deepEqual(tftChangeSegments(prodigy.groups[0].lines[0]), [{ text: "15", tone: "nerf" }]);
@@ -201,4 +202,38 @@ test("rail nests units by cost and other entries under their section, in page or
     ["Systems", [["Carousel", "pn-systems-0"]]],
     ["Bug fixes", []],
   ]);
+});
+
+for (const [label, before, after, verdict] of [
+  ["Casts Required to Proc Disco", "6", "5", "buff"],
+  ["Attacks needed to cast", "4", "5", "nerf"],
+  ["Fame Needed", "185", "175", "buff"],
+  ["Physical Damage Required", "175,000", "125,000", "buff"],
+  ["Gold Required for Cashout", "25", "20", "buff"],
+  ["Penalty on Loss", "20%", "10%", "buff"],
+  ["Minimum HP to see the Augment", "50", "40", "buff"],
+  // Starting mana / total mana: more to start with and less to fill are both buffs.
+  ["Mana", "40/180", "50/180", "buff"],
+  ["Base mana", "30/70", "30/65", "buff"],
+  ["Mana", "0/60", "0/70", "nerf"],
+  ["Mana", "50/100", "40/90", "adjust"],
+  ["Total Mana", "220", "240", "nerf"],
+  ["Starting Mana", "20", "30", "buff"],
+  ["Mana Regen", "5", "6", "buff"],
+]) {
+  test(`${label} ${before} → ${after} is ${verdict}`, () => {
+    const change = entry("Entity", before, after);
+    change.groups[0].lines[0].label = label;
+    assert.equal(classifyTftChange(change), verdict);
+  });
+}
+
+test("named stats and AD/AP units become icons", () => {
+  assert.deepEqual(labelStats("Resists"), { text: "Resists", stats: ["ar", "mr"] });
+  assert.deepEqual(labelStats("Healing Ratio (AP)"), { text: "Healing Ratio", stats: ["ap"] });
+  assert.deepEqual(labelStats("AD/AP"), { text: "", stats: ["ad", "ap"] });
+  assert.deepEqual(labelStats("Heartsteel Bias Armor Penetration"), { text: "Heartsteel Bias Armor Penetration", stats: [] });
+  assert.deepEqual(splitUnit("200/300 AD"), { value: "200/300", stats: ["ad"] });
+  assert.deepEqual(splitUnit("305/375/575/775 AP"), { value: "305/375/575/775", stats: ["ap"] });
+  assert.deepEqual(splitUnit("50% of shielding/healing"), { value: "50% of shielding/healing", stats: [] });
 });

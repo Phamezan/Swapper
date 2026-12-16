@@ -12,9 +12,10 @@ import { SOURCE_ICONS, type Assets } from "./model";
 import { CardTip, cardFor, type CardKind } from "./TftHoverCard";
 import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
 import {
-  classifyTftChange, entryAnchor, entryIcon, isPrismatic, rewardParts, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail,
-  type DevNote, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
+  classifyTftChange, entryAnchor, entryIcon, isPrismatic, labelStats, rewardParts, splitUnit, tftChangeSegments, tftOverview, tftPatchTabs, tftPatchView, tftRail,
+  type DevNote, type StatKey, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
 } from "./tftPatchModel";
+import { STAT_ICONS } from "./statIcons";
 import "../patch-notes.css";
 import "../patch-overview.css";
 import "./tft-patch-notes.css";
@@ -23,6 +24,14 @@ const KIND_LABEL: Record<ChangeKind, string> = { buff: "Buff", nerf: "Nerf", adj
 const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adjust: "↔" };
 const OVERVIEW_SYMBOL: Record<ChangeKind, string> = { buff: "▲", nerf: "▼", adjust: "↻" };
 const KIND_OF: Record<string, CardKind> = { Units: "unit", Traits: "trait", Items: "item", Augments: "augment" };
+// Sections drawn as compact cards in a grid; the rest keep the full-width article.
+const GRID_OF: Record<string, string> = { Units: "is-units", Traits: "is-tiles", Items: "is-tiles" };
+const STAT_NAMES: Record<StatKey, string> = {
+  hp: "Health", ar: "Armor", mr: "Magic resist", ad: "AD", ap: "AP", as: "Attack speed", crit: "Crit chance",
+  mana: "Mana", manaRegen: "Mana regen", ov: "Omnivamp", dr: "Durability",
+};
+// Past this many characters a value no longer fits beside its label.
+const WIDE_VALUE = 14;
 // A trait quest article borrows an augment's catalog entry, so augments are the second table to try.
 const patchCard = (kind: CardKind, id: string | undefined, assets: Assets | null) => cardFor(kind, id, assets) ?? cardFor("augment", id, assets);
 const GROUPS = [
@@ -136,7 +145,7 @@ export default function TftPatchNotes() {
             const named = section.entries.filter(entry => entry.name);
             return <section key={section.title} id={sectionId(section.title)} className="pn-section" aria-labelledby={`${sectionId(section.title)}-title`} tabIndex={-1}>
               <h2 id={`${sectionId(section.title)}-title`} className="pn-section-title">{section.title}<span>{named.length || ""}</span></h2>
-              <div className="pn-cards">
+              <div className={`pn-cards ${GRID_OF[section.title] ?? ""}`}>
                 <DevNotes notes={section.devNotes} />
                 {section.paragraphs.length > 0 && <article className="pn-entry tft-pn-prose">
                   {section.paragraphs.map((para, index) => <p key={index} className="pn-note">{para}</p>)}
@@ -144,7 +153,9 @@ export default function TftPatchNotes() {
                 {section.entries.map((entry, index) => <Fragment key={index}>
                   {entry.heading && entry.heading !== section.entries[index - 1]?.heading && entry.heading !== section.entries[index - 1]?.name
                     && <h3 className="tft-pn-subheading">{entry.heading}</h3>}
-                  <EntryCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />
+                  {GRID_OF[section.title] && entry.name && !entry.editorial && entry.groups.length > 0
+                    ? <ChangeCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />
+                    : <EntryCard id={entryAnchor(section.title, index)} section={section.title} entry={entry} assets={patchAssets} />}
                 </Fragment>)}
               </div>
             </section>;
@@ -301,7 +312,14 @@ function RewardText({ parts }: { parts: ReturnType<typeof rewardParts> }) {
     : part.text);
 }
 
-function ChangeLine({ line }: { line: TftLine }) {
+function StatIcons({ stats }: { stats: StatKey[] }) {
+  return stats.map(stat => <Tooltip key={stat} label={STAT_NAMES[stat]}>
+    <img className="tft-pn-stat" src={STAT_ICONS[stat]} alt={` ${STAT_NAMES[stat]}`} draggable={false} />
+  </Tooltip>);
+}
+
+/** `icons` draws named stats and AD/AP units as their icons. */
+function ChangeLine({ line, icons }: { line: TftLine; icons?: boolean }) {
   if (line.before == null || line.after == null) {
     // Older saved notes contain label/after pairs even for prose, including quoted colons.
     const text = line.text ?? (line.label && line.after
@@ -309,19 +327,75 @@ function ChangeLine({ line }: { line: TftLine }) {
       : line.after ?? line.before ?? "");
     return <span className="pn-line-text"><RewardText parts={rewardParts(text)} /></span>;
   }
-  const after = rewardParts(line.after);
+  const from = icons ? splitUnit(line.before) : { value: line.before, stats: [] };
+  const to = icons ? splitUnit(line.after) : { value: line.after, stats: [] };
+  // Riot sometimes writes the unit on one side only; it applies to both.
+  const fromStats = from.stats.length ? from.stats : to.stats;
+  const toStats = to.stats.length ? to.stats : to.value ? from.stats : [];
+  const label = icons && line.label ? labelStats(line.label) : { text: line.label, stats: [] };
+  const after = rewardParts(to.value);
   return <>
-    {line.label && <span className="pn-line-label">{line.label}</span>}
+    {line.label && <span className="pn-line-label">{label.text}<StatIcons stats={label.stats.filter(stat => !toStats.includes(stat))} /></span>}
     <span className="pn-change">
-      <span className="pn-before"><span className="pn-sr">Before: </span><RewardText parts={rewardParts(line.before)} /></span>
+      <span className="pn-before"><span className="pn-sr">Before: </span><RewardText parts={rewardParts(from.value)} /><StatIcons stats={fromStats} /></span>
       <span className="pn-arrow" aria-hidden>→</span>
       <strong className="pn-after"><span className="pn-sr">After: </span>
-        {after.some(part => part.icon) ? <RewardText parts={after} /> : tftChangeSegments(line).map((part, index) =>
+        {after.some(part => part.icon) ? <RewardText parts={after} /> : tftChangeSegments({ ...line, before: from.value, after: to.value }).map((part, index) =>
           <span key={index} className={`pn-number is-${part.tone}`}>{part.text}</span>
         )}
+        <StatIcons stats={toStats} />
       </strong>
     </span>
   </>;
+}
+
+/** A line stacks its label over the change when either value is too long to sit beside it. */
+function isWideLine(line: TftLine) {
+  return !line.label || line.before == null || line.after == null || Math.max(line.before.length, line.after.length) > WIDE_VALUE;
+}
+
+function AbilityBadge({ name, icon }: { name: string; icon?: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  return <p className="tft-pn-ability">
+    {icon && failed !== icon && <img src={icon} alt="" draggable={false} onError={() => setFailed(icon)} />}
+    <span><span className="pn-sr">Ability: </span>{name}</span>
+  </p>;
+}
+
+/** Unit card or trait/item tile: identity, one row per change, then Riot's reasoning. */
+function ChangeCard({ id, section, entry, assets }: { id: string; section: string; entry: TftEntry; assets: Assets | null }) {
+  const icon = entryIcon(section, entry, assets);
+  const kind = classifyTftChange(entry);
+  const prismatic = isPrismatic(entry);
+  const ability = section === "Units" && icon.id ? assets?.champion_cards?.[icon.id] : undefined;
+  const lines = entry.groups.flatMap(group => group.lines);
+  const wide = section !== "Units" && (entry.notes.length > 0 || lines.some(line => Math.max(line.text?.length ?? 0, line.before?.length ?? 0, line.after?.length ?? 0) > WIDE_VALUE * 2));
+  // Riot opens a note with "Name:", which the card header already says.
+  const reasons: DevNote[] = [...(entry.context ? [{ text: entry.context }] : []), ...(entry.devNotes ?? [])]
+    .map(note => note.text.startsWith(`${entry.name}: `) ? { ...note, text: note.text.slice(entry.name.length + 2) } : note);
+  const Heading = entry.heading ? "h4" : "h3";
+  return <article id={id} className={`pn-entry tft-pn-card is-${kind}${wide ? " is-wide" : ""}`} tabIndex={-1} aria-label={entry.name}>
+    <header className="tft-pn-card-head">
+      <Mark icon={icon.url} cost={section === "Units" ? icon.cost : null} trait={section === "Traits" && !prismatic} name={entry.name} card={patchCard(KIND_OF[section], icon.id, assets)} />
+      <div className="tft-pn-card-title">
+        <Heading className={prismatic ? "ui-tier-prismatic" : undefined}>{entry.name}</Heading>
+        <span className={`pn-tag is-${kind}`}><span aria-hidden>{KIND_SYMBOL[kind]}</span> {KIND_LABEL[kind]}</span>
+      </div>
+      {ability?.ability_name && <AbilityBadge name={ability.ability_name} icon={ability.ability_icon} />}
+    </header>
+    <div className="tft-pn-card-body">
+      {entry.groups.map((group, index) => <div key={index}>
+        {group.title && <p className="tft-pn-group-title">{group.title}</p>}
+        <ul>{group.lines.map((line, lineIndex) => <li key={lineIndex} className={`tft-pn-row${isWideLine(line) ? " is-wide" : ""}`}>
+          <ChangeLine line={line} icons />
+        </li>)}</ul>
+      </div>)}
+      {entry.notes.map((note, index) => <p key={index} className="tft-pn-row is-wide pn-line-text">{note}</p>)}
+    </div>
+    {reasons.length > 0 && <div className="tft-pn-reason">
+      {reasons.map((note, index) => <p key={index}><span className="pn-sr">Dev note: </span>{note.text}{note.designer && <cite>{note.designer}</cite>}</p>)}
+    </div>}
+  </article>;
 }
 
 function EntryCard({ id, section, entry, assets }: { id: string; section: string; entry: TftEntry; assets: Assets | null }) {
