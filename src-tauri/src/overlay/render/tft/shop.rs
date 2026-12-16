@@ -1,17 +1,26 @@
 //! Player shop and XP HUD. A vanished offer cannot prove a purchase, and a
 //! purchase cannot prove a merge. Only use direct, own-view star evidence.
 mod cheat;
+mod corpus;
 mod diagnostic;
 mod icon;
+#[cfg(test)]
+mod replay;
+
+pub(super) use corpus::Recorder;
+
+// Changed offers can appear just after a scan.
+const SHOP_POLL: Duration = Duration::from_millis(60);
+const SCENE_POLL: Duration = Duration::from_millis(250);
 
 use super::{
     Bounds, Renderer, Duration, Instant, mpsc,
     paint::hud,
     plan::Panel,
-    vision::{normalize, read, stable},
+    vision::{normalize, read},
 };
 #[cfg(test)]
-use super::{plan::Action, vision::sample};
+use super::{plan::Action, vision::{sample, stable}};
 use image::{imageops, GrayImage};
 use windows::Media::Ocr::OcrEngine;
 use windows_sys::Win32::{
@@ -21,7 +30,7 @@ use windows_sys::Win32::{
 };
 use std::result::Result::Ok;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Mark {
     None,
     Pin,
@@ -333,7 +342,7 @@ fn number(engine: &OcrEngine, crop: &GrayImage) -> Option<usize> {
     (n.repeat(4) == text).then(|| n.parse().ok()).flatten()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Hud {
     level: usize,
     xp: usize,
@@ -352,13 +361,13 @@ impl Hud {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 struct Reading {
     names: [Option<String>; 5],
     hud: Option<Hud>,
 }
 
-#[derive(Default, serde::Serialize)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Decision {
     room: bool,
     xp_enabled: bool,
@@ -423,10 +432,11 @@ impl Scanner {
         }
         let row = row?;
         // Never wait for Windows OCR to finish before clearing a rerolled slot.
+        let titles: [_; 5] = std::array::from_fn(|i| marks.then(|| row.crop(pixels, width, title(i), false)).flatten());
         let changed = std::array::from_fn(|i| {
             if moved || !marks { return true; }
-            let Some((old, _)) = &self.cache[4 + i] else { return false };
-            let Some(now) = row.crop(pixels, width, title(i), false) else { return true };
+            let Some((old, _)) = &self.cache[4 + i] else { return true };
+            let Some(now) = &titles[i] else { return true };
             // Ignore small brightness changes on animated card backgrounds.
             old.as_raw().iter().zip(now.as_raw()).filter(|(a, b)| {
                 (**a > 145) != (**b > 145) && a.abs_diff(**b) > 40
@@ -470,11 +480,18 @@ impl Scanner {
         self.previous.hud = hud;
         self.decision = d;
         let names = std::array::from_fn(|i| {
-            let name = if marks {
-                get(4 + i, title(i), false).filter(|s| !s.is_empty())
-            } else { None };
-            stable(&mut self.previous.names[i], name)
+            if !marks { return None; }
+            if changed[i] {
+                self.cache[4 + i] = titles[i].as_ref().and_then(|crop| {
+                    if !crop.as_raw().iter().any(|&v| v > 145) {
+                        return Some((crop.clone(), String::new()));
+                    }
+                    field(engine, crop).map(|name| (crop.clone(), name))
+                });
+            }
+            self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
         });
+        self.previous.names.clone_from(&names);
         Some((row, Reading { names, hud: self.confirmed_hud }))
     }
 }
@@ -501,7 +518,8 @@ fn calibrated_row() {
         let (mut pixels, w) = fixture(width, height);
         let mut scanner = Scanner::default();
         let first = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap().1;
-        assert!(first.names.iter().all(Option::is_none) && first.hud.is_none());
+        assert_eq!(first.names[0].as_deref(), Some("Zoe"));
+        assert!(first.hud.is_none());
         let (row, second) = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap();
         assert_eq!(second.names.each_ref().map(|n| n.as_deref()), [Some("Zoe"), Some("Kayn"), Some("Olaf"), None, Some("Katarina")]);
         assert!(diagnostic::crops(row, &pixels, width as usize).is_some());
@@ -573,7 +591,7 @@ fn guarded<T>(work: impl FnOnce() -> T) -> Option<T> {
 pub(super) struct Live {
     failed: bool,
     target: Option<(Bounds, (HWND, u32))>,
-    requests: Option<mpsc::Sender<(bool, bool)>>,
+    requests: Option<mpsc::Sender<Job>>,
     results: Option<mpsc::Receiver<Update>>,
     pending: bool,
     sent: Option<Instant>,
@@ -581,6 +599,12 @@ pub(super) struct Live {
     drawn: Option<Display>,
     layer: Option<Renderer>,
     cheat: Vec<super::cheat::Signal>,
+}
+
+struct Job {
+    marks: bool,
+    xp: bool,
+    record: Option<(Recorder, corpus::Context)>,
 }
 
 fn read_frame(
@@ -618,7 +642,7 @@ fn watch(
     game: Bounds,
     hwnd: HWND,
     pid: u32,
-    jobs: mpsc::Receiver<(bool, bool)>,
+    jobs: mpsc::Receiver<Job>,
     tx: mpsc::Sender<Update>,
 ) {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
@@ -632,29 +656,26 @@ fn watch(
     let engine = std::sync::OnceLock::new();
     let debug = diagnostic::enabled();
     let mut detector = cheat::Detector::default();
-    while let Ok((marks, xp)) = jobs.recv() {
+    let mut last_scene: Option<Instant> = None;
+    let mut last_record: Option<Instant> = None;
+    while let Ok(Job { marks, xp, record }) = jobs.recv() {
         let start = Instant::now();
+        let scene_due = last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL);
+        let record_due = record.is_some() && (scene_due
+            || last_record.is_none_or(|last| start.duration_since(last) >= Duration::from_millis(120)));
         let captured = (|| {
             if !active() { return None; }
-            let full = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)?;
+            let pixels = crate::overlay::capture::capture(strip.x, strip.y, strip.width, strip.height)?;
             if !active() { return None; }
-            let pixels = cheat::crop_region(
-                &full,
-                game.width as usize,
-                strip.x - game.x,
-                strip.y - game.y,
-                strip.width,
-                strip.height,
-            )?;
-            Some((full, pixels))
+            Some(pixels)
         })();
-        let Some((full, pixels)) = captured else {
+        let Some(pixels) = captured else {
             scanner.last = None;
             if tx.send(Update::Frame(None)).is_err() { break; }
             continue;
         };
         let shop_start = Instant::now();
-        let mut frame = read_frame(&mut scanner, &engine, strip, &pixels, marks, xp);
+        let mut frame = read_frame(&mut scanner, &engine, strip, &pixels, marks || record.is_some(), xp || record.is_some());
         let shop_end = Instant::now();
         let focused = active();
         if !focused { frame = None; }
@@ -666,24 +687,58 @@ fn watch(
                 eprintln!("TFT vision: no verified shop or OCR unavailable");
             }
         }
+        let mut recording = record.filter(|_| focused && record_due)
+            .map(|(recorder, context)| {
+                let sample = corpus::Sample {
+                    meta: corpus::Meta {
+                        ms: 0,
+                        game: [game.width, game.height],
+                        shop: context.decide(frame.as_ref().map(|(_, reading)| reading)),
+                        context,
+                        hud_fields: frame.as_ref().and_then(|_| serde_json::to_value(&scanner.decision).ok()),
+                        scene: None,
+                        round: None,
+                    },
+                    shop: None,
+                    scene: None,
+                };
+                (recorder, sample)
+            });
         // The shop result is ready before the augment and round work starts.
         if tx.send(Update::Frame(frame)).is_err() { break; }
         if !focused { continue; }
-        let cheat_start = Instant::now();
-        let signal = detector.observe(&engine, game, &full, strip, &pixels, cheat_start);
-        if debug {
-            let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
-            eprintln!("TFT vision timing: capture={:.2}ms shop={:.2}ms cheat={:.2}ms total={:.2}ms stage={:?} presence={:?}",
-                ms(shop_start - start), ms(shop_end - shop_start), ms(cheat_start.elapsed()), ms(start.elapsed()),
-                signal.stage, signal.presence);
+        if scene_due {
+            last_scene = Some(start);
+            let cheat_start = Instant::now();
+            if let Some(scene) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)
+                .filter(|_| active()).and_then(|full| cheat::Scene::sample(game, &full))
+            {
+                let signal = detector.observe(&engine, game, &scene, strip, &pixels, cheat_start);
+                if debug {
+                    let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
+                    eprintln!("TFT vision timing: capture={:.2}ms shop={:.2}ms scene={:.2}ms stage={:?} presence={:?}",
+                        ms(shop_start - start), ms(shop_end - shop_start), ms(cheat_start.elapsed()),
+                        signal.stage, signal.presence);
+                }
+                if let Some((_, sample)) = &mut recording {
+                    sample.meta.scene = Some(signal.clone());
+                    sample.meta.round = detector.round_label();
+                    sample.scene = Some(corpus::mask_scene(game, scene, detector.verified_round()));
+                }
+                if tx.send(Update::Cheat(signal)).is_err() { break; }
+            }
         }
-        if tx.send(Update::Cheat(signal)).is_err() { break; }
+        if let Some((recorder, mut sample)) = recording {
+            last_record = Some(start);
+            sample.shop = scanner.last.and_then(|row| corpus::masked_shop(game, strip, &pixels, row));
+            recorder.submit(sample);
+        }
     }
 }
 
 impl Live {
-    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool) {
-        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show)).is_none() {
+    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>) {
+        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show, recorder)).is_none() {
             *self = Self { failed: true, ..Self::default() };
         }
     }
@@ -692,7 +747,7 @@ impl Live {
         std::mem::take(&mut self.cheat)
     }
 
-    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool) {
+    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>) {
         let marks = panel.settings.shop_marks && !panel.units.is_empty();
         let xp = panel.settings.xp_helper;
         if self.target != target {
@@ -740,8 +795,9 @@ impl Live {
         };
         if disconnected {
             changed |= self.reading.take().is_some();
-        } else if !self.pending && self.sent.is_none_or(|t| t.elapsed() >= Duration::from_millis(250)) {
-            self.pending = requests.send((marks, xp)).is_ok();
+        } else if !self.pending && self.sent.is_none_or(|t| t.elapsed() >= SHOP_POLL) {
+            let record = recorder.map(|r| (r.clone(), corpus::Context::from_panel(panel, show)));
+            self.pending = requests.send(Job { marks, xp, record }).is_ok();
             self.sent = Some(Instant::now());
         }
         if !show {
@@ -783,15 +839,15 @@ fn live_retains_xp_during_slow_reads_and_clears_on_fresh_absence() {
         ..Default::default()
     };
     let panel = Panel::default();
-    live.poll_inner(None, &panel, false, false);
+    live.poll_inner(None, &panel, false, false, None);
     let (row, reading) = live.reading.as_ref().unwrap();
     assert_eq!(Display::new(*row, reading, &panel).unwrap().hint, Some(Hint { cost: 8, gold: 3 }));
     tx.send(Update::Frame(None)).unwrap();
-    live.poll_inner(None, &panel, false, false);
+    live.poll_inner(None, &panel, false, false, None);
     assert!(live.reading.is_none());
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Hint {
     cost: usize,
     gold: usize,
@@ -825,18 +881,20 @@ impl Display {
         (marks != [Mark::None; 5] || hint.is_some()).then_some(Self { row, marks, hint })
     }
 
-    fn show(self, layer: &mut Option<Renderer>, panel: &Panel) -> Result<(), String> {
-        if layer.is_none() { *layer = Some(Renderer::new()?); }
-        let r = layer.as_mut().ok_or("TFT shop window unavailable")?;
+    fn bounds(self) -> Bounds {
         let row = self.row;
         let hint_w = row.hint_space();
-        let b = Bounds {
+        Bounds {
             x: row.x - hint_w,
             y: row.y + row.px(10),
             width: row.px(1448) + hint_w,
             height: row.px(198),
-        };
-        let s = super::layer_surface(r, b)?;
+        }
+    }
+
+    fn paint(self, s: &super::Surface, panel: &Panel) -> Result<(), String> {
+        let row = self.row;
+        let hint_w = row.hint_space();
         unsafe { super::status(GdipGraphicsClear(s.graphics, 0))?; }
         for (i, mark) in self.marks.into_iter().enumerate() {
             let x = hint_w + row.px(258 + i as i32 * 240);
@@ -849,6 +907,14 @@ impl Display {
         if let Some(hint) = self.hint {
             hud::xp(s, panel, hint_w + row.px(3), row.scale(), hint.cost, hint.gold)?;
         }
+        Ok(())
+    }
+
+    fn show(self, layer: &mut Option<Renderer>, panel: &Panel) -> Result<(), String> {
+        if layer.is_none() { *layer = Some(Renderer::new()?); }
+        let r = layer.as_mut().ok_or("TFT shop window unavailable")?;
+        let b = self.bounds();
+        self.paint(super::layer_surface(r, b)?, panel)?;
         super::show_layer(r, b)
     }
 }
@@ -864,6 +930,79 @@ fn fixture(width: u32, height: u32) -> (Vec<u32>, u32) {
         pixels[((height/4-h+y)*width+(width-w)/2+x) as usize] = u32::from_be_bytes([0,p[0],p[1],p[2]]);
     }
     (pixels, w)
+}
+
+#[test]
+#[ignore = "Offline OCR and native paint latency under the worst polling phase"]
+fn pin_latency() {
+    let panel = pin_fixture_panel();
+    let engine = std::sync::OnceLock::new();
+    let strip = Bounds { x: -20000, y: -20000, width: 2150, height: 360 };
+    let (original, _) = fixture(2150, 1440);
+    let row = Row::find(&original, 2150).unwrap();
+    let mut reroll = original.clone();
+    let mut buy = original.clone();
+    let hidden = vec![0; original.len()];
+    for y in 214..245 {
+        let start = (row.y + y) as usize * 2150 + row.x as usize + 262;
+        for x in 0..178 { reroll.swap(start + x, start + 240 + x); }
+        buy[start..start + 178].fill(0);
+    }
+    let mut renderer = Renderer::new().unwrap();
+    for (scenario, before, after, pin) in [
+        ("reroll", &original, &reroll, Some(1)),
+        ("buy", &original, &buy, None),
+        ("shop reopens", &hidden, &original, Some(0)),
+    ] {
+        for (legacy, interval) in [(true, Duration::from_millis(250)), (false, SHOP_POLL)] {
+            let mut elapsed = Vec::new();
+            for _ in 0..5 {
+                let mut scanner = Scanner::default();
+                let _ = read_frame(&mut scanner, &engine, strip, before, true, true);
+                let mut previous = read_frame(&mut scanner, &engine, strip, before, true, true)
+                    .map(|(_, reading)| reading.names).unwrap_or_default();
+                let start = Instant::now();
+                let mut corrected_at = None;
+                for tick in 1..=3 {
+                    std::thread::sleep((interval * tick).saturating_sub(start.elapsed()));
+                    let (row, mut reading) = read_frame(&mut scanner, &engine, strip, after, true, true).unwrap();
+                    if legacy {
+                        // Main's former two-sample confirmation and 250 ms worker cadence.
+                        reading.names = std::array::from_fn(|i| stable(&mut previous[i], reading.names[i].take()));
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                    let Some(display) = Display::new(row, &reading, &panel) else { continue; };
+                    if (0..5).all(|i| (display.marks[i] == Mark::Pin) == (Some(i) == pin)) {
+                        display.paint(super::layer_surface(&mut renderer, display.bounds()).unwrap(), &panel).unwrap();
+                        corrected_at = Some(start.elapsed().as_secs_f64() * 1000.);
+                        break;
+                    }
+                }
+                elapsed.push(corrected_at.expect("correct marks painted"));
+            }
+            elapsed.sort_by(f64::total_cmp);
+            println!("{scenario} {} worst-phase median {:.2}ms max {:.2}ms (5 runs)",
+                if legacy { "legacy cadence and debounce" } else { "current" }, elapsed[2], elapsed[4]);
+            if !legacy { assert!(elapsed[4] <= 150., "offline pin latency {elapsed:?}"); }
+        }
+    }
+}
+
+#[cfg(test)]
+fn pin_fixture_panel() -> Panel {
+    let mut panel = Panel::default();
+    panel.act(Action::Add("zoe".into()), Some(1), false);
+    panel.settings.shop_veil = true;
+    panel.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19, "champions": {"zoe": {"name": "Zoe"}, "kayn": {"name": "Kayn"}, "olaf": {"name": "Olaf"}, "kat": {"name": "Katarina"}},
+            "champion_costs": {"zoe": 1, "kayn": 1, "olaf": 1, "kat": 1},
+            "traits": {"t": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
+        },
+        "champion_traits": {"zoe": {"t": 1}, "kayn": {"t": 1}, "olaf": {"t": 1}, "kat": {"t": 1}},
+        "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+    })).unwrap());
+    panel
 }
 
 #[test]
@@ -977,7 +1116,7 @@ fn wide_hud_uses_full_client_margin_and_invalidates_only_rerolled_slot() {
     }
     let (_, changed) = scan(&pixels);
     assert!(matches!(rx.try_recv(), Ok(Update::Clear([true, false, false, false, false]))));
-    assert_eq!(changed.names[0], None);
+    assert_eq!(changed.names[0].as_deref(), Some("Kayn"));
     assert_eq!(changed.names[1].as_deref(), Some("Kayn"));
     assert_eq!(scan(&pixels).1.names[0].as_deref(), Some("Kayn"));
 }

@@ -3,7 +3,7 @@ use super::{
 };
 use std::sync::LazyLock;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Action {
     Lvl,
     Buy,
@@ -258,14 +258,14 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool) -> Infe
     Infer::Uncertain
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Presence {
     Unknown,
     Absent,
     Present(u8),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Signal {
     pub stage: Option<u8>,
     pub presence: Presence,

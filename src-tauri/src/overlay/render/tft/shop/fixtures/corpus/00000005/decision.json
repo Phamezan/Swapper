@@ -1,0 +1,61 @@
+{
+  "ms": 300,
+  "game": [
+    2560,
+    1440
+  ],
+  "context": {
+    "roster": [
+      [
+        "kat",
+        "Katarina"
+      ],
+      [
+        "kayn",
+        "Kayn"
+      ],
+      [
+        "olaf",
+        "Olaf"
+      ],
+      [
+        "zoe",
+        "Zoe"
+      ]
+    ],
+    "pins": [
+      "zoe"
+    ],
+    "marks": true,
+    "veil": true,
+    "xp": true,
+    "show": true
+  },
+  "shop": {
+    "offers": [
+      "zoe",
+      "kayn",
+      "olaf",
+      null,
+      "kat"
+    ],
+    "marks": [
+      "Pin",
+      "Veil",
+      "Veil",
+      "None",
+      "Veil"
+    ],
+    "hud": null,
+    "hint": null
+  },
+  "hud_fields": null,
+  "scene": {
+    "stage": null,
+    "presence": "Unknown",
+    "actions": [],
+    "level": 4,
+    "uncertain": false
+  },
+  "round": null
+}

@@ -1,0 +1,361 @@
+//! Bounded, local detector inputs. The writer only receives masked HUD data.
+use super::{cheat, diagnostic, icon, identify, title, Bounds, Hint, Hud, Instant, Mark, Panel, Reading, Row, BUY, GOLD, LEVEL, XP};
+use image::{Rgb, RgbImage};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{hash_map::DefaultHasher, VecDeque},
+    fs, hash::{Hash, Hasher}, io,
+    path::{Path, PathBuf},
+    sync::mpsc::{self, SyncSender},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const GAMES: usize = 5;
+const GAME_BYTES: u64 = 40_000_000;
+const MARKER: &str = "swapper-vision-v1";
+const SHOP_FIELDS: [[i32; 4]; 6] = [LEVEL, XP, GOLD, BUY, [34, 75, 190, 8], [34, 165, 190, 8]];
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Context {
+    pub roster: Vec<(String, String)>,
+    pub pins: Vec<String>,
+    pub marks: bool,
+    pub veil: bool,
+    pub xp: bool,
+    pub show: bool,
+}
+
+impl Context {
+    pub(super) fn from_panel(panel: &Panel, show: bool) -> Self {
+        let roster = panel.catalog.iter().flat_map(|catalog| {
+            catalog.assets.champions.iter().filter(|(id, _)| catalog.shop_champion(id))
+                .map(|(id, asset)| (id.clone(), asset.name.clone()))
+        }).collect::<Vec<_>>();
+        let pins = roster.iter().filter(|(id, _)| {
+            panel.units.iter().any(|unit| &unit.api_name == id) && !panel.done.contains(id)
+        }).map(|(id, _)| id.clone()).collect();
+        Self {
+            roster, pins, marks: panel.settings.shop_marks && !panel.units.is_empty(),
+            veil: panel.settings.shop_veil, xp: panel.settings.xp_helper, show,
+        }
+    }
+
+    pub(super) fn decide(&self, reading: Option<&Reading>) -> ShopDecision {
+        let Some(reading) = reading else { return ShopDecision::default(); };
+        let offers = reading.names.each_ref().map(|name| {
+            identify(self.roster.iter().map(|(id, name)| (id.as_str(), name.as_str())), name.as_deref()?)
+        });
+        let marks = offers.map(|id| match id {
+            Some(id) if self.marks && self.show && self.pins.iter().any(|pin| pin == id) => Mark::Pin,
+            Some(_) if self.marks && self.show && self.veil => Mark::Veil,
+            _ => Mark::None,
+        });
+        ShopDecision {
+            offers: offers.map(|id| id.map(str::to_owned)),
+            marks,
+            hud: reading.hud,
+            hint: reading.hud.filter(|_| self.xp && self.show).and_then(Hint::from_hud),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct ShopDecision {
+    pub offers: [Option<String>; 5],
+    pub marks: [Mark; 5],
+    pub hud: Option<Hud>,
+    pub hint: Option<Hint>,
+}
+
+impl Default for ShopDecision {
+    fn default() -> Self {
+        Self { offers: Default::default(), marks: [Mark::None; 5], hud: None, hint: None }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct Meta {
+    pub ms: u64,
+    pub game: [i32; 2],
+    pub context: Context,
+    pub shop: ShopDecision,
+    pub hud_fields: Option<serde_json::Value>,
+    pub scene: Option<super::super::cheat::Signal>,
+    #[serde(default)]
+    pub round: Option<(u8, u8)>,
+}
+
+pub(super) struct Sample {
+    pub meta: Meta,
+    pub shop: Option<RgbImage>,
+    pub scene: Option<cheat::Scene>,
+}
+
+fn inside([x, y, w, h]: [i32; 4], [left, top, right, bottom]: [i32; 4]) -> bool {
+    w > 0 && h > 0 && x >= left && y >= top && x + w <= right && y + h <= bottom
+}
+
+fn shop_allowed(game: Bounds, rect: [i32; 4]) -> bool {
+    inside(rect, [game.width * 12 / 100, game.height * 3 / 4, game.width * 88 / 100, game.height])
+}
+
+fn icon_allowed(game: Bounds, rect: [i32; 4]) -> bool {
+    inside(rect, [game.width / 5, game.height * 18 / 100, game.width / 2, game.height * 40 / 100])
+}
+
+fn round_allowed(game: Bounds, rect: [i32; 4]) -> bool {
+    inside(rect, [game.width * 41 / 100, 0, game.width * 46 / 100, game.height * 4 / 100])
+}
+
+fn shop_rects(row: Row) -> impl Iterator<Item = [i32; 4]> {
+    SHOP_FIELDS.into_iter().chain((0..5).map(title))
+        .map(move |[x, y, w, h]| [row.x + row.px(x), row.y + row.px(y), row.px(w), row.px(h)])
+        .chain([[row.x + row.px(258), row.y + row.px(60), row.span, 1]])
+}
+
+pub(super) fn masked_shop(game: Bounds, strip: Bounds, pixels: &[u32], row: Row) -> Option<RgbImage> {
+    let width = strip.width as usize;
+    if pixels.len() != width * strip.height as usize || !diagnostic::verified_rims(row, pixels, width) {
+        return None;
+    }
+    let mut image = RgbImage::new(strip.width as u32, strip.height as u32);
+    for rect @ [x, y, w, h] in shop_rects(row) {
+        if !inside(rect, [0, 0, strip.width, strip.height])
+            || !shop_allowed(game, [x + strip.x - game.x, y + strip.y - game.y, w, h])
+        {
+            return None;
+        }
+        for dy in y..y+h {
+            for dx in x..x+w {
+                let [b, g, r, _] = pixels[dy as usize * width + dx as usize].to_le_bytes();
+                image.put_pixel(dx as u32, dy as u32, Rgb([r, g, b]));
+            }
+        }
+    }
+    Some(image)
+}
+
+pub(super) fn mask_scene(game: Bounds, mut scene: cheat::Scene, verified_round: bool) -> cheat::Scene {
+    if !verified_round || !round_allowed(game, cheat::round_bounds(game)) {
+        scene.round = None;
+    }
+    scene
+}
+
+pub(super) fn mask_icons(game: Bounds, icons: &mut [Option<RgbImage>; 2]) {
+    for (i, (crop, rect)) in icons.iter_mut().zip(icon::bounds(game)).enumerate() {
+        if !rect.is_some_and(|rect| icon_allowed(game, rect)) {
+            *crop = None;
+        } else if let Some(img) = crop {
+            // Retain icon-sized windows at the three picked-augment positions.
+            // The intervening pixels can contain text from the board or popup.
+            let (w, h) = img.dimensions();
+            let (left, top, right, height, pitch) = if i == 0 {
+                (17, 18, 68, 51, 44)
+            } else {
+                (10, 9, 100, 89, 44)
+            };
+            let scale = |p| p * game.height as u32 / 1132;
+            for y in 0..h {
+                for x in 0..w {
+                    if x < scale(left) || x >= scale(right)
+                        || !(0..3).any(|i| (scale(top + i * pitch)..scale(top + i * pitch + height)).contains(&y))
+                    {
+                        img.put_pixel(x, y, Rgb([16; 3]));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(in super::super) struct Recorder {
+    start: Instant,
+    sender: SyncSender<Sample>,
+}
+
+impl Recorder {
+    pub(in super::super) fn start() -> Option<Self> {
+        let (sender, jobs) = mpsc::sync_channel::<Sample>(2);
+        std::thread::Builder::new().name("tft-corpus".into()).spawn(move || {
+            let result = (|| {
+                let root = crate::vault::data_root()?.join("tft-vision-corpus");
+                let mut writer = Writer::new(&root).map_err(|e| e.to_string())?;
+                for sample in jobs { writer.write(sample).map_err(|e| e.to_string())?; }
+                Ok::<_, String>(())
+            })();
+            if let Err(e) = result { eprintln!("TFT vision recorder: {e}"); }
+        }).ok()?;
+        Some(Self { start: Instant::now(), sender })
+    }
+
+    pub(super) fn submit(&self, mut sample: Sample) {
+        sample.meta.ms = self.start.elapsed().as_millis() as u64;
+        let _ = self.sender.try_send(sample);
+    }
+}
+
+fn remove_owned(parent: &Path, path: &Path) -> io::Result<()> {
+    let parent = parent.canonicalize()?;
+    let path_on_disk = path.canonicalize()?;
+    if path_on_disk.parent() != Some(parent.as_path()) || !fs::symlink_metadata(path)?.is_dir() {
+        return Err(io::Error::other("TFT corpus path escaped its parent directory"));
+    }
+    fs::remove_dir_all(path)
+}
+
+fn prune_games(root: &Path, active: &Path, max_games: usize) -> io::Result<()> {
+    let mut games = fs::read_dir(root)?.filter_map(Result::ok).filter_map(|entry| {
+        let name = entry.file_name();
+        let name = name.to_str()?;
+        let path = entry.path();
+        (name.len() == 20 && name.bytes().all(|b| b.is_ascii_digit())
+            && entry.file_type().ok()?.is_dir() && path.join(MARKER).is_file()).then_some(path)
+    }).collect::<Vec<_>>();
+    games.sort();
+    let excess = games.len().saturating_sub(max_games);
+    for old in games.into_iter().filter(|path| path != active).take(excess) { remove_owned(root, &old)?; }
+    Ok(())
+}
+
+pub(super) struct Writer {
+    pub dir: PathBuf,
+    queue: VecDeque<(PathBuf, u64, bool)>,
+    bytes: u64,
+    limit: u64,
+    seq: u64,
+    last: [Option<(u64, u8)>; 2],
+    picked: [bool; 3],
+}
+
+impl Writer {
+    pub(super) fn new(root: &Path) -> io::Result<Self> {
+        fs::create_dir_all(root)?;
+        let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_micros();
+        let dir = root.join(format!("{time:020}"));
+        fs::create_dir(&dir)?;
+        fs::write(dir.join(MARKER), [])?;
+        prune_games(root, &dir, GAMES)?;
+        Ok(Self { dir, queue: VecDeque::new(), bytes: 0, limit: GAME_BYTES, seq: 0, last: [None; 2], picked: [false; 3] })
+    }
+
+    pub(super) fn write(&mut self, sample: Sample) -> io::Result<()> {
+        let Sample { mut meta, shop, scene } = sample;
+        let mut files = Vec::new();
+        if let Some(img) = shop { files.push(("shop", image::DynamicImage::ImageRgb8(img))); }
+        if let Some(scene) = scene {
+            if let Some(round) = scene.round { files.push(("round", image::DynamicImage::ImageLuma8(round))); }
+            files.push(("bench", image::DynamicImage::ImageLuma8(scene.bench)));
+            for (name, crop) in ["board", "panel"].into_iter().zip(scene.icons) {
+                if let Some(crop) = crop { files.push((name, image::DynamicImage::ImageRgb8(crop))); }
+            }
+        }
+        let ms = meta.ms;
+        meta.ms = 0;
+        let mut hash = DefaultHasher::new();
+        serde_json::to_vec(&meta)?.hash(&mut hash);
+        for (name, img) in &files {
+            name.hash(&mut hash);
+            if *name == "shop" {
+                for (i, p) in img.as_bytes().chunks_exact(3).enumerate() {
+                    // Track letters and digits without churning on animated card backgrounds.
+                    if p[1] > 145 || p[2] > 150 { i.hash(&mut hash); }
+                }
+            } else {
+                img.as_bytes().hash(&mut hash);
+            }
+        }
+        let signature = hash.finish();
+        let stream = usize::from(meta.scene.is_some());
+        let repeats = self.last[stream].filter(|(old, _)| *old == signature).map_or(0, |(_, n)| n);
+        if repeats >= 2 { return Ok(()); }
+        self.last[stream] = Some((signature, repeats + 1));
+        meta.ms = ms;
+
+        let name = format!("{:08}", self.seq);
+        let pending = self.dir.join(format!(".{name}"));
+        let saved = self.dir.join(name);
+        fs::create_dir(&pending)?;
+        let result = (|| {
+            let bytes = serde_json::to_vec_pretty(&meta)?;
+            fs::write(pending.join("decision.json"), &bytes)?;
+            let mut size = bytes.len() as u64;
+            for (name, image) in files {
+                let path = pending.join(format!("{name}.png"));
+                image.save(&path).map_err(io::Error::other)?;
+                size += fs::metadata(path)?.len();
+            }
+            fs::rename(&pending, &saved)?;
+            Ok::<_, io::Error>(size)
+        })();
+        if result.is_err() { let _ = remove_owned(&self.dir, &pending); }
+        let size = result?;
+        self.seq += 1;
+        self.bytes += size;
+        let picked = match meta.scene.as_ref().map(|signal| signal.presence) {
+            Some(super::super::cheat::Presence::Present(tier)) =>
+                self.picked.get_mut(tier as usize).is_some_and(|seen| !std::mem::replace(seen, true)),
+            _ => false,
+        };
+        self.queue.push_back((saved, size, picked));
+        while self.bytes > self.limit {
+            let oldest = self.queue.iter().position(|(_, _, picked)| !picked).unwrap_or(0);
+            let (old, n, _) = self.queue.remove(oldest).expect("new sample just written");
+            remove_owned(&self.dir, &old)?;
+            self.bytes -= n;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn recorder_rects_and_mask_stay_in_hud_regions() {
+    for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440), (3440, 1440)] {
+        let game = Bounds { x: -2100, y: 80, width, height };
+        let strip = super::capture_strip(game);
+        let (pixels, _) = super::fixture(strip.width as u32, height as u32);
+        let row = Row::find(&pixels, strip.width as usize).unwrap();
+        let masked = masked_shop(game, strip, &pixels, row).unwrap();
+        let rects = shop_rects(row).collect::<Vec<_>>();
+        for (x, y, p) in masked.enumerate_pixels().filter(|(_, _, p)| p.0 != [0; 3]) {
+            assert!(rects.iter().any(|&[l, t, w, h]| inside([x as i32, y as i32, 1, 1], [l, t, l+w, t+h])), "{x},{y}: {p:?}");
+        }
+        assert!(Row::find(&masked.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect::<Vec<_>>(), strip.width as usize).is_some());
+        assert!(round_allowed(game, cheat::round_bounds(game)));
+        assert!(icon::bounds(game).into_iter().all(|rect| rect.is_some_and(|rect| icon_allowed(game, rect))));
+        let [x, y, w, h] = cheat::bench_bounds(game);
+        assert!(inside([x, y, w, h], [width / 4, height * 7 / 10, width * 3 / 4, height * 82 / 100]));
+        for blocked in [[0, 0, 200, 200], [width - 100, height / 3, 80, 180], [0, height * 3 / 4, 160, 130]] {
+            assert!(!shop_allowed(game, blocked) && !icon_allowed(game, blocked) && !round_allowed(game, blocked));
+        }
+    }
+}
+
+#[test]
+fn retention_removes_oldest_owned_games_and_samples() {
+    crate::vault::with_test_data(|root| {
+        let user_folder = root.join("00000000000000000000");
+        fs::create_dir(&user_folder).unwrap();
+        for i in 1..=6 {
+            let dir = root.join(format!("{i:020}"));
+            fs::create_dir(&dir).unwrap();
+            fs::write(dir.join(MARKER), []).unwrap();
+        }
+        let mut writer = Writer::new(root).unwrap();
+        assert!(user_folder.is_dir());
+        assert_eq!(fs::read_dir(root).unwrap().count(), GAMES + 1);
+        assert!(!root.join("00000000000000000001").exists());
+        writer.limit = 2000;
+        for i in 0..15 {
+            let meta = Meta {
+                ms: i, game: [1920, 1080], context: Context::default(), shop: ShopDecision::default(),
+                scene: None, round: None, hud_fields: Some(serde_json::json!({"gold": i})),
+            };
+            writer.write(Sample { meta, shop: None, scene: None }).unwrap();
+        }
+        assert!(writer.bytes <= writer.limit);
+        assert!(!writer.dir.join("00000000").exists());
+        assert!(writer.dir.join("00000014/decision.json").is_file());
+    });
+}

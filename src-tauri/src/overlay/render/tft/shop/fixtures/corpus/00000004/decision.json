@@ -1,0 +1,55 @@
+{
+  "ms": 240,
+  "game": [
+    2560,
+    1440
+  ],
+  "context": {
+    "roster": [
+      [
+        "kat",
+        "Katarina"
+      ],
+      [
+        "kayn",
+        "Kayn"
+      ],
+      [
+        "olaf",
+        "Olaf"
+      ],
+      [
+        "zoe",
+        "Zoe"
+      ]
+    ],
+    "pins": [
+      "zoe"
+    ],
+    "marks": true,
+    "veil": true,
+    "xp": true,
+    "show": true
+  },
+  "shop": {
+    "offers": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "marks": [
+      "None",
+      "None",
+      "None",
+      "None",
+      "None"
+    ],
+    "hud": null,
+    "hint": null
+  },
+  "hud_fields": null,
+  "scene": null,
+  "round": null
+}
