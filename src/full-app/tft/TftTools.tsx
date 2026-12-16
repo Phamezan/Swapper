@@ -352,9 +352,15 @@ function ShopTable({ assets }: { assets: Assets | null }) {
   if (!pinned || !target) return <EmptyState title="Pin a comp to run roll odds">Units from your pinned comp appear here for the shop odds and roll calculator.</EmptyState>;
 
   return <div className="tool-odds">
-    <section className="tool-odds-target" aria-label="Target unit">
-      <div className="tool-odds-target-head"><span>Target unit</span><small>{pinned.name}</small></div>
-      <div className="tool-odds-target-row">
+    <section className="tool-odds-target" aria-label="Target unit and roll settings">
+      <div className="tool-odds-target-pick">
+        <div className="tool-odds-target-head">
+          <span>Target unit</span><small>{pinned.name}</small>
+          <Picker className="tool-level-picker tool-target-picker tool-odds-target-picker" label="Target unit" hideLabel value={targetId} onChange={setUnitId}
+            options={units.map(unit => ({ value: unit.api_name, label: assetName(unit.api_name, assets?.champions[unit.api_name]),
+              icon: <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /> }))}
+            trigger={<><Art id={targetId} asset={assets?.champions[targetId]} /><span>{name}</span></>} />
+        </div>
         <div className="tool-odds-units" role="group" aria-label={`Units in ${pinned.name}`}>
           {units.map(unit => {
             const unitName = assetName(unit.api_name, assets?.champions[unit.api_name]);
@@ -365,10 +371,16 @@ function ShopTable({ assets }: { assets: Assets | null }) {
             </Tooltip>;
           })}
         </div>
-        <Picker className="tool-level-picker tool-target-picker" label="Target unit" hideLabel value={targetId} onChange={setUnitId}
-          options={units.map(unit => ({ value: unit.api_name, label: assetName(unit.api_name, assets?.champions[unit.api_name]),
-            icon: <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /> }))}
-          trigger={<><Art id={targetId} asset={assets?.champions[targetId]} /><span>{name}</span></>} />
+      </div>
+      <div className="tool-odds-controls">
+        <div className="tool-field"><span>Shop level</span>
+          <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} onChange={value => setLevel(Number(value))}
+            options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
+            trigger={<><LevelBadge level={level} active /><span>Level {level}</span></>} />
+        </div>
+        <Stepper label="Copies owned" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
+        <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
+        <Stepper label="Gold to roll" value={gold} max={100} step={2} unit="gold" icon={GOLD_ICON} onChange={setGold} />
       </div>
     </section>
 
@@ -378,16 +390,6 @@ function ShopTable({ assets }: { assets: Assets | null }) {
           <div><h2><LevelBadge level={level} active />Shop odds</h2></div>
           <Sources ids={["TFTAcademy", "MetaTFT"]} />
         </header>
-        <div className="tool-odds-controls">
-          <div className="tool-field"><span>Shop level</span>
-            <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} onChange={value => setLevel(Number(value))}
-              options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
-              trigger={<><LevelBadge level={level} active /><span>Level {level}</span></>} />
-          </div>
-          <Stepper label="Copies owned" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
-          <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
-          <Stepper label="Gold to roll" value={gold} max={100} step={2} unit={`gold, ${rolls} rolls`} icon={GOLD_ICON} onChange={setGold} />
-        </div>
         <table className="tool-table tool-shop">
           <thead><tr>
             <th>Level</th>
@@ -721,19 +723,32 @@ export default function TftTools() {
     event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[(index + move + TOOL_TABS.length) % TOOL_TABS.length]?.focus();
   }
 
-  return <div ref={page} className="tft-tools">
-    <h1 className="sr-only">Tools · Patch {TOOLS_PATCH}</h1>
-    <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} />
-    <div className="tool-tabs" role="tablist" aria-label="TFT tools" onKeyDown={onTabKey}>
-      {TOOL_TABS.map(item => <Button variant="ghost" key={item.id} type="button" role="tab" aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1} onClick={() => openTab(item.id)}>
-        {item.label}
-      </Button>)}
-    </div>
-    {tables.length > 1 && table && <nav className={tab === "augments" ? "tool-switch tool-augment-index" : "tool-switch tool-subnav"} aria-label={`${activeTab?.label} tables`}>
+  const subnav = tables.length > 1 && table
+    ? <nav className={tab === "augments" ? "tool-switch tool-augment-index" : "tool-switch tool-subnav"} aria-label={`${activeTab?.label} tables`}>
       {tables.map(item => <Button variant="ghost" key={item.id} aria-current={item === table ? "page" : undefined} onClick={() => openTable(item.id)}>
         {markFor(item.id)}{item.title}
       </Button>)}
-    </nav>}
+    </nav>
+    : null;
+  const inlineSub = tab === "odds" && Boolean(subnav);
+
+  return <div ref={page} className="tft-tools">
+    <header className="tool-page-head">
+      <h1>Tools</h1>
+      <div className="tool-page-search">
+        <small>Patch {TOOLS_PATCH}</small>
+        <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} />
+      </div>
+    </header>
+    <div className={inlineSub ? "tool-top-row" : undefined}>
+      <div className="tool-tabs" role="tablist" aria-label="TFT tools" onKeyDown={onTabKey}>
+        {TOOL_TABS.map(item => <Button variant="ghost" key={item.id} type="button" role="tab" aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1} onClick={() => openTab(item.id)}>
+          {item.label}
+        </Button>)}
+      </div>
+      {inlineSub && subnav}
+    </div>
+    {!inlineSub && subnav}
     {table ? <>
       {table.id !== "shop" && <header className="tool-head">
         <div><h2>

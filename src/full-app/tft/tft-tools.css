@@ -12,6 +12,21 @@
 .tft-tools button { transition: transform 140ms var(--ui-ease), background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
 .tft-tools button:active:not(:disabled) { transform: scale(.97); translate: none; }
 
+.tool-page-head { display: flex; align-items: center; gap: 16px; margin: 0 0 2px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line-1); }
+.tool-page-head h1 { flex: none; margin: 0; color: var(--ui-text-1); font-size: 24px; font-weight: 750; letter-spacing: -.025em; line-height: 1.1; }
+.tool-page-search { flex: 1 1 360px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+.tool-page-search small { color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
+.tool-page-search .tool-search { flex: 0 1 320px; min-width: 0; margin: 0; }
+.tool-page-search .tool-search .sw-search { min-height: 38px; }
+.tool-top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; border-bottom: 1px solid var(--ui-line-1); }
+.tool-top-row .tool-tabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.tool-top-row .tool-switch { flex: none; margin-bottom: 0; }
+@container (max-width: 680px) {
+  .tool-page-head { flex-wrap: wrap; }
+  .tool-page-search { flex: 1 1 100%; justify-content: flex-start; }
+  .tool-page-search .tool-search { flex: 1 1 auto; }
+}
+
 .tool-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--ui-line-1); overflow-x: auto; }
 .tool-tabs button {
   flex: none; height: 44px; padding: 0 13px; border: 0; border-radius: 0; border-bottom: 2px solid transparent;
@@ -573,13 +588,14 @@
 .tool-odds-target, .tool-odds-main, .tool-odds-side {
   border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1);
 }
-.tool-odds-target { display: grid; gap: 8px; padding: 12px 14px; }
-.tool-odds-target-head { display: flex; align-items: baseline; gap: 8px; }
-.tool-odds-target-head span { color: var(--ui-text-1); font-size: 14px; font-weight: 650; }
-.tool-odds-target-head small { color: var(--ui-text-3); font-size: 12px; }
-.tool-odds-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.tool-odds-units { flex: 1 1 300px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.tool-odds-unit-btn { flex: none; width: 42px; height: 42px; padding: 2px; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); overflow: hidden; cursor: pointer; transition: transform 140ms var(--ui-ease), border-color 120ms ease, box-shadow 120ms ease; }
+.tool-odds-target { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 640px); align-items: start; gap: 12px 18px; padding: 12px 14px; }
+.tool-odds-target-pick { display: grid; gap: 8px; min-width: 0; }
+.tool-odds-target-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; }
+.tool-odds-target-head span { flex: none; color: var(--ui-text-1); font-size: 14px; font-weight: 650; }
+.tool-odds-target-head small { min-width: 0; overflow: hidden; color: var(--ui-text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.fa-frame .tool-odds-target-head .tool-odds-target-picker { flex: none; width: min(200px, 100%); margin-left: auto; }
+.tool-odds-units { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.tool-odds-unit-btn { flex: none; width: 40px; height: 40px; padding: 2px; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); overflow: hidden; cursor: pointer; transition: transform 140ms var(--ui-ease), border-color 120ms ease, box-shadow 120ms ease; }
 .tool-odds-unit-btn .tft-art { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
 .tool-odds-unit-btn:hover { border-color: var(--ui-text-2); }
 .tool-odds-unit-btn[aria-pressed="true"] { border-color: var(--ui-brand); box-shadow: 0 0 0 1px var(--ui-brand-line); }
@@ -590,12 +606,16 @@
 .tool-odds-body { display: grid; gap: 14px; align-items: start; min-width: 0; }
 .tool-odds-main, .tool-odds-side { min-width: 0; padding: 14px 16px; }
 .tool-odds-main .tool-head { margin: 0 0 12px; }
-.tool-odds-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 14px; }
+.tool-odds-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 10px; margin-bottom: 0; align-items: end; }
 .tool-odds-controls .tool-field { min-width: 0; }
 .fa-frame .tool-odds-controls .tool-level-picker.fa-picker { width: 100%; min-height: 38px; padding: 4px 8px; gap: 6px; border-radius: var(--ui-radius-xs); background: var(--ui-well); }
 .tool-odds-controls .tool-level-picker.fa-picker > svg { margin-left: auto; }
-.tool-odds-controls .tool-stepper { min-width: 0; }
-.tool-odds-controls .tool-stepper .tool-stepper-value span { min-width: 0; }
+.tool-odds-controls .tool-stepper { min-width: 0; gap: 3px; padding: 3px 5px; }
+.tool-odds-controls .tool-stepper img { width: 18px; height: 18px; }
+.tool-odds-controls .tool-stepper .tool-stepper-value { gap: 2px; }
+.tool-odds-controls .tool-stepper .tool-stepper-input { width: 3.5ch; padding-inline: 0; }
+.tool-odds-controls .tool-stepper .tool-stepper-value span { flex: none; min-width: 0; font-size: 12px; overflow: visible; text-overflow: clip; }
+.tool-odds-controls .tool-stepper .tool-step { flex: none; width: 22px; height: 22px; }
 .tool-odds-main .tool-shop :is(th, td) { padding-inline: 5px; }
 .tool-odds-side { display: grid; gap: 0; }
 .tool-odds-unit { display: flex; align-items: center; gap: 10px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line-1); }
@@ -628,6 +648,9 @@
 .tool-odds-foot { margin: 12px 0 0; color: var(--ui-text-3); font-size: 12px; line-height: 1.5; }
 @container (min-width: 1010px) {
   .tool-odds-body { grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr); gap: 14px; }
+}
+@container (max-width: 1000px) {
+  .tool-odds-target { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 760px) {
   .tool-odds-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
