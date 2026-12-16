@@ -25,9 +25,12 @@ fn smeech_tool_preview() {
     let mut unlock = Unlock::new(&catalog, &comps);
     println!("{} qualifying guides from {} in {:?}", unlock.rows.len(), comps.len(), start.elapsed());
     assert!(unlock.rows.iter().all(|row| row.units.len() == 9 && row.traits.len() >= 9 && row.removed.len() <= 2));
-    unlock.rows.sort_by_key(|row| (row.added.is_empty(), row.emblems.is_empty(), row.removed.is_empty()));
-    unlock.rows.truncate(6);
-    let row = &unlock.rows[0];
+    let tally = |wanted: usize| unlock.rows.iter().filter(|row| row.emblems.len() == wanted).count();
+    println!("boards by emblem count: {} / {} / {}", tally(0), tally(1), tally(2));
+    // Pin a board with both a swap and an emblem so the detail capture shows every part.
+    let row = unlock.rows.iter().find(|row| !row.removed.is_empty() && !row.emblems.is_empty()).unwrap().clone();
+    unlock.rows.truncate(5);
+    if !unlock.rows.iter().any(|shown| shown.id == row.id) { unlock.rows.push(row.clone()); }
     std::fs::write(out.join("smeech-preview.json"), serde_json::to_vec_pretty(&unlock).unwrap()).unwrap();
     let id = row.id.clone();
     let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };

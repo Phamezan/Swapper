@@ -195,8 +195,7 @@ impl Canvas<'_> {
         };
         if let Some(row) = p.tools.smeech_detail.as_ref().and_then(|id| unlock.rows.iter().find(|row| &row.id == id)) {
             self.text([13, 96, 394, 26], &row.title, 16, true, INK, false)?;
-            let source = serde_json::to_value(row.source).ok();
-            self.label([13, 124, 394, 20], source.as_ref().and_then(|s| s.as_str()).unwrap_or_default(), 12, MUTED, false)?;
+            self.label([13, 124, 394, 20], source(row.source), 12, MUTED, false)?;
             let mut y = self.smeech_board(row, 150, usize::MAX)? + 8;
             for (label, ids) in [("Out", &row.removed), ("In", &row.added)] {
                 if ids.is_empty() { continue; }
@@ -231,7 +230,9 @@ impl Canvas<'_> {
             let y = top + i as i32 * height;
             let hot = self.hit([6,y,404,height], Tool(Edit::Smeech(Some(row.id.clone()))));
             if hot { self.slab([6,y,404,height-1], 4, RAISED, Some(LINE))?; }
-            self.text([13,y,367,24], &row.title, 14, true, if hot { SAGE } else { INK }, false)?;
+            self.text([13,y,236,24], &row.title, 14, true, if hot { SAGE } else { INK }, false)?;
+            if p.pin.as_deref() == Some(&row.comp_id) { self.label([253,y+2,46,20], "Pinned", 12, SAGE, false)?; }
+            self.label([302,y+2,82,20], source(row.source), 12, MUTED, false)?;
             self.glyph([386,y+4,16,16], Glyph::Next, MUTED)?;
             self.smeech_board(row, y+26, 17)?;
             self.fill([13,y+height-1,388,1], LINE)?;

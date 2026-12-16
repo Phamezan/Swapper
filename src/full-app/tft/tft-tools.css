@@ -642,7 +642,7 @@
   .tool-odds-unit-btn, .xp-team-row, .xp-team-open, .xp-swap-option { transition: none; }
   .tool-odds-unit-btn:active { transform: none; }
 }
-.smeech-boards { display: grid; gap: 12px; }
+.smeech-boards { --tft-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); display: grid; gap: 12px; }
 .smeech-boards > :first-child { width: min(100%, 340px); }
 .smeech-ledger { border: 1px solid var(--ui-line-2); border-radius: 6px; background: var(--ui-surface-2); }
 .smeech-row { display: grid; grid-template-columns: minmax(112px, .7fr) minmax(278px, 1.65fr) minmax(190px, 1.2fr); gap: 16px; padding: 14px; align-items: start; }
@@ -655,7 +655,7 @@
 .smeech-board, .smeech-swaps { display: grid; gap: 6px; }
 .smeech-units { display: grid; grid-template-columns: repeat(9, minmax(0, 38px)); gap: 3px; }
 .smeech-units > span { display: block; min-width: 0; border-radius: 4px; }
-.smeech-units .tft-art { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 1; background: var(--ui-well); clip-path: polygon(25% 7%, 75% 7%, 100% 50%, 75% 93%, 25% 93%, 0 50%); }
+.smeech-units .tft-art { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 9 / 10; object-fit: cover; background: var(--ui-well); clip-path: var(--tft-hex); }
 .smeech-traits, .smeech-diff { display: flex; gap: 4px 6px; align-items: center; flex-wrap: wrap; }
 .smeech-traits .tft-trait { padding: 0; border: 0; background: none; }
 .smeech-swaps p { margin: 0; }

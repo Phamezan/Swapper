@@ -105,6 +105,7 @@ struct Search<'a> {
     rules: &'a Rules<'a>,
     base: Vec<Piece>,
     candidates: Vec<&'a Piece>,
+    widest: usize,
     replaceable: Vec<usize>,
     counts: Counts,
     best: Option<Solution>,
@@ -114,7 +115,6 @@ impl Search<'_> {
     fn remove(&mut self, start: usize, left: usize, removed: &mut Vec<usize>, add: usize) {
         if left == 0 {
             let kept: Vec<_> = (0..self.base.len()).filter(|i| !removed.contains(i)).collect();
-            if kept.iter().any(|&i| self.base[i].unit.api_name == SMEECH) { return; }
             self.add(0, add, 0, &kept, &mut Vec::with_capacity(add));
             return;
         }
@@ -130,7 +130,9 @@ impl Search<'_> {
 
     fn add(&mut self, start: usize, left: usize, cost: u16, kept: &[usize], added: &mut Vec<usize>) {
         let swaps = self.base.len() - kept.len();
-        if self.best.as_ref().is_some_and(|best| best.score <= (0, swaps, cost)) { return; }
+        // Even the widest additions cannot beat the best board from here.
+        let floor = REQUIRED.saturating_sub(self.counts.active + left * self.widest);
+        if floor > MAX_EMBLEMS || self.best.as_ref().is_some_and(|best| best.score <= (floor, swaps, cost)) { return; }
         if left == 0 {
             let needed = REQUIRED.saturating_sub(self.counts.active);
             if needed > MAX_EMBLEMS { return; }
@@ -189,13 +191,18 @@ pub(crate) fn boards(catalog: &Catalog, comps: &[Comp]) -> Vec<Row> {
     }).map(|(id, &cost)| rules.piece(Unit { api_name: id.clone(), stars: None, items: Vec::new(), board_index: None }, cost)).collect();
     candidates.sort_by_key(|piece| piece.cost);
     let mut seen = BTreeSet::new();
-    comps.iter().filter(|comp| seen.insert(comp.id.as_str()))
-        .filter_map(|comp| solve(&rules, &candidates, comp)).collect()
+    let mut rows: Vec<_> = comps.iter().filter(|comp| seen.insert(comp.id.as_str()))
+        .filter_map(|comp| solve(&rules, &candidates, comp)).collect();
+    // Easiest unlocks first; guide order holds within a tier.
+    rows.sort_by_key(|&(emblems, _)| emblems);
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
-fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<Row> {
+/// The new emblems a board needs, and the board.
+fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<(usize, Row)> {
     let mut seen = BTreeSet::new();
-    let base: Vec<_> = comp.units.iter().filter(|u| seen.insert(&u.api_name))
+    // Smeech cannot be on the board that unlocks him, so he is neither a unit nor a swap.
+    let base: Vec<_> = comp.units.iter().filter(|u| u.api_name != SMEECH && seen.insert(&u.api_name))
         .filter(|u| rules.catalog.assets.champion_costs.get(&u.api_name).is_some_and(|&cost| cost > 0))
         .map(|u| rules.piece(u.clone(), 0)).collect();
     if !(SIZE - 1..=SIZE + MAX_SWAPS).contains(&base.len()) { return None; }
@@ -203,12 +210,12 @@ fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<Row> {
         Some(carries) => carries.iter().any(|carry| carry == id),
         None => comp.main_champion.as_deref() == Some(id),
     };
-    if base.iter().any(|p| p.unit.api_name == SMEECH && keep(SMEECH)) { return None; }
     let replaceable = base.iter().enumerate().filter(|(_, p)| !keep(&p.unit.api_name)).map(|(i, _)| i).collect();
     let mut counts = Counts { values: vec![0; rules.traits.len()], active: 0 };
     for piece in &base { counts.change(rules, piece, 1); }
-    let candidates = candidates.iter().filter(|piece| !seen.contains(&piece.unit.api_name)).collect();
-    let mut search = Search { rules, base, candidates, replaceable, counts, best: None };
+    let candidates: Vec<_> = candidates.iter().filter(|piece| !seen.contains(&piece.unit.api_name)).collect();
+    let widest = candidates.iter().map(|piece| piece.contributions.len()).max().unwrap_or(0);
+    let mut search = Search { rules, base, candidates, widest, replaceable, counts, best: None };
     for remove in search.base.len().saturating_sub(SIZE)..=MAX_SWAPS {
         search.remove(0, remove, &mut Vec::with_capacity(remove), SIZE + remove - search.base.len());
         if search.best.as_ref().is_some_and(|best| best.score.0 == 0) { break; }
@@ -233,8 +240,8 @@ fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<Row> {
         let tone = rules.catalog.assets.trait_colors.get(id).and_then(|styles| styles.get(level)).copied().unwrap_or(1);
         Some(ActiveTrait { id: id.into(), tone })
     }).collect();
-    Some(Row { id: comp.id.clone(), comp_id: comp.id.clone(), title: comp.name.clone(), source: comp.source,
-        source_url: comp.source_url.clone(), units, traits, removed, added, emblems })
+    Some((best.score.0, Row { id: comp.id.clone(), comp_id: comp.id.clone(), title: comp.name.clone(), source: comp.source,
+        source_url: comp.source_url.clone(), units, traits, removed, added, emblems }))
 }
 
 #[cfg(test)]
@@ -282,6 +289,27 @@ mod tests {
         catalog.assets.trait_colors.insert("f".into(), vec![1]);
         comp.guide_carries = Some(vec!["g".into(), "carry".into()]);
         assert!(boards(&catalog, &[comp]).is_empty());
+    }
+
+    #[test]
+    fn smeech_allows_two_swaps_but_not_three() {
+        let (mut catalog, comp) = fixture();
+        catalog.item_traits.clear();
+        assert_eq!(boards(&catalog, std::slice::from_ref(&comp))[0].removed.len(), MAX_SWAPS);
+        catalog.assets.trait_colors.insert("f".into(), vec![4]);
+        catalog.assets.trait_colors.insert("cheap".into(), vec![1]);
+        // f, g and h are now all unique: reaching nine would take a third swap.
+        assert!(boards(&catalog, &[comp]).is_empty());
+    }
+
+    #[test]
+    fn smeech_in_a_final_board_is_not_a_swap() {
+        let (catalog, mut comp) = fixture();
+        let without = boards(&catalog, std::slice::from_ref(&comp));
+        comp.units.push(Unit { api_name: SMEECH.into(), stars: None, items: Vec::new(), board_index: None });
+        let with = boards(&catalog, &[comp]);
+        assert_eq!(with[0].removed, without[0].removed);
+        assert_eq!(with[0].added, without[0].added);
     }
 
     #[test]
