@@ -3,13 +3,16 @@
 use super::{
     super::cheat::{self, Presence, ShopState, Signal, Slot},
     Bounds, Duration, GrayImage, Row, field, number, title, GOLD, LEVEL, XP,
-    client_log::Observation, diagnostic, icon,
+    client_log::Observation, diagnostic, icon, strip_bar,
     Instant,
 };
 use windows::Media::Ocr::OcrEngine;
-use std::sync::OnceLock;
+use std::{collections::VecDeque, sync::OnceLock};
 
 const MAX_ROUND_DELAY_MS: u64 = 1500;
+/// A buy's log line lands up to 241 ms after the buy (measured), so nothing is
+/// applied until it is this old and every earlier line has arrived.
+const HOLD: Duration = Duration::from_millis(300);
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -149,6 +152,84 @@ fn stable_value<T: Clone + PartialEq>(raw: Option<T>, previous: &mut Option<Opti
     false
 }
 
+/// Shop changes (by capture time) and log buys (by line time), applied in order.
+#[derive(Default)]
+struct Timeline {
+    /// `None` breaks the chain: the next state has nothing to compare with.
+    queue: VecDeque<(Instant, Option<(ShopState, bool)>)>,
+    buys: Vec<Instant>,
+    previous: Option<ShopState>,
+    /// Capture time of the last state that moved the sequence.
+    applied: Option<Instant>,
+}
+
+impl Timeline {
+    fn latest(&mut self) -> Option<&mut ShopState> {
+        match self.queue.back_mut() {
+            Some((_, seen)) => seen.as_mut().map(|(state, _)| state),
+            None => self.previous.as_mut(),
+        }
+    }
+
+    fn see(&mut self, at: Instant, next: ShopState, grace: bool) {
+        if let Some(latest) = self.latest() {
+            // Only the bench moves all the time: keep it current without queueing.
+            if (ShopState { bench: latest.bench, ..next.clone() }) == *latest {
+                latest.bench = next.bench;
+                return;
+            }
+        }
+        self.queue.push_back((at, Some((next, grace))));
+    }
+
+    fn gap(&mut self, at: Instant) {
+        if self.latest().is_some() { self.queue.push_back((at, None)); }
+    }
+
+    fn buy(&mut self, at: Instant) {
+        // A line too late to be put in order is dropped, never applied out of it.
+        if self.applied.is_none_or(|applied| at >= applied) { self.buys.push(at); }
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
+        match self.queue.front() {
+            Some(&(at, _)) => due(at),
+            None => self.buys.iter().any(|&at| due(at)),
+        }
+    }
+
+    /// Actions old enough to be final, and whether their order is unknown.
+    fn release(&mut self, now: Instant) -> (Vec<cheat::Action>, bool) {
+        let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
+        let (mut actions, mut uncertain) = (Vec::new(), false);
+        while self.queue.front().is_some_and(|&(at, _)| due(at)) {
+            let Some((at, seen)) = self.queue.pop_front() else { break };
+            let waiting = self.buys.len();
+            self.buys.retain(|&buy| buy > at);
+            let bought = waiting - self.buys.len();
+            let found = actions.len();
+            match (&self.previous, &seen) {
+                (Some(previous), Some((next, grace))) => match cheat::infer(previous, next, *grace, bought as u8) {
+                    cheat::Infer::Quiet => (),
+                    cheat::Infer::Actions(more) => actions.extend(more),
+                    cheat::Infer::Uncertain => uncertain = true,
+                },
+                _ => actions.extend(std::iter::repeat_n(cheat::Action::Buy, bought)),
+            }
+            if actions.len() > found { self.applied = Some(at); }
+            self.previous = seen.map(|(state, _)| state);
+        }
+        // A buy with no later shop change stands alone.
+        if self.queue.is_empty() {
+            let waiting = self.buys.len();
+            self.buys.retain(|&buy| !due(buy));
+            actions.extend(std::iter::repeat_n(cheat::Action::Buy, waiting - self.buys.len()));
+        }
+        (actions, uncertain)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Detector {
     round: Option<(u8, u8)>,
@@ -158,17 +239,22 @@ pub(super) struct Detector {
     stage_cache: Option<(GrayImage, Option<(u8, u8)>)>,
     hud_cache: [Option<(GrayImage, String)>; 3],
     slot_crops: Option<([GrayImage; 5], Row)>,
-    previous_shop: Option<ShopState>,
+    timeline: Timeline,
     grace_until: Option<Instant>,
     last_debug: Option<Instant>,
 }
 
 impl Detector {
-    pub(super) fn pause_shop(&mut self) {
-        self.previous_shop = None;
+    pub(super) fn pause_shop(&mut self, now: Instant) {
+        self.timeline.gap(now);
         self.slot_crops = None;
         self.raw_presence = None;
         self.raw_round = None;
+    }
+
+    /// Something held is now old enough to apply.
+    pub(super) fn due(&self, now: Instant) -> bool {
+        self.timeline.due(now)
     }
 
     pub(super) fn round_label(&self) -> Option<(u8, u8)> {
@@ -203,11 +289,18 @@ impl Detector {
         if stable_value(raw, &mut self.raw_round, &mut self.round) {
             if self.round.is_some() {
                 self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
-                self.previous_shop = None;
+                self.timeline.gap(now);
                 self.slot_crops = None;
             }
         }
         self.round
+    }
+
+    /// Dragging a unit covers the cards but not the level and XP strip.
+    fn covered(&mut self, engine: &OcrEngine, pixels: &[u32], width: usize) -> bool {
+        let Some(goal) = self.timeline.latest().map(|state| state.goal) else { return false };
+        let Some((_, row)) = &self.slot_crops else { return false };
+        strip_bar(engine, *row, pixels, width).is_some_and(|[_, now]| now == goal)
     }
 
     fn read_hud(&mut self, engine: &OcrEngine, row: Row, pixels: &[u32], width: usize) -> Option<RawHud> {
@@ -258,7 +351,14 @@ impl Detector {
         };
         let previous_stage = self.round.map(|(stage, _)| stage);
         signal.stage = self.stage(ocr, scene.round.as_ref(), now).map(|(stage, _)| stage);
-        let purchases = if previous_stage.is_some() && previous_stage != signal.stage { 0 } else { log.purchases };
+        // Nothing held from the previous stage may advance the new stage's code.
+        if previous_stage.is_some() && previous_stage != signal.stage {
+            self.timeline = Timeline::default();
+        } else {
+            for &age in &log.buys {
+                if let Some(at) = now.checked_sub(Duration::from_millis(age.into())) { self.timeline.buy(at); }
+            }
+        }
         let debug_dir = if diagnostic::enabled()
             && self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5))
         {
@@ -288,32 +388,23 @@ impl Detector {
             None => Presence::Unknown,
         };
         let grace = self.grace_until.is_some_and(|t| now < t);
-        let mut inferred = cheat::Infer::Actions(vec![cheat::Action::Buy; purchases.into()]);
         let row = Row::find(strip_pixels, strip.width as usize);
         if let Some(row) = row {
             if self.slot_crops.as_ref().is_some_and(|(_, old)| *old != row) {
-                self.previous_shop = None;
+                self.timeline.gap(now);
             }
             let hud = self.read_hud(ocr, row, strip_pixels, strip.width as usize);
             let slots = self.slots(row, strip_pixels, strip.width as usize);
             let bench = scene.bench_hash();
             if let (Some(hud), Some(slots)) = (hud, slots) {
                 signal.level = Some(hud.level);
-                let next = hud.shop_state(slots, bench);
-                if let Some(previous) = &self.previous_shop {
-                    inferred = cheat::infer(previous, &next, grace, purchases);
-                }
-                self.previous_shop = Some(next);
+                self.timeline.see(now, hud.shop_state(slots, bench), grace);
             }
-        } else {
-            self.previous_shop = None;
+        } else if !self.covered(ocr, strip_pixels, strip.width as usize) {
+            self.timeline.gap(now);
             self.slot_crops = None;
         }
-        match inferred {
-            cheat::Infer::Quiet => (),
-            cheat::Infer::Actions(actions) => signal.actions = actions,
-            cheat::Infer::Uncertain => signal.uncertain = true,
-        }
+        (signal.actions, signal.uncertain) = self.timeline.release(now);
         signal
     }
 }
@@ -487,6 +578,77 @@ mod tests {
         assert_eq!(parse_round("2-6-1"), None);
         assert_eq!(parse_round("0-1"), None);
         assert_eq!(parse_round(""), None);
+    }
+
+    fn shop(gold: usize, bench: u64, cards: [u64; 5]) -> ShopState {
+        let slots = cards.map(|signature| Slot { occupied: signature != 0, signature });
+        ShopState { level: 4, xp: 2, goal: 10, gold, slots, bench }
+    }
+
+    #[test]
+    fn a_late_buy_line_is_applied_before_the_actions_that_followed_it() {
+        use cheat::Action::{Buy, Roll, Sell};
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let full = [1, 2, 3, 4, 5];
+        let bought = [1, 0, 3, 4, 5];
+        let rolled = [6, 7, 8, 9, 10];
+
+        // Buy, then a drag sell (no states while covered); the line lands after
+        // both. Its time may fall just before or just after the capture.
+        for (logged, first, second) in [(990, vec![Buy], vec![Sell]), (1010, vec![], vec![Buy, Sell])] {
+            let mut line = Timeline::default();
+            line.see(at(0), shop(10, 1, full), false);
+            line.see(at(1000), shop(8, 1, bought), false);
+            line.see(at(1150), shop(9, 2, bought), false);
+            line.buy(at(logged));
+            assert_eq!(line.release(at(1200)), (vec![], false));
+            assert_eq!(line.release(at(1310)), (first, false));
+            assert_eq!(line.release(at(1450)), (second, false));
+        }
+
+        // Buy and roll between two captures, and roll then buy.
+        for (cards, order) in [(rolled, [Buy, Roll]), ([6, 7, 0, 9, 10], [Roll, Buy])] {
+            let mut line = Timeline::default();
+            line.see(at(0), shop(10, 1, full), false);
+            line.see(at(1100), shop(5, 1, cards), false);
+            line.buy(at(1000));
+            // The buy waits for the state that shows it.
+            assert_eq!(line.release(at(1350)), (vec![], false));
+            assert_eq!(line.release(at(1400)), (order.to_vec(), false));
+        }
+
+        // A buy with no shop change still counts, after the hold.
+        let mut line = Timeline::default();
+        line.buy(at(0));
+        assert_eq!(line.release(at(299)), (vec![], false));
+        assert_eq!(line.release(at(300)), (vec![Buy], false));
+
+        // A line older than an action already applied is dropped.
+        let mut line = Timeline::default();
+        line.see(at(0), shop(10, 1, full), false);
+        line.see(at(1000), shop(8, 1, rolled), false);
+        assert_eq!(line.release(at(1300)), (vec![Roll], false));
+        line.buy(at(900));
+        assert!(!line.due(at(2000)));
+    }
+
+    #[test]
+    fn the_shop_state_survives_a_drag_but_not_a_lost_hud() {
+        use cheat::Action::Sell;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let cards = [1, 2, 3, 4, 5];
+        let mut line = Timeline::default();
+        line.see(at(0), shop(10, 1, cards), false);
+        // The bench keeps animating; that alone queues nothing.
+        line.see(at(250), shop(10, 2, cards), false);
+        assert_eq!(line.release(at(600)), (vec![], false));
+        line.see(at(2000), shop(13, 3, cards), false);
+        assert_eq!(line.release(at(2300)), (vec![Sell], false));
+        line.gap(at(3000));
+        line.see(at(4000), shop(16, 4, cards), false);
+        assert_eq!(line.release(at(4500)), (vec![], false));
     }
 
     #[test]
