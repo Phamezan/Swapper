@@ -174,7 +174,11 @@ const academy = [
       { stage: "Stage 3", tip: "Keep the upgraded frontline. If you are ahead, level to 7 early and look for Vayne." },
       { stage: "Stage 4", tip: "Roll at level 8 for Vayne and Graves. Push 9 only after the item holders are upgraded." },
     ],
-    augments: Object.keys(catalog.augments).slice(0, 5),
+    augments: [
+      "DA_SwordSmith1", "DA_StaffSmith1", "DA_GoodForSomethingI",
+      "DA_AdvancedLoan", "DA_19_RareCollection", "DA_PandorasItemsIIMinus", "DA_PandorasItemsIIPlusPlus",
+      "DA_19_PyramidScheme", "DA_19_DemonVisionCrown", "DA_TrueDamage19_PainIntoPassion", "DA_ExpectedUnexpectedness",
+    ],
     carousel: ["DA_GuinsoosRageblade", "DA_LastWhisper", "DA_GargoyleStoneplate", "DA_Bloodthirster"],
     early_units: [unit("Lux", null), unit("Elise", null), unit("Annie", null), unit("Ekko", null)],
     alt_builds: [unit("Vayne", null, "GuinsoosRageblade", "KrakensFury", "LastWhisper"), unit("Graves", null, "InfinityEdge", "LastWhisper")],
@@ -391,8 +395,9 @@ export function tftPreview(params: URLSearchParams) {
     tft_assets: ({ set }: Record<string, unknown>) => {
       if (set === 18 || set === 19) return patchAssets[set];
       if (params.get("tft-tab") === "explorer" || params.get("page") === "TFT Stats explorer") return explorer.catalog;
-      if (params.has("tft-tab")) return { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
-      return catalog;
+      const withAugments = { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
+      if (params.has("tft-tab")) return withAugments;
+      return withAugments;
     },
     // Real MetaTFT answers for a short list of questions (scripts/build-tft-explorer-fixture.mjs).
     // ?tft-state=offline, refused, changed, slow, stale or ranks shows the other states.
@@ -422,6 +427,10 @@ export function tftPreview(params: URLSearchParams) {
     tft_explorer_cancel: () => null,
     tft_augment_ratings: () => [
       ...previewRatings,
+      ...[["DA_SwordSmith1", "A"], ["DA_StaffSmith1", "A"], ["DA_GoodForSomethingI", "B"], ["DA_AdvancedLoan", "A"]]
+        .map(([id, tier]) => ({ augment_api_name: id, provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier, avg_placement: null, pick_rate: null })),
+      ...[["DA_SwordSmith1", "A"], ["DA_StaffSmith1", "A"], ["DA_GoodForSomethingI", "B"], ["DA_AdvancedLoan", "A"], ["DA_19_RareCollection", "A"], ["DA_PandorasItemsIIMinus", "B"], ["DA_PandorasItemsIIPlusPlus", "B"], ["DA_19_PyramidScheme", "B"], ["DA_19_DemonVisionCrown", "C"], ["DA_TrueDamage19_PainIntoPassion", "S"], ["DA_ExpectedUnexpectedness", "A"]]
+        .map(([id, tier]) => ({ augment_api_name: id, provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier, avg_placement: null, pick_rate: null })),
       { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
       { augment_api_name: "DA_CommerceCore", provider: "TFT Handbook", source_url: "https://tfthandbook.com/augments", tier: "A", avg_placement: 4.2, pick_rate: null },
     ],
