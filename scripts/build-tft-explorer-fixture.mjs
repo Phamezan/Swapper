@@ -7,14 +7,14 @@ import { dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
-  addUnit, emptyQuestion, holdItem, itemTerm, putTerm, requestKey, totalRequest, traitTerm, unitTerm, viewRequest,
+  addUnit, emptyQuestion, holdItem, itemTerm, putTerm, rankKey, requestKey, totalRequest, traitTerm, unitTerm, viewRequest,
 } from "../src/full-app/tft/explorerQuery.ts";
 
 const SET = 19;
 const ACADEMY = "https://tftacademy.com/api/assets";
 const ICONS = "https://assets.tftacademy.com";
 const EXPLORER = "https://api-hc.metatft.com/tft-explorer-api";
-const FIXED = "formatnoarray=true&compact=true&queue=1100&patch=current&permit_filter_adjustment=false";
+const FIXED = "formatnoarray=true&compact=true&queue=1100&patch=current&permit_filter_adjustment=true";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "full-app", "tft", "explorerFixture.json");
 const cache = process.argv[2];
 if (cache) mkdirSync(cache, { recursive: true });
@@ -59,8 +59,12 @@ const loose = { ...zac, terms: [unitTerm("DA_Zac19")] };
 const core = addUnit(loose, "DA_Yorick19");
 const jug = at => putTerm(core, traitTerm("DA_Juggernaut19", at));
 const only = item => putTerm(emptyQuestion, itemTerm(item));
-const rare = { ...held2, rank: "challenger" };
-const none = { ...putTerm(held2, unitTerm(KAYLE, { stars: { at: 3, up: false }, full: true, held: [GUINSOO, GAUNTLET] })), rank: "challenger", days: 1 };
+const rare = { ...held2, rank: rankKey(["CHALLENGER"]) };
+const none = { ...putTerm(held2, unitTerm(KAYLE, { stars: { at: 3, up: false }, full: true, held: [GUINSOO, GAUNTLET] })), rank: rankKey(["CHALLENGER"]), days: 1 };
+const DRAVEN = "DA_Draven19";
+const draven = { ...emptyQuestion, terms: [unitTerm(DRAVEN)] };
+const dravenGoldDiamond = { ...draven, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]) };
+const dravenAll = { ...draven, rank: "all" };
 
 const asked = [
   [kayle, "builds", KAYLE],
@@ -72,6 +76,7 @@ const asked = [
   ...[2, 3].flatMap(at => ["builds", "units", "traits", "levels"].map(view => [jug(at), view, "DA_Zac19"])),
   ...[EMBLEM, ARTIFACT].flatMap(item => ["holders", "units", "traits"].map(view => [only(item), view, item])),
   ...["builds", "items"].map(view => [rare, view, KAYLE]), [none, "builds", KAYLE],
+  [draven, "builds", DRAVEN], [dravenGoldDiamond, "builds", DRAVEN], [dravenAll, "builds", DRAVEN],
 ];
 
 const answers = {};
@@ -84,6 +89,13 @@ for (const request of asked.flatMap(([question, view, subject]) => [totalRequest
     patch: `${body.resolved_patch.patch}${body.resolved_patch.b_patch_version ?? ""}`,
     rows: request.path === "total" ? rows : rows.filter(([, places]) => places.reduce((sum, count) => sum + count, 0) >= 10),
   };
+}
+for (const days of [1, 3, 7]) {
+  const key = requestKey({ path: "rank", params: [["days", String(days)]] });
+  if (answers[key]) continue;
+  const body = await get(`${EXPLORER}/rank?${FIXED}&days=${days}`);
+  const rows = body.data.map(({ placement_count, ...row }) => [Object.values(row).find(value => typeof value === "string") ?? null, placement_count]);
+  answers[key] = { patch: `${body.resolved_patch.patch}${body.resolved_patch.b_patch_version ?? ""}`, rows };
 }
 writeFileSync(OUT, `${JSON.stringify({ captured: new Date().toISOString().slice(0, 10), catalog, answers })}\n`);
 console.log(`${Object.keys(answers).length} answers`);

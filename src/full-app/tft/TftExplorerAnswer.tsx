@@ -39,7 +39,7 @@ function Figure({ label, children, tip, tone }: { label: string; children: React
   return <Tooltip label={tip}><div className="xp-figure" tabIndex={tip ? 0 : undefined} data-place-tone={tone}><span>{label}</span><strong>{children}</strong></div></Tooltip>;
 }
 
-export function Headline({ places, stats }: { places: Places; stats: Summary }) {
+export function Headline({ places, stats, rank }: { places: Places; stats: Summary; rank: string }) {
   const thin = stats.games < MIN_GAMES;
   return <div className="xp-headline" data-thin={thin || undefined}>
     <div className="xp-kpis">
@@ -49,7 +49,7 @@ export function Headline({ places, stats }: { places: Places; stats: Summary }) 
         {percent(stats.top4)}<small>{count(Math.round(stats.top4 * stats.games))} top-4s</small></Figure>
       <Figure label="Win rate" tip="Share of games finishing 1st">
         {percent(stats.win)}<small>{count(Math.round(stats.win * stats.games))} wins</small></Figure>
-      <Figure label="Games">{count(stats.games)}<small>Diamond+ · {places.reduce((sum, value) => sum + value, 0) ? "sample" : ""}</small></Figure>
+      <Figure label="Games">{count(stats.games)}<small>{rank}</small></Figure>
     </div>
     <div className="xp-finishes-box">
       <div className="xp-finishes-head">

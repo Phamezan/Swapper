@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, applyBuild, breakpointLabel, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, pushHistory, putTerm, questionParams,
-  replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
+  addItem, addUnit, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, pushHistory, putTerm, questionParams,
+  RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -14,9 +14,31 @@ const JUGGERNAUT = "DA_Juggernaut19";
 const conditions = question => questionParams(question).slice(2).map(pair => pair.join("="));
 const ask = (...terms) => ({ ...emptyQuestion, terms });
 
-test("a question defaults to the last three days in Diamond and up", () => {
-  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER"]]);
-  assert.equal(questionParams({ ...emptyQuestion, rank: "challenger", days: 1 }).map(pair => pair[1]).join(" "), "1 CHALLENGER");
+test("a question defaults to the last three days in Platinum and up", () => {
+  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"]]);
+  assert.equal(questionParams({ ...emptyQuestion, rank: "CHALLENGER", days: 1 }).map(pair => pair[1]).join(" "), "1 CHALLENGER");
+});
+
+test("ranks are sent as MetaTFT's sorted list, or omitted for ALL ranks", () => {
+  const goldDiamond = rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]);
+  assert.equal(goldDiamond, "DIAMOND,EMERALD,GOLD,PLATINUM");
+  assert.deepEqual(questionParams({ ...emptyQuestion, rank: goldDiamond }), [["days", "3"], ["rank", "DIAMOND,EMERALD,GOLD,PLATINUM"]]);
+  assert.equal(rankParam(rankKey(["RANKUNKNOWN", "GOLD"])), "GOLD,RANKUNKNOWN");
+  assert.deepEqual(questionParams({ ...emptyQuestion, rank: "all" }), [["days", "3"]]);
+  assert.deepEqual(questionParams({ ...emptyQuestion, rank: rankKey([...RANK_TIERS]) }), [["days", "3"]]);
+  assert.equal(rankKey([]), "all");
+  assert.equal(rankKey([...RANK_TIERS]), "all");
+  assert.deepEqual(rankSelection("all"), [...RANK_TIERS]);
+  assert.deepEqual(rankSelection(rankKey(["GOLD", "DIAMOND"])), ["GOLD", "DIAMOND"]);
+});
+
+test("rank labels are plain words with ranges and All ranks", () => {
+  assert.equal(rankLabel(rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"])), "Gold–Diamond");
+  assert.equal(rankLabel(rankKey(DEFAULT_RANKS)), "Platinum–Challenger");
+  assert.equal(rankLabel("all"), "All ranks");
+  assert.equal(rankLabel(""), "All ranks");
+  assert.equal(rankLabel(rankKey(["GOLD", "EMERALD"])), "Gold, Emerald");
+  assert.equal(rankLabel(rankKey(["RANKUNKNOWN", "IRON", "BRONZE"])), "Unknown–Bronze");
 });
 
 test("a 2-star Kayle with Guinsoo's asks for three items on her and that one in hand", () => {
