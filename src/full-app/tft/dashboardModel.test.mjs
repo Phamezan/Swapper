@@ -61,22 +61,39 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   assert.deepEqual(placementSpread(games), [1, 0, 0, 1, 0, 0, 0, 1]);
   assert.equal(nextStep({ tier: "DIAMOND", division: "IV", lp: 41 }).label, "59 LP to Diamond III");
   assert.ok(percentileMark(1.103) > percentileMark(1) && percentileMark(1.103) < percentileMark(10));
-  const chart = chartPoints([
-    { at: 2_000_000, tier: "DIAMOND", division: "IV", lp: 41 },
-    { at: 1_000_000, tier: "DIAMOND", division: "IV", lp: 20 },
-  ], [
-    game(3, { ended_at: 1_000_000 + 180_000 }),
-    game(1, { ended_at: 2_000_000 - 180_001 }),
-    game(8, { at: 2_000_000 }),
-    game(1, { queue: "double", ended_at: 2_000_000 }),
-  ], 20);
-  assert.deepEqual(chart.map(point => point.placement), [3, undefined]);
   assert.equal(rows.traits[0].id, "KDA");
   assert.equal(rows.traits[0].games, 2);
   assert.equal(rows.items[0].id, "A");
   assert.equal(rows.augments[0].games, 2);
   assert.equal(filterQueue(games, "double").length, 1);
   assert.equal(filterQueue(games, "ranked").length, 2);
+});
+
+const minute = 60_000;
+const snapshot = at => ({ at: at * minute, tier: "DIAMOND", division: "IV", lp: 41 });
+
+test("delayed LP polls use the latest ranked finish in each interval", () => {
+  const lp = [360, 325, 280, 100].map(snapshot);
+  const games = [
+    game(2, { ended_at: 190 * minute, lp_delta: 28 }),
+    game(4, { ended_at: 350 * minute }),
+    game(3, { ended_at: 90 * minute }),
+    game(6, { ended_at: 150 * minute, lp_delta: -22 }),
+    game(1, { queue: "double", ended_at: 280 * minute }),
+    game(8, { at: 320 * minute }),
+  ];
+  const chart = chartPoints(lp, games, 20);
+  assert.deepEqual(chart.map(point => point.placement), [3, 2, undefined, 4]);
+  assert.deepEqual(chart[1].matches.map(match => match.lp_delta), [-22, 28]);
+  assert.deepEqual(chartPoints(lp, games, 2).map(point => point.placement), [undefined, 4]);
+});
+
+test("LP polls allow five minutes of clock slack without matching a game twice", () => {
+  const lp = [220, 160, 100].map(snapshot);
+  const games = [game(3, { ended_at: 105 * minute }), game(1, { ended_at: 165 * minute + 1 })];
+  const placements = count => chartPoints(lp, games, count).map(point => point.placement);
+  assert.deepEqual(placements(20), [3, undefined, 1]);
+  assert.deepEqual(placements(2), [undefined, 1]);
 });
 
 test("each top-4 place has its own tone, and Double Up counts only 1st and 2nd as a top 4", () => {

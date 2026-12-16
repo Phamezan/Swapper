@@ -515,14 +515,23 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
       units: mode === "partial" ? [] : me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });
-  const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 241];
+  const latestLp = mode === "near-promotion" ? 44 : 41;
+  const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 200 + latestLp];
   const rankedGames = games.filter(game => game.queue === "ranked");
-  const lp = scores.map((score, index) => ({
-    at: rankedGames[scores.length - index - 1].ended_at + (index % 7 === 0 ? 240_000 : 60_000),
-    tier: score < 200 ? "EMERALD" : "DIAMOND",
-    division: score < 0 ? "III" : score < 100 ? "II" : score < 200 ? "I" : "IV",
-    lp: (score + 100) % 100,
-  })).reverse();
+  const lp = scores.map((score, index) => {
+    const gameIndex = scores.length - index - 1;
+    const ended = rankedGames[gameIndex].ended_at;
+    const nextEnd = rankedGames[gameIndex - 1]?.ended_at ?? now;
+    const delay = Math.min([10, 25, 45, 70, 90][index % 5], (nextEnd - ended) / 60_000 - 10);
+    // One poll has no saved result. The following poll can capture two games.
+    const at = index === 18 ? rankedGames[gameIndex + 1].ended_at + 52 * 60_000 : ended + delay * 60_000;
+    return {
+      at,
+      tier: score < 200 ? "EMERALD" : "DIAMOND",
+      division: score < 0 ? "III" : score < 100 ? "II" : score < 200 ? "I" : "IV",
+      lp: (score + 100) % 100,
+    };
+  }).reverse();
   return {
     fetched_at: Math.floor(now / 1000) - 240,
     stale: false,
@@ -530,7 +539,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     region: "EUW",
     source: hideRank ? null : "lolchess",
     ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
-      ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
+      ranked: { tier: "DIAMOND", division: "IV", lp: latestLp, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
       double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },
       // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots.
       lp: mode === "no-lp" ? [] : mode === "one" ? lp.slice(0, 1) : mode === "short" ? lp.slice(0, 4) : lp, games,

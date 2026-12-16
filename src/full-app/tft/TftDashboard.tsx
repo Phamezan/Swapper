@@ -97,21 +97,21 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
     tier: point.tier.toUpperCase(), division: (point.division ?? "").toUpperCase(), lp: point.lp,
   }));
   const { lo, hi, guides, gate, toGate } = lpScale(scores);
-  const yOf = (score: number) => 20 + (1 - (score - lo) / (hi - lo)) * 150;
+  const yOf = (score: number) => 36 + (1 - (score - lo) / (hi - lo)) * 134;
   const latest = points.length - 1;
   const xOf = (index: number) => 10 + index / latest * 380;
   const coords = scores.map((score, index) => ({ x: xOf(index), y: yOf(score) }));
   const line = smoothPath(coords);
   const selected = Math.min(cursor ?? latest, latest);
   const point = points[selected];
-  const reading = `${rankLabel(point)} · ${point.lp} LP${point.placement == null ? "" : ` · ${ordinal(point.placement)} place`}`;
+  const placement = point.placement == null ? "Unmatched" : `${ordinal(point.placement)} place`;
+  const reading = [when(point.at), rankLabel(point), `${point.lp} LP`, placement];
+  const gameDelta = point.matches[point.matches.length - 1]?.lp_delta;
   const xShare = (index: number) => `${xOf(index) / 4}%`;
   const yShare = (score: number) => `${yOf(score) / 190 * 100}%`;
-  // Two to four snapshots leave room to print every change and every time.
+  // Two to four snapshots leave room to print every time.
   const short = points.length <= 4;
   const ticks = short ? points.map((_, index) => index) : [0, Math.round(latest / 2), latest];
-  const promoted = points.reduce((lastPromotion, point, index) =>
-    index > 0 && point.tier !== points[index - 1].tier && scores[index] > scores[index - 1] ? index : lastPromotion, -1);
   return <div className="tft-dash-plot" data-density={short ? "short" : points.length > 30 ? "dense" : undefined}>
     <div className="tft-dash-well">
       <div className="tft-dash-y" aria-hidden>
@@ -127,7 +127,8 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
         }}
         onPointerLeave={() => setCursor(null)}>
         <input type="range" min={0} max={latest} value={selected} aria-label="Ranked LP history"
-          aria-valuetext={`Snapshot ${selected + 1} of ${points.length}, ${when(point.at)}, ${reading}`}
+          aria-valuetext={[`Snapshot ${selected + 1} of ${points.length}`, ...reading,
+            gameDelta == null ? null : `Game result ${signedLp(gameDelta)}`].filter(Boolean).join(", ")}
           onChange={event => setCursor(event.target.valueAsNumber)}
           onBlur={() => setCursor(null)} />
         <svg viewBox="0 0 400 190" preserveAspectRatio="none" aria-hidden>
@@ -156,21 +157,37 @@ function Graph({ points }: { points: ReturnType<typeof chartPoints> }) {
           data-selected={cursor === index || undefined}
           data-tone={points[index].placement == null ? undefined : placeTone(points[index].placement)}
           style={{ left: xShare(index), top: yShare(score) }} />)}
-        {short && scores.slice(1).map((score, index) => <span key={index} className="tft-dash-change" data-down={score < scores[index] || undefined}
-          data-end={index + 1 === latest || undefined} style={{ left: xShare(index + 1), top: yShare(score) }}>{signedLp(score - scores[index])}</span>)}
         {cursor != null && <span className="tft-dash-cursor" style={{ left: xShare(selected) }} />}
-        {!short && cursor == null && promoted >= 0 && <span className="tft-dash-promotion" style={{ left: `clamp(38px, ${xShare(promoted)}, 100% - 85px)`, top: yShare(scores[promoted]) }}>Promoted</span>}
+        {points.map((snapshot, index) => (index === latest || (index > 0 && snapshot.tier !== points[index - 1].tier)) &&
+            <span key={index} className="tft-dash-crest-marker" data-latest={index === latest || undefined}
+              style={{ left: xShare(index), top: yShare(scores[index]) }} aria-hidden>
+              <RankCrest tier={crestForTier(snapshot.tier)} size={16} mode="desktop" />
+            </span>)}
+      </div>
+      <div className="tft-dash-lp-label" aria-hidden>LP change</div>
+      <div className="tft-dash-lp-bars" role="img" aria-label="Recorded LP gains and losses by ranked game">
+        {points.flatMap(({ matches }, index) => {
+          const visible = index === 0 ? matches.slice(-1) : matches;
+          return visible.map((game, offset) => {
+            const delta = game.lp_delta;
+            if (!delta) return null;
+            const position = index === 0 ? 0 : index - 1 + (offset + 1) / visible.length;
+            return <i key={game.id} data-loss={delta < 0 || undefined}
+              style={{ left: xShare(position), height: Math.min(9, 3 + Math.abs(delta) / 8) }} />;
+          });
+        })}
       </div>
       <div className="tft-dash-times" aria-hidden>
         {ticks.map(index => <span key={index} style={{ left: xShare(index) }}>{when(points[index].at)?.replace(/ (min|h) /, unit => `${unit[1]} `)}</span>)}
       </div>
     </div>
     <div className="tft-dash-axis">
-      <span>{selected === latest ? `${points.length} snapshots` : when(point.at)}</span>
-      <span>{selected === latest && "Latest · "}{reading}</span>
+      {cursor != null && reading.map((part, index) => <span key={index}>{part}</span>)}
     </div>
     <div className="tft-dash-legend">
       {["1st", "2nd", "3rd", "4th", "5th–8th"].map((label, index) => <span key={label}><i data-tone={placeTone(index + 1)} />{label}</span>)}
+      <span><i />Unmatched</span>
+      <span className="tft-dash-snapshots">{points.length} snapshots</span>
     </div>
   </div>;
 }
