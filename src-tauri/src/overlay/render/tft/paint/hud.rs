@@ -1,4 +1,4 @@
-//! Noninteractive shop artwork and XP helper. Dimensions are at 1080p.
+//! Noninteractive shop artwork and XP helper.
 use super::*;
 
 pub(in super::super) fn veil(s: &Surface, x: i32, y: i32, w: i32, h: i32) -> Result<(), String> {
@@ -7,27 +7,38 @@ pub(in super::super) fn veil(s: &Surface, x: i32, y: i32, w: i32, h: i32) -> Res
     })
 }
 
-pub(in super::super) fn pin(s: &Surface, x: i32, y: i32, scale: f32) -> Result<(), String> {
-    let size = (20. * scale).round();
-    let x = x as f32 + (6. * scale).round();
-    let y = y as f32 + (6. * scale).round();
-    let border = (SAGE & 0xffffff) | 0x73000000;
-    s.rounded(RectF { X: x, Y: y, Width: size - 1., Height: size - 1. },
-        size * 0.28, BRAND_INK, Some((border, 1.)))?;
-    let unit = size * 0.8 / 24.;
-    let pt = |u: f32, v: f32| PointF {
-        X: x + (size - 1.) / 2. + (u - 12.) * unit,
-        Y: y + (size - 1.) / 2. + (v - 12.) * unit,
+pub(in super::super) fn pin(s: &Surface, frame: Box2, stroke: i32, icon: Box2) -> Result<(), String> {
+    let ring = |[x, y, w, h]: Box2, weight, color| {
+        let rects = [
+            Rect { X: x, Y: y, Width: w, Height: weight },
+            Rect { X: x, Y: y + h - weight, Width: w, Height: weight },
+            Rect { X: x, Y: y + weight, Width: weight, Height: h - 2 * weight },
+            Rect { X: x + w - weight, Y: y + weight, Width: weight, Height: h - 2 * weight },
+        ];
+        s.with_brush(color, |brush| unsafe {
+            GdipFillRectanglesI(s.graphics, brush, rects.as_ptr(), rects.len() as i32)
+        })
     };
-    let head = [pt(9., 3.), pt(15., 3.), pt(14., 9.), pt(18., 13.), pt(6., 13.), pt(10., 9.)];
-    s.with_pen(SAGE, unit * 2.4, |pen| unsafe {
-        GdipSetPenLineJoin(pen, LineJoinRound);
-        GdipSetPenLineCap197819(pen, LineCapRound, LineCapRound, DashCapRound);
-        let stem = pt(12., 17.);
-        GdipDrawLine(s.graphics, pen, stem.X, stem.Y, stem.X, pt(12., 22.).Y);
-        GdipDrawPolygon(s.graphics, pen, head.as_ptr(), head.len() as i32)
-    })
+    let keyline = (stroke / 3).max(1);
+    unsafe { status(GdipSetSmoothingMode(s.graphics, SmoothingModeNone))?; }
+    let result = ring(inset(frame, -keyline), keyline, RAIL)
+        .and_then(|_| ring(frame, stroke, SAGE))
+        .and_then(|_| ring(inset(frame, stroke), keyline, BRAND_INK));
+    let restore = unsafe { status(GdipSetSmoothingMode(s.graphics, SmoothingModeAntiAlias)) };
+    result?;
+    restore?;
+
+    static APP_ICON: std::sync::LazyLock<image::RgbaImage> = std::sync::LazyLock::new(|| {
+        let mut icon = image::load_from_memory(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/icons/128x128.png")))
+            .expect("bundled Swapper app icon").to_rgba8();
+        for pixel in icon.pixels_mut() { pixel.0.swap(0, 2); }
+        icon
+    });
+    let [x, y, w, h] = icon.map(|n| n as f32);
+    let size = APP_ICON.width() as i32;
+    Canvas::bitmap(s, RectF { X: x, Y: y, Width: w, Height: h }, APP_ICON.as_raw(), size, size, size * 4)
 }
+
 
 fn coin(s: &Surface, panel: &Panel, x: f32, y: f32, size: f32) -> Result<(), String> {
     if let Some(icon) = panel.icons.get("assistgivegold").and_then(Option::as_ref)
