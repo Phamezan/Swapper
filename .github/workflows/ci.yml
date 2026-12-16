@@ -64,5 +64,5 @@ jobs:
       - name: TFT unit tests
         shell: bash
         run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs
-      - run: npm run test:e2e
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+      - run: npm run test:e2e
