@@ -529,7 +529,8 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
       ranked: { tier: "DIAMOND", division: "IV", lp: 41, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
       double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },
-      lp, games,
+      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots.
+      lp: mode === "no-lp" ? [] : mode === "one" ? lp.slice(0, 1) : mode === "short" ? lp.slice(0, 4) : lp, games,
     }),
   };
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpDelta, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, placeTone, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpDelta, lpScale, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, placeTone, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
 
@@ -83,4 +83,23 @@ test("each top-4 place has its own tone, and Double Up counts only 1st and 2nd a
   assert.deepEqual([1, 2, 3, 4, 5, 8].map(placeTone), ["1", "2", "3", "4", "low", "low"]);
   const games = [game(4), game(5), game(2, { queue: "double" }), game(3, { queue: "double" })];
   assert.equal(summarize(games, null).top4, 0.5);
+});
+
+test("LP chart runs from division floor to ceiling with full rank names", () => {
+  // Emerald II 8 LP up to Diamond IV 41 LP.
+  const scale = lpScale([2208, 2150, 2441]);
+  assert.deepEqual([scale.lo, scale.hi, scale.gate, scale.toGate], [2100, 2500, 2500, 59]);
+  assert.deepEqual(scale.guides.map(guide => guide.label), ["Emerald III", "Emerald II", "Emerald I", "Diamond IV", "Diamond III"]);
+  // One division still shows both of its lines.
+  assert.deepEqual(lpScale([1620, 1660]).guides.map(guide => guide.label), ["Platinum IV", "Platinum III"]);
+});
+
+test("LP chart thins rank lines, keeps the next promotion and stops promoting at apex", () => {
+  const climb = lpScale([410, 1750, 1550]);
+  assert.equal(climb.gate, 1600);
+  assert.ok(climb.guides.length <= 5);
+  assert.ok(climb.guides.some(guide => guide.score === 1600 && guide.label === "Platinum IV" && guide.major));
+  const apex = lpScale([2790, 2950]);
+  assert.deepEqual([apex.gate, apex.toGate], [null, null]);
+  assert.deepEqual(apex.guides.map(guide => guide.label), ["Diamond I", "Master", "100 LP", "200 LP"]);
 });
