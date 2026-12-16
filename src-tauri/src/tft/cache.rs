@@ -15,14 +15,27 @@ pub(crate) struct Entry<T> {
 pub(super) struct Cache {
     file: &'static str,
     lock: Mutex<()>,
+    ttl: u64,
 }
 
 impl Cache {
     pub(super) const fn new(file: &'static str) -> Self {
+        Self::with_ttl(file, TTL)
+    }
+
+    pub(super) const fn with_ttl(file: &'static str, ttl: u64) -> Self {
         Self {
             file,
             lock: Mutex::const_new(()),
+            ttl,
         }
+    }
+
+    /// The saved entry, however old, without fetching.
+    pub(super) fn peek<T: DeserializeOwned>(&self, root: &Path) -> Option<Entry<T>> {
+        fs::read(root.join(self.file))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
     }
 
     pub(super) async fn load<T: DeserializeOwned + Serialize>(
@@ -44,13 +57,11 @@ impl Cache {
     ) -> Result<Entry<T>, String> {
         let _guard = self.lock.lock().await;
         let path = root.join(self.file);
-        let cached: Option<Entry<T>> = fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let cached: Option<Entry<T>> = self.peek(root);
         if !refresh
             && cached.as_ref().is_some_and(|entry| {
                 now.checked_sub(entry.fetched_at)
-                    .is_some_and(|age| age < TTL)
+                    .is_some_and(|age| age < self.ttl)
             })
         {
             return Ok(cached.unwrap());

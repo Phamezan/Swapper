@@ -21,6 +21,7 @@ import {
 export function CompSourceLink({ comp, onError, attribution = false }: {
   comp: Comp; onError: (message: string) => void; attribution?: boolean;
 }) {
+  if (!comp.source_url) return null; // scouted boards without a link to open
   return <a className="tft-source" href={comp.source_url} target="_blank" rel="noreferrer" onClick={event => {
     event.stopPropagation();
     if (!isTauri()) return;

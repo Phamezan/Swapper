@@ -45,7 +45,9 @@ const META_POSITIONS_FILE: &str = "metatft-positions.json";
 const CASITA_DETAILS_FILE: &str = "lacasita-details.json";
 static HTTP: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
 static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
-static CASITA_COMPS_CACHE: Cache = Cache::new("lacasita-comps.json");
+// La Casita publishes comps and moves tiers during the day, so its list expires sooner.
+const CASITA_LIST_TTL: u64 = 30 * 60;
+static CASITA_COMPS_CACHE: Cache = Cache::with_ttl("lacasita-comps.json", CASITA_LIST_TTL);
 static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json");
 static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
 static EXPERIMENTAL_COMPS_CACHE: Cache = Cache::new("experimental-comps.json");
@@ -394,19 +396,49 @@ async fn casita_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, String> {
-    let now_secs = now();
+    casita_comps_with(root, refresh, now(), async {
+        let (html, lookup) = tokio::join!(get_html(CASITA_COMPS), optional_catalog(root, refresh));
+        let state = parse::ng_state(&html?)?;
+        parse::casita_comps(&state, loaded.or(lookup.as_ref()))
+    })
+    .await
+}
+
+async fn casita_comps_with<F>(
+    root: &Path,
+    refresh: bool,
+    now_secs: u64,
+    fetch: F,
+) -> Result<Entry<Vec<Comp>>, String>
+where
+    F: std::future::Future<Output = Result<Vec<Comp>, String>>,
+{
     let mut entry = CASITA_COMPS_CACHE
         .load_entry(root, refresh, now_secs, async {
-            let (html, lookup) = tokio::join!(get_html(CASITA_COMPS), optional_catalog(root, refresh));
-            let state = parse::ng_state(&html?)?;
-            let comps = parse::casita_comps(&state, loaded.or(lookup.as_ref()))?;
+            let comps = fetch.await?;
             history::record(root, Source::LaCasita, &comps, now_secs);
             Ok(comps)
         })
         .await?;
     apply_casita_details(root, &mut entry.data);
-    history::apply(root, Source::LaCasita, &mut entry.data, now());
+    history::apply(root, Source::LaCasita, &mut entry.data, now_secs);
     Ok(entry)
+}
+
+/// A comp page is cached longer than the list, and pages replace list rows in the
+/// app and overlay. Tier, name and badge therefore always come from the list.
+fn follow_casita_list(root: &Path, mut comp: Comp, now_secs: u64) -> Comp {
+    let row = CASITA_COMPS_CACHE
+        .peek::<Vec<Comp>>(root)
+        .and_then(|entry| entry.data.into_iter().find(|row| row.id == comp.id));
+    if let Some(row) = row {
+        comp.name = row.name;
+        comp.tier = row.tier;
+        comp.variant_group = row.variant_group;
+        comp.variant_order = row.variant_order;
+    }
+    history::apply(root, Source::LaCasita, std::slice::from_mut(&mut comp), now_secs);
+    comp
 }
 
 async fn handbook_comps(
@@ -696,7 +728,8 @@ pub(crate) async fn tft_comp_detail(id: String) -> Result<Option<Comp>, String> 
         return Ok(None);
     };
     let root = cache_root()?;
-    Ok(Some(casita_detail(&root, slug).await?))
+    let detail = casita_detail(&root, slug).await?;
+    Ok(Some(follow_casita_list(&root, detail, now())))
 }
 
 #[tauri::command]
