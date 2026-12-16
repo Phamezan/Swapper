@@ -8,7 +8,7 @@ import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { AnswerRows, Compare, Headline, type Saved } from "./TftExplorerAnswer";
 import { TftExplorerTeams } from "./TftExplorerTeams";
-import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, QuestionAdd, TermCard, termKey, termName } from "./TftExplorerQuestion";
+import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import {
   addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
@@ -155,9 +155,9 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 
     <div className="xp-body">
       <div className="xp-question">
-        <section className="xp-builder-panel" aria-label="Question">
+        <section className="xp-builder-panel" aria-label="Filters">
           <header className="xp-panel-head">
-            <b>Question</b>
+            <b>Filters</b>
             <div className="xp-question-actions">
               {history.length > 0 && <Button variant="ghost" type="button" className="xp-head-button" onClick={undoLast}>Undo</Button>}
               <Button variant="ghost" type="button" className="xp-head-button" disabled={!question.terms.length} onClick={reset}>Reset</Button>
@@ -167,7 +167,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {termNodes.length > 0 && <ul className="xp-terms" aria-label="Conditions">{termNodes}</ul>}
           {question.terms.some(term => term.kind === "unit" && !term.not) && <ItemTargetRow question={question} target={effectiveTarget} assets={assets}
             onChange={next => setState(last => ({ ...last, target: next }))} />}
-          <QuestionAdd assets={assets} onPick={add} />
         </section>
         {question.terms.length > 0 && <ExclusionsPanel question={question} assets={assets} onChange={change} />}
       </div>

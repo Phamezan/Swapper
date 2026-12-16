@@ -3,6 +3,7 @@ import { SearchField } from "@/components/ui/search-field";
 import type { Assets } from "./model";
 import { searchTools, type ToolHit } from "./toolsSearch";
 import { TOOL_TABS } from "./toolsData";
+import "./tool-search.css";
 
 export function ToolSearch({ augments, initialQuery, markFor, onPick }: {
   augments: Assets["augments"] | undefined; initialQuery: string; markFor: (tableId: string) => ReactNode; onPick: (hit: ToolHit) => void;
