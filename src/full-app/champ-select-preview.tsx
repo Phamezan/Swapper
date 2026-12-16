@@ -27,7 +27,7 @@ function Preview() {
     tierList: (position: string, tier: string) => invoke("get_tier_list", { position, tier }),
   } as never;
   return <div className="fa-frame" style={{ gridTemplateRows: "minmax(0, 1fr)" }}>
-    <div className="dashboard-shell" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}><main className="dashboard-main dash-scope">
+    <div className="dashboard-shell" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}><main className="dashboard-main dash-scope" style={{ gridColumn: 1 }}>
       {focus ? <><button type="button" onClick={() => setFocus(null)}>← Back to draft</button>
         <Champions key={`${focus.champion?.id}-${focus.matchup?.enemy}-${focus.matchup?.lane}`} matchups focus={focus} onSelectionChange={() => {}} /></>
       : <DraftPage mode="desktop" view={view} loading={false} busy={false} error={null} shopNotice={null}
