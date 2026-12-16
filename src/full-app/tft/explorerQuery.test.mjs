@@ -218,6 +218,11 @@ test("search understands stars, breakpoints, initials and levels", () => {
   assert.deepEqual([searchTerms("  ", assets, null), searchTerms("zzzz", assets, null)], [[], []]);
 });
 
+test("a typed trait name offers the trait and each of its breakpoints", () => {
+  const hits = searchTerms("juggernaut", assets, null).filter(hit => hit.id === JUGGERNAUT);
+  assert.deepEqual(hits.map(hit => hit.at), [null, ...assets.trait_breakpoints[JUGGERNAUT].map((_, index) => index + 1)]);
+});
+
 test("no two steps of a trait share a label", () => {
   for (const [id, needs] of Object.entries(assets.trait_breakpoints)) {
     const labels = needs.map((_, index) => breakpointLabel(id, index + 1, assets));

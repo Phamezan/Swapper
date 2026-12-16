@@ -137,9 +137,10 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn traits(&mut self, y: i32) -> Result<(), String> {
+    /// Returns the height added by trait rows past the first.
+    fn traits(&mut self, y: i32) -> Result<i32, String> {
         let p = self.panel;
-        let Some(c) = &p.catalog else { return Ok(()) };
+        let Some(c) = &p.catalog else { return Ok(0) };
         let mut totals = BTreeMap::new();
         for u in p.roll_units() {
             let mut rows = c
@@ -189,22 +190,24 @@ impl Canvas<'_> {
             .collect();
         rows.sort_by_key(|(rank, n, _, _)| std::cmp::Reverse((*rank, *n)));
         if rows.is_empty() {
-            return self.label(
+            self.label(
                 [13, y, 400, 24],
                 "Active traits appear here",
                 12,
                 MUTED,
                 false,
-            );
+            )?;
+            return Ok(0);
         }
-        let pitch = (400 / rows.len() as i32).clamp(32, 49);
-        for (j, (_, n, id, color)) in rows.into_iter().take(12).enumerate() {
-            let x = 13 + j as i32 * pitch;
-            let b = [x, y, pitch - if pitch < 44 { 3 } else { 6 }, 24];
+        let pitch = (400 / rows.len().min(12) as i32).clamp(32, 49);
+        let extra = (rows.len() as i32 - 1) / 12 * 27;
+        for (j, (_, n, id, color)) in rows.into_iter().enumerate() {
+            let x = 13 + j as i32 % 12 * pitch;
+            let b = [x, y + j as i32 / 12 * 27, pitch - if pitch < 44 { 3 } else { 6 }, 24];
             let hot = self.hit(b, Detail(id.clone()));
             self.trait_chip(b, &id, &n.to_string(), color, hot)?;
         }
-        Ok(())
+        Ok(extra)
     }
 
     pub(super) fn folded(&mut self) -> Result<(), String> {
@@ -251,8 +254,8 @@ impl Canvas<'_> {
             );
         }
         let team = ranked_units(p);
+        let pitch = (400 / team.len().clamp(1, 12) as i32).min(50);
         for (i, row) in team.chunks(12).enumerate() {
-            let pitch = (400 / row.len() as i32).min(50);
             for (j, u) in row.iter().enumerate() {
                 let w = (pitch - 3).min(42);
                 self.face(
@@ -292,7 +295,7 @@ impl Canvas<'_> {
             return Ok(());
         }
         for j in 0..3 {
-            let slot = [x + j as i32 * 31, y, 27, 20];
+            let slot = [x + j as i32 * 31, y, 24, 24];
             if let Some(u) = editable {
                 if let Some(cell) = u.board_index {
                     let hot = self.hit(slot, ItemSlot(Some((cell, j))));
@@ -377,8 +380,7 @@ impl Canvas<'_> {
             y + self.ribbon(y)?
         } else { y };
         self.fill([2, traits, 422, 1], LINE)?;
-        self.traits(traits + 7)?;
-        let bar = traits + 38;
+        let bar = traits + 38 + self.traits(traits + 7)?;
         self.fill([2, bar, 422, 1], LINE)?;
         self.fill([2, bar+36, 422, 1], LINE)?;
         let guide = p.guide.as_ref().filter(|g| p.settings.stage_tips

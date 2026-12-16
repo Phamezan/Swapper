@@ -186,7 +186,7 @@ impl Canvas<'_> {
             Some(Explore(
                 stats::Edit::AddUnit(id, _)
                 | stats::Edit::ReplaceUnit(_, id)
-                | stats::Edit::AddTrait(id)
+                | stats::Edit::AddTrait(id, _)
                 | stats::Edit::AddBoardItem(id)
                 | stats::Edit::AssignBoardItemsToUnit(id)
                 | stats::Edit::Exclude(id, _),
@@ -196,7 +196,7 @@ impl Canvas<'_> {
                 &ex.id
             }
             Some(Explore(stats::Edit::RemoveTrait(i))) => {
-                let Some(id) = p.stats.question.traits.get(*i) else { return Ok(()) };
+                let Some((id, _)) = p.stats.question.traits.get(*i) else { return Ok(()) };
                 id
             }
             Some(Explore(stats::Edit::RemoveBoardItem(i))) => {
@@ -261,7 +261,7 @@ impl Canvas<'_> {
                 hint = if p.units.iter().any(|u| u.api_name == *id) {
                     "Click to remove from the board"
                 } else if p.board_full() {
-                    "Board full (10/10)"
+                    "Board full"
                 } else {
                     "Click to add or drag onto a hex"
                 }

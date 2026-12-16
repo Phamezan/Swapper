@@ -4,6 +4,7 @@ import { ArrowLeftRight, Ban, Check, Plus, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
+import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import "./tool-search.css";
 import {
@@ -346,9 +347,11 @@ export function ExplorerSearch({ assets, holder, onPick }: { assets: Assets; hol
       <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
         const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
         const detail = hitDetail(hit, assets, holder);
-        return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
+        return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : hit.kind === "trait" ? hit.at ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
           onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
-          {hit.kind === "level" ? <img src={STYLE_ICONS.boost} alt="" /> : <Art id={hit.id} asset={table[hit.id]} />}
+          {hit.kind === "level" ? <img src={STYLE_ICONS.boost} alt="" />
+            : hit.kind === "trait" && hit.at ? <TraitHex tone={breakpointTone(assets.trait_colors[hit.id]?.[hit.at - 1], hit.at - 1)} className="xp-trait-hex"><Art id={hit.id} asset={table[hit.id]} /></TraitHex>
+            : <Art id={hit.id} asset={table[hit.id]} />}
           <span className="tool-suggest-copy">
             <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)} ` : ""}{hit.name}</strong>
             {detail && <small>{detail}</small>}

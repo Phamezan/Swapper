@@ -89,7 +89,7 @@ impl Canvas<'_> {
                     hit.id.clone(),
                     q.is_empty().then_some(2),
                 ),
-                SearchKind::Trait => Edit::AddTrait(hit.id.clone()),
+                SearchKind::Trait => Edit::AddTrait(hit.id.clone(), hit.at),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
             };
             let capped = hit.kind == SearchKind::Unit && q.units.len() >= stats::MAX_UNITS
@@ -106,10 +106,16 @@ impl Canvas<'_> {
                     self.slab(inset(icon_b, -1), 4, self.cost(&hit.id), None)?;
                     self.icon(icon_b, &hit.id)?;
                 }
-                SearchKind::Trait => {
-                    self.slab(icon_b, 4, MUTED, None)?;
-                    self.icon(inset(icon_b, 3), &hit.id)?;
-                }
+                SearchKind::Trait => match (hit.at, &p.catalog) {
+                    (Some(at), Some(c)) => {
+                        self.metal_hex(icon_b, stats::breakpoint_tone(c, &hit.id, at))?;
+                        self.icon(inset(icon_b, 6), &hit.id)?;
+                    }
+                    _ => {
+                        self.slab(icon_b, 4, MUTED, None)?;
+                        self.icon(inset(icon_b, 3), &hit.id)?;
+                    }
+                },
                 SearchKind::Item => {
                     self.icon(icon_b, &hit.id)?;
                 }
@@ -348,14 +354,24 @@ impl Canvas<'_> {
 
         // Trait and standalone board-item filter chips.
         let mut chip_index = 0usize;
-        for (i, id) in q.traits.iter().enumerate() {
+        for (i, (id, at)) in q.traits.iter().enumerate() {
             if !page.contains(&(q.units.len()+i/2)) { continue; }
             let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
             let hot = self.hit(b, Explore(Edit::RemoveTrait(i)));
             self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
-            self.slab([b[0] + 5, b[1] + 4, 18, 18], 3, MUTED, None)?;
-            self.icon([b[0] + 7, b[1] + 6, 14, 14], id)?;
-            self.label([b[0] + 28, b[1], 146, 26], name(p, id), 12, INK, false)?;
+            let mut text = name(p, id).to_owned();
+            match (at, &p.catalog) {
+                (Some(at), Some(c)) => {
+                    self.metal_hex([b[0] + 5, b[1] + 3, 20, 20], stats::breakpoint_tone(c, id, *at))?;
+                    self.icon([b[0] + 9, b[1] + 7, 12, 12], id)?;
+                    text = format!("{} {text}", stats::breakpoint_label(c, id, *at));
+                }
+                _ => {
+                    self.slab([b[0] + 5, b[1] + 4, 18, 18], 3, MUTED, None)?;
+                    self.icon([b[0] + 7, b[1] + 6, 14, 14], id)?;
+                }
+            }
+            self.label([b[0] + 28, b[1], 146, 26], &text, 12, INK, false)?;
             self.glyph(
                 [b[0] + 178, b[1] + 7, 12, 12],
                 Glyph::Cross,
