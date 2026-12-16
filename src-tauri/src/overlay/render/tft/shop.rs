@@ -9,6 +9,7 @@ mod icon;
 mod replay;
 #[cfg(test)]
 mod audit;
+pub(super) mod augment;
 
 pub(super) use client_log::ClientLog;
 pub(super) use corpus::Recorder;
@@ -485,6 +486,7 @@ enum Update {
     Clear([bool; 5]),
     Frame(Option<(Row, Reading)>),
     Cheat(super::cheat::Signal),
+    Augments(augment::Offer),
 }
 
 #[derive(Default)]
@@ -737,6 +739,8 @@ pub(super) struct Live {
     scouting: bool,
     /// The frame in flight predates a buy: drop it.
     stale: bool,
+    augment_names: Option<augment::Names>,
+    augment_marks: augment::Live,
 }
 
 struct Job {
@@ -747,6 +751,7 @@ struct Job {
     scan: bool,
     rescan: bool,
     scouting: bool,
+    augment_names: Option<augment::Names>,
 }
 
 fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
@@ -804,18 +809,22 @@ fn watch(
     let engine = std::sync::OnceLock::new();
     let debug = diagnostic::enabled();
     let mut detector = cheat::Detector::default();
+    let mut augment_reader = augment::Reader::default();
     let mut last_scene: Option<Instant> = None;
     let mut last_record: Option<Instant> = None;
     let mut delays = Vec::new();
     let mut last_reading = None;
-    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting }) = jobs.recv() {
+    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
         delays.append(&mut log.delays);
         if record.is_none() { delays.clear(); }
         // Another player's board and augments are on screen while scouting.
-        if scouting { detector.pause_shop(start); }
+        if scouting {
+            detector.pause_shop(start);
+            augment_reader.clear();
+        }
         let captured = (|| {
             if !active() { return None; }
             let pixels = crate::overlay::capture::capture(strip.x, strip.y, strip.width, strip.height)?;
@@ -839,8 +848,9 @@ fn watch(
         let reading = frame.as_ref().map(|(_, reading)| (reading.names.clone(), reading.hud));
         let moved = reading != last_reading;
         last_reading = reading;
+        let scene_rate = if log.choosing || augment_reader.active() { Duration::from_millis(120) } else { SCENE_POLL };
         let scene_due = !scouting && (scan || !log.buys.is_empty() || moved || detector.due(start)
-            || last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL));
+            || last_scene.is_none_or(|last| start.duration_since(last) >= scene_rate));
         let record_due = record.is_some() && (scene_due
             || last_record.is_none_or(|last| start.duration_since(last) >= Duration::from_millis(120)));
         if debug {
@@ -874,9 +884,13 @@ fn watch(
         if scene_due {
             last_scene = Some(start);
             let cheat_start = Instant::now();
-            if let Some(scene) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)
-                .filter(|_| active()).and_then(|full| cheat::Scene::sample(game, &full))
+            if let Some(full) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height).filter(|_| active())
             {
+                if let (Some(names), Some(ocr)) = (&augment_names, engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref()) {
+                    let offer = augment_reader.observe(ocr, game, &full, names, log.choosing);
+                    if tx.send(Update::Augments(offer)).is_err() { break; }
+                }
+                let Some(scene) = cheat::Scene::sample(game, &full) else { continue };
                 let signal = detector.observe(&engine, game, &scene, strip, &pixels, start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
@@ -939,6 +953,9 @@ impl Live {
         changed |= self.scouting != update.scouting;
         self.scouting = update.scouting;
         self.observed.choosing = update.choosing;
+        if update.choosing && self.augment_names.is_none() {
+            self.augment_names = augment::names(panel);
+        }
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
@@ -977,6 +994,7 @@ impl Live {
                 Update::Cheat(signal) => {
                     self.cheat.push(signal);
                 }
+                Update::Augments(offer) => self.augment_marks.update(offer),
             }
             changed = true;
         };
@@ -995,8 +1013,15 @@ impl Live {
                 ..std::mem::take(&mut self.observed)
             };
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
-            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting }).is_ok();
+            let augment_names = self.augment_names.clone();
+            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names }).is_ok();
             self.sent = Some(Instant::now());
+        }
+        if let Some((game, _)) = target {
+            if let Err(e) = self.augment_marks.poll(game, panel, self.scouting || disconnected) {
+                eprintln!("TFT augment layer: {e}");
+                self.augment_marks = augment::Live::default();
+            }
         }
         if !show {
             if let Some(layer) = &mut self.layer { layer.hide(); }

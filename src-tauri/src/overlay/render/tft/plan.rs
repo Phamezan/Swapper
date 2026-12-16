@@ -205,6 +205,11 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    pub(super) fn augment_grade(&self, id: &str, provider: crate::tft::model::Source) -> Option<&str> {
+        self.augments.iter().find(|row| row.provider == provider && row.augment_api_name == id)
+            .and_then(|row| row.tier.as_deref())
+    }
+
     pub fn configure(&mut self, settings: TftSettings) {
         if self.settings.augment_source != settings.augment_source {
             self.aug_source = None;

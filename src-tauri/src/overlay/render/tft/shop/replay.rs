@@ -78,7 +78,7 @@ fn packed(img: &image::RgbImage) -> Vec<u32> {
     img.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect()
 }
 
-fn pixels(s: &super::super::Surface) -> RgbaImage {
+pub(super) fn pixels(s: &super::super::Surface) -> RgbaImage {
     unsafe { super::super::status(GdipFlush(s.graphics, FlushIntentionSync)).unwrap(); }
     RgbaImage::from_fn(s.width as u32, s.height as u32, |x, y| {
         let mut color = 0;

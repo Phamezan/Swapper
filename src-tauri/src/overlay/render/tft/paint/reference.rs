@@ -14,7 +14,7 @@ const ITEM_FILTER_GAP: i32 = 6;
 const ITEM_KINDS_W: i32 =
     ITEM_ALL_W + ITEM_KIND_FAMILIES.len() as i32 * (ITEM_ICON_SIZE + ITEM_FILTER_GAP);
 
-pub(super) fn tier_order(tier: &str) -> usize {
+pub(in super::super) fn tier_order(tier: &str) -> usize {
     ["S+", "S", "A", "B", "C", "D", "X"]
         .iter()
         .position(|&t| t == tier)

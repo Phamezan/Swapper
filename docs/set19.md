@@ -16,6 +16,8 @@ The Cheat Code fixture matrix covers both icon locations, three slot offsets, an
 
 Shop marks (R28-D1) frame matched cards with a 3 px sage stroke and 24 px app icon at 1080p. The stroke and icon scale with the detected row. The frame bounds in `shop.rs` are calibrated against the Set 19 shop reference, including clearance above TFT's corner badge. `shop_pin_replay` renders that reference at both 1080p and 1440p with both veil settings.
 
+Augment choice marks (R30-D2) use the Set 19 card title, strip and reroll geometry in `shop/augment.rs`. A client-log choice phase starts scanning. Exact catalog matches on two screen samples confirm each title. The marks reuse TFT Academy grades and static guide carry recommendations. The 1080p and 1440p fixtures use isolated card crops, and `augment_choice_replay` renders the click-through layer offline.
+
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 
 Check Golden Egg and Cheat Code rarity, Heartsteel thresholds and the opening encounter portrait at rollover. Cheat Code's redesigned app and overlay sheets use bundled action icons in `src/full-app/tft/cheatIcons/` (Buy XP from CommunityDragon `boost_default.png`, buy champion from the Set 19 helmet icon, roll from `reroll_default.png`; Sell uses the house loss-coloured trash glyph). Refresh the encounter rules in `scripts/build-tft-overlay-tools.mjs` against the patch notes and [LoLCHESS opening encounters](https://lolchess.gg/rewards/set19/opening-encounters?hl=en) at rollover.

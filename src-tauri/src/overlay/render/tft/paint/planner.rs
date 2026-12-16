@@ -613,9 +613,7 @@ fn comp_augment_rows<'a>(p: &'a Panel, ids: &'a [String]) -> Vec<(Option<&'a str
     let mut rows: Vec<_> = ids
         .iter()
         .map(|id| {
-            let tier = p.augments.iter()
-                .find(|r| r.provider == provider && r.augment_api_name == *id)
-                .and_then(|r| r.tier.as_deref());
+            let tier = p.augment_grade(id, provider);
             let rarity = p.catalog.as_ref()
                 .and_then(|c| c.augment_tiers.get(id).copied().or_else(|| c.assets.augments.get(id)?.tier))
                 .unwrap_or(0);
