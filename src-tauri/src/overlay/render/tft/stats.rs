@@ -1,5 +1,5 @@
 //! Native counterpart of explorerQuery.ts and explorerStats.ts.
-use crate::tft::explorer::{query, Answer, Failure, Request};
+use crate::tft::explorer::{query, tft_explorer_patches, Answer, Failure, PatchInfo, Request};
 use crate::tft::model::{Comp, Source};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -205,6 +205,9 @@ pub(super) enum View {
     #[default]
     Items,
     Builds,
+    /// Which units hold the asked item. Only for an item question without a unit.
+    Holders,
+    /// Which units are on the boards, the React explorer's Units view.
     Units,
     Teams,
 }
@@ -247,6 +250,8 @@ pub(super) enum Edit {
     Stars(usize, u8),
     Rank(Rank),
     Days(u8),
+    /// `None` is the current patch.
+    Patch(Option<PatchInfo>),
     RemoveItem(usize, usize),
     AddItems(usize, Vec<String>),
     AddTrait(String),
@@ -272,6 +277,8 @@ pub(super) struct Question {
     pub exclusions: Vec<Exclusion>,
     pub rank: Rank,
     pub days: u8,
+    /// A past patch; `None` is the current one.
+    pub patch: Option<PatchInfo>,
     pub view: View,
 }
 
@@ -285,6 +292,7 @@ impl Default for Question {
             exclusions: vec![],
             rank: Rank::DiamondPlus,
             days: 3,
+            patch: None,
             view: View::Items,
         }
     }
@@ -308,7 +316,11 @@ impl Question {
     }
 
     pub fn is_holders_view(&self) -> bool {
-        self.view == View::Units && self.units.is_empty() && !self.board_items.is_empty()
+        self.view == View::Holders && self.has_holders()
+    }
+
+    pub fn has_holders(&self) -> bool {
+        self.units.is_empty() && !self.board_items.is_empty()
     }
 
     pub fn request(&self, total: bool) -> Request {
@@ -324,17 +336,11 @@ impl Question {
                     Some(u) => format!("unit_builds/{}", u.id),
                     None => "units_unique".into(),
                 },
-                View::Units => {
-                    if self.units.is_empty() {
-                        if let Some(item) = self.board_items.first() {
-                            format!("item_units_unique/{item}-1")
-                        } else {
-                            "units_unique".into()
-                        }
-                    } else {
-                        "units_unique".into()
-                    }
-                }
+                View::Holders => match self.board_items.first() {
+                    Some(item) if self.units.is_empty() => format!("item_units_unique/{item}-1"),
+                    _ => "units_unique".into(),
+                },
+                View::Units => "units_unique".into(),
                 View::Teams => "total".into(),
             }
         };
@@ -342,6 +348,10 @@ impl Question {
             ("days".into(), self.days.to_string()),
             ("rank".into(), self.rank.param().into()),
         ];
+        if let Some(p) = &self.patch {
+            params.push(("patch".into(), p.patch.clone()));
+            params.push(("b_patch".into(), p.b_patch.clone()));
+        }
         for u in &self.units {
             let unit = format!("{}-1", u.id);
             if u.stars.is_none() && !u.full && u.items.is_empty() {
@@ -426,7 +436,7 @@ impl Question {
             .rsplit_once('-')
             .and_then(|(id, n)| Some((id, n.parse::<usize>().ok()?)))
             .unwrap_or((key, 1));
-        if self.view == View::Units {
+        if matches!(self.view, View::Units | View::Holders) {
             if copy > 1 || excluded_unit(id) || self.units.iter().any(|u| u.id == id) {
                 return None;
             }
@@ -450,6 +460,9 @@ pub(super) struct Explorer {
     pub history: Vec<Question>,
     current: Option<Question>,
     pending: Option<oneshot::Receiver<Response>>,
+    /// MetaTFT's recent patches, newest first, as the React explorer's patch switch reads them.
+    pub patches: Vec<PatchInfo>,
+    patches_pending: Option<oneshot::Receiver<Vec<PatchInfo>>>,
     pub result: Option<Response>,
 }
 
@@ -572,7 +585,7 @@ impl Explorer {
                 if q.units.is_empty() {
                     q.active = 0;
                     if !q.is_empty() {
-                        q.view = View::Units;
+                        q.view = if q.board_items.is_empty() { View::Units } else { View::Holders };
                     }
                 } else {
                     if q.active >= q.units.len() {
@@ -601,6 +614,9 @@ impl Explorer {
                 }
                 q.days = days;
             }
+            Edit::Patch(patch) => {
+                q.patch = patch;
+            }
             Edit::View(v) => {
                 if self.question.view != v {
                     self.question.view = v;
@@ -617,9 +633,13 @@ impl Explorer {
             }
             Edit::Reset => {
                 let (rank, days) = (self.question.rank, self.question.days);
+                let patch = self.question.patch.take();
+                let patches = std::mem::take(&mut self.patches);
                 *self = Self::default();
                 self.question.rank = rank;
                 self.question.days = days;
+                self.question.patch = patch;
+                self.patches = patches;
                 return;
             }
             Edit::Retry => {
@@ -694,7 +714,7 @@ impl Explorer {
                     q.board_items.push(id);
                 }
                 if q.units.is_empty() {
-                    q.view = View::Units;
+                    q.view = View::Holders;
                 }
             }
             Edit::RemoveBoardItem(idx) => {
@@ -725,6 +745,9 @@ impl Explorer {
                 };
             }
         }
+        if q.view == View::Holders && !q.has_holders() {
+            q.view = View::Units;
+        }
         if q != self.question {
             self.sort = None;
             if self.history.len() == 40 {
@@ -750,6 +773,14 @@ impl Explorer {
             self.sort = None;
             self.stop();
             self.current = Some(q.clone());
+            // The Rust side keeps the list for half an hour, so asking again is free.
+            let (patches_tx, patches_rx) = oneshot::channel();
+            self.patches_pending = Some(patches_rx);
+            tauri::async_runtime::spawn(async move {
+                if let Ok(patches) = tft_explorer_patches().await {
+                    let _ = patches_tx.send(patches);
+                }
+            });
             let (mut tx, rx) = oneshot::channel();
             self.pending = Some(rx);
             // Dropping the receiver on a new question cancels both in-flight fetches.
@@ -766,16 +797,28 @@ impl Explorer {
             });
             return true;
         }
+        let mut changed = false;
+        if let Some(rx) = &mut self.patches_pending {
+            match rx.try_recv() {
+                Ok(patches) => {
+                    changed = self.patches != patches;
+                    self.patches = patches;
+                    self.patches_pending = None;
+                }
+                Err(oneshot::error::TryRecvError::Closed) => self.patches_pending = None,
+                Err(oneshot::error::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(rx) = &mut self.pending {
             self.result = Some(match rx.try_recv() {
                 Ok(r) => r,
-                Err(oneshot::error::TryRecvError::Empty) => return false,
+                Err(oneshot::error::TryRecvError::Empty) => return changed,
                 Err(_) => Err(Failure::Cancelled),
             });
             self.pending = None;
             return true;
         }
-        false
+        changed
     }
 }
 
@@ -798,7 +841,6 @@ pub(super) struct Entry {
 pub(super) struct Report {
     pub games: u64,
     pub avg: f64,
-    pub patch: String,
     pub ranks_used: Option<String>,
     pub stale: bool,
     pub rows: Vec<Entry>,
@@ -831,7 +873,6 @@ impl Report {
             return Ok(Self {
                 games,
                 avg,
-                patch: total.patch.unwrap_or_default(),
                 ranks_used: total.ranks_used,
                 stale: answer.stale || total.stale,
                 rows: vec![],
@@ -895,7 +936,6 @@ impl Report {
         Ok(Self {
             games,
             avg,
-            patch: total.patch.unwrap_or_default(),
             ranks_used: total.ranks_used,
             stale: answer.stale || total.stale,
             rows,
@@ -1345,10 +1385,51 @@ fn per_unit_items_and_stars_respect_unit_pairs() {
 }
 
 #[test]
+fn units_view_lists_board_units_not_only_item_holders() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddBoardItem("DA_Mosher19_Emblem".into()));
+    assert_eq!(s.question.view, View::Holders);
+    assert_eq!(s.question.request(false).path, "item_units_unique/DA_Mosher19_Emblem-1");
+    // A Slayer cannot hold the Slayer Emblem, but is on its boards.
+    s.edit(Edit::View(View::Units));
+    let req = s.question.request(false);
+    assert_eq!(req.path, "units_unique");
+    assert!(req.params.contains(&("item_unique".into(), "DA_Mosher19_Emblem-1".into())));
+    assert_eq!(s.question.subjects("DA_Viego19-1").unwrap().0, ["DA_Viego19"]);
+    s.edit(Edit::AddUnit("DA_Viego19".into(), None));
+    let req = s.question.request(true);
+    assert!(req.params.iter().any(|(k, v)| k == "unit_tier_numitems_unique" && v.starts_with("DA_Viego19-1_")));
+    assert!(req.params.contains(&("item_unique".into(), "DA_Mosher19_Emblem-1".into())));
+    s.edit(Edit::RemoveUnit(0));
+    assert_eq!(s.question.view, View::Holders);
+    s.edit(Edit::RemoveBoardItem(0));
+    assert_eq!(s.question.view, View::Units);
+}
+
+#[test]
+fn past_patch_is_two_params_and_survives_reset() {
+    let past = PatchInfo { patch: "19.1".into(), b_patch: "c".into() };
+    let mut s = Explorer::default();
+    s.patches = vec![PatchInfo { patch: "19.2".into(), b_patch: String::new() }, past.clone()];
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert!(!s.question.request(true).params.iter().any(|(k, _)| k == "patch"));
+    s.edit(Edit::Patch(Some(past.clone())));
+    let params = s.question.request(false).params;
+    assert!(params.contains(&("patch".into(), "19.1".into())));
+    assert!(params.contains(&("b_patch".into(), "c".into())));
+    assert!(params.contains(&("days".into(), "3".into())));
+    s.edit(Edit::Reset);
+    assert_eq!(s.question.patch, Some(past));
+    assert_eq!(s.patches.len(), 2);
+    s.edit(Edit::Patch(None));
+    assert!(s.question.patch.is_none());
+}
+
+#[test]
 fn start_from_item_or_trait_and_assign_holder() {
     let mut s = Explorer::default();
     s.edit(Edit::AddBoardItem("DA_Juggernaut19_Emblem".into()));
-    assert_eq!(s.question.view, View::Units);
+    assert_eq!(s.question.view, View::Holders);
     assert!(s.question.is_holders_view());
     let req = s.question.request(false);
     assert_eq!(req.path, "item_units_unique/DA_Juggernaut19_Emblem-1");
