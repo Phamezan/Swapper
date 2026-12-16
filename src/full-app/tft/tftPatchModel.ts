@@ -232,10 +232,14 @@ export function rewardParts(text: string): { text: string; icon?: string; cost?:
   return parts;
 }
 
-/** Unit cards in one run by cost. Editorial notes lead so they never split a row. */
-export function unitOrder(entries: TftEntry[], assets: PatchAssets): { entry: TftEntry; index: number }[] {
-  const rank = (entry: TftEntry) => !entry.name || entry.editorial || !entry.groups.length ? 0 : Math.min(entryIcon("Units", entry, assets).cost ?? 5, 5);
-  return entries.map((entry, index) => ({ entry, index })).sort((a, b) => rank(a.entry) - rank(b.entry));
+/** Units grouped by cost tier. A note with no card leads its tier, or the whole list when it names no tier. */
+export function unitOrder(entries: TftEntry[], assets: PatchAssets): { entry: TftEntry; index: number; tier: number }[] {
+  const card = (entry: TftEntry) => !!entry.name && !entry.editorial && entry.groups.length > 0;
+  const tier = (entry: TftEntry) => Math.min(card(entry)
+    ? entryIcon("Units", entry, assets).cost ?? 5
+    : entry.cost ?? Number(/([1-5])[ -]*cost|tier[ :]*([1-5])/i.exec(entry.name)?.slice(1).find(Boolean) ?? 0), 5);
+  return entries.map((entry, index) => ({ entry, index, tier: tier(entry) }))
+    .sort((a, b) => a.tier - b.tier || Number(card(a.entry)) - Number(card(b.entry)));
 }
 
 export type TftRailStop = { id: string; label: string; icon: TftIcon | null; trait: boolean };

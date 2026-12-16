@@ -25,6 +25,7 @@ const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 const CACHE_KEY: &str = "latest";
 const MAX_ENTRIES: usize = 160;
 const MAX_LINES: usize = 80;
+const MAX_PROSE: usize = 2000;
 
 type PatchLink = (String, String, Option<String>);
 
@@ -271,11 +272,12 @@ where
 
 // Reparse saved articles when online, while keeping legacy notes available offline.
 fn article_key(patch: &str) -> String {
-    format!("v5:{patch}")
+    format!("v6:{patch}")
 }
 
 fn cached_article(patch: &str) -> Option<crate::runes::cache::Cached<TftNotes>> {
     cache().lookup(&article_key(patch))
+        .or_else(|| cache().lookup(&format!("v5:{patch}")))
         .or_else(|| cache().lookup(&format!("v4:{patch}")))
         .or_else(|| cache().lookup(&format!("v3:{patch}")))
         .or_else(|| cache().lookup(&format!("v2:{patch}")))
@@ -718,7 +720,7 @@ impl Doc {
             let designer = (!designers.is_empty()).then(|| cap(&designers.join(", "), 80));
             let dev = quoted || self.commentary;
             self.pending.extend(text.split('\n').map(patch_notes::clean_text).filter(|text| !text.is_empty())
-                .map(|text| Para { text: cap(&text, 600), dev, designer: designer.clone() }));
+                .map(|text| Para { text: cap_prose(&text), dev, designer: designer.clone() }));
             return;
         }
         if name == "ul" || name == "ol" {
@@ -776,7 +778,7 @@ impl Doc {
             for item in items {
                 let text = patch_notes::clean_text(&item.text);
                 if !text.is_empty() {
-                    self.section_mut("Bugfixes").paragraphs.push(cap(&text, 600));
+                    self.section_mut("Bugfixes").paragraphs.push(cap_prose(&text));
                 }
             }
             let notes: Vec<_> = self.pending.drain(..).filter(|para| para.dev).map(|para| para.note()).collect();
@@ -841,7 +843,7 @@ impl Doc {
                 if let Some(line) = line_of(&text).filter(|line| line.before.is_some()) {
                     push_line(&mut entry, line);
                 } else {
-                    entry.notes.push(cap(&text, 600));
+                    entry.notes.push(cap_prose(&text));
                 }
             }
         }
@@ -853,34 +855,43 @@ impl Doc {
         let content_bucket = if bucket == Bucket::Mixed { Bucket::Systems } else { bucket };
         let Some(title) = content_bucket.title() else { return };
         let mut paragraphs = std::mem::take(&mut self.pending);
-        if let Some(section) = self.sections.iter().find(|section| section.title == title) {
-            for entry in section.entries.iter().skip(start) {
-                paragraphs.retain(|para| !(para.dev && entry.dev_notes.iter().any(|note| note.text == para.text)));
-                let Some(context) = entry.context.as_ref() else { continue };
-                for paragraph in paragraphs.iter_mut().filter(|para| !para.dev) {
-                    if let Some(at) = paragraph.text.find(context.trim_end_matches('.')) {
-                        let end = at + context.trim_end_matches('.').len();
-                        let end = end + usize::from(paragraph.text.as_bytes().get(end) == Some(&b'.'));
-                        paragraph.text.replace_range(at..end, "");
+        // A paragraph goes whole onto every card it is about. Balance lists file their units under "Units".
+        let cards = bucket.title().unwrap_or(title);
+        let tier = target_cost(bucket);
+        if let Some(section) = self.sections.iter_mut().find(|section| section.title == cards) {
+            paragraphs.retain(|para| {
+                let targets = about(&para.text, &section.entries, cards != "Systems");
+                // Units sharing a tier would print it twice side by side; it reads once under the tier title.
+                if tier.is_some() && targets.len() > 1 && targets.iter().all(|&index| section.entries[index].cost == tier) {
+                    return true;
+                }
+                for &index in &targets {
+                    let notes = &mut section.entries[index].dev_notes;
+                    if !notes.iter().any(|note| note.text == para.text) {
+                        notes.push(para.note());
                     }
                 }
-            }
+                targets.is_empty()
+            });
         }
-        let (dev, plain): (Vec<_>, Vec<_>) = paragraphs.into_iter().partition(|para| para.dev);
+        // Beside cards, a paragraph about none of them is a quiet note, never a card of its own.
+        let has_cards = self.sections.iter().any(|section| section.title == title && section.entries.iter().any(is_card));
+        let (dev, plain): (Vec<_>, Vec<_>) = paragraphs.into_iter().partition(|para| para.dev || has_cards);
         let mut dev: Vec<_> = dev.iter().map(Para::note).collect();
         let mut plain: Vec<_> = plain.into_iter().map(|para| para.text).chain(flat)
             .filter(|text| !text.trim().is_empty()).collect();
-        // With no sub-heading the commentary belongs to the section itself, not to a card named after it.
-        if heading.is_none() && !dev.is_empty() {
+        // With no sub-heading or cost tier the commentary belongs to the section itself, not to a card named after it.
+        if heading.is_none() && tier.is_none() && !dev.is_empty() {
             self.section_mut(title).dev_notes.append(&mut dev);
         }
         if plain.is_empty() && dev.is_empty() {
             return;
         }
-        if let Some(name) = heading.or_else(|| (bucket != Bucket::Bugfixes).then(|| title.to_string())) {
-            let mut entry = blank_entry(&name, None);
+        let tier_name = tier.map(|cost| format!("{cost}-cost units"));
+        if let Some(name) = heading.or(tier_name).or_else(|| (bucket != Bucket::Bugfixes).then(|| title.to_string())) {
+            let mut entry = blank_entry(&name, tier);
             entry.editorial = true;
-            entry.notes = plain.into_iter().take(MAX_LINES).map(|p| cap(p.trim(), 600)).collect();
+            entry.notes = plain.into_iter().take(MAX_LINES).map(|p| cap_prose(p.trim())).collect();
             entry.dev_notes = dev;
             let section = self.section_mut(title);
             if section.entries.len() < MAX_ENTRIES {
@@ -933,7 +944,6 @@ impl Doc {
         }
         let mut entry = blank_entry(name, target_cost(bucket));
         entry.groups.push(TftGroup { title: None, lines: vec![line] });
-        self.attach_context(&mut entry);
         self.push_entry(bucket, entry, false);
     }
 
@@ -965,18 +975,7 @@ impl Doc {
         }
         let mut entry = blank_entry(&name, target_cost(target));
         entry.groups = groups;
-        self.attach_context(&mut entry);
         self.push_entry(target, entry, true);
-    }
-
-    fn attach_context(&self, entry: &mut TftEntry) {
-        // A dev note moves to a unit only when Riot opens it with "Name:", and then whole.
-        entry.dev_notes = self.pending.iter()
-            .filter(|para| para.dev && para.text.split_once(':')
-                .is_some_and(|(label, _)| label.len() <= 60 && sentence_about(label, &entry.name).is_some()))
-            .map(Para::note).collect();
-        entry.context = self.pending.iter().filter(|para| !para.dev)
-            .find_map(|para| sentence_about(&para.text, &entry.name)).map(|text| cap(&text, 600));
     }
 
     fn flush_pending(&mut self) {
@@ -1060,7 +1059,7 @@ fn line_of(text: &str) -> Option<PatchLine> {
         });
         return Some(PatchLine { label, before: Some(cap(before, 300)), after: Some(cap(after, 300)), text: None });
     }
-    Some(PatchLine { label: None, before: None, after: None, text: Some(cap(&text, 600)) })
+    Some(PatchLine { label: None, before: None, after: None, text: Some(cap_prose(&text)) })
 }
 
 fn outside_quotes(text: &str, separators: &str) -> Option<(usize, char)> {
@@ -1150,23 +1149,43 @@ fn alnum(text: &str) -> String {
     text.chars().filter(|c| c.is_ascii_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
 }
 
-fn sentence_about(para: &str, name: &str) -> Option<String> {
-    let needle = alnum(name);
-    if needle.len() < 3 {
-        return None;
+fn is_card(entry: &TftEntry) -> bool {
+    !entry.editorial && !entry.groups.is_empty()
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// "Makeshift Armor" also names "Makeshift Armor II".
+fn is_named(name: &str, label: &str) -> bool {
+    let (name, label) = (words(name), words(label));
+    !label.is_empty() && name.strip_prefix(label.as_slice())
+        .is_some_and(|rest| rest.iter().all(|word| matches!(word.as_str(), "i" | "ii" | "iii" | "plus")))
+}
+
+/// Cards a paragraph is about: the "Name:" or "A and B:" it opens with, otherwise every card it names.
+fn about(text: &str, entries: &[TftEntry], mentions: bool) -> Vec<usize> {
+    let cards = || entries.iter().enumerate().filter(|(_, entry)| is_card(entry));
+    if let Some((label, _)) = text.split_once(':').filter(|(label, _)| label.len() <= 60) {
+        let list = label.replace(" and ", ",").replace(" & ", ",");
+        let parts: Vec<&str> = std::iter::once(label).chain(list.split(',')).collect();
+        let hits: Vec<_> = cards().filter(|(_, entry)| {
+            std::iter::once(entry.name.as_str()).chain(entry.groups.iter().filter_map(|group| group.title.as_deref()))
+                .any(|name| parts.iter().any(|part| is_named(name, part)))
+        }).map(|(index, _)| index).collect();
+        if !hits.is_empty() {
+            return hits;
+        }
     }
-    let mentions = |text: &str| {
-        let words = text.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect::<String>();
-        let folded = words.split_whitespace().collect::<Vec<_>>().join("");
-        folded.contains(&needle)
-    };
-    if !mentions(para) {
-        return None;
+    if !mentions {
+        return Vec::new();
     }
-    para.split(". ").find(|part| mentions(part)).map(|part| {
-        let part = part.trim();
-        if part.ends_with('.') { part.to_string() } else { format!("{part}.") }
-    })
+    let said = words(text);
+    cards().filter(|(_, entry)| {
+        let name = words(&entry.name);
+        !name.is_empty() && said.windows(name.len()).any(|window| window == name)
+    }).map(|(index, _)| index).collect()
 }
 
 fn has_class(class: &str, wanted: &str) -> bool {
@@ -1317,6 +1336,15 @@ fn strip_tags(html: &str) -> String {
 
 fn cap(text: &str, max: usize) -> String {
     if text.chars().count() <= max { text.to_string() } else { text.chars().take(max).collect() }
+}
+
+/// Prose is cut only between words, and says so.
+fn cap_prose(text: &str) -> String {
+    if text.chars().count() <= MAX_PROSE {
+        return text.to_string();
+    }
+    let head = cap(text, MAX_PROSE);
+    format!("{}…", head.rsplit_once(' ').map_or(head.as_str(), |(head, _)| head).trim_end())
 }
 
 #[cfg(test)]
@@ -1481,8 +1509,9 @@ mod tests {
         assert_eq!(aphelios.dev_notes, [DevNote { text: "Aphelios: Dead silent.".into(), designer: None }]);
         assert!(aphelios.context.is_none());
         let heading = units.entries.iter().find(|entry| entry.editorial).unwrap();
-        assert_eq!(heading.dev_notes[0].text, "These two need help.");
-        assert_eq!(heading.notes, ["Plain patch text."]);
+        assert_eq!(heading.cost, Some(4));
+        assert_eq!(heading.dev_notes.iter().map(|note| note.text.as_str()).collect::<Vec<_>>(), ["These two need help.", "Plain patch text."]);
+        assert!(heading.notes.is_empty());
     }
 
     #[test]
@@ -1500,5 +1529,52 @@ mod tests {
         assert_eq!(units.entries[0].groups[0].lines[0].after.as_deref(), Some("330"));
         let augments = notes.sections.iter().find(|s| s.title == "Augments").unwrap();
         assert_eq!(augments.entries[0].prismatic, Some(true));
+    }
+
+    #[test]
+    fn tier_paragraphs_land_whole_on_the_units_they_are_about() {
+        let mut doc = Doc::default();
+        doc.prose_entry("CHAMPIONS: TIER 2", "<p>Ashe and Lulu: The Lulu Ashe relationship is a bit complex. With her bug fix, she now applies 60%.</p>\
+            <p>Renata Glasc: Reroll Renata Glasc is largely dependent on Jax. With a bit more damage, maybe this baroness will finesse her way.</p>\
+            <p>Do not sleep on Camille this patch.</p><p>Some of these comps needed a hand.</p>\
+            <ul><li>Ashe<ul><li>On-Hit effectiveness: 60% → 45%</li></ul></li><li>Camille<ul><li>Ability Damage: 180 → 195</li></ul></li>\
+            <li>Jax<ul><li>EDM Laser Damage: 50 → 42</li></ul></li><li>Lulu<ul><li>On-hit damage from Whimsy now properly respects multipliers.</li></ul></li>\
+            <li>Renata Glasc<ul><li>Ability Damage: 160 → 175</li></ul></li></ul>");
+        doc.finish();
+        let entries = &doc.sections[0].entries;
+        let notes = |name: &str| entries.iter().find(|entry| entry.name == name).unwrap()
+            .dev_notes.iter().map(|note| note.text.as_str()).collect::<Vec<_>>();
+        let shared = "Ashe and Lulu: The Lulu Ashe relationship is a bit complex. With her bug fix, she now applies 60%.";
+        assert!(notes("Ashe").is_empty() && notes("Lulu").is_empty());
+        assert_eq!(notes("Camille"), ["Do not sleep on Camille this patch."]);
+        assert!(notes("Jax").is_empty());
+        assert!(notes("Renata Glasc")[0].ends_with("maybe this baroness will finesse her way."));
+        let tier: Vec<_> = entries.iter().filter(|entry| entry.editorial).collect();
+        assert_eq!(tier.len(), 1);
+        assert_eq!(tier[0].cost, Some(2));
+        assert_eq!(tier[0].dev_notes.iter().map(|note| note.text.as_str()).collect::<Vec<_>>(), [shared, "Some of these comps needed a hand."]);
+        assert!(entries.iter().all(|entry| entry.context.is_none() && entry.notes.is_empty()));
+    }
+
+    #[test]
+    fn a_shared_name_reaches_each_variant_and_unmatched_text_stays_a_section_note() {
+        let mut doc = Doc::default();
+        doc.prose_entry("AUGMENTS", "<p>Makeshift Armor: This is a Rock buff!</p><p>Cloaks feel bad.</p>\
+            <ul><li>Makeshift Armor I<ul><li>Resists: 30 → 35</li></ul></li><li>Makeshift Armor II<ul><li>Resists: 40 → 45</li></ul></li></ul>");
+        doc.finish();
+        let section = &doc.sections[0];
+        assert_eq!(section.entries.len(), 2);
+        assert!(section.entries.iter().all(|entry| entry.dev_notes.len() == 1));
+        assert_eq!(section.dev_notes[0].text, "Cloaks feel bad.");
+    }
+
+    #[test]
+    fn long_paragraphs_are_kept_whole_and_never_cut_mid_word() {
+        let long = "Lulu had a bug where she was not respecting on-hit effectiveness ratios. ".repeat(10);
+        let mut doc = Doc::default();
+        doc.prose_entry("CHAMPIONS: TIER 2", &format!("<p>Lulu: {long}</p><ul><li>Lulu<ul><li>Shield: 1 → 2</li></ul></li></ul>"));
+        assert_eq!(doc.sections[0].entries[0].dev_notes[0].text, format!("Lulu: {}", long.trim()));
+        let capped = cap_prose(&"word ".repeat(MAX_PROSE));
+        assert!(capped.ends_with("word…") && capped.chars().count() <= MAX_PROSE + 1);
     }
 }
