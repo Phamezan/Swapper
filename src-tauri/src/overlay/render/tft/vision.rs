@@ -4,11 +4,15 @@ use crate::tft::model::{AugmentRating, Catalog, Source};
 use image::GrayImage;
 use windows::{
     Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
-    Media::Ocr::OcrEngine,
+    Media::Ocr::{OcrEngine, OcrResult},
     Storage::Streams::DataWriter,
 };
 
 pub(super) fn read(engine: &OcrEngine, crop: &GrayImage) -> windows::core::Result<String> {
+    Ok(recognize(engine, crop)?.Text()?.to_string())
+}
+
+pub(super) fn recognize(engine: &OcrEngine, crop: &GrayImage) -> windows::core::Result<OcrResult> {
     let (w, h) = crop.dimensions();
     let writer = DataWriter::new()?;
     writer.WriteBytes(crop.as_raw())?;
@@ -18,8 +22,7 @@ pub(super) fn read(engine: &OcrEngine, crop: &GrayImage) -> windows::core::Resul
         w as i32,
         h as i32,
     )?;
-    let result = engine.RecognizeAsync(&bitmap)?.get()?;
-    Ok(result.Text()?.to_string())
+    engine.RecognizeAsync(&bitmap)?.get()
 }
 
 pub(super) fn normalize(text: &str) -> String {

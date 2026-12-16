@@ -1,6 +1,25 @@
 use super::{reference::tone, *};
 use super::super::shop::augment::{Card, Carry, REFERENCE_HEIGHT};
 
+fn tier_chip(c: &Canvas, [x, y, w, h]: Box2, tier: &str, compact: bool) -> Result<(), String> {
+    let k = if compact { h as f32 / 32. } else { h as f32 / 44. };
+    let p = |n: i32| (n as f32 * k).round() as i32;
+    let (left, split, label, size) = if compact { (7, 37, 15, 21) } else { (12, 52, 18, 27) };
+    c.slab([x,y,w,h], p(5), RAIL, Some(LINE_3))?;
+    c.label([x+p(left),y,p(split-left),h], "Tier", p(label).max(12), MUTED, false)?;
+    c.text([x+p(split),y,w-p(split+left),h], tier, p(size).max(12), true, tone(tier), true)
+}
+
+pub(in super::super) fn item_choice_layer(s: &Surface, panel: &Panel, b: Bounds, grades: &[(Box2, String)]) -> Result<(), String> {
+    unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
+    let c = Canvas {
+        surface: Target::Gdi(s), panel, hits: vec![], scale: 1., offset: 0, gutter: 0,
+        height: b.height, focus: None, hover_index: None, scrollbar: None, clip_y: None, hover: None, drag: None,
+    };
+    for (rect, tier) in grades { tier_chip(&c, *rect, tier, true)?; }
+    c.flush()
+}
+
 pub(in super::super) fn augment_layer(
     s: &Surface, panel: &Panel, game: Bounds, b: Bounds, cards: &[Option<Card>; 3], expanded: Option<usize>,
 ) -> Result<(), String> {
@@ -25,10 +44,7 @@ pub(in super::super) fn augment_layer(
     for (i, card) in cards.iter().enumerate() {
         let Some(card) = card else { continue };
         if let Some(tier) = card.grade.as_ref().filter(|_| expanded != Some(i)) {
-            let [x,y,w,h] = local(card.chip);
-            c.slab([x,y,w,h], p(5), RAIL, Some(LINE_3))?;
-            c.label([x+p(12),y,p(43),h], "Tier", p(18).max(12), MUTED, false)?;
-            c.text([x+p(52),y,w-p(60),h], tier, p(27), true, tone(tier), true)?;
+            tier_chip(&c, local(card.chip), tier, false)?;
         }
         if card.carry.is_empty() { continue; }
         let [x,y,w,h] = local(card.strip);

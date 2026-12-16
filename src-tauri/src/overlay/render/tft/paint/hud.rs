@@ -8,35 +8,34 @@ pub(in super::super) fn veil(s: &Surface, x: i32, y: i32, w: i32, h: i32) -> Res
 }
 
 pub(in super::super) fn pin(s: &Surface, frame: Box2, stroke: i32, icon: Box2) -> Result<(), String> {
-    let ring = |[x, y, w, h]: Box2, weight, color| {
-        let rects = [
-            Rect { X: x, Y: y, Width: w, Height: weight },
-            Rect { X: x, Y: y + h - weight, Width: w, Height: weight },
-            Rect { X: x, Y: y + weight, Width: weight, Height: h - 2 * weight },
-            Rect { X: x + w - weight, Y: y + weight, Width: weight, Height: h - 2 * weight },
-        ];
-        s.with_brush(color, |brush| unsafe {
-            GdipFillRectanglesI(s.graphics, brush, rects.as_ptr(), rects.len() as i32)
-        })
+    let [x, y, w, h] = frame.map(|n| n as f32);
+    let stroke = stroke as f32;
+    let radius = stroke * 1.75;
+    let ring = |inset: f32, weight, color| {
+        // The pen is centred on the path. Align its outside edge to the card.
+        let d = inset + weight / 2. - 0.5;
+        s.rounded(RectF { X: x + d, Y: y + d, Width: w - 2. * d, Height: h - 2. * d },
+            radius - d, 0, Some((color, weight)))
     };
-    let keyline = (stroke / 3).max(1);
-    unsafe { status(GdipSetSmoothingMode(s.graphics, SmoothingModeNone))?; }
-    let result = ring(inset(frame, -keyline), keyline, RAIL)
-        .and_then(|_| ring(frame, stroke, SAGE))
-        .and_then(|_| ring(inset(frame, stroke), keyline, BRAND_INK));
-    let restore = unsafe { status(GdipSetSmoothingMode(s.graphics, SmoothingModeAntiAlias)) };
-    result?;
-    restore?;
+    ring(-stroke * 0.55, stroke * 0.65, 0x54000000 | (RAIL & 0xffffff))?;
+    ring(-stroke * 0.30, stroke * 0.45, RAIL)?;
+    ring(0., stroke, SAGE)?;
+    ring(stroke, stroke / 3., BRAND_INK)?;
 
-    static APP_ICON: std::sync::LazyLock<image::RgbaImage> = std::sync::LazyLock::new(|| {
-        let mut icon = image::load_from_memory(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/icons/128x128.png")))
-            .expect("bundled Swapper app icon").to_rgba8();
-        for pixel in icon.pixels_mut() { pixel.0.swap(0, 2); }
-        icon
+    static SOURCE: std::sync::LazyLock<image::RgbaImage> = std::sync::LazyLock::new(|| {
+        image::load_from_memory(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/icons/128x128.png")))
+            .expect("bundled Swapper app icon").to_rgba8()
     });
-    let [x, y, w, h] = icon.map(|n| n as f32);
-    let size = APP_ICON.width() as i32;
-    Canvas::bitmap(s, RectF { X: x, Y: y, Width: w, Height: h }, APP_ICON.as_raw(), size, size, size * 4)
+    thread_local! { static ICON: std::cell::RefCell<image::RgbaImage> = Default::default(); }
+    let [x, y, size, _] = icon;
+    ICON.with_borrow_mut(|img| {
+        if img.width() != size as u32 {
+            *img = image::imageops::resize(&*SOURCE, size as u32, size as u32, image::imageops::FilterType::Lanczos3);
+            for pixel in img.pixels_mut() { pixel.0.swap(0, 2); }
+        }
+        Canvas::bitmap(s, RectF { X: x as f32, Y: y as f32, Width: size as f32, Height: size as f32 },
+            img.as_raw(), size, size, size * 4)
+    })
 }
 
 

@@ -1,10 +1,13 @@
 //! Player shop and XP HUD. A vanished offer cannot prove a purchase, and a
 //! purchase cannot prove a merge. Only use direct, own-view star evidence.
 mod cheat;
+mod armory;
+mod choice;
 mod client_log;
 mod corpus;
 mod diagnostic;
 mod icon;
+mod swords;
 #[cfg(test)]
 mod replay;
 #[cfg(test)]
@@ -489,6 +492,7 @@ enum Update {
     Frame(Option<(Row, Reading)>),
     Cheat(super::cheat::Signal),
     Augments(augment::Offer),
+    Armory(armory::Offer),
 }
 
 #[derive(Default)]
@@ -741,8 +745,10 @@ pub(super) struct Live {
     scouting: bool,
     /// The frame in flight predates a buy: drop it.
     stale: bool,
-    augment_names: Option<augment::Names>,
+    augment_names: Option<choice::Names>,
     augment_marks: augment::Live,
+    item_names: Option<choice::Names>,
+    item_grades: armory::Live,
 }
 
 struct Job {
@@ -753,7 +759,8 @@ struct Job {
     scan: bool,
     rescan: bool,
     scouting: bool,
-    augment_names: Option<augment::Names>,
+    augment_names: Option<choice::Names>,
+    item_names: Option<choice::Names>,
 }
 
 fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
@@ -811,12 +818,15 @@ fn watch(
     let engine = std::sync::OnceLock::new();
     let debug = diagnostic::enabled();
     let mut detector = cheat::Detector::default();
-    let mut augment_reader = augment::Reader::default();
+    let mut augment_reader = choice::Reader::<3>::default();
+    let mut item_reader = choice::Reader::<4>::default();
+    let mut last_choices: Option<Instant> = None;
+    let mut last_swords: Option<Instant> = None;
     let mut last_scene: Option<Instant> = None;
     let mut last_record: Option<Instant> = None;
     let mut delays = Vec::new();
     let mut last_reading = None;
-    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names }) = jobs.recv() {
+    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names, item_names }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
@@ -826,6 +836,8 @@ fn watch(
         if scouting {
             detector.pause_shop(start);
             augment_reader.clear();
+            item_reader.clear();
+            last_choices = None;
         }
         let captured = (|| {
             if !active() { return None; }
@@ -850,7 +862,9 @@ fn watch(
         let reading = frame.as_ref().map(|(_, reading)| (reading.names.clone(), reading.hud));
         let moved = reading != last_reading;
         last_reading = reading;
-        let scene_rate = if log.choosing || augment_reader.active() { Duration::from_millis(120) } else { SCENE_POLL };
+        let scene_rate = if log.choosing || augment_reader.active() || item_reader.active() {
+            Duration::from_millis(120)
+        } else { SCENE_POLL };
         let scene_due = !scouting && (scan || !log.buys.is_empty() || moved || detector.due(start)
             || last_scene.is_none_or(|last| start.duration_since(last) >= scene_rate));
         let record_due = record.is_some() && (scene_due
@@ -874,9 +888,14 @@ fn watch(
                         scene: None,
                         round: None,
                         log: Default::default(),
+                        choices: Default::default(),
+                        swords_origin: None,
                     },
                     shop: None,
                     scene: None,
+                    choices: Default::default(),
+                    item_row: None,
+                    swords: None,
                 };
                 (recorder, sample)
             });
@@ -888,9 +907,30 @@ fn watch(
             let cheat_start = Instant::now();
             if let Some(full) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height).filter(|_| active())
             {
-                if let (Some(names), Some(ocr)) = (&augment_names, engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref()) {
-                    let offer = augment_reader.observe(ocr, game, &full, names, log.choosing);
-                    if tx.send(Update::Augments(offer)).is_err() { break; }
+                let choices_due = (augment_names.is_some() || item_names.is_some()) && (scan
+                    || last_choices.is_none_or(|last| start.duration_since(last) >= scene_rate));
+                if let Some(ocr) = choices_due.then(|| engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref()).flatten() {
+                    last_choices = Some(start);
+                    if let Some((_, record)) = &mut recording { record.meta.choices = Some([None, None]); }
+                    if let Some(names) = &augment_names {
+                        let (offer, sample) = augment::observe(&mut augment_reader, ocr, game, &full, names, recording.is_some());
+                        if let Some((_, record)) = &mut recording { record.choices[0] = sample; }
+                        if tx.send(Update::Augments(offer)).is_err() { break; }
+                    }
+                    if let Some(names) = &item_names {
+                        let (offer, sample) = armory::observe(&mut item_reader, ocr, game, &full, names, recording.is_some());
+                        if let Some((_, record)) = &mut recording {
+                            record.item_row = sample.as_ref().and_then(|sample| armory::record_row(game, &full, sample));
+                            record.choices[1] = sample;
+                        }
+                        if tx.send(Update::Armory(offer)).is_err() { break; }
+                    }
+                }
+                if let Some((_, record)) = &mut recording {
+                    if last_swords.is_none_or(|last| start.duration_since(last) >= Duration::from_secs(1)) {
+                        last_swords = Some(start);
+                        record.swords = swords::sample(game, &full);
+                    }
                 }
                 let Some(scene) = cheat::Scene::sample(game, &full) else { continue };
                 let signal = detector.observe(&engine, game, &scene, strip, &pixels, start, &log);
@@ -955,9 +995,10 @@ impl Live {
         changed |= self.scouting != update.scouting;
         self.scouting = update.scouting;
         self.observed.choosing = update.choosing;
-        if update.choosing && self.augment_names.is_none() {
+        if self.augment_names.is_none() {
             self.augment_names = augment::names(panel);
         }
+        if self.item_names.is_none() { self.item_names = armory::names(panel); }
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
@@ -997,6 +1038,7 @@ impl Live {
                     self.cheat.push(signal);
                 }
                 Update::Augments(offer) => self.augment_marks.update(offer),
+                Update::Armory(offer) => self.item_grades.update(offer),
             }
             changed = true;
         };
@@ -1016,13 +1058,18 @@ impl Live {
             };
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
             let augment_names = self.augment_names.clone();
-            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names }).is_ok();
+            let item_names = self.item_names.clone().filter(|_| panel.settings.item_tiers || record.is_some());
+            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names, item_names }).is_ok();
             self.sent = Some(Instant::now());
         }
         if let Some((game, _)) = target {
             if let Err(e) = self.augment_marks.poll(game, panel, self.scouting || disconnected) {
                 eprintln!("TFT augment layer: {e}");
                 self.augment_marks = augment::Live::default();
+            }
+            if let Err(e) = self.item_grades.poll(game, panel, self.scouting || disconnected) {
+                eprintln!("TFT item choice layer: {e}");
+                self.item_grades = armory::Live::default();
             }
         }
         if !show {
@@ -1186,7 +1233,7 @@ impl Display {
             x: row.x - hint_w,
             y: row.y + row.px(10),
             width: row.px(1450) + hint_w,
-            height: row.px(253) - row.px(10),
+            height: row.px(255) - row.px(10),
         }
     }
 
@@ -1201,11 +1248,11 @@ impl Display {
                 Mark::Pin => {
                     // The native TFT badge can rise above the card's artwork.
                     let left = hint_w + row.px(256 + i as i32 * 240);
-                    let top = row.px(64) - row.px(10);
+                    let top = row.px(67) - row.px(10);
                     let width = row.px(232);
-                    let frame = [left, top, width, row.px(251) - row.px(64)];
+                    let frame = [left, top, width, row.px(251) - row.px(67)];
                     let size = row.px(32);
-                    let icon = [left + width - row.px(6) - size, row.px(76) - row.px(10), size, size];
+                    let icon = [left + width - row.px(8) - size, row.px(73) - row.px(10), size, size];
                     hud::pin(s, frame, row.px(4), icon)?;
                 }
                 Mark::Veil => hud::veil(s, x + row.px(4), row.px(68), row.px(220), row.px(130))?,
@@ -1362,7 +1409,7 @@ fn framed_pins_preserve_the_card_labels_and_tft_badge() {
             color
         };
         let left = row.hint_space() + row.px(256);
-        let top = row.px(64) - row.px(10);
+        let top = row.px(67) - row.px(10);
         let middle = row.px(148) - row.px(10);
         let sage = 0xffc5e39e;
         for offset in 0..thickness {
@@ -1374,12 +1421,16 @@ fn framed_pins_preserve_the_card_labels_and_tft_badge() {
         for x in [20, 200] {
             assert_eq!(pixel(left + row.px(x), row.px(230) - row.px(10)), 0);
         }
-        let icon_right = left + row.px(232) - row.px(6);
-        let icon_y = row.px(76) - row.px(10) + size / 2;
+        let icon_right = left + row.px(232) - row.px(8);
+        let icon_y = row.px(73) - row.px(10) + size / 2;
         assert_eq!(row.px(32), size);
         assert_eq!(pixel(icon_right - size - 1, icon_y), 0);
         assert_ne!(pixel(icon_right - size / 2, icon_y), 0);
         assert_eq!(pixel(icon_right, icon_y), 0);
+        assert!((0..row.px(8)).any(|x| (0..row.px(8)).any(|y| {
+            let alpha = pixel(left + x, top + y) >> 24;
+            alpha > 0 && alpha < 255
+        })), "rounded corner has partially covered pixels");
 
         assert_eq!(pixel(left + row.px(250), middle) >> 24, 142);
         let last_left = row.hint_space() + row.px(1216);

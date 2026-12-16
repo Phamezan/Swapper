@@ -16,7 +16,9 @@ The Cheat Code fixture matrix covers both icon locations, one to three augments,
 
 Shop marks (R28-D1) frame matched cards with a 3 px sage stroke and 24 px app icon at 1080p. The stroke and icon scale with the detected row. The frame bounds in `shop.rs` are calibrated against the Set 19 shop reference, including clearance above TFT's corner badge. `shop_pin_replay` renders that reference at both 1080p and 1440p with both veil settings.
 
-Augment choice marks (R30-D2) use the Set 19 card title, strip and reroll geometry in `shop/augment.rs`. A client-log choice phase starts scanning. Exact catalog matches on two screen samples confirm each title. The marks reuse TFT Academy grades and static guide carry recommendations. The 1080p and 1440p fixtures use isolated card crops, and `augment_choice_replay` renders the click-through layer offline.
+Augment choice marks (R30-D2) anchor the Set 19 title, grade, carry strip and reroll geometry to the on-screen `Choose One` heading. The client-log phase speeds up sampling. Exact catalog matches on two screen samples confirm each title. Marks reuse TFTAcademy grades and static guide carry recommendations. Four-item anvil choices use the lower `Choose One` heading and show available static TFTAcademy grades under the same Overlay → Items setting as the reference tab. `augment_choice_replay` and `armory_choice_replay` exercise isolated 1080p and 1440p inputs. Recheck both heading positions and row pitches on a set/client update.
+
+The vision corpus records the isolated choice title wells, the four-item armory icon/title row, and typed catalog matches. The potential-opponent capture writes one narrow scoreboard column of template-masked crossed-swords pixels when found. It retains no portraits or text. Check the right-side search bounds and native sword glyph when the scoreboard UI changes.
 
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 

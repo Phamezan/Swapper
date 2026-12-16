@@ -85,12 +85,19 @@ pub(super) struct Meta {
     pub round: Option<(u8, u8)>,
     #[serde(default)]
     pub log: super::client_log::Observation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<[Option<super::choice::Decision>; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swords_origin: Option<[i32; 2]>,
 }
 
 pub(super) struct Sample {
     pub meta: Meta,
     pub shop: Option<RgbImage>,
     pub scene: Option<cheat::Scene>,
+    pub choices: [Option<super::choice::Sample>; 2],
+    pub item_row: Option<image::GrayImage>,
+    pub swords: Option<super::swords::Sample>,
 }
 
 fn inside([x, y, w, h]: [i32; 4], [left, top, right, bottom]: [i32; 4]) -> bool {
@@ -242,6 +249,7 @@ pub(super) struct Writer {
     seq: u64,
     last: [Option<(u64, u8)>; 2],
     picked: [bool; 3],
+    choice_names: [Option<super::choice::Names>; 2],
 }
 
 impl Writer {
@@ -252,12 +260,30 @@ impl Writer {
         fs::create_dir(&dir)?;
         fs::write(dir.join(MARKER), [])?;
         prune_games(root, &dir, GAMES)?;
-        Ok(Self { dir, queue: VecDeque::new(), bytes: 0, limit: GAME_BYTES, seq: 0, last: [None; 2], picked: [false; 3] })
+        Ok(Self { dir, queue: VecDeque::new(), bytes: 0, limit: GAME_BYTES, seq: 0, last: [None; 2], picked: [false; 3],
+            choice_names: Default::default() })
     }
 
     pub(super) fn write(&mut self, sample: Sample) -> io::Result<()> {
-        let Sample { mut meta, shop, scene } = sample;
+        let Sample { mut meta, shop, scene, choices, item_row, swords } = sample;
         let mut files = Vec::new();
+        let mut decisions = [None, None];
+        for (i, (name, sample)) in ["augment-titles", "armory-titles"].into_iter().zip(choices).enumerate() {
+            if let Some(sample) = sample {
+                if self.choice_names[i].as_ref().is_none_or(|old| !std::sync::Arc::ptr_eq(old, &sample.names)) {
+                    fs::write(self.dir.join(format!("{name}-catalog.json")), serde_json::to_vec(&*sample.names)?)?;
+                    self.choice_names[i] = Some(sample.names);
+                }
+                files.push((name, image::DynamicImage::ImageLuma8(sample.titles)));
+                decisions[i] = Some(sample.decision);
+            }
+        }
+        if meta.choices.is_some() || decisions.iter().any(Option::is_some) { meta.choices = Some(decisions); }
+        if let Some(img) = item_row { files.push(("armory-choices", image::DynamicImage::ImageLuma8(img))); }
+        if let Some(swords) = swords {
+            meta.swords_origin = Some(swords.origin);
+            files.push(("scoreboard-swords", image::DynamicImage::ImageRgb8(swords.pixels)));
+        }
         if let Some(img) = shop { files.push(("shop", image::DynamicImage::ImageRgb8(img))); }
         if let Some(scene) = scene {
             if let Some(round) = scene.round { files.push(("round", image::DynamicImage::ImageLuma8(round))); }
@@ -365,9 +391,10 @@ fn retention_removes_oldest_owned_games_and_samples() {
         for i in 0..15 {
             let meta = Meta {
                 ms: i, game: [1920, 1080], context: Context::default(), shop: ShopDecision::default(),
-                scene: None, round: None, log: Default::default(), hud_fields: Some(serde_json::json!({"gold": i})),
+                scene: None, round: None, log: Default::default(), choices: None, swords_origin: None,
+                hud_fields: Some(serde_json::json!({"gold": i})),
             };
-            writer.write(Sample { meta, shop: None, scene: None }).unwrap();
+            writer.write(Sample { meta, shop: None, scene: None, choices: Default::default(), item_row: None, swords: None }).unwrap();
         }
         assert!(writer.bytes <= writer.limit);
         assert!(!writer.dir.join("00000000").exists());

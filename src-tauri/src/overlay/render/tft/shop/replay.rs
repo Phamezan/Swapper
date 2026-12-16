@@ -74,6 +74,30 @@ fn image(dir: &Path, name: &str) -> Option<DynamicImage> {
     path.is_file().then(|| image::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
 }
 
+pub(super) fn replay_choice<const N: usize>(
+    reader: &mut choice::Reader<N>, engine: Option<&OcrEngine>, game: Bounds, layout: choice::Layout,
+    decision: Option<&choice::Decision>, names: Option<&choice::Names>, crop: Option<&DynamicImage>,
+) -> Option<choice::Decision> {
+    let (Some(d), Some(engine), Some(names), Some(crop)) = (decision, engine, names, crop) else {
+        reader.clear();
+        return None;
+    };
+    let rects: [choice::Rect; N] = d.rects.clone().try_into().ok()?;
+    if !rects.iter().all(|&rect| layout.permits(game, rect)) { return None; }
+    let img = crop.to_luma8();
+    if rects.iter().map(|r| r[2]).sum::<i32>() != img.width() as i32
+        || rects.iter().any(|r| r[3] != img.height() as i32) { return None; }
+    let mut x = 0;
+    let seen = std::array::from_fn(|i| {
+        let w = rects[i][2] as u32;
+        let title = imageops::crop_imm(&img, x, 0, w, img.height()).to_image();
+        x += w;
+        choice::read_title(engine, &title, names)
+    });
+    let confirmed = reader.confirm(d.anchor, seen.clone());
+    Some(choice::Decision { anchor: d.anchor, rects: rects.to_vec(), seen: seen.to_vec(), confirmed: confirmed.to_vec() })
+}
+
 fn packed(img: &image::RgbImage) -> Vec<u32> {
     img.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect()
 }
@@ -171,6 +195,12 @@ fn run(root: &Path, out: Option<&Path>) -> Vec<serde_json::Value> {
     let mut detector = cheat::Detector::default();
     let mut tracker = Tracker::default();
     let mut last_size = None;
+    let mut augments = choice::Reader::<3>::default();
+    let mut armory = choice::Reader::<4>::default();
+    let choice_images = ["augment-titles", "armory-titles"];
+    let names = choice_images.map(|name| fs::read(root.join(format!("{name}-catalog.json"))).ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok()).map(std::sync::Arc::new));
+    let mut last_choice = None;
     let mut report = Vec::new();
     for dir in dirs {
         let label = dir.file_name().unwrap().to_string_lossy();
@@ -182,6 +212,8 @@ fn run(root: &Path, out: Option<&Path>) -> Vec<serde_json::Value> {
         if last_size != Some(meta.game) {
             scanner = Scanner { inset: strip.x, ..Default::default() };
             detector = cheat::Detector::default();
+            augments.clear();
+            armory.clear();
             last_size = Some(meta.game);
         }
         let shop = image(&dir, "shop").map_or_else(
@@ -203,16 +235,40 @@ fn run(root: &Path, out: Option<&Path>) -> Vec<serde_json::Value> {
         if let Some(signal) = &signal { tracker.observe(signal.clone(), now); }
         tracker.expire(now);
         let banner = tracker.view(now);
+        let mut choices = None;
+        let crops = choice_images.map(|name| image(&dir, name));
+        if let Some(recorded) = &meta.choices {
+            if last_choice.is_none_or(|last| meta.ms.saturating_sub(last) > 650) {
+                augments.clear();
+                armory.clear();
+            }
+            last_choice = Some(meta.ms);
+            let engine = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref();
+            let aug = replay_choice(&mut augments, engine, game, choice::Layout::Augment,
+                recorded[0].as_ref(), names[0].as_ref(), crops[0].as_ref());
+            let items = replay_choice(&mut armory, engine, game, choice::Layout::Armory,
+                recorded[1].as_ref(), names[1].as_ref(), crops[1].as_ref());
+            choices = Some([aug, items]);
+        }
+        if let Some(out) = out {
+            for (name, crop) in choice_images.into_iter().zip(crops).chain(
+                ["armory-choices", "scoreboard-swords"].map(|name| (name, image(&dir, name)))) {
+                if let Some(crop) = crop { crop.save(out.join(format!("{label}-{name}.png"))).unwrap(); }
+            }
+        }
         if let (Some(r), Some(out)) = (&mut renderer, out) {
             contact_sheet(r, out, &label, &meta, &shop_result, signal.as_ref(),
                 &DynamicImage::ImageRgb8(shop).to_rgba8(), scene.as_ref(), strip,
                 read.as_ref().map(|(row, _)| *row), banner.as_ref());
         }
         report.push(serde_json::json!({
-            "frame": label, "ms": meta.ms, "matches": shop_result == meta.shop && signal == meta.scene && round == meta.round,
+            "frame": label, "ms": meta.ms,
+            "matches": shop_result == meta.shop && signal == meta.scene && round == meta.round && choices == meta.choices,
             "recorded_shop": meta.shop, "replayed_shop": shop_result,
             "recorded_scene": meta.scene, "replayed_scene": signal,
             "recorded_round": meta.round, "replayed_round": round,
+            "recorded_choices": meta.choices, "replayed_choices": choices,
+            "swords_origin": meta.swords_origin,
             "recorded_hud_fields": meta.hud_fields, "banner": banner.map(|view| format!("{:?}", view.mode)),
         }));
     }
@@ -233,10 +289,11 @@ fn corpus_replay() {
     let out = std::env::var_os("SWAPPER_TFT_REPLAY_OUT").map_or_else(
         || std::env::temp_dir().join(format!("swapper-tft-replay-{}", uuid::Uuid::new_v4())), PathBuf::from);
     fs::create_dir_all(&out).unwrap();
-    let report = run(&root, Some(&out));
+    let images = std::env::var_os("SWAPPER_TFT_REPLAY_REPORT_ONLY").is_none();
+    let report = run(&root, images.then_some(out.as_path()));
     fs::write(out.join("report.json"), serde_json::to_vec_pretty(&report).unwrap()).unwrap();
     let matches = report.iter().filter(|row| row["matches"] == true).count();
-    println!("{matches}/{} frames reproduced. Report and PNGs in {}", report.len(), out.display());
+    println!("{matches}/{} frames reproduced. Output in {}", report.len(), out.display());
 }
 
 #[test]

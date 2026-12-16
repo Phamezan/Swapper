@@ -2,7 +2,7 @@ mod cards;
 mod augment;
 pub(super) mod banner;
 pub(super) mod hud;
-pub(super) use augment::augment_layer;
+pub(super) use augment::{augment_layer, item_choice_layer};
 pub(super) use reference::tier_order as augment_tier_order;
 mod controls;
 mod comps;

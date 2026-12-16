@@ -1,6 +1,8 @@
 # TFT vision fixtures
 
-`augment-offer-1.webp` through `augment-offer-3.webp` are isolated name-free card crops from the R30-D2 Doop reference. `augment-carries.webp` contains 20 TFT Academy champion portraits for replay. `augment_choice_replay` composites the three offers at each game resolution and runs title OCR before painting the strips and hover grid.
+`augment-offer-1.webp` through `augment-offer-3.webp` are isolated name-free card crops from the R30-D2 Doop reference. `augment-choose-heading.webp` is the heading from the R29 geometry reference. `augment-carries.webp` contains 20 TFTAcademy champion portraits for replay. `augment_choice_replay` composites the three offers and runs heading and title OCR before painting the strips and hover grid.
+
+`armory-choose-heading.webp` and the plates in `armory-offer-*.webp` are tight crops from an [in-game four-item anvil reference](https://pbs.twimg.com/media/HGRnnLNWQAEE44n.jpg). The artifact names are typeset fixture labels and the icons are the TFTAcademy assets. `armory_choice_replay` composites the four offers and paints static grades at 1080p and 1440p. The scoreboard privacy test composites Riot's crossed-swords silhouette alongside text-like and portrait-like pixels and exports the isolated mask if `SWAPPER_SWORDS_REPLAY_OUT` is set.
 
 `live-xp-2121.png` and `live-title-2292.png` retain only the XP digits and one champion title from the recorded match `00001797414609626356`.
 
@@ -9,3 +11,5 @@
 The two unrelated art fixtures are TFT Academy's [Pandora's Items](https://assets.tftacademy.com/augments/DA_PandorasItemsIIPlus.webp) and [Pentakill Prismatic Tour](https://assets.tftacademy.com/augments/DA_19_PentakillPrismaticTour.webp).
 
 Run the bundled contact sheets with `cargo test --manifest-path src-tauri/Cargo.toml --lib corpus_replay -- --ignored --nocapture`. Set `SWAPPER_TFT_CORPUS` to a recorded timestamp folder to replay ordinary gameplay instead. The command prints the output folder with `report.json` and one PNG per sample. Replay comparison reports differences between recorded and current detector decisions. Recorded decisions are useful context for reviewing the images.
+
+New recordings can include `augment-titles.png`, `armory-titles.png`, `armory-choices.png` and `scoreboard-swords.png`. The replay copies those bounded images next to the contact sheets and runs title OCR and two-read confirmation against the session's static catalog snapshots. The armory row contains only recognised card icons and title wells. The sword column has a black background and stores only template-masked glyph pixels.
