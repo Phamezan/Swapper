@@ -154,9 +154,9 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   </>;
 }
 
-export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin }: {
+export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps" }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
-  onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode;
+  onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string;
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier
@@ -172,7 +172,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onBack(); }
   }}>
     <Button variant="ghost" type="button" className="tft-button tft-back" data-tft-back onClick={onBack}>
-      <ChevronLeft size={14} aria-hidden />Comps
+      <ChevronLeft size={14} aria-hidden />{backLabel}
     </Button>
     <PageHeader
       leading={tierText ? <Tooltip label={tierText}>

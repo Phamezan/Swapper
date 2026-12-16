@@ -88,18 +88,68 @@ export function splitRow(rowPlaces: Places, totalPlaces: Places): Split | null {
   return { with: withStats, without, delta, verdict };
 }
 
-export type SortKey = "proven" | "avg" | "top4" | "win" | "games";
+export type SortKey = "proven" | "avg" | "without" | "delta" | "top4" | "win" | "games" | "share";
+export type Sort = { key: SortKey; ascending: boolean };
 
-const ORDER: Record<SortKey, (row: Summary) => number> = {
-  // The bad end of the likely range: few games push a row down.
-  proven: row => row.high, avg: row => row.avg, top4: row => -row.top4, win: row => -row.win, games: row => -row.games,
-};
+/** Lower placement averages and deltas are better; rates and counts sort high first. */
+export function defaultSortAscending(key: SortKey): boolean {
+  return key === "proven" || key === "avg" || key === "without" || key === "delta";
+}
 
-/** Ranked rows, and the thin ones apart with the most played first. */
-export function rankRows<T extends { stats: Summary }>(rows: T[], sort: SortKey): { solid: T[]; thin: T[] } {
-  const value = ORDER[sort];
+export function toggleSort(current: Sort, key: SortKey): Sort {
+  return current.key === key ? { key, ascending: !current.ascending }
+    : { key, ascending: defaultSortAscending(key) };
+}
+
+function orderRow(sort: Sort) {
+  return (a: { stats: Summary }, b: { stats: Summary }) => {
+    const raw = (row: Summary): number | null => {
+      switch (sort.key) {
+        case "proven": return row.high;
+        case "avg": return row.avg;
+        case "top4": return row.top4;
+        case "win": return row.win;
+        case "games": case "share": return row.games;
+        case "without": case "delta": return null;
+      }
+    };
+    const av = raw(a.stats), bv = raw(b.stats);
+    if (av == null || bv == null) return av == null && bv == null ? b.stats.games - a.stats.games : av == null ? 1 : -1;
+    return (sort.ascending ? av - bv : bv - av) || b.stats.games - a.stats.games;
+  };
+}
+
+/** Ranked rows, and the thin ones apart. Accepts a bare key for the default direction. */
+export function rankRows<T extends { stats: Summary }>(rows: T[], sort: SortKey | Sort): { solid: T[]; thin: T[] } {
+  const order = typeof sort === "string" ? { key: sort, ascending: defaultSortAscending(sort) } : sort;
+  const compare = orderRow(order);
   return {
-    solid: rows.filter(row => row.stats.games >= MIN_GAMES).sort((a, b) => value(a.stats) - value(b.stats)),
-    thin: rows.filter(row => row.stats.games < MIN_GAMES).sort((a, b) => b.stats.games - a.stats.games),
+    solid: rows.filter(row => row.stats.games >= MIN_GAMES).sort(compare),
+    thin: rows.filter(row => row.stats.games < MIN_GAMES).sort(compare),
+  };
+}
+
+/** Sorts answer rows by any ledger column; missing Without/Delta values stay last in both directions. */
+export function sortRows<T extends { places: Places; stats: Summary }>(rows: T[], total: Places, sort: Sort): { solid: T[]; thin: T[] } {
+  const value = (row: T): number | null => {
+    const split = sort.key === "without" || sort.key === "delta" ? splitRow(row.places, total) : null;
+    switch (sort.key) {
+      case "proven": return row.stats.high;
+      case "avg": return row.stats.avg;
+      case "without": return split?.without?.avg ?? null;
+      case "delta": return split?.delta ?? null;
+      case "top4": return row.stats.top4;
+      case "win": return row.stats.win;
+      case "games": case "share": return row.stats.games;
+    }
+  };
+  const compare = (a: T, b: T) => {
+    const av = value(a), bv = value(b);
+    if (av == null || bv == null) return av == null && bv == null ? b.stats.games - a.stats.games : av == null ? 1 : -1;
+    return (sort.ascending ? av - bv : bv - av) || b.stats.games - a.stats.games;
+  };
+  return {
+    solid: rows.filter(row => row.stats.games >= MIN_GAMES).sort(compare),
+    thin: rows.filter(row => row.stats.games < MIN_GAMES).sort(compare),
   };
 }

@@ -38,3 +38,15 @@ export function rollHitChances(input: RollInput): [number, number, number] {
 export function rollSlots(gold: number) {
   return Math.max(0, Math.floor(gold / 2)) * 5;
 }
+
+export const ROLL_BUDGETS = [10, 20, 30, 40, 50] as const;
+
+export type RollBudget = { gold: number; rolls: number; slots: number; chances: [number, number, number] };
+
+/** Copy odds for each preset roll budget from the same starting state. */
+export function rollBudgets(input: Omit<RollInput, "slots">, budgets: readonly number[] = ROLL_BUDGETS): RollBudget[] {
+  return budgets.map(gold => {
+    const slots = rollSlots(gold);
+    return { gold, rolls: slots / 5, slots, chances: rollHitChances({ ...input, slots }) };
+  });
+}

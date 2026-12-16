@@ -34,6 +34,7 @@ export const GAMES = [
       { label: "TFT", pages: [
         { id: "TFT Dashboard", label: "Dashboard", icon: DashboardIcon },
         { id: "TFT Comps", label: "Comps", icon: CompsIcon },
+        { id: "TFT Stats explorer", label: "Stats explorer", icon: TierlistIcon },
         { id: "TFT Tools", label: "Tools", icon: WrenchIcon },
         { id: "TFT Overlay", label: "Overlay", icon: DraftIcon },
       ] },

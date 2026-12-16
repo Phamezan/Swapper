@@ -567,3 +567,72 @@
 @media (prefers-reduced-motion: reduce) {
   .tft-tools button:active:not(:disabled) { transform: none; }
 }
+
+/* R24-B4: target-unit roll odds */
+.tool-odds { display: grid; gap: 14px; min-width: 0; }
+.tool-odds-target, .tool-odds-main, .tool-odds-side {
+  border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1);
+}
+.tool-odds-target { display: grid; gap: 8px; padding: 12px 14px; }
+.tool-odds-target-head { display: flex; align-items: baseline; gap: 8px; }
+.tool-odds-target-head span { color: var(--ui-text-1); font-size: 14px; font-weight: 650; }
+.tool-odds-target-head small { color: var(--ui-text-3); font-size: 12px; }
+.tool-odds-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.tool-odds-units { flex: 1 1 300px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.tool-odds-unit-btn { flex: none; width: 42px; height: 42px; padding: 2px; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); overflow: hidden; cursor: pointer; transition: transform 140ms var(--ui-ease), border-color 120ms ease, box-shadow 120ms ease; }
+.tool-odds-unit-btn .tft-art { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
+.tool-odds-unit-btn:hover { border-color: var(--ui-text-2); }
+.tool-odds-unit-btn[aria-pressed="true"] { border-color: var(--ui-brand); box-shadow: 0 0 0 1px var(--ui-brand-line); }
+.tool-odds-unit-btn:active { transform: scale(.97); }
+.fa-frame .tool-target-picker.fa-picker { flex: none; width: min(220px, 100%); min-height: 36px; padding: 4px 10px 4px 6px; gap: 7px; border-radius: var(--ui-radius-xs); font-size: 13px; }
+.tool-target-picker .tft-art, .tool-level-picker .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; object-fit: cover; }
+.tool-target-picker > span, .tool-level-picker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-odds-body { display: grid; gap: 14px; align-items: start; min-width: 0; }
+.tool-odds-main, .tool-odds-side { min-width: 0; padding: 14px 16px; }
+.tool-odds-main .tool-head { margin: 0 0 12px; }
+.tool-odds-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 14px; }
+.tool-odds-controls .tool-field { min-width: 0; }
+.fa-frame .tool-odds-controls .tool-level-picker.fa-picker { width: 100%; min-height: 38px; padding: 4px 8px; gap: 6px; border-radius: var(--ui-radius-xs); background: var(--ui-well); }
+.tool-odds-controls .tool-level-picker.fa-picker > svg { margin-left: auto; }
+.tool-odds-controls .tool-stepper { min-width: 0; }
+.tool-odds-controls .tool-stepper .tool-stepper-value span { min-width: 0; }
+.tool-odds-main .tool-shop :is(th, td) { padding-inline: 5px; }
+.tool-odds-side { display: grid; gap: 0; }
+.tool-odds-unit { display: flex; align-items: center; gap: 10px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line-1); }
+.tool-odds-art { flex: none; width: 44px; height: 44px; padding: 2px; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); }
+.tool-odds-art .tft-art { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
+.tool-odds-unit > div { display: grid; gap: 1px; min-width: 0; }
+.tool-odds-unit strong { overflow: hidden; color: var(--ui-text-1); font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.tool-odds-unit small { color: var(--ui-text-3); font-size: 12px; }
+.tool-odds-gold { margin-left: auto; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 5px; flex: none; }
+.tool-odds-gold img { width: 18px; height: 18px; object-fit: contain; }
+.tool-odds-gold b { color: var(--ui-text-1); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.tool-odds-gold small { grid-column: 2; color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
+.tool-odds-side .tool-results { margin-top: 12px; padding-top: 0; border-top: 0; gap: 8px; }
+.tool-odds-side .tool-results > div { padding: 11px 12px; }
+.tool-odds-side .tool-results span { font-size: 12px; font-weight: 500; }
+.tool-odds-side .tool-results strong { margin: 4px 0 9px; font-size: 28px; }
+.tool-odds-side .tool-results strong small { font-size: 14px; }
+.tool-odds-side .tool-meter { height: 3px; background: var(--ui-line-2); }
+.tool-odds-side .tool-meter i { background: var(--tool-cost-tone, var(--ui-brand)); }
+.tool-budgets-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 0 8px; }
+.tool-budgets-head h3 { color: var(--ui-text-1); font-size: 15px; font-weight: 650; }
+.tool-budgets-head small { color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
+.tft-tools .tool-budgets { table-layout: fixed; }
+.tft-tools .tool-budgets :is(th, td) { height: 36px; padding-inline: 8px; }
+.tft-tools .tool-budgets thead th { height: 32px; }
+.tft-tools .tool-budgets tr > :first-child { width: 26%; padding-left: 15px; text-align: left; }
+.tft-tools .tool-budgets tbody th { display: table-cell; font-weight: 600; }
+.tool-budgets tbody th img { width: 17px; height: 17px; margin-right: 6px; object-fit: contain; vertical-align: -4px; }
+.tft-tools .tool-budgets tbody td { font-weight: 650; font-variant-numeric: tabular-nums; }
+.tool-odds-foot { margin: 12px 0 0; color: var(--ui-text-3); font-size: 12px; line-height: 1.5; }
+@container (min-width: 1010px) {
+  .tool-odds-body { grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr); gap: 14px; }
+}
+@container (max-width: 760px) {
+  .tool-odds-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-odds-unit-btn, .xp-team-row, .xp-team-open, .xp-swap-option { transition: none; }
+  .tool-odds-unit-btn:active { transform: none; }
+}

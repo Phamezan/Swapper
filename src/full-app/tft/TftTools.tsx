@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus, Swords } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -7,14 +8,15 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { EmblemTables } from "./TftEmblems";
-import { TftExplorer } from "./TftExplorer";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
+import { Art } from "./TftBoard";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, type Assets } from "./model";
-import { rollHitChances, rollSlots } from "./rollOdds";
+import { assetName, orderedBoardUnits, type Assets, type Comp } from "./model";
+import { loadPinnedComp } from "./tftGuideData";
+import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, recipeId, rewardId, type ToolHit } from "./toolsSearch";
 import {
   bundleQty, COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
@@ -36,7 +38,6 @@ type Rating = {
 const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"];
 const TIER_COLORS = ["splus", "s", "a", "b", "c", "d"];
 const GOLD_ICON = "https://assets.tftacademy.com/loot/DA_GoldCoin.png";
-const REROLL_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/reroll_default.png";
 
 function readParam(name: string) {
   return new URLSearchParams(location.search).get(name) ?? "";
@@ -294,77 +295,137 @@ function LevelBadge({ level, active }: { level: number; active?: boolean }) {
   return <span className="tool-level-badge" data-active={active} aria-hidden>{level}</span>;
 }
 
-function useShopInputs() {
+function ShopTable({ assets }: { assets: Assets | null }) {
+  const [pinned, setPinned] = useState<Comp | null | undefined>(undefined);
+  const [unitId, setUnitId] = useState("");
   const [level, setLevel] = useState(8);
-  const [cost, setCost] = useState<(typeof SHOP_COSTS)[number]>(4);
   const [gold, setGold] = useState(40);
   const [owned, setOwned] = useState(0);
   const [taken, setTaken] = useState(0);
-  return { level, setLevel, cost, setCost, gold, setGold, owned, setOwned, taken, setTaken };
-}
+  const [error, setError] = useState("");
 
-function ShopTable(inputs: ReturnType<typeof useShopInputs>) {
-  const { level, setLevel, cost, setCost, gold, setGold, owned, setOwned, taken, setTaken } = inputs;
+  useEffect(() => {
+    let live = true;
+    const load = () => void loadPinnedComp().then(comp => { if (live) { setPinned(comp); setError(""); } },
+      () => { if (live) { setPinned(null); setError("Couldn't read the pinned comp."); } });
+    load();
+    const stop = listen("tft_pinned_comp_cleared", load);
+    return () => { live = false; void stop.then(unlisten => unlisten()).catch(() => {}); };
+  }, []);
+
+  const units = useMemo(() => {
+    if (!pinned) return [];
+    const seen = new Set<string>();
+    return orderedBoardUnits(pinned, assets ?? undefined).filter(unit => {
+      const cost = assets?.champion_costs[unit.api_name];
+      if (cost != null && !(SHOP_COSTS as readonly number[]).includes(cost)) return false;
+      if (seen.has(unit.api_name)) return false;
+      seen.add(unit.api_name);
+      return true;
+    });
+  }, [pinned, assets]);
+
+  useEffect(() => {
+    if (!units.length) { setUnitId(""); return; }
+    setUnitId(current => units.some(unit => unit.api_name === current) ? current
+      : (units.find(unit => unit.api_name === pinned?.main_champion) ?? units[0]).api_name);
+  }, [units, pinned]);
+
+  const target = units.find(unit => unit.api_name === unitId) ?? units[0];
+  const targetId = target?.api_name ?? "";
+  const cost = (assets?.champion_costs[targetId] ?? 4) as (typeof SHOP_COSTS)[number];
+  const costIndex = Math.max(0, (SHOP_COSTS as readonly number[]).indexOf(cost));
   const bag = POOL_ROWS.find(row => row.cost === cost) ?? POOL_ROWS[3];
-  const odds = SHOP_LEVELS.find(row => row.level === level)?.odds[SHOP_COSTS.indexOf(cost)] ?? 0;
-  const costIcon = COST_ICONS[SHOP_COSTS.indexOf(cost)];
-  const rolls = rollSlots(gold) / 5;
-  const chances = rollHitChances({
-    shopChance: (odds ?? 0) / 100,
-    copies: bag.copies,
-    pool: bag.pool,
-    owned,
-    taken,
-    slots: rollSlots(gold),
-  });
-  return <div className="tool-shop-layout">
-    <div>
-      <header className="tool-head tool-shop-head">
-        <div>
-          <h2><LevelBadge level={level} active />Shop odds <span>Level {level} selected</span></h2>
-          <p>Chance that each shop slot rolls a unit of that cost. Select a level to update the calculator.</p>
+  const costIcon = COST_ICONS[costIndex] ?? COST_ICONS[3];
+  const name = target ? assetName(targetId, assets?.champions[targetId]) : "";
+  const odds = SHOP_LEVELS.find(row => row.level === level)?.odds[costIndex] ?? 0;
+  const slots = rollSlots(gold);
+  const rolls = slots / 5;
+  const rollBase = { shopChance: (odds ?? 0) / 100, copies: bag.copies, pool: bag.pool, owned, taken };
+  const chances = rollHitChances({ ...rollBase, slots });
+  const budgets = rollBudgets(rollBase);
+
+  useEffect(() => { setOwned(0); setTaken(0); }, [targetId]);
+
+  if (error) return <Notice tone="error">{error}</Notice>;
+  if (pinned === undefined) return <Skeleton label="Loading pinned comp" rows={4} height={64} />;
+  if (!pinned || !target) return <EmptyState title="Pin a comp to run roll odds">Units from your pinned comp appear here for the shop odds and roll calculator.</EmptyState>;
+
+  return <div className="tool-odds">
+    <section className="tool-odds-target" aria-label="Target unit">
+      <div className="tool-odds-target-head"><span>Target unit</span><small>{pinned.name}</small></div>
+      <div className="tool-odds-target-row">
+        <div className="tool-odds-units" role="group" aria-label={`Units in ${pinned.name}`}>
+          {units.map(unit => {
+            const unitName = assetName(unit.api_name, assets?.champions[unit.api_name]);
+            const unitCost = assets?.champion_costs[unit.api_name];
+            return <Tooltip key={unit.api_name} label={unitName}>
+              <button type="button" className="tool-odds-unit-btn" data-cost={unitCost} aria-pressed={unit.api_name === targetId}
+                aria-label={unitName} onClick={() => setUnitId(unit.api_name)}><Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /></button>
+            </Tooltip>;
+          })}
         </div>
-        <Button variant="ghost" className="tool-open tool-calc-jump" onClick={() => jumpTo("roll-calculator")}>Roll odds calculator <ChevronDown size={14} /></Button>
-        <Sources ids={["TFTAcademy", "MetaTFT"]} />
-      </header>
-      <table className="tool-table tool-shop">
-        <thead><tr>
-          <th>Level</th>
-          {SHOP_COSTS.map((value, index) => <th key={value} data-cost={value}><span className="tool-cost"><img src={COST_ICONS[index]} alt="" />{value}-cost</span></th>)}
-          <th>XP to next</th>
-        </tr><tr className="tool-bag"><th scope="row">Bag size</th>{SHOP_BAG.map((size, i) => <td key={SHOP_COSTS[i]}>{size}<span> copies</span></td>)}<td>—</td></tr></thead>
-        <tbody>{SHOP_LEVELS.map(row => <tr key={row.level} data-selected={row.level === level}>
-          <th scope="row"><Button variant="ghost" className="tool-level" aria-pressed={row.level === level} onClick={() => setLevel(row.level)}><LevelBadge level={row.level} active={row.level === level} />Level {row.level}</Button></th>
-          {row.odds.map((value, index) => <td key={SHOP_COSTS[index]} data-cost={value == null ? undefined : SHOP_COSTS[index]}>{value == null ? "—" : `${value}%`}</td>)}
-          <td>{row.xp == null ? "—" : `${row.xp} XP`}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-    <section id="roll-calculator" tabIndex={-1} className="tool-calc-section" aria-labelledby="tool-calc-title">
-      <h2 id="tool-calc-title"><img src={REROLL_ICON} alt="" />Roll odds calculator</h2>
-      <div className="tool-calc">
-        <div className="tool-controls">
-          <div className="tool-field"><span>Level</span><Picker className="tool-level-picker" label="Level" hideLabel value={String(level)} onChange={value => setLevel(Number(value))}
-            options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
-            trigger={<><LevelBadge level={level} active />Level {level}</>} /></div>
-          <div className="tool-field" role="group" aria-label="Unit cost"><span>Unit cost</span>
-            <div className="tool-tiers tool-costs">{SHOP_COSTS.map((value, i) => <Button variant="ghost" key={value} className="tool-tier" data-cost={value} aria-pressed={value === cost}
-              onClick={() => { if (value !== cost) { setCost(value); setOwned(0); setTaken(0); } }}><img src={COST_ICONS[i]} alt="" />{value}-cost</Button>)}</div>
+        <Picker className="tool-level-picker tool-target-picker" label="Target unit" hideLabel value={targetId} onChange={setUnitId}
+          options={units.map(unit => ({ value: unit.api_name, label: assetName(unit.api_name, assets?.champions[unit.api_name]),
+            icon: <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /> }))}
+          trigger={<><Art id={targetId} asset={assets?.champions[targetId]} /><span>{name}</span></>} />
+      </div>
+    </section>
+
+    <div className="tool-odds-body">
+      <div className="tool-odds-main">
+        <header className="tool-head tool-shop-head">
+          <div><h2><LevelBadge level={level} active />Shop odds</h2></div>
+          <Sources ids={["TFTAcademy", "MetaTFT"]} />
+        </header>
+        <div className="tool-odds-controls">
+          <div className="tool-field"><span>Shop level</span>
+            <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} onChange={value => setLevel(Number(value))}
+              options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
+              trigger={<><LevelBadge level={level} active /><span>Level {level}</span></>} />
           </div>
-        </div>
-        <div className="tool-steppers">
+          <Stepper label="Copies owned" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
+          <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
           <Stepper label="Gold to roll" value={gold} max={100} step={2} unit={`gold, ${rolls} rolls`} icon={GOLD_ICON} onChange={setGold} />
-          <Stepper label="Copies you own" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
-          <Stepper label="Taken by others" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
         </div>
+        <table className="tool-table tool-shop">
+          <thead><tr>
+            <th>Level</th>
+            {SHOP_COSTS.map((value, index) => <th key={value} data-cost={value}><span className="tool-cost"><img src={COST_ICONS[index]} alt="" />{value}-cost</span></th>)}
+            <th>Next level</th>
+          </tr><tr className="tool-bag"><th scope="row">Bag size</th>{SHOP_BAG.map((size, i) => <td key={SHOP_COSTS[i]}>{size}<span> copies</span></td>)}<td>-</td></tr></thead>
+          <tbody>{SHOP_LEVELS.map(row => <tr key={row.level} data-selected={row.level === level}>
+            <th scope="row"><Button variant="ghost" className="tool-level" aria-pressed={row.level === level} onClick={() => setLevel(row.level)}><LevelBadge level={row.level} active={row.level === level} />Level {row.level}</Button></th>
+            {row.odds.map((value, index) => <td key={SHOP_COSTS[index]} data-cost={value == null ? undefined : SHOP_COSTS[index]}>{value == null ? "-" : `${value}%`}</td>)}
+            <td>{row.xp == null ? "-" : `${row.xp} XP`}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+
+      <aside className="tool-odds-side" aria-label="Roll odds for the target unit">
+        <header className="tool-odds-unit" data-cost={cost}>
+          <span className="tool-odds-art"><Art id={targetId} asset={assets?.champions[targetId]} /></span>
+          <div><strong>{name}</strong><small>{cost}-cost</small></div>
+          <span className="tool-odds-gold"><img src={GOLD_ICON} alt="" /><b>{gold} gold</b><small>{rolls} rolls</small></span>
+        </header>
         <div className="tool-results" data-cost={cost} aria-live="polite">
-          {chances.map((chance, index) => <div key={index}><span>Hit {index + 1}+ {index === 0 ? "copy" : "copies"}</span><strong>{chance.toFixed(1)}<small>%</small></strong>
+          {chances.map((chance, index) => <div key={index}>
+            <span>{index + 1}+ {index === 0 ? "copy" : "copies"}</span>
+            <strong>{chance.toFixed(1)}<small>%</small></strong>
             <div className="tool-meter" aria-hidden><i style={{ width: `${chance}%` }} /></div>
           </div>)}
         </div>
-        <p><b>{rolls} rolls, {rollSlots(gold)} shop slots.</b> {bag.units} base {cost}-costs, {bag.copies} copies each, {bag.pool} in the pool. Each hit is bought.</p>
-      </div>
-    </section>
+        <div className="tool-budgets-head"><h3>Compare budgets</h3><small>{slots} slots at {gold} gold</small></div>
+        <table className="tool-table tool-budgets" aria-label="Copy odds by roll budget">
+          <thead><tr><th>Roll gold</th><th>1+ copy</th><th>2+ copies</th><th>3+ copies</th></tr></thead>
+          <tbody>{budgets.map(row => <tr key={row.gold} data-selected={row.gold === gold}>
+            <th scope="row"><img src={GOLD_ICON} alt="" />{row.gold}</th>
+            {row.chances.map((chance, index) => <td key={index}>{chance.toFixed(1)}%</td>)}
+          </tr>)}</tbody>
+        </table>
+        <p className="tool-odds-foot">{bag.copies} {name} copies in a pool of {bag.pool}. Each hit is bought.</p>
+      </aside>
+    </div>
   </div>;
 }
 
@@ -616,8 +677,6 @@ export default function TftTools() {
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
   const [assets, setAssets] = useState<Assets | null>(null);
-  const [assetsFailed, setAssetsFailed] = useState(false);
-  const shop = useShopInputs();
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
@@ -626,7 +685,7 @@ export default function TftTools() {
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
-  useEffect(() => { void invoke<Assets>("tft_assets").then(setAssets, () => setAssetsFailed(true)); }, []);
+  useEffect(() => { void invoke<Assets>("tft_assets").then(setAssets, () => {}); }, []);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);
@@ -675,7 +734,7 @@ export default function TftTools() {
         {markFor(item.id)}{item.title}
       </Button>)}
     </nav>}
-    {tab === "explorer" ? <TftExplorer assets={assets} assetsFailed={assetsFailed} /> : table ? <>
+    {table ? <>
       {table.id !== "shop" && <header className="tool-head">
         <div><h2>
           {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
@@ -691,7 +750,7 @@ export default function TftTools() {
         </nav>}
         {table.id !== "augment-list" && <Sources key={table.id} ids={table.sources} tableId={table.id} />}
       </header>}
-      {table.id === "shop" ? <ShopTable {...shop} />
+      {table.id === "shop" ? <ShopTable assets={assets} />
         : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
         : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
         onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />}

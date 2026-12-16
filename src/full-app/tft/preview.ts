@@ -360,7 +360,7 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_assets: ({ set }: Record<string, unknown>) => {
       if (set === 18 || set === 19) return patchAssets[set];
-      if (params.get("tft-tab") === "explorer") return explorer.catalog;
+      if (params.get("tft-tab") === "explorer" || params.get("page") === "TFT Stats explorer") return explorer.catalog;
       if (params.has("tft-tab")) return { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
       return catalog;
     },
