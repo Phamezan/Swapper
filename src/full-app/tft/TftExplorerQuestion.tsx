@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { ArrowLeftRight, Ban, Check, Plus, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
@@ -255,7 +255,7 @@ export function ItemTargetRow({ question, target, assets, onChange }: {
           onClick={() => onChange({ kind: "unit", id: unit.id })}>
           <Art id={unit.id} asset={assets.champions[unit.id]} /><span>{name}</span>
         </button>;
-        return full ? <Tooltip key={unit.id} label={`${name} already holds three items`}>{button}</Tooltip> : button;
+        return <Fragment key={unit.id}>{full ? <Tooltip label={`${name} already holds three items`}>{button}</Tooltip> : button}</Fragment>;
       })}
       <button type="button" className="xp-target-option is-any" aria-pressed={target.kind === "any"} onClick={() => onChange({ kind: "any" })}>Any unit</button>
     </div>

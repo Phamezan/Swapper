@@ -273,7 +273,11 @@ function plotScale(rows: Summary[], total: Summary): Scale {
 function Range({ stats, scale }: { stats: Summary; scale: Scale }) {
   const at = (value: number) => (value - scale.from) / (scale.to - scale.from);
   return <Tooltip label={`Likely between ${place(stats.low)} and ${place(stats.high)}`}>
-    <div className="xp-range" style={{ "--low": at(stats.low), "--high": at(stats.high), "--avg": at(stats.avg), "--base": at(scale.base) } as CSSProperties}><i /><b /></div>
+    <div className="xp-range-wrap">
+      <span>{place(stats.low)}</span>
+      <div className="xp-range" style={{ "--low": at(stats.low), "--high": at(stats.high), "--avg": at(stats.avg), "--base": at(scale.base) } as CSSProperties}><i /><b /></div>
+      <span>{place(stats.high)}</span>
+    </div>
   </Tooltip>;
 }
 
