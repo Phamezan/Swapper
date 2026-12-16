@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Same pinned-comp invoke/listen contract as the Comps page. */
+/** Shared pinned-comp invoke/listen contract for the Comps page, Teams tab and Tools odds. */
 export function useTftPin() {
   const revision = useRef(0);
   const pending = useRef(false);
