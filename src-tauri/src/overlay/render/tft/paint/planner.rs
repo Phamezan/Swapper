@@ -1,6 +1,9 @@
 use super::*;
 use crate::tft::items::{alt_build_carries, carry_items, is_thiefs_gloves};
 
+// Mutes inactive units: unmatched in the roster, or at their star target.
+const DIM: u32 = 0xb70b0b0d;
+
 pub(super) fn metal(tone: u8) -> (u8, u32) {
     match tone {
         6 => (5, 0xffcfe9f2),
@@ -41,6 +44,7 @@ impl Canvas<'_> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
         if !self.panel.playable(&u.api_name) { return Ok(()); }
+        if edit && self.panel.reached(u) { self.polygon(self.rect(b), DIM)?; }
         let stars = u.stars.filter(|&s| s > 0).map(|s| i32::from(s.clamp(1, 4)));
         // In staggered rows the portrait tips interlock. Reserve disjoint
         // horizontal bands for badges, including the item outline.
@@ -316,6 +320,7 @@ impl Canvas<'_> {
             self.wash([x, y, 140, height], (color & 0xffffff) | 0x87000000, 0x18000000, true)?;
             self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
             self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
+            if p.reached(u) { self.polygon(self.rect([x+7, y+8, 29, 32]), DIM)?; }
             self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
             let alt_items = p.guide.as_ref().and_then(|g| carry_items(g, &u.api_name, true));
             if alt_carries.contains(&u.api_name) && alt_items.is_some() {
@@ -430,7 +435,7 @@ impl Canvas<'_> {
             self.icon(inset(b, 2), id)?;
             self.lock(b, id)?;
             if !matched && !hot {
-                self.slab(b, 5, 0xb70b0b0d, None)?;
+                self.slab(b, 5, DIM, None)?;
             }
         }
         Ok(())

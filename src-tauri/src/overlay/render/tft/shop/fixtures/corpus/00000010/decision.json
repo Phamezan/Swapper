@@ -1,0 +1,64 @@
+{
+  "ms": 2860,
+  "game": [
+    2560,
+    1440
+  ],
+  "context": {
+    "roster": [
+      [
+        "kat",
+        "Katarina"
+      ],
+      [
+        "kayn",
+        "Kayn"
+      ],
+      [
+        "olaf",
+        "Olaf"
+      ],
+      [
+        "zoe",
+        "Zoe"
+      ]
+    ],
+    "pins": [
+      "zoe"
+    ],
+    "marks": true,
+    "veil": true,
+    "xp": true,
+    "show": true
+  },
+  "shop": {
+    "offers": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "marks": [
+      "None",
+      "None",
+      "None",
+      "None",
+      "None"
+    ],
+    "hud": {
+      "level": 4,
+      "xp": 2,
+      "goal": 10,
+      "gold": 2,
+      "buy": true
+    },
+    "hint": {
+      "cost": 8,
+      "gold": 2
+    }
+  },
+  "hud_fields": null,
+  "scene": null,
+  "round": null
+}

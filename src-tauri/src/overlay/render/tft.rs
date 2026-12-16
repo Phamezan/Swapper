@@ -1306,6 +1306,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let mut window = GameWindow::default();
     let mut shop = shop::Live::default();
     let mut recorder = None;
+    let mut client_log = None;
     let mut cheat = cheat::Live::default();
     let mut shop_clear = false;
     let mut last = None;
@@ -1331,6 +1332,14 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         let mut game = window.active(unsafe { GetForegroundWindow() });
         let active = game;
+        // Read even while unfocused, so a new match or a star-up is not missed.
+        if window.verified.is_none() {
+            client_log = None;
+        } else if client_log.is_none() {
+            client_log = shop::ClientLog::start();
+        }
+        let logged = client_log.as_mut().map(shop::ClientLog::poll).unwrap_or_default();
+        dirty |= panel.log_stars(logged.new_match, &logged.stars);
         if PREVIEW && game.is_none() {
             game = last.or_else(|| Some(desktop()));
         }
@@ -1439,7 +1448,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             }
         }
         let recording = recorder.as_ref().filter(|_| settings.vision_recording).map(|(_, handle)| handle);
-        shop.poll(target, &panel, dirty, shop_clear, recording);
+        shop.poll(target, &panel, dirty, shop_clear, recording, logged);
         for signal in shop.drain_cheat() {
             cheat.observe(signal, Instant::now());
         }

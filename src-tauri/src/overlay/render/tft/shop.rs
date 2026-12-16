@@ -1,12 +1,14 @@
 //! Player shop and XP HUD. A vanished offer cannot prove a purchase, and a
 //! purchase cannot prove a merge. Only use direct, own-view star evidence.
 mod cheat;
+mod client_log;
 mod corpus;
 mod diagnostic;
 mod icon;
 #[cfg(test)]
 mod replay;
 
+pub(super) use client_log::ClientLog;
 pub(super) use corpus::Recorder;
 
 // Changed offers can appear just after a scan.
@@ -16,7 +18,7 @@ const SCENE_POLL: Duration = Duration::from_millis(250);
 use super::{
     Bounds, Renderer, Duration, Instant, mpsc,
     paint::hud,
-    plan::Panel,
+    plan::{star_target, Panel},
     vision::{normalize, read},
 };
 #[cfg(test)]
@@ -43,8 +45,7 @@ fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
         return Mark::None;
     }
     if let Some(unit) = panel.units.iter().find(|u| u.api_name == id) {
-        let target = if unit.stars == Some(3) { 3 } else { 2 };
-        if !panel.done.contains(id) && !own_stars.is_some_and(|s| s >= target && s <= 3) {
+        if !panel.reached(unit) && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3) {
             return Mark::Pin;
         }
     }
@@ -134,9 +135,13 @@ fn targets_require_direct_evidence_and_respect_corrections() {
     p.act(Action::Cell(1), None, false);
     assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Pin);
     assert_eq!(mark(&p, Some("a"), Some(3)), Mark::Veil);
-    p.done.insert("a".into());
+    // The client's star-up counts once it meets the target (3 here).
+    assert!(p.log_stars(false, &[("a".into(), 2)]));
+    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
+    p.log_stars(false, &[("a".into(), 3)]);
     assert_eq!(mark(&p, Some("a"), None), Mark::Veil);
-    p.done.clear();
+    assert!(super::Panel::reached(&p, &p.units[0]));
+    p.log_stars(true, &[]);
     assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
     p.settings.shop_marks = false;
     assert_eq!(mark(&p, Some("a"), None), Mark::None);
@@ -415,6 +420,8 @@ struct Scanner {
     previous: Reading,
     confirmed_hud: Option<Hud>,
     cache: [Option<(GrayImage, String)>; 9],
+    /// Where the HUD last read in full, for when the cards are covered.
+    held: Option<(Row, Hud)>,
 }
 
 impl Scanner {
@@ -430,7 +437,7 @@ impl Scanner {
             self.confirmed_hud = None;
             self.cache = Default::default();
         }
-        let row = row?;
+        let Some(row) = row else { return self.covered(engine, pixels, width, xp) };
         // Never wait for Windows OCR to finish before clearing a rerolled slot.
         let titles: [_; 5] = std::array::from_fn(|i| marks.then(|| row.crop(pixels, width, title(i), false)).flatten());
         let changed = std::array::from_fn(|i| {
@@ -465,10 +472,7 @@ impl Scanner {
         let mut d = Decision { room, xp_enabled: xp, marks_enabled: marks, ..Default::default() };
         if xp && room {
             d.level = get(0, LEVEL, true).and_then(|v| v.parse().ok());
-            d.bar = get(1, XP, false).and_then(|v| {
-                let (xp, goal) = v.split_once('/')?;
-                Some([xp.trim().parse().ok()?, goal.trim().parse().ok()?])
-            });
+            d.bar = get(1, XP, false).and_then(|v| parse_bar(&v));
             d.gold = get(2, GOLD, true).and_then(|v| v.parse().ok());
             d.buy_label = get(3, BUY, false).is_some_and(|v| normalize(&v) == "buy xp");
             d.bright = row.crop(pixels, width, BUY, false)?.as_raw().iter().any(|&v| v > 150);
@@ -492,8 +496,29 @@ impl Scanner {
             self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
         });
         self.previous.names.clone_from(&names);
+        if let Some(hud) = self.confirmed_hud { self.held = Some((row, hud)); }
         Some((row, Reading { names, hud: self.confirmed_hud }))
     }
+
+    /// Dragging a unit swaps the cards for the sell panel, but the level and XP
+    /// strip stays. Keep the hint while that strip reads, with the last gold.
+    fn covered(&mut self, engine: &OcrEngine, pixels: &[u32], width: usize, xp: bool) -> Option<(Row, Reading)> {
+        let (row, last) = self.held.filter(|_| xp)?;
+        let crop = |rect| row.crop(pixels, width, rect, false);
+        let hud = (|| {
+            let [xp, goal] = parse_bar(&field(engine, &crop(XP)?)?)?;
+            let level = crop(LEVEL).and_then(|c| number(engine, &c)).unwrap_or(last.level);
+            let hud = Hud { level, xp, goal, ..last };
+            hud.cost().map(|_| hud)
+        })()?;
+        self.held = Some((row, hud));
+        Some((row, Reading { hud: Some(hud), ..Default::default() }))
+    }
+}
+
+fn parse_bar(text: &str) -> Option<[usize; 2]> {
+    let (xp, goal) = text.split_once('/')?;
+    Some([xp.trim().parse().ok()?, goal.trim().parse().ok()?])
 }
 
 #[test]
@@ -599,12 +624,30 @@ pub(super) struct Live {
     drawn: Option<Display>,
     layer: Option<Renderer>,
     cheat: Vec<super::cheat::Signal>,
+    // Log findings waiting for the next job.
+    bought: Vec<Instant>,
+    observed: client_log::Observation,
+    scan: bool,
+    rescan: bool,
+    scouting: bool,
+    /// The frame in flight predates a buy: drop it.
+    stale: bool,
 }
 
 struct Job {
     marks: bool,
     xp: bool,
     record: Option<(Recorder, corpus::Context)>,
+    log: client_log::Observation,
+    scan: bool,
+    rescan: bool,
+    scouting: bool,
+}
+
+fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
+    let c = panel.catalog.as_ref()?;
+    identify(c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
+        .map(|(id, a)| (id.as_str(), a.name.as_str())), name)
 }
 
 fn read_frame(
@@ -658,9 +701,17 @@ fn watch(
     let mut detector = cheat::Detector::default();
     let mut last_scene: Option<Instant> = None;
     let mut last_record: Option<Instant> = None;
-    while let Ok(Job { marks, xp, record }) = jobs.recv() {
+    let mut delays = Vec::new();
+    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting }) = jobs.recv() {
         let start = Instant::now();
-        let scene_due = last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL);
+        // Re-read every slot name after a buy, even if its pixels look unchanged.
+        if rescan { scanner.cache[4..].fill(None); }
+        delays.append(&mut log.delays);
+        if record.is_none() { delays.clear(); }
+        // Another player's board and augments are on screen while scouting.
+        if scouting { detector.pause_shop(); }
+        let scene_due = !scouting && (scan || log.purchases > 0
+            || last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL));
         let record_due = record.is_some() && (scene_due
             || last_record.is_none_or(|last| start.duration_since(last) >= Duration::from_millis(120)));
         let captured = (|| {
@@ -680,6 +731,7 @@ fn watch(
         let focused = active();
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
+        let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         if debug {
             if let Some((_, reading)) = &frame {
                 diagnostic::record(game, strip, &scanner, reading, &pixels);
@@ -698,6 +750,7 @@ fn watch(
                         hud_fields: frame.as_ref().and_then(|_| serde_json::to_value(&scanner.decision).ok()),
                         scene: None,
                         round: None,
+                        log: Default::default(),
                     },
                     shop: None,
                     scene: None,
@@ -713,7 +766,7 @@ fn watch(
             if let Some(scene) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)
                 .filter(|_| active()).and_then(|full| cheat::Scene::sample(game, &full))
             {
-                let signal = detector.observe(&engine, game, &scene, strip, &pixels, cheat_start);
+                let signal = detector.observe(&engine, game, &scene, strip, &pixels, cheat_start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
                     eprintln!("TFT vision timing: capture={:.2}ms shop={:.2}ms scene={:.2}ms stage={:?} presence={:?}",
@@ -723,6 +776,7 @@ fn watch(
                 if let Some((_, sample)) = &mut recording {
                     sample.meta.scene = Some(signal.clone());
                     sample.meta.round = detector.round_label();
+                    sample.meta.log = log.clone();
                     sample.scene = Some(corpus::mask_scene(game, scene, detector.verified_round()));
                 }
                 if tx.send(Update::Cheat(signal)).is_err() { break; }
@@ -730,15 +784,17 @@ fn watch(
         }
         if let Some((recorder, mut sample)) = recording {
             last_record = Some(start);
-            sample.shop = scanner.last.and_then(|row| corpus::masked_shop(game, strip, &pixels, row));
+            sample.meta.log.delays = std::mem::take(&mut delays);
+            sample.shop = scanner.last.and_then(|row| corpus::masked_shop(game, strip, &pixels, row))
+                .or_else(|| covered.and_then(|row| corpus::masked_hud(game, strip, &pixels, row)));
             recorder.submit(sample);
         }
     }
 }
 
 impl Live {
-    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>) {
-        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show, recorder)).is_none() {
+    pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>, log: client_log::Update) {
+        if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show, recorder, log)).is_none() {
             *self = Self { failed: true, ..Self::default() };
         }
     }
@@ -747,7 +803,7 @@ impl Live {
         std::mem::take(&mut self.cheat)
     }
 
-    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>) {
+    fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>, update: client_log::Update) {
         let marks = panel.settings.shop_marks && !panel.units.is_empty();
         let xp = panel.settings.xp_helper;
         if self.target != target {
@@ -769,6 +825,25 @@ impl Live {
         }
         let (Some(requests), Some(results)) = (&self.requests, &self.results) else { return };
         let mut changed = dirty;
+        changed |= self.scouting != update.scouting;
+        self.scouting = update.scouting;
+        self.observed.choosing = update.choosing;
+        self.observed.delays.extend(update.delays);
+        self.scan |= update.scan_scene;
+        for purchase in update.purchases {
+            self.bought.push(purchase.when);
+            self.rescan = true;
+            self.stale |= self.pending;
+            if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
+                // Which copy was bought is unknown: clear them all, the rescan restores the rest.
+                for name in &mut reading.names {
+                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit.as_str()) {
+                        *name = None;
+                        changed = true;
+                    }
+                }
+            }
+        }
         let disconnected = loop {
             let update = match results.try_recv() {
                 Ok(update) => update,
@@ -785,7 +860,7 @@ impl Live {
                 }
                 Update::Frame(result) => {
                     self.pending = false;
-                    self.reading = result;
+                    if !std::mem::take(&mut self.stale) || result.is_none() { self.reading = result; }
                 }
                 Update::Cheat(signal) => {
                     self.cheat.push(signal);
@@ -795,9 +870,18 @@ impl Live {
         };
         if disconnected {
             changed |= self.reading.take().is_some();
-        } else if !self.pending && self.sent.is_none_or(|t| t.elapsed() >= SHOP_POLL) {
+        } else if !self.pending && (self.rescan || !self.bought.is_empty()
+            || self.sent.is_none_or(|t| t.elapsed() >= SHOP_POLL))
+        {
             let record = recorder.map(|r| (r.clone(), corpus::Context::from_panel(panel, show)));
-            self.pending = requests.send(Job { marks, xp, record }).is_ok();
+            self.bought.retain(|when| when.elapsed() <= client_log::MAX_BUY_AGE);
+            let log = client_log::Observation {
+                purchases: self.bought.len().min(u8::MAX.into()) as u8,
+                ..std::mem::take(&mut self.observed)
+            };
+            self.bought.clear();
+            let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
+            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting }).is_ok();
             self.sent = Some(Instant::now());
         }
         if !show {
@@ -806,7 +890,8 @@ impl Live {
             return;
         }
         if !changed { return; }
-        let next = self.reading.as_ref().and_then(|(row, reading)| Display::new(*row, reading, panel));
+        let next = self.reading.as_ref().filter(|_| !self.scouting)
+            .and_then(|(row, reading)| Display::new(*row, reading, panel));
         if next == self.drawn { return; }
         if diagnostic::enabled() {
             eprintln!("TFT vision: layer xp={} marks={:?}", next.is_some_and(|d| d.hint.is_some()), next.map(|d| d.marks));
@@ -839,12 +924,88 @@ fn live_retains_xp_during_slow_reads_and_clears_on_fresh_absence() {
         ..Default::default()
     };
     let panel = Panel::default();
-    live.poll_inner(None, &panel, false, false, None);
+    live.poll_inner(None, &panel, false, false, None, Default::default());
     let (row, reading) = live.reading.as_ref().unwrap();
     assert_eq!(Display::new(*row, reading, &panel).unwrap().hint, Some(Hint { cost: 8, gold: 3 }));
     tx.send(Update::Frame(None)).unwrap();
-    live.poll_inner(None, &panel, false, false, None);
+    live.poll_inner(None, &panel, false, false, None, Default::default());
     assert!(live.reading.is_none());
+}
+
+#[test]
+fn the_xp_hint_survives_the_sell_panel_while_dragging() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let (pixels, _) = fixture(2150, 1440);
+    let mut scanner = Scanner::default();
+    let mut scan = |pixels: &[u32]| scanner.scan(&engine, pixels, 2150, true, true).map(|(_, reading)| reading);
+    scan(&pixels).unwrap();
+    let shop = scan(&pixels).unwrap().hud;
+    assert_eq!(shop.and_then(Hud::cost), Some(8));
+
+    // Only the level and XP strip stays; the sell panel hides the rest.
+    let row = Row::find(&pixels, 2150).unwrap();
+    let mut drag = vec![0; pixels.len()];
+    for [x, y, w, h] in [LEVEL, XP] {
+        for dy in 0..row.px(h) {
+            let start = ((row.y + row.px(y) + dy) * 2150 + row.x + row.px(x)) as usize;
+            let end = start + row.px(w) as usize;
+            drag[start..end].copy_from_slice(&pixels[start..end]);
+        }
+    }
+    assert!(Row::find(&drag, 2150).is_none());
+    for _ in 0..3 {
+        let held = scan(&drag).unwrap();
+        assert_eq!(held.hud, shop);
+        assert!(held.names.iter().all(Option::is_none));
+    }
+    // Strip gone too (scouting, carousel, end of game).
+    assert!(scan(&vec![0; pixels.len()]).is_none());
+}
+
+#[test]
+fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
+    let (requests, jobs) = mpsc::channel();
+    let (tx, results) = mpsc::channel();
+    let panel = pin_fixture_panel();
+    let row = Row { x: 200, y: 860, span: 837 };
+    let names = ["Zoe", "Kayn", "Zoe", "Olaf", "Katarina"].map(|n| Some(n.to_string()));
+    let reading = Reading { names, hud: None };
+    let mut live = Live {
+        requests: Some(requests),
+        results: Some(results),
+        pending: true,
+        sent: Some(Instant::now()),
+        reading: Some((row, reading.clone())),
+        ..Default::default()
+    };
+    // The catalog id is what the log names.
+    let mut panel = panel;
+    let zoe = panel.catalog.as_mut().unwrap().assets.champions.remove("zoe").unwrap();
+    panel.catalog.as_mut().unwrap().assets.champions.insert("DA_Zoe19".into(), zoe);
+    panel.catalog.as_mut().unwrap().assets.champion_costs.insert("DA_Zoe19".into(), 1);
+    let traits = panel.catalog.as_ref().unwrap().champion_traits["zoe"].clone();
+    panel.catalog.as_mut().unwrap().champion_traits.insert("DA_Zoe19".into(), traits);
+
+    let bought = client_log::ClientLog::fake(&[client_log::line(0, &client_log::buy("DA_Zoe19"))]).poll();
+    live.poll_inner(None, &panel, false, false, None, bought);
+    let cleared = [None, Some("Kayn"), None, Some("Olaf"), Some("Katarina")];
+    assert_eq!(live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref()), cleared);
+    assert!(jobs.try_recv().is_err());
+
+    // The frame captured before the buy must not restore the pins.
+    tx.send(Update::Frame(Some((row, reading)))).unwrap();
+    live.poll_inner(None, &panel, false, false, None, Default::default());
+    assert_eq!(live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref()), cleared);
+    let job = jobs.try_recv().unwrap();
+    assert!(job.rescan && !job.scouting);
+    assert_eq!(job.log.purchases, 1);
+
+    live.pending = false;
+    let scouting = client_log::ClientLog::fake(&[client_log::line(0, &client_log::augment([1, 0, 0, 0, 1, 0]))]).poll();
+    live.sent = None;
+    live.poll_inner(None, &panel, false, false, None, scouting);
+    let job = jobs.try_recv().unwrap();
+    assert!(job.scouting && !job.rescan && job.log.purchases == 0);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -870,11 +1031,7 @@ struct Display {
 impl Display {
     fn new(row: Row, reading: &Reading, panel: &Panel) -> Option<Self> {
         let marks = reading.names.each_ref().map(|name| {
-            let id = name.as_ref().and_then(|name| {
-                let c = panel.catalog.as_ref()?;
-                identify(c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
-                    .map(|(id, a)| (id.as_str(), a.name.as_str())), name)
-            });
+            let id = name.as_ref().and_then(|name| shop_id(panel, name));
             mark(panel, id, None)
         });
         let hint = reading.hud.filter(|_| panel.settings.xp_helper).and_then(Hint::from_hud);
