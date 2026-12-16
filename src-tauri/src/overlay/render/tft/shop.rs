@@ -1053,8 +1053,8 @@ impl Display {
         Bounds {
             x: row.x - hint_w,
             y: row.y + row.px(10),
-            width: row.px(1448) + hint_w,
-            height: row.px(198),
+            width: row.px(1450) + hint_w,
+            height: row.px(253) - row.px(10),
         }
     }
 
@@ -1066,7 +1066,16 @@ impl Display {
             let x = hint_w + row.px(258 + i as i32 * 240);
             match mark {
                 Mark::None => (),
-                Mark::Pin => hud::pin(s, x, row.px(64), row.scale())?,
+                Mark::Pin => {
+                    // The native TFT badge can rise above the card's artwork.
+                    let left = hint_w + row.px(256 + i as i32 * 240);
+                    let top = row.px(64) - row.px(10);
+                    let width = row.px(232);
+                    let frame = [left, top, width, row.px(251) - row.px(64)];
+                    let size = row.px(32);
+                    let icon = [left + width - row.px(6) - size, row.px(76) - row.px(10), size, size];
+                    hud::pin(s, frame, row.px(4), icon)?;
+                }
                 Mark::Veil => hud::veil(s, x + row.px(4), row.px(68), row.px(220), row.px(130))?,
             }
         }
@@ -1203,32 +1212,65 @@ fn shop_probe() {
 }
 
 #[test]
-fn pins_stay_in_the_corner_and_balance_requires_enough_gold() {
-    let row = Row { x: -20000, y: -20000, span: 837 };
-    let mut layer = None;
+fn framed_pins_preserve_the_card_labels_and_tft_badge() {
+    let mut renderer = Renderer::new().unwrap();
     let panel = Panel::default();
-    let mut display = Display {
-        row,
-        marks: [Mark::Pin, Mark::Veil, Mark::None, Mark::None, Mark::None],
-        hint: None,
-    };
-    for gold in [20, 52] {
-        display.hint = Some(Hint { cost: 28, gold });
-        display.show(&mut layer, &panel).unwrap();
-        let surface = layer.as_ref().unwrap().surface.as_ref().unwrap();
-        let alpha = |x, y| {
+    for (span, thickness, size) in [(837, 3, 24), (1116, 4, 32)] {
+        let row = Row { x: 0, y: 0, span };
+        let display = Display {
+            row,
+            marks: [Mark::Pin, Mark::Veil, Mark::None, Mark::None, Mark::Pin],
+            hint: None,
+        };
+        let surface = super::layer_surface(&mut renderer, display.bounds()).unwrap();
+        display.paint(surface, &panel).unwrap();
+        let pixel = |x, y| {
             let mut color = 0;
             unsafe { super::status(GdipBitmapGetPixel(surface.image, x, y, &mut color)).unwrap(); }
+            color
+        };
+        let left = row.hint_space() + row.px(256);
+        let top = row.px(64) - row.px(10);
+        let middle = row.px(148) - row.px(10);
+        let sage = 0xffc5e39e;
+        for offset in 0..thickness {
+            assert_eq!(pixel(left + offset, middle), sage);
+            assert_eq!(pixel(left + row.px(115), top + offset), sage);
+        }
+        assert_ne!(pixel(left + thickness, middle), sage);
+        assert_eq!(pixel(left + row.px(12), row.px(74) - row.px(10)), 0);
+        for x in [20, 200] {
+            assert_eq!(pixel(left + row.px(x), row.px(230) - row.px(10)), 0);
+        }
+        let icon_right = left + row.px(232) - row.px(6);
+        let icon_y = row.px(76) - row.px(10) + size / 2;
+        assert_eq!(row.px(32), size);
+        assert_eq!(pixel(icon_right - size - 1, icon_y), 0);
+        assert_ne!(pixel(icon_right - size / 2, icon_y), 0);
+        assert_eq!(pixel(icon_right, icon_y), 0);
+
+        assert_eq!(pixel(left + row.px(250), middle) >> 24, 142);
+        let last_left = row.hint_space() + row.px(1216);
+        assert_eq!(pixel(last_left + row.px(232) - 1, middle), sage);
+        assert_eq!(pixel(last_left + row.px(115), row.px(251) - row.px(10) - 1), sage);
+    }
+}
+
+#[test]
+fn xp_balance_requires_enough_gold() {
+    let row = Row { x: 0, y: 0, span: 837 };
+    let mut renderer = Renderer::new().unwrap();
+    for gold in [20, 52] {
+        let display = Display { row, marks: [Mark::None; 5], hint: Some(Hint { cost: 28, gold }) };
+        let surface = super::layer_surface(&mut renderer, display.bounds()).unwrap();
+        display.paint(surface, &Panel::default()).unwrap();
+        let alpha = |y| {
+            let mut color = 0;
+            unsafe { super::status(GdipBitmapGetPixel(surface.image, 100, y, &mut color)).unwrap(); }
             color >> 24
         };
-        let x = row.hint_space() + row.px(258);
-        let y = row.px(64);
-        assert_eq!(alpha(x + 16, y + 16), 255);
-        assert_eq!(alpha(x + 28, y + 16), 0);
-        assert_eq!(alpha(x + 70, y + 70), 0);
-        assert_eq!(alpha(x + 250, y + 70), 142);
-        assert!(alpha(100, 15) > 0);
-        assert_eq!(alpha(100, 46) > 0, gold >= 28);
+        assert!(alpha(15) > 0);
+        assert_eq!(alpha(46) > 0, gold >= 28);
     }
 }
 

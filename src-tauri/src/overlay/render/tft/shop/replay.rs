@@ -24,20 +24,24 @@ fn pixels(s: &super::super::Surface) -> RgbaImage {
     })
 }
 
+fn paint_shop(r: &mut Renderer, shop: &RgbaImage, strip: Bounds, display: Display) -> RgbaImage {
+    let b = display.bounds();
+    let surface = super::super::layer_surface(r, b).unwrap();
+    display.paint(surface, &Panel::default()).unwrap();
+    let mut painted = shop.clone();
+    imageops::overlay(&mut painted, &pixels(surface), (b.x - strip.x) as i64, (b.y - strip.y) as i64);
+    painted
+}
+
 fn contact_sheet(
     r: &mut Renderer, out: &Path, label: &str, meta: &corpus::Meta,
     decided: &corpus::ShopDecision, signal: Option<&Signal>, shop: &RgbaImage,
     scene: Option<&cheat::Scene>, strip: Bounds, row: Option<Row>, banner: Option<&View>,
 ) {
     let panel = Panel::default();
-    let mut painted = shop.clone();
-    if let Some(row) = row {
-        let display = Display { row, marks: decided.marks, hint: decided.hint };
-        let b = display.bounds();
-        let surface = super::super::layer_surface(r, b).unwrap();
-        display.paint(surface, &panel).unwrap();
-        imageops::overlay(&mut painted, &pixels(surface), (b.x - strip.x) as i64, (b.y - strip.y) as i64);
-    }
+    let painted = row.map_or_else(|| shop.clone(), |row| {
+        paint_shop(r, shop, strip, Display { row, marks: decided.marks, hint: decided.hint })
+    });
 
     let w = 1280;
     let h = 530;
@@ -169,4 +173,58 @@ fn corpus_replay() {
     fs::write(out.join("report.json"), serde_json::to_vec_pretty(&report).unwrap()).unwrap();
     let matches = report.iter().filter(|row| row["matches"] == true).count();
     println!("{matches}/{} frames reproduced. Report and PNGs in {}", report.len(), out.display());
+}
+
+#[test]
+#[ignore = "Render the isolated shop reference with the native pin layer at 1080p and 1440p"]
+fn shop_pin_replay() {
+    let out = std::env::var_os("SWAPPER_TFT_REPLAY_OUT").map_or_else(
+        || std::env::temp_dir().join(format!("swapper-shop-pin-{}", uuid::Uuid::new_v4())), PathBuf::from);
+    fs::create_dir_all(&out).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    let engine = OnceLock::new();
+    for (width, height) in [(1920, 1080), (2560, 1440)] {
+        let strip = capture_strip(Bounds { x: 0, y: 0, width, height });
+        let (source, _) = fixture(strip.width as u32, height as u32);
+        let shop = RgbaImage::from_fn(strip.width as u32, strip.height as u32, |x, y| {
+            let [_, r, g, b] = source[(y * strip.width as u32 + x) as usize].to_be_bytes();
+            Rgba([r, g, b, 255])
+        });
+        let mut scanner = Scanner::default();
+        let (row, reading) = read_frame(&mut scanner, &engine, strip, &source, true, false).unwrap();
+        let mut panel = pin_fixture_panel();
+        panel.units.clear();
+        for (i, id) in ["kayn", "olaf", "kat"].into_iter().enumerate() {
+            panel.act(Action::Add(id.into()), Some(i as u8), false);
+        }
+        let mut layers = vec![shop.clone()];
+        for veil in [false, true] {
+            panel.settings.shop_veil = veil;
+            let display = Display::new(row, &reading, &panel).unwrap();
+            assert_eq!(display.marks, [if veil { Mark::Veil } else { Mark::None }, Mark::Pin, Mark::Pin, Mark::None, Mark::Pin]);
+            layers.push(paint_shop(&mut renderer, &shop, strip, display));
+        }
+
+        let left = (row.x - strip.x) as u32;
+        let top = (row.y - strip.y + row.px(55)) as u32;
+        let w = row.px(1460) as u32;
+        let h = row.px(205) as u32;
+        let sheet = Bounds { x: 0, y: 0, width: w as i32 + 32, height: (h as i32 + 40) * 3 + 16 };
+        let s = super::super::layer_surface(&mut renderer, sheet).unwrap();
+        unsafe { super::super::status(GdipGraphicsClear(s.graphics, 0xff131316)).unwrap(); }
+        let font = s.tft_text.as_ref().unwrap();
+        for (i, label) in ["Shop fixture", "Framed pins · Veil off", "Framed pins · Veil on"].into_iter().enumerate() {
+            let y = (h + 40) * i as u32 + 8;
+            font.line([16., y as f32, w as f32, 24.], &format!("{height}p · {label}"), 16., true, false, 0xfff2f2f4).unwrap();
+        }
+        font.flush(s.dc, s.width, s.height).unwrap();
+        let mut contact = pixels(s);
+        for (i, layer) in layers.iter().enumerate() {
+            let crop = imageops::crop_imm(layer, left, top, w, h).to_image();
+            imageops::overlay(&mut contact, &crop, 16, i as i64 * i64::from(h + 40) + 32);
+        }
+        let path = out.join(format!("shop-pin-{height}p.png"));
+        contact.save(&path).unwrap();
+        println!("{}", path.display());
+    }
 }
