@@ -2,7 +2,8 @@ import type { Asset, Assets, Comp, CompList, Unit } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
-import { requestKey, type Request } from "./explorerQuery";
+import { emptyQuestion, rankKey, requestKey, type Request } from "./explorerQuery";
+import { levelAddRequest } from "./levelAdds";
 
 const icons = "https://assets.tftacademy.com";
 const asset = (directory: string, id: string, name: string): Asset =>
@@ -316,6 +317,23 @@ const handbookComps: Comp[] = [
   },
 ];
 
+// Tiny real MetaTFT units_unique slices for the Choreographer Ahri board, Gold–Diamond, 3 days.
+const levelAddBoard = [unitIds.Ahri, unitIds.Alune, unitIds.Garen, unitIds["K'Sante"], unitIds.Leona, unitIds.Malzahar, unitIds.Viego, unitIds.Yone];
+const levelAddQuestion = { ...emptyQuestion, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]) };
+type LevelFixtureRow = [string, number[]];
+const levelAddFixtures: Record<string, LevelFixtureRow[]> = {
+  [requestKey(levelAddRequest(levelAddQuestion, levelAddBoard, 9))]: [
+    [`${unitIds.Ahri}-1`, [401, 549, 550, 374, 215, 149, 77, 31]],
+    ["DA_DrMundo19-1", [136, 223, 245, 162, 90, 73, 40, 12]],
+    ["DA_Nidalee19-1", [191, 229, 185, 140, 59, 36, 19, 8]],
+  ],
+  [requestKey(levelAddRequest(levelAddQuestion, levelAddBoard, 10))]: [
+    [`${unitIds.Ahri}-1`, [307, 171, 96, 28, 12, 7, 1, 0]],
+    ["DA_Nidalee19-1", [229, 128, 60, 19, 6, 1, 1, 0]],
+    ["DA_DrMundo19-1", [213, 124, 68, 20, 8, 5, 0, 0]],
+  ],
+};
+
 export function tftPreview(params: URLSearchParams) {
   let pinned: string | null = academy[1].id;
   const patchVersion = params.get("tft-patch") === "18.7" ? "18.7" : "19.1";
@@ -370,7 +388,16 @@ export function tftPreview(params: URLSearchParams) {
       const state = params.get("tft-state");
       if (state === "slow") await new Promise(resolve => setTimeout(resolve, 6000));
       if (state === "offline" || state === "refused" || state === "changed") throw state;
-      const answer = (explorer.answers as Record<string, { patch: string; rows: unknown[][] }>)[requestKey(request as Request)];
+      const requestKeyValue = requestKey(request as Request);
+      const levelFixture = levelAddFixtures[requestKeyValue];
+      if (levelFixture) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        return {
+          rows: levelFixture.map(([key, places]) => ({ key, places })), patch: "19.2",
+          ranks_used: null, fetched_at: Math.floor(Date.now() / 1000) - 60, stale: false,
+        };
+      }
+      const answer = (explorer.answers as Record<string, { patch: string; rows: unknown[][] }>)[requestKeyValue];
       if (!answer) { console.info("No captured answer for", requestKey(request as Request)); throw "offline"; }
       await new Promise(resolve => setTimeout(resolve, 250));
       return {

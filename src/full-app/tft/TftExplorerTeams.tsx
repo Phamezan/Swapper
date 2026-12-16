@@ -1,32 +1,22 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pin } from "lucide-react";
+import { ChevronDown } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
+import { NearViewport } from "../NearViewport";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
-import { Art, TraitChip } from "./TftBoard";
-import { CompPreview } from "./TftCompPreview";
+import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
+import { pickLevelAdd, type LevelPick } from "./levelAdds";
 import {
-  assetName, carries, compGroups, fillDetails, planLabel, previewSelection, relatedComps, STYLE_ICONS, styleHint, tierGroup, traitRows,
-  type Assets, type Comp,
+  assetName, buildItems, compGroups, fillDetails, isBoardChampion, planLabel, relatedComps, STYLE_ICONS, styleHint, tierGroup, traitRows,
+  type Assets, type Comp, type Unit,
 } from "./model";
 import { loadGuideComps, loadTftCompDetail } from "./tftGuideData";
 import { unitTeams } from "./teamsModel";
 import { useTftPin } from "./useTftPin";
+import { useLevelRows } from "./useLevelAdds";
 import type { Question, UnitTerm } from "./explorerQuery";
-
-function TeamCarries({ comp, assets }: { comp: Comp; assets?: Assets }) {
-  return <span className="xp-team-carries" aria-hidden>
-    {carries(comp).map(unit => {
-      const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-      return <span className="xp-team-carry" key={unit.api_name} data-cost={assets?.champion_costs[unit.api_name]} title={name}>
-        <span className="xp-team-hex"><Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /></span>
-        {unit.items.length > 0 && <span className="xp-team-items">{unit.items.slice(0, 3).map((id, index) =>
-          <Art key={index} id={id} asset={assets?.items[id]} />)}</span>}
-      </span>;
-    })}
-  </span>;
-}
 
 function Playstyle({ comp }: { comp: Comp }) {
   const label = planLabel(comp);
@@ -38,13 +28,111 @@ function Playstyle({ comp }: { comp: Comp }) {
   </Tooltip>;
 }
 
+function TeamBoard({ comp, units, assets }: { comp: Comp; units: Unit[]; assets?: Assets }) {
+  return <ul className="xp-team-board" aria-label={`${comp.name} final board`}>
+    {units.map(unit => {
+      const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
+      const items = buildItems(unit.items).slice(0, 3);
+      const stars = unit.stars != null ? Math.min(3, Math.max(0, unit.stars)) : 0;
+      return <li className="xp-team-board-unit" key={unit.api_name}>
+        <span className="xp-team-board-art" data-cost={assets?.champion_costs[unit.api_name]}>
+          {stars > 0 && <span className="xp-team-board-stars" aria-label={`${stars}-star`}>{Array.from({ length: stars }, (_, index) => <i key={index} aria-hidden />)}</span>}
+          <span className="xp-team-board-hex"><Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /></span>
+        </span>
+        <span className={items.length ? "xp-team-board-items" : "xp-team-board-items is-empty"} aria-hidden="true">
+          {items.map((id, index) => <Art key={index} id={id} asset={assets?.items[id]} />)}
+        </span>
+        <span className="xp-team-board-name">{name}</span>
+      </li>;
+    })}
+  </ul>;
+}
+
+function LevelAddSlot({ level, state, pick, assets, onRetry }: {
+  level: 9 | 10; state: "loading" | "ready" | "error"; pick: LevelPick | null; assets?: Assets; onRetry: () => void;
+}) {
+  if (state === "loading") return <span className="xp-team-add-skeleton" role="status" aria-label={`Loading level ${level} boards`}>
+    <i /><i />
+  </span>;
+  if (state === "error") return <Tooltip label={`Couldn't load level ${level} boards. Click to retry.`}>
+    <button type="button" className="xp-team-add is-empty" aria-label={`Retry level ${level} boards`} onClick={onRetry}>–</button>
+  </Tooltip>;
+  if (!pick) return <Tooltip label={`Too few level ${level} boards`}>
+    <span className="xp-team-add is-empty" tabIndex={0} role="img" aria-label={`Too few level ${level} boards`}>–</span>
+  </Tooltip>;
+  const name = assetName(pick.unit, assets?.champions[pick.unit]);
+  const summary = `${pick.boards.toLocaleString("en")} of ${pick.total.toLocaleString("en")} level ${level} boards (${Math.round(pick.share * 100)}%)`;
+  const label = `${name}: ${summary}. Source: MetaTFT`;
+  return <Tooltip label={label} content={<span className="xp-team-add-tip">
+    <strong>{name}</strong>
+    <span>{summary}</span>
+    <small>Source: MetaTFT</small>
+  </span>}>
+    <span className="xp-team-add" tabIndex={0} role="img" aria-label={label}>
+      <span className="xp-team-add-art" data-cost={assets?.champion_costs[pick.unit]}>
+        <Art id={pick.unit} asset={assets?.champions[pick.unit]} />
+      </span>
+      <span className="xp-team-add-label">+{name}</span>
+    </span>
+  </Tooltip>;
+}
+
+function TeamLevelAdds({ comp, question, boardUnits, assets }: {
+  comp: Comp; question: Question; boardUnits: string[]; assets?: Assets;
+}) {
+  const nine = useLevelRows(comp.id, boardUnits, question, 9);
+  const ten = useLevelRows(comp.id, boardUnits, question, 10);
+  const ninePick = nine.state.status === "ready" ? pickLevelAdd(nine.state.rows, boardUnits) : null;
+  const tenPick = ten.state.status === "ready" && nine.state.status !== "loading"
+    ? pickLevelAdd(ten.state.rows, boardUnits, ninePick ? [ninePick.unit] : [])
+    : null;
+  const nineState = nine.state.status;
+  const tenState: "loading" | "ready" | "error" = ten.state.status === "error" ? "error"
+    : ten.state.status === "ready" && nine.state.status !== "loading" ? "ready" : "loading";
+  return <div className="xp-team-levels">
+    <LevelAddSlot level={9} state={nineState} pick={ninePick} assets={assets} onRetry={nine.retry} />
+    <LevelAddSlot level={10} state={tenState} pick={tenPick} assets={assets} onRetry={ten.retry} />
+  </div>;
+}
+
+function TeamRow({ comp, assets, question, pinned, busy, onOpen, onPin, extra }: {
+  comp: Comp; assets?: Assets; question: Question; pinned: boolean; busy: boolean; onOpen: () => void; onPin: () => void; extra: number;
+}) {
+  const tier = tierGroup(comp);
+  const board = useMemo(() => comp.units.filter(unit => isBoardChampion(unit.api_name, assets)), [comp, assets]);
+  const boardIds = useMemo(() => board.map(unit => unit.api_name), [board]);
+  return <li className="xp-team-row" data-tft-row={comp.id}>
+    <div className="xp-team-row-head">
+      <i data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</i>
+      <strong className="xp-team-name">{comp.name}</strong>
+      {extra > 0 && <span className="xp-team-variants">+{extra}</span>}
+      <Playstyle comp={comp} />
+      <div className="xp-team-actions">
+        <Button variant="ghost" type="button" className="xp-team-details" onClick={onOpen} aria-label={`Details for ${comp.name}`}>
+          Details <ChevronDown size={14} aria-hidden />
+        </Button>
+        <Tooltip label={pinned ? "Pinned for next game" : "Pin comp"}>
+          <Button type="button" variant="ghost" className="xp-team-pin" aria-pressed={pinned}
+            aria-label={pinned ? `Unpin ${comp.name}` : `Pin ${comp.name}`} disabled={busy} onClick={onPin}>
+            <Pin size={14} aria-hidden />
+          </Button>
+        </Tooltip>
+      </div>
+    </div>
+    <div className="xp-team-board-col">
+      <TeamBoard comp={comp} units={board} assets={assets} />
+    </div>
+    <NearViewport className="xp-team-levels-wrap">
+      <TeamLevelAdds comp={comp} question={question} boardUnits={boardIds} assets={assets} />
+    </NearViewport>
+  </li>;
+}
+
 export function TftExplorerTeams({ assets, question }: { assets: Assets; question: Question }) {
-  const list = useRef<HTMLDivElement>(null);
   const units = useMemo(() => question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not).map(term => term.id), [question.terms]);
   const [comps, setComps] = useState<Comp[] | null>(null);
   const [error, setError] = useState("");
   const [details, setDetails] = useState<Record<string, Comp>>({});
-  const [previewId, setPreviewId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Comp | null>(null);
   const pin = useTftPin();
 
@@ -74,38 +162,13 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
 
   const merged = useMemo(() => (comps ?? []).map(comp => details[comp.id] ?? comp), [comps, details]);
   const groups = useMemo(() => compGroups(unitTeams(merged, units, "", assets)), [merged, units, assets]);
-  const preview = useMemo(() => previewSelection(groups, previewId), [groups, previewId]);
   const assetsFor = (comp: Comp) => assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
+  const names = units.map(id => assetName(id, assets?.champions[id]));
+  const selectedNames = names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
   function openDetail(comp: Comp) {
     setDetail(comp);
   }
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    const option = target.closest('[role="option"]');
-    if (!option || !preview) return;
-    const moves = event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End";
-    if (!moves) {
-      if (event.key !== "Enter" || !target.matches('[role="option"]')) return;
-      event.preventDefault();
-      openDetail(preview.comp);
-      return;
-    }
-    const currentIndex = groups.findIndex(group => group.comp.id === preview.group.comp.id);
-    let nextIndex = currentIndex;
-    if (event.key === "ArrowDown") nextIndex = Math.min(groups.length - 1, currentIndex + 1);
-    else if (event.key === "ArrowUp") nextIndex = Math.max(0, currentIndex - 1);
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = groups.length - 1;
-    event.preventDefault();
-    const next = groups[nextIndex];
-    if (!next) return;
-    setPreviewId(next.comp.id);
-    requestAnimationFrame(() => {
-      list.current?.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(next.comp.id)}"]`)?.focus();
-    });
-  };
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!comps) return <Skeleton label="Loading guide comps" rows={5} height={84} />;
@@ -121,47 +184,23 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   }
 
   return <div className="xp-team-shell">
-    <div className="xp-team-layout">
-      <div className="xp-team-main">
-        {pin.error && <Notice tone="error">{pin.error}</Notice>}
-        <div ref={list} onKeyDown={handleKeyDown}>
-          <ul className="xp-team-list" role="listbox" aria-label="Guide comps with these units">
-            {groups.map(group => {
-              const comp = group.comp;
-              const traits = traitRows(comp, assets).slice(0, 5);
-              const tier = tierGroup(comp);
-              const extra = Math.max(0, relatedComps(comp, merged).length - 1);
-              const selected = preview?.group.comp.id === comp.id;
-              return <li key={comp.id} className="xp-team-row" data-selected={selected || undefined}
-                data-tft-row={comp.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1}
-                onClick={() => setPreviewId(comp.id)} onDoubleClick={() => openDetail(comp)}>
-                <TeamCarries comp={comp} assets={assets} />
-                <span className="xp-team-copy">
-                  <span className="xp-team-title">
-                    <i data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</i>
-                    <strong>{comp.name}</strong>
-                    {extra > 0 && <span className="xp-team-variants">+{extra}</span>}
-                  </span>
-                  <Playstyle comp={comp} />
-                  {traits.length > 0 && <span className="xp-team-traits">{traits.map(row =>
-                    <TraitChip compact key={row.id} row={row} asset={assets.traits[row.id]} assets={assets} />)}</span>}
-                </span>
-                <Tooltip label={pin.pinned === comp.id ? "Pinned for next game" : "Pin comp"}>
-                  <Button type="button" variant="ghost" className="xp-team-pin" aria-pressed={pin.pinned === comp.id}
-                    aria-label={pin.pinned === comp.id ? `Unpin ${comp.name}` : `Pin ${comp.name}`}
-                    disabled={pin.busy} onClick={event => { event.stopPropagation(); void pin.togglePin(comp.id); }}
-                    onDoubleClick={event => event.stopPropagation()}>
-                    <Pin size={14} aria-hidden />
-                  </Button>
-                </Tooltip>
-              </li>;
-            })}
-          </ul>
-        </div>
+    <div className="xp-team-intro">
+      <h2>Teams with {selectedNames}</h2>
+      <p>Guide comps whose final board includes {names.length === 1 ? "that unit" : "every selected unit"}. Level 9 and 10 additions use MetaTFT explorer data.</p>
+    </div>
+    <div className="xp-team-main">
+      {pin.error && <Notice tone="error">{pin.error}</Notice>}
+      <div className="xp-team-columns" aria-hidden="true">
+        <div className="xp-team-columns-inner"><span>Lv 9</span><span>Lv 10</span></div>
       </div>
-      <aside className="xp-team-preview">
-        {preview && <CompPreview comp={preview.comp} assets={assetsFor(preview.comp)} onOpen={openDetail} />}
-      </aside>
+      <ul className="xp-team-list" aria-label="Guide comps with these units">
+        {groups.map(group => {
+          const comp = group.comp;
+          const extra = Math.max(0, relatedComps(comp, merged).length - 1);
+          return <TeamRow key={comp.id} comp={comp} assets={assetsFor(comp)} question={question} extra={extra}
+            pinned={pin.pinned === comp.id} busy={pin.busy} onOpen={() => openDetail(comp)} onPin={() => void pin.togglePin(comp.id)} />;
+        })}
+      </ul>
     </div>
   </div>;
 }

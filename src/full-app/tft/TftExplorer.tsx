@@ -10,13 +10,14 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm, rankLabel,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, type Assets } from "./model";
 import { useExplorer, type ExplorerFailure } from "./useExplorer";
+import { useRankCounts } from "./useRankCounts";
 import "./tft-explorer.css";
 
 const VIEW_LABEL: Record<View, string> = {
@@ -50,6 +51,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
   const { answer, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
+  const rankCounts = useRankCounts(question.days);
 
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => {
@@ -123,6 +125,9 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
 
   const stats = answer && summarize(answer.total);
+  const reportedRank = answer?.ranksUsed ?? question.rank;
+  const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
+  const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
   const positive = question.terms.filter(term => !term.not);
   let unitIndex = 0;
@@ -148,7 +153,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     <PageHeader title={<><span>Stats explorer</span><small className="xp-page-set">Set 19</small></>}
       actions={<>
         {sourceLink}
-        <TftRankPicker value={question.rank} days={question.days} onChange={rank => change({ ...question, rank })} />
+        <TftRankPicker value={question.rank} counts={rankCounts} onChange={rank => change({ ...question, rank })} />
         <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
           <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
       </>} />
@@ -175,7 +180,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
         {!question.terms.length ? <ExplorerStart assets={assets} onPick={add} /> : <>
           {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
           {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
-          {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(answer.ranksUsed ?? question.rank)} />}
+          {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
           {answer && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
           <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
           {view === "teams" ? <TftExplorerTeams assets={assets} question={question} /> : <>

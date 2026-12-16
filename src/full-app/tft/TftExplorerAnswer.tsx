@@ -1,5 +1,5 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Ban, Plus } from "@/components/icons/lucide";
+import { useMemo, useState, type CSSProperties } from "react";
+import { Ban, Info, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../ui/Tooltip";
@@ -9,7 +9,7 @@ import {
   addUnit, applyBuild, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm, unitTerm,
   type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, MIN_GAMES, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type PlaceTone, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, MIN_GAMES, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
@@ -25,37 +25,53 @@ const VERDICT: Record<Verdict, string> = {
   better: "better", worse: "worse", even: "could be luck", thin: "too few games",
 };
 
+const ordinal = (n: number) => n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`;
+
 function Finishes({ places }: { places: Places }) {
-  const games = places.reduce((sum, value) => sum + value, 0);
-  const top = Math.max(...places);
-  return <div className="xp-finishes" role="img" aria-label={`Finishes: ${places.map((value, index) => `${index + 1}: ${percent(value / games)}`).join(", ")}`}>
-    {places.map((value, index) => <Tooltip key={index} label={`Place ${index + 1}: ${percent(value / games)}, ${count(value)} games`}>
-      <span data-place={Math.min(index + 1, 5)}><i style={{ "--share": value / top } as CSSProperties} /><b>{index + 1}</b></span>
+  const total = places.reduce((sum, value) => sum + value, 0);
+  const top = Math.max(...places, 1);
+  return <div className="xp-finishes" role="group" aria-label="Placement distribution">
+    {places.map((value, index) => <Tooltip key={index} label={`Place ${index + 1}: ${percent(value / total)}, ${count(value)} games`}>
+      <button type="button" className="xp-finish-col" data-tone={index === 0 ? "gold" : index === 2 ? "bronze" : "neutral"}
+        aria-label={`${count(value)} games finished ${ordinal(index + 1)}`}>
+        <span className="xp-finish-count">{count(value)}</span>
+        <i className="xp-finish-bar" aria-hidden style={{ height: `${Math.max(4, Math.round((value / top) * 104))}px` }} />
+        <span className="xp-finish-place">{ordinal(index + 1)}</span>
+      </button>
     </Tooltip>)}
   </div>;
 }
 
-function Figure({ label, children, tip, tone }: { label: string; children: ReactNode; tip?: string; tone?: PlaceTone }) {
-  return <Tooltip label={tip}><div className="xp-figure" tabIndex={tip ? 0 : undefined} data-place-tone={tone}><span>{label}</span><strong>{children}</strong></div></Tooltip>;
-}
-
-export function Headline({ places, stats, rank }: { places: Places; stats: Summary; rank: string }) {
+export function Headline({ places, stats, rank, share, pool }: { places: Places; stats: Summary; rank: string; share: number | null; pool: number | null }) {
   const thin = stats.games < MIN_GAMES;
+  const shareTip = share != null && pool != null ? `${count(stats.games)} of ${count(pool)} games in these ranks` : "Share of ranked games in these ranks";
   return <div className="xp-headline" data-thin={thin || undefined}>
     <div className="xp-kpis">
-      <Figure label="Avg place" tone={placeTone(stats.avg)} tip={`The true average is very likely between ${place(stats.low)} and ${place(stats.high)}. More games narrow it.`}>
-        {place(stats.avg)}<small>CI {place(stats.low)}–{place(stats.high)}</small></Figure>
-      <Figure label="Top 4" tip="Share of games finishing 1st to 4th">
-        {percent(stats.top4)}<small>{count(Math.round(stats.top4 * stats.games))} top-4s</small></Figure>
-      <Figure label="Win rate" tip="Share of games finishing 1st">
-        {percent(stats.win)}<small>{count(Math.round(stats.win * stats.games))} wins</small></Figure>
-      <Figure label="Games">{count(stats.games)}<small>{rank}</small></Figure>
+      <div className="xp-kpi" data-place-tone={placeTone(stats.avg)}>
+        <span className="xp-kpi-label">Avg place
+          <Tooltip label={`99% confidence interval for average placement: ${place(stats.low)}–${place(stats.high)}`}>
+            <button type="button" className="xp-kpi-info" aria-label="Average placement confidence interval"><Info size={14} aria-hidden /></button>
+          </Tooltip>
+        </span>
+        <strong className="xp-kpi-value">{place(stats.avg)}</strong>
+      </div>
+      <div className="xp-kpi">
+        <span className="xp-kpi-label">Top 4 rate</span>
+        <strong className="xp-kpi-value">{percent(stats.top4)}</strong>
+      </div>
+      <div className="xp-kpi">
+        <span className="xp-kpi-label">Win rate</span>
+        <strong className="xp-kpi-value">{percent(stats.win)}</strong>
+      </div>
+      <div className="xp-kpi">
+        <span className="xp-kpi-label">Games</span>
+        <strong className="xp-kpi-value">{count(stats.games)}
+          {share != null && <Tooltip label={shareTip}><small className="xp-kpi-share" tabIndex={0}>{percent(share)}</small></Tooltip>}
+        </strong>
+        <small className="xp-kpi-rank">{rank}</small>
+      </div>
     </div>
     <div className="xp-finishes-box">
-      <div className="xp-finishes-head">
-        <span>Finishes (1st–8th)</span>
-        <span>1st {percent(stats.win)} · 8th {percent((places[7] ?? 0) / stats.games)}</span>
-      </div>
       <Finishes places={places} />
     </div>
   </div>;
