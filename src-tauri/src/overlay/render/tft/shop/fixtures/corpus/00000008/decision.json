@@ -1,5 +1,5 @@
 {
-  "ms": 2550,
+  "ms": 2650,
   "game": [
     2560,
     1440
@@ -62,7 +62,7 @@
       "Present": 2
     },
     "actions": [
-      "Buy"
+      "Roll"
     ],
     "level": 4,
     "uncertain": false
@@ -70,9 +70,5 @@
   "round": [
     2,
     1
-  ],
-  "log": {
-    "purchases": 1,
-    "choosing": false
-  }
+  ]
 }

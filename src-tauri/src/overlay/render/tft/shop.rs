@@ -506,7 +506,7 @@ impl Scanner {
         let (row, last) = self.held.filter(|_| xp)?;
         let crop = |rect| row.crop(pixels, width, rect, false);
         let hud = (|| {
-            let [xp, goal] = parse_bar(&field(engine, &crop(XP)?)?)?;
+            let [xp, goal] = strip_bar(engine, row, pixels, width)?;
             let level = crop(LEVEL).and_then(|c| number(engine, &c)).unwrap_or(last.level);
             let hud = Hud { level, xp, goal, ..last };
             hud.cost().map(|_| hud)
@@ -514,6 +514,10 @@ impl Scanner {
         self.held = Some((row, hud));
         Some((row, Reading { hud: Some(hud), ..Default::default() }))
     }
+}
+
+fn strip_bar(engine: &OcrEngine, row: Row, pixels: &[u32], width: usize) -> Option<[usize; 2]> {
+    parse_bar(&field(engine, &row.crop(pixels, width, XP, false)?)?)
 }
 
 fn parse_bar(text: &str) -> Option<[usize; 2]> {
@@ -702,6 +706,7 @@ fn watch(
     let mut last_scene: Option<Instant> = None;
     let mut last_record: Option<Instant> = None;
     let mut delays = Vec::new();
+    let mut last_reading = None;
     while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
@@ -709,11 +714,7 @@ fn watch(
         delays.append(&mut log.delays);
         if record.is_none() { delays.clear(); }
         // Another player's board and augments are on screen while scouting.
-        if scouting { detector.pause_shop(); }
-        let scene_due = !scouting && (scan || log.purchases > 0
-            || last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL));
-        let record_due = record.is_some() && (scene_due
-            || last_record.is_none_or(|last| start.duration_since(last) >= Duration::from_millis(120)));
+        if scouting { detector.pause_shop(start); }
         let captured = (|| {
             if !active() { return None; }
             let pixels = crate::overlay::capture::capture(strip.x, strip.y, strip.width, strip.height)?;
@@ -732,6 +733,15 @@ fn watch(
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
         let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
+        // Look as soon as the shop or gold changes, so two actions rarely share
+        // one capture, and as soon as a held action is final.
+        let reading = frame.as_ref().map(|(_, reading)| (reading.names.clone(), reading.hud));
+        let moved = reading != last_reading;
+        last_reading = reading;
+        let scene_due = !scouting && (scan || !log.buys.is_empty() || moved || detector.due(start)
+            || last_scene.is_none_or(|last| start.duration_since(last) >= SCENE_POLL));
+        let record_due = record.is_some() && (scene_due
+            || last_record.is_none_or(|last| start.duration_since(last) >= Duration::from_millis(120)));
         if debug {
             if let Some((_, reading)) = &frame {
                 diagnostic::record(game, strip, &scanner, reading, &pixels);
@@ -766,7 +776,7 @@ fn watch(
             if let Some(scene) = crate::overlay::capture::capture(game.x, game.y, game.width, game.height)
                 .filter(|_| active()).and_then(|full| cheat::Scene::sample(game, &full))
             {
-                let signal = detector.observe(&engine, game, &scene, strip, &pixels, cheat_start, &log);
+                let signal = detector.observe(&engine, game, &scene, strip, &pixels, start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
                     eprintln!("TFT vision timing: capture={:.2}ms shop={:.2}ms scene={:.2}ms stage={:?} presence={:?}",
@@ -876,10 +886,9 @@ impl Live {
             let record = recorder.map(|r| (r.clone(), corpus::Context::from_panel(panel, show)));
             self.bought.retain(|when| when.elapsed() <= client_log::MAX_BUY_AGE);
             let log = client_log::Observation {
-                purchases: self.bought.len().min(u8::MAX.into()) as u8,
+                buys: self.bought.drain(..).map(|when| when.elapsed().as_millis() as u32).collect(),
                 ..std::mem::take(&mut self.observed)
             };
-            self.bought.clear();
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
             self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting }).is_ok();
             self.sent = Some(Instant::now());
@@ -998,14 +1007,14 @@ fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
     assert_eq!(live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref()), cleared);
     let job = jobs.try_recv().unwrap();
     assert!(job.rescan && !job.scouting);
-    assert_eq!(job.log.purchases, 1);
+    assert_eq!(job.log.buys.len(), 1);
 
     live.pending = false;
     let scouting = client_log::ClientLog::fake(&[client_log::line(0, &client_log::augment([1, 0, 0, 0, 1, 0]))]).poll();
     live.sent = None;
     live.poll_inner(None, &panel, false, false, None, scouting);
     let job = jobs.try_recv().unwrap();
-    assert!(job.scouting && !job.rescan && job.log.purchases == 0);
+    assert!(job.scouting && !job.rescan && job.log.buys.is_empty());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

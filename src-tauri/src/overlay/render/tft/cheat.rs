@@ -220,13 +220,27 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
     // `purchases` comes from the client log, the only proof of a buy.
     if purchases > 0 {
-        // A log event can arrive between captures. Only reject it when the
-        // pixels also suggest an independent action whose order is unknown.
-        return if changed.len() == emptied.len() && (grace || (dgold <= 0 && dxp == 0)) {
-            Infer::Actions(vec![Action::Buy; purchases.into()])
-        } else {
-            Infer::Uncertain
-        };
+        let buys = |n: usize| std::iter::repeat_n(Action::Buy, n);
+        let all = usize::from(purchases);
+        if changed.len() == emptied.len() && (grace || (dgold <= 0 && dxp == 0)) {
+            return Infer::Actions(buys(all).collect());
+        }
+        // Shop untouched: the buy already showed in the previous state.
+        if changed.is_empty() {
+            return match infer(previous, next, grace, 0) {
+                Infer::Quiet => Infer::Actions(buys(all).collect()),
+                Infer::Actions(more) => Infer::Actions(buys(all).chain(more).collect()),
+                Infer::Uncertain => Infer::Uncertain,
+            };
+        }
+        // Buy and roll inside one capture gap. An empty slot in the new shop
+        // was bought after the roll.
+        if changed.len() >= 4 && dxp == 0 && (-2 - 5 * all as i64..=-2).contains(&dgold) {
+            let after = next.slots.iter().filter(|slot| !slot.occupied).count().min(all);
+            return Infer::Actions(buys(all - after).chain([Action::Roll]).chain(buys(after)).collect());
+        }
+        // Any other mix has an unknown order.
+        return Infer::Uncertain;
     }
     if changed.is_empty() && dgold == 0 && dxp == 0 {
         return Infer::Quiet;
@@ -855,7 +869,11 @@ mod tests {
             ..base.clone()
         };
         assert_eq!(infer(&base, &roll, false, 0), Infer::Actions(vec![Action::Roll]));
-        assert_eq!(infer(&base, &roll, false, 1), Infer::Uncertain);
+        assert_eq!(infer(&base, &roll, false, 1), Infer::Actions(vec![Action::Buy, Action::Roll]));
+        let mut after = roll.clone();
+        after.slots[2] = Slot { occupied: false, signature: 0 };
+        after.gold -= 1;
+        assert_eq!(infer(&base, &after, false, 1), Infer::Actions(vec![Action::Roll, Action::Buy]));
         let buy = ShopState {
             gold: 17,
             slots: std::array::from_fn(|i| Slot {

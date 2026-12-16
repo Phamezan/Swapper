@@ -1,5 +1,5 @@
 {
-  "ms": 2860,
+  "ms": 2770,
   "game": [
     2560,
     1440
@@ -59,6 +59,23 @@
     }
   },
   "hud_fields": null,
-  "scene": null,
-  "round": null
+  "scene": {
+    "stage": 2,
+    "presence": {
+      "Present": 2
+    },
+    "actions": [],
+    "level": null,
+    "uncertain": false
+  },
+  "round": [
+    2,
+    1
+  ],
+  "log": {
+    "buys": [
+      120
+    ],
+    "choosing": false
+  }
 }

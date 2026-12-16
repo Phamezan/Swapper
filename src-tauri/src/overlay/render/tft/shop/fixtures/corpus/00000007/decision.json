@@ -61,9 +61,7 @@
     "presence": {
       "Present": 2
     },
-    "actions": [
-      "Roll"
-    ],
+    "actions": [],
     "level": 4,
     "uncertain": false
   },

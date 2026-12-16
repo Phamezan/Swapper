@@ -212,7 +212,9 @@ pub(in super::super) struct Update {
 /// What one vision job takes from the log, also kept in the corpus.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Observation {
-    pub purchases: u8,
+    /// Age in ms of each log buy when the job was sent.
+    #[serde(default)]
+    pub buys: Vec<u32>,
     pub choosing: bool,
     /// (event kind, arrival delay in ms) since the last recorded sample.
     #[serde(default)]
