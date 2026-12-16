@@ -72,6 +72,8 @@ pub struct TftSettings {
     pub shop_marks: bool,
     pub shop_veil: bool,
     pub xp_helper: bool,
+    /// Plates beside the scoreboard rows TFT marks as possible next opponents.
+    pub opponent_marks: bool,
     pub vision_recording: bool,
     /// Where the player dragged the panel, in 1/10000 of the game window. `None` follows `side`.
     pub position: Option<[u16; 2]>,
@@ -100,6 +102,7 @@ impl Default for TftSettings {
             shop_marks: true,
             shop_veil: false,
             xp_helper: true,
+            opponent_marks: true,
             vision_recording: cfg!(debug_assertions),
             position: None,
             minimized: false,

@@ -26,6 +26,7 @@ export type TftOverlay = {
   shopMarks: boolean;
   shopVeil: boolean;
   xpHelper: boolean;
+  opponentMarks: boolean;
   visionRecording: boolean;
 };
 
@@ -48,6 +49,7 @@ export const TFT_OVERLAY_DEFAULT: TftOverlay = {
   shopMarks: true,
   shopVeil: false,
   xpHelper: true,
+  opponentMarks: true,
   visionRecording: import.meta.env?.DEV ?? false,
 };
 
@@ -85,6 +87,7 @@ export function readTft(raw: unknown): TftOverlay {
     shopMarks: value.shopMarks ?? TFT_OVERLAY_DEFAULT.shopMarks,
     shopVeil: value.shopVeil ?? TFT_OVERLAY_DEFAULT.shopVeil,
     xpHelper: value.xpHelper ?? TFT_OVERLAY_DEFAULT.xpHelper,
+    opponentMarks: value.opponentMarks ?? TFT_OVERLAY_DEFAULT.opponentMarks,
     visionRecording: typeof value.visionRecording === "boolean" ? value.visionRecording : TFT_OVERLAY_DEFAULT.visionRecording,
   };
 }

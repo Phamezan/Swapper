@@ -7,6 +7,7 @@ mod client_log;
 mod corpus;
 mod diagnostic;
 mod icon;
+mod scout;
 mod swords;
 #[cfg(test)]
 mod replay;
@@ -493,6 +494,7 @@ enum Update {
     Cheat(super::cheat::Signal),
     Augments(augment::Offer),
     Armory(armory::Offer),
+    Scout(scout::Marks),
 }
 
 #[derive(Default)]
@@ -749,6 +751,7 @@ pub(super) struct Live {
     augment_marks: augment::Live,
     item_names: Option<choice::Names>,
     item_grades: armory::Live,
+    scout_marks: scout::Live,
 }
 
 struct Job {
@@ -761,6 +764,7 @@ struct Job {
     scouting: bool,
     augment_names: Option<choice::Names>,
     item_names: Option<choice::Names>,
+    scout: bool,
 }
 
 fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
@@ -826,7 +830,9 @@ fn watch(
     let mut last_record: Option<Instant> = None;
     let mut delays = Vec::new();
     let mut last_reading = None;
-    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names, item_names }) = jobs.recv() {
+    let mut scout_reader = scout::Reader::default();
+    let mut last_scout: Option<Instant> = None;
+    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names, item_names, scout }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
@@ -902,6 +908,12 @@ fn watch(
         // The shop result is ready before the augment and round work starts.
         if tx.send(Update::Frame(frame)).is_err() { break; }
         if !focused { continue; }
+        // The scoreboard stays on screen while scouting, so this does not pause.
+        if scout && last_scout.is_none_or(|last| start.duration_since(last) >= SCENE_POLL) {
+            last_scout = Some(start);
+            let read = scout::capture(game).filter(|_| active()).and_then(|pixels| scout::read(game, &pixels));
+            if tx.send(Update::Scout(scout_reader.observe(game, read))).is_err() { break; }
+        }
         if scene_due {
             last_scene = Some(start);
             let cheat_start = Instant::now();
@@ -1039,6 +1051,7 @@ impl Live {
                 }
                 Update::Augments(offer) => self.augment_marks.update(offer),
                 Update::Armory(offer) => self.item_grades.update(offer),
+                Update::Scout(marks) => self.scout_marks.update(marks),
             }
             changed = true;
         };
@@ -1059,7 +1072,8 @@ impl Live {
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
             let augment_names = self.augment_names.clone();
             let item_names = self.item_names.clone().filter(|_| panel.settings.item_tiers || record.is_some());
-            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names, item_names }).is_ok();
+            let scout = panel.settings.opponent_marks;
+            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names, item_names, scout }).is_ok();
             self.sent = Some(Instant::now());
         }
         if let Some((game, _)) = target {
@@ -1070,6 +1084,10 @@ impl Live {
             if let Err(e) = self.item_grades.poll(game, panel, self.scouting || disconnected) {
                 eprintln!("TFT item choice layer: {e}");
                 self.item_grades = armory::Live::default();
+            }
+            if let Err(e) = self.scout_marks.poll(game, !panel.settings.opponent_marks || disconnected) {
+                eprintln!("TFT opponent marks layer: {e}");
+                self.scout_marks = scout::Live::default();
             }
         }
         if !show {

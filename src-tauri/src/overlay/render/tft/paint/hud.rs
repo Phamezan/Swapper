@@ -39,6 +39,61 @@ pub(in super::super) fn pin(s: &Surface, frame: Box2, stroke: i32, icon: Box2) -
 }
 
 
+/// The gold hex beside a possible opponent's row (Doop 7J8zzIEmpw), with swords
+/// or, for the ghost, a ghost. `frame` is 46x26 units.
+pub(in super::super) fn plate(s: &Surface, frame: Box2, ghost: bool) -> Result<(), String> {
+    const GOLD: u32 = 0xffc9a464;
+    const DEEP: u32 = 0xff030e17;
+    const LIGHT: u32 = 0xfff2dfb6;
+    const SWORDS: [&[(f32, f32)]; 3] = [
+        &[(2., 2.), (7.2, 3.6), (17.2, 14.7), (19.7, 12.2), (21.5, 14.1), (19.2, 16.4), (22.4, 19.7),
+          (19.7, 22.4), (16.4, 19.2), (14.1, 21.5), (12.2, 19.7), (14.7, 17.2), (3.6, 7.2)],
+        &[(22., 2.), (16.8, 3.6), (13.1, 7.8), (16.2, 10.9), (20.4, 7.2)],
+        &[(7.8, 13.1), (6.8, 14.7), (4.3, 12.2), (2.5, 14.1), (4.8, 16.4), (1.6, 19.7), (4.3, 22.4),
+          (7.6, 19.2), (9.9, 21.5), (11.8, 19.7), (9.3, 17.2), (10.9, 16.2)],
+    ];
+    let [x, y, w, h] = frame.map(|n| n as f32);
+    let (cx, cy) = (x + w / 2., y + h / 2.);
+    // One design unit, leaving room for half the outline on each side.
+    let k = w / 49.;
+    let hex = |[side, top, half]: [f32; 3]| [(-side, 0.), (-half, -top), (half, -top), (side, 0.), (half, top), (-half, top)]
+        .map(|(dx, dy)| PointF { X: cx + dx * k, Y: cy + dy * k });
+    let fill = |points: &[PointF], color| s.with_brush(color, |brush| unsafe {
+        GdipFillPolygon(s.graphics, brush, points.as_ptr(), points.len() as i32, FillModeAlternate)
+    });
+    let line = |points: &[PointF], color, width| s.with_pen(color, width, |pen| unsafe {
+        GdipSetPenLineJoin(pen, LineJoinRound);
+        GdipDrawPolygon(s.graphics, pen, points.as_ptr(), points.len() as i32)
+    });
+    let outer = hex([23., 13., 14.]);
+    fill(&outer, GOLD)?;
+    line(&outer, DEEP, 3. * k)?;
+    line(&hex([18.5, 9., 12.]), LIGHT, k)?;
+    // Icons are drawn on a 24 unit box, 20 units tall on the plate.
+    let at = |(ix, iy): (f32, f32)| PointF { X: cx + (ix - 12.) * 0.83 * k, Y: cy + (iy - 12.) * 0.83 * k };
+    if !ghost {
+        for shape in SWORDS {
+            fill(&shape.iter().map(|&p| at(p)).collect::<Vec<_>>(), DEEP)?;
+        }
+        return Ok(());
+    }
+    let dome = (0..=12).map(|i| {
+        let a = std::f32::consts::PI * (1. + i as f32 / 12.);
+        (12. + 8. * a.cos(), 11. + 8. * a.sin())
+    });
+    let body = [(4., 22.)].into_iter().chain(dome)
+        .chain([(20., 22.), (17., 19.5), (14.5, 22.), (12., 19.5), (9.5, 22.), (7., 19.5)]);
+    fill(&body.map(at).collect::<Vec<_>>(), DEEP)?;
+    for eye in [9., 15.] {
+        let centre = at((eye, 11.));
+        let r = 1.8 * 0.83 * k;
+        s.with_brush(GOLD, |brush| unsafe {
+            GdipFillEllipse(s.graphics, brush, centre.X - r, centre.Y - r, 2. * r, 2. * r)
+        })?;
+    }
+    Ok(())
+}
+
 fn coin(s: &Surface, panel: &Panel, x: f32, y: f32, size: f32) -> Result<(), String> {
     if let Some(icon) = panel.icons.get("assistgivegold").and_then(Option::as_ref)
         .filter(|img| img.dimensions() == (64, 64)) {

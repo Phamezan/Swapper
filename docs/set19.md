@@ -22,6 +22,8 @@ Augment choice marks (R30-D2) anchor the Set 19 title, grade, carry strip and re
 
 The vision corpus records the isolated choice title wells, the four-item armory icon/title row, and typed catalog matches. The potential-opponent capture writes one narrow scoreboard column of template-masked crossed-swords pixels when found. It retains no portraits or text. Check the right-side search bounds and native sword glyph when the scoreboard UI changes.
 
+Next opponent marks (R35, `shop/scout.rs`, setting `opponentMarks`) put a plate left of each scoreboard row that shows TFT's own swords tab, plus a ghost plate when the living player count is odd. Pixels only: it never reads or stores names, and the name bar edge is found on two lines clear of the text. At rollover, verify the portrait frame, HP ring and HP box colours, the swords tab position and the name bar tint against the new HUD. Arena art darker than the bar gives no edge, so no plate.
+
 The overlay sheet exporter includes Set 19 reward icons and rarity, XP, pool and stage damage data. Check those tables and the reward columns in `src-tauri/src/overlay/render/tft/paint/sheets.rs` at rollover.
 
 Check Golden Egg and Cheat Code rarity, Heartsteel thresholds and the opening encounter portrait at rollover. Cheat Code's redesigned app and overlay sheets use bundled action icons in `src/full-app/tft/cheatIcons/` (Buy XP from CommunityDragon `boost_default.png`, buy champion from the Set 19 helmet icon, roll from `reroll_default.png`; Sell uses the house loss-coloured trash glyph). Refresh the encounter rules in `scripts/build-tft-overlay-tools.mjs` against the patch notes and [LoLCHESS opening encounters](https://lolchess.gg/rewards/set19/opening-encounters?hl=en) at rollover.

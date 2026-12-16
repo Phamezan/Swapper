@@ -198,6 +198,10 @@ export default function TftOverlaySettings() {
           <span className="tft-ov-fold">Start folded <Switch aria-label="Start folded" checked={tft.startCollapsed} disabled={locked} onCheckedChange={startCollapsed => void update({ startCollapsed })} /></span>
         </div>
         <div className="tft-ov-master">
+          <div><strong>Next opponent marks</strong><p>A plate beside each player TFT marks with swords.</p></div>
+          <Switch aria-label="Next opponent marks" checked={tft.opponentMarks} disabled={locked} onCheckedChange={opponentMarks => void update({ opponentMarks })} />
+        </div>
+        <div className="tft-ov-master">
           <div><strong>Record TFT vision</strong><p>Save local game HUD crops for replay. Keeps up to five games.</p></div>
           <Switch aria-label="Record TFT vision" checked={tft.visionRecording} disabled={busy} onCheckedChange={visionRecording => void update({ visionRecording })} />
         </div>
