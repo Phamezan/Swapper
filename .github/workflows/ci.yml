@@ -2,6 +2,8 @@ name: CI
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/tft-overlay]
 
 permissions:
   contents: read
@@ -59,5 +61,8 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      - name: TFT unit tests
+        shell: bash
+        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs
       - run: npm run test:e2e
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
