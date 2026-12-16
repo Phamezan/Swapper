@@ -10,13 +10,15 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, pushHistory, putTerm, rankLabel,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, type Assets } from "./model";
 import { useExplorer, type ExplorerFailure } from "./useExplorer";
+import { useExplorerPatches } from "./useExplorerPatches";
+import { useRankCounts } from "./useRankCounts";
 import "./tft-explorer.css";
 
 const VIEW_LABEL: Record<View, string> = {
@@ -35,6 +37,7 @@ type Memory = { question: Question; focus: Focus | null; target: ItemTarget | nu
 let memory: Memory = { question: emptyQuestion, focus: null, target: null, view: "builds", history: [] };
 
 const savedKey = (question: Question) => requestKey(totalRequest(question));
+const answerPatch = (question: Question, patch: string | null) => patch ?? (question.patch !== PATCH_CURRENT ? patchLabel(question.patch) : null);
 const isPicked = (terms: Term[], focus: Focus | null): Focus | null =>
   focus && terms.some(term => term.kind === focus.kind && term.id === focus.id && !term.not) ? focus : null;
 const fallbackFocus = (question: Question): Focus | null => {
@@ -50,11 +53,13 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
   const { answer, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
+  const rankCounts = useRankCounts(question.patch, question.days);
+  const patches = useExplorerPatches();
 
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => {
     if (!answer) { setTrail({ now: null, before: null }); return; }
-    const now = { key: savedKey(answer.question), question: answer.question, places: answer.total };
+    const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
     setTrail(last => last.now?.key === now.key ? { ...last, now } : { now, before: last.now });
   }, [answer]);
 
@@ -92,7 +97,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   function reset() {
     setState(last => ({
       ...last,
-      question: { terms: [], rank: last.question.rank, days: last.question.days },
+      question: { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch },
       focus: null, target: null, history: [], view: "builds",
     }));
   }
@@ -116,6 +121,10 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     if (next !== question) change(next, { kind: "unit", id });
   }
 
+  function choosePatch(patch: string) {
+    if (patch && question.patch !== patch) change({ ...question, patch });
+  }
+
   const openSite = (url: string) => void invoke("open_guide_source", { url }).catch(() => {});
   const site = siteUrl(question, view);
 
@@ -123,6 +132,9 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
 
   const stats = answer && summarize(answer.total);
+  const reportedRank = answer?.ranksUsed ?? question.rank;
+  const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
+  const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
   const positive = question.terms.filter(term => !term.not);
   let unitIndex = 0;
@@ -138,9 +150,14 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const removeSuggestion = subject && item ? { name: assetName(item, assets.items[item]), next: dropHeld(question, subject.id, (subject as UnitTerm).held.length - 1) }
     : last && { name: termName(last, assets), next: dropTerm(question, last) };
   const siteButton = <Button variant="outline" type="button" className="xp-button" onClick={() => openSite(site)}>Open MetaTFT <ExternalLink size={14} /></Button>;
-  const sourceLink = <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set rank and days on their page.">
+  const previous = patches && patches.length > 1 ? patches[1] : null;
+  const previousKey = previous ? patchKey(previous) : "";
+  const previousPatch = question.patch !== PATCH_CURRENT;
+  const shownPatch = (answer?.question.patch === question.patch ? answerPatch(answer.question, answer.patch) : null)
+    ?? (previousPatch ? patchLabel(question.patch) : null);
+  const sourceLink = <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set patch, rank and days on their page.">
     <button type="button" className="xp-source" onClick={() => openSite(site)}>
-      <img src={SOURCE_ICONS.MetaTFT} alt="MetaTFT" />{answer?.patch ? `Patch ${answer.patch}` : "MetaTFT"}<ExternalLink size={14} aria-hidden />
+      <img src={SOURCE_ICONS.MetaTFT} alt="MetaTFT" />{shownPatch ? `Patch ${shownPatch}` : "MetaTFT"}<ExternalLink size={14} aria-hidden />
     </button>
   </Tooltip>;
 
@@ -148,7 +165,11 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     <PageHeader title={<><span>Stats explorer</span><small className="xp-page-set">Set 19</small></>}
       actions={<>
         {sourceLink}
-        <TftRankPicker value={question.rank} days={question.days} onChange={rank => change({ ...question, rank })} />
+        <TftRankPicker value={question.rank} counts={rankCounts} onChange={rank => change({ ...question, rank })} />
+        <div className="xp-steps" role="group" aria-label="Patch">
+          <button type="button" aria-pressed={!previousPatch} onClick={() => choosePatch(PATCH_CURRENT)}>Current patch</button>
+          <button type="button" aria-pressed={previousPatch} disabled={!previousKey} aria-label={previousKey ? `Previous patch ${patchLabel(previousKey)}` : "Previous patch"} onClick={() => choosePatch(previousKey)}>Previous patch</button>
+        </div>
         <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
           <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
       </>} />
@@ -175,7 +196,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
         {!question.terms.length ? <ExplorerStart assets={assets} onPick={add} /> : <>
           {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
           {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
-          {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(answer.ranksUsed ?? question.rank)} />}
+          {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
           {answer && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
           <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
           {view === "teams" ? <TftExplorerTeams assets={assets} question={question} /> : <>

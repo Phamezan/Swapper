@@ -1,11 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { Popover } from "radix-ui";
 import { Check, ChevronDown } from "@/components/icons/lucide";
 import { RankCrest } from "../../runes/RankCrest";
 import { ALL_RANKS, RANK_LABELS, RANK_TIERS, rankKey, rankLabel, rankSelection, type RankCode } from "./explorerQuery";
-
-type RankReply = { rows: { key: string | null; places: number[] }[] };
 
 const RANK_ACCENT: Record<RankCode, string> = {
   RANKUNKNOWN: "#9ca3af", IRON: "#8d9aa6", BRONZE: "#b17b5c", SILVER: "#b9c3cc", GOLD: "#e6b45a", PLATINUM: "#7fd4cf",
@@ -15,32 +12,16 @@ const crestTier = (code: RankCode) => code === "RANKUNKNOWN" ? "all" : code.toLo
 const accent = (code: RankCode) => ({ "--tier-accent": RANK_ACCENT[code] }) as CSSProperties;
 
 /** MetaTFT's rank multi-select, using the house picker trigger and crest hardware. */
-export function TftRankPicker({ value, days, onChange, disabled }: {
-  value: string; days: number; onChange: (rank: string) => void; disabled?: boolean;
+export function TftRankPicker({ value, counts, onChange, disabled }: {
+  value: string; counts: Record<string, number> | null; onChange: (rank: string) => void; disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
   const selected = rankSelection(value);
   const chosen = new Set(selected);
   const lowest = selected[0] ?? "RANKUNKNOWN";
   const label = rankLabel(value);
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    const id = crypto.randomUUID();
-    void invoke<RankReply>("tft_explorer", { id, request: { path: "rank", params: [["days", String(days)]] } }).then(reply => {
-      if (!live) return;
-      const next: Record<string, number> = {};
-      for (const row of reply.rows) {
-        if (row.key && (RANK_TIERS as readonly string[]).includes(row.key)) next[row.key] = row.places.reduce((sum, count) => sum + count, 0);
-      }
-      setCounts(next);
-    }).catch(() => { if (live) setCounts(null); });
-    return () => { live = false; void invoke("tft_explorer_cancel", { id }).catch(() => {}); };
-  }, [open, days]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +49,7 @@ export function TftRankPicker({ value, days, onChange, disabled }: {
     buttons[next]?.focus();
   }
 
-  return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (next) setCounts(null); }}>
+  return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger className="fa-picker fa-rank-trigger xp-rank-trigger" style={accent(lowest)} disabled={disabled} aria-label={`Rank: ${label}`}>
       <RankCrest key={lowest} tier={crestTier(lowest)} size={18} mode="desktop" /><span>{label}</span><ChevronDown size={14} />
     </Popover.Trigger>
