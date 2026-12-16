@@ -19,7 +19,7 @@ const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const count = (value: number) => value.toLocaleString("en");
 const signed = (value: number) => `${value < -.005 ? "−" : value > .005 ? "+" : ""}${Math.abs(value).toFixed(2)}`;
 
-export type Saved = { key: string; question: Question; places: Places };
+export type Saved = { key: string; question: Question; places: Places; patch: string | null };
 
 const VERDICT: Record<Verdict, string> = {
   better: "better", worse: "worse", even: "could be luck", thin: "too few games",
@@ -87,8 +87,8 @@ export function Compare({ question, now, before, assets, onOpen }: {
     // From the current question's side: "better" means the change helped.
     const change = compare(now, saved.places);
     return <li key={saved.key}>
-      <span className="xp-compare-kind">Previous</span>
-      <Tooltip label="Go back to this question"><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
+      <span className="xp-compare-kind">{saved.patch ? `${saved.patch} ·` : "Previous"}</span>
+      <Tooltip label={saved.patch ? `Go back to this question (patch ${saved.patch})` : "Go back to this question"}><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
       <span className="xp-compare-change" data-verdict={change?.verdict}>{change ? <>

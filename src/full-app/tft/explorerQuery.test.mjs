@@ -173,15 +173,23 @@ test("every captured row reads as something the catalog knows", () => {
   assert.ok(rows > 500);
 });
 
-test("the captured previous-patch query is present with its patch label", () => {
+test("the previous-patch Draven 3-star fixture is filtered, not the whole patch", () => {
+  const rank = rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]);
+  const patch = patchKey({ patch: "19.1", b_patch: "c" });
   const question = {
-    ...emptyQuestion, terms: [unitTerm("DA_Draven19")], rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]),
-    patch: patchKey({ patch: "19.1", b_patch: "c" }),
+    ...emptyQuestion, terms: [unitTerm("DA_Draven19", { stars: { at: 3, up: false } })], rank, patch,
   };
   const total = answers[requestKey(totalRequest(question))];
   const builds = answers[requestKey(viewRequest(question, "builds", "DA_Draven19"))];
+  const unfiltered = answers[requestKey(totalRequest({ ...emptyQuestion, rank, patch }))];
+  const sum = rows => rows.reduce((acc, [, places]) => acc + places.reduce((one, count) => one + count, 0), 0);
+  const filtered = sum(total.rows);
+  const all = sum(unfiltered.rows);
   assert.equal(total.patch, "19.1c");
-  assert.ok(total.rows[0][1].reduce((sum, count) => sum + count, 0) > 0);
+  assert.ok(filtered > 10000);
+  assert.notEqual(filtered, all);
+  assert.ok(filtered * 10 < all);
+  assert.ok(total.rows[0][1][0] > total.rows[0][1][7] * 2);
   assert.ok(builds.rows.length > 100);
 });
 

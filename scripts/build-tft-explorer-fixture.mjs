@@ -75,8 +75,12 @@ const rare = { ...held2, rank: rankKey(["CHALLENGER"]) };
 const none = { ...putTerm(held2, unitTerm(KAYLE, { stars: { at: 3, up: false }, full: true, held: [GUINSOO, GAUNTLET] })), rank: rankKey(["CHALLENGER"]), days: 1 };
 const DRAVEN = "DA_Draven19";
 const draven = { ...emptyQuestion, terms: [unitTerm(DRAVEN)] };
-const dravenGoldDiamond = { ...draven, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]) };
-const dravenPrevious = { ...dravenGoldDiamond, patch: patchKey({ patch: "19.1", b_patch: "c" }) };
+const goldDiamond = rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]);
+const previousPatch = patchKey({ patch: "19.1", b_patch: "c" });
+const dravenGoldDiamond = { ...draven, rank: goldDiamond };
+const dravenThree = { ...emptyQuestion, terms: [unitTerm(DRAVEN, { stars: { at: 3, up: false } })], rank: goldDiamond };
+const dravenThreePrevious = { ...dravenThree, patch: previousPatch };
+const unfilteredPrevious = { ...emptyQuestion, rank: goldDiamond, patch: previousPatch };
 const dravenAll = { ...draven, rank: "all" };
 
 const asked = [
@@ -89,7 +93,7 @@ const asked = [
   ...[2, 3].flatMap(at => ["builds", "units", "traits", "levels"].map(view => [jug(at), view, "DA_Zac19"])),
   ...[EMBLEM, ARTIFACT].flatMap(item => ["holders", "units", "traits"].map(view => [only(item), view, item])),
   ...["builds", "items"].map(view => [rare, view, KAYLE]), [none, "builds", KAYLE],
-  [draven, "builds", DRAVEN], [dravenGoldDiamond, "builds", DRAVEN], [dravenPrevious, "builds", DRAVEN], [dravenAll, "builds", DRAVEN],
+  [draven, "builds", DRAVEN], [dravenGoldDiamond, "builds", DRAVEN], [dravenThree, "builds", DRAVEN], [dravenThreePrevious, "builds", DRAVEN], [dravenAll, "builds", DRAVEN],
 ];
 
 const answers = {};
@@ -103,6 +107,16 @@ for (const request of asked.flatMap(([question, view, subject]) => [totalRequest
     rows: request.path === "total" ? rows : rows.filter(([, places]) => places.reduce((sum, count) => sum + count, 0) >= 10),
   };
 }
+// Unfiltered previous-patch baseline: proves the 3-star filtered fixture is not the whole patch.
+{
+  const request = totalRequest(unfilteredPrevious);
+  const key = requestKey(request);
+  if (!answers[key]) {
+    const body = await get(explorerUrl(request));
+    const rows = body.data.map(({ placement_count, ...row }) => [Object.values(row).find(value => typeof value === "string") ?? null, placement_count]);
+    answers[key] = { patch: resolvedPatch(body, request), rows };
+  }
+}
 for (const days of [1, 3, 7]) {
   const key = requestKey({ path: "rank", params: [["days", String(days)]] });
   if (answers[key]) continue;
@@ -110,6 +124,11 @@ for (const days of [1, 3, 7]) {
   const body = await get(explorerUrl(request));
   const rows = body.data.map(({ placement_count, ...row }) => [Object.values(row).find(value => typeof value === "string") ?? null, placement_count]);
   answers[key] = { patch: resolvedPatch(body, request), rows };
+}
+// Keep the older overlay stats captures (Challenger/Diamond/Master/GM ranks) that the native overlay tests read.
+const existing = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : null;
+for (const [key, value] of Object.entries(existing?.answers ?? {})) {
+  if (!answers[key] && key.includes("rank=DIAMOND,MASTER,GRANDMASTER,CHALLENGER")) answers[key] = value;
 }
 writeFileSync(OUT, `${JSON.stringify({ captured: new Date().toISOString().slice(0, 10), catalog, answers })}\n`);
 console.log(`${Object.keys(answers).length} answers`);

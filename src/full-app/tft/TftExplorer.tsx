@@ -37,6 +37,7 @@ type Memory = { question: Question; focus: Focus | null; target: ItemTarget | nu
 let memory: Memory = { question: emptyQuestion, focus: null, target: null, view: "builds", history: [] };
 
 const savedKey = (question: Question) => requestKey(totalRequest(question));
+const answerPatch = (question: Question, patch: string | null) => patch ?? (question.patch !== PATCH_CURRENT ? patchLabel(question.patch) : null);
 const isPicked = (terms: Term[], focus: Focus | null): Focus | null =>
   focus && terms.some(term => term.kind === focus.kind && term.id === focus.id && !term.not) ? focus : null;
 const fallbackFocus = (question: Question): Focus | null => {
@@ -58,7 +59,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => {
     if (!answer) { setTrail({ now: null, before: null }); return; }
-    const now = { key: savedKey(answer.question), question: answer.question, places: answer.total };
+    const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
     setTrail(last => last.now?.key === now.key ? { ...last, now } : { now, before: last.now });
   }, [answer]);
 
@@ -152,7 +153,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const previous = patches && patches.length > 1 ? patches[1] : null;
   const previousKey = previous ? patchKey(previous) : "";
   const previousPatch = question.patch !== PATCH_CURRENT;
-  const shownPatch = (answer?.question.patch === question.patch ? answer.patch : null)
+  const shownPatch = (answer?.question.patch === question.patch ? answerPatch(answer.question, answer.patch) : null)
     ?? (previousPatch ? patchLabel(question.patch) : null);
   const sourceLink = <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set patch, rank and days on their page.">
     <button type="button" className="xp-source" onClick={() => openSite(site)}>
