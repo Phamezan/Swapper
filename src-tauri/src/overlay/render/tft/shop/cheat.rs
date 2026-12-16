@@ -3,7 +3,7 @@
 use super::{
     super::cheat::{self, Presence, ShopState, Signal, Slot},
     Bounds, Duration, GrayImage, Row, field, number, title, GOLD, LEVEL, XP,
-    diagnostic, icon,
+    client_log::Observation, diagnostic, icon,
     Instant,
 };
 use windows::Media::Ocr::OcrEngine;
@@ -164,6 +164,13 @@ pub(super) struct Detector {
 }
 
 impl Detector {
+    pub(super) fn pause_shop(&mut self) {
+        self.previous_shop = None;
+        self.slot_crops = None;
+        self.raw_presence = None;
+        self.raw_round = None;
+    }
+
     pub(super) fn round_label(&self) -> Option<(u8, u8)> {
         self.round
     }
@@ -243,12 +250,15 @@ impl Detector {
         strip: Bounds,
         strip_pixels: &[u32],
         now: Instant,
+        log: Observation,
     ) -> Signal {
         let mut signal = Signal::default();
         let Some(ocr) = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref() else {
             return signal;
         };
+        let previous_stage = self.round.map(|(stage, _)| stage);
         signal.stage = self.stage(ocr, scene.round.as_ref(), now).map(|(stage, _)| stage);
+        let purchases = if previous_stage.is_some() && previous_stage != signal.stage { 0 } else { log.purchases };
         let debug_dir = if diagnostic::enabled()
             && self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5))
         {
@@ -261,10 +271,12 @@ impl Detector {
         } else {
             None
         };
-        let raw = match icon::detect_crops(game, &scene.icons, debug_dir.as_deref()) {
-            Presence::Unknown => None,
-            Presence::Absent => Some(None),
-            Presence::Present(tier) => Some(Some(tier)),
+        let raw = if log.choosing { None } else {
+            match icon::detect_crops(game, &scene.icons, debug_dir.as_deref()) {
+                Presence::Unknown => None,
+                Presence::Absent => Some(None),
+                Presence::Present(tier) => Some(Some(tier)),
+            }
         };
         if raw.is_some() && self.raw_presence == raw {
             self.presence = raw;
@@ -276,6 +288,7 @@ impl Detector {
             None => Presence::Unknown,
         };
         let grace = self.grace_until.is_some_and(|t| now < t);
+        let mut inferred = cheat::Infer::Actions(vec![cheat::Action::Buy; purchases.into()]);
         let row = Row::find(strip_pixels, strip.width as usize);
         if let Some(row) = row {
             if self.slot_crops.as_ref().is_some_and(|(_, old)| *old != row) {
@@ -288,17 +301,18 @@ impl Detector {
                 signal.level = Some(hud.level);
                 let next = hud.shop_state(slots, bench);
                 if let Some(previous) = &self.previous_shop {
-                    match cheat::infer(previous, &next, grace) {
-                        cheat::Infer::Quiet => (),
-                        cheat::Infer::Actions(actions) => signal.actions = actions,
-                        cheat::Infer::Uncertain => signal.uncertain = true,
-                    }
+                    inferred = cheat::infer(previous, &next, grace, purchases);
                 }
                 self.previous_shop = Some(next);
             }
         } else {
             self.previous_shop = None;
             self.slot_crops = None;
+        }
+        match inferred {
+            cheat::Infer::Quiet => (),
+            cheat::Infer::Actions(actions) => signal.actions = actions,
+            cheat::Infer::Uncertain => signal.uncertain = true,
         }
         signal
     }
@@ -456,7 +470,7 @@ mod tests {
                 let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
                 if tick > 0 { assert!(reading.hud.is_some()); }
                 let shop_ms = start.elapsed().as_secs_f64() * 1000.;
-                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, start);
+                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, start, Observation::default());
                 let total_ms = start.elapsed().as_secs_f64() * 1000.;
                 if tick > 0 { assert_eq!(signal.presence, Presence::Present(2)); }
                 println!("{width}x{height} tick={tick} shop={shop_ms:.2}ms cheat={:.2}ms total={total_ms:.2}ms", total_ms - shop_ms);

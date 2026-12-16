@@ -83,6 +83,8 @@ pub(super) struct Meta {
     pub scene: Option<super::super::cheat::Signal>,
     #[serde(default)]
     pub round: Option<(u8, u8)>,
+    #[serde(default)]
+    pub log: super::client_log::Observation,
 }
 
 pub(super) struct Sample {
@@ -350,7 +352,7 @@ fn retention_removes_oldest_owned_games_and_samples() {
         for i in 0..15 {
             let meta = Meta {
                 ms: i, game: [1920, 1080], context: Context::default(), shop: ShopDecision::default(),
-                scene: None, round: None, hud_fields: Some(serde_json::json!({"gold": i})),
+                scene: None, round: None, log: Default::default(), hud_fields: Some(serde_json::json!({"gold": i})),
             };
             writer.write(Sample { meta, shop: None, scene: None }).unwrap();
         }
