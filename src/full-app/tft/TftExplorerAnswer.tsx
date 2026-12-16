@@ -1,15 +1,15 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Ban } from "@/components/icons/lucide";
+import { Ban, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addUnit, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, levelTerm, MAX_EXCLUSIONS, missingItems, putTerm, rowSubject, SLOTS, traitTerm, unitTerm,
+  addUnit, applyBuild, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm, unitTerm,
   type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, MIN_GAMES, placeTone, rankRows, splitRow, summarize, verdict, type Places, type PlaceTone, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, MIN_GAMES, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type PlaceTone, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
@@ -71,7 +71,7 @@ export function Compare({ question, now, before, assets, onOpen }: {
     // From the current question's side: "better" means the change helped.
     const change = compare(now, saved.places);
     return <li key={saved.key}>
-      <span className="xp-compare-kind">Before</span>
+      <span className="xp-compare-kind">Previous</span>
       <Tooltip label="Go back to this question"><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
@@ -84,27 +84,37 @@ export function Compare({ question, now, before, assets, onOpen }: {
 type Row = { key: string; subject: RowSubject; stats: Summary; places: Places };
 type Act = (next: Question, focus?: { kind: "unit" | "item"; id: string }) => void;
 
-const COLUMNS: { key: SortKey; label: string; tip: string; className: string }[] = [
+type Column = { key: SortKey; label: string; tip: string; className: string };
+const COLUMNS: Column[] = [
   { key: "avg", label: "With", tip: "Sort by average place with this row, whatever the number of games", className: "is-avg" },
+  { key: "without", label: "Without", tip: `Total minus this row: the average of the remaining games, when at least ${MIN_GAMES} remain.`, className: "is-without" },
+  { key: "delta", label: "Delta", tip: "With minus Without. A negative delta is better than the rest of the question.", className: "is-diff" },
   { key: "top4", label: "Top 4", tip: "Sort by top 4 rate", className: "is-rate" },
   { key: "win", label: "Win", tip: "Sort by win rate", className: "is-rate is-win" },
   { key: "games", label: "Games", tip: "Sort by games", className: "is-games" },
+  { key: "share", label: "Share", tip: "Share of the question's games", className: "is-share" },
 ];
-const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level" };
+const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
 
 function Subject({ row, answer, assets, held, onChange }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act }) {
   const { question, view, subject } = answer;
   if (row.kind === "build") {
-    const missing = missingItems(row.items, held);
+    const left = [...held];
+    const items = row.items.map(item => {
+      const index = left.indexOf(item);
+      if (index >= 0) { left.splice(index, 1); return { item, held: true }; }
+      return { item, held: false };
+    });
     return <div className="xp-build">
-      {missing.map((item, index) => {
+      {items.map(({ item, held: already }, index) => {
         const name = assetName(item, assets.items[item]);
+        if (already) return <CardTip key={index} label={`${name} held`} card={cardFor("item", item, assets)}>
+          <span className="xp-item is-held" tabIndex={0} aria-label={`${name} held`}><Art id={item} asset={assets.items[item]} /></span>
+        </CardTip>;
         return <CardTip key={index} label={name} card={cardFor("item", item, assets)}>
           <button type="button" className="xp-item" aria-label={`Hold ${name}`} onClick={() => onChange(holdItem(question, subject, item))}><Art id={item} asset={assets.items[item]} /></button>
         </CardTip>;
       })}
-      {missing.length === 1 && <span className="xp-name">{assetName(missing[0], assets.items[missing[0]])}</span>}
-      {missing.length > 1 && <span className="xp-name is-build">{missing.map(item => assetName(item, assets.items[item])).join(", ")}</span>}
     </div>;
   }
   if (row.kind === "trait") return null;
@@ -141,7 +151,7 @@ function rowSearchText(row: Row, assets: Assets): string {
 export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswer; assets: Assets; onChange: Act }) {
   const { question, view, subject } = answer;
   const total = summarize(answer.total);
-  const [sort, setSort] = useState<SortKey>("proven");
+  const [sort, setSort] = useState<Sort>({ key: "proven", ascending: true });
   const [all, setAll] = useState(false);
   const [thinOpen, setThinOpen] = useState(false);
   const [filter, setFilter] = useState("");
@@ -159,20 +169,23 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
   if (!total || !rows.length) return null;
   const searchBox = <div className="xp-row-filter">
     <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={`Filter ${SUBJECT[view].toLowerCase()} rows`}
-      placeholder={`Filter ${SUBJECT[view].toLowerCase()}s…`} value={filter}
+      placeholder={`Filter ${SUBJECT[view].toLowerCase()}s.`} value={filter}
       onChange={event => setFilter(event.target.value)} onClear={() => setFilter("")} />
   </div>;
   if (view === "traits") return <>{searchBox}{filtered.length
     ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} />
     : <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>}</>;
 
-  const { solid, thin } = rankRows(filtered, sort);
+  const { solid, thin } = sortRows(filtered, answer.total, sort);
   const shown = all ? solid : solid.slice(0, PAGE);
   // Nothing has enough games: show what there is, without ranks or colours.
   const thinShown = thinOpen || !solid.length ? thin.slice(0, all ? undefined : PAGE) : [];
   const scale = plotScale(filtered.map(row => row.stats), total);
-  const showAct = view === "units" || view === "items" || view === "holders";
-  const columns = showAct ? 10 : 9;
+  const hasBuildAct = view === "builds";
+  const showExclude = view === "units" || view === "items" || view === "holders";
+  const showAct = hasBuildAct || showExclude;
+  const columns = showAct ? 11 : 10;
+  const onSort = (key: SortKey) => setSort(current => toggleSort(current, key));
   const line = (row: Row, rank: number | null) => {
     const split = splitRow(row.places, answer.total);
     const stats = split?.with ?? row.stats;
@@ -181,8 +194,7 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
     const without = split?.without ?? null;
     const deltaTone = tone === "thin" || delta == null ? undefined
       : delta < -.005 ? "better" : delta > .005 ? "worse" : "neutral";
-    const itemRow = row.subject.kind === "item" && view === "items";
-    const unitRow = row.subject.kind === "unit";
+    const buildRow = row.subject.kind === "build" && view === "builds";
     return <tr key={row.key} data-verdict={tone}>
       <td className="is-rank">{rank}</td>
       <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} /></th>
@@ -192,9 +204,15 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
       <td className="is-diff" data-delta-tone={deltaTone}>{tone === "thin" ? "" : delta == null ? "-" : signed(delta)}</td>
       <td className="is-rate">{percent(stats.top4)}</td>
       <td className="is-rate is-win">{percent(stats.win)}</td>
-      <td className="is-games">{count(stats.games)}<small>{percent(Math.min(1, stats.games / total.games))}</small></td>
-      {showAct && <td className="is-act">{(unitRow || itemRow) && row.subject.kind !== "build" && row.subject.kind !== "trait" && row.subject.kind !== "level" && <ExcludeButton
-        id={row.subject.id} unit={unitRow} onUnit={itemRow ? subject : null} question={question} assets={assets} onChange={onChange} />}</td>}
+      <td className="is-games">{count(stats.games)}</td>
+      <td className="is-share">{percent(stats.games / total.games)}</td>
+      {showAct && <td className="is-act">{buildRow
+        ? <Tooltip label={`Apply this build to ${assetName(subject, assets.champions[subject])}`}>
+            <button type="button" className="xp-icon xp-apply" aria-label={`Apply this build to ${assetName(subject, assets.champions[subject])}`}
+              onClick={() => onChange(applyBuild(question, subject, row.subject.kind === "build" ? row.subject.items : []))}><Plus size={14} aria-hidden /></button>
+          </Tooltip>
+        : showExclude && row.subject.kind !== "build" && row.subject.kind !== "trait" && row.subject.kind !== "level" && <ExcludeButton
+            id={row.subject.id} unit={row.subject.kind === "unit"} onUnit={row.subject.kind === "item" ? subject : null} question={question} assets={assets} onChange={onChange} />}</td>}
     </tr>;
   };
   return <>
@@ -204,13 +222,12 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
       <thead><tr>
         <th className="is-rank"><span className="sr-only">Rank</span></th>
         <th scope="col">{SUBJECT[view]}</th>
-        <th scope="col" className="is-range" aria-sort={sort === "proven" ? "ascending" : undefined}><Tooltip label="Where the true average likely is. Sorts by the bad end, so a row with few games has to earn its place.">
-          <button type="button" aria-pressed={sort === "proven"} onClick={() => setSort("proven")}>Likely range</button></Tooltip></th>
-        <Head column={COLUMNS[0]} sort={sort} onSort={setSort} />
-        <th scope="col" className="is-without"><Tooltip label={`Total minus this row: the average of the remaining games, when at least ${MIN_GAMES} remain.`}><span tabIndex={0}>Without</span></Tooltip></th>
-        <th scope="col" className="is-diff"><Tooltip label={`With minus Without. A negative delta is better than the rest of the question.${view === "units" || view === "holders" ? " Expensive units mostly appear on boards that were already ahead." : ""}`}><span tabIndex={0}>Delta</span></Tooltip></th>
-        {COLUMNS.slice(1).map(column => <Head key={column.key} column={column} sort={sort} onSort={setSort} />)}
-        {showAct && <th className="is-act"><span className="sr-only">Exclude</span></th>}
+        <th scope="col" className="is-range" aria-sort={sort.key === "proven" ? (sort.ascending ? "ascending" : "descending") : undefined}>
+          <Tooltip label="Where the true average likely is (99%). Sorts by the bad end, so a row with few games has to earn its place.">
+            <button type="button" aria-pressed={sort.key === "proven"} data-ascending={sort.key === "proven" && sort.ascending || undefined} onClick={() => onSort("proven")}>99% range</button>
+          </Tooltip></th>
+        {COLUMNS.map(column => <Head key={column.key} column={column} sort={sort} onSort={onSort} />)}
+        {showAct && <th className="is-act"><span className="sr-only">{hasBuildAct ? "Apply build" : "Exclude"}</span></th>}
       </tr></thead>
       <tbody>{shown.map((row, index) => line(row, index + 1))}</tbody>
       {!filtered.length && <tbody><tr className="xp-more"><td colSpan={columns}>No rows match that filter.</td></tr></tbody>}
@@ -225,10 +242,10 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
   </>;
 }
 
-function Head({ column, sort, onSort }: { column: typeof COLUMNS[number]; sort: SortKey; onSort: (key: SortKey) => void }) {
-  const on = sort === column.key;
-  return <th scope="col" className={column.className} aria-sort={on ? column.key === "avg" ? "ascending" : "descending" : undefined}>
-    <Tooltip label={column.tip}><button type="button" aria-pressed={on} onClick={() => onSort(column.key)}>{column.label}</button></Tooltip></th>;
+function Head({ column, sort, onSort }: { column: Column; sort: Sort; onSort: (key: SortKey) => void }) {
+  const on = sort.key === column.key;
+  return <th scope="col" className={column.className} aria-sort={on ? (sort.ascending ? "ascending" : "descending") : undefined}>
+    <Tooltip label={column.tip}><button type="button" aria-pressed={on} data-ascending={on && sort.ascending || undefined} onClick={() => onSort(column.key)}>{column.label}</button></Tooltip></th>;
 }
 
 function ExcludeButton({ id, unit, onUnit, question, assets, onChange }: {

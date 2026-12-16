@@ -30,7 +30,7 @@ test('TFT sidebar starts with Dashboard and separates Patch notes', () => {
   const registry = {};
   new Function('require', 'exports', outputText)(() => ({}), registry);
   assert.deepEqual(registry.gameGroups('tft').map(group => group.pages.map(page => page.id)), [
-    ['TFT Dashboard', 'TFT Comps', 'TFT Tools', 'TFT Overlay'],
+    ['TFT Dashboard', 'TFT Comps', 'TFT Stats explorer', 'TFT Tools', 'TFT Overlay'],
     ['TFT Patch notes'],
   ]);
 });

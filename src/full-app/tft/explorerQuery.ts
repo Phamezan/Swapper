@@ -20,7 +20,7 @@ export type Term = UnitTerm | TraitTerm | ItemTerm | LevelTerm;
 export type Days = 1 | 3 | 7;
 export type Question = { terms: Term[]; rank: string; days: Days };
 
-export type View = "builds" | "items" | "holders" | "units" | "traits" | "levels";
+export type View = "builds" | "items" | "holders" | "units" | "traits" | "levels" | "teams";
 export type Request = { path: string; params: [string, string][] };
 
 export const DAYS: Days[] = [1, 3, 7];
@@ -103,6 +103,7 @@ const PATHS: Record<View, (subject: string) => string> = {
   units: () => "units_unique",
   traits: () => "traits",
   levels: () => "level",
+  teams: () => "total",
 };
 
 /** `subject` is the unit (builds, items) or the item (holders) the answer is about. */
@@ -115,7 +116,7 @@ export const requestKey = (request: Request) =>
 
 /** The same conditions on MetaTFT's own page. It does not read rank or days from a link. */
 export function siteUrl(question: Question, view: View) {
-  const tab = { builds: "builds", items: "items", holders: "items", units: "units", traits: "traits", levels: "units" }[view];
+  const tab = { builds: "builds", items: "items", holders: "items", units: "units", traits: "traits", levels: "units", teams: "units" }[view];
   const names: Record<string, string> = { unit_unique: "unit", unit_item_unique: "unit_item", item_unique: "item" };
   const params = question.terms.flatMap(term => {
     const not = term.not ? "!" : "";
@@ -252,6 +253,44 @@ export function holdItem(question: Question, unit: string, item: string): Questi
   };
 }
 
+/** Swaps the unit at `index` and keeps its star level, item filter and held items. */
+export function replaceUnit(question: Question, index: number, id: string): Question {
+  const units = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
+  const old = units[index];
+  if (!old || old.id === id) return question;
+  if (units.some(term => term.id === id)) return question;
+  const next = old.id;
+  return {
+    ...question,
+    terms: question.terms
+      .map(term => term.kind === "unit" && !term.not && term.id === old.id ? { ...term, id } : term)
+      .filter(term => !(term.not && ((term.kind === "unit" && term.id === id) || (term.kind === "item" && term.on_unit === next)))),
+  };
+}
+
+export type ItemTarget = { kind: "unit"; id: string } | { kind: "any" };
+
+/** The holder a new item condition is added to. A full unit target falls back to Any unit. */
+export function resolveItemTarget(question: Question, focus: { kind: "unit" | "item"; id: string } | null, target: ItemTarget | null): ItemTarget {
+  if (target?.kind === "any") return target;
+  const units = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
+  const focused = target?.kind === "unit" ? units.find(term => term.id === target.id)
+    : focus?.kind === "unit" ? units.find(term => term.id === focus.id) : units[0];
+  if (focused && focused.held.length < SLOTS) return { kind: "unit", id: focused.id };
+  return { kind: "any" };
+}
+
+export function addItem(question: Question, id: string, target: ItemTarget): Question {
+  return target.kind === "unit" ? holdItem(question, target.id, id) : putTerm(question, itemTerm(id));
+}
+
+/** Applies every missing item of a build to the unit, up to three held items. */
+export function applyBuild(question: Question, unit: string, items: string[]): Question {
+  const term = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === unit);
+  if (!term) return question;
+  return missingItems(items, term.held).reduce((next, item) => holdItem(next, unit, item), question);
+}
+
 export function dropHeld(question: Question, unit: string, index: number): Question {
   const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.id === unit);
   return term ? putTerm(question, { ...term, held: term.held.filter((_, i) => i !== index) }) : question;
@@ -260,7 +299,7 @@ export function dropHeld(question: Question, unit: string, index: number): Quest
 /** The views that make sense for what is selected, best first. A unit with three items has no build left to pick. */
 export function viewsFor(subject: Term | undefined): View[] {
   const own: View[] = subject?.not ? [] : subject?.kind === "unit" ? subject.held.length < SLOTS ? ["builds", "items"] : [] : subject?.kind === "item" ? ["holders"] : [];
-  return [...own, "units", "traits", "levels"];
+  return [...own, "units", "traits", "levels", "teams"];
 }
 
 // ---------- Names ----------

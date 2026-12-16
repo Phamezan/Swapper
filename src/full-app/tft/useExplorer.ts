@@ -41,13 +41,15 @@ export function useExplorer(question: Question, view: View, subject: string) {
     const control = new AbortController();
     const slow = setTimeout(() => setSlowKey(key), SLOW_MS);
     const settle = setTimeout(() => {
-      Promise.all([ask(totalRequest(question), control.signal), ask(request, control.signal)]).then(([total, rows]) => {
+      const rowsRequest = view === "teams" ? Promise.resolve(null) : ask(request, control.signal);
+      Promise.all([ask(totalRequest(question), control.signal), rowsRequest]).then(([total, rows]) => {
         if (control.signal.aborted) return;
         if (!total.rows[0]) throw "changed";
+        const detail = rows ?? total;
         setAnswer({
-          key, question, view, subject, total: total.rows[0].places, rows: rows.rows,
-          patch: rows.patch ?? total.patch, ranksUsed: total.ranks_used ?? rows.ranks_used,
-          fetchedAt: Math.min(total.fetched_at, rows.fetched_at), stale: total.stale || rows.stale,
+          key, question, view, subject, total: total.rows[0].places, rows: detail.rows,
+          patch: detail.patch ?? total.patch, ranksUsed: total.ranks_used ?? detail.ranks_used,
+          fetchedAt: Math.min(total.fetched_at, detail.fetched_at), stale: total.stale || detail.stale,
         });
       }).catch((error: unknown) => {
         if (control.signal.aborted) return;

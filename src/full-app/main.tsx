@@ -70,6 +70,7 @@ const CompsPage = lazy(() => import("./Comps").then(m => ({ default: m.Comps }))
 const loadTftComps = () => import("./tft/TftComps");
 const [TftComps, preloadTftComps] = preloadPage(loadTftComps);
 const TftTools = lazy(() => import("./tft/TftTools"));
+const TftStatsExplorer = lazy(() => import("./tft/TftStatsExplorer"));
 const TftPatchNotes = lazy(() => import("./tft/TftPatchNotes"));
 const TftDashboard = lazy(() => import("./tft/TftDashboard"));
 const TftOverlaySettings = lazy(() => import("./tft/TftOverlaySettings"));
@@ -96,7 +97,7 @@ function App() {
   const visitedMatches = useRef(new Map<string, Game>());
   const visitedMatchRegions = useRef(new Map<string, string | null>());
   const search = new URLSearchParams(location.search);
-  const askedPage = search.has("tft-tab") ? "TFT Tools" : search.get("page");
+  const askedPage = search.get("tft-tab") === "explorer" ? "TFT Stats explorer" : search.has("tft-tab") ? "TFT Tools" : search.get("page");
   const askedGame = askedPage ? gameOf(askedPage) : undefined;
   const [game, setGame] = useState<GameId>(askedGame ?? readGame);
   const [page, setPage] = useState<Location | "app">(() => askedGame && askedPage ? askedPage as Location : gameEntry(askedGame ?? readGame()).home);
@@ -326,6 +327,7 @@ function App() {
       if (payload === "live" || payload === "Live Game") {
         if (gameRef.current === "league") go(DRAFT_PAGE);
       } else if (payload === "TFT Tools") go("TFT Tools");
+      else if (payload === "TFT Stats explorer") go("TFT Stats explorer");
       else if (payload) setPage("app");
     }) : Promise.resolve(() => {});
     const switches = isTauri() ? Promise.all([
@@ -575,6 +577,8 @@ function App() {
           </Activity>}
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
+            : tftPage === "TFT Stats explorer"
+            ? <Suspense fallback={<Skeleton label="Loading stats explorer" rows={6} height={48} />}><TftStatsExplorer /></Suspense>
             : tftPage === "TFT Tools"
             ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
             : tftPage === "TFT Patch notes"

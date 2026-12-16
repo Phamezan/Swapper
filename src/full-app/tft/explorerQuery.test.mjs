@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addUnit, breakpointLabel, clearExclusions, dropHeld, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, pushHistory, putTerm, questionParams,
-  requestKey, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
+  addItem, addUnit, applyBuild, breakpointLabel, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, pushHistory, putTerm, questionParams,
+  replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -33,7 +33,7 @@ test("the same item twice asks for two copies, not for one twice", () => {
 test("a unit holds three items at most", () => {
   const full = [1, 2, 3, 4].reduce(question => holdItem(question, KAYLE, GUINSOO), ask(unitTerm(KAYLE)));
   assert.equal(full.terms[0].held.length, 3);
-  assert.deepEqual(viewsFor(full.terms[0]), ["units", "traits", "levels"]);
+  assert.deepEqual(viewsFor(full.terms[0]), ["units", "traits", "levels", "teams"]);
   assert.equal(dropHeld(full, KAYLE, 0).terms[0].held.length, 2);
 });
 
@@ -163,4 +163,44 @@ test("no two steps of a trait share a label", () => {
     const labels = needs.map((_, index) => breakpointLabel(id, index + 1, assets));
     assert.equal(new Set(labels).size, labels.length, `${id}: ${labels}`);
   }
+});
+
+test("teams is the last explorer view and requests the total endpoint", () => {
+  const question = addUnit(emptyQuestion, KAYLE, 2);
+  assert.deepEqual(viewsFor(question.terms[0]), ["builds", "items", "units", "traits", "levels", "teams"]);
+  assert.equal(viewRequest(question, "teams", KAYLE).path, "total");
+});
+
+test("swapping a unit keeps stars, held items and the three-item filter", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
+  const swapped = replaceUnit(question, 0, "DA_Vi19");
+  assert.equal(swapped.terms[0].id, "DA_Vi19");
+  assert.deepEqual([swapped.terms[0].stars, swapped.terms[0].full, swapped.terms[0].held], [{ at: 2, up: false }, true, [GUINSOO]]);
+  // Duplicate units are not created.
+  const two = addUnit(question, "DA_Vi19");
+  assert.equal(replaceUnit(two, 0, "DA_Vi19"), two);
+  // Exclusions tied to the old unit or item on it are dropped.
+  const excluded = dropTerm(putTerm(putTerm(question, unitTerm("DA_Vi19", { not: true })), itemTerm("DA_RedBuff", true, KAYLE)), itemTerm("DA_RedBuff", true, KAYLE));
+  const clean = replaceUnit(excluded, 0, "DA_Vi19");
+  assert.ok(clean.terms.every(term => !term.not));
+});
+
+test("item target resolves to a holder or any unit, and addItem routes there", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
+  assert.deepEqual(resolveItemTarget(question, { kind: "unit", id: KAYLE }, null), { kind: "unit", id: KAYLE });
+  const onUnit = addItem(question, "DA_RedBuff", { kind: "unit", id: KAYLE });
+  assert.deepEqual(onUnit.terms[0].held, [GUINSOO, "DA_RedBuff"]);
+  const any = addItem(question, "DA_RedBuff", { kind: "any" });
+  assert.ok(any.terms.some(term => term.kind === "item" && !term.not && term.id === "DA_RedBuff"));
+  assert.deepEqual(resolveItemTarget(question, { kind: "unit", id: KAYLE }, { kind: "any" }), { kind: "any" });
+  const full = holdItem(holdItem(question, KAYLE, "DA_RedBuff"), KAYLE, "DA_BlueBuff");
+  assert.deepEqual(resolveItemTarget(full, { kind: "unit", id: KAYLE }, null), { kind: "any" });
+});
+
+test("applying a build adds every missing item up to three, counting copies", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
+  const next = applyBuild(question, KAYLE, [GUINSOO, GUINSOO, "DA_RedBuff", "DA_BlueBuff"]);
+  assert.deepEqual(next.terms[0].held, [GUINSOO, GUINSOO, "DA_RedBuff"]);
+  assert.ok(next.terms.some(term => term.kind === "item" && term.not && term.id === "DA_RedBuff") === false);
+  assert.equal(applyBuild(emptyQuestion, KAYLE, [GUINSOO]), emptyQuestion);
 });

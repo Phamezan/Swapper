@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, MIN_GAMES, placeTone, rankRows, splitRow, summarize, verdict, withoutPlaces } from "./explorerStats.ts";
+import { compare, defaultSortAscending, MIN_GAMES, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
 
 const times = (places, factor) => places.map(count => count * factor);
 const even = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -76,4 +76,28 @@ test("Without subtracts the row from the total, and thin rest stays apart", () =
   assert.equal(smallRest?.delta, null);
   assert.equal(smallRest?.verdict, "even");
   assert.equal(splitRow([0, 0, 0, 0, 0, 0, 0, 0], total), null);
+});
+
+test("sorting reverses on Without and Delta, keeping missing values last", () => {
+  const total = times([100, 90, 80, 70, 60, 50, 40, 30], 10);
+  const row = (name, places) => ({ name, places, stats: summarize(places) });
+  const rows = [
+    row("best", times([30, 20, 10, 5, 4, 3, 2, 1], 10)),
+    row("mid", times([20, 20, 20, 10, 10, 10, 5, 5], 10)),
+    row("worst", times([5, 8, 12, 15, 20, 20, 20, 20], 10)),
+    row("thin", [5, 5, 0, 0, 0, 0, 0, 0]),
+  ];
+  const asc = sortRows(rows, total, { key: "delta", ascending: true });
+  assert.deepEqual(asc.solid.map(item => item.name), ["best", "mid", "worst"]);
+  assert.equal(asc.thin[0].name, "thin");
+  const desc = sortRows(rows, total, { key: "delta", ascending: false });
+  assert.deepEqual(desc.solid.map(item => item.name), ["worst", "mid", "best"]);
+  const without = sortRows(rows, total, { key: "without", ascending: true });
+  assert.equal(without.solid[0].name, "worst");
+  const withoutDesc = sortRows(rows, total, { key: "without", ascending: false });
+  assert.equal(withoutDesc.solid[0].name, "best");
+  assert.deepEqual(toggleSort({ key: "delta", ascending: true }, "delta"), { key: "delta", ascending: false });
+  assert.deepEqual(toggleSort({ key: "delta", ascending: true }, "games"), { key: "games", ascending: false });
+  assert.equal(defaultSortAscending("without"), true);
+  assert.equal(defaultSortAscending("share"), false);
 });

@@ -14,14 +14,13 @@ export const FACT_SOURCE_ICONS: Record<FactSource, string> = {
   PivotTFT: "https://www.pivottft.com/favicon.ico",
 };
 
-export type ToolTab = "odds" | "items" | "augments" | "loot" | "set19" | "explorer";
+export type ToolTab = "odds" | "items" | "augments" | "loot" | "set19";
 export const TOOL_TABS: { id: ToolTab; label: string }[] = [
   { id: "odds", label: "Odds" },
   { id: "items", label: "Items" },
   { id: "augments", label: "Augments" },
   { id: "loot", label: "Loot" },
   { id: "set19", label: "Set 19" },
-  { id: "explorer", label: "Stats explorer" },
 ];
 
 export type ToolTable = { id: string; tab: ToolTab; title: string; blurb: string; sources: FactSource[] };

@@ -12,7 +12,7 @@ const { games } = installFullAppMock({ overrides: () => tftPreview(params) });
 
 void import("./main").then(() => {
   if (params.has("tft-tab") && !params.has("tft-patch") && !params.has("tft-overlay")) {
-    setTimeout(() => void emit("navigate", "TFT Tools"), 400);
+    setTimeout(() => void emit("navigate", params.get("tft-tab") === "explorer" ? "TFT Stats explorer" : "TFT Tools"), 400);
   }
   // ?switching: the switch flow only reports started/done/failed, so that is all the preview fakes.
   if (params.has("switching")) setTimeout(() => void emit("switch_started", { id: "b", name: "Alt Account" }), 1200);
