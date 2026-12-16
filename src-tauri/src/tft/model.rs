@@ -174,7 +174,7 @@ pub(crate) struct ItemTier {
     pub source_url: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Asset {
     pub name: String,
     pub icon_url: Option<String>,
@@ -195,7 +195,7 @@ pub(crate) struct Asset {
 
 pub(crate) type AssetMap = BTreeMap<String, Asset>;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Assets {
     pub set: u32,
     pub champions: AssetMap,
@@ -220,7 +220,7 @@ pub(crate) struct BoardAssets {
     pub item_traits: BTreeMap<String, String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Catalog {
     pub assets: Assets,
     pub champion_traits: BTreeMap<String, BTreeMap<String, u8>>,

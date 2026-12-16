@@ -9,6 +9,7 @@ pub(super) enum Update {
     Catalog(Box<Catalog>),
     Guide(String, Option<Comp>),
     Comps(Vec<Comp>),
+    Smeech(tft::smeech::Unlock),
     CompDetail(Box<Comp>),
     Ratings(Vec<AugmentRating>),
     Items(Vec<ItemTier>),
@@ -86,6 +87,7 @@ impl Panel {
                 }
                 self.comps_loaded = true;
             }
+            Update::Smeech(unlock) => self.tools.smeech = Some(unlock),
             Update::Ratings(rows) => {
                 if let Some(catalog) = &mut self.catalog {
                     for rating in &rows {
@@ -282,13 +284,16 @@ pub(super) async fn load(tx: Sender<Update>) {
             .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
             .map(|(id, url)| Job::plain(id.clone(), url.clone())))
         .collect();
+    let solver_catalog = catalog.clone();
     if tx.send(Update::Catalog(Box::new(catalog))).is_err() {
         return;
     }
     let comps = async {
-        let _ = tx.send(Update::Comps(
-            tft::tft_comps(None).await.unwrap_or_default(),
-        ));
+        let rows = tft::tft_comps(None).await.unwrap_or_default();
+        if tx.send(Update::Comps(rows.clone())).is_err() { return; }
+        if let Ok(unlock) = tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await {
+            let _ = tx.send(Update::Smeech(unlock));
+        }
     };
     let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
     let fetch_icons = |wanted: Vec<Job>| async {
@@ -426,6 +431,12 @@ fn cache_path(dir: &Path, url: &str) -> PathBuf {
 
 fn is_mask(url: &str) -> bool {
     url.contains("/traits/")
+}
+
+#[cfg(test)]
+pub(super) fn cached_tool_art(dir: &Path, url: &str) -> Option<RgbaImage> {
+    let bytes = std::fs::read(cache_path(dir, url)).ok()?;
+    decode(&bytes, is_mask(url))
 }
 
 /// One icon to load: the first URL that decodes wins. Augments with only a

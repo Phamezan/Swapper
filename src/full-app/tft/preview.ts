@@ -2,6 +2,7 @@ import type { Asset, Assets, Comp, CompList, Unit } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
+import smeech from "./smeechPreview.json";
 import { emptyQuestion, patchKey, rankKey, requestKey, type Request } from "./explorerQuery";
 import { levelAddRequest } from "./levelAdds";
 
@@ -394,6 +395,7 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_assets: ({ set }: Record<string, unknown>) => {
       if (set === 18 || set === 19) return patchAssets[set];
+      if (params.get("tft-table") === "smeech-unlock") return explorer.catalog;
       if (params.get("tft-tab") === "explorer" || params.get("page") === "TFT Stats explorer") return explorer.catalog;
       const withAugments = { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
       if (params.has("tft-tab")) return withAugments;
@@ -444,7 +446,8 @@ export function tftPreview(params: URLSearchParams) {
       const notes = patchNotes[version === "18.7" || version === "19.1" ? version : patchVersion];
       return params.get("tft-patch") === "base" ? { ...notes, steps: [] } : notes;
     },
-    tft_pinned_comp_get: () => pinned,
+    tft_smeech_unlock: () => smeech,
+    tft_pinned_comp_get: () => params.get("tft-table") === "smeech-unlock" ? smeech.rows[0].comp_id : pinned,
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
       pinned = typeof id === "string" ? id : null;
       return null;

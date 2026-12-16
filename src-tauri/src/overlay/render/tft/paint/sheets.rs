@@ -44,6 +44,15 @@ fn split_pve_title(title: &str) -> (&str, &str) {
     rest.split_once(' ').unwrap_or((rest, ""))
 }
 
+fn smeech_match(panel: &Panel, row: &crate::tft::smeech::Row) -> bool {
+    panel.query.split_whitespace().all(|word| {
+        matches_query(&row.title, word)
+            || row.units.iter().any(|u| matches_query(name(panel, &u.api_name), word))
+            || row.traits.iter().any(|t| matches_query(name(panel, &t.id), word))
+            || row.emblems.iter().any(|e| matches_query(name(panel, &e.item), word))
+    })
+}
+
 impl Canvas<'_> {
     pub(super) fn sheets(&mut self) -> Result<(), String> {
         let p = self.panel;
@@ -60,6 +69,9 @@ impl Canvas<'_> {
             let matched = matches_query(&s.title, &p.query)
                 || matches_query(&s.category, &p.query)
                 || (s.id == "shop" && matches_query("Roll odds calculator", &p.query))
+                || (s.id == "smeech-unlock" && p.tools.smeech.as_ref().is_some_and(|unlock| {
+                    unlock.rows.iter().any(|row| smeech_match(p, row))
+                }))
                 || s.groups.iter().any(|g| {
                     matches_query(&g.title, &p.query)
                         || g.rows.iter().any(|r| {
@@ -122,6 +134,7 @@ impl Canvas<'_> {
 
     fn sheet(&mut self, s: &Sheet) -> Result<(), String> {
         match s.id.as_str() {
+            "smeech-unlock" => self.smeech_sheet(),
             "pool" => self.numbers(
                 &["Cost", "Copies per champion"],
                 DATA.pools.iter().map(|p| [p.cost, p.copies]),
@@ -173,6 +186,72 @@ impl Canvas<'_> {
             "orbs" | "pve" => self.selector_sheet(s),
             _ => self.rewards(s),
         }
+    }
+
+    fn smeech_sheet(&mut self) -> Result<(), String> {
+        let p = self.panel;
+        let Some(unlock) = &p.tools.smeech else {
+            return self.status_message(132, Miso::Busy, "Loading Smeech boards…", "");
+        };
+        if let Some(row) = p.tools.smeech_detail.as_ref().and_then(|id| unlock.rows.iter().find(|row| &row.id == id)) {
+            self.text([13, 96, 394, 26], &row.title, 16, true, INK, false)?;
+            self.label([13, 124, 394, 20], source(row.source), 12, MUTED, false)?;
+            let mut y = self.smeech_board(row, 150, usize::MAX)? + 8;
+            for (label, ids) in [("Out", &row.removed), ("In", &row.added)] {
+                if ids.is_empty() { continue; }
+                self.text([13, y, 44, 24], label, 13, true, MUTED, false)?;
+                for id in ids {
+                    self.portrait([58, y+1, 23, 23], id, false)?;
+                    self.label([89,y,309,24], name(p, id), 13, INK, false)?;
+                    y += 26;
+                }
+            }
+            for emblem in &row.emblems {
+                self.icon([13,y+1,22,22], &emblem.item)?;
+                let label = format!("{} on {}", name(p, &emblem.item), name(p, &emblem.unit));
+                self.label([42,y,357,24], &label, 13, INK, false)?;
+                y += 28;
+            }
+            let note = if !row.emblems.is_empty() { "Keep the emblem holders fielded for the unlock." }
+                else if row.added.is_empty() { "This board already meets the trait requirement." }
+                else { "Field the additions when you reach level 9." };
+            return self.label([13,y+8,394,26], note, 13, MUTED, false);
+        }
+        self.label([13,91,394,22], "Level 9 and at least 9 active non-unique traits", 13, MUTED, false)?;
+        self.search(121, 394)?;
+        let mut rows: Vec<_> = unlock.rows.iter().filter(|row| smeech_match(p, row)).collect();
+        rows.sort_by_key(|row| p.pin.as_deref() != Some(&row.comp_id));
+        if rows.is_empty() { return self.empty(170); }
+        let top = 166;
+        let height = 88;
+        let visible = ((self.height - top - 8) / height).max(1) as usize;
+        let start = self.scroll_start(top, rows.len(), visible);
+        for (i, row) in rows.into_iter().skip(start).take(visible).enumerate() {
+            let y = top + i as i32 * height;
+            let hot = self.hit([6,y,404,height], Tool(Edit::Smeech(Some(row.id.clone()))));
+            if hot { self.slab([6,y,404,height-1], 4, RAISED, Some(LINE))?; }
+            self.text([13,y,236,24], &row.title, 14, true, if hot { SAGE } else { INK }, false)?;
+            if p.pin.as_deref() == Some(&row.comp_id) { self.label([253,y+2,46,20], "Pinned", 12, SAGE, false)?; }
+            self.label([302,y+2,82,20], source(row.source), 12, MUTED, false)?;
+            self.glyph([386,y+4,16,16], Glyph::Next, MUTED)?;
+            self.smeech_board(row, y+26, 17)?;
+            self.fill([13,y+height-1,388,1], LINE)?;
+        }
+        Ok(())
+    }
+
+    fn smeech_board(&self, row: &crate::tft::smeech::Row, y: i32, limit: usize) -> Result<i32, String> {
+        for (i, unit) in row.units.iter().enumerate() {
+            self.portrait([13+i as i32*42,y,35,35], &unit.api_name, false)?;
+        }
+        let count = row.traits.len().min(limit);
+        for (i, trait_) in row.traits.iter().take(count).enumerate() {
+            let x = 13 + (i % 17) as i32 * 22;
+            let top = y + 40 + (i / 17) as i32 * 22;
+            self.metal_hex([x,top,18,18], trait_.tone)?;
+            self.icon([x+3,top+3,12,12], &trait_.id)?;
+        }
+        Ok(y + 40 + count.div_ceil(17) as i32 * 22)
     }
 
     fn numbers<const N: usize>(

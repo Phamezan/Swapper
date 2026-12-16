@@ -111,6 +111,7 @@ pub(super) enum Edit {
     Level(usize),
     Reward(String),
     CheatTier(usize),
+    Smeech(Option<String>),
 }
 
 pub(super) fn cheat_steps(label: &str) -> Vec<&str> {
@@ -175,6 +176,8 @@ pub(super) fn orb_tiers(sheet: &Sheet) -> Vec<OrbTier<'_>> {
 }
 
 pub(super) struct Tools {
+    pub smeech: Option<crate::tft::smeech::Unlock>,
+    pub smeech_detail: Option<String>,
     pub sheet: Option<usize>,
     #[cfg(test)]
     pub fixture: Option<Sheet>,
@@ -191,6 +194,8 @@ pub(super) struct Tools {
 impl Default for Tools {
     fn default() -> Self {
         Self {
+            smeech: None,
+            smeech_detail: None,
             sheet: None,
             #[cfg(test)]
             fixture: None,
@@ -227,6 +232,7 @@ impl Tools {
         match edit {
             Edit::Open(sheet) => {
                 self.sheet = sheet;
+                self.smeech_detail = None;
                 self.calculator = false;
                 self.expanded.clear();
                 if sheet.is_some_and(|i| DATA.sheets[i].groups.len() > 1) {
@@ -285,6 +291,7 @@ impl Tools {
             Edit::Level(level) => self.inputs[0] = level,
             Edit::Reward(_) => (),
             Edit::CheatTier(tier) => self.cheat_tier = tier.min(2),
+            Edit::Smeech(id) => self.smeech_detail = id,
         }
     }
 }

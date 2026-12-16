@@ -294,6 +294,10 @@ fn layout_on_mode(
             "player-damage" => 166 + tools::DATA.damage.len() as i32 * 44,
             "augment-odds" => 130 + 3 * 56,
             "shop" => 174 + tools::DATA.levels.len() as i32 * 38,
+            "smeech-unlock" if p.tools.smeech_detail.is_some() => p.tools.smeech.as_ref()
+                .and_then(|unlock| unlock.rows.iter().find(|row| Some(&row.id) == p.tools.smeech_detail.as_ref()))
+                .map_or(420, |row| 240 + 22 * row.traits.len().div_ceil(17) as i32
+                    + 26 * (row.removed.len() + row.added.len()) as i32 + 28 * row.emblems.len() as i32),
             _ => 796,
         };
         ((game.height as f32 * 0.80 / scale) as i32).min(target)
@@ -763,7 +767,7 @@ impl Input {
                 33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
                 KEY_BACK => {
                     let back = self.hits.iter().find(|(_,a)| matches!(a,
-                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false))));
+                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
                     if let Some((_,a)) = back {
                         p.act(a.clone(), None, false);
                     } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {

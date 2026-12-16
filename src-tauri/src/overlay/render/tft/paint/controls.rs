@@ -694,6 +694,7 @@ impl<'a> Canvas<'a> {
                 }
                 None | Some(stats::Picker::Filter) => "Find a result",
             },
+            Tab::Tools if p.tools.sheet.is_some_and(|i| tools::DATA.sheets[i].id == "smeech-unlock") => "Find a unit or trait",
             Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };

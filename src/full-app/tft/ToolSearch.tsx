@@ -1,19 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { SearchField } from "@/components/ui/search-field";
 import type { Assets } from "./model";
-import { searchTools, type ToolHit } from "./toolsSearch";
+import { searchTools, type SmeechRow, type ToolHit } from "./toolsSearch";
 import { TOOL_TABS } from "./toolsData";
 import "./tool-search.css";
 
-export function ToolSearch({ augments, initialQuery, markFor, onPick }: {
+export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, assets }: {
   augments: Assets["augments"] | undefined; initialQuery: string; markFor: (tableId: string) => ReactNode; onPick: (hit: ToolHit) => void;
+  smeech?: SmeechRow[]; assets?: Assets | null;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
   const [query, setQuery] = useState(initialQuery);
   const [open, setOpen] = useState(Boolean(initialQuery));
   const [active, setActive] = useState(0);
-  const hits = useMemo(() => searchTools(query, augments), [query, augments]);
+  const hits = useMemo(() => searchTools(query, augments, smeech, assets), [query, augments, smeech, assets]);
   const shown = open && Boolean(query.trim());
 
   useEffect(() => {

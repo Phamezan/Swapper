@@ -7,6 +7,7 @@ pub(crate) mod model;
 pub(crate) use parse::auto_place;
 mod parse;
 mod patch_notes;
+pub(crate) mod smeech;
 #[cfg(test)]
 mod tests;
 
@@ -720,6 +721,14 @@ pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, Strin
     };
     sanitize(&mut comps);
     Ok(comps)
+}
+
+#[tauri::command]
+pub(crate) async fn tft_smeech_unlock() -> Result<smeech::Unlock, String> {
+    let root = cache_root()?;
+    let (catalog, comps) = tokio::join!(catalog(&root, false), tft_comps(None));
+    let (catalog, comps) = (catalog?, comps?);
+    tokio::task::spawn_blocking(move || smeech::Unlock::new(&catalog, &comps)).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

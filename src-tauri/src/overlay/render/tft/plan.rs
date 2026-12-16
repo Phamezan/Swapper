@@ -610,6 +610,7 @@ impl Panel {
                         | super::tools::Edit::Calculator(_)
                         | super::tools::Edit::Select(_)
                         | super::tools::Edit::Orb(_)
+                        | super::tools::Edit::Smeech(_)
                 ) {
                     self.offsets[Tab::Tools as usize] = 0;
                 }
