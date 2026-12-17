@@ -8,7 +8,6 @@ test("a settings file with no TFT section uses the defaults", () => {
   assert.equal(readTft({}).xpHelper, true);
   assert.equal(readTft({ xpHelper: false }).xpHelper, false);
   assert.equal(readTft({}).enabled, false);
-  assert.equal(readTft({ teamPlanner: false }).teamPlanner, false);
 });
 
 test("bad scale, side, and hotkey fall back without dropping the rest", () => {
@@ -20,8 +19,16 @@ test("bad scale, side, and hotkey fall back without dropping the rest", () => {
   assert.equal(read.shopMarks, false);
 });
 
-test("fold and planner hotkey labels match the stored virtual keys", () => {
+test("old settings with removed module toggles and planner hotkey still read", () => {
+  const read = readTft({ teamPlanner: false, pinnedComp: false, augmentTiers: false, itemTiers: false, stageTips: false, plannerKey: 50, plannerAlt: false, foldKey: 120, shopMarks: false });
+  assert.equal(read.foldKey, 120);
+  assert.equal(read.shopMarks, false);
+  assert.equal(read.augmentSource, "TFTAcademy");
+  assert.equal("teamPlanner" in read, false);
+  assert.equal("plannerKey" in read, false);
+});
+
+test("fold hotkey labels match the stored virtual keys", () => {
   assert.equal(hotkeyLabel(true, 192), "Alt + `");
-  assert.equal(hotkeyLabel(true, 49), "Alt + 1");
   assert.equal(hotkeyLabel(true, 112), "Alt + F1");
 });

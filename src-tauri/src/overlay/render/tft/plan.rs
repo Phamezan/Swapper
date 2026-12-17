@@ -114,17 +114,9 @@ pub(super) enum Tab {
 }
 
 impl Tab {
-    pub fn enabled(s: TftSettings) -> impl Iterator<Item = Self> {
-        [
-            (Self::Plan, s.team_planner),
-            (Self::Comps, s.pinned_comp),
-            (Self::Items, s.item_tiers),
-            (Self::Augments, s.augment_tiers),
-            (Self::Explorer, true),
-            (Self::Tools, true),
-        ]
-        .into_iter()
-        .filter_map(|(tab, on)| on.then_some(tab))
+    pub fn enabled(_s: TftSettings) -> impl Iterator<Item = Self> {
+        [Self::Plan, Self::Comps, Self::Items, Self::Augments, Self::Explorer, Self::Tools]
+            .into_iter()
     }
     pub fn title(self) -> &'static str {
         match self {
@@ -728,7 +720,7 @@ impl Panel {
             }
             Pin(id) => {
                 self.pin_failed = crate::tft::tft_pinned_comp_set(Some(id)).is_err();
-                if !self.pin_failed && self.settings.team_planner {
+                if !self.pin_failed {
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
@@ -940,14 +932,14 @@ mod tests {
 
     #[test]
     fn old_panel_preferences_keep_working() {
-        let s: TftSettings =
-            serde_json::from_str(r#"{"stageTips":false,"pinnedComp":true,"itemTiers":false}"#)
-                .unwrap();
+        let s: TftSettings = serde_json::from_str(
+            r#"{"teamPlanner":false,"pinnedComp":false,"augmentTiers":false,"itemTiers":false,"stageTips":false,"plannerKey":51,"plannerAlt":false}"#,
+        )
+        .unwrap();
         assert_eq!(
             Tab::enabled(s).collect::<Vec<_>>(),
-            [Tab::Plan, Tab::Comps, Tab::Augments, Tab::Explorer, Tab::Tools]
+            [Tab::Plan, Tab::Comps, Tab::Items, Tab::Augments, Tab::Explorer, Tab::Tools]
         );
-        assert!(!s.stage_tips);
     }
 
     #[test]

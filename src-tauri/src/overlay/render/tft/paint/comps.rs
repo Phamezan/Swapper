@@ -221,7 +221,7 @@ impl Canvas<'_> {
                 title_x = 42 + w + 6;
             }
             self.text([title_x, 44, (249 - title_x).max(80), 42], &c.name, 16, true, INK, false)?;
-            let action = if p.pin_failed { "Retry pin" } else if p.settings.team_planner { "Pin to planner" } else { "Pin" };
+            let action = if p.pin_failed { "Retry pin" } else { "Pin to planner" };
             if p.pin.as_ref() == Some(&c.id) && !p.pin_failed {
                 self.badge([296, 52, 82, 26], "Pinned", Some(Glyph::Pin), MUTED)?;
             } else {

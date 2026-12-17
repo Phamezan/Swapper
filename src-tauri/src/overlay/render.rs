@@ -66,6 +66,18 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
     }
 }
 
+unsafe extern "system" fn clickable_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match message {
+        WM_NCHITTEST => HTCLIENT as LRESULT,
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+        WM_SETCURSOR => {
+            SetCursor(LoadCursorW(null_mut(), IDC_SIZEALL));
+            1
+        }
+        _ => DefWindowProcW(hwnd, message, w, l),
+    }
+}
+
 fn status(code: Status) -> Result<(), String> {
     if code == gp::Ok {
         std::result::Result::Ok(())
@@ -91,10 +103,14 @@ impl Renderer {
 
     fn create(interactive: bool) -> Result<Self, String> {
         let d2d = interactive && std::env::var_os("SWAPPER_D2D").as_deref() != Some("0".as_ref());
-        Self::create_window(interactive, d2d)
+        Self::create_window(interactive, d2d, false)
     }
 
-    fn create_window(interactive: bool, _d2d: bool) -> Result<Self, String> {
+    pub(super) fn new_clickable() -> Result<Self, String> {
+        Self::create_window(false, false, true)
+    }
+
+    fn create_window(interactive: bool, _d2d: bool, clickable: bool) -> Result<Self, String> {
         let mut renderer = Self {
             hwnd: null_mut(),
             token: 0,
@@ -110,10 +126,23 @@ impl Renderer {
                 ..Default::default()
             };
             status(GdiplusStartup(&mut renderer.token, &input, null_mut()))?;
-            let class = wide(if interactive { "SwapperTftPanel" } else { "SwapperInGameOverlay" });
+            let class = wide(if interactive {
+                "SwapperTftPanel"
+            } else if clickable {
+                "SwapperClickableLayer"
+            } else {
+                "SwapperInGameOverlay"
+            });
             let instance = GetModuleHandleW(null());
+            let proc = if interactive {
+                tft::panel_proc
+            } else if clickable {
+                clickable_proc
+            } else {
+                window_proc
+            };
             let wc = WNDCLASSW {
-                lpfnWndProc: Some(if interactive { tft::panel_proc } else { window_proc }),
+                lpfnWndProc: Some(proc),
                 hInstance: instance,
                 lpszClassName: class.as_ptr(),
                 ..Default::default()
@@ -128,7 +157,7 @@ impl Renderer {
             } else { style };
             renderer.hwnd = CreateWindowExW(
                 style
-                    | (if interactive { 0 } else { WS_EX_TRANSPARENT })
+                    | (if interactive || clickable { 0 } else { WS_EX_TRANSPARENT })
                     | WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
                     | WS_EX_TOOLWINDOW,

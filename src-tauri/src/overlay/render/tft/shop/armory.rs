@@ -59,7 +59,6 @@ pub(super) fn record_row(game: Bounds, pixels: &[u32], sample: &choice::Sample) 
 type Grades = Vec<(Rect, String)>;
 
 fn grades(panel: &Panel, game: Bounds, offer: &Offer) -> Grades {
-    if !panel.settings.item_tiers { return Vec::new(); }
     let has_catalog = panel.catalog.as_ref();
     let p = |n| px(game.height, n);
     offer.ids.iter().enumerate().filter_map(|(i, id)| {
@@ -164,7 +163,7 @@ mod tests {
     #[test]
     fn four_item_ocr_confirms_twice_and_uses_static_grades() {
         let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
-        let mut panel = fixture();
+        let panel = fixture();
         let names = names(&panel).unwrap();
         assert_eq!(choice::match_title(&names, "Zhonya’s Paradox"), Some(ITEMS[0].0));
         assert_eq!(choice::match_title(&names, "Lightshield Crests"), None);
@@ -192,9 +191,6 @@ mod tests {
                 assert!(*x > center + px(height, 45) && x+w <= center + px(height, 135));
                 assert!(y+h < title_rect(game, i, second.anchor)[1]);
             }
-            panel.settings.item_tiers = false;
-            assert!(grades(&panel, game, &second).is_empty());
-            panel.settings.item_tiers = true;
             // Same item names without a verified armory heading are ordinary screen text.
             let heading = RgbaImage::new(width as u32, px(height, 1184) as u32);
             imageops::replace(&mut frame, &heading, 0, 0);

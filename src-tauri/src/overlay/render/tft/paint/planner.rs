@@ -218,18 +218,9 @@ impl Canvas<'_> {
 
     pub(super) fn folded(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let open = if p.settings.team_planner {
-            Open(Tab::Plan)
-        } else {
-            Fold
-        };
-        self.hit([2, 44, 422, self.height - 46], open);
-        if p.roll_units().next().is_none() || !p.settings.team_planner {
-            let (alt, key) = if p.settings.team_planner {
-                (p.settings.planner_alt, p.settings.planner_key)
-            } else {
-                (p.settings.fold_alt, p.settings.fold_key)
-            };
+        self.hit([2, 44, 422, self.height - 46], Open(Tab::Plan));
+        if p.roll_units().next().is_none() {
+            let (alt, key) = (p.settings.fold_alt, p.settings.fold_key);
             let key = match key {
                 9 => "Tab".to_owned(),
                 192 => "`".to_owned(),
@@ -249,11 +240,7 @@ impl Canvas<'_> {
             self.glyph(inset(mini, 4), Glyph::Back, if mini_hot { SAGE } else { TEXT_3 })?;
             return self.label(
                 [12, 45, 296, 38],
-                if p.settings.team_planner {
-                    "Open planner"
-                } else {
-                    "Open panel"
-                },
+                "Open planner",
                 14,
                 SAGE,
                 false,
@@ -392,11 +379,12 @@ impl Canvas<'_> {
         let bar = traits + 38 + self.traits(traits + 7)?;
         self.fill([2, bar, 422, 1], LINE)?;
         self.fill([2, bar+36, 422, 1], LINE)?;
-        let guide = p.guide.as_ref().filter(|g| p.settings.stage_tips
-            && (!g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty()
-                || g.description.as_deref().is_some_and(|d| !d.trim().is_empty())));
+        let guide = p.guide.as_ref().filter(|g| {
+            !g.stage_tips.is_empty() || !g.carousel.is_empty() || !g.early_units.is_empty()
+                || g.description.as_deref().is_some_and(|d| !d.trim().is_empty())
+        });
         let augments = p.guide.as_ref().map(|g| g.augments.as_slice())
-            .filter(|a| p.settings.augment_tiers && !a.is_empty());
+            .filter(|a| !a.is_empty());
         let ledger = augments.filter(|_| p.augments_open);
         let show = guide.is_some() && p.guide_open;
         self.segment([10, bar, 42, 36], "Units", Guide(false), !show && ledger.is_none())?;
