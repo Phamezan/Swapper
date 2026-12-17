@@ -276,7 +276,7 @@ fn layout_on_mode(
         .min((game.width - 28) as f32 / (p.width() + wanted) as f32);
     let px = |n: i32| (n as f32 * scale).round() as i32;
     let height = if p.folded {
-        if p.roll_units().next().is_none() || !p.settings.team_planner {
+        if p.roll_units().next().is_none() {
             86
         } else {
             54 + 68 * p.roll_units().count().div_ceil(12) as i32
@@ -651,7 +651,7 @@ struct Input {
     nav: Option<usize>,
     scroll_limit: usize,
     wheel: i32,
-    previous: [bool; 2],
+    previous: [bool; 1],
 }
 
 impl Input {
@@ -1140,33 +1140,18 @@ impl Input {
             }
             let settings = p.settings;
             let alt = down(18);
-            let states = [
-                down(settings.fold_key as i32) && alt == settings.fold_alt,
-                down(settings.planner_key as i32)
-                    && alt == settings.planner_alt
-                    && settings.team_planner,
-            ];
-            for (i, &on) in states.iter().enumerate() {
-                if on && !self.previous[i] {
-                    self.release();
-                    p.search = false;
-                    p.search_selected = false;
-                    if down(16) && !self.hits.is_empty() && self.mode(false) {
-                        self.nav = Some(0);
-                        self.hover = Some(self.hits[0].1.clone());
-                    } else {
-                        p.act(
-                            if i == 0 {
-                                Action::Fold
-                            } else {
-                                Action::Open(Tab::Plan)
-                            },
-                            None,
-                            false,
-                        );
-                    }
-                    dirty = true;
+            let state = down(settings.fold_key as i32) && alt == settings.fold_alt;
+            if state && !self.previous[0] {
+                self.release();
+                p.search = false;
+                p.search_selected = false;
+                if down(16) && !self.hits.is_empty() && self.mode(false) {
+                    self.nav = Some(0);
+                    self.hover = Some(self.hits[0].1.clone());
+                } else {
+                    p.act(Action::Fold, None, false);
                 }
+                dirty = true;
             }
             // Capture only Escape while an inline picker is open outside typing/navigation.
             if !p.search && self.nav.is_none() {
@@ -1177,7 +1162,7 @@ impl Input {
                     self.release();
                 }
             }
-            self.previous = states;
+            self.previous = [state];
             dirty |= self.move_drag(p, cursor_x, cursor_y);
         }
         dirty
@@ -1342,8 +1327,9 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         let mut dirty = false;
         match rx.recv_timeout(delay) {
             Ok(s) => {
-                settings = s;
-                panel.configure(s);
+                let live_banner = panel.settings.cheat_banner;
+                settings = keep_live_banner(s, live_banner);
+                panel.configure(settings);
                 input.release();
                 dirty = true;
             }
@@ -1370,7 +1356,9 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             // only joining a new one empties the planner.
             saved_plan = None;
             renderer = None;
-            cheat.end_game();
+            if cheat.end_game() {
+                crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+            }
             recorder = None;
             input = Input::default();
             panel = Panel::default();
@@ -1378,7 +1366,9 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             shop = shop::Live::default();
-            cheat.reset();
+            if cheat.reset() {
+                crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+            }
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
             }
@@ -1470,21 +1460,28 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             shop_clear = shop::clear_of_panel(game, &l);
         }
         let target = active.zip(window.verified);
-        if let Some((_, (_, pid))) = target.filter(|_| settings.vision_recording) {
+        let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
+        if let Some((_, (_, pid))) = target.filter(|_| record_vision) {
             if recorder.as_ref().is_none_or(|(owner, _)| *owner != pid) {
                 recorder = shop::Recorder::start().map(|handle| (pid, handle));
             }
         }
-        let recording = recorder.as_ref().filter(|_| settings.vision_recording).map(|(_, handle)| handle);
+        let recording = recorder.as_ref().filter(|_| record_vision).map(|(_, handle)| handle);
         shop.poll(target, &panel, dirty, shop_clear, recording, logged);
         for signal in shop.drain_cheat() {
             cheat.observe(signal, Instant::now());
         }
-        cheat.drain_sim(Instant::now());
-        cheat.poll(Some(game), &panel);
+        if cheat.drain_sim(Instant::now()) {
+            crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+        }
+        let layout = layout_for(game, &panel, input.puck_expanded(&panel));
+        if cheat.poll(Some(game), &mut panel, &layout) {
+            crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+        }
         settings.position = panel.settings.position;
+        settings.cheat_banner = panel.settings.cheat_banner;
         settings.minimized = panel.minimized;
-        if input.moving.is_some() {
+        if input.moving.is_some() || cheat.dragging() {
             delay = Duration::from_millis(5);
         } else if input.repeat.is_some() {
             delay = Duration::from_millis(10);
@@ -1494,6 +1491,19 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
 
 mod shop;
 mod vision;
+
+pub(super) use cheat::banner::window_proc as banner_window_proc;
+
+fn vision_allowed(record: bool, debug_build: bool) -> bool {
+    debug_build && record
+}
+
+fn keep_live_banner(mut incoming: TftSettings, live: Option<[u16; 2]>) -> TftSettings {
+    if live.is_some() {
+        incoming.cheat_banner = live;
+    }
+    incoming
+}
 
 fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Layout) -> Result<(), String> {
     let mut canvas = paint::Canvas {

@@ -88,18 +88,44 @@ fn smeech_tool_preview() {
 }
 
 #[test]
-fn dock_numbers_follow_enabled_tabs_only_in_navigation() {
+fn vision_recording_stays_off_in_release_builds() {
+    assert_eq!(crate::overlay::TftSettings::default().vision_recording, cfg!(debug_assertions));
+    assert!(!super::vision_allowed(true, false));
+    assert!(!super::vision_allowed(false, true));
+    assert!(super::vision_allowed(true, true));
+    assert_eq!(super::vision_allowed(true, cfg!(debug_assertions)), cfg!(debug_assertions));
+}
+
+#[test]
+fn settings_snapshot_keeps_live_cheat_banner() {
+    let incoming = TftSettings {
+        cheat_banner: Some([100, 200]),
+        ..Default::default()
+    };
+    let live = super::keep_live_banner(incoming, Some([300, 400]));
+    assert_eq!(live.cheat_banner, Some([300, 400]));
+    let saved = super::keep_live_banner(incoming, None);
+    assert_eq!(saved.cheat_banner, Some([100, 200]));
+    let empty = TftSettings {
+        cheat_banner: None,
+        ..Default::default()
+    };
+    let from_live = super::keep_live_banner(empty, Some([300, 400]));
+    assert_eq!(from_live.cheat_banner, Some([300, 400]));
+}
+
+#[test]
+fn dock_numbers_follow_enabled_tabs_in_navigation() {
     let mut p = Panel::default();
-    p.settings.pinned_comp = false;
     let mut input = Input::default();
     input.hits.push(([0; 4], Action::Open(Tab::Plan)));
     input.nav = Some(0);
     input.key(&mut p, 50);
-    assert_eq!(p.tab, Tab::Items);
+    assert_eq!(p.tab, Tab::Comps);
     p.search = true;
     input.key(&mut p, 49);
     assert_eq!(p.query, "1");
-    assert_eq!(p.tab, Tab::Items);
+    assert_eq!(p.tab, Tab::Comps);
 }
 
 #[test]
@@ -257,7 +283,7 @@ fn backdrop(game: Bounds) -> Renderer {
     stand_in_background(game, None)
 }
 
-fn stand_in_background(game: Bounds, panel: Option<&Panel>) -> Renderer {
+pub(super) fn stand_in_background(game: Bounds, panel: Option<&Panel>) -> Renderer {
     let mut bg = Renderer::create(false).unwrap();
     let surface = Surface::new(game.width, game.height).unwrap();
     let w = game.width;
@@ -414,7 +440,7 @@ fn stand_in() {
             height,
         };
         let bg = backdrop(game);
-        let mut r = Renderer::create_window(true, false).unwrap();
+        let mut r = Renderer::create_window(true, false, false).unwrap();
         let mut input = Input::default();
         p.configure(TftSettings {
             enabled: true,
@@ -1194,7 +1220,7 @@ fn explorer_patch_live_probe() {
     }
     let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
     let bg = backdrop(game);
-    let mut r = Renderer::create_window(true, false).unwrap();
+    let mut r = Renderer::create_window(true, false, false).unwrap();
     let mut input = Input::default();
     p.configure(TftSettings { enabled: true, opacity: 100, ..Default::default() });
     p.act(Action::Open(Tab::Explorer), None, false);
@@ -1237,7 +1263,7 @@ fn comp_search_live_probe() {
     }
     let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
     let bg = backdrop(game);
-    let mut r = Renderer::create_window(true, false).unwrap();
+    let mut r = Renderer::create_window(true, false, false).unwrap();
     let mut input = Input::default();
     p.configure(TftSettings { enabled: true, opacity: 100, ..Default::default() });
     p.act(Action::Open(Tab::Comps), None, false);
@@ -1309,7 +1335,7 @@ fn explorer_probe() {
             height,
         };
         let bg = backdrop(game);
-        let mut r = Renderer::create_window(true, false).unwrap();
+        let mut r = Renderer::create_window(true, false, false).unwrap();
         let mut input = Input::default();
         p.configure(TftSettings {
             enabled: true,
@@ -3764,14 +3790,11 @@ fn r16c_tabs_probe() {
     }
     drop(bg);
     for (i, tab) in tabs.iter().copied().chain([Tab::Plan, Tab::Tools]).enumerate() {
-        if i == 7 {
-            p.configure(TftSettings { pinned_comp: false, item_tiers: false, ..p.settings });
-        }
         p.act(Action::Open(tab), None, false);
         input.hover = (i == 6).then_some(Action::Open(Tab::Items));
         present(&mut r, &p, &mut input, game).unwrap();
         let hits: Vec<_> = input.hits.iter().filter(|(_,a)| matches!(a, Action::Open(_))).collect();
-        assert_eq!(hits.len(), if i == 7 { 4 } else { 6 });
+        assert_eq!(hits.len(), 6);
         assert!(input.hit_index(22, 22).is_none());
         for (([x,y,width,height], action), expected) in hits.iter().copied().zip(Tab::enabled(p.settings)) {
             assert_eq!(action, &Action::Open(expected));

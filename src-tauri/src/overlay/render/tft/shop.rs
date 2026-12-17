@@ -1071,7 +1071,7 @@ impl Live {
             };
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
             let augment_names = self.augment_names.clone();
-            let item_names = self.item_names.clone().filter(|_| panel.settings.item_tiers || record.is_some());
+            let item_names = self.item_names.clone();
             let scout = panel.settings.opponent_marks;
             self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names, item_names, scout }).is_ok();
             self.sent = Some(Instant::now());

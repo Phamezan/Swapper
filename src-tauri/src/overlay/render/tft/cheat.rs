@@ -1,8 +1,8 @@
 use super::{
-    tools, Bounds, Renderer, Duration, Instant,
+    tools, Bounds, Layout, Renderer, Duration, Instant,
 };
 use std::sync::LazyLock;
-
+pub(super) mod banner;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Action {
     Lvl,
@@ -943,14 +943,6 @@ fn reduced_motion() -> bool {
     *REDUCED
 }
 
-fn banner_scale(game: Bounds, panel: &super::plan::Panel) -> f32 {
-    let desired = game.height as f32 / 1080. * panel.settings.scale as f32 / 100.;
-    desired
-        .max(0.82)
-        .min(game.height as f32 * 0.8 / 540.)
-        .min((game.width - 28) as f32 / 426.)
-}
-
 /// Test hooks from the app's overlay settings: fake a Cheat Code pick or a shop action.
 pub(super) enum Sim {
     Pick { tier: u8, stage: u8 },
@@ -971,20 +963,25 @@ pub(super) struct Live {
     drawn: Option<(View, u8, Bounds, u32)>,
     /// Tier of a test pick; overrides what the screen says about the augment.
     sim: Option<u8>,
+    input: banner::Input,
 }
 
 impl Live {
-    pub(super) fn reset(&mut self) {
+    pub(super) fn dragging(&self) -> bool {
+        self.input.dragging()
+    }
+    pub(super) fn reset(&mut self) -> bool {
         self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
         self.drawn = None;
+        let save = banner::stop(&mut self.input);
         if let Some(layer) = &mut self.layer {
             layer.hide();
         }
+        save
     }
-
-    pub(super) fn end_game(&mut self) {
+    pub(super) fn end_game(&mut self) -> bool {
         self.sim = None;
-        self.reset();
+        self.reset()
     }
 
     pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
@@ -993,32 +990,36 @@ impl Live {
         }
     }
 
-    pub(super) fn drain_sim(&mut self, now: Instant) {
+    pub(super) fn drain_sim(&mut self, now: Instant) -> bool {
         let queued = std::mem::take(&mut *SIM.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut save = false;
         for sim in queued {
             match sim {
                 Sim::Pick { tier, stage } => {
                     self.sim = Some(tier);
-                    self.reset();
+                    save |= self.reset();
                     self.tracker.observe(Signal { stage: Some(stage), presence: Presence::Present(tier), ..Signal::default() }, now);
                 }
-                Sim::Act(action) if self.sim.is_some() =>
-                    self.tracker.observe(Signal { actions: vec![action], ..Signal::default() }, now),
+                Sim::Act(action) if self.sim.is_some() => {
+                    self.tracker.observe(Signal { actions: vec![action], ..Signal::default() }, now);
+                }
                 Sim::Act(_) => (),
-                Sim::Stop => self.end_game(),
+                Sim::Stop => save |= self.end_game(),
             }
         }
+        save
     }
 
-    pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &super::plan::Panel) {
+    pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout) -> bool {
         let now = Instant::now();
         self.tracker.expire(now);
         let (Some(game), Some(view)) = (game, self.tracker.view(now)) else {
+            let save = banner::stop(&mut self.input);
             self.drawn = None;
             if let Some(layer) = &mut self.layer {
                 layer.hide();
             }
-            return;
+            return save;
         };
         let reduced = reduced_motion();
         let complete = matches!(view.mode, Mode::Complete { .. });
@@ -1049,35 +1050,32 @@ impl Live {
             (255, 0.0, 0)
         };
         if alpha == 0 && complete {
+            let save = banner::stop(&mut self.input);
             if let Some(layer) = &mut self.layer {
                 layer.hide();
             }
             self.drawn = None;
-            return;
+            return save;
         }
-        let scale = banner_scale(game, panel);
+        let scale = banner::banner_scale(game, panel);
         let width = (426. as f32 * scale).round() as i32;
         let height = (banner_height(&view) as f32 * scale).round() as i32;
-        let x = match panel.settings.side {
-            crate::overlay::TftSide::Left => game.x + 14,
-            crate::overlay::TftSide::Right => game.x + game.width - width - 14,
-        };
-        let y = game.y + game.height / 25 + (shift * scale).round() as i32;
-        let bounds = Bounds { x, y, width, height };
+        let shift_px = (shift * scale).round() as i32;
+        if self.layer.is_none() {
+            match Renderer::new_clickable() {
+                Ok(layer) => self.layer = Some(layer),
+                Err(e) => {
+                    eprintln!("TFT cheat layer: {e}");
+                    return false;
+                }
+            }
+        }
+        let (bounds, save) = banner::move_banner(&mut self.input, panel, game, layout, (width, height), scale, shift_px);
         if let Some((old_view, old_alpha, old_bounds, old_frame)) = &self.drawn {
             if old_view == &view && *old_alpha == alpha && *old_bounds == bounds
                 && (!complete || *old_frame == frame_ms)
             {
-                return;
-            }
-        }
-        if self.layer.is_none() {
-            match Renderer::new() {
-                Ok(layer) => self.layer = Some(layer),
-                Err(e) => {
-                    eprintln!("TFT cheat layer: {e}");
-                    return;
-                }
+                return save;
             }
         }
         let result = (|| {
@@ -1094,5 +1092,6 @@ impl Live {
                 self.drawn = None;
             }
         }
+        save
     }
 }

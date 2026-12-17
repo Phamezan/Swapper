@@ -60,7 +60,7 @@ pub(in super::super) struct Card {
 }
 
 fn card(panel: &Panel, id: &str, game: Bounds, slot: usize, anchor: Anchor) -> Card {
-    let grade = panel.settings.augment_tiers.then(|| panel.augment_grade(id, Source::TftAcademy)).flatten().map(str::to_owned);
+    let grade = panel.augment_grade(id, Source::TftAcademy).map(str::to_owned);
     let mut guides = BTreeSet::new();
     let mut ordered: Vec<_> = panel.guide.iter().chain(panel.comps.iter())
         .filter(|guide| guide.augments.iter().any(|a| a == id) && guides.insert(guide.id.as_str())).collect();
@@ -294,11 +294,6 @@ mod tests {
             assert_eq!(card(&panel,"royalties",game,0,anchor).carry.len(),0);
             assert_eq!(card(&panel,"line",game,2,anchor).carry.len(),1);
         }
-        panel.settings.augment_tiers = false;
-        let game = Bounds {x:0,y:0,width:1920,height:1080};
-        let anchor = Anchor { x: 960, y: 210 };
-        assert!(card(&panel,"urf",game,1,anchor).grade.is_none());
-        assert_eq!(card(&panel,"urf",game,1,anchor).carry.len(),20);
     }
 
     #[test]

@@ -15,14 +15,7 @@ export type TftOverlay = {
   foldKey: number;
   foldAlt: boolean;
   startCollapsed: boolean;
-  teamPlanner: boolean;
-  plannerKey: number;
-  plannerAlt: boolean;
-  pinnedComp: boolean;
-  augmentTiers: boolean;
   augmentSource: TftSource;
-  itemTiers: boolean;
-  stageTips: boolean;
   shopMarks: boolean;
   shopVeil: boolean;
   xpHelper: boolean;
@@ -38,14 +31,7 @@ export const TFT_OVERLAY_DEFAULT: TftOverlay = {
   foldKey: 192,
   foldAlt: true,
   startCollapsed: false,
-  teamPlanner: true,
-  plannerKey: 49,
-  plannerAlt: true,
-  pinnedComp: true,
-  augmentTiers: true,
   augmentSource: "TFTAcademy",
-  itemTiers: true,
-  stageTips: true,
   shopMarks: true,
   shopVeil: false,
   xpHelper: true,
@@ -54,7 +40,6 @@ export const TFT_OVERLAY_DEFAULT: TftOverlay = {
 };
 
 const FOLD_KEYS = new Set([9, 192, ...Array.from({ length: 12 }, (_, i) => 112 + i)]);
-const PLANNER_KEYS = new Set([49, 50, 51, 52, 53, ...Array.from({ length: 12 }, (_, i) => 112 + i)]);
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? value as T : fallback;
@@ -76,14 +61,7 @@ export function readTft(raw: unknown): TftOverlay {
     foldKey: keyOf(value.foldKey, FOLD_KEYS, TFT_OVERLAY_DEFAULT.foldKey),
     foldAlt: value.foldAlt ?? TFT_OVERLAY_DEFAULT.foldAlt,
     startCollapsed: value.startCollapsed ?? TFT_OVERLAY_DEFAULT.startCollapsed,
-    teamPlanner: value.teamPlanner ?? TFT_OVERLAY_DEFAULT.teamPlanner,
-    plannerKey: keyOf(value.plannerKey, PLANNER_KEYS, TFT_OVERLAY_DEFAULT.plannerKey),
-    plannerAlt: value.plannerAlt ?? TFT_OVERLAY_DEFAULT.plannerAlt,
-    pinnedComp: value.pinnedComp ?? TFT_OVERLAY_DEFAULT.pinnedComp,
-    augmentTiers: value.augmentTiers ?? TFT_OVERLAY_DEFAULT.augmentTiers,
     augmentSource: oneOf(value.augmentSource, TFT_SOURCES, TFT_OVERLAY_DEFAULT.augmentSource),
-    itemTiers: value.itemTiers ?? TFT_OVERLAY_DEFAULT.itemTiers,
-    stageTips: value.stageTips ?? TFT_OVERLAY_DEFAULT.stageTips,
     shopMarks: value.shopMarks ?? TFT_OVERLAY_DEFAULT.shopMarks,
     shopVeil: value.shopVeil ?? TFT_OVERLAY_DEFAULT.shopVeil,
     xpHelper: value.xpHelper ?? TFT_OVERLAY_DEFAULT.xpHelper,
@@ -119,4 +97,3 @@ export function hotkeyOptions(keys: number[]) {
 }
 
 export const FOLD_HOTKEYS = hotkeyOptions([192, 9, ...Array.from({ length: 12 }, (_, i) => 112 + i)]);
-export const PLANNER_HOTKEYS = hotkeyOptions([49, 50, 51, 52, 53, ...Array.from({ length: 12 }, (_, i) => 112 + i)]);
