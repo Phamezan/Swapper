@@ -407,7 +407,7 @@ impl Question {
         Request { path, params }
     }
 
-    fn subjects(&self, key: &str) -> Option<(Vec<String>, usize)> {
+    pub(super) fn subjects(&self, key: &str) -> Option<(Vec<String>, usize)> {
         let active = self.active_unit();
         let excluded_unit = |id: &str| self.exclusions.iter().any(|e| e.is_unit && e.id == id);
         let excluded_item = |id: &str| {
@@ -849,7 +849,7 @@ pub(super) struct Report {
     pub rows: Vec<Entry>,
 }
 
-fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
+pub(super) fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
     let games = p.iter().map(|&v| u64::from(v)).sum::<u64>();
     let avg = p
         .iter()

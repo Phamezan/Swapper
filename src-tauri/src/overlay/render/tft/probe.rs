@@ -4169,6 +4169,123 @@ fn item_tooltip_stats_preview_probe() {
 
 #[cfg(feature = "d2d")]
 #[test]
+#[ignore = "Off-screen D2D preview of Top users on the item hover card and the item page"]
+fn item_users_preview_probe() {
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    p.act(Action::Open(Tab::Items), None, false);
+    p.act(Action::Recipes(false), None, false);
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let catalog = p.catalog.as_ref().unwrap().clone();
+    let item = "DA_HandOfJusticeRadiant";
+    let all = item_users::fixture_rows(item, &catalog);
+    assert!(!all.is_empty(), "fixture must parse users with the catalog");
+    let mut top = all.clone();
+    item_users::top_users(&mut top);
+    assert_eq!(
+        top.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["DA_Qiyana19", "DA_Graves19", "DA_Jax19", "DA_Viego19", "DA_Akali_TrueDamage19"]
+    );
+
+    let save_card = |name: &str, r: &mut Renderer, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
+        let mut rgba = vec![0u8; win_w * win_h * 4];
+        for i in 0..(win_w * win_h) {
+            let src = i * 4;
+            let a = pixels[src + 3] as u16;
+            let bg = [0x10u16, 0x11, 0x19];
+            rgba[src] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+            rgba[src + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+            rgba[src + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+            rgba[src + 3] = 255;
+        }
+        let path = out.join(format!("{name}-100.png"));
+        image::save_buffer(&path, &rgba, win_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
+        println!("saved {}", path.display());
+    };
+    let save_page = |name: &str, r: &mut Renderer, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let panel_w = (p.width() as f32 * l.scale).round() as usize;
+        let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
+        let left = (l.x - l.window.x).max(0) as usize;
+        let mut rgba = vec![0u8; panel_w * win_h * 4];
+        for row in 0..win_h {
+            for col in 0..panel_w {
+                let src = (row * win_w + left + col) * 4;
+                let dst = (row * panel_w + col) * 4;
+                let a = pixels[src + 3] as u16;
+                let bg = [0x10u16, 0x11, 0x19];
+                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+                rgba[dst + 3] = 255;
+            }
+        }
+        let path = out.join(format!("{name}.png"));
+        image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
+        println!("saved {}", path.display());
+    };
+
+    // Hover card states, anchored at the default top row like the wireframe.
+    input.hover = Some(Action::Detail(item.into()));
+    p.item_users.set_hover(Some(item), false, top.clone(), false);
+    input.hits.clear();
+    save_card("card-loaded", &mut r, &p, &mut input);
+
+    input.hits.clear();
+    p.item_users.set_hover(Some(item), true, vec![], false);
+    save_card("card-loading", &mut r, &p, &mut input);
+
+    input.hits.clear();
+    p.item_users.set_hover(Some(item), false, vec![], false);
+    save_card("card-no-users", &mut r, &p, &mut input);
+
+    let long = catalog.assets.items.iter()
+        .filter(|(id, _)| item_users::is_item_with_users(id, &catalog))
+        .max_by_key(|(_, a)| a.description.as_deref().map_or(0, |d| d.len()))
+        .map(|(id, _)| id.clone()).unwrap();
+    p.item_users.set_hover(Some(&long), false, top.clone(), false);
+    input.hover = Some(Action::Detail(long));
+    input.hits.clear();
+    save_card("card-long-text", &mut r, &p, &mut input);
+    input.hover = None;
+
+    // Item page states.
+    p.act(Action::Detail(item.into()), None, false);
+    assert!(p.item_page_open());
+    save_page("page-loading-100", &mut r, &p, &mut input);
+
+    p.item_users.set_page(vec![], false, true);
+    save_page("page-failed-100", &mut r, &p, &mut input);
+
+    p.item_users.set_page(all.clone(), false, false);
+    save_page("page-games-100", &mut r, &p, &mut input);
+    assert!(input.scroll_limit > 0, "fixture users should scroll the page");
+    p.scroll(12, input.scroll_limit);
+    save_page("page-scrolled-100", &mut r, &p, &mut input);
+    p.scroll(-12, input.scroll_limit);
+
+    p.act(Action::SortUsers(item_users::Column::Avg), None, false);
+    save_page("page-average-100", &mut r, &p, &mut input);
+    p.act(Action::SortUsers(item_users::Column::Games), None, false);
+
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 80, ..Default::default() });
+    save_page("page-games-80", &mut r, &p, &mut input);
+}
+
+#[cfg(feature = "d2d")]
+#[test]
 #[ignore = "Off-screen D2D preview of the planner's Augments segment"]
 fn planner_augments_preview_probe() {
     let out = std::path::PathBuf::from(

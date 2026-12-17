@@ -11,7 +11,7 @@ fn format_stat_value(value: f32, percent: bool) -> String {
     if percent { format!("{num}%") } else { num }
 }
 
-fn stat_chips(stats: &BTreeMap<String, f32>) -> Vec<(&'static str, String)> {
+pub(super) fn stat_chips(stats: &BTreeMap<String, f32>) -> Vec<(&'static str, String)> {
     STAT_ICONS
         .iter()
         .filter_map(|meta| {
@@ -22,6 +22,31 @@ fn stat_chips(stats: &BTreeMap<String, f32>) -> Vec<(&'static str, String)> {
             Some((meta.icon_id, format_stat_value(value, meta.percent)))
         })
         .collect()
+}
+
+/// Card height before wrapped description lines. The users section reserves its
+/// height while loading so the card does not jump.
+pub(super) fn item_card_base_height(meta_height: i32, callout: i32, items_h: i32, has_users: bool, hint: bool) -> i32 {
+    60 + meta_height
+        + callout
+        + items_h
+        + if has_users { super::super::item_users::CARD_SECTION_H } else { 0 }
+        + if hint { 30 } else { 0 }
+}
+
+#[test]
+fn item_card_height_matches_while_users_load() {
+    let rows = [super::super::item_users::UserRow {
+        id: "DA_Qiyana19".into(),
+        games: 8011,
+        avg: 3.4,
+        thin: false,
+    }];
+    let loading = super::super::item_users::HoverView::Loading;
+    let loaded = super::super::item_users::HoverView::Loaded(&rows);
+    let base = |_view: super::super::item_users::HoverView<'_>| item_card_base_height(28, 0, 0, true, false);
+    assert_eq!(base(loading), base(loaded));
+    assert!(base(loaded) > item_card_base_height(28, 0, 0, false, false));
 }
 
 #[test]
@@ -91,7 +116,7 @@ fn best_items_name_a_repeated_item_once() {
 
 impl Canvas<'_> {
     /// Card copy with its numbers picked out.
-    fn rich_line(&self, mut x: i32, y: i32, h: i32, line: &str) -> Result<(), String> {
+    pub(super) fn rich_line(&self, mut x: i32, y: i32, h: i32, line: &str) -> Result<(), String> {
         for word in line.split_inclusive(' ') {
             let strong = word.contains(|c: char| c.is_ascii_digit());
             let w = self.font()?.measure(word, self.px(14), strong).map_err(|e| e.to_string())?;
@@ -129,6 +154,9 @@ impl Canvas<'_> {
     pub(super) fn card(&mut self) -> Result<(), String> {
         if self.rank_modal() { return Ok(()); }
         let p = self.panel;
+        if p.tab == Tab::Items && p.item_page_open() && !matches!(self.hover, Some(HoverUser(_))) {
+            return Ok(());
+        }
         let row = self.anchor().map_or(90, |(b, _)| b[1]);
         let place = |w, h| flyout(p.width(), self.height, self.offset, self.gutter, row, w, h);
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
@@ -248,6 +276,7 @@ impl Canvas<'_> {
                 id
             }
             Some(Tool(tools::Edit::Unit(id))) => id,
+            Some(HoverUser(id)) => id,
             Some(Add(id) | Detail(id) | Component(id)) => id,
             Some(Cell(i)) => {
                 placed = p.at(*i);
@@ -265,6 +294,14 @@ impl Canvas<'_> {
         };
         let mut lines = Vec::new();
         let mut gear = asset.composition.clone();
+        let item_card = catalog.assets.items.contains_key(id)
+            && !catalog.assets.champions.contains_key(id)
+            && !catalog.assets.augments.contains_key(id)
+            && !catalog.assets.traits.contains_key(id);
+        let item_header = item_card.then(|| self.item_header_layout(id, 296)).transpose()?;
+        if let Some(header) = &item_header {
+            lines = header.lines.clone();
+        }
         let mut hint = String::new();
         let mut condition = Vec::new();
         let mut required = None;
@@ -306,22 +343,24 @@ impl Canvas<'_> {
         } else if let Some(values) = breaks {
             meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
         } else if let Some(desc) = &asset.description {
-            let mut in_tag = false;
-            let plain: String = desc
-                .chars()
-                .filter(|&ch| match ch {
-                    '<' => {
-                        in_tag = true;
-                        false
-                    }
-                    '>' => {
-                        in_tag = false;
-                        false
-                    }
-                    _ => !in_tag,
-                })
-                .collect();
-            lines = self.wrap(&plain, 284, 14)?;
+            if item_header.is_none() {
+                let mut in_tag = false;
+                let plain: String = desc
+                    .chars()
+                    .filter(|&ch| match ch {
+                        '<' => {
+                            in_tag = true;
+                            false
+                        }
+                        '>' => {
+                            in_tag = false;
+                            false
+                        }
+                        _ => !in_tag,
+                    })
+                    .collect();
+                lines = self.wrap(&plain, 284, 14)?;
+            }
         }
         if catalog.assets.augments.contains_key(id) {
             let kind = catalog.augment_tiers.get(id).copied().or(asset.tier).unwrap_or_default();
@@ -384,7 +423,9 @@ impl Canvas<'_> {
         let stats = stat_chips(&asset.stats);
         let mut stat_layout = Vec::with_capacity(stats.len());
         let mut stat_rows = 0;
-        if !stats.is_empty() {
+        if let Some(header) = &item_header {
+            stat_rows = header.stat_rows;
+        } else if !stats.is_empty() {
             let (mut sx, mut sy) = (0, 0);
             stat_rows = 1;
             for (icon_id, value) in &stats {
@@ -405,56 +446,66 @@ impl Canvas<'_> {
         let locked = !condition.is_empty();
         let callout = if locked { (condition.len() as i32 * 19).max(34) + 18 } else { 0 };
         let items_h = if gear.is_empty() { 0 } else { 26 + gear.len().min(3) as i32 * 30 };
-        let base = 60 + meta_height + callout + items_h + if hint.is_empty() { 0 } else { 30 };
+        let users_view = if item_card && matches!(self.hover, Some(Detail(_))) && p.tab == Tab::Items {
+            p.item_users.hover_view(id)
+        } else {
+            None
+        };
+        let base = item_card_base_height(meta_height, callout, items_h, users_view.is_some(), !hint.is_empty());
         lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
         let [x,y,_,_] = place(320,h);
         self.popover([x, y, 320, h], RAISED, LINE)?;
-        let icon = [x + 12, y + 10, 34, 34];
-        if catalog.assets.traits.contains_key(id) {
-            self.slab(icon, 4, MUTED, None)?;
-        }
-        let ink = if champion.is_some() {
-            self.cost_slot(icon, id)?;
-            self.cost(id)
-        } else {
-            self.icon(icon, id)?;
-            INK
-        };
-        self.label([x + 54, y + 9, if locked { 168 } else { 256 }, 36], &asset.name, 16, ink, false)?;
-        if locked {
-            self.slab([x+226,y+15,82,24], 4, 0x22f0b45a, Some(0x66f0b45a))?;
-            self.glyph([x+232,y+19,16,16], Glyph::Lock, GOLD)?;
-            self.text([x+251,y+15,54,24], "Locked", 13, true, GOLD, false)?;
-        }
         let mut top = y + 51;
-        if let Some(card) = champion {
-            self.unit_badges(x+12, top, id, card.role.as_deref(), placed.and_then(|u| u.stars))?;
-            let metals = self.trait_metals(id);
-            for (key, left, row, w) in traits {
-                let color = metals.iter().find(|(id, _)| id == key).map_or(TEXT_3, |(_, color)| *color);
-                self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), color, false)?;
+        if let Some(header) = &item_header {
+            self.draw_item_header(x, y, id, 296, header, &lines)?;
+            top += header.meta_height() + lines.len() as i32 * 20;
+        } else {
+            let icon = [x + 12, y + 10, 34, 34];
+            if catalog.assets.traits.contains_key(id) {
+                self.slab(icon, 4, MUTED, None)?;
             }
-        } else if let Some(values) = breaks {
-            self.text([x+12,top,296,20], "Breakpoints", 12, true, MUTED, false)?;
-            for (i, n) in values.iter().enumerate() {
-                let tone = catalog.assets.trait_colors.get(id).and_then(|v| v.get(i)).copied()
-                    .unwrap_or([1,3,5,6][i.min(3)]);
-                let b = [x+12+(i%8) as i32*37,top+22+(i/8) as i32*28,32,23];
-                self.slab(b, 4, planner::metal(tone).1, None)?;
-                self.text(b, &n.to_string(), 13, true, RAIL, true)?;
+            let ink = if champion.is_some() {
+                self.cost_slot(icon, id)?;
+                self.cost(id)
+            } else {
+                self.icon(icon, id)?;
+                INK
+            };
+            self.label([x + 54, y + 9, if locked { 168 } else { 256 }, 36], &asset.name, 16, ink, false)?;
+            if locked {
+                self.slab([x+226,y+15,82,24], 4, 0x22f0b45a, Some(0x66f0b45a))?;
+                self.glyph([x+232,y+19,16,16], Glyph::Lock, GOLD)?;
+                self.text([x+251,y+15,54,24], "Locked", 13, true, GOLD, false)?;
             }
-        }
-        for (icon_id, value, sx, sy, w) in stat_layout {
-            let b = [x + 12 + sx, top + sy, w, 24];
-            self.slab(b, 4, WELL, Some(LINE))?;
-            self.icon([b[0] + 7, b[1] + 5, 14, 14], icon_id)?;
-            self.text([b[0] + 25, b[1], b[2] - 31, b[3]], value, 13, true, INK, false)?;
-        }
-        top += meta_height;
-        for line in lines {
-            self.rich_line(x + 12, top, 20, &line)?;
-            top += 20;
+            if let Some(card) = champion {
+                self.unit_badges(x+12, top, id, card.role.as_deref(), placed.and_then(|u| u.stars))?;
+                let metals = self.trait_metals(id);
+                for (key, left, row, w) in traits {
+                    let color = metals.iter().find(|(id, _)| id == key).map_or(TEXT_3, |(_, color)| *color);
+                    self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), color, false)?;
+                }
+            } else if let Some(values) = breaks {
+                self.text([x+12,top,296,20], "Breakpoints", 12, true, MUTED, false)?;
+                for (i, n) in values.iter().enumerate() {
+                    let tone = catalog.assets.trait_colors.get(id).and_then(|v| v.get(i)).copied()
+                        .unwrap_or([1,3,5,6][i.min(3)]);
+                    let b = [x+12+(i%8) as i32*37,top+22+(i/8) as i32*28,32,23];
+                    self.slab(b, 4, planner::metal(tone).1, None)?;
+                    self.text(b, &n.to_string(), 13, true, RAIL, true)?;
+                }
+            }
+            for (icon_id, value, sx, sy, w) in stat_layout {
+                let b = [x + 12 + sx, top + sy, w, 24];
+                self.slab(b, 4, WELL, Some(LINE))?;
+                self.icon([b[0] + 7, b[1] + 5, 14, 14], icon_id)?;
+                self.text([b[0] + 25, b[1], b[2] - 31, b[3]], value, 13, true, INK, false)?;
+            }
+            top += meta_height;
+            for line in lines {
+                self.rich_line(x + 12, top, 20, &line)?;
+                top += 20;
+            }
         }
         if locked {
             self.slab([x+12,top+2,296,callout-6], 4, 0x16f0b45a, None)?;
@@ -481,6 +532,10 @@ impl Canvas<'_> {
                 self.icon([x+12,row+2,26,26], item)?;
                 self.label([x+46,row,262,30], name(p,item), 13, INK, false)?;
             }
+            top += items_h;
+        }
+        if let Some(view) = users_view {
+            self.draw_item_users(x, top, view)?;
         }
         if !hint.is_empty() {
             self.fill([x+1,y+h-33,318,1], LINE)?;

@@ -3,6 +3,7 @@ mod cheat;
 mod data;
 #[cfg(feature = "d2d")]
 pub(super) mod gpu;
+mod item_users;
 mod native;
 mod paint;
 mod plan;
@@ -771,7 +772,7 @@ impl Input {
                 33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
                 KEY_BACK => {
                     let back = self.hits.iter().find(|(_,a)| matches!(a,
-                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
+                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::ItemPage(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
                     if let Some((_,a)) = back {
                         p.act(a.clone(), None, false);
                     } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {
@@ -1434,6 +1435,15 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 });
             }
         }
+        let hovered_item = if !panel.folded && !panel.minimized && panel.tab == Tab::Items && !panel.item_page_open() {
+            match &input.hover {
+                Some(Action::Detail(id)) => Some(id.clone()),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        dirty |= panel.item_users.sync(hovered_item.as_deref(), panel.catalog.as_ref());
         let snapshot = panel.plan_snapshot();
         if saved_plan.as_ref() != Some(&snapshot) {
             panel.save_plan();
