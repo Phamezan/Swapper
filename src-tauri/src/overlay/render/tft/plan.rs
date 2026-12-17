@@ -161,6 +161,10 @@ pub(super) enum Action {
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
     Detail(String),
+    ItemPage,
+    SortUsers(super::item_users::Column),
+    ItemUsersRetry,
+    HoverUser(String),
     ItemStart(bool),
     Family(ItemFamily),
     HoldItem(String),
@@ -206,6 +210,7 @@ pub(super) struct Panel {
     pub offsets: [usize; 6],
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
+    pub item_users: super::item_users::ItemUsers,
     pub units: Vec<Unit>,
     /// Highest star-up the client logged for each unit this match.
     /// shortcut: sells are never logged, so a sold 2★ stays reached until the next match.
@@ -234,6 +239,7 @@ impl Panel {
         }
         self.settings = settings;
         if !Tab::enabled(settings).any(|t| t == self.tab) {
+            self.close_item_page();
             self.tab = Tab::enabled(settings).next().unwrap_or_default();
             self.offsets[self.tab as usize] = 0;
             self.query.clear();
@@ -642,10 +648,12 @@ impl Panel {
                 if self.minimized {
                     self.minimized = false;
                 } else {
+                    if !self.folded { self.close_item_page(); }
                     self.folded = !self.folded;
                 }
             }
             ToggleMini => {
+                if !self.minimized { self.close_item_page(); }
                 self.minimized = !self.minimized;
             }
             Cost(cost) => {
@@ -706,6 +714,7 @@ impl Panel {
                 }
             }
             Recipes(on) => {
+                self.close_item_page();
                 self.item_list = !on;
                 self.query.clear();
                 self.tier = None;
@@ -765,6 +774,7 @@ impl Panel {
                 }
             }
             Open(tab) => {
+                self.close_item_page();
                 self.item_slot = None;
                 self.detail_from_teams = false;
                 if self.comp_detail.take().is_some() {
@@ -784,7 +794,18 @@ impl Panel {
                 self.augments_open = false;
                 self.query.clear();
             }
-            Detail(id) => self.detail = (previous.as_ref() != Some(&id)).then_some(id),
+            Detail(id) => {
+                if self.item_page_for(&id) {
+                    self.detail = None;
+                    self.open_item_page(id);
+                } else {
+                    self.detail = (previous.as_ref() != Some(&id)).then_some(id);
+                }
+            }
+            ItemPage => self.close_item_page(),
+            SortUsers(column) => self.sort_item_users(column),
+            ItemUsersRetry => self.retry_item_users(),
+            HoverUser(_) => (),
             Cell(cell) => {
                 if drop_cell.is_none() {
                     if let Some(current_id) = self

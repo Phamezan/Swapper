@@ -3,7 +3,7 @@ mod cheat;
 mod data;
 #[cfg(feature = "d2d")]
 pub(super) mod gpu;
-mod native;
+mod item_users; mod native;
 mod paint;
 mod plan;
 mod stats;
@@ -398,6 +398,7 @@ fn nav_chord(settings: TftSettings) -> String {
 const TEXT_KEY: u32 = 0x200;
 const CTRL_KEY: u32 = 0x100;
 const KEY_BACK: u32 = 8;
+fn hit_coord(px: i32, scale: f32) -> i32 { (((px as f32) + 0.5) / scale).floor() as i32 }
 const KEY_ENTER: u32 = 13;
 const KEY_ESC: u32 = 27;
 const KEY_SPACE: u32 = 32;
@@ -771,7 +772,7 @@ impl Input {
                 33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
                 KEY_BACK => {
                     let back = self.hits.iter().find(|(_,a)| matches!(a,
-                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
+                        Action::ItemSlot(None) | Action::CompDetail(None) | Action::ItemPage | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
                     if let Some((_,a)) = back {
                         p.act(a.clone(), None, false);
                     } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {
@@ -968,8 +969,8 @@ impl Input {
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
-            let cursor_x = ((pt.x - b.x) as f32 / s).floor() as i32 - l.offset;
-            let cursor_y = ((pt.y - b.y) as f32 / s).floor() as i32;
+            let cursor_x = hit_coord(pt.x - b.x, s) - l.offset;
+            let cursor_y = hit_coord(pt.y - b.y, s);
             let index = self.hit_index(cursor_x, cursor_y).filter(|_| self.moving.is_none());
             let hit = index.map(|i| self.hits[i].1.clone());
             ON_BAR.store(
@@ -1024,8 +1025,8 @@ impl Input {
                 } else if m.hwnd == hwnd
                     && matches!(m.message, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP)
                 {
-                    let x = (m.lParam as i16 as f32 / s) as i32 - l.offset;
-                    let y = ((m.lParam >> 16) as i16 as f32 / s) as i32;
+                    let (px, py) = (m.lParam as i16 as i32, (m.lParam >> 16) as i16 as i32);
+                    let (x, y) = (hit_coord(px, s) - l.offset, hit_coord(py, s));
                     let a = self.hit_index(x, y).map(|i| self.hits[i].1.clone());
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
@@ -1380,9 +1381,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input.drag = None;
             input.moving = None;
             input.hover = None;
-            panel.search = false;
-            panel.search_selected = false;
-            panel.stats.stop();
+            panel.search = false; panel.search_selected = false;
+            panel.stats.stop(); panel.item_users.stop_hover();
             last = None;
             continue;
         }
@@ -1434,7 +1434,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 });
             }
         }
-        let snapshot = panel.plan_snapshot();
+        dirty |= panel.sync_item_hover(input.hover.as_ref()); let snapshot = panel.plan_snapshot();
         if saved_plan.as_ref() != Some(&snapshot) {
             panel.save_plan();
             saved_plan = Some(snapshot);

@@ -351,7 +351,11 @@ impl Canvas<'_> {
             last = Some(tier);
             self.slab([43, y+8, 28, 28], 3, 0x18ffffff, Some(0x24ffffff))?;
             self.icon([44, y + 9, 26, 26], id)?;
-            self.text([82, y, 330, 44], name(p, id), 14, true, INK, false)?;
+            let opens = p.item_page_for(id);
+            self.text([82, y, if opens { 304 } else { 330 }, 44], name(p, id), 14, true, INK, false)?;
+            if opens {
+                self.glyph([394, y + 15, 14, 14], Glyph::Next, MUTED)?;
+            }
         }
         Ok(())
     }

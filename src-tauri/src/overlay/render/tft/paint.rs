@@ -8,6 +8,7 @@ mod controls;
 mod comps;
 mod planner;
 mod explorer;
+mod item;
 mod reference;
 mod sheets;
 
@@ -644,8 +645,7 @@ impl Canvas<'_> {
                 self.slab([355,56,18,18],9,0,Some(color))?;
                 self.text([355,55,18,19], "i", 13, true, color, true)?;
             } else if p.tab == Tab::Items {
-                self.segment([10, 44, 60, 42], "Recipes", Recipes(true), !p.item_list)?;
-                self.segment([74, 44, 68, 42], "Item tiers", Recipes(false), p.item_list)?;
+                self.item_header()?;
             } else if p.tab != Tab::Plan && !(p.tab == Tab::Comps && p.comp_detail.is_some()) {
                 self.label([12, 45, 196, 40], p.tab.title(), 16, INK, false)?;
             }
@@ -654,7 +654,7 @@ impl Canvas<'_> {
                 Tab::Explorer => self.explorer()?,
                 Tab::Tools => self.sheets()?,
                 Tab::Comps => self.comps()?,
-                Tab::Items if !p.item_list => self.recipes()?,
+                Tab::Items => self.items()?,
                 _ => self.rankings()?,
             }
             if let Some((thumb, _)) = self.scrollbar {

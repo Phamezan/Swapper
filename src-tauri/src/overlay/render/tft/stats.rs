@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 
 pub(super) const DAYS: [u8; 3] = [1, 3, 7];
+pub(super) const THIN_FLOOR: u64 = 100;
 pub(super) const BETTER_COLOR: u32 = 0xff52d7c1;
 pub(super) const GOOD_COLOR: u32 = 0xff9ae5d6;
 pub(super) const NEUTRAL_COLOR: u32 = 0xfff2f2f4;
@@ -407,7 +408,7 @@ impl Question {
         Request { path, params }
     }
 
-    fn subjects(&self, key: &str) -> Option<(Vec<String>, usize)> {
+    pub(super) fn subjects(&self, key: &str) -> Option<(Vec<String>, usize)> {
         let active = self.active_unit();
         let excluded_unit = |id: &str| self.exclusions.iter().any(|e| e.is_unit && e.id == id);
         let excluded_item = |id: &str| {
@@ -849,7 +850,7 @@ pub(super) struct Report {
     pub rows: Vec<Entry>,
 }
 
-fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
+pub(super) fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
     let games = p.iter().map(|&v| u64::from(v)).sum::<u64>();
     let avg = p
         .iter()
@@ -882,9 +883,9 @@ impl Report {
             });
         }
         let floor = if q.view == View::Builds {
-            games.div_ceil(100).max(100)
+            games.div_ceil(THIN_FLOOR).max(THIN_FLOOR)
         } else {
-            100
+            THIN_FLOOR
         };
         let mut rows: Vec<_> = answer
             .rows
@@ -898,7 +899,7 @@ impl Report {
                 let (m, b, w) = summary(&std::array::from_fn(|i| {
                     counts[i].saturating_sub(row.places[i])
                 }));
-                let rest = (m >= 100).then_some(b);
+                let rest = (m >= THIN_FLOOR).then_some(b);
                 let change = rest.map(|r| a - r);
                 let verdict = if n < floor {
                     Verdict::Thin
@@ -946,12 +947,23 @@ impl Report {
     }
 }
 
+pub(super) fn games_tie(
+    a_games: u64,
+    a_avg: f64,
+    a_ids: &[String],
+    b_games: u64,
+    b_avg: f64,
+    b_ids: &[String],
+) -> std::cmp::Ordering {
+    b_games
+        .cmp(&a_games)
+        .then_with(|| a_avg.total_cmp(&b_avg))
+        .then_with(|| a_ids.cmp(b_ids))
+}
+
 pub(super) fn sort_rows(rows: &mut [&Entry], sort: Sort) {
     let tie = |a: &Entry, b: &Entry| {
-        b.games
-            .cmp(&a.games)
-            .then_with(|| a.avg.total_cmp(&b.avg))
-            .then_with(|| a.ids.cmp(&b.ids))
+        games_tie(a.games, a.avg, &a.ids, b.games, b.avg, &b.ids)
     };
     let opt_f64 = |a: Option<f64>, b: Option<f64>, asc: bool| match (a, b) {
         (Some(x), Some(y)) => if asc { x.total_cmp(&y) } else { y.total_cmp(&x) },
