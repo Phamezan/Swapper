@@ -42,6 +42,8 @@ pub(crate) struct Comp {
     // the provider named nobody, even if the display thumbnail uses unit one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide_carries: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_tank: Option<String>,
     #[serde(default)]
     pub early_units: Vec<Unit>,
     #[serde(default)]
@@ -200,6 +202,8 @@ pub(crate) struct BambooVariation {
     pub title: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_flags: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub added: Vec<BambooVariationAdd>,
     #[serde(default, skip_serializing_if = "String::is_empty")]

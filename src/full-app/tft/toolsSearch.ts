@@ -11,6 +11,7 @@ export type ToolHit = { table: ToolTable; section: string; anchor?: string; labe
 export type SmeechRow = {
   id: string; comp_id: string; title: string; source: Source; source_url: string; units: Unit[];
   traits: { id: string; tone: number }[]; removed: string[]; added: string[]; emblems: { item: string; unit: string }[];
+  note?: string | null;
 };
 export const smeechId = (id: string) => `smeech-${id}`;
 export function smeechTerms(row: SmeechRow, assets?: Assets | null) {

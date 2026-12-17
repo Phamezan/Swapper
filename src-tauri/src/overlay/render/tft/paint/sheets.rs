@@ -212,10 +212,17 @@ impl Canvas<'_> {
                 self.label([42,y,357,24], &label, 13, INK, false)?;
                 y += 28;
             }
+            let note_y = y + 8;
+            if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
+                for (i, line) in self.wrap(note, 394, 13)?.into_iter().enumerate() {
+                    self.label([13, note_y + i as i32 * 18, 394, 18], &line, 13, MUTED, false)?;
+                }
+                return Ok(());
+            }
             let note = if !row.emblems.is_empty() { "Keep the emblem holders fielded for the unlock." }
                 else if row.added.is_empty() { "This board already meets the trait requirement." }
                 else { "Field the additions when you reach level 9." };
-            return self.label([13,y+8,394,26], note, 13, MUTED, false);
+            return self.label([13, note_y, 394, 26], note, 13, MUTED, false);
         }
         self.label([13,91,394,22], "Level 9 and at least 9 active non-unique traits", 13, MUTED, false)?;
         self.search(121, 394)?;

@@ -211,6 +211,7 @@ mod tests {
             difficulty: None,
             main_champion: None,
             guide_carries: None,
+            guide_tank: None,
             early_units: Vec::new(),
             carousel: Vec::new(),
             alt_builds: Vec::new(),

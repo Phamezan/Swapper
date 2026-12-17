@@ -34,9 +34,12 @@ export function CompSourceLink({ comp, onError, attribution = false }: {
 
 const BAMBOO_URL = "https://bambootft.com/";
 
-export function BambooCredit({ onError, className }: { onError: (message: string) => void; className?: string }) {
-  return <a className={className ? `tft-source tft-bamboo-credit ${className}` : "tft-source tft-bamboo-credit"}
+export function BambooCredit({ onError, className, compact = false, onAttempt }: {
+  onError: (message: string) => void; className?: string; compact?: boolean; onAttempt?: () => void;
+}) {
+  const link = <a className={className ? `tft-source tft-bamboo-credit ${className}` : "tft-source tft-bamboo-credit"}
     href={BAMBOO_URL} target="_blank" rel="noreferrer" aria-label="Bamboo by @ImpetuousPanda" onClick={event => {
+      onAttempt?.();
       event.stopPropagation();
       if (!isTauri()) return;
       event.preventDefault();
@@ -44,9 +47,10 @@ export function BambooCredit({ onError, className }: { onError: (message: string
     }}>
     <img className="tft-bamboo-avatar" src={SOURCE_ICONS.Bamboo} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />
     <span>Bamboo</span>
-    <span className="tft-bamboo-author">@ImpetuousPanda</span>
+    {!compact && <span className="tft-bamboo-author">@ImpetuousPanda</span>}
     <ExternalLink size={13} aria-hidden />
   </a>;
+  return compact ? <Tooltip label="Bamboo by @ImpetuousPanda">{link}</Tooltip> : link;
 }
 
 export function PinButton({ pinned, busy, onPin }: { pinned: boolean; busy: boolean; onPin: () => void }) {

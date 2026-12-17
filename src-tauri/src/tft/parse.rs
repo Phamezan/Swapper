@@ -645,6 +645,7 @@ fn casita_comp(
         difficulty: text(&comp["difficulty"]).map(str::to_owned),
         main_champion,
         guide_carries: Some(named.into_iter().collect()),
+        guide_tank: None,
         early_units: detail.then(|| casita_early_units(comp, index)).unwrap_or_default(),
         carousel: Vec::new(),
         alt_builds: detail.then(|| casita_alt_builds(comp, index)).unwrap_or_default(),
@@ -803,6 +804,7 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             difficulty: None,
             main_champion,
             guide_carries: Some(carries),
+            guide_tank: None,
             early_units: Vec::new(),
             carousel: Vec::new(),
             alt_builds: Vec::new(),
@@ -953,6 +955,10 @@ fn is_unit_tuple(value: &Value) -> bool {
         .is_some()
 }
 
+fn collapsed_whitespace(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<BambooVariation> {
     let rows: Vec<&Value> = match variations {
         Value::Array(entries) => entries.iter().collect(),
@@ -960,18 +966,25 @@ fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usi
         _ => Vec::new(),
     };
     rows.into_iter()
-        .map(|variation| {
+        .filter_map(|variation| {
             let mut removed = Vec::new();
-            bamboo_variation_removed(&variation["o"], index, skipped, &mut removed);
+            let mut removed_flags = Vec::new();
             let mut added = Vec::new();
-            bamboo_variation_add(&variation["n"], index, skipped, &mut added);
-            BambooVariation {
+            let mut incomplete = false;
+            bamboo_variation_removed(&variation["o"], index, &mut removed, &mut removed_flags, &mut incomplete);
+            bamboo_variation_add(&variation["n"], index, &mut added, &mut incomplete);
+            if incomplete {
+                *skipped += 1;
+                return None;
+            }
+            Some(BambooVariation {
                 level: text(&variation["l"]).map(str::to_owned),
                 title: text(&variation["t"]).unwrap_or_default().to_owned(),
                 removed,
+                removed_flags,
                 added,
-                note: text(&variation["note"]).unwrap_or_default().to_owned(),
-            }
+                note: text(&variation["note"]).map(collapsed_whitespace).unwrap_or_default(),
+            })
         })
         .collect()
 }
@@ -979,44 +992,46 @@ fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usi
 fn bamboo_variation_removed(
     value: &Value,
     index: &CatalogIndex,
-    skipped: &mut usize,
     out: &mut Vec<String>,
+    flags: &mut Vec<String>,
+    incomplete: &mut bool,
 ) {
+    if let Some(flag) = value.get("x").and_then(text) {
+        flags.push(flag.to_owned());
+        return;
+    }
     if let Some(name) = value.as_str() {
         match index.champion(name) {
             Some(api_name) => out.push(api_name),
-            None => *skipped += 1,
+            None => *incomplete = true,
         }
         return;
     }
     if is_unit_tuple(value) {
-        if let Some(api_name) = value
-            .as_array()
-            .and_then(|entries| entries.first())
-            .and_then(text)
-            .and_then(|name| match index.champion(name) {
-                Some(api_name) => Some(api_name),
-                None => {
-                    *skipped += 1;
-                    None
-                }
-            })
-        {
-            out.push(api_name);
+        if let Some(name) = value.as_array().and_then(|entries| entries.first()).and_then(text) {
+            match index.champion(name) {
+                Some(api_name) => out.push(api_name),
+                None => *incomplete = true,
+            }
         }
         return;
     }
+    if !value.is_null() && !value.is_array() {
+        *incomplete = true;
+    }
     for entry in list(value) {
         // Removed entries are unit tuples; flags such as {"x":"+2"} carry no unit.
-        if let Some(name) = entry
-            .as_array()
-            .and_then(|entries| entries.first())
-            .and_then(text)
-        {
+        if let Some(flag) = entry.get("x").and_then(text) {
+            flags.push(flag.to_owned());
+            continue;
+        }
+        if let Some(name) = entry.as_array().and_then(|entries| entries.first()).and_then(text) {
             match index.champion(name) {
                 Some(api_name) => out.push(api_name),
-                None => *skipped += 1,
+                None => *incomplete = true,
             }
+        } else {
+            *incomplete = true;
         }
     }
 }
@@ -1024,37 +1039,31 @@ fn bamboo_variation_removed(
 fn bamboo_variation_add(
     value: &Value,
     index: &CatalogIndex,
-    skipped: &mut usize,
     out: &mut Vec<BambooVariationAdd>,
+    incomplete: &mut bool,
 ) {
     if value.is_null() {
         return;
     }
-    // `[name, sprite, cost]` — a unit to add. A bare tuple is one addition; an
+    // `[name, sprite, cost]` - a unit to add. A bare tuple is one addition; an
     // array of arrays is a list of additions.
     if is_unit_tuple(value) {
-        if let Some(name) = value
-            .as_array()
-            .and_then(|entries| entries.first())
-            .and_then(text)
-        {
+        if let Some(name) = value.as_array().and_then(|entries| entries.first()).and_then(text) {
             match index.champion(name) {
                 Some(api_name) => out.push(BambooVariationAdd::Unit { api_name }),
-                None => *skipped += 1,
+                None => *incomplete = true,
             }
         }
         return;
     }
     if let Some(entries) = value.as_array() {
         for entry in entries {
-            bamboo_variation_add(entry, index, skipped, out);
+            bamboo_variation_add(entry, index, out, incomplete);
         }
         return;
     }
-    if !value.is_object() {
-        return;
-    }
-    // `{e: [emblem, kind, sprite], tn}` — an emblem to add.
+    // `{e: [emblem, kind, sprite], tn}` - resolved as an item here; Smeech unlock
+    // variations read it as a unit with that trait.
     if let Some(emblem) = value.get("e") {
         let name = emblem.get(0).and_then(text).or_else(|| text(emblem));
         match name.and_then(|name| index.item(name)) {
@@ -1062,27 +1071,31 @@ fn bamboo_variation_add(
                 api_name,
                 trait_name: text(&value["tn"]).map(str::to_owned),
             }),
-            None => *skipped += 1,
+            None => *incomplete = true,
         }
         return;
     }
-    // `{x: "+1" | "Free unlock"}` — a free-unit flag.
+    // `{x: "+1" | "Free unlock"}` - a free-unit flag.
     if let Some(flag) = value.get("x").and_then(text) {
         out.push(BambooVariationAdd::Flag { value: flag.to_owned() });
         return;
     }
-    // `{a: [...]}` — one of these additions, kept together as a choice.
+    // `{a: [...]}` - one of these additions, kept together as a choice.
     if let Some(nested) = value.get("a") {
         let mut options = Vec::new();
         for entry in list(nested) {
-            bamboo_variation_add(entry, index, skipped, &mut options);
+            bamboo_variation_add(entry, index, &mut options, incomplete);
         }
-        if !options.is_empty() {
+        if options.is_empty() {
+            *incomplete = true;
+        } else {
             out.push(BambooVariationAdd::Choice { options });
         }
+        return;
     }
+    // A shape we don't know may change the board, so the note can't be trusted.
+    *incomplete = true;
 }
-
 
 fn bamboo_comp(
     comp: &Value,
@@ -1194,6 +1207,7 @@ fn bamboo_comp(
         difficulty: None,
         main_champion,
         guide_carries: Some(carries),
+        guide_tank: tk,
         early_units: Vec::new(),
         carousel: Vec::new(),
         alt_builds: Vec::new(),
@@ -1622,6 +1636,7 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 style: text(&row["style"]).map(str::to_owned),
                 difficulty: text(&row["difficulty"]).map(str::to_owned),
                 guide_carries: None,
+                guide_tank: None,
                 main_champion: identifier(&row["mainChampion"]["apiName"]).map(str::to_owned),
                 early_units: academy_units(&row["earlyComp"]),
                 carousel: list(&row["carousel"])
@@ -1814,6 +1829,7 @@ pub(super) fn meta_comps(
                 difficulty: None,
                 main_champion: carries.first().cloned(),
                 guide_carries: Some(carries),
+                guide_tank: None,
                 early_units: Vec::new(),
                 carousel: Vec::new(),
                 alt_builds: Vec::new(),

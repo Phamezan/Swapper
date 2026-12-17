@@ -218,6 +218,7 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         difficulty: None,
         main_champion: Some(main.into()),
         guide_carries: None,
+        guide_tank: None,
         early_units: Vec::new(),
         carousel: Vec::new(),
         alt_builds: Vec::new(),
@@ -1574,6 +1575,7 @@ fn bamboo_variations_accept_bare_tuples_objects_nested_and_flags() {
 
     let emblem = &akali.variations[1];
     assert_eq!(emblem.removed, ["DA_Jax19"]);
+    assert_eq!(emblem.removed_flags, ["+2"]);
     assert!(matches!(&emblem.added[..], [BambooVariationAdd::Emblem { api_name, trait_name }]
         if api_name == "DA_Bodyguard19_Emblem" && trait_name.as_deref() == Some("Bodyguard")));
 
@@ -1635,6 +1637,49 @@ fn bamboo_existing_empty_or_unusable_xv_still_shows_unplaced_roster() {
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.units.len(), 6);
     assert!(jax.units.iter().all(|unit| unit.board_index.is_none()));
+}
+
+#[test]
+fn bamboo_incomplete_variations_are_dropped() {
+    let catalog = test_catalog();
+    let mut fixture = bamboo_board_fixture();
+    fixture["xv"]["1"]["v"] = json!([
+        {"l": "Lvl 9", "t": "Smeech unlock", "o": [["Jax", 264, 2]],
+         "n": [["NotARealChamp", 1, 1]], "note": "Drop me."},
+        {"l": "Lvl 9", "t": "Broken choice", "mode": false,
+         "n": {"a": [{"e": ["Not A Real Emblem", "Item", 1], "tn": "Nope"}]}, "note": "Drop me too."},
+        {"l": "Lvl 9", "t": "Empty choice", "n": {"a": []}, "note": "Drop me three."},
+        {"l": "Lvl 9", "t": "Unknown add", "n": [["Leona", 261, 4], {"future": true}], "note": "Drop me four."},
+        {"l": "Lvl 9", "t": "Unknown removal", "o": [["Jax", 264, 2], {"future": true}], "note": "Drop me five."},
+        {"l": "Lvl 9", "t": "Unknown option", "n": {"a": [["Leona", 261, 4], {"future": true}]}, "note": "Drop me six."},
+        {"l": "Lvl 9", "t": "Good", "n": [["Leona", 261, 4]], "note": "Keep me."}
+    ]);
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    assert_eq!(akali.variations.len(), 1);
+    assert_eq!(akali.variations[0].title, "Good");
+    assert_eq!(akali.variations[0].note, "Keep me.");
+}
+
+#[test]
+fn bamboo_variation_note_collapses_whitespace() {
+    let catalog = test_catalog();
+    let mut fixture = bamboo_board_fixture();
+    fixture["xv"]["1"]["v"][0]["note"] = json!("  Hold   Sett\nand\tGragas  ");
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    assert_eq!(akali.variations[0].note, "Hold Sett and Gragas");
+}
+
+#[test]
+fn old_bamboo_cache_without_removed_flags_or_guide_tank_loads() {
+    let comp: super::model::Comp = serde_json::from_value(json!({
+        "id": "bamboo:old", "name": "Old", "source": "Bamboo", "source_url": "https://bambootft.com/",
+        "units": [], "variations": [{"title": "Smeech unlock", "removed": [], "added": [], "note": "Old."}]
+    })).unwrap();
+    assert_eq!(comp.guide_tank, None);
+    assert_eq!(comp.variations.len(), 1);
+    assert!(comp.variations[0].removed_flags.is_empty());
 }
 
 #[test]

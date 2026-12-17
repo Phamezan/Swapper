@@ -13,6 +13,7 @@ import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { Art, TraitChip } from "./TftBoard";
+import { BambooCredit } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, breakpointTone, orderedBoardUnits, type Assets, type Comp } from "./model";
@@ -679,6 +680,7 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
   data: SmeechData | null; failed: boolean; pin: string | null; assets: Assets | null; anchor: string;
 }) {
   const [query, setQuery] = useState("");
+  const [sourceError, setSourceError] = useState("");
   if (failed) return <p className="tool-note" role="status">Couldn’t load the Smeech boards.</p>;
   if (!data || !assets) return <Skeleton label="Loading Smeech boards" rows={3} height={100} />;
   const rows = filterSmeech(data.rows, query, assets).sort((a, b) => Number(b.comp_id === pin) - Number(a.comp_id === pin));
@@ -689,9 +691,11 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
   return <section className="smeech-boards" aria-label="Smeech boards">
     <SearchField aria-label="Find a Smeech board by unit or trait" placeholder="Find a unit or trait" value={query}
       onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
+    {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
     {rows.length ? <div className="smeech-ledger">{rows.map(row => <article className="smeech-row" key={row.id}
       id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>
-      <header className="smeech-comp"><h3>{row.title}</h3><span>{row.source}</span>
+      <header className="smeech-comp"><h3>{row.title}</h3>
+        {row.source === "Bamboo" ? <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} /> : <span>{row.source}</span>}
         {row.comp_id === pin && <strong>Pinned</strong>}
       </header>
       <div className="smeech-board">
@@ -709,7 +713,7 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
         {row.emblems.length > 0 && <div className="smeech-diff">{row.emblems.map(({ item, unit }) => <span className="tft-var-chip smeech-chip" key={`${item}-${unit}`}>
           <Art id={item} asset={assets.items[item]} />{assetName(item, assets.items[item])} on {champion(unit)}
         </span>)}</div>}
-        <p>{row.emblems.length ? "Keep the emblem holders fielded for the unlock." : row.added.length ? "Field the additions when you reach level 9." : "This board already meets the trait requirement."}</p>
+        <p>{row.note && row.note.trim() ? row.note : row.emblems.length ? "Keep the emblem holders fielded for the unlock." : row.added.length ? "Field the additions when you reach level 9." : "This board already meets the trait requirement."}</p>
       </div>
     </article>)}</div> : <p className="tool-note" role="status">{query.trim() ? "No boards match that unit or trait." : "No qualifying boards in the available guides."}</p>}
   </section>;
