@@ -22,6 +22,7 @@ export function hasBambooData(comp: Comp) {
   return Object.keys(comp.itemizations ?? {}).length > 0 || (comp.special_items?.length ?? 0) > 0;
 }
 
+// Mirrored by bamboo_columns in src-tauri/src/overlay/render/tft/bamboo.rs.
 export function bambooColumns(comp: Comp): BambooColumn[] {
   const itemizations = comp.itemizations ?? {};
   const carries = (comp.guide_carries ?? []).filter((id): id is string => Boolean(id));
@@ -51,6 +52,7 @@ function sentenceCase(value: string) {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
 }
 
+// Mirrored by champion_columns in src-tauri/src/overlay/render/tft/bamboo.rs.
 export function championColumns(
   comp: Comp,
   championItems: Record<string, BambooChampionItems> | undefined,
@@ -93,6 +95,7 @@ export function bambooRows(columns: BambooColumn[]) {
     .filter(row => row.cells.some(cell => cell.length > 0));
 }
 
+// Mirrored by matching_tips in src-tauri/src/overlay/render/tft/bamboo.rs.
 export function matchingBambooTips(tips: BambooTip[], comp: Comp, columns: BambooColumn[]): BambooTip[] {
   const units = new Set(columns.map(column => column.apiName));
   const items = new Set<string>();

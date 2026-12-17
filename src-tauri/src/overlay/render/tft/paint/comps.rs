@@ -227,7 +227,16 @@ impl Canvas<'_> {
             } else {
                 self.choice([254, 52, 124, 26], action, Pin(c.id.clone()), true, INK)?;
             }
-            return self.guide(c, 96, true);
+            let view = p.items_tips_view(c);
+            let show_tabs = view.visible;
+            if show_tabs {
+                self.comp_tabs(p.comp_tab)?;
+            }
+            let top = if show_tabs { 126 } else { 96 };
+            if show_tabs && p.comp_tab == super::super::plan::CompTab::Items {
+                return self.items_tips(&view, top);
+            }
+            return self.guide(c, top, true);
         }
         if !p.comps_loaded && p.comps.is_empty() {
             let top = (self.height - 404) / 2 + 87;
@@ -384,7 +393,8 @@ impl Canvas<'_> {
             }
             return self.flat_overview(&rows, tiered);
         } else {
-            let per = ((self.height - list_top) / 68).max(1) as usize;
+            let footer = if provider == Source::Bamboo { 34 } else { 0 };
+            let per = ((self.height - list_top - footer) / 68).max(1) as usize;
             let start = self.scroll_start(list_top, rows.len(), per);
             let mut last = None;
             for (j, c) in rows.iter().skip(start).take(per).enumerate() {
@@ -395,6 +405,11 @@ impl Canvas<'_> {
                     last = Some(tier);
                 }
                 self.comp_row(c, [2, y, 422, 68], false, tiered)?;
+            }
+            if footer > 0 {
+                let foot = self.height - footer;
+                self.fill([2, foot, width - 4, 1], LINE)?;
+                self.bamboo_credit(13, foot + 6)?;
             }
         }
         Ok(())
@@ -603,8 +618,8 @@ impl Canvas<'_> {
     }
 
     pub(super) fn cost_slot(&self, b: Box2, id: &str) -> Result<(), String> {
-        self.icon(b, id)?;
-        self.fill([b[0], b[1]+b[3]-2, b[2], 2], self.cost(id))
+        self.fill(b, self.cost(id))?;
+        self.icon(inset(b, 2), id)
     }
 
 }

@@ -96,6 +96,13 @@ pub(super) fn beach_pop_count(units: &[Unit], catalog: &Catalog) -> u32 {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(super) enum CompTab {
+    #[default]
+    Guide,
+    Items,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub(super) enum Tab {
     #[default]
     Plan,
@@ -143,6 +150,8 @@ pub(super) enum Action {
     ToggleMini,
     Guide(bool),
     CompAugments,
+    CompTabTo(CompTab),
+    BambooGuideRetry,
     Cost(Option<u8>),
     Overview(bool),
     Provider(Source),
@@ -189,6 +198,8 @@ pub(super) struct Panel {
     pub overview: bool,
     pub aug_overview: bool,
     pub comp_detail: Option<String>,
+    pub comp_tab: CompTab,
+    pub bamboo: super::bamboo::BambooState,
     pub list_offset: usize,
     pub comp_source: Option<Source>,
     pub aug_source: Option<Source>,
@@ -670,6 +681,11 @@ impl Panel {
                 self.guide_open = false;
                 self.offsets[Tab::Plan as usize] = 0;
             }
+            CompTabTo(tab) => {
+                self.comp_tab = tab;
+                self.offsets[Tab::Comps as usize] = 0;
+            }
+            BambooGuideRetry => self.bamboo.retry(),
             Overview(on) => {
                 if self.tab == Tab::Augments {
                     self.aug_overview = on;
@@ -706,6 +722,7 @@ impl Panel {
                     *offset = self.list_offset;
                 }
                 self.comp_detail = id;
+                self.comp_tab = CompTab::Guide;
             }
             Pin(id) => {
                 self.pin_failed = crate::tft::tft_pinned_comp_set(Some(id)).is_err();

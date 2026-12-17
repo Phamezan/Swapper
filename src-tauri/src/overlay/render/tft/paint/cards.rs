@@ -109,7 +109,7 @@ fn flyouts_use_their_own_width_and_clamp_at_the_bottom() {
 }
 
 /// The card lists items to build, so a build that repeats one names it once.
-fn distinct(items: &[String]) -> Vec<String> {
+pub(super) fn distinct(items: &[String]) -> Vec<String> {
     let mut seen = std::collections::BTreeSet::new();
     items.iter().filter(|id| seen.insert(*id)).cloned().collect()
 }

@@ -4350,6 +4350,147 @@ fn item_users_preview_probe() {
 
 #[cfg(feature = "d2d")]
 #[test]
+#[ignore = "Off-screen D2D preview of Bamboo comps and the comp Items and tips tab"]
+fn comp_items_tips_preview_probe() {
+    use super::bamboo::GuideStatus;
+    use super::plan::CompTab;
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
+    );
+    assert_eq!(crate::vault::data_root().unwrap(), root);
+    let mut p = loaded_probe_panel();
+    assert!(p.icons.get("Bamboo").is_some_and(Option::is_some), "Bamboo source icon");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let guide = runtime
+        .block_on(crate::tft::tft_bamboo_tips())
+        .expect("real Bamboo guide from cached provider data");
+    drop(runtime);
+    p.bamboo.set_guide(guide);
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let save = |name: &str, r: &mut Renderer, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let panel_w = (p.width() as f32 * l.scale).round() as usize;
+        let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
+        let left = (l.x - l.window.x).max(0) as usize;
+        let mut rgba = vec![0u8; panel_w * win_h * 4];
+        for row in 0..win_h {
+            for col in 0..panel_w {
+                let src = (row * win_w + left + col) * 4;
+                let dst = (row * panel_w + col) * 4;
+                let a = pixels[src + 3] as u16;
+                let bg = [0x10u16, 0x11, 0x19];
+                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+                rgba[dst + 3] = 255;
+            }
+        }
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let path = out.join(format!("{name}.png"));
+        image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
+        println!("saved {}", path.display());
+    };
+
+    // Bamboo as the sixth source in the Comps tab.
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Provider(Source::Bamboo), None, false);
+    input.hover = None;
+    save("comps-bamboo-100", &mut r, &p, &mut input);
+
+    // A comp from another source with the Items and tips tab present, preferring the JAXDD fixture shape.
+    let mut candidates: Vec<_> = p
+        .comps
+        .iter()
+        .filter(|c| c.source != Source::Bamboo)
+        .filter_map(|c| {
+            let view = p.items_tips_view(c);
+            if !view.visible || view.columns.is_empty() {
+                return None;
+            }
+            let score = view.columns.len() * 100 + view.tips.len() * 10;
+            Some((c.clone(), score))
+        })
+        .collect();
+    candidates.sort_by_key(|(c, score)| {
+        let preferred = c.name.to_ascii_lowercase().contains("jaxdd") || c.id.contains("jaxdd");
+        (std::cmp::Reverse((preferred as usize) * 10000 + score), c.id.clone())
+    });
+    assert!(!candidates.is_empty(), "an Items and tips comp from another source");
+    let mut chosen = None;
+    for (comp, _) in &candidates {
+        p.act(Action::Open(Tab::Comps), None, false);
+        p.act(Action::Provider(comp.source), None, false);
+        p.act(Action::CompDetail(Some(comp.id.clone())), None, false);
+        p.act(Action::CompTabTo(CompTab::Items), None, false);
+        present(&mut r, &p, &mut input, game).unwrap();
+        if input.scroll_limit > 0 {
+            chosen = Some(comp.clone());
+            break;
+        }
+    }
+    let target = chosen.unwrap_or_else(|| candidates[0].0.clone());
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Provider(target.source), None, false);
+    p.act(Action::CompDetail(Some(target.id.clone())), None, false);
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    input.hover = None;
+    save("comp-items-tips-100", &mut r, &p, &mut input);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
+    assert!(input.scroll_limit > 0, "Items and tips content should scroll");
+
+    p.act(Action::CompTabTo(CompTab::Guide), None, false);
+    save("comp-guide-tab-100", &mut r, &p, &mut input);
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    p.offsets[Tab::Comps as usize] = input.scroll_limit.max(1) / 2 + 1;
+    save("comp-items-tips-scrolled-100", &mut r, &p, &mut input);
+    p.offsets[Tab::Comps as usize] = 0;
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 80, ..Default::default() });
+    save("comp-items-tips-80", &mut r, &p, &mut input);
+    assert!(input.scroll_limit > 0, "Items and tips content should scroll at 80");
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
+
+    // Loading and failed states on a Bamboo comp, whose own columns keep the tab visible.
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let bamboo = p
+        .comps
+        .iter()
+        .find(|c| c.source == Source::Bamboo && !p.items_tips_view(c).columns.is_empty())
+        .expect("a Bamboo comp with itemization columns")
+        .id
+        .clone();
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Provider(Source::Bamboo), None, false);
+    p.act(Action::CompDetail(Some(bamboo)), None, false);
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    p.bamboo.set_status(GuideStatus::Loading);
+    input.hover = None;
+    save("comp-items-tips-loading-100", &mut r, &p, &mut input);
+    p.bamboo.set_status(GuideStatus::Failed);
+    save("comp-items-tips-failed-100", &mut r, &p, &mut input);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::BambooGuideRetry));
+}
+
+#[cfg(feature = "d2d")]
+#[test]
 #[ignore = "Off-screen D2D preview of the planner's Augments segment"]
 fn planner_augments_preview_probe() {
     let out = std::path::PathBuf::from(
