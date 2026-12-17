@@ -259,6 +259,10 @@ pub(super) async fn load(tx: Sender<Update>) {
             "TFT Handbook",
             include_bytes!("../../../../../public/tft-sources/handbook.png").as_slice(),
         ),
+        (
+            "Bamboo",
+            include_bytes!("../../../../../public/tft-sources/bamboo.png").as_slice(),
+        ),
     ]
     .into_iter()
     .map(|(id, bytes)| (id.into(), decode(bytes, false)))

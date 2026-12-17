@@ -1,4 +1,5 @@
 //! TFT uses a separate, panel-sized non-activating window. No game hooks.
+mod bamboo;
 mod cheat;
 mod data;
 #[cfg(feature = "d2d")]
@@ -1442,6 +1443,11 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             }
         }
         dirty |= panel.sync_item_hover(input.hover.as_ref());
+        let guide_active = !panel.folded
+            && !panel.minimized
+            && panel.tab == Tab::Comps
+            && panel.comp_detail.is_some();
+        dirty |= panel.bamboo.sync(guide_active);
         let snapshot = panel.plan_snapshot();
         if saved_plan.as_ref() != Some(&snapshot) {
             panel.save_plan();

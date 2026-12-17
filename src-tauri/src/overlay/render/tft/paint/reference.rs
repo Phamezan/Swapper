@@ -43,6 +43,16 @@ pub(super) fn kind_labels(tab: Tab) -> &'static [&'static str] {
 }
 
 #[test]
+fn bamboo_source_is_only_on_the_comps_tab() {
+    assert_eq!(source_list(Tab::Comps).last(), Some(&Source::Bamboo));
+    assert!(source_list(Tab::Comps).contains(&Source::Bamboo));
+    assert!(!source_list(Tab::Augments).contains(&Source::Bamboo));
+    assert!(!source_list(Tab::Items).contains(&Source::Bamboo));
+    assert!(!source_list(Tab::Augments).contains(&Source::LaCasita));
+    assert!(!source_list(Tab::Augments).contains(&Source::Experimental));
+}
+
+#[test]
 fn combined_filters_keep_each_target_separate() {
     for (width, count) in [(166, 6), (209, 5), (213, 7), (162, 4), (294, 7), (471, 4)] {
         let boxes: Vec<_> = (0..count).map(|i| chip_box(13, 134, width, i, count)).collect();
@@ -195,20 +205,29 @@ pub(super) fn components(c: &crate::tft::model::Catalog) -> Vec<String> {
     .collect()
 }
 
+/// Guide sources shown on each tab. Bamboo guides exist only on Comps.
+pub(super) fn source_list(tab: Tab) -> Vec<Source> {
+    let mut list = vec![
+        Source::TftAcademy,
+        Source::LaCasita,
+        Source::MetaTft,
+        Source::TftHandbook,
+        Source::Experimental,
+    ];
+    if tab == Tab::Comps {
+        list.push(Source::Bamboo);
+    }
+    if tab == Tab::Augments {
+        list.retain(|s| !matches!(s, Source::LaCasita | Source::Experimental));
+    }
+    list
+}
+
 impl Canvas<'_> {
     pub(super) fn sources(&mut self, current: Source) -> Result<(), String> {
         let p = self.panel;
         let mut x = if p.tab == Tab::Comps { 76 } else { 99 };
-        for s in [
-            Source::TftAcademy,
-            Source::LaCasita,
-            Source::MetaTft,
-            Source::TftHandbook,
-            Source::Experimental,
-        ] {
-            if p.tab == Tab::Augments && matches!(s, Source::LaCasita | Source::Experimental) {
-                continue;
-            }
+        for s in source_list(p.tab) {
             let b = [x, 51, 30, 28];
             self.switch_cell(b, Provider(s), current == s)?;
             if s == Source::TftAcademy {
@@ -370,7 +389,7 @@ impl Canvas<'_> {
             let d = (h - 44).min(32);
             canvas.icon([x + (w-d)/2, y + (h-34-d)/2, d, d], row.id)?;
             Ok(())
-        })
+        }, false)
     }
 
     pub(super) fn recipes(&mut self) -> Result<(), String> {

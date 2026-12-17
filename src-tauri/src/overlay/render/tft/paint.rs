@@ -6,6 +6,7 @@ pub(super) use augment::{augment_layer, item_choice_layer};
 pub(super) use reference::tier_order as augment_tier_order;
 mod controls;
 mod comps;
+mod guide;
 mod planner;
 mod explorer;
 mod item;
