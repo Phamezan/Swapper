@@ -4123,6 +4123,7 @@ fn item_tooltip_stats_preview_probe() {
     for (slug, id) in [
         ("steraks", "DA_SteraksGage"), ("bloodthirster", "DA_Bloodthirster"), ("justice", "DA_HandOfJusticeRadiant"),
         ("garen", "DA_Garen19"), ("slot", "DA_Vayne19"),
+        ("comps", ""), ("comp", ""),
     ] {
         if slug == "garen" {
             p.act(Action::Open(Tab::Plan), None, false);
@@ -4132,6 +4133,11 @@ fn item_tooltip_stats_preview_probe() {
             let cell = p.units.iter().find(|u| u.api_name == id).and_then(|u| u.board_index).unwrap();
             p.act(Action::ItemSlot(Some((cell, 1))), None, false);
             input.hover = None;
+        } else if slug == "comps" {
+            p.act(Action::Open(Tab::Comps), None, false);
+        } else if slug == "comp" {
+            let open = p.comps.iter().find(|c| c.source == Source::TftAcademy).unwrap().id.clone();
+            p.act(Action::CompDetail(Some(open)), None, false);
         } else {
             input.hover = Some(Action::Detail(id.into()));
         }
