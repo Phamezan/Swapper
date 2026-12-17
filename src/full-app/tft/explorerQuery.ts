@@ -412,40 +412,41 @@ function matchRank(name: string, query: string): number | null {
   return query.length > 2 && text.replace(/ /g, "").includes(query.replace(/ /g, "")) ? 4 : null;
 }
 
-/** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut. `holder` takes the items that are typed. */
+/** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut, `4` alone is every trait at 4. `holder` takes the items that are typed. */
 export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 12): Hit[] {
   const words = plain(raw).split(/\s+/).filter(Boolean);
   const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));
   if (level && LEVELS.includes(Number(level[1]))) return [{ kind: "level", id: "level", name: `Level ${level[1]}`, at: Number(level[1]) }];
   const number = words.find(word => /^\d+$/.test(word));
   const query = words.filter(word => word !== number).join(" ");
-  if (!query) return [];
   const value = number == null ? null : Number(number);
+  if (!query && value == null) return [];
   const found: { hit: Hit; rank: number }[] = [];
   const add = (name: string, bias: number, hit: Hit) => {
-    const rank = matchRank(name, query);
+    const rank = query ? matchRank(name, query) : 0;
     if (rank != null) found.push({ hit, rank: rank + bias });
   };
-  for (const [id, asset] of Object.entries(assets.champions)) {
+  if (!query && value != null && LEVELS.includes(value)) add("", 0, { kind: "level", id: "level", name: `Level ${value}`, at: value });
+  if (query) for (const [id, asset] of Object.entries(assets.champions)) {
     if ((assets.champion_costs[id] ?? 0) > 0) {
       add(asset.name, 0, { kind: "unit", id, name: asset.name, stars: value && STARS.includes(value) ? value : null });
     }
   }
   for (const [id, asset] of Object.entries(assets.traits)) {
     if (isOwnTrait(id, assets) || !assets.trait_breakpoints[id]?.some(Boolean)) continue;
-    const index = value == null ? -1 : assets.trait_breakpoints[id].indexOf(value);
-    add(asset.name, .1, { kind: "trait", id, name: asset.name, at: index < 0 ? null : index + 1 });
+    const needs = assets.trait_breakpoints[id];
+    if (query && (value == null || !needs.includes(value))) add(asset.name, .1, { kind: "trait", id, name: asset.name, at: null });
     // No number typed: offer every step, behind units and items that match as well.
-    if (value == null) assets.trait_breakpoints[id].forEach((need, step) => {
-      if (need) add(asset.name, .4, { kind: "trait", id, name: asset.name, at: step + 1 });
+    needs.forEach((need, step) => {
+      if (need && (value == null || need === value)) add(asset.name, value == null ? .4 : .1, { kind: "trait", id, name: asset.name, at: step + 1 });
     });
   }
-  for (const [id, asset] of Object.entries(assets.items)) {
+  if (query) for (const [id, asset] of Object.entries(assets.items)) {
     if (!itemGroup(id, assets)) continue;
     const bias = itemGroup(id, assets) === "Radiant" ? .3 : .2;
     if (holder) add(asset.name, bias, { kind: "item", id, name: asset.name, on: holder });
     add(asset.name, holder ? bias + .5 : bias, { kind: "item", id, name: asset.name, on: null });
   }
   return found.sort((a, b) => a.rank - b.rank || a.hit.name.length - b.hit.name.length || a.hit.name.localeCompare(b.hit.name))
-    .slice(0, limit).map(row => row.hit);
+    .slice(0, query ? limit : found.length).map(row => row.hit);
 }

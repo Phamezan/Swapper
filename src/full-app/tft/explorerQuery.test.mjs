@@ -223,6 +223,24 @@ test("a typed trait name offers the trait and each of its breakpoints", () => {
   assert.deepEqual(hits.map(hit => hit.at), [null, ...assets.trait_breakpoints[JUGGERNAUT].map((_, index) => index + 1)]);
 });
 
+test("a number alone offers every trait step at that count, and the level", () => {
+  const steps = text => searchTerms(text, assets, null).filter(hit => hit.kind === "trait");
+  for (const count of [2, 4]) {
+    const want = Object.entries(assets.trait_breakpoints).filter(([id, needs]) => needs.includes(count) && assets.traits[id]).map(([id]) => id);
+    assert.deepEqual([...new Set(steps(String(count)).map(hit => hit.id))].sort(), want.sort());
+    assert.ok(steps(String(count)).every(hit => assets.trait_breakpoints[hit.id][hit.at - 1] === count));
+  }
+  assert.deepEqual(searchTerms("8", assets, null)[0], { kind: "level", id: "level", name: "Level 8", at: 8 });
+  assert.deepEqual(searchTerms("99", assets, null), []);
+});
+
+test("a count two steps share offers both", () => {
+  const [id, needs] = Object.entries(assets.trait_breakpoints).find(([id, needs]) => assets.traits[id] && needs.some((need, at) => need && needs.indexOf(need) !== at));
+  const count = needs.find((need, at) => need && needs.indexOf(need) !== at);
+  const hits = searchTerms(`${count} ${assets.traits[id].name}`, assets, null).filter(hit => hit.id === id);
+  assert.deepEqual(hits.map(hit => hit.at), needs.flatMap((need, at) => need === count ? [at + 1] : []));
+});
+
 test("no two steps of a trait share a label", () => {
   for (const [id, needs] of Object.entries(assets.trait_breakpoints)) {
     const labels = needs.map((_, index) => breakpointLabel(id, index + 1, assets));

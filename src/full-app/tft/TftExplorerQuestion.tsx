@@ -326,7 +326,11 @@ export function ExplorerSearch({ assets, holder, onPick }: { assets: Assets; hol
     if (step) {
       event.preventDefault();
       if (!shown && query.trim()) setOpen(true);
-      else if (shown && hits.length) setActive(index => (index + step + hits.length) % hits.length);
+      else if (shown && hits.length) {
+        const next = (active + step + hits.length) % hits.length;
+        setActive(next);
+        document.getElementById(`${list}-${next}`)?.scrollIntoView({ block: "nearest" });
+      }
     } else if (event.key === "Enter" && shown && hits[active]) {
       event.preventDefault();
       pick(hits[active]);
