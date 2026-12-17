@@ -24,6 +24,27 @@ impl ItemHeaderLayout {
 }
 
 impl Canvas<'_> {
+    pub(super) fn item_header(&mut self) -> Result<(), String> {
+        let p = self.panel;
+        if p.item_page_open() {
+            self.action([10, 49, 32, 32], Glyph::Back, ItemPage)?;
+            self.label([48, 44, 330 - 48, 42], "Item tiers", 16, INK, false)
+        } else {
+            self.segment([10, 44, 60, 42], "Recipes", Recipes(true), !p.item_list)?;
+            self.segment([74, 44, 68, 42], "Item tiers", Recipes(false), p.item_list)
+        }
+    }
+
+    pub(super) fn items(&mut self) -> Result<(), String> {
+        if self.panel.item_page_open() {
+            self.item_page()
+        } else if !self.panel.item_list {
+            self.recipes()
+        } else {
+            self.rankings()
+        }
+    }
+
     pub(super) fn item_header_layout(
         &self,
         id: &str,
@@ -230,6 +251,9 @@ impl Canvas<'_> {
         self.draw_item_header(x, y, &page.item, 400, &layout, &layout.lines)?;
         let top = y + layout.content_height();
         self.text([13, top + 10, 400, 20], "Users", 13, true, INK, false)?;
+        if page.stale {
+            self.badge([312, top + 7, 101, 19], "Cached", None, GOLD)?;
+        }
         let table_top = top + 36;
         self.fill([13, table_top, 400, 1], LINE)?;
         let header_h = 32;

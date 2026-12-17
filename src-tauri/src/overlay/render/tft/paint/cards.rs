@@ -26,27 +26,33 @@ pub(super) fn stat_chips(stats: &BTreeMap<String, f32>) -> Vec<(&'static str, St
 
 /// Card height before wrapped description lines. The users section reserves its
 /// height while loading so the card does not jump.
-pub(super) fn item_card_base_height(meta_height: i32, callout: i32, items_h: i32, has_users: bool, hint: bool) -> i32 {
+pub(super) fn item_card_base_height(
+    meta_height: i32,
+    callout: i32,
+    items_h: i32,
+    users: Option<super::super::item_users::HoverView<'_>>,
+    hint: bool,
+) -> i32 {
     60 + meta_height
         + callout
         + items_h
-        + if has_users { super::super::item_users::CARD_SECTION_H } else { 0 }
+        + if users.is_some() { super::super::item_users::CARD_SECTION_H } else { 0 }
         + if hint { 30 } else { 0 }
 }
 
 #[test]
 fn item_card_height_matches_while_users_load() {
-    let rows = [super::super::item_users::UserRow {
+    use super::super::item_users::{HoverView, UserRow};
+    let rows = [UserRow {
         id: "DA_Qiyana19".into(),
         games: 8011,
         avg: 3.4,
         thin: false,
     }];
-    let loading = super::super::item_users::HoverView::Loading;
-    let loaded = super::super::item_users::HoverView::Loaded(&rows);
-    let base = |_view: super::super::item_users::HoverView<'_>| item_card_base_height(28, 0, 0, true, false);
-    assert_eq!(base(loading), base(loaded));
-    assert!(base(loaded) > item_card_base_height(28, 0, 0, false, false));
+    let loading = item_card_base_height(28, 0, 0, Some(HoverView::Loading), false);
+    let loaded = item_card_base_height(28, 0, 0, Some(HoverView::Loaded(&rows)), false);
+    assert_eq!(loading, loaded);
+    assert!(loaded > item_card_base_height(28, 0, 0, None, false));
 }
 
 #[test]
@@ -451,7 +457,7 @@ impl Canvas<'_> {
         } else {
             None
         };
-        let base = item_card_base_height(meta_height, callout, items_h, users_view.is_some(), !hint.is_empty());
+        let base = item_card_base_height(meta_height, callout, items_h, users_view, !hint.is_empty());
         lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
         let [x,y,_,_] = place(320,h);

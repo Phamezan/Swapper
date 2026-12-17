@@ -1,14 +1,13 @@
 //! Item holders for the hover card's Top users row and the item page.
 //! Shares the Stats explorer's Holders request and cached answer.
-use super::plan::{Panel, Tab};
-use super::stats::{self, Question, View};
+use super::plan::{Action, Panel, Tab};
+use super::stats::{self, Question, View, THIN_FLOOR};
 use crate::tft::explorer::{query, Answer, Failure};
 use crate::tft::model::Catalog;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
 pub(super) const CARD_USERS: usize = 5;
-pub(super) const THIN_FLOOR: u64 = 100;
 pub(super) const CARD_SECTION_H: i32 = 72;
 const HOVER_REST: Duration = Duration::from_millis(300);
 
@@ -67,7 +66,6 @@ pub(super) struct HoverUsers {
     pub item: Option<String>,
     pub rows: Vec<UserRow>,
     pub loading: bool,
-    pub failed: bool,
     pending: Option<(String, Question, oneshot::Receiver<Result<Answer, Failure>>)>,
 }
 
@@ -76,6 +74,7 @@ pub(super) struct PageUsers {
     pub rows: Vec<UserRow>,
     pub loading: bool,
     pub failed: bool,
+    pub stale: bool,
     pub sort: UserSort,
     pub list_offset: usize,
     pub needs_fetch: bool,
@@ -89,6 +88,7 @@ impl PageUsers {
             rows: vec![],
             loading: true,
             failed: false,
+            stale: false,
             sort: UserSort::default(),
             list_offset,
             needs_fetch: true,
@@ -142,10 +142,14 @@ pub(super) fn parse_users(q: &Question, answer: &Answer, catalog: &Catalog) -> V
 }
 
 fn by_games(a: &UserRow, b: &UserRow) -> std::cmp::Ordering {
-    b.games
-        .cmp(&a.games)
-        .then_with(|| a.avg.total_cmp(&b.avg))
-        .then_with(|| a.id.cmp(&b.id))
+    stats::games_tie(
+        a.games,
+        a.avg,
+        std::slice::from_ref(&a.id),
+        b.games,
+        b.avg,
+        std::slice::from_ref(&b.id),
+    )
 }
 
 /// The card's five most-held units, by games. Thin units still count.
@@ -225,16 +229,12 @@ impl ItemUsers {
             return false;
         }
         self.hover.loading = false;
-        self.hover.failed = false;
         self.hover.rows.clear();
-        match result {
-            Ok(answer) => {
-                let rows = catalog.map_or_else(Vec::new, |c| parse_users(q, &answer, c));
-                let mut rows = rows;
-                top_users(&mut rows);
-                self.hover.rows = rows;
-            }
-            Err(_) => self.hover.failed = true,
+        if let Ok(answer) = result {
+            let rows = catalog.map_or_else(Vec::new, |c| parse_users(q, &answer, c));
+            let mut rows = rows;
+            top_users(&mut rows);
+            self.hover.rows = rows;
         }
         true
     }
@@ -245,7 +245,6 @@ impl ItemUsers {
         if self.hover.item.as_deref() != eligible {
             self.hover.item = eligible.map(str::to_owned);
             self.hover.rows.clear();
-            self.hover.failed = false;
             self.hover.loading = eligible.is_some();
             self.hover.pending = None;
             if let Some(id) = eligible {
@@ -264,7 +263,6 @@ impl ItemUsers {
                 Err(oneshot::error::TryRecvError::Closed) => {
                     if self.hover.item.as_deref() == Some(item.as_str()) {
                         self.hover.loading = false;
-                        self.hover.failed = true;
                     }
                     changed = true;
                 }
@@ -287,10 +285,14 @@ impl ItemUsers {
         page.rows.clear();
         match result {
             Ok(answer) => {
+                page.stale = answer.stale;
                 let q = item_question(item);
                 page.rows = catalog.map_or_else(Vec::new, |c| parse_users(&q, &answer, c));
             }
-            Err(_) => page.failed = true,
+            Err(_) => {
+                page.failed = true;
+                page.stale = false;
+            }
         }
         true
     }
@@ -331,11 +333,32 @@ impl ItemUsers {
         let page = self.sync_page(catalog);
         hovered | page
     }
+
+    pub fn stop_hover(&mut self) {
+        self.hover = HoverUsers::default();
+    }
 }
 
 impl Panel {
     pub fn item_page_open(&self) -> bool {
         self.item_users.page.is_some()
+    }
+
+    pub fn item_page_for(&self, id: &str) -> bool {
+        self.tab == Tab::Items
+            && self.item_list
+            && self.catalog.as_ref().is_some_and(|c| c.assets.items.contains_key(id))
+    }
+
+    pub fn sync_item_hover(&mut self, hover: Option<&Action>) -> bool {
+        let hovered = (!self.folded && !self.minimized && self.tab == Tab::Items && !self.item_page_open())
+            .then(|| match hover {
+                Some(Action::Detail(id)) => Some(id.clone()),
+                _ => None,
+            })
+            .flatten();
+        let catalog = self.catalog.as_ref();
+        self.item_users.sync(hovered.as_deref(), catalog)
     }
 
     pub fn open_item_page(&mut self, item: String) {
@@ -361,6 +384,7 @@ impl Panel {
             if !page.loading {
                 page.loading = true;
                 page.failed = false;
+                page.stale = false;
                 page.rows.clear();
                 page.needs_fetch = true;
             }
@@ -406,11 +430,10 @@ pub(super) fn fixture_rows(item: &str, catalog: &Catalog) -> Vec<UserRow> {
 
 #[cfg(test)]
 impl ItemUsers {
-    pub(super) fn set_hover(&mut self, item: Option<&str>, loading: bool, rows: Vec<UserRow>, failed: bool) {
+    pub(super) fn set_hover(&mut self, item: Option<&str>, loading: bool, rows: Vec<UserRow>) {
         self.hover.item = item.map(str::to_owned);
         self.hover.loading = loading;
         self.hover.rows = rows;
-        self.hover.failed = failed;
         self.hover.pending = None;
     }
 
@@ -419,6 +442,7 @@ impl ItemUsers {
             page.rows = rows;
             page.loading = loading;
             page.failed = failed;
+            page.stale = false;
             page.needs_fetch = false;
             page.pending = None;
         }
@@ -428,7 +452,6 @@ impl ItemUsers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::plan::Action;
     use crate::tft::model::Catalog;
     use serde_json::json;
 
@@ -576,7 +599,7 @@ mod tests {
             item_question("DA_HandOfJusticeRadiant"),
             rx_a,
         ));
-        users.set_hover(Some("DA_SecondItem"), true, vec![], false);
+        users.set_hover(Some("DA_SecondItem"), true, vec![]);
         assert!(tx_a.is_closed());
         let _ = tx_a;
         let q = item_question("DA_HandOfJusticeRadiant");
@@ -592,15 +615,13 @@ mod tests {
     }
 
     #[test]
-    fn card_section_states_hide_without_users_or_on_failure() {
+    fn card_section_states_hide_without_users() {
         let users = ItemUsers::default();
         assert!(users.hover_view("DA_HandOfJusticeRadiant").is_none());
         let mut users = ItemUsers::default();
-        users.set_hover(Some("DA_HandOfJusticeRadiant"), true, vec![], false);
+        users.set_hover(Some("DA_HandOfJusticeRadiant"), true, vec![]);
         assert!(matches!(users.hover_view("DA_HandOfJusticeRadiant"), Some(HoverView::Loading)));
-        users.set_hover(Some("DA_HandOfJusticeRadiant"), false, vec![], false);
-        assert!(users.hover_view("DA_HandOfJusticeRadiant").is_none());
-        users.set_hover(Some("DA_HandOfJusticeRadiant"), false, vec![], true);
+        users.set_hover(Some("DA_HandOfJusticeRadiant"), false, vec![]);
         assert!(users.hover_view("DA_HandOfJusticeRadiant").is_none());
         assert!(users.hover_view("DA_OtherItem").is_none());
     }
@@ -641,7 +662,7 @@ mod tests {
         p.offsets[Tab::Items as usize] = 2;
         p.act(Action::SortUsers(Column::Avg), None, false);
         assert_eq!(p.item_users.page.as_ref().unwrap().sort, UserSort { column: Column::Avg, ascending: true });
-        p.act(Action::ItemPage(None), None, false);
+        p.act(Action::ItemPage, None, false);
         assert!(!p.item_page_open());
         assert_eq!(p.offsets[Tab::Items as usize], 7);
         assert_eq!((p.query.as_str(), p.tier.as_deref(), p.kind), ("hand", Some("S"), Some(3)));
@@ -696,5 +717,43 @@ mod tests {
         let page = p.item_users.page.as_ref().unwrap();
         assert!(page.loading && !page.failed && page.needs_fetch);
         assert!(page.rows.is_empty());
+    }
+
+    #[test]
+    fn blur_cancels_hover_and_reentry_starts_a_fresh_dwell() {
+        let catalog = catalog();
+        let item = "DA_HandOfJusticeRadiant";
+        let mut p = tier_list_panel();
+        let (tx, rx) = oneshot::channel();
+        p.item_users.hover.item = Some(item.into());
+        p.item_users.hover.loading = true;
+        p.item_users.hover.pending = Some((item.into(), item_question(item), rx));
+        p.item_users.stop_hover();
+        assert!(tx.is_closed());
+        assert!(p.item_users.hover.item.is_none());
+        assert!(!p.item_users.hover.loading);
+        assert!(p.item_users.hover.pending.is_none());
+        let q = item_question(item);
+        assert!(!p.item_users.apply_hover_answer(item, &q, Ok(small_answer()), Some(&catalog)));
+        assert!(p.item_users.hover.rows.is_empty());
+        assert!(p.sync_item_hover(Some(&Action::Detail(item.into()))));
+        assert!(p.item_users.hover.loading);
+        assert!(p.item_users.hover.pending.is_some());
+        p.item_users.stop_hover();
+        assert!(p.item_users.hover.pending.is_none());
+    }
+
+    #[test]
+    fn item_page_carries_the_answer_stale_flag() {
+        let catalog = catalog();
+        let item = "DA_HandOfJusticeRadiant";
+        let mut p = tier_list_panel();
+        p.act(Action::Detail(item.into()), None, false);
+        let mut answer = small_answer();
+        answer.stale = true;
+        let page = p.item_users.page.as_mut().unwrap();
+        assert!(ItemUsers::apply_page_answer(page, item, Ok(answer), Some(&catalog)));
+        assert!(page.stale);
+        assert!(p.item_users.hover_view(item).is_none());
     }
 }

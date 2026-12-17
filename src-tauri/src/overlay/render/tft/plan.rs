@@ -161,7 +161,7 @@ pub(super) enum Action {
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
     Detail(String),
-    ItemPage(Option<String>),
+    ItemPage,
     SortUsers(super::item_users::Column),
     ItemUsersRetry,
     HoverUser(String),
@@ -795,24 +795,14 @@ impl Panel {
                 self.query.clear();
             }
             Detail(id) => {
-                if self.tab == Tab::Items
-                    && self.item_list
-                    && self.catalog.as_ref().is_some_and(|c| c.assets.items.contains_key(&id))
-                {
+                if self.item_page_for(&id) {
                     self.detail = None;
                     self.open_item_page(id);
                 } else {
                     self.detail = (previous.as_ref() != Some(&id)).then_some(id);
                 }
             }
-            ItemPage(id) => {
-                if let Some(id) = id {
-                    self.detail = None;
-                    self.open_item_page(id);
-                } else {
-                    self.close_item_page();
-                }
-            }
+            ItemPage => self.close_item_page(),
             SortUsers(column) => self.sort_item_users(column),
             ItemUsersRetry => self.retry_item_users(),
             HoverUser(_) => (),

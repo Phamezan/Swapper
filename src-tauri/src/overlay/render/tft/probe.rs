@@ -943,6 +943,67 @@ fn work_area_constrains_both_docks_on_each_monitor() {
 }
 
 #[test]
+fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
+    use crate::tft::model::ItemTier;
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let mut p = Panel::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 80, ..Default::default() });
+    let items: serde_json::Map<String, serde_json::Value> = (0..20)
+        .map(|i| (format!("i{i}"), serde_json::json!({"name": format!("Item {i}")})))
+        .collect();
+    p.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {"set": 19, "champions": {}, "items": items, "traits": {}, "augments": {}, "wisps": {}},
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+    })).unwrap());
+    p.items = (0..20).map(|i| ItemTier {
+        item_api_name: format!("i{i}"),
+        category: "craftables".into(),
+        tier: "S".into(),
+        provider: Source::TftAcademy,
+        source_url: String::new(),
+    }).collect();
+    p.act(Action::Open(Tab::Items), None, false);
+    p.act(Action::Recipes(false), None, false);
+    let _running = Renderer::create(false).unwrap();
+    for offset in [0usize, 3] {
+        p.offsets[Tab::Items as usize] = offset;
+        let l = layout(game, &p);
+        assert!(l.scale < 1.0);
+        let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut canvas = paint::Canvas {
+            surface: paint::Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: l.scale,
+            offset: l.offset,
+            gutter: l.gutter,
+            height: l.height,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+        };
+        canvas.draw().unwrap();
+        let mut input = Input::default();
+        input.hits = canvas.hits;
+        let click = |px: i32, py: i32| -> Option<Action> {
+            let x = hit_coord(px, l.scale) - l.offset;
+            let y = hit_coord(py, l.scale);
+            input.hit_index(x, y).map(|i| input.hits[i].1.clone())
+        };
+        let px = ((100 + l.offset) as f32 * l.scale).round() as i32;
+        for j in 1..4 {
+            let edge = (((172 + j * 44) as f32) * l.scale).round() as i32;
+            assert_eq!(click(px, edge), Some(Action::Detail(format!("i{}", offset + j))), "offset {offset}, boundary {j}");
+            assert_eq!(click(px, edge - 1), Some(Action::Detail(format!("i{}", offset + j - 1))), "offset {offset}, above {j}");
+        }
+    }
+}
+
+#[test]
 fn repeated_actions_anchor_to_the_hit_row() {
     let mut input = Input::default();
     for y in [20, 200] { input.hits.push(([10,y,40,30], Action::Detail("item".into()))); }
@@ -4239,23 +4300,23 @@ fn item_users_preview_probe() {
 
     // Hover card states, anchored at the default top row like the wireframe.
     input.hover = Some(Action::Detail(item.into()));
-    p.item_users.set_hover(Some(item), false, top.clone(), false);
+    p.item_users.set_hover(Some(item), false, top.clone());
     input.hits.clear();
     save_card("card-loaded", &mut r, &p, &mut input);
 
     input.hits.clear();
-    p.item_users.set_hover(Some(item), true, vec![], false);
+    p.item_users.set_hover(Some(item), true, vec![]);
     save_card("card-loading", &mut r, &p, &mut input);
 
     input.hits.clear();
-    p.item_users.set_hover(Some(item), false, vec![], false);
+    p.item_users.set_hover(Some(item), false, vec![]);
     save_card("card-no-users", &mut r, &p, &mut input);
 
     let long = catalog.assets.items.iter()
         .filter(|(id, _)| item_users::is_item_with_users(id, &catalog))
         .max_by_key(|(_, a)| a.description.as_deref().map_or(0, |d| d.len()))
         .map(|(id, _)| id.clone()).unwrap();
-    p.item_users.set_hover(Some(&long), false, top.clone(), false);
+    p.item_users.set_hover(Some(&long), false, top.clone());
     input.hover = Some(Action::Detail(long));
     input.hits.clear();
     save_card("card-long-text", &mut r, &p, &mut input);
@@ -4279,6 +4340,9 @@ fn item_users_preview_probe() {
     p.act(Action::SortUsers(item_users::Column::Avg), None, false);
     save_page("page-average-100", &mut r, &p, &mut input);
     p.act(Action::SortUsers(item_users::Column::Games), None, false);
+    p.item_users.page.as_mut().unwrap().stale = true;
+    save_page("page-cached-100", &mut r, &p, &mut input);
+    p.item_users.page.as_mut().unwrap().stale = false;
 
     p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 80, ..Default::default() });
     save_page("page-games-80", &mut r, &p, &mut input);
