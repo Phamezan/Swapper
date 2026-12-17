@@ -695,7 +695,7 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
     {rows.length ? <div className="smeech-ledger">{rows.map(row => <article className="smeech-row" key={row.id}
       id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>
       <header className="smeech-comp"><h3>{row.title}</h3>
-        {row.source === "Bamboo" ? <BambooCredit compact onError={setSourceError} /> : <span>{row.source}</span>}
+        {row.source === "Bamboo" ? <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} /> : <span>{row.source}</span>}
         {row.comp_id === pin && <strong>Pinned</strong>}
       </header>
       <div className="smeech-board">

@@ -80,6 +80,7 @@ impl<'a> Rules<'a> {
     }
 }
 
+#[derive(Clone)]
 struct Piece { unit: Unit, cost: u8, contributions: Vec<(usize, i16)> }
 
 struct Counts { values: Vec<i16>, active: usize }
@@ -219,6 +220,20 @@ fn comp_base(rules: &Rules, comp: &Comp) -> Vec<Unit> {
         .cloned().collect()
 }
 
+fn search_solution<'a>(rules: &'a Rules, base: Vec<Piece>, candidates: Vec<&'a Piece>, comp: &Comp, keep_tank: bool) -> Option<(Solution, Vec<Piece>, Vec<&'a Piece>)> {
+    let keep = |id: &str| is_carry(comp, id) || (keep_tank && comp.guide_tank.as_deref() == Some(id));
+    let replaceable = base.iter().enumerate().filter(|(_, p)| !keep(&p.unit.api_name)).map(|(i, _)| i).collect();
+    let mut counts = Counts { values: vec![0; rules.traits.len()], active: 0 };
+    for piece in &base { counts.change(rules, piece, 1); }
+    let widest = candidates.iter().map(|piece| piece.contributions.len()).max().unwrap_or(0);
+    let mut search = Search { rules, base, candidates, widest, replaceable, counts, best: None };
+    for remove in search.base.len().saturating_sub(SIZE)..=MAX_SWAPS {
+        search.remove(0, remove, &mut Vec::with_capacity(remove), SIZE + remove - search.base.len());
+        if search.best.as_ref().is_some_and(|best| best.score.0 == 0) { break; }
+    }
+    let Search { base, candidates, best, .. } = search;
+    best.map(|best| (best, base, candidates))
+}
 /// The new emblems a board needs, and the board.
 fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<(usize, Row)> {
     let base_units = comp_base(rules, comp);
@@ -232,22 +247,20 @@ fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<(usize, Row
     let seen: BTreeSet<_> = base_units.iter().map(|u| u.api_name.clone()).collect();
     let base: Vec<_> = base_units.iter().map(|u| rules.piece(u.clone(), 0)).collect();
     if !(SIZE - 1..=SIZE + MAX_SWAPS).contains(&base.len()) { return None; }
-    let keep = |id: &str| is_carry(comp, id);
-    let replaceable = base.iter().enumerate().filter(|(_, p)| !keep(&p.unit.api_name)).map(|(i, _)| i).collect();
-    let mut counts = Counts { values: vec![0; rules.traits.len()], active: 0 };
-    for piece in &base { counts.change(rules, piece, 1); }
     let candidates: Vec<_> = candidates.iter().filter(|piece| !seen.contains(&piece.unit.api_name)).collect();
-    let widest = candidates.iter().map(|piece| piece.contributions.len()).max().unwrap_or(0);
-    let mut search = Search { rules, base, candidates, widest, replaceable, counts, best: None };
-    for remove in search.base.len().saturating_sub(SIZE)..=MAX_SWAPS {
-        search.remove(0, remove, &mut Vec::with_capacity(remove), SIZE + remove - search.base.len());
-        if search.best.as_ref().is_some_and(|best| best.score.0 == 0) { break; }
-    }
-    let best = search.best?;
-    let removed = search.base.iter().enumerate().filter(|(i, _)| !best.kept.contains(i)).map(|(_, p)| p.unit.api_name.clone()).collect();
-    let added: Vec<_> = best.added.iter().map(|&i| search.candidates[i].unit.api_name.clone()).collect();
-    let mut units: Vec<_> = best.kept.iter().map(|&i| search.base[i].unit.clone())
-        .chain(best.added.iter().map(|&i| search.candidates[i].unit.clone())).collect();
+    let keep_tank = comp.source == Source::Bamboo && comp.guide_tank.is_some();
+    let (best, base, candidates) = if keep_tank {
+        match search_solution(rules, base.clone(), candidates.clone(), comp, true) {
+            Some(found) => found,
+            None => search_solution(rules, base, candidates, comp, false)?,
+        }
+    } else {
+        search_solution(rules, base, candidates, comp, false)?
+    };
+    let removed = base.iter().enumerate().filter(|(i, _)| !best.kept.contains(i)).map(|(_, p)| p.unit.api_name.clone()).collect();
+    let added: Vec<_> = best.added.iter().map(|&i| candidates[i].unit.api_name.clone()).collect();
+    let mut units: Vec<_> = best.kept.iter().map(|&i| base[i].unit.clone())
+        .chain(best.added.iter().map(|&i| candidates[i].unit.clone())).collect();
     let mut emblems: Vec<_> = units.iter().flat_map(|u| u.items.iter().filter_map(|item| {
         rules.catalog.item_traits.get(item).filter(|id| rules.indices.contains_key(id.as_str()))?;
         Some(Emblem { item: item.clone(), unit: u.api_name.clone() })
@@ -267,18 +280,44 @@ fn solve(rules: &Rules, candidates: &[Piece], comp: &Comp) -> Option<(usize, Row
         source_url: comp.source_url.clone(), units, traits, removed, added, emblems, note: None }))
 }
 
+#[derive(Clone, Copy)]
+enum Slot {
+    Any,
+    Trait(usize),
+}
+
 #[derive(Clone)]
-struct Pending {
+struct CuratedState {
     units: Vec<Unit>,
     base_count: usize,
     removed: Vec<String>,
     added: Vec<String>,
-    emblems: Vec<(usize, String)>,
-    min_fill: usize,
-    can_trim: bool,
+    slots: Vec<Slot>,
+    picked_removals: usize,
 }
 
-fn expand_added(rules: &Rules, items: &[BambooVariationAdd], state: Pending) -> Vec<Pending> {
+fn trait_for_emblem(rules: &Rules, api_name: &str, trait_name: Option<&str>) -> Option<usize> {
+    rules.catalog.item_traits.get(api_name).and_then(|id| rules.indices.get(id.as_str()).copied()).or_else(|| {
+        trait_name.and_then(|name| rules.traits.iter().position(|&(id, _)| rules.catalog.assets.traits.get(id).is_some_and(|asset| asset.name.eq_ignore_ascii_case(name))))
+    })
+}
+
+fn slot_has_trait(rules: &Rules, unit: &Unit, trait_idx: usize) -> bool {
+    rules.catalog.champion_traits.get(&unit.api_name).and_then(|traits| traits.get(rules.traits[trait_idx].0)).copied().unwrap_or(0) > 0
+}
+
+fn choice_states(items: &[BambooVariationAdd]) -> usize {
+    let mut total = 1usize;
+    for item in items {
+        if let BambooVariationAdd::Choice { options } = item {
+            let count: usize = options.iter().map(|option| choice_states(std::slice::from_ref(option))).sum();
+            total = total.saturating_mul(count).min(9);
+        }
+    }
+    total
+}
+
+fn expand_added(rules: &Rules, items: &[BambooVariationAdd], state: CuratedState) -> Vec<CuratedState> {
     let mut states = vec![state];
     for item in items {
         let mut next = Vec::new();
@@ -292,17 +331,18 @@ fn expand_added(rules: &Rules, items: &[BambooVariationAdd], state: Pending) -> 
                     }
                     next.push(state);
                 }
-                BambooVariationAdd::Emblem { api_name, .. } => {
-                    let Some(trait_idx) = rules.catalog.item_traits.get(api_name)
-                        .and_then(|id| rules.indices.get(id.as_str()).copied()) else { continue; };
+                BambooVariationAdd::Emblem { api_name, trait_name } => {
+                    let Some(trait_idx) = trait_for_emblem(rules, api_name, trait_name.as_deref()) else { continue; };
                     let mut state = state;
-                    state.emblems.push((trait_idx, api_name.clone()));
-                    next.push(state);
+                    state.slots.push(Slot::Trait(trait_idx));
+                    if state.slots.len() <= 2 { next.push(state); }
                 }
                 BambooVariationAdd::Flag { value } => {
                     let mut state = state;
-                    if let Some(n) = plus_count(value) { state.min_fill = state.min_fill.max(n); }
-                    next.push(state);
+                    if let Some(n) = plus_count(value) {
+                        for _ in 0..n { state.slots.push(Slot::Any); }
+                    }
+                    if state.slots.len() <= 2 { next.push(state); }
                 }
                 BambooVariationAdd::Choice { options } => {
                     for option in options {
@@ -317,49 +357,8 @@ fn expand_added(rules: &Rules, items: &[BambooVariationAdd], state: Pending) -> 
     states
 }
 
-fn can_hold(rules: &Rules, unit: &Unit, trait_idx: usize) -> bool {
-    if unit.items.len() >= 3 || unit.items.iter().any(|id| super::items::is_thiefs_gloves(id)) { return false; }
-    !rules.piece(unit.clone(), 0).contributions.iter().any(|&(key, n)| key == trait_idx && n > 0)
-}
-
-fn place_specific(rules: &Rules, units: &mut Vec<Unit>, specs: &[(usize, String)], pos: usize) -> bool {
-    if pos == specs.len() { return true; }
-    let (trait_idx, item) = &specs[pos];
-    for i in 0..units.len() {
-        if !can_hold(rules, &units[i], *trait_idx) { continue; }
-        units[i].items.push(item.clone());
-        if place_specific(rules, units, specs, pos + 1) { return true; }
-        units[i].items.pop();
-    }
-    false
-}
-
-fn combos(items: &[usize], left: usize, start: usize, chosen: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
-    if left == 0 { out.push(chosen.clone()); return; }
-    for i in start..items.len() {
-        if items.len() - i < left { break; }
-        chosen.push(items[i]);
-        combos(items, left - 1, i + 1, chosen, out);
-        chosen.pop();
-    }
-}
-
-fn unit_cost(rules: &Rules, id: &str) -> u32 {
-    u32::from(rules.catalog.assets.champion_costs.get(id).copied().unwrap_or(0))
-}
-
-fn valid_row(
-    rules: &Rules,
-    comp: &Comp,
-    variation: &BambooVariation,
-    units: &[Unit],
-    removed: &[String],
-    added: &[String],
-    specs: &[(usize, String)],
-) -> Option<(usize, Row)> {
+fn build_row(rules: &Rules, comp: &Comp, variation: &BambooVariation, units: Vec<Unit>, removed: Vec<String>, added: Vec<String>) -> Option<Row> {
     if units.len() > SIZE { return None; }
-    let mut units = units.to_vec();
-    if !place_specific(rules, &mut units, specs, 0) { return None; }
     let mut counts = Counts { values: vec![0; rules.traits.len()], active: 0 };
     for unit in &units { counts.change(rules, &rules.piece(unit.clone(), 0), 1); }
     if counts.active < REQUIRED { return None; }
@@ -373,13 +372,16 @@ fn valid_row(
         Some(ActiveTrait { id: id.into(), tone })
     }).collect();
     let note = (!variation.note.trim().is_empty()).then(|| variation.note.clone());
-    Some((specs.len(), Row {
+    Some(Row {
         id: comp.id.clone(), comp_id: comp.id.clone(), title: comp.name.clone(), source: comp.source,
-        source_url: comp.source_url.clone(), units, traits, removed: removed.to_vec(), added: added.to_vec(), emblems, note,
-    }))
+        source_url: comp.source_url.clone(), units, traits, removed, added, emblems, note,
+    })
 }
 
 fn curated(rules: &Rules, candidates: &[Piece], comp: &Comp, base: &[Unit], variation: &BambooVariation) -> Option<(usize, Row)> {
+    let picked_removals: usize = variation.removed_flags.iter().filter_map(|flag| plus_count(flag)).sum();
+    let states = choice_states(&variation.added);
+    if picked_removals > 2 || states == 0 || states > 8 { return None; }
     let mut units = base.to_vec();
     let mut removed = Vec::new();
     for id in &variation.removed {
@@ -390,71 +392,65 @@ fn curated(rules: &Rules, candidates: &[Piece], comp: &Comp, base: &[Unit], vari
         }
     }
     let base_count = units.len();
-    let can_trim = variation.removed_flags.iter().any(|flag| plus_count(flag).is_some());
-    let state = Pending { units, base_count, removed, added: Vec::new(), emblems: Vec::new(), min_fill: 0, can_trim };
-    let states = expand_added(rules, &variation.added, state);
-    for state in states {
-        if let Some(row) = finish_curated(rules, candidates, comp, variation, state) { return Some(row); }
+    let initial = CuratedState { units, base_count, removed, added: Vec::new(), slots: Vec::new(), picked_removals };
+    for state in expand_added(rules, &variation.added, initial) {
+        let removable: Vec<usize> = (0..state.base_count)
+            .filter(|&i| !is_carry(comp, &state.units[i].api_name))
+            .collect();
+        if state.picked_removals > removable.len() { continue; }
+        let mut best = None;
+        let mut units = state.units.clone();
+        let mut added = state.added.clone();
+        search_slots(rules, comp, variation, candidates, &state, &removable, 0, &mut units, &mut added, 0, &mut best);
+        if let Some((_, row)) = best { return Some((0, row)); }
     }
     None
 }
 
-fn finish_curated(rules: &Rules, candidates: &[Piece], comp: &Comp, variation: &BambooVariation, state: Pending) -> Option<(usize, Row)> {
-    let mut removal_options = Vec::new();
-    if state.units.len() > SIZE {
-        if !state.can_trim { return None; }
-        let excess = state.units.len() - SIZE;
-        let removable: Vec<usize> = (0..state.base_count)
-            .filter(|&i| !is_carry(comp, &state.units[i].api_name))
-            .collect();
-        if excess > removable.len() { return None; }
-        combos(&removable, excess, 0, &mut Vec::new(), &mut removal_options);
-        removal_options.sort_by_key(|removed| {
-            let cost: u32 = removed.iter().map(|&i| unit_cost(rules, &state.units[i].api_name)).sum();
-            let removes_tank = comp.guide_tank.as_deref()
-                .is_some_and(|tank| removed.iter().any(|&i| state.units[i].api_name == tank));
-            (cost, removes_tank, removed.clone())
-        });
-    } else {
-        removal_options.push(Vec::new());
+#[allow(clippy::too_many_arguments)]
+fn search_slots(rules: &Rules, comp: &Comp, variation: &BambooVariation, candidates: &[Piece], state: &CuratedState, removable: &[usize], slot_idx: usize, units: &mut Vec<Unit>, added: &mut Vec<String>, cost: u32, best: &mut Option<(u32, Row)>) {
+    if best.as_ref().is_some_and(|(best_cost, _)| cost >= *best_cost) { return; }
+    if slot_idx == state.slots.len() {
+        try_removals(rules, comp, variation, removable, state.picked_removals, 0, &mut Vec::new(),
+            units, added, &state.removed, cost, best);
+        return;
     }
-    for removed_idx in removal_options {
-        let base_units: Vec<Unit> = state.units.iter().enumerate()
-            .filter(|(i, _)| !removed_idx.contains(i)).map(|(_, u)| u.clone()).collect();
-        let mut row_removed = state.removed.clone();
-        for &i in &removed_idx { row_removed.push(state.units[i].api_name.clone()); }
-        if let Some(row) = valid_row(rules, comp, variation, &base_units, &row_removed, &state.added, &state.emblems) {
-            return Some(row);
+    let slot = state.slots[slot_idx];
+    for piece in candidates {
+        let next_cost = cost + u32::from(piece.cost);
+        if best.as_ref().is_some_and(|(best_cost, _)| next_cost >= *best_cost) { break; }
+        if units.iter().any(|u| u.api_name == piece.unit.api_name) { continue; }
+        if let Slot::Trait(trait_idx) = slot {
+            if !slot_has_trait(rules, &piece.unit, trait_idx) { continue; }
         }
-        if base_units.len() >= SIZE { continue; }
-        let open = SIZE - base_units.len();
-        let min = if state.min_fill > 0 { state.min_fill } else { 1 };
-        if min > open { continue; }
-        let present: BTreeSet<_> = base_units.iter().map(|u| u.api_name.clone()).collect();
-        let pool: Vec<&Piece> = candidates.iter().filter(|p| !present.contains(&p.unit.api_name)).collect();
-        for k in min..=open {
-            let mut choices = Vec::new();
-            combos(&(0..pool.len()).collect::<Vec<_>>(), k, 0, &mut Vec::new(), &mut choices);
-            choices.sort_by_key(|chosen| {
-                let cost: u32 = chosen.iter().map(|&i| u32::from(pool[i].cost)).sum();
-                let mut key = vec![cost];
-                key.extend(chosen.iter().map(|&i| i as u32));
-                key
-            });
-            for chosen in choices {
-                let mut units = base_units.clone();
-                let mut added = state.added.clone();
-                for &i in &chosen {
-                    units.push(pool[i].unit.clone());
-                    added.push(pool[i].unit.api_name.clone());
-                }
-                if let Some(row) = valid_row(rules, comp, variation, &units, &row_removed, &added, &state.emblems) {
-                    return Some(row);
-                }
+        units.push(piece.unit.clone());
+        added.push(piece.unit.api_name.clone());
+        search_slots(rules, comp, variation, candidates, state, removable, slot_idx + 1, units, added, next_cost, best);
+        added.pop();
+        units.pop();
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_removals(rules: &Rules, comp: &Comp, variation: &BambooVariation, removable: &[usize], left: usize, start: usize, chosen: &mut Vec<usize>, units: &[Unit], added: &[String], removed: &[String], cost: u32, best: &mut Option<(u32, Row)>) {
+    if left == 0 {
+        let final_units: Vec<Unit> = units.iter().enumerate()
+            .filter(|(i, _)| !chosen.contains(i)).map(|(_, u)| u.clone()).collect();
+        let mut final_removed = removed.to_vec();
+        for &i in chosen.iter() { final_removed.push(units[i].api_name.clone()); }
+        if let Some(row) = build_row(rules, comp, variation, final_units, final_removed, added.to_vec()) {
+            if best.as_ref().is_none_or(|(best_cost, _)| cost < *best_cost) {
+                *best = Some((cost, row));
             }
         }
+        return;
     }
-    None
+    for at in start..removable.len() {
+        if removable.len() - at < left { break; }
+        chosen.push(removable[at]);
+        try_removals(rules, comp, variation, removable, left - 1, at + 1, chosen, units, added, removed, cost, best);
+        chosen.pop();
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -576,7 +572,7 @@ mod tests {
     }
 
     #[test]
-    fn bamboo_smeech_unlock_places_emblem_on_legal_holder() {
+    fn bamboo_smeech_unlock_trait_entry_picks_a_unit_with_that_trait() {
         let (catalog, _) = fixture();
         let comp = bamboo_comp(
             &["carry", "b", "c", "d", "e", "cheap", "mid", "last"],
@@ -588,15 +584,14 @@ mod tests {
         );
         let rows = boards(&catalog, &[comp]);
         let [row] = rows.as_slice() else { panic!("expected one curated board") };
-        assert_eq!(row.units.len(), 8);
+        assert_eq!(row.added, ["f"]);
+        assert_eq!(row.units.len(), 9);
         assert_eq!(row.traits.len(), 9);
-        assert_eq!(row.emblems.len(), 1);
-        assert_eq!(row.emblems[0].item, "emblem");
-        assert_eq!(row.emblems[0].unit, "carry");
-        assert!(row.units.iter().find(|u| u.api_name == "carry").unwrap().items.contains(&"emblem".into()));
+        assert!(row.units.iter().any(|u| u.api_name == "f"));
+        assert!(row.emblems.is_empty());
+        assert!(row.units.iter().all(|u| u.items.is_empty()));
         assert_eq!(row.note, None);
     }
-
     #[test]
     fn bamboo_smeech_unlock_choice_tries_options_until_board_is_valid() {
         let (catalog, _) = fixture();
@@ -668,27 +663,7 @@ mod tests {
     }
 
     #[test]
-    fn bamboo_smeech_unlock_fills_open_slots_with_cheapest_units() {
-        let (catalog, _) = fixture();
-        let comp = bamboo_comp(
-            &["carry", "b", "c", "d", "e", "cheap", "mid"],
-            json!({
-                "title": "Smeech unlock",
-                "added": [{"kind": "flag", "value": "+1"}],
-                "note": "Fill the open slots."
-            }),
-        );
-        let rows = boards(&catalog, &[comp]);
-        let [row] = rows.as_slice() else { panic!("expected one curated board") };
-        // +1 is a floor, not a cap: two slots are open and one filler is not enough.
-        assert_eq!(row.added, ["f", "last"]);
-        assert_eq!(row.units.len(), 9);
-        assert_eq!(row.traits.len(), 9);
-        assert_eq!(row.note.as_deref(), Some("Fill the open slots."));
-    }
-
-    #[test]
-    fn bamboo_smeech_unlock_plus_two_in_removed_takes_out_one_unit_to_fit() {
+    fn bamboo_smeech_unlock_plus_two_in_removed_takes_out_two_non_carries() {
         let (mut catalog, _) = fixture();
         catalog.champion_traits.insert("carry".into(), [("carry".to_string(), 1), ("f".to_string(), 1)].into());
         for id in ["x", "y"] {
@@ -704,25 +679,91 @@ mod tests {
         let comp = serde_json::from_value(json!({
             "id": "bamboo:test", "name": "Bamboo Fixture", "source": "Bamboo",
             "source_url": "https://bambootft.com/", "main_champion": "carry",
-            "guide_carries": ["carry", "last"], "guide_tank": "b",
+            "guide_carries": ["carry", "last"],
             "units": units,
             "variations": [{
                 "title": "Smeech unlock",
                 "removed": [SMEECH], "removed_flags": ["+2"],
                 "added": [{"kind": "unit", "api_name": "x"}, {"kind": "unit", "api_name": "y"}],
-                "note": "Take one out."
+                "note": "Take two out."
             }]
         })).unwrap();
         let rows = boards(&catalog, &[comp]);
         let [row] = rows.as_slice() else { panic!("expected one curated board") };
         assert_eq!(row.added, ["x", "y"]);
-        // Ten written units need one non-carry removed; keep the tank when tied.
-        assert_eq!(row.removed, ["c"]);
-        assert_eq!(row.units.len(), 9);
-        assert_eq!(row.traits.len(), 10);
-        assert_eq!(row.note.as_deref(), Some("Take one out."));
+        assert_eq!(row.removed.len(), 2);
+        assert!(!row.removed.iter().any(|id| id == "carry" || id == "last"));
+        assert_eq!(row.units.len(), 8);
+        assert_eq!(row.traits.len(), 9);
+        assert_eq!(row.note.as_deref(), Some("Take two out."));
     }
 
+    #[test]
+    fn bamboo_smeech_unlock_too_large_plus_falls_back_without_note() {
+        let (catalog, _) = fixture();
+        let comp = bamboo_comp(
+            &["carry", "b", "c", "d", "e", "f", "g", "h"],
+            json!({
+                "title": "Smeech unlock",
+                "added": [{"kind": "flag", "value": "+3"}],
+                "note": "Too large."
+            }),
+        );
+        let rows = boards(&catalog, &[comp]);
+        let [row] = rows.as_slice() else { panic!("expected one generated board") };
+        assert_eq!(row.removed, ["g", "h"]);
+        assert_eq!(row.added, ["cheap", "last", "mid"]);
+        assert_eq!(row.note, None);
+    }
+
+    #[test]
+    fn bamboo_generated_row_keeps_its_tank() {
+        let (mut catalog, _) = fixture();
+        catalog.assets.champion_costs.insert("x".into(), 1);
+        catalog.assets.champions.insert("x".into(), serde_json::from_value(json!({"name": "x"})).unwrap());
+        for trait_id in ["x1", "x2"] {
+            catalog.assets.traits.insert(trait_id.into(), serde_json::from_value(json!({"name": trait_id})).unwrap());
+            catalog.trait_breakpoints.insert(trait_id.into(), vec![1]);
+            catalog.assets.trait_colors.insert(trait_id.into(), vec![1]);
+        }
+        catalog.champion_traits.insert("x".into(), [("x1".to_string(), 1), ("x2".to_string(), 1)].into());
+        let units: Vec<_> = ["carry", "g", "b", "c", "d", "e", "f", "h"]
+            .iter().map(|id| json!({"api_name": id})).collect();
+        let comp = serde_json::from_value(json!({
+            "id": "bamboo:test", "name": "Bamboo Fixture", "source": "Bamboo",
+            "source_url": "https://bambootft.com/", "main_champion": "carry",
+            "guide_carries": ["carry"], "guide_tank": "g",
+            "units": units,
+            "variations": [{
+                "title": "Smeech unlock",
+                "added": [{"kind": "flag", "value": "+3"}],
+                "note": "Should not show."
+            }]
+        })).unwrap();
+        let rows = boards(&catalog, &[comp]);
+        let [row] = rows.as_slice() else { panic!("expected one generated board") };
+        assert!(row.units.iter().any(|u| u.api_name == "g"));
+        assert!(!row.removed.iter().any(|id| id == "g"));
+        assert_eq!(row.note, None);
+    }
+
+    #[test]
+    fn bamboo_generated_row_falls_back_when_tank_cannot_be_kept() {
+        let (mut catalog, _) = fixture();
+        catalog.item_traits.clear();
+        let units: Vec<_> = ["carry", "b", "c", "d", "e", "f", "g", "h"]
+            .iter().map(|id| json!({"api_name": id})).collect();
+        let comp = serde_json::from_value(json!({
+            "id": "bamboo:test", "name": "Bamboo Fixture", "source": "Bamboo",
+            "source_url": "https://bambootft.com/", "main_champion": "carry",
+            "guide_carries": ["carry"], "guide_tank": "g",
+            "units": units
+        })).unwrap();
+        let rows = boards(&catalog, &[comp]);
+        let [row] = rows.as_slice() else { panic!("expected today's generated board") };
+        assert_eq!(row.removed, ["g", "h"]);
+        assert_eq!(row.added, ["cheap", "last", "mid"]);
+    }
     #[test]
     fn bamboo_smeech_unlock_invalid_board_falls_back_generated_without_note() {
         let (catalog, _) = fixture();
@@ -741,6 +782,23 @@ mod tests {
         assert_eq!(row.note, None);
     }
 
+    #[test]
+    fn bamboo_smeech_unlock_unknown_name_falls_back_without_note() {
+        let (catalog, _) = fixture();
+        let comp = bamboo_comp(
+            &["carry", "b", "c", "d", "e", "f", "g", "h"],
+            json!({
+                "title": "Smeech unlock",
+                "added": [{"kind": "unit", "api_name": "NotARealChamp"}],
+                "note": "Do not show."
+            }),
+        );
+        let rows = boards(&catalog, &[comp]);
+        let [row] = rows.as_slice() else { panic!("expected one generated board") };
+        assert_eq!(row.removed, ["g", "h"]);
+        assert_eq!(row.added, ["cheap", "last", "mid"]);
+        assert_eq!(row.note, None);
+    }
     #[test]
     fn non_bamboo_comp_ignores_smeech_unlock_variation() {
         let (catalog, mut comp) = fixture();

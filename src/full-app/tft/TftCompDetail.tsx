@@ -34,9 +34,12 @@ export function CompSourceLink({ comp, onError, attribution = false }: {
 
 const BAMBOO_URL = "https://bambootft.com/";
 
-export function BambooCredit({ onError, className, compact = false }: { onError: (message: string) => void; className?: string; compact?: boolean }) {
+export function BambooCredit({ onError, className, compact = false, onAttempt }: {
+  onError: (message: string) => void; className?: string; compact?: boolean; onAttempt?: () => void;
+}) {
   const link = <a className={className ? `tft-source tft-bamboo-credit ${className}` : "tft-source tft-bamboo-credit"}
     href={BAMBOO_URL} target="_blank" rel="noreferrer" aria-label="Bamboo by @ImpetuousPanda" onClick={event => {
+      onAttempt?.();
       event.stopPropagation();
       if (!isTauri()) return;
       event.preventDefault();
