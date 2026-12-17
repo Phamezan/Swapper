@@ -3,7 +3,8 @@ mod cheat;
 mod data;
 #[cfg(feature = "d2d")]
 pub(super) mod gpu;
-mod item_users; mod native;
+mod item_users;
+mod native;
 mod paint;
 mod plan;
 mod stats;
@@ -398,10 +399,14 @@ fn nav_chord(settings: TftSettings) -> String {
 const TEXT_KEY: u32 = 0x200;
 const CTRL_KEY: u32 = 0x100;
 const KEY_BACK: u32 = 8;
-fn hit_coord(px: i32, scale: f32) -> i32 { (((px as f32) + 0.5) / scale).floor() as i32 }
 const KEY_ENTER: u32 = 13;
 const KEY_ESC: u32 = 27;
 const KEY_SPACE: u32 = 32;
+
+/// Maps a window pixel to layout units by its centre, so it lands in the row painted on it.
+fn hit_coord(px: i32, scale: f32) -> i32 {
+    ((px as f32 + 0.5) / scale).floor() as i32
+}
 const KEY_DELETE: u32 = 46;
 const KEY_CTRL_BACK: u32 = CTRL_KEY | KEY_BACK;
 const KEY_CTRL_A: u32 = CTRL_KEY | 65;
@@ -1381,8 +1386,10 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input.drag = None;
             input.moving = None;
             input.hover = None;
-            panel.search = false; panel.search_selected = false;
-            panel.stats.stop(); panel.item_users.stop_hover();
+            panel.search = false;
+            panel.search_selected = false;
+            panel.stats.stop();
+            panel.item_users.stop_hover();
             last = None;
             continue;
         }
@@ -1434,7 +1441,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 });
             }
         }
-        dirty |= panel.sync_item_hover(input.hover.as_ref()); let snapshot = panel.plan_snapshot();
+        dirty |= panel.sync_item_hover(input.hover.as_ref());
+        let snapshot = panel.plan_snapshot();
         if saved_plan.as_ref() != Some(&snapshot) {
             panel.save_plan();
             saved_plan = Some(snapshot);
