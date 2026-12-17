@@ -221,6 +221,7 @@ mod tests {
             change: None,
             itemizations: BTreeMap::new(),
             special_items: Vec::new(),
+            variations: Vec::new(),
         }
     }
 

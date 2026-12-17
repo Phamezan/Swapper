@@ -222,6 +222,7 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         change: None,
         itemizations: Default::default(),
         special_items: Vec::new(),
+        variations: Vec::new(),
     };
     let comps = vec![
         comp("1", "DA_Vayne19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),
@@ -841,8 +842,8 @@ fn shared_name_resolver_covers_la_casita_and_handbook_names() {
     let catalog = test_catalog();
     let index = parse::CatalogIndex::new(&catalog);
     let champions = [
-        "Jax", "Vi", "K'Sante", "Nunu & Willump", "Akali (K/DA)", "Akali (True Damage)",
-        "Dr. Mundo", "Twisted Fate",
+        "Jax", "Vi", "K'Sante", "Nunu & Willump", "Nunu", "Akali (K/DA)", "Akali (True Damage)",
+        "Akali (TD)", "Dr. Mundo", "Twisted Fate",
     ];
     let items = [
         "Spear of Shojin", "Titan's Resolve", "Guinsoo's Rageblade", "Bodyguard Emblem",
@@ -863,6 +864,8 @@ fn shared_name_resolver_covers_la_casita_and_handbook_names() {
     }
     assert_eq!(index.champion("Akali (K/DA)").as_deref(), Some("DA_AkaliKDA19"));
     assert_eq!(index.champion("Akali (True Damage)").as_deref(), Some("DA_Akali_TrueDamage19"));
+    assert_eq!(index.champion("Akali (TD)").as_deref(), Some("DA_Akali_TrueDamage19"));
+    assert_eq!(index.champion("Nunu").as_deref(), Some("DA_Nunu19"));
     assert_eq!(index.augment("SET19_augment-booster-pack-plus").as_deref(), Some("DA_BoosterPackPlus"));
     assert_eq!(index.item("TFT_Item_Artifact_Dawncore").as_deref(), None);
     // Old ids of renamed items: the plain Statikk Shiv id is Void Staff, the artifact is not.
@@ -1452,4 +1455,77 @@ fn bamboo_history_badges_new_comps_and_tier_moves() {
     assert_eq!(up.tier.as_deref(), Some("B"));
     assert_eq!(up.change.map(|change| change.kind), Some(CompChangeKind::Up));
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+fn bamboo_board_fixture() -> Value {
+    let mut fixture = bamboo_fixture();
+    fixture["xv"] = json!({
+        "0": {
+            "b": [
+                {"u": ["Nasus", 276, 2], "r": 0, "q": 1, "i": [["Crownguard", "Item", 59], ["Warmog's Armor", "Item", 6]], "st": 3},
+                {"u": ["K'Sante", 277, 3], "r": 0, "q": 3, "i": [], "st": 2},
+                {"u": ["Vi", 265, 5], "r": 0, "q": 4, "i": [], "st": 0},
+                {"u": ["Lillia", 249, 1], "r": 0, "q": 6, "i": [], "st": 2},
+                {"u": ["Jax", 264, 2], "r": 1, "q": 0, "i": [["Spear of Shojin", "Item", 2], ["Titan's Resolve", "Item", 250], ["Bloodthirster", "Item", 242]], "st": 3},
+                {"u": ["Leona", 261, 4], "r": 2, "q": 0, "i": [], "st": 2},
+                {"u": ["Seraphine", 292, 2], "r": 3, "q": 0, "i": [["Morellonomicon", "Item", 27], ["Void Staff", "Item", 58]], "st": 3}
+            ],
+            "v": []
+        },
+        "1": {
+            "v": [
+                {"l": "Lvl 9", "t": "Smeech unlock", "o": [["Jax", 264, 2]],
+                 "n": [["Leona", 261, 4], {"e": ["Bodyguard Emblem", "Item", 179], "tn": "Bodyguard"}, {"x": "Free unlock"}],
+                 "note": "Swap after unlock."}
+            ]
+        }
+    });
+    fixture
+}
+
+#[test]
+fn bamboo_board_uses_real_positions_items_and_stars() {
+    let catalog = test_catalog();
+    let (comps, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
+    let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
+    assert_eq!(jax.units.len(), 7);
+    let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();
+    // r*7+q: front row at the top.
+    assert_eq!(unit("DA_Jax19").board_index, Some(7));
+    assert_eq!(unit("DA_Seraphine19_Indie").board_index, Some(21));
+    assert_eq!(unit("DA_Nasus19").board_index, Some(1));
+    assert_eq!(unit("DA_Leona19").board_index, Some(14));
+    assert_eq!(unit("DA_Vi19").board_index, Some(4));
+    // Board items, not BIS.
+    assert_eq!(unit("DA_Jax19").items, ["DA_SpearOfShojin", "DA_TitansResolve", "DA_Bloodthirster"]);
+    assert_eq!(unit("DA_Nasus19").items, ["DA_Crownguard", "DA_WarmogsArmor"]);
+    assert_eq!(unit("DA_Seraphine19_Indie").items, ["DA_Morellonomicon", "DA_VoidStaff"]);
+    assert!(unit("DA_Leona19").items.is_empty());
+    // Stars from st; st 0 means no stars.
+    assert_eq!(unit("DA_Jax19").stars, Some(3));
+    assert_eq!(unit("DA_Nasus19").stars, Some(3));
+    assert_eq!(unit("DA_Vi19").stars, None);
+    assert_eq!(unit("DA_KSante19").stars, Some(2));
+    // Itemization still comes from it/k2/tk.
+    assert!(jax.itemizations.contains_key("DA_Jax19"));
+    assert!(jax.itemizations.contains_key("DA_Nasus19"));
+}
+
+#[test]
+fn bamboo_variations_parse_smeech_unlock() {
+    use super::model::BambooVariationAdd;
+    let catalog = test_catalog();
+    let (comps, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
+    let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    assert_eq!(akali.variations.len(), 1);
+    let variation = &akali.variations[0];
+    assert_eq!(variation.title, "Smeech unlock");
+    assert_eq!(variation.level.as_deref(), Some("Lvl 9"));
+    assert_eq!(variation.removed, ["DA_Jax19"]);
+    assert_eq!(variation.added.len(), 3);
+    assert!(matches!(&variation.added[0], BambooVariationAdd::Unit { api_name } if api_name == "DA_Leona19"));
+    assert!(matches!(&variation.added[1], BambooVariationAdd::Emblem { api_name, trait_name }
+        if api_name == "DA_Bodyguard19_Emblem" && trait_name.as_deref() == Some("Bodyguard")));
+    assert!(matches!(&variation.added[2], BambooVariationAdd::Flag { value } if value == "Free unlock"));
+    assert_eq!(variation.note, "Swap after unlock.");
 }

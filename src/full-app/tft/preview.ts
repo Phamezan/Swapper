@@ -342,6 +342,7 @@ function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Un
       { api_name: "DA_Artifact_StatikkShiv", kind: "Artifact" },
       { api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" },
     ],
+    variations: [{ level: "Lvl 9", title: "Smeech unlock", removed: ["DA_Jax19"], added: [{ kind: "unit", api_name: "DA_AkaliKDA19" }], note: "" }],
     early_units: [], stage_tips: [], carousel: [], augments: [],
   };
 }
@@ -349,9 +350,9 @@ function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Un
 const bambooComps: Comp[] = [
   bambooComp("jaxbodyguards", "Jax Bodyguards", "S",
     unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"),
-    unit("Nasus", 1, "WarmogsArmor", "GargoyleStoneplate", "Crownguard"),
+    unit("Nasus", 1, "Crownguard", "WarmogsArmor", "GargoyleStoneplate"),
     unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "RabadonsDeathcap"),
-    [unit("Leona", 3), unit("K'Sante", 4), unit("Lillia", 2), unit("Kennen", 5), unit("Garen", 0), unit("Tibbers", 13), unit("Vi", 15)]),
+    [unit("K'Sante", 3), unit("Vi", 4), unit("Kennen", 5), unit("Lillia", 6), unit("Leona", 14)]),
   bambooComp("verticalkda", "Vertical K/DA", "B",
     unit("Ahri", 27, "SpearOfShojin", "RabadonsDeathcap", "JeweledGauntlet"),
     unit("Leona", 1, "GargoyleStoneplate", "Crownguard", "WarmogsArmor"),

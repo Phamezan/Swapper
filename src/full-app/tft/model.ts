@@ -34,6 +34,19 @@ export type BambooTip = {
   date: string;
 };
 
+export type BambooVariationAdd =
+  | { kind: "unit"; api_name: string }
+  | { kind: "emblem"; api_name: string; trait_name: string | null }
+  | { kind: "flag"; value: string };
+
+export type BambooVariation = {
+  level?: string | null;
+  title: string;
+  removed?: string[];
+  added?: BambooVariationAdd[];
+  note?: string;
+};
+
 export type CompChange = {
   kind: "new" | "up" | "down";
   prev_tier: string | null;
@@ -68,6 +81,7 @@ export type Comp = {
   pick_rate?: number | null;
   itemizations?: Record<string, UnitItemization>;
   special_items?: SpecialItem[];
+  variations?: BambooVariation[];
 };
 
 export type OverviewView = "cards" | "compact" | "strip";

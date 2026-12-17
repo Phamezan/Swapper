@@ -1658,6 +1658,7 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
         change: None,
         itemizations: Default::default(),
         special_items: vec![],
+        variations: vec![],
     };
     let comps = vec![
         comp("1", "Kayle Reroll", Some("A"), Source::LaCasita, &["DA_Kayle19", "DA_Vi19"]),

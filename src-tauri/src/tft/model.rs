@@ -63,6 +63,8 @@ pub(crate) struct Comp {
     pub itemizations: BTreeMap<String, UnitItemization>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub special_items: Vec<SpecialItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variations: Vec<BambooVariation>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -185,6 +187,29 @@ pub(crate) struct BambooTip {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TipKind>,
     pub date: String,
+}
+
+/// A board variation: what to take out and put in at a level or unlock.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct BambooVariation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added: Vec<BambooVariationAdd>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum BambooVariationAdd {
+    Unit { api_name: String },
+    Emblem { api_name: String, trait_name: Option<String> },
+    Flag { value: String },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
