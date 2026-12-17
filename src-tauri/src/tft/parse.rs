@@ -292,6 +292,9 @@ impl CatalogIndex {
                 index.champions.insert(key.into(), api_name.into());
             }
         }
+        if catalog.assets.augments.contains_key("DA_BlindBoxII") {
+            index.augments.insert("blindboxiigolddavipaccessii".into(), "DA_BlindBoxII".into());
+        }
         index
     }
 
@@ -864,6 +867,7 @@ fn bamboo_items(rows: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<
 
 fn bamboo_itemization(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> UnitItemization {
     UnitItemization {
+        best: bamboo_items(&entry["bis"], index, skipped),
         alt: bamboo_items(&entry["alt"], index, skipped),
         radiant: bamboo_items(&entry["rad"], index, skipped),
         artifact: bamboo_items(&entry["art"], index, skipped),
@@ -875,6 +879,7 @@ fn bamboo_itemization(entry: &Value, index: &CatalogIndex, skipped: &mut usize) 
 fn bamboo_board(board: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<Unit> {
     let mut units = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut used = [false; 28];
     for entry in list(board) {
         let name = entry
             .get("u")
@@ -890,10 +895,18 @@ fn bamboo_board(board: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec
             continue;
         }
         // r is the front-to-back row (front at the top), q the column; board index is r*7+q.
-        let board_index = number::<u8>(&entry["r"])
+        let mut board_index = number::<u8>(&entry["r"])
             .filter(|&row| row < 4)
             .zip(number::<u8>(&entry["q"]).filter(|&column| column < 7))
             .map(|(row, column)| row * 7 + column);
+        if let Some(cell) = board_index {
+            if used[cell as usize] {
+                board_index = (0..28u8).find(|&candidate| !used[candidate as usize]);
+            }
+            if let Some(cell) = board_index {
+                used[cell as usize] = true;
+            }
+        }
         let items = bamboo_items(&entry["i"], index, skipped);
         let stars = number::<u8>(&entry["st"]).filter(|&stars| stars > 0);
         units.push(Unit { api_name, stars, items, board_index });
@@ -1054,10 +1067,14 @@ fn bamboo_variation_add(
         out.push(BambooVariationAdd::Flag { value: flag.to_owned() });
         return;
     }
-    // `{a: [...]}` — a nested list of additions.
+    // `{a: [...]}` — one of these additions, kept together as a choice.
     if let Some(nested) = value.get("a") {
+        let mut options = Vec::new();
         for entry in list(nested) {
-            bamboo_variation_add(entry, index, skipped, out);
+            bamboo_variation_add(entry, index, skipped, &mut options);
+        }
+        if !options.is_empty() {
+            out.push(BambooVariationAdd::Choice { options });
         }
     }
 }
@@ -1092,9 +1109,15 @@ fn bamboo_comp(
 
     // The final board: `xv[i].b` when present, else the team-planner roster auto-placed.
     let mut units = Vec::new();
-    let board = xv.and_then(|xv| xv.get("b")).filter(|board| !list(board).is_empty());
-    if let Some(board) = board {
-        units = bamboo_board(board, index, skipped);
+    if let Some(xv) = xv {
+        let board = xv.get("b").filter(|board| !list(board).is_empty());
+        if let Some(board) = board {
+            units = bamboo_board(board, index, skipped);
+        }
+        if units.is_empty() {
+            // Existing xv with an empty or unusable board still falls back to the unplaced roster.
+            *skipped += 1;
+        }
     }
     if units.is_empty() {
         units = bamboo_roster_units(comp, index, skipped);
@@ -1110,7 +1133,9 @@ fn bamboo_comp(
                 unit.items = bamboo_items(&entry["bis"], index, skipped);
             }
         }
-        auto_place(&mut units, main.as_deref(), Some(catalog));
+        if xv.is_none() {
+            auto_place(&mut units, main.as_deref(), Some(catalog));
+        }
     }
 
     let main_champion = main.clone().or_else(|| units.first().map(|unit| unit.api_name.clone()));

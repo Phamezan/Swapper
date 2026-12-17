@@ -45,7 +45,12 @@ fn test_catalog() -> super::model::Catalog {
         test_champion("DA_AkaliKDA19", "Akali", 5, "Attack Assassin", &[]),
         test_champion("DA_Akali_TrueDamage19", "Akali", 5, "Magic Fighter", &[]),
         test_champion("DA_Nunu19", "Nunu & Willump", 5, "Magic Specialist", &[]),
-        test_champion("DA_DrMundo19", "Dr. Mundo", 5, "Magic Tank", &[])
+        test_champion("DA_DrMundo19", "Dr. Mundo", 5, "Magic Tank", &[]),
+        test_champion("DA_Sett19", "Sett", 1, "Magic Tank", &[]),
+        test_champion("DA_Gragas19", "Gragas", 2, "Magic Fighter", &[]),
+        test_champion("DA_Mel19", "Mel", 4, "Magic Caster", &[]),
+        test_champion("DA_Rell19", "Rell", 5, "Magic Tank", &[]),
+        test_champion("DA_Smeech19", "Smeech", 5, "Attack Assassin", &[])
     ]});
     let items = json!({"items": [
         test_item("DA_SpearOfShojin", "Spear of Shojin", None),
@@ -72,6 +77,7 @@ fn test_catalog() -> super::model::Catalog {
         {"apiName": "DA_PartialAscension", "name": "Partial Ascension", "tier": 1},
         {"apiName": "DA_CelestialBlessingII", "name": "Celestial Blessing II", "tier": 2},
         {"apiName": "DA_BoosterPackPlus", "name": "Booster Pack+", "tier": 2},
+        {"apiName": "DA_BlindBoxII", "name": "Blind Box II", "tier": 2},
         {"apiName": "DA_HeroicGrabBagPlusPlus", "name": "Heroic Grab Bag++", "tier": 2}
     ]});
     let wisps = json!({"wisps": []});
@@ -1303,6 +1309,7 @@ fn bamboo_fixture() -> Value {
             ["Items", "Shojin beats Tear on this carry.", 30, "Spear of Shojin", "i", "2026-12-07T14:13:52Z", 8],
             ["Traits", "Bodyguard armour is teamwide.", 90, "Bodyguard", "t", "2026-12-07T14:13:52Z", 9],
             ["Augments", "Silver into Prismatic 4-2 is guaranteed.", 0, "", "", "2026-12-07T14:13:52Z", 10],
+            ["Augments", "Blind Box II (Gold) resolves by alias.", 202, "Blind Box II (Gold) [DA_VIPAccessII]", "a", "2026-12-07T14:13:52Z", 11],
         ],
     })
 }
@@ -1312,7 +1319,7 @@ fn bamboo_comps_parse_tiers_units_items_and_itemization() {
     let catalog = test_catalog();
     let (comps, tips) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
     assert_eq!(comps.len(), 4);
-    assert_eq!(tips.len(), 6);
+    assert_eq!(tips.len(), 7);
 
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.name, "Jax Bodyguards");
@@ -1410,6 +1417,9 @@ fn bamboo_tips_resolve_subjects_by_kind() {
     // Empty subject and kind stay None.
     assert_eq!(tip(5).subject, None);
     assert_eq!(tip(5).kind, None);
+
+    // A renamed Bamboo augment name resolves through the catalog alias.
+    assert_eq!(tip(6).subject.as_deref(), Some("DA_BlindBoxII"));
 }
 
 #[test]
@@ -1506,8 +1516,11 @@ fn bamboo_board_uses_real_positions_items_and_stars() {
     assert_eq!(unit("DA_Nasus19").stars, Some(3));
     assert_eq!(unit("DA_Vi19").stars, None);
     assert_eq!(unit("DA_KSante19").stars, Some(2));
-    // Itemization still comes from it/k2/tk.
-    assert!(jax.itemizations.contains_key("DA_Jax19"));
+    // Itemization still comes from it/k2/tk; its best list is Bamboo's `bis`, not the board items.
+    assert_eq!(jax.itemizations["DA_Jax19"].best, ["DA_SpearOfShojin", "DA_TitansResolve", "DA_Bloodthirster"]);
+    assert_eq!(jax.itemizations["DA_Seraphine19_Indie"].best, ["DA_SpearOfShojin", "DA_VoidStaff", "DA_Morellonomicon"]);
+    assert_eq!(jax.itemizations["DA_Nasus19"].best, ["DA_GargoyleStoneplate", "DA_Crownguard", "DA_WarmogsArmor"]);
+    assert_ne!(unit("DA_Nasus19").items, jax.itemizations["DA_Nasus19"].best);
     assert!(jax.itemizations.contains_key("DA_Nasus19"));
 }
 
@@ -1565,10 +1578,78 @@ fn bamboo_variations_accept_bare_tuples_objects_nested_and_flags() {
         if api_name == "DA_Bodyguard19_Emblem" && trait_name.as_deref() == Some("Bodyguard")));
 
     let nested = &akali.variations[2];
-    assert_eq!(nested.added.len(), 2);
-    assert!(matches!(&nested.added[0], BambooVariationAdd::Emblem { api_name, .. } if api_name == "DA_Bodyguard19_Emblem"));
-    assert!(matches!(&nested.added[1], BambooVariationAdd::Unit { api_name } if api_name == "DA_Leona19"));
+    assert_eq!(nested.added.len(), 1);
+    let BambooVariationAdd::Choice { options } = &nested.added[0] else {
+        panic!("nested additions must stay a choice");
+    };
+    assert_eq!(options.len(), 2);
+    assert!(matches!(&options[0], BambooVariationAdd::Emblem { api_name, .. } if api_name == "DA_Bodyguard19_Emblem"));
+    assert!(matches!(&options[1], BambooVariationAdd::Unit { api_name } if api_name == "DA_Leona19"));
 
     let flag = &akali.variations[3];
     assert!(matches!(&flag.added[..], [BambooVariationAdd::Flag { value }] if value == "Free unlock"));
+}
+
+#[test]
+fn bamboo_variations_keep_one_of_choices() {
+    use super::model::BambooVariationAdd;
+    let catalog = test_catalog();
+    let mut fixture = bamboo_board_fixture();
+    fixture["xv"]["1"]["v"] = json!([{
+        "l": "Lvl 9", "t": "Smeech unlock",
+        "o": [["Smeech", 267, 7], ["Nunu", 266, 5]],
+        "n": [["Sett", 239, 1], {"a": [["Gragas", 291, 2], ["Mel", 272, 4], ["Rell", 268, 5]]}],
+        "note": "Play Sett over Nunu plus Gragas or another R&B unit to unlock Smeech."
+    }]);
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    let variation = &akali.variations[0];
+    assert_eq!(variation.title, "Smeech unlock");
+    assert_eq!(variation.removed, ["DA_Smeech19", "DA_Nunu19"]);
+    assert_eq!(variation.added.len(), 2);
+    assert!(matches!(&variation.added[0], BambooVariationAdd::Unit { api_name } if api_name == "DA_Sett19"));
+    let BambooVariationAdd::Choice { options } = &variation.added[1] else {
+        panic!("one-of additions must stay a choice");
+    };
+    assert_eq!(options.len(), 3);
+    for (option, expected) in options.iter().zip(["DA_Gragas19", "DA_Mel19", "DA_Rell19"]) {
+        assert!(matches!(option, BambooVariationAdd::Unit { api_name } if api_name == expected));
+    }
+}
+
+#[test]
+fn bamboo_existing_empty_or_unusable_xv_still_shows_unplaced_roster() {
+    let catalog = test_catalog();
+    let mut fixture = bamboo_board_fixture();
+    fixture["xv"]["0"]["b"] = json!([]);
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
+    assert_eq!(jax.units.len(), 6);
+    assert!(jax.units.iter().all(|unit| unit.board_index.is_none()));
+    assert_eq!(jax.units.iter().find(|unit| unit.api_name == "DA_Jax19").unwrap().items,
+        ["DA_SpearOfShojin", "DA_TitansResolve", "DA_Bloodthirster"]);
+
+    // An existing xv whose board names resolve to nothing is unusable too.
+    fixture["xv"]["0"]["b"] = json!([{"u": ["NotARealChamp", 1, 1], "r": 0, "q": 0, "i": [], "st": 1}]);
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
+    assert_eq!(jax.units.len(), 6);
+    assert!(jax.units.iter().all(|unit| unit.board_index.is_none()));
+}
+
+#[test]
+fn bamboo_board_duplicate_hex_keeps_first_and_moves_later() {
+    let catalog = test_catalog();
+    let mut fixture = bamboo_board_fixture();
+    fixture["xv"]["0"]["b"] = json!([
+        {"u": ["Jax", 264, 2], "r": 1, "q": 0, "i": [], "st": 2},
+        {"u": ["Seraphine", 292, 2], "r": 1, "q": 0, "i": [], "st": 2}
+    ]);
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
+    assert_eq!(jax.units.len(), 2);
+    let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();
+    assert_eq!(unit("DA_Jax19").board_index, Some(7));
+    assert_eq!(unit("DA_Seraphine19_Indie").board_index, Some(0));
+    assert_ne!(unit("DA_Jax19").board_index, unit("DA_Seraphine19_Indie").board_index);
 }

@@ -1,10 +1,11 @@
 // Shared TFT guide-data loaders for the Stats explorer, Teams tab and Tools odds.
 import { invoke } from "@tauri-apps/api/core";
-import { SOURCES, type Assets, type Comp, type CompList, type Source } from "./model.ts";
+import { SOURCES, type Assets, type BambooTip, type Comp, type CompList, type Source } from "./model.ts";
 
 type Cache<T> = { value?: T; at?: number; pending?: Promise<T> };
 const assetsCache: Cache<Assets> = {};
 const compCaches = new Map<Source, Cache<CompList>>(SOURCES.map(source => [source, {}]));
+const bambooTipsCache: Cache<BambooTip[]> = {};
 const RECHECK_MS = 60_000;
 
 function cached<T>(entry: Cache<T>, load: () => Promise<T>): Promise<T> {
@@ -24,6 +25,10 @@ export function loadTftAssets() {
 
 export function loadTftCompList(source: Source) {
   return cached(compCaches.get(source)!, () => invoke<CompList>("tft_comp_list", { source }));
+}
+
+export function loadBambooTips() {
+  return cached(bambooTipsCache, () => invoke<BambooTip[]>("tft_bamboo_tips"));
 }
 
 /** All guide sources in the same source order as the Comps page. */

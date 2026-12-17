@@ -331,8 +331,9 @@ const handbookComps: Comp[] = [
   },
 ];
 
-function bambooItemization(alt: string[], radiant: string[], artifact: string[], emblem: string[]): UnitItemization {
+function bambooItemization(best: string[], alt: string[], radiant: string[], artifact: string[], emblem: string[]): UnitItemization {
   return {
+    best: best.map(id => `DA_${id}`),
     alt: alt.map(id => `DA_${id}`),
     radiant: radiant.map(id => `DA_${id}`),
     artifact: artifact.map(id => `DA_${id}`),
@@ -366,9 +367,9 @@ const bambooComps: Comp[] = [
     unit("Seraphine", 21, "Morellonomicon", "VoidStaff"),
     [unit("K'Sante", 3), unit("Vi", 4), unit("Kennen", 5), unit("Lillia", 6), unit("Leona", 14)],
     {
-      [unitIds.Jax]: bambooItemization(["HextechGunblade"], ["BloodthirsterRadiant", "SpearOfShojinRadiant"], ["Artifact_LichBane", "Artifact_Dawncore", "Artifact_WitsEnd"], ["KDA19_Emblem", "Mosher19_Emblem"]),
-      [unitIds.Seraphine]: bambooItemization(["BlueBuff", "RedBuff", "JeweledGauntlet", "RabadonsDeathcap"], ["MorellonomiconRadiant"], ["Artifact_BlightingJewel"], ["GlitterBomb19_Emblem", "KDA19_Emblem"]),
-      [unitIds.Nasus]: bambooItemization(["Crownguard", "TitansResolve", "BrambleVest", "ArchangelsStaff"], [], ["Artifact_LightshieldCrest"], ["KDA19_Emblem", "Juggernaut19_Emblem"]),
+      [unitIds.Jax]: bambooItemization(["SpearOfShojin", "TitansResolve", "Bloodthirster"], ["HextechGunblade"], ["BloodthirsterRadiant", "SpearOfShojinRadiant"], ["Artifact_LichBane", "Artifact_Dawncore", "Artifact_WitsEnd"], ["KDA19_Emblem", "Mosher19_Emblem"]),
+      [unitIds.Seraphine]: bambooItemization(["SpearOfShojin", "VoidStaff", "Morellonomicon"], ["BlueBuff", "RedBuff", "JeweledGauntlet", "RabadonsDeathcap"], ["MorellonomiconRadiant"], ["Artifact_BlightingJewel"], ["GlitterBomb19_Emblem", "KDA19_Emblem"]),
+      [unitIds.Nasus]: bambooItemization(["IonicSpark", "SunfireCape", "SpiritVisage"], ["Crownguard", "TitansResolve", "BrambleVest", "ArchangelsStaff"], [], ["Artifact_LightshieldCrest"], ["KDA19_Emblem", "Juggernaut19_Emblem"]),
     },
     [
       { api_name: "DA_Artifact_BlightingJewel", kind: "Artifact" },
@@ -384,9 +385,9 @@ const bambooComps: Comp[] = [
     unit("Ekko", 21, "Morellonomicon", "SpearOfShojin"),
     [unit("Garen", 3), unit("Lillia", 2), unit("Akali", 5), unit("Gragas", 4)],
     {
-      [unitIds.Ahri]: bambooItemization(["BlueBuff", "RabadonsDeathcap"], [], ["Artifact_LichBane"], ["KDA19_Emblem"]),
-      [unitIds.Leona]: bambooItemization(["Crownguard", "WarmogsArmor"], [], ["Artifact_LightshieldCrest"], ["Bodyguard19_Emblem"]),
-      [unitIds.Ekko]: bambooItemization(["BlueBuff", "Morellonomicon"], [], [], ["KDA19_Emblem"]),
+      [unitIds.Ahri]: bambooItemization(["SpearOfShojin", "RabadonsDeathcap", "JeweledGauntlet"], ["BlueBuff", "RabadonsDeathcap"], [], ["Artifact_LichBane"], ["KDA19_Emblem"]),
+      [unitIds.Leona]: bambooItemization(["GargoyleStoneplate", "Crownguard", "WarmogsArmor"], ["Crownguard", "WarmogsArmor"], [], ["Artifact_LightshieldCrest"], ["Bodyguard19_Emblem"]),
+      [unitIds.Ekko]: bambooItemization(["Morellonomicon", "SpearOfShojin"], ["BlueBuff", "Morellonomicon"], [], [], ["KDA19_Emblem"]),
     },
     [{ api_name: "DA_Artifact_StatikkShiv", kind: "Artifact" }, { api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" }]),
   bambooComp("lilliahero", "Lillia Hero", "X",
@@ -395,11 +396,11 @@ const bambooComps: Comp[] = [
     unit("Zeri", 21, "SpearOfShojin", "Morellonomicon"),
     [unit("Leona", 3), unit("Jax", 4), unit("Kennen", 5), unit("Nasus", 0)],
     {
-      [unitIds.Lillia]: bambooItemization(["TitansResolve", "GuinsoosRageblade"], ["BloodthirsterRadiant"], ["Artifact_WitsEnd"], ["GlitterBomb19_Emblem"]),
-      [unitIds.Gragas]: bambooItemization(["GargoyleStoneplate", "WarmogsArmor"], [], ["Artifact_LightshieldCrest"], ["Bodyguard19_Emblem"]),
-      [unitIds.Zeri]: bambooItemization(["RedBuff", "SpearOfShojin"], [], [], ["KDA19_Emblem"]),
+      [unitIds.Lillia]: bambooItemization(["Bloodthirster", "TitansResolve", "GuinsoosRageblade"], ["TitansResolve", "GuinsoosRageblade"], ["BloodthirsterRadiant"], ["Artifact_WitsEnd"], ["GlitterBomb19_Emblem"]),
+      [unitIds.Gragas]: bambooItemization(["GargoyleStoneplate", "WarmogsArmor"], ["GargoyleStoneplate", "WarmogsArmor"], [], ["Artifact_LightshieldCrest"], ["Bodyguard19_Emblem"]),
+      [unitIds.Zeri]: bambooItemization(["SpearOfShojin", "Morellonomicon"], ["RedBuff", "SpearOfShojin"], [], [], ["KDA19_Emblem"]),
     },
-    [{ api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" }]),
+    [{ api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" }, { api_name: "DA_GuinsoosRageblade", kind: "Item" }]),
 ];
 
 const bambooTips: BambooTip[] = [

@@ -150,9 +150,11 @@ pub(crate) struct Unit {
     pub board_index: Option<u8>,
 }
 
-/// Per-carry alternative, radiant, artifact and emblem picks beyond the BIS items.
+/// Per-carry best, alternative, radiant, artifact and emblem picks.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct UnitItemization {
+    #[serde(default)]
+    pub best: Vec<String>,
     #[serde(default)]
     pub alt: Vec<String>,
     #[serde(default)]
@@ -210,6 +212,7 @@ pub(crate) enum BambooVariationAdd {
     Unit { api_name: String },
     Emblem { api_name: String, trait_name: Option<String> },
     Flag { value: String },
+    Choice { options: Vec<BambooVariationAdd> },
 }
 
 #[derive(Clone, Deserialize, Serialize)]

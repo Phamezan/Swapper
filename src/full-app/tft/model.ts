@@ -18,6 +18,7 @@ export type Unit = {
 };
 
 export type UnitItemization = {
+  best: string[];
   alt: string[];
   radiant: string[];
   artifact: string[];
@@ -37,7 +38,8 @@ export type BambooTip = {
 export type BambooVariationAdd =
   | { kind: "unit"; api_name: string }
   | { kind: "emblem"; api_name: string; trait_name: string | null }
-  | { kind: "flag"; value: string };
+  | { kind: "flag"; value: string }
+  | { kind: "choice"; options: BambooVariationAdd[] };
 
 export type BambooVariation = {
   level?: string | null;
