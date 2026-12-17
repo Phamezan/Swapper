@@ -1643,13 +1643,14 @@ fn bamboo_board_duplicate_hex_keeps_first_and_moves_later() {
     let mut fixture = bamboo_board_fixture();
     fixture["xv"]["0"]["b"] = json!([
         {"u": ["Jax", 264, 2], "r": 1, "q": 0, "i": [], "st": 2},
-        {"u": ["Seraphine", 292, 2], "r": 1, "q": 0, "i": [], "st": 2}
+        {"u": ["Seraphine", 292, 2], "r": 1, "q": 0, "i": [], "st": 2},
+        {"u": ["Nasus", 276, 2], "r": 0, "q": 0, "i": [], "st": 2}
     ]);
     let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
-    assert_eq!(jax.units.len(), 2);
+    assert_eq!(jax.units.len(), 3);
     let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();
     assert_eq!(unit("DA_Jax19").board_index, Some(7));
-    assert_eq!(unit("DA_Seraphine19_Indie").board_index, Some(0));
-    assert_ne!(unit("DA_Jax19").board_index, unit("DA_Seraphine19_Indie").board_index);
+    assert_eq!(unit("DA_Nasus19").board_index, Some(0));
+    assert_eq!(unit("DA_Seraphine19_Indie").board_index, Some(1));
 }

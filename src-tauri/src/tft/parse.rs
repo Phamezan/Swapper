@@ -880,6 +880,7 @@ fn bamboo_board(board: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec
     let mut units = Vec::new();
     let mut seen = BTreeSet::new();
     let mut used = [false; 28];
+    let mut displaced = Vec::new();
     for entry in list(board) {
         let name = entry
             .get("u")
@@ -901,15 +902,18 @@ fn bamboo_board(board: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec
             .map(|(row, column)| row * 7 + column);
         if let Some(cell) = board_index {
             if used[cell as usize] {
-                board_index = (0..28u8).find(|&candidate| !used[candidate as usize]);
+                displaced.push(units.len());
+                board_index = None;
             }
-            if let Some(cell) = board_index {
-                used[cell as usize] = true;
-            }
+            used[cell as usize] = true;
         }
         let items = bamboo_items(&entry["i"], index, skipped);
         let stars = number::<u8>(&entry["st"]).filter(|&stars| stars > 0);
         units.push(Unit { api_name, stars, items, board_index });
+    }
+    // Moved only after every claimed hex is known, so a later unit keeps its real spot.
+    for (unit, cell) in displaced.into_iter().zip((0..28u8).filter(|&cell| !used[cell as usize])) {
+        units[unit].board_index = Some(cell);
     }
     units
 }
