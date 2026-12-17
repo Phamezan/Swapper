@@ -208,8 +208,9 @@ fn is_carry(comp: &Comp, id: &str) -> bool {
     }
 }
 
+/// The N of "+N", capped at a full board so a bad count is rejected instead of searched.
 fn plus_count(flag: &str) -> Option<usize> {
-    flag.trim().strip_prefix('+').and_then(|n| n.parse().ok())
+    flag.trim().strip_prefix('+').map(|n| n.parse::<usize>().map_or(SIZE, |n| n.min(SIZE)))
 }
 
 fn comp_base(rules: &Rules, comp: &Comp) -> Vec<Unit> {
@@ -701,19 +702,21 @@ mod tests {
     #[test]
     fn bamboo_smeech_unlock_too_large_plus_falls_back_without_note() {
         let (catalog, _) = fixture();
-        let comp = bamboo_comp(
-            &["carry", "b", "c", "d", "e", "f", "g", "h"],
-            json!({
-                "title": "Smeech unlock",
-                "added": [{"kind": "flag", "value": "+3"}],
-                "note": "Too large."
-            }),
-        );
-        let rows = boards(&catalog, &[comp]);
-        let [row] = rows.as_slice() else { panic!("expected one generated board") };
-        assert_eq!(row.removed, ["g", "h"]);
-        assert_eq!(row.added, ["cheap", "last", "mid"]);
-        assert_eq!(row.note, None);
+        for flag in ["+3", "+9999999999", "+99999999999999999999999", "+x"] {
+            let comp = bamboo_comp(
+                &["carry", "b", "c", "d", "e", "f", "g", "h"],
+                json!({
+                    "title": "Smeech unlock",
+                    "added": [{"kind": "flag", "value": flag}],
+                    "note": "Too large."
+                }),
+            );
+            let rows = boards(&catalog, &[comp]);
+            let [row] = rows.as_slice() else { panic!("expected one generated board") };
+            assert_eq!(row.removed, ["g", "h"], "{flag}");
+            assert_eq!(row.added, ["cheap", "last", "mid"], "{flag}");
+            assert_eq!(row.note, None, "{flag}");
+        }
     }
 
     #[test]
