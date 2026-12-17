@@ -34,6 +34,11 @@ export type BambooTip = {
   kind?: TipKind | null;
   date: string;
 };
+export type BambooChampionItems = UnitItemization & { role: string };
+export type BambooGuide = {
+  tips: BambooTip[];
+  champion_items: Record<string, BambooChampionItems>;
+};
 
 export type BambooVariationAdd =
   | { kind: "unit"; api_name: string }

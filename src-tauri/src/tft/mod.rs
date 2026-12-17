@@ -14,8 +14,8 @@ mod tests;
 use cache::{Cache, Entry};
 use futures_util::stream::{self, StreamExt};
 use model::{
-    AugmentRating, BambooTip, BoardAssets, Catalog, Comp, ItemTier, LevelPack, MetaComps,
-    MetaPositionsCache, PositionEntry, Source, Unit,
+    AugmentRating, BambooChampionItems, BambooGuide, BambooTip, BoardAssets, Catalog, Comp,
+    ItemTier, LevelPack, MetaComps, MetaPositionsCache, PositionEntry, Source, Unit,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -51,7 +51,7 @@ static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
 const CASITA_LIST_TTL: u64 = 30 * 60;
 static CASITA_COMPS_CACHE: Cache = Cache::with_ttl("lacasita-comps.json", CASITA_LIST_TTL);
 // Bamboo updates its list and tier moves just as often.
-static BAMBOO_CACHE: Cache = Cache::with_ttl("bamboo-comps.json", CASITA_LIST_TTL);
+static BAMBOO_CACHE: Cache = Cache::with_ttl("bamboo-comps-v2.json", CASITA_LIST_TTL);
 static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json");
 static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
 static EXPERIMENTAL_COMPS_CACHE: Cache = Cache::new("experimental-comps.json");
@@ -449,6 +449,8 @@ fn follow_casita_list(root: &Path, mut comp: Comp, now_secs: u64) -> Comp {
 struct BambooData {
     comps: Vec<Comp>,
     tips: Vec<BambooTip>,
+    #[serde(default)]
+    champion_items: BTreeMap<String, BambooChampionItems>,
 }
 
 async fn bamboo_comps(
@@ -474,13 +476,18 @@ async fn bamboo_comps_with<F>(
     fetch: F,
 ) -> Result<Entry<BambooData>, String>
 where
-    F: std::future::Future<Output = Result<(Vec<Comp>, Vec<BambooTip>), String>>,
+    F: std::future::Future<
+        Output = Result<
+            (Vec<Comp>, Vec<BambooTip>, BTreeMap<String, BambooChampionItems>),
+            String,
+        >,
+    >,
 {
     let mut entry = BAMBOO_CACHE
         .load_entry(root, refresh, now_secs, async {
-            let (comps, tips) = fetch.await?;
+            let (comps, tips, champion_items) = fetch.await?;
             history::record(root, Source::Bamboo, &comps, now_secs);
-            Ok(BambooData { comps, tips })
+            Ok(BambooData { comps, tips, champion_items })
         })
         .await?;
     history::apply(root, Source::Bamboo, &mut entry.data.comps, now_secs);
@@ -812,8 +819,9 @@ pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, St
 }
 
 #[tauri::command]
-pub(crate) async fn tft_bamboo_tips() -> Result<Vec<BambooTip>, String> {
-    Ok(bamboo_comps(&cache_root()?, false, None).await?.data.tips)
+pub(crate) async fn tft_bamboo_tips() -> Result<BambooGuide, String> {
+    let data = bamboo_comps(&cache_root()?, false, None).await?.data;
+    Ok(BambooGuide { tips: data.tips, champion_items: data.champion_items })
 }
 
 #[tauri::command]

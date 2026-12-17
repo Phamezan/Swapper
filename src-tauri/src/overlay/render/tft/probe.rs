@@ -15,7 +15,7 @@ fn smeech_tool_preview() {
         value["data"].clone()
     };
     let catalog: Catalog = serde_json::from_value(data("tftacademy-assets-v4.json")).unwrap();
-    let sources = ["tftacademy-comps.json", "lacasita-comps.json", "metatft-comps.json", "tfthandbook-comps.json", "bamboo-comps.json"];
+    let sources = ["tftacademy-comps.json", "lacasita-comps.json", "metatft-comps.json", "tfthandbook-comps.json", "bamboo-comps-v2.json"];
     let comps: Vec<Comp> = sources.into_iter().flat_map(|source| {
         let value = data(source);
         let list = if value.is_array() { value } else { value["comps"].clone() };

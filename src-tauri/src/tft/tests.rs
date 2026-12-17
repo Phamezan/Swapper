@@ -50,7 +50,12 @@ fn test_catalog() -> super::model::Catalog {
         test_champion("DA_Gragas19", "Gragas", 2, "Magic Fighter", &[]),
         test_champion("DA_Mel19", "Mel", 4, "Magic Caster", &[]),
         test_champion("DA_Rell19", "Rell", 5, "Magic Tank", &[]),
-        test_champion("DA_Smeech19", "Smeech", 5, "Attack Assassin", &[])
+        test_champion("DA_Smeech19", "Smeech", 5, "Attack Assassin", &[]),
+        test_champion("DA_Annie19", "Annie", 2, "Magic Caster", &[]),
+        test_champion("DA_Elise19", "Elise", 1, "Magic Tank", &[]),
+        test_champion("DA_Renekton19", "Renekton", 3, "Magic Tank", &[]),
+        test_champion("DA_Alistar19", "Alistar", 2, "Magic Tank", &[]),
+        test_champion("DA_Kennen19", "Kennen", 1, "Magic Tank", &[])
     ]});
     let items = json!({"items": [
         test_item("DA_SpearOfShojin", "Spear of Shojin", None),
@@ -922,7 +927,9 @@ fn live_tft_provider_contracts() {
                     .is_empty());
                 let bamboo = super::tft_comps(Some(Source::Bamboo)).await.unwrap();
                 assert!(bamboo.iter().any(|comp| !comp.itemizations.is_empty()));
-                assert!(!super::tft_bamboo_tips().await.unwrap().is_empty());
+                let guide = super::tft_bamboo_tips().await.unwrap();
+                assert!(!guide.tips.is_empty());
+                assert!(!guide.champion_items.is_empty());
                 let handbook = super::tft_comps(Some(Source::TftHandbook)).await.unwrap();
                 assert!(handbook.iter().any(|comp| !comp.traits.is_empty()));
                 let detail = super::tft_comp_detail("lacasita:edm-jax".into())
@@ -1318,7 +1325,7 @@ fn bamboo_fixture() -> Value {
 #[test]
 fn bamboo_comps_parse_tiers_units_items_and_itemization() {
     let catalog = test_catalog();
-    let (comps, tips) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let (comps, tips, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
     assert_eq!(comps.len(), 4);
     assert_eq!(tips.len(), 7);
 
@@ -1368,7 +1375,7 @@ fn bamboo_comps_parse_tiers_units_items_and_itemization() {
 #[test]
 fn bamboo_resolves_akali_aliases_and_skips_unknown_names() {
     let catalog = test_catalog();
-    let (comps, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
 
     let kda = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
     assert_eq!(kda.main_champion.as_deref(), Some("DA_AkaliKDA19"));
@@ -1384,7 +1391,7 @@ fn bamboo_resolves_akali_aliases_and_skips_unknown_names() {
 #[test]
 fn bamboo_team_planner_code_supplies_the_board() {
     let catalog = test_catalog();
-    let (comps, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
     let comp = comps.iter().find(|comp| comp.id == "bamboo:4trick4jugg").unwrap();
     assert_eq!(comp.units.len(), 9);
     assert!(comp.units.iter().any(|unit| unit.api_name == "DA_TwistedFate19"));
@@ -1395,7 +1402,7 @@ fn bamboo_team_planner_code_supplies_the_board() {
 #[test]
 fn bamboo_tips_resolve_subjects_by_kind() {
     let catalog = test_catalog();
-    let (_, tips) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let (_, tips, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
     let tip = |index: usize| &tips[index];
 
     assert_eq!(tip(0).category, "Units");
@@ -1446,7 +1453,7 @@ fn bamboo_history_badges_new_comps_and_tier_moves() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let parse = |fixture: &Value| parse::bamboo(fixture, &catalog).unwrap().0;
     let load = |comps: Vec<Comp>, now| {
-        rt.block_on(super::bamboo_comps_with(&root, false, now, async { Ok((comps, vec![])) }))
+        rt.block_on(super::bamboo_comps_with(&root, false, now, async { Ok((comps, vec![], Default::default())) }))
             .unwrap()
             .data
             .comps
@@ -1497,7 +1504,7 @@ fn bamboo_board_fixture() -> Value {
 #[test]
 fn bamboo_board_uses_real_positions_items_and_stars() {
     let catalog = test_catalog();
-    let (comps, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.units.len(), 7);
     let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();
@@ -1529,7 +1536,7 @@ fn bamboo_board_uses_real_positions_items_and_stars() {
 fn bamboo_variations_parse_smeech_unlock() {
     use super::model::BambooVariationAdd;
     let catalog = test_catalog();
-    let (comps, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
     let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
     assert_eq!(akali.variations.len(), 1);
     let variation = &akali.variations[0];
@@ -1565,7 +1572,7 @@ fn bamboo_variations_accept_bare_tuples_objects_nested_and_flags() {
         },
         {"l": "Lvl 9", "t": "Free unlock", "n": {"x": "Free unlock"}, "note": ""}
     ]);
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
     assert_eq!(akali.variations.len(), 4);
 
@@ -1603,7 +1610,7 @@ fn bamboo_variations_keep_one_of_choices() {
         "n": [["Sett", 239, 1], {"a": [["Gragas", 291, 2], ["Mel", 272, 4], ["Rell", 268, 5]]}],
         "note": "Play Sett over Nunu plus Gragas or another R&B unit to unlock Smeech."
     }]);
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
     let variation = &akali.variations[0];
     assert_eq!(variation.title, "Smeech unlock");
@@ -1624,7 +1631,7 @@ fn bamboo_existing_empty_or_unusable_xv_still_shows_unplaced_roster() {
     let catalog = test_catalog();
     let mut fixture = bamboo_board_fixture();
     fixture["xv"]["0"]["b"] = json!([]);
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.units.len(), 6);
     assert!(jax.units.iter().all(|unit| unit.board_index.is_none()));
@@ -1633,7 +1640,7 @@ fn bamboo_existing_empty_or_unusable_xv_still_shows_unplaced_roster() {
 
     // An existing xv whose board names resolve to nothing is unusable too.
     fixture["xv"]["0"]["b"] = json!([{"u": ["NotARealChamp", 1, 1], "r": 0, "q": 0, "i": [], "st": 1}]);
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.units.len(), 6);
     assert!(jax.units.iter().all(|unit| unit.board_index.is_none()));
@@ -1654,7 +1661,7 @@ fn bamboo_incomplete_variations_are_dropped() {
         {"l": "Lvl 9", "t": "Unknown option", "n": {"a": [["Leona", 261, 4], {"future": true}]}, "note": "Drop me six."},
         {"l": "Lvl 9", "t": "Good", "n": [["Leona", 261, 4]], "note": "Keep me."}
     ]);
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
     assert_eq!(akali.variations.len(), 1);
     assert_eq!(akali.variations[0].title, "Good");
@@ -1666,7 +1673,7 @@ fn bamboo_variation_note_collapses_whitespace() {
     let catalog = test_catalog();
     let mut fixture = bamboo_board_fixture();
     fixture["xv"]["1"]["v"][0]["note"] = json!("  Hold   Sett\nand\tGragas  ");
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
     assert_eq!(akali.variations[0].note, "Hold Sett and Gragas");
 }
@@ -1683,6 +1690,122 @@ fn old_bamboo_cache_without_removed_flags_or_guide_tank_loads() {
 }
 
 #[test]
+fn bamboo_champion_lists_skip_hero_entries_null_items_and_bad_names() {
+    let catalog = test_catalog();
+    let mut fixture = bamboo_fixture();
+    let item = |name: &str| json!([name, "Item", 1]);
+    fixture["items1"] = json!([
+        null,
+        {
+            "u": ["Elise", 1, 1.0], "role": "Magic Tank", "hero": true,
+            "bis": [item("Warmog's Armor")], "alt": [], "rad": [], "art": [], "emb": []
+        },
+        {
+            "u": ["Annie", 1, 1.0], "role": "Hero Caster", "hero": true,
+            "bis": [item("Bloodthirster")], "alt": [], "rad": [], "art": [], "emb": []
+        },
+        {
+            "u": ["Alistar", 1, 1.0], "role": "Magic Tank", "hero": false,
+            "bis": [item("Warmog's Armor"), item("Warmog's Armor"), item("Warmog's Armor")],
+            "alt": [null, item("Gargoyle Stoneplate"), item("Gargoyle Stoneplate")],
+            "rad": [null, item("Radiant Void Staff"), null, item("Radiant Void Staff")],
+            "art": [item("Crownguard"), null, item("Crownguard")],
+            "emb": [null, item("Bodyguard Emblem"), item("Bodyguard Emblem"), null]
+        },
+        {
+            "u": ["Nobody Real", 1, 1.0], "role": "Magic Tank", "hero": false,
+            "bis": [item("Warmog's Armor")], "alt": [], "rad": [], "art": [], "emb": []
+        }
+    ]);
+    fixture["items2"] = json!([
+        {
+            "u": ["Annie", 1, 1.0], "role": "Magic Caster", "hero": false,
+            "bis": [item("Spear of Shojin"), item("Void Staff")],
+            "alt": [item("Blue Buff"), item("Blue Buff"), null, item("Missing Item")],
+            "rad": [], "art": [], "emb": []
+        },
+        {
+            "u": ["Renekton", 1, 1.0], "role": "Hero Tank", "hero": true,
+            "bis": [item("Bloodthirster")], "alt": [], "rad": [], "art": [], "emb": []
+        },
+        {
+            "u": ["Renekton", 1, 1.0], "role": "Magic Tank", "hero": false,
+            "bis": [item("Gargoyle Stoneplate")], "alt": [], "rad": [], "art": [], "emb": []
+        }
+    ]);
+    fixture["items3"] = json!([
+        {
+            "u": ["Akali (K/DA)", 1, 1.0], "role": "Attack Assassin", "hero": false,
+            "bis": [item("Spear of Shojin")], "alt": [], "rad": [], "art": [], "emb": []
+        },
+        {
+            "u": ["Akali (TD)", 1, 1.0], "role": "Magic Fighter", "hero": false,
+            "bis": [item("Titan's Resolve")], "alt": [], "rad": [], "art": [], "emb": []
+        },
+        {
+            "u": ["Nunu", 1, 1.0], "role": "Magic Specialist", "hero": false,
+            "bis": [item("Morellonomicon")], "alt": [], "rad": [], "art": [], "emb": []
+        }
+    ]);
+    let (_, _, lists) = parse::bamboo(&fixture, &catalog).unwrap();
+    assert!(!lists.contains_key("DA_Elise19"), "hero-only champion gets no list");
+
+    // Annie uses her normal entry, not the hero one.
+    let annie = &lists["DA_Annie19"];
+    assert_eq!(annie.role, "Magic Caster");
+    assert_eq!(annie.items.best, ["DA_SpearOfShojin", "DA_VoidStaff"]);
+    // Null slots are skipped silently; repeated alternatives collapse.
+    assert_eq!(annie.items.alt, ["DA_BlueBuff"]);
+
+    // Repeats stay in best; nulls and duplicate alt/radiant/artifact/emblem drop.
+    let alistar = &lists["DA_Alistar19"];
+    assert_eq!(alistar.items.best, ["DA_WarmogsArmor", "DA_WarmogsArmor", "DA_WarmogsArmor"]);
+    assert_eq!(alistar.items.alt, ["DA_GargoyleStoneplate"]);
+    assert_eq!(alistar.items.radiant, ["DA_VoidStaffRadiant"]);
+    assert_eq!(alistar.items.artifact, ["DA_Crownguard"]);
+    assert_eq!(alistar.items.emblem, ["DA_Bodyguard19_Emblem"]);
+
+    // Bad names are skipped without dropping the rest of the lists.
+    assert_eq!(lists.len(), 6);
+    let renekton = &lists["DA_Renekton19"];
+    assert_eq!(renekton.role, "Magic Tank");
+    assert_eq!(renekton.items.best, ["DA_GargoyleStoneplate"]);
+    assert_eq!(lists["DA_AkaliKDA19"].items.best, ["DA_SpearOfShojin"]);
+    assert_eq!(lists["DA_Akali_TrueDamage19"].role, "Magic Fighter");
+    assert_eq!(lists["DA_Nunu19"].role, "Magic Specialist");
+    assert_eq!(lists["DA_Nunu19"].items.best, ["DA_Morellonomicon"]);
+}
+
+#[test]
+fn old_bamboo_cache_file_is_ignored() {
+    let catalog = test_catalog();
+    let comps = parse::bamboo(&bamboo_fixture(), &catalog).unwrap().0;
+    let root = std::env::temp_dir().join(format!("swapper-bamboo-v2-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let old = json!({
+        "fetched_at": 1_000u64,
+        "data": {
+            "comps": [{
+                "id": "bamboo:old", "name": "Old Cache", "source": "Bamboo",
+                "source_url": "https://bambootft.com/", "units": [], "variations": []
+            }],
+            "tips": []
+        }
+    });
+    std::fs::write(root.join("bamboo-comps.json"), serde_json::to_vec(&old).unwrap()).unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let loaded = rt
+        .block_on(super::bamboo_comps_with(&root, false, 1_000, async {
+            Ok((comps, vec![], Default::default()))
+        }))
+        .unwrap();
+    assert!(loaded.data.comps.iter().any(|comp| comp.id == "bamboo:jaxbodyguards"));
+    assert!(!loaded.data.comps.iter().any(|comp| comp.id == "bamboo:old"));
+    assert!(root.join("bamboo-comps-v2.json").exists());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn bamboo_board_duplicate_hex_keeps_first_and_moves_later() {
     let catalog = test_catalog();
     let mut fixture = bamboo_board_fixture();
@@ -1691,7 +1814,7 @@ fn bamboo_board_duplicate_hex_keeps_first_and_moves_later() {
         {"u": ["Seraphine", 292, 2], "r": 1, "q": 0, "i": [], "st": 2},
         {"u": ["Nasus", 276, 2], "r": 0, "q": 0, "i": [], "st": 2}
     ]);
-    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog).unwrap();
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.units.len(), 3);
     let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();

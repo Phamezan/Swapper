@@ -1,4 +1,4 @@
-import type { Asset, Assets, BambooTip, Comp, CompList, SpecialItem, Unit, UnitItemization } from "./model";
+import type { Asset, Assets, BambooChampionItems, BambooTip, Comp, CompList, SpecialItem, Unit, UnitItemization } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
@@ -341,6 +341,25 @@ function bambooItemization(best: string[], alt: string[], radiant: string[], art
   };
 }
 
+function bambooChampion(role: string, best: string[], alt: string[] = [], radiant: string[] = [], artifact: string[] = [], emblem: string[] = []): BambooChampionItems {
+  return { role, ...bambooItemization(best, alt, radiant, artifact, emblem) };
+}
+
+const bambooChampionItems: Record<string, BambooChampionItems> = {
+  [unitIds.Vayne]: bambooChampion("Attack Marksman",
+    ["GuinsoosRageblade", "KrakensFury", "LastWhisper"], ["InfinityEdge", "GiantSlayer"], [], ["Artifact_StatikkShiv"], ["KDA19_Emblem", "Bodyguard19_Emblem"]),
+  [unitIds.Zac]: bambooChampion("Magic Tank",
+    ["GargoyleStoneplate", "WarmogsArmor", "Crownguard"], ["BrambleVest", "SpiritVisage", "SunfireCape"], [], [], ["Bodyguard19_Emblem"]),
+  [unitIds.Graves]: bambooChampion("Attack Marksman",
+    ["GargoyleStoneplate", "SteraksGage", "InfinityEdge"], ["Bloodthirster", "LastWhisper"], [], [], ["KDA19_Emblem"]),
+  [unitIds.Jax]: bambooChampion("Attack Fighter",
+    ["SpearOfShojin", "TitansResolve", "Bloodthirster"], ["HextechGunblade", "SteraksGage"], ["SpearOfShojinRadiant", "BloodthirsterRadiant"], ["Artifact_LichBane", "Artifact_WitsEnd"], ["KDA19_Emblem", "Mosher19_Emblem"]),
+  [unitIds.Nasus]: bambooChampion("Magic Tank",
+    ["Crownguard", "SpiritVisage", "WarmogsArmor"], ["GargoyleStoneplate", "BrambleVest"], [], ["Artifact_LightshieldCrest"], ["KDA19_Emblem", "Juggernaut19_Emblem"]),
+  [unitIds.Seraphine]: bambooChampion("Magic Caster",
+    ["SpearOfShojin", "VoidStaff", "Morellonomicon"], ["BlueBuff", "JeweledGauntlet", "RabadonsDeathcap"], ["MorellonomiconRadiant"], ["Artifact_BlightingJewel"], ["KDA19_Emblem"]),
+};
+
 function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Unit, second: Unit, rest: Unit[],
   itemizations: Record<string, UnitItemization>, specialItems: SpecialItem[]): Comp {
   const mains = [main, tank, second];
@@ -419,6 +438,21 @@ const bambooTips: BambooTip[] = [
     text: "Ahri is not on the Jax Bodyguards board, so this tip stays out of its Tech Vault.",
     subject: "DA_19_Ahri", kind: "unit", date: "2026-12-07T14:13:54Z",
   },
+  {
+    category: "Units",
+    text: "Vayne wants Guinsoo's Rageblade and a defensive item before rolling deep.",
+    subject: "DA_Vayne19", kind: "unit", date: "2026-12-07T14:13:50Z",
+  },
+  {
+    category: "Augments",
+    text: "SwordSmith gives your carry a free completed item component.",
+    subject: "DA_SwordSmith1", kind: "augment", date: "2026-12-07T14:13:49Z",
+  },
+  {
+    category: "Encounters",
+    text: "Janna's \"Cheaper Levels\" excludes silver Hero Augments from appearing on 2-1.",
+    subject: "DA_Vayne19", kind: "unit", date: "2026-12-07T14:13:48Z",
+  },
 ];
 
 // Tiny real MetaTFT units_unique slices for the Choreographer Ahri board, Gold–Diamond, 3 days.
@@ -471,7 +505,7 @@ export function tftPreview(params: URLSearchParams) {
       };
     },
     tft_comp_detail: ({ id }: Record<string, unknown>) => casitaDetails[String(id ?? "")] ?? null,
-    tft_bamboo_tips: () => bambooTips,
+    tft_bamboo_tips: () => ({ tips: bambooTips, champion_items: bambooChampionItems }),
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
       const empty = { boards: [], curve: [] };
