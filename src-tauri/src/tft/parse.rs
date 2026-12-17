@@ -1016,6 +1016,9 @@ fn bamboo_variation_removed(
         }
         return;
     }
+    if !value.is_null() && !value.is_array() {
+        *incomplete = true;
+    }
     for entry in list(value) {
         // Removed entries are unit tuples; flags such as {"x":"+2"} carry no unit.
         if let Some(flag) = entry.get("x").and_then(text) {
@@ -1027,6 +1030,8 @@ fn bamboo_variation_removed(
                 Some(api_name) => out.push(api_name),
                 None => *incomplete = true,
             }
+        } else {
+            *incomplete = true;
         }
     }
 }
@@ -1055,9 +1060,6 @@ fn bamboo_variation_add(
         for entry in entries {
             bamboo_variation_add(entry, index, out, incomplete);
         }
-        return;
-    }
-    if !value.is_object() {
         return;
     }
     // `{e: [emblem, kind, sprite], tn}` - resolved as an item here; Smeech unlock
@@ -1089,7 +1091,10 @@ fn bamboo_variation_add(
         } else {
             out.push(BambooVariationAdd::Choice { options });
         }
+        return;
     }
+    // A shape we don't know may change the board, so the note can't be trusted.
+    *incomplete = true;
 }
 
 fn bamboo_comp(

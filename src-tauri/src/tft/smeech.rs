@@ -399,6 +399,8 @@ fn curated(rules: &Rules, candidates: &[Piece], comp: &Comp, base: &[Unit], vari
             .filter(|&i| !is_carry(comp, &state.units[i].api_name))
             .collect();
         if state.picked_removals > removable.len() { continue; }
+        // Every pick adds or removes exactly one unit, so an overfull board never fits.
+        if state.units.len() + state.slots.len() > SIZE + state.picked_removals { continue; }
         let mut best = None;
         let mut units = state.units.clone();
         let mut added = state.added.clone();

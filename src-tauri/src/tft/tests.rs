@@ -1649,6 +1649,9 @@ fn bamboo_incomplete_variations_are_dropped() {
         {"l": "Lvl 9", "t": "Broken choice", "mode": false,
          "n": {"a": [{"e": ["Not A Real Emblem", "Item", 1], "tn": "Nope"}]}, "note": "Drop me too."},
         {"l": "Lvl 9", "t": "Empty choice", "n": {"a": []}, "note": "Drop me three."},
+        {"l": "Lvl 9", "t": "Unknown add", "n": [["Leona", 261, 4], {"future": true}], "note": "Drop me four."},
+        {"l": "Lvl 9", "t": "Unknown removal", "o": [["Jax", 264, 2], {"future": true}], "note": "Drop me five."},
+        {"l": "Lvl 9", "t": "Unknown option", "n": {"a": [["Leona", 261, 4], {"future": true}]}, "note": "Drop me six."},
         {"l": "Lvl 9", "t": "Good", "n": [["Leona", 261, 4]], "note": "Keep me."}
     ]);
     let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
