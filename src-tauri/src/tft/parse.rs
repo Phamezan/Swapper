@@ -962,13 +962,15 @@ fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usi
     rows.into_iter()
         .map(|variation| {
             let mut removed = Vec::new();
-            bamboo_variation_removed(&variation["o"], index, skipped, &mut removed);
+            let mut removed_flags = Vec::new();
+            bamboo_variation_removed(&variation["o"], index, skipped, &mut removed, &mut removed_flags);
             let mut added = Vec::new();
             bamboo_variation_add(&variation["n"], index, skipped, &mut added);
             BambooVariation {
                 level: text(&variation["l"]).map(str::to_owned),
                 title: text(&variation["t"]).unwrap_or_default().to_owned(),
                 removed,
+                removed_flags,
                 added,
                 note: text(&variation["note"]).unwrap_or_default().to_owned(),
             }
@@ -981,7 +983,12 @@ fn bamboo_variation_removed(
     index: &CatalogIndex,
     skipped: &mut usize,
     out: &mut Vec<String>,
+    flags: &mut Vec<String>,
 ) {
+    if let Some(flag) = value.get("x").and_then(text) {
+        flags.push(flag.to_owned());
+        return;
+    }
     if let Some(name) = value.as_str() {
         match index.champion(name) {
             Some(api_name) => out.push(api_name),
@@ -1008,6 +1015,10 @@ fn bamboo_variation_removed(
     }
     for entry in list(value) {
         // Removed entries are unit tuples; flags such as {"x":"+2"} carry no unit.
+        if let Some(flag) = entry.get("x").and_then(text) {
+            flags.push(flag.to_owned());
+            continue;
+        }
         if let Some(name) = entry
             .as_array()
             .and_then(|entries| entries.first())

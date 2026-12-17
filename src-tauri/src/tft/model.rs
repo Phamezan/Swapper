@@ -201,6 +201,8 @@ pub(crate) struct BambooVariation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_flags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub added: Vec<BambooVariationAdd>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,

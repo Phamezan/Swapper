@@ -15,7 +15,7 @@ fn smeech_tool_preview() {
         value["data"].clone()
     };
     let catalog: Catalog = serde_json::from_value(data("tftacademy-assets-v4.json")).unwrap();
-    let sources = ["tftacademy-comps.json", "lacasita-comps.json", "metatft-comps.json", "tfthandbook-comps.json"];
+    let sources = ["tftacademy-comps.json", "lacasita-comps.json", "metatft-comps.json", "tfthandbook-comps.json", "bamboo-comps.json"];
     let comps: Vec<Comp> = sources.into_iter().flat_map(|source| {
         let value = data(source);
         let list = if value.is_array() { value } else { value["comps"].clone() };
@@ -24,11 +24,15 @@ fn smeech_tool_preview() {
     let start = Instant::now();
     let mut unlock = Unlock::new(&catalog, &comps);
     println!("{} qualifying guides from {} in {:?}", unlock.rows.len(), comps.len(), start.elapsed());
-    assert!(unlock.rows.iter().all(|row| row.units.len() == 9 && row.traits.len() >= 9 && row.removed.len() <= 2));
+    assert!(unlock.rows.iter().all(|row| row.units.len() <= 9 && row.traits.len() >= 9
+        && !row.units.iter().any(|unit| unit.api_name == crate::tft::smeech::SMEECH)));
     let tally = |wanted: usize| unlock.rows.iter().filter(|row| row.emblems.len() == wanted).count();
     println!("boards by emblem count: {} / {} / {}", tally(0), tally(1), tally(2));
-    // Pin a board with both a swap and an emblem so the detail capture shows every part.
-    let row = unlock.rows.iter().find(|row| !row.removed.is_empty() && !row.emblems.is_empty()).unwrap().clone();
+    // Prefer the longest note so the detail capture exercises wrapped note text.
+    let row = unlock.rows.iter().filter(|row| row.note.is_some())
+        .max_by_key(|row| row.note.as_deref().map_or(0, |note| note.chars().count()))
+        .or_else(|| unlock.rows.iter().find(|row| !row.removed.is_empty() && !row.emblems.is_empty()))
+        .or_else(|| unlock.rows.first()).unwrap().clone();
     unlock.rows.truncate(5);
     if !unlock.rows.iter().any(|shown| shown.id == row.id) { unlock.rows.push(row.clone()); }
     std::fs::write(out.join("smeech-preview.json"), serde_json::to_vec_pretty(&unlock).unwrap()).unwrap();
@@ -70,6 +74,16 @@ fn smeech_tool_preview() {
     let pick = input.hits.iter().find(|(_, action)| *action == Action::Tool(tools::Edit::Smeech(Some(id.clone())))).unwrap().1.clone();
     panel.act(pick, None, false);
     let input = save(&mut render, &panel, "detail");
+    if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
+        let lines = Type::new().unwrap().wrap(note, 13., 394.).unwrap();
+        let y = 150 + 40 + row.traits.len().div_ceil(17) as i32 * 22 + 8
+            + 26 * (row.removed.len() + row.added.len()) as i32 + 28 * row.emblems.len() as i32 + 8;
+        let height = layout(game, &panel).height;
+        let bottom = y + lines.len() as i32 * 18;
+        println!("note lines={} bounds=[13,{y},394,{}] panel_height={height} bottom={bottom}",
+            lines.len(), lines.len() as i32 * 18);
+        assert!(bottom <= height);
+    }
     assert!(input.hits.iter().any(|(_, action)| *action == Action::Tool(tools::Edit::Smeech(None))));
 }
 

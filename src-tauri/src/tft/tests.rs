@@ -1574,6 +1574,7 @@ fn bamboo_variations_accept_bare_tuples_objects_nested_and_flags() {
 
     let emblem = &akali.variations[1];
     assert_eq!(emblem.removed, ["DA_Jax19"]);
+    assert_eq!(emblem.removed_flags, ["+2"]);
     assert!(matches!(&emblem.added[..], [BambooVariationAdd::Emblem { api_name, trait_name }]
         if api_name == "DA_Bodyguard19_Emblem" && trait_name.as_deref() == Some("Bodyguard")));
 

@@ -296,8 +296,12 @@ fn layout_on_mode(
             "shop" => 174 + tools::DATA.levels.len() as i32 * 38,
             "smeech-unlock" if p.tools.smeech_detail.is_some() => p.tools.smeech.as_ref()
                 .and_then(|unlock| unlock.rows.iter().find(|row| Some(&row.id) == p.tools.smeech_detail.as_ref()))
-                .map_or(420, |row| 240 + 22 * row.traits.len().div_ceil(17) as i32
-                    + 26 * (row.removed.len() + row.added.len()) as i32 + 28 * row.emblems.len() as i32),
+                .map_or(420, |row| {
+                    let extra = row.note.as_deref().filter(|note| !note.trim().is_empty())
+                        .map_or(0, |note| (note.chars().count().div_ceil(44).saturating_sub(1) as i32) * 18);
+                    240 + extra + 22 * row.traits.len().div_ceil(17) as i32
+                        + 26 * (row.removed.len() + row.added.len()) as i32 + 28 * row.emblems.len() as i32
+                }),
             _ => 796,
         };
         ((game.height as f32 * 0.80 / scale) as i32).min(target)
