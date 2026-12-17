@@ -4120,8 +4120,21 @@ fn item_tooltip_stats_preview_probe() {
     p.act(Action::Open(Tab::Items), None, false);
     p.act(Action::Recipes(false), None, false);
     p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
-    for (slug, item_id) in [("steraks", "DA_SteraksGage"), ("bloodthirster", "DA_Bloodthirster")] {
-        input.hover = Some(Action::Detail(item_id.into()));
+    for (slug, id) in [
+        ("steraks", "DA_SteraksGage"), ("bloodthirster", "DA_Bloodthirster"), ("justice", "DA_HandOfJusticeRadiant"),
+        ("garen", "DA_Garen19"), ("slot", "DA_Vayne19"),
+    ] {
+        if slug == "garen" {
+            p.act(Action::Open(Tab::Plan), None, false);
+            for unit in ["DA_Vayne19", "DA_19_Ahri", "DA_Alune19"] { p.act(Action::Add(unit.into()), None, false); }
+            input.hover = Some(Action::Add(id.into()));
+        } else if slug == "slot" {
+            let cell = p.units.iter().find(|u| u.api_name == id).and_then(|u| u.board_index).unwrap();
+            p.act(Action::ItemSlot(Some((cell, 1))), None, false);
+            input.hover = None;
+        } else {
+            input.hover = Some(Action::Detail(id.into()));
+        }
         present(&mut r, &p, &mut input, game).unwrap();
         let l = layout(game, &p);
         let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();

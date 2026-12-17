@@ -77,7 +77,43 @@ fn flyouts_use_their_own_width_and_clamp_at_the_bottom() {
     assert_eq!(flyout(WIDTH, 780, 90, 90, 752, 320, 246), [-86,532,320,246]);
 }
 
+/// The card lists items to build, so a build that repeats one names it once.
+fn distinct(items: &[String]) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    items.iter().filter(|id| seen.insert(*id)).cloned().collect()
+}
+
+#[test]
+fn best_items_name_a_repeated_item_once() {
+    let items = ["steraks", "steraks", "crownguard", "helm"].map(String::from);
+    assert_eq!(distinct(&items), ["steraks", "crownguard", "helm"]);
+}
+
 impl Canvas<'_> {
+    /// Card copy with its numbers picked out.
+    fn rich_line(&self, mut x: i32, y: i32, h: i32, line: &str) -> Result<(), String> {
+        for word in line.split_inclusive(' ') {
+            let strong = word.contains(|c: char| c.is_ascii_digit());
+            let w = self.font()?.measure(word, self.px(14), strong).map_err(|e| e.to_string())?;
+            let width = (w / self.scale).round() as i32;
+            self.text([x,y,width+3,h], word, 14, strong, if strong { GOLD } else { INK }, false)?;
+            x += width;
+        }
+        Ok(())
+    }
+
+    /// Trait metals on the open comp or the planner board, counting the hovered unit in.
+    fn trait_metals(&self, id: &str) -> Vec<(String, u32)> {
+        let p = self.panel;
+        let Some(c) = &p.catalog else { return vec![] };
+        let guide = p.comp_detail.as_ref().filter(|_| p.tab == Tab::Comps).and_then(|open| p.comps.iter().find(|c| &c.id == open));
+        let mut units: Vec<Unit> = guide.map_or_else(|| p.roll_units().cloned().collect(), |c| c.units.clone());
+        if !units.iter().any(|u| u.api_name == id) {
+            units.push(Unit { api_name: id.to_owned(), items: vec![], stars: None, board_index: None });
+        }
+        planner::active_traits(c, units.iter()).into_iter().map(|(_, _, id, color)| (id, color)).collect()
+    }
+
     pub(super) fn anchor(&self) -> Option<&Hit> {
         self.hover_index.and_then(|i| self.hits.get(i))
             .filter(|(_, a)| self.hover.as_ref() == Some(a))
@@ -228,7 +264,7 @@ impl Canvas<'_> {
             return Ok(());
         };
         let mut lines = Vec::new();
-        let mut gear = &asset.composition;
+        let mut gear = asset.composition.clone();
         let mut hint = String::new();
         let mut condition = Vec::new();
         let mut required = None;
@@ -254,7 +290,7 @@ impl Canvas<'_> {
                     .max_by_key(|(_, a)| a.name.len()).map(|(key, _)| key);
                 condition = self.wrap(&unlock_condition(unlock), if required.is_some() { 230 } else { 270 }, 14)?;
             }
-            gear = placed.map_or(&card.recommended, |u| &u.items);
+            gear = placed.map_or_else(|| distinct(&card.recommended), |u| u.items.clone());
             if placed.is_some() {
                 hint = "Click to change stars. Right-click to remove.".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
@@ -285,7 +321,7 @@ impl Canvas<'_> {
                     _ => !in_tag,
                 })
                 .collect();
-            lines = self.wrap(&plain, 290, 14)?;
+            lines = self.wrap(&plain, 284, 14)?;
         }
         if catalog.assets.augments.contains_key(id) {
             let kind = catalog.augment_tiers.get(id).copied().or(asset.tier).unwrap_or_default();
@@ -309,7 +345,7 @@ impl Canvas<'_> {
             }
             self.fill([x+1, y+64, 318, 1], LINE)?;
             for (j, line) in lines.iter().enumerate() {
-                self.label([x+14, y+75+j as i32*20, 292, 20], line, 14, MUTED, false)?;
+                self.rich_line(x+14, y+75+j as i32*20, 20, line)?;
             }
             let bottom = y+h-34;
             self.fill([x+1, bottom, 318, 1], LINE)?;
@@ -394,8 +430,10 @@ impl Canvas<'_> {
         let mut top = y + 51;
         if let Some(card) = champion {
             self.unit_badges(x+12, top, id, card.role.as_deref(), placed.and_then(|u| u.stars))?;
+            let metals = self.trait_metals(id);
             for (key, left, row, w) in traits {
-                self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), planner::metal(3).1, false)?;
+                let color = metals.iter().find(|(id, _)| id == key).map_or(TEXT_3, |(_, color)| *color);
+                self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), color, false)?;
             }
         } else if let Some(values) = breaks {
             self.text([x+12,top,296,20], "Breakpoints", 12, true, MUTED, false)?;
@@ -415,7 +453,7 @@ impl Canvas<'_> {
         }
         top += meta_height;
         for line in lines {
-            self.label([x + 12, top, 296, 20], &line, 14, MUTED, false)?;
+            self.rich_line(x + 12, top, 20, &line)?;
             top += 20;
         }
         if locked {
@@ -428,14 +466,7 @@ impl Canvas<'_> {
             }
             let mut y = top + (callout - condition.len() as i32 * 19) / 2 - 1;
             for line in condition {
-                let mut x = left;
-                for word in line.split_inclusive(' ') {
-                    let strong = word.starts_with(|c: char| c.is_ascii_digit());
-                    let w = self.font()?.measure(word, self.px(14), strong).map_err(|e| e.to_string())?;
-                    let width = (w / self.scale).round() as i32;
-                    self.text([x,y,width+3,19], word, 14, strong, if strong { GOLD } else { INK }, false)?;
-                    x += width;
-                }
+                self.rich_line(left, y, 19, &line)?;
                 y += 19;
             }
             top += callout;

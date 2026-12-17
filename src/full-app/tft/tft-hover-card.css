@@ -43,6 +43,7 @@
 .tft-card-chip { padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--tft-accent) 40%, transparent); border-radius: var(--ui-radius-xs); background: color-mix(in srgb, var(--tft-accent) 12%, transparent); color: var(--tft-accent); font-size: 12px; font-weight: 650; }
 .tft-card-body { display: grid; gap: 8px; padding: 2px 14px 12px; }
 .tft-card-text { margin: 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.tft-card-text b { color: var(--ui-gold); font-weight: 650; }
 .tft-card-rule { color: var(--ui-text-3); font-size: 12px; }
 .tft-card-recipe { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 0 14px 10px; font-size: 13px; }
 .tft-card-recipe > span { display: inline-flex; align-items: center; gap: 6px; }

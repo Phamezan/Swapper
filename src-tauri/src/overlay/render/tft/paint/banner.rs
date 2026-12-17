@@ -24,7 +24,7 @@ fn ease_out(t: f32) -> f32 {
 }
 
 impl Canvas<'_> {
-    fn measure_text(&self, text: &str, size: i32, strong: bool) -> Result<i32, String> {
+    pub(super) fn measure_text(&self, text: &str, size: i32, strong: bool) -> Result<i32, String> {
         let w = self.font()?.measure(text, self.px(size), strong).map_err(|e| e.to_string())?;
         Ok((w / self.scale).ceil() as i32)
     }
@@ -128,7 +128,7 @@ impl Canvas<'_> {
         let pill = match &view.mode {
             Mode::Candidates { possible, .. } => {
                 let text = if view.reset.is_some() {
-                    format!("Reset · {} possible", possible)
+                    format!("Reset, {} possible", possible)
                 } else {
                     format!("{} possible", possible)
                 };
@@ -141,7 +141,7 @@ impl Canvas<'_> {
             }
             Mode::Progress { pos, .. } => {
                 let text = if view.reset.is_some() {
-                    format!("Reset · {} / {}", pos, code_len)
+                    format!("Reset, {} / {}", pos, code_len)
                 } else {
                     format!("{} / {}", (pos + 1).min(code_len.max(1)), code_len)
                 };

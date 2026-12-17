@@ -14,6 +14,59 @@ pub(super) fn metal(tone: u8) -> (u8, u32) {
     }
 }
 
+/// Active traits of `units` as (rank, fielded count, id, metal colour), strongest first.
+pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
+    let mut totals = BTreeMap::new();
+    for u in units {
+        let mut rows = c
+            .champion_traits
+            .get(&u.api_name)
+            .cloned()
+            .unwrap_or_default();
+        for id in u.items.iter().filter_map(|id| c.item_traits.get(id)) {
+            rows.entry(id.clone()).or_insert(1);
+        }
+        for (id, n) in rows {
+            *totals.entry(id).or_insert(0u16) += n as u16;
+        }
+    }
+    let mut rows: Vec<_> = totals
+        .into_iter()
+        .filter_map(|(id, n)| {
+            let mut reached = 0;
+            let mut tone = 0;
+            let fallback = c.assets.set == 19
+                && id == super::plan::BEACH_POP_TRAIT
+                && c.trait_breakpoints
+                    .get(&id)
+                    .is_none_or(|b| b.iter().all(|&need| need == 0));
+            let breaks: &[u8] = if fallback {
+                &super::plan::BEACH_POP_BREAKPOINTS
+            } else {
+                c.trait_breakpoints.get(&id).map_or(&[], Vec::as_slice)
+            };
+            let colors: &[u8] = if fallback {
+                &super::plan::BEACH_POP_COLORS
+            } else {
+                c.assets.trait_colors.get(&id).map_or(&[], Vec::as_slice)
+            };
+            for (i, &need) in breaks.iter().enumerate() {
+                if need > reached && need as u16 <= n {
+                    reached = need;
+                    tone = colors
+                        .get(i)
+                        .copied()
+                        .unwrap_or([1, 3, 5, 6][i.min(3)]);
+                }
+            }
+            let (rank, color) = metal(tone);
+            (reached > 0).then_some((rank, n, id, color))
+        })
+        .collect();
+    rows.sort_by_key(|(rank, n, _, _)| std::cmp::Reverse((*rank, *n)));
+    rows
+}
+
 impl Canvas<'_> {
     fn lock(&self, [x, y, w, _]: Box2, id: &str) -> Result<(), String> {
         if self
@@ -141,54 +194,7 @@ impl Canvas<'_> {
     fn traits(&mut self, y: i32) -> Result<i32, String> {
         let p = self.panel;
         let Some(c) = &p.catalog else { return Ok(0) };
-        let mut totals = BTreeMap::new();
-        for u in p.roll_units() {
-            let mut rows = c
-                .champion_traits
-                .get(&u.api_name)
-                .cloned()
-                .unwrap_or_default();
-            for id in u.items.iter().filter_map(|id| c.item_traits.get(id)) {
-                rows.entry(id.clone()).or_insert(1);
-            }
-            for (id, n) in rows {
-                *totals.entry(id).or_insert(0u16) += n as u16;
-            }
-        }
-        let mut rows: Vec<_> = totals
-            .into_iter()
-            .filter_map(|(id, n)| {
-                let mut reached = 0;
-                let mut tone = 0;
-                let fallback = c.assets.set == 19
-                    && id == super::plan::BEACH_POP_TRAIT
-                    && c.trait_breakpoints
-                        .get(&id)
-                        .is_none_or(|b| b.iter().all(|&need| need == 0));
-                let breaks: &[u8] = if fallback {
-                    &super::plan::BEACH_POP_BREAKPOINTS
-                } else {
-                    c.trait_breakpoints.get(&id).map_or(&[], Vec::as_slice)
-                };
-                let colors: &[u8] = if fallback {
-                    &super::plan::BEACH_POP_COLORS
-                } else {
-                    c.assets.trait_colors.get(&id).map_or(&[], Vec::as_slice)
-                };
-                for (i, &need) in breaks.iter().enumerate() {
-                    if need > reached && need as u16 <= n {
-                        reached = need;
-                        tone = colors
-                            .get(i)
-                            .copied()
-                            .unwrap_or([1, 3, 5, 6][i.min(3)]);
-                    }
-                }
-                let (rank, color) = metal(tone);
-                (reached > 0).then_some((rank, n, id, color))
-            })
-            .collect();
-        rows.sort_by_key(|(rank, n, _, _)| std::cmp::Reverse((*rank, *n)));
+        let rows = active_traits(c, p.roll_units());
         if rows.is_empty() {
             self.label(
                 [13, y, 400, 24],
@@ -344,7 +350,10 @@ impl Canvas<'_> {
         if let Some((cell,j)) = p.item_slot {
             self.action([10,49,32,32], Glyph::Back, ItemSlot(None))?;
             if let Some(unit) = p.at(cell) {
-                self.label([47,45,230,40], &format!("{} · Item {}", name(p, &unit.api_name), j+1), 15, INK, false)?;
+                let title = name(p, &unit.api_name);
+                self.label([47,45,170,40], title, 15, INK, false)?;
+                let left = 47 + self.measure_text(title, 15, false)?.min(170) + 10;
+                self.label([left,46,56,40], &format!("Item {}", j+1), 13, MUTED, false)?;
                 if let Some(id) = unit.items.get(j) {
                     self.icon([274,51,26,26], id)?;
                     self.button([306,49,72,30], "Remove", Equip(None), false)?;

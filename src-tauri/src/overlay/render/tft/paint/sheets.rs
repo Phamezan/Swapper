@@ -1121,9 +1121,9 @@ impl Canvas<'_> {
             }
             self.pane([2, y, 422, block_h], 0, BASE, None)?;
             let name = if codes.len() > 1 {
-                format!("Alt {} · {}", ci + 1, row.value)
+                format!("Alt {}: {}", ci + 1, row.value)
             } else {
-                format!("Code · {}", row.value)
+                format!("Code: {}", row.value)
             };
             self.text([12, y + 3, 300, 22], &name, 12, true, INK, false)?;
             let mut ry = y + 26;

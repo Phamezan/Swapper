@@ -22,12 +22,14 @@ export function Art({ id, asset }: { id: string; asset?: Asset }) {
   </span>;
 }
 
-function Rich({ text }: { text: string }) {
+/** `numbers` colours the numbers TFTAcademy leaves untagged, as it does for items and augments. */
+function Rich({ text, numbers = false }: { text: string; numbers?: boolean }) {
   return abilityParts(text).map((part, index) => {
     const statKey = TONE_STAT[part.tone ?? ""];
     const stat = statKey ? STATS[statKey] : undefined;
     const src = statKey ? STAT_ICONS[statKey] : undefined;
-    return <span key={index} data-tone={part.tone}>{part.text}
+    return <span key={index} data-tone={part.tone}>{numbers && !part.tone
+      ? part.text.split(/(\d[\d.,]*\d%?|\d%?)/).map((bit, at) => at % 2 ? <b key={at}>{bit}</b> : bit) : part.text}
       {stat && src && <img className="tft-stat-icon" src={src} alt={` ${stat.name}`} />}</span>;
   });
 }
@@ -115,8 +117,8 @@ function Texts({ asset }: { asset?: Asset }) {
   const rules = (asset?.rules ?? []).filter(rule => !rule.includes("<TFTCurveTable"));
   if (!asset?.description && !rules.length) return null;
   return <div className="tft-card-body">
-    {asset?.description && <p className="tft-card-text"><Rich text={asset.description} /></p>}
-    {rules.map((rule, index) => <p key={index} className="tft-card-text tft-card-rule"><Rich text={rule} /></p>)}
+    {asset?.description && <p className="tft-card-text"><Rich text={asset.description} numbers /></p>}
+    {rules.map((rule, index) => <p key={index} className="tft-card-text tft-card-rule"><Rich text={rule} numbers /></p>)}
   </div>;
 }
 
