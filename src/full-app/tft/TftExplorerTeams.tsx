@@ -175,8 +175,9 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   if (!groups.length) return <EmptyState title="No guide comps include these units">Try removing a unit or adding another.</EmptyState>;
 
   if (detail) {
-    const variants = relatedComps(detail, merged);
-    return <TftCompDetail comp={detail} assets={assetsFor(detail)} traits={traitRows(detail, assetsFor(detail))} variants={variants}
+    const open = details[detail.id] ?? detail;
+    const variants = relatedComps(open, merged);
+    return <TftCompDetail comp={open} assets={assetsFor(open)} traits={traitRows(open, assetsFor(open))} variants={variants}
       onOpen={openDetail} onBack={() => setDetail(null)} onError={setError}
       pin={<PinButton pinned={pin.pinned === detail.id} busy={pin.busy} onPin={() => void pin.togglePin(detail.id)} />}
       backLabel="Teams" hideLevelPlan />;

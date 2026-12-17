@@ -859,6 +859,9 @@ fn bamboo_champion(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> 
 fn bamboo_items(rows: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<String> {
     let mut items = Vec::new();
     for entry in list(rows) {
+        if entry.is_null() {
+            continue;
+        }
         match text(&entry[0]).and_then(|name| index.item(name)) {
             Some(api_name) => items.push(api_name),
             None => *skipped += 1,
@@ -867,14 +870,47 @@ fn bamboo_items(rows: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<
     items
 }
 
+fn dedup_items(items: Vec<String>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    items.into_iter().filter(|id| seen.insert(id.clone())).collect()
+}
+
 fn bamboo_itemization(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> UnitItemization {
     UnitItemization {
         best: bamboo_items(&entry["bis"], index, skipped),
-        alt: bamboo_items(&entry["alt"], index, skipped),
-        radiant: bamboo_items(&entry["rad"], index, skipped),
-        artifact: bamboo_items(&entry["art"], index, skipped),
-        emblem: bamboo_items(&entry["emb"], index, skipped),
+        alt: dedup_items(bamboo_items(&entry["alt"], index, skipped)),
+        radiant: dedup_items(bamboo_items(&entry["rad"], index, skipped)),
+        artifact: dedup_items(bamboo_items(&entry["art"], index, skipped)),
+        emblem: dedup_items(bamboo_items(&entry["emb"], index, skipped)),
     }
+}
+
+fn bamboo_champion_items(
+    data: &Value,
+    index: &CatalogIndex,
+    skipped: &mut usize,
+) -> BTreeMap<String, BambooChampionItems> {
+    let mut items = BTreeMap::new();
+    for key in ["items1", "items2", "items3", "items4", "items5"] {
+        for entry in list(&data[key]) {
+            if entry.is_null() || entry["hero"].as_bool() == Some(true) {
+                continue;
+            }
+            let Some(name) = entry.get("u").and_then(|unit| unit.get(0)).and_then(text) else {
+                *skipped += 1;
+                continue;
+            };
+            let Some(api_name) = index.champion(name) else {
+                *skipped += 1;
+                continue;
+            };
+            let role = text(&entry["role"]).unwrap_or_default().to_owned();
+            let mut itemization = bamboo_itemization(entry, index, skipped);
+            itemization.alt.retain(|id| !itemization.best.contains(id));
+            items.entry(api_name).or_insert(BambooChampionItems { role, items: itemization });
+        }
+    }
+    items
 }
 
 /// The final board from `xv[i].b`: real row/column positions, items and stars.
@@ -1272,7 +1308,10 @@ fn bamboo_tips(
         .collect()
 }
 
-pub(super) fn bamboo(data: &Value, catalog: &Catalog) -> Result<(Vec<Comp>, Vec<BambooTip>), String> {
+pub(super) fn bamboo(
+    data: &Value,
+    catalog: &Catalog,
+) -> Result<(Vec<Comp>, Vec<BambooTip>, BTreeMap<String, BambooChampionItems>), String> {
     let index = CatalogIndex::new(catalog);
     let mut skipped = 0usize;
     let comps: Vec<Comp> = list(&data["comps"])
@@ -1284,10 +1323,16 @@ pub(super) fn bamboo(data: &Value, catalog: &Catalog) -> Result<(Vec<Comp>, Vec<
         })
         .collect();
     let tips = bamboo_tips(&data["tips"], &index, catalog, &mut skipped);
+    let champion_items = bamboo_champion_items(data, &index, &mut skipped);
     if skipped > 0 {
-        eprintln!("Bamboo: skipped {skipped} unresolvable names across {} comps and {} tips", comps.len(), tips.len());
+        eprintln!(
+            "Bamboo: skipped {skipped} unresolvable names across {} comps, {} tips and {} champion lists",
+            comps.len(),
+            tips.len(),
+            champion_items.len()
+        );
     }
-    nonempty(comps, "Bamboo comps").map(|comps| (comps, tips))
+    nonempty(comps, "Bamboo comps").map(|comps| (comps, tips, champion_items))
 }
 
 pub(super) fn experimental_comps(data: &Value) -> Result<Vec<Comp>, String> {

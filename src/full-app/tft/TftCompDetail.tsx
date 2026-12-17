@@ -13,10 +13,13 @@ import {
   type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
 } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
-import { loadBambooTips } from "./tftGuideData";
+import {
+  bambooColumns, bambooRows, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
+} from "./bambooModel";
+import { loadBambooGuide } from "./tftGuideData";
 import {
   assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup,
-  type Asset, type Assets, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit, type UnitItemization,
+  type Asset, type Assets, type BambooChampionItems, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
 
@@ -237,55 +240,6 @@ function AugmentFullRow({ item, assets }: { item: CompAugment; assets?: Assets }
   </CardTip>;
 }
 
-type BambooColumn = {
-  key: "main" | "second" | "tank";
-  role: string;
-  apiName: string;
-  unit?: Unit;
-  itemization?: UnitItemization;
-};
-type BambooRowKey = "best" | "alt" | "radiant" | "artifact" | "emblem";
-
-const BAMBOO_ROWS: { key: BambooRowKey; label: string }[] = [
-  { key: "best", label: "Best items" },
-  { key: "alt", label: "Alternatives" },
-  { key: "radiant", label: "Radiant" },
-  { key: "artifact", label: "Artifacts" },
-  { key: "emblem", label: "Emblems" },
-];
-
-function hasBambooData(comp: Comp) {
-  if (comp.source !== "Bamboo") return false;
-  return Object.keys(comp.itemizations ?? {}).length > 0 || (comp.special_items?.length ?? 0) > 0;
-}
-
-function bambooColumns(comp: Comp): BambooColumn[] {
-  const itemizations = comp.itemizations ?? {};
-  const carries = (comp.guide_carries ?? []).filter((id): id is string => Boolean(id));
-  const mainId = comp.main_champion ?? carries[0] ?? null;
-  const secondId = carries.find(id => id !== mainId) ?? null;
-  const tankId = Object.keys(itemizations).find(id => id !== mainId && id !== secondId) ?? null;
-  const roles: [BambooColumn["key"], string, string | null][] = [
-    ["main", "Main carry", mainId],
-    ["second", "Second carry", secondId],
-    ["tank", "Tank", tankId],
-  ];
-  const seen = new Set<string>();
-  return roles.flatMap(([key, role, apiName]) => {
-    if (!apiName || seen.has(apiName)) return [];
-    seen.add(apiName);
-    return [{
-      key, role, apiName,
-      unit: comp.units.find(unit => unit.api_name === apiName),
-      itemization: itemizations[apiName],
-    }];
-  });
-}
-
-function bambooRowItems(column: BambooColumn, key: BambooRowKey): string[] {
-  return column.itemization?.[key] ?? [];
-}
-
 function bambooPicks(comp: Comp) {
   const groups = [
     { label: "Artifacts", prefix: "artifact", items: [] as string[] },
@@ -307,35 +261,6 @@ function bambooTipAsset(tip: BambooTip, assets?: Assets): Asset | undefined {
   if (tip.kind === "item") return assets?.items[tip.subject];
   if (tip.kind === "augment") return assets?.augments[tip.subject];
   return undefined;
-}
-
-function matchingBambooTips(tips: BambooTip[], comp: Comp): BambooTip[] {
-  const units = new Set<string>();
-  const items = new Set<string>();
-  const augments = new Set(comp.augments);
-  if (comp.main_champion) units.add(comp.main_champion);
-  comp.guide_carries?.forEach(id => { if (id) units.add(id); });
-  for (const unit of comp.units) {
-    units.add(unit.api_name);
-    unit.items.forEach(id => items.add(id));
-  }
-  comp.alt_builds?.forEach(unit => unit.items.forEach(id => items.add(id)));
-  comp.carousel.forEach(id => items.add(id));
-  for (const itemization of Object.values(comp.itemizations ?? {})) {
-    itemization.best.forEach(id => items.add(id));
-    itemization.alt.forEach(id => items.add(id));
-    itemization.radiant.forEach(id => items.add(id));
-    itemization.artifact.forEach(id => items.add(id));
-    itemization.emblem.forEach(id => items.add(id));
-  }
-  comp.special_items?.forEach(item => items.add(item.api_name));
-  return tips.filter(tip => {
-    if (!tip.subject || !tip.kind) return false;
-    if (tip.kind === "unit") return units.has(tip.subject);
-    if (tip.kind === "item") return items.has(tip.subject);
-    if (tip.kind === "augment") return augments.has(tip.subject);
-    return false;
-  });
 }
 
 function formatTipDate(value: string) {
@@ -397,20 +322,25 @@ function BambooTipRow({ tip, assets }: { tip: BambooTip; assets?: Assets }) {
   </article>;
 }
 
-function BambooItemsPanel({ comp, assets, tips, tipsStatus, onError }: {
-  comp: Comp; assets?: Assets; tips: BambooTip[]; tipsStatus: "loading" | "ready" | "error"; onError: (message: string) => void;
+function BambooItemsPanel({ comp, assets, columns, tips, tipsStatus, onError }: {
+  comp: Comp; assets?: Assets; columns: BambooColumn[]; tips: BambooTip[];
+  tipsStatus: "loading" | "ready" | "error"; onError: (message: string) => void;
 }) {
-  const columns = bambooColumns(comp);
-  const rows = BAMBOO_ROWS
-    .map(row => ({ ...row, cells: columns.map(column => bambooRowItems(column, row.key)) }))
-    .filter(row => row.cells.some(cell => cell.length > 0));
-  const picks = bambooPicks(comp);
-  const visibleTips = matchingBambooTips(tips, comp);
+  const own = comp.source === "Bamboo";
+  const rows = bambooRows(columns);
+  const picks = own ? bambooPicks(comp) : [];
+  const visibleTips = matchingBambooTips(tips, comp, columns);
+  const showVault = own || visibleTips.length > 0;
   return <div className="tft-bamboo-tab">
     {columns.length > 0 && rows.length > 0 && <section className="tft-bamboo-section">
       <header className="tft-bamboo-head">
         <h2>Item builds</h2>
-        <small>Hover or focus an item for its name</small>
+        {own
+          ? <small>Hover or focus an item for its name</small>
+          : <div className="tft-bamboo-attribution">
+            <small>Bamboo's picks for each champion</small>
+            <BambooCredit onError={onError} />
+          </div>}
       </header>
       <div className="tft-bamboo-box">
         <table className="tft-bamboo-table" aria-label="Item builds">
@@ -442,21 +372,21 @@ function BambooItemsPanel({ comp, assets, tips, tipsStatus, onError }: {
         </div>)}
       </div>
     </section>}
-    <section className="tft-bamboo-section">
+    {showVault && <section className="tft-bamboo-section">
       <header className="tft-bamboo-head tft-bamboo-vault-head">
         <h2>Tech Vault</h2>
         <BambooCredit onError={onError} />
       </header>
-      {tipsStatus === "error"
+      {own && tipsStatus === "error"
         ? <p className="tft-bamboo-error" role="alert">Couldn't load Tech Vault tips.</p>
-        : tipsStatus === "loading"
+        : own && tipsStatus === "loading"
           ? <p className="tft-bamboo-empty">Loading Tech Vault tips…</p>
           : visibleTips.length > 0
             ? <div className="tft-bamboo-box tft-bamboo-tips">
               {visibleTips.map((tip, index) => <BambooTipRow key={`${tip.subject}-${tip.date}-${index}`} tip={tip} assets={assets} />)}
             </div>
             : <p className="tft-bamboo-empty">No Tech Vault tips mention this comp yet.</p>}
-    </section>
+    </section>}
   </div>;
 }
 
@@ -468,6 +398,16 @@ function AugmentColumns({ groups, assets }: { groups: CompAugmentGroup[]; assets
     </section>)}
   </div>;
 }
+
+const NO_BAMBOO_TIPS: BambooTip[] = [];
+const NO_CHAMPION_ITEMS: Record<string, BambooChampionItems> = {};
+
+type BambooState = {
+  compId: string | null;
+  status: "loading" | "ready" | "error";
+  tips: BambooTip[];
+  championItems: Record<string, BambooChampionItems>;
+};
 
 export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
@@ -485,12 +425,28 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   const description = comp.description?.trim();
   const [tab, setTab] = useState<"plan" | "augments" | "items">("plan");
   const [augmentSource, setAugmentSource] = useState<AugmentRatingSource>("TFTAcademy");
-  const [bambooTips, setBambooTips] = useState<{ status: "loading" | "ready" | "error"; tips: BambooTip[] }>({ status: "loading", tips: [] });
+  const [bambooState, setBambooState] = useState<BambooState>({ compId: null, status: "loading", tips: [], championItems: {} });
   const ratings = useAugmentRatings();
   const augmentGroups = useMemo(() => groupCompAugments(comp.augments, assets?.augments, ratings, augmentSource), [comp.augments, assets?.augments, ratings, augmentSource]);
   const totalAugments = totalCompAugments(augmentGroups);
   const hasAugments = totalAugments > 0;
-  const hasBamboo = hasBambooData(comp);
+  const currentBamboo = bambooState.compId === comp.id;
+  const guideStatus = currentBamboo ? bambooState.status : "loading";
+  const guideTips = currentBamboo ? bambooState.tips : NO_BAMBOO_TIPS;
+  const guideChampionItems = currentBamboo ? bambooState.championItems : NO_CHAMPION_ITEMS;
+  const ownBamboo = hasBambooData(comp);
+  const bambooCols = useMemo(
+    () => ownBamboo
+      ? bambooColumns(comp)
+      : guideStatus === "ready" ? championColumns(comp, guideChampionItems) : [],
+    [comp, ownBamboo, guideStatus, guideChampionItems],
+  );
+  const visibleBambooTips = useMemo(
+    () => matchingBambooTips(guideTips, comp, bambooCols),
+    [guideTips, comp, bambooCols],
+  );
+  const hasBamboo = ownBamboo
+    || (guideStatus === "ready" && (bambooRows(bambooCols).length > 0 || visibleBambooTips.length > 0));
   const showTabs = hasAugments || hasBamboo;
   const tabs: { id: "plan" | "augments" | "items"; label: string }[] = [
     { id: "plan", label: "Board and plan" },
@@ -503,15 +459,21 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     if ((tab === "augments" && !hasAugments) || (tab === "items" && !hasBamboo)) setTab("plan");
   }, [hasAugments, hasBamboo, tab]);
   useEffect(() => {
-    if (!hasBamboo) return;
     let live = true;
-    setBambooTips({ status: "loading", tips: [] });
-    void loadBambooTips().then(
-      tips => { if (live) setBambooTips({ status: "ready", tips }); },
-      () => { if (live) setBambooTips({ status: "error", tips: [] }); },
+    setBambooState({ compId: comp.id, status: "loading", tips: [], championItems: {} });
+    void loadBambooGuide().then(
+      guide => {
+        if (live) setBambooState({
+          compId: comp.id,
+          status: "ready",
+          tips: guide?.tips ?? [],
+          championItems: guide?.champion_items ?? {},
+        });
+      },
+      () => { if (live) setBambooState({ compId: comp.id, status: "error", tips: [], championItems: {} }); },
     );
     return () => { live = false; };
-  }, [hasBamboo, comp.id]);
+  }, [comp.id]);
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -556,7 +518,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     {tab === "augments" && hasAugments ? <div id={`${tabBase}-augments`} role="tabpanel" aria-labelledby={`${tabBase}-augments-tab`}>
       <AugmentColumns groups={augmentGroups} assets={assets} />
     </div> : tab === "items" && hasBamboo ? <div id={`${tabBase}-items`} role="tabpanel" aria-labelledby={`${tabBase}-items-tab`}>
-      <BambooItemsPanel comp={comp} assets={assets} tips={bambooTips.tips} tipsStatus={bambooTips.status} onError={onError} />
+      <BambooItemsPanel comp={comp} assets={assets} columns={bambooCols} tips={guideTips} tipsStatus={guideStatus} onError={onError} />
     </div> : <div id={showTabs ? `${tabBase}-plan` : undefined} role={showTabs ? "tabpanel" : undefined} aria-labelledby={showTabs ? `${tabBase}-plan-tab` : undefined}>
     {variants.length > 1 && <div className="tft-variants" role="group" aria-label="Board variations">
       {variants.map(variant => {

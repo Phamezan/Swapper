@@ -193,6 +193,21 @@ pub(crate) struct BambooTip {
     pub date: String,
 }
 
+/// One champion's Bamboo item build from the site's `items1`..`items5` lists.
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct BambooChampionItems {
+    #[serde(default)]
+    pub role: String,
+    #[serde(flatten)]
+    pub items: UnitItemization,
+}
+
+#[derive(Serialize)]
+pub(crate) struct BambooGuide {
+    pub tips: Vec<BambooTip>,
+    pub champion_items: BTreeMap<String, BambooChampionItems>,
+}
+
 /// A board variation: what to take out and put in at a level or unlock.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct BambooVariation {

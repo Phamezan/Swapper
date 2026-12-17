@@ -23,6 +23,14 @@
   letter-spacing: -.015em;
 }
 .tft-bamboo-head small { color: var(--ui-text-3); font-size: 12px; }
+.tft-bamboo-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  min-width: 0;
+}
 .tft-bamboo-vault-head { align-items: center; }
 .tft-source.tft-bamboo-credit {
   gap: 7px;
