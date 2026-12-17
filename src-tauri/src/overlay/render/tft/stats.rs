@@ -1040,7 +1040,7 @@ pub(super) struct SearchHit {
     pub kind: SearchKind,
     pub id: String,
     pub name: String,
-    /// Trait breakpoint rows only, see [`Edit::AddTrait`].
+    /// Trait breakpoint as in [`Edit::AddTrait`], or a unit's star level.
     pub at: Option<u8>,
 }
 
@@ -1122,11 +1122,17 @@ pub(super) fn is_searchable_item(id: &str) -> bool {
         || id.contains("CHANGEME"))
 }
 
+/// Same rules as `searchTerms` in `src/full-app/tft/explorerQuery.ts`: `kayle 2` is a 2-star Kayle,
+/// `4 jug` is 4 Juggernaut, `4` alone is every trait at 4.
 pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) -> Vec<SearchHit> {
-    let query = plain_words(raw);
-    if query.is_empty() {
+    let text = plain_words(raw);
+    let number = text.split(' ').find(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()));
+    let query = text.split(' ').filter(|w| Some(*w) != number).collect::<Vec<_>>().join(" ");
+    if query.is_empty() && number.is_none() {
         return vec![];
     }
+    let is_count = |need: u8| number.is_some_and(|n| n.parse() == Ok(need));
+    let stars = (1..=3).find(|&s| is_count(s));
     let mut hits: Vec<(u8, SearchHit)> = Vec::new();
     for (id, asset) in &catalog.assets.champions {
         if !catalog.shop_champion(id) {
@@ -1139,7 +1145,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
                     kind: SearchKind::Unit,
                     id: id.clone(),
                     name: asset.name.clone(),
-                    at: None,
+                    at: stars,
                 },
             ));
         }
@@ -1150,20 +1156,27 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
         if is_own || !breakpoints.is_some_and(|b| b.iter().any(|&v| v > 0)) {
             continue;
         }
-        if let Some(rank) = match_rank(&asset.name, &query) {
-            hits.push((
-                rank * 10 + 1,
-                SearchHit {
-                    kind: SearchKind::Trait,
-                    id: id.clone(),
-                    name: asset.name.clone(),
-                    at: None,
-                },
-            ));
-            // Behind units and items that match as well; the stable sort keeps them ascending.
-            for (at, _) in (1u8..).zip(breakpoints.into_iter().flatten()).filter(|(_, &need)| need > 0) {
+        let rank = if query.is_empty() { Some(0) } else { match_rank(&asset.name, &query) };
+        if let Some(rank) = rank {
+            let counted = breakpoints.into_iter().flatten().any(|&need| is_count(need));
+            if !query.is_empty() && !counted {
                 hits.push((
-                    rank * 10 + 4,
+                    rank * 10 + 1,
+                    SearchHit {
+                        kind: SearchKind::Trait,
+                        id: id.clone(),
+                        name: asset.name.clone(),
+                        at: None,
+                    },
+                ));
+            }
+            // No number typed: behind units and items that match as well; the stable sort keeps them ascending.
+            let bias = if number.is_none() { 4 } else { 1 };
+            for (at, _) in (1u8..).zip(breakpoints.into_iter().flatten())
+                .filter(|(_, &need)| need > 0 && (number.is_none() || is_count(need)))
+            {
+                hits.push((
+                    rank * 10 + bias,
                     SearchHit {
                         kind: SearchKind::Trait,
                         id: id.clone(),
@@ -1549,6 +1562,16 @@ fn search_catalog_finds_units_traits_and_items() {
         ("4 Juggernaut".to_owned(), Some(2)),
         ("6 Juggernaut".to_owned(), Some(3)),
     ]);
+
+    // A number picks the step or the star level; alone it lists every trait at that count.
+    let found = |text: &str| search_catalog(&catalog, text).into_iter().map(|h| (h.name, h.at)).collect::<Vec<_>>();
+    for text in ["4", "4 jug", "jug 4"] {
+        assert_eq!(found(text), [("4 Juggernaut".to_owned(), Some(2))], "{text}");
+    }
+    assert_eq!(found("5 jug"), [("Juggernaut".to_owned(), None)]);
+    assert_eq!(found("kayle 2"), [("Kayle".to_owned(), Some(2))]);
+    assert_eq!(found("2 jeweled"), [("Jeweled Gauntlet".to_owned(), None)]);
+    assert!(["5", "0", "999", "  "].iter().all(|text| found(text).is_empty()));
 }
 
 #[test]

@@ -87,7 +87,7 @@ impl Canvas<'_> {
             let edit = match hit.kind {
                 SearchKind::Unit => Edit::AddUnit(
                     hit.id.clone(),
-                    q.is_empty().then_some(2),
+                    hit.at.or(q.is_empty().then_some(2)),
                 ),
                 SearchKind::Trait => Edit::AddTrait(hit.id.clone(), hit.at),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
@@ -125,7 +125,11 @@ impl Canvas<'_> {
             } else {
                 INK
             };
-            self.text([56, y, 276, 38], &hit.name, 14, true, color, false)?;
+            let label = match (hit.kind, hit.at) {
+                (SearchKind::Unit, Some(stars)) => format!("{} {stars}★", hit.name),
+                _ => hit.name.clone(),
+            };
+            self.text([56, y, 276, 38], &label, 14, true, color, false)?;
             let tag = match hit.kind {
                 SearchKind::Unit if capped => "5/5 full",
                 SearchKind::Unit => "Unit",

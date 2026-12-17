@@ -412,7 +412,8 @@ function matchRank(name: string, query: string): number | null {
   return query.length > 2 && text.replace(/ /g, "").includes(query.replace(/ /g, "")) ? 4 : null;
 }
 
-/** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut, `4` alone is every trait at 4. `holder` takes the items that are typed. */
+/** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut, `4` alone is every trait at 4. `holder` takes the items that are typed.
+ *  The overlay mirrors these rules in `search_catalog` (`src-tauri/src/overlay/render/tft/stats.rs`). */
 export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 12): Hit[] {
   const words = plain(raw).split(/\s+/).filter(Boolean);
   const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));

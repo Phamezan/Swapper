@@ -1244,7 +1244,7 @@ impl Canvas<'_> {
                 let meta = if boss.is_empty() {
                     format!("{} drops", group.rows.len())
                 } else {
-                    format!("{boss} · {}", group.rows.len())
+                    boss.to_owned()
                 };
                 self.text_right(414, stage_y, 26, &meta, 12, false, TEXT_3)?;
                 y += 45;
