@@ -1,4 +1,4 @@
-export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook", "Experimental"] as const;
+export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook", "Experimental", "Bamboo"] as const;
 export type Source = typeof SOURCES[number];
 export const SOURCE_ICONS = {
   TFTAcademy: "https://tftacademy.com/favicon.svg",
@@ -6,6 +6,7 @@ export const SOURCE_ICONS = {
   MetaTFT: "https://www.metatft.com/MetaTFTLogo.png",
   "TFT Handbook": "/tft-sources/handbook.png",
   Experimental: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2f2f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2'/%3E%3Cpath d='M8.5 2h7'/%3E%3Cpath d='M7 16h10'/%3E%3C/svg%3E",
+  Bamboo: "/tft-sources/bamboo.png",
   Riot: "/tft-sources/riot.png",
 } satisfies Record<Source | "Riot", string>;
 
@@ -14,6 +15,36 @@ export type Unit = {
   stars: number | null;
   items: string[];
   board_index: number | null;
+};
+
+export type UnitItemization = {
+  alt: string[];
+  radiant: string[];
+  artifact: string[];
+  emblem: string[];
+};
+
+export type SpecialItem = { api_name: string; kind: string };
+export type TipKind = "unit" | "augment" | "item" | "trait";
+export type BambooTip = {
+  category: string;
+  text: string;
+  subject?: string | null;
+  kind?: TipKind | null;
+  date: string;
+};
+
+export type BambooVariationAdd =
+  | { kind: "unit"; api_name: string }
+  | { kind: "emblem"; api_name: string; trait_name: string | null }
+  | { kind: "flag"; value: string };
+
+export type BambooVariation = {
+  level?: string | null;
+  title: string;
+  removed?: string[];
+  added?: BambooVariationAdd[];
+  note?: string;
 };
 
 export type CompChange = {
@@ -36,6 +67,7 @@ export type Comp = {
   style: string | null;
   difficulty: string | null;
   main_champion: string | null;
+  guide_carries?: string[] | null;
   early_units: Unit[];
   carousel: string[];
   alt_builds?: Unit[];
@@ -47,6 +79,9 @@ export type Comp = {
   avg_place?: number | null;
   top4_rate?: number | null;
   pick_rate?: number | null;
+  itemizations?: Record<string, UnitItemization>;
+  special_items?: SpecialItem[];
+  variations?: BambooVariation[];
 };
 
 export type OverviewView = "cards" | "compact" | "strip";

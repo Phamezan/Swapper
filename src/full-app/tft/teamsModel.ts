@@ -2,7 +2,7 @@
 import { assetName, tierGroup, type Assets, type Comp } from "./model.ts";
 
 const TIER_ORDER = ["S", "A", "B", "C", "D", "X"] as const;
-const SOURCE_ORDER = ["TFTAcademy", "MetaTFT", "TFT Handbook", "La Casita", "Experimental"] as const;
+const SOURCE_ORDER = ["TFTAcademy", "MetaTFT", "TFT Handbook", "La Casita", "Experimental", "Bamboo"] as const;
 
 export function plainWords(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

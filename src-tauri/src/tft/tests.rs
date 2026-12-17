@@ -220,6 +220,9 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         description: None,
         found_at: None,
         change: None,
+        itemizations: Default::default(),
+        special_items: Vec::new(),
+        variations: Vec::new(),
     };
     let comps = vec![
         comp("1", "DA_Vayne19", &["DA_Vayne19", "DA_Graves19", "DA_Zac19", "DA_Leona19"]),
@@ -839,8 +842,8 @@ fn shared_name_resolver_covers_la_casita_and_handbook_names() {
     let catalog = test_catalog();
     let index = parse::CatalogIndex::new(&catalog);
     let champions = [
-        "Jax", "Vi", "K'Sante", "Nunu & Willump", "Akali (K/DA)", "Akali (True Damage)",
-        "Dr. Mundo", "Twisted Fate",
+        "Jax", "Vi", "K'Sante", "Nunu & Willump", "Nunu", "Akali (K/DA)", "Akali (True Damage)",
+        "Akali (TD)", "Dr. Mundo", "Twisted Fate",
     ];
     let items = [
         "Spear of Shojin", "Titan's Resolve", "Guinsoo's Rageblade", "Bodyguard Emblem",
@@ -861,6 +864,8 @@ fn shared_name_resolver_covers_la_casita_and_handbook_names() {
     }
     assert_eq!(index.champion("Akali (K/DA)").as_deref(), Some("DA_AkaliKDA19"));
     assert_eq!(index.champion("Akali (True Damage)").as_deref(), Some("DA_Akali_TrueDamage19"));
+    assert_eq!(index.champion("Akali (TD)").as_deref(), Some("DA_Akali_TrueDamage19"));
+    assert_eq!(index.champion("Nunu").as_deref(), Some("DA_Nunu19"));
     assert_eq!(index.augment("SET19_augment-booster-pack-plus").as_deref(), Some("DA_BoosterPackPlus"));
     assert_eq!(index.item("TFT_Item_Artifact_Dawncore").as_deref(), None);
     // Old ids of renamed items: the plain Statikk Shiv id is Void Staff, the artifact is not.
@@ -904,6 +909,13 @@ fn live_tft_provider_contracts() {
                     .await
                     .unwrap()
                     .is_empty());
+                assert!(!super::tft_comps(Some(Source::Bamboo))
+                    .await
+                    .unwrap()
+                    .is_empty());
+                let bamboo = super::tft_comps(Some(Source::Bamboo)).await.unwrap();
+                assert!(bamboo.iter().any(|comp| !comp.itemizations.is_empty()));
+                assert!(!super::tft_bamboo_tips().await.unwrap().is_empty());
                 let handbook = super::tft_comps(Some(Source::TftHandbook)).await.unwrap();
                 assert!(handbook.iter().any(|comp| !comp.traits.is_empty()));
                 let detail = super::tft_comp_detail("lacasita:edm-jax".into())
@@ -1163,4 +1175,357 @@ fn casita_list_refresh_brings_new_comps_and_tier_moves_without_opening_a_comp() 
 fn every_bundled_experimental_comp_parses() {
     let rows: Vec<Value> = serde_json::from_str(super::BUNDLED_EXPERIMENTAL_COMPS).unwrap();
     assert_eq!(super::bundled_experimental_comps().unwrap().len(), rows.len());
+}
+
+fn bamboo_item(name: &str) -> Value {
+    json!([name, "Item", 1])
+}
+
+fn bamboo_itemization(bis: &[&str], alt: &[&str], rad: &[&str], art: &[&str], emb: &[&str]) -> Value {
+    let items = |names: &[&str]| names.iter().map(|name| bamboo_item(name)).collect::<Vec<_>>();
+    json!({
+        "hero": false,
+        "role": "Magic Caster",
+        "bis": items(bis),
+        "alt": items(alt),
+        "rad": items(rad),
+        "art": items(art),
+        "emb": items(emb),
+    })
+}
+
+fn bamboo_comp(
+    n: &str,
+    t: &str,
+    carry: &str,
+    roster: &[&str],
+    k2: (&str, Value),
+    tk: (&str, Value),
+    it: Value,
+    a: &[&str],
+    xa: &[&str],
+    sp: &[(&str, &str)],
+) -> Value {
+    json!({
+        "n": n,
+        "t": t,
+        "c": [carry, 1, 1],
+        "un": roster.iter().map(|name| json!([name, 1, 1])).collect::<Vec<_>>(),
+        "k2": [k2.0, 1, 1, [k2.1]],
+        "tk": [tk.0, 1, 1, [tk.1]],
+        "it": [it],
+        "a": a.iter().map(|name| json!([name, "Gold", 1])).collect::<Vec<_>>(),
+        "xa": xa.iter().map(|name| json!([name, "Gold", 1])).collect::<Vec<_>>(),
+        "sp": sp.iter().map(|(name, kind)| json!([name, kind, 1])).collect::<Vec<_>>(),
+        "upd": "2026-12-06T19:10:00Z",
+    })
+}
+
+fn bamboo_fixture() -> Value {
+    let jax_it = bamboo_itemization(
+        &["Spear of Shojin", "Titan's Resolve", "Bloodthirster"],
+        &["Thief's Gloves"],
+        &["Radiant Void Staff"],
+        &["Lich Bane"],
+        &["Bodyguard Emblem"],
+    );
+    let seraphine_it = bamboo_itemization(
+        &["Spear of Shojin", "Void Staff", "Morellonomicon"],
+        &["Blue Buff"],
+        &[],
+        &[],
+        &["Bodyguard Emblem"],
+    );
+    let nasus_it = bamboo_itemization(
+        &["Gargoyle Stoneplate", "Crownguard", "Warmog's Armor"],
+        &[],
+        &[],
+        &[],
+        &["Bodyguard Emblem"],
+    );
+    let jax = bamboo_comp(
+        "Jax Bodyguards",
+        "S",
+        "Jax",
+        &["Jax", "Nasus", "Seraphine", "Leona", "K'Sante", "Lillia"],
+        ("Seraphine", seraphine_it.clone()),
+        ("Nasus", nasus_it.clone()),
+        jax_it.clone(),
+        &["Ascension", "Partial Ascension"],
+        &["Ascension"],
+        &[("Blighting Jewel", "Artifact"), ("Bodyguard Emblem", "Emblem")],
+    );
+    let akali_kda = bamboo_comp(
+        "Akali K/DA Flex",
+        "H",
+        "Akali (K/DA)",
+        &["Akali (K/DA)", "Jax", "Nasus", "NotARealChamp"],
+        ("Jax", seraphine_it.clone()),
+        ("Nasus", nasus_it.clone()),
+        seraphine_it.clone(),
+        &[],
+        &[],
+        &[],
+    );
+    let true_damage = bamboo_comp(
+        "5 True Damage",
+        "C",
+        "Akali (TD)",
+        &["Akali (TD)", "Pyke", "Vayne"],
+        ("Pyke", seraphine_it.clone()),
+        ("Vayne", nasus_it.clone()),
+        seraphine_it,
+        &[],
+        &[],
+        &[],
+    );
+    let mut trick_jugg = bamboo_comp(
+        "4 Trick 4 Jugg",
+        "B",
+        "Vayne",
+        &[],
+        ("Zac", nasus_it.clone()),
+        ("Braum", nasus_it),
+        jax_it,
+        &[],
+        &[],
+        &[],
+    );
+    trick_jugg["tc"] = json!("024024473f63fa43743f442420435000TFTSet19");
+    trick_jugg["un"] = json!([]);
+
+    json!({
+        "comps": [jax, akali_kda, true_damage, trick_jugg],
+        "tips": [
+            ["Units", "Vayne ramps with attack speed.", 267, "Vayne", "c", "2026-12-07T14:13:53Z", 7],
+            ["Augments", "Ascension scales with rerolls.", 200, "Ascension", "a", "2026-12-07T14:13:52Z", 5],
+            ["Augments", "Blind Box II is a strong opener.", 201, "Blind Box II [DA_BoosterPackPlus]", "a", "2026-12-07T14:13:52Z", 6],
+            ["Items", "Shojin beats Tear on this carry.", 30, "Spear of Shojin", "i", "2026-12-07T14:13:52Z", 8],
+            ["Traits", "Bodyguard armour is teamwide.", 90, "Bodyguard", "t", "2026-12-07T14:13:52Z", 9],
+            ["Augments", "Silver into Prismatic 4-2 is guaranteed.", 0, "", "", "2026-12-07T14:13:52Z", 10],
+        ],
+    })
+}
+
+#[test]
+fn bamboo_comps_parse_tiers_units_items_and_itemization() {
+    let catalog = test_catalog();
+    let (comps, tips) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    assert_eq!(comps.len(), 4);
+    assert_eq!(tips.len(), 6);
+
+    let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
+    assert_eq!(jax.name, "Jax Bodyguards");
+    assert_eq!(jax.tier.as_deref(), Some("S"));
+    assert_eq!(jax.source, Source::Bamboo);
+    assert_eq!(jax.source_url, "https://bambootft.com/");
+    assert_eq!(jax.set, Some(19));
+    assert_eq!(jax.main_champion.as_deref(), Some("DA_Jax19"));
+    assert_eq!(jax.guide_carries.as_ref().unwrap(), &["DA_Jax19", "DA_Seraphine19_Indie"]);
+    assert_eq!(jax.found_at.as_deref(), Some("2026-12-06T19:10:00Z"));
+
+    // Roster fallback (no tc) keeps every resolvable unit with a board cell.
+    assert_eq!(jax.units.len(), 6);
+    assert!(jax.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
+
+    // BIS items land on the carry, second carry and tank.
+    let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();
+    assert_eq!(unit("DA_Jax19").items, ["DA_SpearOfShojin", "DA_TitansResolve", "DA_Bloodthirster"]);
+    assert_eq!(unit("DA_Seraphine19_Indie").items, ["DA_SpearOfShojin", "DA_VoidStaff", "DA_Morellonomicon"]);
+    assert_eq!(unit("DA_Nasus19").items, ["DA_GargoyleStoneplate", "DA_Crownguard", "DA_WarmogsArmor"]);
+
+    // Per-carry itemization: alt/radiant/emblem resolve, unresolvable artifact is dropped.
+    let jax_it = &jax.itemizations["DA_Jax19"];
+    assert_eq!(jax_it.alt, ["DA_ThiefsGloves"]);
+    assert_eq!(jax_it.radiant, ["DA_VoidStaffRadiant"]);
+    assert!(jax_it.artifact.is_empty(), "Lich Bane is not in the test catalog");
+    assert_eq!(jax_it.emblem, ["DA_Bodyguard19_Emblem"]);
+    assert!(jax.itemizations.contains_key("DA_Seraphine19_Indie"));
+    assert!(jax.itemizations.contains_key("DA_Nasus19"));
+
+    // Deduped augments across a + xa.
+    assert_eq!(jax.augments, ["DA_Ascension", "DA_PartialAscension"]);
+
+    // Special items keep their kind; unresolvable names are dropped.
+    assert_eq!(jax.special_items.len(), 1);
+    assert_eq!(jax.special_items[0].api_name, "DA_Bodyguard19_Emblem");
+    assert_eq!(jax.special_items[0].kind, "Emblem");
+
+    // H and X map to "X"; C stays.
+    let tier = |id: &str| comps.iter().find(|comp| comp.id == id).unwrap().tier.as_deref().unwrap().to_owned();
+    assert_eq!(tier("bamboo:akalikdaflex"), "X");
+    assert_eq!(tier("bamboo:5truedamage"), "C");
+}
+
+#[test]
+fn bamboo_resolves_akali_aliases_and_skips_unknown_names() {
+    let catalog = test_catalog();
+    let (comps, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+
+    let kda = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    assert_eq!(kda.main_champion.as_deref(), Some("DA_AkaliKDA19"));
+    assert!(kda.units.iter().any(|unit| unit.api_name == "DA_AkaliKDA19"));
+    assert!(!kda.units.iter().any(|unit| unit.api_name.contains("NotARealChamp")));
+
+    let td = comps.iter().find(|comp| comp.id == "bamboo:5truedamage").unwrap();
+    assert_eq!(td.main_champion.as_deref(), Some("DA_Akali_TrueDamage19"));
+    assert!(td.units.iter().any(|unit| unit.api_name == "DA_Akali_TrueDamage19"));
+    assert!(!serde_json::to_string(&comps).unwrap().contains("NotARealChamp"));
+}
+
+#[test]
+fn bamboo_team_planner_code_supplies_the_board() {
+    let catalog = test_catalog();
+    let (comps, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let comp = comps.iter().find(|comp| comp.id == "bamboo:4trick4jugg").unwrap();
+    assert_eq!(comp.units.len(), 9);
+    assert!(comp.units.iter().any(|unit| unit.api_name == "DA_TwistedFate19"));
+    assert!(comp.units.iter().any(|unit| unit.api_name == "DA_Vayne19"));
+    assert!(comp.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
+}
+
+#[test]
+fn bamboo_tips_resolve_subjects_by_kind() {
+    let catalog = test_catalog();
+    let (_, tips) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let tip = |index: usize| &tips[index];
+
+    assert_eq!(tip(0).category, "Units");
+    assert_eq!(tip(0).kind, Some(super::model::TipKind::Unit));
+    assert_eq!(tip(0).subject.as_deref(), Some("DA_Vayne19"));
+    assert_eq!(tip(0).date, "2026-12-07T14:13:53Z");
+
+    assert_eq!(tip(1).kind, Some(super::model::TipKind::Augment));
+    assert_eq!(tip(1).subject.as_deref(), Some("DA_Ascension"));
+
+    // Augment names with a bracketed api id resolve through the fallback.
+    assert_eq!(tip(2).subject.as_deref(), Some("DA_BoosterPackPlus"));
+
+    assert_eq!(tip(3).kind, Some(super::model::TipKind::Item));
+    assert_eq!(tip(3).subject.as_deref(), Some("DA_SpearOfShojin"));
+
+    assert_eq!(tip(4).kind, Some(super::model::TipKind::Trait));
+    assert_eq!(tip(4).subject.as_deref(), Some("DA_Bodyguard19"));
+
+    // Empty subject and kind stay None.
+    assert_eq!(tip(5).subject, None);
+    assert_eq!(tip(5).kind, None);
+}
+
+#[test]
+fn bamboo_history_badges_new_comps_and_tier_moves() {
+    use super::model::{Comp, CompChangeKind};
+    let catalog = test_catalog();
+    let before = bamboo_fixture();
+
+    // "5 True Damage" moves C -> B and a fresh comp appears.
+    let mut after = before.clone();
+    let comps = after["comps"].as_array_mut().unwrap();
+    for comp in comps.iter_mut() {
+        if comp["n"] == "5 True Damage" {
+            comp["t"] = json!("B");
+        }
+    }
+    let mut added = comps.iter().find(|comp| comp["n"] == "Jax Bodyguards").unwrap().clone();
+    added["n"] = json!("Fresh Comp");
+    added["t"] = json!("A");
+    comps.push(added);
+
+    let root = std::env::temp_dir().join(format!("swapper-bamboo-refresh-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let parse = |fixture: &Value| parse::bamboo(fixture, &catalog).unwrap().0;
+    let load = |comps: Vec<Comp>, now| {
+        rt.block_on(super::bamboo_comps_with(&root, false, now, async { Ok((comps, vec![])) }))
+            .unwrap()
+            .data
+            .comps
+    };
+    let find = |comps: &[Comp], id: &str| comps.iter().find(|comp| comp.id == id).cloned().unwrap();
+
+    let start = 1_000;
+    let first = load(parse(&before), start);
+    assert!(first.iter().all(|comp| comp.change.is_none()), "first batch seeds silently");
+
+    let later = start + super::CASITA_LIST_TTL;
+    let comps = load(parse(&after), later);
+
+    let fresh = find(&comps, "bamboo:freshcomp");
+    assert_eq!(fresh.change.map(|change| change.kind), Some(CompChangeKind::New));
+    let up = find(&comps, "bamboo:5truedamage");
+    assert_eq!(up.tier.as_deref(), Some("B"));
+    assert_eq!(up.change.map(|change| change.kind), Some(CompChangeKind::Up));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+fn bamboo_board_fixture() -> Value {
+    let mut fixture = bamboo_fixture();
+    fixture["xv"] = json!({
+        "0": {
+            "b": [
+                {"u": ["Nasus", 276, 2], "r": 0, "q": 1, "i": [["Crownguard", "Item", 59], ["Warmog's Armor", "Item", 6]], "st": 3},
+                {"u": ["K'Sante", 277, 3], "r": 0, "q": 3, "i": [], "st": 2},
+                {"u": ["Vi", 265, 5], "r": 0, "q": 4, "i": [], "st": 0},
+                {"u": ["Lillia", 249, 1], "r": 0, "q": 6, "i": [], "st": 2},
+                {"u": ["Jax", 264, 2], "r": 1, "q": 0, "i": [["Spear of Shojin", "Item", 2], ["Titan's Resolve", "Item", 250], ["Bloodthirster", "Item", 242]], "st": 3},
+                {"u": ["Leona", 261, 4], "r": 2, "q": 0, "i": [], "st": 2},
+                {"u": ["Seraphine", 292, 2], "r": 3, "q": 0, "i": [["Morellonomicon", "Item", 27], ["Void Staff", "Item", 58]], "st": 3}
+            ],
+            "v": []
+        },
+        "1": {
+            "v": [
+                {"l": "Lvl 9", "t": "Smeech unlock", "o": [["Jax", 264, 2]],
+                 "n": [["Leona", 261, 4], {"e": ["Bodyguard Emblem", "Item", 179], "tn": "Bodyguard"}, {"x": "Free unlock"}],
+                 "note": "Swap after unlock."}
+            ]
+        }
+    });
+    fixture
+}
+
+#[test]
+fn bamboo_board_uses_real_positions_items_and_stars() {
+    let catalog = test_catalog();
+    let (comps, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
+    let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
+    assert_eq!(jax.units.len(), 7);
+    let unit = |id: &str| jax.units.iter().find(|unit| unit.api_name == id).unwrap();
+    // r*7+q: front row at the top.
+    assert_eq!(unit("DA_Jax19").board_index, Some(7));
+    assert_eq!(unit("DA_Seraphine19_Indie").board_index, Some(21));
+    assert_eq!(unit("DA_Nasus19").board_index, Some(1));
+    assert_eq!(unit("DA_Leona19").board_index, Some(14));
+    assert_eq!(unit("DA_Vi19").board_index, Some(4));
+    // Board items, not BIS.
+    assert_eq!(unit("DA_Jax19").items, ["DA_SpearOfShojin", "DA_TitansResolve", "DA_Bloodthirster"]);
+    assert_eq!(unit("DA_Nasus19").items, ["DA_Crownguard", "DA_WarmogsArmor"]);
+    assert_eq!(unit("DA_Seraphine19_Indie").items, ["DA_Morellonomicon", "DA_VoidStaff"]);
+    assert!(unit("DA_Leona19").items.is_empty());
+    // Stars from st; st 0 means no stars.
+    assert_eq!(unit("DA_Jax19").stars, Some(3));
+    assert_eq!(unit("DA_Nasus19").stars, Some(3));
+    assert_eq!(unit("DA_Vi19").stars, None);
+    assert_eq!(unit("DA_KSante19").stars, Some(2));
+    // Itemization still comes from it/k2/tk.
+    assert!(jax.itemizations.contains_key("DA_Jax19"));
+    assert!(jax.itemizations.contains_key("DA_Nasus19"));
+}
+
+#[test]
+fn bamboo_variations_parse_smeech_unlock() {
+    use super::model::BambooVariationAdd;
+    let catalog = test_catalog();
+    let (comps, _) = parse::bamboo(&bamboo_board_fixture(), &catalog).unwrap();
+    let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    assert_eq!(akali.variations.len(), 1);
+    let variation = &akali.variations[0];
+    assert_eq!(variation.title, "Smeech unlock");
+    assert_eq!(variation.level.as_deref(), Some("Lvl 9"));
+    assert_eq!(variation.removed, ["DA_Jax19"]);
+    assert_eq!(variation.added.len(), 3);
+    assert!(matches!(&variation.added[0], BambooVariationAdd::Unit { api_name } if api_name == "DA_Leona19"));
+    assert!(matches!(&variation.added[1], BambooVariationAdd::Emblem { api_name, trait_name }
+        if api_name == "DA_Bodyguard19_Emblem" && trait_name.as_deref() == Some("Bodyguard")));
+    assert!(matches!(&variation.added[2], BambooVariationAdd::Flag { value } if value == "Free unlock"));
+    assert_eq!(variation.note, "Swap after unlock.");
 }
