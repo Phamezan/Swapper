@@ -279,7 +279,7 @@ function Stats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
       </div>])}
     </div>
     {games.length > 0 && <div className="tft-dash-stat-group">
-      <header>Placements · {gamesLabel(games.length)}</header>
+      <header><span>Placements</span><span>{gamesLabel(games.length)}</span></header>
       <div className="tft-dash-spread">
         {spread.map((count, index) => <div key={index}>
           <span style={{ height: `${count / peak * 100}%` }}>

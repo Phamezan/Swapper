@@ -287,7 +287,7 @@ function Overview({ overview, assets }: { overview: TftOverview; assets: Assets 
         <IconLinks title="Items" kind="item" rows={overview.items} assets={assets} />
         <IconLinks title="Augments" kind="augment" rows={overview.augments} assets={assets} />
         {overview.bugFixes > 0 && <div className="pov-links"><h3>Systems</h3>
-          <Button variant="ghost" type="button" onClick={() => jump(sectionId("Bugfixes"))}>Bug fixes · {overview.bugFixes}</Button>
+          <Button variant="ghost" type="button" onClick={() => jump(sectionId("Bugfixes"))}>Bug fixes</Button>
         </div>}
       </div>}
     </div>
