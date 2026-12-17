@@ -438,21 +438,6 @@ const bambooTips: BambooTip[] = [
     text: "Ahri is not on the Jax Bodyguards board, so this tip stays out of its Tech Vault.",
     subject: "DA_19_Ahri", kind: "unit", date: "2026-12-07T14:13:54Z",
   },
-  {
-    category: "Units",
-    text: "Vayne wants Guinsoo's Rageblade and a defensive item before rolling deep.",
-    subject: "DA_Vayne19", kind: "unit", date: "2026-12-07T14:13:50Z",
-  },
-  {
-    category: "Augments",
-    text: "SwordSmith gives your carry a free completed item component.",
-    subject: "DA_SwordSmith1", kind: "augment", date: "2026-12-07T14:13:49Z",
-  },
-  {
-    category: "Encounters",
-    text: "Janna's \"Cheaper Levels\" excludes silver Hero Augments from appearing on 2-1.",
-    subject: "DA_Vayne19", kind: "unit", date: "2026-12-07T14:13:48Z",
-  },
 ];
 
 // Tiny real MetaTFT units_unique slices for the Choreographer Ahri board, Gold–Diamond, 3 days.

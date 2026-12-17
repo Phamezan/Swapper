@@ -905,7 +905,8 @@ fn bamboo_champion_items(
                 continue;
             };
             let role = text(&entry["role"]).unwrap_or_default().to_owned();
-            let itemization = bamboo_itemization(entry, index, skipped);
+            let mut itemization = bamboo_itemization(entry, index, skipped);
+            itemization.alt.retain(|id| !itemization.best.contains(id));
             items.entry(api_name).or_insert(BambooChampionItems { role, items: itemization });
         }
     }

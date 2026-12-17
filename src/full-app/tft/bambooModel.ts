@@ -61,7 +61,7 @@ export function championColumns(
   const add = (apiName: string | null | undefined) => {
     if (columns.length >= 3 || !apiName || seen.has(apiName)) return;
     const entry = championItems[apiName];
-    if (!entry) return;
+    if (!entry || BAMBOO_ROWS.every(row => entry[row.key].length === 0)) return;
     seen.add(apiName);
     columns.push({
       key: `champion-${columns.length}`,

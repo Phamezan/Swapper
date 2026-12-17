@@ -47,8 +47,8 @@ test("columns put carries first, then the board's biggest item holders, max thre
 
 test("columns fall back to main_champion and skip units without a Bamboo entry", () => {
   const entries = {
-    main: itemization({ role: "Magic Caster" }),
-    big: itemization({ role: "Magic Tank" }),
+    main: itemization({ role: "Magic Caster", best: ["Rod"] }),
+    big: itemization({ role: "Magic Tank", best: ["Vest"] }),
   };
   const c = comp({
     main_champion: "main",
@@ -57,6 +57,16 @@ test("columns fall back to main_champion and skip units without a Bamboo entry",
   const columns = championColumns(c, entries);
   assert.deepEqual(columns.map(column => column.apiName), ["main", "big"]);
   assert.deepEqual(championColumns(c, undefined), []);
+});
+
+test("a champion whose lists are all empty does not take a column", () => {
+  const c = comp({
+    guide_carries: ["empty"],
+    units: [unit("empty"), unit("a", ["A", "B"]), unit("b", ["A", "B"]), unit("c", ["A", "B"])],
+  });
+  const filled = () => itemization({ best: ["X"] });
+  const columns = championColumns(c, { empty: itemization(), a: filled(), b: filled(), c: filled() });
+  assert.deepEqual(columns.map(column => column.apiName), ["a", "b", "c"]);
 });
 
 test("rows drop empty rows and keep their fixed order", () => {
@@ -94,7 +104,7 @@ test("tips keep only column units, guide augments and shown or held items, and n
   });
   const columns = championColumns(c, {
     carry: itemization({ best: ["TableItem"] }),
-    column2: itemization({ best: [] }),
+    column2: itemization({ best: ["OtherItem"] }),
   });
   assert.deepEqual(columns.map(column => column.apiName), ["carry", "column2"]);
   const tips = [

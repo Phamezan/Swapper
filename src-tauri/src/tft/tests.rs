@@ -1721,7 +1721,7 @@ fn bamboo_champion_lists_skip_hero_entries_null_items_and_bad_names() {
         {
             "u": ["Annie", 1, 1.0], "role": "Magic Caster", "hero": false,
             "bis": [item("Spear of Shojin"), item("Void Staff")],
-            "alt": [item("Blue Buff"), item("Blue Buff"), null, item("Missing Item")],
+            "alt": [item("Blue Buff"), item("Blue Buff"), null, item("Void Staff"), item("Missing Item")],
             "rad": [], "art": [], "emb": []
         },
         {
@@ -1754,7 +1754,7 @@ fn bamboo_champion_lists_skip_hero_entries_null_items_and_bad_names() {
     let annie = &lists["DA_Annie19"];
     assert_eq!(annie.role, "Magic Caster");
     assert_eq!(annie.items.best, ["DA_SpearOfShojin", "DA_VoidStaff"]);
-    // Null slots are skipped silently; repeated alternatives collapse.
+    // Null slots are skipped silently; repeated alternatives and ones already in best drop.
     assert_eq!(annie.items.alt, ["DA_BlueBuff"]);
 
     // Repeats stay in best; nulls and duplicate alt/radiant/artifact/emblem drop.

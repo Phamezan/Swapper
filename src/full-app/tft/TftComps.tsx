@@ -17,6 +17,7 @@ import { DifficultyChip, PinButton, TftCompDetail } from "./TftCompDetail";
 import { CompChangeChip, RankedTier, TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { TftComponentFinder } from "./TftComponentFinder";
+import { loadBambooGuide } from "./tftGuideData";
 import { useTftPin } from "./useTftPin";
 import {
   applyBoardPositions, activeTierFilter, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, presentTiers, previewSelection, rankGroups, readStored, relatedComps, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
@@ -67,6 +68,8 @@ function loadAssets() {
 export function prefetchTftComps() {
   void loadCompList(storedSource()).catch(() => {});
   void loadAssets().catch(() => {});
+  // Ready before a comp opens, so its "Items and tips" tab doesn't pop in and push the board down.
+  void loadBambooGuide().catch(() => {});
 }
 
 function storedView(): OverviewView {
