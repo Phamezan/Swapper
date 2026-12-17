@@ -6,6 +6,7 @@ const ACADEMY: &str = "https://tftacademy.com";
 const META: &str = "https://www.metatft.com";
 const HANDBOOK: &str = "https://tfthandbook.com";
 const CASITA: &str = "https://lacasitadeltft.com";
+const BAMBOO: &str = "https://bambootft.com/";
 const ICONS: &str = "https://assets.tftacademy.com";
 
 /// Riot's 12-bit Set 19 team planner codes. CommunityDragon's team planner
@@ -279,10 +280,20 @@ impl CatalogIndex {
             ("kdakali", "DA_AkaliKDA19"),
             ("akalitruedamage", "DA_Akali_TrueDamage19"),
             ("truedamageakali", "DA_Akali_TrueDamage19"),
+            // Bamboo writes the True Damage Akali as "Akali (TD)".
+            ("akalitd", "DA_Akali_TrueDamage19"),
+            ("tdakali", "DA_Akali_TrueDamage19"),
+            // Bamboo drops "& Willump" from Nunu's display name.
+            ("nunu", "DA_Nunu19"),
+            // Bamboo names the Beach Pop prop "Beach Pop Maracas"; the catalog calls it Maracas.
+            ("beachpopmaracas", "TFT19_Maracas"),
         ] {
             if catalog.assets.champions.contains_key(api_name) {
                 index.champions.insert(key.into(), api_name.into());
             }
+        }
+        if catalog.assets.augments.contains_key("DA_BlindBoxII") {
+            index.augments.insert("blindboxiigolddavipaccessii".into(), "DA_BlindBoxII".into());
         }
         index
     }
@@ -642,6 +653,9 @@ fn casita_comp(
         description: None,
         found_at: None,
         change: None,
+        itemizations: BTreeMap::new(),
+        special_items: Vec::new(),
+        variations: Vec::new(),
     })
 }
 
@@ -797,9 +811,469 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             description: None,
             found_at: None,
             change: None,
+            itemizations: BTreeMap::new(),
+            special_items: Vec::new(),
+            variations: Vec::new(),
         });
     }
     nonempty(comps, "TFT Handbook comps")
+}
+
+/// Extracts the inline `<script id="data" type="application/json">` document from a Bamboo page.
+pub(super) fn bamboo_data(html: &str) -> Result<Value, String> {
+    let marker = html.find("id=\"data\"").ok_or("Bamboo page has no inline data")?;
+    let open = html[marker..].find('>').ok_or("Bamboo data tag is incomplete")?;
+    let from = marker + open + 1;
+    let end = html[from..].find("</script>").ok_or("Bamboo data script is incomplete")?;
+    serde_json::from_str(&html[from..from + end])
+        .map_err(|error| format!("Invalid Bamboo inline JSON: {error}"))
+}
+
+fn bamboo_slug(name: &str) -> String {
+    name.chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn bamboo_tier(raw: &str) -> Option<String> {
+    match raw {
+        "S" | "A" | "B" | "C" => Some(raw.into()),
+        "H" | "X" => Some("X".into()),
+        _ => None,
+    }
+}
+
+fn bamboo_champion(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> Option<String> {
+    match text(&entry[0]).and_then(|name| index.champion(name)) {
+        Some(api_name) => Some(api_name),
+        None => {
+            *skipped += 1;
+            None
+        }
+    }
+}
+
+fn bamboo_items(rows: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<String> {
+    let mut items = Vec::new();
+    for entry in list(rows) {
+        match text(&entry[0]).and_then(|name| index.item(name)) {
+            Some(api_name) => items.push(api_name),
+            None => *skipped += 1,
+        }
+    }
+    items
+}
+
+fn bamboo_itemization(entry: &Value, index: &CatalogIndex, skipped: &mut usize) -> UnitItemization {
+    UnitItemization {
+        best: bamboo_items(&entry["bis"], index, skipped),
+        alt: bamboo_items(&entry["alt"], index, skipped),
+        radiant: bamboo_items(&entry["rad"], index, skipped),
+        artifact: bamboo_items(&entry["art"], index, skipped),
+        emblem: bamboo_items(&entry["emb"], index, skipped),
+    }
+}
+
+/// The final board from `xv[i].b`: real row/column positions, items and stars.
+fn bamboo_board(board: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<Unit> {
+    let mut units = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut used = [false; 28];
+    let mut displaced = Vec::new();
+    for entry in list(board) {
+        let name = entry
+            .get("u")
+            .and_then(|unit| unit.get(0))
+            .and_then(text)
+            .or_else(|| text(&entry["s"]));
+        let Some(name) = name else { continue };
+        let Some(api_name) = index.champion(name) else {
+            *skipped += 1;
+            continue;
+        };
+        if !seen.insert(api_name.clone()) {
+            continue;
+        }
+        // r is the front-to-back row (front at the top), q the column; board index is r*7+q.
+        let mut board_index = number::<u8>(&entry["r"])
+            .filter(|&row| row < 4)
+            .zip(number::<u8>(&entry["q"]).filter(|&column| column < 7))
+            .map(|(row, column)| row * 7 + column);
+        if let Some(cell) = board_index {
+            if used[cell as usize] {
+                displaced.push(units.len());
+                board_index = None;
+            }
+            used[cell as usize] = true;
+        }
+        let items = bamboo_items(&entry["i"], index, skipped);
+        let stars = number::<u8>(&entry["st"]).filter(|&stars| stars > 0);
+        units.push(Unit { api_name, stars, items, board_index });
+    }
+    // Moved only after every claimed hex is known, so a later unit keeps its real spot.
+    for (unit, cell) in displaced.into_iter().zip((0..28u8).filter(|&cell| !used[cell as usize])) {
+        units[unit].board_index = Some(cell);
+    }
+    units
+}
+
+/// The team-planner roster, used only when the real board is missing.
+fn bamboo_roster_units(comp: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<Unit> {
+    let mut units = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut push = |api_name: String, units: &mut Vec<Unit>| {
+        if seen.insert(api_name.clone()) {
+            units.push(Unit { api_name, stars: None, items: Vec::new(), board_index: None });
+        }
+    };
+    if let Some((_, names)) = text(&comp["tc"]).and_then(decode_team_planner) {
+        for unit_name in names {
+            match index.champion(unit_name) {
+                Some(api_name) => push(api_name, &mut units),
+                None => *skipped += 1,
+            }
+        }
+    }
+    if units.is_empty() {
+        for entry in list(&comp["un"]) {
+            if let Some(api_name) = bamboo_champion(entry, index, skipped) {
+                push(api_name, &mut units);
+            }
+        }
+    }
+    units
+}
+
+fn is_unit_tuple(value: &Value) -> bool {
+    value
+        .as_array()
+        .and_then(|entries| entries.first())
+        .and_then(text)
+        .is_some()
+}
+
+fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<BambooVariation> {
+    let rows: Vec<&Value> = match variations {
+        Value::Array(entries) => entries.iter().collect(),
+        Value::Object(_) => vec![variations],
+        _ => Vec::new(),
+    };
+    rows.into_iter()
+        .map(|variation| {
+            let mut removed = Vec::new();
+            bamboo_variation_removed(&variation["o"], index, skipped, &mut removed);
+            let mut added = Vec::new();
+            bamboo_variation_add(&variation["n"], index, skipped, &mut added);
+            BambooVariation {
+                level: text(&variation["l"]).map(str::to_owned),
+                title: text(&variation["t"]).unwrap_or_default().to_owned(),
+                removed,
+                added,
+                note: text(&variation["note"]).unwrap_or_default().to_owned(),
+            }
+        })
+        .collect()
+}
+
+fn bamboo_variation_removed(
+    value: &Value,
+    index: &CatalogIndex,
+    skipped: &mut usize,
+    out: &mut Vec<String>,
+) {
+    if let Some(name) = value.as_str() {
+        match index.champion(name) {
+            Some(api_name) => out.push(api_name),
+            None => *skipped += 1,
+        }
+        return;
+    }
+    if is_unit_tuple(value) {
+        if let Some(api_name) = value
+            .as_array()
+            .and_then(|entries| entries.first())
+            .and_then(text)
+            .and_then(|name| match index.champion(name) {
+                Some(api_name) => Some(api_name),
+                None => {
+                    *skipped += 1;
+                    None
+                }
+            })
+        {
+            out.push(api_name);
+        }
+        return;
+    }
+    for entry in list(value) {
+        // Removed entries are unit tuples; flags such as {"x":"+2"} carry no unit.
+        if let Some(name) = entry
+            .as_array()
+            .and_then(|entries| entries.first())
+            .and_then(text)
+        {
+            match index.champion(name) {
+                Some(api_name) => out.push(api_name),
+                None => *skipped += 1,
+            }
+        }
+    }
+}
+
+fn bamboo_variation_add(
+    value: &Value,
+    index: &CatalogIndex,
+    skipped: &mut usize,
+    out: &mut Vec<BambooVariationAdd>,
+) {
+    if value.is_null() {
+        return;
+    }
+    // `[name, sprite, cost]` — a unit to add. A bare tuple is one addition; an
+    // array of arrays is a list of additions.
+    if is_unit_tuple(value) {
+        if let Some(name) = value
+            .as_array()
+            .and_then(|entries| entries.first())
+            .and_then(text)
+        {
+            match index.champion(name) {
+                Some(api_name) => out.push(BambooVariationAdd::Unit { api_name }),
+                None => *skipped += 1,
+            }
+        }
+        return;
+    }
+    if let Some(entries) = value.as_array() {
+        for entry in entries {
+            bamboo_variation_add(entry, index, skipped, out);
+        }
+        return;
+    }
+    if !value.is_object() {
+        return;
+    }
+    // `{e: [emblem, kind, sprite], tn}` — an emblem to add.
+    if let Some(emblem) = value.get("e") {
+        let name = emblem.get(0).and_then(text).or_else(|| text(emblem));
+        match name.and_then(|name| index.item(name)) {
+            Some(api_name) => out.push(BambooVariationAdd::Emblem {
+                api_name,
+                trait_name: text(&value["tn"]).map(str::to_owned),
+            }),
+            None => *skipped += 1,
+        }
+        return;
+    }
+    // `{x: "+1" | "Free unlock"}` — a free-unit flag.
+    if let Some(flag) = value.get("x").and_then(text) {
+        out.push(BambooVariationAdd::Flag { value: flag.to_owned() });
+        return;
+    }
+    // `{a: [...]}` — one of these additions, kept together as a choice.
+    if let Some(nested) = value.get("a") {
+        let mut options = Vec::new();
+        for entry in list(nested) {
+            bamboo_variation_add(entry, index, skipped, &mut options);
+        }
+        if !options.is_empty() {
+            out.push(BambooVariationAdd::Choice { options });
+        }
+    }
+}
+
+
+fn bamboo_comp(
+    comp: &Value,
+    xv: Option<&Value>,
+    index: &CatalogIndex,
+    catalog: &Catalog,
+    skipped: &mut usize,
+) -> Option<Comp> {
+    let name = text(&comp["n"])?.to_owned();
+    let tier = bamboo_tier(text(&comp["t"])?)?;
+    let set = catalog.assets.set;
+
+    let main = bamboo_champion(&comp["c"], index, skipped);
+    let k2 = bamboo_champion(&comp["k2"], index, skipped);
+    let tk = bamboo_champion(&comp["tk"], index, skipped);
+
+    // Per-carry itemization (alt/radiant/artifact/emblem) from it/k2/tk.
+    let main_entry = list(&comp["it"]).first();
+    let k2_entry = list(&comp["k2"][3]).first();
+    let tk_entry = list(&comp["tk"][3]).first();
+    let mut itemizations = BTreeMap::new();
+    for (api, entry) in [(main.as_deref(), main_entry), (k2.as_deref(), k2_entry), (tk.as_deref(), tk_entry)] {
+        let (Some(api), Some(entry)) = (api, entry) else {
+            continue;
+        };
+        itemizations.insert(api.to_owned(), bamboo_itemization(entry, index, skipped));
+    }
+
+    // The final board: `xv[i].b` when present, else the team-planner roster auto-placed.
+    let mut units = Vec::new();
+    if let Some(xv) = xv {
+        let board = xv.get("b").filter(|board| !list(board).is_empty());
+        if let Some(board) = board {
+            units = bamboo_board(board, index, skipped);
+        }
+        if units.is_empty() {
+            // Existing xv with an empty or unusable board still falls back to the unplaced roster.
+            *skipped += 1;
+        }
+    }
+    if units.is_empty() {
+        units = bamboo_roster_units(comp, index, skipped);
+        if units.is_empty() {
+            return None;
+        }
+        // Without the real board, the carry, second carry and tank hold the BIS items.
+        for (api, entry) in [(main.as_deref(), main_entry), (k2.as_deref(), k2_entry), (tk.as_deref(), tk_entry)] {
+            let (Some(api), Some(entry)) = (api, entry) else {
+                continue;
+            };
+            if let Some(unit) = units.iter_mut().find(|unit| unit.api_name == api) {
+                unit.items = bamboo_items(&entry["bis"], index, skipped);
+            }
+        }
+        if xv.is_none() {
+            auto_place(&mut units, main.as_deref(), Some(catalog));
+        }
+    }
+
+    let main_champion = main.clone().or_else(|| units.first().map(|unit| unit.api_name.clone()));
+    let carries: Vec<String> = [main.clone(), k2.clone()].into_iter().flatten().collect();
+    let traits = board_traits(&units, catalog);
+
+    let augments: Vec<String> = ["a", "xa"]
+        .into_iter()
+        .flat_map(|key| list(&comp[key]))
+        .filter_map(|entry| match text(&entry[0]).and_then(|name| index.augment(name)) {
+            Some(api_name) => Some(api_name),
+            None => {
+                *skipped += 1;
+                None
+            }
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let special_items: Vec<SpecialItem> = list(&comp["sp"])
+        .iter()
+        .filter_map(|entry| {
+            let kind = text(&entry[1])?.to_owned();
+            match text(&entry[0]).and_then(|name| index.item(name)) {
+                Some(api_name) => Some(SpecialItem { api_name, kind }),
+                None => {
+                    *skipped += 1;
+                    None
+                }
+            }
+        })
+        .collect();
+
+    let variations = xv
+        .and_then(|xv| xv.get("v"))
+        .map(|variations| bamboo_variations(variations, index, skipped))
+        .unwrap_or_default();
+
+    Some(Comp {
+        id: format!("bamboo:{}", bamboo_slug(&name)),
+        name,
+        tier: Some(tier),
+        source: Source::Bamboo,
+        source_url: BAMBOO.into(),
+        set: Some(set),
+        units,
+        traits,
+        augments,
+        stage_tips: Vec::new(),
+        style: None,
+        difficulty: None,
+        main_champion,
+        guide_carries: Some(carries),
+        early_units: Vec::new(),
+        carousel: Vec::new(),
+        alt_builds: Vec::new(),
+        variant_group: None,
+        variant_order: None,
+        description: None,
+        found_at: text(&comp["upd"]).map(str::to_owned),
+        change: None,
+        itemizations,
+        special_items,
+        variations,
+    })
+}
+
+fn bracketed_id(name: &str) -> Option<&str> {
+    let open = name.rfind('[')?;
+    let close = name.rfind(']')?;
+    (open < close).then(|| name[open + 1..close].trim()).filter(|id| !id.is_empty())
+}
+
+fn bamboo_tips(
+    tips: &Value,
+    index: &CatalogIndex,
+    catalog: &Catalog,
+    skipped: &mut usize,
+) -> Vec<BambooTip> {
+    list(tips)
+        .iter()
+        .filter_map(|tip| {
+            let category = text(&tip[0])?.to_owned();
+            let text_tip = text(&tip[1])?.to_owned();
+            let date = text(&tip[5])?.to_owned();
+            let subject_name = text(&tip[3]);
+            let kind = match text(&tip[4]) {
+                Some("c") => Some(TipKind::Unit),
+                Some("a") => Some(TipKind::Augment),
+                Some("i") => Some(TipKind::Item),
+                Some("t") => Some(TipKind::Trait),
+                _ => None,
+            };
+            let subject = kind.and_then(|kind| {
+                let resolved = subject_name.and_then(|name| match kind {
+                    TipKind::Unit => index.champion(name),
+                    TipKind::Item => index.item(name),
+                    TipKind::Trait => index.trait_name(name),
+                    // Augment names sometimes carry their api id in brackets.
+                    TipKind::Augment => index
+                        .augment(name)
+                        .or_else(|| {
+                            bracketed_id(name)
+                                .filter(|id| catalog.assets.augments.contains_key(*id))
+                                .map(str::to_owned)
+                        }),
+                });
+                if resolved.is_none() {
+                    *skipped += 1;
+                }
+                resolved
+            });
+            Some(BambooTip { category, text: text_tip, subject, kind, date })
+        })
+        .collect()
+}
+
+pub(super) fn bamboo(data: &Value, catalog: &Catalog) -> Result<(Vec<Comp>, Vec<BambooTip>), String> {
+    let index = CatalogIndex::new(catalog);
+    let mut skipped = 0usize;
+    let comps: Vec<Comp> = list(&data["comps"])
+        .iter()
+        .enumerate()
+        .filter_map(|(position, row)| {
+            let xv = data["xv"].get(position.to_string());
+            bamboo_comp(row, xv, &index, catalog, &mut skipped)
+        })
+        .collect();
+    let tips = bamboo_tips(&data["tips"], &index, catalog, &mut skipped);
+    if skipped > 0 {
+        eprintln!("Bamboo: skipped {skipped} unresolvable names across {} comps and {} tips", comps.len(), tips.len());
+    }
+    nonempty(comps, "Bamboo comps").map(|comps| (comps, tips))
 }
 
 pub(super) fn experimental_comps(data: &Value) -> Result<Vec<Comp>, String> {
@@ -1160,6 +1634,9 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 description: None,
                 found_at: None,
                 change: None,
+                itemizations: BTreeMap::new(),
+                special_items: Vec::new(),
+                variations: Vec::new(),
             })
         })
         .collect();
@@ -1345,6 +1822,9 @@ pub(super) fn meta_comps(
                 description: None,
                 found_at: None,
                 change: None,
+                itemizations: BTreeMap::new(),
+                special_items: Vec::new(),
+                variations: Vec::new(),
             })
         })
         .collect();

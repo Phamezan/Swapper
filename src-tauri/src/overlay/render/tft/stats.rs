@@ -1000,6 +1000,7 @@ fn source_rank(source: Source) -> usize {
         Source::TftHandbook => 2,
         Source::LaCasita => 3,
         Source::Experimental => 4,
+        Source::Bamboo => 5,
     }
 }
 
@@ -1010,6 +1011,7 @@ fn source_label(source: Source) -> &'static str {
         Source::TftHandbook => "TFT Handbook",
         Source::LaCasita => "La Casita",
         Source::Experimental => "Experimental",
+        Source::Bamboo => "Bamboo",
     }
 }
 
@@ -1713,6 +1715,9 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
         description: None,
         found_at: None,
         change: None,
+        itemizations: Default::default(),
+        special_items: vec![],
+        variations: vec![],
     };
     let comps = vec![
         comp("1", "Kayle Reroll", Some("A"), Source::LaCasita, &["DA_Kayle19", "DA_Vi19"]),

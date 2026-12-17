@@ -14,8 +14,8 @@ mod tests;
 use cache::{Cache, Entry};
 use futures_util::stream::{self, StreamExt};
 use model::{
-    AugmentRating, BoardAssets, Catalog, Comp, ItemTier, LevelPack, MetaComps, MetaPositionsCache,
-    PositionEntry, Source, Unit,
+    AugmentRating, BambooTip, BoardAssets, Catalog, Comp, ItemTier, LevelPack, MetaComps,
+    MetaPositionsCache, PositionEntry, Source, Unit,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -37,6 +37,7 @@ const META_AUGMENTS: &str = "https://api-hc.metatft.com/tft-stat-api/augments_ti
 const HANDBOOK_AUGMENTS: &str = "https://tfthandbook.com/api/airtable/s-tier-augments";
 const HANDBOOK_COMPS: &str = "https://tfthandbook.com/api/airtable/comps";
 const CASITA_COMPS: &str = "https://lacasitadeltft.com/en/tierlist/comps";
+const BAMBOO_COMPS: &str = "https://bambootft.com/";
 const EXPERIMENTAL_COMPS: &str = "https://raw.githubusercontent.com/Phamezan/Swapper/main/src-tauri/resources/tft/experimental-comps.json";
 const BUNDLED_EXPERIMENTAL_COMPS: &str = include_str!("../../resources/tft/experimental-comps.json");
 const MAX_BODY: usize = 2 * 1024 * 1024;
@@ -49,6 +50,8 @@ static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
 // La Casita publishes comps and moves tiers during the day, so its list expires sooner.
 const CASITA_LIST_TTL: u64 = 30 * 60;
 static CASITA_COMPS_CACHE: Cache = Cache::with_ttl("lacasita-comps.json", CASITA_LIST_TTL);
+// Bamboo updates its list and tier moves just as often.
+static BAMBOO_CACHE: Cache = Cache::with_ttl("bamboo-comps.json", CASITA_LIST_TTL);
 static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json");
 static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
 static EXPERIMENTAL_COMPS_CACHE: Cache = Cache::new("experimental-comps.json");
@@ -442,6 +445,48 @@ fn follow_casita_list(root: &Path, mut comp: Comp, now_secs: u64) -> Comp {
     comp
 }
 
+#[derive(Deserialize, Serialize)]
+struct BambooData {
+    comps: Vec<Comp>,
+    tips: Vec<BambooTip>,
+}
+
+async fn bamboo_comps(
+    root: &Path,
+    refresh: bool,
+    loaded: Option<&Catalog>,
+) -> Result<Entry<BambooData>, String> {
+    bamboo_comps_with(root, refresh, now(), async {
+        let (html, lookup) = tokio::join!(get_html(BAMBOO_COMPS), optional_catalog(root, refresh));
+        let data = parse::bamboo_data(&html?)?;
+        let catalog = loaded
+            .or(lookup.as_ref())
+            .ok_or("Bamboo comps need TFTAcademy assets")?;
+        parse::bamboo(&data, catalog)
+    })
+    .await
+}
+
+async fn bamboo_comps_with<F>(
+    root: &Path,
+    refresh: bool,
+    now_secs: u64,
+    fetch: F,
+) -> Result<Entry<BambooData>, String>
+where
+    F: std::future::Future<Output = Result<(Vec<Comp>, Vec<BambooTip>), String>>,
+{
+    let mut entry = BAMBOO_CACHE
+        .load_entry(root, refresh, now_secs, async {
+            let (comps, tips) = fetch.await?;
+            history::record(root, Source::Bamboo, &comps, now_secs);
+            Ok(BambooData { comps, tips })
+        })
+        .await?;
+    history::apply(root, Source::Bamboo, &mut entry.data.comps, now_secs);
+    Ok(entry)
+}
+
 async fn handbook_comps(
     root: &Path,
     refresh: bool,
@@ -702,13 +747,15 @@ pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, Strin
         Some(Source::MetaTft) => meta_comps(&root, false, None).await?.data,
         Some(Source::TftHandbook) => handbook_comps(&root, false, None).await?.data,
         Some(Source::Experimental) => experimental_comps(&root, false).await?.data,
+        Some(Source::Bamboo) => bamboo_comps(&root, false, None).await?.data.comps,
         None => {
-            let (academy, casita, meta, handbook, experimental) = tokio::join!(
+            let (academy, casita, meta, handbook, experimental, bamboo) = tokio::join!(
                 academy_comps(&root, false, None),
                 casita_comps(&root, false, None),
                 meta_comps(&root, false, None),
                 handbook_comps(&root, false, None),
                 experimental_comps(&root, false),
+                bamboo_comps(&root, false, None),
             );
             available([
                 academy.map(|entry| entry.data),
@@ -716,6 +763,7 @@ pub(crate) async fn tft_comps(source: Option<Source>) -> Result<Vec<Comp>, Strin
                 meta.map(|entry| entry.data),
                 handbook.map(|entry| entry.data),
                 experimental.map(|entry| entry.data),
+                bamboo.map(|entry| entry.data.comps),
             ])?
         }
     };
@@ -750,9 +798,22 @@ pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, St
         Source::MetaTft => meta_comps(&root, false, None).await?,
         Source::TftHandbook => handbook_comps(&root, false, None).await?,
         Source::Experimental => experimental_comps(&root, false).await?,
+        Source::Bamboo => {
+            let entry = bamboo_comps(&root, false, None).await?;
+            Entry {
+                fetched_at: entry.fetched_at,
+                data: entry.data.comps,
+                stale: entry.stale,
+            }
+        }
     };
     sanitize(&mut entry.data);
     Ok(entry)
+}
+
+#[tauri::command]
+pub(crate) async fn tft_bamboo_tips() -> Result<Vec<BambooTip>, String> {
+    Ok(bamboo_comps(&cache_root()?, false, None).await?.data.tips)
 }
 
 #[tauri::command]
@@ -928,12 +989,13 @@ pub(crate) async fn tft_refresh() -> Result<(), String> {
     let root = cache_root()?;
     let assets = catalog(&root, true).await;
     let loaded = assets.as_ref().ok();
-    let (academy, casita, meta, handbook, experimental, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
+    let (academy, casita, meta, handbook, experimental, bamboo, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
         academy_comps(&root, true, loaded),
         casita_comps(&root, true, loaded),
         meta_comps(&root, true, loaded),
         handbook_comps(&root, true, loaded),
         experimental_comps(&root, true),
+        bamboo_comps(&root, true, loaded),
         item_tiers(&root, true),
         provider_ratings(&root, true, loaded),
     );
@@ -944,6 +1006,7 @@ pub(crate) async fn tft_refresh() -> Result<(), String> {
         meta.err(),
         handbook.err(),
         experimental.err(),
+        bamboo.err(),
         items.err(),
         academy_ratings.err(),
         meta_ratings.err(),

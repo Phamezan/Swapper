@@ -12,7 +12,8 @@ pub(crate) fn validate_guide_source_url(raw: &str) -> Result<Url, String> {
                 | "youtube.com" | "www.youtube.com" | "youtu.be"
                 | "reddit.com" | "www.reddit.com" | "old.reddit.com" | "lolmatchups.gg"
                 | "www.inven.co.kr" | "talk.op.gg" | "mobalytics.gg" | "riven.saltyy.at"
-                | "tftacademy.com" | "www.metatft.com" | "www.littlebuddybot.com")
+                | "tftacademy.com" | "www.metatft.com" | "www.littlebuddybot.com"
+                | "bambootft.com")
         )
     {
         return Err("That guide link isn't allowed. Use an HTTPS link.".to_string());
@@ -61,6 +62,7 @@ mod tests {
             "https://riven.saltyy.at/",
             "https://tftacademy.com/tierlist/comps/set-19-vayne-graves",
             "https://www.metatft.com/comps#row_430000",
+            "https://bambootft.com/",
         ] {
             assert!(validate_guide_source_url(raw).is_ok(), "{raw}");
         }
