@@ -42,6 +42,8 @@ pub(crate) struct Comp {
     // the provider named nobody, even if the display thumbnail uses unit one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide_carries: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_tank: Option<String>,
     #[serde(default)]
     pub early_units: Vec<Unit>,
     #[serde(default)]

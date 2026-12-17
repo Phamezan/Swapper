@@ -218,6 +218,7 @@ fn best_meta_cluster_requires_the_same_carry_and_most_of_the_board() {
         difficulty: None,
         main_champion: Some(main.into()),
         guide_carries: None,
+        guide_tank: None,
         early_units: Vec::new(),
         carousel: Vec::new(),
         alt_builds: Vec::new(),

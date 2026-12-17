@@ -274,8 +274,8 @@ struct Pending {
     removed: Vec<String>,
     added: Vec<String>,
     emblems: Vec<(usize, String)>,
-    add_picks: usize,
-    remove_picks: usize,
+    min_fill: usize,
+    can_trim: bool,
 }
 
 fn expand_added(rules: &Rules, items: &[BambooVariationAdd], state: Pending) -> Vec<Pending> {
@@ -301,7 +301,7 @@ fn expand_added(rules: &Rules, items: &[BambooVariationAdd], state: Pending) -> 
                 }
                 BambooVariationAdd::Flag { value } => {
                     let mut state = state;
-                    if let Some(n) = plus_count(value) { state.add_picks += n; }
+                    if let Some(n) = plus_count(value) { state.min_fill = state.min_fill.max(n); }
                     next.push(state);
                 }
                 BambooVariationAdd::Choice { options } => {
@@ -344,6 +344,41 @@ fn combos(items: &[usize], left: usize, start: usize, chosen: &mut Vec<usize>, o
     }
 }
 
+fn unit_cost(rules: &Rules, id: &str) -> u32 {
+    u32::from(rules.catalog.assets.champion_costs.get(id).copied().unwrap_or(0))
+}
+
+fn valid_row(
+    rules: &Rules,
+    comp: &Comp,
+    variation: &BambooVariation,
+    units: &[Unit],
+    removed: &[String],
+    added: &[String],
+    specs: &[(usize, String)],
+) -> Option<(usize, Row)> {
+    if units.len() > SIZE { return None; }
+    let mut units = units.to_vec();
+    if !place_specific(rules, &mut units, specs, 0) { return None; }
+    let mut counts = Counts { values: vec![0; rules.traits.len()], active: 0 };
+    for unit in &units { counts.change(rules, &rules.piece(unit.clone(), 0), 1); }
+    if counts.active < REQUIRED { return None; }
+    let emblems: Vec<_> = units.iter().flat_map(|u| u.items.iter().filter_map(|item| {
+        rules.catalog.item_traits.get(item).filter(|id| rules.indices.contains_key(id.as_str()))?;
+        Some(Emblem { item: item.clone(), unit: u.api_name.clone() })
+    })).collect();
+    let traits = rules.traits.iter().zip(counts.values).filter_map(|(&(id, steps), count)| {
+        let level = steps.iter().filter(|&&threshold| i16::from(threshold) <= count).count().checked_sub(1)?;
+        let tone = rules.catalog.assets.trait_colors.get(id).and_then(|styles| styles.get(level)).copied().unwrap_or(1);
+        Some(ActiveTrait { id: id.into(), tone })
+    }).collect();
+    let note = (!variation.note.trim().is_empty()).then(|| variation.note.clone());
+    Some((specs.len(), Row {
+        id: comp.id.clone(), comp_id: comp.id.clone(), title: comp.name.clone(), source: comp.source,
+        source_url: comp.source_url.clone(), units, traits, removed: removed.to_vec(), added: added.to_vec(), emblems, note,
+    }))
+}
+
 fn curated(rules: &Rules, candidates: &[Piece], comp: &Comp, base: &[Unit], variation: &BambooVariation) -> Option<(usize, Row)> {
     let mut units = base.to_vec();
     let mut removed = Vec::new();
@@ -355,8 +390,8 @@ fn curated(rules: &Rules, candidates: &[Piece], comp: &Comp, base: &[Unit], vari
         }
     }
     let base_count = units.len();
-    let remove_picks = variation.removed_flags.iter().filter_map(|flag| plus_count(flag)).sum();
-    let state = Pending { units, base_count, removed, added: Vec::new(), emblems: Vec::new(), add_picks: 0, remove_picks };
+    let can_trim = variation.removed_flags.iter().any(|flag| plus_count(flag).is_some());
+    let state = Pending { units, base_count, removed, added: Vec::new(), emblems: Vec::new(), min_fill: 0, can_trim };
     let states = expand_added(rules, &variation.added, state);
     for state in states {
         if let Some(row) = finish_curated(rules, candidates, comp, variation, state) { return Some(row); }
@@ -365,58 +400,62 @@ fn curated(rules: &Rules, candidates: &[Piece], comp: &Comp, base: &[Unit], vari
 }
 
 fn finish_curated(rules: &Rules, candidates: &[Piece], comp: &Comp, variation: &BambooVariation, state: Pending) -> Option<(usize, Row)> {
-    let mut removable: Vec<usize> = (0..state.base_count)
-        .filter(|&i| !is_carry(comp, &state.units[i].api_name))
-        .collect();
-    removable.sort_by_key(|&i| {
-        let cost = rules.catalog.assets.champion_costs.get(&state.units[i].api_name).copied().unwrap_or(0);
-        (cost, i)
-    });
-    if state.remove_picks > removable.len() { return None; }
-    let mut removals = Vec::new();
-    combos(&removable, state.remove_picks, 0, &mut Vec::new(), &mut removals);
-    let emblem_count = state.emblems.len();
-    for removed_idx in removals {
-        let row_units: Vec<Unit> = state.units.iter().enumerate()
+    let mut removal_options = Vec::new();
+    if state.units.len() > SIZE {
+        if !state.can_trim { return None; }
+        let excess = state.units.len() - SIZE;
+        let removable: Vec<usize> = (0..state.base_count)
+            .filter(|&i| !is_carry(comp, &state.units[i].api_name))
+            .collect();
+        if excess > removable.len() { return None; }
+        combos(&removable, excess, 0, &mut Vec::new(), &mut removal_options);
+        removal_options.sort_by_key(|removed| {
+            let cost: u32 = removed.iter().map(|&i| unit_cost(rules, &state.units[i].api_name)).sum();
+            let removes_tank = comp.guide_tank.as_deref()
+                .is_some_and(|tank| removed.iter().any(|&i| state.units[i].api_name == tank));
+            (cost, removes_tank, removed.clone())
+        });
+    } else {
+        removal_options.push(Vec::new());
+    }
+    for removed_idx in removal_options {
+        let base_units: Vec<Unit> = state.units.iter().enumerate()
             .filter(|(i, _)| !removed_idx.contains(i)).map(|(_, u)| u.clone()).collect();
         let mut row_removed = state.removed.clone();
         for &i in &removed_idx { row_removed.push(state.units[i].api_name.clone()); }
-        let present: BTreeSet<_> = row_units.iter().map(|u| u.api_name.clone()).collect();
-        let pool: Vec<_> = candidates.iter().filter(|p| !present.contains(&p.unit.api_name)).collect();
-        if state.add_picks > pool.len() { continue; }
-        let mut adds = Vec::new();
-        combos(&(0..pool.len()).collect::<Vec<_>>(), state.add_picks, 0, &mut Vec::new(), &mut adds);
-        for chosen in adds {
-            let mut units = row_units.clone();
-            let mut added = state.added.clone();
-            for &i in &chosen {
-                units.push(pool[i].unit.clone());
-                added.push(pool[i].unit.api_name.clone());
+        if let Some(row) = valid_row(rules, comp, variation, &base_units, &row_removed, &state.added, &state.emblems) {
+            return Some(row);
+        }
+        if base_units.len() >= SIZE { continue; }
+        let open = SIZE - base_units.len();
+        let min = if state.min_fill > 0 { state.min_fill } else { 1 };
+        if min > open { continue; }
+        let present: BTreeSet<_> = base_units.iter().map(|u| u.api_name.clone()).collect();
+        let pool: Vec<&Piece> = candidates.iter().filter(|p| !present.contains(&p.unit.api_name)).collect();
+        for k in min..=open {
+            let mut choices = Vec::new();
+            combos(&(0..pool.len()).collect::<Vec<_>>(), k, 0, &mut Vec::new(), &mut choices);
+            choices.sort_by_key(|chosen| {
+                let cost: u32 = chosen.iter().map(|&i| u32::from(pool[i].cost)).sum();
+                let mut key = vec![cost];
+                key.extend(chosen.iter().map(|&i| i as u32));
+                key
+            });
+            for chosen in choices {
+                let mut units = base_units.clone();
+                let mut added = state.added.clone();
+                for &i in &chosen {
+                    units.push(pool[i].unit.clone());
+                    added.push(pool[i].unit.api_name.clone());
+                }
+                if let Some(row) = valid_row(rules, comp, variation, &units, &row_removed, &added, &state.emblems) {
+                    return Some(row);
+                }
             }
-            if units.len() > SIZE { continue; }
-            if !place_specific(rules, &mut units, &state.emblems, 0) { continue; }
-            let mut counts = Counts { values: vec![0; rules.traits.len()], active: 0 };
-            for unit in &units { counts.change(rules, &rules.piece(unit.clone(), 0), 1); }
-            if counts.active < REQUIRED { continue; }
-            let emblems: Vec<_> = units.iter().flat_map(|u| u.items.iter().filter_map(|item| {
-                rules.catalog.item_traits.get(item).filter(|id| rules.indices.contains_key(id.as_str()))?;
-                Some(Emblem { item: item.clone(), unit: u.api_name.clone() })
-            })).collect();
-            let traits = rules.traits.iter().zip(counts.values).filter_map(|(&(id, steps), count)| {
-                let level = steps.iter().filter(|&&threshold| i16::from(threshold) <= count).count().checked_sub(1)?;
-                let tone = rules.catalog.assets.trait_colors.get(id).and_then(|styles| styles.get(level)).copied().unwrap_or(1);
-                Some(ActiveTrait { id: id.into(), tone })
-            }).collect();
-            let note = (!variation.note.trim().is_empty()).then(|| variation.note.clone());
-            return Some((emblem_count, Row {
-                id: comp.id.clone(), comp_id: comp.id.clone(), title: comp.name.clone(), source: comp.source,
-                source_url: comp.source_url.clone(), units, traits, removed: row_removed, added, emblems, note,
-            }));
         }
     }
     None
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,7 +668,27 @@ mod tests {
     }
 
     #[test]
-    fn bamboo_smeech_unlock_plus_two_in_removed_takes_out_chosen_non_carries() {
+    fn bamboo_smeech_unlock_fills_open_slots_with_cheapest_units() {
+        let (catalog, _) = fixture();
+        let comp = bamboo_comp(
+            &["carry", "b", "c", "d", "e", "cheap", "mid"],
+            json!({
+                "title": "Smeech unlock",
+                "added": [{"kind": "flag", "value": "+1"}],
+                "note": "Fill the open slots."
+            }),
+        );
+        let rows = boards(&catalog, &[comp]);
+        let [row] = rows.as_slice() else { panic!("expected one curated board") };
+        // +1 is a floor, not a cap: two slots are open and one filler is not enough.
+        assert_eq!(row.added, ["f", "last"]);
+        assert_eq!(row.units.len(), 9);
+        assert_eq!(row.traits.len(), 9);
+        assert_eq!(row.note.as_deref(), Some("Fill the open slots."));
+    }
+
+    #[test]
+    fn bamboo_smeech_unlock_plus_two_in_removed_takes_out_one_unit_to_fit() {
         let (mut catalog, _) = fixture();
         catalog.champion_traits.insert("carry".into(), [("carry".to_string(), 1), ("f".to_string(), 1)].into());
         for id in ["x", "y"] {
@@ -645,23 +704,23 @@ mod tests {
         let comp = serde_json::from_value(json!({
             "id": "bamboo:test", "name": "Bamboo Fixture", "source": "Bamboo",
             "source_url": "https://bambootft.com/", "main_champion": "carry",
-            "guide_carries": ["carry", "last"],
+            "guide_carries": ["carry", "last"], "guide_tank": "b",
             "units": units,
             "variations": [{
                 "title": "Smeech unlock",
                 "removed": [SMEECH], "removed_flags": ["+2"],
                 "added": [{"kind": "unit", "api_name": "x"}, {"kind": "unit", "api_name": "y"}],
-                "note": "Take two out."
+                "note": "Take one out."
             }]
         })).unwrap();
         let rows = boards(&catalog, &[comp]);
         let [row] = rows.as_slice() else { panic!("expected one curated board") };
         assert_eq!(row.added, ["x", "y"]);
-        assert_eq!(row.removed.len(), 2);
-        assert!(!row.removed.iter().any(|id| id == "carry" || id == "last"));
-        assert_eq!(row.units.len(), 8);
-        assert_eq!(row.traits.len(), 9);
-        assert_eq!(row.note.as_deref(), Some("Take two out."));
+        // Ten written units need one non-carry removed; keep the tank when tied.
+        assert_eq!(row.removed, ["c"]);
+        assert_eq!(row.units.len(), 9);
+        assert_eq!(row.traits.len(), 10);
+        assert_eq!(row.note.as_deref(), Some("Take one out."));
     }
 
     #[test]
