@@ -1,4 +1,4 @@
-import type { Asset, Assets, Comp, CompList, Unit, UnitItemization } from "./model";
+import type { Asset, Assets, BambooTip, Comp, CompList, SpecialItem, Unit, UnitItemization } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
@@ -51,6 +51,14 @@ for (const [key, name] of [
   ["InfinityEdge", "Infinity Edge"], ["Bloodthirster", "Bloodthirster"], ["TitansResolve", "Titan's Resolve"],
   ["WarmogsArmor", "Warmog's Armor"], ["Crownguard", "Crownguard"], ["Artifact_StatikkShiv", "Statikk Shiv"],
   ["GiantSlayer", "Giant Slayer"], ["Bodyguard19_Emblem", "Bodyguard Emblem"], ["Heartsteel19_Emblem", "Heartsteel Emblem"],
+  ["VoidStaff", "Void Staff"], ["HextechGunblade", "Hextech Gunblade"], ["BlueBuff", "Blue Buff"], ["RedBuff", "Red Buff"],
+  ["BrambleVest", "Bramble Vest"], ["ArchangelsStaff", "Archangel's Staff"], ["IonicSpark", "Ionic Spark"], ["SunfireCape", "Sunfire Cape"],
+  ["SpiritVisage", "Spirit Visage"], ["BloodthirsterRadiant", "Radiant Bloodthirster"], ["SpearOfShojinRadiant", "Radiant Spear of Shojin"],
+  ["MorellonomiconRadiant", "Radiant Morellonomicon"], ["BlueBuffRadiant", "Radiant Blue Buff"],
+  ["Artifact_LichBane", "Lich Bane"], ["Artifact_Dawncore", "Dawncore"], ["Artifact_WitsEnd", "Wit's End"],
+  ["Artifact_BlightingJewel", "Blighting Jewel"], ["Artifact_LightshieldCrest", "Lightshield Crest"],
+  ["KDA19_Emblem", "K/DA Emblem"], ["Mosher19_Emblem", "Slayer Emblem"], ["GlitterBomb19_Emblem", "Hyperpop Emblem"],
+  ["Juggernaut19_Emblem", "Juggernaut Emblem"],
   ["Component_TearOfTheGoddess", "Tear of the Goddess"], ["Component_NeedlesslyLargeRod", "Needlessly Large Rod"],
 ]) {
   const id = `DA_${key}`;
@@ -323,12 +331,18 @@ const handbookComps: Comp[] = [
   },
 ];
 
-function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Unit, second: Unit, rest: Unit[]): Comp {
+function bambooItemization(alt: string[], radiant: string[], artifact: string[], emblem: string[]): UnitItemization {
+  return {
+    alt: alt.map(id => `DA_${id}`),
+    radiant: radiant.map(id => `DA_${id}`),
+    artifact: artifact.map(id => `DA_${id}`),
+    emblem: emblem.map(id => `DA_${id}`),
+  };
+}
+
+function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Unit, second: Unit, rest: Unit[],
+  itemizations: Record<string, UnitItemization>, specialItems: SpecialItem[]): Comp {
   const mains = [main, tank, second];
-  const itemizations: Record<string, UnitItemization> = {};
-  for (const carry of mains) {
-    itemizations[carry.api_name] = { alt: ["DA_ThiefsGloves"], radiant: [], artifact: [], emblem: ["DA_Bodyguard19_Emblem"] };
-  }
   return {
     id: `bamboo:${id}`, name, tier, source: "Bamboo", set: 19,
     source_url: "https://bambootft.com/", style: null, difficulty: null,
@@ -339,31 +353,71 @@ function bambooComp(id: string, name: string, tier: string, main: Unit, tank: Un
       { api_name: "DA_KDA19", level: 2, count: 5 },
     ],
     itemizations,
-    special_items: [
-      { api_name: "DA_Artifact_StatikkShiv", kind: "Artifact" },
-      { api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" },
-    ],
+    special_items: specialItems,
     variations: [{ level: "Lvl 9", title: "Smeech unlock", removed: ["DA_Jax19"], added: [{ kind: "unit", api_name: "DA_AkaliKDA19" }], note: "" }],
-    early_units: [], stage_tips: [], carousel: [], augments: [],
+    early_units: [], stage_tips: [], carousel: [], augments: Object.keys(catalog.augments),
   };
 }
 
 const bambooComps: Comp[] = [
   bambooComp("jaxbodyguards", "Jax Bodyguards", "S",
-    unit("Jax", 7, "TitansResolve", "Bloodthirster", "SpearOfShojin"),
-    unit("Nasus", 1, "Crownguard", "WarmogsArmor", "GargoyleStoneplate"),
-    unit("Seraphine", 21, "SpearOfShojin", "Morellonomicon", "RabadonsDeathcap"),
-    [unit("K'Sante", 3), unit("Vi", 4), unit("Kennen", 5), unit("Lillia", 6), unit("Leona", 14)]),
+    unit("Jax", 7, "SpearOfShojin", "TitansResolve", "Bloodthirster"),
+    unit("Nasus", 1, "Crownguard", "SpiritVisage", "WarmogsArmor"),
+    unit("Seraphine", 21, "Morellonomicon", "VoidStaff"),
+    [unit("K'Sante", 3), unit("Vi", 4), unit("Kennen", 5), unit("Lillia", 6), unit("Leona", 14)],
+    {
+      [unitIds.Jax]: bambooItemization(["HextechGunblade"], ["BloodthirsterRadiant", "SpearOfShojinRadiant"], ["Artifact_LichBane", "Artifact_Dawncore", "Artifact_WitsEnd"], ["KDA19_Emblem", "Mosher19_Emblem"]),
+      [unitIds.Seraphine]: bambooItemization(["BlueBuff", "RedBuff", "JeweledGauntlet", "RabadonsDeathcap"], ["MorellonomiconRadiant"], ["Artifact_BlightingJewel"], ["GlitterBomb19_Emblem", "KDA19_Emblem"]),
+      [unitIds.Nasus]: bambooItemization(["Crownguard", "TitansResolve", "BrambleVest", "ArchangelsStaff"], [], ["Artifact_LightshieldCrest"], ["KDA19_Emblem", "Juggernaut19_Emblem"]),
+    },
+    [
+      { api_name: "DA_Artifact_BlightingJewel", kind: "Artifact" },
+      { api_name: "DA_Artifact_Dawncore", kind: "Artifact" },
+      { api_name: "DA_Artifact_LichBane", kind: "Artifact" },
+      { api_name: "DA_BlueBuffRadiant", kind: "Radiant" },
+      { api_name: "DA_SpearOfShojinRadiant", kind: "Radiant" },
+      { api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" },
+    ]),
   bambooComp("verticalkda", "Vertical K/DA", "B",
     unit("Ahri", 27, "SpearOfShojin", "RabadonsDeathcap", "JeweledGauntlet"),
     unit("Leona", 1, "GargoyleStoneplate", "Crownguard", "WarmogsArmor"),
     unit("Ekko", 21, "Morellonomicon", "SpearOfShojin"),
-    [unit("Garen", 3), unit("Lillia", 2), unit("Akali", 5), unit("Gragas", 4)]),
+    [unit("Garen", 3), unit("Lillia", 2), unit("Akali", 5), unit("Gragas", 4)],
+    {
+      [unitIds.Ahri]: bambooItemization(["BlueBuff", "RabadonsDeathcap"], [], ["Artifact_LichBane"], ["KDA19_Emblem"]),
+      [unitIds.Leona]: bambooItemization(["Crownguard", "WarmogsArmor"], [], ["Artifact_LightshieldCrest"], ["Bodyguard19_Emblem"]),
+      [unitIds.Ekko]: bambooItemization(["BlueBuff", "Morellonomicon"], [], [], ["KDA19_Emblem"]),
+    },
+    [{ api_name: "DA_Artifact_StatikkShiv", kind: "Artifact" }, { api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" }]),
   bambooComp("lilliahero", "Lillia Hero", "X",
     unit("Lillia", 27, "Bloodthirster", "TitansResolve", "GuinsoosRageblade"),
     unit("Gragas", 1, "GargoyleStoneplate", "WarmogsArmor"),
     unit("Zeri", 21, "SpearOfShojin", "Morellonomicon"),
-    [unit("Leona", 3), unit("Jax", 4), unit("Kennen", 5), unit("Nasus", 0)]),
+    [unit("Leona", 3), unit("Jax", 4), unit("Kennen", 5), unit("Nasus", 0)],
+    {
+      [unitIds.Lillia]: bambooItemization(["TitansResolve", "GuinsoosRageblade"], ["BloodthirsterRadiant"], ["Artifact_WitsEnd"], ["GlitterBomb19_Emblem"]),
+      [unitIds.Gragas]: bambooItemization(["GargoyleStoneplate", "WarmogsArmor"], [], ["Artifact_LightshieldCrest"], ["Bodyguard19_Emblem"]),
+      [unitIds.Zeri]: bambooItemization(["RedBuff", "SpearOfShojin"], [], [], ["KDA19_Emblem"]),
+    },
+    [{ api_name: "DA_Bodyguard19_Emblem", kind: "Emblem" }]),
+];
+
+const bambooTips: BambooTip[] = [
+  {
+    category: "Gameplay",
+    text: "1-cost Kennen, Lillia, and Olaf can solo 1-3 while placed anywhere on the board. Only Kennen can solo 1-4.",
+    subject: "DA_Kennen19", kind: "unit", date: "2026-12-07T14:13:58Z",
+  },
+  {
+    category: "Items",
+    text: "If 2-1 Blighting Jewel, hard force a Seraphine comp as it is the strongest artifact combo in the game.",
+    subject: "DA_Artifact_BlightingJewel", kind: "item", date: "2026-12-07T14:13:35Z",
+  },
+  {
+    category: "Units",
+    text: "Ahri is not on the Jax Bodyguards board, so this tip stays out of its Tech Vault.",
+    subject: "DA_19_Ahri", kind: "unit", date: "2026-12-07T14:13:54Z",
+  },
 ];
 
 // Tiny real MetaTFT units_unique slices for the Choreographer Ahri board, Gold–Diamond, 3 days.
@@ -416,6 +470,7 @@ export function tftPreview(params: URLSearchParams) {
       };
     },
     tft_comp_detail: ({ id }: Record<string, unknown>) => casitaDetails[String(id ?? "")] ?? null,
+    tft_bamboo_tips: () => bambooTips,
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
       const empty = { boards: [], curve: [] };

@@ -285,6 +285,8 @@ impl CatalogIndex {
             ("tdakali", "DA_Akali_TrueDamage19"),
             // Bamboo drops "& Willump" from Nunu's display name.
             ("nunu", "DA_Nunu19"),
+            // Bamboo names the Beach Pop prop "Beach Pop Maracas"; the catalog calls it Maracas.
+            ("beachpopmaracas", "TFT19_Maracas"),
         ] {
             if catalog.assets.champions.contains_key(api_name) {
                 index.champions.insert(key.into(), api_name.into());
@@ -874,7 +876,13 @@ fn bamboo_board(board: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec
     let mut units = Vec::new();
     let mut seen = BTreeSet::new();
     for entry in list(board) {
-        let Some(api_name) = text(&entry["u"][0]).and_then(|name| index.champion(name)) else {
+        let name = entry
+            .get("u")
+            .and_then(|unit| unit.get(0))
+            .and_then(text)
+            .or_else(|| text(&entry["s"]));
+        let Some(name) = name else { continue };
+        let Some(api_name) = index.champion(name) else {
             *skipped += 1;
             continue;
         };
@@ -920,21 +928,26 @@ fn bamboo_roster_units(comp: &Value, index: &CatalogIndex, skipped: &mut usize) 
     units
 }
 
+fn is_unit_tuple(value: &Value) -> bool {
+    value
+        .as_array()
+        .and_then(|entries| entries.first())
+        .and_then(text)
+        .is_some()
+}
+
 fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usize) -> Vec<BambooVariation> {
-    list(variations)
-        .iter()
+    let rows: Vec<&Value> = match variations {
+        Value::Array(entries) => entries.iter().collect(),
+        Value::Object(_) => vec![variations],
+        _ => Vec::new(),
+    };
+    rows.into_iter()
         .map(|variation| {
             let mut removed = Vec::new();
-            for entry in list(&variation["o"]) {
-                match text(&entry[0]).and_then(|name| index.champion(name)) {
-                    Some(api_name) => removed.push(api_name),
-                    None => *skipped += 1,
-                }
-            }
+            bamboo_variation_removed(&variation["o"], index, skipped, &mut removed);
             let mut added = Vec::new();
-            for entry in list(&variation["n"]) {
-                bamboo_variation_add(entry, index, skipped, &mut added);
-            }
+            bamboo_variation_add(&variation["n"], index, skipped, &mut added);
             BambooVariation {
                 level: text(&variation["l"]).map(str::to_owned),
                 title: text(&variation["t"]).unwrap_or_default().to_owned(),
@@ -946,41 +959,109 @@ fn bamboo_variations(variations: &Value, index: &CatalogIndex, skipped: &mut usi
         .collect()
 }
 
-fn bamboo_variation_add(
-    entry: &Value,
+fn bamboo_variation_removed(
+    value: &Value,
     index: &CatalogIndex,
     skipped: &mut usize,
-    out: &mut Vec<BambooVariationAdd>,
+    out: &mut Vec<String>,
 ) {
-    // `[name, sprite, cost]` — a unit to add.
-    if let Some(name) = entry.get(0).and_then(text) {
+    if let Some(name) = value.as_str() {
         match index.champion(name) {
-            Some(api_name) => out.push(BambooVariationAdd::Unit { api_name }),
+            Some(api_name) => out.push(api_name),
             None => *skipped += 1,
         }
         return;
     }
+    if is_unit_tuple(value) {
+        if let Some(api_name) = value
+            .as_array()
+            .and_then(|entries| entries.first())
+            .and_then(text)
+            .and_then(|name| match index.champion(name) {
+                Some(api_name) => Some(api_name),
+                None => {
+                    *skipped += 1;
+                    None
+                }
+            })
+        {
+            out.push(api_name);
+        }
+        return;
+    }
+    for entry in list(value) {
+        // Removed entries are unit tuples; flags such as {"x":"+2"} carry no unit.
+        if let Some(name) = entry
+            .as_array()
+            .and_then(|entries| entries.first())
+            .and_then(text)
+        {
+            match index.champion(name) {
+                Some(api_name) => out.push(api_name),
+                None => *skipped += 1,
+            }
+        }
+    }
+}
+
+fn bamboo_variation_add(
+    value: &Value,
+    index: &CatalogIndex,
+    skipped: &mut usize,
+    out: &mut Vec<BambooVariationAdd>,
+) {
+    if value.is_null() {
+        return;
+    }
+    // `[name, sprite, cost]` — a unit to add. A bare tuple is one addition; an
+    // array of arrays is a list of additions.
+    if is_unit_tuple(value) {
+        if let Some(name) = value
+            .as_array()
+            .and_then(|entries| entries.first())
+            .and_then(text)
+        {
+            match index.champion(name) {
+                Some(api_name) => out.push(BambooVariationAdd::Unit { api_name }),
+                None => *skipped += 1,
+            }
+        }
+        return;
+    }
+    if let Some(entries) = value.as_array() {
+        for entry in entries {
+            bamboo_variation_add(entry, index, skipped, out);
+        }
+        return;
+    }
+    if !value.is_object() {
+        return;
+    }
     // `{e: [emblem, kind, sprite], tn}` — an emblem to add.
-    if let Some(emblem) = entry.get("e") {
-        match text(&emblem[0]).and_then(|name| index.item(name)) {
+    if let Some(emblem) = value.get("e") {
+        let name = emblem.get(0).and_then(text).or_else(|| text(emblem));
+        match name.and_then(|name| index.item(name)) {
             Some(api_name) => out.push(BambooVariationAdd::Emblem {
                 api_name,
-                trait_name: text(&entry["tn"]).map(str::to_owned),
+                trait_name: text(&value["tn"]).map(str::to_owned),
             }),
             None => *skipped += 1,
         }
         return;
     }
     // `{x: "+1" | "Free unlock"}` — a free-unit flag.
-    if let Some(value) = entry.get("x").and_then(text) {
-        out.push(BambooVariationAdd::Flag { value: value.to_owned() });
+    if let Some(flag) = value.get("x").and_then(text) {
+        out.push(BambooVariationAdd::Flag { value: flag.to_owned() });
         return;
     }
     // `{a: [...]}` — a nested list of additions.
-    for nested in list(&entry["a"]) {
-        bamboo_variation_add(nested, index, skipped, out);
+    if let Some(nested) = value.get("a") {
+        for entry in list(nested) {
+            bamboo_variation_add(entry, index, skipped, out);
+        }
     }
 }
+
 
 fn bamboo_comp(
     comp: &Value,

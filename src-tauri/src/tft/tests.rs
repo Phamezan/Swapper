@@ -1529,3 +1529,46 @@ fn bamboo_variations_parse_smeech_unlock() {
     assert!(matches!(&variation.added[2], BambooVariationAdd::Flag { value } if value == "Free unlock"));
     assert_eq!(variation.note, "Swap after unlock.");
 }
+
+#[test]
+fn bamboo_variations_accept_bare_tuples_objects_nested_and_flags() {
+    use super::model::BambooVariationAdd;
+    let catalog = test_catalog();
+    let mut fixture = bamboo_board_fixture();
+    fixture["xv"]["1"]["v"] = json!([
+        {
+            "l": "Lvl 9", "t": "Bare tuples", "o": ["Jax", 264, 2],
+            "n": ["Leona", 261, 4], "note": ""
+        },
+        {
+            "l": "Lvl 9", "t": "Single emblem", "o": [["Jax", 264, 2], {"x": "+2"}],
+            "n": {"e": ["Bodyguard Emblem", "Item", 179], "tn": "Bodyguard"}, "note": ""
+        },
+        {
+            "l": "Lvl 9", "t": "Nested list",
+            "n": {"a": [{"e": ["Bodyguard Emblem", "Item", 179], "tn": "Bodyguard"}, ["Leona", 261, 4]]},
+            "note": ""
+        },
+        {"l": "Lvl 9", "t": "Free unlock", "n": {"x": "Free unlock"}, "note": ""}
+    ]);
+    let (comps, _) = parse::bamboo(&fixture, &catalog).unwrap();
+    let akali = comps.iter().find(|comp| comp.id == "bamboo:akalikdaflex").unwrap();
+    assert_eq!(akali.variations.len(), 4);
+
+    let bare = &akali.variations[0];
+    assert_eq!(bare.removed, ["DA_Jax19"]);
+    assert!(matches!(&bare.added[..], [BambooVariationAdd::Unit { api_name }] if api_name == "DA_Leona19"));
+
+    let emblem = &akali.variations[1];
+    assert_eq!(emblem.removed, ["DA_Jax19"]);
+    assert!(matches!(&emblem.added[..], [BambooVariationAdd::Emblem { api_name, trait_name }]
+        if api_name == "DA_Bodyguard19_Emblem" && trait_name.as_deref() == Some("Bodyguard")));
+
+    let nested = &akali.variations[2];
+    assert_eq!(nested.added.len(), 2);
+    assert!(matches!(&nested.added[0], BambooVariationAdd::Emblem { api_name, .. } if api_name == "DA_Bodyguard19_Emblem"));
+    assert!(matches!(&nested.added[1], BambooVariationAdd::Unit { api_name } if api_name == "DA_Leona19"));
+
+    let flag = &akali.variations[3];
+    assert!(matches!(&flag.added[..], [BambooVariationAdd::Flag { value }] if value == "Free unlock"));
+}
