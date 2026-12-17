@@ -66,18 +66,6 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
     }
 }
 
-unsafe extern "system" fn clickable_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    match message {
-        WM_NCHITTEST => HTCLIENT as LRESULT,
-        WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
-        WM_SETCURSOR => {
-            SetCursor(LoadCursorW(null_mut(), IDC_SIZEALL));
-            1
-        }
-        _ => DefWindowProcW(hwnd, message, w, l),
-    }
-}
-
 fn status(code: Status) -> Result<(), String> {
     if code == gp::Ok {
         std::result::Result::Ok(())
@@ -137,7 +125,7 @@ impl Renderer {
             let proc = if interactive {
                 tft::panel_proc
             } else if clickable {
-                clickable_proc
+                tft::banner_window_proc
             } else {
                 window_proc
             };

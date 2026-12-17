@@ -199,6 +199,9 @@ pub(in super::super) struct Recorder {
 
 impl Recorder {
     pub(in super::super) fn start() -> Option<Self> {
+        if !super::super::vision_allowed(true, cfg!(debug_assertions)) {
+            return None;
+        }
         let (sender, jobs) = mpsc::sync_channel::<Sample>(2);
         std::thread::Builder::new().name("tft-corpus".into()).spawn(move || {
             let result = (|| {

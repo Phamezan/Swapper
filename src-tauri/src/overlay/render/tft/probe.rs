@@ -97,6 +97,24 @@ fn vision_recording_stays_off_in_release_builds() {
 }
 
 #[test]
+fn settings_snapshot_keeps_live_cheat_banner() {
+    let incoming = TftSettings {
+        cheat_banner: Some([100, 200]),
+        ..Default::default()
+    };
+    let live = super::keep_live_banner(incoming, Some([300, 400]));
+    assert_eq!(live.cheat_banner, Some([300, 400]));
+    let saved = super::keep_live_banner(incoming, None);
+    assert_eq!(saved.cheat_banner, Some([100, 200]));
+    let empty = TftSettings {
+        cheat_banner: None,
+        ..Default::default()
+    };
+    let from_live = super::keep_live_banner(empty, Some([300, 400]));
+    assert_eq!(from_live.cheat_banner, Some([300, 400]));
+}
+
+#[test]
 fn dock_numbers_follow_enabled_tabs_in_navigation() {
     let mut p = Panel::default();
     let mut input = Input::default();
@@ -265,7 +283,7 @@ fn backdrop(game: Bounds) -> Renderer {
     stand_in_background(game, None)
 }
 
-fn stand_in_background(game: Bounds, panel: Option<&Panel>) -> Renderer {
+pub(super) fn stand_in_background(game: Bounds, panel: Option<&Panel>) -> Renderer {
     let mut bg = Renderer::create(false).unwrap();
     let surface = Surface::new(game.width, game.height).unwrap();
     let w = game.width;
@@ -4610,99 +4628,6 @@ fn planner_augments_preview_probe() {
     save("6-augments-long-end", &mut r, &p, &mut input, full);
     p.scroll(-(input.scroll_limit as isize), input.scroll_limit);
     save("7-augments-short-screen", &mut r, &p, &mut input, short);
-}
-
-#[test]
-#[ignore = "Off-screen preview of the Cheat Code banner beside the panel, docked left and right"]
-fn cheat_banner_preview_probe() {
-    let out = std::path::PathBuf::from(
-        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
-    );
-    std::fs::create_dir_all(&out).unwrap();
-    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
-    let now = Instant::now();
-    super::simulate_cheat_code(Some(1), Some(2), None).unwrap();
-    let mut live = cheat::Live::default();
-    live.drain_sim(now);
-    let view = live.view_for_probe(now).expect("simulated Cheat Code view");
-    let mut icons = Vec::new();
-    for (id, bytes) in [
-        ("cheat_xp", &include_bytes!("../../../../../src/full-app/tft/cheatIcons/buy-xp.png")[..]),
-        ("cheat_buy", &include_bytes!("../../../../../src/full-app/tft/cheatIcons/buy-champion.png")[..]),
-        ("cheat_roll", &include_bytes!("../../../../../src/full-app/tft/cheatIcons/roll.png")[..]),
-        ("DA_CheatCode", &include_bytes!("loot/DA_CheatCode.webp")[..]),
-        ("DA_CheatCodeGold", &include_bytes!("loot/DA_CheatCodeGold.webp")[..]),
-        ("DA_CheatCodePrismatic", &include_bytes!("loot/DA_CheatCodePrismatic.webp")[..]),
-    ] {
-        icons.push((id.to_string(), image::load_from_memory(bytes).ok().map(|img| {
-            let mut pixels = img.thumbnail_exact(64, 64).to_rgba8();
-            for px in pixels.pixels_mut() {
-                px.0.swap(0, 2);
-            }
-            pixels
-        })));
-    }
-    let bg = stand_in_background(game, None);
-    for (side, name) in [(TftSide::Left, "left"), (TftSide::Right, "right")] {
-        let mut p = Panel::default();
-        p.configure(TftSettings { enabled: true, opacity: 100, side, scale: 100, ..Default::default() });
-        p.icons.extend(icons.clone());
-        p.act(Action::Open(Tab::Plan), None, false);
-        let layout = layout(game, &p);
-        let mut panel_r = Renderer::new().unwrap();
-        let s = layer_surface(&mut panel_r, layout.window).unwrap();
-        let mut input = Input::default();
-        paint_panel(paint::Target::Gdi(s), &p, &mut input, &layout).unwrap();
-        let scale = cheat::banner_scale(game, &p);
-        let width = (426. * scale).round() as i32;
-        let height = (cheat::banner_height(&view) as f32 * scale).round() as i32;
-        let b = cheat::banner_bounds(game, &p, &layout, (width, height), 0);
-        let mut banner_r = Renderer::new().unwrap();
-        let bs = layer_surface(&mut banner_r, b).unwrap();
-        paint::cheat_layer(paint::Target::Gdi(bs), &p, &view, scale, now, false).unwrap();
-        let copy = Surface::new(game.width, game.height).unwrap();
-        unsafe {
-            let src = bg.surface.as_ref().unwrap();
-            assert_ne!(BitBlt(copy.dc, 0, 0, game.width, game.height, src.dc, 0, 0, SRCCOPY), 0);
-            let alpha = BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                BlendFlags: 0,
-                SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as u8,
-            };
-            for (layer, bounds) in [(&panel_r, layout.window), (&banner_r, b)] {
-                let layer = layer.surface.as_ref().unwrap();
-                assert_ne!(
-                    AlphaBlend(
-                        copy.dc,
-                        bounds.x - game.x,
-                        bounds.y - game.y,
-                        bounds.width,
-                        bounds.height,
-                        layer.dc,
-                        0,
-                        0,
-                        bounds.width,
-                        bounds.height,
-                        alpha,
-                    ),
-                    0
-                );
-            }
-            GdiFlush();
-        }
-        let mut output = vec![0u8; (game.width * game.height * 4) as usize];
-        unsafe {
-            assert_ne!(GetBitmapBits(copy.bitmap, output.len() as i32, output.as_mut_ptr().cast()), 0);
-        }
-        for px in output.chunks_exact_mut(4) {
-            px.swap(0, 2);
-            px[3] = 255;
-        }
-        let path = out.join(format!("cheat-banner-{name}.png"));
-        image::save_buffer(&path, &output, game.width as u32, game.height as u32, image::ColorType::Rgba8).unwrap();
-        println!("saved {}", path.display());
-    }
 }
 
 #[cfg(feature = "d2d")]

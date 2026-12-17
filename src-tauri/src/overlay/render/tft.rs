@@ -1323,13 +1323,13 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let mut revision = 0;
     let mut saved_plan: Option<plan::SavedPlan> = None;
     let mut last_minimized = settings.minimized;
-    let mut last_layout: Option<Layout> = None;
     loop {
         let mut dirty = false;
         match rx.recv_timeout(delay) {
             Ok(s) => {
-                settings = s;
-                panel.configure(s);
+                let live_banner = panel.settings.cheat_banner;
+                settings = keep_live_banner(s, live_banner);
+                panel.configure(settings);
                 input.release();
                 dirty = true;
             }
@@ -1356,7 +1356,9 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             // only joining a new one empties the planner.
             saved_plan = None;
             renderer = None;
-            cheat.end_game();
+            if cheat.end_game() {
+                crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+            }
             recorder = None;
             input = Input::default();
             panel = Panel::default();
@@ -1364,7 +1366,9 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             shop = shop::Live::default();
-            cheat.reset();
+            if cheat.reset() {
+                crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+            }
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
             }
@@ -1373,7 +1377,6 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             input.drag = None;
             input.moving = None;
             input.hover = None;
-            last_layout = None;
             panel.search = false;
             panel.search_selected = false;
             panel.stats.stop();
@@ -1454,7 +1457,6 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             present(r, &panel, &mut input, game)?;
             last = Some(game);
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
-            last_layout = Some(l);
             shop_clear = shop::clear_of_panel(game, &l);
         }
         let target = active.zip(window.verified);
@@ -1469,8 +1471,10 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         for signal in shop.drain_cheat() {
             cheat.observe(signal, Instant::now());
         }
-        cheat.drain_sim(Instant::now());
-        let layout = last_layout.unwrap_or_else(|| layout_for(game, &panel, false));
+        if cheat.drain_sim(Instant::now()) {
+            crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+        }
+        let layout = layout_for(game, &panel, input.puck_expanded(&panel));
         if cheat.poll(Some(game), &mut panel, &layout) {
             crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
         }
@@ -1488,8 +1492,17 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
 mod shop;
 mod vision;
 
+pub(super) use cheat::banner::window_proc as banner_window_proc;
+
 fn vision_allowed(record: bool, debug_build: bool) -> bool {
     debug_build && record
+}
+
+fn keep_live_banner(mut incoming: TftSettings, live: Option<[u16; 2]>) -> TftSettings {
+    if live.is_some() {
+        incoming.cheat_banner = live;
+    }
+    incoming
 }
 
 fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Layout) -> Result<(), String> {

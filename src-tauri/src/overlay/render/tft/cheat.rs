@@ -2,10 +2,7 @@ use super::{
     tools, Bounds, Layout, Renderer, Duration, Instant,
 };
 use std::sync::LazyLock;
-use windows_sys::Win32::Foundation::POINT;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
-use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
-
+pub(super) mod banner;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Action {
     Lvl,
@@ -912,49 +909,6 @@ mod tests {
         let ambiguous = ShopState { gold: 16, bench: 2, ..base.clone() };
         assert_eq!(infer(&base, &ambiguous, false, 0), Infer::Uncertain);
     }
-
-    #[test]
-    fn cheat_banner_default_sits_beside_panel_on_both_sides() {
-        let game = Bounds { x: 100, y: 40, width: 1920, height: 1080 };
-        for side in [crate::overlay::TftSide::Left, crate::overlay::TftSide::Right] {
-            let mut panel = super::super::plan::Panel::default();
-            panel.configure(crate::overlay::TftSettings { enabled: true, side, scale: 100, ..Default::default() });
-            let layout = super::super::layout(game, &panel);
-            let scale = banner_scale(game, &panel);
-            let width = (426. * scale).round() as i32;
-            let bounds = banner_bounds(game, &panel, &layout, (width, 120), 0);
-            let panel_bounds = panel_bounds(&layout);
-            let overlaps = bounds.x < panel_bounds.x + panel_bounds.width
-                && panel_bounds.x < bounds.x + bounds.width
-                && bounds.y < panel_bounds.y + panel_bounds.height
-                && panel_bounds.y < bounds.y + bounds.height;
-            assert!(!overlaps, "{side:?}: banner {bounds:?} overlaps panel {panel_bounds:?}");
-            assert_eq!(bounds.y, game.y + game.height / 25);
-            match side {
-                crate::overlay::TftSide::Left => assert_eq!(bounds.x, panel_bounds.x + panel_bounds.width + 14),
-                crate::overlay::TftSide::Right => assert_eq!(bounds.x + bounds.width, panel_bounds.x - 14),
-            }
-        }
-    }
-
-    #[test]
-    fn saved_cheat_banner_position_is_clamped_inside_the_game_window() {
-        let game = Bounds { x: -1920, y: 40, width: 1920, height: 1080 };
-        let mut panel = super::super::plan::Panel::default();
-        panel.configure(crate::overlay::TftSettings { enabled: true, scale: 100, cheat_banner: Some([u16::MAX, u16::MAX]), ..Default::default() });
-        let layout = super::super::layout(game, &panel);
-        let size = (426, 120);
-        let bounds = banner_bounds(game, &panel, &layout, size, 0);
-        assert_eq!(bounds.x + bounds.width, game.x + game.width);
-        assert_eq!(bounds.y + bounds.height, game.y + game.height);
-        panel.settings.cheat_banner = Some([0, 0]);
-        let bounds = banner_bounds(game, &panel, &layout, size, 0);
-        assert_eq!((bounds.x, bounds.y), (game.x, game.y));
-        panel.settings.cheat_banner = Some([5_000, 4_000]);
-        let bounds = banner_bounds(game, &panel, &layout, size, 0);
-        assert!(bounds.x >= game.x && bounds.x + bounds.width <= game.x + game.width);
-        assert!(bounds.y >= game.y && bounds.y + bounds.height <= game.y + game.height);
-    }
 }
 
 pub(super) fn stage_table_label(stage: u8) -> String {
@@ -989,67 +943,6 @@ fn reduced_motion() -> bool {
     *REDUCED
 }
 
-pub(super) fn banner_scale(game: Bounds, panel: &super::plan::Panel) -> f32 {
-    let desired = game.height as f32 / 1080. * panel.settings.scale as f32 / 100.;
-    desired
-        .max(0.82)
-        .min(game.height as f32 * 0.8 / 540.)
-        .min((game.width - 28) as f32 / 426.)
-}
-
-fn panel_bounds(layout: &Layout) -> Bounds {
-    Bounds {
-        x: layout.x,
-        y: layout.y,
-        width: (layout.hit_w as f32 * layout.scale).round() as i32,
-        height: (layout.hit_h as f32 * layout.scale).round() as i32,
-    }
-}
-
-fn default_banner_pos(game: Bounds, panel: &super::plan::Panel, layout: &Layout, width: i32) -> (i32, i32) {
-    let bounds = panel_bounds(layout);
-    let x = match panel.settings.side {
-        crate::overlay::TftSide::Left => bounds.x + bounds.width + 14,
-        crate::overlay::TftSide::Right => bounds.x - 14 - width,
-    };
-    (x, game.y + game.height / 25)
-}
-
-fn from_offset(game: Bounds, offset: [u16; 2]) -> (i32, i32) {
-    let x = (offset[0] as i32 * game.width + super::PARTS / 2) / super::PARTS;
-    let y = (offset[1] as i32 * game.height + super::PARTS / 2) / super::PARTS;
-    (game.x + x, game.y + y)
-}
-
-pub(super) fn banner_bounds(
-    game: Bounds,
-    panel: &super::plan::Panel,
-    layout: &Layout,
-    size: (i32, i32),
-    shift: i32,
-) -> Bounds {
-    let (width, height) = size;
-    let (x, y) = match panel.settings.cheat_banner {
-        Some(offset) => from_offset(game, offset),
-        None => default_banner_pos(game, panel, layout, width),
-    };
-    let max_x = (game.x + game.width - width).max(game.x);
-    let max_y = (game.y + game.height - height).max(game.y);
-    Bounds {
-        x: x.clamp(game.x, max_x),
-        y: (y + shift).clamp(game.y, max_y),
-        width,
-        height,
-    }
-}
-
-#[derive(Clone, Copy)]
-struct BannerDrag {
-    from: (i32, i32),
-    start: (i32, i32),
-    moved: bool,
-}
-
 /// Test hooks from the app's overlay settings: fake a Cheat Code pick or a shop action.
 pub(super) enum Sim {
     Pick { tier: u8, stage: u8 },
@@ -1070,33 +963,25 @@ pub(super) struct Live {
     drawn: Option<(View, u8, Bounds, u32)>,
     /// Tier of a test pick; overrides what the screen says about the augment.
     sim: Option<u8>,
-    drag: Option<BannerDrag>,
+    input: banner::Input,
 }
 
 impl Live {
     pub(super) fn dragging(&self) -> bool {
-        self.drag.is_some()
+        self.input.dragging()
     }
-
-    #[cfg(test)]
-    pub(super) fn view_for_probe(&self, now: Instant) -> Option<View> {
-        self.tracker.view(now)
-    }
-
-    pub(super) fn reset(&mut self) {
+    pub(super) fn reset(&mut self) -> bool {
         self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
         self.drawn = None;
-        if self.drag.take().is_some() {
-            unsafe { ReleaseCapture(); }
-        }
+        let save = banner::stop(&mut self.input);
         if let Some(layer) = &mut self.layer {
             layer.hide();
         }
+        save
     }
-
-    pub(super) fn end_game(&mut self) {
+    pub(super) fn end_game(&mut self) -> bool {
         self.sim = None;
-        self.reset();
+        self.reset()
     }
 
     pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
@@ -1105,31 +990,31 @@ impl Live {
         }
     }
 
-    pub(super) fn drain_sim(&mut self, now: Instant) {
+    pub(super) fn drain_sim(&mut self, now: Instant) -> bool {
         let queued = std::mem::take(&mut *SIM.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut save = false;
         for sim in queued {
             match sim {
                 Sim::Pick { tier, stage } => {
                     self.sim = Some(tier);
-                    self.reset();
+                    save |= self.reset();
                     self.tracker.observe(Signal { stage: Some(stage), presence: Presence::Present(tier), ..Signal::default() }, now);
                 }
-                Sim::Act(action) if self.sim.is_some() =>
-                    self.tracker.observe(Signal { actions: vec![action], ..Signal::default() }, now),
+                Sim::Act(action) if self.sim.is_some() => {
+                    self.tracker.observe(Signal { actions: vec![action], ..Signal::default() }, now);
+                }
                 Sim::Act(_) => (),
-                Sim::Stop => self.end_game(),
+                Sim::Stop => save |= self.end_game(),
             }
         }
+        save
     }
 
     pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout) -> bool {
         let now = Instant::now();
         self.tracker.expire(now);
         let (Some(game), Some(view)) = (game, self.tracker.view(now)) else {
-            let save = self.drag.take().is_some_and(|drag| drag.moved);
-            if save {
-                unsafe { ReleaseCapture(); }
-            }
+            let save = banner::stop(&mut self.input);
             self.drawn = None;
             if let Some(layer) = &mut self.layer {
                 layer.hide();
@@ -1165,17 +1050,14 @@ impl Live {
             (255, 0.0, 0)
         };
         if alpha == 0 && complete {
-            let save = self.drag.take().is_some_and(|drag| drag.moved);
-            if save {
-                unsafe { ReleaseCapture(); }
-            }
+            let save = banner::stop(&mut self.input);
             if let Some(layer) = &mut self.layer {
                 layer.hide();
             }
             self.drawn = None;
             return save;
         }
-        let scale = banner_scale(game, panel);
+        let scale = banner::banner_scale(game, panel);
         let width = (426. as f32 * scale).round() as i32;
         let height = (banner_height(&view) as f32 * scale).round() as i32;
         let shift_px = (shift * scale).round() as i32;
@@ -1188,42 +1070,7 @@ impl Live {
                 }
             }
         }
-        let mut bounds = banner_bounds(game, panel, layout, (width, height), shift_px);
-        let mut save = false;
-        unsafe {
-            let mut pt = POINT::default();
-            let cursor = GetCursorPos(&mut pt) != 0;
-            let down = GetAsyncKeyState(1) < 0;
-            if self.drag.is_none() && down && cursor
-                && (bounds.x..bounds.x + bounds.width).contains(&pt.x)
-                && (bounds.y..bounds.y + bounds.height).contains(&pt.y)
-            {
-                let base = banner_bounds(game, panel, layout, (width, height), 0);
-                self.drag = Some(BannerDrag { from: (pt.x, pt.y), start: (base.x, base.y), moved: false });
-                if let Some(layer) = &self.layer {
-                    SetCapture(layer.hwnd);
-                }
-            }
-            if let Some(drag) = &mut self.drag {
-                if down && cursor {
-                    let dx = pt.x - drag.from.0;
-                    let dy = pt.y - drag.from.1;
-                    drag.moved |= dx.abs().max(dy.abs()) >= 4;
-                    if drag.moved {
-                        let max_x = (game.x + game.width - width).max(game.x);
-                        let max_y = (game.y + game.height - height).max(game.y);
-                        let x = (drag.start.0 + dx).clamp(game.x, max_x);
-                        let y = (drag.start.1 + dy).clamp(game.y, max_y);
-                        panel.settings.cheat_banner = Some(super::position(game, x, y));
-                        bounds = banner_bounds(game, panel, layout, (width, height), shift_px);
-                    }
-                } else {
-                    save = drag.moved;
-                    self.drag = None;
-                    ReleaseCapture();
-                }
-            }
-        }
+        let (bounds, save) = banner::move_banner(&mut self.input, panel, game, layout, (width, height), scale, shift_px);
         if let Some((old_view, old_alpha, old_bounds, old_frame)) = &self.drawn {
             if old_view == &view && *old_alpha == alpha && *old_bounds == bounds
                 && (!complete || *old_frame == frame_ms)

@@ -4,9 +4,16 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn enabled_for(requested: bool, debug_build: bool) -> bool {
+    super::super::vision_allowed(requested, debug_build)
+}
+
 pub(super) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("SWAPPER_TFT_VISION_DEBUG").as_deref() == Some("1".as_ref()))
+    *ENABLED.get_or_init(|| {
+        let requested = std::env::var_os("SWAPPER_TFT_VISION_DEBUG").as_deref() == Some("1".as_ref());
+        enabled_for(requested, cfg!(debug_assertions))
+    })
 }
 
 impl super::Decision {
@@ -95,6 +102,13 @@ fn save(root: &Path, crops: [GrayImage; 4], report: &serde_json::Value) -> Resul
     }
     std::fs::write(slot.join("decision.json"), serde_json::to_vec_pretty(report)?)?;
     Ok(())
+}
+
+#[test]
+fn diagnostics_never_write_in_release_builds() {
+    assert!(!enabled_for(true, false));
+    assert!(!enabled_for(false, true));
+    assert!(enabled_for(true, true));
 }
 
 #[test]
