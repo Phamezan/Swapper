@@ -389,9 +389,9 @@ impl Canvas<'_> {
         }
         if p.overview {
             if tiered && !ranked {
-                return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true));
+                return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true), provider == Source::Bamboo);
             }
-            return self.flat_overview(&rows, tiered);
+            return self.flat_overview(&rows, tiered, provider == Source::Bamboo);
         } else {
             let footer = if provider == Source::Bamboo { 34 } else { 0 };
             let per = ((self.height - list_top - footer) / 68).max(1) as usize;
@@ -415,16 +415,17 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn flat_overview(&mut self, rows: &[&Comp], badges: bool) -> Result<(), String> {
+    fn flat_overview(&mut self, rows: &[&Comp], badges: bool, credit_footer: bool) -> Result<(), String> {
         let width = self.panel.width();
-        let room = self.height - GRID_TOP - FOOTER;
+        let credit_h = if credit_footer { FOOTER } else { 0 };
+        let room = self.height - GRID_TOP - FOOTER - credit_h;
         let counts = [rows.len()];
         let (cols, pitch) = grid(&counts, room, true);
         let lines = rows.len().div_ceil(cols);
         let visible = (room / pitch).max(1) as usize;
         let skip = self.scroll_start(GRID_TOP, lines, visible);
         let first = (skip * cols).min(rows.len());
-        let take = (rows.len() - first).min(((self.height - FOOTER - GRID_TOP) / pitch).max(1) as usize * cols);
+        let take = (rows.len() - first).min(((self.height - FOOTER - credit_h - GRID_TOP) / pitch).max(1) as usize * cols);
         let left = |col: usize| 13 + (width - 26) * col as i32 / cols as i32;
         self.fill([2, GRID_TOP, width - 4, 1], LINE)?;
         for (i, row) in rows[first..first + take].iter().enumerate() {
@@ -438,14 +439,20 @@ impl Canvas<'_> {
                 self.text(b, tier, 12, true, RAIL, true)?;
             }
         }
-        let foot = self.height - FOOTER;
+        let foot = self.height - FOOTER - credit_h;
         self.fill([2, foot, width - 4, 1], LINE)?;
         let range = if take < rows.len() { format!("{}–{} of ", first + 1, first + take) } else { String::new() };
         let more = if first + take < rows.len() { " · Scroll for more ↓" } else { "" };
         self.label([15, foot, 300, FOOTER], &format!("{range}{} comps", rows.len()), 12, MUTED, false)?;
         let hint = format!("Hover for board · Click to pin{more}");
         let w = self.font()?.width(&hint, self.px(12)).map_err(|e| e.to_string())? / self.scale;
-        self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], &hint, 12, MUTED, false)
+        self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], &hint, 12, MUTED, false)?;
+        if credit_footer {
+            let credit = self.height - FOOTER;
+            self.fill([2, credit, width - 4, 1], LINE)?;
+            self.bamboo_credit(13, credit + 6)?;
+        }
+        Ok(())
     }
 
     pub(super) fn tier_edge(&self, y: i32, h: i32, tier: &str, first: bool) -> Result<(), String> {
@@ -464,10 +471,12 @@ impl Canvas<'_> {
     pub(super) fn overview<T>(
         &mut self, rows: &[T], grade: impl Fn(&T) -> &str,
         draw: impl Fn(&mut Self, &T, Box2) -> Result<(), String>,
+        credit_footer: bool,
     ) -> Result<(), String> {
         let comps = self.panel.tab == Tab::Comps;
         let width = self.panel.width();
-        let room = self.height - GRID_TOP - FOOTER;
+        let credit_h = if credit_footer { FOOTER } else { 0 };
+        let room = self.height - GRID_TOP - FOOTER - credit_h;
         let groups = || rows.chunk_by(|a, b| grade(a) == grade(b));
         let counts: Vec<_> = groups().map(|g| g.len()).collect();
         let (cols, pitch) = grid(&counts, room, comps);
@@ -483,7 +492,7 @@ impl Canvas<'_> {
             let skipped = (skip * cols).min(n);
             skip -= skipped.div_ceil(cols);
             first += skipped;
-            let take = (n - skipped).min(((self.height - FOOTER - y) / pitch) as usize * cols);
+            let take = (n - skipped).min(((self.height - FOOTER - credit_h - y) / pitch) as usize * cols);
             if take == 0 { continue; }
             let tier = grade(&group[0]);
             shown += take;
@@ -504,7 +513,7 @@ impl Canvas<'_> {
             }
             y += h;
         }
-        let foot = self.height - FOOTER;
+        let foot = self.height - FOOTER - credit_h;
         self.fill([2, foot, width-4, 1], LINE)?;
         let (noun, hint) = if comps { ("comps", "Hover for board · Click to pin") }
             else { ("augments", "Hover for details") };
@@ -513,7 +522,13 @@ impl Canvas<'_> {
         self.label([15, foot, 300, FOOTER], &format!("{range}{} {noun}", rows.len()), 12, MUTED, false)?;
         let hint = format!("{hint}{more}");
         let w = self.font()?.width(&hint, self.px(12)).map_err(|e| e.to_string())? / self.scale;
-        self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], &hint, 12, MUTED, false)
+        self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], &hint, 12, MUTED, false)?;
+        if credit_footer {
+            let credit = self.height - FOOTER;
+            self.fill([2, credit, width - 4, 1], LINE)?;
+            self.bamboo_credit(13, credit + 6)?;
+        }
+        Ok(())
     }
 
     pub(super) fn tile(&self, b: Box2, hot: bool, selected: bool, title: &str) -> Result<(), String> {
@@ -618,8 +633,8 @@ impl Canvas<'_> {
     }
 
     pub(super) fn cost_slot(&self, b: Box2, id: &str) -> Result<(), String> {
-        self.fill(b, self.cost(id))?;
-        self.icon(inset(b, 2), id)
+        self.icon(b, id)?;
+        self.fill([b[0], b[1]+b[3]-2, b[2], 2], self.cost(id))
     }
 
 }

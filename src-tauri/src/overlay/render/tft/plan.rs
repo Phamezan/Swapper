@@ -152,6 +152,7 @@ pub(super) enum Action {
     CompAugments,
     CompTabTo(CompTab),
     BambooGuideRetry,
+    BambooCredit,
     Cost(Option<u8>),
     Overview(bool),
     Provider(Source),
@@ -686,6 +687,7 @@ impl Panel {
                 self.offsets[Tab::Comps as usize] = 0;
             }
             BambooGuideRetry => self.bamboo.retry(),
+            BambooCredit => (),
             Overview(on) => {
                 if self.tab == Tab::Augments {
                     self.aug_overview = on;

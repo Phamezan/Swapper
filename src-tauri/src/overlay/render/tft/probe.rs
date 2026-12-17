@@ -4352,7 +4352,7 @@ fn item_users_preview_probe() {
 #[test]
 #[ignore = "Off-screen D2D preview of Bamboo comps and the comp Items and tips tab"]
 fn comp_items_tips_preview_probe() {
-    use super::bamboo::GuideStatus;
+    use super::bamboo::{row_items, GuideStatus, ItemsTipsView, ROW_LABELS};
     use super::plan::CompTab;
     let out = std::path::PathBuf::from(
         std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
@@ -4407,86 +4407,140 @@ fn comp_items_tips_preview_probe() {
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
     };
+    let wheel_down = |r: &mut Renderer, p: &mut Panel, input: &mut Input| {
+        let before = p.offsets[Tab::Comps as usize];
+        unsafe {
+            assert_ne!(PostMessageW(r.hwnd, WM_MOUSEWHEEL, (0xff88u32 << 16) as usize, 0), 0);
+        }
+        assert!(input.poll(r.hwnd, p, game));
+        present(r, p, input, game).unwrap();
+        assert!(p.offsets[Tab::Comps as usize] > before);
+    };
+    let renderable = |view: &ItemsTipsView| {
+        view.columns.iter().any(|column| {
+            (0..ROW_LABELS.len()).any(|key| !row_items(column.items.as_ref(), key).is_empty())
+        })
+    };
 
-    // Bamboo as the sixth source in the Comps tab.
+    // Bamboo as the sixth source in the Comps tab, list and grid modes.
     p.act(Action::Open(Tab::Comps), None, false);
     p.act(Action::Provider(Source::Bamboo), None, false);
     input.hover = None;
     save("comps-bamboo-100", &mut r, &p, &mut input);
-
-    // A comp from another source with the Items and tips tab present, preferring the JAXDD fixture shape.
-    let mut candidates: Vec<_> = p
-        .comps
-        .iter()
-        .filter(|c| c.source != Source::Bamboo)
-        .filter_map(|c| {
-            let view = p.items_tips_view(c);
-            if !view.visible || view.columns.is_empty() {
-                return None;
-            }
-            let score = view.columns.len() * 100 + view.tips.len() * 10;
-            Some((c.clone(), score))
-        })
-        .collect();
-    candidates.sort_by_key(|(c, score)| {
-        let preferred = c.name.to_ascii_lowercase().contains("jaxdd") || c.id.contains("jaxdd");
-        (std::cmp::Reverse((preferred as usize) * 10000 + score), c.id.clone())
-    });
-    assert!(!candidates.is_empty(), "an Items and tips comp from another source");
-    let mut chosen = None;
-    for (comp, _) in &candidates {
-        p.act(Action::Open(Tab::Comps), None, false);
-        p.act(Action::Provider(comp.source), None, false);
-        p.act(Action::CompDetail(Some(comp.id.clone())), None, false);
-        p.act(Action::CompTabTo(CompTab::Items), None, false);
-        present(&mut r, &p, &mut input, game).unwrap();
-        if input.scroll_limit > 0 {
-            chosen = Some(comp.clone());
-            break;
-        }
-    }
-    let target = chosen.unwrap_or_else(|| candidates[0].0.clone());
-    p.act(Action::Open(Tab::Comps), None, false);
-    p.act(Action::Provider(target.source), None, false);
-    p.act(Action::CompDetail(Some(target.id.clone())), None, false);
-    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::Provider(Source::Bamboo)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::BambooCredit));
+    p.act(Action::Overview(true), None, false);
     input.hover = None;
-    save("comp-items-tips-100", &mut r, &p, &mut input);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)));
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
-    assert!(input.scroll_limit > 0, "Items and tips content should scroll");
+    save("comps-bamboo-grid-100", &mut r, &p, &mut input);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::BambooCredit));
+    p.act(Action::Overview(false), None, false);
 
-    p.act(Action::CompTabTo(CompTab::Guide), None, false);
-    save("comp-guide-tab-100", &mut r, &p, &mut input);
-    p.act(Action::CompTabTo(CompTab::Items), None, false);
-    present(&mut r, &p, &mut input, game).unwrap();
-    p.offsets[Tab::Comps as usize] = input.scroll_limit.max(1) / 2 + 1;
-    save("comp-items-tips-scrolled-100", &mut r, &p, &mut input);
-    p.offsets[Tab::Comps as usize] = 0;
-    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 80, ..Default::default() });
-    save("comp-items-tips-80", &mut r, &p, &mut input);
-    assert!(input.scroll_limit > 0, "Items and tips content should scroll at 80");
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
-
-    // Loading and failed states on a Bamboo comp, whose own columns keep the tab visible.
-    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    // One Bamboo comp for loaded, scrolled, 80%, loading and failed states.
     let bamboo = p
         .comps
         .iter()
-        .find(|c| c.source == Source::Bamboo && !p.items_tips_view(c).columns.is_empty())
-        .expect("a Bamboo comp with itemization columns")
-        .id
+        .filter(|c| c.source == Source::Bamboo)
+        .filter(|c| renderable(&p.items_tips_view(c)))
+        .max_by_key(|c| {
+            let view = p.items_tips_view(c);
+            let rows: usize = view
+                .columns
+                .iter()
+                .map(|column| {
+                    (0..ROW_LABELS.len())
+                        .filter(|&key| !row_items(column.items.as_ref(), key).is_empty())
+                        .count()
+                })
+                .sum();
+            view.columns.len() * 1000 + view.tips.len() * 100 + rows
+        })
+        .expect("a Bamboo comp with itemization rows")
         .clone();
     p.act(Action::Open(Tab::Comps), None, false);
     p.act(Action::Provider(Source::Bamboo), None, false);
-    p.act(Action::CompDetail(Some(bamboo)), None, false);
+    p.act(Action::CompDetail(Some(bamboo.id.clone())), None, false);
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    input.hover = None;
+    save("comp-items-tips-bamboo-100", &mut r, &p, &mut input);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Items)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
+    assert!(input.scroll_limit > 0, "Items and tips content should scroll");
+
+    // Wheel input to the footer, then check the credit and final rows are hit-testable.
+    let mut guard = 0;
+    while p.offsets[Tab::Comps as usize] < input.scroll_limit && guard < 100 {
+        wheel_down(&mut r, &mut p, &mut input);
+        guard += 1;
+    }
+    assert_eq!(p.offsets[Tab::Comps as usize], input.scroll_limit);
+    let view = p.items_tips_view(&bamboo);
+    save("comp-items-tips-bamboo-scrolled-100", &mut r, &p, &mut input);
+    assert!(p.offsets[Tab::Comps as usize] == input.scroll_limit);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::BambooCredit));
+    if let Some(column) = view.columns.last() {
+        if let Some(key) = (0..ROW_LABELS.len()).rev().find(|&key| !row_items(column.items.as_ref(), key).is_empty()) {
+            if let Some(id) = row_items(column.items.as_ref(), key).last() {
+                assert!(
+                    input.hits.iter().any(|(_, a)| *a == Action::Detail(id.clone())),
+                    "last row item {id} should be visible and hit-testable"
+                );
+            }
+        }
+    }
+    if let Some(tip) = view.tips.last() {
+        if let Some(subject) = tip.subject.as_deref().filter(|subject| !subject.is_empty()) {
+            assert!(input.hits.iter().any(|(_, a)| *a == Action::Detail(subject.to_owned())));
+        }
+    }
+
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 80, ..Default::default() });
+    input.hover = None;
+    save("comp-items-tips-bamboo-80", &mut r, &p, &mut input);
+    assert!(input.scroll_limit > 0, "Items and tips content should scroll at 80");
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
+
+    // One non-Bamboo comp with the tab present.
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let academy = p
+        .comps
+        .iter()
+        .filter(|c| c.source == Source::TftAcademy)
+        .filter(|c| {
+            let view = p.items_tips_view(c);
+            view.visible && renderable(&view)
+        })
+        .max_by_key(|c| {
+            let view = p.items_tips_view(c);
+            view.columns.len() * 100 + view.tips.len() * 10
+        })
+        .expect("a TFT Academy comp with the Items and tips tab")
+        .clone();
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Provider(Source::TftAcademy), None, false);
+    p.act(Action::CompDetail(Some(academy.id.clone())), None, false);
+    p.act(Action::CompTabTo(CompTab::Items), None, false);
+    input.hover = None;
+    save("comp-items-tips-academy-100", &mut r, &p, &mut input);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
+
+    // Same Bamboo comp in loading and failed states.
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Provider(Source::Bamboo), None, false);
+    p.act(Action::CompDetail(Some(bamboo.id.clone())), None, false);
     p.act(Action::CompTabTo(CompTab::Items), None, false);
     p.bamboo.set_status(GuideStatus::Loading);
     input.hover = None;
-    save("comp-items-tips-loading-100", &mut r, &p, &mut input);
+    save("comp-items-tips-bamboo-loading-100", &mut r, &p, &mut input);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Items)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompDetail(None)));
     p.bamboo.set_status(GuideStatus::Failed);
-    save("comp-items-tips-failed-100", &mut r, &p, &mut input);
+    save("comp-items-tips-bamboo-failed-100", &mut r, &p, &mut input);
     assert!(input.hits.iter().any(|(_, a)| *a == Action::BambooGuideRetry));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)));
 }
 
 #[cfg(feature = "d2d")]

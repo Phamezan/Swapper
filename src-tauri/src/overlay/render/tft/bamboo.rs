@@ -196,6 +196,9 @@ pub(super) fn matching_tips<'a>(
             let (Some(subject), Some(kind)) = (tip.subject.as_deref(), tip.kind) else {
                 return false;
             };
+            if subject.trim().is_empty() {
+                return false;
+            }
             match kind {
                 TipKind::Unit => units.contains(subject),
                 TipKind::Item => items.contains(subject),
@@ -300,7 +303,7 @@ pub(super) struct ItemsTipsView {
 }
 
 pub(super) fn items_tips_view(comp: &Comp, state: &BambooState) -> ItemsTipsView {
-    let own = comp.source == Source::Bamboo;
+    let own = has_bamboo_data(comp);
     let guide = state.guide.as_ref();
     let columns = if own {
         bamboo_columns(comp)
@@ -317,7 +320,10 @@ pub(super) fn items_tips_view(comp: &Comp, state: &BambooState) -> ItemsTipsView
                 .collect()
         })
         .unwrap_or_default();
-    let visible = !columns.is_empty() || !tips.is_empty();
+    let has_rows = columns.iter().any(|column| {
+        (0..ROW_LABELS.len()).any(|key| !row_items(column.items.as_ref(), key).is_empty())
+    });
+    let visible = state.status != GuideStatus::Ready || has_rows || !tips.is_empty();
     ItemsTipsView {
         columns,
         tips,
@@ -502,7 +508,11 @@ mod tests {
             tip("Items", "table item", "TableItem", "item", "7"),
             tip("Items", "held item", "HeldItem", "item", "8"),
             tip("Items", "unshown item", "UnshownItem", "item", "9"),
-            tip("Traits", "trait tip", "SomeTrait", "trait", "10")
+            tip("Traits", "trait tip", "SomeTrait", "trait", "10"),
+            json!({ "category": "Units", "text": "missing subject", "kind": "unit", "date": "11" }),
+            tip("Units", "empty subject", "", "unit", "12"),
+            tip("Units", "blank subject", "   ", "unit", "13"),
+            json!({ "category": "Units", "text": "missing kind", "subject": "carry", "date": "14" })
         ]))
         .unwrap();
         let kept: Vec<&str> = matching_tips(&tips, &c, &columns)
@@ -516,12 +526,16 @@ mod tests {
     }
 
     #[test]
-    fn items_and_tips_tab_is_hidden_without_columns_or_tips() {
+    fn items_and_tips_tab_is_hidden_only_when_loaded_and_nothing_is_renderable() {
         let mut p = Panel::default();
         let other = comp(json!({ "units": [unit("carry", &["A", "B"])] }));
-        assert!(!p.items_tips_view(&other).visible);
+        assert!(p.items_tips_view(&other).visible, "loading shows the tab");
         p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new() });
-        assert!(!p.items_tips_view(&other).visible);
+        assert!(!p.items_tips_view(&other).visible, "ready with nothing to show hides it");
+        p.bamboo.set_status(GuideStatus::Failed);
+        assert!(p.items_tips_view(&other).visible, "failed shows the failed line and retry");
+        p.bamboo.set_status(GuideStatus::Loading);
+        assert!(p.items_tips_view(&other).visible, "loading shows the loading line");
 
         let bamboo = comp(json!({
             "source": "Bamboo",
@@ -529,17 +543,35 @@ mod tests {
             "itemizations": { "main": { "best": ["Sword"] } }
         }));
         assert!(p.items_tips_view(&bamboo).visible);
+        let role_only = comp(json!({
+            "source": "Bamboo",
+            "main_champion": "main",
+            "itemizations": { "main": {} }
+        }));
         let bare_bamboo = comp(json!({ "source": "Bamboo" }));
-        p.bamboo.set_status(GuideStatus::Loading);
-        assert!(!p.items_tips_view(&bare_bamboo).visible);
-        p.bamboo.set_status(GuideStatus::Failed);
-        assert!(!p.items_tips_view(&bare_bamboo).visible);
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new() });
+        assert!(!p.items_tips_view(&role_only).visible, "role-only column does not count");
+        assert!(!p.items_tips_view(&bare_bamboo).visible, "Bamboo without data uses champion lists");
 
+        p.bamboo.set_status(GuideStatus::Failed);
+        assert!(p.items_tips_view(&role_only).visible);
         let with_columns = champion_items(json!({
             "carry": { "role": "Attack Marksman", "best": ["Sword"] }
         }));
         p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: with_columns });
         assert!(p.items_tips_view(&other).visible);
+        let bamboo_with_champion_list = comp(json!({
+            "source": "Bamboo",
+            "main_champion": "carry",
+            "units": [unit("carry", &[])]
+        }));
+        p.bamboo.set_guide(BambooGuide {
+            tips: vec![],
+            champion_items: champion_items(json!({
+                "carry": { "role": "Attack Marksman", "best": ["Sword"] }
+            })),
+        });
+        assert!(p.items_tips_view(&bamboo_with_champion_list).visible);
     }
 
     #[test]
