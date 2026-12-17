@@ -42,7 +42,7 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
   const [iconFailed, setIconFailed] = useState(false);
   const cost = assets?.champion_costs[id];
   const traits = Object.keys(assets?.champion_traits?.[id] ?? {});
-  const recommended = (card?.recommended ?? []).slice(0, 12);
+  const recommended = [...new Set(card?.recommended)].slice(0, 12);
   const showAbility = Boolean(card?.ability_name) || Boolean(card?.ability);
   const showIcon = Boolean(card?.ability_icon) && !iconFailed;
   const mana = manaLabel(card?.mana_start, card?.mana);

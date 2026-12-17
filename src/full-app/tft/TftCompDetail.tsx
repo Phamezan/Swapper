@@ -494,7 +494,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   const showTabs = hasAugments || hasBamboo;
   const tabs: { id: "plan" | "augments" | "items"; label: string }[] = [
     { id: "plan", label: "Board and plan" },
-    ...(hasAugments ? [{ id: "augments" as const, label: `Augments · ${totalAugments}` }] : []),
+    ...(hasAugments ? [{ id: "augments" as const, label: "Augments" }] : []),
     ...(hasBamboo ? [{ id: "items" as const, label: "Items and tips" }] : []),
   ];
   const tabBase = useId();
