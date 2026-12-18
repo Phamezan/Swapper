@@ -204,7 +204,6 @@
 
 @media (max-height: 900px) {
   .tft-pn .pn-hero-stage { min-height: 144px; }
-  .tft-pn .pn-hero-backdrop { height: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

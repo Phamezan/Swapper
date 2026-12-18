@@ -147,9 +147,16 @@
   .mv-table:not(.is-wide).has-result { --mv-cols: var(--mv-thumb) minmax(190px, 1fr) 150px 96px 68px; }
   .mv-vod-row { min-height: 72px; }
 }
+/* The wide table's minimum tracks need 886px with the thumbnail; drop it so Result stays visible. */
+@container matchup-vods (max-width: 886px) {
+  .mv-table.is-wide { --mv-cols: minmax(190px, 1fr) minmax(160px, .65fr) 150px 96px; }
+  .mv-table.is-wide.has-result { --mv-cols: minmax(190px, 1fr) minmax(160px, .65fr) 150px 96px 68px; }
+  .mv-table.is-wide .mv-thumb, .mv-table.is-wide .mv-vod-head > span:first-child { display: none; }
+}
 @container matchup-vods (max-width: 760px) {
-  .mv-table { --mv-thumb: 96px; --mv-gap: 12px; --mv-cols: var(--mv-thumb) minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px; }
-  .mv-table.has-result { --mv-cols: var(--mv-thumb) minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px 56px; }
+  .mv-table { --mv-thumb: 96px; --mv-gap: 12px; }
+  .mv-table.is-wide { --mv-cols: minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px; }
+  .mv-table.is-wide.has-result { --mv-cols: minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px 56px; }
   .mv-table:not(.is-wide) { --mv-cols: var(--mv-thumb) minmax(0, 1fr) 44px 64px; }
   .mv-table:not(.is-wide).has-result { --mv-cols: var(--mv-thumb) minmax(0, 1fr) 44px 64px 56px; }
   .mv-vod-head, .mv-vod-row { padding: 0 16px 0 8px; }
@@ -167,8 +174,6 @@
   .mv-row-photo, .mv-row-initials { display: none; }
 }
 @container matchup-vods (max-width: 560px) {
-  .mv-table { --mv-cols: minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px; }
-  .mv-table.has-result { --mv-cols: minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px 56px; }
   .mv-table:not(.is-wide) { --mv-cols: minmax(0, 1fr) 44px 64px; }
   .mv-table:not(.is-wide).has-result { --mv-cols: minmax(0, 1fr) 44px 64px 56px; }
   .mv-thumb, .mv-vod-head > span:first-child { display: none; }
