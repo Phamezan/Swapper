@@ -175,6 +175,8 @@ async function main() {
     task.catch(() => {});
   });
   for (const method of ["Page.enable", "Runtime.enable", "Network.enable"]) await cdp.send(method);
+  // First-run tips (PuffballHint) would cover the title bar in every shot; mark them dismissed before each page loads.
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `for (const id of ["titlebar-client-dock", "accounts-launch-target"]) localStorage.setItem("swapper.hint." + id, "1");` });
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "http*" }] });
   let recording = null;
   cdp.on("Network.requestWillBeSent", ({ request }) => { if (recording) recording.add(request.url); });
