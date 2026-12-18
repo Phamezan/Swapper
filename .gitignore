@@ -29,8 +29,6 @@ dist-ssr
 # Local design and research material, not shipped
 docs/wireframes/
 docs/screenshots/
-scripts/screenshots.mjs
-scripts/screenshot-scenes.mjs
 guides-stats-research.md
 
 # Local-only research with private account data
