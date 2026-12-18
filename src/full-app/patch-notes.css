@@ -144,7 +144,3 @@
 .pn-hero-kicker { color: var(--ui-brand); font-size: 12px; font-weight: 650; text-shadow: 0 2px 12px rgb(0 0 0 / .8); }
 .pn-hero-number strong { font-size: clamp(54px, 5.4vw, 84px); font-weight: 850; letter-spacing: -.035em; line-height: .95; font-variant-numeric: tabular-nums; text-shadow: 0 6px 28px rgb(0 0 0 / .75); }
 @media (prefers-reduced-motion: reduce) { .pn-hero-backdrop, .pn-page .pn-patch-tab, .pn-patch-tab-thumb-img { animation: none; transition: none; } }
-@media (max-height: 900px) {
-  .pn-hero-stage { min-height: 144px; }
-  .pn-hero-number strong { display: none; }
-}
