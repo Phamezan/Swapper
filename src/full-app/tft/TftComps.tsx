@@ -128,7 +128,7 @@ function VariantPopover({ group, assets, activeId, showTier = true, onPick }: { 
         const vTier = tierGroup(variant);
         return <button key={variant.id} type="button" className="tft-var-row" data-tier={showTier ? vTier : undefined} aria-pressed={variant.id === activeId}
           onClick={() => { onPick(variant.id); setOpen(false); }}>
-          {showTier && <i aria-label={vTier === "X" ? "Situational" : `${vTier} tier`}>{vTier}</i>}
+          {showTier && <i aria-label={tierLabel(vTier, variant.source)}>{vTier}</i>}
           <span>{variant.name}</span>
           <span className="tft-var-carries" aria-hidden>
             {carries(variant).map(unit => <b key={unit.api_name}
@@ -219,7 +219,7 @@ function CompChip({ group, assets, fit, fitNote, showTier = true, onOpen }: { gr
       {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
       <span className="tft-chip-name">{comp.name}</span>
       <CompChangeChip comp={comp} />
-      {showTier && <i data-tier={tier}>{tier === "X" ? "X" : tier}</i>}
+      {showTier && <i data-tier={tier} aria-label={tierLabel(tier, comp.source)}>{tier}</i>}
     </button>;
     return fitNote ? <Tooltip label={fitNote}>{button}</Tooltip> : button;
   }
@@ -228,7 +228,7 @@ function CompChip({ group, assets, fit, fitNote, showTier = true, onOpen }: { gr
     {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
     <span className="tft-chip-name">{comp.name}</span>
     <CompChangeChip comp={comp} />
-    {showTier && <i data-tier={tier}>{tier === "X" ? "X" : tier}</i>}
+    {showTier && <i data-tier={tier} aria-label={tierLabel(tier, comp.source)}>{tier}</i>}
   </button>;
 
   return <div className="tft-chip-family" data-open={open || undefined} data-tft-group={comp.id} data-fit={fit}>
@@ -245,7 +245,7 @@ function CompChip({ group, assets, fit, fitNote, showTier = true, onOpen }: { gr
       {extraVariants.map(variant => {
         const vTier = tierGroup(variant);
         return <button key={variant.id} type="button" className="tft-chip-sub" data-tier={showTier ? vTier : undefined} onClick={() => onOpen(variant)}>
-          {showTier && <i data-tier={vTier}>{vTier}</i>}
+          {showTier && <i data-tier={vTier} aria-label={tierLabel(vTier, variant.source)}>{vTier}</i>}
           <span className="tft-chip-sub-body">
             <span className="tft-chip-sub-name">{variant.name}</span>
             <VariantDiffChips base={comp} variant={variant} assets={assets} />

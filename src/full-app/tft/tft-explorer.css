@@ -74,6 +74,10 @@
 /* Question builder rail */
 .xp-body { display: grid; gap: 14px; min-width: 0; }
 .xp-question { position: relative; display: grid; gap: 10px; align-items: start; align-content: start; min-width: 0; }
+.xp-question-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.xp-question-meta > .xp-target { flex: 1 1 320px; min-width: 0; }
+.xp-question-meta > .xp-exclusions { flex: 0 1 auto; min-width: 0; }
+.xp-question-meta > .xp-exclusions:is(:only-child, :has(.xp-exclusions-list)) { flex: 1 1 100%; }
 .xp-builder-panel, .xp-exclusions {
   display: flex; flex-direction: column; gap: 10px; min-width: 0;
   padding: 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1);
@@ -325,6 +329,7 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
   .xp-cost > span { padding-top: 14px; }
   .xp-body { grid-template-columns: 296px minmax(0, 1fr); gap: 16px; }
   .xp-question { position: sticky; top: 12px; align-self: start; }
+  .xp-term-head .xp-unit-controls { order: 1; flex: 1 0 100%; }
   .xp-terms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .xp-traits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

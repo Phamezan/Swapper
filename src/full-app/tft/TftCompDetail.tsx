@@ -18,7 +18,7 @@ import {
 } from "./bambooModel";
 import { loadBambooGuide } from "./tftGuideData";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup,
+  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel,
   type Asset, type Assets, type BambooChampionItems, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
@@ -414,11 +414,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
 }) {
   const tier = tierGroup(comp);
-  const tierText = comp.tier
-    ? comp.tier.toUpperCase() === "X"
-      ? comp.source === "Experimental" ? "Experimental" : "Situational"
-      : `${comp.tier} tier`
-    : null;
+  const tierText = comp.tier ? tierLabel(tier, comp.source) : null;
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
   const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
   const carryBuilds = carryBuildOptions(comp);
@@ -525,7 +521,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         const letter = tierGroup(variant);
         return <Button key={variant.id} type="button" variant="ghost" className="tft-button tft-variant" data-tier={letter}
           aria-pressed={variant.id === comp.id} onClick={() => { if (variant.id !== comp.id) onOpen(variant); }}>
-          <i data-tier={letter}>{letter}</i>{variant.name}
+          <i data-tier={letter} aria-label={tierLabel(letter, variant.source)}>{letter}</i>{variant.name}
         </Button>;
       })}
     </div>}

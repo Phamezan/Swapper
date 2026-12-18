@@ -138,6 +138,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
   const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
+  const hasUnitTarget = question.terms.some(term => term.kind === "unit" && !term.not);
   const positive = question.terms.filter(term => !term.not);
   let unitIndex = 0;
   const termNodes = positive.map(term => {
@@ -201,10 +202,12 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           </header>
           <ExplorerSearch assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onPick={add} />
           {termNodes.length > 0 && <ul className="xp-terms" aria-label="Conditions">{termNodes}</ul>}
-          {question.terms.some(term => term.kind === "unit" && !term.not) && <ItemTargetRow question={question} target={effectiveTarget} assets={assets}
-            onChange={next => setState(last => ({ ...last, target: next }))} />}
         </section>
-        {question.terms.length > 0 && <ExclusionsPanel question={question} assets={assets} onChange={change} />}
+        {(hasUnitTarget || question.terms.length > 0) && <div className="xp-question-meta">
+          {hasUnitTarget && <ItemTargetRow question={question} target={effectiveTarget} assets={assets}
+            onChange={next => setState(last => ({ ...last, target: next }))} />}
+          {question.terms.length > 0 && <ExclusionsPanel question={question} assets={assets} onChange={change} />}
+        </div>}
       </div>
 
       <div className="xp-answer" aria-busy={busy}>

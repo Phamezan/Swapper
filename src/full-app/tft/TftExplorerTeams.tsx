@@ -9,7 +9,7 @@ import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
 import { pickLevelAdd, type LevelPick } from "./levelAdds";
 import {
-  assetName, buildItems, compGroups, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, traitRows,
+  assetName, buildItems, compGroups, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
   type Assets, type Comp, type Unit,
 } from "./model";
 import { loadGuideComps, loadTftCompDetail } from "./tftGuideData";
@@ -102,7 +102,7 @@ function TeamRow({ comp, assets, question, pinned, busy, onOpen, onPin, extra }:
   const boardIds = useMemo(() => board.map(unit => unit.api_name), [board]);
   return <li className="xp-team-row" data-tft-row={comp.id}>
     <div className="xp-team-row-head">
-      <i data-tier={tier} aria-label={tier === "X" ? "Situational" : `${tier} tier`}>{tier}</i>
+      <i data-tier={tier} aria-label={tierLabel(tier, comp.source)}>{tier}</i>
       <strong className="xp-team-name">{comp.name}</strong>
       {extra > 0 && <span className="xp-team-variants">+{extra}</span>}
       <Playstyle comp={comp} />
