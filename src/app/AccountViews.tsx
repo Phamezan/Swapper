@@ -276,10 +276,6 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                                       onClick={() => void switchToAccount(account.id, false, target)}
                                     >
                                       <GameEmblem target={target} />
-                                      <span className="account-launch-label" aria-hidden>
-                                        <b>{action}</b>
-                                        <small>{gameName}</small>
-                                      </span>
                                     </motion.button>
                                   </Tooltip>
                                 );
