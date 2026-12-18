@@ -365,7 +365,8 @@ test("Apply all explicitly writes the displayed spell pair with automatic spells
   await button(h, "Apply all").props.onClick(); await h.flush();
   const writes = h.calls.filter(c => c.name === "apply_spell").map(c => c.args);
   assert.deepEqual(writes, [{ slot: "d", spellId: 12 }, { slot: "f", spellId: 4 }]);
-  const shown = nodes(h.tree()).filter(n => n.props?.mode === "desktop" && [4, 12].includes(n.props?.id)).map(n => n.props.id);
+  const sheet = nodes(h.tree()).find(n => n.props?.className?.includes("cs-sheet"));
+  const shown = nodes(sheet).filter(n => n.props?.mode === "desktop" && [4, 12].includes(n.props?.id)).map(n => n.props.id);
   assert.deepEqual(shown, [12, 4]);
 });
 test("Apply all reports a spell failure", async () => {
@@ -548,6 +549,18 @@ test("BuildPanel shows a skeleton, not 'unavailable', while the build loads", as
   assert.ok(!textOf(h.tree()).includes("Build unavailable"));
   h.render({ ...props, loading: false });
   assert.ok(textOf(h.tree()).includes("Build unavailable"));
+});
+
+test("draft brief uses the real core length and labels fallback items as Core path", async () => {
+  const items = [{ id: 6692, name: "Eclipse" }, { id: 3071, name: "Black Cleaver" }, { id: 6333, name: "Death's Dance" }];
+  const testBrief = async coreLen => {
+    const { h } = panel({ build: { ...build(), items: { ...itemBuild(), items, coreLen } } });
+    await h.flush();
+    const brief = nodes(h.tree()).find(n => n.props?.className === "cs-draft-brief");
+    return { label: nodes(brief).filter(n => n.type === "h4").map(textOf).at(-1), items: nodes(brief).filter(n => n.props?.kind === "item").map(n => n.props.id) };
+  };
+  assert.deepEqual(await testBrief(0), { label: "Core path", items: items.map(item => item.id) });
+  assert.deepEqual(await testBrief(1), { label: "Core", items: [items[0].id] });
 });
 
 

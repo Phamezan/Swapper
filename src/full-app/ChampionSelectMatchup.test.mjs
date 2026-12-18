@@ -61,3 +61,23 @@ test("general guides are labelled and omit the matchup outlook", () => {
   assert.equal(nodes(h.tree).some(n => n.props.className === "cs-guide-difficulty" || n.props.className === "cs-guide-outlook"), false);
   assert.equal(nodes(h.tree).find(n => n.type === "shared-summary").props.guide, general);
 });
+
+test("opening the compact guide scrolls just enough for the first tip and keeps focus", () => {
+  const h = render({ guide: ahriVsZed, record: null, abilities: {} });
+  assert.equal(typeof h.tree.props.onToggle, "function");
+  const scrolled = [], focused = [];
+  const tip = { scrollIntoView: options => scrolled.push(options) };
+  const summary = { scrollIntoView: options => scrolled.push(options), focus: options => focused.push(options) };
+  const make = open => ({
+    open,
+    querySelector: selector => selector === ":scope > summary" ? summary : selector === ".mg-tips > li" ? tip : null,
+    ownerDocument: { activeElement: summary },
+    contains: element => element === summary,
+  });
+  h.tree.props.onToggle({ currentTarget: make(true) });
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+  h.tree.props.onToggle({ currentTarget: make(false) });
+  assert.equal(scrolled.length, 1, "a closed guide does nothing");
+  assert.equal(focused.length, 1);
+});

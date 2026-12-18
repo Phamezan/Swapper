@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, SyntheticEvent } from "react";
 import type { ChampionOption } from "../runes/types";
 import type { RunesPanelProps } from "../runes/RunesPanelProps";
 import { MatchupGuideSummary } from "./MatchupGuideSummary";
@@ -6,6 +6,20 @@ import { useMatchupGuide } from "./useMatchupGuide";
 import { useChampionArt } from "./art";
 import { GuideAuthorCredits } from "./MatchupGuideContent";
 import { Tooltip } from "./ui/Tooltip";
+
+function keepGuideInView(event: SyntheticEvent<HTMLDetailsElement>) {
+  const details = event.currentTarget;
+  if (!details.open) return;
+  const reveal = () => {
+    const summary = details.querySelector<HTMLElement>(":scope > summary");
+    if (!summary) return;
+    const firstTip = details.querySelector<HTMLElement>(".mg-tips > li");
+    (firstTip ?? summary).scrollIntoView?.({ block: "nearest" });
+    summary.focus({ preventScroll: true });
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(reveal);
+  else reveal();
+}
 
 export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOpenMatchupGuide }: {
   champion: ChampionOption; enemyId: number; enemyName: string; lane: string;
@@ -21,7 +35,7 @@ export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOp
   </span>;
   if (!guide) return <div className="cs-guide-record-only">{recordLine}</div>;
   const general = guide.enemy === undefined;
-  return <details className="cs-matchup-guide" style={splash ? { "--guide-art": `url("${splash}")` } as CSSProperties : undefined}>
+  return <details className="cs-matchup-guide" onToggle={keepGuideInView} style={splash ? { "--guide-art": `url("${splash}")` } as CSSProperties : undefined}>
     <summary>
       <span className="cs-guide-main">
         <span className="cs-guide-heading">{general
