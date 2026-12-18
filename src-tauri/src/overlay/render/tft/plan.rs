@@ -10,6 +10,8 @@ pub(super) struct SavedPlan {
     pub edited: bool,
     #[serde(default)]
     pub folded: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smeech_pick: Option<String>,
 }
 
 const PLAN_FILE: &str = "tft-planner.json";
@@ -172,6 +174,10 @@ pub(super) enum Action {
     HoldItem(String),
     ClearHeld,
     CarryAlt(String, bool),
+    SmeechMode(bool),
+    SmeechPick(String),
+    SmeechFilter(u8),
+    SmeechPage(usize),
 }
 
 #[derive(Default)]
@@ -211,6 +217,10 @@ pub(super) struct Panel {
     pub item_family: ItemFamily,
     pub held_items: HeldItems,
     pub alt_carries: BTreeSet<String>,
+    pub smeech_mode: bool,
+    pub smeech_pick: Option<String>,
+    pub smeech_filter: u8,
+    pub smeech_page: usize,
     pub offsets: [usize; 6],
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
@@ -370,6 +380,7 @@ impl Panel {
             units: self.units.clone(),
             edited: self.edited,
             folded: Some(self.folded),
+            smeech_pick: self.smeech_pick.clone(),
         }
     }
 
@@ -378,7 +389,7 @@ impl Panel {
             return;
         };
         let path = root.join(PLAN_FILE);
-        if self.units.is_empty() && self.pin.is_none() && !self.edited {
+        if self.units.is_empty() && self.pin.is_none() && !self.edited && self.smeech_pick.is_none() {
             let _ = std::fs::remove_file(path);
             return;
         }
@@ -424,6 +435,10 @@ impl Panel {
         self.query.clear();
         self.units.clear();
         self.alt_carries.clear();
+        self.smeech_mode = false;
+        self.smeech_pick = None;
+        self.smeech_filter = 0;
+        self.smeech_page = 0;
         true
     }
 
@@ -444,12 +459,13 @@ impl Panel {
         let Ok(saved) = serde_json::from_slice::<SavedPlan>(&bytes) else {
             return false;
         };
-        if saved.units.is_empty() && saved.pin.is_none() && !saved.edited {
+        if saved.units.is_empty() && saved.pin.is_none() && !saved.edited && saved.smeech_pick.is_none() {
             return false;
         }
         self.pin = saved.pin;
         self.units = saved.units;
         self.edited = saved.edited;
+        self.smeech_pick = saved.smeech_pick;
         if let Some(folded) = saved.folded {
             self.folded = folded;
         }
@@ -734,6 +750,11 @@ impl Panel {
             }
             Component(id) => self.component = Some(id),
             Clear => {
+                if self.smeech_mode {
+                    self.smeech_pick = None;
+                    self.reset_until = None;
+                    return;
+                }
                 let now = std::time::Instant::now();
                 if self.reset_until.take().is_none_or(|t| now >= t) {
                     self.reset_until = Some(now + std::time::Duration::from_secs(3));
@@ -784,6 +805,21 @@ impl Panel {
                     self.alt_carries.remove(&id);
                 }
             }
+            SmeechMode(on) => {
+                if self.smeech_mode != on {
+                    self.smeech_mode = on;
+                    self.reset_until = None;
+                }
+            }
+            SmeechPick(id) => self.smeech_pick = Some(id),
+            SmeechFilter(min) => {
+                self.smeech_filter = match min {
+                    3 | 5 | 7 => min,
+                    _ => 0,
+                };
+                self.smeech_page = 0;
+            }
+            SmeechPage(page) => self.smeech_page = page,
             Open(tab) => {
                 self.close_item_page();
                 self.item_slot = None;
@@ -1360,6 +1396,28 @@ mod tests {
         assert!(auto.guide.is_none());
         assert!(!auto.folded);
         assert_eq!(auto.units.len(), 2);
+    }
+
+    #[test]
+    fn smeech_clear_pick_leaves_the_plan_untouched() {
+        let mut p = Panel::default();
+        p.act(Add("a".into()), Some(4), false);
+        p.act(Cell(4), None, false);
+        p.starred.insert("a".into(), 2);
+        let before = p.units.clone();
+        p.smeech_mode = true;
+        p.smeech_pick = Some("board".into());
+        p.smeech_filter = 5;
+        p.smeech_page = 2;
+        p.act(SmeechMode(false), None, false);
+        assert_eq!((p.units.clone(), p.smeech_mode, p.smeech_pick.clone()), (before.clone(), false, Some("board".into())));
+        p.act(SmeechMode(true), None, false);
+        p.act(Clear, None, false);
+        assert!(p.smeech_pick.is_none());
+        assert_eq!(p.units, before);
+        assert_eq!(p.units[0].stars, Some(3));
+        assert_eq!(p.smeech_filter, 5);
+        assert_eq!(p.smeech_page, 2);
     }
 
     #[test]

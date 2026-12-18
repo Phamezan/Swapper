@@ -8,6 +8,7 @@ mod item_users;
 mod native;
 mod paint;
 mod plan;
+mod smeech_plan;
 mod stats;
 mod text;
 mod tools;

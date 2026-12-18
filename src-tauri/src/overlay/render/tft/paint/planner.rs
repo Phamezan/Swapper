@@ -191,7 +191,7 @@ impl Canvas<'_> {
     }
 
     /// Returns the height added by trait rows past the first.
-    fn traits(&mut self, y: i32) -> Result<i32, String> {
+    pub(super) fn traits(&mut self, y: i32) -> Result<i32, String> {
         let p = self.panel;
         let Some(c) = &p.catalog else { return Ok(0) };
         let rows = active_traits(c, p.roll_units());
@@ -334,6 +334,9 @@ impl Canvas<'_> {
 
     pub(super) fn planner(&mut self) -> Result<(), String> {
         let p = self.panel;
+        if p.smeech_mode {
+            return self.smeech_planner();
+        }
         if let Some((cell,j)) = p.item_slot {
             self.action([10,49,32,32], Glyph::Back, ItemSlot(None))?;
             if let Some(unit) = p.at(cell) {
@@ -353,20 +356,7 @@ impl Canvas<'_> {
             if p.pin.is_some() { "Pinned team" } else { "Custom team" },
             |g| g.name.as_str(),
         );
-        self.fill([13, 57, 2, 16], SAGE)?;
-        let title_w = self.font()?.width(title, self.px(17)).map_err(|e| e.to_string())?;
-        let w = ((title_w / self.scale).ceil() as i32 + 3).min(if p.pin_failed { 144 } else { 214 });
-        self.text([23, 44, w, 42], title, 17, true, INK, false)?;
-        if p.pin_failed {
-            self.label([174, 44, 148, 42], "Could not reset pin", 13, 0xffffaba4, false)?;
-        } else {
-            self.badge([29+w, 54, 278-w, 22], &format!("{} units", p.roll_units().count()), Some(Glyph::Group), MUTED)?;
-        }
-        if p.reset_until.is_some() {
-            self.button([311, 52, 69, 26], "Confirm?", Clear, true)?;
-        } else {
-            self.button([330, 52, 50, 26], "Reset", Clear, false)?;
-        }
+        self.planner_header(title, Some(p.roll_units().count()), None, false)?;
         let short = self.height < 650;
         let y = if short { 257 } else { 314 };
         self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
