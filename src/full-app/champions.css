@@ -5,7 +5,7 @@
 /* ---------- Quiet labels ---------- */
 .fa-frame .champion-tools :is(.fa-eyebrow, .fa-stat-strip small, .tier-table th, .fa-featured-pick small) { text-transform: none; letter-spacing: 0; }
 .fa-frame .champion-tools .fa-eyebrow { font-size: 13px !important; font-weight: 550; }
-.fa-frame .champion-tools .fa-stat-strip small { font-size: 13px; font-weight: 500; }
+.fa-frame .champion-tools .fa-stat-strip small { font-size: 12px; font-weight: 500; }
 .fa-frame .champion-tools .tier-table th { height: 40px; font-size: 13px; font-weight: 550; }
 .fa-frame .champion-tools .tier-table th button { font: inherit; letter-spacing: inherit; text-transform: none; }
 .fa-frame .champion-tools .tool-bar { align-items: center; }
@@ -170,9 +170,11 @@
 .fa-frame .champion-tools .back-to-list { font-size: 13px; }
 .fa-frame .champion-tools .fa-hero-abilities { margin-top: 8px; }
 .fa-frame .champion-tools .fa-hero-abilities > span { width: 32px; height: 32px; }
-.fa-frame .champion-tools .fa-stat-strip { background: none; border-color: transparent; box-shadow: none; }
-.fa-frame .champion-tools .fa-stat-strip > div { padding: 14px 10px 16px; }
-.fa-frame .champion-tools .fa-stat-strip strong { font-size: 30px; font-weight: 700; }
+.fa-frame .champion-tools .fa-stat-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); background: none; border-color: transparent; box-shadow: none; }
+.fa-frame .champion-tools .fa-stat-strip > div { padding: 10px 10px 12px; }
+.fa-frame .champion-tools .fa-stat-strip strong { font-size: 16px; font-weight: 650; }
+.fa-frame .champion-tools .fa-stat-value { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.fa-frame .champion-tools .fa-stat-value em { font-style: normal; color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fa-frame .champion-tools .fa-stat-strip strong.wr-high { color: var(--wr-high); }
 .fa-frame .champion-tools .fa-stat-strip strong.wr-good { color: var(--wr-good); }
 .fa-frame .champion-tools .fa-stat-strip strong.wr-low { color: var(--wr-low); }
@@ -241,6 +243,8 @@
 .fa-versus-stat { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 0 22px; text-align: center; }
 .fa-versus-stat small { font-size: 13px; color: var(--text-secondary); }
 .fa-versus-stat strong { font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+.fa-versus-rate { display: inline-flex; align-items: baseline; gap: 10px; }
+.fa-versus-rate em { font-style: normal; color: var(--ui-text-2); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fa-versus-stat span { font-size: 13px; color: var(--text-secondary); }
 .fa-versus-stat span.up { color: var(--fa-win); }
 .fa-versus-stat span.down { color: var(--fa-loss); }

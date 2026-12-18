@@ -365,7 +365,8 @@ test("Apply all explicitly writes the displayed spell pair with automatic spells
   await button(h, "Apply all").props.onClick(); await h.flush();
   const writes = h.calls.filter(c => c.name === "apply_spell").map(c => c.args);
   assert.deepEqual(writes, [{ slot: "d", spellId: 12 }, { slot: "f", spellId: 4 }]);
-  const shown = nodes(h.tree()).filter(n => n.props?.mode === "desktop" && [4, 12].includes(n.props?.id)).map(n => n.props.id);
+  const sheet = nodes(h.tree()).find(n => n.props?.className?.includes("cs-sheet"));
+  const shown = nodes(sheet).filter(n => n.props?.mode === "desktop" && [4, 12].includes(n.props?.id)).map(n => n.props.id);
   assert.deepEqual(shown, [12, 4]);
 });
 test("Apply all reports a spell failure", async () => {

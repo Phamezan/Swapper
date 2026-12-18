@@ -1,4 +1,5 @@
 import type { ChampionBuild, MatchupView } from "../runes/types";
+import { displayPatch } from "../patchDisplay";
 import { GuideAuthorCredits, GuideTips, type GuideAbilities } from "./MatchupGuideContent";
 import { itemChanges, type AuthoredGuide } from "./matchupGuide";
 import { fmtCount } from "./ui/format";
@@ -12,7 +13,7 @@ export function MatchupItemization({ detail, usual, guide, abilities }: {
     : !usual || !detail?.build ? "Build comparison is not available yet."
     : changes.length ? <ul className="mg-item-changes">{changes.map(change => <li key={change}>{change}</li>)}</ul>
     : "Same item order as Most played.";
-  const source = detail?.stats && <small className="mg-item-source"><span>{fmtCount(detail.stats.games)} matchup games</span><span>Data patch {detail.stats.patch}</span></small>;
+  const source = detail?.stats && <small className="mg-item-source"><span>{fmtCount(detail.stats.games)} matchup games</span><span>Data patch {displayPatch(detail.stats.patch)}</span></small>;
   if (!guide) return <section className="mg-itemization is-compact" aria-label="Itemization">
     <h3>Itemization</h3><div className="mg-item-summary">{summary}</div>{source}
   </section>;

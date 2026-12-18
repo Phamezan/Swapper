@@ -61,3 +61,23 @@ test("general guides are labelled and omit the matchup outlook", () => {
   assert.equal(nodes(h.tree).some(n => n.props.className === "cs-guide-difficulty" || n.props.className === "cs-guide-outlook"), false);
   assert.equal(nodes(h.tree).find(n => n.type === "shared-summary").props.guide, general);
 });
+
+test("opening the compact guide keeps its heading in view and preserves focus", () => {
+  const h = render({ guide: ahriVsZed, record: null, abilities: {} });
+  assert.equal(typeof h.tree.props.onToggle, "function");
+  const scrolled = [], focused = [];
+  const summary = { scrollIntoView: options => scrolled.push(options), focus: options => focused.push(options) };
+  const make = active => ({
+    open: true,
+    querySelector: selector => selector === ":scope > summary" ? summary : null,
+    ownerDocument: { activeElement: active },
+    contains: element => element === summary,
+  });
+  h.tree.props.onToggle({ currentTarget: make(summary) });
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+  h.tree.props.onToggle({ currentTarget: { ...make(summary), open: false } });
+  h.tree.props.onToggle({ currentTarget: make({}) });
+  assert.equal(scrolled.length, 2, "a closed guide does nothing, while an opened one still scrolls its heading into view");
+  assert.equal(focused.length, 1, "focus outside the guide is never stolen");
+});

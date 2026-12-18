@@ -1,5 +1,6 @@
 import { AbilityHover } from "./AbilityHover";
 import { GuideItem } from "./GuideItem";
+import { displayPatch } from "../patchDisplay";
 import { GuideSourceButton } from "./GuideSourceButton";
 import { RankCrest } from "../runes/RankCrest";
 import { Notice } from "./ui/States";
@@ -57,7 +58,7 @@ function GuideTipContent({ tip, sources, authors, abilities }: { tip: GuideTip; 
   return <div className="mg-tip-content">
       {tip.heading && <h3 className="mg-tip-heading"><GuideTipText parts={heading} abilities={abilities} />{credits}</h3>}
       <p><GuideTipText parts={parts} abilities={abilities} />{!tip.heading && credits}</p>
-      {tip.patch && <div className="mg-tip-meta"><span>Written {tip.patch}</span></div>}
+      {tip.patch && <div className="mg-tip-meta"><span>Written {displayPatch(tip.patch)}</span></div>}
       {(abilityKeys.length || itemIds.length) ? <div className="mg-references">
         {abilityKeys.map(ref => {
           const ability = abilities[ref.champion]?.find(ability => ability.key === ref.key);

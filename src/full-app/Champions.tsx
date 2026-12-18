@@ -252,18 +252,14 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   }
   const statContent = <>{loading && !overview ? <TableSkeleton /> : overview?.stats ? <>
         <div className={`fa-stat-strip ${tierClass(overview.stats.tier ?? "")}`}>
-          <div><strong className="fa-tier-big">{overview.stats.tier ?? "–"}</strong><small>Tier</small></div>
-          <div><strong className={`wr-${rankTone(overview.stats.rank, overview.stats.rankTotal)}`}>{overview.stats.rank ?? "–"}{overview.stats.rank ? <i> / {overview.stats.rankTotal}</i> : null}</strong><small>Rank</small></div>
-          <div><strong className={`wr-${stripWinTone(overview.stats.winPct)}`}><StatPct value={overview.stats.winPct} /></strong><small>Win rate</small></div>
-          {([["Pick rate", overview.stats.pickPct], ["Ban rate", overview.stats.banPct]] as const).map(([label, value]) => <div key={label}><strong><StatPct value={value} /></strong><small>{label}</small></div>)}
-          <div><strong>{fmtCount(overview.stats.games)}</strong><small>Games</small></div>
+          <div><small>Tier</small><strong className="fa-tier-big">{overview.stats.tier ?? "–"}</strong></div>
+          <div><small>Rank</small><strong className={`wr-${rankTone(overview.stats.rank, overview.stats.rankTotal)}`}>{overview.stats.rank ?? "–"}{overview.stats.rank ? <i> / {overview.stats.rankTotal}</i> : null}</strong></div>
+          <div><small>{selected?.name} overall · {laneLabel(role)}</small><span className="fa-stat-value"><strong className={`wr-${stripWinTone(overview.stats.winPct)}`}><StatPct value={overview.stats.winPct} /></strong><em>{fmtCount(overview.stats.games)} games</em></span></div>
+          {([["Pick rate", overview.stats.pickPct], ["Ban rate", overview.stats.banPct]] as const).map(([label, value]) => <div key={label}><small>{label}</small><strong><StatPct value={value} /></strong></div>)}
         </div>
       </> : <Notice>No stats for this role and rank.</Notice>}</>;
   const itemization = matchups && <MatchupItemization detail={detail} usual={overview?.build ?? null} guide={guideState.guide} abilities={guideState.abilities} />;
-  const buildContent = selected && <>
-    {guideState.guide && itemization}
-    <BuildPanel key={`build-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} build={overview?.build ?? null} loading={loading && !overview} matchups={matchups && detail ? [detail] : []} preferMatchup={matchups} preview />
-  </>;
+  const buildContent = selected && <BuildPanel key={`build-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} build={overview?.build ?? null} loading={loading && !overview} matchups={matchups && detail ? [detail] : []} preferMatchup={matchups} preview />;
   const counterContent = selected && <>{counters?.stale && <CachedBadge stale updatedAt={counters.updatedAt} />}
       <MatchupStrip key={`matchups-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} counters={counters} onPick={setEnemy} /></>;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -279,13 +275,14 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   // The tabs share the page title's row; matchup-guide.css hides the shell's own "Matchups" header while this row shows.
   const viewTabs = matchups && !picking && <div className="mg-title-row"><h1>Matchups</h1>
     <MatchupTabs value={matchupTab} onChange={tab => { setGuideSection(undefined); setMatchupTab(tab); }} /></div>;
-  if (matchups && selected && !picking && matchupTab !== "build") return <div className={`champion-tools runes-panel is-matchup-workspace is-matchup-${matchupTab}`} onKeyDown={onKeyDown}>
+  if (matchups && selected && !picking && matchupTab !== "build") return <div className={`champion-tools runes-panel is-matchup-guide is-matchup-${matchupTab}`} onKeyDown={onKeyDown}>
     {viewTabs}
+    <div className="is-matchup-workspace">
       <header className="mg-context mg-hero" style={{ "--ally-art": allySplash ? `url("${allySplash}")` : undefined, "--enemy-art": enemySplash ? `url("${enemySplash}")` : undefined } as CSSProperties}>
         <div className="mg-hero-copy">
           <div className="mg-hero-title">
             <strong>{selected.name}<span className="mg-vs"> vs </span>{opponentName}</strong>
-            <p className="mg-hero-meta"><span>{laneLabel(role)}{guideState.guide && <> · Patch {guideState.guide.patch}</>}</span>
+            <p className="mg-hero-meta"><span>{laneLabel(role)}{guideState.guide && <> · Patch {displayPatch(guideState.guide.patch)}</>}</span>
               {guideState.guide?.enemy !== undefined && <span className="mg-difficulty">{guideState.guide.difficulty}</span>}
               {guideState.guide?.fixture && <span className="mg-fixture">Fixture content</span>}</p>
           </div>
@@ -296,6 +293,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         </div>
       </header>
     {matchupTab === "guide" && <div id="matchup-view" role="tabpanel" aria-label="Guide" className="mg-guide-view"><MatchupGuideCarousel key={`${selected.id}-${enemy}-${role}`} {...guideState} champion={selected} enemy={{ id: enemy, name: opponentName }} lane={role} tier={tier} matchup={detail} initialSection={guideSection} /></div>}
+    </div>
   </div>;
   return <div className="champion-tools runes-panel" onKeyDown={onKeyDown}>
     {viewTabs}
@@ -316,17 +314,17 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <VersusFrame />
         <VersusSide id={selected.id} name={selected.name} label="Your champion" />
         <div className="fa-versus-stat">
-          {detail.stats ? <><small>{selected.name} win rate</small><strong className={detail.stats.winPct >= 50 ? "up" : "down"}>{fmtPct(detail.stats.winPct)}</strong>
+          {detail.stats ? <><small>Vs {detail.enemyName}</small><span className="fa-versus-rate"><strong className={detail.stats.winPct >= 50 ? "up" : "down"}>{fmtPct(detail.stats.winPct)}</strong><em>{fmtCount(detail.stats.games)} games</em></span>
             <span className="fa-versus-bar" role="img" aria-label={`${selected.name} ${fmtPct(detail.stats.winPct)}, ${detail.enemyName} ${fmtPct(100 - detail.stats.winPct)}`}><i style={{ width: `${detail.stats.winPct}%` }} /></span>
-            <span>{fmtCount(detail.stats.games)} games{isLowSample(detail.stats.games) && <> · <Tooltip label="Under 100 games here: treat this win rate as a rough guide."><em className="fa-low-sample">Low sample</em></Tooltip></>} · {laneLabel(role)} · <b className={detail.stats.delta >= 0 ? "up" : "down"}>{detail.stats.delta >= 0 ? "+" : "−"}{Math.abs(detail.stats.delta).toFixed(1)} vs avg</b></span></>
+            <span>{isLowSample(detail.stats.games) && <><Tooltip label="Under 100 games here: treat this win rate as a rough guide."><em className="fa-low-sample">Low sample</em></Tooltip> · </>}{laneLabel(role)} · <b className={detail.stats.delta >= 0 ? "up" : "down"}>{detail.stats.delta >= 0 ? "+" : "−"}{Math.abs(detail.stats.delta).toFixed(1)} vs avg</b></span></>
             : <><small>{laneLabel(role)} · {tierLabel(tier)}</small><span>Too few games.</span></>}
         </div>
         <VersusSide id={enemy} name={detail.enemyName} label="Opponent" end />
       </section> : <Skeleton label="Loading matchup" rows={2} height={72} />)}
       {matchups && guideState.record && guideState.record.wins + guideState.record.losses > 0 && <div className="mg-record" aria-label="Your matchup record"><small>Your record</small><strong><span>{guideState.record.wins}W</span> – <span>{guideState.record.losses}L</span></strong>{guideState.guide?.fixture && <small>Fixture</small>}</div>}
       {/* Without an authored guide, the VOD line and the item comparison share one compact strip. */}
-      {guideState.guide ? vodEntry : <div className="mg-strip">{vodEntry}{itemization}</div>}
-      {statContent}{buildContent}{counterContent}
+      {guideState.guide ? <>{itemization}{vodEntry}</> : <div className="mg-strip">{vodEntry}{itemization}</div>}
+      {buildContent}{statContent}{counterContent}
     </section>}
     {picking && <section className="fa-matchup-empty">
       {selected ? <div className="fa-matchup-selection">

@@ -22,6 +22,7 @@ export function MatchupGuideCarousel({ guide, loading, abilities, champion, enem
     try { localStorage.setItem("swapper.guideHidden", collapsed ? "0" : "1"); } catch { /* preference only */ }
   };
   const [index, setIndex] = useState(() => Math.max(0, GUIDE_SECTIONS.findIndex(([section]) => section === initialSection)));
+  const deck = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -29,9 +30,10 @@ export function MatchupGuideCarousel({ guide, loading, abilities, champion, enem
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (collapsed || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="slider"], [role="combobox"], [data-radix-popper-content-wrapper]')) return;
-      const otherTabs = target?.closest('[role="tablist"]');
+      const target = event.target as HTMLElement | null;
+      if (!target || typeof target.closest !== "function" || !deck.current?.contains(target)) return;
+      if (target.closest('input, textarea, select, [contenteditable="true"], [role="slider"], [role="combobox"], [data-radix-popper-content-wrapper]')) return;
+      const otherTabs = target.closest('[role="tablist"]');
       if (otherTabs && otherTabs !== tabs.current) return;
       const next = guideStep(index, event.key);
       if (next === null) return;
@@ -42,8 +44,12 @@ export function MatchupGuideCarousel({ guide, loading, abilities, champion, enem
     return () => window.removeEventListener("keydown", onKey);
   }, [index, collapsed]);
   useEffect(() => { tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [index]);
-  return <section className={`mg-deck${collapsed ? " is-collapsed" : ""}`} aria-label="Matchup guide">
-    <header className="mg-card-header"><h2>Guide</h2>
+  const laneTools = <>
+    <TradeWindows champion={champion} enemy={enemy} />
+    <PowerSpikeTimeline champion={champion} enemy={enemy} lane={lane} tier={tier} matchup={matchup} />
+  </>;
+  return <section ref={deck} className={`mg-deck${collapsed ? " is-collapsed" : ""}`} aria-label="Matchup guide">
+    <header className="mg-card-header">
       <button type="button" className="mg-visual-toggle" aria-label={`${collapsed ? "Expand" : "Collapse"} guide`} aria-expanded={!collapsed} aria-controls={`${id}-content`} onClick={toggle}><ChevronDown size={16} aria-hidden /></button>
     </header>
     <div id={`${id}-content`} className="mg-deck-content" hidden={collapsed}>
@@ -58,12 +64,13 @@ export function MatchupGuideCarousel({ guide, loading, abilities, champion, enem
         {guide && <GuideAuthorCredits sources={guide.sources} />}
       </div>
       <div className="mg-stage" ref={panel}>{GUIDE_SECTIONS.map(([key, label], i) => <div key={key} id={`${id}-panel-${key}`} role="tabpanel" aria-labelledby={`${id}-tab-${key}`} hidden={i !== index} tabIndex={0} className={`mg-slide${key === "early-lane" || key === "mid-lane" ? " is-visual-slide" : ""}`}>
-        <header className="mg-slide-heading"><h2>{label}</h2></header>
+        {key !== "overview" && <header className="mg-slide-heading"><h2>{label}</h2></header>}
         {key === "early-lane" && <TradeWindows champion={champion} enemy={enemy} />}
         {key === "mid-lane" && <PowerSpikeTimeline champion={champion} enemy={enemy} lane={lane} tier={tier} matchup={matchup} />}
         <div className="mg-slide-reading" tabIndex={key === "early-lane" || key === "mid-lane" ? 0 : undefined} aria-label={`${label} tips`}>
         {loading ? <Skeleton label="Loading guide" rows={3} height={50} /> : guide
           ? key === "overview" ? <><MatchupGuideSummary guide={guide} abilities={abilities} showAuthors={false} /><GuideSectionContent guide={guide} section={key} abilities={abilities} showAuthors={false} /></> : <GuideSectionContent guide={guide} section={key} abilities={abilities} showAuthors={false} />
+          : key === "overview" ? <div className="mg-empty-overview"><p className="mg-no-written-guide">No written guide yet.</p><div className="mg-empty-tools">{laneTools}</div></div>
           : <p className="mg-no-written-guide">No written guide yet.</p>}
         </div>
       </div>)}</div>

@@ -1,11 +1,12 @@
-.fa-frame .dashboard-main:has(.champion-tools.is-matchup-workspace) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 20px; }
+.fa-frame .dashboard-main:has(.is-matchup-workspace) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 20px; }
 .fa-frame .dashboard-main:has(.is-matchup-workspace) > .ui-page-header { display: none; }
 /* Once a matchup is open, the page title and the Build / Guide tabs share one row inside the page. */
 .fa-frame .dashboard-main:has(> .champion-tools > .mg-title-row) > .ui-page-header { display: none; }
 .mg-title-row { display: flex; flex-shrink: 0; align-items: center; gap: 28px; min-height: 40px; margin-bottom: 14px; }
 .fa-frame .champion-tools .mg-title-row h1 { margin: 0; color: var(--ui-text-1); font-size: 24px; font-weight: 750; letter-spacing: -.03em; line-height: 1.2; white-space: nowrap; }
 .mg-title-row .mg-workspace-tabs { margin: 0; }
-.fa-frame .champion-tools.is-matchup-workspace { --ui-card: var(--ui-surface-2); --ui-well: var(--ui-surface-1); --ui-card-fill: var(--ui-surface-2); display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; animation: none; padding: 16px 20px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
+.fa-frame .champion-tools.is-matchup-guide { flex: 1; min-height: 0; }
+.fa-frame .champion-tools > .is-matchup-workspace { --ui-card: var(--ui-surface-2); --ui-well: var(--ui-surface-1); --ui-card-fill: var(--ui-surface-2); display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; animation: none; padding: 16px 20px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
 .mg-workspace-tabs { position: relative; display: flex; flex-shrink: 0; gap: 22px; padding: 0; margin-bottom: 14px; }
 .mg-workspace-tabs button { min-width: 0; padding: 4px 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-3); font: inherit; font-size: 17px; cursor: pointer; transition: color var(--ui-fast), border-color var(--ui-fast); }
 .mg-workspace-tabs button[aria-selected="true"] { color: var(--ui-text-1); }
@@ -63,9 +64,12 @@
 .fa-frame .mg-deck .mg-stage { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .mg-slide { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 24px 0; scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; animation: mg-enter var(--ui-base) var(--ui-ease); }
 .mg-slide[hidden] { display: none; }
-.mg-slide-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.mg-slide-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .fa-frame .champion-tools .mg-slide-heading h2 { font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
 .mg-slide-heading small { font-size: 13px; color: var(--ui-text-3); }
+.mg-slide-reading > :is(.mg-summary, .mg-empty-overview) { margin-top: 16px; }
+.mg-empty-overview { display: grid; gap: 16px; }
+.mg-empty-tools { display: grid; gap: 14px; min-width: 0; }
 .mg-workspace-tabs button:focus-visible, .mg-deck :is(button, a, [tabindex]):focus-visible, .mg-summary :is(a, [tabindex]):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
 .mg-summary { display: grid; grid-template-columns: minmax(210px, .8fr) minmax(0, 1.5fr); gap: 32px; background: var(--ui-surface-2); font-size: 16px; line-height: 1.55; }
 .mg-written-timeline { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 18px; overflow-wrap: anywhere; }
@@ -136,10 +140,10 @@
 .mg-deck-content > .ui-notice { margin: 0 28px 14px; }
 @keyframes mg-enter { from { transform: translateX(4px); } to { transform: none; } }
 @media (max-width: 1200px) {
-  .fa-frame .champion-tools.is-matchup-workspace { padding: 12px 14px; }
+  .fa-frame .champion-tools > .is-matchup-workspace { padding: 12px 14px; }
   .mg-deck-body { padding: 20px 20px 4px; }
   .mg-deck-content > .ui-notice { margin-inline: 20px; }
-  .mg-slide-heading { margin-bottom: 18px; }
+  .mg-slide-heading { margin-bottom: 14px; }
   .mg-summary { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.3fr); gap: 22px; }
   .mg-summary-outlook { padding-right: 18px; }
   .mg-alternatives > section { padding: 14px; }
@@ -161,7 +165,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .mg-slide { animation: none; } .mg-tabs button, .mg-workspace-tabs[data-ink] > .ink, .fa-frame .champion-tools .back-to-list.mg-back { transition: none; } }
 
-.mg-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 28px 12px; }
+.mg-card-header { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 28px 12px; }
 .mg-card-header h2 { margin: 0; font-size: 18px; }
 .mg-deck.is-collapsed { flex: 0 0 auto; }
 .mg-deck.is-collapsed .mg-card-header { padding-bottom: 0; }
