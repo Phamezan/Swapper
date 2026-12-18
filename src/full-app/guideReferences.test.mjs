@@ -41,6 +41,7 @@ function harness(file, name, command, cached = new Map()) {
     "../runes/ItemIcon": { ItemIcon: "item-icon" }, "../runes/RuneIcon": { RuneIcon: "rune-icon" },
     "./MatchupGuideContent": { GuideAuthorCredit: "source-credit" },
     "../runes/RankCrest": { RankCrest: "rank-crest" },
+    "../patchDisplay": { displayPatch: version => version },
     "radix-ui": { Popover: { Root: "popover-root", Trigger: "popover-trigger", Portal: "popover-portal", Content: "popover-content" } },
   };
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
