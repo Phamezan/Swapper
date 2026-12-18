@@ -4,7 +4,7 @@ const FULL = "/src/full-app/full-app-preview.html";
 const DRAFT = "/src/full-app/champ-select-preview.html";
 const FLYOUT = "/src/flyout-preview.html";
 const SETUP = "/src/onboarding/onboarding-preview.html";
-const NAV = 'nav[aria-label="Swapper pages"]';
+const NAV = 'nav[aria-label="League pages"]';
 const SEARCH = ".title-location input";
 
 const full = async ctx => ctx.viewport(1280, 820);
@@ -87,7 +87,7 @@ export const scenes = [
   fullPage("dashboard-stale", "?stale", ".podium-dot.is-off"),
   fullPage("dashboard-loading", "?loading", '[aria-label="Loading today"]'),
   fullPage("dashboard-signed-out", "?disconnected", ".ui-empty"),
-  fullPage("dashboard-no-games", "?empty", ".ui-empty"),
+  fullPage("dashboard-no-games", "?empty", ".ui-dash-empty"),
   fullPage("dashboard-no-ranked-games", "?no-solo", ".match-row"),
   fullPage("dashboard-game-just-ended", "?ended", ".match-row .match-kda", async ctx => { await ctx.page.wait("document.querySelector('.match-row .match-kda')?.textContent.includes('7 / 2 / 9')"); await new Promise(r => setTimeout(r, 800)); await scrollMain(ctx, 480); }),
   fullPage("accounts-empty", "?empty-accounts", ".nav-group", async ctx => { await ctx.nav("Accounts"); await ctx.page.visible(".fa-accounts, .empty-state, .ui-empty"); }),
@@ -117,33 +117,34 @@ export const scenes = [
     files: ["comps-board", "comps-board-paged", "comps-detail", "comps-detail-full", "comps-vod-player", "comps-pools", "comps-answers", "comps-pro-meta"],
     async run(ctx) {
       await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Comps");
-      await ctx.page.visible(".cp-board");
+      await ctx.page.visible(".cp-var");
       await ctx.shot("comps-board");
-      // Last Engage page is short: pagers must stay on one line across the columns.
-      await ctx.viewport(1280, 1800); await ctx.page.evaluate("for (let i = 0; i < 3; i++) document.querySelector('.cp-pager button[aria-label=\"Next page\"]')?.click()"); await ctx.page.settle(); await ctx.shot("comps-board-paged");
-      await ctx.page.evaluate("for (let i = 0; i < 3; i++) document.querySelector('.cp-pager button[aria-label=\"Previous page\"]')?.click()"); await ctx.viewport(1280, 820);
-      await ctx.page.evaluate("document.querySelector('.cp-var')?.click()");
-      await ctx.page.visible(".cp-hero");
+      await ctx.viewport(1280, 1800);
+      await ctx.page.evaluate("document.querySelector('#cp-style-pick')?.scrollIntoView({ block: 'start' })");
+      await ctx.page.settle();
+      await ctx.shot("comps-board-paged");
+      await ctx.viewport(1280, 820);
+      await ctx.page.evaluate("document.querySelector('.dashboard-main')?.scrollTo({ top: 0 })");
+      await ctx.page.evaluate("document.querySelector('.cp-var-open')?.click()");
+      await ctx.page.visible(".cp-rail-hero");
       await ctx.shot("comps-detail");
       // Full height, to check the two detail columns stay balanced.
       await ctx.viewport(1280, 1800); await ctx.page.settle(); await ctx.shot("comps-detail-full"); await ctx.viewport(1280, 820);
       // A pro game's VOD opens on the VODs page in the full player; come back to Comps afterwards.
-      await ctx.page.evaluate("document.querySelector('.cp-vod-play')?.click()");
+      await ctx.page.evaluate("document.querySelector('.cp-vod-btn')?.click()");
       await ctx.page.visible(".mv-player-view");
       await ctx.shot("comps-vod-player");
-      await ctx.page.evaluate("document.querySelector('.mv-back')?.click()"); await ctx.nav("Comps");
-      await ctx.page.visible(".cp-board");
-      await ctx.page.evaluate("document.querySelector('.cp-var')?.click()"); await ctx.page.visible(".cp-hero");
-      await ctx.page.evaluate("document.querySelector('.cp-head-back')?.click()");
-      await ctx.page.visible(".cp-board");
-      await ctx.page.evaluate("[...document.querySelectorAll('.cp-btn')].find(b=>b.textContent.includes('Pools'))?.click()");
-      await ctx.page.visible(".cp-drawer");
+      await ctx.page.evaluate("document.querySelector('.mv-back')?.click()");
+      await ctx.page.visible(".cp-rail-hero");
+      await ctx.page.evaluate("document.querySelector('.cp-counters')?.scrollIntoView({ block: 'start' })");
+      await ctx.page.settle();
       await ctx.shot("comps-pools");
-      await ctx.page.evaluate("document.querySelector('.cp-drawer header .cp-btn')?.click()"); await ctx.page.settle();
-      await ctx.page.evaluate("[...document.querySelectorAll('.cp-tabs-main button')].find(b=>b.textContent.includes('Answers'))?.click()");
-      await ctx.page.visible(".cp-answers");
+      await ctx.page.evaluate("[...document.querySelectorAll('.cp-counters .ans-roles button')].find(b => b.textContent.includes('Mid'))?.click()");
+      await ctx.page.settle();
       await ctx.shot("comps-answers");
-      await ctx.page.evaluate("[...document.querySelectorAll('.cp-tabs-main button')].find(b=>b.textContent.includes('Pro meta'))?.click()");
+      await ctx.page.evaluate("document.querySelector('.cp-head-back')?.click()");
+      await ctx.page.visible(".cp-var");
+      await ctx.page.evaluate("[...document.querySelectorAll('.cp-tabs-main button')].find(b => b.textContent.includes('Pro meta'))?.click()");
       await ctx.page.visible(".cp-meta-grid");
       await ctx.shot("comps-pro-meta");
     },
@@ -152,22 +153,25 @@ export const scenes = [
     files: ["comps-solo"],
     async run(ctx) {
       await full(ctx); await ctx.go(FULL + "?comps=solo", ".match-row"); await ctx.nav("Comps");
-      await ctx.page.visible(".cp-board");
+      await ctx.page.visible(".cp-var");
       await ctx.shot("comps-solo");
     },
   },
   // ---- Tier list ----
-  sidebar("tier-list", "Tierlist", ".tier-table tbody tr"),
+  sidebar("tier-list", "Tier list", ".cv-tier-table tbody tr"),
   {
     files: ["tier-list-champion-overview", "tier-list-duos", "tier-list-duos-wide"],
     async run(ctx) {
-      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Tierlist");
-      await ctx.page.visible(".tier-table tbody tr");
-      await ctx.page.click(".tier-champ", "Aatrox");
-      await ctx.page.visible(".fa-build-section");
+      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Tier list");
+      await ctx.page.visible(".cv-tier-table tbody tr");
+      await ctx.page.click(".cv-tier-champ", "Aatrox");
+      await ctx.page.visible(".cv-detail .cv-build");
       await ctx.shot("tier-list-champion-overview");
-      await ctx.page.click(".location-trail button", "Tierlist");
-      await ctx.page.click(".role-tabs button", "Duos");
+      await ctx.page.click(".cv-back");
+      await ctx.page.visible(".cv-tier-table tbody tr");
+      await ctx.page.evaluate("document.querySelector('.cv-role-tabs button[aria-label=\"Bot\"]')?.click()");
+      await ctx.page.visible(".cv-duos-toggle");
+      await ctx.page.evaluate("document.querySelector('.cv-duos-toggle')?.click()");
       await ctx.page.visible(".fa-duo-table tbody tr");
       await ctx.shot("tier-list-duos");
       // The banner is fixed width, so a wide window is where the row layout can fall apart.
@@ -241,7 +245,11 @@ export const scenes = [
   },
 
   // ---- Draft: champion select and live game inside the full app ----
-  sidebar("draft-empty", "Draft", ".fa-draft-empty"),
+  fullPage("draft-empty", "", ".match-row", async ctx => {
+    await openSearch(ctx, "Draft");
+    await ctx.page.click(".palette-option", "DraftPage");
+    await ctx.page.visible(".fa-draft-empty");
+  }),
   fullPage("draft-champ-select-in-app", "?draft-guide", NAV, async ctx => { await ctx.nav("Draft"); await ctx.page.visible(".cs-matchup-guide"); }),
   fullPage("live-game", "?live=1", ".lg-team", ctx => ctx.page.wait("document.querySelectorAll('.lg-row').length === 10")),
   fullPage("live-game-scrolled", "?live=1", ".lg-team", async ctx => { await ctx.page.wait("document.querySelectorAll('.lg-row').length === 10"); await scrollMain(ctx, 99999); }),
@@ -255,7 +263,7 @@ export const scenes = [
       await ctx.page.text(".fa-draft-page", "Summoner's Rift");
       await ctx.shot("draft-unsupported-mode");
       await ctx.page.evaluate("window.previewGamePhase('GameStart', false)");
-      await ctx.page.visible(".lg-empty");
+      await ctx.page.text(".ui-notice", "Summoner's Rift");
       await ctx.shot("live-game-unsupported-mode");
     },
   },
@@ -288,16 +296,16 @@ export const scenes = [
   fullPage("palette-player-search", "", ".match-row", async ctx => { await openSearch(ctx, "Player 1"); await ctx.page.visible(".palette-player-copy"); }),
   fullPage("palette-recent", "", ".match-row", async ctx => {
     await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13);
-    await ctx.page.visible(".champion-hero h2"); await openSearch(ctx); await ctx.page.text(".palette h3", "Recent");
+    await ctx.page.visible(".cv-hero h1"); await openSearch(ctx); await ctx.page.text(".palette h3", "Recent");
   }),
-  fullPage("champion-page", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13); await ctx.page.visible(".fa-build-section"); }),
+  fullPage("champion-page", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13); await ctx.page.visible(".cv-hero h1"); await ctx.page.visible(".cv-detail .cv-build"); }),
   fullPage("player-profile", "", ".match-row", async ctx => {
     await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
-    await ctx.page.visible(".player-games .match-row");
+    await ctx.page.visible(".player-match-list .player-match");
   }),
   fullPage("player-profile-live", "?profile-live", ".match-row", async ctx => {
     await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
-    await ctx.page.visible(".player-games .match-row");
+    await ctx.page.visible(".player-match-list .player-match");
   }),
   fullPage("player-profile-no-record", "?profile-no-record", ".match-row", async ctx => {
     await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);

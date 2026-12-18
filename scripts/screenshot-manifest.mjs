@@ -32,15 +32,19 @@ export function hashFile(file) {
   return hashBuffer(readFileSync(file));
 }
 
-export function hashScene(scene) {
-  return hashText(scene.run.toString());
-}
-
 export function sceneKey(scene) {
   return scene.files.join(",");
 }
 
-export function urlToRepoPath(url, { origin, root }) {
+function repoPathInside(relative) {
+  if (!relative || path.isAbsolute(relative)) return null;
+  const normalised = relative.split(path.sep).join("/");
+  if (normalised === ".." || normalised.startsWith("../")) return null;
+  if (normalised.split("/").includes("node_modules")) return null;
+  return normalised;
+}
+
+export function urlToRepoPath(url, { origin, root, publicDir = "public", exists = existsSync }) {
   let parsed;
   try {
     parsed = new URL(url);
@@ -50,39 +54,91 @@ export function urlToRepoPath(url, { origin, root }) {
   if (parsed.origin !== new URL(origin).origin) return null;
   const pathname = decodeURIComponent(parsed.pathname);
   if (pathname.startsWith("/@vite/") || pathname.startsWith("/@react-refresh")) return null;
-  let relative;
-  if (pathname.startsWith("/src/")) {
-    relative = pathname.slice(1);
-  } else if (pathname.startsWith("/@fs/")) {
+  const candidates = [];
+  if (pathname.startsWith("/@fs/")) {
     let filePath = pathname.slice("/@fs/".length);
     if (/^\/[A-Za-z]:\//.test(filePath)) filePath = filePath.slice(1);
-    relative = path.relative(path.resolve(root), path.resolve(filePath));
+    candidates.push(repoPathInside(path.relative(path.resolve(root), path.resolve(filePath))));
   } else {
-    return null;
+    const withoutSlash = pathname.replace(/^\/+/, "");
+    candidates.push(repoPathInside(withoutSlash));
+    if (withoutSlash && !withoutSlash.startsWith("src/")) {
+      candidates.push(repoPathInside(path.posix.join(publicDir, withoutSlash)));
+    }
   }
-  if (!relative || path.isAbsolute(relative)) return null;
-  const normalised = relative.split(path.sep).join("/");
-  if (normalised === ".." || normalised.startsWith("../")) return null;
-  if (normalised.split("/").includes("node_modules")) return null;
-  return normalised;
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    if (exists(path.join(root, candidate))) return candidate;
+  }
+  return null;
 }
 
-export function collectDeps(urls, { origin, root, exists = existsSync }) {
+export function parseCssImports(css) {
+  const source = String(css).replace(/\/\*[\s\S]*?\*\//g, "");
+  const imports = [];
+  const pattern = /@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^)\s'";]+))\s*\)?/gi;
+  for (const match of source.matchAll(pattern)) {
+    const specifier = match[1] ?? match[2] ?? match[3];
+    if (specifier) imports.push(specifier);
+  }
+  return imports;
+}
+
+function cssImportPath(source, specifier) {
+  const clean = specifier.trim();
+  if (!clean || clean.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(clean)) return null;
+  const withoutQuery = clean.split(/[?#]/)[0];
+  if (!withoutQuery) return null;
+  let relative;
+  if (withoutQuery.startsWith("/")) relative = withoutQuery.slice(1);
+  else if (withoutQuery.startsWith(".")) relative = path.posix.normalize(path.posix.join(path.posix.dirname(source), withoutQuery));
+  else return null;
+  if (!relative || relative === ".." || relative.startsWith("../")) return null;
+  if (relative.split("/").includes("node_modules")) return null;
+  return relative;
+}
+
+export function expandCssDeps(deps, { root, exists = existsSync, read = file => readFileSync(file, "utf8") }) {
+  const result = new Set(deps);
+  const queue = [...deps].filter(file => file.endsWith(".css"));
+  const seen = new Set();
+  while (queue.length) {
+    const file = queue.shift();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    let text;
+    try {
+      text = read(path.join(root, file));
+    } catch {
+      continue;
+    }
+    for (const specifier of parseCssImports(text)) {
+      const relative = cssImportPath(file, specifier);
+      if (!relative) continue;
+      if (!exists(path.join(root, relative))) continue;
+      if (!result.has(relative)) result.add(relative);
+      if (relative.endsWith(".css") && !seen.has(relative)) queue.push(relative);
+    }
+  }
+  return [...result].sort();
+}
+
+export function collectDeps(urls, { origin, root, exists = existsSync, read = file => readFileSync(file, "utf8"), extra = [] }) {
   const deps = new Set();
   for (const url of urls) {
-    const relative = urlToRepoPath(url, { origin, root });
-    if (!relative) continue;
-    if (!exists(path.join(root, relative))) continue;
-    deps.add(relative);
+    const relative = urlToRepoPath(url, { origin, root, exists });
+    if (relative) deps.add(relative);
   }
-  return [...deps].sort();
+  for (const file of extra) {
+    if (exists(path.join(root, file))) deps.add(file);
+  }
+  return expandCssDeps([...deps], { root, exists, read });
 }
 
-export function staleReasons({ entry, scene, missingPngs = [], depHashes = {} }) {
+export function staleReasons({ entry, missingPngs = [], depHashes = {} }) {
   if (!entry) return ["new"];
   const reasons = [];
   if (missingPngs.length) reasons.push("missing png");
-  if (entry.scene !== hashScene(scene)) reasons.push("scene changed");
   for (const [file, expected] of Object.entries(entry.deps ?? {})) {
     const current = depHashes[file];
     if (current == null) reasons.push(`${file} deleted`);
@@ -97,7 +153,6 @@ export function sceneEntry(scene, depHashes, { commit, at }) {
   return {
     files: [...scene.files],
     deps,
-    scene: hashScene(scene),
     commit,
     at,
   };
@@ -110,7 +165,12 @@ export function mergeManifest(existing, updates, sceneKeys) {
     if (valid.has(key)) scenes[key] = entry;
   }
   for (const [key, entry] of Object.entries(updates)) {
-    if (valid.has(key)) scenes[key] = entry;
+    if (!valid.has(key)) continue;
+    if (entry == null) {
+      delete scenes[key];
+      continue;
+    }
+    scenes[key] = entry;
   }
   return { version: 1, scenes };
 }

@@ -7,7 +7,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -27,6 +27,7 @@ const only = onlyArg ? new RegExp(onlyArg.slice(7)) : null;
 const changedOnly = process.argv.includes("--changed");
 const check = process.argv.includes("--check");
 const manifestPath = path.join(out, "manifest.json");
+const toolDeps = ["scripts/screenshot-scenes.mjs", "scripts/screenshots.mjs"];
 const children = [];
 let profile;
 
@@ -78,7 +79,14 @@ function sceneReasons(scene, entry) {
       depHashes[file] = existsSync(full) ? hashFile(full) : null;
     }
   }
-  return staleReasons({ entry, scene, missingPngs, depHashes });
+  return staleReasons({ entry, missingPngs, depHashes });
+}
+
+async function writeManifest(manifest) {
+  await mkdir(out, { recursive: true });
+  const temporary = `${manifestPath}.tmp`;
+  await writeFile(temporary, JSON.stringify(manifest, null, 2) + "\n");
+  await rename(temporary, manifestPath);
 }
 
 function gitCommit() {
@@ -117,7 +125,10 @@ async function main() {
     selected.push(scene);
   }
   if (changedOnly) console.log(`skipped ${skipped} unchanged scene(s)`);
-  if (!selected.length) return;
+  if (!selected.length) {
+    if (changedOnly) await writeManifest(mergeManifest(manifest, {}, scenes.map(sceneKey)));
+    return;
+  }
 
   const executable = [process.env.E2E_BROWSER,
     process.env["PROGRAMFILES(X86)"] && path.join(process.env["PROGRAMFILES(X86)"], "Microsoft/Edge/Application/msedge.exe"),
@@ -193,7 +204,12 @@ async function main() {
       for (const type of ["keyDown", "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, modifiers });
       await page.settle();
     },
-    nav: async label => { await page.click('.sidebar button', label); await page.text('.sidebar [aria-current="page"]', label); },
+    nav: async label => {
+      const footer = label === "Accounts" || label === "Settings";
+      const selector = footer ? ".sidebar-foot button" : `nav[aria-label$=" pages"] button[aria-label="${label}"]`;
+      await page.click(selector, footer ? label : null);
+      await page.text('.sidebar [aria-current="page"]', label);
+    },
   };
 
   // Warm Vite's transform cache so the first scene is not starved.
@@ -207,18 +223,19 @@ async function main() {
     recording = new Set();
     try {
       await scene.run(ctx);
-      const deps = collectDeps(recording, { origin, root });
+      const deps = collectDeps(recording, { origin, root, extra: toolDeps });
       const depHashes = Object.fromEntries(deps.map(file => [file, hashFile(path.join(root, file))]));
       updates[sceneKey(scene)] = sceneEntry(scene, depHashes, { commit, at: new Date().toISOString() });
     } catch (error) {
       failures.push({ files: scene.files, error: error.message });
+      updates[sceneKey(scene)] = null;
       console.error(`  FAILED: ${error.message}`);
     } finally {
       recording = null;
     }
   }
   const merged = mergeManifest(manifest, updates, scenes.map(sceneKey));
-  await writeFile(manifestPath, JSON.stringify(merged, null, 2) + "\n");
+  await writeManifest(merged);
   cdp.close(); browser.close();
   if (failures.length) { console.error(`\n${failures.length} scene(s) failed:`); for (const f of failures) console.error(` - ${f.files.join(", ")}: ${f.error}`); process.exitCode = 1; }
 }
