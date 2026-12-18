@@ -384,10 +384,11 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   container-type: inline-size;
-  animation: tft-dash-lp-card-in 120ms var(--tft-flight);
 }
+.tft-dash-lp-card[data-pointer] { animation: tft-dash-lp-card-in 120ms var(--tft-flight); }
 .tft-dash-lp-card[data-side="left"] { left: -88px; }
 .tft-dash-lp-card[data-side="right"] { right: 0; }
+.tft-dash-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @keyframes tft-dash-lp-card-in { from { opacity: 0; transform: translateY(-4px); } }
 .tft-dash-lp-caret {
   position: absolute;
@@ -401,6 +402,7 @@
   transform: translate(-50%, -50%) rotate(45deg);
   pointer-events: none;
 }
+.tft-dash-lp-caret[data-above] { transform: translate(-50%, -50%) rotate(225deg); }
 .tft-dash-lp-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
 .tft-dash-lp-card .tft-place { width: 32px; font-size: 16px; }
 .tft-dash-lp-who { display: grid; gap: 1px; min-width: 0; }
@@ -414,15 +416,15 @@
 .tft-dash-lp-sec { display: flex; align-items: center; gap: 10px; min-height: 24px; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--ui-line-1); }
 .tft-dash-lp-key { flex: none; width: 58px; color: var(--ui-text-3); font-size: 12px; }
 .tft-dash-lp-val { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tft-dash-lp-sec .tft-traits { flex-wrap: nowrap; gap: 4px 8px; }
+.tft-dash-lp-sec .tft-traits { flex-wrap: wrap; gap: 4px 10px; }
 .tft-dash-lp-board-sec { align-items: stretch; min-height: 0; padding-top: 8px; }
 .tft-dash-lp-board { display: flex; align-items: flex-end; gap: 1px; min-height: 40px; min-width: 0; }
-.tft-dash-lp-board .tft-unit { width: min(34px, calc((100cqw - 9px) / 10)); flex: none; }
+.tft-dash-lp-board .tft-unit { container-type: inline-size; flex: 0 1 auto; width: min(34px, calc((100cqw - 9px) / 10)); min-width: 0; --tft-item: calc((100cqw - 2px) / 3); }
 .tft-dash-lp-val .tft-augs { gap: 8px; }
 .tft-dash-lp-more { margin-left: auto; color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .tft-dash :is(.tft-button, .tft-match):active { transform: none; }
   .tft-chevron { transition: none; }
-  .tft-dash-lp-card { animation: none; }
+  .tft-dash-lp-card[data-pointer] { animation: none; }
 }

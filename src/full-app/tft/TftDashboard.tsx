@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, RefreshCw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
@@ -83,12 +83,13 @@ function Portrait({ unit, assets, tips = false }: { unit: Unit; assets?: Assets;
   return tips ? <Tooltip label={label}>{face}</Tooltip> : face;
 }
 
-function TraitChips({ traits, assets, tips = false }: { traits: Trait[]; assets?: Assets; tips?: boolean }) {
+function TraitChips({ traits, assets, tips = false, names = false }: { traits: Trait[]; assets?: Assets; tips?: boolean; names?: boolean }) {
   return <span className="tft-traits">{traits.map(trait => {
     const name = assetName(trait.api_name, assets?.traits[trait.api_name]);
-    const chip = <span className="tft-trait" data-tone={traitTone(trait.style)} aria-label={tips ? `${trait.count != null ? `${trait.count} ` : ""}${name}` : undefined} onPointerMove={tips ? event => event.stopPropagation() : undefined}>
-      <span className="tft-trait-icon"><Art id={trait.api_name} asset={assets?.traits[trait.api_name]} /></span>
+    const chip = <span className="tft-trait" data-tone={traitTone(trait.style)} onPointerMove={tips ? event => event.stopPropagation() : undefined}>
+      <span className="tft-trait-icon" role="img" aria-label={name}><Art id={trait.api_name} asset={assets?.traits[trait.api_name]} /></span>
       {trait.count != null && <strong>{trait.count}</strong>}
+      {names && <span>{name}</span>}
     </span>;
     return tips ? <Tooltip key={trait.api_name} label={name}>{chip}</Tooltip> : <Fragment key={trait.api_name}>{chip}</Fragment>;
   })}</span>;
@@ -127,8 +128,13 @@ const signedLp = (lp: number) => `${lp > 0 ? "+" : ""}${lp} LP`;
 
 function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; assets?: Assets }) {
   const id = `tftlp${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const descId = `${id}-desc`;
   const [cursor, setCursor] = useState<number | null>(null);
-  const [focused, setFocused] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  const pointerFocus = useRef(false);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [cardBox, setCardBox] = useState<{ height: number; top: number; above: boolean } | null>(null);
   const scores = points.map(point => ladderScore({
     tier: point.tier.toUpperCase(), division: (point.division ?? "").toUpperCase(), lp: point.lp,
   }));
@@ -140,22 +146,71 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
   const line = smoothPath(coords);
   const selected = Math.min(cursor ?? latest, latest);
   const point = points[selected];
-  const game = point.matches[point.matches.length - 1];
+  const matches = selected === 0 ? point.matches.slice(-1) : point.matches;
+  const game = matches[matches.length - 1];
   const placement = point.placement == null ? "Unmatched" : `${ordinal(point.placement)} place`;
   const played = when(point.at);
   const reading = [played, rankLabel(point), `${point.lp} LP`, placement];
   const gameDelta = game?.lp_delta;
   const boardSize = game?.units?.length ? `${game.units.length} units` : null;
   const activeTraits = (game?.traits ?? []).filter(trait => (trait.style ?? 0) > 0).slice(0, 4);
-  const shown = cursor != null || focused;
+  const traitNames = activeTraits.map(trait => [trait.count, assetName(trait.api_name, assets?.traits[trait.api_name])].filter(value => value != null && value !== "").join(" ")).join(", ");
+  const unitNames = (game?.units ?? []).map(unit => assetName(unit.api_name, assets?.champions[unit.api_name])).join(", ");
+  const augmentNames = (game?.augments ?? []).slice(0, 3).map(augment => assetName(augment, assets?.augments[augment])).join(", ");
+  const shown = cursor != null || keyboard;
   const side = lpCardSide(selected, latest);
-  const more = moreGamesLabel(point.matches.length - 1);
+  const more = moreGamesLabel(matches.length - 1);
+  const description = [
+    placement,
+    gameDelta == null ? null : `LP change ${signedLp(gameDelta)}`,
+    traitNames && `Traits ${traitNames}`,
+    unitNames && `Board ${unitNames}`,
+    augmentNames && `Augments ${augmentNames}`,
+    more,
+  ].filter(Boolean).join(". ");
+  const nodeShare = yOf(scores[selected]) / 190;
   const xShare = (index: number) => `${xOf(index) / 4}%`;
   const yShare = (score: number) => `${yOf(score) / 190 * 100}%`;
-  const cardTop = `calc(${yShare(scores[selected])} + 14px)`;
   // Two to four snapshots leave room to print every time.
   const short = points.length <= 4;
   const ticks = short ? points.map((_, index) => index) : [0, Math.round(latest / 2), latest];
+  useLayoutEffect(() => {
+    if (!shown) {
+      setCardBox(null);
+      return;
+    }
+    const field = fieldRef.current;
+    const card = cardRef.current;
+    if (!field || !card) return;
+    const measure = () => {
+      const fieldRect = field.getBoundingClientRect();
+      const panelRect = field.closest(".tft-dash-graph")?.getBoundingClientRect();
+      const height = card.offsetHeight;
+      const gap = 14;
+      const nodeY = nodeShare * fieldRect.height;
+      const panelTop = panelRect ? panelRect.top - fieldRect.top : -Infinity;
+      const panelBottom = panelRect ? panelRect.bottom - fieldRect.top : Infinity;
+      const belowTop = nodeY + gap;
+      let above = false;
+      let top = belowTop;
+      if (panelRect && belowTop + height > panelBottom) {
+        const aboveTop = nodeY - gap - height;
+        const spaceBelow = panelBottom - belowTop;
+        const spaceAbove = nodeY - gap - panelTop;
+        above = aboveTop >= panelTop || spaceAbove > spaceBelow;
+        top = above ? aboveTop : belowTop;
+        top = Math.min(panelBottom - height, Math.max(panelTop, top));
+      }
+      setCardBox(previous => previous && previous.height === height && Math.abs(previous.top - top) < 0.5 && previous.above === above
+        ? previous : { height, top, above });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(field);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [shown, selected, points, assets]);
   return <div className="tft-dash-plot" data-density={short ? "short" : points.length > 30 ? "dense" : undefined}>
     <div className="tft-dash-well">
       <div className="tft-dash-y" aria-hidden>
@@ -163,7 +218,7 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
           <RankCrest tier={crestForTier(guide.tier)} size={14} mode="desktop" />{guide.label}
         </span>)}
       </div>
-      <div className="tft-dash-field"
+      <div className="tft-dash-field" ref={fieldRef}
         onPointerMove={event => {
           const { left, width } = event.currentTarget.getBoundingClientRect();
           const x = (event.clientX - left) / width * 400;
@@ -171,17 +226,26 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
         }}
         onPointerLeave={() => setCursor(null)}>
         <input type="range" min={0} max={latest} value={selected} aria-label="Ranked LP history"
+          aria-describedby={descId}
           aria-valuetext={[`Snapshot ${selected + 1} of ${points.length}`, ...reading, boardSize,
             gameDelta == null ? null : `Game result ${signedLp(gameDelta)}`].filter(Boolean).join(", ")}
-          onFocus={() => setFocused(true)}
+          onPointerDown={() => { pointerFocus.current = true; setKeyboard(false); }}
+          onFocus={() => {
+            if (!pointerFocus.current) setKeyboard(true);
+            pointerFocus.current = false;
+          }}
           onChange={event => setCursor(event.target.valueAsNumber)}
-          onBlur={() => { setFocused(false); setCursor(null); }}
+          onBlur={() => { pointerFocus.current = false; setKeyboard(false); setCursor(null); }}
           onKeyDown={event => {
-            if (event.key !== "Escape") return;
-            setFocused(false);
-            setCursor(null);
-            event.currentTarget.blur();
+            if (event.key === "Escape") {
+              setKeyboard(false);
+              setCursor(null);
+              event.currentTarget.blur();
+              return;
+            }
+            if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) setKeyboard(true);
           }} />
+        <span id={descId} className="tft-dash-sr">{description}</span>
         <svg viewBox="0 0 400 190" preserveAspectRatio="none" aria-hidden>
           <defs>
             {/* One colour band per tier, so the line shows the rank it is in. */}
@@ -210,8 +274,11 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
           style={{ left: xShare(index), top: yShare(score) }} />)}
         {shown && <span className="tft-dash-cursor" style={{ left: xShare(selected) }} />}
         {shown && <>
-          <span className="tft-dash-lp-caret" style={{ left: xShare(selected), top: cardTop }} aria-hidden />
-          <div className="tft-dash-lp-card" data-side={side} style={{ top: cardTop }}>
+          {cardBox && <span className="tft-dash-lp-caret" data-above={cardBox.above || undefined}
+            style={{ left: xShare(selected), top: cardBox.above ? cardBox.top + cardBox.height : cardBox.top }} aria-hidden />}
+          <div ref={cardRef} className="tft-dash-lp-card" data-side={side} data-above={cardBox?.above || undefined}
+            data-pointer={cursor != null && !keyboard ? "true" : undefined}
+            style={{ top: cardBox?.top, visibility: cardBox ? undefined : "hidden" }}>
             <div className="tft-dash-lp-head">
               {game && <Place place={game.placement} />}
               <div className="tft-dash-lp-who">
@@ -229,7 +296,7 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
             {game && <>
               <div className="tft-dash-lp-sec">
                 <span className="tft-dash-lp-key">Traits</span>
-                <div className="tft-dash-lp-val"><TraitChips traits={activeTraits} assets={assets} tips /></div>
+                <div className="tft-dash-lp-val"><TraitChips traits={activeTraits} assets={assets} tips names /></div>
               </div>
               <div className="tft-dash-lp-sec tft-dash-lp-board-sec">
                 <BoardUnits units={game.units} assets={assets} tips className="tft-dash-lp-board" />
