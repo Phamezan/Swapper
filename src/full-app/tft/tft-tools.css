@@ -143,58 +143,58 @@
 .tool-code-reward img { width: 20px; height: 20px; object-fit: contain; }
 .tool-code-note { margin: 10px 0 0; color: var(--ui-text-2); font-size: 12px; }
 
-/* R20-B Cheat Code: tier focus + numbered 4-beat checklist */
-.tool-cheat { display: flex; flex-direction: column; gap: 12px; }
-.tool-cheat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* Cheat Code: compact read-only overview */
+.tool-cheat { display: flex; flex-direction: column; gap: 8px; }
+.tool-cheat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .tool-cheat-tier {
-  display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--ui-line-2);
-  border-radius: 6px; background: var(--ui-well-deep);
+  display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-radius-xs); background: var(--ui-well-deep);
 }
 .tool-cheat-tier button {
-  height: 32px; padding: 0 10px 0 6px; border: 1px solid transparent; border-radius: 4px;
-  display: inline-flex; align-items: center; gap: 6px; background: transparent;
+  height: 28px; padding: 0 8px 0 5px; border: 1px solid transparent; border-radius: 4px;
+  display: inline-flex; align-items: center; gap: 5px; background: transparent;
   color: var(--ui-text-3); font-family: inherit; font-size: 12.5px; font-weight: 600;
   cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .tool-cheat-tier button[data-tier="0"] { --cheat-tier: var(--ui-tft-silver); }
 .tool-cheat-tier button[data-tier="1"] { --cheat-tier: var(--ui-gold); }
 .tool-cheat-tier button[data-tier="2"] { --cheat-tier: var(--ui-tier-splus); }
-.tool-cheat-tier button img { width: 20px; height: 20px; border-radius: 4px; opacity: .65; display: block; }
+.tool-cheat-tier button img { width: 18px; height: 18px; border-radius: 4px; opacity: .65; display: block; }
 .tool-cheat-tier button[aria-pressed="true"] {
   background: var(--ui-surface-3); color: var(--cheat-tier);
   border-color: color-mix(in srgb, var(--cheat-tier) 55%, transparent);
 }
 .tool-cheat-tier button[aria-pressed="true"] img { opacity: 1; }
-.tool-cheat-tier button:focus-visible, .tool-cheat-step:focus-visible, .tool-cheat-reset:focus-visible, .tool-cheat-legend-icon:focus-visible {
+.tool-cheat-tier button:focus-visible {
   outline: 2px solid var(--ui-brand); outline-offset: 2px;
 }
-.tool-cheat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; padding: 0; list-style: none; color: var(--ui-text-2); font-size: 12px; }
-.tool-cheat-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.tool-cheat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; list-style: none; color: var(--ui-text-2); font-size: 12px; }
+.tool-cheat-legend li { display: inline-flex; align-items: center; gap: 5px; }
 .tool-cheat-legend li[data-action="roll"] { --tool-action: var(--ui-tier-a); }
 .tool-cheat-legend li[data-action="buy"] { --tool-action: var(--ui-tier-b); }
 .tool-cheat-legend li[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
 .tool-cheat-legend li[data-action="sell"] { --tool-action: var(--ui-loss); }
 .tool-cheat-legend-icon {
-  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px;
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px;
   border: 1px solid color-mix(in srgb, var(--tool-action) 48%, transparent);
   background: color-mix(in srgb, var(--tool-action) 14%, var(--ui-well-deep));
   color: var(--tool-action);
 }
 .tool-cheat-action-icon { display: block; width: 16px; height: 16px; object-fit: contain; color: currentColor; }
-.tool-cheat-stages { display: flex; flex-direction: column; gap: 10px; }
+.tool-cheat-stages { display: flex; flex-direction: column; gap: 6px; }
 .tool-cheat-stage {
   background: var(--ui-surface-2); border: 1px solid var(--ui-line-2);
   border-radius: var(--ui-radius-sm); overflow: hidden;
 }
 .tool-cheat-stage-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 9px 14px; background: var(--ui-surface-1); border-bottom: 1px solid var(--ui-line-1);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 5px 10px; background: var(--ui-surface-1); border-bottom: 1px solid var(--ui-line-1);
 }
-.tool-cheat-stage-title { display: flex; align-items: baseline; gap: 8px; }
-.tool-cheat-stage-title b { color: var(--ui-text-1); font-size: 15px; font-weight: 750; }
+.tool-cheat-stage-title { display: flex; align-items: baseline; gap: 6px; }
+.tool-cheat-stage-title b { color: var(--ui-text-1); font-size: 14px; font-weight: 750; }
 .tool-cheat-stage-title span { color: var(--ui-text-3); font-size: 12px; }
 .tool-cheat-payout {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 10px 2px 8px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 1px 8px 1px 6px;
   border: 1px solid color-mix(in srgb, var(--cheat-payout) 48%, transparent); border-radius: 5px;
   background: color-mix(in srgb, var(--cheat-payout) 12%, var(--ui-well-deep));
   color: var(--ui-text-1); font-size: 12.5px; font-weight: 600;
@@ -205,60 +205,32 @@
 .tool-cheat-payout > b { color: var(--cheat-payout); font-weight: 700; white-space: nowrap; }
 .tool-cheat-payout .tool-code-reward { color: var(--ui-text-1); font-size: 12.5px; }
 .tool-cheat-codes { display: flex; flex-direction: column; }
-.tool-cheat-code { display: grid; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--ui-line-1); }
+.tool-cheat-code { display: grid; gap: 4px; padding: 5px 10px; border-top: 1px solid var(--ui-line-1); }
 .tool-cheat-code:first-child { border-top: 0; }
-.tool-cheat-code[data-live] { background: color-mix(in srgb, var(--ui-brand) 4%, transparent); }
-.tool-cheat-code-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.tool-cheat-code-head { display: flex; align-items: center; gap: 6px; min-height: 18px; }
 .tool-cheat-code-name { color: var(--ui-text-1); font-size: 12.5px; font-weight: 650; }
 .tool-cheat-chance { color: var(--ui-text-3); font-size: 12px; font-weight: 600; }
-.tool-cheat-code-ctrl { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.tool-cheat-progress {
-  display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--ui-btn-r);
-  background: var(--ui-brand); color: var(--ui-brand-ink); font-size: 12px; font-weight: 650; white-space: nowrap;
-}
-.tool-cheat-reset {
-  height: 22px; padding: 0 8px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r);
-  background: var(--ui-well-deep); color: var(--ui-text-2); font-family: inherit; font-size: 12px;
-  font-weight: 600; cursor: pointer;
-}
-.tool-cheat-reset:hover { color: var(--ui-text-1); border-color: var(--ui-line-3); }
-.tool-cheat-beats { display: flex; flex-direction: column; gap: 5px; }
-.tool-cheat-beat { display: grid; grid-template-columns: 34px repeat(4, minmax(0, 1fr)); align-items: center; gap: 5px; }
+.tool-cheat-beats { display: flex; flex-direction: column; gap: 3px; }
+.tool-cheat-beat { display: grid; grid-template-columns: 30px repeat(4, minmax(0, 1fr)); align-items: center; gap: 3px; }
 .tool-cheat-beat-label { color: var(--ui-text-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .tool-cheat-steps { display: contents; }
 .tool-cheat-step {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 6px;
-  min-width: 0; height: 38px; padding: 5px 6px 0; border-radius: 5px;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 0; height: 26px; padding: 2px 4px 0 18px; border-radius: 4px;
   border: 1px solid color-mix(in srgb, var(--tool-action) 40%, transparent);
   background: color-mix(in srgb, var(--tool-action) 11%, var(--ui-well-deep));
-  color: var(--ui-text-1); font-family: inherit; cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, transform 140ms cubic-bezier(.23, 1, .32, 1);
+  color: var(--ui-text-1); font-family: inherit;
 }
 .tool-cheat-step[data-action="roll"] { --tool-action: var(--ui-tier-a); }
 .tool-cheat-step[data-action="buy"] { --tool-action: var(--ui-tier-b); }
 .tool-cheat-step[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
 .tool-cheat-step[data-action="sell"] { --tool-action: var(--ui-loss); }
-.tool-cheat-step-num { position: absolute; left: 4px; top: 2px; color: var(--ui-text-3); font-size: 10px; font-weight: 700; line-height: 1; }
-.tool-cheat-step-icon { display: grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--tool-action); }
-.tool-cheat-step-icon .tool-cheat-action-icon { width: 15px; height: 15px; }
+.tool-cheat-step-num { position: absolute; left: 4px; top: 2px; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 700; line-height: 1; }
+.tool-cheat-step-icon { display: grid; place-items: center; flex: none; width: 14px; height: 14px; color: var(--tool-action); }
+.tool-cheat-step-icon .tool-cheat-action-icon { width: 14px; height: 14px; }
 .tool-cheat-step-label { color: var(--ui-text-1); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
-.tool-cheat-step[data-state="done"] {
-  opacity: .38; border-color: var(--ui-line-1); background: var(--ui-well-deep);
-}
-.tool-cheat-step[data-state="done"]::after {
-  content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px;
-  border-radius: 1px; background: var(--ui-brand);
-}
-.tool-cheat-step[data-state="next"] {
-  border: 1.5px solid var(--ui-brand);
-  background: color-mix(in srgb, var(--ui-brand) 16%, var(--ui-well-deep));
-  box-shadow: 0 0 0 2px rgb(197 227 158 / .22);
-}
-.tool-cheat-step[data-state="next"] .tool-cheat-step-num { color: var(--ui-brand); }
-.tool-cheat-step:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
-  .tool-cheat-tier button, .tool-cheat-step { transition: none; }
-  .tool-cheat-step:active { transform: none; }
+  .tool-cheat-tier button { transition: none; }
 }
 .tool-loot-round {
   padding: 2px 6px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs);
@@ -529,6 +501,12 @@
 .tool-aug-rating { display: flex; align-items: center; gap: 8px; margin: 0 14px; border-top: 1px solid var(--ui-line-2); padding-block: 8px; font-size: 12px; }
 .tool-aug-rating img { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; }
 .tool-aug-rating strong { margin-left: auto; }
+.tool-aug-rating strong[data-tier="S+"] { color: var(--ui-tier-splus); }
+.tool-aug-rating strong[data-tier="S"] { color: color-mix(in srgb, var(--ui-tier-s) 70%, var(--ui-text-1)); }
+.tool-aug-rating strong[data-tier="A"] { color: var(--ui-tier-a); }
+.tool-aug-rating strong[data-tier="B"] { color: var(--ui-tier-b); }
+.tool-aug-rating strong[data-tier="C"] { color: var(--ui-tier-c); }
+.tool-aug-rating strong[data-tier="D"] { color: color-mix(in srgb, var(--ui-tier-d) 80%, var(--ui-text-1)); }
 
 .tft-tools [data-match="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
 .ckp[data-match="true"] { border-radius: var(--ui-radius-sm); }

@@ -53,6 +53,8 @@ test("native sheets have encounter rules, rarity and display-ready rewards", () 
   assert.equal(sheets.get("golden-egg").tier, 3);
   assert.equal(sheets.get("cheat-code").tier, 2);
   assert.ok(rows("expected-unexpectedness").every(row => row.condition !== "unknown"));
+  assert.ok(rows("expected-unexpectedness").every(row => row.value === ""));
+  assert.ok(rows("magic-roll").every(row => row.value.trim()));
   assert.ok(rows("pve").every(row => row.value !== "0%"));
   assert.ok(rows("prismatic").every(row => !/Dec 8:| {3}/.test(row.label)));
 });

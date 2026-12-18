@@ -3,7 +3,7 @@ import { Heart, Trash2 } from "@/components/icons/lucide";
 import { Tooltip } from "../ui/Tooltip";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData";
 import {
-  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatStepState, cheatTierRewards, markCheatStep, resetCheatProgress,
+  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatTierRewards,
   type CheatCodeTier,
 } from "./cheatCodeModel";
 import buyChampionIcon from "./cheatIcons/buy-champion.png";
@@ -55,13 +55,6 @@ function RewardIcon({ reward }: { reward: Reward }) {
 
 export function CheatCodeTable() {
   const [tier, setTier] = useState<CheatCodeTier>(1);
-  const [progress, setProgress] = useState<Record<string, number>>({});
-  const mark = (key: string, index: number, total: number) => {
-    setProgress(previous => ({ ...previous, [key]: markCheatStep(previous[key] ?? 0, index, total) }));
-  };
-  const reset = (key: string) => {
-    setProgress(previous => ({ ...previous, [key]: resetCheatProgress() }));
-  };
   const tierLabel = CHEAT_CODE_TIER_LABELS[tier];
   return <div className="tool-cheat">
     <div className="tool-cheat-head">
@@ -96,21 +89,12 @@ export function CheatCodeTable() {
           </header>
           <div className="tool-cheat-codes">
             {codes.map(({ steps, chance }, codeIndex) => {
-              const key = `${stage}:${codeIndex}`;
-              const done = progress[key] ?? 0;
               const beats = cheatCodeBeats(steps);
-              const next = done < steps.length ? steps[done] as CheatAction : null;
               const codeLabel = codes.length > 1 ? `Alt ${codeIndex + 1}` : "Code";
-              return <div className="tool-cheat-code" key={key} data-live={done > 0 || undefined}>
+              return <div className="tool-cheat-code" key={`${stage}:${codeIndex}`}>
                 <div className="tool-cheat-code-head">
                   <span className="tool-cheat-code-name">{codeLabel}</span>
                   <span className="tool-cheat-chance">{Number(chance.toFixed(1))}%</span>
-                  {done > 0 && <span className="tool-cheat-code-ctrl">
-                    <span className="tool-cheat-progress" role="status">
-                      {next ? `Next ${done + 1}/${steps.length} · ${ACTIONS[next].short}` : "Complete"}
-                    </span>
-                    <button type="button" className="tool-cheat-reset" onClick={() => reset(key)}>Reset</button>
-                  </span>}
                 </div>
                 <div className="tool-cheat-beats">
                   {beats.map(beat => <div className="tool-cheat-beat" key={beat.label}>
@@ -118,15 +102,11 @@ export function CheatCodeTable() {
                     <div className="tool-cheat-steps" role="group" aria-label={`Steps ${beat.label}`}>
                       {beat.steps.map(step => {
                         const action = step.action as CheatAction;
-                        const state = cheatStepState(done, step.index, steps.length);
-                        return <button type="button" key={step.index} className="tool-cheat-step"
-                          data-action={action} data-state={state} aria-pressed={state === "done"}
-                          aria-label={`Step ${step.number} of ${steps.length}: ${ACTIONS[action].long}. ${state === "done" ? "Done" : state === "next" ? "Next" : "Not done"}`}
-                          onClick={() => mark(key, step.index, steps.length)}>
-                          <span className="tool-cheat-step-num" aria-hidden>{step.number}</span>
+                        return <span key={step.index} className="tool-cheat-step" data-action={action}>
+                          <span className="tool-cheat-step-num">{step.number}</span>
                           <span className="tool-cheat-step-icon"><ActionIcon action={action} size={15} /></span>
-                          <span className="tool-cheat-step-label" aria-hidden>{ACTIONS[action].short}</span>
-                        </button>;
+                          <span className="tool-cheat-step-label">{ACTIONS[action].short}</span>
+                        </span>;
                       })}
                     </div>
                   </div>)}
@@ -154,17 +134,21 @@ export function AugmentLootTable({ sheet, assets, matches }: {
   const firstColumn = sheet.id === "backline-blueprint" || sheet.id === "frontline-foundation" ? "Champion"
     : sheet.id.includes("roll") || sheet.id === "expected-unexpectedness" ? "Dice result" : "Condition";
   const tone = sheet.tier === 3 ? "ui-tier-prismatic" : undefined;
+  // Mirrored by showOdds in scripts/build-tft-overlay-tools.mjs and has_odds in src-tauri/src/overlay/render/tft/paint/sheets.rs.
+  // Owner's choice (2026-12-18): Expected Unexpectedness ("Sum unknown") hides Odds despite its 3% Jackpot rows.
+  const showOdds = sheet.groups.every(({ rows }) => rows.every(row => row.chance !== null && !/unknown/i.test(row.condition)));
+  const columns = [firstColumn, ...(showOdds ? ["Odds"] : []), "Rewards"];
   return <>
-    {sheet.note && <p className="tool-loot-note">{sheet.note}</p>}
+    {showOdds && sheet.note && <p className="tool-loot-note">{sheet.note}</p>}
     <table className="tool-table tool-loot-sheet" aria-label={`${sheet.title} rewards`} data-tier={sheet.tier}>
-      <colgroup><col className="tool-loot-condition" /><col className="tool-loot-chance" /><col /></colgroup>
+      <colgroup><col className="tool-loot-condition" />{showOdds && <col className="tool-loot-chance" />}<col /></colgroup>
       <thead><tr>
-        {[firstColumn, "Odds", "Rewards"].map(heading => <th key={heading} scope="col">
+        {columns.map(heading => <th key={heading} scope="col">
           <span className={tone}>{heading}</span>
         </th>)}
       </tr></thead>
       {sheet.groups.map(({ stage, rows }) => <tbody key={stage}>
-        <tr className="tool-loot-band"><th scope="rowgroup" colSpan={3}>Stage {stage}</th></tr>
+        <tr className="tool-loot-band"><th scope="rowgroup" colSpan={columns.length}>Stage {stage}</th></tr>
         {rows.map((row, index) => {
           const id = lootRowId(sheet.id, stage, index);
           const unit = "unit" in row ? assets?.champions[row.unit] : undefined;
@@ -175,7 +159,7 @@ export function AugmentLootTable({ sheet, assets, matches }: {
                 <span>{unit?.name ?? row.condition}{"stars" in row && row.stars === 2 && <small>2-star</small>}</span>
               </span>
             </th>
-            <td>{row.chance === null ? "Unknown" : `${sheet.id === "call-to-chaos" ? "≈" : ""}${Number(row.chance.toFixed(2))}%`}</td>
+            {showOdds && <td>{row.chance === null ? "Unknown" : `${sheet.id === "call-to-chaos" ? "≈" : ""}${Number(row.chance.toFixed(2))}%`}</td>}
             <td>
               <div className="tool-loot-bundle">
                 {"emblem" in row ? <span className="tool-loot-token">

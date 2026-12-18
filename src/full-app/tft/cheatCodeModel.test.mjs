@@ -2,8 +2,7 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData.ts";
 import {
-  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatStepState, cheatTierRewards,
-  clampCheatTier, markCheatStep, resetCheatProgress,
+  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatTierRewards, clampCheatTier,
 } from "./cheatCodeModel.ts";
 
 test("every Cheat Code step is numbered in order and laid out in beats of four", () => {
@@ -24,29 +23,6 @@ test("every Cheat Code step is numbered in order and laid out in beats of four",
   const ten = CHEAT_CODE_STAGES[3].codes[0].steps;
   assert.deepEqual(cheatCodeBeats(ten).map(beat => beat.label), ["1-4", "5-8", "9-10"]);
   assert.equal(cheatCodeBeats(ten).at(-1)?.steps.at(-1)?.number, 10);
-});
-
-test("progress advances on click and resets", () => {
-  const total = 7;
-  let done = resetCheatProgress();
-  assert.equal(cheatStepState(done, 0, total), "next");
-  assert.equal(cheatStepState(done, 1, total), "todo");
-  done = markCheatStep(done, 0, total);
-  assert.equal(done, 1);
-  assert.equal(cheatStepState(done, 0, total), "done");
-  assert.equal(cheatStepState(done, 1, total), "next");
-  done = markCheatStep(done, 2, total);
-  assert.equal(done, 3);
-  assert.equal(cheatStepState(done, 1, total), "done");
-  assert.equal(cheatStepState(done, 3, total), "next");
-  done = markCheatStep(done, 1, total);
-  assert.equal(done, 1);
-  done = markCheatStep(done, 6, total);
-  assert.equal(done, 7);
-  assert.equal(cheatStepState(done, 6, total), "done");
-  assert.equal(cheatStepState(done, 7, total), "todo");
-  assert.equal(markCheatStep(done, 9, total), total);
-  assert.equal(resetCheatProgress(), 0);
 });
 
 test("tier pick clamps and promotes that stage's reward bundle", () => {
