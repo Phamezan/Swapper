@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChampionOption } from "../runes/types";
 import type { DashboardView, Game } from "./types";
 import { Dashboard, DashboardSkeleton, crestSlug, isLeagueDashboardEmpty, queueLabels, splitRiotId } from "./Dashboard";
+import { dashboardFreshness, viewHasLiveIdentity } from "./dashboardFreshness";
 import { isGameFoundPhase } from "./ui/dashboardEmptyModel";
 import { formatPatchDate } from "./PatchNotesModel";
 import { TitleBar } from "./TitleBar";
@@ -84,6 +85,7 @@ const appViews: Record<HostedPage, View> = { Accounts: "accounts", "Champion sel
 const appPageOf = (view: View): HostedPage => view === "runes" ? DRAFT_PAGE : view === "settings" ? "Settings" : "Accounts";
 // The listing itself is cached for six hours by the backend; an hourly check is mostly a cache hit.
 const NOTES_CHECK_MS = 60 * 60 * 1000;
+const LIVE_HISTORY_RETRY_MS = 10_000;
 const TFT_AMBIENT_ART = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const TFT_PROFILE_FALLBACK = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/tftevent5yr_pengugarennpc/hud/tftevent5yr_pengugarennpc_square.png";
 
@@ -251,7 +253,7 @@ function App() {
   };
 
   const [view, setView] = useState<DashboardView | null>(null);
-  const signedIn = view && !view.stale ? view.snapshot?.summoner.riotId ?? null : null;
+  const signedIn = viewHasLiveIdentity(view) ? view?.snapshot?.summoner.riotId ?? null : null;
   const restartFn = useRef(() => {});
   const bridge = useMemo<FullAppBridge>(() => ({
     request,
@@ -296,9 +298,11 @@ function App() {
   const activeIdRef = useRef<string | null>(null);
   // Backend watch: League Client is closed, or runs but its API or window stopped answering.
   const [clientHealth, setClientHealth] = useState("ok");
+  const healthRef = useRef("ok");
   // Which Riot clients run: VALORANT and Riot Client have no health watch of their own.
   const [running, setRunning] = useState<RunningClients | null>(null);
   const clientClosed = useRef<(target?: DockTarget) => boolean>(() => false);
+  const freshness = dashboardFreshness(view, { clientHealth, error });
   // League came up after a failed launch: the "didn't start" banner is stale.
   useEffect(() => { if (clientHealth === "ok" && launchError) { setError(""); setLaunchError(false); } }, [clientHealth]);
   const fetching = useRef(false);
@@ -341,11 +345,16 @@ function App() {
       listen("switch_failed", () => setSwitching(null)),
       listen<{ error: string }>("launch_failed", ({ payload }) => { setError(payload.error); setLaunchError(true); }),
     ]) : Promise.resolve([]);
-    const health = isTauri() ? listen<string>("client_health", ({ payload }) => setClientHealth(payload)) : Promise.resolve(() => {});
+    const health = isTauri() ? listen<string>("client_health", ({ payload }) => {
+      if (healthRef.current === payload) return;
+      healthRef.current = payload;
+      setClientHealth(payload);
+      void refresh();
+    }) : Promise.resolve(() => {});
     const runningClients = isTauri() ? listen<RunningClients>("running_clients", ({ payload }) => setRunning(payload)) : Promise.resolve(() => {});
     // A saved account's icon was refreshed: the picker shows it.
     const accountsChanged = isTauri() ? listen("accounts_changed", () => { void invoke<AppState>("get_state").then(state => { if (mounted.current) setAccounts(state); }).catch(() => {}); }) : Promise.resolve(() => {});
-    if (isTauri()) void invoke<string>("client_health").then(state => { if (mounted.current) setClientHealth(state); }).catch(() => {});
+    if (isTauri()) void invoke<string>("client_health").then(state => { if (mounted.current) { healthRef.current = state; setClientHealth(state); } }).catch(() => {});
     if (isTauri()) void invoke<RunningClients>("running_clients").then(state => { if (mounted.current) setRunning(state); }).catch(() => {});
     if (isTauri()) void invoke<ChampionOption[]>("get_champion_list").then(list => { if (mounted.current) setChampions(list); }).catch(() => {});
     if (isTauri()) void invoke<string | null>("get_current_patch").then(p => { if (mounted.current) setPatch(p); }).catch(() => {});
@@ -362,6 +371,11 @@ function App() {
       void stop.then(unlisten => unlisten());
     };
   }, []);
+  useEffect(() => {
+    if (!freshness.historyPending || clientHealth !== "ok" || error || loading) return;
+    const timer = window.setTimeout(() => void refresh(), LIVE_HISTORY_RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [freshness.historyPending, clientHealth, error, loading, view]);
   const openChampion = useCallback((champion: ChampionOption) => { setFocus({ champion }); go("Tier list & Builds"); }, [go]);
   const openDashboardChampion = useCallback((id: number, name: string) => openChampion({ id, name }), [openChampion]);
   const openDashboardMatch = useCallback((game: Game) => {
@@ -432,8 +446,7 @@ function App() {
     unranked: Boolean(ownSnapshot), hideUnranked: game === "tft",
   };
   // Connected = the client reported who is signed in (not saved stats, not an error).
-  const connected = Boolean(signedIn) && !error;
-  const offlineKnown = clientHealth !== "ok" || Boolean(view?.stale && view.message && /closed|not running/i.test(view.message));
+  const connected = Boolean(signedIn) && !error && clientHealth === "ok";
   const mainChampion = contextualChampion(current, ambientIds, selectedMatch?.championId ?? null);
   const isCompsBackdrop = current === "Comps";
   const backdropKind = isCompsBackdrop ? "comps" : current === "Matchups" ? "matchups" : undefined;
@@ -511,7 +524,7 @@ function App() {
       {activeBackdropSrc && <AmbientArt src={activeBackdropSrc} kind={backdropKind} />}
       <aside className="sidebar dash-scope">
         <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-          <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} loading={view === null && loading} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
+          <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} signedIn={connected && Boolean(ownSnapshot)} rankSaved={freshness.statsSaved || !ownSnapshot} loading={view === null && loading} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
             trouble={(clientHealth === "dead" || clientHealth === "hung") && !switching && !inGame} onRestart={() => void restartClient()} onOpenProfile={who.tag ? () => go(`Player:${who.name}#${who.tag}`) : undefined}
             games={<GameSwitch game={game} onGame={chooseGame} />} />
             {pickerOpen && <AccountPicker accounts={accounts?.accounts ?? []} activeId={accounts?.activeId ?? null} activeRank={activeRank ?? null} cards={cards ?? {}} disabled={Boolean(switching)} closed={clientHealth === "closed"} openLabel={openActive}
@@ -549,10 +562,10 @@ function App() {
             {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
           : !leagueDashboardEmpty && leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
-            actions={leaguePage === "Dashboard" && snapshot && <small className="updated">{view?.stale ? "Saved" : "Updated"} {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
+            actions={leaguePage === "Dashboard" && snapshot && <small className="updated">{freshness.headerLabel} {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
-          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive} stale={view.stale} offline={offlineKnown}
+          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive} stale={freshness.graphStale} notice={freshness.notice}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
             : <EmptyState artwork={<MisoSprite state="loaf-asleep" size="md" />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>

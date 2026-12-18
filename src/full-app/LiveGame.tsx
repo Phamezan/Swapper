@@ -5,7 +5,7 @@ import { RoleIcon } from "../runes/RoleIcon";
 import { BrandIcon } from "../components/BrandIcon";
 import { useLiveGame } from "./LiveGameData";
 import { EyeOff } from "@/components/icons/lucide";
-import { clock, crestSlug, hasRecord, isHidden, kda, pct, playerRowLabel, rankLabel, roleOf, splitRiotId, titleCase, type Form, type Player, type TeamSummary, type LiveGameView } from "./LiveGameModel";
+import { clock, crestSlug, hasRecord, isHidden, kda, pct, playerRowLabel, playerRowTooltip, rankLabel, roleOf, splitRiotId, titleCase, type Form, type Player, type TeamSummary, type LiveGameView } from "./LiveGameModel";
 import { LiveGamePlayer } from "./LiveGamePlayer";
 import { ChampionAbilitiesHover } from "./AbilityHover";
 import { DamageIcon } from "./ui/DamageIcon";
@@ -125,7 +125,7 @@ function Row({ player: p, live, onOpen }: { player: Player; live: boolean; onOpe
   const roleHint = h?.mainRole ? `Usually ${roleNames[h.mainRole[0]]} (${h.mainRole[1]} of ${h.form.games}, estimated)${assigned ? `; playing ${roleNames[assigned]}` : ""}` : assigned ? `Playing ${roleNames[assigned]}` : undefined;
   const soloGames = p.solo && hasRecord(p.solo) ? p.solo.wins + p.solo.losses : 0;
   return <li>
-    <button className={`lg-row${p.isSelf ? " is-self" : ""}${hidden ? " is-hidden" : ""}${p.live?.dead ? " is-dead" : ""}`} onClick={onOpen} aria-haspopup="dialog"
+    <Tooltip label={playerRowTooltip(p)}><button className={`lg-row${p.isSelf ? " is-self" : ""}${hidden ? " is-hidden" : ""}${p.live?.dead ? " is-dead" : ""}`} onClick={onOpen} aria-haspopup="dialog"
       aria-label={playerRowLabel(p)}>
       <Tooltip label={roleHint}><span className="lg-lane">
         {lane ? <RoleIcon role={lane} size={16} mode="desktop" /> : <i className="lg-lane-none" />}
@@ -175,6 +175,6 @@ function Row({ player: p, live, onOpen }: { player: Player; live: boolean; onOpe
         {p.isBot ? <span className="lg-badge">Bot</span> : loading ? <i className="lg-skel-bar" />
           : p.badges.map(b => <Tooltip key={b.kind} label={b.detail}><span className={`lg-badge is-${b.kind}`}>{b.label}</span></Tooltip>)}
       </span>
-    </button>
+    </button></Tooltip>
   </li>;
 }

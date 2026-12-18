@@ -6,7 +6,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as dashboardModel from "./dashboardModel.ts";
-import { defaultQueue, deltaText, gaugeArc, gaugePoint, ladderScore, lpGraph, meter, newestFirst, savedStatsNotice, smoothPath, playTime, rankProgress, supportVision, tiles, tierLabel, today, tone, visionGap, wholePortraits } from "./dashboardModel.ts";
+import { defaultQueue, deltaText, formPortraitWidth, gaugeArc, gaugePoint, ladderScore, lpGraph, meter, newestFirst, savedStatsNotice, smoothPath, playTime, rankProgress, supportVision, tiles, tierLabel, today, tone, visionGap, wholePortraits } from "./dashboardModel.ts";
 
 function loadLpGraph() {
   const { outputText } = ts.transpileModule(readFileSync(new URL("./LpGraph.tsx", import.meta.url), "utf8"), {
@@ -94,6 +94,9 @@ test("only whole form portraits fit in the performance strip", () => {
   assert.equal(wholePortraits(53), 2);
   assert.equal(wholePortraits(20 * 24 + 19 * 5), 20);
   assert.equal(wholePortraits(20 * 24 + 19 * 5 - 1), 19);
+  assert.equal(formPortraitWidth(1), 30);
+  assert.equal(formPortraitWidth(9), 262);
+  assert.equal(formPortraitWidth(20), 581);
 });
 
 test("tiles carry the per-game series in the given order", () => {

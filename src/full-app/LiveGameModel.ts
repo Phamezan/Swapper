@@ -60,6 +60,13 @@ export function playerRowLabel(p: Pick<Player, "isBot" | "status" | "riotId" | "
   return `Open ${name}${tag}'s profile`;
 }
 
+/** Focus tooltip for a live game row: the full visible Riot ID, unless streamer mode hides the player. */
+export function playerRowTooltip(p: Pick<Player, "isBot" | "status" | "riotId" | "championName">): string {
+  if (isHidden(p)) return "Hidden player";
+  const [name, tag] = splitRiotId(p.riotId || p.championName);
+  return `${name}${tag}`;
+}
+
 /** Swapper role slug for an LCU / Live Client position. */
 export function roleOf(position: string): string {
   return ({ TOP: "top", JUNGLE: "jungle", MIDDLE: "mid", BOTTOM: "adc", UTILITY: "support" } as Record<string, string>)[position.toUpperCase()] ?? "";

@@ -565,8 +565,11 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .dash-hero > * { min-width: 0; }
 .dash-hero .performance-head { flex-wrap: wrap; gap: 10px 16px; min-width: 0; }
 .dash-hero .performance-head .wl-strip { flex: 1 1 280px; justify-content: flex-end; min-width: 0; margin-left: auto; }
-.form-portraits { display: flex; flex: 0 1 auto; min-width: 0; gap: 5px; overflow: hidden; padding: 3px; }
-.form-portraits > span { flex: none; }
+.form-portraits-fit { display: flex; flex: 1 1 0; justify-content: flex-end; min-width: 0; }
+.form-portraits { display: flex; gap: 5px; overflow-x: auto; overflow-y: hidden; padding: 3px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 3px; }
+.form-portraits::-webkit-scrollbar { display: none; }
+.form-portraits:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; border-radius: var(--ui-radius-xs); }
+.form-portraits > span { flex: none; scroll-snap-align: start; }
 .form-portraits > span:hover { z-index: 1; box-shadow: 0 0 0 2px var(--ui-brand); }
 .dash-hero .wl-strip small { white-space: nowrap; }
 .dash-hero .tiles { padding: 14px 0 2px; }

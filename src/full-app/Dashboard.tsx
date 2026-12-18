@@ -9,7 +9,7 @@ import { RuneIcon } from "../runes/RuneIcon";
 import { SpellIcon } from "../runes/SpellIcon";
 import { fmtAgo } from "../runes/types";
 import { useChampionArt } from "./art";
-import { benchKey, defaultQueue, deltaText, formatStat, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, opponent, playTime, rankProgress, savedStatsNotice, supportVision, tierLabel, tiles, today, tone, visionGap, wholePortraits } from "./dashboardModel";
+import { benchKey, defaultQueue, deltaText, formatStat, formPortraitWidth, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, opponent, playTime, rankProgress, supportVision, tierLabel, tiles, today, tone, visionGap, wholePortraits } from "./dashboardModel";
 import type { AccountCard, Bench, Game, LpPoint, Mmr, RoleRecord, Snapshot } from "./types";
 type ChampionRecord = Snapshot["summaries"][string]["champions"][number];
 import { Slot } from "./ui/Slot";
@@ -81,8 +81,8 @@ type Props = {
   justEnded?: Game | null;
   /** True while only the saved snapshot is available (League Client closed). */
   stale?: boolean;
-  /** The shell knows League Client is closed or unhealthy, not just using saved data. */
-  offline?: boolean;
+  /** Warning above the sheet when stats or games are saved or from a fallback source. */
+  notice?: string | null;
   /** The sidebar podium owns accounts now; main.tsx may still pass these. */
   region?: string | null; accounts?: Account[]; activeId?: string | null; cards?: Record<string, AccountCard>; busy?: boolean; onSwitch?: (id: string) => void;
 };
@@ -96,7 +96,7 @@ export function isLeagueDashboardEmpty(snapshot: Snapshot, justEnded?: Game | nu
 }
 
 export function Dashboard(props: Props) {
-  const { snapshot, onOpenChampion, stale = false, offline = false } = props;
+  const { snapshot, onOpenChampion, stale = false, notice = null } = props;
   const [queue, setQueue] = useState(() => defaultQueue(snapshot.games));
   const [benches, setBenches] = useState<Record<string, Bench>>({});
   const allGames = newestFirst(snapshot.games);
@@ -120,7 +120,6 @@ export function Dashboard(props: Props) {
   if (isLeagueDashboardEmpty(snapshot, props.justEnded)) {
     return <DashboardEmpty game="league" gameFound={isGameFoundPhase(props.phase, props.inGame)} />;
   }
-  const notice = savedStatsNotice(stale, snapshot.fetchedAt, offline);
   return <>
     {notice && <Notice tone="warn">{notice}</Notice>}
     <div className="dash-v2">
@@ -327,13 +326,13 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
   const rows = tiles(games, benches, tierLabel(tier), name);
   const wins = games.filter(g => g.win).length;
   const recent = games.slice(0, FORM_GAMES);
-  const portraits = useRef<HTMLDivElement>(null);
-  const [portraitCount, setPortraitCount] = useState(recent.length);
+  const portraitStrip = useRef<HTMLDivElement>(null);
+  const [visiblePortraits, setVisiblePortraits] = useState(recent.length);
   useLayoutEffect(() => {
-    const node = portraits.current;
+    const node = portraitStrip.current;
     if (!node) return;
-    const measure = (width: number) => setPortraitCount(Math.min(recent.length, wholePortraits(width)));
-    measure(node.clientWidth - 6);
+    const measure = (width: number) => setVisiblePortraits(Math.min(recent.length, wholePortraits(width)));
+    measure(node.clientWidth);
     const observer = new ResizeObserver(entries => measure(entries[0].contentRect.width));
     observer.observe(node);
     return () => observer.disconnect();
@@ -359,8 +358,10 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
         {Object.entries(queueLabels).map(([value, label]) => <button key={value} aria-pressed={queue === value} onClick={() => onQueue(value)}>{label}</button>)}
       </div>
       <div className="wl-strip" aria-label={`${wins} wins, ${games.length - wins} losses, newest first`}>
-        <div ref={portraits} className="form-portraits">{recent.slice(0, portraitCount).map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} on ${name(g.championId)}, ${g.kills}/${g.deaths}/${g.assists}, ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
-          <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}</div>
+        <div ref={portraitStrip} className="form-portraits-fit">
+          <div className="form-portraits" tabIndex={0} role="group" aria-label={`Latest ${recent.length} games`} style={{ width: `${formPortraitWidth(visiblePortraits)}px` }}>{recent.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} on ${name(g.championId)}, ${g.kills}/${g.deaths}/${g.assists}, ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
+            <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}</div>
+        </div>
         {games.length > 0 && <span className="wl-ring" style={{ "--rate": `${pct(wins, games.length)}%` } as CSSProperties} aria-label={`Win rate ${pct(wins, games.length)}%`}>{pct(wins, games.length)}%</span>}
         <small>{wins}W {games.length - wins}L</small>
       </div>

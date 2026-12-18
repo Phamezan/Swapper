@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { crestSlug, draftRoute, enterLive, hasRecord, kda, leaveLive, pct, playerRowLabel, roleOf, splitRiotId } from "./LiveGameModel.ts";
+import { crestSlug, draftRoute, enterLive, hasRecord, kda, leaveLive, pct, playerRowLabel, playerRowTooltip, roleOf, splitRiotId } from "./LiveGameModel.ts";
 
 test("a game start switches to Live Game and remembers the page", () => {
   assert.deepEqual(enterLive("Matchups", null, null), { page: "Champion select", returnTo: "Matchups" });
@@ -55,5 +55,7 @@ test("live rows name the full visible Riot ID, and streamer-hidden players stay 
   assert.equal(playerRowLabel(player()), "Open Player 1#DEMO's profile");
   assert.equal(playerRowLabel(player({ riotId: "", isBot: true })), "Open Ahri's profile");
   assert.equal(playerRowLabel(player({ status: "skipped" })), "Hidden player on Ahri, open details");
-  assert.equal(playerRowLabel(player({ riotId: "Player 1#DEMO", isBot: true, status: "skipped" })), "Open Player 1#DEMO's profile");
+  assert.equal(playerRowTooltip(player()), "Player 1#DEMO");
+  assert.equal(playerRowTooltip(player({ status: "skipped", riotId: "Secret#EUW" })), "Hidden player");
+  assert.equal(playerRowTooltip(player({ riotId: "" })), "Hidden player");
 });

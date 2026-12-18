@@ -526,6 +526,11 @@ export function wholePortraits(width: number) {
   return Math.max(1, Math.floor((width + FORM_PORTRAIT_GAP) / (FORM_PORTRAIT + FORM_PORTRAIT_GAP)));
 }
 
+/** Border-box width of a strip showing exactly `count` whole portraits, with 3px padding either side. */
+export function formPortraitWidth(count: number) {
+  return Math.max(0, count * FORM_PORTRAIT + Math.max(0, count - 1) * FORM_PORTRAIT_GAP + 6);
+}
+
 /** How a tile compares with its reference: points for percentages, percent otherwise. */
 export function deltaText(tile: Tile) {
   const versus = tile.versus;
