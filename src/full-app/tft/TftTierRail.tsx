@@ -53,7 +53,7 @@ export const TftTierRail = memo(function TftTierRail({ tiers, source, fits }: { 
               aimed.current = tierSectionId(tier);
               go(document.getElementById(aimed.current), event.detail === 0);
             }}>
-            <b>{tier === "X" ? "Other" : tier}</b>
+            <b>{tier}</b>
             <small data-hit={hits ? true : undefined}>{hits == null ? groups.length : `${hits}/${groups.length}`}</small>
           </Button>
           {open && <div className="tft-rail-flyout" style={{ "--tft-rail-row": index } as CSSProperties}>

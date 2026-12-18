@@ -326,7 +326,7 @@ export const scenes = [
     await ctx.page.click(".tft-chip");
     await ctx.page.visible(".tft-detail .tft-board-open");
   }),
-  fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-empty h2"),
+  fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   fullPage("tft-explorer", "?page=TFT%20Stats%20explorer", ".xp-start", async ctx => {
     await ctx.page.click('.xp-start button[aria-label="Kayle"]');
     await ctx.page.visible(".xp-headline");

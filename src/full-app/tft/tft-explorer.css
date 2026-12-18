@@ -90,7 +90,7 @@
 .xp-terms { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .xp-term { display: flex; flex-direction: column; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); min-width: 0; }
 .xp-term[data-selected="true"] { border-color: var(--ui-brand-line); }
-.xp-term-head { display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 5px 6px; }
+.xp-term-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; min-height: 46px; padding: 5px 6px; }
 .xp-term-head .xp-steps { margin-right: 4px; }
 .xp-term-head .xp-steps button { min-width: 26px; padding-inline: 6px; }
 .xp-art { flex: none; display: block; width: 34px; height: 34px; margin-right: 4px; border-radius: var(--ui-radius-xs); overflow: hidden; background: var(--ui-surface-0); }
@@ -105,9 +105,9 @@ button.xp-term-name { cursor: pointer; }
 .xp-cost-tag { flex: none; padding: 1px 5px; border-radius: 3px; background: var(--ui-surface-3); color: var(--ui-text-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .xp-term-name em { color: var(--ui-loss); font-style: normal; }
 .xp-term-body { display: grid; gap: 10px; padding: 2px 10px 11px; }
-.xp-unit-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.xp-unit-section { display: grid; gap: 6px; }
-.xp-subhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ui-text-2); font-size: 12px; font-weight: 600; }
+.xp-unit-controls { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.xp-unit-section { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.xp-subhead { color: var(--ui-text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .xp-require { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: 0; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-3); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .xp-require:hover { color: var(--ui-text-1); }
 .xp-require[aria-pressed="true"] { color: var(--ui-text-1); }
@@ -162,6 +162,10 @@ button.xp-term-name { cursor: pointer; }
 .xp-items section:first-child h4 { margin-top: 0; }
 
 /* Answer */
+/* Tabs and the row filter share one line; the filter wraps beneath when narrow. */
+.xp-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-bottom: 1px solid var(--ui-line-1); }
+.xp-result-head .xp-views { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.xp-result-head .xp-row-filter { flex: none; }
 .xp-views { display: flex; gap: 2px; border-bottom: 1px solid var(--ui-line-1); }
 .xp-views button { display: inline-flex; align-items: baseline; gap: 6px; height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ui-text-2); font-size: 14px; font-weight: 550; line-height: 36px; white-space: nowrap; cursor: pointer; }
 .xp-views button:hover { color: var(--ui-text-1); }

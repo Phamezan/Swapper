@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
-import { AnswerRows, Compare, Headline, type Saved } from "./TftExplorerAnswer";
+import { AnswerRows, Compare, Headline, RowFilter, type Saved } from "./TftExplorerAnswer";
 import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
@@ -48,6 +48,7 @@ const fallbackFocus = (question: Question): Focus | null => {
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
   const [state, setState] = useState(memory);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
+  const [rowFilter, setRowFilter] = useState("");
   const { question, focus, history } = state;
   const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
@@ -57,6 +58,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const { patches, loading: patchesLoading } = useExplorerPatches();
 
   useEffect(() => { memory = state; }, [state]);
+  useEffect(() => { setRowFilter(""); }, [view, subject?.id]);
   useEffect(() => {
     if (!answer) { setTrail({ now: null, before: null }); return; }
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
@@ -211,7 +213,10 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
           {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
           {answer && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
-          <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
+          <div className="xp-result-head">
+            <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
+            {answer && stats && !failure && view !== "teams" && <RowFilter view={view} value={rowFilter} onChange={setRowFilter} />}
+          </div>
           {view === "teams" ? <TftExplorerTeams assets={assets} question={question} /> : <>
             {failure ? null
               : !answer ? <Skeleton label="Loading the answer" rows={9} height={44} />
@@ -224,7 +229,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
                   </EmptyState>
                 </> : <>
                   {stats.games < MIN_GAMES && <Notice tone="warn">Only {stats.games} {stats.games === 1 ? "game" : "games"} match. That is too few to call anything good or bad. Lower the rank, add days or drop a condition.</Notice>}
-                  <AnswerRows key={answer.view + answer.subject} answer={answer} assets={assets} onChange={change} />
+                  <AnswerRows key={answer.view + answer.subject} answer={answer} assets={assets} onChange={change} filter={rowFilter} />
                 </>}
               </div>}
           </>}

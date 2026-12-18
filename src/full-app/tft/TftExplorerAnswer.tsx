@@ -165,13 +165,22 @@ function rowSearchText(row: Row, assets: Assets): string {
   return assetName(subject.id, table[subject.id]);
 }
 
-export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswer; assets: Assets; onChange: Act }) {
+export function RowFilter({ view, value, onChange }: { view: View; value: string; onChange: (value: string) => void }) {
+  return <div className="xp-row-filter">
+    <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={`Filter ${SUBJECT[view].toLowerCase()} rows`}
+      placeholder={`Filter ${SUBJECT[view].toLowerCase()}s.`} value={value}
+      onChange={event => onChange(event.target.value)} onClear={() => onChange("")} />
+  </div>;
+}
+
+export function AnswerRows({ answer, assets, onChange, filter }: {
+  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string;
+}) {
   const { question, view, subject } = answer;
   const total = summarize(answer.total);
   const [sort, setSort] = useState<Sort>({ key: "proven", ascending: true });
   const [all, setAll] = useState(false);
   const [thinOpen, setThinOpen] = useState(false);
-  const [filter, setFilter] = useState("");
   const rows = useMemo(() => answer.rows.flatMap((row): Row[] => {
     const parsed = rowSubject(view, row.key);
     const stats = summarize(row.places);
@@ -184,12 +193,7 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
   if (!total || !rows.length) return null;
-  const searchBox = <div className="xp-row-filter">
-    <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={`Filter ${SUBJECT[view].toLowerCase()} rows`}
-      placeholder={`Filter ${SUBJECT[view].toLowerCase()}s.`} value={filter}
-      onChange={event => setFilter(event.target.value)} onClear={() => setFilter("")} />
-  </div>;
-  if (view === "traits") return <>{searchBox}{filtered.length
+  if (view === "traits") return <>{filtered.length
     ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} />
     : <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>}</>;
 
@@ -233,7 +237,6 @@ export function AnswerRows({ answer, assets, onChange }: { answer: ExplorerAnswe
     </tr>;
   };
   return <>
-    {searchBox}
     {!filtered.length ? <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>
       : <table className="xp-table" data-view={view}>
       <thead><tr>

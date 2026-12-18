@@ -99,11 +99,16 @@ function ViewToggle({ view, onPick }: { view: OverviewView; onPick: (view: Overv
   </div>;
 }
 
-function TierFilter({ value, options, onChange }: { value: Tier | null; options: readonly Tier[]; onChange: (tier: Tier | null) => void }) {
+function TierFilter({ value, options, source, onChange }: { value: Tier | null; options: readonly Tier[]; source: Source; onChange: (tier: Tier | null) => void }) {
   return <div className="tft-well tft-tier-filter" role="group" aria-label="Tier">
     <button type="button" className="tft-glyph tft-tier-btn tft-tier-all" aria-pressed={value === null} aria-label="All tiers" onClick={() => onChange(null)}>All</button>
-    {options.map(tier => <button key={tier} type="button" className="tft-glyph tft-tier-btn" data-tier={tier}
-      aria-pressed={value === tier} aria-label={tier === "X" ? "Situational tier" : `${tier} tier`} onClick={() => onChange(tier)}>{tier}</button>)}
+    {options.map(tier => {
+      const label = tierLabel(tier, source);
+      return <Tooltip key={tier} label={label}>
+        <button type="button" className="tft-glyph tft-tier-btn" data-tier={tier}
+          aria-pressed={value === tier} aria-label={label} onClick={() => onChange(tier)}>{tier}</button>
+      </Tooltip>;
+    })}
   </div>;
 }
 
@@ -610,7 +615,7 @@ export default function TftComps() {
           </Tooltip>)}
         </div>
         {finderAssets && <TftComponentFinder assets={finderAssets} comps={placed} held={held} onChange={setHeld} />}
-        {tiered && <TierFilter value={activeTier} options={tierFilterOptions} onChange={setTierFilter} />}
+        {tiered && <TierFilter value={activeTier} options={tierFilterOptions} source={source} onChange={setTierFilter} />}
       </div>
       <div className="tft-meta tft-chrome-meta">
         {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
@@ -626,17 +631,14 @@ export default function TftComps() {
       onOpen={showComp} onBack={() => showComp(null)} onError={setError}
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
       : !current && !result ? <CompSkeleton />
-      : !result ? <>
-        <Notice tone="warn">Can't reach {source}.</Notice>
-        <EmptyState title="Comps unavailable" icon={<CompsIcon />} action={
-          <Button type="button" className="fa-secondary tft-button" onClick={() => {
-            compLists.get(source)!.checkedAt = undefined;
-            assetsCache.checkedAt = undefined;
-            setLoad(undefined);
-            setRetry(value => value + 1);
-          }}>Retry</Button>
-        }>Try again or switch sources.</EmptyState>
-      </>
+      : !result ? <Notice action={
+        <Button type="button" className="fa-secondary tft-button" onClick={() => {
+          compLists.get(source)!.checkedAt = undefined;
+          assetsCache.checkedAt = undefined;
+          setLoad(undefined);
+          setRetry(value => value + 1);
+        }}>Retry</Button>
+      }>Can't reach {source}. Retry or choose another source</Notice>
       : shownGroups.length === 0 ? <EmptyState
         title={hasFilter ? "No matching comps" : source === "Experimental" ? "No experimental comps yet" : "No comps available"}
         icon={<CompsIcon />}
@@ -680,7 +682,6 @@ export default function TftComps() {
             return <section className="tft-tier tft-strip-section" role="group" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
               <div className="tft-tier-tint" aria-hidden />
               <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
-                <small>{source}</small>
                 {index === 0 && <div className="tft-tier-tools">
                   <span className="tft-tier-hint">{VIEW_HINTS[view]}</span>
                   <ViewToggle view={view} onPick={pickView} />
@@ -701,7 +702,6 @@ export default function TftComps() {
         return <section className="tft-tier" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
-            <small>{source}</small>
             {index === 0 && <div className="tft-tier-tools">
               <span className="tft-tier-hint">{VIEW_HINTS[view]}</span>
               <ViewToggle view={view} onPick={pickView} />
