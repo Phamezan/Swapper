@@ -1,0 +1,358 @@
+// Scene list for scripts/screenshots.mjs. Each scene reaches a UI state on a dev-only preview page and saves one or more PNGs.
+// Preview pages mock Tauri IPC with invented data: full app (1280x820), tray flyout and setup (400x640), phone remote (390x844).
+const FULL = "/src/full-app/full-app-preview.html";
+const DRAFT = "/src/full-app/champ-select-preview.html";
+const FLYOUT = "/src/flyout-preview.html";
+const SETUP = "/src/onboarding/onboarding-preview.html";
+const NAV = 'nav[aria-label="Swapper pages"]';
+const SEARCH = ".title-location input";
+
+const full = async ctx => ctx.viewport(1280, 820);
+const flyout = async ctx => ctx.viewport(400, 640);
+
+// A scene that only loads a URL, waits for a selector and saves one file.
+const simple = (file, url, selector, viewport = full, after) => ({
+  files: [file],
+  async run(ctx) { await viewport(ctx); await ctx.go(url, selector); if (after) await after(ctx); await ctx.shot(file); },
+});
+
+const fullPage = (file, query, selector, after) => simple(file, FULL + query, selector, full, after);
+const sidebar = (file, label, selector, query = "") => fullPage(file, query, ".match-row", async ctx => { await ctx.nav(label); await ctx.page.visible(selector); });
+
+const openSearch = async (ctx, text) => {
+  await ctx.page.click(".location-search-button");
+  await ctx.page.visible(SEARCH);
+  if (text) await ctx.page.type(SEARCH, text);
+};
+
+// Replaces the mocked IPC so the VOD library has rows (same approach as the e2e suite).
+const vodLibrary = `(() => {
+  const invoke = window.__TAURI_INTERNALS__.invoke;
+  const base = { title: 'League replay', rankClaim: 'Challenger', region: 'KR', patch: '26.21', durationSec: 1620, moments: [], lane: 'mid' };
+  const own = ['Faker', 'Chovy', undefined, 'Ruler', 'Showmaker', undefined, 'Peyz'].map((player, i) =>
+    ({ ...base, champion: 103, enemy: i % 2 ? 238 : 157, videoId: 'vod-sample-' + i, player, uploaded: '2026-11-0' + (i + 1), title: 'Ahri vs ' + (i % 2 ? 'Zed' : 'Yasuo') }));
+  window.__TAURI_INTERNALS__.invoke = (cmd, args, options) => cmd === 'get_all_vods' ? Promise.resolve(own)
+    : cmd === 'get_champion_vods' ? Promise.resolve(args.championId === 103 ? own : [])
+    : cmd === 'get_matchup_vods' ? Promise.resolve(args.championId === 103 && args.enemyChampionId === 238 ? own.filter(v => v.enemy === 238) : [])
+    : invoke(cmd, args, options);
+})()`;
+
+const scrollMain = (ctx, to) => ctx.page.evaluate(`(() => { const m = [...document.querySelectorAll('.dashboard-main, .main-panel, .fa-draft-page, main')].find(el => el.scrollHeight > el.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(el).overflowY)); if (m) m.scrollTop = ${to}; return !!m; })()`);
+
+// Phone remote: the page talks to the PC over fetch and a WebSocket, both replaced in the page before it loads.
+const REMOTE_ICONS = { 266: "Aatrox", 64: "LeeSin", 103: "Ahri", 222: "Jinx", 412: "Thresh", 122: "Darius", 238: "Zed", 81: "Ezreal", 89: "Leona", 86: "Garen", 54: "Malphite", 157: "Yasuo" };
+const remoteScene = (file, status, game, after) => ({
+  files: [file],
+  async run(ctx) {
+    await ctx.viewport(390, 844);
+    const base = { state: "available", message: null, tailscaleInstalled: true, tailscaleRunning: true, leagueRunning: true, lcuConnected: true };
+    const script = `(() => {
+      const status = ${JSON.stringify({ ...base, ...status })}, game = ${JSON.stringify(game)};
+      const champions = ${JSON.stringify(Object.entries(REMOTE_ICONS).map(([id, alias]) => ({ id: Number(id), name: alias.replace(/([a-z])([A-Z])/g, '$1 $2'), positions: ["top"] })))};
+      const json = body => Promise.resolve(new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }));
+      window.WebSocket = class { constructor() { setTimeout(() => { this.onopen?.(); this.onmessage?.({ data: JSON.stringify({ type: "status", status }) }); }, 30); } close() {} };
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (url, init) => {
+        const path = String(url);
+        if (path.startsWith("/api/status")) return json(status);
+        if (path.startsWith("/api/game")) return json(game);
+        if (path.startsWith("/api/champions")) return json(champions);
+        return realFetch(url, init);
+      };
+    })()`;
+    const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: script });
+    try {
+      await ctx.go("/remote.html", ".remote-shell");
+      await ctx.page.settle();
+      if (after) await after(ctx);
+      await ctx.shot(file);
+    } finally { await ctx.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
+  },
+});
+const selectState = (extra = {}) => ({ gameId: 1, actionKind: "pick", selectedChampionId: null, prepickChampionId: null, canComplete: false, canPrepick: false, availableChampionIds: Object.keys(REMOTE_ICONS).map(Number), ...extra });
+
+const matchTabs = ["Overview", "Scoreboard", "Loadout", "Stats", "Graphs"];
+const settingsTabs = ["General", "Runes", "Overlay", "Remote", "About"];
+
+export const scenes = [
+  // ---- Dashboard and shell states ----
+  fullPage("dashboard", "", ".match-row"),
+  fullPage("dashboard-scrolled", "", ".match-row", ctx => scrollMain(ctx, 99999)),
+  fullPage("dashboard-lp-graph-hover", "?lp=month", ".lp-graph svg", async ctx => {
+    const box = await ctx.page.evaluate("(() => { const r = document.querySelector('.lp-graph svg').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+    await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...box });
+    await ctx.page.text(".lp-graph-tip", "LP");
+  }),
+  fullPage("dashboard-update-available", "?update", ".update-pill"),
+  fullPage("dashboard-stale", "?stale", ".podium-dot.is-off"),
+  fullPage("dashboard-loading", "?loading", '[aria-label="Loading today"]'),
+  fullPage("dashboard-signed-out", "?disconnected", ".ui-empty"),
+  fullPage("dashboard-no-games", "?empty", ".ui-empty"),
+  fullPage("dashboard-no-ranked-games", "?no-solo", ".match-row"),
+  fullPage("dashboard-game-just-ended", "?ended", ".match-row .match-kda", async ctx => { await ctx.page.wait("document.querySelector('.match-row .match-kda')?.textContent.includes('7 / 2 / 9')"); await new Promise(r => setTimeout(r, 800)); await scrollMain(ctx, 480); }),
+  fullPage("accounts-empty", "?empty-accounts", ".nav-group", async ctx => { await ctx.nav("Accounts"); await ctx.page.visible(".fa-accounts, .empty-state, .ui-empty"); }),
+
+  // ---- Account picker and switching ----
+  fullPage("account-picker", "", ".match-row", async ctx => { await ctx.page.click(".podium-switch"); await ctx.page.visible(".account-picker"); }),
+  fullPage("account-switching", "?switching", ".nav-group"),
+
+  // ---- Match detail ----
+  {
+    files: matchTabs.map(tab => `match-detail-${tab.toLowerCase()}`),
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row");
+      await ctx.page.click(".match-champ");
+      await ctx.page.visible(".md-page .md-comparison");
+      for (const tab of matchTabs) {
+        await ctx.page.click(".md-tabs button", tab);
+        await ctx.page.wait(`document.querySelector('#md-tab-${tab}')?.getAttribute('aria-selected') === 'true'`);
+        await scrollMain(ctx, 0);
+        await ctx.shot(`match-detail-${tab.toLowerCase()}`);
+      }
+    },
+  },
+
+  // ---- Comps ----
+  {
+    files: ["comps-board", "comps-board-paged", "comps-detail", "comps-detail-full", "comps-vod-player", "comps-pools", "comps-answers", "comps-pro-meta"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Comps");
+      await ctx.page.visible(".cp-board");
+      await ctx.shot("comps-board");
+      // Last Engage page is short: pagers must stay on one line across the columns.
+      await ctx.viewport(1280, 1800); await ctx.page.evaluate("for (let i = 0; i < 3; i++) document.querySelector('.cp-pager button[aria-label=\"Next page\"]')?.click()"); await ctx.page.settle(); await ctx.shot("comps-board-paged");
+      await ctx.page.evaluate("for (let i = 0; i < 3; i++) document.querySelector('.cp-pager button[aria-label=\"Previous page\"]')?.click()"); await ctx.viewport(1280, 820);
+      await ctx.page.evaluate("document.querySelector('.cp-var')?.click()");
+      await ctx.page.visible(".cp-hero");
+      await ctx.shot("comps-detail");
+      // Full height, to check the two detail columns stay balanced.
+      await ctx.viewport(1280, 1800); await ctx.page.settle(); await ctx.shot("comps-detail-full"); await ctx.viewport(1280, 820);
+      // A pro game's VOD opens on the VODs page in the full player; come back to Comps afterwards.
+      await ctx.page.evaluate("document.querySelector('.cp-vod-play')?.click()");
+      await ctx.page.visible(".mv-player-view");
+      await ctx.shot("comps-vod-player");
+      await ctx.page.evaluate("document.querySelector('.mv-back')?.click()"); await ctx.nav("Comps");
+      await ctx.page.visible(".cp-board");
+      await ctx.page.evaluate("document.querySelector('.cp-var')?.click()"); await ctx.page.visible(".cp-hero");
+      await ctx.page.evaluate("document.querySelector('.cp-head-back')?.click()");
+      await ctx.page.visible(".cp-board");
+      await ctx.page.evaluate("[...document.querySelectorAll('.cp-btn')].find(b=>b.textContent.includes('Pools'))?.click()");
+      await ctx.page.visible(".cp-drawer");
+      await ctx.shot("comps-pools");
+      await ctx.page.evaluate("document.querySelector('.cp-drawer header .cp-btn')?.click()"); await ctx.page.settle();
+      await ctx.page.evaluate("[...document.querySelectorAll('.cp-tabs-main button')].find(b=>b.textContent.includes('Answers'))?.click()");
+      await ctx.page.visible(".cp-answers");
+      await ctx.shot("comps-answers");
+      await ctx.page.evaluate("[...document.querySelectorAll('.cp-tabs-main button')].find(b=>b.textContent.includes('Pro meta'))?.click()");
+      await ctx.page.visible(".cp-meta-grid");
+      await ctx.shot("comps-pro-meta");
+    },
+  },
+  {
+    files: ["comps-solo"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL + "?comps=solo", ".match-row"); await ctx.nav("Comps");
+      await ctx.page.visible(".cp-board");
+      await ctx.shot("comps-solo");
+    },
+  },
+  // ---- Tier list ----
+  sidebar("tier-list", "Tierlist", ".tier-table tbody tr"),
+  {
+    files: ["tier-list-champion-overview", "tier-list-duos", "tier-list-duos-wide"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Tierlist");
+      await ctx.page.visible(".tier-table tbody tr");
+      await ctx.page.click(".tier-champ", "Aatrox");
+      await ctx.page.visible(".fa-build-section");
+      await ctx.shot("tier-list-champion-overview");
+      await ctx.page.click(".location-trail button", "Tierlist");
+      await ctx.page.click(".role-tabs button", "Duos");
+      await ctx.page.visible(".fa-duo-table tbody tr");
+      await ctx.shot("tier-list-duos");
+      // The banner is fixed width, so a wide window is where the row layout can fall apart.
+      await ctx.viewport(1680, 900); await ctx.shot("tier-list-duos-wide"); await ctx.viewport(1280, 820);
+    },
+  },
+
+  // ---- Matchups ----
+  sidebar("matchups-champion-grid", "Matchups", ".fa-matchup-empty"),
+  {
+    files: ["matchups-opponent-pick", "matchups-opponent-all", "matchups-build", "matchups-guide-empty"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL + "?matchup-roles", ".match-row"); await ctx.nav("Matchups");
+      await ctx.page.visible(".fa-matchup-empty");
+      await ctx.page.click(".fa-quick-pick");
+      await ctx.page.visible(".fa-matchup-picks .cs-slot.is-empty");
+      await ctx.shot("matchups-opponent-pick");
+      await ctx.page.click(".fa-show-all");
+      await ctx.page.visible('.fa-show-all[aria-pressed="true"]');
+      await ctx.shot("matchups-opponent-all");
+      await ctx.page.click(".fa-show-all");
+      await ctx.page.click('.fa-champion-card[data-champion-id="103"]');
+      await ctx.page.text('[aria-label="Matchup"]', "Ahri");
+      await ctx.page.visible(".fa-build-section");
+      await ctx.shot("matchups-build");
+      await ctx.page.click('.mg-workspace-tabs button[role="tab"]', "Guide");
+      await ctx.page.visible(".mg-guide-view");
+      await ctx.shot("matchups-guide-empty");
+    },
+  },
+  {
+    files: ["matchups-guide-ahri-vs-zed", "matchups-build-ahri-vs-zed"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL + "?draft-guide", NAV);
+      await ctx.nav("Draft");
+      await ctx.page.click(".cs-matchup-guide > summary");
+      await ctx.page.click(".cs-guide-footer button", "Open full guide");
+      await ctx.page.text('.mg-workspace-tabs [aria-selected="true"]', "Guide");
+      await ctx.page.visible(".mg-summary");
+      await ctx.shot("matchups-guide-ahri-vs-zed");
+      await ctx.page.click('.mg-workspace-tabs button[role="tab"]', "Build");
+      await ctx.page.visible(".fa-build-section");
+      await ctx.shot("matchups-build-ahri-vs-zed");
+    },
+  },
+
+  // ---- VODs ----
+  {
+    files: ["vods-library"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row");
+      await ctx.page.evaluate(vodLibrary);
+      await ctx.nav("VODs");
+      await ctx.page.visible(".mv-vod-row");
+      await ctx.shot("vods-library");
+    },
+  },
+
+  // ---- Patch notes ----
+  sidebar("patch-notes", "Patch notes", ".pn-entry"),
+  fullPage("patch-notes-scrolled", "", ".match-row", async ctx => { await ctx.nav("Patch notes"); await ctx.page.visible(".pn-entry"); await scrollMain(ctx, 900); }),
+  {
+    files: ["patch-notes-previous"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Patch notes");
+      await ctx.page.visible(".pn-entry");
+      await ctx.page.click('.pn-patch-switch [aria-label="Patch 26.20, Previous"]');
+      await ctx.page.text(".pn-patch-line h2", "Patch 26.20");
+      await ctx.shot("patch-notes-previous");
+    },
+  },
+
+  // ---- Draft: champion select and live game inside the full app ----
+  sidebar("draft-empty", "Draft", ".fa-draft-empty"),
+  fullPage("draft-champ-select-in-app", "?draft-guide", NAV, async ctx => { await ctx.nav("Draft"); await ctx.page.visible(".cs-matchup-guide"); }),
+  fullPage("live-game", "?live=1", ".lg-team", ctx => ctx.page.wait("document.querySelectorAll('.lg-row').length === 10")),
+  fullPage("live-game-scrolled", "?live=1", ".lg-team", async ctx => { await ctx.page.wait("document.querySelectorAll('.lg-row').length === 10"); await scrollMain(ctx, 99999); }),
+  fullPage("live-game-pregame", "?live=1&live-stress&live-pregame", ".lg-row"),
+  fullPage("live-game-long-names", "?live=1&live-stress", ".lg-row"),
+  {
+    files: ["draft-unsupported-mode", "live-game-unsupported-mode"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".nav-group");
+      await ctx.page.evaluate("window.previewGamePhase('ChampSelect', false)");
+      await ctx.page.text(".fa-draft-page", "Summoner's Rift");
+      await ctx.shot("draft-unsupported-mode");
+      await ctx.page.evaluate("window.previewGamePhase('GameStart', false)");
+      await ctx.page.visible(".lg-empty");
+      await ctx.shot("live-game-unsupported-mode");
+    },
+  },
+
+  // ---- Champion select fixtures (standalone draft preview) ----
+  ...["planning", "hover", "locked", "locked-blind", "hidden-roles", "locked-guide"].map(fixture =>
+    simple(`champ-select-${fixture}`, `${DRAFT}?fixture=${fixture}`, fixture === "planning" || fixture === "hidden-roles" ? ".cs-band" : fixture === "hover" ? ".cs-pick" : ".fa-build-section")),
+  simple("champ-select-matchup-guide-open", `${DRAFT}?fixture=locked-guide`, ".cs-matchup-guide", full, ctx => ctx.page.click(".cs-matchup-guide > summary")),
+  simple("champ-select-locked-record-only", `${DRAFT}?fixture=locked&record`, ".cs-guide-record-only"),
+
+  // ---- Accounts and settings ----
+  sidebar("accounts", "Accounts", ".fa-account-card"),
+  {
+    files: settingsTabs.map(tab => `settings-${tab.toLowerCase()}`),
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Settings");
+      await ctx.page.visible(".fa-settings-content");
+      for (const tab of settingsTabs) {
+        await ctx.page.click('.fa-settings-tabs [role="tab"]', tab);
+        await ctx.page.wait(`document.querySelector('#settings-tab-${tab.toLowerCase()}')?.getAttribute('aria-selected') === 'true'`);
+        await ctx.shot(`settings-${tab.toLowerCase()}`);
+      }
+    },
+  },
+
+  // ---- Command palette and player profiles ----
+  fullPage("palette-pages", "", ".match-row", async ctx => { await openSearch(ctx); await ctx.page.visible(".palette"); }),
+  fullPage("palette-no-results", "", ".match-row", async ctx => { await openSearch(ctx, "nothing-will-match"); await ctx.page.visible(".palette-empty"); }),
+  fullPage("palette-champion-search", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); }),
+  fullPage("palette-player-search", "", ".match-row", async ctx => { await openSearch(ctx, "Player 1"); await ctx.page.visible(".palette-player-copy"); }),
+  fullPage("palette-recent", "", ".match-row", async ctx => {
+    await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13);
+    await ctx.page.visible(".champion-hero h2"); await openSearch(ctx); await ctx.page.text(".palette h3", "Recent");
+  }),
+  fullPage("champion-page", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13); await ctx.page.visible(".fa-build-section"); }),
+  fullPage("player-profile", "", ".match-row", async ctx => {
+    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
+    await ctx.page.visible(".player-games .match-row");
+  }),
+  fullPage("player-profile-live", "?profile-live", ".match-row", async ctx => {
+    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
+    await ctx.page.visible(".player-games .match-row");
+  }),
+  fullPage("player-profile-no-record", "?profile-no-record", ".match-row", async ctx => {
+    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
+    await ctx.page.visible(".player-identity");
+  }),
+
+  // ---- Phone remote (390x844) ----
+  remoteScene("remote-offline", { state: "disconnected", lcuConnected: false, leagueRunning: false }, { phase: "None", queueTimeSeconds: null, readyCheck: false, championSelect: null, message: null }),
+  remoteScene("remote-idle", {}, { phase: "None", queueTimeSeconds: null, readyCheck: false, championSelect: null, message: null }),
+  remoteScene("remote-queue", {}, { phase: "Matchmaking", queueTimeSeconds: 42, readyCheck: false, championSelect: null, message: null }),
+  remoteScene("remote-ready-check", {}, { phase: "ReadyCheck", queueTimeSeconds: null, readyCheck: true, championSelect: null, message: null }),
+  remoteScene("remote-champ-select-pick", {}, { phase: "ChampSelect", queueTimeSeconds: null, readyCheck: false, championSelect: selectState(), message: null }),
+  remoteScene("remote-champ-select-hover", {}, { phase: "ChampSelect", queueTimeSeconds: null, readyCheck: false, championSelect: selectState({ selectedChampionId: 103, canComplete: true }), message: null }),
+
+  // ---- Tray flyout (400x640) ----
+  simple("flyout-accounts", FLYOUT, ".account-row.is-active", flyout),
+  simple("flyout-client-closed", `${FLYOUT}?client=closed`, ".account-row.is-active", flyout),
+  simple("flyout-settings", FLYOUT, ".account-row.is-active", flyout, async ctx => { await ctx.page.click('button[aria-label="Settings"]'); await ctx.page.visible(".settings-panel, .fa-settings-content, .settings-tabs, .settings-tab"); }),
+  simple("flyout-champ-select-planning", `${FLYOUT}?fixture=planning`, ".runes-panel", flyout),
+  simple("flyout-champ-select-locked", `${FLYOUT}?fixture=locked`, ".runes-panel", flyout),
+
+  // ---- Setup re-run from Settings in the Fullsized App ----
+  {
+    files: ["setup-full-app", "setup-full-app-in-game", "setup-full-app-skip"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row"); await ctx.nav("Settings");
+      await ctx.page.visible(".fa-settings-content");
+      await ctx.page.click("button", "Run setup again");
+      await ctx.page.visible('.ob-card [role="radio"]');
+      await ctx.shot("setup-full-app");
+      await ctx.page.click(".ob-card button", "Next");
+      await ctx.page.text("#ob-title", "In game");
+      await ctx.shot("setup-full-app-in-game");
+      await ctx.page.click(".ob-card button", "Skip setup");
+      await ctx.page.visible('[role="alertdialog"]');
+      await ctx.shot("setup-full-app-skip");
+      await ctx.key("Escape", 27);
+    },
+  },
+
+  // ---- First-run setup (400x640) ----
+  {
+    files: ["setup-usage", "setup-in-game", "setup-extras", "setup-skip-confirm"],
+    async run(ctx) {
+      await flyout(ctx); await ctx.go(SETUP, '.ob-card [role="radio"]');
+      await ctx.shot("setup-usage");
+      await ctx.page.click(".ob-card button", "Next");
+      await ctx.page.text("#ob-title", "In game");
+      await ctx.shot("setup-in-game");
+      await ctx.page.click(".ob-card button", "Next");
+      await ctx.page.text("#ob-title", "Extras");
+      await ctx.shot("setup-extras");
+      await ctx.page.click(".ob-card button", "Skip setup");
+      await ctx.page.visible('[role="alertdialog"]');
+      await ctx.shot("setup-skip-confirm");
+    },
+  },
+];
