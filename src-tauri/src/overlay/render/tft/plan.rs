@@ -10,6 +10,8 @@ pub(super) struct SavedPlan {
     pub edited: bool,
     #[serde(default)]
     pub folded: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smeech_pick: Option<String>,
 }
 
 const PLAN_FILE: &str = "tft-planner.json";
@@ -172,6 +174,11 @@ pub(super) enum Action {
     HoldItem(String),
     ClearHeld,
     CarryAlt(String, bool),
+    SmeechMode(bool),
+    SmeechPick(String),
+    SmeechClearPick,
+    SmeechFilter(u8),
+    SmeechPage(usize),
 }
 
 #[derive(Default)]
@@ -211,6 +218,11 @@ pub(super) struct Panel {
     pub item_family: ItemFamily,
     pub held_items: HeldItems,
     pub alt_carries: BTreeSet<String>,
+    pub smeech_mode: bool,
+    pub smeech_pick: Option<String>,
+    pub smeech_filter: u8,
+    pub smeech_page: usize,
+    pub smeech_rank: std::cell::RefCell<super::smeech_plan::RankCache>,
     pub offsets: [usize; 6],
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
@@ -302,6 +314,10 @@ impl Panel {
         self.units.len() >= BOARD_HEXES
     }
 
+    pub fn plan_edits_locked(&self) -> bool {
+        self.tab == Tab::Plan && self.smeech_mode && !self.folded && !self.minimized
+    }
+
     pub fn carousel(&self) -> Vec<&str> {
         if let Some(g) = self.guide.as_ref().filter(|g| !g.carousel.is_empty()) {
             return g.carousel.iter().map(String::as_str).collect();
@@ -370,6 +386,7 @@ impl Panel {
             units: self.units.clone(),
             edited: self.edited,
             folded: Some(self.folded),
+            smeech_pick: self.smeech_pick.clone(),
         }
     }
 
@@ -378,7 +395,7 @@ impl Panel {
             return;
         };
         let path = root.join(PLAN_FILE);
-        if self.units.is_empty() && self.pin.is_none() && !self.edited {
+        if self.units.is_empty() && self.pin.is_none() && !self.edited && self.smeech_pick.is_none() {
             let _ = std::fs::remove_file(path);
             return;
         }
@@ -424,6 +441,10 @@ impl Panel {
         self.query.clear();
         self.units.clear();
         self.alt_carries.clear();
+        self.smeech_mode = false;
+        self.smeech_pick = None;
+        self.smeech_filter = 0;
+        self.smeech_page = 0;
         true
     }
 
@@ -444,15 +465,20 @@ impl Panel {
         let Ok(saved) = serde_json::from_slice::<SavedPlan>(&bytes) else {
             return false;
         };
-        if saved.units.is_empty() && saved.pin.is_none() && !saved.edited {
+        let has_plan = !saved.units.is_empty() || saved.pin.is_some() || saved.edited;
+        if !has_plan && saved.smeech_pick.is_none() {
+            return false;
+        }
+        self.smeech_pick = saved.smeech_pick;
+        if let Some(folded) = saved.folded {
+            self.folded = folded;
+        }
+        if !has_plan {
             return false;
         }
         self.pin = saved.pin;
         self.units = saved.units;
         self.edited = saved.edited;
-        if let Some(folded) = saved.folded {
-            self.folded = folded;
-        }
         true
     }
 
@@ -569,6 +595,11 @@ impl Panel {
 
     pub fn act(&mut self, action: Action, drop_cell: Option<u8>, right: bool) {
         use Action::*;
+        if self.plan_edits_locked()
+            && matches!(action, Cell(_) | ItemSlot(_) | Add(_) | Equip(_) | Clear)
+        {
+            return;
+        }
         self.search = false;
         self.search_selected = false;
         let previous = self.detail.take();
@@ -784,6 +815,25 @@ impl Panel {
                     self.alt_carries.remove(&id);
                 }
             }
+            SmeechMode(on) => {
+                if self.smeech_mode != on {
+                    self.smeech_mode = on;
+                    self.reset_until = None;
+                }
+            }
+            SmeechPick(id) => self.smeech_pick = Some(id),
+            SmeechClearPick => {
+                self.smeech_pick = None;
+                self.reset_until = None;
+            }
+            SmeechFilter(min) => {
+                self.smeech_filter = match min {
+                    3 | 5 | 7 => min,
+                    _ => 0,
+                };
+                self.smeech_page = 0;
+            }
+            SmeechPage(page) => self.smeech_page = page,
             Open(tab) => {
                 self.close_item_page();
                 self.item_slot = None;
@@ -1360,6 +1410,95 @@ mod tests {
         assert!(auto.guide.is_none());
         assert!(!auto.folded);
         assert_eq!(auto.units.len(), 2);
+    }
+
+    #[test]
+    fn smeech_clear_pick_leaves_the_plan_untouched() {
+        let mut p = Panel::default();
+        p.act(Add("a".into()), Some(4), false);
+        p.act(Cell(4), None, false);
+        p.starred.insert("a".into(), 2);
+        let before = p.units.clone();
+        p.smeech_mode = true;
+        p.smeech_pick = Some("board".into());
+        p.smeech_filter = 5;
+        p.smeech_page = 2;
+        p.act(SmeechMode(false), None, false);
+        assert_eq!((p.units.clone(), p.smeech_mode, p.smeech_pick.clone()), (before.clone(), false, Some("board".into())));
+        p.act(SmeechMode(true), None, false);
+        p.act(SmeechClearPick, None, false);
+        assert!(p.smeech_pick.is_none());
+        assert_eq!(p.units, before);
+        assert_eq!(p.units[0].stars, Some(3));
+        assert_eq!(p.smeech_filter, 5);
+        assert_eq!(p.smeech_page, 2);
+    }
+
+    #[test]
+    fn smeech_mode_rejects_queued_plan_edits() {
+        let mut p = Panel::default();
+        p.act(Add("a".into()), Some(4), false);
+        p.units[0].items.push("x".into());
+        let before = p.units.clone();
+        p.smeech_mode = true;
+        p.smeech_pick = Some("keep".into());
+        p.act(Cell(4), None, false);
+        p.act(Cell(4), None, true);
+        p.act(ItemSlot(Some((4, 0))), None, false);
+        p.act(Equip(None), None, false);
+        p.act(Add("b".into()), Some(5), false);
+        p.act(Clear, None, false);
+        assert_eq!(p.units, before);
+        assert_eq!(p.units[0].stars, None);
+        assert!(p.item_slot.is_none());
+        assert_eq!(p.smeech_pick.as_deref(), Some("keep"));
+        p.act(SmeechClearPick, None, false);
+        assert!(p.smeech_pick.is_none());
+        p.folded = true;
+        p.act(Add("b".into()), Some(5), false);
+        assert_eq!(p.units.len(), 2);
+    }
+
+    #[test]
+    fn smeech_update_prunes_stale_pick_and_bumps_version() {
+        use super::super::data::Update;
+        use crate::tft::smeech::{Row, Unlock};
+        let board = Row {
+            id: "comp".into(),
+            comp_id: "comp".into(),
+            title: "Board".into(),
+            source: Source::TftAcademy,
+            source_url: String::new(),
+            units: vec![Unit { api_name: "a".into(), stars: None, items: Vec::new(), board_index: None }],
+            traits: Vec::new(),
+            removed: Vec::new(),
+            added: Vec::new(),
+            emblems: Vec::new(),
+            note: None,
+        };
+        let key = super::super::smeech_plan::pick_key(&board);
+        let mut p = Panel::default();
+        p.smeech_pick = Some("comp".into());
+        p.receive(Update::Smeech(Unlock { rule: None, rows: vec![board.clone()] }));
+        assert!(p.smeech_pick.is_none(), "old comp-id-only pick is stale");
+        assert_eq!(p.tools.smeech_version, 1);
+        p.smeech_pick = Some(key.clone());
+        p.receive(Update::Smeech(Unlock { rule: None, rows: vec![board] }));
+        assert_eq!(p.smeech_pick.as_deref(), Some(key.as_str()));
+        assert_eq!(p.tools.smeech_version, 2);
+    }
+
+    #[test]
+    fn smeech_pick_only_load_does_not_report_a_restored_plan() {
+        crate::vault::with_test_data(|_| {
+            let mut saved = Panel::default();
+            saved.smeech_pick = Some("comp#abc".into());
+            saved.save_plan();
+            let mut loaded = Panel::default();
+            assert!(!loaded.load_saved_plan());
+            assert_eq!(loaded.smeech_pick.as_deref(), Some("comp#abc"));
+            Panel::clear_saved_plan();
+        });
     }
 
     #[test]

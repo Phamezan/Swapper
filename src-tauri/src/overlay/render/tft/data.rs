@@ -87,7 +87,11 @@ impl Panel {
                 }
                 self.comps_loaded = true;
             }
-            Update::Smeech(unlock) => self.tools.smeech = Some(unlock),
+            Update::Smeech(unlock) => {
+                self.smeech_pick = super::smeech_plan::prune_pick(self.smeech_pick.take(), &unlock.rows);
+                self.tools.smeech_version = self.tools.smeech_version.wrapping_add(1);
+                self.tools.smeech = Some(unlock);
+            }
             Update::Ratings(rows) => {
                 if let Some(catalog) = &mut self.catalog {
                     for rating in &rows {

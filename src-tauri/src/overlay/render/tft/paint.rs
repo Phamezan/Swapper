@@ -8,6 +8,7 @@ mod controls;
 mod comps;
 mod guide;
 mod planner;
+mod planner_smeech;
 mod explorer;
 mod item;
 mod reference;

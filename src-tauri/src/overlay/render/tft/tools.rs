@@ -177,6 +177,7 @@ pub(super) fn orb_tiers(sheet: &Sheet) -> Vec<OrbTier<'_>> {
 
 pub(super) struct Tools {
     pub smeech: Option<crate::tft::smeech::Unlock>,
+    pub smeech_version: u64,
     pub smeech_detail: Option<String>,
     pub sheet: Option<usize>,
     #[cfg(test)]
@@ -195,6 +196,7 @@ impl Default for Tools {
     fn default() -> Self {
         Self {
             smeech: None,
+            smeech_version: 0,
             smeech_detail: None,
             sheet: None,
             #[cfg(test)]
