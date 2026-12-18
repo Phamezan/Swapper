@@ -94,11 +94,13 @@
 
 /* ---------- Empty query: the wide three-column sheet ---------- */
 .fa-frame .location-search .palette.is-wide { left: 50%; width: min(880px, calc(100vw - 32px)); translate: -50% 0; }
-#palette-results.palette-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; padding: 4px 8px 10px; }
+#palette-results.palette-columns { display: grid; grid-template-columns: minmax(150px, .72fr) minmax(0, 2.05fr) minmax(160px, .83fr); align-items: start; padding: 4px 8px 10px; }
 .palette-column { min-width: 0; padding: 0 6px; }
 .palette-column + .palette-column { border-left: 1px solid var(--ui-line-1); }
 .palette-column-hint { margin: 4px 10px; color: var(--ui-text-3); font-size: var(--ui-label); line-height: 1.5; }
-.palette-page-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; gap: 2px 4px; }
+.palette-page-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; align-items: start; }
+.palette-page-col { display: grid; gap: 2px; min-width: 0; }
+.palette-page-col + .palette-page-col { padding-left: 4px; border-left: 1px solid var(--ui-line-1); }
 .palette-columns .palette-option { min-height: 40px; gap: 10px; }
 .palette-columns .palette-option > span:not(.palette-nav-icon):not(.palette-player-copy) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-page-grid .palette-option[aria-selected="true"]::after { display: none; }
@@ -106,7 +108,6 @@
 
 /* Wide sheet rows stay one line each: name and subline truncate, never wrap; the footer already says Enter opens. */
 .fa-frame .location-search .palette.is-wide { width: min(920px, calc(100vw - 32px)); }
-#palette-results.palette-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.35fr) minmax(0, .9fr); }
 .palette-player-copy { flex: 1; gap: 2px; }
 .palette-columns .palette-player-copy { overflow-wrap: normal; }
 .palette-columns .palette-player-copy > :is(span, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

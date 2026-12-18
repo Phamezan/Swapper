@@ -255,12 +255,12 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                             exit={{ height: 0, opacity: 0 }}
                             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                           >
-                            <div className="account-launch-bar" role="group" aria-label={`Launch a game on ${account.name}`}>
+                            <div className="account-launch-bar" role="group" aria-label={`Launch or restart a game on ${account.name}`}>
                               {QUICK_LAUNCH_TARGETS.map((target) => {
                                 const isDefault = target === defaultTarget;
-                                const actionLabel = clientHealth === "closed"
-                                  ? `Launch ${LAUNCH_TARGET_NAMES[target]}`
-                                  : `Open ${LAUNCH_TARGET_NAMES[target]}`;
+                                const action = clientHealth === "closed" ? "Launch" : "Restart";
+                                const gameName = LAUNCH_TARGET_NAMES[target];
+                                const actionLabel = `${action} ${gameName}`;
                                 return (
                                   <Tooltip key={target} label={isDefault ? `${actionLabel} (default)` : actionLabel}>
                                     <motion.button
@@ -274,6 +274,10 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                                       onClick={() => void switchToAccount(account.id, false, target)}
                                     >
                                       <GameEmblem target={target} />
+                                      <span className="account-launch-label" aria-hidden>
+                                        <b>{action}</b>
+                                        <small>{gameName}</small>
+                                      </span>
                                     </motion.button>
                                   </Tooltip>
                                 );
@@ -390,7 +394,7 @@ export function AccountForms({ controller }: { controller: AppController; fullAp
                   </>
                 ) : <button className="icon-button danger-icon" aria-label={`Remove ${account.name}`} onClick={() => setPendingRemove(account.id)}><Trash2 size={16} /></button>}
                 {view === "edit" && <div className="manage-launch">
-                  <span>Opens on swap</span>
+                  <span>On swap</span>
                   <LaunchTargetPicker label={`What opens after switching to ${account.name}`} perAccount global={data.launchTarget} value={account.launchTarget ?? null} disabled={busy !== null}
                     onChange={(target) => void setLaunchTarget(account.id, target)} />
                 </div>}

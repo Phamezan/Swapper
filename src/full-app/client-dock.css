@@ -75,16 +75,7 @@
 .is-champ_select .emblem-dot { animation: dock-beacon 1.8s ease-in-out infinite; }
 .is-in_game .emblem-dot { background: var(--dock-coral); animation: dock-beacon 3.2s ease-in-out infinite; }
 
-.emblem-refresh {
-  position: absolute;
-  right: calc(100% + 2px);
-  opacity: 0;
-  transform: rotate(-110deg);
-  transition: opacity var(--ui-fast) var(--ui-ease), transform var(--ui-base) var(--ui-ease);
-}
-
-.dock-action:is(:hover, :focus-visible) .emblem-refresh { opacity: .8; transform: none; }
-.is-restarting .emblem-refresh { opacity: .92; color: #e1d0ba; animation: dock-spin 1.1s linear infinite; }
+.dock-action:is(:hover, :focus-visible) .emblem-mark { opacity: .8; }
 
 @keyframes dock-sweep {
   from { transform: translateX(-100%); opacity: 0; }
@@ -108,7 +99,6 @@
   to { transform: none; opacity: 1; }
 }
 
-@keyframes dock-spin { to { transform: rotate(250deg); } }
 @keyframes dock-beacon {
   0%, 100% { transform: none; opacity: .92; }
   50% { transform: scale(.8); opacity: .52; }

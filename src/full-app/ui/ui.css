@@ -43,8 +43,8 @@
 .ui-skeleton > span { height: var(--row, 44px); border: 1px solid rgb(255 255 255 / .045); border-radius: var(--ui-radius-sm); background: linear-gradient(90deg, rgb(255 255 255 / .04), rgb(255 255 255 / .07) 50%, rgb(255 255 255 / .04)); }
 .ui-skeleton > span:nth-child(3n + 2) { width: 86%; }
 .ui-skeleton > span:nth-child(3n) { width: 64%; }
-.ui-empty { display: grid; justify-items: center; gap: 8px; margin: 8px 0; padding: 56px 24px; border: 1px dashed var(--ui-line-3); border-radius: var(--ui-radius-md); background: rgb(255 255 255 / .02); text-align: center; }
-.ui-empty-icon { display: grid; place-items: center; margin-bottom: 6px; padding: 14px; border: 1px solid var(--ui-brand-line); border-radius: var(--ui-radius-md); background: var(--ui-brand-tint); color: var(--ui-brand); }
+.ui-empty { display: grid; justify-items: center; gap: 8px; margin: 8px 0; padding: 56px 24px; text-align: center; }
+.ui-empty-icon { display: grid; place-items: center; margin-bottom: 6px; padding: 14px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); color: var(--ui-text-2); }
 .ui-empty h2 { margin: 0; color: var(--ui-text-1); font-size: var(--ui-title); font-weight: 700; letter-spacing: -.02em; }
 .ui-empty p { max-width: 460px; margin: 0; color: var(--ui-text-2); font-size: var(--ui-label); line-height: 1.55; }
 /* Banners: neutral glass, the tone only in a thin left edge, a faint glow beside it and the icon. Never a tinted fill. */

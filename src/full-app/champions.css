@@ -458,7 +458,7 @@
 .cv-tier-head .cv-role-tabs { position: relative; }
 .cv-tier-head .cv-role-tabs button[aria-pressed="true"] { border-bottom-color: transparent; }
 .cv-role-tabs > .ink { position: absolute; left: 0; bottom: 0; width: var(--ink-w, 0); height: 2px; background: var(--cv-gold); transform: translateX(var(--ink-x, 0)); pointer-events: none; }
-.cv-role-tabs[data-ink] > .ink { transition: transform 220ms var(--ui-ease), width 220ms var(--ui-ease); }
+.cv-role-tabs[data-ink] > .ink { transition: transform 220ms var(--ui-ease); }
 .cv-role-tabs button:hover, .cv-detail-tabs button:hover, .cv-segment button:hover { color: var(--cv-ink); }
 .cv-hero-tools .cv-role-tabs, .cv-segment { padding: 2px; border: 1px solid var(--cv-line); border-radius: 6px; background: #15161a; }
 .cv-hero-tools .cv-role-tabs button[aria-pressed="true"], .cv-segment button[aria-pressed="true"] {

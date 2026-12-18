@@ -19,6 +19,11 @@ const transpile = file => ts.transpileModule(readFileSync(new URL(file, import.m
 const icons = new Proxy({}, { get: (_, name) => () => createElement("span", { "data-icon": String(name) }) });
 // Mirrors the real Tooltip's trigger attribute so the name is visible in markup.
 const tooltip = { Tooltip: ({ label, children }) => label ? cloneElement(children, { "data-tooltip": label }) : children };
+const gameNav = (() => {
+  const exports = {};
+  new Function("require", "exports", transpile("./gameNavigation.ts"))(name => name.endsWith(".css") ? {} : name === "./ui/icons" ? icons : require(name), exports);
+  return exports;
+})();
 // The coachmark has its own tests (puffballHint.test.mjs); here it only passes the picker through.
 const puffballHint = { PuffballHint: ({ children }) => children, dismissHint: () => {} };
 
@@ -143,7 +148,7 @@ test("launch target picker offers TFT and keeps red picks readable", () => {
 });
 
 // Minimal hooks: state and refs persist by call order; effects are skipped.
-function loadPalette(recents = []) {
+function loadPalette(recents = [], pages = ["Dashboard", "Tier list & Builds", "Matchups", "Settings"]) {
   globalThis.localStorage = { getItem: () => JSON.stringify(recents), setItem: noop };
   const slots = [];
   let cursor = 0;
@@ -160,11 +165,12 @@ function loadPalette(recents = []) {
     "../runes/ChampionIcon": { ChampionIcon: noop }, "./ProfileIcon": { ProfileIcon: noop }, "./playerModel": playerModel,
     "../runes/types": { fmtAgo: () => "" }, "../settings/UpdateSection": { UpdatePill: noop }, "./ui/Tooltip": { Tooltip: ({ children }) => children },
     "./ClientDock": { ClientDock: noop }, "./clientDockModel": dockModel, "./paletteModel": paletteModel, "./ui/pageNames": pageNames,
+    "./gameNavigation": gameNav,
   };
   const exports = {};
   new Function("require", "exports", transpile("./TitleBar.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
   const props = {
-    champions: [{ id: 103, name: "Ahri" }, { id: 266, name: "Aatrox" }], pages: ["Dashboard", "Tier list & Builds", "Matchups", "Settings"], snapshot: null,
+    champions: [{ id: 103, name: "Ahri" }, { id: 266, name: "Aatrox" }], pages, snapshot: null,
     target: "valorant", state: "closed", onPickChampion: noop, onPickPage: noop, onPickPlayer: noop, onRestart: noop, onRefresh: noop, onSwitchAccount: noop, onClose: noop,
   };
   return () => { cursor = 0; return exports.Palette(props); };
@@ -274,6 +280,7 @@ test("empty palette is a wide sheet of Recent, Pages and Actions with column key
   assert.deepEqual(nodes.filter(n => n.type === "h3").map(text), ["Recent", "Pages", "Actions"]);
   assert.match(text(nodes.find(n => n.props.className === "palette-column-hint")), /show up here/);
   assert.ok(nodes.some(n => n.props.className === "palette-page-grid"), "pages sit in a two-column grid");
+  assert.equal(nodes.filter(n => n.props.className === "palette-page-col").length, 2, "League and TFT pages use separate columns");
   const actions = nodes.find(n => n.props.role === "group" && n.props["aria-label"] === "Actions");
   assert.deepEqual(walk(actions).filter(n => n.props.role === "option").map(text), ["Launch VALORANT", "Switch account", "Refresh stats"]);
   assert.match(text(nodes.find(n => n.props.className === "palette-keys")), /Column.*Move.*Open.*Close/);
@@ -287,12 +294,30 @@ test("left and right move between populated columns, up and down within one", ()
   press("ArrowDown");
   assert.equal(input().props["aria-activedescendant"], "palette-1");
   press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-5", "same row in Actions");
+  assert.equal(input().props["aria-activedescendant"], "palette-3", "same visible row in the next page column");
   press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-5", "stays on the last column");
+  assert.equal(input().props["aria-activedescendant"], "palette-4", "same row in Actions");
+  press("ArrowRight");
+  assert.equal(input().props["aria-activedescendant"], "palette-4", "stays on the last column");
   press("ArrowLeft");
-  assert.equal(input().props["aria-activedescendant"], "palette-1");
+  assert.equal(input().props["aria-activedescendant"], "palette-3");
   assert.deepEqual(paletteModel.paletteColumns(["Pages", "Pages", "Actions"], ["Recent", "Pages", "Actions"]), [[0, 1], [2]]);
+});
+
+test("wide palette pages break at the game boundary and keyboard columns follow that grouping", () => {
+  const render = loadPalette([], ["Dashboard", "Tier list & Builds", "TFT Dashboard", "TFT Comps", "Settings"]);
+  const nodes = walk(render());
+  const cols = nodes.filter(n => n.props.className === "palette-page-col");
+  assert.equal(cols.length, 2);
+  assert.deepEqual(walk(cols[0]).filter(n => n.props.role === "option").map(text), ["Dashboard", "Tier list"]);
+  assert.deepEqual(walk(cols[1]).filter(n => n.props.role === "option").map(text), ["TFT Dashboard", "TFT Comps", "Settings"]);
+  const input = () => walk(render()).find(n => n.props.role === "combobox");
+  const press = key => input().props.onKeyDown({ key, preventDefault: noop });
+  press("ArrowDown");
+  press("ArrowRight");
+  assert.equal(input().props["aria-activedescendant"], "palette-3", "row 1 of the TFT column is TFT Comps");
+  press("ArrowRight");
+  assert.equal(input().props["aria-activedescendant"], "palette-6", "row 1 of Actions is Switch account");
 });
 
 test("typing switches to the focused single list with champions first", () => {
@@ -320,7 +345,27 @@ test("recent rows in the wide sheet give the name the whole row", () => {
   assert.ok(walk(champion).some(n => n.props.className === "palette-player-copy"), "champion name and subline stack like players");
   const css = readFileSync(new URL("./search.css", import.meta.url), "utf8");
   assert.match(css, /\.palette-columns \.palette-player-copy > :is\(span, small\) \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(css, /minmax\(0, 1\.2fr\) minmax\(0, 1\.35fr\) minmax\(0, \.9fr\)/);
+  assert.match(css, /minmax\(150px, \.72fr\) minmax\(0, 2\.05fr\) minmax\(160px, \.83fr\)/);
+  assert.match(css, /\.palette-page-col \+ \.palette-page-col/);
+});
+
+test("empty states use open artwork, neutral icon tiles and one shared frame-free treatment", () => {
+  const ui = readFileSync(new URL("./ui/ui.css", import.meta.url), "utf8");
+  const empty = ui.match(/\.ui-empty \{[^}]*\}/)[0];
+  assert.doesNotMatch(empty, /dashed|background/);
+  assert.match(ui, /\.ui-empty-icon \{[^}]*border: 1px solid var\(--ui-line-2\)[^}]*background: var\(--ui-surface-2\)[^}]*color: var\(--ui-text-2\)/);
+  const select = readFileSync(new URL("./ChampionSelect.tsx", import.meta.url), "utf8");
+  assert.match(select, /<DashboardEmpty game="league" gameFound=\{false\} className="fa-draft-empty" title=\{loading \? "Connecting…" : "Waiting for draft"\}/);
+  assert.match(select, /<PageHeader title="Draft" \/>/);
+  const fullApp = readFileSync(new URL("./full-app.css", import.meta.url), "utf8");
+  assert.doesNotMatch(fullApp, /fa-draft-emblem/);
+  assert.match(fullApp, /\.fa-frame \.fa-add-account \{[^}]*border: 1px solid var\(--fa-line-2\)/);
+  const remote = readFileSync(new URL("../remote/remote.css", import.meta.url), "utf8");
+  const offline = remote.match(/\.remote-offline-help \{[^}]*\}/)[0];
+  assert.match(offline, /border-left: 3px solid var\(--danger\)/);
+  assert.doesNotMatch(offline, /color-mix/);
+  const titlebar = readFileSync(new URL("./TitleBar.tsx", import.meta.url), "utf8");
+  assert.match(titlebar, /actionIcon = \(action: ActionId\) => action === 'switch' \? SwitchIcon : action === 'launch' \? PlayIcon : RefreshIcon/);
 });
 
 test("the sidebar play button is retired", () => {
@@ -331,16 +376,35 @@ test("the sidebar play button is retired", () => {
   assert.match(main, /<TitleBar[^]*state=\{dockState\}/);
 });
 
-test("account cards pair an icon-only game picker with Swap, Launch or Reload", async () => {
+test("sidebar active state is a tick and text with no sliding plate or badge colour", () => {
+  const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
+  const shell = readFileSync(new URL("./ui/shell.css", import.meta.url), "utf8");
+  const fullApp = readFileSync(new URL("./full-app.css", import.meta.url), "utf8");
+  const dashboard = readFileSync(new URL("./dashboard.css", import.meta.url), "utf8");
+  const champions = readFileSync(new URL("./champions.css", import.meta.url), "utf8");
+  assert.doesNotMatch(shell, /nav-active|nav::before/);
+  assert.doesNotMatch(main, /nav-active|NEW!/);
+  assert.match(main, /className="nav-badge new">New</);
+  assert.match(shell, /nav button\[aria-current="page"\]::before/);
+  assert.match(shell, /width: 2px/);
+  assert.match(shell, /box-shadow: var\(--ui-focus\)/);
+  assert.match(shell, /\.nav-badge\.new \{[^}]*background: transparent/);
+  assert.match(fullApp, /sidebar nav button\[aria-current="page"\][^}]*color: var\(--ui-brand\)/);
+  assert.doesNotMatch(dashboard, /performance-queue::before \{ transition: transform 200ms var\(--ui-ease\), width/);
+  assert.doesNotMatch(champions, /cv-role-tabs\[data-ink\] > \.ink \{ transition: transform 220ms var\(--ui-ease\), width/);
+});
+
+test("account cards pair an icon-only On swap picker with Swap, Launch or Restart", async () => {
   const launchTarget = await import("../app/launchTarget.ts");
   const load = (file, stubs) => {
     const exports = {};
     new Function("require", "exports", transpile(file))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
     return exports;
   };
+  const EmptyState = ({ title, children, action }) => createElement("section", { className: "ui-empty" }, createElement("h2", null, title), children, action);
   const picker = load("../settings/LaunchTargetPicker.tsx", { "../app/launchTarget": launchTarget, "../full-app/ui/Tooltip": tooltip });
   const { AccountCards } = load("./AccountCards.tsx", {
-    "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
+    "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop, EmptyState }, "./ui/DashboardEmpty": { MisoSprite: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
     "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: ({ tier }) => createElement("span", { "data-crest": tier }) },
   });
   const account = (id, name) => ({ id, name, riotId: name, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
@@ -362,10 +426,11 @@ test("account cards pair an icon-only game picker with Swap, Launch or Reload", 
   assert.match(picked, /aria-label="Opens TFT on swap"[^>]*data-tooltip="Opens TFT on swap"/, "an override drops (default)");
   assert.match(picked, /aria-label="Open League on swap"/);
   assert.doesNotMatch(html, /launch-picker[^]*?<span>League<\/span>/, "no visible game labels");
+  assert.match(html, /class="fa-account-pref-label">On swap</, "the preference is named On swap");
   assert.doesNotMatch(html, / title=/);
   assert.doesNotMatch(html, /Opens</);
   assert.match(html, /aria-label="Swap to Invented Two#DEMO"[^>]*><span data-icon="SwitchIcon"><\/span>Swap<\/button>/);
-  assert.match(html, /fa-restart"><span data-icon="RefreshIcon"><\/span>Reload<\/button>/);
+  assert.match(html, /fa-restart"><span data-icon="PlayIcon"><\/span>Restart<\/button>/);
   assert.match(render(true), /fa-restart"><span data-icon="PlayIcon"><\/span>Launch<\/button>/);
   assert.doesNotMatch(html, /Switch account|Restart client/);
   assert.match(html, /<p[^>]*>Invented One#DEMO<\/p>/, "a nickname keeps the Riot ID visible");
@@ -376,6 +441,12 @@ test("account cards pair an icon-only game picker with Swap, Launch or Reload", 
   assert.equal((html.match(/data-crest=/g) ?? []).length, 2, "missing rank adds no crest");
   assert.match(render(false, null), /data-crest="silver"[^]*Silver I/, "active account falls back to its saved rank");
   assert.match(html, /<\/article><button[^>]*class="fa-add-account"[^]*Add another account[^]*<\/button><\/div><\/div>$/);
+  const empty = renderToStaticMarkup(createElement(AccountCards, {
+    accounts: [], activeId: null, switchingId: null, repairableId: null, busy: false, onSwitch: noop, onAdd: noop, onRename: noop, onRemove: noop, onRepair: noop, onError: noop,
+  }));
+  assert.match(empty, /No accounts yet/);
+  assert.match(empty, /Save first account/);
+  assert.doesNotMatch(empty, /Pick an account|fa-add-account|Add first account/);
 });
 
 test("the account picker footer offers Reorder, disabled below two accounts", () => {
@@ -383,7 +454,7 @@ test("the account picker footer offers Reorder, disabled below two accounts", ()
   let content = null;
   const stubs = {
     "radix-ui": { Popover: { Portal: ({ children }) => children, Content: ({ children }) => { content = children; return createElement("div", null, children); } } },
-    "./MotionSlot": { MotionSlot: ({ children }) => children }, "./icons": icons, "./Tooltip": tooltip,
+    "./MotionSlot": { MotionSlot: ({ children }) => children }, "./icons": icons, "./Tooltip": tooltip, "@/components/icons/lucide": icons,
     "@/components/ui/search-field": { SearchField: ({ wrapperClassName, ...rest }) => createElement("label", { className: wrapperClassName }, createElement("input", { value: rest.value, onChange: rest.onChange })) },
     "../../components/BrandIcon": { BrandIcon: noop }, "../../runes/RankCrest": { RankCrest: noop },
   };
@@ -415,7 +486,7 @@ test("account cards open in reorder mode once when asked", () => {
     const ran = new Set();
     const react = { ...React, useEffect: fn => { const key = fn.toString(); if (!ran.has(key)) { ran.add(key); fn(); } } };
     const exports = {};
-    const stubs = { react, "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": { LaunchTargetPicker: noop }, "./ui/States": { Notice: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
+    const stubs = { react, "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": { LaunchTargetPicker: noop }, "./ui/States": { Notice: noop, EmptyState: noop }, "./ui/DashboardEmpty": { MisoSprite: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
       "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: noop } };
     new Function("require", "exports", transpile("./AccountCards.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
     return exports.AccountCards;

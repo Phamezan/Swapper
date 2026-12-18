@@ -1394,8 +1394,8 @@ async function main() {
   });
   await check("Sidebar Patch notes", async () => {
     await navigate(fullApp, ".match-row");
-    await page.text('nav[aria-label="League pages"] .nav-badge.new', "NEW!");
-    await page.click('nav[aria-label="League pages"] button', "Patch notesNEW!");
+    await page.text('nav[aria-label="League pages"] .nav-badge.new', "New");
+    await page.click('nav[aria-label="League pages"] button', "Patch notesNew");
     await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Patch notes");
     await page.visible(".pn-entry");
     assert.equal(await page.evaluate("document.querySelector('.sidebar .nav-badge.new')"), null);
@@ -1596,7 +1596,7 @@ async function main() {
   });
   await check("Sidebar Accounts", async () => {
     await nav("Accounts", ".fa-account-card");
-    await page.text('.fa-account-card.is-active .fa-restart', 'Reload');
+    await page.text('.fa-account-card.is-active .fa-restart', 'Restart');
   });
   await check("Sidebar Settings", () => nav("Settings", ".fa-settings-content"));
   // Deceive only applies after a client restart; the backend plan decides (mocked via ?restart=).
@@ -2066,7 +2066,7 @@ async function main() {
     await nav("Accounts", ".fa-account-card");
     await page.text('.fa-account-card.is-active .fa-restart', 'Launch');
     await page.click('.podium-switch');
-    await page.text('.picker-restart', 'Open League');
+    await page.text('.picker-restart', 'Launch League');
     await key('Escape');
     await page.wait("!document.querySelector('.account-picker')");
     await page.evaluate("document.querySelector('.location-search-button').focus()");
@@ -2082,7 +2082,7 @@ async function main() {
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: true, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
     await page.text('.palette-option', 'Restart client');
-    await page.text('.fa-account-card.is-active .fa-restart', 'Reload');
+    await page.text('.fa-account-card.is-active .fa-restart', 'Restart');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
     await page.text('.palette-option', 'Launch League');
@@ -3034,7 +3034,7 @@ async function main() {
     await navigate('/src/flyout-preview.html?client=closed', '.account-card.is-active .account-launch-btn');
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
-    await page.visible('.account-card.is-active .account-launch-btn[aria-label="Open League"]');
+    await page.visible('.account-card.is-active .account-launch-btn[aria-label="Restart League"]');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
   });

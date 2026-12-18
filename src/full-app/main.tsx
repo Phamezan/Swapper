@@ -36,8 +36,8 @@ import { contextualChampion, type AmbientChampions } from './lookModel';
 import { EmptyState, Notice, Skeleton } from "./ui/States";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { useRestartClient } from "./restartClient";
-import { openLabel, resolveLaunchTarget } from "../app/launchTarget";
-import { clientState, targetClientState, type DockTarget, type RunningClients } from "./clientDockModel";
+import { resolveLaunchTarget } from "../app/launchTarget";
+import { clientState, launchLabel, targetClientState, type DockTarget, type RunningClients } from "./clientDockModel";
 import { Tooltip, TooltipProvider } from "./ui/Tooltip";
 import { useUiScale } from "./uiScale";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
@@ -151,7 +151,6 @@ function App() {
   const current: Location = page === "app" ? appPageOf(appView) : page;
   const currentRef = useRef(current);
   currentRef.current = current;
-  const navRef = useRef<HTMLElement>(null);
   const embedRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const vodOpen = useRef(false);
@@ -410,12 +409,12 @@ function App() {
   const activeRiotId = activeAccount?.riotId?.toLowerCase();
   const activeRank = !switching && activeRiotId && snapshot?.summoner.riotId.toLowerCase() === activeRiotId ? rank : null;
   const cards = view?.cards;
-  const openActive = openLabel(activeAccount?.launchTarget, accounts?.launchTarget);
+  const openActive = launchLabel(resolveLaunchTarget(activeAccount?.launchTarget, accounts?.launchTarget));
   const launchTarget = resolveLaunchTarget(activeAccount?.launchTarget, accounts?.launchTarget);
   clientClosed.current = (target = launchTarget) => targetClientState(target, clientHealth, running) === "closed";
   const dockTarget = switching?.target ?? launchTarget;
   const dockState = clientState({ target: dockTarget, health: clientHealth, running, switching: Boolean(switching), restarting: Boolean(switching?.restart), inChampSelect, inGame });
-  // Account cards say Launch or Reload from the same state the dock shows.
+  // Account cards say Launch or Restart from the same state the dock shows.
   const dockClosed = dockState === "closed";
   const hosted = page === "app";
   const fullAppBridge = useMemo(() => ({ ...bridge, clientClosed: dockClosed, active: hosted, cards, activeRank }), [bridge, dockClosed, hosted, cards, activeRank]);
@@ -451,20 +450,6 @@ function App() {
     return Boolean(id);
   });
   restartFn.current = () => void restartClient();
-  useLayoutEffect(() => {
-    const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>('button[aria-current="page"]');
-    if (!nav || !active) return;
-    const alignIndicator = () => {
-      nav.style.setProperty("--nav-active-y", `${active.offsetTop}px`);
-      nav.style.setProperty("--nav-active-height", `${active.offsetHeight}px`);
-    };
-    alignIndicator();
-    const observer = new ResizeObserver(alignIndicator);
-    nav.querySelectorAll(".nav-group").forEach(group => observer.observe(group));
-    return () => observer.disconnect();
-  }, [current, game, inChampSelect, inGame, accounts?.customMods]);
-
   const hostedView = page === "app" ? appView : null;
   const showingDashboard = leagueVisible && leaguePage === "Dashboard";
   useLayoutEffect(() => {
@@ -517,7 +502,7 @@ function App() {
               onSwitch={switchTo} onRestart={() => { setPickerOpen(false); void restartClient(); }} onReorder={() => { setPickerOpen(false); setReorderAccounts(true); go("Accounts"); }} />}
           </div>
         </Popover.Root>
-        <nav ref={navRef} aria-label={`${gameInfo.label} pages`}>
+        <nav aria-label={`${gameInfo.label} pages`}>
           {gameGroups(game).map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
             {group.pages.every(item => item.later) && <span className="nav-later-label" aria-hidden>{group.label}</span>}
             {group.pages.filter(item => item.requires === "draft" ? inChampSelect || inGame : item.requires !== "mods" || accounts?.customMods)
@@ -526,8 +511,8 @@ function App() {
                 const button = <button key={id} type="button" aria-label={label} disabled={later}
                   aria-current={current === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
                   <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
-                  {id === "Patch notes" && leagueNotesPatch && <Tooltip label={`Patch ${displayPatch(leagueNotesPatch)} notes are out`}><span className="nav-badge new">NEW!</span></Tooltip>}
-                  {isTftNotes && tftNotesPatch && <span className="nav-badge new">NEW!</span>}
+                  {id === "Patch notes" && leagueNotesPatch && <Tooltip label={`Patch ${displayPatch(leagueNotesPatch)} notes are out`}><span className="nav-badge new">New</span></Tooltip>}
+                  {isTftNotes && tftNotesPatch && <span className="nav-badge new">New</span>}
                   {id === DRAFT_PAGE && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
                 </button>;
                 return isTftNotes
@@ -554,7 +539,10 @@ function App() {
           ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
-            : <EmptyState artwork={<MisoSprite state="loaf-asleep" size="md" />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
+            : <EmptyState artwork={<MisoSprite state="loaf-asleep" size="md" />} title="Sign in to League Client"
+                action={<button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button>}>
+                Open League Client to see your games and rank.
+              </EmptyState>
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={(game, region) => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); visitedMatchRegions.current.set(target, region ?? null); go(target); }} /></Suspense>

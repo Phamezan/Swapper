@@ -128,10 +128,11 @@ button { -webkit-tap-highlight-color: transparent; }
   flex: none;
   margin: 10px 14px 0;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line-subtle));
-  border-radius: 9px;
+  border: 1px solid var(--line-subtle);
+  border-left: 3px solid var(--danger);
+  border-radius: 8px;
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--danger) 6%, var(--surface-panel));
+  background: var(--surface-panel);
   font-size: 12px;
   line-height: 1.45;
 }
