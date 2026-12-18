@@ -330,6 +330,7 @@ const groups = {
 };
 for (const a of AUGMENT_LOOT) {
   // Mirrors showOdds in src/full-app/tft/TftReferenceTables.tsx and has_odds in src-tauri/src/overlay/render/tft/paint/sheets.rs.
+  // Owner's choice (2026-12-18): Expected Unexpectedness ("Sum unknown") hides Odds despite its 3% Jackpot rows.
   const showOdds = a.groups.every(g => g.rows.every(r => r.chance !== null && !/unknown/i.test(r.condition)));
   groups[a.id] = a.groups.map(g => group("Stage " + g.stage, g.rows.map(r => {
     const emblem = EMBLEMS.find(e => e.id === r.emblem);

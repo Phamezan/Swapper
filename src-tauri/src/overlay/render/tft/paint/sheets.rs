@@ -54,6 +54,7 @@ fn smeech_match(panel: &Panel, row: &crate::tft::smeech::Row) -> bool {
 }
 
 /// Mirrors showOdds in src/full-app/tft/TftReferenceTables.tsx and scripts/build-tft-overlay-tools.mjs.
+/// Owner's choice (2026-12-18): Expected Unexpectedness ("Sum unknown") hides Odds despite its 3% Jackpot rows.
 fn has_odds(s: &Sheet) -> bool {
     let rows: Vec<_> = s.groups.iter().flat_map(|g| &g.rows).collect();
     !rows.is_empty() && rows.iter().all(|r| !r.value.trim().is_empty())

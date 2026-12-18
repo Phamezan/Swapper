@@ -165,7 +165,7 @@
   border-color: color-mix(in srgb, var(--cheat-tier) 55%, transparent);
 }
 .tool-cheat-tier button[aria-pressed="true"] img { opacity: 1; }
-.tool-cheat-tier button:focus-visible, .tool-cheat-legend-icon:focus-visible {
+.tool-cheat-tier button:focus-visible {
   outline: 2px solid var(--ui-brand); outline-offset: 2px;
 }
 .tool-cheat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; list-style: none; color: var(--ui-text-2); font-size: 12px; }
@@ -216,7 +216,7 @@
 .tool-cheat-steps { display: contents; }
 .tool-cheat-step {
   position: relative; display: flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 0; height: 26px; padding: 2px 4px 0; border-radius: 4px;
+  min-width: 0; height: 26px; padding: 2px 4px 0 18px; border-radius: 4px;
   border: 1px solid color-mix(in srgb, var(--tool-action) 40%, transparent);
   background: color-mix(in srgb, var(--tool-action) 11%, var(--ui-well-deep));
   color: var(--ui-text-1); font-family: inherit;
@@ -225,7 +225,7 @@
 .tool-cheat-step[data-action="buy"] { --tool-action: var(--ui-tier-b); }
 .tool-cheat-step[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
 .tool-cheat-step[data-action="sell"] { --tool-action: var(--ui-loss); }
-.tool-cheat-step-num { position: absolute; left: 3px; top: 1px; color: var(--ui-text-3); font-size: 10px; font-weight: 700; line-height: 1; }
+.tool-cheat-step-num { position: absolute; left: 4px; top: 2px; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 700; line-height: 1; }
 .tool-cheat-step-icon { display: grid; place-items: center; flex: none; width: 14px; height: 14px; color: var(--tool-action); }
 .tool-cheat-step-icon .tool-cheat-action-icon { width: 14px; height: 14px; }
 .tool-cheat-step-label { color: var(--ui-text-1); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
@@ -502,11 +502,11 @@
 .tool-aug-rating img { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; }
 .tool-aug-rating strong { margin-left: auto; }
 .tool-aug-rating strong[data-tier="S+"] { color: var(--ui-tier-splus); }
-.tool-aug-rating strong[data-tier="S"] { color: var(--ui-tier-s); }
+.tool-aug-rating strong[data-tier="S"] { color: color-mix(in srgb, var(--ui-tier-s) 70%, var(--ui-text-1)); }
 .tool-aug-rating strong[data-tier="A"] { color: var(--ui-tier-a); }
 .tool-aug-rating strong[data-tier="B"] { color: var(--ui-tier-b); }
 .tool-aug-rating strong[data-tier="C"] { color: var(--ui-tier-c); }
-.tool-aug-rating strong[data-tier="D"] { color: var(--ui-tier-d); }
+.tool-aug-rating strong[data-tier="D"] { color: color-mix(in srgb, var(--ui-tier-d) 80%, var(--ui-text-1)); }
 
 .tft-tools [data-match="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
 .ckp[data-match="true"] { border-radius: var(--ui-radius-sm); }
