@@ -333,8 +333,21 @@ export const scenes = [
     await ctx.page.visible(".xp-table tbody tr");
   }),
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
-  fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=loot", ".tft-tools .tool-card"),
+  fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=augments&tft-table=slightly-magic-roll", ".tft-tools .tool-loot-sheet"),
   fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),
+  fullPage("tft-augment-sources", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
+    const point = await ctx.page.evaluate(`(async () => {
+      const el = document.querySelector('#augment-DA_19_PyramidScheme');
+      el?.scrollIntoView({ block: 'center' });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const r = el?.getBoundingClientRect();
+      return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    if (point) await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await ctx.page.visible(".tool-aug-rating");
+    await ctx.page.text(".tool-aug-rating strong", "S tier");
+    await ctx.page.text(".tool-aug-rating strong", "B tier");
+  }),
   fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
   fullPage("tft-overlay-settings", "?page=TFT%20Overlay", ".tft-ov-grid .tft-ov-card"),
 

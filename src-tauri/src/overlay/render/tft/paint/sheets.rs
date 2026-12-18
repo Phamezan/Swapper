@@ -53,6 +53,30 @@ fn smeech_match(panel: &Panel, row: &crate::tft::smeech::Row) -> bool {
     })
 }
 
+/// Mirrors showOdds in src/full-app/tft/TftReferenceTables.tsx and scripts/build-tft-overlay-tools.mjs.
+fn has_odds(s: &Sheet) -> bool {
+    let rows: Vec<_> = s.groups.iter().flat_map(|g| &g.rows).collect();
+    !rows.is_empty() && rows.iter().all(|r| !r.value.trim().is_empty())
+}
+
+fn flat_bundle_heads(s: &Sheet) -> (&'static str, &'static str, &'static str) {
+    match s.id.as_str() {
+        "true-damage" => ("Bling", "Cashout options", "Equal odds per row"),
+        "expected-unexpectedness" if has_odds(s) => ("Stage", "Options & chance", "Jackpot = 3%"),
+        "expected-unexpectedness" => ("Stage", "Options", ""),
+        "solo-1-costs" => {
+            let all_anywhere = s
+                .groups
+                .iter()
+                .flat_map(|g| &g.rows)
+                .filter(|r| !r.value.trim().is_empty())
+                .all(|r| r.value.eq_ignore_ascii_case("Anywhere"));
+            ("Round", "1★ itemless clears", if all_anywhere { "Position: Anywhere" } else { "" })
+        }
+        _ => ("", "Options", ""),
+    }
+}
+
 impl Canvas<'_> {
     pub(super) fn sheets(&mut self) -> Result<(), String> {
         let p = self.panel;
@@ -367,7 +391,9 @@ impl Canvas<'_> {
         let size = if scores { 13 } else { 14 };
         let (first, title, last) = match s.id.as_str() {
             "solo-1-costs" => ("", "Unit", "Position"),
-            "magic-roll" | "expected-unexpectedness" => ("Roll", "Reward", "Chance"),
+            "magic-roll" => ("Roll", "Reward", "Chance"),
+            "expected-unexpectedness" if has_odds(s) => ("Roll", "Reward", "Chance"),
+            "expected-unexpectedness" => ("Roll", "Reward", ""),
             "slightly-magic-roll" => ("Roll", "Reward", ""),
             "trait-ladder" => ("Traits", "Reward", "Chance"),
             "expedition" => ("Trigger", "Reward", "Chance"),
@@ -650,22 +676,7 @@ impl Canvas<'_> {
         const ROW_PAD_Y: i32 = 7;
 
         let bare = s.id == "solo-1-costs";
-        let all_anywhere = bare
-            && s.groups
-                .iter()
-                .flat_map(|g| &g.rows)
-                .filter(|r| !r.value.trim().is_empty())
-                .all(|r| r.value.eq_ignore_ascii_case("Anywhere"));
-        let (head_l, head_m, head_r) = match s.id.as_str() {
-            "true-damage" => ("Bling", "Cashout options", "Equal odds per row"),
-            "expected-unexpectedness" => ("Stage", "Options & chance", "Jackpot = 3%"),
-            "solo-1-costs" => (
-                "Round",
-                "1★ itemless clears",
-                if all_anywhere { "Position: Anywhere" } else { "" },
-            ),
-            _ => ("", "Options", ""),
-        };
+        let (head_l, head_m, head_r) = flat_bundle_heads(s);
 
         self.pane([2, 87, 422, 28], 0, RAIL, None)?;
         self.fill([2, 114, 422, 1], LINE)?;
@@ -2355,6 +2366,33 @@ impl Canvas<'_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod loot_odds_tests {
+    use super::*;
+
+    fn sheet(id: &str) -> &'static Sheet {
+        DATA.sheets.iter().find(|s| s.id == id).expect(id)
+    }
+
+    #[test]
+    fn unknown_odds_drop_the_chance_column() {
+        let expected = sheet("expected-unexpectedness");
+        assert!(!has_odds(expected));
+        assert!(expected.groups.iter().flat_map(|g| &g.rows).all(|r| r.value.is_empty()));
+        assert_eq!(flat_bundle_heads(expected), ("Stage", "Options", ""));
+        assert_eq!(
+            flat_bundle_heads(sheet("true-damage")),
+            ("Bling", "Cashout options", "Equal odds per row")
+        );
+        assert!(has_odds(sheet("magic-roll")));
+        assert!(sheet("slightly-magic-roll")
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .all(|r| r.value.is_empty()));
     }
 }
 

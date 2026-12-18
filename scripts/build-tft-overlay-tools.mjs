@@ -329,11 +329,13 @@ const groups = {
   ])),
 };
 for (const a of AUGMENT_LOOT) {
+  // Mirrors showOdds in src/full-app/tft/TftReferenceTables.tsx and has_odds in src-tauri/src/overlay/render/tft/paint/sheets.rs.
+  const showOdds = a.groups.every(g => g.rows.every(r => r.chance !== null && !/unknown/i.test(r.condition)));
   groups[a.id] = a.groups.map(g => group("Stage " + g.stage, g.rows.map(r => {
     const emblem = EMBLEMS.find(e => e.id === r.emblem);
     const condition = a.id === "call-to-chaos" ? "" : r.condition.replace(/^Sum /, "").replace(/ traits$/, "").replace(/^unknown$/, "–");
     const label = emblem?.name || r.emblemName || rewards(r.rewards) || "Unknown";
-    const chance = r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
+    const chance = !showOdds || r.chance == null ? "" : (a.id === "call-to-chaos" ? "≈" : "") + Number(r.chance.toFixed(2)) + "%";
     const icons = r.emblem ? [icon(emblem?.icon) ?? r.emblem] : prizeIcons(r.rewards);
     const items = r.emblem ? [{ icon: icons[0], qty: null, name: emblem?.name || r.emblemName }] : rewardItems(r.rewards);
     return { ...row(label, chance, icons, items), condition, unit: r.unit, stars: r.stars };

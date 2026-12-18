@@ -134,6 +134,7 @@ export function AugmentLootTable({ sheet, assets, matches }: {
   const firstColumn = sheet.id === "backline-blueprint" || sheet.id === "frontline-foundation" ? "Champion"
     : sheet.id.includes("roll") || sheet.id === "expected-unexpectedness" ? "Dice result" : "Condition";
   const tone = sheet.tier === 3 ? "ui-tier-prismatic" : undefined;
+  // Mirrored by showOdds in scripts/build-tft-overlay-tools.mjs and has_odds in src-tauri/src/overlay/render/tft/paint/sheets.rs.
   const showOdds = sheet.groups.every(({ rows }) => rows.every(row => row.chance !== null && !/unknown/i.test(row.condition)));
   const columns = [firstColumn, ...(showOdds ? ["Odds"] : []), "Rewards"];
   return <>
