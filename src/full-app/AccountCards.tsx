@@ -2,7 +2,7 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronDown, ChevronUp, LoaderCircle, MoreHorizontal, ShieldCheck, Wrench } from "@/components/icons/lucide";
-import { AddAccountIcon, GripIcon, PlayIcon, ReorderIcon, SwitchIcon } from "./ui/icons";
+import { AddAccountIcon, GripIcon, PlayIcon, SwitchIcon } from "./ui/icons";
 import type { Account } from "../App";
 import type { LaunchTarget } from "../app/types";
 import { RankCrest } from "../runes/RankCrest";
@@ -29,6 +29,9 @@ export type AccountCardsProps = {
   /** One-shot request to open in reorder mode; acknowledged through onReorderStarted. */
   startReorder?: boolean;
   onReorderStarted?: () => void;
+  /** Controlled reorder mode; omit to keep the internal state. */
+  editing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
   /** Whether the Accounts view is currently visible; leaving the page exits reorder mode. */
   visible?: boolean;
 };
@@ -48,7 +51,12 @@ export function AccountCards(props: AccountCardsProps) {
   const [announce, setAnnounce] = useState("");
   const [drag, setDrag] = useState<Drag | null>(null);
   // Reorder mode: cards become drag targets and their normal actions step aside.
-  const [editing, setEditing] = useState(false);
+  const [internalEditing, setInternalEditing] = useState(false);
+  const editing = props.editing ?? internalEditing;
+  const setEditing = (next: boolean) => {
+    if (props.editing === undefined) setInternalEditing(next);
+    props.onEditingChange?.(next);
+  };
   const grid = useRef<HTMLDivElement>(null);
   // Card slots measured when a drag starts; other cards slide between them.
   const slots = useRef<DOMRect[]>([]);
@@ -138,7 +146,6 @@ export function AccountCards(props: AccountCardsProps) {
     try { await invoke("create_account_shortcut", { id }); setNotice("Desktop shortcut created."); }
     catch (reason) { props.onError(reason); }
   };
-  const showReorder = Boolean(props.onReorder) && ids.length > 1;
   const isEmpty = props.accounts.length === 0;
   return <div className={`fa-accounts dash-scope${isEmpty ? " is-empty" : ""}`}>
     {notice && <Notice>{notice}</Notice>}
@@ -150,10 +157,7 @@ export function AccountCards(props: AccountCardsProps) {
     >
       Sign in through Riot Client, then save it here.
     </EmptyState> : <>
-    <div className="fa-launcher-intro"><p><ShieldCheck size={16} aria-hidden /> Pick an account to sign in.</p>
-      {showReorder && (editing
-        ? <button type="button" className="fa-primary fa-reorder-toggle" onClick={() => setEditing(false)}><Check size={16} aria-hidden /> Done</button>
-        : <button type="button" className="fa-secondary fa-reorder-toggle" disabled={props.busy} onClick={() => setEditing(true)}><ReorderIcon size={16} /> Reorder</button>)}</div>
+    <div className="fa-launcher-intro"><p><ShieldCheck size={16} aria-hidden /> Pick an account to sign in.</p></div>
     {editing && <p className="fa-reorder-hint">Drag cards or use the arrows to set the order they appear in the account switcher.</p>}
     <div ref={grid} className={`fa-account-grid${drag ? " is-sorting" : ""}${editing ? " is-editing" : ""}`}>{props.accounts.map((account, index) => {
       const active = props.activeId === account.id;

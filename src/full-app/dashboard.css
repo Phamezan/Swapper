@@ -632,7 +632,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .performance-queue::before { content: ""; position: absolute; inset: 2px auto 2px 0; width: var(--queue-width, 0); transform: translateX(var(--queue-x, 0)); border-radius: 8px; background: var(--dash-raised); box-shadow: inset 0 0 0 1px var(--ui-line-2); pointer-events: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .performance-queue::before { transition: transform 200ms var(--ui-ease); }
   .form-portraits > span { transition: transform 140ms var(--ui-ease), box-shadow 140ms var(--ui-ease); }
   .form-portraits > span:hover { transform: scale(1.05); }
   .tile-meter::after { animation: tile-meter-grow 360ms 70ms var(--ui-ease) backwards; }

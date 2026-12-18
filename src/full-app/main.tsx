@@ -450,6 +450,9 @@ function App() {
     return Boolean(id);
   });
   restartFn.current = () => void restartClient();
+  const openRiotClient = () => {
+    void invoke("open_riot").catch(reason => setError(String(reason)));
+  };
   const hostedView = page === "app" ? appView : null;
   const showingDashboard = leagueVisible && leaguePage === "Dashboard";
   useLayoutEffect(() => {
@@ -534,13 +537,13 @@ function App() {
           </small>} />
           : !leagueDashboardEmpty && leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
             actions={leaguePage === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
-        {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
+        {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={openRiotClient}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
           ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
             : <EmptyState artwork={<MisoSprite state="loaf-asleep" size="md" />} title="Sign in to League Client"
-                action={<button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button>}>
+                action={<button type="button" className="fa-secondary" onClick={openRiotClient}>Open Riot Client</button>}>
                 Open League Client to see your games and rank.
               </EmptyState>
           : playerId != null ? <Suspense fallback={<Skeleton label="Loading player profile" rows={4} height={64} />}><PlayerPage key={playerId} riotId={playerId} snapshot={snapshot}

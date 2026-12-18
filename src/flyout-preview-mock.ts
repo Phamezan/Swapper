@@ -44,6 +44,7 @@ export function installFlyoutMock(options: FlyoutMockOptions = {}) {
     window_ready: none, hide_flyout: none, onboarding_pending: () => false, set_onboarded: none, window_settings: () => ({}),
     champ_select_status: () => champSelect,
     client_health: () => params.get("client") ?? "ok",
+    running_clients: () => ({ riotClient: false, league: (params.get("client") ?? "ok") !== "closed", valorant: false, tft: false }),
     detect_account_identity: () => ({ state: "notRunning" }),
     "plugin:autostart|is_enabled": () => false,
     "plugin:autostart|enable": none, "plugin:autostart|disable": none,

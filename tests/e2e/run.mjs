@@ -3034,8 +3034,10 @@ async function main() {
     await navigate('/src/flyout-preview.html?client=closed', '.account-card.is-active .account-launch-btn');
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: true, valorant: false, tft: false } })");
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Restart League"]');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
   });
   await swapEvents();

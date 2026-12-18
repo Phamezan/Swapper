@@ -362,10 +362,37 @@ test("empty states use open artwork, neutral icon tiles and one shared frame-fre
   assert.match(fullApp, /\.fa-frame \.fa-add-account \{[^}]*border: 1px solid var\(--fa-line-2\)/);
   const remote = readFileSync(new URL("../remote/remote.css", import.meta.url), "utf8");
   const offline = remote.match(/\.remote-offline-help \{[^}]*\}/)[0];
-  assert.match(offline, /border-left: 3px solid var\(--danger\)/);
-  assert.doesNotMatch(offline, /color-mix/);
+  assert.match(offline, /border: 1px solid var\(--ui-line-2\)/);
+  assert.match(offline, /border-left: 3px solid var\(--ui-error\)/);
+  assert.match(offline, /color: var\(--ui-text-1\)/);
+  assert.match(offline, /var\(--ui-surface-2\)/);
+  assert.doesNotMatch(offline, /--line-subtle|--danger|--text-primary|--surface-panel/);
   const titlebar = readFileSync(new URL("./TitleBar.tsx", import.meta.url), "utf8");
   assert.match(titlebar, /actionIcon = \(action: ActionId\) => action === 'switch' \? SwitchIcon : action === 'launch' \? PlayIcon : RefreshIcon/);
+});
+
+test("flyout target labels follow each client's own running state", () => {
+  const mixed = { riotClient: true, league: false, valorant: false, tft: false };
+  assert.equal(dockModel.targetActionLabel("riot_client", "closed", mixed), "Restart");
+  assert.equal(dockModel.targetActionLabel("league", "closed", mixed), "Launch");
+  assert.equal(dockModel.targetActionLabel("tft", "closed", mixed), "Launch");
+  assert.equal(dockModel.targetActionLabel("valorant", "closed", mixed), "Launch");
+  const reverse = { riotClient: false, league: true, valorant: false, tft: false };
+  assert.equal(dockModel.targetActionLabel("riot_client", "ok", reverse), "Launch");
+  assert.equal(dockModel.targetActionLabel("league", "ok", reverse), "Restart");
+  assert.equal(dockModel.targetActionLabel("tft", "ok", { ...reverse, tft: true }), "Restart");
+  assert.equal(dockModel.targetActionLabel("valorant", "ok", { ...reverse, valorant: true }), "Restart");
+  const views = readFileSync(new URL("../app/AccountViews.tsx", import.meta.url), "utf8");
+  assert.match(views, /targetActionLabel\(target, clientHealth, runningClients\)/);
+  const controller = readFileSync(new URL("../app/useAppController.ts", import.meta.url), "utf8");
+  assert.match(controller, /listen<RunningClients>\("running_clients"/);
+  assert.match(controller, /invoke<RunningClients>\("running_clients"\)/);
+});
+
+test("signed-out Open Riot Client failures reach the error notice", () => {
+  const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
+  assert.match(main, /invoke\("open_riot"\)\.catch\(reason => setError\(String\(reason\)\)\)/);
+  assert.match(main, /action=\{<button type="button" className="fa-secondary" onClick=\{openRiotClient\}>Open Riot Client<\/button>\}/);
 });
 
 test("the sidebar play button is retired", () => {
@@ -390,8 +417,8 @@ test("sidebar active state is a tick and text with no sliding plate or badge col
   assert.match(shell, /box-shadow: var\(--ui-focus\)/);
   assert.match(shell, /\.nav-badge\.new \{[^}]*background: transparent/);
   assert.match(fullApp, /sidebar nav button\[aria-current="page"\][^}]*color: var\(--ui-brand\)/);
-  assert.doesNotMatch(dashboard, /performance-queue::before \{ transition: transform 200ms var\(--ui-ease\), width/);
-  assert.doesNotMatch(champions, /cv-role-tabs\[data-ink\] > \.ink \{ transition: transform 220ms var\(--ui-ease\), width/);
+  assert.doesNotMatch(dashboard, /performance-queue::before \{ transition/);
+  assert.doesNotMatch(champions, /\.cv-role-tabs\[data-ink\] > \.ink \{ transition: (?!none)/);
 });
 
 test("account cards pair an icon-only On swap picker with Swap, Launch or Restart", async () => {
@@ -479,7 +506,7 @@ test("the account picker footer offers Reorder, disabled below two accounts", ()
   assert.equal(reordered, 1);
 });
 
-test("account cards open in reorder mode once when asked", () => {
+test("account cards open in reorder mode once when asked and report it to the page header", () => {
   const React = require("react");
   const load = () => {
     // Server rendering skips effects; run each one once so the request can land.
@@ -495,23 +522,31 @@ test("account cards open in reorder mode once when asked", () => {
   const two = [account("a", "Invented One"), account("b", "Invented Two")];
   const render = props => {
     let acknowledged = 0;
+    const changes = [];
     const html = renderToStaticMarkup(createElement(load(), {
       accounts: two, activeId: "a", switchingId: null, repairableId: null, busy: false,
       onSwitch: noop, onAdd: noop, onRename: noop, onRemove: noop, onRepair: noop, onError: noop, onReorder: noop,
-      onReorderStarted: () => acknowledged++, ...props,
+      onReorderStarted: () => acknowledged++, onEditingChange: value => changes.push(value), ...props,
     }));
-    return { html, acknowledged };
+    return { html, acknowledged, changes };
   };
   const asked = render({ startReorder: true });
-  assert.match(asked.html, /fa-reorder-toggle"[^>]*>.*?Done<\/button>/);
   assert.match(asked.html, /fa-reorder-hint/);
+  assert.match(asked.html, /fa-account-grip/);
+  assert.doesNotMatch(asked.html, /fa-reorder-toggle/, "the toggle lives in the Accounts PageHeader");
   assert.equal(asked.acknowledged, 1, "the request is consumed so Done stays final");
+  assert.equal(asked.changes.at(-1), true, "the page header follows reorder mode");
   const plain = render({});
-  assert.match(plain.html, /fa-reorder-toggle"[^>]*>.*?Reorder<\/button>/);
+  assert.doesNotMatch(plain.html, /fa-reorder-hint/);
   assert.equal(plain.acknowledged, 0);
   const busy = render({ startReorder: true, busy: true });
   assert.doesNotMatch(busy.html, /fa-reorder-hint/, "never while busy");
   assert.equal(busy.acknowledged, 1);
   const one = render({ startReorder: true, accounts: [two[0]] });
   assert.doesNotMatch(one.html, /fa-reorder-hint/, "never with one account");
+  const views = readFileSync(new URL("../app/AccountViews.tsx", import.meta.url), "utf8");
+  assert.match(views, /<PageHeader title="Accounts" actions=\{canReorder/);
+  assert.match(views, /className="fa-primary fa-reorder-toggle"[^>]*>.*?Done<\/button>/);
+  assert.match(views, /className="fa-secondary fa-reorder-toggle"[^>]*>.*?Reorder<\/button>/);
+  assert.match(views, /editing=\{reordering\} onEditingChange=\{setReordering\}/);
 });
