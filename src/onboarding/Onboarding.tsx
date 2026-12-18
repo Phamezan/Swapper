@@ -6,7 +6,7 @@ import { BrandIcon } from "../components/BrandIcon";
 import { announceSettingsChanged } from "../settingsEvents";
 import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
-import { RUN_EVENT, STEP_TITLES, changedKeys, clampStep, type Choices } from "./onboardingModel";
+import { RUN_EVENT, STEP_TITLES, changedKeys, clampStep, trapTabIndex, type Choices } from "./onboardingModel";
 import "./onboarding.css";
 
 type OverlaySettings = { enabled: boolean; gold: boolean; objectives: boolean; skills: boolean; goldHotkey: number };
@@ -93,6 +93,9 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   const [pairing, setPairing] = useState<Pairing>({ busy: false, url: null, error: "", firewall: false });
   const dialog = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const skipTrigger = useRef<HTMLButtonElement>(null);
+  const keepGoing = useRef<HTMLButtonElement>(null);
+  const restoreConfirmFocus = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -101,6 +104,15 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     return () => { live = false; };
   }, []);
   useEffect(() => { heading.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (confirmSkip) {
+      restoreConfirmFocus.current = true;
+      keepGoing.current?.focus();
+    } else if (restoreConfirmFocus.current) {
+      restoreConfirmFocus.current = false;
+      skipTrigger.current?.focus();
+    }
+  }, [confirmSkip]);
 
   const set = (patch: Partial<Choices>) => setChoices(current => current && { ...current, ...patch });
   const skip = async () => {
@@ -141,29 +153,32 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     try { await invoke("allow_lan_firewall"); await showPairing(); }
     catch (reason) { setPairing({ busy: false, url: null, error: String(reason).replace(/^Error: /, ""), firewall: true }); }
   };
-  // Esc asks before skipping; Tab stays inside the dialog.
+  // Esc asks before skipping, or cancels the confirmation. Tab stays inside the active layer.
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") { event.preventDefault(); setConfirmSkip(true); return; }
+    if (event.key === "Escape") { event.preventDefault(); setConfirmSkip(current => !current); return; }
     if (event.key !== "Tab" || !dialog.current) return;
-    const items = [...dialog.current.querySelectorAll<HTMLElement>("button:not(:disabled), h2[tabindex]")].filter(item => !item.closest("[inert]"));
-    const first = items[0], last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    const scope = confirmSkip ? dialog.current.querySelector<HTMLElement>(".ob-confirm") : dialog.current;
+    if (!scope) return;
+    const items = [...scope.querySelectorAll<HTMLElement>("button:not(:disabled), h2[tabindex]")].filter(item => !item.closest("[inert]"));
+    const nextIndex = trapTabIndex(items.indexOf(document.activeElement as HTMLElement), items.length, event.shiftKey);
+    if (nextIndex === null) return;
+    event.preventDefault();
+    items[nextIndex]?.focus();
   };
 
   const last = step === STEP_TITLES.length - 1;
   const failedToSave = errors.length > 0 && Boolean(choices);
   return <div className="ob-scrim">
     <div ref={dialog} className="ob-card" role="dialog" aria-modal="true" aria-labelledby="ob-title" onKeyDown={onKeyDown}>
-      <header>
+      <header inert={confirmSkip}>
         <BrandIcon size={22} />
         <ol className="ob-steps" aria-hidden>
           {STEP_TITLES.map((title, index) => <li key={title} className={index === step ? "is-current" : index < step ? "is-done" : ""} />)}
         </ol>
         <small>Step {step + 1} of {STEP_TITLES.length}</small>
       </header>
-      <h2 id="ob-title" ref={heading} tabIndex={-1}>{STEP_TITLES[step]}</h2>
-      <div className="ob-body">
+      <h2 id="ob-title" ref={heading} tabIndex={-1} inert={confirmSkip}>{STEP_TITLES[step]}</h2>
+      <div className="ob-body" inert={confirmSkip}>
         {!choices ? <p className="ob-note" role="status">{errors[0] ?? "Loading your settings…"}</p> : step === 0 ? <>
           <div className="ob-choices" role="radiogroup" aria-label="How you use Swapper">
             {OPTIONS.map(option => <button key={option.title} type="button" role="radio" aria-checked={choices.fullApp === option.value} className="ob-choice" onClick={() => set({ fullApp: option.value })}>
@@ -194,19 +209,19 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
         </>}
         {failedToSave && <div className="ob-error" role="alert">{errors.map(error => <p key={error}>{error}</p>)}</div>}
       </div>
-      {confirmSkip && <footer className="ob-confirm" role="alertdialog" aria-label="Skip setup">
-        <p>Skip setup? Swapper keeps its defaults. You can run it again from Settings → General.</p>
-        <Button variant="outline" className="ob-quiet" onClick={() => setConfirmSkip(false)} autoFocus>Keep going</Button>
-        <Button disabled={saving} onClick={() => void skip()}>Skip setup</Button>
-      </footer>}
-      {/* Stays in place under the confirmation, so asking never resizes the card. */}
-      <footer inert={confirmSkip}>
-        <Button variant="ghost" className="ob-quiet" disabled={saving} onClick={() => setConfirmSkip(true)}>Skip setup</Button>
-        <span />
-        {step > 0 && !failedToSave && <Button variant="outline" className="ob-quiet" disabled={saving} onClick={() => setStep(clampStep(step - 1))}>Back</Button>}
-        {failedToSave ? <Button onClick={onClose}>Close</Button>
-          : <Button disabled={!choices || saving} onClick={() => last ? void finish() : setStep(clampStep(step + 1))}>{last ? (saving ? "Saving…" : "Done") : "Next"}</Button>}
-      </footer>
+      <div className="ob-foot">
+        {confirmSkip ? <footer className="ob-confirm" role="alertdialog" aria-label="Skip setup">
+          <p>Skip setup? Swapper keeps its defaults. You can run it again from Settings → General.</p>
+          <Button ref={keepGoing} variant="outline" className="ob-quiet" onClick={() => setConfirmSkip(false)}>Keep going</Button>
+          <Button disabled={saving} onClick={() => void skip()}>Skip setup</Button>
+        </footer> : <footer>
+          <Button ref={skipTrigger} variant="ghost" className="ob-quiet" disabled={saving} onClick={() => setConfirmSkip(true)}>Skip setup</Button>
+          <span />
+          {step > 0 && !failedToSave && <Button variant="outline" className="ob-quiet" disabled={saving} onClick={() => setStep(clampStep(step - 1))}>Back</Button>}
+          {failedToSave ? <Button onClick={onClose}>Close</Button>
+            : <Button disabled={!choices || saving} onClick={() => last ? void finish() : setStep(clampStep(step + 1))}>{last ? (saving ? "Saving…" : "Done") : "Next"}</Button>}
+        </footer>}
+      </div>
     </div>
   </div>;
 }
