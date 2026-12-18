@@ -348,7 +348,7 @@
 .fa-frame .fa-build-section.cs-draft-build { container: draft-build / inline-size; display: flex; flex-direction: column; gap: 10px; }
 .fa-frame .dashboard-shell .cs-draft-build > .fa-card,
 .fa-frame .dashboard-shell .cs-draft-build :is(.cs-lower > .fa-card, .cs-pro-view > .fa-card) { margin: 0; background: var(--ui-surface-2); }
-.fa-frame .fa-build-section.cs-draft-build .cs-build-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0; padding: 6px 12px 0; border-bottom: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0; background: var(--ui-surface-2); }
+.fa-frame .fa-build-section.cs-draft-build .cs-build-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0; padding: 6px 12px 0; border-bottom: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0; background: var(--ui-surface-2); }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-head > .cs-build-identity { padding-bottom: 6px; }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-controls { margin-left: auto; padding-bottom: 6px; }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-controls .fa-picker { background: var(--ui-surface-3); box-shadow: none; }
@@ -530,6 +530,21 @@
   .cs-pro-view { grid-template-columns: 260px minmax(0, 1fr); }
   .cs-pro-view .cs-match-list:not(.cs-pro-entries):has(> :nth-child(4)) { align-content: start; }
 }
+@container draft-build (min-width: 920px) and (max-width: 980px) {
+  .cs-lower:has(> .cs-matchup-guide:not([open])) { grid-template-columns: minmax(0, 1fr) minmax(240px, 260px); }
+  .fa-frame .fa-build-section.cs-draft-build { gap: 6px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-sheet > div { padding-block: 12px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-sheet > .cs-sheet-side { gap: 8px 16px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-loadout-top { gap: 8px 14px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-skill-levels td { height: 20px; }
+  .fa-frame .fa-build-section.cs-draft-build .fa-item-area { padding: 10px 18px; }
+  .fa-frame .fa-build-section.cs-draft-build .fa-item-area > h4 { margin-bottom: 8px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-items { --item-gap: 6px; }
+  .fa-frame .fa-build-section.cs-draft-build .cs-items .ui-slot { width: 30px; height: 30px; }
+}
 @container draft-build (max-width: 720px) {
   .cs-pro-view { grid-template-columns: minmax(0, 1fr); }
+}
+@container draft (min-width: 920px) and (max-width: 980px) {
+  .fa-frame .fa-build-section.cs-draft-build { gap: 6px; }
 }

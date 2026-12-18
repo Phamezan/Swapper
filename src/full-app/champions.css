@@ -171,9 +171,9 @@
 .fa-frame .champion-tools .fa-hero-abilities { margin-top: 8px; }
 .fa-frame .champion-tools .fa-hero-abilities > span { width: 32px; height: 32px; }
 .fa-frame .champion-tools .fa-stat-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); background: none; border-color: transparent; box-shadow: none; }
-.fa-frame .champion-tools .fa-stat-strip > div { padding: 10px 10px 12px; }
+.fa-frame .champion-tools .fa-stat-strip > div { min-width: 0; padding: 10px 10px 12px; }
 .fa-frame .champion-tools .fa-stat-strip strong { font-size: 16px; font-weight: 650; }
-.fa-frame .champion-tools .fa-stat-value { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.fa-frame .champion-tools .fa-stat-value { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 8px; min-width: 0; max-width: 100%; }
 .fa-frame .champion-tools .fa-stat-value em { font-style: normal; color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fa-frame .champion-tools .fa-stat-strip strong.wr-high { color: var(--wr-high); }
 .fa-frame .champion-tools .fa-stat-strip strong.wr-good { color: var(--wr-good); }

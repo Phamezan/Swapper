@@ -551,6 +551,18 @@ test("BuildPanel shows a skeleton, not 'unavailable', while the build loads", as
   assert.ok(textOf(h.tree()).includes("Build unavailable"));
 });
 
+test("draft brief uses the real core length and labels fallback items as Core path", async () => {
+  const items = [{ id: 6692, name: "Eclipse" }, { id: 3071, name: "Black Cleaver" }, { id: 6333, name: "Death's Dance" }];
+  const testBrief = async coreLen => {
+    const { h } = panel({ build: { ...build(), items: { ...itemBuild(), items, coreLen } } });
+    await h.flush();
+    const brief = nodes(h.tree()).find(n => n.props?.className === "cs-draft-brief");
+    return { label: nodes(brief).filter(n => n.type === "h4").map(textOf).at(-1), items: nodes(brief).filter(n => n.props?.kind === "item").map(n => n.props.id) };
+  };
+  assert.deepEqual(await testBrief(0), { label: "Core path", items: items.map(item => item.id) });
+  assert.deepEqual(await testBrief(1), { label: "Core", items: [items[0].id] });
+});
+
 
 test("locked roleless draft keeps the champion main lane instead of the saved planning lane", async () => {
   const changes = [];

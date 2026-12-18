@@ -372,7 +372,9 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const runeContent = (columns?: boolean) => catalog && chosenSelection ? <RunePage catalog={catalog} selection={chosenSelection} columns={columns} onChange={busy || preview ? undefined : editRunes} /> : <div className="fa-rune-fallback"><p>Rune catalog unavailable</p>{chosenSelection && [chosenSelection.keystone, ...chosenSelection.primaryRunes, ...chosenSelection.secondaryRunes, ...chosenSelection.shards].map((id, index) => <RuneIcon key={index} id={id} mode="desktop" />)}</div>;
   const spellList = spellTiles(chosenSpells) ?? chosenSpells.map((id, index) => <span key={index}><SpellIcon id={id} mode="desktop" /><kbd>{index ? "F" : "D"}</kbd></span>);
   const skillPriority = order.length ? <div className="fa-skill-priority" aria-label={`Max order ${order.join(", ")}`}>{order.map((key, index) => <span key={key}>{index > 0 && <ChevronRight size={14} />}<AbilityBadge championId={championId} ability={abilities.find(ability => ability.key === key)} skill={key} /></span>)}</div> : <p>Max order unavailable</p>;
-  const coreBrief = chosen.items.items.slice(0, chosen.items.coreLen || 3).filter(item => !boots.includes(item)).slice(0, 3);
+  const coreLen = chosen.items.coreLen;
+  const coreBrief = chosen.items.items.slice(0, coreLen || 3).filter(item => !boots.includes(item));
+  const coreBriefLabel = coreLen > 0 ? "Core" : "Core path";
   const otpEmpty = otp ? "No recent OTP builds for this role." : "No recent pro builds for this role.";
   const pickPro = (match: ProBuild) => { extraRequest.current++; setExtraLoading(false); setPro(match); setProPart("all"); setCustom(null); setNotice(""); setFailed(null); };
   const pageCount = proPageSize && pros ? Math.ceil(pros.matches.length / proPageSize) : 0;
@@ -507,7 +509,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       <div className="cs-draft-brief" aria-label="Loadout summary">
         <div><h4>Summoners</h4><div className="fa-spells">{spellList}</div></div>
         <div><h4>Skill max</h4>{skillPriority}</div>
-        <div><h4>Core</h4><div className="fa-item-line">{coreBrief.map(item => <Slot key={item.id} kind="item" id={item.id} label={item.name} size={32} />)}</div></div>
+        <div><h4>{coreBriefLabel}</h4><div className="fa-item-line">{coreBrief.map(item => <Slot key={item.id} kind="item" id={item.id} label={item.name} size={32} />)}</div></div>
       </div>
       <section className="fa-card cs-build-grid cs-sheet">{sheetRunes}{sheetSide}</section>
       <div className="cs-lower">

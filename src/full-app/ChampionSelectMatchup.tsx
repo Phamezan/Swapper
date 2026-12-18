@@ -13,9 +13,9 @@ function keepGuideInView(event: SyntheticEvent<HTMLDetailsElement>) {
   const reveal = () => {
     const summary = details.querySelector<HTMLElement>(":scope > summary");
     if (!summary) return;
-    summary.scrollIntoView?.({ block: "nearest" });
-    const active = details.ownerDocument?.activeElement;
-    if (active && details.contains(active)) summary.focus({ preventScroll: true });
+    const firstTip = details.querySelector<HTMLElement>(".mg-tips > li");
+    (firstTip ?? summary).scrollIntoView?.({ block: "nearest" });
+    summary.focus({ preventScroll: true });
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(reveal);
   else reveal();
