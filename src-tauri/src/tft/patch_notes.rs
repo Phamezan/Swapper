@@ -272,11 +272,12 @@ where
 
 // Reparse saved articles when online, while keeping legacy notes available offline.
 fn article_key(patch: &str) -> String {
-    format!("v7:{patch}")
+    format!("v8:{patch}")
 }
 
 fn cached_article(patch: &str) -> Option<crate::runes::cache::Cached<TftNotes>> {
     cache().lookup(&article_key(patch))
+        .or_else(|| cache().lookup(&format!("v7:{patch}")))
         .or_else(|| cache().lookup(&format!("v6:{patch}")))
         .or_else(|| cache().lookup(&format!("v5:{patch}")))
         .or_else(|| cache().lookup(&format!("v4:{patch}")))
@@ -391,7 +392,17 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
     let mut banner_url = None;
     let mut doc = Doc::default();
     let mut updates = Vec::new();
+    let mut current: Option<(String, Option<u8>, Doc)> = None;
+    let push_update = |updates: &mut Vec<(String, Option<u8>, Vec<TftSection>)>, current: &mut Option<(String, Option<u8>, Doc)>| {
+        if let Some((when, letter, mut update)) = current.take() {
+            update.finish();
+            if !update.sections.is_empty() {
+                updates.push((when, letter, update.sections));
+            }
+        }
+    };
     for blade in blades {
+        push_update(&mut updates, &mut current);
         match blade.get("type").and_then(|t| t.as_str()) {
             Some("articleMasthead") => {
                 title = blade.get("title").and_then(|t| t.as_str()).unwrap_or_default().to_string();
@@ -425,20 +436,45 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
                         let body = change.pointer("/description/body").and_then(|b| b.as_str()).unwrap_or("");
                         let has_heading = body_has_heading(body);
                         if mid_patch {
-                            let Some(when) = titled_date(change_title, date.as_deref()) else { continue };
+                            let Some(when) = titled_date(change_title, date.as_deref()) else {
+                                if current.is_none() {
+                                    current = Some((date.clone().unwrap_or_default(), patch_letter(blade_title, patch), Doc::default()));
+                                }
+                                let Some((_, _, update)) = current.as_mut() else { continue };
+                                let bucket = if change_title.is_empty() { Bucket::Systems } else { classify(change_title) };
+                                if !change_title.is_empty() && bucket == Bucket::Skip {
+                                    continue;
+                                }
+                                update.commentary = true;
+                                if has_heading {
+                                    if !change_title.is_empty() {
+                                        update.bucket = Some(bucket);
+                                        update.heading = None;
+                                    }
+                                    update.feed(body);
+                                } else if !change_title.is_empty() {
+                                    update.bucket = Some(bucket);
+                                    update.heading = None;
+                                    update.pending_title = None;
+                                    update.feed(body);
+                                } else {
+                                    update.feed(body);
+                                }
+                                continue;
+                            };
+                            push_update(&mut updates, &mut current);
+                            let letter = patch_letter(change_title, patch).or_else(|| patch_letter(blade_title, patch));
                             let mut update = Doc::default();
                             if has_heading {
                                 // Mid-patch bodies carry no blockquote: their paragraphs under a heading are the designers' reasoning.
                                 update.commentary = true;
                                 update.feed(body);
+                            } else if date_only_title(change_title) {
+                                update.intro(change_title, body);
                             } else {
                                 update.prose_entry(change_title, body);
                             }
-                            update.finish();
-                            if !update.sections.is_empty() {
-                                let letter = patch_letter(change_title, patch).or_else(|| patch_letter(blade_title, patch));
-                                updates.push((when, letter, update.sections));
-                            }
+                            current = Some((when, letter, update));
                         } else if has_heading {
                             if !change_title.is_empty() {
                                 doc.bucket = Some(classify(change_title));
@@ -458,6 +494,7 @@ pub fn parse_article(html: &str, patch: &str, article_url: &str) -> Option<TftNo
             _ => {}
         }
     }
+    push_update(&mut updates, &mut current);
     doc.finish();
     if doc.sections.is_empty() && updates.is_empty() {
         return None;
@@ -523,8 +560,9 @@ fn patch_steps(patch: &str, mut updates: Vec<(String, Option<u8>, Vec<TftSection
     steps
 }
 
+const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
 fn titled_date(title: &str, published: Option<&str>) -> Option<String> {
-    const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
     let lower = title.to_ascii_lowercase();
     let (index, month) = MONTHS.iter().enumerate().find(|(_, month)| lower.contains(*month))?;
     let after = &lower[lower.find(month)? + month.len()..];
@@ -535,6 +573,24 @@ fn titled_date(title: &str, published: Option<&str>) -> Option<String> {
     }
     let year = published.and_then(|d| d.get(..4)).unwrap_or("2026");
     Some(format!("{year}-{:02}-{day:02}T00:00:00.000Z", index + 1))
+}
+
+fn date_only_title(title: &str) -> bool {
+    if titled_date(title, Some("2000")).is_none() {
+        return false;
+    }
+    let lower = title.to_ascii_lowercase();
+    let Some(month) = MONTHS.iter().find(|month| lower.contains(**month)) else { return false };
+    let rest = lower.replacen(month, "", 1);
+    let mut tokens = rest.split(|c: char| !c.is_ascii_alphanumeric()).filter(|token| !token.is_empty());
+    let any = tokens.clone().next().is_some();
+    any && tokens.all(|token| {
+        let suffix = token.trim_start_matches(|c: char| c.is_ascii_digit());
+        let digits = &token[..token.len() - suffix.len()];
+        !digits.is_empty() && (suffix.is_empty()
+            || matches!(suffix, "st" | "nd" | "rd" | "th")
+            || (suffix.len() == 1 && suffix.as_bytes()[0].is_ascii_alphabetic()))
+    })
 }
 
 fn skipped_title(title: &str) -> bool {
@@ -634,6 +690,7 @@ struct Doc {
     pending_title: Option<String>,
     heading: Option<String>,
     source: Option<TftSource>,
+    intro: Vec<DevNote>,
 }
 
 impl Doc {
@@ -660,12 +717,37 @@ impl Doc {
         self.source = Some(TftSource { name: cap(&name, 80), avatar: src.filter(|u| u.starts_with("https://")) });
     }
 
+    fn intro(&mut self, title: &str, html: &str) {
+        self.commentary = true;
+        let mut rest = Vec::new();
+        for node in parse_nodes(html) {
+            if matches!(&node, Node::El { name, .. } if name == "p") {
+                self.walk(&node);
+                self.intro.extend(self.pending.drain(..).map(|para| para.note()));
+            } else {
+                rest.push(node);
+            }
+        }
+        if !rest.is_empty() {
+            self.commentary = false;
+            self.prose_entry_nodes(title, &rest);
+        }
+    }
+
     fn feed(&mut self, html: &str) {
-        self.walk_siblings(&parse_nodes(html));
+        self.feed_nodes(&parse_nodes(html));
+    }
+
+    fn feed_nodes(&mut self, nodes: &[Node]) {
+        self.walk_siblings(nodes);
         self.flush_pending();
     }
 
     fn prose_entry(&mut self, title: &str, html: &str) {
+        self.prose_entry_nodes(title, &parse_nodes(html));
+    }
+
+    fn prose_entry_nodes(&mut self, title: &str, nodes: &[Node]) {
         self.flush_pending();
         let name = title.trim().trim_end_matches(':').trim();
         if name.is_empty() || skipped_title(name) {
@@ -680,13 +762,20 @@ impl Doc {
             || name.eq_ignore_ascii_case("radiant items") || name.eq_ignore_ascii_case("artifacts");
         self.heading = category.then(|| name.to_string()).filter(|name| !bucket.title().is_some_and(|title| same(title, name)));
         self.pending_title = (!category && bucket != Bucket::Bugfixes).then(|| name.to_string());
-        self.feed(html);
+        self.feed_nodes(nodes);
     }
 
     fn finish(&mut self) {
         self.flush_pending();
         self.sections.retain(|section| !section.entries.is_empty() || !section.paragraphs.is_empty() || !section.dev_notes.is_empty());
         self.sections.sort_by_key(|section| ORDER.iter().position(|title| *title == section.title).unwrap_or(9));
+        if !self.intro.is_empty() {
+            if self.sections.is_empty() {
+                self.section_mut("Systems");
+            }
+            let notes = std::mem::take(&mut self.intro);
+            self.sections[0].dev_notes.splice(0..0, notes);
+        }
     }
 
     fn walk_siblings(&mut self, nodes: &[Node]) {
@@ -1513,6 +1602,91 @@ mod tests {
         let bugs = new.sections.iter().find(|s| s.title == "Bugfixes").unwrap();
         assert!(bugs.paragraphs[0].contains("ghost arrow"));
         assert!(notes.sections.iter().all(|s| s.title != "COSMETICS CONVERTED"));
+    }
+
+    #[test]
+    fn mid_patch_undated_changes_join_the_last_dated_update() {
+        let html = r#"<script id="__NEXT_DATA__" type="application/json">{
+            "props":{"pageProps":{"page":{"blades":[
+                {"type":"articleMasthead","title":"Teamfight Tactics patch 19.2","publishDate":"2026-12-01T19:00:00.000Z","description":{"body":"<p>Launch.</p>"},"banner":{"url":"https://example.com/a.jpg"}},
+                {"type":"characterChanges","title":"MID-PATCH UPDATES","characters":[{"changes":[
+                    {"title":"DECEMBER 18TH","description":{"type":"html","body":"<p><meta></p><p>Since we won't be patching again until January 6th we wanted to get in one small balance patch to make sure the next couple weeks aren't dominated by our most successful reroll comps.&nbsp;</p>"}},
+                    {"title":"2-COST UNITS","description":{"type":"html","body":"<p>While the Jax nerf may not need context with it showing up in most lobbies, the Annie nerf may. Annie is the most over-performing part of the Annie/Ashe/Lulu reroll line, tanking more damage than anyone should tank, especially if they're a little Ionic Spark evil-girly-pop child.&nbsp;</p><p>When supertanks and drain tanks dominate the meta, they severely limit the viability of many comps, as you have to have very high backline damage or very high single-target damage to have a chance, making it harder for AOE front to back carries, or bursty melee carries to find success.</p><ul><li>Annie Shield: 325/375/525 AP → 300/350/475 AP</li><li>Jax Ability Empowered Attack Damage: 200/300/480 AP → 190/285/450 AP</li></ul>"}},
+                    {"title":"BUG FIXES","description":{"type":"html","body":"<p>These fixes went live before our balance focused nerfs to 2-cost reroll but we are adding them here for posterity.</p><ul><li>Smeech once again counts R&amp;B towards his unlock condition. This was bugged for the first day of 19.2 but was fixed shortly after.</li><li>Fixed a server crash observed in some situations where Locke fought against Yuumi and Draven during combat.</li><li>Double Up - Invisible untargetable Beach Pop instrument prop spawns on player's board after reinforcing</li></ul>"}}
+                ]}]}
+            ]}}}
+        }</script>"#;
+        let notes = parse_article(html, "19.2", "https://example.com/19-2/").unwrap();
+        let [step] = notes.steps.as_slice() else { panic!("Expected one mid-patch step") };
+        assert_eq!((&*step.version, &*step.date), ("19.2B", "2026-12-18T00:00:00.000Z"));
+        assert!(step.sections.iter().all(|section| section.title != "Systems"));
+        let units = step.sections.iter().find(|section| section.title == "Units").unwrap();
+        assert!(units.dev_notes.iter().any(|note| note.text.contains("Since we won't be patching again until January 6th")));
+        let annie = units.entries.iter().find(|entry| entry.name == "Annie").unwrap();
+        assert_eq!(annie.cost, Some(2));
+        let line = &annie.groups[0].lines[0];
+        assert_eq!(line.label.as_deref(), Some("Shield"));
+        assert_eq!(line.before.as_deref(), Some("325/375/525 AP"));
+        assert_eq!(line.after.as_deref(), Some("300/350/475 AP"));
+        let tier = units.entries.iter().find(|entry| entry.editorial).unwrap();
+        assert_eq!(tier.cost, Some(2));
+        assert!(tier.dev_notes.iter().any(|note| note.text.contains("over-performing")));
+        assert!(tier.dev_notes.iter().any(|note| note.text.contains("supertanks")));
+        let jax = units.entries.iter().find(|entry| entry.name == "Jax").unwrap();
+        assert_eq!(jax.cost, Some(2));
+        let line = &jax.groups[0].lines[0];
+        assert_eq!(line.label.as_deref(), Some("Ability Empowered Attack Damage"));
+        assert_eq!(line.before.as_deref(), Some("200/300/480 AP"));
+        assert_eq!(line.after.as_deref(), Some("190/285/450 AP"));
+        let bugs = step.sections.iter().find(|section| section.title == "Bugfixes").unwrap();
+        assert_eq!(bugs.paragraphs.len(), 3);
+        assert!(bugs.paragraphs[0].contains("R&B"));
+        assert!(bugs.paragraphs[1].contains("Locke"));
+        assert!(bugs.paragraphs[2].contains("Beach Pop"));
+    }
+
+    #[test]
+    fn mid_patch_date_entry_keeps_bullet_lists_out_of_the_intro() {
+        let html = r#"<script id="__NEXT_DATA__" type="application/json">{
+            "props":{"pageProps":{"page":{"blades":[
+                {"type":"articleMasthead","title":"Teamfight Tactics patch 19.2","publishDate":"2026-12-01T19:00:00.000Z","description":{"body":"<p>Launch.</p>"}},
+                {"type":"characterChanges","title":"MID-PATCH UPDATES","characters":[{"changes":[
+                    {"title":"DECEMBER 18TH","description":{"type":"html","body":"<p>Intro sentence.</p><ul><li>Reforger Gold: 2 → 3</li></ul>"}}
+                ]}]}
+            ]}}}
+        }</script>"#;
+        let notes = parse_article(html, "19.2", "https://example.com/19-2/").unwrap();
+        let [step] = notes.steps.as_slice() else { panic!("Expected one mid-patch step") };
+        let first = &step.sections[0];
+        assert_eq!(first.dev_notes.iter().map(|note| note.text.as_str()).collect::<Vec<_>>(), ["Intro sentence."]);
+        let line = step.sections.iter().flat_map(|section| &section.entries).flat_map(|entry| &entry.groups)
+            .flat_map(|group| &group.lines).find(|line| line.label.as_deref() == Some("Reforger Gold")).unwrap();
+        assert_eq!(line.before.as_deref(), Some("2"));
+        assert_eq!(line.after.as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn mid_patch_blades_do_not_share_an_update() {
+        let html = r#"<script id="__NEXT_DATA__" type="application/json">{
+            "props":{"pageProps":{"page":{"blades":[
+                {"type":"articleMasthead","title":"Teamfight Tactics patch 19.2","publishDate":"2026-12-01T19:00:00.000Z","description":{"body":"<p>Launch.</p>"}},
+                {"type":"characterChanges","title":"MID-PATCH UPDATES (19.2B)","characters":[{"changes":[
+                    {"title":"DECEMBER 18TH","description":{"type":"html","body":"<p>First blade intro.</p>"}},
+                    {"title":"2-COST UNITS","description":{"type":"html","body":"<ul><li>Annie Shield: 325 → 300</li></ul>"}}
+                ]}]},
+                {"type":"characterChanges","title":"MID-PATCH UPDATES (19.2C)","characters":[{"changes":[
+                    {"title":"BUG FIXES","description":{"type":"html","body":"<ul><li>Second blade bug fix.</li></ul>"}}
+                ]}]}
+            ]}}}
+        }</script>"#;
+        let notes = parse_article(html, "19.2", "https://example.com/19-2/").unwrap();
+        let step_b = notes.steps.iter().find(|step| step.version == "19.2B").unwrap();
+        let step_c = notes.steps.iter().find(|step| step.version == "19.2C").unwrap();
+        assert_eq!(step_c.date, "2026-12-01T19:00:00.000Z");
+        assert!(step_b.sections.iter().any(|section| section.title == "Units"));
+        assert!(step_b.sections.iter().find(|section| section.title == "Bugfixes").is_none());
+        assert!(step_c.sections.iter().all(|section| section.title == "Bugfixes"));
+        assert!(step_c.sections[0].paragraphs.iter().any(|text| text.contains("Second blade bug fix")));
     }
 
     #[test]
