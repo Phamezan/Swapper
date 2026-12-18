@@ -19,6 +19,20 @@ const simple = (file, url, selector, viewport = full, after) => ({
 const fullPage = (file, query, selector, after) => simple(file, FULL + query, selector, full, after);
 const sidebar = (file, label, selector, query = "") => fullPage(file, query, ".match-row", async ctx => { await ctx.nav(label); await ctx.page.visible(selector); });
 
+const hoverTftLpNode = index => async ctx => {
+  await ctx.page.visible(".tft-dash-point");
+  const point = await ctx.page.evaluate(`(() => {
+    const field = document.querySelector(".tft-dash-field");
+    const node = field?.querySelectorAll(".tft-dash-point")[${index}];
+    if (!field || !node) return null;
+    const r = node.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  if (!point) throw new Error("TFT LP node not found");
+  await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  await ctx.page.visible(".tft-dash-lp-card");
+};
+
 const openSearch = async (ctx, text) => {
   await ctx.page.click(".location-search-button");
   await ctx.page.visible(SEARCH);
@@ -321,6 +335,11 @@ export const scenes = [
     await ctx.page.evaluate("document.querySelector('.tft-match-entry')?.scrollIntoView({ block: 'start' })");
     await ctx.page.settle();
   }),
+  fullPage("tft-dashboard-lp-hover", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
+    await hoverTftLpNode(7)(ctx);
+    await ctx.page.text(".tft-dash-lp-more", "+1 more game");
+  }),
+  fullPage("tft-dashboard-lp-hover-right", "?page=TFT%20Dashboard", ".tft-match", ctx => hoverTftLpNode(19)(ctx)),
   fullPage("tft-comps", "?page=TFT%20Comps", ".tft-chip"),
   fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-chip", async ctx => {
     await ctx.page.click(".tft-chip");

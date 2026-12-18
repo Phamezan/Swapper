@@ -228,6 +228,15 @@ export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
   }).slice(hasPrevious ? 1 : 0);
 }
 
+export function lpCardSide(index: number, latest: number): "left" | "right" {
+  return index * 2 < latest ? "left" : "right";
+}
+
+export function moreGamesLabel(count: number) {
+  if (count <= 0) return null;
+  return `+${count} more ${count === 1 ? "game" : "games"}`;
+}
+
 function tally(games: SavedGame[], ids: (game: SavedGame) => string[]) {
   const rows = new Map<string, number[]>();
   for (const game of games) {
