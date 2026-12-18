@@ -312,6 +312,30 @@ export const scenes = [
     await ctx.page.visible(".player-identity");
   }),
 
+  // ---- TFT ----
+  fullPage("tft-dashboard", "?page=TFT%20Dashboard", ".tft-match"),
+  fullPage("tft-dashboard-scrolled", "?page=TFT%20Dashboard", ".tft-match", ctx => scrollMain(ctx, 99999)),
+  fullPage("tft-dashboard-match-open", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
+    await ctx.page.click(".tft-match");
+    await ctx.page.visible(".tft-lobby-row");
+    await ctx.page.evaluate("document.querySelector('.tft-match-entry')?.scrollIntoView({ block: 'start' })");
+    await ctx.page.settle();
+  }),
+  fullPage("tft-comps", "?page=TFT%20Comps", ".tft-chip"),
+  fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-chip", async ctx => {
+    await ctx.page.click(".tft-chip");
+    await ctx.page.visible(".tft-detail .tft-board-open");
+  }),
+  fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-empty h2"),
+  fullPage("tft-explorer", "?page=TFT%20Stats%20explorer", ".xp-start", async ctx => {
+    await ctx.page.click('.xp-start button[aria-label="Kayle"]');
+    await ctx.page.visible(".xp-headline");
+    await ctx.page.visible(".xp-table tbody tr");
+  }),
+  fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
+  fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
+  fullPage("tft-overlay-settings", "?page=TFT%20Overlay", ".tft-ov-grid .tft-ov-card"),
+
   // ---- Phone remote (390x844) ----
   remoteScene("remote-offline", { state: "disconnected", lcuConnected: false, leagueRunning: false }, { phase: "None", queueTimeSeconds: null, readyCheck: false, championSelect: null, message: null }),
   remoteScene("remote-idle", {}, { phase: "None", queueTimeSeconds: null, readyCheck: false, championSelect: null, message: null }),
