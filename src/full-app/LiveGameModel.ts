@@ -44,13 +44,20 @@ export function crestSlug(tier: string | null | undefined): string {
 }
 
 /** Streamer mode hides a player's Riot ID, so nothing about them can be looked up. */
-export function isHidden(p: Player): boolean {
+export function isHidden(p: Pick<Player, "isBot" | "status" | "riotId">): boolean {
   return !p.isBot && (p.status === "skipped" || !p.riotId.replace("#", "").trim());
 }
 
 export function splitRiotId(riotId: string): [string, string] {
   const at = riotId.lastIndexOf("#");
   return at > 0 ? [riotId.slice(0, at), riotId.slice(at)] : [riotId, ""];
+}
+
+/** Accessible name for a live game row: the full visible Riot ID, or hidden-player copy. */
+export function playerRowLabel(p: Pick<Player, "isBot" | "status" | "riotId" | "championName">): string {
+  if (isHidden(p)) return `Hidden player on ${p.championName}, open details`;
+  const [name, tag] = splitRiotId(p.riotId || p.championName);
+  return `Open ${name}${tag}'s profile`;
 }
 
 /** Swapper role slug for an LCU / Live Client position. */

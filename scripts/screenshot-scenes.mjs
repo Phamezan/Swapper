@@ -84,8 +84,8 @@ export const scenes = [
     await ctx.page.text(".lp-graph-tip", "LP");
   }),
   fullPage("dashboard-update-available", "?update", ".update-pill"),
-  fullPage("dashboard-stale", "?stale", ".podium-dot.is-off"),
-  fullPage("dashboard-loading", "?loading", '[aria-label="Loading today"]'),
+  fullPage("dashboard-stale", "?stale", ".podium-dot.is-off", async ctx => { await ctx.page.visible(".ui-notice.is-warn"); await ctx.page.text(".ui-notice.is-warn", "League offline."); }),
+  fullPage("dashboard-loading", "?loading", '[aria-label="Loading today"]', async ctx => { await ctx.page.visible(".podium-rank-skeleton"); }),
   fullPage("dashboard-signed-out", "?disconnected", ".ui-empty"),
   fullPage("dashboard-no-games", "?empty", ".ui-dash-empty"),
   fullPage("dashboard-no-ranked-games", "?no-solo", ".match-row"),

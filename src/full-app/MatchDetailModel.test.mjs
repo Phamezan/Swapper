@@ -1,8 +1,15 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { barWidth, matchSourceNote, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, percent } from './MatchDetailModel.ts';
+import { barWidth, farmStat, matchSourceNote, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, percent } from './MatchDetailModel.ts';
 import { fmtCompact } from './ui/format.ts';
 import { bestValues, buildStatGroups, comparisonRows, recapRows, filterStatGroups, matchFacts, timelineChart, resolveTimelineEvents, groupKillEvents, timelineLanes, mapPosition, filterTimelineEvents } from './MatchDetailModel.ts';
+
+test('scoreboard farm shows CS/min with total CS for every role and the Stats dash when missing', () => {
+  assert.deepEqual(farmStat({ cs: 210 }, 1800), { rate: '7.0', total: '210 CS' });
+  assert.deepEqual(farmStat({ cs: 68 }, 1860), { rate: '2.2', total: '68 CS' });
+  assert.deepEqual(farmStat({ cs: null }, 1800), { rate: '–', total: '–' });
+  assert.deepEqual(farmStat({ cs: 120 }, 0), { rate: '–', total: '120 CS' });
+});
 
 test('current rank labels include observed LP and hide apex divisions', () => {
   assert.equal(rankLabel({tier: 'MASTER', division: 'I', lp: 200}, true), 'Master 200 LP');

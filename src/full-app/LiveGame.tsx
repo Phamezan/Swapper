@@ -5,7 +5,7 @@ import { RoleIcon } from "../runes/RoleIcon";
 import { BrandIcon } from "../components/BrandIcon";
 import { useLiveGame } from "./LiveGameData";
 import { EyeOff } from "@/components/icons/lucide";
-import { clock, crestSlug, hasRecord, isHidden, kda, pct, rankLabel, roleOf, splitRiotId, titleCase, type Form, type Player, type TeamSummary, type LiveGameView } from "./LiveGameModel";
+import { clock, crestSlug, hasRecord, isHidden, kda, pct, playerRowLabel, rankLabel, roleOf, splitRiotId, titleCase, type Form, type Player, type TeamSummary, type LiveGameView } from "./LiveGameModel";
 import { LiveGamePlayer } from "./LiveGamePlayer";
 import { ChampionAbilitiesHover } from "./AbilityHover";
 import { DamageIcon } from "./ui/DamageIcon";
@@ -126,7 +126,7 @@ function Row({ player: p, live, onOpen }: { player: Player; live: boolean; onOpe
   const soloGames = p.solo && hasRecord(p.solo) ? p.solo.wins + p.solo.losses : 0;
   return <li>
     <button className={`lg-row${p.isSelf ? " is-self" : ""}${hidden ? " is-hidden" : ""}${p.live?.dead ? " is-dead" : ""}`} onClick={onOpen} aria-haspopup="dialog"
-      aria-label={hidden ? `Hidden player on ${p.championName}, open details` : `Open ${name}'s profile`}>
+      aria-label={playerRowLabel(p)}>
       <Tooltip label={roleHint}><span className="lg-lane">
         {lane ? <RoleIcon role={lane} size={16} mode="desktop" /> : <i className="lg-lane-none" />}
         <strong>{lane ? roleNames[lane] : "Unknown"}</strong>

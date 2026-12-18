@@ -1,6 +1,7 @@
 // Pure Dashboard logic: queue default and the five comparison tiles.
 // Kept free of React so node:test can cover it.
 import { fmtCompact } from "./ui/format.ts";
+import { fmtAgo } from "../runes/types.ts";
 import type { Bench, Game, LpPoint, Player, Snapshot } from "./types";
 
 /** Fewer comparable games than this and a tile shows only the user's value. */
@@ -510,6 +511,19 @@ export function lpGraph(history: LpPoint[] | undefined, now: number, width: numb
     month: gain(GRAPH_DAYS), week: gain(7),
     peak: ranged.reduce((best, p) => ladderScore(p) > ladderScore(best) ? p : best),
   };
+}
+
+/** One warning above saved League stats, naming the outage only when the shell knows the cause. */
+export function savedStatsNotice(stale: boolean, fetchedAt: number, offline: boolean): string | null {
+  if (!stale) return null;
+  return `${offline ? "League offline. " : ""}Showing stats saved ${fmtAgo(fetchedAt)}`;
+}
+
+/** How many whole form portraits fit in a strip of the given content width. */
+export const FORM_PORTRAIT = 24;
+export const FORM_PORTRAIT_GAP = 5;
+export function wholePortraits(width: number) {
+  return Math.max(1, Math.floor((width + FORM_PORTRAIT_GAP) / (FORM_PORTRAIT + FORM_PORTRAIT_GAP)));
 }
 
 /** How a tile compares with its reference: points for percentages, percent otherwise. */

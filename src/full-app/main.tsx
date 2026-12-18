@@ -284,7 +284,7 @@ function App() {
   const [accounts, setAccounts] = useState<AppState | null>(null);
   const [phase, setPhase] = useState("");
   const [champions, setChampions] = useState<ChampionOption[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [launchError, setLaunchError] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -306,7 +306,7 @@ function App() {
   const queued = useRef(false);
   const lastPhase = useRef("");
   async function refresh() {
-    if (!isTauri()) { setError("Open Swapper from the tray to connect to League."); return; }
+    if (!isTauri()) { setLoading(false); setError("Open Swapper from the tray to connect to League."); return; }
     if (fetching.current) { queued.current = true; return; }
     fetching.current = true; setLoading(true);
     void invoke<AppState>("get_state").then(state => {
@@ -433,6 +433,7 @@ function App() {
   };
   // Connected = the client reported who is signed in (not saved stats, not an error).
   const connected = Boolean(signedIn) && !error;
+  const offlineKnown = clientHealth !== "ok" || Boolean(view?.stale && view.message && /closed|not running/i.test(view.message));
   const mainChampion = contextualChampion(current, ambientIds, selectedMatch?.championId ?? null);
   const isCompsBackdrop = current === "Comps";
   const backdropKind = isCompsBackdrop ? "comps" : current === "Matchups" ? "matchups" : undefined;
@@ -510,7 +511,7 @@ function App() {
       {activeBackdropSrc && <AmbientArt src={activeBackdropSrc} kind={backdropKind} />}
       <aside className="sidebar dash-scope">
         <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-          <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
+          <div className="podium-wrap"><Podium who={who} connected={connected && Boolean(ownSnapshot)} loading={view === null && loading} open={pickerOpen} crest={who.rank ? crestSlug(who.rank.tier) : null} disabled={Boolean(switching)} pending={Boolean(switching)}
             trouble={(clientHealth === "dead" || clientHealth === "hung") && !switching && !inGame} onRestart={() => void restartClient()} onOpenProfile={who.tag ? () => go(`Player:${who.name}#${who.tag}`) : undefined}
             games={<GameSwitch game={game} onGame={chooseGame} />} />
             {pickerOpen && <AccountPicker accounts={accounts?.accounts ?? []} activeId={accounts?.activeId ?? null} activeRank={activeRank ?? null} cards={cards ?? {}} disabled={Boolean(switching)} closed={clientHealth === "closed"} openLabel={openActive}
@@ -548,10 +549,10 @@ function App() {
             {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
           </small>} />
           : !leagueDashboardEmpty && leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
-            actions={leaguePage === "Dashboard" && snapshot && <small className="updated">Updated {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
+            actions={leaguePage === "Dashboard" && snapshot && <small className="updated">{view?.stale ? "Saved" : "Updated"} {fmtAgoShort(snapshot.fetchedAt)}</small>} />}
         {error && <Notice tone="error" action={launchError ? <button type="button" className="fa-secondary" onClick={() => void invoke("open_riot").catch(() => {})}>Open Riot Client</button> : undefined}>{error}</Notice>}
         {leaguePage === "VODs" ? null : leaguePage === "Dashboard"
-          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive}
+          ? snapshot ? <LeagueDashboard snapshot={snapshot} phase={phase} inGame={inGame} justEnded={ended} onOpenLive={openLive} stale={view.stale} offline={offlineKnown}
               onOpenChampion={openDashboardChampion} onOpenMatch={openDashboardMatch} />
             : loading ? <DashboardSkeleton />
             : <EmptyState artwork={<MisoSprite state="loaf-asleep" size="md" />} title="Sign in to League Client">Open League Client to see your games and rank.</EmptyState>
