@@ -1,5 +1,5 @@
 use super::*;
-use super::super::smeech_plan::{place_board, rank_rows, RankedRow};
+use super::super::smeech_plan::{pick_key, picked_row, place_board, RankedRow};
 use crate::tft::smeech::{ActiveTrait, SMEECH};
 use std::collections::BTreeSet;
 
@@ -24,19 +24,23 @@ impl Canvas<'_> {
     ) -> Result<(), String> {
         let p = self.panel;
         self.fill([13, 57, 2, 16], if smeech { GOLD } else { SAGE })?;
+        let has_pick = smeech
+            && p.tools.smeech.as_ref().is_some_and(|unlock| {
+                picked_row(&unlock.rows, p.smeech_pick.as_deref()).is_some()
+            });
         let act = if smeech {
-            if p.smeech_pick.is_some() {
+            if has_pick {
                 let w = (self.measure_text("Clear pick", 12, true)? + 20).clamp(60, 78);
-                Some(([380 - w, 52, w, 26], "Clear pick", false))
+                Some(([380 - w, 52, w, 26], "Clear pick", SmeechClearPick, false))
             } else {
                 None
             }
         } else if p.reset_until.is_some() {
-            Some(([311, 52, 69, 26], "Confirm?", true))
+            Some(([311, 52, 69, 26], "Confirm?", Clear, true))
         } else {
-            Some(([330, 52, 50, 26], "Reset", false))
+            Some(([330, 52, 50, 26], "Reset", Clear, false))
         };
-        let mode_right = act.map_or(380, |(b, _, _)| b[0]) - 8;
+        let mode_right = act.as_ref().map_or(380, |(b, _, _, _)| b[0]) - 8;
         let mode_left = self.mode_switch(mode_right, smeech)?;
         let count_reserve = if let Some(text) = count_text {
             self.measure_text(text, 12, false)?.min(120) + 2
@@ -69,8 +73,8 @@ impl Canvas<'_> {
                 self.label([badge_x, 44, max_badge, 42], text, 12, MUTED, false)?;
             }
         }
-        if let Some((b, label, on)) = act {
-            self.button(b, label, Clear, on)?;
+        if let Some((b, label, action, on)) = act {
+            self.button(b, label, action, on)?;
         }
         Ok(())
     }
@@ -102,12 +106,7 @@ impl Canvas<'_> {
 
     pub(super) fn smeech_planner(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let selected = p.smeech_pick.as_deref().and_then(|id| {
-            p.tools
-                .smeech
-                .as_ref()
-                .and_then(|unlock| unlock.rows.iter().find(|row| row.id == id))
-        });
+        let selected = p.tools.smeech.as_ref().and_then(|unlock| picked_row(&unlock.rows, p.smeech_pick.as_deref()));
         let plan_ids: BTreeSet<String> = p.roll_units().map(|unit| unit.api_name.clone()).collect();
         let plan_empty = plan_ids.is_empty();
         let title = selected.map_or("Smeech unlock", |row| row.title.as_str());
@@ -135,11 +134,12 @@ impl Canvas<'_> {
             let kept = row.units.iter().filter(|unit| plan_ids.contains(&unit.api_name)).count();
             let to_add = row.units.len().saturating_sub(kept);
             let kept_label = kept.to_string();
+            let total_label = format!(" of {} · ", row.units.len());
             let add_label = to_add.to_string();
             let parts = [
                 ("Keeps ", MUTED, false),
                 (kept_label.as_str(), SAGE, true),
-                (" of 9 · ", MUTED, false),
+                (total_label.as_str(), MUTED, false),
                 (add_label.as_str(), GOLD, true),
                 (" to add", MUTED, false),
             ];
@@ -161,9 +161,13 @@ impl Canvas<'_> {
 
         let trait_y = y + 36;
         self.fill([2, trait_y, 422, 1], LINE)?;
+        let plan_extra = p.catalog.as_ref().map_or(0, |catalog| {
+            let n = super::planner::active_traits(catalog, p.roll_units()).len();
+            if n == 0 { 0 } else { (n as i32 - 1) / 12 * 27 }
+        });
         let trait_extra = if let Some(row) = selected {
             self.smeech_traits(trait_y, &row.traits)?;
-            0
+            plan_extra
         } else {
             self.traits(trait_y + 7)?
         };
@@ -174,7 +178,10 @@ impl Canvas<'_> {
             self.label([13, bar + 48, 400, 24], "Loading Smeech boards…", 13, MUTED, false)?;
             return Ok(());
         };
-        let ranked = rank_rows(&unlock.rows, &plan_ids, p.smeech_filter);
+        let ranked = p
+            .smeech_rank
+            .borrow_mut()
+            .ranked(p.tools.smeech_version, &unlock.rows, &plan_ids, p.smeech_filter);
         let list_top = bar + 36;
         let per_page = (((self.height - list_top - 4) / ROW_H).clamp(1, PAGE_MAX)) as usize;
         let pages = ranked.len().div_ceil(per_page).max(1);
@@ -186,7 +193,7 @@ impl Canvas<'_> {
         }
         for (i, entry) in ranked.iter().skip(page * per_page).take(per_page).enumerate() {
             let row_y = list_top + i as i32 * ROW_H;
-            let picked = p.smeech_pick.as_deref() == Some(entry.row.id.as_str());
+            let picked = p.smeech_pick.as_deref() == Some(pick_key(entry.row).as_str());
             self.smeech_row(row_y, entry, &plan_ids, plan_empty, picked)?;
         }
         Ok(())
@@ -250,7 +257,8 @@ impl Canvas<'_> {
         plan_empty: bool,
         picked: bool,
     ) -> Result<(), String> {
-        let hot = self.hit([2, y, 422, ROW_H], SmeechPick(entry.row.id.clone()));
+        let key = pick_key(entry.row);
+        let hot = self.hit([2, y, 422, ROW_H], SmeechPick(key));
         if picked {
             self.fill([2, y, 422, ROW_H], RAISED)?;
             self.fill([2, y, 3, ROW_H], GOLD)?;
@@ -265,11 +273,12 @@ impl Canvas<'_> {
             w
         } else {
             let kept = entry.kept.to_string();
+            let total = format!(" of {} · ", entry.row.units.len());
             let add = entry.to_add.to_string();
             let parts = [
                 ("Keeps ", MUTED, false),
                 (kept.as_str(), SAGE, true),
-                (" of 9 · ", MUTED, false),
+                (total.as_str(), MUTED, false),
                 (add.as_str(), GOLD, true),
                 (" to add", MUTED, false),
             ];

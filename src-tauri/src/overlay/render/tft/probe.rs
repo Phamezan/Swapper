@@ -4691,7 +4691,7 @@ fn smeech_planner_preview_probe() {
     assert!(p.smeech_pick.is_some());
     save("smeech-3-picked", &mut r, &p, &mut input);
     let before = p.units.clone();
-    p.act(Action::Clear, None, false);
+    p.act(Action::SmeechClearPick, None, false);
     assert!(p.smeech_pick.is_none() && p.units == before, "clear pick keeps the plan");
     p.act(Action::SmeechPage(0), None, false);
     p.guide = None;

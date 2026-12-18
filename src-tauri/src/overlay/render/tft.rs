@@ -855,6 +855,7 @@ impl Input {
         }
         let next = if !p.folded
             && p.tab == Tab::Plan
+            && !p.plan_edits_locked()
             && (self.drag.is_some()
                 || x.abs_diff(self.origin.0).max(y.abs_diff(self.origin.1)) >= 4)
         {

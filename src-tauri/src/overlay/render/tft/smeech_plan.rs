@@ -11,34 +11,13 @@ pub(super) struct RankedRow<'a> {
 
 /// Ranks Smeech boards by units kept from the plan (desc), fewer units to
 /// add, then source order. An empty plan keeps source order.
+#[cfg(test)]
 pub(super) fn rank_rows<'a>(
     rows: &'a [Row],
     plan_ids: &BTreeSet<String>,
     min_kept: u8,
 ) -> Vec<RankedRow<'a>> {
-    let empty_plan = plan_ids.is_empty();
-    let mut ranked: Vec<_> = rows
-        .iter()
-        .enumerate()
-        .filter_map(|(source, row)| {
-            let kept = row
-                .units
-                .iter()
-                .filter(|unit| plan_ids.contains(&unit.api_name))
-                .count();
-            let to_add = row.units.len().saturating_sub(kept);
-            if !empty_plan && kept < usize::from(min_kept) {
-                return None;
-            }
-            Some((source, RankedRow { row, kept, to_add }))
-        })
-        .collect();
-    if empty_plan {
-        ranked.sort_by_key(|(source, _)| *source);
-    } else {
-        ranked.sort_by_key(|(source, entry)| (std::cmp::Reverse(entry.kept), entry.to_add, *source));
-    }
-    ranked.into_iter().map(|(_, entry)| entry).collect()
+    RankCache::default().ranked(0, rows, plan_ids, min_kept)
 }
 
 pub(super) struct PlacedBoard {
@@ -46,9 +25,104 @@ pub(super) struct PlacedBoard {
     pub shared: BTreeSet<String>,
 }
 
+/// A Smeech board whose unit set, not just comp id, identifies the pick.
+pub(super) fn pick_key(row: &Row) -> String {
+    let mut names: Vec<&str> = row.units.iter().map(|unit| unit.api_name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let mut hash = 0xcbf29ce484222325u64;
+    for name in names {
+        for byte in name.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{}#{hash:016x}", row.comp_id)
+}
+
+pub(super) fn picked_row<'a>(rows: &'a [Row], pick: Option<&str>) -> Option<&'a Row> {
+    let pick = pick?;
+    rows.iter().find(|row| pick_key(row) == pick)
+}
+
+pub(super) fn prune_pick(pick: Option<String>, rows: &[Row]) -> Option<String> {
+    pick.filter(|key| rows.iter().any(|row| pick_key(row) == *key))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RowRank {
+    pub index: usize,
+    pub kept: usize,
+    pub to_add: usize,
+}
+
+#[derive(Default)]
+pub(super) struct RankCache {
+    version: u64,
+    rows_len: usize,
+    plan: Vec<String>,
+    ready: bool,
+    ranked: Vec<RowRank>,
+}
+
+impl RankCache {
+    pub(super) fn ranked<'a>(
+        &mut self,
+        version: u64,
+        rows: &'a [Row],
+        plan_ids: &BTreeSet<String>,
+        min_kept: u8,
+    ) -> Vec<RankedRow<'a>> {
+        let plan: Vec<String> = plan_ids.iter().cloned().collect();
+        if !self.ready || self.version != version || self.rows_len != rows.len() || self.plan != plan {
+            self.version = version;
+            self.rows_len = rows.len();
+            self.plan = plan;
+            self.ready = true;
+            self.ranked = rank_all(rows, plan_ids);
+        }
+        let empty_plan = plan_ids.is_empty();
+        self.ranked
+            .iter()
+            .filter(|entry| empty_plan || entry.kept >= usize::from(min_kept))
+            .map(|entry| RankedRow {
+                row: &rows[entry.index],
+                kept: entry.kept,
+                to_add: entry.to_add,
+            })
+            .collect()
+    }
+}
+
+fn rank_all(rows: &[Row], plan_ids: &BTreeSet<String>) -> Vec<RowRank> {
+    let empty_plan = plan_ids.is_empty();
+    let mut ranked: Vec<(usize, RowRank)> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let kept = row
+                .units
+                .iter()
+                .filter(|unit| plan_ids.contains(&unit.api_name))
+                .count();
+            let to_add = row.units.len().saturating_sub(kept);
+            (index, RowRank { index, kept, to_add })
+        })
+        .collect();
+    if empty_plan {
+        ranked.sort_by_key(|(index, _)| *index);
+    } else {
+        ranked.sort_by_key(|(index, entry)| (std::cmp::Reverse(entry.kept), entry.to_add, *index));
+    }
+    ranked.into_iter().map(|(_, entry)| entry).collect()
+}
+
 /// Places a Smeech row on the planner hexes without touching the plan.
-/// Shared units keep their plan hex; additions use their own free hex or the
-/// next free cell from the planner's normal placement.
+/// Shared units keep the row's items and only copy the plan hex and stars;
+/// additions use their own free hex or the next free cell from the planner's
+/// normal placement.
 pub(super) fn place_board(
     plan: &[Unit],
     row_units: &[Unit],
@@ -82,8 +156,9 @@ pub(super) fn place_board(
         .enumerate()
         .map(|(index, row_unit)| {
             if let Some(plan_unit) = plan_by_id.get(row_unit.api_name.as_str()) {
-                let mut unit = (*plan_unit).clone();
+                let mut unit = row_unit.clone();
                 unit.board_index = shared_cells[index];
+                unit.stars = plan_unit.stars;
                 unit
             } else {
                 let mut unit = row_unit.clone();
@@ -238,13 +313,69 @@ mod tests {
     }
 
     #[test]
-    fn placement_keeps_plan_unit_items_on_shared_hex() {
-        let mut shared = unit("shared", Some(4));
-        shared.items = vec!["emblem".into()];
-        let plan = vec![shared];
-        let row = row("board", &[("shared", None)]);
+    fn placement_keeps_unlock_row_items_and_plan_hex_and_stars() {
+        let mut plan_unit = unit("shared", Some(4));
+        plan_unit.stars = Some(2);
+        plan_unit.items = vec!["old".into()];
+        let plan = vec![plan_unit];
+        let mut row_unit = unit("shared", None);
+        row_unit.items = vec!["emblem".into()];
+        let mut row = row("board", &[]);
+        row.units = vec![row_unit];
         let placed = place_board(&plan, &row.units, None);
         assert_eq!(placed.units[0].items, ["emblem"]);
         assert_eq!(placed.units[0].board_index, Some(4));
+        assert_eq!(placed.units[0].stars, Some(2));
+    }
+
+    #[test]
+    fn pick_key_tracks_comp_id_and_unit_set() {
+        let original = row("comp", &[("a", None), ("b", None)]);
+        let reordered = row("comp", &[("b", None), ("a", None)]);
+        let changed = row("comp", &[("a", None), ("c", None)]);
+        let other_comp = row("other", &[("a", None), ("b", None)]);
+        assert_eq!(pick_key(&original), pick_key(&reordered));
+        assert_ne!(pick_key(&original), pick_key(&changed));
+        assert_ne!(pick_key(&original), pick_key(&other_comp));
+        let key = pick_key(&original);
+        assert!(picked_row(std::slice::from_ref(&original), Some(&key)).is_some());
+        assert!(prune_pick(Some(key.clone()), std::slice::from_ref(&original)).is_some());
+        assert!(prune_pick(Some("comp".into()), std::slice::from_ref(&original)).is_none());
+        assert!(prune_pick(Some(pick_key(&changed)), std::slice::from_ref(&original)).is_none());
+    }
+
+    #[test]
+    fn rank_cache_reuses_ranking_and_applies_filter() {
+        let rows = vec![
+            row("one", &[("a", None), ("x", None)]),
+            row("two", &[("a", None), ("b", None)]),
+        ];
+        let plan = ids(&["a", "b"]);
+        let mut cache = RankCache::default();
+        let all = cache.ranked(1, &rows, &plan, 0);
+        assert_eq!(
+            all.iter().map(|entry| entry.row.id.as_str()).collect::<Vec<_>>(),
+            ["two", "one"]
+        );
+        let filtered = cache.ranked(1, &rows, &plan, 2);
+        assert_eq!(
+            filtered.iter().map(|entry| entry.row.id.as_str()).collect::<Vec<_>>(),
+            ["two"]
+        );
+        // Same version and plan reuses the cached rows even if the slice changes.
+        let replacement = vec![
+            row("one", &[("a", None)]),
+            row("two", &[("a", None)]),
+        ];
+        let reused = cache.ranked(1, &replacement, &plan, 0);
+        assert_eq!(
+            reused.iter().map(|entry| entry.row.id.as_str()).collect::<Vec<_>>(),
+            ["two", "one"]
+        );
+        let fresh = cache.ranked(2, &replacement, &plan, 0);
+        assert_eq!(
+            fresh.iter().map(|entry| entry.row.id.as_str()).collect::<Vec<_>>(),
+            ["one", "two"]
+        );
     }
 }
