@@ -57,7 +57,7 @@ export function DuoTable({ tier, query }: { tier: string; query: string }) {
               <span className="fa-duo-name"><strong>{row.adcName}</strong><small>Bot</small></span>
               <span className="fa-duo-name is-support"><strong>{row.supportName}</strong><small>Support</small></span>
             </div></td>
-            <td className="col-tier"><span className={`fa-tier ${tierClass(row.tier)}`}>{row.tier}</span></td>
+            <td className="col-tier"><strong className="cv-tier-letter" data-tier={row.tier}>{row.tier}</strong></td>
             <td className="col-wr"><strong>{fmtPct(row.winPct)}</strong><Tooltip label="Compared with the average duo in this list"><small className={delta >= 0 ? "up" : "down"}>{delta >= 0 ? "+" : "−"}{Math.abs(delta).toFixed(1)}</small></Tooltip></td>
             <td className="col-num"><div className="fa-duo-games"><b>{fmtCount(row.games)}</b><i className="fa-rate-bar" style={{ "--rate": `${(row.games / peakGames) * 100}%` } as CSSProperties} aria-hidden />{isLowSample(row.games) && <em className="fa-duo-low">Low sample</em>}</div></td>
           </tr>;

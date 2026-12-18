@@ -20,3 +20,12 @@ export function changedKeys(initial: Choices, next: Choices): (keyof Choices)[] 
 }
 
 export const clampStep = (step: number) => Math.min(STEP_TITLES.length - 1, Math.max(0, step));
+
+/** Where Tab goes inside a trapped list: wraps at either end, otherwise lets the browser advance. */
+export function trapTabIndex(currentIndex: number, count: number, shiftKey: boolean): number | null {
+  if (count <= 0) return null;
+  if (currentIndex < 0) return shiftKey ? count - 1 : 0;
+  if (shiftKey && currentIndex === 0) return count - 1;
+  if (!shiftKey && currentIndex === count - 1) return 0;
+  return null;
+}

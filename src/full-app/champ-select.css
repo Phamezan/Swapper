@@ -361,10 +361,10 @@
 .fa-frame .cs-view-tabs button[aria-pressed="true"] { border-bottom-color: var(--ui-brand); color: var(--text-primary); }
 .fa-frame .cs-view-tabs button:focus-visible { outline-offset: -3px; }
 
-.cs-variant-strip { --cv-line: var(--ui-line-2); --cv-focus: color-mix(in srgb, var(--fa-gold) 42%, transparent); --cv-gold: var(--fa-gold); display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; }
+.cs-variant-strip { --cv-line: var(--ui-line-2); display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; }
 .fa-frame .cs-variant-strip > :is(.cv-build-option, .cs-more-runes-toggle) { box-shadow: none; color: var(--text-primary); font-size: 14px; }
 .fa-frame .cs-variant-strip > .cs-more-runes-toggle { min-width: 42px; }
-.fa-frame .cs-variant-strip > .cs-more-runes-toggle[data-selected="true"] { max-width: 220px; border-color: var(--cv-focus); background: var(--ui-surface-3); }
+.fa-frame .cs-variant-strip > .cs-more-runes-toggle[data-selected="true"] { max-width: 220px; border-color: var(--ui-brand-line); background: var(--ui-surface-3); }
 .cs-more-runes-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-more-runes-toggle svg { flex: none; }
 .cs-more-runes-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }

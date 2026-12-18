@@ -1,10 +1,10 @@
 /* Lane opponent picker and matchup summary. */
 .matchup-picker { display: flex; flex-direction: column; gap: 10px; }
-.matchup-picker > small, .matchup-high-value > small { color: var(--text-muted); font-size: 10px; font-weight: 650; letter-spacing: .08em; }
+.matchup-picker > small, .matchup-high-value > small { color: var(--text-muted); font-size: var(--ui-caption); font-weight: 650; letter-spacing: .08em; }
 .matchup-picker-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .matchup-picker-row button, .matchup-picker-tbd { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px 0 5px; border: 1px solid var(--line-subtle); border-radius: 11px; background: var(--surface-panel); color: var(--text-primary); }
 .matchup-picker-row .champion-icon, .matchup-picker-row .champion-icon-fallback, .matchup-silhouette { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; flex: none; }
-.matchup-picker-row small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; }
+.matchup-picker-row small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-caption); font-weight: 600; }
 .matchup-picker-row .is-active { border-color: var(--brand-champions); background: color-mix(in srgb, var(--brand-champions) 10%, var(--surface-panel)); }
 .matchup-picker-row .is-active .champion-icon, .matchup-picker-row .is-active .champion-icon-fallback { box-shadow: 0 0 0 2px var(--brand-champions); }
 .matchup-picker-row .is-dimmed .champion-icon, .matchup-picker-row .is-dimmed .champion-icon-fallback { opacity: .55; }
@@ -19,17 +19,17 @@
 .matchup-portraits b { z-index: 1; margin: 0 -4px; padding: 1px 5px; border-radius: 999px; background: var(--surface-hover); color: var(--text-secondary); font-size: 9px; }
 .matchup-title { display: flex; flex: 1; min-width: 100px; flex-direction: column; gap: 3px; }
 .matchup-title strong { font-size: 14px; }
-.matchup-title small { color: var(--text-muted); font-size: 11px; }
-.matchup-difficulty { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: color-mix(in srgb, currentColor 12%, transparent); }
+.matchup-title small { color: var(--text-muted); font-size: var(--ui-caption); }
+.matchup-difficulty { padding: 3px 9px; border-radius: 999px; font-size: var(--ui-caption); font-weight: 800; background: color-mix(in srgb, currentColor 12%, transparent); }
 .matchup-difficulty.is-hard, .matchup-delta.is-down { color: var(--danger); }
 .matchup-difficulty.is-tough { color: #e9ad70; }
 .matchup-difficulty.is-even { color: var(--text-secondary); }
 .matchup-difficulty.is-favoured, .matchup-difficulty.is-easy, .matchup-delta.is-up { color: var(--positive); }
 .matchup-stat-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .matchup-stat-tiles > div { padding: 8px 10px; border-radius: 10px; background: var(--surface-raised); }
-.matchup-stat-tiles small { font-size: 10px; color: var(--text-muted); letter-spacing: .08em; }
+.matchup-stat-tiles small { font-size: var(--ui-caption); color: var(--text-muted); letter-spacing: .08em; }
 .matchup-stat-tiles strong { font-size: 20px; }
-.matchup-delta { display: inline-block; font-size: 11px; }
+.matchup-delta { display: inline-block; font-size: var(--ui-caption); }
 .matchup-high-value { display: flex; flex-direction: column; gap: 6px; }
 .matchup-high-value > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .matchup-high-value > div > span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border: 1px solid color-mix(in srgb, var(--positive) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--positive) 8%, transparent); font-size: 12px; }
@@ -170,14 +170,14 @@
 .stat-blk.is-big > span { flex: 1; align-items: center; gap: 2px; padding: 8px 0; background: var(--surface-raised); border-radius: 8px; }
 .stat-blk.is-big b { font-size: 18px; }
 .stat-blk b em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--text-muted); }
-/* Tier colours: gold for S+, purple for S, then green, blue, grey-blue and muted red. */
+/* Tier colours use the live tier tokens, shared with the desktop tier list. */
 .runes-panel {
-  --tier-splus: #f0b45a;
-  --tier-s: #b98cff;
-  --tier-a: #6fd29a;
-  --tier-b: #74a9ff;
-  --tier-c: #9aaec4;
-  --tier-d: #e08f8a;
+  --tier-splus: var(--ui-tier-splus);
+  --tier-s: var(--ui-tier-s);
+  --tier-a: var(--ui-tier-a);
+  --tier-b: var(--ui-tier-b);
+  --tier-c: var(--ui-tier-c);
+  --tier-d: var(--ui-tier-d);
 }
 .tier-text { font-weight: 800; letter-spacing: 0.01em; color: var(--text-secondary); }
 .tier-text.is-splus { color: var(--tier-splus); }

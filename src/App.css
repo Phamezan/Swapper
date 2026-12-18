@@ -66,6 +66,57 @@ button[data-slot="button"][data-variant="default"]:hover { background: var(--act
 button[data-slot="button"][data-variant="outline"] { border-color: var(--line-strong); background: var(--surface-raised); color: var(--text-primary); }
 button[data-slot="button"][data-variant="outline"]:hover { border-color: var(--text-secondary); background: var(--surface-hover); }
 
+/* Shared Hairline Architect Button recipe for the tray flyout and both setup widths. */
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"] {
+  border-radius: var(--ui-btn-r);
+  font-family: inherit;
+  font-size: var(--ui-btn-fs);
+  font-weight: var(--ui-btn-fw);
+  letter-spacing: var(--ui-btn-ls);
+  text-transform: none;
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"][data-variant="default"] {
+  border: 1px solid var(--ui-btn-primary-border);
+  border-radius: var(--ui-btn-r);
+  background: var(--ui-btn-primary);
+  color: var(--ui-btn-primary-ink);
+  font-size: var(--ui-btn-fs);
+  font-weight: 600;
+  letter-spacing: var(--ui-btn-ls);
+  text-transform: none;
+  box-shadow: none;
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"][data-variant="default"]:hover:not(:disabled) {
+  border-color: var(--ui-btn-primary-border-hover);
+  background: var(--ui-btn-primary-hover);
+  color: var(--ui-btn-primary-ink-hover);
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"][data-variant="default"]:active:not(:disabled) {
+  background: var(--ui-btn-primary-press);
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"][data-variant="default"]:disabled {
+  opacity: 1;
+  border: 1px dashed var(--ui-btn-disabled-border);
+  background: transparent;
+  color: var(--ui-text-3);
+  box-shadow: none;
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"][data-variant="outline"] {
+  border-color: var(--ui-btn-secondary-border);
+  background: var(--ui-btn-secondary);
+  color: var(--ui-btn-secondary-ink);
+  box-shadow: none;
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
+  border-color: var(--ui-btn-secondary-border-hover);
+  background: var(--ui-btn-secondary-hover);
+  color: #fff;
+}
+:is(.shell.flyout-topbar, .ob-card) button[data-slot="button"]:focus-visible {
+  outline: 0;
+  box-shadow: var(--ui-focus);
+}
+
 .shell { width: 100%; height: 100%; display: flex; flex-direction: column; border: 0; background: var(--surface-base); box-shadow: none; }
 .topbar { min-height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--line-subtle); background: var(--surface-header); }
 .mode-accounts { --mode-color: var(--brand-green); }

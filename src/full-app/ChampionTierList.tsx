@@ -12,6 +12,7 @@ import { ChampionArt } from "./MatchupStrip";
 import { NearEnd, NearViewport } from "./NearViewport";
 import { fmtCount } from "./ui/format";
 import { Notice, Skeleton } from "./ui/States";
+import { PageHeader } from "./ui/PageHeader";
 import { Tooltip } from "./ui/Tooltip";
 import { SearchField } from "@/components/ui/search-field";
 
@@ -52,11 +53,13 @@ export function ChampionTierList({ list, rows, lane, tier, filters, duos, patch,
   const enqueue = useMemo(() => counterQueue(), []);
   const open = (row: TierRow) => onOpen({ id: row.championId, name: row.name }, roleOf(row));
   return <div className="cv-page cv-tier-page" data-ui>
-    <header className="cv-tier-head">
-      <h1>Tier list</h1>{filters}
-      {patch && <span className="cv-patch"><span className="sr-only">Patch </span>{displayPatch(patch)}</span>}
-      <SearchField wrapperClassName="cv-search" aria-label={duos ? "Search duo" : "Search champions"} placeholder={duos ? "Search duos…" : "Search champions…"} value={query} onChange={event => onQuery(event.target.value)} onClear={() => onQuery("")} clearOnEscape />
-    </header>
+    <div className="cv-tier-head">
+      <PageHeader title="Tier list" actions={<>
+        {filters}
+        {patch && <span className="cv-patch"><span className="sr-only">Patch </span>{displayPatch(patch)}</span>}
+        <SearchField wrapperClassName="cv-search" aria-label={duos ? "Search duo" : "Search champions"} placeholder={duos ? "Search duos…" : "Search champions…"} value={query} onChange={event => onQuery(event.target.value)} onClear={() => onQuery("")} clearOnEscape />
+      </>} />
+    </div>
     {duos || <>
     {error && <Notice tone="error">{error}</Notice>}
     {!!list?.rows.length && !query.trim() && <section className="cv-spotlight"><h2>{spotlightLabels[lane]}</h2><div>
