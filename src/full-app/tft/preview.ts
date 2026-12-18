@@ -654,7 +654,9 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     const nextEnd = rankedGames[gameIndex - 1]?.ended_at ?? now;
     const delay = Math.min([10, 25, 45, 70, 90][index % 5], (nextEnd - ended) / 60_000 - 10);
     // One poll has no saved result. The following poll can capture two games.
-    const at = index === 18 ? rankedGames[gameIndex + 1].ended_at + 52 * 60_000 : ended + delay * 60_000;
+    const at = index === 18 ? rankedGames[gameIndex + 1].ended_at + 52 * 60_000
+      : index === 10 ? ended - 10 * 60_000
+      : ended + delay * 60_000;
     return {
       at,
       tier: score < 200 ? "EMERALD" : "DIAMOND",

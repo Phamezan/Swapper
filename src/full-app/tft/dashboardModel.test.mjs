@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpDelta, lpScale, lpWindow, meta, nextStep, percentileMark, placementSpread, serverRank, placeTone, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, lpWindow, meta, moreGamesLabel, nextStep, percentileMark, placementSpread, serverRank, placeTone, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
 
@@ -119,4 +119,15 @@ test("LP chart thins rank lines, keeps the next promotion and stops promoting at
   const apex = lpScale([2790, 2950]);
   assert.deepEqual([apex.gate, apex.toGate], [null, null]);
   assert.deepEqual(apex.guides.map(guide => guide.label), ["Diamond I", "Master", "100 LP", "200 LP"]);
+});
+
+test("LP hover card picks its side from the node and folds extra games into a label", () => {
+  assert.equal(lpCardSide(0, 19), "left");
+  assert.equal(lpCardSide(9, 19), "left");
+  assert.equal(lpCardSide(10, 19), "right");
+  assert.equal(lpCardSide(19, 19), "right");
+  assert.equal(moreGamesLabel(0), null);
+  assert.equal(moreGamesLabel(-1), null);
+  assert.equal(moreGamesLabel(1), "+1 more game");
+  assert.equal(moreGamesLabel(2), "+2 more games");
 });
