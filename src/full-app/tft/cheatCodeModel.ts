@@ -23,24 +23,6 @@ export function cheatCodeBeats(steps: readonly string[]) {
   });
 }
 
-export type CheatStepState = "done" | "next" | "todo";
-
-export function cheatStepState(done: number, index: number, total: number): CheatStepState {
-  if (index < done) return "done";
-  if (index === done && done < total) return "next";
-  return "todo";
-}
-
-/** Clicking a step marks it done; clicking a done step clears it and everything after. */
-export function markCheatStep(done: number, index: number, total: number): number {
-  if (index < 0 || index >= total) return done;
-  return index < done ? index : index + 1;
-}
-
-export function resetCheatProgress(): number {
-  return 0;
-}
-
 export function cheatTierRewards(
   stage: (typeof CHEAT_CODE_STAGES)[number],
   tier: CheatCodeTier,

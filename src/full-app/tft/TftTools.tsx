@@ -16,7 +16,7 @@ import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, breakpointTone, orderedBoardUnits, type Assets, type Comp } from "./model";
+import { assetName, breakpointTone, orderedBoardUnits, tierLabel, type Assets, type Comp, type Source, type Tier } from "./model";
 import { loadPinnedComp } from "./tftGuideData";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
@@ -534,10 +534,14 @@ function AugmentList({ augments, matches, data }: {
         };
         const nameClass = asset?.tier === 3 ? "ui-tier-prismatic" : undefined;
         return <CardTip key={id} label={name} card={<AugmentCard id={id} asset={{ ...asset, name, icon_url: art }} fallbackIcon={fallback}>
-          {(ratings.get(id) ?? []).map(row => <div className="tool-aug-rating" key={row.provider}>
-            <img src={RATING_ICONS[row.provider as RatingSource]} alt="" /><span>{row.provider}</span>
-            <strong>{row.tier ? `${row.tier} tier` : row.avg_placement != null ? `Avg ${row.avg_placement.toFixed(2)}` : "Unrated"}</strong>
-          </div>)}
+          {(ratings.get(id) ?? []).map(row => {
+            const ratingTier = row.tier && row.tier.toUpperCase() !== "X" ? row.tier.toUpperCase() as Tier : null;
+            return <div className="tool-aug-rating" key={row.provider}>
+              <img src={RATING_ICONS[row.provider as RatingSource]} alt="" /><span>{row.provider}</span>
+              <strong data-tier={ratingTier ?? undefined}>{ratingTier ? tierLabel(ratingTier, row.provider as Source)
+                : row.tier ? "Unrated" : row.avg_placement != null ? `Avg ${row.avg_placement.toFixed(2)}` : "Unrated"}</strong>
+            </div>;
+          })}
         </AugmentCard>}>
           <span className="tool-aug" tabIndex={0} id={augmentId(id)} data-match={matches?.has(augmentId(id))}><img src={art} alt="" loading="lazy" onError={useTierArt} /><span className={nameClass}>{name}</span></span>
         </CardTip>;

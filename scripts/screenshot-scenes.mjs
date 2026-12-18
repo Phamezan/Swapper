@@ -333,6 +333,8 @@ export const scenes = [
     await ctx.page.visible(".xp-table tbody tr");
   }),
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
+  fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=loot", ".tft-tools .tool-card"),
+  fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),
   fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
   fullPage("tft-overlay-settings", "?page=TFT%20Overlay", ".tft-ov-grid .tft-ov-card"),
 
