@@ -202,6 +202,11 @@
   .tft-pn .pn-checkpoint.is-child .pn-checkpoint-name { display: none; }
 }
 
+@media (max-height: 900px) {
+  .tft-pn .pn-hero-stage { min-height: 144px; }
+  .tft-pn .pn-hero-backdrop { height: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tft-pn .pn-patch-tab:active,
   .tft-pn .pn-refresh:active,

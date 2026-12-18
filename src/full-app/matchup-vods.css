@@ -146,7 +146,6 @@
   .mv-table:not(.is-wide) { --mv-cols: var(--mv-thumb) minmax(190px, 1fr) 150px 96px; }
   .mv-table:not(.is-wide).has-result { --mv-cols: var(--mv-thumb) minmax(190px, 1fr) 150px 96px 68px; }
   .mv-vod-row { min-height: 72px; }
-  .mv-cell-rank .mv-rank-tier { display: none; }
 }
 @container matchup-vods (max-width: 760px) {
   .mv-table { --mv-thumb: 96px; --mv-gap: 12px; --mv-cols: var(--mv-thumb) minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px; }
@@ -162,13 +161,17 @@
   .mv-cell-matchup { gap: 8px; }
   .mv-lines > strong { font-size: 13px; }
   .mv-cell-rank { flex-direction: column; gap: 1px; }
+  .mv-cell-rank .mv-rank-tier { display: none; }
   .mv-cell-rank > img, .mv-cell-rank > .rank-crest { flex-basis: 18px; width: 18px; height: 18px; }
   .mv-cell-rank .mv-lines small { font-size: 12px; text-align: center; }
   .mv-row-photo, .mv-row-initials { display: none; }
 }
 @container matchup-vods (max-width: 560px) {
-  .mv-table, .mv-table:not(.is-wide) { --mv-thumb: 64px; --mv-cols: var(--mv-thumb) minmax(0, 1fr) 64px 76px; }
-  .mv-table.is-wide .mv-cell-who, .mv-cell-rank, .mv-vod-head { display: none; }
+  .mv-table { --mv-cols: minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px; }
+  .mv-table.has-result { --mv-cols: minmax(0, 1.25fr) minmax(0, 1fr) 44px 64px 56px; }
+  .mv-table:not(.is-wide) { --mv-cols: minmax(0, 1fr) 44px 64px; }
+  .mv-table:not(.is-wide).has-result { --mv-cols: minmax(0, 1fr) 44px 64px 56px; }
+  .mv-thumb, .mv-vod-head > span:first-child { display: none; }
 }
 
 /* Player: one header line, then the picture at exactly 16:9 and as large as the space allows, with the moment rail under it. */
