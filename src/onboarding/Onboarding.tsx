@@ -95,6 +95,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const skipTrigger = useRef<HTMLButtonElement>(null);
   const keepGoing = useRef<HTMLButtonElement>(null);
+  const confirmFooter = useRef<HTMLElement>(null);
   const restoreConfirmFocus = useRef(false);
 
   useEffect(() => {
@@ -104,6 +105,9 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     return () => { live = false; };
   }, []);
   useEffect(() => { heading.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (confirmSkip && saving) confirmFooter.current?.focus();
+  }, [confirmSkip, saving]);
   useEffect(() => {
     if (confirmSkip) {
       restoreConfirmFocus.current = true;
@@ -116,6 +120,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
 
   const set = (patch: Partial<Choices>) => setChoices(current => current && { ...current, ...patch });
   const skip = async () => {
+    if (saving) return;
     setSaving(true);
     try { if (isTauri()) await invoke("set_onboarded"); onClose(); }
     catch (reason) { setErrors([`Setup: ${reason}`]); setConfirmSkip(false); setSaving(false); }
@@ -155,11 +160,16 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   };
   // Esc asks before skipping, or cancels the confirmation. Tab stays inside the active layer.
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") { event.preventDefault(); setConfirmSkip(current => !current); return; }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (!saving) setConfirmSkip(current => !current);
+      return;
+    }
     if (event.key !== "Tab" || !dialog.current) return;
     const scope = confirmSkip ? dialog.current.querySelector<HTMLElement>(".ob-confirm") : dialog.current;
     if (!scope) return;
     const items = [...scope.querySelectorAll<HTMLElement>("button:not(:disabled), h2[tabindex]")].filter(item => !item.closest("[inert]"));
+    if (!items.length) { event.preventDefault(); return; }
     const nextIndex = trapTabIndex(items.indexOf(document.activeElement as HTMLElement), items.length, event.shiftKey);
     if (nextIndex === null) return;
     event.preventDefault();
@@ -210,10 +220,10 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
         {failedToSave && <div className="ob-error" role="alert">{errors.map(error => <p key={error}>{error}</p>)}</div>}
       </div>
       <div className="ob-foot">
-        {confirmSkip ? <footer className="ob-confirm" role="alertdialog" aria-label="Skip setup">
+        {confirmSkip ? <footer ref={confirmFooter} tabIndex={-1} aria-busy={saving} className="ob-confirm" role="alertdialog" aria-label="Skip setup">
           <p>Skip setup? Swapper keeps its defaults. You can run it again from Settings → General.</p>
-          <Button ref={keepGoing} variant="outline" className="ob-quiet" onClick={() => setConfirmSkip(false)}>Keep going</Button>
-          <Button disabled={saving} onClick={() => void skip()}>Skip setup</Button>
+          <Button ref={keepGoing} variant="outline" className="ob-quiet" disabled={saving} onClick={() => { if (!saving) setConfirmSkip(false); }}>Keep going</Button>
+          <Button disabled={saving} onClick={() => void skip()}>{saving ? "Skipping…" : "Skip setup"}</Button>
         </footer> : <footer>
           <Button ref={skipTrigger} variant="ghost" className="ob-quiet" disabled={saving} onClick={() => setConfirmSkip(true)}>Skip setup</Button>
           <span />

@@ -429,12 +429,14 @@
 .cv-page .ui-slot img { object-fit: cover; }
 .cv-section-head, .cv-tier-head, .cv-hero-tools { display: flex; align-items: center; gap: 10px; }
 .cv-section-head, .cv-hero-tools { justify-content: space-between; }
-.cv-tier-head { padding-bottom: 12px; border-bottom: 1px solid var(--cv-line); flex-wrap: wrap; }
+.cv-tier-head { padding-bottom: 12px; border-bottom: 1px solid var(--cv-line); }
+.cv-tier-head .ui-page-header { margin: 0; flex-wrap: wrap; }
+.cv-tier-head .ui-page-title { flex: none; }
+.cv-tier-head .ui-page-actions { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 10px; min-width: 0; }
 .fa-frame .cv-page .fa-picker { min-height: 34px; padding: 0 10px; border: 1px solid var(--cv-line); border-radius: 4px; background: #15161a; box-shadow: none; font-size: 13px; }
 .fa-frame .cv-page .fa-picker { gap: 7px; }
 .fa-frame .cv-page .fa-picker :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 18px; height: 18px; }
 .fa-frame .cv-page .fa-picker .rank-crest img { width: 100%; height: 100%; object-fit: contain; }
-.cv-tier-head h1 { margin-right: auto; }
 .cv-role-tabs, .cv-detail-tabs, .cv-segment { display: inline-flex; align-items: stretch; }
 .cv-role-tabs button, .cv-detail-tabs button, .cv-segment button {
   appearance: none;
@@ -650,8 +652,6 @@
 .cv-matchup-card b { color: var(--cv-red); font-size: 15px; }
 .cv-matchup-card b[data-positive="true"] { color: var(--cv-blue); }
 @container (max-width: 750px) {
-  .cv-tier-head { flex-wrap: wrap; }
-  .cv-tier-head h1 { flex: 1 0 100%; }
   .cv-hero-main { align-items: flex-start; flex-direction: column; }
   .cv-hero-stats > div { padding-inline: 14px; }
   .cv-matchup-sides { grid-template-columns: 1fr; }

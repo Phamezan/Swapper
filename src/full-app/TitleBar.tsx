@@ -65,6 +65,7 @@ export function TitleBar(props: Props) {
   useEffect(() => { if (native) void getVersion().then(setVersion).catch(() => {}); }, [native]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      if (document.querySelector(".ob-scrim")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         if (openRef.current) closeSearch(true); else setOpen(true);

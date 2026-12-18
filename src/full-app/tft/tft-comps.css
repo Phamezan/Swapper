@@ -738,7 +738,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-plan-chip img { width: 16px; height: 16px; object-fit: contain; }
 .tft-diff.is-easy { color: var(--ui-win); }
 .tft-diff.is-medium { color: var(--ui-warn); }
-.tft-diff.is-hard { color: var(--ui-tier-s); }
+.tft-diff.is-hard { color: #e5383b; }
 .tft-source-mark { display: inline-flex; margin-left: auto; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; }
 .tft-source-mark img { width: 100%; height: 100%; object-fit: cover; }
 .tft-detail-stage { position: relative; isolation: isolate; }

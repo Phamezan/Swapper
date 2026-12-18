@@ -19,8 +19,8 @@
 .matchup-portraits b { z-index: 1; margin: 0 -4px; padding: 1px 5px; border-radius: 999px; background: var(--surface-hover); color: var(--text-secondary); font-size: 9px; }
 .matchup-title { display: flex; flex: 1; min-width: 100px; flex-direction: column; gap: 3px; }
 .matchup-title strong { font-size: 14px; }
-.matchup-title small { color: var(--text-muted); font-size: 11px; }
-.matchup-difficulty { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: color-mix(in srgb, currentColor 12%, transparent); }
+.matchup-title small { color: var(--text-muted); font-size: var(--ui-caption); }
+.matchup-difficulty { padding: 3px 9px; border-radius: 999px; font-size: var(--ui-caption); font-weight: 800; background: color-mix(in srgb, currentColor 12%, transparent); }
 .matchup-difficulty.is-hard, .matchup-delta.is-down { color: var(--danger); }
 .matchup-difficulty.is-tough { color: #e9ad70; }
 .matchup-difficulty.is-even { color: var(--text-secondary); }
@@ -29,7 +29,7 @@
 .matchup-stat-tiles > div { padding: 8px 10px; border-radius: 10px; background: var(--surface-raised); }
 .matchup-stat-tiles small { font-size: var(--ui-caption); color: var(--text-muted); letter-spacing: .08em; }
 .matchup-stat-tiles strong { font-size: 20px; }
-.matchup-delta { display: inline-block; font-size: 11px; }
+.matchup-delta { display: inline-block; font-size: var(--ui-caption); }
 .matchup-high-value { display: flex; flex-direction: column; gap: 6px; }
 .matchup-high-value > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .matchup-high-value > div > span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border: 1px solid color-mix(in srgb, var(--positive) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--positive) 8%, transparent); font-size: 12px; }
