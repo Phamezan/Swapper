@@ -2125,7 +2125,7 @@ async function main() {
       if (expected) await page.text(selector, expected);
       if (query === "stale") {
         await page.visible(".podium-dot.is-off");
-        await page.text(".ui-page-actions", "Updated 2h ago");
+        await page.text(".ui-page-actions", "Saved 2h ago");
       }
       if (query === "live=1") {
         await nav("Draft", ".lg-team");
