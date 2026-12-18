@@ -573,11 +573,21 @@ export function tftPreview(params: URLSearchParams) {
       return null;
     },
     tft_dashboard: () => dashboardFixture(params.get("tft-rank") === "hidden", params.get("tft-dashboard")),
+    simulate_tft_cheat_code: () => null,
   };
 }
 
 const boardIds = Object.values(unitIds);
-const previewNames = ["Velvet Tempo#EUW", "Kettle Drum#NA1", "Mossy Arpeggio#777", "Low End Theory#EUW", "Paper Lantern#1902", "Bramble Choir#EUW", "Static Bloom#3310", "North Switch#TFT"];
+const previewNames = [
+  "Swapper Demo#EUW",
+  "Player 1#DEMO",
+  "Player 2#DEMO",
+  "Player 3#DEMO",
+  "Player 4#DEMO",
+  "Player 5#DEMO",
+  "Player 6#DEMO",
+  "Player 7#DEMO",
+];
 
 function previewBoard(shift: number, items: string[], level: number) {
   return Array.from({ length: level }, (_, index) => ({
