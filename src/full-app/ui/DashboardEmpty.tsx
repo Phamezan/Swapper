@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { observeMotion } from "./motionPause";
 import {
   MISO_STATES,
@@ -166,7 +166,14 @@ export function MisoSprite({
 }
 
 /** Full-pane dashboard empty state: Drift dot field with game motif, hero Miso, and headline only. */
-export function DashboardEmpty({ game, gameFound = false }: { game: "tft" | "league"; gameFound?: boolean }) {
+export function DashboardEmpty({ game, gameFound = false, title = "Waiting for your first game", className, action, children }: {
+  game: "tft" | "league";
+  gameFound?: boolean;
+  title?: string;
+  className?: string;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
   const artRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const misoRef = useRef<HTMLDivElement>(null);
@@ -401,7 +408,7 @@ export function DashboardEmpty({ game, gameFound = false }: { game: "tft" | "lea
   }, [game]);
 
   return (
-    <section className="ui-dash-empty" aria-label="Waiting for your first game">
+    <section className={`ui-dash-empty${className ? ` ${className}` : ""}`} aria-label={title}>
       <div className="ui-dash-empty-art" ref={artRef}>
         <canvas ref={canvasRef} aria-hidden="true" />
       </div>
@@ -415,7 +422,9 @@ export function DashboardEmpty({ game, gameFound = false }: { game: "tft" | "lea
           setStepKey(k => k + 1);
         }}
       />
-      <h2 ref={titleRef}>Waiting for your first game</h2>
+      <h2 ref={titleRef}>{title}</h2>
+      {action != null && <div className="ui-dash-empty-action">{action}</div>}
+      {children}
     </section>
   );
 }

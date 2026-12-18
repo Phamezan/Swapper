@@ -5,6 +5,10 @@
 .fa-draft-page { container: draft / inline-size; --cs-stage-gap: 8px; --cs-clock-width: 60px; align-content: start; }
 .fa-frame .fa-draft-page { gap: 10px; }
 .fa-frame .dashboard-main:has(> .fa-draft-page) { padding-block: 12px; }
+.fa-frame .dashboard-main:has(> .fa-draft-page.is-idle),
+.fa-frame .full-app-embedded .main-panel:has(> .fa-draft-page.is-idle) { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--ui-surface-1); }
+.fa-draft-page.is-idle { flex: 1; display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 0; }
+.fa-draft-page.is-idle > .ui-dash-empty { flex: 1; }
 .fa-frame .fa-draft-page:not(.is-idle) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .fa-draft-page > .cs-band, .cs-workspace > :is(.cs-toolbar, .ui-notice, .cd-sheet) { flex: none; }
 .cs-workspace { display: flex; flex-direction: column; flex: 1; gap: 10px; min-height: 0; min-width: 0; }
@@ -327,8 +331,6 @@
 .fa-draft-page .cs-picks .fa-section-heading p { font-size: 13px; }
 .fa-draft-page .cs-picks .fa-section-heading h3 { font-size: 18px; }
 .fa-draft-page .fa-draft-placeholder-team small { font-size: 12px; font-weight: 550; letter-spacing: 0; }
-.fa-draft-page .fa-draft-empty p { font-size: 14px; }
-.fa-draft-page .fa-draft-empty h2 { font-size: 28px; }
 /* Draft header controls share one height. */
 .fa-frame .fa-draft-page .cs-toolbar .fa-picker { gap: 8px; height: 38px; min-height: 38px; padding: 4px 10px; }
 

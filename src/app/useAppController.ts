@@ -10,6 +10,7 @@ import { isGamePhase, shopNoticeFrom } from "../runes/types";
 import type { SettingsTab } from "../settings/SettingsView";
 import { useSettingsVersion } from "../settingsEvents";
 import type { AppState, RemoteStatus, DetectOutcome, DetectState, DetectedIdentity, ChampSelectStatus, View, FullAppBridge, LaunchTarget } from "./types";
+import type { RunningClients } from "../full-app/clientDockModel";
 import type { DeceivePrompt } from "../settings/DeceiveRestartNotice";
 import { riotIdOf } from "./IdentityCard";
 
@@ -40,6 +41,7 @@ const wait = (ms: number) =>
 export function useAppController(fullApp?: FullAppBridge) {
   const [data, setData] = useState<AppState>(empty);
   const [clientHealth, setClientHealth] = useState("ok");
+  const [runningClients, setRunningClients] = useState<RunningClients | null>(null);
   const [view, setView] = useState<View>("accounts");
   const [inChampSelect, setInChampSelect] = useState(false);
   const [modeSpin, setModeSpin] = useState(0);
@@ -107,6 +109,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     invoke<AppState>("get_state").then(sync).catch(showError);
     const unlisteners = Promise.all([
       listen<string>("client_health", ({ payload }) => setClientHealth(payload)),
+      listen<RunningClients>("running_clients", ({ payload }) => setRunningClients(payload)),
       listen<string>("navigate", ({ payload }) => {
         if (["accounts", "add", "edit", "remove", "settings"].includes(payload)) {
           // Opening Swapper during champion select lands on the champ select page.
@@ -175,6 +178,9 @@ export function useAppController(fullApp?: FullAppBridge) {
     let live = true;
     void unlisteners.then(() => invoke<string>("client_health")).then(health => {
       if (live) setClientHealth(health);
+    }).catch(() => {});
+    void unlisteners.then(() => invoke<RunningClients>("running_clients")).then(state => {
+      if (live) setRunningClients(state);
     }).catch(() => {});
     // Query current champion select state on mount (mirroring live_game_active) so opening mid-draft shows Draft immediately.
     void unlisteners.then(() => invoke<ChampSelectStatus>("champ_select_status")).then(status => {
@@ -844,7 +850,7 @@ export function useAppController(fullApp?: FullAppBridge) {
   const modeName = (mode: string) => fullApp ? mode.toUpperCase() : mode[0].toUpperCase() + mode.slice(1);
 
   return {
-    data, clientHealth, view, inChampSelect, modeSpin, setModeSpin, busy, switchingAccountId, error, setError, name,
+    data, clientHealth, runningClients, view, inChampSelect, modeSpin, setModeSpin, busy, switchingAccountId, error, setError, name,
     setName, editing, setEditing, pendingRemove, setPendingRemove, repairableId, setRepairableId, launchFailed, setLaunchFailed, switchAsk, setSwitchAsk,
     repairingId, setRepairingId, accountMenu, setAccountMenu, useDeceive, koreanFont, customMods, ltkInstalling,
     ltkInstallError, riotExe, setRiotExe, addStage, setAddStage, detect, setDetectRound, setDetectedPrompt,

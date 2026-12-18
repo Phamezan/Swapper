@@ -9,7 +9,7 @@
 .podium-band { position: relative; display: grid; justify-items: center; gap: 12px; width: 100%; padding: 4px 0; border: 0; border-radius: var(--ui-radius-md); background: none; color: inherit; font: inherit; cursor: pointer; }
 .podium-band:disabled { cursor: default; }
 .podium-band:not(:disabled):hover .podium-copy strong { color: var(--ui-brand); }
-.podium-band:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.fa-frame .podium-band:focus-visible, .fa-frame .podium-switch:focus-visible, .fa-frame .game-switch button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
 .podium-portrait { position: relative; width: 80px; height: 80px; display: grid; place-items: center; border: 2px solid var(--ui-brand); border-radius: var(--ui-radius-lg); background: var(--ui-surface-3); box-shadow: 0 8px 20px rgb(0 0 0 / .25); }
 .podium-portrait > img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .podium-portrait > svg { color: var(--ui-text-3); }
@@ -31,7 +31,6 @@
 .podium-lptext b { color: var(--ui-brand); font-weight: 650; }
 .podium-switch { position: relative; display: flex; align-items: center; gap: 12px; width: calc(100% + 28px); height: 40px; margin: 16px -14px 0; padding: 0 13px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: rgb(255 255 255 / .035); color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
 .podium-switch:hover, .podium-switch[aria-expanded="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-hover); color: var(--ui-text-1); }
-.podium-switch:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 .podium-chev { flex: none; margin-left: auto; display: grid; place-items: center; color: var(--ui-text-3); }
 .podium-chev svg { transform: rotate(90deg); transition: transform var(--ui-base, 180ms) var(--ui-ease, ease); }
 .podium-chev.is-open svg { transform: rotate(-90deg); }
@@ -45,16 +44,17 @@
 .game-switch button:hover .game-emblem-mark { opacity: .85; }
 .game-switch button[aria-checked="true"] { border-color: var(--ui-brand-line); background: var(--ui-surface-3); color: var(--ui-text-1); font-weight: 650; }
 .game-switch button[aria-checked="true"] .game-emblem-mark { opacity: 1; }
-.game-switch button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 1px; }
 .game-switch button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .game-switch button:active { transform: none; } }
 
 /* Accounts + Settings: app-wide pages side by side, pinned below the scrolling page list. */
 .sidebar-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); }
-.sidebar-foot button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 36px; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
+.sidebar-foot button { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 36px; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
 .sidebar-foot button:hover { background: var(--ui-hover); color: var(--ui-text-1); }
-.sidebar-foot button[aria-current="page"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); color: var(--ui-brand); font-weight: 600; }
-.sidebar-foot button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.sidebar-foot button[aria-current="page"] { border-color: transparent; background: transparent; color: var(--ui-brand); font-weight: 600; }
+.sidebar-foot button[aria-current="page"]:hover { background: transparent; color: var(--ui-brand); }
+.sidebar-foot button[aria-current="page"]::before { content: ""; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 2px; border-radius: 0 2px 2px 0; background: var(--ui-brand); }
+.fa-frame .sidebar-foot button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
 .sidebar-foot button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .sidebar-foot button:active { transform: none; } }
 /* ---------- Navigation: badges for new patch notes and live draft ---------- */
@@ -66,25 +66,16 @@
   cursor: default;
 }
 
-.fa-frame .sidebar nav { position: relative; isolation: isolate; flex: 1; min-height: 0; align-content: start; gap: 0; padding: 2px 0; overflow-y: auto; scrollbar-width: thin; }
-.fa-frame .sidebar nav::before {
-  content: ""; pointer-events: none; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--nav-active-height, 0px);
-  border: 1px solid var(--ui-brand-line); border-radius: var(--fa-radius-sm); background: var(--ui-brand-tint);
-  box-shadow: inset 2px 0 var(--ui-brand); opacity: 0; transform: translateY(var(--nav-active-y, 0px));
-  transition: transform 160ms var(--ui-ease), height 160ms var(--ui-ease), opacity 120ms;
-}
-.fa-frame .sidebar nav:has(button[aria-current="page"])::before { opacity: 1; }
-@media (prefers-reduced-motion: reduce) {
-  .fa-frame .sidebar nav::before { transition: none; }
-}
+.fa-frame .sidebar nav { position: relative; isolation: isolate; flex: 1; min-height: 0; align-content: start; gap: 0; padding: 2px 4px; margin-inline: -4px; overflow-y: auto; scrollbar-width: thin; }
 .fa-frame .sidebar .nav-group { gap: 2px; }
 .fa-frame .sidebar .nav-group + .nav-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-line-1); }
-.fa-frame .sidebar nav button { height: 44px; gap: 10px; padding: 0 11px; border: 1px solid transparent; font-size: 15.5px; font-weight: 500; white-space: nowrap; }
+.fa-frame .sidebar nav button { position: relative; height: 44px; gap: 10px; padding: 0 9px; border: 1px solid transparent; font-size: 15.5px; font-weight: 500; white-space: nowrap; }
 .fa-frame .sidebar nav button > svg { flex: none; width: 22px; height: 22px; color: inherit; }
 .fa-frame .sidebar nav button[aria-current="page"] .ic-duo { fill-opacity: 0; }
-.fa-frame .sidebar nav button:focus-visible { outline-offset: -3px; }
-.nav-badge { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--ui-line-2); border-radius: 999px; font-size: var(--ui-caption); font-weight: 650; line-height: 16px; white-space: nowrap; }
-.nav-badge.new { background: rgb(197 227 158 / .14); border-color: var(--ui-brand-line); color: var(--ui-brand); letter-spacing: .04em; }
+.fa-frame .sidebar nav button[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 0 2px 2px 0; background: var(--ui-brand); }
+.fa-frame .sidebar nav button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.nav-badge { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--ui-line-2); border-radius: 999px; font-size: var(--ui-caption); font-weight: 600; line-height: 16px; white-space: nowrap; }
+.nav-badge.new { border-color: var(--ui-line-2); background: transparent; color: var(--ui-text-2); letter-spacing: 0; }
 .nav-badge.live { background: rgb(229 72 77 / .13); border-color: #e5484d; color: #fff; }
 .nav-badge.live i { width: 6px; height: 6px; border-radius: 50%; background: #ff5a5f; }
 

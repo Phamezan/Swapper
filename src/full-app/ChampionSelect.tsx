@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { DraftIcon } from "./ui/icons";
 import { useAmbientChampion } from './AmbientArt';
 import type { RunesPanelProps } from "../runes/RunesPanelProps";
 import type { RunesView, TierRow } from "../runes/types";
@@ -14,6 +13,8 @@ import { ROLES } from "./championsModel";
 import { CLIENT_BUILD, CLIENT_DRAFT, type BuildActions, type DraftActions } from "./draftActions";
 import { Picker, RankPicker, ROLES as ROLE_OPTIONS } from "./Picker";
 import { Notice } from "./ui/States";
+import { DashboardEmpty } from "./ui/DashboardEmpty";
+import { PageHeader } from "./ui/PageHeader";
 import { UNSUPPORTED_GAME } from "./LiveGameModel";
 import { fmtCount } from "./ui/format";
 import { Tooltip } from "./ui/Tooltip";
@@ -110,7 +111,10 @@ export function ChampionSelect(props: Props) {
   const work = useDraftBuild(props, mode === "build", enemyIds);
   const notices = <>{props.error && <Notice tone="error">{props.error}</Notice>}{work.error && <Notice tone="error">{work.error}</Notice>}</>;
 
-  if (!source && mode !== "idle" && real.supported === false) return <div className="fa-draft-page dash-scope"><Notice>{UNSUPPORTED_GAME}</Notice></div>;
+  if (!source && mode !== "idle" && real.supported === false) return <>
+    <PageHeader title="Draft" />
+    <div className="fa-draft-page dash-scope"><Notice>{UNSUPPORTED_GAME}</Notice></div>
+  </>;
   if (!view || mode === "idle") return <div className="fa-draft-page dash-scope is-idle">{notices}<Waiting loading={props.loading} action={props.idleAction} /></div>;
   const scouted = isScoutQueue(draft);
   const roles = <RoleButtons role={role} onChange={change} />;
@@ -132,12 +136,9 @@ export function ChampionSelect(props: Props) {
 }
 
 function Waiting({ loading, action }: { loading: boolean; action?: ReactNode }) {
-  return <section className="fa-card fa-draft-empty">
-    <div className="fa-draft-emblem"><DraftIcon size={52} strokeWidth={1.25} /></div>
-    <h2>{loading ? "Connecting…" : "Waiting for draft"}</h2>
-    <div className="fa-draft-placeholder-team">{ROLE_OPTIONS.map(([role, label]) => <span key={role}><RoleIcon role={role} size={26} mode="desktop" /><small>{label}</small></span>)}</div>
-    {action}
-  </section>;
+  return <DashboardEmpty game="league" gameFound={false} className="fa-draft-empty" title={loading ? "Connecting…" : "Waiting for draft"} action={action}>
+    <div className="fa-draft-placeholder-team" aria-hidden>{ROLE_OPTIONS.map(([role, label]) => <span key={role}><RoleIcon role={role} size={20} mode="desktop" /><small>{label}</small></span>)}</div>
+  </DashboardEmpty>;
 }
 
 /** Five one-click role buttons: icons, like the client's role filter. */

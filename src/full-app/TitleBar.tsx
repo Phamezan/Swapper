@@ -20,7 +20,7 @@ import { Tooltip } from './ui/Tooltip';
 import { ClientDock, type ClientDockProps } from './ClientDock';
 import { launchLabel } from './clientDockModel';
 import { paletteColumns, stepActive } from './paletteModel';
-import { pageIcons } from "./gameNavigation";
+import { gameOf, pageIcons } from "./gameNavigation";
 
 type Props = {
   trail: LocationSegment[];
@@ -46,7 +46,10 @@ type ActionId = 'launch' | 'switch' | 'refresh';
 type Result = ({ kind: "champion"; champion: ChampionOption } | { kind: "page"; page: string } | { kind: 'action'; action: ActionId; label: string } | { kind: 'player'; player: PlayerHit }) & { group: string };
 // Empty query: a wide three-column sheet. Typing: one focused list.
 const WIDE_GROUPS = ['Recent', 'Pages', 'Actions'];
+const WIDE_COLUMNS = ['Recent', 'Pages:league', 'Pages:tft', 'Actions'];
 const LIST_GROUPS = ['Champions', 'Players', 'Pages', 'Actions'];
+/** Pages break at the game boundary: League pages share a column, TFT and app pages the next. */
+const pageColumn = (page: string) => gameOf(page) === 'league' ? 'Pages:league' : 'Pages:tft';
 
 /** Frameless window chrome: brand, history, the breadcrumb omnibox (Ctrl+K search), the client dock and window buttons. */
 export function TitleBar(props: Props) {
@@ -117,7 +120,7 @@ export function TitleBar(props: Props) {
   </header>;
 }
 
-const actionIcon = (action: ActionId, closed: boolean) => action === 'switch' ? SwitchIcon : action === 'launch' && closed ? PlayIcon : RefreshIcon;
+const actionIcon = (action: ActionId) => action === 'switch' ? SwitchIcon : action === 'launch' ? PlayIcon : RefreshIcon;
 
 export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage, onPickPlayer, onRestart, onRefresh, onSwitchAccount, target, state, onClose }: Props & { onClose: (restoreFocus?: boolean) => void }) {
   const closed = state === 'closed';
@@ -186,7 +189,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
     // Flat order matches render order, so one index drives both keys and aria-activedescendant.
     return (q ? LIST_GROUPS : WIDE_GROUPS).flatMap(group => byGroup[group]);
   }, [query, champions, pages, playerHits, recents, localLookup, launchAction]);
-  const columns = useMemo(() => paletteColumns(results.map(result => result.group), groups), [results, groups]);
+  const columns = useMemo(() => paletteColumns(results.map(result => result.kind === 'page' ? pageColumn(result.page) : result.group), WIDE_COLUMNS), [results]);
   useEffect(() => setActive(0), [query, results.length]);
   useEffect(() => { document.getElementById(`palette-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
   function save(next: Recent[]) { setRecents(next); try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* Storage can be disabled; search still works. */ } }
@@ -203,7 +206,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
     onClose(true);
   };
   const option = (result: Result, i: number, group: string) => {
-    const Icon = result.kind === 'page' ? pageIcons.get(result.page) ?? DashboardIcon : result.kind === 'action' ? actionIcon(result.action, closed) : AccountsIcon;
+    const Icon = result.kind === 'page' ? pageIcons.get(result.page) ?? DashboardIcon : result.kind === 'action' ? actionIcon(result.action) : AccountsIcon;
     const key = result.kind === 'page' ? result.page : result.kind === 'action' ? result.action : result.kind === 'champion' ? result.champion.id : result.player.riotId;
     const player = result.kind === 'player' ? result.player : null;
     const seen = player?.lastPlayed && player.ally != null ? `${player.ally ? 'Played with you' : 'Played against you'} ${fmtAgo(player.lastPlayed)}` : null;
@@ -259,7 +262,11 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
           if (wide && !hits.length) return <div className="palette-column is-empty" role="presentation" key={group}><h3 aria-hidden="true">{group}</h3>
             <p className="palette-column-hint">{group === 'Recent' ? 'Champions and players you open show up here' : 'Nothing here yet'}</p></div>;
           return hits.length > 0 && <div role="group" aria-label={group} key={group} className={wide ? `palette-column is-${group.toLowerCase()}` : undefined}><h3 aria-hidden="true">{group}</h3>
-            {wide && group === 'Pages' ? <div className="palette-page-grid" style={{ gridTemplateRows: `repeat(${Math.ceil(hits.length / 2)}, auto)` }}>{hits.map(({ result, index }) => option(result, index, group))}</div>
+            {wide && group === 'Pages' ? <div className="palette-page-grid">
+              {(['Pages:league', 'Pages:tft'] as const).map(column => <div key={column} className="palette-page-col" role="presentation">
+                {hits.filter(({ result }) => result.kind === 'page' && pageColumn(result.page) === column).map(({ result, index }) => option(result, index, group))}
+              </div>)}
+            </div>
               : hits.map(({ result, index }) => option(result, index, group))}</div>;
         })}
       </div>

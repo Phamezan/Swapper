@@ -21,6 +21,10 @@ export function targetClientState(target: DockTarget, health: string, running?: 
   return "connected";
 }
 
+/** One-shot label for a client action, from that client's own running state. */
+export const targetActionLabel = (target: DockTarget, health: string, running?: RunningClients | null): "Launch" | "Restart" =>
+  targetClientState(target, health, running) === "closed" ? "Launch" : "Restart";
+
 /** Switch and live game signals take precedence over the target's own process. */
 export function clientState({ target, health, running, switching, restarting, inChampSelect, inGame }: {
   target: DockTarget; health: string; running?: RunningClients | null; switching: boolean; restarting?: boolean; inChampSelect: boolean; inGame: boolean;

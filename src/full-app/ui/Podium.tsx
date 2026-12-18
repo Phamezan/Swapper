@@ -1,7 +1,7 @@
 import { MotionSlot } from "./MotionSlot";
 import { useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import { CheckIcon, ForwardIcon, InfoIcon, RefreshIcon, ReorderIcon, SwitchIcon } from "./icons";
+import { CheckIcon, ForwardIcon, InfoIcon, PlayIcon, ReorderIcon, SwitchIcon } from "./icons";
 import { User } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "./Tooltip";
@@ -59,7 +59,7 @@ export function Podium({ who, connected, signedIn = connected, rankSaved = true,
       </span>
     </button></Tooltip>
     {trouble && <div className="podium-status" role="status"><span>League Client isn't responding</span>
-      <button type="button" disabled={disabled} onClick={onRestart}><RefreshIcon size={14} aria-hidden />Restart client</button></div>}
+      <button type="button" disabled={disabled} onClick={onRestart}><PlayIcon size={14} aria-hidden />Restart client</button></div>}
     <Popover.Trigger asChild>
       <button type="button" className="podium-switch" disabled={disabled}>
         <SwitchIcon size={17} aria-hidden /><span>Switch account</span>
@@ -83,9 +83,9 @@ export function Podium({ who, connected, signedIn = connected, rankSaved = true,
 }
 
 /** Account rows keep identity and rank together; Popover owns placement and dismissal. */
-export function AccountPicker({ accounts, activeId, activeRank, cards, disabled, closed, openLabel = "Open League", onSwitch, onRestart, onReorder }: {
+export function AccountPicker({ accounts, activeId, activeRank, cards, disabled, closed, openLabel = "Launch League", onSwitch, onRestart, onReorder }: {
   accounts: Account[]; activeId: string | null; cards: Record<string, AccountCard>; disabled: boolean; closed?: boolean;
-  /** What the current account's action says when the client is closed, e.g. "Open VALORANT". */
+  /** What the current account's action says when the client is closed, e.g. "Launch VALORANT". */
   openLabel?: string;
   activeRank: Snapshot["rank"]; onSwitch: (id: string) => void; onRestart: () => void; onReorder: () => void;
 }) {
@@ -118,7 +118,7 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
             {!isCurrent && <span className="picker-go" aria-hidden><SwitchIcon size={16} /></span>}
           </button>
           {isCurrent && <Tooltip label={action}><button type="button" className="picker-restart" disabled={disabled} onClick={onRestart}>
-            <RefreshIcon size={16} aria-hidden /><span className="sr-only">{action}</span></button></Tooltip>}</div>;
+            <PlayIcon size={16} aria-hidden /><span className="sr-only">{action}</span></button></Tooltip>}</div>;
       })}
       {!shown.length && <p className="picker-empty">{accounts.length ? "No matches." : "No saved accounts yet."}</p>}
     </div>

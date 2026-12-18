@@ -3,7 +3,7 @@ import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { Tooltip } from "../full-app/ui/Tooltip";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, LoaderCircle, Pencil, Trash2, X } from "@/components/icons/lucide";
-import { AddAccountIcon, AddIcon, BackIcon, CheckIcon, SettingsIcon, WarningIcon } from "../full-app/ui/icons";
+import { AddAccountIcon, AddIcon, BackIcon, CheckIcon, ReorderIcon, SettingsIcon, WarningIcon } from "../full-app/ui/icons";
 import { GameEmblem } from "@/components/GameEmblem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { IdentityCard } from "./IdentityCard";
 import { AddAccountFlow } from "./AddAccountFlow";
 import { LaunchTargetPicker } from "../settings/LaunchTargetPicker";
 import { LAUNCH_TARGET_NAMES, openLabel, resolveLaunchTarget } from "./launchTarget";
+import { targetActionLabel } from "../full-app/clientDockModel";
 import type { AppState, FullAppBridge, LaunchTarget } from "./types";
 import type { AppController } from "./useAppController";
 
@@ -35,7 +36,7 @@ function AccountName({ name }: { name: string }) {
 
 export function AccountsView({ controller, fullApp }: { controller: AppController; fullApp?: FullAppBridge }) {
   const {
-    data, clientHealth, busy, switchingAccountId, setName, setEditing, setPendingRemove, repairableId,
+    data, clientHealth, runningClients, busy, switchingAccountId, setName, setEditing, setPendingRemove, repairableId,
     setDetectedPrompt, showError, showRemoteQr, dismissReconnect, navigate, isBusy, openAccountMenu,
     switchToAccount, startRepair, visibleDetectedPrompt, displayedActiveId, saveDetected, reorderAccounts, setLaunchTarget,
   } = controller;
@@ -43,6 +44,7 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
   const liveInGame = useInGame();
   const inGame = !fullApp && liveInGame;
   const [showAccountsInGame, setShowAccountsInGame] = useState(false);
+  const [reordering, setReordering] = useState(false);
   useEffect(() => {
     setShowAccountsInGame(false);
   }, [inGame]);
@@ -255,12 +257,12 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                             exit={{ height: 0, opacity: 0 }}
                             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                           >
-                            <div className="account-launch-bar" role="group" aria-label={`Launch a game on ${account.name}`}>
+                            <div className="account-launch-bar" role="group" aria-label={`Launch or restart a game on ${account.name}`}>
                               {QUICK_LAUNCH_TARGETS.map((target) => {
                                 const isDefault = target === defaultTarget;
-                                const actionLabel = clientHealth === "closed"
-                                  ? `Launch ${LAUNCH_TARGET_NAMES[target]}`
-                                  : `Open ${LAUNCH_TARGET_NAMES[target]}`;
+                                const action = targetActionLabel(target, clientHealth, runningClients);
+                                const gameName = LAUNCH_TARGET_NAMES[target];
+                                const actionLabel = `${action} ${gameName}`;
                                 return (
                                   <Tooltip key={target} label={isDefault ? `${actionLabel} (default)` : actionLabel}>
                                     <motion.button
@@ -307,9 +309,13 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
     );
   }
 
+  const canReorder = Boolean(AccountsSurface) && data.accounts.length > 1;
+
   return (
           <>
-            <PageHeader title="Accounts" />
+            <PageHeader title="Accounts" actions={canReorder && (reordering
+              ? <button type="button" className="fa-primary fa-reorder-toggle" onClick={() => setReordering(false)}><CheckIcon size={16} aria-hidden /> Done</button>
+              : <button type="button" className="fa-secondary fa-reorder-toggle" disabled={isBusy} onClick={() => setReordering(true)}><ReorderIcon size={16} /> Reorder</button>)} />
             {data.remote.lanReconnectNeeded && (
               <div className="reconnect-banner" role="status">
                 <WarningIcon size={16} />
@@ -332,6 +338,7 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
               cards={fullApp?.cards} activeRank={activeRank}
               defaultLaunchTarget={data.launchTarget} onLaunchTarget={(id, target) => void setLaunchTarget(id, target)}
               onSwitch={id => void switchToAccount(id)} onRestart={fullApp?.onRestart} onAdd={() => navigate("add")} onRepair={startRepair} onError={showError} onReorder={ids => void reorderAccounts(ids)} startReorder={fullApp?.reorderAccounts} onReorderStarted={fullApp?.onReorderStarted} visible={fullApp?.active ?? true}
+              editing={reordering} onEditingChange={setReordering}
               onRename={account => { navigate("edit"); setEditing(account.id); setName(account.nickname ?? ""); }}
               onRemove={id => { navigate("remove"); setPendingRemove(id); }} />}
           </>
@@ -390,7 +397,7 @@ export function AccountForms({ controller }: { controller: AppController; fullAp
                   </>
                 ) : <button className="icon-button danger-icon" aria-label={`Remove ${account.name}`} onClick={() => setPendingRemove(account.id)}><Trash2 size={16} /></button>}
                 {view === "edit" && <div className="manage-launch">
-                  <span>Opens on swap</span>
+                  <span>On swap</span>
                   <LaunchTargetPicker label={`What opens after switching to ${account.name}`} perAccount global={data.launchTarget} value={account.launchTarget ?? null} disabled={busy !== null}
                     onChange={(target) => void setLaunchTarget(account.id, target)} />
                 </div>}

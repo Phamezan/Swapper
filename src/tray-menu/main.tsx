@@ -4,7 +4,7 @@ import { MotionConfig } from "motion/react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Pencil, Power, Trash2 } from "@/components/icons/lucide";
-import { AddAccountIcon, DashboardIcon, RefreshIcon, SettingsIcon } from "../full-app/ui/icons";
+import { AddAccountIcon, DashboardIcon, PlayIcon, SettingsIcon } from "../full-app/ui/icons";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import "../theme.css";
 import "./tray-menu.css";
@@ -18,7 +18,7 @@ const ITEMS: Item[] = [
   { id: "edit", label: "Edit Account", icon: <Pencil size={ICON} strokeWidth={1.75} /> },
   { id: "remove", label: "Remove Account", icon: <Trash2 size={ICON} strokeWidth={1.75} /> },
   { id: "settings", label: "Settings", icon: <SettingsIcon size={ICON} /> },
-  { id: "restart", label: "Restart client", icon: <RefreshIcon size={ICON} /> },
+  { id: "restart", label: "Restart client", icon: <PlayIcon size={ICON} /> },
 ];
 const EXIT: Item = { id: "exit", label: "Exit", icon: <Power size={ICON} strokeWidth={1.75} />, danger: true };
 

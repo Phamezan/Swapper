@@ -8,6 +8,8 @@
   background: var(--ui-surface-1);
 }
 
+.ui-dash-empty-action { margin-top: 20px; }
+
 .ui-dash-empty {
   flex: 1;
   display: flex;

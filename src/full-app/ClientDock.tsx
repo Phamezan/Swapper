@@ -3,7 +3,6 @@ import { useRiotClientIcon } from "../riotIcon";
 import lolIcon from "../assets/client-icons/lol.png";
 import tftIcon from "../assets/client-icons/tft.svg";
 import { dockActionLabel, dockLabel, launchLabel, otherTargets, shownTarget, type ClientState, type DockTarget } from "./clientDockModel";
-import { RefreshIcon } from "./ui/icons";
 import { PuffballHint, dismissHint } from "./ui/PuffballHint";
 import { Tooltip } from "./ui/Tooltip";
 import "./client-dock.css";
@@ -77,7 +76,6 @@ export function ClientDock({ target, state, onLaunch, onOpenLive, showHint = tru
     <span key={game} className="game-emblem" aria-hidden>
       <EmblemMark target={game} />
       {canRestart || live ? <i key={state} className="emblem-dot" /> : null}
-      {(canRestart || state === "restarting") && <RefreshIcon className="emblem-refresh" size={12} />}
     </span>
   </button>;
 
