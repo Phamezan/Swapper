@@ -1,5 +1,5 @@
 import type { MatchDetailPlayer, MatchDetailTeam, MatchDetailView } from "./types";
-import { fmtCompact } from "./ui/format.ts";
+import { fmtCompact, fmtCount } from "./ui/format.ts";
 
 export type StatValue = number | boolean | null;
 export type MatchRank = { tier: string; division: string; lp: number | null; queue?: "Solo/Duo" | "Flex" };
@@ -271,6 +271,14 @@ export function teamAverageDamage(players: { damage: number | null }[]): number 
 
 /** Share of `max` as a 0-100 bar width; 0 for a missing value. */
 export const barWidth = (value: number | null, max: number) => value == null || max <= 0 ? 0 : Math.min(100, value / max * 100);
+
+/** Scoreboard farm column: CS per minute for every role, with total CS below; missing data shows the Stats dash. */
+export function farmStat(player: Pick<MatchDetailPlayer, "cs">, duration: number): { rate: string; total: string } {
+  const cs = player.cs;
+  const rate = cs != null && duration > 0 ? (cs / (duration / 60)).toFixed(1) : "–";
+  const total = cs == null ? "–" : `${fmtCount(cs)} CS`;
+  return { rate, total };
+}
 
 /** Subtle label and tooltip when match detail was fetched from u.gg instead of League Client. */
 export function matchSourceNote(detail: Pick<MatchView, "source" | "timeline">): { label: string; tooltip: string } | null {

@@ -9,12 +9,12 @@ import { RuneIcon } from "../runes/RuneIcon";
 import { SpellIcon } from "../runes/SpellIcon";
 import { fmtAgo } from "../runes/types";
 import { useChampionArt } from "./art";
-import { benchKey, defaultQueue, deltaText, formatStat, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, opponent, playTime, rankProgress, supportVision, tierLabel, tiles, today, tone, visionGap } from "./dashboardModel";
+import { benchKey, defaultQueue, deltaText, formatStat, formPortraitWidth, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, opponent, playTime, rankProgress, supportVision, tierLabel, tiles, today, tone, visionGap, wholePortraits } from "./dashboardModel";
 import type { AccountCard, Bench, Game, LpPoint, Mmr, RoleRecord, Snapshot } from "./types";
 type ChampionRecord = Snapshot["summaries"][string]["champions"][number];
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
-import { EmptyState, Skeleton } from "./ui/States";
+import { EmptyState, Notice, Skeleton } from "./ui/States";
 import { DashboardEmpty, MisoSprite } from "./ui/DashboardEmpty";
 import { isGameFoundPhase, MISO_SIT_CYCLE } from "./ui/dashboardEmptyModel";
 import { fmtCompact } from "./ui/format";
@@ -81,6 +81,8 @@ type Props = {
   justEnded?: Game | null;
   /** True while only the saved snapshot is available (League Client closed). */
   stale?: boolean;
+  /** Warning above the sheet when stats or games are saved or from a fallback source. */
+  notice?: string | null;
   /** The sidebar podium owns accounts now; main.tsx may still pass these. */
   region?: string | null; accounts?: Account[]; activeId?: string | null; cards?: Record<string, AccountCard>; busy?: boolean; onSwitch?: (id: string) => void;
 };
@@ -94,7 +96,7 @@ export function isLeagueDashboardEmpty(snapshot: Snapshot, justEnded?: Game | nu
 }
 
 export function Dashboard(props: Props) {
-  const { snapshot, onOpenChampion, stale = false } = props;
+  const { snapshot, onOpenChampion, stale = false, notice = null } = props;
   const [queue, setQueue] = useState(() => defaultQueue(snapshot.games));
   const [benches, setBenches] = useState<Record<string, Bench>>({});
   const allGames = newestFirst(snapshot.games);
@@ -118,7 +120,9 @@ export function Dashboard(props: Props) {
   if (isLeagueDashboardEmpty(snapshot, props.justEnded)) {
     return <DashboardEmpty game="league" gameFound={isGameFoundPhase(props.phase, props.inGame)} />;
   }
-  return <div className={`dash-v2${stale ? " is-stale" : ""}`}>
+  return <>
+    {notice && <Notice tone="warn">{notice}</Notice>}
+    <div className="dash-v2">
     <div className="dash-hero">
     <div className="dash-top">
       <RankCard snapshot={snapshot} stale={stale} graph={graph} queue={queue} />
@@ -143,7 +147,8 @@ export function Dashboard(props: Props) {
         <RoleStrip roles={summary.roles} />
       </section>
     </div>
-  </div>;
+  </div>
+  </>;
 }
 
 const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
@@ -287,7 +292,7 @@ function RankCard({ snapshot, stale, graph, queue }: {
         </div>}
       </div>
     </div>
-    <LpGraph key={queue} graph={graph} /></div>
+    <LpGraph key={queue} graph={graph} stale={stale} /></div>
   </section>;
 }
 
@@ -321,6 +326,17 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
   const rows = tiles(games, benches, tierLabel(tier), name);
   const wins = games.filter(g => g.win).length;
   const recent = games.slice(0, FORM_GAMES);
+  const portraitStrip = useRef<HTMLDivElement>(null);
+  const [visiblePortraits, setVisiblePortraits] = useState(recent.length);
+  useLayoutEffect(() => {
+    const node = portraitStrip.current;
+    if (!node) return;
+    const measure = (width: number) => setVisiblePortraits(Math.min(recent.length, wholePortraits(width)));
+    measure(node.clientWidth);
+    const observer = new ResizeObserver(entries => measure(entries[0].contentRect.width));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [recent.length]);
   const queueBar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const bar = queueBar.current!;
@@ -342,8 +358,10 @@ function Performance({ games, queue, onQueue, benches, tier, name }: {
         {Object.entries(queueLabels).map(([value, label]) => <button key={value} aria-pressed={queue === value} onClick={() => onQueue(value)}>{label}</button>)}
       </div>
       <div className="wl-strip" aria-label={`${wins} wins, ${games.length - wins} losses, newest first`}>
-        <div className="form-portraits">{recent.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} on ${name(g.championId)}, ${g.kills}/${g.deaths}/${g.assists}, ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
-          <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}</div>
+        <div ref={portraitStrip} className="form-portraits-fit">
+          <div className="form-portraits" tabIndex={0} role="group" aria-label={`Latest ${recent.length} games`} style={{ width: `${formPortraitWidth(visiblePortraits)}px` }}>{recent.map(g => <Tooltip key={g.id} label={`${g.win ? "Win" : "Loss"} on ${name(g.championId)}, ${g.kills}/${g.deaths}/${g.assists}, ${fmtAgo(g.createdAt)}`}><span className={g.win ? "is-win" : "is-loss"}>
+            <ChampionIcon id={g.championId} mode="desktop" /></span></Tooltip>)}</div>
+        </div>
         {games.length > 0 && <span className="wl-ring" style={{ "--rate": `${pct(wins, games.length)}%` } as CSSProperties} aria-label={`Win rate ${pct(wins, games.length)}%`}>{pct(wins, games.length)}%</span>}
         <small>{wins}W {games.length - wins}L</small>
       </div>
@@ -384,7 +402,7 @@ export function MatchRow({ game, name, isLast, onOpen }: { game: Game; name: (id
     <div className="match-result">
       <p><strong>{game.win ? "Victory" : "Defeat"}</strong>{game.lpChange != null &&
         <b className={game.lpChange >= 0 ? "up" : "down"}>{game.lpChange >= 0 ? "+" : "−"}{Math.abs(game.lpChange)} LP</b>}</p>
-      <small className="match-meta"><span>{queueLabels[game.queue]}</span><span>{fmtAgo(game.createdAt)}</span><b>{clock(game.duration)}</b></small>
+      <small className="match-meta"><span className="match-queue">{queueLabels[game.queue]}</span><span>{fmtAgo(game.createdAt)}</span><b className="match-duration">{clock(game.duration)}</b></small>
       {isLast && <em className="match-seen">Last opened</em>}
     </div>
     <div className="match-kda">

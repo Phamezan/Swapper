@@ -888,16 +888,17 @@ test("live game rows wrap the champion in the abilities hover and open the coold
   const rows = expand(h.tree(), "Team").flatMap(t => expand(t.tree, "Row"));
   assert.equal(rows.length, 2);
   for (const row of rows) {
-    const button = row.tree.props.children;
+    const tooltip = row.tree.props.children;
+    assert.equal(tooltip.type, "tooltip");
+    assert.equal(tooltip.props.label, row.props.player.riotId, "row focus tooltip carries the full Riot ID");
+    const button = tooltip.props.children;
     assert.equal(button.type, "button");
-    // No full-row tooltip: nested hovers (abilities, lane, badges) own their own popovers.
-    assert.notEqual(row.tree.type, "tooltip");
     const hover = nodes(button).find(n => n.type?.name === "ChampionAbilitiesHover");
     assert.equal(hover.props.championId, row.props.player.championId);
     assert.equal(hover.props.name, row.props.player.championName);
     assert.equal(nodes(hover.props.children).some(n => n.props?.className === "lg-portrait"), true);
   }
-  const enemyButton = rows[1].tree.props.children;
+  const enemyButton = nodes(rows[1].tree).find(n => n.type === "button");
   assert.equal(nodes(enemyButton).some(n => n.props?.className === "lg-live"), true);
   enemyButton.props.onClick();
   h.render();
@@ -1012,7 +1013,7 @@ test("clicks inside the portalled abilities card never open the player drawer", 
 
 test("player profiles use a solid matte canvas without ambient champion art", () => {
   const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
-  assert.match(main, /activeBackdropSrc = playerId != null \? null :/);
+  assert.match(main, /activeBackdropSrc = game !== "league" \|\| playerId != null \? null :/);
   const page = readFileSync(new URL("./PlayerPage.tsx", import.meta.url), "utf8");
   assert.equal(/useAmbientChampion|useChampionArt|player-head-art/.test(page), false);
   const css = readFileSync(new URL("./PlayerPage.css", import.meta.url), "utf8");

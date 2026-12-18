@@ -6,7 +6,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as dashboardModel from "./dashboardModel.ts";
-import { defaultQueue, deltaText, gaugeArc, gaugePoint, ladderScore, lpGraph, meter, newestFirst, smoothPath, playTime, rankProgress, supportVision, tiles, tierLabel, today, tone, visionGap } from "./dashboardModel.ts";
+import { defaultQueue, deltaText, formPortraitWidth, gaugeArc, gaugePoint, ladderScore, lpGraph, meter, newestFirst, savedStatsNotice, smoothPath, playTime, rankProgress, supportVision, tiles, tierLabel, today, tone, visionGap, wholePortraits } from "./dashboardModel.ts";
 
 function loadLpGraph() {
   const { outputText } = ts.transpileModule(readFileSync(new URL("./LpGraph.tsx", import.meta.url), "utf8"), {
@@ -33,7 +33,7 @@ function loadLpGraph() {
 test("the LP graph renders rank rungs with real crests, the journey, the beacon and an accessible tooltip", () => {
   const LpGraph = loadLpGraph();
   const now = new Date(2026, 11, 6, 12).getTime();
-  const render = history => renderToStaticMarkup(React.createElement(LpGraph, { graph: lpGraph(history, now, 400, 210) }));
+  const render = (history, props = {}) => renderToStaticMarkup(React.createElement(LpGraph, { graph: lpGraph(history, now, 400, 210), ...props }));
   const point = (hoursAgo, tier, division, lp, games) => ({ at: now - hoursAgo * 36e5, tier, division, lp, wins: 10 + games, losses: 10 });
   const guides = markup => [...markup.matchAll(/class="lp-graph-guide([^"]*)"[^>]*><i>(.*?)<\/i><\/span>/g)]
     .map(([, kind, inner]) => [inner.replace(/<[^>]+>/g, ""), inner.match(/data-tier="(\w+)"/)?.[1] ?? null, kind.includes("is-gate")]);
@@ -43,7 +43,8 @@ test("the LP graph renders rank rungs with real crests, the journey, the beacon 
   assert.ok(!/class="rank-crest" data-tier="w+" data-mode="(?!desktop)/.test(division), "every crest is the desktop RankCrest");
   const gradient = division.match(/<linearGradient[^>]*>(.*?)<\/linearGradient>/)[1];
   assert.match(gradient, /stop-color:var\(--ui-tier-diamond\)/, "the first gradient is the tier gradient");
-  assert.match(division, /class="lp-graph-journey".*Start · .*D1 · 46 LP.*Now.*\+45 LP since start.*Next · 9 LP away.*Master/);
+  assert.match(division, /class="lp-graph-journey"[^>]*><div class="lp-graph-now"[^>]*>.*Now.*Diamond I.*91 LP.*\+45 LP since start.*<div class="lp-graph-journey-row">.*Start · .*Diamond I · 46 LP.*Next · 9 LP away.*Master/);
+  assert.equal(division.includes("lp-graph-link"), false, "the header has no connector rules that force ranks to truncate");
   assert.match(division, /class="lp-graph-guide is-major is-gate"[^>]*><i><i class="rank-crest" data-tier="master"[^>]*><\/i>Master<\/i>/);
   assert.match(division, /class="lp-graph-peak".*Diamond I · 91 LP/);
   assert.match(division, /class="lp-graph-beacon"[^>]*><i class="rank-crest" data-tier="diamond"/);
@@ -68,6 +69,34 @@ test("the LP graph renders rank rungs with real crests, the journey, the beacon 
   assert.deepEqual(guides(apex).filter(([, tier]) => tier).map(([, tier]) => tier), ["master"]);
   assert.ok(!apex.includes("lp-graph-gate"));
   assert.match(apex, /Apex ladder/);
+});
+
+test("saved LP stats label the graph endpoint Last saved instead of Now", () => {
+  const LpGraph = loadLpGraph();
+  const now = new Date(2026, 11, 6, 12).getTime();
+  const history = [2, 1].map((hoursAgo, i) => ({ at: now - hoursAgo * 36e5, tier: "DIAMOND", division: "I", lp: 40 + i * 20, wins: 10 + i, losses: 10 }));
+  const markup = renderToStaticMarkup(React.createElement(LpGraph, { graph: lpGraph(history, now, 400, 210), stale: true }));
+  assert.match(markup, /<small>Last saved<\/small>/);
+  assert.equal(markup.includes("<small>Now</small>"), false);
+  assert.match(markup, /Start · /, "the start date stays");
+});
+
+test("saved stats notice names League offline only when the cause is known", () => {
+  const fetchedAt = Date.now() - 2 * 36e5;
+  assert.equal(savedStatsNotice(false, fetchedAt, true), null);
+  assert.equal(savedStatsNotice(true, fetchedAt, true), "League offline. Showing stats saved 2h ago");
+  assert.equal(savedStatsNotice(true, fetchedAt, false), "Showing stats saved 2h ago");
+});
+
+test("only whole form portraits fit in the performance strip", () => {
+  assert.equal(wholePortraits(0), 1);
+  assert.equal(wholePortraits(52), 1);
+  assert.equal(wholePortraits(53), 2);
+  assert.equal(wholePortraits(20 * 24 + 19 * 5), 20);
+  assert.equal(wholePortraits(20 * 24 + 19 * 5 - 1), 19);
+  assert.equal(formPortraitWidth(1), 30);
+  assert.equal(formPortraitWidth(9), 262);
+  assert.equal(formPortraitWidth(20), 581);
 });
 
 test("tiles carry the per-game series in the given order", () => {

@@ -7,7 +7,7 @@ import { SpellIcon } from "../runes/SpellIcon";
 import { RankCrest } from "../runes/RankCrest";
 import { crestSlug, splitRiotId, titleCase } from "./Dashboard";
 import { useChampionArt } from "./art";
-import { barWidth, matchFacts, matchSourceNote, percent, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, type MatchPlayer as Player, type MatchView } from "./MatchDetailModel";
+import { barWidth, farmStat, matchFacts, matchSourceNote, percent, placementLabel, rankLabel, scoreTone, teamAverageDamage, teamTotals, type MatchPlayer as Player, type MatchView } from "./MatchDetailModel";
 import type { Game, Snapshot } from "./types";
 import { Recap } from "./match/Recap";
 import { Stats } from "./match/Stats";
@@ -78,7 +78,6 @@ export default function MatchDetail({ game, names, riotId, region, onOpenPlayer,
   const ownTeam = teamRows.find(row => row.team.teamId === own?.teamId);
   const ownLabel = own ? placementLabel(own.placement, ownTeam?.team.win ?? null, own === ownTeam?.best) : "–";
   const name = (id: number) => names[id] ?? `Champion ${id}`;
-  const minutes = match.duration / 60;
   const facts = useMemo(() => detail ? matchFacts(detail.players, detail.teams) : [], [detail]);
   const tabs = ["Overview", "Scoreboard", "Loadout", "Stats", ...(detail?.timeline ? ["Graphs"] : [])];
   const sourceNote = detail ? matchSourceNote(detail) : null;
@@ -118,7 +117,7 @@ export default function MatchDetail({ game, names, riotId, region, onOpenPlayer,
               <span className="md-team-total"><b>{stat(total.kills)} / {stat(total.deaths)} / {stat(total.assists)}</b> KDA <b>{compact(total.gold)}</b> gold</span>
             </header>
             <div className="md-team-scroll" role="region" aria-label={`${team.teamId === 100 ? "Blue" : "Red"} team ${tab.toLowerCase()}`} tabIndex={0}>
-            {tab === "Scoreboard" && <div className="md-player md-scoreboard md-cols" aria-hidden><span /><span className="md-cols-player">Player</span><span>Items</span><span>K / D / A</span><span>CS</span><span>Damage</span><span>Score</span></div>}
+            {tab === "Scoreboard" && <div className="md-player md-scoreboard md-cols" aria-hidden><span /><span className="md-cols-player">Player</span><span>Items</span><span>K / D / A</span><span>CS/min</span><span>Damage</span><span>Score</span></div>}
             {players.map(p => <div className={`md-player${p.me ? " is-me" : ""} md-${tab.toLowerCase()}`} key={p.participantId}>
               {tab === "Scoreboard" && <Placement label={placementLabel(p.placement, team.win, p === best)} />}
               <div className="md-champion"><ChampionIcon id={p.championId} name={name(p.championId)} mode="desktop" />{p.level != null && <b>{p.level}</b>}</div>
@@ -127,7 +126,7 @@ export default function MatchDetail({ game, names, riotId, region, onOpenPlayer,
               {tab === "Scoreboard" ? <>
                 <Items ids={p.items} />
                 <div className="md-kda"><strong>{stat(p.kills)} / <em>{stat(p.deaths)}</em> / {stat(p.assists)}</strong><small>{stat(kda(p), 2)} KDA · {stat(participation(p, total.kills))}% KP</small></div>
-                <div className="md-farm"><strong>{p.role === "support" ? stat(p.vision) : stat(p.cs != null && minutes > 0 ? p.cs / minutes : null, 1)}</strong><small>{p.role === "support" ? "vision" : `${stat(p.cs)} CS`}</small></div>
+                <div className="md-farm"><strong>{farmStat(p, match.duration).rate}</strong><small>{farmStat(p, match.duration).total}</small></div>
                 <div className="md-damage"><span><b>{compact(p.damage)}</b> dmg</span>
                   <Tooltip label={average == null ? undefined : `Team average ${compact(average)}`}><i style={{ "--damage": `${barWidth(p.damage, maxDamage)}%`, "--average": average == null ? undefined : `${barWidth(average, maxDamage)}%` } as CSSProperties} /></Tooltip></div>
                 <Score value={p.score} />

@@ -310,7 +310,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
   .rank-layout:has(.lp-graph) .rank-id .rank-lp { margin-top: 8px; font-size: 48px; }
   .rank-layout:has(.lp-graph) .rank-record { margin-top: 18px; padding-top: 16px; }
 }
-.dash-v2.is-stale :is(.dash-top, .performance, .dash-columns) { opacity: .74; filter: saturate(.55); }
 @media (max-width: 1100px) {
   .dash-top { grid-template-columns: minmax(0, 1fr); }
   .today-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -362,7 +361,9 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .match-result strong { font-size: 17px; font-weight: 700; color: var(--tone); }
 .match-result p b { font-size: 17px; font-weight: 700; }
 .match-result small { font-size: 13px; color: var(--ui-text-2); white-space: nowrap; }
-.match-result .match-meta { display: flex; gap: 10px; }
+.match-result .match-meta { display: flex; gap: 10px; min-width: 0; }
+.match-meta .match-queue { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.match-meta .match-duration { flex: none; min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
 .match-seen { justify-self: start; margin-top: 3px; padding: 1px 9px; border-radius: 99px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 12px; font-style: normal; font-weight: 600; }
 .match-kda { display: grid; gap: 2px; min-width: 0; }
 .match-kda strong { font-size: 20px; font-weight: 700; white-space: nowrap; }
@@ -413,7 +414,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .fa-frame .dash-v2 .match-cs strong { color: var(--ui-text-1); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .fa-frame .dash-v2 .match-result small b { color: var(--ui-text-1); font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 1360px) {
-  .fa-frame .dash-v2 .match-row { gap: 8px; padding-right: 10px; }
+  .fa-frame .dash-v2 .match-row { gap: 8px 12px; padding-right: 10px; }
   .fa-frame .dash-v2 .match-items .ui-slot { --slot: 22px; }
 }
 
@@ -564,9 +565,11 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .dash-hero > * { min-width: 0; }
 .dash-hero .performance-head { flex-wrap: wrap; gap: 10px 16px; min-width: 0; }
 .dash-hero .performance-head .wl-strip { flex: 1 1 280px; justify-content: flex-end; min-width: 0; margin-left: auto; }
-.form-portraits { display: flex; flex: 0 1 auto; min-width: 0; gap: 5px; overflow-x: auto; padding: 3px; scrollbar-width: none; }
+.form-portraits-fit { display: flex; flex: 1 1 0; justify-content: flex-end; min-width: 0; }
+.form-portraits { display: flex; gap: 5px; overflow-x: auto; overflow-y: hidden; padding: 3px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 3px; }
 .form-portraits::-webkit-scrollbar { display: none; }
-.form-portraits > span { flex: none; }
+.form-portraits:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; border-radius: var(--ui-radius-xs); }
+.form-portraits > span { flex: none; scroll-snap-align: start; }
 .form-portraits > span:hover { z-index: 1; box-shadow: 0 0 0 2px var(--ui-brand); }
 .dash-hero .wl-strip small { white-space: nowrap; }
 .dash-hero .tiles { padding: 14px 0 2px; }
@@ -673,7 +676,12 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .fa-frame[data-look] .dashboard-shell .dash-v2 .matches-panel > .ui-empty { margin: 0 var(--ui-card-pad) var(--ui-card-pad); background: transparent; }
 /* Narrow windows: the row keeps result, KDA, CS, items and place; spells, keystone and the lane opponent
    are in the match detail. Without this the items and place were clipped off the right edge. */
+/* The lane opponent is the first column to drop when the 12px gutters squeeze the result track. */
+@container match-list (max-width: 1020px) {
+  .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row { grid-template-columns: 56px minmax(150px, 1.6fr) minmax(124px, 1fr) 46px minmax(82px, .7fr) auto 54px 18px; }
+  .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row .match-opp { display: none; }
+}
 @container match-list (max-width: 900px) {
-  .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row { grid-template-columns: 56px minmax(140px, 1.6fr) minmax(112px, 1fr) minmax(76px, .7fr) auto 50px 18px; gap: 8px; }
+  .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row { grid-template-columns: 56px minmax(140px, 1.6fr) minmax(112px, 1fr) minmax(76px, .7fr) auto 50px 18px; gap: 8px 12px; }
   .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row :is(.match-loadout, .match-opp) { display: none; }
 }

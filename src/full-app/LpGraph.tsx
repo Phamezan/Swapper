@@ -13,9 +13,7 @@ const BEACON_CLEARANCE = 24;
 const signedLp = (lp: number) => <b><i className={lp >= 0 ? "up" : "down"} aria-hidden>{lp === 0 ? "–" : lp > 0 ? "▲" : "▼"}</i><span className="lp-graph-sr">{lp < 0 ? "Lost" : "Gained"} </span>{Math.abs(lp)} <small>LP</small></b>;
 const signed = (lp: number) => `${lp > 0 ? "+" : lp < 0 ? "−" : "±"}${Math.abs(lp)}`;
 const tone = (tier: string) => `var(--ui-tier-${crestSlug(tier)})`;
-const DIV_NUM: Record<string, string> = { IV: "4", III: "3", II: "2", I: "1" };
 const rankName = ({ tier, division }: Pick<LpPoint, "tier" | "division">) => `${tier.charAt(0)}${tier.slice(1).toLowerCase()} ${division}`.trim();
-const shortRankName = ({ tier, division }: Pick<LpPoint, "tier" | "division">) => division && DIV_NUM[division] ? `${tier[0]}${DIV_NUM[division]}` : rankName({ tier, division: "" });
 const date = (at: number) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const share = (value: number, of: number) => `${(100 * value / of).toFixed(2)}%`;
@@ -35,38 +33,38 @@ export function useLpGraph(history: LpPoint[] | undefined) {
   return useMemo(() => lpGraph(history, Date.now(), W, H), [history]);
 }
 
-/** Start → now (the scrubbed point, else the latest) → next target, kept compact beside the rank gauge. */
-function Journey({ graph, node, scrubbing }: { graph: Graph; node: GraphPoint; scrubbing: boolean }) {
+/** Current point first, then start and next target on a second line, kept compact beside the rank gauge. */
+function Journey({ graph, node, scrubbing, stale }: { graph: Graph; node: GraphPoint; scrubbing: boolean; stale: boolean }) {
   const first = graph.points[0];
   const next = rankProgress(node.point);
   const net = node.score - first.score;
   return <div className="lp-graph-journey">
-    <div className="lp-graph-stop">
-      <small>Start · {date(first.point.at)}</small>
-      <span style={{ color: tone(first.point.tier) }}><Crest tier={first.point.tier} size={16} />{shortRankName(first.point)} · {first.point.lp} LP</span>
-    </div>
-    <i className="lp-graph-link" aria-hidden />
     <div className="lp-graph-now" style={{ "--tone": tone(node.point.tier) } as CSSProperties}>
       <Crest tier={node.point.tier} size={30} />
       <div>
-        <small>{scrubbing ? date(node.point.at) : "Now"}</small>
+        <small>{scrubbing ? date(node.point.at) : stale ? "Last saved" : "Now"}</small>
         <b style={{ color: tone(node.point.tier) }}>{rankName(node.point)} <em>{node.point.lp} LP</em></b>
-        <span className={net >= 0 ? "up" : "down"}>{signed(net)} LP since start</span>
       </div>
+      <span className={`lp-graph-net ${net >= 0 ? "up" : "down"}`}>{signed(net)} LP since start</span>
     </div>
-    <i className="lp-graph-link" aria-hidden />
-    <div className="lp-graph-stop is-next" style={{ "--tone": tone(next.nextTier ?? node.point.tier) } as CSSProperties}>
-      {next.next && next.nextTier ? <>
-        <small>Next · {next.toNext} LP away</small>
-        <span style={{ color: tone(next.nextTier) }}><Crest tier={next.nextTier} size={16} />{next.next}</span>
-        <span className="lp-graph-progress" aria-hidden><i style={{ width: `${Math.min(100, node.point.lp)}%` }} /></span>
-      </> : <><small>Apex ladder</small><span>Cut-offs move daily</span></>}
+    <div className="lp-graph-journey-row">
+      <div className="lp-graph-stop">
+        <small>Start · {date(first.point.at)}</small>
+        <span style={{ color: tone(first.point.tier) }}><Crest tier={first.point.tier} size={16} />{rankName(first.point)} · {first.point.lp} LP</span>
+      </div>
+      <div className="lp-graph-stop is-next" style={{ "--tone": tone(next.nextTier ?? node.point.tier) } as CSSProperties}>
+        {next.next && next.nextTier ? <>
+          <small>Next · {next.toNext} LP away</small>
+          <span style={{ color: tone(next.nextTier) }}><Crest tier={next.nextTier} size={16} />{next.next}</span>
+          <span className="lp-graph-progress" aria-hidden><i style={{ width: `${Math.min(100, node.point.lp)}%` }} /></span>
+        </> : <><small>Apex ladder</small><span>Cut-offs move daily</span></>}
+      </div>
     </div>
   </div>;
 }
 
 /** Solo/Duo LP over the last 30 days, from the LP Swapper recorded. Hover or arrow keys scrub each drawn point. */
-export function LpGraph({ graph }: { graph: Graph | null }) {
+export function LpGraph({ graph, stale = false }: { graph: Graph | null; stale?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement>(null);
   // Keep fragment ids simple and unique when multiple charts share a document.
@@ -116,7 +114,7 @@ export function LpGraph({ graph }: { graph: Graph | null }) {
   const dates = [first, last].map((p, i) => ({ key: i, text: date(first.point.at) === date(last.point.at) ? time(p.point.at) : date(p.point.at), x: p.x }))
     .filter((label, i, all) => !i || label.text !== all[0].text);
   return <figure className="lp-graph" data-mode={graph.mode} data-density={points.length <= 7 ? "sparse" : "dense"} aria-label={`Solo/Duo LP over the last 30 days. Peak ${peak.tier} ${peak.division} ${peak.lp} LP.`}>
-    <Journey graph={graph} node={active ?? last} scrubbing={!!active} />
+    <Journey graph={graph} node={active ?? last} scrubbing={!!active} stale={stale} />
     <div className="lp-graph-well">
       <div ref={plotRef} className="lp-graph-plot" tabIndex={0} role="group" aria-label="Recorded LP history. Use Left and Right arrows to explore, Home and End to jump, Escape to dismiss."
         onPointerMove={pick} onPointerLeave={() => show(null)} onFocus={() => show(points.length - 1)} onBlur={() => show(null)} onKeyDown={move}>

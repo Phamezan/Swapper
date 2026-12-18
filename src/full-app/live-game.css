@@ -70,12 +70,13 @@
 .lg-lane-none { width: 16px; height: 16px; flex: none; border-radius: 4px; background: var(--ui-surface-3); }
 
 .lg-player { display: flex; align-items: center; gap: 10px; }
+.lg-name { flex: 1 1 auto; min-width: 0; }
 .lg-portrait { position: relative; flex: none; border-radius: var(--ui-radius-sm); }
 .lg-portrait .champion-icon, .lg-portrait .champion-icon-fallback { display: block; width: 44px; height: 44px; border-radius: var(--ui-radius-sm); }
 .lg-portrait b { position: absolute; right: -4px; bottom: -4px; min-width: 18px; padding: 0 3px; border: 2px solid var(--ui-surface-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 600; line-height: 14px; text-align: center; }
-.lg-name > strong { display: flex; align-items: baseline; gap: 4px; font-size: 14px; line-height: 18px; }
-.lg-name .riot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.lg-name .riot-tag { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 400; }
+.lg-name > strong { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 14px; line-height: 18px; }
+.lg-name .riot-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-name .riot-tag { flex: none; overflow: visible; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 400; white-space: nowrap; }
 .lg-player-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
 .lg-you { flex: none; padding: 0 5px; border: 1px solid var(--ui-brand-line); border-radius: 4px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: var(--ui-caption); font-style: normal; font-weight: 550; line-height: 1.35; }
 .lg-name .lg-hidden-name { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-style: italic; }
@@ -93,7 +94,8 @@
 .lg-rank strong { display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
 .lg-rank strong b { color: var(--ui-text-2); font-size: var(--ui-caption); font-weight: 500; }
 .lg-row :is(.lg-rank-record, .lg-form small, .lg-oncha small, .lg-live small) { display: flex; align-items: center; gap: 8px; }
-.lg-flex-badge { flex: none; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-2); line-height: 1.4; }
+.lg-rank-record { flex-wrap: wrap; row-gap: 2px; }
+.lg-flex-badge { flex: none; max-width: 100%; overflow: hidden; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .lg-rank.is-unranked strong { color: var(--ui-text-3); font-weight: 500; }
 
 /* Win-rate micro bar under every rate so the table scans without reading numbers. */
@@ -137,10 +139,11 @@
 
 /* Mid widths: the lane keeps its icon, the loadout folds into a 2 by 2 block. */
 @container (max-width: 1180px) {
-  .lg-cols, .lg-row { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) 88px minmax(100px, 1fr); gap: 10px; padding-left: 12px; padding-right: 12px; }
+  .lg-cols, .lg-row { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) 88px minmax(100px, 1fr); gap: 10px 12px; padding-left: 12px; padding-right: 12px; }
   .is-pregame :is(.lg-cols, .lg-row) { --lg-columns: 24px minmax(170px, 1.5fr) 52px minmax(140px, 1.1fr) minmax(84px, .8fr) minmax(84px, .8fr) minmax(120px, 1fr); }
   .lg-cols > .lg-lane { visibility: hidden; }
   .lg-row .lg-lane strong { display: none; }
+  .lg-row .lg-flex-badge { display: none; }
   .lg-loadout { flex-direction: column; gap: 3px; }
 }
 /* Narrow: each row becomes a small card. */
@@ -163,6 +166,7 @@
 .lg-profile-head > img:not(.champion-icon) { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: .28; mask-image: linear-gradient(transparent, #000 10%, #000 40%, transparent); }
 .lg-profile-head .champion-icon, .lg-profile-head .champion-icon-fallback { width: 52px; height: 52px; border-radius: var(--ui-radius-sm); }
 .lg-profile-head h2 { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 18px; font-weight: 600; }
+.lg-profile-head .lg-hidden-name { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-style: italic; }
 .lg-profile-head .riot-tag { color: var(--ui-text-3); font-size: 13px; font-weight: 400; }
 .lg-profile-head p { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; color: var(--ui-text-2); font-size: var(--ui-label); }
 :where(.dash-scope) .lg-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: rgb(0 0 0 / .35); color: var(--ui-text-2); }
