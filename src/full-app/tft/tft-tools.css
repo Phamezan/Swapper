@@ -104,6 +104,7 @@
 .tool-table tbody tr:last-child > * { border-bottom: 0; }
 .tool-table tr[data-selected="true"] > * { background: var(--ui-brand-tint); }
 .tool-table tr[data-selected="true"] > :first-child { box-shadow: inset 2px 0 var(--ui-brand); }
+.tool-table tr[data-selected="true"] > td[data-cost] { color: var(--ui-text-1); }
 .tool-code-tiers { display: inline-flex; gap: 3px; align-items: center; }
 .tool-code-legend, .tool-code-sequence ol {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0; margin: 0; list-style: none;
@@ -589,13 +590,13 @@
 .tool-odds-gold img { width: 18px; height: 18px; object-fit: contain; }
 .tool-odds-gold b { color: var(--ui-text-1); font-size: 13px; font-weight: 650; white-space: nowrap; }
 .tool-odds-gold small { grid-column: 2; color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
-.tool-odds-side .tool-results { margin-top: 12px; padding-top: 0; border-top: 0; gap: 8px; }
-.tool-odds-side .tool-results > div { padding: 11px 12px; }
-.tool-odds-side .tool-results span { font-size: 12px; font-weight: 500; }
-.tool-odds-side .tool-results strong { margin: 4px 0 9px; font-size: 28px; }
-.tool-odds-side .tool-results strong small { font-size: 14px; }
-.tool-odds-side .tool-meter { height: 3px; background: var(--ui-line-2); }
-.tool-odds-side .tool-meter i { background: var(--tool-cost-tone, var(--ui-brand)); }
+.tool-odds-target .tool-results { grid-column: 1 / -1; margin-top: 0; padding-top: 12px; gap: 8px; }
+.tool-odds-target .tool-results > div { padding: 11px 12px; }
+.tool-odds-target .tool-results span { font-size: 12px; font-weight: 500; }
+.tool-odds-target .tool-results strong { margin: 4px 0 9px; font-size: 28px; }
+.tool-odds-target .tool-results strong small { font-size: 14px; }
+.tool-odds-target .tool-results .tool-meter { height: 3px; background: var(--ui-line-2); }
+.tool-odds-target .tool-results .tool-meter i { background: var(--tool-cost-tone, var(--ui-brand)); }
 .tool-budgets-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 0 8px; }
 .tool-budgets-head h3 { color: var(--ui-text-1); font-size: 15px; font-weight: 650; }
 .tool-budgets-head small { color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }

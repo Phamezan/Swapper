@@ -1,5 +1,5 @@
 import { SOURCE_ICONS } from "./model.ts";
-import { LOOT_ICONS } from "./lootIcons.ts";
+import { COST_ICONS, LOOT_ICONS } from "./lootIcons.ts";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData.ts";
 
 export const TOOLS_PATCH = "19.1";
@@ -203,7 +203,7 @@ export const GOLDEN_EGG: RewardRow[] = [
     "icons": [
       "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
       LOOT_ICONS.duplicator,
-      "https://assets.tftacademy.com/loot/DA_FiveCost.png",
+      COST_ICONS[4],
       LOOT_ICONS.gold
     ]
   },
@@ -1175,7 +1175,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "33.3%",
         "label": "Random 2-cost",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_TwoCost.png"
+          COST_ICONS[1]
         ]
       },
       {
@@ -1196,8 +1196,8 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "33.3%",
         "label": "Random 2-cost and 3-cost",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_TwoCost.png",
-          "https://assets.tftacademy.com/loot/DA_ThreeCost.png"
+          COST_ICONS[1],
+          COST_ICONS[2]
         ]
       },
       {
@@ -1239,7 +1239,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "3 random 3-costs",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_ThreeCost.png"
+          COST_ICONS[2]
         ]
       },
       {
@@ -1247,7 +1247,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "3 gold, 2 True Damage 3-costs",
         "icons": [
           LOOT_ICONS.gold,
-          "https://assets.tftacademy.com/loot/DA_ThreeCost.png"
+          COST_ICONS[2]
         ]
       }
     ]
@@ -1262,7 +1262,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "6 gold, 2 random 3-costs",
         "icons": [
           LOOT_ICONS.gold,
-          "https://assets.tftacademy.com/loot/DA_ThreeCost.png"
+          COST_ICONS[2]
         ]
       },
       {
@@ -1310,7 +1310,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "label": "Component, random 4-cost, 4 gold",
         "icons": [
           LOOT_ICONS.component,
-          "https://assets.tftacademy.com/loot/DA_FourCost.png",
+          COST_ICONS[3],
           LOOT_ICONS.gold
         ]
       },
@@ -1348,7 +1348,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "2 random 4-costs, component, gold (amount unconfirmed)",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_FourCost.png",
+          COST_ICONS[3],
           LOOT_ICONS.component,
           LOOT_ICONS.gold
         ]
@@ -1390,7 +1390,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "20%",
         "label": "2 random 4-costs, Lucky Item Chest, completed item",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_FourCost.png",
+          COST_ICONS[3],
           LOOT_ICONS.chest,
           LOOT_ICONS.completed
         ]
@@ -1410,7 +1410,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "icons": [
           "https://assets.tftacademy.com/items/DA_TrueDamage19_Emblem.webp",
           LOOT_ICONS.component,
-          "https://assets.tftacademy.com/loot/DA_FiveCost.png"
+          COST_ICONS[4]
         ]
       },
       {
@@ -1450,7 +1450,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "2 random 5-costs, Radiant Lucky Item Chest, radiant item, Reforger",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_FiveCost.png",
+          COST_ICONS[4],
           LOOT_ICONS.radiantChest,
           LOOT_ICONS.radiant,
           LOOT_ICONS.reforger
@@ -1487,7 +1487,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "25%",
         "label": "3 random 5-costs, 10 gold, Radiant chest, 3 items, Remover",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_FiveCost.png",
+          COST_ICONS[4],
           LOOT_ICONS.gold,
           LOOT_ICONS.radiantChest,
           LOOT_ICONS.completed,
@@ -1545,7 +1545,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
           LOOT_ICONS.goldenRemover,
           LOOT_ICONS.remover,
           LOOT_ICONS.gold,
-          "https://assets.tftacademy.com/loot/DA_FiveCost.png"
+          COST_ICONS[4]
         ]
       },
       {
@@ -1582,7 +1582,7 @@ export const TRUE_DAMAGE: Checkpoint[] = [
         "chance": "50%",
         "label": "9 random 5-costs, tactician's item, Radiant Blue Buff",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_FiveCost.png",
+          COST_ICONS[4],
           "https://assets.tftacademy.com/items/DA_TacticiansCrown.webp",
           "https://assets.tftacademy.com/items/DA_BlueBuffRadiant.webp"
         ]
@@ -1627,8 +1627,8 @@ export const EIGHT_BIT: Checkpoint[] = [
         "chance": "",
         "label": "Random 5-cost and 4-cost",
         "icons": [
-          "https://assets.tftacademy.com/loot/DA_FiveCost.png",
-          "https://assets.tftacademy.com/loot/DA_FourCost.png"
+          COST_ICONS[4],
+          COST_ICONS[3]
         ]
       }
     ]

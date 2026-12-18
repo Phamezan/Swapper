@@ -6,7 +6,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { DifficultyChip } from "./TftCompDetail";
 import {
-  tierGroup,
+  tierGroup, tierLabel,
   assetName, carries, compChangeChip, planLabel, styleHint, styleIcon, traitRows, variantDiff,
   type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
@@ -45,7 +45,7 @@ function StripStats({ comp }: { comp: Comp }) {
 /** The row's own tier, for search results, which have no tier headings. */
 export function RankedTier({ comp }: { comp: Comp }) {
   const tier = tierGroup(comp);
-  return <span className="tft-ranked-tier" role="img" aria-label={tier === "X" ? "Situational tier" : `${tier} tier`}><TierCrest tier={tier} /></span>;
+  return <span className="tft-ranked-tier" role="img" aria-label={tierLabel(tier, comp.source)}><TierCrest tier={tier} /></span>;
 }
 
 export function CompChangeChip({ comp }: { comp: Comp }) {

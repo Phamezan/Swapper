@@ -21,12 +21,13 @@ import { loadPinnedComp } from "./tftGuideData";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
-  bundleQty, COST_ICONS, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
+  bundleQty, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
   FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
   PVE_GROUPS, RATING_ICONS, RATING_SOURCES, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_BAG, SHOP_COSTS, SHOP_LEVELS,
   SMEECH_ICON, TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
+import { COST_ICONS, GOLD_ICON } from "./toolIcons";
 import "./tft-comps.css";
 import "./tft-tools.css";
 
@@ -40,7 +41,6 @@ type Rating = {
 
 const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"];
 const TIER_COLORS = ["splus", "s", "a", "b", "c", "d"];
-const GOLD_ICON = "https://assets.tftacademy.com/loot/DA_GoldCoin.png";
 
 function readParam(name: string) {
   return new URLSearchParams(location.search).get(name) ?? "";
@@ -386,6 +386,13 @@ function ShopTable({ assets }: { assets: Assets | null }) {
         <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
         <Stepper label="Gold to roll" value={gold} max={100} step={2} unit="gold" icon={GOLD_ICON} onChange={setGold} />
       </div>
+      <div className="tool-results" data-cost={cost} aria-live="polite">
+        {chances.map((chance, index) => <div key={index}>
+          <span>{index + 1}+ {index === 0 ? "copy" : "copies"}</span>
+          <strong>{chance.toFixed(1)}<small>%</small></strong>
+          <div className="tool-meter" aria-hidden><i style={{ width: `${chance}%` }} /></div>
+        </div>)}
+      </div>
     </section>
 
     <div className="tool-odds-body">
@@ -414,13 +421,6 @@ function ShopTable({ assets }: { assets: Assets | null }) {
           <div><strong>{name}</strong><small>{cost}-cost</small></div>
           <span className="tool-odds-gold"><img src={GOLD_ICON} alt="" /><b>{gold} gold</b><small>{rolls} rolls</small></span>
         </header>
-        <div className="tool-results" data-cost={cost} aria-live="polite">
-          {chances.map((chance, index) => <div key={index}>
-            <span>{index + 1}+ {index === 0 ? "copy" : "copies"}</span>
-            <strong>{chance.toFixed(1)}<small>%</small></strong>
-            <div className="tool-meter" aria-hidden><i style={{ width: `${chance}%` }} /></div>
-          </div>)}
-        </div>
         <div className="tool-budgets-head"><h3>Compare budgets</h3><small>{slots} slots at {gold} gold</small></div>
         <table className="tool-table tool-budgets" aria-label="Copy odds by roll budget">
           <thead><tr><th>Roll gold</th><th>1+ copy</th><th>2+ copies</th><th>3+ copies</th></tr></thead>

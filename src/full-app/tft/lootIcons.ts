@@ -1,13 +1,14 @@
 import { STYLE_ICONS } from "./model.ts";
+import { COST_ICONS, GOLD_ICON } from "./toolIcons.ts";
+
+export { COST_ICONS };
 
 const LOOT = "https://assets.tftacademy.com/loot";
 const ITEMS = "https://assets.tftacademy.com/items";
 
-export const COST_ICONS = ["One", "Two", "Three", "Four", "Five"].map(cost => `${LOOT}/DA_${cost}Cost.png`);
-
 export const LOOT_ICONS = {
   golem: "https://assets.tftacademy.com/champions/champion_icons/TFT_BlueGolem.webp",
-  gold: `${LOOT}/DA_GoldCoin.png`,
+  gold: GOLD_ICON,
   component: `${LOOT}/DA_RandomComponent.png`,
   completed: `${LOOT}/DA_RandomCompletedItem.png`,
   radiant: `${LOOT}/DA_RandomRadiantItem.png`,

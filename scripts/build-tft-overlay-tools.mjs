@@ -69,7 +69,9 @@ function artName(id) {
 }
 const art = {};
 function icon(url) {
-  if (!url?.startsWith("https://")) return;
+  if (!url) return;
+  if (lootArt.has(url)) return lootArt.get(url);
+  if (!url.startsWith("https://")) return;
   if (url.startsWith("https://assets.tftacademy.com/loot/")) {
     const id = lootArt.get(url);
     if (!id) throw Error("Missing native loot icon for " + url);

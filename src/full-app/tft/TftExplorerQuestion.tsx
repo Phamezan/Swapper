@@ -161,6 +161,9 @@ export function TermCard({ term, question, assets, selected, unitIndex, onSwapUn
   const picks = term.kind === "unit" || term.kind === "item";
   const cost = term.kind === "unit" ? assets.champion_costs[term.id] : undefined;
   const showBody = term.kind === "unit" && !term.not;
+  const traits = term.kind === "unit" && !term.not
+    ? Object.entries(assets.champion_traits[term.id] ?? {}).filter(([id, count]) => count > 0 && assets.traits[id]).slice(0, 5)
+    : [];
   const art = term.kind === "level" ? <span className="xp-art"><img src={STYLE_ICONS.boost} alt="" /></span>
     : <CardTip label={name} card={cardFor(term.kind, term.id, assets)}>
       <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={(term.kind === "unit" ? assets.champions : term.kind === "item" ? assets.items : assets.traits)[term.id]} /></span>
@@ -178,30 +181,28 @@ export function TermCard({ term, question, assets, selected, unitIndex, onSwapUn
         }))} />}
       {term.kind === "level" && <Steps name="level" value={term.step} options={LEVELS.slice(1).map(at => ({ at, label: String(at) }))}
         onChange={step => step ? put({ ...term, step }) : onChange(dropTerm(question, term))} />}
+      {showBody && <div className="xp-unit-controls">
+        <div className="xp-unit-section">
+          <span className="xp-subhead">Star level</span>
+          <StarSteps value={term.stars} onChange={stars => put({ ...term, stars })} />
+        </div>
+        <div className="xp-unit-section">
+          <span className="xp-subhead">Held items</span>
+          <HeldSlots term={term} assets={assets} question={question} onChange={onChange} />
+          <Tooltip label="Only count boards where it holds three items">
+            <button type="button" className="xp-require" aria-pressed={term.full} onClick={() => put({ ...term, full: !term.full })}>{term.full && <Check size={12} aria-hidden />}Require 3</button>
+          </Tooltip>
+        </div>
+      </div>}
       {term.kind === "unit" && !term.not && unitIndex != null && onSwapUnit && <UnitSwap term={term} assets={assets} onSwap={id => onSwapUnit(unitIndex, id)} />}
       {term.kind !== "level" && <Tooltip label={term.not ? `Boards with ${name}` : `Boards without ${name}`}>
         <button type="button" className="xp-icon" aria-pressed={term.not} aria-label={`Boards without ${name}`} onClick={() => put({ ...term, not: !term.not })}><Ban size={14} aria-hidden /></button>
       </Tooltip>}
       <Tooltip label={`Remove ${name}`}><button type="button" className="xp-icon" aria-label={`Remove ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button></Tooltip>
     </div>
-    {showBody && <div className="xp-term-body">
-      {(() => {
-        const traits = Object.entries(assets.champion_traits[term.id] ?? {}).filter(([id, count]) => count > 0 && assets.traits[id]).slice(0, 5);
-        return traits.length > 0 && <div className="xp-unit-traits" aria-label={`${name} traits`}>{traits.map(([id, count]) =>
-          <span className="xp-unit-trait" key={id}><Art id={id} asset={assets.traits[id]} /><span>{assetName(id, assets.traits[id])}</span>{count > 1 && <small>{count}</small>}</span>)}</div>;
-      })()}
-      <div className="xp-unit-section">
-        <div className="xp-subhead"><span>Star level</span></div>
-        <StarSteps value={term.stars} onChange={stars => put({ ...term, stars })} />
-      </div>
-      <div className="xp-unit-section">
-        <div className="xp-subhead"><span>Held items</span>
-          <Tooltip label="Only count boards where it holds three items">
-            <button type="button" className="xp-require" aria-pressed={term.full} onClick={() => put({ ...term, full: !term.full })}>{term.full && <Check size={12} aria-hidden />}Require 3</button>
-          </Tooltip>
-        </div>
-        <HeldSlots term={term} assets={assets} question={question} onChange={onChange} />
-      </div>
+    {showBody && traits.length > 0 && <div className="xp-term-body">
+      <div className="xp-unit-traits" aria-label={`${name} traits`}>{traits.map(([id, count]) =>
+        <span className="xp-unit-trait" key={id}><Art id={id} asset={assets.traits[id]} /><span>{assetName(id, assets.traits[id])}</span>{count > 1 && <small>{count}</small>}</span>)}</div>
     </div>}
   </li>;
 }
