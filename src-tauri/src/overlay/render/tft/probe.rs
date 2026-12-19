@@ -776,6 +776,7 @@ fn stand_in() {
             }
             p.stats.result = Some(Ok(stats::Report {
                 games: 0, avg: 0., ranks_used: None, stale: false, rows: vec![],
+                places: [0; 8],
             }));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("no-results-{scale}-{opacity}"), &r, &p);

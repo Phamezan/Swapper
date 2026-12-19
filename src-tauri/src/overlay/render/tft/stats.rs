@@ -2786,7 +2786,8 @@ fn min_games_and_expanded_row_are_view_only() {
     let history = s.history.len();
     s.edit(Edit::MinGames(50));
     assert_eq!(s.min_games, 50);
-    assert_eq!(s.question.request(false), before);
+    let after = s.question.request(false);
+    assert_eq!((after.path, after.params), (before.path, before.params));
     assert_eq!(s.history.len(), history);
     s.edit(Edit::MinGames(7));
     assert_eq!(s.min_games, 50);

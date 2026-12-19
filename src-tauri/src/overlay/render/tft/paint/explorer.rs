@@ -516,7 +516,6 @@ impl Canvas<'_> {
             self.badge([RIGHT_X + 420, y + 8 + i as i32 * 18, 96, 18], status, None, *color)?;
         }
         y += strip_h + 8;
-        let _ = (c, status_lines, filter_open);
         // Inline catalog pickers.
         match &s.picker {
             Some(Picker::Add) => {
@@ -574,7 +573,6 @@ impl Canvas<'_> {
             None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level) => {}
         }
 
-        let _ = (c, &status_lines, filter_open);
         y += 4;
 
         let flyout_picker = matches!(

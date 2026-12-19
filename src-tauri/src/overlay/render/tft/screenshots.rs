@@ -184,6 +184,11 @@ fn render_overlay_screenshots() {
     p.act(Action::Open(Tab::Explorer), None, false);
     p.act(Action::Explore(stats::Edit::Reset), None, false);
     p.act(
+        Action::Explore(stats::Edit::Rank(stats::Rank::PlatinumPlus)),
+        None,
+        false,
+    );
+    p.act(
         Action::Explore(stats::Edit::AddUnit("DA_Kayle19".into(), Some(2))),
         None,
         false,
