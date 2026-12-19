@@ -312,6 +312,8 @@ pub(super) enum Edit {
     RemoveUnit(usize),
     /// `0` clears the star filter; `1..=3` advances the ladder as `next_step`.
     Stars(usize, u8),
+    /// Toggles the 3-item-board requirement for a unit; mirrors the app's item-count filter.
+    Full(usize, bool),
     /// Toggles the expanded detail strip of the row with this key.
     Expand(String),
     MinGames(u64),
@@ -767,6 +769,13 @@ impl Explorer {
                 if let Some(u) = q.units.get_mut(idx) {
                     // Any clears; exact star -> that star or more -> any, as `StarSteps`/`nextStep` in explorerQuery.ts.
                     u.stars = if n == 0 { None } else { next_step(u.stars, n) };
+                } else {
+                    return;
+                }
+            }
+            Edit::Full(idx, full) => {
+                if let Some(u) = q.units.get_mut(idx) {
+                    u.full = full;
                 } else {
                     return;
                 }
@@ -2749,4 +2758,27 @@ fn min_games_and_expanded_row_are_view_only() {
     assert_eq!(s.min_games, 10);
     s.edit(Edit::Reset);
     assert_eq!(s.min_games, DEFAULT_MIN_GAMES);
+}
+
+#[test]
+fn item_count_switches_between_any_and_three_item_boards() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert!(s.question.units[0].full);
+    assert!(s
+        .question
+        .request(false)
+        .params
+        .contains(&("unit_tier_numitems_unique".into(), "DA_Kayle19-1_2_3".into())));
+    s.edit(Edit::Full(0, false));
+    assert!(!s.question.units[0].full);
+    assert!(s
+        .question
+        .request(false)
+        .params
+        .contains(&("unit_tier_numitems_unique".into(), "DA_Kayle19-1_2_.*".into())));
+    s.edit(Edit::Full(0, true));
+    assert!(s.question.units[0].full);
+    s.edit(Edit::Full(9, false));
+    assert!(s.question.units[0].full);
 }
