@@ -438,13 +438,13 @@ async fn cache_checks_ttl_and_serves_stale_on_network_failure() {
         .contains("offline"));
 
     cache
-        .load(&path, false, 100, async { Ok(7u32) })
+        .load(&path, false, 100, async { Ok::<u32, String>(7u32) })
         .await
         .unwrap();
     let never_fetch = async { panic!("fresh cache fetched again") };
     assert_eq!(
         cache
-            .load::<u32>(&path, false, 100 + cache::TTL - 1, never_fetch)
+            .load::<u32, String>(&path, false, 100 + cache::TTL - 1, never_fetch)
             .await
             .unwrap(),
         7
@@ -464,7 +464,7 @@ async fn cache_checks_ttl_and_serves_stale_on_network_failure() {
     assert!(cache.load(&path, true, 101, offline()).await.is_err());
     assert_eq!(
         cache
-            .load(&path, true, 101, async { Ok(8u32) })
+            .load(&path, true, 101, async { Ok::<u32, String>(8u32) })
             .await
             .unwrap(),
         8
@@ -1069,7 +1069,7 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
             &dir,
             false,
             1_000,
-            async { Err("404 Not Found".into()) },
+            async { Err::<Value, String>("404 Not Found".into()) },
         ))
         .unwrap();
     assert!(!bundled.stale);
@@ -1087,7 +1087,7 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
     }]);
     let fetched = rt
         .block_on(super::experimental_comps_with(&dir, true, 2_000, async {
-            Ok(payload)
+            Ok::<Value, String>(payload)
         }))
         .unwrap();
     assert!(!fetched.stale);
@@ -1098,7 +1098,7 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
             &dir,
             false,
             2_000 + super::cache::TTL + 1,
-            async { Err("offline".into()) },
+            async { Err::<Value, String>("offline".into()) },
         ))
         .unwrap();
     assert!(stale_cached.stale);
@@ -1453,7 +1453,7 @@ fn bamboo_history_badges_new_comps_and_tier_moves() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let parse = |fixture: &Value| parse::bamboo(fixture, &catalog).unwrap().0;
     let load = |comps: Vec<Comp>, now| {
-        rt.block_on(super::bamboo_comps_with(&root, false, now, async { Ok((comps, vec![], Default::default())) }))
+        rt.block_on(super::bamboo_comps_with(&root, false, now, async { Ok::<_, String>((comps, vec![], Default::default())) }))
             .unwrap()
             .data
             .comps
@@ -1796,7 +1796,7 @@ fn old_bamboo_cache_file_is_ignored() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let loaded = rt
         .block_on(super::bamboo_comps_with(&root, false, 1_000, async {
-            Ok((comps, vec![], Default::default()))
+            Ok::<_, String>((comps, vec![], Default::default()))
         }))
         .unwrap();
     assert!(loaded.data.comps.iter().any(|comp| comp.id == "bamboo:jaxbodyguards"));

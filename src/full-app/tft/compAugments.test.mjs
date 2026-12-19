@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  augmentCount, augmentDescription, groupCompAugments, rarityOf, tierLetter, tierRank, topCompAugments, totalCompAugments,
+  augmentCount, augmentDescription, augmentIdentity, groupCompAugments, rarityOf, tierLetter, tierRank, topCompAugments, totalCompAugments,
 } from "./compAugments.ts";
 
 const assets = {
@@ -39,6 +39,17 @@ test("descriptions come from the augment asset, cleaned to one line", () => {
   assert.equal(augmentDescription(assets.DA_SilverA), "Gain 25% Attack Speed.");
   assert.equal(augmentDescription(assets.DA_GoldA), "Gain a Tear. Also gain 2 gold.");
   assert.equal(augmentDescription(undefined), "");
+});
+
+test("augment identity separates rarity, effect text, art and missing-art fallbacks", () => {
+  const base = { name: "Branching Out", icon_url: "out.webp", tier: 2, description: "Gain 1 gold." };
+  assert.equal(augmentIdentity("A", { ...base }), augmentIdentity("B", { ...base }));
+  assert.notEqual(augmentIdentity("A", { ...base }), augmentIdentity("A", { ...base, tier: 3 }));
+  assert.notEqual(augmentIdentity("A", { ...base }), augmentIdentity("A", { ...base, description: "Gain 2 gold." }));
+  assert.notEqual(augmentIdentity("A", { ...base }), augmentIdentity("A", { ...base, icon_url: "other.webp" }));
+  const missing = { ...base, icon_url: null };
+  assert.notEqual(augmentIdentity("A", missing), augmentIdentity("B", missing));
+  assert.equal(augmentIdentity("A", missing), augmentIdentity("A", { ...missing }));
 });
 
 test("augments group by rarity and sort by the selected source, unrated last", () => {

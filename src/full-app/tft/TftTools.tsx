@@ -19,6 +19,7 @@ import { BambooCredit } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, breakpointTone, orderedBoardUnits, tierLabel, type Assets, type Comp, type Source, type Tier } from "./model";
+import { augmentIdentity } from "./compAugments";
 import { loadPinnedComp } from "./tftGuideData";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
@@ -519,7 +520,20 @@ function AugmentList({ augments, matches, data }: {
   // A searched augment shows even when this source does not rate it.
   const picked = [...matches ?? []][0]?.slice("augment-".length);
   useEffect(() => { if (rows && picked) reveal(augmentId(picked)); }, [rows, picked]);
-  const ids = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
+  const rawIds = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
+  const displayKey = (id: string) => augmentIdentity(id, augments[id]);
+  const pickedKey = picked ? displayKey(picked) : null;
+  const seen = new Set<string>();
+  const deduped = rawIds.filter(id => {
+    if (id === picked) return false;
+    const key = displayKey(id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const ids = picked && rawIds.includes(picked)
+    ? [picked, ...deduped.filter(id => displayKey(id) !== pickedKey)]
+    : deduped;
   const groups = TIER_ORDER.map(tier => ({ tier, ids: ids.filter(id => (mine.get(id)?.tier ?? "X").toUpperCase() === tier) }));
   const ratings = new Map<string, Rating[]>();
   for (const row of rows ?? []) {

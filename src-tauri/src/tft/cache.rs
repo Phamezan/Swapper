@@ -5,6 +5,24 @@ use tokio::sync::Mutex;
 
 pub(super) const TTL: u64 = 6 * 60 * 60;
 
+/// Cache results keep the caller's error type so terminal/retryable network
+/// errors survive stale-fallback handling.
+pub(super) trait CacheError: From<String> + std::fmt::Display {
+    fn with_context(self, message: String) -> Self;
+}
+
+impl CacheError for String {
+    fn with_context(self, message: String) -> Self {
+        format!("{self}. {message}")
+    }
+}
+
+impl CacheError for super::TftError {
+    fn with_context(self, message: String) -> Self {
+        self.context(message)
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Entry<T> {
     pub fetched_at: u64,
@@ -39,23 +57,23 @@ impl Cache {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
     }
 
-    pub(super) async fn load<T: DeserializeOwned + Serialize>(
+    pub(super) async fn load<T: DeserializeOwned + Serialize, E: CacheError>(
         &self,
         root: &Path,
         refresh: bool,
         now: u64,
-        fetch: impl Future<Output = Result<T, String>>,
-    ) -> Result<T, String> {
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, E> {
         Ok(self.load_entry(root, refresh, now, fetch).await?.data)
     }
 
-    pub(super) async fn load_entry<T: DeserializeOwned + Serialize>(
+    pub(super) async fn load_entry<T: DeserializeOwned + Serialize, E: CacheError>(
         &self,
         root: &Path,
         refresh: bool,
         now: u64,
-        fetch: impl Future<Output = Result<T, String>>,
-    ) -> Result<Entry<T>, String> {
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<Entry<T>, E> {
         let _guard = self.lock.lock().await;
         let path = root.join(self.file);
         let cached: Option<Entry<T>> = self.peek(root);
@@ -73,7 +91,7 @@ impl Cache {
         // `tftGuideData.ts`).
         let fetched = match fetch.await {
             Ok(data) if is_empty_data(&data) => {
-                Err(format!("Empty {} data from network", self.file))
+                Err(E::from(format!("Empty {} data from network", self.file)))
             }
             other => other,
         };
@@ -84,12 +102,14 @@ impl Cache {
                     data,
                     stale: false,
                 };
-                save_json(&path, &entry)?;
+                save_json(&path, &entry).map_err(|error| E::from(error))?;
                 Ok(entry)
             }
             Err(error) if !refresh => cached
                 .map(|entry| Entry { stale: true, ..entry })
-                .ok_or_else(|| format!("{error}. No cached {} data available.", self.file)),
+                .ok_or_else(|| {
+                    error.with_context(format!("No cached {} data available.", self.file))
+                }),
             Err(error) => Err(error),
         }
     }
@@ -146,13 +166,13 @@ mod tests {
         assert!(!root.join("test.json").exists());
 
         let filled: Vec<u32> = runtime.block_on(cache.load(
-            &root, false, 100, async { Ok(vec![1, 2]) },
+            &root, false, 100, async { Ok::<_, String>(vec![1, 2]) },
         )).unwrap();
         assert_eq!(filled, vec![1, 2]);
 
         // Past the TTL, an empty fetch falls back to the saved data instead of replacing it.
         let stale: Vec<u32> = runtime.block_on(cache.load(
-            &root, false, 200, async { Ok(vec![]) },
+            &root, false, 200, async { Ok::<_, String>(vec![]) },
         )).unwrap();
         assert_eq!(stale, vec![1, 2]);
 
@@ -162,9 +182,18 @@ mod tests {
         ));
         assert!(refreshed.is_err());
         let kept: Vec<u32> = runtime.block_on(cache.load(
-            &root, false, 10_000, async { Err("offline".into()) },
+            &root, false, 10_000, async { Err::<Vec<u32>, String>("offline".into()) },
         )).unwrap();
         assert_eq!(kept, vec![1, 2]);
+
+        let terminal: Result<Vec<u32>, super::super::TftError> = runtime.block_on(cache.load(
+            &root, true, 200, async { Err(super::super::TftError::from(super::super::FetchError::Status(404))) },
+        ));
+        assert!(!terminal.unwrap_err().retryable());
+        let transient: Result<Vec<u32>, super::super::TftError> = runtime.block_on(cache.load(
+            &root, true, 200, async { Err(super::super::TftError::from(super::super::FetchError::Status(503))) },
+        ));
+        assert!(transient.unwrap_err().retryable());
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -55,7 +55,7 @@ impl Canvas<'_> {
         self.text([23, 44, w, 42], title, 17, true, INK, false)?;
         let badge_x = 23 + w + 6;
         let max_badge = (mode_left - 4 - badge_x).max(0);
-        if !smeech && p.pin_failed {
+        if !smeech && p.reset_pin_failed {
             if max_badge >= 16 {
                 self.label([badge_x, 44, max_badge, 42], "Could not reset pin", 12, 0xffffaba4, false)?;
             }

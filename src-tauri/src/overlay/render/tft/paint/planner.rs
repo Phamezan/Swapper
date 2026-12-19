@@ -498,9 +498,48 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    fn placed_board(
+        units: &[Unit],
+        main: Option<&str>,
+        catalog: Option<&crate::tft::model::Catalog>,
+    ) -> Option<Vec<Unit>> {
+        if !units.iter().any(|u| u.board_index.is_some_and(|i| i < 28)) {
+            return None;
+        }
+        let mut team = units.to_vec();
+        for unit in &mut team {
+            if unit.board_index.is_some_and(|i| i >= 28) {
+                unit.board_index = None;
+            }
+        }
+        if team.iter().any(|u| u.board_index.is_none()) {
+            crate::tft::auto_place(&mut team, main, catalog);
+        }
+        Some(team)
+    }
+
+    fn board_details(&mut self, center: i32, y: i32, units: &[Unit], small: bool) {
+        let (w, step) = if small { (37, 39) } else { (49, 48) };
+        let origin = center - (w + 3) * 15 / 4;
+        for unit in units {
+            let Some(i) = unit.board_index.filter(|&i| i < 28) else { continue };
+            let row = i as i32 / 7;
+            let b = [
+                origin + (i as i32 % 7) * (w + 3) + (row % 2) * (w + 3) / 2,
+                y + row * step,
+                w,
+                step,
+            ];
+            let _ = self.hit(b, Detail(unit.api_name.clone()));
+        }
+    }
+
     pub(super) fn guide(&mut self, g: &Comp, y: i32, show_final: bool) -> Result<(), String> {
+        const BOARD_H: i32 = 160;
+        const GUIDE_STEP: i32 = 40;
         enum Row<'a> {
             Title(&'static str),
+            Board(&'static str, Vec<Unit>),
             Units(&'a [Unit]),
             Parts(&'a [String], usize),
             Augments(&'a [String]),
@@ -510,12 +549,24 @@ impl Canvas<'_> {
         }
         let mut lines = Vec::new();
         if show_final && !g.units.is_empty() {
-            lines.push((Row::Title("Final board"), 28));
-            for group in g.units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            if let Some(team) =
+                Self::placed_board(&g.units, g.main_champion.as_deref(), self.panel.catalog.as_ref())
+            {
+                lines.push((Row::Board("Final board", team), 28 + BOARD_H));
+            } else {
+                lines.push((Row::Title("Lineup"), 28));
+                for group in g.units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            }
         }
         if !g.early_units.is_empty() {
-            lines.push((Row::Title("Early board"), 28));
-            for group in g.early_units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            if let Some(team) =
+                Self::placed_board(&g.early_units, g.main_champion.as_deref(), self.panel.catalog.as_ref())
+            {
+                lines.push((Row::Board("Early board", team), 28 + BOARD_H));
+            } else {
+                lines.push((Row::Title("Early lineup"), 28));
+                for group in g.early_units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            }
         }
         if !g.carousel.is_empty() {
             lines.push((Row::Title("Carousel priority"), 28));
@@ -542,54 +593,66 @@ impl Canvas<'_> {
                 lines.push((Row::Tip(if i == 0 { &tip.stage } else { "" }, line), 20));
             }
         }
-        let mut room = self.height - y - 6;
-        let visible = lines
-            .iter()
-            .rev()
-            .take_while(|(_, h)| {
-                room -= *h;
-                room >= 0
-            })
-            .count();
-        let start = self.scroll_start(y, lines.len(), visible);
-        let mut top = y;
-        for (row, h) in lines.into_iter().skip(start) {
-            if top + h > self.height - 6 { break; }
-            match row {
-                Row::Title(title) => {
-                    self.fill([13, top, 400, 1], LINE)?;
-                    self.text([13, top, 396, h], title, 13, true, MUTED, false)?;
+        let content_h: i32 = lines.iter().map(|(_, height)| *height).sum();
+        let scroll_y = self.scroll_pixels(y, content_h, GUIDE_STEP);
+        let bottom = self.height - 6;
+        let viewport_top = y;
+        self.clip_scroll(y, bottom, |canvas| {
+            let mut top = y - scroll_y;
+            for (row, height) in lines {
+                if top + height > viewport_top && top < bottom {
+                    match row {
+                        Row::Title(title) => {
+                            canvas.fill([13, top, 400, 1], LINE)?;
+                            canvas.text([13, top, 396, height], title, 13, true, MUTED, false)?;
+                        }
+                        Row::Board(title, team) => {
+                            let board_top = top + 28;
+                            let sticky = top < viewport_top && board_top + BOARD_H > viewport_top;
+                            if !sticky {
+                                canvas.fill([13, top, 400, 1], LINE)?;
+                                canvas.text([13, top, 396, 28], title, 13, true, MUTED, false)?;
+                            }
+                            canvas.board(213, board_top, &team, false, true)?;
+                            canvas.board_details(213, board_top, &team, true);
+                            if sticky {
+                                canvas.fill([13, viewport_top, 400, 28], BASE)?;
+                                canvas.fill([13, viewport_top, 400, 1], LINE)?;
+                                canvas.text([13, viewport_top, 396, 28], title, 13, true, MUTED, false)?;
+                            }
+                        }
+                        Row::Units(units) => for (i, u) in units.iter().enumerate() {
+                            let b = [13+i as i32*45, top+2, 38, 42];
+                            let hot = canvas.hit(b, Detail(u.api_name.clone()));
+                            canvas.portrait(b, &u.api_name, hot)?;
+                        },
+                        Row::Parts(ids, offset) => for (i, id) in ids.iter().enumerate() {
+                            let x = 13+i as i32*49;
+                            canvas.label([x, top, 16, 30], &(offset+i+1).to_string(), 12, SAGE, true)?;
+                            let b = [x+17, top+2, 26, 26];
+                            canvas.hit(b, Detail(id.clone()));
+                            canvas.icon(b, id)?;
+                        },
+                        Row::Augments(ids) => for (i, id) in ids.iter().enumerate() {
+                            let x = 13+i as i32*200;
+                            canvas.hit([x, top, 198, 29], Detail(id.clone()));
+                            canvas.icon([x, top+2, 24, 24], id)?;
+                            canvas.label([x+30, top, 166, 28], name(canvas.panel, id), 12, INK, false)?;
+                        },
+                        Row::Divider => canvas.fill([13, top+7, 400, 1], 0x20ffffff)?,
+                        Row::Note(text) => {
+                            canvas.label([13, top, 396, height], &text, 13, INK, false)?;
+                        }
+                        Row::Tip(stage, text) => {
+                            if !stage.is_empty() { canvas.badge([13, top, 72, height], stage, None, GOLD)?; }
+                            canvas.label([88, top, 322, height], &text, 13, INK, false)?;
+                        }
+                    }
                 }
-                Row::Units(units) => for (i, u) in units.iter().enumerate() {
-                    let b = [13+i as i32*45, top+2, 38, 42];
-                    let hot = self.hit(b, Detail(u.api_name.clone()));
-                    self.portrait(b, &u.api_name, hot)?;
-                },
-                Row::Parts(ids, offset) => for (i, id) in ids.iter().enumerate() {
-                    let x = 13+i as i32*49;
-                    self.label([x, top, 16, 30], &(offset+i+1).to_string(), 12, SAGE, true)?;
-                    let b = [x+17, top+2, 26, 26];
-                    self.hit(b, Detail(id.clone()));
-                    self.icon(b, id)?;
-                },
-                Row::Augments(ids) => for (i, id) in ids.iter().enumerate() {
-                    let x = 13+i as i32*200;
-                    self.hit([x, top, 198, 29], Detail(id.clone()));
-                    self.icon([x, top+2, 24, 24], id)?;
-                    self.label([x+30, top, 166, 28], name(self.panel, id), 12, INK, false)?;
-                },
-                Row::Divider => self.fill([13, top+7, 400, 1], 0x20ffffff)?,
-                Row::Note(text) => {
-                    self.label([13, top, 396, h], &text, 13, INK, false)?;
-                }
-                Row::Tip(stage, text) => {
-                    if !stage.is_empty() { self.badge([13, top, 72, h], stage, None, GOLD)?; }
-                    self.label([88, top, 322, h], &text, 13, INK, false)?;
-                }
+                top += height;
             }
-            top += h;
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 
@@ -737,6 +800,18 @@ mod tests {
         p.kind = Some(1);
         assert_eq!(comp_augment_rows(&p, &ids), [(Some("A"), 1, "a"), (None, 1, "none")]);
     }
+    #[test]
+    fn placed_board_keeps_positions_and_places_missing() {
+        let positioned = [
+            Unit { api_name: "a".into(), stars: Some(2), items: vec![], board_index: Some(5) },
+            Unit { api_name: "b".into(), stars: None, items: vec![], board_index: None },
+        ];
+        let team = Canvas::placed_board(&positioned, Some("b"), None).unwrap();
+        assert_eq!(team[0].board_index, Some(5));
+        assert!(team[1].board_index.is_some());
+        assert!(Canvas::placed_board(&[Unit { api_name: "a".into(), stars: None, items: vec![], board_index: None }], None, None).is_none());
+    }
+
     #[test]
     fn strongest_metal_first() {
         let mut tones = [1, 3, 4, 5, 6];

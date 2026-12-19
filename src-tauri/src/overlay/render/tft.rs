@@ -1261,11 +1261,31 @@ impl Input {
                     self.wheel += (m.wParam >> 16) as i16 as i32;
                     let steps = self.wheel / 120;
                     self.wheel %= 120;
-                    if steps != 0 && self.scroll_limit > 0 {
-                        p.scroll(-steps as isize, self.scroll_limit);
-                        p.detail = None;
-                        self.hover = None;
-                        dirty = true;
+                    if steps != 0 {
+                        let drawer_limit = self.hits.iter().rev().find_map(|([l, t, w, h], action)| match action {
+                            Action::DrawerScroll(limit)
+                                if cursor_x >= *l && cursor_x < *l + *w && cursor_y >= *t && cursor_y < *t + *h =>
+                            {
+                                Some(*limit)
+                            }
+                            _ => None,
+                        });
+                        let moved = match drawer_limit {
+                            Some(limit) if limit > 0 => {
+                                p.scroll_item_start(-steps as isize, limit);
+                                true
+                            }
+                            _ if self.scroll_limit > 0 => {
+                                p.scroll(-steps as isize, self.scroll_limit);
+                                true
+                            }
+                            _ => false,
+                        };
+                        if moved {
+                            p.detail = None;
+                            self.hover = None;
+                            dirty = true;
+                        }
                     }
                 } else if m.hwnd == hwnd
                     && matches!(m.message, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP)
@@ -1683,6 +1703,16 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         let r = renderer.as_mut().unwrap();
         let previous = panel.comp_detail.clone();
         dirty |= input.poll(r.hwnd, &mut panel, game);
+        if let Some(target) = panel.take_feed_retry() {
+            dirty = true;
+            if target == plan::RetryTarget::Catalog {
+                tauri::async_runtime::spawn(data::load(tx.clone()));
+            } else if let Some(catalog) = panel.catalog.clone() {
+                tauri::async_runtime::spawn(data::retry_feed(tx.clone(), catalog, target));
+            } else {
+                tauri::async_runtime::spawn(data::load(tx.clone()));
+            }
+        }
         if panel.comp_detail != previous {
             if let Some(id) = panel.comp_detail.clone().filter(|id| id.starts_with("lacasita:")) {
                 let tx = tx.clone();
