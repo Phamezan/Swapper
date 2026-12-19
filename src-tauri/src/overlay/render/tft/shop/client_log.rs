@@ -108,6 +108,9 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
     let (stamp, rest) = line.strip_prefix('[')?.split_once(']')?;
     let (_, body) = rest.strip_prefix('[')?.split_once("]TFT:")?;
     let event = if body.contains("TFTAudioEventSubsystem:") {
+        if !body.trim_start().starts_with("[Client] ") {
+            return None;
+        }
         if body.contains("[Audio.Event.VO.Unit.Purchase]") && body.contains("[AC_VO_Action_Shop]") {
             Event::Purchase(unit(body))
         } else {
@@ -142,25 +145,44 @@ fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
     Ok((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
 }
 
-/// The match the log already named: what was playing before this tail started.
-fn last_match(mut log: impl BufRead) -> Option<String> {
-    let (mut line, mut found) = (Vec::new(), None);
+/// The current match section: last match id and the user's star-ups after its
+/// first join line. Replayed when the overlay attaches or reattaches mid-match.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Replay {
+    match_id: Option<String>,
+    stars: Vec<(String, u8)>,
+}
+
+fn replay_match(mut log: impl BufRead) -> Replay {
+    let mut line = Vec::new();
+    let mut replay = Replay::default();
     while log.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
-        if let Some((_, Event::Match(id))) = parse(&line) { found = Some(id); }
+        if let Some((_, event)) = parse(&line) {
+            match event {
+                Event::Match(id) => {
+                    if replay.match_id.as_deref() != Some(id.as_str()) {
+                        replay.stars.clear();
+                        replay.match_id = Some(id);
+                    }
+                }
+                Event::StarUp { unit, stars } if replay.match_id.is_some() => {
+                    replay.stars.push((unit, stars));
+                }
+                _ => (),
+            }
+        }
         line.clear();
     }
-    found
+    replay
 }
 
 enum Message {
-    Reset,
-    History(String),
+    Replay { replay: Replay, reattach: bool },
     /// `delay`: line timestamp (UTC) to the tail reading it, in ms.
     Event { event: Event, delay: i64, read: Instant },
 }
 
-fn message(line: Option<(NaiveDateTime, Event)>) -> Message {
-    let Some((stamp, event)) = line else { return Message::Reset };
+fn message((stamp, event): (NaiveDateTime, Event)) -> Message {
     let delay = Utc::now().signed_duration_since(stamp.and_utc()).num_milliseconds();
     Message::Event { event, delay, read: Instant::now() }
 }
@@ -174,13 +196,18 @@ struct Tail {
 }
 
 impl Tail {
-    /// The first read skips to the end and returns only the last match id before it.
-    fn poll(&mut self, path: &Path, mut on_line: impl FnMut(Option<(NaiveDateTime, Event)>)) -> io::Result<Option<String>> {
+    /// The first read skips live history but replays the current match's star-ups.
+    fn poll(
+        &mut self,
+        path: &Path,
+        mut on_line: impl FnMut((NaiveDateTime, Event)),
+        mut on_replay: impl FnMut(Replay, bool),
+    ) -> io::Result<()> {
         let mut file = match OpenOptions::new().read(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).open(path)
         {
             Ok(file) => file,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e),
         };
         let id = file_id(&file)?;
@@ -188,16 +215,20 @@ impl Tail {
         if self.id.is_none() {
             self.offset = len;
             self.id = Some(id);
-            return Ok(last_match(BufReader::new(file.take(len))));
+            on_replay(replay_match(BufReader::new(file.take(len))), false);
+            return Ok(());
         }
         if self.id != Some(id) || len < self.offset {
             self.id = Some(id);
             self.offset = 0;
             self.line.clear();
             self.discard = false;
-            on_line(None);
+            file.seek(SeekFrom::Start(0))?;
+            let replay = replay_match(BufReader::new(&file));
+            file.seek(SeekFrom::Start(0))?;
+            on_replay(replay, true);
         }
-        if len <= self.offset { return Ok(None); }
+        if len <= self.offset { return Ok(()); }
         file.seek(SeekFrom::Start(self.offset))?;
         let mut bytes = [0; 64 * 1024];
         let n = file.read(&mut bytes)?;
@@ -207,7 +238,7 @@ impl Tail {
             if !self.discard && self.line.len() + piece.len() <= MAX_LINE {
                 self.line.extend_from_slice(piece);
                 if ends {
-                    if let Some(event) = parse(&self.line) { on_line(Some(event)); }
+                    if let Some(event) = parse(&self.line) { on_line(event); }
                 }
             } else {
                 self.discard = true;
@@ -217,7 +248,7 @@ impl Tail {
                 self.discard = false;
             }
         }
-        Ok(None)
+        Ok(())
     }
 }
 
@@ -276,12 +307,11 @@ impl ClientLog {
             let mut tail = Tail::default();
             loop {
                 let mut disconnected = false;
-                let history = tail.poll(&path, |line| {
+                let _ = tail.poll(&path, |line| {
                     disconnected |= matches!(tx.try_send(message(line)), Err(TrySendError::Disconnected(_)));
+                }, |replay, reattach| {
+                    disconnected |= matches!(tx.try_send(Message::Replay { replay, reattach }), Err(TrySendError::Disconnected(_)));
                 });
-                if let Ok(Some(id)) = history {
-                    disconnected |= matches!(tx.try_send(Message::History(id)), Err(TrySendError::Disconnected(_)));
-                }
                 if disconnected || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
                 }
@@ -295,24 +325,28 @@ impl ClientLog {
         let (stop, _) = mpsc::channel();
         let (tx, messages) = mpsc::sync_channel(64);
         // Like the tail, skip lines that carry no event.
-        for event in lines.iter().filter_map(|line| parse(line.as_bytes())) { tx.send(message(Some(event))).unwrap(); }
+        for event in lines.iter().filter_map(|line| parse(line.as_bytes())) { tx.send(message(event)).unwrap(); }
         Self { _stop: stop, messages, scouting_since: None, choosing_since: None }
     }
 
     pub(in super::super) fn poll(&mut self) -> Update {
         let mut update = Update::default();
         let now = Instant::now();
+        let mut replayed_id: Option<String> = None;
         for message in self.messages.try_iter() {
             let (event, delay, read) = match message {
                 Message::Event { event, delay, read } => (event, delay, read),
-                Message::History(id) => {
-                    update.seen = Some(id);
-                    continue;
-                }
-                Message::Reset => {
-                    update = Update { delays: update.delays, joined: update.joined, seen: update.seen, ..Update::default() };
-                    self.scouting_since = None;
-                    self.choosing_since = None;
+                Message::Replay { replay, reattach } => {
+                    if reattach {
+                        update = Update { delays: update.delays, seen: update.seen, ..Update::default() };
+                        self.scouting_since = None;
+                        self.choosing_since = None;
+                    }
+                    if let Some(id) = replay.match_id {
+                        if reattach { update.joined = Some(id.clone()); } else { update.seen = Some(id.clone()); }
+                        replayed_id = Some(id);
+                    }
+                    update.stars.extend(replay.stars);
                     continue;
                 }
             };
@@ -333,10 +367,16 @@ impl ClientLog {
                 }
                 Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => update.stars.push((unit, stars)),
                 Event::Match(id) if age <= MAX_STATE_AGE => {
-                    update.stars.clear();
+                    if replayed_id.as_deref() != Some(id.as_str()) {
+                        update.stars.clear();
+                    }
                     update.joined = Some(id);
                 }
-                Event::Match(id) => update.seen = Some(id),
+                Event::Match(id) => {
+                    if replayed_id.as_deref() != Some(id.as_str()) {
+                        update.seen = Some(id);
+                    }
+                }
                 Event::Augment(phase) if age <= MAX_PHASE_AGE => {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
@@ -369,12 +409,12 @@ pub(in super::super) fn line(age_ms: i64, body: &str) -> String {
 
 #[cfg(test)]
 pub(super) fn buy(unit: &str) -> String {
-    format!("Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.Purchase] x[TFTCharacter_2147234722 {{{unit}}}] x Event[A_VO_Purchase_Cue] x [AC_VO_Action_Shop]")
+    format!("[Client] Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.Purchase] x[TFTCharacter_2147234722 {{{unit}}}] x Event[A_VO_Purchase_Cue] x [AC_VO_Action_Shop]")
 }
 
 #[cfg(test)]
 pub(in super::super) fn star_up(unit: &str, stars: u8) -> String {
-    format!("Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.StarUp.{stars}Star] x[TFTCharacter_2147234722 {{{unit}}}] x")
+    format!("[Client] Log: TFTAudioEventSubsystem: x[Audio.Event.VO.Unit.StarUp.{stars}Star] x[TFTCharacter_2147234722 {{{unit}}}] x")
 }
 
 #[cfg(test)]
@@ -400,7 +440,7 @@ mod tests {
             assert_eq!(event(&star_up("DA_Ahri19", stars)), Some(Event::StarUp { unit: "DA_Ahri19".into(), stars }));
         }
         // Real StarUp lines use Actor[...] and some skinned units use BP_* actors.
-        let real = "Log: TFTAudioEventSubsystem: [Audio.Event.VO.Unit.StarUp.2Star] Actor[TFTCharacter_2147304650 {DA_Viego19}] x Event[A_VO_StarUp_2_Cue] x";
+        let real = "[Client] Log: TFTAudioEventSubsystem: [Audio.Event.VO.Unit.StarUp.2Star] Actor[TFTCharacter_2147304650 {DA_Viego19}] x Event[A_VO_StarUp_2_Cue] x";
         assert_eq!(event(real), Some(Event::StarUp { unit: "DA_Viego19".into(), stars: 2 }));
         let skinned = real
             .replace("TFTCharacter_2147304650", "BP_Yorick_Skin21_C_2147327124")
@@ -408,6 +448,7 @@ mod tests {
         assert_eq!(event(&skinned), Some(Event::StarUp { unit: "DA_Yorick19".into(), stars: 2 }));
         let purchase = buy("DA_Yorick19").replace("TFTCharacter_2147234722", "BP_Yorick_Skin21_C_2147327124");
         assert_eq!(event(&purchase), Some(Event::Purchase(Some("DA_Yorick19".into()))));
+        assert_eq!(event(&real.replace("[Client]", "[Other]")), None, "other players' audio is ignored");
         let Some(Event::Augment(phase)) = event(&augment([1, 3, 1, 0, 0, 1])) else { panic!("augment") };
         assert!(phase.choosing() && !phase.hidden);
         let Some(Event::Augment(idle)) = event(&augment([1, 0, 0, 0, 0, 0])) else { panic!("augment") };
@@ -467,32 +508,80 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("TFT.log");
         let mut tail = Tail::default();
-        let mut history = None;
-        let mut poll = || {
-            let mut seen = Vec::new();
-            let before = tail.poll(&path, |line| seen.push(line.map(|(_, event)| event))).unwrap();
-            history = history.take().or(before);
-            seen
-        };
         let append = |text: &str| {
             use std::io::Write;
             OpenOptions::new().append(true).create(true).open(&path).unwrap().write_all(text.as_bytes()).unwrap();
         };
-        assert!(poll().is_empty(), "missing file");
+        let poll = |tail: &mut Tail| {
+            let mut seen = Vec::new();
+            let mut replays = Vec::new();
+            tail.poll(
+                &path,
+                |line| seen.push(event_copy(line)),
+                |replay, reattach| replays.push((replay, reattach)),
+            ).unwrap();
+            (seen, replays)
+        };
+        assert!(poll(&mut tail).0.is_empty(), "missing file");
         append(&line(0, &join(1)));
         append(&line(0, &join(2)));
         append(&line(0, &buy("DA_Old19")));
-        assert!(poll().is_empty(), "history is skipped");
+        let (lines, replays) = poll(&mut tail);
+        assert!(lines.is_empty(), "history is skipped");
+        let (replay, reattach) = replays.into_iter().next().expect("current match replay");
+        assert!(!reattach);
+        assert_eq!(replay.match_id.as_deref(), Some("00000000-0000-0000-0000-000000000002"));
         let next = line(0, &buy("DA_Ahri19"));
         append(&next[..20]);
-        assert!(poll().is_empty(), "partial line");
+        assert!(poll(&mut tail).0.is_empty(), "partial line");
         append(&next[20..]);
-        assert_eq!(poll(), [Some(Event::Purchase(Some("DA_Ahri19".into())))]);
+        assert_eq!(poll(&mut tail).0, [Event::Purchase(Some("DA_Ahri19".into()))]);
         std::fs::rename(&path, dir.join("TFT-backup.log")).unwrap();
-        assert!(poll().is_empty(), "between rename and create");
+        assert!(poll(&mut tail).0.is_empty(), "between rename and create");
         append(&line(0, &buy("DA_Zoe19")));
-        assert_eq!(poll(), [None, Some(Event::Purchase(Some("DA_Zoe19".into())))]);
-        assert_eq!(history.as_deref(), Some("00000000-0000-0000-0000-000000000002"));
+        let (lines, replays) = poll(&mut tail);
+        assert_eq!(lines, [Event::Purchase(Some("DA_Zoe19".into()))]);
+        let (replay, reattach) = replays.into_iter().next().expect("reset replay");
+        assert!(reattach && replay.match_id.is_none());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn event_copy((_, event): (NaiveDateTime, Event)) -> Event {
+        event
+    }
+
+    #[test]
+    fn late_attach_replays_current_match_star_ups_only() {
+        let dir = std::env::temp_dir().join(format!("swapper-tft-log-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("TFT.log");
+        let content = [
+            line(300_000, &join(9)),
+            line(290_000, &star_up("DA_Old19", 2)),
+            line(200_000, &join(10)),
+            line(190_000, &star_up("DA_Sona19_Pentakill", 2)),
+            line(180_000, &star_up("DA_Viego19", 2)),
+            line(170_000, &buy("DA_Viego19")),
+        ]
+        .concat();
+        std::fs::write(&path, content).unwrap();
+        let mut log = ClientLog::follow(path).unwrap();
+        let update = (0..200)
+            .find_map(|_| {
+                std::thread::sleep(Duration::from_millis(10));
+                let update = log.poll();
+                (update.seen.is_some() || update.joined.is_some()).then_some(update)
+            })
+            .expect("replayed current match");
+        assert_eq!(update.seen.as_deref(), Some("00000000-0000-0000-0000-00000000000a"));
+        assert!(update.joined.is_none(), "late attach is history, not a new match");
+        assert_eq!(update.stars, [
+            ("DA_Sona19_Pentakill".to_string(), 2),
+            ("DA_Viego19".to_string(), 2),
+        ]);
+        assert!(update.purchases.is_empty(), "old purchases are not replayed");
+        drop(log);
+        std::thread::sleep(Duration::from_millis(40));
+        std::fs::remove_dir_all(dir).ok();
     }
 }
