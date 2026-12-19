@@ -227,6 +227,39 @@ fn source(s: Source) -> &'static str {
     }
 }
 
+/// Provider art id for each guide source, loaded from the bundled PNGs in `data.rs`.
+/// Mirrors `SOURCE_ICONS` in `src/full-app/tft/model.ts`.
+pub(super) fn source_icon(s: Source) -> &'static str {
+    match s {
+        Source::TftAcademy => "TFTAcademy",
+        Source::LaCasita => "La Casita",
+        Source::MetaTft => "MetaTFT",
+        Source::TftHandbook => "TFT Handbook",
+        Source::Experimental => "Experimental",
+        Source::Bamboo => "Bamboo",
+    }
+}
+
+#[test]
+fn source_icon_covers_every_source() {
+    let all = [
+        Source::TftAcademy,
+        Source::LaCasita,
+        Source::MetaTft,
+        Source::TftHandbook,
+        Source::Experimental,
+        Source::Bamboo,
+    ];
+    let mut ids = std::collections::BTreeSet::new();
+    for s in all {
+        let id = source_icon(s);
+        assert!(!id.is_empty());
+        assert!(ids.insert(id), "duplicate source icon id for {s:?}");
+    }
+    assert_eq!(source_icon(Source::TftAcademy), "TFTAcademy");
+    assert_eq!(source_icon(Source::Experimental), "Experimental");
+}
+
 impl Canvas<'_> {
     fn rect(&self, [x, y, w, h]: Box2) -> RectF {
         let x = x + self.offset;

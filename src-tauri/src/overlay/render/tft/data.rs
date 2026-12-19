@@ -311,6 +311,14 @@ pub(super) async fn load(tx: Sender<Update>) {
             include_bytes!("../../../../../public/tft-sources/metatft.png").as_slice(),
         ),
         (
+            "TFTAcademy",
+            include_bytes!("../../../../../public/tft-sources/tftacademy.png").as_slice(),
+        ),
+        (
+            "Experimental",
+            include_bytes!("../../../../../public/tft-sources/experimental.png").as_slice(),
+        ),
+        (
             "La Casita",
             include_bytes!("../../../../../public/tft-sources/lacasita.png").as_slice(),
         ),
@@ -462,7 +470,7 @@ fn decode_stat(bytes: &[u8]) -> Option<RgbaImage> {
     Some(pixels)
 }
 
-/// 64 px BGRA. Trait art is a mask for the metal chips.
+/// 64 px BGRA. Trait art is a light alpha mask for the metal chips.
 fn decode(bytes: &[u8], mask: bool) -> Option<RgbaImage> {
     decode_art(bytes, mask, !mask)
 }
@@ -477,7 +485,7 @@ fn decode_art(bytes: &[u8], mask: bool, straighten: bool) -> Option<RgbaImage> {
     let mut pixels = img.thumbnail_exact(64, 64).to_rgba8();
     for px in pixels.pixels_mut() {
         if mask {
-            px.0[..3].fill(10);
+            px.0[..3].fill(0xf2);
         } else {
             let a = u16::from(px.0[3]);
             if straighten && a != 0 && a != 255 {

@@ -1,14 +1,10 @@
 use super::*;
 
-fn role_glyph(role: &str) -> Glyph {
-    match role.split_whitespace().last() {
-        Some("Tank") => Glyph::Crest,
-        Some("Caster") => Glyph::Wand,
-        Some("Fighter") => Glyph::Bag,
-        Some("Marksman") => Glyph::Bow,
-        Some("Assassin") => Glyph::Dagger,
-        _ => Glyph::Gem,
-    }
+const ROLE_BADGE_ICON: Option<Glyph> = None;
+const INACTIVE_TRAIT_HEX: u32 = 0xff434954;
+
+fn badge_pad(icon: Option<Glyph>, h: i32) -> i32 {
+    if icon.is_some() { h + 2 } else { 6 }
 }
 
 pub(super) const REWARD_ICON: i32 = 34;
@@ -281,13 +277,13 @@ impl<'a> Canvas<'a> {
     }
 
     pub(super) fn badge_width(&self, label: &str, icon: Option<Glyph>, max: i32, h: i32) -> Result<i32, String> {
-        let pad = if icon.is_some() { h + 2 } else { 6 };
+        let pad = badge_pad(icon, h);
         let text = self.font()?.width(label, self.px(12)).map_err(|e| e.to_string())?;
         Ok(((text / self.scale).ceil() as i32 + pad + 7).min(max))
     }
 
     pub(super) fn badge(&self, [x,y,max,h]: Box2, label: &str, icon: Option<Glyph>, color: u32) -> Result<i32, String> {
-        let pad = if icon.is_some() { h + 2 } else { 6 };
+        let pad = badge_pad(icon, h);
         let w = self.badge_width(label, icon, max, h)?;
         self.slab([x,y,w,h], 4, (color & 0xffffff) | 0x1c000000, None)?;
         if let Some(icon) = icon {
@@ -314,7 +310,7 @@ impl<'a> Canvas<'a> {
     pub(super) fn unit_badges(&self, x: i32, y: i32, id: &str, role: Option<&str>, stars: Option<u8>) -> Result<(), String> {
         let mut left = x;
         if let Some(role) = role.filter(|r| !r.is_empty()) {
-            left += self.badge([left,y,154,22], role, Some(role_glyph(role)), INK)? + 6;
+            left += self.badge([left,y,154,22], role, ROLE_BADGE_ICON, INK)? + 6;
         }
         if let Some(&cost) = self.panel.catalog.as_ref().and_then(|c| c.assets.champion_costs.get(id)) {
             left += self.gold_badge(left, y, cost)? + 6;
@@ -327,14 +323,31 @@ impl<'a> Canvas<'a> {
 
     pub(super) fn trait_chip(&self, b: Box2, id: &str, label: &str, color: u32, hot: bool) -> Result<(), String> {
         let [x,y,w,h] = b;
-        self.slab(b, 4, color, hot.then_some(SAGE))?;
+        self.slab(b, 4, WELL, hot.then_some(SAGE))?;
         let number = label.bytes().all(|c| c.is_ascii_digit());
         let compact = number && w < 38 && !label.is_empty();
-        let size = if compact { if label.len() > 1 { 11 } else { 14 } } else { 16 };
-        self.icon([x+2,y+(h-size)/2,size,size], id)?;
+        let (hex_w, hex_h) = if compact && label.len() > 1 { (16, 18) } else { (18, 20) };
+        let hex = [x + 2, y + (h - hex_h) / 2, hex_w, hex_h];
+        match planner::metal_tone(color) {
+            Some(tone) => self.metal_hex(hex, tone)?,
+            None => self.polygon(self.rect(hex), INACTIVE_TRAIT_HEX)?,
+        }
+        let icon = 14;
+        self.icon(
+            [hex[0] + (hex_w - icon) / 2, hex[1] + (hex_h - icon) / 2, icon, icon],
+            id,
+        )?;
         if label.is_empty() { return Ok(()); }
-        let start = size + 3;
-        self.text([x+start,y,w-start,h], label, if number && !compact { 14 } else { 12 }, true, RAIL, true)
+        let gap = if compact && label.len() > 1 { 1 } else { 2 };
+        let start = hex[0] - x + hex_w + gap;
+        self.text(
+            [x+start,y,w-start,h],
+            label,
+            if number && !compact { 14 } else { 12 },
+            true,
+            INK,
+            true,
+        )
     }
 
     pub(super) fn trait_labels(&self, id: &str, width: i32) -> Result<Vec<(&'a str, i32)>, String> {
@@ -756,15 +769,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn role_icons_follow_class_across_damage_types() {
-        for prefix in ["Attack", "Magic"] {
-            assert!(matches!(role_glyph(&format!("{prefix} Caster")), Glyph::Wand));
-            assert!(matches!(role_glyph(&format!("{prefix} Fighter")), Glyph::Bag));
-            assert!(matches!(role_glyph(&format!("{prefix} Tank")), Glyph::Crest));
-            assert!(matches!(role_glyph(&format!("{prefix} Assassin")), Glyph::Dagger));
-            assert!(matches!(role_glyph(&format!("{prefix} Marksman")), Glyph::Bow));
+    fn role_badge_has_no_glyph() {
+        assert_eq!(ROLE_BADGE_ICON, None);
+        assert_eq!(badge_pad(ROLE_BADGE_ICON, 22), 6);
+        assert_eq!(badge_pad(Some(Glyph::Wand), 22), 24);
+    }
+
+    #[test]
+    fn trait_chip_recovers_caller_metal_tone() {
+        for tone in [1, 3, 4, 5, 6] {
+            assert_eq!(planner::metal_tone(planner::metal(tone).1), Some(tone));
         }
-        assert!(matches!(role_glyph("Specialist"), Glyph::Gem));
+        assert_eq!(planner::metal_tone(TEXT_3), None);
     }
 
     #[test]

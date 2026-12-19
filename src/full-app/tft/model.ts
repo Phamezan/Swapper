@@ -1,5 +1,6 @@
 export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook", "Experimental", "Bamboo"] as const;
 export type Source = typeof SOURCES[number];
+// Mirrors source_icon in src-tauri/src/overlay/render/tft/paint.rs.
 export const SOURCE_ICONS = {
   TFTAcademy: "https://tftacademy.com/favicon.svg",
   "La Casita": "/tft-sources/lacasita.png",

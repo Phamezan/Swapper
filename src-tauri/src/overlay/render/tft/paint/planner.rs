@@ -14,6 +14,17 @@ pub(super) fn metal(tone: u8) -> (u8, u32) {
     }
 }
 
+pub(super) fn metal_tone(color: u32) -> Option<u8> {
+    match color {
+        0xffcfe9f2 => Some(6),
+        0xffe8c25a => Some(5),
+        0xffe0855a => Some(4),
+        0xffd5dee6 => Some(3),
+        0xffefac75 => Some(1),
+        _ => None,
+    }
+}
+
 /// Active traits of `units` as (rank, fielded count, id, metal colour), strongest first.
 pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
     let mut totals = BTreeMap::new();

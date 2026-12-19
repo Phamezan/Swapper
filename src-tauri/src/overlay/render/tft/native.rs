@@ -9,7 +9,6 @@ pub(super) enum Glyph {
     Bow,
     Dagger,
     Brand,
-    Academy,
     Exclude,
     Box,
     Heart,
@@ -90,40 +89,6 @@ impl Canvas<'_> {
                     (9, 18),
                     (22, 18),
                 ],
-            ],
-            Academy => &[
-                &[
-                    (12, 0),
-                    (16, 8),
-                    (12, 12),
-                    (8, 8),
-                    (12, 0),
-                    (12, 4),
-                    (10, 8),
-                    (12, 9),
-                    (14, 8),
-                    (12, 4),
-                ],
-                &[
-                    (16, 3),
-                    (20, 8),
-                    (12, 15),
-                    (4, 8),
-                    (8, 3),
-                    (0, 8),
-                    (0, 19),
-                    (7, 24),
-                    (3, 19),
-                    (3, 11),
-                    (12, 19),
-                    (21, 11),
-                    (21, 19),
-                    (17, 24),
-                    (24, 19),
-                    (24, 8),
-                ],
-                &[(5, 16), (9, 19), (7, 20), (5, 19)],
-                &[(19, 16), (15, 19), (17, 20), (19, 19)],
             ],
             Exclude => &[&[(4,20),(20,4)]],
             Heart => &[&[(12, 21), (3, 12), (2, 8), (3, 5), (6, 3), (9, 3), (12, 6), (15, 3), (18, 3), (21, 5), (22, 8), (21, 12), (12, 21)]],
@@ -294,7 +259,7 @@ impl Canvas<'_> {
             }
             return Ok(());
         }
-        if matches!(kind, Brand | Academy | Group | Star | Bag | Crystal) {
+        if matches!(kind, Brand | Group | Star | Bag | Crystal) {
             for path in paths {
                 let pts: Vec<_> = path.iter().map(|&(x, y)| point(x, y)).collect();
                 s.with_brush(color, |brush| unsafe {

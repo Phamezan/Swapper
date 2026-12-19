@@ -397,8 +397,7 @@ impl Canvas<'_> {
             for (i, provider) in [Source::TftAcademy, Source::MetaTft, Source::TftHandbook].into_iter().enumerate() {
                 let left = x+2+i as i32*106;
                 let icon = [left+29, bottom+9, 16, 16];
-                if provider == Source::TftAcademy { self.glyph(icon, Glyph::Academy, INK)?; }
-                else { self.icon(icon, source(provider))?; }
+                self.icon(icon, source_icon(provider))?;
                 let tier = rating(provider).unwrap_or("–");
                 self.badge([left+52, bottom+6, 32, 22], tier, None, reference::tone(tier))?;
             }
