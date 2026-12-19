@@ -474,22 +474,26 @@ fn layout_on_mode(
     } else if p.width() > WIDTH {
         ((game.height as f32 * 0.80 / scale) as i32).min(if p.tab == Tab::Comps { 846 } else { 820 })
     } else if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
-        let target = match tools::DATA.sheets[i].id.as_str() {
-            _ if p.tools.calculator => 630,
-            "pool" => 132 + tools::DATA.pools.len() as i32 * 44,
-            "xp" => 132 + tools::DATA.xp.len() as i32 * 44,
-            "player-damage" => 166 + tools::DATA.damage.len() as i32 * 44,
-            "augment-odds" => 130 + 3 * 56,
-            "shop" => 174 + tools::DATA.levels.len() as i32 * 38,
-            "smeech-unlock" if p.tools.smeech_detail.is_some() => p.tools.smeech.as_ref()
-                .and_then(|unlock| unlock.rows.iter().find(|row| Some(&row.id) == p.tools.smeech_detail.as_ref()))
-                .map_or(420, |row| {
-                    let extra = row.note.as_deref().filter(|note| !note.trim().is_empty())
-                        .map_or(0, |note| (note.chars().count().div_ceil(44).saturating_sub(1) as i32) * 18);
-                    240 + extra + 22 * row.traits.len().div_ceil(17) as i32
-                        + 26 * (row.removed.len() + row.added.len()) as i32 + 28 * row.emblems.len() as i32
-                }),
-            _ => 796,
+        let target = if i == tools::TECH_VAULT {
+            796
+        } else {
+            match tools::DATA.sheets[i].id.as_str() {
+                _ if p.tools.calculator => 630,
+                "pool" => 132 + tools::DATA.pools.len() as i32 * 44,
+                "xp" => 132 + tools::DATA.xp.len() as i32 * 44,
+                "player-damage" => 166 + tools::DATA.damage.len() as i32 * 44,
+                "augment-odds" => 130 + 3 * 56,
+                "shop" => 174 + tools::DATA.levels.len() as i32 * 38,
+                "smeech-unlock" if p.tools.smeech_detail.is_some() => p.tools.smeech.as_ref()
+                    .and_then(|unlock| unlock.rows.iter().find(|row| Some(&row.id) == p.tools.smeech_detail.as_ref()))
+                    .map_or(420, |row| {
+                        let extra = row.note.as_deref().filter(|note| !note.trim().is_empty())
+                            .map_or(0, |note| (note.chars().count().div_ceil(44).saturating_sub(1) as i32) * 18);
+                        240 + extra + 22 * row.traits.len().div_ceil(17) as i32
+                            + 26 * (row.removed.len() + row.added.len()) as i32 + 28 * row.emblems.len() as i32
+                    }),
+                _ => 796,
+            }
         };
         ((game.height as f32 * 0.80 / scale) as i32).min(target)
     } else if p.tab == Tab::Items && !p.item_list {
@@ -1758,10 +1762,14 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             }
         }
         dirty |= panel.sync_item_hover(input.hover.as_ref());
+        let tools_guide = panel.tab == Tab::Tools
+            && panel.tools.sheet.is_some_and(|i| {
+                i == tools::TECH_VAULT
+                    || tools::DATA.sheets.get(i).is_some_and(|s| s.id == "encounters")
+            });
         let guide_active = !panel.folded
             && !panel.minimized
-            && panel.tab == Tab::Comps
-            && panel.comp_detail.is_some();
+            && ((panel.tab == Tab::Comps && panel.comp_detail.is_some()) || tools_guide);
         dirty |= panel.bamboo.sync(guide_active);
         let snapshot = panel.plan_snapshot();
         if saved_plan.as_ref() != Some(&snapshot) {

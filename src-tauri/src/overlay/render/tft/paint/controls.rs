@@ -772,7 +772,8 @@ impl<'a> Canvas<'a> {
                     if p.stats.question.view == stats::View::Items => "Search items",
                 _ => "Search results",
             },
-            Tab::Tools if p.tools.sheet.is_some_and(|i| tools::DATA.sheets[i].id == "smeech-unlock") => "Find a unit or trait",
+            Tab::Tools if p.tools.sheet == Some(tools::TECH_VAULT) => "Find a tip",
+            Tab::Tools if p.tools.sheet.is_some_and(|i| i != tools::TECH_VAULT && tools::DATA.sheets[i].id == "smeech-unlock") => "Find a unit or trait",
             Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };

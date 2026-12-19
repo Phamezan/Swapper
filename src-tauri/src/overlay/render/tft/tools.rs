@@ -5,6 +5,9 @@ use std::{
     sync::LazyLock,
 };
 
+/// Virtual sheet id for the live Bamboo Tech Vault, after `DATA.sheets`.
+pub(super) const TECH_VAULT: usize = usize::MAX;
+
 pub(super) static DATA: LazyLock<Tables> = LazyLock::new(|| {
     serde_json::from_str(include_str!("tools.json")).expect("generated overlay tables")
 });
@@ -112,6 +115,7 @@ pub(super) enum Edit {
     Reward(String),
     CheatTier(usize),
     Smeech(Option<String>),
+    Vault(String),
 }
 
 pub(super) fn cheat_steps(label: &str) -> Vec<&str> {
@@ -180,6 +184,7 @@ pub(super) struct Tools {
     pub smeech_version: u64,
     pub smeech_detail: Option<String>,
     pub sheet: Option<usize>,
+    pub vault_expanded: Option<String>,
     #[cfg(test)]
     pub fixture: Option<Sheet>,
     pub expanded: BTreeSet<usize>,
@@ -199,6 +204,7 @@ impl Default for Tools {
             smeech_version: 0,
             smeech_detail: None,
             sheet: None,
+            vault_expanded: None,
             #[cfg(test)]
             fixture: None,
             expanded: BTreeSet::new(),
@@ -237,7 +243,8 @@ impl Tools {
                 self.smeech_detail = None;
                 self.calculator = false;
                 self.expanded.clear();
-                if sheet.is_some_and(|i| DATA.sheets[i].groups.len() > 1) {
+                self.vault_expanded = None;
+                if sheet.is_some_and(|i| i != TECH_VAULT && DATA.sheets[i].groups.len() > 1) {
                     self.expanded.insert(0);
                 }
             }
@@ -294,6 +301,13 @@ impl Tools {
             Edit::Reward(_) => (),
             Edit::CheatTier(tier) => self.cheat_tier = tier.min(2),
             Edit::Smeech(id) => self.smeech_detail = id,
+            Edit::Vault(key) => {
+                if self.vault_expanded.as_deref() == Some(key.as_str()) {
+                    self.vault_expanded = None;
+                } else {
+                    self.vault_expanded = Some(key);
+                }
+            }
         }
     }
 }

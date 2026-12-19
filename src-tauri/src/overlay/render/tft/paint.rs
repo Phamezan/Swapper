@@ -707,17 +707,22 @@ impl Canvas<'_> {
                 Fold,
             )?;
             if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
-                let sheet = active_sheet(p, i);
+                let vault = i == tools::TECH_VAULT;
+                let sheet = (!vault).then(|| active_sheet(p, i));
                 let (title, back) = if p.tools.calculator {
                     ("Roll odds", tools::Edit::Calculator(false))
-                } else if sheet.id == "smeech-unlock" && p.tools.smeech_detail.is_some() {
-                    (sheet.title.as_str(), tools::Edit::Smeech(None))
+                } else if !vault && sheet.is_some_and(|s| s.id == "smeech-unlock") && p.tools.smeech_detail.is_some() {
+                    (sheet.unwrap().title.as_str(), tools::Edit::Smeech(None))
+                } else if vault {
+                    ("Tech Vault", tools::Edit::Open(None))
                 } else {
-                    (sheet.title.as_str(), tools::Edit::Open(None))
+                    (sheet.unwrap().title.as_str(), tools::Edit::Open(None))
                 };
                 self.action([10, 49, 32, 32], Glyph::Back, Tool(back))?;
-                let left = if !p.tools.calculator && sheet.image.is_some() {
-                    self.icon_socket([48, 51, 28, 28], sheet.image.as_deref(), sheet.tier)?;
+                let image = if vault { Some("Bamboo") } else { sheet.and_then(|s| s.image.as_deref()) };
+                let tier = if vault { None } else { sheet.and_then(|s| s.tier) };
+                let left = if !p.tools.calculator && image.is_some() {
+                    self.icon_socket([48, 51, 28, 28], image, tier)?;
                     84
                 } else {
                     52

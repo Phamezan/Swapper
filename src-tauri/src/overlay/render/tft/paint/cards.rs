@@ -266,9 +266,13 @@ impl Canvas<'_> {
         let place_hover = |w, h| flyout(hover_trigger, p.width(), self.height, self.offset, self.gutter, w, h);
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
-            let sheet = active_sheet(p, i);
-            let sources = self.wrap(&sheet.sources, 294, 12)?;
-            let w = if sheet.sources.len() <= 22 { 184 } else { 318 };
+            let raw = if i == tools::TECH_VAULT {
+                "Bamboo".to_owned()
+            } else {
+                active_sheet(p, i).sources.clone()
+            };
+            let w = if raw.len() <= 22 { 184 } else { 318 };
+            let sources = self.wrap(&raw, 294, 12)?;
             let b = place_hover(w, 10 + sources.len() as i32 * 18);
             let [x,y,_,_] = b;
             self.popover(b, WELL, LINE)?;
