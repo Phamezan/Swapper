@@ -15,7 +15,7 @@ import {
 } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
 import {
-  bambooColumns, bambooRows, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
+  bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
 import { loadBambooGuide } from "./tftGuideData";
 import {
@@ -260,15 +260,7 @@ function bambooPicks(comp: Comp) {
   return groups.filter(group => group.items.length > 0);
 }
 
-function bambooTipAsset(tip: BambooTip, assets?: Assets): Asset | undefined {
-  if (!tip.subject) return undefined;
-  if (tip.kind === "unit") return assets?.champions[tip.subject];
-  if (tip.kind === "item") return assets?.items[tip.subject];
-  if (tip.kind === "augment") return assets?.augments[tip.subject];
-  return undefined;
-}
-
-function formatTipDate(value: string) {
+export function formatTipDate(value: string) {
   const time = Date.parse(value);
   if (!Number.isFinite(time)) return value;
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(time);
@@ -305,24 +297,26 @@ function BambooCarryHeader({ column, assets }: { column: BambooColumn; assets?: 
   </div>;
 }
 
-function BambooTipRow({ tip, assets }: { tip: BambooTip; assets?: Assets }) {
-  const asset = bambooTipAsset(tip, assets);
-  const subject = tip.subject ?? "";
-  const name = assetName(subject, asset);
-  const kind = tip.kind === "item" ? "item" : tip.kind === "augment" ? "augment" : "unit";
+export function BambooTipRow({ tip, assets, textFallback = false, credit }: {
+  tip: BambooTip; assets?: Assets; textFallback?: boolean; credit?: ReactNode;
+}) {
+  const subject = bambooTipSubject(tip, assets);
+  const hasArt = Boolean(subject?.asset?.icon_url);
+  const showArt = Boolean(subject) && (!textFallback || hasArt);
   return <article className="tft-bamboo-tip">
-    <CardTip label={name} card={cardFor(kind, subject, assets)}>
-      <span className="tft-bamboo-tip-art" tabIndex={0} role="img" aria-label={name}>
-        <Art id={subject} asset={asset} />
+    {subject && showArt && <CardTip label={subject.name} card={cardFor(subject.kind, subject.id, assets)}>
+      <span className="tft-bamboo-tip-art" tabIndex={0} role="img" aria-label={subject.name}>
+        <Art id={subject.id} asset={subject.asset} />
       </span>
-    </CardTip>
+    </CardTip>}
     <div className="tft-bamboo-tip-body">
       <header>
-        <b>{name}</b>
+        {subject && <b>{subject.name}</b>}
         <small>{tip.category}</small>
         <time dateTime={tip.date}>{formatTipDate(tip.date)}</time>
       </header>
       <p>{tip.text}</p>
+      {credit && <footer className="tft-bamboo-tip-credit">{credit}</footer>}
     </div>
   </article>;
 }
