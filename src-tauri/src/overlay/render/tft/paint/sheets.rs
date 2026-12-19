@@ -1177,7 +1177,7 @@ impl Canvas<'_> {
             }
         }
 
-        let top_y = 115;
+        let top_y = if need_retry { 145 } else { 115 };
         let mut room = self.height - top_y - 6;
         let visible = items
             .iter()
