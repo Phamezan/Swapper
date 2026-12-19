@@ -159,7 +159,7 @@ impl Canvas<'_> {
             let capped = hit.kind == SearchKind::Unit && q.units.len() >= stats::MAX_UNITS
                 && !q.units.iter().any(|u| u.id == hit.id);
             let hot = !capped && self.hit([x, y, w, 38], Explore(edit));
-            if hot || (q.is_empty() && y == y_start && self.hover.is_none()) {
+            if hot || (q.is_empty() && y == y_start && self.hover.is_none() && self.focus.is_none()) {
                 self.wash([x,y,w,38], 0x383c986f, 0x091b5939, true)?;
                 self.fill([x,y,3,38], SAGE)?;
             }

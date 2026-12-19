@@ -2594,7 +2594,7 @@ fn shift_and_punctuation_survive_a_hotkey_conflict() {
     let mut input = Input::default();
     let mut p = Panel::default();
     p.search = true;
-    assert!(input.register_keys(true, |id, _, _| id != 66));
+    assert!(input.register_keys(&p, |id, _, _| id != 66));
     assert!(!input.keys.contains(&66));
     for id in [TEXT_KEY | 75, 65, 73, TEXT_KEY | 39, TEXT_KEY | 83, 65, TEXT_KEY | 45,
                TEXT_KEY | 47, TEXT_KEY | 43, TEXT_KEY | 46] {

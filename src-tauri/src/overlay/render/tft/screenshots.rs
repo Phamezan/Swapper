@@ -263,7 +263,17 @@ fn render_overlay_screenshots() {
         let Action::SearchItem(label) = action else { panic!("unexpected suggestion {action:?}") };
         assert!(p.catalog.as_ref().unwrap().assets.items.values().any(|a| a.name == *label));
     }
-    p.search = false;
+    assert!(end - first >= 2);
+    input.key(&mut p, KEY_DOWN);
+    assert_eq!(input.nav, Some(first + 1));
+    shot(&out, "overlay-stats-items-selected", &mut r, &p, &mut input, game, false, false);
+    input.key(&mut p, KEY_UP);
+    assert_eq!(input.nav, Some(first));
+    input.key(&mut p, KEY_DOWN);
+    let Action::SearchItem(expected) = input.hits[first + 1].1.clone() else { unreachable!() };
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.query, expected);
+    assert!(!p.search && input.nav.is_none());
     p.query.clear();
 
     let original = p.stats.question.clone();

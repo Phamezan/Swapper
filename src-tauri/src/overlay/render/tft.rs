@@ -598,6 +598,8 @@ const CTRL_KEY: u32 = 0x100;
 const KEY_BACK: u32 = 8;
 const KEY_ENTER: u32 = 13;
 const KEY_ESC: u32 = 27;
+const KEY_UP: u32 = 38;
+const KEY_DOWN: u32 = 40;
 const KEY_SPACE: u32 = 32;
 
 /// Maps a window pixel to layout units by its centre, so it lands in the row painted on it.
@@ -833,6 +835,13 @@ fn keeps_search(p: &Panel, a: &Action) -> bool {
     matches!(a, Action::ClearSearch) || p.tab == Tab::Comps && matches!(a, Action::Provider(_))
 }
 
+fn search_has_picker(p: &Panel) -> bool {
+    use stats::Picker;
+    p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
+        || matches!(p.stats.picker, Some(Picker::Add | Picker::Item(_) | Picker::ReplaceUnit(_) | Picker::Exclude | Picker::BoardItems))
+        || p.stats.picker.is_none() && p.stats.question.view == stats::View::Items)
+}
+
 #[derive(Clone, PartialEq)]
 struct PickerSnapshot {
     tab: Tab,
@@ -887,17 +896,21 @@ impl Input {
         self.comp_origin = None;
         self.repeat = None;
     }
-    fn mode(&mut self, search: bool) -> bool {
+    fn mode(&mut self, p: &Panel) -> bool {
         self.release();
-        self.register_keys(search, |id, mods, vk| unsafe {
+        self.register_keys(p, |id, mods, vk| unsafe {
             RegisterHotKey(null_mut(), id as i32, MOD_NOREPEAT | mods, vk) != 0
         })
     }
 
-    fn register_keys(&mut self, search: bool, mut register: impl FnMut(u32, u32, u32) -> bool) -> bool {
+    fn register_keys(&mut self, p: &Panel, mut register: impl FnMut(u32, u32, u32) -> bool) -> bool {
+        let search = p.search;
         // A conflict belongs to one chord, never the entire search field.
         let mut keys = vec![KEY_BACK, KEY_ENTER, KEY_ESC, KEY_SPACE];
         if search {
+            if p.tab == Tab::Explorer && search_has_picker(p) {
+                keys.extend([KEY_UP, KEY_DOWN]);
+            }
             keys.push(KEY_DELETE);
             keys.extend(48..=57);
             keys.extend(65..=90);
@@ -1010,25 +1023,30 @@ impl Input {
             return;
         }
         if p.search {
-            if k == KEY_ENTER && !p.query.trim().is_empty()
-                && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
-                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_) | stats::Picker::Exclude | stats::Picker::BoardItems)))) {
-                use stats::Edit::*;
+            if matches!(k, KEY_UP | KEY_DOWN | KEY_ENTER) && !p.query.trim().is_empty() && search_has_picker(p) {
                 if self.picker_snapshot.as_ref() != Some(&PickerSnapshot::of(p)) {
                     return;
                 }
-                let picker_action = self.picker_hits.and_then(|PickerHits { start, end, .. }| {
-                    self.hits.get(start..end).and_then(|hits| {
-                        hits.iter().find(|(_,a)| matches!(a,
-                            Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | RemoveBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..))))
-                    }).map(|(_, action)| action.clone())
-                });
-                if let Some(action) = picker_action {
-                    p.act(action, None, false);
-                    self.release();
+                // Match ExplorerSearch in src/full-app/tft/TftExplorerQuestion.tsx. Only
+                // painted choices are selectable, never a table action under the popup.
+                if let Some(rows) = self.picker_hits.filter(|r| r.start < r.end && r.end <= self.hits.len()) {
+                    let current = self.nav.or(self.hover_index.filter(|_| p.tab == Tab::Explorer))
+                        .filter(|i| (rows.start..rows.end).contains(i)).unwrap_or(rows.start);
+                    if k == KEY_ENTER {
+                        p.act(self.hits[current].1.clone(), None, false);
+                        self.release();
+                    } else {
+                        let count = rows.end - rows.start;
+                        let step = if k == KEY_UP { count - 1 } else { 1 };
+                        self.nav = Some(rows.start + (current - rows.start + step) % count);
+                        self.repeat = None;
+                    }
+                    self.hover = None;
                     return;
                 }
+                if p.tab == Tab::Explorer { return; }
             }
+            self.nav = None;
             match apply_search_key(p, k, paste) {
                 SearchKeyEffect::End => self.release(),
                 SearchKeyEffect::StopRepeat => self.repeat = None,
@@ -1091,7 +1109,7 @@ impl Input {
                         let origin = matches!(&action, Action::CompDetail(Some(_))).then(|| (i, action.clone()));
                         p.act(action, None, k == KEY_DELETE);
                         if p.search {
-                            p.search = self.mode(true);
+                            p.search = self.mode(p);
                             p.search_failed = !p.search;
                         } else if p.folded {
                             self.release();
@@ -1299,6 +1317,9 @@ impl Input {
                         && (0..BAR).contains(&cursor_y)),
                 Ordering::Relaxed,
             );
+            if p.search && self.hover_index != index {
+                self.nav = None;
+            }
             if self.nav.is_none() && (self.hover != hit || self.hover_index != index) {
                 self.hover_index = index;
                 if let Some(Action::Component(id)) = &hit {
@@ -1336,6 +1357,7 @@ impl Input {
                     let steps = self.wheel / 120;
                     self.wheel %= 120;
                     if steps != 0 && self.scroll_at(p, cursor_x, cursor_y, -steps as isize) {
+                        if p.search { self.nav = None; }
                         p.detail = None;
                         self.hover = None;
                         dirty = true;
@@ -1417,7 +1439,7 @@ impl Input {
                                 p.search = true;
                             }
                             if p.search {
-                                p.search = self.mode(true);
+                                p.search = self.mode(p);
                                 p.search_failed = !p.search;
                             }
                         }
@@ -1471,7 +1493,7 @@ impl Input {
                 self.release();
                 p.search = false;
                 p.search_selected = false;
-                if down(16) && !self.hits.is_empty() && self.mode(false) {
+                if down(16) && !self.hits.is_empty() && self.mode(p) {
                     self.nav = Some(0);
                     self.hover = Some(self.hits[0].1.clone());
                 } else {
