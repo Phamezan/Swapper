@@ -23,7 +23,7 @@ import { NearViewport } from "./NearViewport";
 import { AbilityHover } from "./AbilityHover";
 import { Picker } from "./Picker";
 import { ProAvatar } from "./ProAvatar";
-import { pageStart, useProRows } from "./proRows";
+import { useProRows } from "./proRows";
 import { isBoots, mergeProPage, mixPro, proVariant, suggestionCaption, type ProPart, type BuildVariant as Variant } from "./champ-select-pro";
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
@@ -101,12 +101,15 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   // Pages hold many matches; show a few at a time so the build column stays aligned.
   const [proLimit, setProLimit] = useState(PRO_STEP);
   const [proOffset, setProOffset] = useState(0);
+  const [proPrevious, setProPrevious] = useState<number[]>([]);
   const [proError, setProError] = useState("");
   const isFit = proPages === "fit";
   const list = useRef<HTMLElement>(null);
   const fitRows = useProRows(list, isFit && !!build, pros?.matches.length ?? 0, !!pros?.hasMore);
   const proPageSize = isFit ? fitRows : proPages;
-  const proStart = isFit ? pageStart(proOffset, fitRows, pros?.matches.length ?? 0) : proOffset;
+  // Paging keeps the exact next match index: the page size follows the shown build's height,
+  // so re-flooring the offset into a new page size repeated the previous page's last match.
+  const proStart = isFit ? Math.min(proOffset, Math.max(0, (pros?.matches.length ?? 0) - 1)) : proOffset;
   // Games known when the last page was asked for by itself: one that brought nothing new is not asked for again.
   const filledFrom = useRef(0);
   const [flashKey, setFlashKey] = useState<FlashKey>("keep");
@@ -150,7 +153,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const sourceKey = JSON.stringify(build);
   useEffect(() => {
     extraRequest.current++; setExtra(null); setExtraLoading(false); setMoreOpen(false);
-    setDetails(null); setOther(null); setChosenLabel(null); setPro(null); setPros(null); setProLimit(PRO_STEP); setProOffset(0); setNotice(""); setFailed(null); setCustom(null);
+    setDetails(null); setOther(null); setChosenLabel(null); setPro(null); setPros(null); setProLimit(PRO_STEP); setProOffset(0); setProPrevious([]); setNotice(""); setFailed(null); setCustom(null);
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
     setImported(null);
   }, [championId, lane, tier, sourceKey]);
@@ -182,7 +185,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const showOtp = (next: boolean) => {
     if (next === otp) return;
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
-    setPros(null); setProLimit(PRO_STEP); setProOffset(0); setOtp(next);
+    setPros(null); setProLimit(PRO_STEP); setProOffset(0); setProPrevious([]); setOtp(next);
   };
   useEffect(() => {
     const known = pros?.matches.length ?? 0;
@@ -281,7 +284,9 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const variantIndex = labelIndex >= 0 ? labelIndex : preferMatchup && matchupIndex > 0 ? matchupIndex : 0;
   const base = variants[variantIndex] ?? variants[0];
   // The Pro & OTP tab shows its first match until one is picked; the Build tab never shows a pro build.
-  const shownPro = preview ? pro : page === "pro" ? pro ?? proRows[0] ?? null : null;
+  // Keep that match across pages: each match's build sheet has its own height, so following the page's
+  // first row changed the page size between Next clicks and repeated the page boundary game.
+  const shownPro = preview ? pro : page === "pro" ? pro ?? pros?.matches[0] ?? null : null;
   const noProShown = !preview && page === "pro" && !shownPro;
   const chosen: Variant = shownPro ? mixPro(base, proVariant(shownPro), proPart) : base;
   const proItems = shownPro && proPart !== "runes";
@@ -383,11 +388,15 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       {proError && <p role="alert">{proError}</p>}
       {proLoading && (!pros || !proPageSize) ? <Skeleton label="Loading pro builds" rows={proPageSize ?? 4} height={46} /> : proError ? <button className="fa-text-button" onClick={() => void loadPros((pros?.page ?? 0) + 1)}>Retry</button>
         : pros && !pros.matches.length ? <p>{otpEmpty}</p> : proPageSize && pros ? (!isFit || pros.hasMore || pros.matches.length > proPageSize) && <nav className="cs-pro-pages" aria-label="Pro build pages">
-          <button className="fa-text-button" disabled={proStart === 0 || proLoading} onClick={() => setProOffset(Math.max(0, proStart - proPageSize))}>Previous</button>
+          <button className="fa-text-button" disabled={proStart === 0 || proLoading} onClick={() => {
+            setProOffset(proPrevious[proPrevious.length - 1] ?? Math.max(0, proStart - proPageSize));
+            setProPrevious(history => history.slice(0, -1));
+          }}>Previous</button>
           <span>{Math.floor(proStart / proPageSize) + 1}{!preview && ` of ${pageCount}${pros.hasMore ? "+" : ""}`}</span>
           <button className="fa-text-button" disabled={proLoading || (proStart + proPageSize >= pros.matches.length && !pros.hasMore)} onClick={async () => {
             const next = proStart + proPageSize;
             if (next + proPageSize > pros.matches.length && pros.hasMore && !await loadPros(pros.page + 1)) return;
+            setProPrevious(history => [...history, proStart]);
             setProOffset(next);
           }}>{proLoading ? "Loading…" : "Next"}</button>
         </nav> : pros && (pros.matches.length > proLimit || pros.hasMore) ? <button className="fa-text-button cs-load-pros" onClick={() => { setProLimit(limit => limit + PRO_STEP); if (pros.matches.length <= proLimit + PRO_STEP && pros.hasMore) void loadPros(pros.page + 1); }}>Load more</button> : null}
