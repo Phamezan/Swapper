@@ -324,6 +324,8 @@ fn desktop() -> Bounds {
 }
 
 const WIDTH: i32 = 426;
+/// Stats explorer v2 panel width at 1080p; other tabs keep `WIDTH`.
+pub(super) const EXPLORER_WIDTH: i32 = 728;
 const CARD: i32 = 330;
 const BAR: i32 = 44;
 pub(super) const PUCK_IDLE: i32 = 36;
@@ -336,7 +338,9 @@ const PARTS: i32 = 10_000;
 
 impl Panel {
     fn width(&self) -> i32 {
-        if !self.folded && ((self.tab == Tab::Comps && self.overview && self.comp_detail.is_none())
+        if !self.minimized && self.tab == Tab::Explorer {
+            EXPLORER_WIDTH
+        } else if !self.folded && ((self.tab == Tab::Comps && self.overview && self.comp_detail.is_none())
             || (self.tab == Tab::Augments && self.aug_overview))
         {
             1160
@@ -947,10 +951,10 @@ impl Input {
         if p.search {
             if k == KEY_ENTER && !p.query.trim().is_empty()
                 && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
-                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_))))) {
+                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_) | stats::Picker::Exclude | stats::Picker::BoardItems)))) {
                 use stats::Edit::*;
                 if let Some((_, action)) = self.hits.iter().find(|(_,a)| matches!(a,
-                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | AddItems(..) | ReplaceUnit(..)))) {
+                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..)))) {
                     p.act(action.clone(), None, false);
                     self.release();
                     return;

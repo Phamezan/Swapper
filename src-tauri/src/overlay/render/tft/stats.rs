@@ -8,6 +8,9 @@ use tokio::sync::oneshot;
 pub(super) const DAYS: [u8; 3] = [1, 3, 7];
 /// Matches `MIN_GAMES` in `src/full-app/tft/explorerStats.ts`.
 pub(super) const THIN_FLOOR: u64 = 100;
+/// Min-games toolbar picker choices; the default keeps low-sample rows visible to flag them.
+pub(super) const MIN_GAMES_CHOICES: [u64; 4] = [10, 20, 50, 100];
+pub(super) const DEFAULT_MIN_GAMES: u64 = 10;
 pub(super) const BETTER_COLOR: u32 = 0xff52d7c1;
 pub(super) const GOOD_COLOR: u32 = 0xff9ae5d6;
 pub(super) const NEUTRAL_COLOR: u32 = 0xfff2f2f4;
@@ -240,6 +243,13 @@ pub(super) enum Picker {
     ReplaceUnit(usize),
     Item(usize),
     Filter,
+    Patch,
+    Days,
+    MinGames,
+    Holder,
+    Level,
+    BoardItems,
+    Exclude,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -300,7 +310,11 @@ pub(super) enum Edit {
     ReplaceUnit(usize, String),
     FocusUnit(usize),
     RemoveUnit(usize),
+    /// `0` clears the star filter; `1..=3` advances the ladder as `next_step`.
     Stars(usize, u8),
+    /// Toggles the expanded detail strip of the row with this key.
+    Expand(String),
+    MinGames(u64),
     Rank(Rank),
     Days(u8),
     /// `None` is the current patch.
@@ -537,11 +551,14 @@ impl Question {
 }
 
 type Response = Result<Report, Failure>;
-#[derive(Default)]
 pub(super) struct Explorer {
     pub question: Question,
     /// View-only item type filter for a unit's Items view; not part of the request.
     pub item_filter: ItemType,
+    /// View-only minimum games filter; never changes the request.
+    pub min_games: u64,
+    /// Row key whose detail strip is open, if any.
+    pub expanded: Option<String>,
     pub picker: Option<Picker>,
     pub target: Option<ItemTarget>,
     pub sort: Option<Sort>,
@@ -552,6 +569,32 @@ pub(super) struct Explorer {
     pub patches: Vec<PatchInfo>,
     patches_pending: Option<oneshot::Receiver<Vec<PatchInfo>>>,
     pub result: Option<Response>,
+    /// Unit rows (id, games) from the last fetched unit view; used for suggested filters without a new request.
+    pub suggestions: Vec<(String, u64)>,
+    /// Request params the cached unit rows belong to.
+    pub suggestion_key: Option<Vec<(String, String)>>,
+}
+
+impl Default for Explorer {
+    fn default() -> Self {
+        Self {
+            question: Question::default(),
+            item_filter: ItemType::default(),
+            min_games: DEFAULT_MIN_GAMES,
+            expanded: None,
+            picker: None,
+            target: None,
+            sort: None,
+            history: vec![],
+            current: None,
+            pending: None,
+            patches: vec![],
+            patches_pending: None,
+            result: None,
+            suggestions: vec![],
+            suggestion_key: None,
+        }
+    }
 }
 
 impl Explorer {
@@ -596,6 +639,20 @@ impl Explorer {
             }
             Edit::ItemFilter(filter, _) => {
                 self.item_filter = filter;
+                return;
+            }
+            Edit::MinGames(value) => {
+                if MIN_GAMES_CHOICES.contains(&value) {
+                    self.min_games = value;
+                }
+                return;
+            }
+            Edit::Expand(key) => {
+                self.expanded = if self.expanded.as_deref() == Some(key.as_str()) {
+                    None
+                } else {
+                    Some(key)
+                };
                 return;
             }
             Edit::Pick(kind) => {
@@ -708,8 +765,8 @@ impl Explorer {
             }
             Edit::Stars(idx, n) => {
                 if let Some(u) = q.units.get_mut(idx) {
-                    // Exact star -> that star or more -> any, as `StarSteps`/`nextStep` in explorerQuery.ts.
-                    u.stars = next_step(u.stars, n);
+                    // Any clears; exact star -> that star or more -> any, as `StarSteps`/`nextStep` in explorerQuery.ts.
+                    u.stars = if n == 0 { None } else { next_step(u.stars, n) };
                 } else {
                     return;
                 }
@@ -731,6 +788,7 @@ impl Explorer {
                     self.question.view = v;
                     self.sort = None;
                     self.item_filter = ItemType::All;
+                    self.expanded = None;
                 }
                 return;
             }
@@ -738,6 +796,7 @@ impl Explorer {
                 if let Some(old) = self.history.pop() {
                     self.question = old;
                     self.sort = None;
+                    self.expanded = None;
                     if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
                         != before_subject
                     {
@@ -886,6 +945,7 @@ impl Explorer {
         }
         if q != self.question {
             self.sort = None;
+            self.expanded = None;
             if self.history.len() == 40 {
                 self.history.remove(0);
             }
@@ -908,6 +968,11 @@ impl Explorer {
             let q = self.question.clone();
             self.sort = None;
             self.stop();
+            let key = q.request(true).params;
+            if self.suggestion_key.as_ref() != Some(&key) {
+                self.suggestions.clear();
+                self.suggestion_key = None;
+            }
             self.current = Some(q.clone());
             // The Rust side keeps the list for half an hour, so asking again is free.
             let (patches_tx, patches_rx) = oneshot::channel();
@@ -952,6 +1017,22 @@ impl Explorer {
                 Err(_) => Err(Failure::Cancelled),
             });
             self.pending = None;
+            if self.question.view.is_unit_view() {
+                let rows = match &self.result {
+                    Some(Ok(report)) => Some(
+                        report
+                            .rows
+                            .iter()
+                            .filter_map(|row| Some((row.ids.first()?.clone(), row.games)))
+                            .collect::<Vec<_>>(),
+                    ),
+                    _ => None,
+                };
+                if let Some(rows) = rows {
+                    self.suggestions = rows;
+                    self.suggestion_key = Some(self.question.request(true).params);
+                }
+            }
             return true;
         }
         changed
@@ -975,6 +1056,13 @@ pub(super) struct Entry {
     pub rest: Option<f64>,
     pub change: Option<f64>,
     pub verdict: Verdict,
+    /// Top-4 rate as a fraction of this row's games.
+    pub top4: f64,
+    /// Win rate as a fraction of this row's games.
+    pub win: f64,
+    /// 99% range for the true average placement, as `summarize` in explorerStats.ts.
+    pub low: f64,
+    pub high: f64,
 }
 pub(super) struct Report {
     pub games: u64,
@@ -982,6 +1070,28 @@ pub(super) struct Report {
     pub ranks_used: Option<String>,
     pub stale: bool,
     pub rows: Vec<Entry>,
+    /// Placement counts for the whole question, 1st to 8th.
+    pub places: [u32; 8],
+}
+
+impl Report {
+    /// Top-4 rate of the whole question, as a fraction.
+    pub fn top4(&self) -> f64 {
+        if self.games == 0 {
+            0.
+        } else {
+            self.places[..4].iter().map(|&n| u64::from(n)).sum::<u64>() as f64 / self.games as f64
+        }
+    }
+
+    /// Win rate of the whole question, as a fraction.
+    pub fn win(&self) -> f64 {
+        if self.games == 0 {
+            0.
+        } else {
+            f64::from(self.places[0]) / self.games as f64
+        }
+    }
 }
 
 pub(super) fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
@@ -1015,6 +1125,7 @@ impl Report {
                 ranks_used: total.ranks_used,
                 stale: answer.stale || total.stale,
                 rows: vec![],
+                places: counts,
             });
         }
         let mut rows: Vec<_> = answer
@@ -1049,6 +1160,7 @@ impl Report {
                 } else {
                     Verdict::Worse
                 };
+                let margin = 2.576 * (v / n as f64).sqrt();
                 Some(Entry {
                     ids,
                     copy,
@@ -1058,6 +1170,10 @@ impl Report {
                     rest,
                     change,
                     verdict,
+                    top4: row.places[..4].iter().map(|&c| u64::from(c)).sum::<u64>() as f64 / n as f64,
+                    win: f64::from(row.places[0]) / n as f64,
+                    low: (a - margin).max(1.),
+                    high: (a + margin).min(8.),
                 })
             })
             .collect();
@@ -1081,8 +1197,55 @@ impl Report {
             ranks_used: total.ranks_used,
             stale: answer.stale || total.stale,
             rows,
+            places: counts,
         })
     }
+}
+
+/// Row's share of all games in the question.
+/// Mirrors `frequencyShare` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn frequency_share(games: u64, total_games: u64) -> f64 {
+    if total_games == 0 {
+        0.
+    } else {
+        games as f64 / total_games as f64
+    }
+}
+
+/// Row's bar length relative to the most frequent result.
+/// Mirrors `frequencyBar` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn frequency_bar(games: u64, peak: u64) -> f64 {
+    if peak == 0 {
+        0.
+    } else {
+        (games as f64 / peak as f64).clamp(0., 1.)
+    }
+}
+
+/// Top units by games from the current question's unit rows, skipping units already used.
+/// Mirrors `suggestedFilters` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn suggested_filters(
+    rows: &[(String, u64)],
+    excluded: &[String],
+    limit: usize,
+) -> Vec<String> {
+    let mut ranked: Vec<(&str, u64)> = rows
+        .iter()
+        .filter(|(id, games)| *games > 0 && !excluded.iter().any(|taken| taken == id))
+        .map(|(id, games)| (id.as_str(), *games))
+        .collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let mut out = Vec::new();
+    for (id, _) in ranked {
+        if out.iter().any(|taken: &String| taken == id) {
+            continue;
+        }
+        out.push(id.to_owned());
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out
 }
 
 pub(super) fn games_tie(
@@ -1339,14 +1502,16 @@ impl ItemType {
         }
     }
 
-    /// Icon art: the same bundled webp files as `ITEM_TYPE_ART` in `src/full-app/tft/TftExplorerAnswer.tsx`.
+    /// Icon art: Craftable uses B.F. Sword and Emblems uses Spatula via the item icon
+    /// path; Artifacts and Radiant use the embedded loot art (`loot/AnvilArtifact.webp`,
+    /// `loot/RandomRadiantItem.webp`). Mirrors `ITEM_TYPE_ART` in `src/full-app/tft/TftExplorerAnswer.tsx`.
     pub fn icon(self) -> Option<&'static str> {
         match self {
             Self::All => None,
-            Self::Craftable => Some("DA_RandomCompletedItem"),
+            Self::Craftable => Some("DA_Component_BFSword"),
             Self::Artifacts => Some("DA_AnvilArtifact"),
             Self::Radiant => Some("DA_RandomRadiantItem"),
-            Self::Emblems => Some("DA_RandomEmblem"),
+            Self::Emblems => Some("DA_Component_Spatula"),
         }
     }
 
@@ -2217,6 +2382,10 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
         rest,
         change,
         verdict,
+        top4: 0.,
+        win: 0.,
+        low: avg - 0.1,
+        high: avg + 0.1,
     };
     let entries = vec![
         row("mid", 4.40, Some(4.50), Some(-0.10), 400, Verdict::Even),
@@ -2470,4 +2639,114 @@ fn item_type_filter_groups_rows_and_resets_with_subject() {
     s.edit(Edit::ItemFilter(ItemType::Emblems, 4));
     s.edit(Edit::FocusUnit(0));
     assert_eq!(s.item_filter, ItemType::All);
+}
+
+#[test]
+fn suggested_filters_rank_by_games_and_skip_used_units() {
+    let rows = vec![
+        ("DA_Galio19".to_owned(), 400),
+        ("DA_Lucian19".to_owned(), 900),
+        ("DA_Smeech19".to_owned(), 700),
+        ("DA_MissFortune19".to_owned(), 5_000),
+        ("DA_Garen19".to_owned(), 700),
+        ("DA_Zero19".to_owned(), 0),
+        ("DA_Gragas19".to_owned(), 300),
+    ];
+    let excluded = vec!["DA_MissFortune19".to_owned(), "DA_Lucian19".to_owned()];
+    assert_eq!(
+        suggested_filters(&rows, &excluded, 3),
+        ["DA_Garen19", "DA_Smeech19", "DA_Galio19"]
+    );
+    assert!(suggested_filters(&rows, &excluded, 0).is_empty());
+    assert_eq!(
+        suggested_filters(&[("DA_Lucian19".to_owned(), 10), ("DA_Lucian19".to_owned(), 10)], &[], 3),
+        ["DA_Lucian19"]
+    );
+}
+
+#[test]
+fn frequency_share_and_bar_relative_to_peak() {
+    assert!((frequency_share(29_664, 171_062) - 0.17341).abs() < 1e-4);
+    assert_eq!(frequency_share(10, 0), 0.);
+    assert_eq!(frequency_bar(29_664, 29_664), 1.);
+    assert!((frequency_bar(17_846, 29_664) - 0.60159).abs() < 1e-4);
+    assert_eq!(frequency_bar(5, 0), 0.);
+    assert_eq!(frequency_bar(50, 20), 1.);
+}
+
+#[test]
+fn family_icon_mapping_has_real_art_for_every_type() {
+    assert_eq!(ItemType::All.icon(), None);
+    assert_eq!(ItemType::Craftable.icon(), Some("DA_Component_BFSword"));
+    assert_eq!(ItemType::Artifacts.icon(), Some("DA_AnvilArtifact"));
+    assert_eq!(ItemType::Radiant.icon(), Some("DA_RandomRadiantItem"));
+    assert_eq!(ItemType::Emblems.icon(), Some("DA_Component_Spatula"));
+    for kind in ItemType::TYPES {
+        let icon = kind.icon().expect("family icon");
+        assert_ne!(icon, "DA_RandomCompletedItem");
+        assert_ne!(icon, "DA_RandomEmblem");
+        assert!(!icon.contains('?'));
+    }
+}
+
+#[test]
+fn item_slots_add_and_remove_keeping_held_logic() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.edit(Edit::AddItems(0, vec!["DA_GuinsoosRageblade".into()]));
+    assert_eq!(s.question.units[0].items, ["DA_GuinsoosRageblade"]);
+    s.edit(Edit::AddItems(0, vec!["DA_JeweledGauntlet".into()]));
+    assert_eq!(s.question.units[0].items.len(), 2);
+    s.edit(Edit::Exclude("DA_JeweledGauntlet".into(), false));
+    assert!(s.question.exclusions.iter().any(|e| e.id == "DA_JeweledGauntlet"));
+    s.edit(Edit::RemoveItem(0, 1));
+    assert_eq!(s.question.units[0].items, ["DA_GuinsoosRageblade"]);
+    assert!(s.question.exclusions.iter().all(|e| e.id != "DA_JeweledGauntlet"));
+    s.edit(Edit::AddItems(0, vec!["A".into(), "B".into(), "C".into()]));
+    assert_eq!(s.question.units[0].items.len(), MAX_ITEMS);
+    assert_eq!(s.question.view, View::Units);
+}
+
+#[test]
+fn star_pips_cycle_and_any_clears() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));
+    assert_eq!(s.edit(Edit::Stars(0, 3)), ());
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 3, up: false }));
+    s.edit(Edit::Stars(0, 3));
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 3, up: true }));
+    s.edit(Edit::Stars(0, 3));
+    assert_eq!(s.question.units[0].stars, None);
+    s.edit(Edit::Stars(0, 1));
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 1, up: false }));
+    s.edit(Edit::Stars(0, 0));
+    assert_eq!(s.question.units[0].stars, None);
+}
+
+#[test]
+fn min_games_and_expanded_row_are_view_only() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    let before = s.question.request(false);
+    let history = s.history.len();
+    s.edit(Edit::MinGames(50));
+    assert_eq!(s.min_games, 50);
+    assert_eq!(s.question.request(false), before);
+    assert_eq!(s.history.len(), history);
+    s.edit(Edit::MinGames(7));
+    assert_eq!(s.min_games, 50);
+    s.edit(Edit::Expand("row".into()));
+    assert_eq!(s.expanded.as_deref(), Some("row"));
+    s.edit(Edit::Expand("row".into()));
+    assert_eq!(s.expanded, None);
+    s.edit(Edit::Expand("row".into()));
+    s.edit(Edit::Sort(SortColumn::Games));
+    assert_eq!(s.expanded.as_deref(), Some("row"));
+    s.edit(Edit::Stars(0, 3));
+    assert_eq!(s.expanded, None);
+    s.edit(Edit::MinGames(10));
+    assert_eq!(s.min_games, 10);
+    s.edit(Edit::Reset);
+    assert_eq!(s.min_games, DEFAULT_MIN_GAMES);
 }

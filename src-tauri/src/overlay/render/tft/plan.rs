@@ -968,6 +968,9 @@ impl Panel {
                     super::stats::Edit::Sort(_) | super::stats::Edit::ItemFilter(..)
                 ) {
                     self.offsets[self.tab as usize] = 0;
+                } else if matches!(edit, super::stats::Edit::Expand(_)) {
+                } else if matches!(edit, super::stats::Edit::MinGames(_)) {
+                    self.offsets[self.tab as usize] = 0;
                 } else if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;

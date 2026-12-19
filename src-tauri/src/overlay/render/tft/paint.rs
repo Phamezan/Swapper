@@ -684,7 +684,7 @@ impl Canvas<'_> {
         if p.folded {
             self.folded()?;
         } else {
-            self.pane([2, 44, width - 4, 42], 0, RAISED, None)?;
+            self.pane([2, 44, width - 4, 42], 0, if p.tab == Tab::Explorer { 0xff17181c } else { RAISED }, None)?;
             self.fill([2, 86, width - 4, 1], LINE)?;
             self.action(
                 [width - 40, 49, 32, 32],
