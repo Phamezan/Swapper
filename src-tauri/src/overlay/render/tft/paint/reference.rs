@@ -181,7 +181,6 @@ impl Panel {
                 TftSource::MetaTft => Source::MetaTft,
                 TftSource::TftAcademy => Source::TftAcademy,
                 TftSource::TftHandbook => Source::TftHandbook,
-                TftSource::Experimental => Source::Experimental,
             })
     }
 }

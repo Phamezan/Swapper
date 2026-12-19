@@ -38,7 +38,7 @@ pub enum TftSide {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, Default)]
 pub enum TftSource {
     #[default]
     #[serde(rename = "TFTAcademy")]
@@ -47,12 +47,26 @@ pub enum TftSource {
     MetaTft,
     #[serde(rename = "TFT Handbook")]
     TftHandbook,
-    #[serde(rename = "Experimental")]
-    Experimental,
+}
+
+impl<'de> Deserialize<'de> for TftSource {
+    /// Mirrors `TFT_SOURCES` in src/full-app/tft/overlaySettings.ts: Experimental is only a comp source. A previously saved Experimental (or unknown) value falls back to the default.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match Option::<String>::deserialize(deserializer)?.as_deref() {
+            Some("MetaTFT") => Self::MetaTft,
+            Some("TFT Handbook") => Self::TftHandbook,
+            _ => Self::TftAcademy,
+        })
+    }
+}
+
+/// Mirrors `isReservedHotkey` in src/full-app/tft/overlaySettings.ts. Windows owns these combos, so the overlay must not claim them.
+fn reserved_fold_hotkey(alt: bool, key: u16) -> bool {
+    alt && matches!(key, 9 | 27 | 115)
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "TftSettingsRaw")]
 pub struct TftSettings {
     pub enabled: bool,
     pub side: TftSide,
@@ -74,6 +88,81 @@ pub struct TftSettings {
     pub cheat_banner: Option<[u16; 2]>,
     /// Collapsed to the 36x36 brand socket puck (R19-A).
     pub minimized: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct TftSettingsRaw {
+    enabled: bool,
+    side: TftSide,
+    scale: u8,
+    opacity: u8,
+    fold_key: u16,
+    fold_alt: bool,
+    start_collapsed: bool,
+    augment_source: TftSource,
+    shop_marks: bool,
+    shop_veil: bool,
+    xp_helper: bool,
+    opponent_marks: bool,
+    vision_recording: bool,
+    position: Option<[u16; 2]>,
+    cheat_banner: Option<[u16; 2]>,
+    minimized: bool,
+}
+
+impl Default for TftSettingsRaw {
+    fn default() -> Self {
+        let d = TftSettings::default();
+        Self {
+            enabled: d.enabled,
+            side: d.side,
+            scale: d.scale,
+            opacity: d.opacity,
+            fold_key: d.fold_key,
+            fold_alt: d.fold_alt,
+            start_collapsed: d.start_collapsed,
+            augment_source: d.augment_source,
+            shop_marks: d.shop_marks,
+            shop_veil: d.shop_veil,
+            xp_helper: d.xp_helper,
+            opponent_marks: d.opponent_marks,
+            vision_recording: d.vision_recording,
+            position: d.position,
+            cheat_banner: d.cheat_banner,
+            minimized: d.minimized,
+        }
+    }
+}
+
+impl From<TftSettingsRaw> for TftSettings {
+    /// Mirrors `readTft` in src/full-app/tft/overlaySettings.ts so an invalid saved fold hotkey falls back to the default.
+    fn from(raw: TftSettingsRaw) -> Self {
+        let mut settings = Self {
+            enabled: raw.enabled,
+            side: raw.side,
+            scale: raw.scale,
+            opacity: raw.opacity,
+            fold_key: raw.fold_key,
+            fold_alt: raw.fold_alt,
+            start_collapsed: raw.start_collapsed,
+            augment_source: raw.augment_source,
+            shop_marks: raw.shop_marks,
+            shop_veil: raw.shop_veil,
+            xp_helper: raw.xp_helper,
+            opponent_marks: raw.opponent_marks,
+            vision_recording: raw.vision_recording,
+            position: raw.position,
+            cheat_banner: raw.cheat_banner,
+            minimized: raw.minimized,
+        };
+        if !matches!(settings.fold_key, 9 | 192 | 112..=123) || reserved_fold_hotkey(settings.fold_alt, settings.fold_key) {
+            let default = Self::default();
+            settings.fold_key = default.fold_key;
+            settings.fold_alt = default.fold_alt;
+        }
+        settings
+    }
 }
 
 impl Default for TftSettings {
@@ -114,7 +203,7 @@ impl TftSettings {
         if !matches!(self.opacity, 60 | 75 | 85 | 100) {
             return Err("Pick an opacity of 60, 75, 85, or 100.".into());
         }
-        if !matches!(self.fold_key, 9 | 192 | 112..=123) {
+        if !matches!(self.fold_key, 9 | 192 | 112..=123) || reserved_fold_hotkey(self.fold_alt, self.fold_key) {
             return Err("Pick Alt with `, Tab, or F1–F12 to fold the panel.".into());
         }
         Ok(())
@@ -855,6 +944,37 @@ mod tests {
         let left = TftSettings { side: TftSide::Left, ..page };
         assert_eq!(left.with_position(saved, false).position, None);
         assert!(left.with_position(saved, false).minimized);
+    }
+
+    #[test]
+    fn saved_reserved_fold_key_and_experimental_augment_source_fall_back() {
+        // Mirrors readTft tests in src/full-app/tft/overlaySettings.test.mjs.
+        let saved: TftSettings = serde_json::from_str(
+            r#"{"foldKey":9,"foldAlt":true,"augmentSource":"Experimental","shopMarks":false}"#,
+        )
+        .unwrap();
+        assert_eq!((saved.fold_key, saved.fold_alt), (192, true));
+        assert_eq!(saved.augment_source, TftSource::TftAcademy);
+        assert!(!saved.shop_marks);
+        for json in [
+            r#"{"foldKey":115,"foldAlt":true}"#,
+            r#"{"foldKey":27,"foldAlt":true}"#,
+            r#"{"foldKey":1,"foldAlt":false}"#,
+        ] {
+            let saved: TftSettings = serde_json::from_str(json).unwrap();
+            assert_eq!((saved.fold_key, saved.fold_alt), (192, true));
+        }
+        let kept: TftSettings =
+            serde_json::from_str(r#"{"foldKey":120,"foldAlt":true,"augmentSource":"MetaTFT"}"#)
+                .unwrap();
+        assert_eq!((kept.fold_key, kept.fold_alt), (120, true));
+        assert_eq!(kept.augment_source, TftSource::MetaTft);
+        assert!(Settings {
+            tft: TftSettings { fold_key: 115, fold_alt: true, ..TftSettings::default() },
+            ..Settings::default()
+        }
+        .validate()
+        .is_err());
     }
 
     #[test]
