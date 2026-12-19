@@ -1,4 +1,4 @@
-import type { BambooChampionItems, BambooTip, Comp, Unit, UnitItemization } from "./model";
+import { assetName, type Asset, type Assets, type BambooChampionItems, type BambooTip, type Comp, type TipKind, type Unit, type UnitItemization } from "./model.ts";
 
 export type BambooRowKey = "best" | "alt" | "radiant" | "artifact" | "emblem";
 export type BambooColumn = {
@@ -117,4 +117,57 @@ export function matchingBambooTips(tips: BambooTip[], comp: Comp, columns: Bambo
     if (tip.kind === "augment") return augments.has(tip.subject);
     return false;
   });
+}
+
+export const TECH_VAULT_CATEGORIES = ["Units", "Augments", "Items", "Traits", "Encounters", "Gameplay"] as const;
+
+function tipTime(date: string) {
+  const time = Date.parse(date);
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
+}
+
+// Mirrored by tech_vault_rows in src-tauri/src/overlay/render/tft/bamboo.rs and src-tauri/src/overlay/render/tft/tools.rs.
+export function techVaultRows(tips: readonly BambooTip[]): BambooTip[] {
+  return [...tips].sort((a, b) => {
+    const diff = tipTime(b.date) - tipTime(a.date);
+    return Number.isNaN(diff) ? 0 : diff;
+  });
+}
+
+// Mirrored by tip_subject in src-tauri/src/overlay/render/tft/bamboo.rs and src-tauri/src/overlay/render/tft/tools.rs.
+export function bambooTipSubject(tip: BambooTip, assets?: Assets | null): { kind: TipKind; id: string; name: string; asset?: Asset } | null {
+  const id = tip.subject?.trim();
+  if (!id || !tip.kind) return null;
+  const table = tip.kind === "unit" ? assets?.champions : tip.kind === "item" ? assets?.items : tip.kind === "augment" ? assets?.augments : assets?.traits;
+  const asset = table?.[id];
+  return { kind: tip.kind, id, name: assetName(id, asset), asset };
+}
+
+// Mirrored by search_tech_vault in src-tauri/src/overlay/render/tft/bamboo.rs and src-tauri/src/overlay/render/tft/tools.rs.
+export function searchTechVault(
+  tips: readonly BambooTip[],
+  query: string,
+  category?: string | null,
+  assets?: Assets | null,
+): BambooTip[] {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const scope = category?.trim().toLowerCase();
+  const wanted = scope && scope !== "all" ? scope : null;
+  return tips.filter(tip => {
+    if (wanted && tip.category.trim().toLowerCase() !== wanted) return false;
+    if (!tokens.length) return true;
+    const subject = bambooTipSubject(tip, assets);
+    const haystack = [tip.category, tip.text, tip.subject ?? "", subject?.name ?? ""].join("\n").toLowerCase();
+    return tokens.every(token => haystack.includes(token));
+  });
+}
+
+// Mirrored by encounter_tip in src-tauri/src/overlay/render/tft/bamboo.rs and src-tauri/src/overlay/render/tft/tools.rs.
+export function encounterTip(tips: readonly BambooTip[], host: string | null | undefined): BambooTip | null {
+  const id = host?.trim();
+  if (!id) return null;
+  return techVaultRows(tips).find(tip =>
+    tip.category.trim().toLowerCase() === "encounters"
+    && tip.kind === "unit"
+    && tip.subject?.trim() === id) ?? null;
 }

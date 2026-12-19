@@ -87,7 +87,7 @@ export function searchTools(query: string, augments: Assets["augments"] = {}, sm
           if (payout) add(`${row.condition}, ${payout}`, lootRowId(sheet.id, stage, index),
             `${sheet.title} stage ${stage} ${row.condition} ${payout}`);
         });
-      } else add(table.title);
+      } else add(table.title, undefined, table.id === "tech-vault" ? `${table.title} Bamboo tips` : table.title);
       if (table.id === "shop") add("Roll odds calculator", "roll-calculator");
     }
     if (table.id === "solo-1-costs" && !match(table.title)) {

@@ -443,8 +443,23 @@
 .quest-bundle b { max-width: 76px; color: var(--ui-text-2); }
 .quest-bundle span { color: var(--ui-text-2); }
 .enc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.enc-card { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px; border: 1px solid var(--ui-line-1); border-radius: 7px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: 13px; }
+.enc-item { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.enc-card { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 8px; border: 1px solid var(--ui-line-1); border-radius: 7px; background: var(--ui-surface-2); color: var(--ui-text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.enc-card:hover { border-color: var(--ui-line-3); background: var(--ui-surface-3); }
+.enc-card[aria-pressed="true"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); }
 .enc-card img { flex: none; width: 32px; height: 36px; }
+.enc-note { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--ui-line-2); border-left: 2px solid var(--ui-brand-line); border-radius: var(--ui-radius-sm); background: var(--ui-surface-1); }
+.enc-note p { margin: 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.enc-note footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.enc-note time { color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.tool-vault { display: grid; gap: 10px; min-width: 0; }
+.tool-vault-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.tool-vault-bar .sw-search { flex: 1 1 320px; max-width: 460px; }
+.tool-vault-filters { margin-bottom: 0; }
+.tool-vault-list { display: grid; }
+.tool-vault-list .tft-bamboo-tip + .tft-bamboo-tip { border-top: 1px solid var(--ui-line-1); }
+.tool-vault-list .tft-bamboo-tip header { flex-wrap: wrap; row-gap: 2px; }
 
 .tool-egg { display: grid; grid-template-columns: minmax(160px, .75fr) minmax(0, 2fr); gap: 12px; align-items: start; }
 .tool-egg aside { display: grid; justify-items: center; gap: 8px; padding: 16px; border: 1px solid var(--ui-line-2); border-radius: 10px; background: var(--ui-surface-1); }
@@ -522,6 +537,8 @@
 }
 @container (max-width: 630px) {
   .tool-layout, .tool-controls, .quest, .tool-egg { grid-template-columns: minmax(0, 1fr); }
+  .tool-vault-bar { flex-wrap: wrap; }
+  .tool-vault-bar .sw-search { flex-basis: 100%; max-width: none; }
   .tool-index { grid-row: 1; position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tool-index-k, .tool-checkpoints { grid-column: 1/-1; }
   .tool-checkpoints, .tool-checkpoints[data-long="true"] { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); margin: 6px 0; }
