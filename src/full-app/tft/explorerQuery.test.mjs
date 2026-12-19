@@ -555,3 +555,18 @@ test("Board level shows a range as Level 7+ and can switch to exact", () => {
   assert.deepEqual(conditions(ask(levelFromValue("7+"))), ["level=7,8,9,10,11"]);
   assert.deepEqual(conditions(ask(levelFromValue("7"))), ["level=7"]);
 });
+
+test("the two rail sections each own a persistent search and only Filter #2 takes /", () => {
+  const page = readFileSync(new URL("./TftExplorer.tsx", import.meta.url), "utf8");
+  const question = readFileSync(new URL("./TftExplorerQuestion.tsx", import.meta.url), "utf8");
+  assert.match(page, /^ +<ExplorerSearch .*onPick=\{add\}/m);
+  assert.match(question, /^ +<ExplorerSearch .*exclude disabled=\{full\}/m);
+  assert.doesNotMatch(page + question, /xp-add-term/);
+  assert.match(question, /if \(exclude\) return;\s+const focus/);
+});
+
+test("rail suggestions are portalled outside sibling search stacking contexts without taking focus", () => {
+  const search = readFileSync(new URL("./TftExplorerQuestion.tsx", import.meta.url), "utf8").split("export function ExplorerSearch")[1];
+  assert.match(search, /<Popover.Anchor[^>]*>\s*<SearchField/);
+  assert.match(search, /<Popover.Portal>\s*<Popover.Content[^]*?onOpenAutoFocus=\{event => event.preventDefault\(\)\}[^]*?role="listbox"[^]*?<\/Popover.Portal>/);
+});

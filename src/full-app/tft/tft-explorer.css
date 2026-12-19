@@ -1,7 +1,9 @@
 /* Stats explorer v2. Sits inside .tft-tools; .xp is the size container for the horizontal layout. */
+.xp, .xp-suggestions {
+  --tft-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
 .xp {
   container-type: inline-size;
-  --tft-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   display: grid; gap: 14px; margin-top: 0;
   --xp-place-better: var(--ui-win);
   --xp-place-good: color-mix(in srgb, var(--ui-win) 58%, var(--ui-text-1));
@@ -184,17 +186,6 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-require[aria-pressed="true"] { color: var(--ui-text-1); }
 .xp-require:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
-.xp-add-term {
-  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; margin-top: 6px; padding: 0 10px;
-  border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-well-deep);
-  color: var(--ui-text-2); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease;
-}
-.xp-add-term:hover:not(:disabled) { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-.xp-add-term:disabled { opacity: .45; cursor: default; }
-.xp-add-term:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.xp-add-term > svg { flex: none; color: var(--ui-text-3); }
-
 .xp-filter-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; min-width: 0; }
 .xp-filter-term-name { flex: 1; min-width: 70px; display: grid; gap: 1px; }
 .xp-filter-term-name strong { color: var(--ui-text-1); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -232,11 +223,16 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-exclusion-x { width: 22px; height: 22px; }
 
 /* Search suggestion inside the filter column */
-.tool-search.xp-search { flex: 1; min-width: 0; margin: 6px 0 0; z-index: 15; }
+.tool-search.xp-search { flex: 1; min-width: 0; margin: 6px 0 0; z-index: auto; }
 .xp-search .sw-search { min-height: 34px; }
-.xp-search .tool-suggest-option > .xp-trait-hex { margin-inline: 1px; }
-.xp-search .tool-suggest-option > .tft-art { flex: none; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); }
-.xp-search .tool-suggest-option:hover:not([aria-selected="true"]) { background: var(--ui-surface-hover); }
+.tool-suggest.xp-suggestions {
+  position: relative; inset: auto; z-index: 100; box-sizing: border-box;
+  width: max(260px, var(--radix-popover-trigger-width)); max-height: min(292px, var(--radix-popover-content-available-height));
+  background: var(--ui-surface-2); transform-origin: var(--radix-popover-content-transform-origin);
+}
+.xp-suggestions .tool-suggest-option > .xp-trait-hex { margin-inline: 1px; }
+.xp-suggestions .tool-suggest-option > .tft-art { flex: none; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); }
+.xp-suggestions .tool-suggest-option:hover:not([aria-selected="true"]) { background: var(--ui-surface-hover); }
 
 /* Steps: patch, date, trait and level ladders */
 .xp-steps { flex: none; display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r); background: var(--ui-well); }
@@ -448,8 +444,8 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp-trait { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--ui-line-1); }
 .xp-trait-name { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--ui-text-1); font-size: 14px; border-radius: var(--ui-btn-r); }
 .xp-trait-name b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.xp-trait-name .xp-trait-hex, .xp-search .xp-trait-hex { flex: none; width: 26px; height: 28px; }
-.xp-trait-name .xp-trait-hex .tft-art, .xp-search .xp-trait-hex .tft-art { width: 18px; height: 18px; }
+.xp-trait-name .xp-trait-hex, .xp-suggestions .xp-trait-hex { flex: none; width: 26px; height: 28px; }
+.xp-trait-name .xp-trait-hex .tft-art, .xp-suggestions .xp-trait-hex .tft-art { width: 18px; height: 18px; }
 .xp-trait-steps { display: flex; flex-wrap: wrap; gap: 5px; }
 .xp-step { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 8px; min-width: 86px; padding: 5px 8px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-2); color: var(--ui-text-1); text-align: right; cursor: pointer; }
 .xp-step:hover { border-color: var(--ui-line-3); background: var(--ui-surface-hover); }

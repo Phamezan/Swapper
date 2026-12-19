@@ -346,11 +346,40 @@ export const scenes = [
     await ctx.page.visible(".tft-detail .tft-board-open");
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
-  fullPage("tft-explorer", "?page=TFT%20Stats%20explorer", ".xp-start", async ctx => {
-    await ctx.page.click('.xp-start button[aria-label="Kayle"]');
-    await ctx.page.visible(".xp-headline");
-    await ctx.page.visible(".xp-table tbody tr");
-  }),
+  {
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
+      await ctx.shot("tft-explorer-start");
+      await ctx.page.click('.xp-start button[aria-label="Kayle"]');
+      await ctx.page.visible(".xp-headline");
+      await ctx.page.visible(".xp-table tbody tr");
+      await ctx.shot("tft-explorer");
+      for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
+        await ctx.page.type(`.xp-block[aria-label="${section}"] input`, "f");
+        await ctx.page.visible(".xp-suggestions [role=option]");
+        await ctx.page.settle();
+        if (!await ctx.page.evaluate(`(() => {
+          const menu = document.querySelector(".xp-suggestions");
+          const r = menu.getBoundingClientRect();
+          return document.querySelectorAll(".xp-filters input[role=combobox]").length === 2
+            && [...document.querySelectorAll(".xp-filters input")].every(input => {
+              const b = input.getBoundingClientRect();
+              const y = b.top + b.height / 2;
+              return y < r.top || y > r.bottom || menu.contains(document.elementFromPoint(b.left + 5, y));
+            });
+        })()`)) throw new Error("Explorer search fields overlap their menu");
+        await ctx.shot("tft-explorer-" + file);
+        await ctx.page.click(".xp-search .sw-search-clear");
+      }
+      await ctx.page.type(".xp-row-search input", "red");
+      await ctx.shot("tft-explorer-items");
+      await ctx.page.click(".xp-row-search .sw-search-clear");
+      await ctx.viewport(900, 820);
+      await ctx.shot("tft-explorer-narrow");
+    },
+  },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
   fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=augments&tft-table=slightly-magic-roll", ".tft-tools .tool-loot-sheet"),
   fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),

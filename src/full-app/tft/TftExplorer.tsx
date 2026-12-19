@@ -129,7 +129,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const [rowFilter, setRowFilter] = useState("");
   const [itemType, setItemType] = useState<ItemType>("All");
   const [minGames, setMinGames] = useState(10);
-  const [addingFilter, setAddingFilter] = useState(false);
   const { question, focus, history } = state;
   const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
@@ -206,7 +205,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const site = siteUrl(question, view);
 
   useEffect(() => { memory = state; }, [state]);
-  useEffect(() => { setRowFilter(""); setItemType("All"); setAddingFilter(false); }, [view, subject?.id]);
+  useEffect(() => { setRowFilter(""); setItemType("All"); }, [view, subject?.id]);
   useEffect(() => {
     if (!answer) return;
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
@@ -348,9 +347,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
               onSelect={term.kind === "unit" || term.kind === "item" ? () => change(question, { kind: term.kind as Focus["kind"], id: term.id }) : undefined}
               onChange={change} />;
           })}</div>}
-          {addingFilter && <ExplorerSearch assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null}
-            onPick={hit => { add(hit); setAddingFilter(false); }} />}
-          <button type="button" className="xp-add-term" aria-expanded={addingFilter} disabled={false} onClick={() => setAddingFilter(open => !open)}><Plus size={14} aria-hidden />Add filter</button>
+          <ExplorerSearch assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onPick={add} />
         </section>
 
         <ExclusionsPanel question={question} assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onChange={change} />

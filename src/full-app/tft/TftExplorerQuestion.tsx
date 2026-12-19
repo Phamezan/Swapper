@@ -216,13 +216,11 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
 export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
   question: Question; assets: Assets; holder?: string | null; onChange: (next: Question) => void;
 }) {
-  const [adding, setAdding] = useState(false);
   const exclusions = exclusionsOf(question);
   const full = !canExclude(question);
   const onHit = (hit: Hit) => {
     if (hit.kind === "unit") onChange(excludeUnit(question, hit.id));
     else if (hit.kind === "item") onChange(excludeItem(question, hit.id, hit.on));
-    setAdding(false);
   };
   return <section className="xp-block" aria-label="Exclude">
     <div className="xp-block-head">
@@ -246,10 +244,7 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
         </Tooltip>
       </li>;
     })}</ul>}
-    {adding && <ExplorerSearch assets={assets} holder={holder} accept={hit => hit.kind === "unit" || hit.kind === "item"} onPick={onHit} />}
-    <Tooltip label={full ? `Exclusions full (${MAX_EXCLUSIONS})` : undefined}>
-      <button type="button" className="xp-add-term" aria-expanded={adding} disabled={full} onClick={() => setAdding(open => !open)}><Plus size={14} aria-hidden />Add exclusion</button>
-    </Tooltip>
+    <ExplorerSearch assets={assets} holder={holder} exclude disabled={full} onPick={onHit} />
   </section>;
 }
 
@@ -312,18 +307,19 @@ function hitDetail(hit: Hit, assets: Assets, holder: string | null) {
   return holder ? "Any unit" : "";
 }
 
-export function ExplorerSearch({ assets, holder, accept, onPick }: {
-  assets: Assets; holder: string | null; accept?: (hit: Hit) => boolean; onPick: (hit: Hit) => void;
+export function ExplorerSearch({ assets, holder, exclude = false, disabled, onPick }: {
+  assets: Assets; holder: string | null; exclude?: boolean; disabled?: boolean; onPick: (hit: Hit) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const hits = useMemo(() => searchTerms(query, assets, holder).filter(hit => !accept || accept(hit)), [query, assets, holder, accept]);
-  const shown = open && Boolean(query.trim());
+  const hits = useMemo(() => searchTerms(query, assets, holder).filter(hit => !exclude || hit.kind === "unit" || hit.kind === "item"), [query, assets, holder, exclude]);
+  const shown = !disabled && open && Boolean(query.trim());
 
   useEffect(() => {
+    if (exclude) return;
     const focus = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.ctrlKey || event.altKey || (event.target as Element).closest("input, textarea, [contenteditable]")) return;
       event.preventDefault();
@@ -331,7 +327,7 @@ export function ExplorerSearch({ assets, holder, accept, onPick }: {
     };
     window.addEventListener("keydown", focus);
     return () => window.removeEventListener("keydown", focus);
-  }, []);
+  }, [exclude]);
 
   const type = (value: string) => { setQuery(value); setActive(0); setOpen(true); };
   const pick = (hit: Hit) => { type(""); onPick(hit); };
@@ -354,32 +350,40 @@ export function ExplorerSearch({ assets, holder, accept, onPick }: {
     }
   }
 
-  return <div className="tool-search xp-search">
-    <SearchField ref={input} aria-label="Add a condition" aria-keyshortcuts="/" value={query}
-      placeholder="Add unit, item, trait or level"
-      role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={list}
-      aria-activedescendant={shown && hits[active] ? `${list}-${active}` : undefined}
-      trailing={!query && <kbd>/</kbd>} onClear={() => { type(""); input.current?.focus(); }}
-      onChange={event => type(event.target.value)} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} />
-    {shown && <div className="tool-suggest" onPointerDown={event => event.preventDefault()}>
-      <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
-        const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
-        const detail = hitDetail(hit, assets, holder);
-        return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : hit.kind === "trait" ? hit.at ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
-          onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
-          {hit.kind === "level" ? <img src={STYLE_ICONS.boost} alt="" />
-            : hit.kind === "trait" && hit.at ? <TraitHex tone={breakpointTone(assets.trait_colors[hit.id]?.[hit.at - 1], hit.at - 1)} className="xp-trait-hex"><Art id={hit.id} asset={table[hit.id]} /></TraitHex>
-            : <Art id={hit.id} asset={table[hit.id]} />}
-          <span className="tool-suggest-copy">
-            <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)} ` : ""}{hit.name}</strong>
-            {detail && <small>{detail}</small>}
-          </span>
-          <span className="tool-suggest-tab">{HIT_KIND[hit.kind]}</span>
-        </div>;
-      })}</div>
-      {!hits.length && <div className="tool-suggest-empty" role="status">No unit, item, trait or level with that name in this set.</div>}
-    </div>}
-  </div>;
+  // One input per rail section, as in src-tauri/src/overlay/render/tft/paint/explorer.rs.
+  const label = exclude ? "Add exclusion" : "Add filter";
+  return <Popover.Root open={shown} onOpenChange={setOpen}>
+    <Popover.Anchor className="tool-search xp-search">
+      <SearchField ref={input} aria-label={label} aria-keyshortcuts={exclude ? undefined : "/"} value={query}
+        disabled={disabled} placeholder={disabled ? `Exclusions full (${MAX_EXCLUSIONS})` : label}
+        role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={list}
+        aria-activedescendant={shown && hits[active] ? `${list}-${active}` : undefined}
+        trailing={!exclude && !query && <kbd>/</kbd>} onClear={() => { type(""); input.current?.focus(); }}
+        onChange={event => type(event.target.value)} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} />
+    </Popover.Anchor>
+    <Popover.Portal>
+      <Popover.Content className="tool-suggest xp-suggestions" align="start" sideOffset={6} collisionPadding={12}
+        onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
+        onPointerDown={event => event.preventDefault()}>
+        <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
+          const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
+          const detail = hitDetail(hit, assets, holder);
+          return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : hit.kind === "trait" ? hit.at ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
+            onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
+            {hit.kind === "level" ? <img src={STYLE_ICONS.boost} alt="" />
+              : hit.kind === "trait" && hit.at ? <TraitHex tone={breakpointTone(assets.trait_colors[hit.id]?.[hit.at - 1], hit.at - 1)} className="xp-trait-hex"><Art id={hit.id} asset={table[hit.id]} /></TraitHex>
+              : <Art id={hit.id} asset={table[hit.id]} />}
+            <span className="tool-suggest-copy">
+              <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)} ` : ""}{hit.name}</strong>
+              {detail && <small>{detail}</small>}
+            </span>
+            <span className="tool-suggest-tab">{HIT_KIND[hit.kind]}</span>
+          </div>;
+        })}</div>
+        {!hits.length && <div className="tool-suggest-empty" role="status">{exclude ? "No matching unit or item." : "No matching unit, item, trait or level."}</div>}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>;
 }
 
 // ---------- Start ----------
