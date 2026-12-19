@@ -302,7 +302,7 @@ impl Canvas<'_> {
                     canvas.text([412 - date_w, y + 8, date_w, 16], &row.date, 12, false, MUTED, false)?;
                     let credit_w = (canvas
                         .font()?
-                        .measure("Bamboo", canvas.px(11), true)
+                        .measure("Bamboo", canvas.px(12), true)
                         .map_err(|e| e.to_string())?
                         / canvas.scale)
                         .ceil() as i32
@@ -310,7 +310,7 @@ impl Canvas<'_> {
                     canvas.text(
                         [412 - date_w - credit_w - 6, y + 9, credit_w, 14],
                         "Bamboo",
-                        11,
+                        12,
                         true,
                         SAGE,
                         false,
@@ -1189,77 +1189,98 @@ impl Canvas<'_> {
         }
 
         let top_y = if need_retry { 145 } else { 115 };
-        let mut room = self.height - top_y - 6;
-        let visible = items
-            .iter()
-            .rev()
-            .take_while(|item| {
-                room -= item.h;
-                room >= 0
-            })
-            .count();
-        let start = self.scroll_start(top_y, items.len(), visible);
-        let mut y = top_y;
-        let last_idx = items.len().saturating_sub(1);
-        for (idx, item) in items.into_iter().enumerate().skip(start) {
-            if y + item.h > self.height - 6 {
-                break;
-            }
-            let selected = selected_idx == Some(idx);
-            let row_hot = self.hit([6, y, 404, item.h], Tool(Edit::Encounter(idx)));
-            if selected {
-                self.fill([2, y, 416, item.h], 0x14c5e39e)?;
-                self.fill([2, y, 3, item.h], SAGE)?;
-            } else if row_hot {
-                self.wash([2, y, 416, item.h], 0x574e963e, 0x1228603c, true)?;
-            }
-            let ib = if item.note.is_some() {
-                [12, y + 8, 28, 28]
+        let bottom = self.height - 6;
+        let view_h = (bottom - top_y).max(1);
+        let content_h: i32 = items.iter().map(|item| item.h).sum();
+        let mut scroll_y = self.scroll_pixels_between(top_y, bottom, content_h, 44);
+        if let Some(idx) = selected_idx.filter(|&idx| idx < items.len()) {
+            let sel_top: i32 = items[..idx].iter().map(|item| item.h).sum();
+            let sel_bottom = sel_top + items[idx].h;
+            let max_scroll = (content_h - view_h).max(0);
+            let (low, high) = if items[idx].h > view_h {
+                (sel_top, sel_bottom - view_h)
             } else {
-                [12, y + (item.h - 28) / 2, 28, 28]
+                (sel_bottom - view_h, sel_top)
             };
-            self.slab(ib, 4, DEEP_WELL, None)?;
-            if let Some(id) = item
-                .row
-                .icons
-                .first()
-                .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
-            {
-                let hot = if asset(p, id).is_some() {
-                    self.hit(ib, Detail(id.clone()))
-                } else {
-                    false
-                };
-                self.icon(ib, id)?;
-                self.slab(ib, 4, 0, Some(if hot { SAGE } else { 0x28ffffff }))?;
-            } else {
-                self.glyph(inset(ib, 5), Glyph::Gem, MUTED)?;
-                self.slab(ib, 4, 0, Some(0x28ffffff))?;
-            }
-            let text_h = 18 + item.desc.len() as i32 * 16
-                + item.note.as_ref().map_or(0, |note| 30 + note.lines.len() as i32 * 16);
-            let top = if item.note.is_some() { y + 12 } else { y + (item.h - text_h) / 2 };
-            self.text([49, top, 304, 18], &item.row.label, 13, true, INK, false)?;
-            for (j, line) in item.desc.iter().enumerate() {
-                self.text([49, top + 18 + j as i32 * 16, 304, 16], line, 12, false, MUTED, false)?;
-            }
-            if let Some(note) = &item.note {
-                let mut ny = top + 18 + item.desc.len() as i32 * 16 + 4;
-                self.fill([49, ny, 304, 1], LINE)?;
-                ny += 9;
-                self.text([49, ny, 304, 16], &format!("Bamboo · {}", note.date), 11, true, SAGE, false)?;
-                ny += 16;
-                for (j, line) in note.lines.iter().enumerate() {
-                    self.text([49, ny + j as i32 * 16, 304, 16], line, 12, false, INK, false)?;
+            let clamped = scroll_y.clamp(
+                low.clamp(0, max_scroll).min(high.clamp(0, max_scroll)),
+                low.clamp(0, max_scroll).max(high.clamp(0, max_scroll)),
+            );
+            if clamped != scroll_y {
+                scroll_y = clamped;
+                if content_h > view_h {
+                    if let Some((thumb, limit)) = self.scrollbar {
+                        let thumb_y = top_y + (view_h - thumb[3]) * scroll_y / (content_h - view_h);
+                        self.scrollbar = Some(([thumb[0], thumb_y, thumb[2], thumb[3]], limit));
+                    }
                 }
             }
-            self.text_right(412, y, item.h, item.odds, 12, true, TEXT_3)?;
-            if idx < last_idx {
-                self.fill([12, y + item.h - 1, 400, 1], LINE)?;
-            }
-            y += item.h;
         }
-        Ok(())
+        let last_idx = items.len().saturating_sub(1);
+        self.clip_scroll(top_y, bottom, |canvas| {
+            let mut y = top_y - scroll_y;
+            for (idx, item) in items.iter().enumerate() {
+                if y >= bottom {
+                    break;
+                }
+                if y + item.h > top_y {
+                    let selected = selected_idx == Some(idx);
+                    let row_hot = canvas.hit([6, y, 404, item.h], Tool(Edit::Encounter(idx)));
+                    if selected {
+                        canvas.fill([2, y, 416, item.h], 0x14c5e39e)?;
+                        canvas.fill([2, y, 3, item.h], SAGE)?;
+                    } else if row_hot {
+                        canvas.wash([2, y, 416, item.h], 0x574e963e, 0x1228603c, true)?;
+                    }
+                    let ib = if item.note.is_some() {
+                        [12, y + 8, 28, 28]
+                    } else {
+                        [12, y + (item.h - 28) / 2, 28, 28]
+                    };
+                    canvas.slab(ib, 4, DEEP_WELL, None)?;
+                    if let Some(id) = item
+                        .row
+                        .icons
+                        .first()
+                        .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
+                    {
+                        let hot = if asset(p, id).is_some() {
+                            canvas.hit(ib, Detail(id.clone()))
+                        } else {
+                            false
+                        };
+                        canvas.icon(ib, id)?;
+                        canvas.slab(ib, 4, 0, Some(if hot { SAGE } else { 0x28ffffff }))?;
+                    } else {
+                        canvas.glyph(inset(ib, 5), Glyph::Gem, MUTED)?;
+                        canvas.slab(ib, 4, 0, Some(0x28ffffff))?;
+                    }
+                    let text_h = 18 + item.desc.len() as i32 * 16
+                        + item.note.as_ref().map_or(0, |note| 30 + note.lines.len() as i32 * 16);
+                    let top = if item.note.is_some() { y + 12 } else { y + (item.h - text_h) / 2 };
+                    canvas.text([49, top, 304, 18], &item.row.label, 13, true, INK, false)?;
+                    for (j, line) in item.desc.iter().enumerate() {
+                        canvas.text([49, top + 18 + j as i32 * 16, 304, 16], line, 12, false, MUTED, false)?;
+                    }
+                    if let Some(note) = &item.note {
+                        let mut ny = top + 18 + item.desc.len() as i32 * 16 + 4;
+                        canvas.fill([49, ny, 304, 1], LINE)?;
+                        ny += 9;
+                        canvas.text([49, ny, 304, 16], &format!("Bamboo · {}", note.date), 12, true, SAGE, false)?;
+                        ny += 16;
+                        for (j, line) in note.lines.iter().enumerate() {
+                            canvas.text([49, ny + j as i32 * 16, 304, 16], line, 12, false, INK, false)?;
+                        }
+                    }
+                    canvas.text_right(412, y, item.h, item.odds, 12, true, TEXT_3)?;
+                    if idx < last_idx {
+                        canvas.fill([12, y + item.h - 1, 400, 1], LINE)?;
+                    }
+                }
+                y += item.h;
+            }
+            Ok(())
+        })
     }
 
     /// R20-OB static Cheat Code sheet: stage + tier view filters, reward banner, fixed 4-step beats.
