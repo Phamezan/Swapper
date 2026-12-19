@@ -1318,6 +1318,8 @@ fn bamboo_fixture() -> Value {
             ["Traits", "Bodyguard armour is teamwide.", 90, "Bodyguard", "t", "2026-12-07T14:13:52Z", 9],
             ["Augments", "Silver into Prismatic 4-2 is guaranteed.", 0, "", "", "2026-12-07T14:13:52Z", 10],
             ["Augments", "Blind Box II (Gold) resolves by alias.", 202, "Blind Box II (Gold) [DA_VIPAccessII]", "a", "2026-12-07T14:13:52Z", 11],
+            ["Units", "An unresolved name keeps its label.", 203, "Unreleased Champion", "c", "2026-12-07T14:13:51Z", 12],
+            ["Encounters", "A kindless host id still matches.", 204, "DA_Janna19", "", "2026-12-07T14:13:50Z", 13],
         ],
     })
 }
@@ -1327,7 +1329,7 @@ fn bamboo_comps_parse_tiers_units_items_and_itemization() {
     let catalog = test_catalog();
     let (comps, tips, _) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
     assert_eq!(comps.len(), 4);
-    assert_eq!(tips.len(), 7);
+    assert_eq!(tips.len(), 9);
 
     let jax = comps.iter().find(|comp| comp.id == "bamboo:jaxbodyguards").unwrap();
     assert_eq!(jax.name, "Jax Bodyguards");
@@ -1428,6 +1430,15 @@ fn bamboo_tips_resolve_subjects_by_kind() {
 
     // A renamed Bamboo augment name resolves through the catalog alias.
     assert_eq!(tip(6).subject.as_deref(), Some("DA_BlindBoxII"));
+
+    // An unresolved name stays in the source label for plain-text fallback.
+    assert_eq!(tip(7).subject, None);
+    assert_eq!(tip(7).subject_label.as_deref(), Some("Unreleased Champion"));
+
+    // A kindless subject id is preserved so encounter host matching works.
+    assert_eq!(tip(8).kind, None);
+    assert_eq!(tip(8).subject.as_deref(), Some("DA_Janna19"));
+    assert_eq!(tip(8).subject_label.as_deref(), Some("DA_Janna19"));
 }
 
 #[test]

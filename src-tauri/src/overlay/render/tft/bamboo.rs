@@ -227,6 +227,10 @@ pub(super) fn search_tech_vault<'a>(tips: &'a [BambooTip], query: &str) -> Vec<&
     }
     rows.retain(|tip| {
         tip.subject.as_deref().is_some_and(|subject| subject.to_lowercase().contains(&query))
+            || tip
+                .subject_label
+                .as_deref()
+                .is_some_and(|label| label.to_lowercase().contains(&query))
             || tip.category.to_lowercase().contains(&query)
             || tip.text.to_lowercase().contains(&query)
     });
@@ -655,6 +659,25 @@ mod tests {
         assert_eq!(texts("pilfer with bonus"), ["Take Pilfer with Bonus Gifts."]);
         assert_eq!(texts("  "), tech_vault_rows(&tips).iter().map(|tip| tip.text.as_str()).collect::<Vec<_>>());
         assert!(texts("nothing matches this").is_empty());
+    }
+
+    #[test]
+    fn search_tech_vault_matches_source_subject_label() {
+        let tips: Vec<BambooTip> = serde_json::from_value(json!([
+            {
+                "category": "Augments",
+                "text": "Pilfer pairs well.",
+                "subject": "DA_BonusGift",
+                "subject_label": "Bonus Gifts",
+                "kind": "augment",
+                "date": "2026-12-19T16:30:50Z"
+            }
+        ]))
+        .unwrap();
+        let rows = search_tech_vault(&tips, "bonus gifts");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].subject.as_deref(), Some("DA_BonusGift"));
+        assert!(search_tech_vault(&tips, "bonusgift").len() == 1);
     }
 
     #[test]

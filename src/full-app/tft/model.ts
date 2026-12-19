@@ -32,6 +32,7 @@ export type BambooTip = {
   category: string;
   text: string;
   subject?: string | null;
+  subject_label?: string | null;
   kind?: TipKind | null;
   date: string;
 };

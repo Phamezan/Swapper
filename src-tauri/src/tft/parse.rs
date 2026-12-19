@@ -1277,6 +1277,7 @@ fn bamboo_tips(
             let text_tip = text(&tip[1])?.to_owned();
             let date = text(&tip[5])?.to_owned();
             let subject_name = text(&tip[3]);
+            let subject_label = subject_name.map(str::to_owned);
             let kind = match text(&tip[4]) {
                 Some("c") => Some(TipKind::Unit),
                 Some("a") => Some(TipKind::Augment),
@@ -1284,7 +1285,7 @@ fn bamboo_tips(
                 Some("t") => Some(TipKind::Trait),
                 _ => None,
             };
-            let subject = kind.and_then(|kind| {
+            let resolved = kind.and_then(|kind| {
                 let resolved = subject_name.and_then(|name| match kind {
                     TipKind::Unit => index.champion(name),
                     TipKind::Item => index.item(name),
@@ -1303,7 +1304,11 @@ fn bamboo_tips(
                 }
                 resolved
             });
-            Some(BambooTip { category, text: text_tip, subject, kind, date })
+            // Keep explicit subject ids on kindless tips so encounter hosts still match.
+            let subject = resolved.or_else(|| {
+                (kind.is_none()).then(|| identifier(&tip[3])).flatten().map(str::to_owned)
+            });
+            Some(BambooTip { category, text: text_tip, subject, subject_label, kind, date })
         })
         .collect()
 }
