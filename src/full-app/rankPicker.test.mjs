@@ -43,6 +43,7 @@ function renderPicker(value, onChange = () => {}) {
     "../runes/RankCrest": { RankCrest: ({ tier }) => React.createElement("span", { "data-crest": tier }) },
     "../runes/types": types,
     "./NearViewport": { NearViewport: ({ children }) => children },
+    "./ui/Tooltip": { Tooltip: ({ children }) => children },
   };
   const exports = {};
   new Function("require", "exports", outputText)(name => {
