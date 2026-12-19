@@ -183,6 +183,17 @@ fn render_overlay_screenshots() {
 
     p.act(Action::Open(Tab::Explorer), None, false);
     p.act(Action::Explore(stats::Edit::Reset), None, false);
+    shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Search, None, false);
+    p.query = "mi".into();
+    shot(&out, "overlay-stats-start-search", &mut r, &p, &mut input, game, false, false);
+    let search = input.hits.iter().find(|(_, a)| *a == Action::Search).unwrap().0;
+    let PickerHits { start: first, end, .. } = input.picker_hits.unwrap();
+    assert!(end > first);
+    for (row, _) in &input.hits[first..end] {
+        assert_eq!((row[0], row[2]), (search[0], search[2]));
+        assert!(row[1] >= search[1] + search[3]);
+    }
     p.act(
         Action::Explore(stats::Edit::Rank(stats::Rank::PlatinumPlus)),
         None,
@@ -218,6 +229,120 @@ fn render_overlay_screenshots() {
         });
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
+
+    let l = layout(game, &p);
+    let click = |input: &Input, x: i32, y: i32| {
+        let px = |n: i32| (n as f32 * l.scale).round() as i32;
+        input.click_at(&l, px(l.offset + x), px(y)).1
+    };
+    let emblems = stats::search_catalog(p.catalog.as_ref().unwrap(), "emblem");
+    assert!(!emblems.is_empty());
+    assert_eq!(p.stats.item_target(true), stats::ItemTarget::Any);
+    assert!(emblems.iter().all(|hit| hit.kind.label() == "Item"));
+    for (picker, file) in [(stats::Picker::Add, "overlay-stats-filter"), (stats::Picker::Exclude, "overlay-stats-exclude")] {
+        p.act(Action::Explore(stats::Edit::Pick(picker)), None, false);
+        assert!(p.search && p.query.is_empty());
+        p.query = "f".into();
+        shot(&out, file, &mut r, &p, &mut input, game, false, false);
+        assert_eq!(input.hits.iter().filter(|(_, a)| *a == Action::ClearSearch).count(), 1);
+        if file == "overlay-stats-exclude" {
+            let rect = input.picker_hits.unwrap().popup.unwrap();
+            assert!(click(&input, rect[0] + 2, rect[1] + 10).is_none());
+            let (button, action) = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::Expand(_)))).unwrap();
+            assert_eq!(click(&input, button[0] + 4, button[1] + 4).as_ref(), Some(action));
+            assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))));
+        }
+    }
+    p.act(Action::Search, None, false);
+    assert!(p.stats.picker.is_none() && p.query.is_empty());
+    p.query = "f".into();
+    shot(&out, "overlay-stats-items", &mut r, &p, &mut input, game, false, false);
+    let search = input.hits.iter().find(|(_, a)| *a == Action::Search).unwrap().0;
+    let PickerHits { start: first, end, .. } = input.picker_hits.unwrap();
+    assert!(end > first);
+    let [x, y, _, _] = input.picker_hits.unwrap().popup.unwrap();
+    // The popup bisects a family button. Only its exposed part can still be clicked.
+    let (b, family) = input.hits.iter().find(|(b, a)| matches!(a, Action::Explore(stats::Edit::ItemFilter(..)))
+        && b[0] < x && b[0] + b[2] > x + 2).unwrap();
+    let mid = b[1] + b[3] / 2;
+    assert_eq!(click(&input, x - 1, mid).as_ref(), Some(family));
+    assert!(click(&input, x + 2, mid).is_none());
+    assert!(click(&input, x + 10, y + 2).is_none());
+    assert_eq!(click(&input, x + 10, y + 12), Some(input.hits[first].1.clone()));
+    assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))));
+    for (row, action) in &input.hits[first..end] {
+        assert!(row[1] > search[1] + search[3]);
+        assert_eq!(row[0] + row[2] + 6, search[0] + search[2]);
+        let Action::SearchItem(label) = action else { panic!("unexpected suggestion {action:?}") };
+        assert!(p.catalog.as_ref().unwrap().assets.items.values().any(|a| a.name == *label));
+    }
+    assert!(end - first >= 2);
+    assert!(input.register_keys(&p, |_, _, _| true));
+    assert!(input.keys.contains(&KEY_UP) && input.keys.contains(&KEY_DOWN));
+    input.keys.clear(); // The fake registrar acquired no system hotkeys.
+    input.key(&mut p, KEY_DOWN);
+    assert_eq!(input.nav, Some(first + 1));
+    shot(&out, "overlay-stats-items-selected", &mut r, &p, &mut input, game, false, false);
+    input.key(&mut p, KEY_UP);
+    assert_eq!(input.nav, Some(first));
+    input.key(&mut p, KEY_DOWN);
+    let Action::SearchItem(expected) = input.hits[first + 1].1.clone() else { unreachable!() };
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.query, expected);
+    assert!(!p.search && input.nav.is_none());
+    p.query.clear();
+
+    p.act(Action::Search, None, false);
+    p.query = "zzzzzz".into();
+    input.key(&mut p, KEY_ENTER);
+    assert!(p.search && p.query == "zzzzzz", "never apply a match from a prior paint");
+    shot(&out, "overlay-stats-items-empty", &mut r, &p, &mut input, game, false, false);
+    let menu = input.picker_hits.unwrap();
+    assert_eq!(menu.start, menu.end);
+    let rect = menu.popup.unwrap();
+    assert_eq!(rect[0] + rect[2], search[0] + search[2]);
+    assert_eq!(rect[1], search[1] + search[3] + 6);
+    assert!(input.resolve_at(rect[0] + 10, rect[1] + 20).1.is_none());
+    input.key(&mut p, KEY_ENTER);
+    assert!(p.search && p.query == "zzzzzz");
+    input.key(&mut p, KEY_ESC);
+    assert!(!p.search && p.query == "zzzzzz");
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(input.picker_hits.is_none());
+    p.query.clear();
+
+    let original = p.stats.question.clone();
+    for id in ["DA_Taric19", "DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
+        p.stats.edit(stats::Edit::AddUnit(id.into(), None));
+    }
+    p.stats.edit(stats::Edit::AddLevel(8));
+    for id in ["DA_Graves19", "DA_Zac19", "DA_Vayne19", "DA_Renekton19", "DA_Alune19"] {
+        p.stats.edit(stats::Edit::Exclude(id.into(), true, None));
+    }
+    present(&mut r, &p, &mut input, game).unwrap();
+    let height = layout(game, &p).height;
+    let rail = input.hits.iter().find(|(_, a)| matches!(a, Action::RailScroll(_))).unwrap().0;
+    let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
+    assert!(input.hits.iter().all(|(b, _)| b[1] + b[3] <= height));
+    assert!(!input.hits.iter().any(|(_, a)| *a == exclude));
+    let offset = p.offsets[p.tab as usize];
+    assert!(input.scroll_at(&mut p, rail[0] + 5, rail[1] + 20, 10));
+    assert_eq!(p.offsets[p.tab as usize], offset);
+    shot(&out, "overlay-stats-rail", &mut r, &p, &mut input, game, false, false);
+    let field = input.hits.iter().find(|(_, a)| *a == exclude).unwrap().0;
+    assert!(field[1] + field[3] <= height && field[3] == 32);
+    assert_eq!(input.resolve_at(field[0] + 6, field[1] + 16).1, Some(exclude.clone()));
+    p.act(exclude, None, false);
+    p.query = "f".into();
+    shot(&out, "overlay-stats-rail-exclude", &mut r, &p, &mut input, game, false, false);
+    let rect = input.picker_hits.unwrap().popup.unwrap();
+    assert!(rect[1] + rect[3] < field[1]);
+    // The left inset covers unit actions behind the upward-opening popup.
+    assert!(click(&input, rect[0] + 2, rail[1] + 12).is_none());
+    input.key(&mut p, KEY_ESC);
+    assert!(p.stats.picker.is_none() && p.query.is_empty() && !p.search);
+    p.stats.question = original;
+    p.stats.rail_offset = 0;
 
     let tips: Vec<crate::tft::model::BambooTip> = serde_json::from_value(serde_json::json!([
         {"category":"Augments","text":"Bonus Gifts pairs with Pilfer when you can turn extra components into a carry item.","subject":"DA_BonusGift","kind":"augment","date":"2026-12-19T16:30:50Z"},

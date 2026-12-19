@@ -2594,7 +2594,7 @@ fn shift_and_punctuation_survive_a_hotkey_conflict() {
     let mut input = Input::default();
     let mut p = Panel::default();
     p.search = true;
-    assert!(input.register_keys(true, |id, _, _| id != 66));
+    assert!(input.register_keys(&p, |id, _, _| id != 66));
     assert!(!input.keys.contains(&66));
     for id in [TEXT_KEY | 75, 65, 73, TEXT_KEY | 39, TEXT_KEY | 83, 65, TEXT_KEY | 45,
                TEXT_KEY | 47, TEXT_KEY | 43, TEXT_KEY | 46] {
@@ -2732,7 +2732,7 @@ fn enter_picks_first_visible_catalog_match() {
     p.query = "kay".into();
     let mut input = Input::default();
     input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(),Some(2)))));
-    input.picker_hits = Some((0, 1));
+    input.picker_hits = Some(PickerHits { start: 0, end: 1, popup: None });
     input.picker_snapshot = Some(PickerSnapshot::of(&p));
     input.key(&mut p, KEY_ENTER);
     assert_eq!(p.stats.question.units[0].id, "Kayn");
@@ -2748,14 +2748,14 @@ fn enter_ignores_hits_painted_for_an_older_query() {
     p.query = "ka".into();
     let mut input = Input::default();
     input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(), Some(2)))));
-    input.picker_hits = Some((0, 1));
+    input.picker_hits = Some(PickerHits { start: 0, end: 1, popup: None });
     input.picker_snapshot = Some(PickerSnapshot::of(&p));
     p.query = "so".into();
     input.key(&mut p, KEY_ENTER);
     assert!(p.stats.question.units.is_empty());
     assert!(p.search, "stale Enter waits for the next paint");
     input.hits = vec![([0;4], Action::Explore(stats::Edit::AddUnit("Sona".into(), Some(2))))];
-    input.picker_hits = Some((0, 1));
+    input.picker_hits = Some(PickerHits { start: 0, end: 1, popup: None });
     input.picker_snapshot = Some(PickerSnapshot::of(&p));
     input.key(&mut p, KEY_ENTER);
     assert_eq!(p.stats.question.units[0].id, "Sona");

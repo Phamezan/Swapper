@@ -73,18 +73,14 @@ impl Canvas<'_> {
         let s = &p.stats;
         let width = p.width();
         let mut x = width - 46;
-        if !s.question.is_empty() {
-            x -= 62;
-            self.button([x, 49, 62, 32], "Reset", Explore(Edit::Reset), false)?;
-            if !s.history.is_empty() {
-                x -= 6 + 58;
-                self.button([x, 49, 58, 32], "Undo", Explore(Edit::Undo), false)?;
+        for (text, edit, visible) in [
+            ("Reset", Edit::Reset, !s.question.is_empty()),
+            ("Undo", Edit::Undo, !s.history.is_empty()),
+        ] {
+            if visible {
+                x -= 60;
+                self.segment([x, 49, 56, 32], text, Explore(edit), false)?;
             }
-            x -= 6 + 64;
-            self.button([x, 49, 64, 32], "+ Add", Explore(Edit::Pick(Picker::Add)), s.picker == Some(Picker::Add))?;
-        } else if !s.history.is_empty() {
-            x -= 58;
-            self.button([x, 49, 58, 32], "Undo", Explore(Edit::Undo), false)?;
         }
         Ok(())
     }
@@ -120,24 +116,24 @@ impl Canvas<'_> {
         let units = &s.question.units;
         let x = RIGHT_X + 11;
         self.label([x,y,30,28], "On:", 13, MUTED, false)?;
-        let any_x = RIGHT_X + RIGHT_W - 8 - 80;
         let units_x = x + 32;
-        let w = ((any_x - 8 - units_x) / units.len().max(1) as i32).max(1);
+        let space = RIGHT_X + RIGHT_W - 8 - 80 - 8 - units_x;
+        let w = (space / units.len().max(1) as i32).clamp(1, 134);
+        let any_x = units_x + w * units.len() as i32 + 8;
         for (i, u) in units.iter().enumerate() {
             let b = [units_x + i as i32*w, y, w-5, 28];
             let on = selected == ItemTarget::Unit(i);
             let full = u.items.len() >= stats::MAX_ITEMS;
             let hot = !full && self.hit(b, Explore(Edit::Target(ItemTarget::Unit(i))));
-            self.slab(b, 4, if on { SAGE_FILL } else if hot { HOVER } else { WELL },
-                Some(if on { SAGE_BORDER } else { LINE }))?;
+            if on { self.fill([b[0], y + 27, b[2], 2], SAGE)?; }
             let portrait = [b[0]+if w < 90 { (w-25)/2 } else { 5 }, y+4, 20, 20];
             self.icon(portrait, &u.id)?;
             if w >= 90 {
-                self.label([b[0]+29,y,w-37,28], name(p, &u.id), 12, if on { SAGE_INK } else { INK }, false)?;
+                self.label([b[0]+29,y,w-37,28], name(p, &u.id), 12, if on || hot { SAGE_INK } else { INK }, false)?;
             }
             if full { self.slab(b, 4, 0x99000000, None)?; }
         }
-        self.button([any_x,y,80,28], "Any unit", Explore(Edit::Target(ItemTarget::Any)), selected == ItemTarget::Any)
+        self.segment([any_x,y,80,28], "Any unit", Explore(Edit::Target(ItemTarget::Any)), selected == ItemTarget::Any)
     }
 
     fn draw_search_hits(&mut self, x: i32, w: i32, y_start: i32, hits: &[SearchHit], empty_msg: &str) -> Result<(), String> {
@@ -163,11 +159,11 @@ impl Canvas<'_> {
             let capped = hit.kind == SearchKind::Unit && q.units.len() >= stats::MAX_UNITS
                 && !q.units.iter().any(|u| u.id == hit.id);
             let hot = !capped && self.hit([x, y, w, 38], Explore(edit));
-            if hot || (q.is_empty() && y == y_start && self.hover.is_none()) {
+            if hot || (q.is_empty() && y == y_start && self.hover.is_none() && self.focus.is_none()) {
                 self.wash([x,y,w,38], 0x383c986f, 0x091b5939, true)?;
                 self.fill([x,y,3,38], SAGE)?;
             }
-            self.fill([x,y+37,w,1], LINE)?;
+
             let icon_b = [x + 5, y + 5, 28, 28];
             match hit.kind {
                 SearchKind::Unit => {
@@ -180,8 +176,7 @@ impl Canvas<'_> {
                         self.icon(inset(icon_b, 6), &hit.id)?;
                     }
                     _ => {
-                        self.slab(icon_b, 4, MUTED, None)?;
-                        self.icon(inset(icon_b, 3), &hit.id)?;
+                        self.icon_tinted(inset(icon_b, 2), &hit.id, INK)?;
                     }
                 },
                 SearchKind::Item => {
@@ -203,35 +198,29 @@ impl Canvas<'_> {
                 _ => hit.name.clone(),
             };
             self.text([x + 43, y, w - 130, 38], &label, 14, true, color, false)?;
-            let tag = match hit.kind {
-                SearchKind::Unit if capped => "5/5 full",
-                SearchKind::Unit => "Unit",
-                SearchKind::Trait => "Trait",
-                SearchKind::Item if !q.units.is_empty() && p.stats.item_target(self.emblem(&hit.id)) == ItemTarget::Any => "Any unit",
-                SearchKind::Item => "Item",
-                SearchKind::Level => "Level",
-            };
-            self.badge([x + w - 75, y+9, 70, 20], tag, None, if capped { GOLD } else if hit.kind == SearchKind::Unit { color } else { MUTED })?;
+            let tag = if capped { "5/5 full" } else { hit.kind.label() };
+            self.label([x + w - 74, y, 64, 38], tag, 12, if capped { GOLD } else { TEXT_3 }, true)?;
             y += 38;
         }
-        self.picker_hits = Some((hit_start, self.hits.len()));
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
         Ok(())
     }
 
     fn explorer_start(&mut self, y: i32) -> Result<(), String> {
         let p = self.panel;
-        self.search(y, 400)?;
+        let width = p.width() - 2 * LEFT_X;
+        self.search_at([LEFT_X, y, width, 32])?;
         let Some(c) = &p.catalog else { return self.empty(y + 50); };
-        let mut bottom = y + 40;
+        let results_y = y + 40;
         if !p.query.trim().is_empty() {
             let hits = stats::search_catalog(c, &p.query);
-            self.draw_search_hits(13, 400, bottom, &hits, "No matching unit, trait, item or level")?;
-            bottom += 38 * (hits.len() as i32).max(1);
+            return self.draw_search_hits(LEFT_X, width, results_y, &hits, "No matching unit, trait, item or level");
         }
-        let top = self.height - 172;
-        if top >= bottom {
+        let space = self.height - results_y;
+        if space >= 140 {
+            let top = results_y + (space - 132) / 2;
             self.miso(top, Miso::Sit)?;
-            self.label([13,top+110,400,22], "Type a unit, trait, item or level to query placement deltas", 12, MUTED, true)?;
+            self.label([LEFT_X, top + 110, width, 22], "Type a unit, trait, item or level to query placement deltas", 12, MUTED, true)?;
         }
         Ok(())
     }
@@ -273,7 +262,7 @@ impl Canvas<'_> {
             }
             y += 38;
         }
-        self.picker_hits = Some((hit_start, self.hits.len()));
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
         Ok(())
     }
 
@@ -300,18 +289,16 @@ impl Canvas<'_> {
                 y += 34;
             }
             let u = &q.units[idx];
-            let card = [lx, y, lw, 76];
-            self.pane(card, 6, RAISED, Some(LINE))?;
-            let portrait = [lx + 8, y + 8, 52, 52];
+            let portrait = [lx + 1, y + 6, 72, 72];
             let portrait_hot = self.hit(portrait, Explore(Edit::Pick(Picker::ReplaceUnit(idx))));
             self.slab(inset(portrait, -1), 4, if portrait_hot { SAGE } else { self.cost(&u.id) }, None)?;
             self.icon(portrait, &u.id)?;
-            let right_x = lx + 68;
-            let right_w = lw - 68 - 8;
-            let name_box = [right_x, y + 6, right_w - 22, 18];
+            let right_x = lx + 82;
+            let right_w = lw - 82;
+            let name_box = [right_x, y + 3, right_w - 18, 22];
             let name_hot = self.hit(name_box, Explore(Edit::FocusUnit(idx)));
-            self.label(name_box, name(p, &u.id), 13, if name_hot { SAGE } else { self.cost(&u.id) }, false)?;
-            let rm = [lx + lw - 24, y + 5, 20, 20];
+            self.text(name_box, name(p, &u.id), 16, true, if name_hot { SAGE } else { INK }, false)?;
+            let rm = [lx + lw - 19, y + 4, 20, 20];
             let rm_hot = self.hit(rm, Explore(Edit::RemoveUnit(idx)));
             if rm_hot { self.pane(rm, 4, HOVER, None)?; }
             self.glyph(inset(rm, 4), Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
@@ -321,13 +308,13 @@ impl Canvas<'_> {
                     names.push(name(p, trait_id).to_owned());
                 }
                 if !names.is_empty() {
-                    self.label([right_x, y + 23, right_w, 14], &names.join(", "), 12, MUTED, false)?;
+                    self.label([right_x, y + 26, right_w, 16], &names.join(", "), 12, MUTED, false)?;
                 }
             }
             // Three item slots in a row under name and traits.
             let picking_here = s.picker == Some(Picker::Item(idx));
             for slot in 0..stats::MAX_ITEMS {
-                let sb = [right_x + slot as i32 * 30, y + 42, 26, 26];
+                let sb = [right_x + slot as i32 * 33, y + 48, 29, 29];
                 if let Some(item_id) = u.items.get(slot) {
                     let hot = self.hit(sb, Explore(Edit::RemoveItem(idx, slot)));
                     self.slab(inset(sb, -1), 4, if hot { SAGE } else { SLAB_LINE }, None)?;
@@ -344,23 +331,21 @@ impl Canvas<'_> {
                     }
                 }
             }
-            y += 84;
+            y += 89;
 
             // Star pips: Any, 1 bronze, 2 silver, 3 gold.
-            let any_b = [lx, y, 34, 24];
+            let any_b = [lx, y, 38, 26];
             let any_on = u.stars.is_none();
-            let any_hot = self.hit(any_b, Explore(Edit::Stars(idx, 0)));
-            self.slab(any_b, 3, if any_on { SAGE_FILL } else if any_hot { HOVER } else { DEEP_WELL }, Some(if any_on { SAGE_BORDER } else { SLAB_LINE }))?;
-            self.label(any_b, "Any", 12, if any_on { SAGE_INK } else if any_hot { INK } else { MUTED }, true)?;
+            self.segment(any_b, "Any", Explore(Edit::Stars(idx, 0)), any_on)?;
             let tones = [BRONZE, SILVER, GOLD];
             for n in 1u8..=3 {
-                let b = [lx + 38 + (n as i32 - 1) * 47, y, 44, 24];
+                let b = [lx + 39 + (n as i32 - 1) * 47, y, 46, 26];
                 let on = u.stars.is_some_and(|step| step.at == n);
                 let hot = self.hit(b, Explore(Edit::Stars(idx, n)));
-                self.slab(b, 3, if on { SAGE_FILL } else if hot { HOVER } else { DEEP_WELL }, Some(if on { SAGE_BORDER } else { SLAB_LINE }))?;
+                if on || hot { self.fill([b[0] + 3, y + 24, b[2] - 6, 2], if on { SAGE } else { MUTED })?; }
                 for k in 0..n {
-                    let sx = b[0] + 5 + k as i32 * 12;
-                    self.glyph([sx, b[1] + 6, 12, 12], Glyph::Star, tones[n as usize - 1])?;
+                    let sx = b[0] + (b[2] - n as i32 * 12) / 2 + k as i32 * 12;
+                    self.glyph([sx, b[1] + 7, 12, 12], Glyph::Star, tones[n as usize - 1])?;
                 }
                 if on && u.stars.is_some_and(|step| step.up) {
                     self.glyph([b[0] + 34, b[1] + 8, 8, 8], Glyph::Plus, SAGE)?;
@@ -369,25 +354,61 @@ impl Canvas<'_> {
             y += 30;
 
             // Item count: Any or 3 items.
-            self.label([lx, y, lw, 14], "Item count", 12, MUTED, false)?;
-            y += 18;
-            let any_item_b = [lx, y, 87, 26];
-            let full = u.full;
-            let any_hot = self.hit(any_item_b, Explore(Edit::Full(idx, false)));
-            self.slab(any_item_b, 3, if !full { SAGE_FILL } else if any_hot { HOVER } else { DEEP_WELL }, Some(if !full { SAGE_BORDER } else { SLAB_LINE }))?;
-            self.label(any_item_b, "Any", 12, if !full { SAGE_INK } else { MUTED }, true)?;
-            let three_b = [lx + 91, y, 89, 26];
-            let three_hot = self.hit(three_b, Explore(Edit::Full(idx, true)));
-            self.slab(three_b, 3, if full { SAGE_FILL } else if three_hot { HOVER } else { DEEP_WELL }, Some(if full { SAGE_BORDER } else { SLAB_LINE }))?;
-            self.label(three_b, "3 items", 12, if full { SAGE_INK } else { MUTED }, true)?;
-            y += 32;
-            self.fill([lx, y, lw, 1], LINE)?;
-            y += 11;
+            self.label([lx, y, 74, 28], "Item count", 12, MUTED, false)?;
+            self.segment([lx + 76, y, 40, 28], "Any", Explore(Edit::Full(idx, false)), !u.full)?;
+            self.segment([lx + 120, y, 60, 28], "3 items", Explore(Edit::Full(idx, true)), u.full)?;
+            y += 34;
         } else {
             self.label([lx, y, lw, 24], "Board item query", 13, INK, false)?;
             y += 30;
         }
 
+        // Settings sit with the question, leaving the full results width for navigation.
+        if let Some(unit) = q.active_unit() {
+            let hot = self.hit([lx, y, lw, 30], Explore(Edit::Pick(Picker::Holder)));
+            let on = s.picker == Some(Picker::Holder);
+            self.label([lx, y, 72, 30], "Item holder", 12, MUTED, false)?;
+            self.text([lx + 76, y, lw - 92, 30], name(p, &unit.id), 12, true, if hot || on { SAGE } else { INK }, false)?;
+            self.glyph([lx + lw - 12, y + 10, 10, 10], if on { Glyph::Up } else { Glyph::Down }, MUTED)?;
+            y += 30;
+        }
+        let hot = self.hit([lx, y, lw, 30], Explore(Edit::Pick(Picker::MinGames)));
+        let on = s.picker == Some(Picker::MinGames);
+        self.label([lx, y, 72, 30], "Min games", 12, MUTED, false)?;
+        self.text([lx + 76, y, lw - 92, 30], &format!("{}+", s.min_games), 13, true, if hot || on { SAGE } else { INK }, false)?;
+        self.glyph([lx + lw - 12, y + 10, 10, 10], if on { Glyph::Up } else { Glyph::Down }, MUTED)?;
+        y += 38;
+        self.fill([lx, y, lw, 1], LINE_2)?;
+        y += 12;
+
+        // Scroll the variable-length part independently from the answer. clip_scroll
+        // applies the same bounds to paint and pointer targets.
+        let rows = q.units.len().saturating_sub(1) + q.traits.len() + usize::from(q.level.is_some())
+            + q.board_items.len() + q.exclusions.len();
+        let mut content = 2 * (24 + 32) + 21 + rows as i32 * 28;
+        if !s.suggestions.is_empty() {
+            content += 21 + 22 + s.suggestions.len() as i32 * 30;
+        }
+        let bottom = self.height - 8;
+        let height = bottom - y;
+        if content <= height {
+            return self.explorer_terms(y);
+        }
+        let limit = (content - height) as usize;
+        let offset = s.rail_offset.min(limit) as i32;
+        self.hit([lx, y, RIGHT_X - lx, height], RailScroll(limit));
+        let thumb = (height * height / content).max(22);
+        let top = y + (height - thumb) * offset / limit as i32;
+        self.slab([RIGHT_X - 5, top, 3, thumb], 1, TEXT_3, None)?;
+        self.clip_scroll(y, bottom, |this| this.explorer_terms(y - offset))
+    }
+
+    fn explorer_terms(&mut self, mut y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let s = &p.stats;
+        let q = &s.question;
+        let lx = LEFT_X;
+        let lw = LEFT_W;
         // Filter #2 list (extra units, traits, level and board items) with Clear all and Add filter.
         self.text([lx, y, 90, 22], "Filter #2", 12, true, INK, false)?;
         let clear_b = [lx + lw - 58, y, 58, 22];
@@ -402,7 +423,7 @@ impl Canvas<'_> {
             let focus_hot = self.hit(focus, Explore(Edit::FocusUnit(i)));
             let rm = [lx + lw - 24, y + 2, 22, 22];
             let rm_hot = self.hit(rm, Explore(Edit::RemoveUnit(i)));
-            self.pane(b, 4, if focus_hot || rm_hot { HOVER } else { WELL }, Some(LINE))?;
+            if focus_hot || rm_hot { self.pane(b, 4, HOVER, None)?; }
             self.icon([lx + 4, y + 4, 18, 18], &unit.id)?;
             self.label([lx + 26, y, lw - 50, 26], name(p, &unit.id), 12, INK, false)?;
             self.glyph([lx + lw - 20, y + 7, 12, 12], Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
@@ -411,7 +432,7 @@ impl Canvas<'_> {
         for (i, (id, at)) in q.traits.iter().enumerate() {
             let b = [lx, y, lw, 26];
             let hot = self.hit(b, Explore(Edit::RemoveTrait(i)));
-            self.pane(b, 4, if hot { HOVER } else { WELL }, Some(LINE))?;
+            if hot { self.pane(b, 4, HOVER, None)?; }
             if let Some(c) = &p.catalog {
                 if let Some(at) = at {
                     self.metal_hex([lx + 4, y + 4, 18, 18], stats::breakpoint_tone(c, id, *at))?;
@@ -434,7 +455,7 @@ impl Canvas<'_> {
             let cycle = [b[0], b[1], lw - 26, 26];
             let cycle_hot = self.hit(cycle, Explore(Edit::LevelStep(level.at)));
             let rm_hot = self.hit([b[0] + lw - 24, b[1] + 2, 22, 22], Explore(Edit::RemoveLevel));
-            self.pane(b, 4, if cycle_hot || rm_hot { HOVER } else { WELL }, Some(LINE))?;
+            if cycle_hot || rm_hot { self.pane(b, 4, HOVER, None)?; }
             let label = format!("Level {}{}", level.at, if level.up { "+" } else { "" });
             self.label([b[0] + 8, b[1], lw - 34, 26], &label, 12, INK, false)?;
             self.glyph([b[0] + lw - 20, b[1] + 7, 12, 12], Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
@@ -443,20 +464,14 @@ impl Canvas<'_> {
         for (i, id) in q.board_items.iter().enumerate() {
             let b = [lx, y, lw, 26];
             let hot = self.hit(b, Explore(Edit::RemoveBoardItem(i)));
-            self.pane(b, 4, if hot { HOVER } else { WELL }, Some(LINE))?;
+            if hot { self.pane(b, 4, HOVER, None)?; }
             self.icon([lx + 4, y + 4, 18, 18], id)?;
             self.label([lx + 26, y, lw - 50, 26], name(p, id), 12, INK, false)?;
             self.glyph([lx + lw - 20, y + 7, 12, 12], Glyph::Cross, if hot { SAGE } else { MUTED })?;
             y += 28;
         }
-        let add_b = [lx, y, lw, 28];
-        let add_hot = self.hit(add_b, Explore(Edit::Pick(Picker::Add)));
-        self.pane(add_b, 4, if add_hot { HOVER } else { WELL }, Some(if add_hot { SAGE_BORDER } else { LINE }))?;
-        self.glyph([lx + 8, y + 8, 12, 12], Glyph::Plus, if add_hot { SAGE } else { TEXT_3 })?;
-        self.label([lx + 26, y, lw - 32, 28], "Add filter", 12, if add_hot { SAGE } else { SAGE_INK }, false)?;
-        y += 32;
-        self.fill([lx, y, lw, 1], LINE)?;
-        y += 11;
+        self.search_field([lx, y, lw, 32], Explore(Edit::Pick(Picker::Add)), "Add filter", s.picker == Some(Picker::Add))?;
+        y += 32 + 21;
 
         // Exclude list with Add exclusion and Clear all.
         self.text([lx, y, 90, 22], "Exclude", 12, true, INK, false)?;
@@ -466,8 +481,6 @@ impl Canvas<'_> {
         self.label(clear, "Clear all", 12, if clear_hot { SAGE } else { MUTED }, true)?;
         y += 24;
         for (k, ex) in q.exclusions.iter().enumerate() {
-            let row = [lx, y, lw, 26];
-            self.pane(row, 4, WELL, Some(LINE))?;
             self.icon([lx + 4, y + 4, 18, 18], &ex.id)?;
             let label = if !ex.is_unit && q.units.len() > 1 {
                 if let Some(owner) = &ex.on_unit {
@@ -481,32 +494,29 @@ impl Canvas<'_> {
             self.glyph([lx + lw - 17, y + 7, 12, 12], Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
             y += 28;
         }
-        let ex_add = [lx, y, lw, 28];
-        let ex_add_hot = self.hit(ex_add, Explore(Edit::Pick(Picker::Exclude)));
-        self.pane(ex_add, 4, if ex_add_hot { HOVER } else { WELL }, Some(if ex_add_hot { SAGE_BORDER } else { LINE }))?;
-        self.glyph([lx + 8, y + 8, 12, 12], Glyph::Plus, if ex_add_hot { SAGE } else { TEXT_3 })?;
-        self.label([lx + 26, y, lw - 32, 28], "Add exclusion", 12, if ex_add_hot { SAGE } else { SAGE_INK }, false)?;
-        y += 32;
-        self.fill([lx, y, lw, 1], LINE)?;
-        y += 11;
+        if q.exclusions.len() < stats::MAX_EXCLUSIONS {
+            self.search_field([lx, y, lw, 32], Explore(Edit::Pick(Picker::Exclude)), "Add exclusion", s.picker == Some(Picker::Exclude))?;
+        } else {
+            self.label([lx, y, lw, 32], "Exclusions full", 12, MUTED, false)?;
+        }
+        y += 32 + 21;
 
         // Suggested filters: top 3 from loaded unit rows; hidden when rows are not loaded.
         if !s.suggestions.is_empty() {
             self.label([lx, y, lw, 18], "Suggested filters", 12, MUTED, false)?;
             y += 22;
             for id in s.suggestions.iter() {
-                if y + 28 > self.height - 4 {
+                if y >= self.height - 8 {
                     break;
                 }
                 let b = [lx, y, lw, 28];
                 let hot = self.hit(b, Explore(Edit::AddUnit(id.clone(), None)));
-                self.pane(b, 4, if hot { HOVER } else { WELL }, Some(LINE))?;
+                if hot { self.pane(b, 4, HOVER, None)?; }
                 self.icon([lx + 4, y + 4, 20, 20], id)?;
                 self.label([lx + 30, y, lw - 34, 28], name(p, id), 12, INK, false)?;
                 y += 30;
             }
         }
-        let _ = c;
         Ok(())
     }
 
@@ -517,6 +527,7 @@ impl Canvas<'_> {
         if q.is_empty() {
             return self.explorer_start(BODY_Y);
         }
+        self.fill([RIGHT_X, BODY_Y, 1, self.height - BODY_Y - 10], LINE_1)?;
         self.explorer_left(BODY_Y)?;
         self.explorer_right(BODY_Y)
     }
@@ -565,7 +576,7 @@ impl Canvas<'_> {
             w[4] = (w[4] + inner_w - used).max(24);
             w
         };
-        self.pane([LEFT_X, y, outer_w, HEADER_H], 6, RAISED, Some(LINE))?;
+        self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
         let mut x = LEFT_X + 2;
         for (i, (label, value, action, on, rank)) in cells.into_iter().enumerate() {
             let w = widths[i];
@@ -612,11 +623,7 @@ impl Canvas<'_> {
                 status_lines.push((format!("Used {}", stats::format_ranks_used(r.ranks_used.as_deref().unwrap_or_default())), GOLD));
             }
         }
-        let strip_h = 90 + (status_lines.len().saturating_sub(1) as i32) * 18;
-        self.pane([RIGHT_X + 2, y, 520, strip_h], 6, RAISED, Some(LINE))?;
-        let caption = 12;
-        #[cfg(feature = "d2d")]
-        let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
+        let strip_h = 94 + status_lines.len() as i32 * 18;
         let games_text = report.map_or("-".into(), |r| games_count(r.games));
         let (avg_text, avg_color) = match report {
             Some(r) if r.games > 0 => (format!("{:.2}", r.avg), stats::place_color(r.avg)),
@@ -624,18 +631,16 @@ impl Canvas<'_> {
         };
         let top4_text = report.filter(|r| r.games > 0).map_or("-".into(), |r| format!("{:.1}%", r.top4() * 100.));
         let win_text = report.filter(|r| r.games > 0).map_or("-".into(), |r| format!("{:.1}%", r.win() * 100.));
-        self.label([RIGHT_X + 12, y + 8, 66, 16], "Avg place", caption, MUTED, false)?;
-        self.label([RIGHT_X + 12, y + 26, 66, 28], &avg_text, 20, avg_color, false)?;
-        self.label([RIGHT_X + 82, y + 8, 66, 16], "Top 4", caption, MUTED, false)?;
-        self.label([RIGHT_X + 82, y + 26, 66, 28], &top4_text, 18, INK, false)?;
-        self.label([RIGHT_X + 152, y + 8, 66, 16], "Win", caption, MUTED, false)?;
-        self.label([RIGHT_X + 152, y + 26, 66, 28], &win_text, 18, INK, false)?;
-        self.label([RIGHT_X + 222, y + 8, 70, 16], "Games", caption, MUTED, false)?;
-        self.label([RIGHT_X + 222, y + 26, 70, 28], &games_text, 18, INK, false)?;
-        for sx in [76, 146, 216] { self.fill([RIGHT_X + sx, y + 12, 1, 40], LINE)?; }
+        self.label([RIGHT_X + 14, y + 17, 91, 18], "Avg place", 13, MUTED, false)?;
+        self.text([RIGHT_X + 12, y + 31, 98, 45], &avg_text, 34, true, avg_color, false)?;
+        for (i, (label, value)) in [("Top 4", top4_text), ("Win", win_text), ("Games", games_text)].iter().enumerate() {
+            let top = y + 9 + i as i32 * 25;
+            self.label([RIGHT_X + 118, top, 54, 24], label, 12, MUTED, false)?;
+            self.text([RIGHT_X + 174, top, 70, 24], value, 15, true, INK, false)?;
+        }
         if let Some(r) = report {
             let peak = r.places.iter().copied().max().unwrap_or(0).max(1);
-            let base = y + 68;
+            let base = y + 70;
             let count_label = |n: u64| match n {
                 0..=999 => n.to_string(),
                 1_000..=99_999 => format!("{:.1}k", n as f64 / 1e3),
@@ -643,23 +648,24 @@ impl Canvas<'_> {
                 _ => format!("{:.1}M", n as f64 / 1e6),
             };
             for (i, &count) in r.places.iter().enumerate() {
-                let bx = RIGHT_X + 300 + i as i32 * 27;
-                let h = ((count as f64 / peak as f64) * 40.).round() as i32;
-                self.label([bx - 5, y + 6, 27, 14], &count_label(count as u64), 11, INK, true)?;
-                self.slab([bx, base - h.max(2), 17, h.max(2)], 2, if i < 4 { SAGE_INK } else { MUTED }, None)?;
+                let bx = RIGHT_X + 249 + i as i32 * 33;
+                let h = ((count as f64 / peak as f64) * 45.).round().max(2.) as i32;
+                self.label([bx, base - h - 19, 33, 17], &count_label(count as u64), 12, MUTED, true)?;
+                let tone = if i == 0 { WIN } else if i < 4 { SAGE_INK } else { TEXT_3 };
+                self.slab([bx + 6, base - h, 21, h], 2, tone, None)?;
                 let suffix = match i { 0 => "st", 1 => "nd", 2 => "rd", _ => "th" };
-                self.label([bx - 5, base + 3, 27, 14], &format!("{}{}", i + 1, suffix), 11, TEXT_3, true)?;
+                self.label([bx, base + 3, 33, 16], &format!("{}{}", i + 1, suffix), 12, TEXT_3, true)?;
             }
         }
         for (i, (status, color)) in status_lines.iter().enumerate() {
-            self.badge([RIGHT_X + 12, y + 58 + i as i32 * 18, 96, 18], status, None, *color)?;
+            self.label([RIGHT_X + 12, y + 92 + i as i32 * 18, RIGHT_W - 24, 18], status, 12, *color, false)?;
         }
-        y += strip_h + 8;
+        y += strip_h + 9;
         // Inline catalog pickers.
         match &s.picker {
             Some(Picker::Add) => {
                 self.action([RIGHT_X + 13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
-                self.search_at([RIGHT_X + 55, y, RIGHT_W - 59, 32])?;
+                self.label([RIGHT_X + 55, y, RIGHT_W - 59, 32], "Filter #2", 14, INK, false)?;
                 y += 40;
                 let hits = stats::search_catalog(c, &p.query);
                 if !q.units.is_empty() && hits.iter().any(|h| h.kind == SearchKind::Item) {
@@ -701,7 +707,7 @@ impl Canvas<'_> {
                     self.label([RIGHT_X + 40, y, RIGHT_W - 40, 38], name(p, id), 14, self.cost(id), false)?;
                     y += 38;
                 }
-                self.picker_hits = Some((hit_start, self.hits.len()));
+                self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
                 return Ok(());
             }
             Some(Picker::Item(_)) => {
@@ -737,9 +743,11 @@ impl Canvas<'_> {
             self.fill([RIGHT_X,top,RIGHT_W,self.height-top], 0xb0090910)?;
             self.rank_sheet(top, q.rank)?;
         } else if flyout_picker {
-            // Popover draws last. Covered results must also leave keyboard navigation.
+            // Exclude and the item search share the same bounded popup hit handling.
             self.flush()?;
-            self.hits.truncate(before_results);
+            if s.picker != Some(Picker::Exclude) {
+                self.hits.truncate(before_results);
+            }
             self.scrollbar = None;
             let trigger = flyout_trigger.unwrap_or([RIGHT_X, 50, 80, 28]);
             self.picker_flyout(trigger)?;
@@ -761,7 +769,7 @@ impl Canvas<'_> {
         let Some(picker) = s.picker.clone() else {
             return Ok(());
         };
-        let searchable = matches!(picker, Picker::Exclude | Picker::BoardItems);
+        let searchable = picker == Picker::BoardItems;
         let mut rows: Vec<FlyoutRow> = Vec::new();
         let mut empty = "No options";
         match &picker {
@@ -904,27 +912,50 @@ impl Canvas<'_> {
             }
             _ => {}
         }
-        let w = if searchable {
+        let w = if searchable || picker == Picker::Exclude {
             300
         } else if matches!(picker, Picker::Holder) {
             220
         } else {
             200
         };
+        self.explorer_menu(trigger, w, &rows, empty, searchable, picker == Picker::Exclude)
+    }
+
+    fn explorer_menu(&mut self, trigger: Box2, w: i32, rows: &[FlyoutRow], empty: &str, searchable: bool, anchored: bool) -> Result<(), String> {
         let header = if searchable { 44 } else { 8 };
-        let max_h = (self.height - 8).max(54);
+        let below = trigger[1] + trigger[3] + 6;
+        let room = self.height - below - 6;
+        let above = anchored && room < 130 && trigger[1] > room;
+        let max_h = if above { trigger[1] - 12 } else if anchored { room.min(282) } else { self.height - 8 };
         let visible_cap = (((max_h - header - 8) / 38).max(1)) as usize;
         let visible = rows.len().max(1).min(visible_cap);
         let h = header + visible as i32 * 38 + 8;
-        let rect = cards::flyout(trigger, EXPLORER_WIDTH, self.height, 0, 0, w, h);
+        let rect = if anchored {
+            let x = if trigger[0] == LEFT_X { LEFT_X } else { trigger[0] + trigger[2] - w };
+            [x, if above { trigger[1] - 6 - h } else { below }, w, h]
+        } else {
+            cards::flyout(trigger, EXPLORER_WIDTH, self.height, 0, 0, w, h)
+        };
         self.flush()?;
         self.popover(rect, SLAB, SLAB_LINE)?;
         self.fill([rect[0] + 8, rect[1] + 1, rect[2] - 16, 2], SAGE)?;
         if searchable {
             self.search_at([rect[0] + 8, rect[1] + 8, rect[2] - 16, 32])?;
         }
+        // Keep partially covered controls reachable outside the popup. Input::hit_index
+        // restricts pointer hits inside it to the painted rows, even for an empty menu.
+        let popup = anchored.then_some(rect);
+        if anchored {
+            let [x, y, w, h] = rect;
+            self.hits.retain(|([l, t, width, height], _)| {
+                *l < x || *t < y || l + width > x + w || t + height > y + h
+            });
+        }
+        let hit_start = self.hits.len();
         let rows_top = rect[1] + header;
         if rows.is_empty() {
+            self.picker_hits = Some(PickerHits { start: hit_start, end: hit_start, popup });
             self.label([rect[0] + 12, rows_top, rect[2] - 24, 38], empty, 13, MUTED, false)?;
             return Ok(());
         }
@@ -941,7 +972,6 @@ impl Canvas<'_> {
             self.scrollbar = Some(([rect[0] + rect[2] - 7, ty, 3, th], limit));
         }
         let mut y = rows_top;
-        let hit_start = self.hits.len();
         for row in rows.iter().skip(start).take(visible) {
             let b = [rect[0] + 6, y, rect[2] - 12, 38];
             let hot = self.hit(b, row.action.clone());
@@ -962,7 +992,7 @@ impl Canvas<'_> {
             }
             y += 38;
         }
-        self.picker_hits = Some((hit_start, self.hits.len()));
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup });
         Ok(())
     }
 
@@ -1019,7 +1049,7 @@ impl Canvas<'_> {
         let mut x = RIGHT_X + 13;
         for &(v, title, w) in tabs {
             let b = [x, y, w, 30];
-            x += w;
+            x += w + 9;
             let disabled = (active_full && matches!(v, View::Items | View::Builds))
                 || (q.units.is_empty() && v == View::Teams);
             if disabled {
@@ -1028,37 +1058,22 @@ impl Canvas<'_> {
                 self.segment(b, title, Explore(Edit::View(v)), q.view == v)?;
             }
         }
-        y += 32;
-        let search_w = 140;
-        let search_x = RIGHT_X + RIGHT_W - 10 - search_w;
-        let min_b = [search_x - 8 - 46, y, 46, 30];
-        let min_label_x = min_b[0] - 4 - 64;
-        if let Some(unit) = active_unit {
-            let label_w = self.text_width("Item holder", 12)? + 2;
-            self.label([RIGHT_X + 13, y, label_w, 30], "Item holder", 12, MUTED, false)?;
-            let holder_x = RIGHT_X + 13 + label_w + 6;
-            let name_w = self.text_width(name(p, &unit.id), 12)?;
-            let desired = 8 + 20 + 5 + name_w + 5 + 12 + 8;
-            let max_w = (min_label_x - 8 - holder_x).max(96);
-            let hw = desired.min(max_w);
-            let b = [holder_x, y, hw, 30];
-            let on = p.stats.picker == Some(Picker::Holder);
-            let hot = self.hit(b, Explore(Edit::Pick(Picker::Holder)));
-            self.pane(b, 4, if hot { HOVER } else if on { WELL } else { BASE }, Some(if on { SAGE_BORDER } else { LINE }))?;
-            self.icon([b[0] + 6, y + 5, 20, 20], &unit.id)?;
-            self.label([b[0] + 31, y, b[2] - 51, 30], name(p, &unit.id), 12, if on { SAGE_INK } else { INK }, false)?;
-            self.glyph([b[0] + b[2] - 17, y + 10, 10, 10], if on { Glyph::Up } else { Glyph::Down }, if on { SAGE } else { TEXT_3 })?;
-        }
-        self.label([min_label_x, y, 64, 30], "Min games", 12, MUTED, false)?;
-        let min_on = p.stats.picker == Some(Picker::MinGames);
-        let min_hot = self.hit(min_b, Explore(Edit::Pick(Picker::MinGames)));
-        self.pane(min_b, 4, if min_hot { HOVER } else if min_on { WELL } else { BASE }, Some(if min_on { SAGE_BORDER } else { LINE }))?;
-        self.label(min_b, &format!("{}+", p.stats.min_games), 12, if min_on { SAGE_INK } else { INK }, true)?;
-        self.search_at([search_x, y, search_w, 30])?;
+        let search_w = 176;
+        let search = [RIGHT_X + RIGHT_W - 10 - search_w, y, search_w, 30];
+        // The rail and Board items own their query while open. The table keeps its
+        // own scope, like rowFilter in src/full-app/tft/TftExplorer.tsx.
+        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::BoardItems));
+        let query = if owns_query { p.query.as_str() } else { "" };
+        let hint = match q.view {
+            View::Items => "Search items",
+            View::Teams => "Find a team",
+            _ => "Search results",
+        };
+        self.search_field(search, Search, hint, owns_query)?;
         y += 38;
 
         if q.view == View::Teams {
-            return self.explorer_teams(y);
+            return self.explorer_teams(y, query);
         }
 
         let Some(r) = report else {
@@ -1081,11 +1096,11 @@ impl Canvas<'_> {
                         let at = row.at.unwrap_or(0);
                         matches_query(
                             &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
-                            &p.query,
+                            query,
                         )
                     }
-                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
-                    _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
+                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), query),
+                    _ => row.ids.iter().any(|id| matches_query(name(p, id), query)),
                 }),
             p.stats.min_games,
         );
@@ -1145,13 +1160,18 @@ impl Canvas<'_> {
                 }
             });
         }
+        let suggest_items = q.view == View::Items && p.stats.picker.is_none() && p.search && !query.trim().is_empty();
         if list.is_empty() {
+            if suggest_items {
+                return self.explorer_menu(search, 244, &[], "No matching items", false, true);
+            }
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
         }
         if let Some(sort) = p.stats.sort {
             stats::sort_rows(&mut list, sort);
         }
+        self.fill([RIGHT_X + 13, y + 27, RIGHT_W - 23, 1], LINE_2)?;
         self.label([LEDGER_ITEM_X, y, LEDGER_ITEM_W, 28], "Item", 12, MUTED, false)?;
         for column in LEDGER_COLUMNS {
             let b = [column.x, y, column.w, 28];
@@ -1221,6 +1241,22 @@ impl Canvas<'_> {
         for (i, line) in footer_lines.iter().enumerate() {
             self.label([RIGHT_X + 13, footer_top + 6 + i as i32 * 18, RIGHT_W - 26, 16], line, 12, MUTED, false)?;
         }
+        if suggest_items {
+            // Complete the row filter from these item results, never from the mixed catalog.
+            let mut rows = Vec::new();
+            for id in list.iter().filter_map(|row| row.ids.first()) {
+                let label = name(p, id);
+                if rows.iter().any(|row: &FlyoutRow| row.label == label) { continue; }
+                rows.push(FlyoutRow {
+                    icon: Some(id.clone()),
+                    label: label.to_owned(),
+                    action: SearchItem(label.to_owned()),
+                    selected: false,
+                });
+            }
+            self.scrollbar = None;
+            self.explorer_menu(search, 244, &rows, "No matching items", false, true)?;
+        }
         Ok(())
     }
 
@@ -1239,7 +1275,7 @@ impl Canvas<'_> {
         let n = labels.len() as i32;
         let mut pad = 10;
         let mut gap = 4;
-        let mut widths: Vec<i32> = Vec::new();
+        let mut widths: Vec<i32>;
         loop {
             widths = labels
                 .iter()
@@ -1274,7 +1310,9 @@ impl Canvas<'_> {
             let b = [bx, y, w, 32];
             let on = kind == selected;
             let hot = self.hit(b, Explore(Edit::ItemFilter(kind, count)));
-            self.slab(b, 4, if on { SAGE_FILL } else if hot { HOVER } else { RAISED }, Some(if on { SAGE_BORDER } else { LINE }))?;
+            if on {
+                self.fill([bx + 4, y + 14, 4, 4], SAGE)?;
+            }
             let ink = if on { SAGE_INK } else if hot { INK } else { MUTED };
             let content_w = text_w + if icon.is_some() { 23 } else { 0 };
             let mut tx = bx + (w - content_w).max(0) / 2;
@@ -1287,15 +1325,15 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn explorer_teams(&mut self, mut y: i32) -> Result<(), String> {
+    fn explorer_teams(&mut self, mut y: i32, query: &str) -> Result<(), String> {
         let p = self.panel;
         let q = &p.stats.question;
         let unit_ids: Vec<String> = q.units.iter().map(|u| u.id.clone()).collect();
-        let teams = stats::unit_teams(&p.comps, &unit_ids, &p.query, |id| name(p, id));
+        let teams = stats::unit_teams(&p.comps, &unit_ids, query, |id| name(p, id));
         if teams.is_empty() {
             let msg = if !p.comps_loaded {
                 "Loading comps…"
-            } else if !p.query.is_empty() {
+            } else if !query.is_empty() {
                 "No matching teams"
             } else {
                 "No guide teams include these units"
@@ -1438,14 +1476,9 @@ impl Canvas<'_> {
             }
             None => None,
         };
-        let rgb = color & 0xffffff;
-        let alpha = match row.verdict {
-            Verdict::Thin => 0x08000000,
-            Verdict::Even => 0x14000000,
-            _ => 0x30000000,
-        };
-        self.wash([RIGHT_X + 2, y, 462, 38], rgb, alpha | rgb, true)?;
-        self.fill([RIGHT_X + 464, y, 3, 38], color)?;
+        if matches!(row.verdict, Verdict::Better | Verdict::Worse) {
+            self.fill([RIGHT_X + 5, y + 7, 2, 24], color)?;
+        }
         // Build rows show held items as static icons; each other icon adds only that item
         // (mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`).
         let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
@@ -1464,7 +1497,6 @@ impl Canvas<'_> {
         if (!unit || can_add_unit) && self.hit([row_left, y, LEDGER_END_X - row_left, 38], Explore(edit.clone())) {
             self.pane([row_left, y, (LEDGER_END_X - 6 - row_left).max(0), 38], 3, HOVER, None)?;
         }
-        self.fill([RIGHT_X + 13, y + 37, 452, 1], LINE)?;
         if trait_row || level_row {
             let b = [RIGHT_X + 13, y + 7, 24, 24];
             if trait_row {
@@ -1482,7 +1514,7 @@ impl Canvas<'_> {
             }
         } else {
             for (i, (item, held)) in ids.iter().enumerate() {
-                let b = [RIGHT_X + 13 + i as i32 * 30, y + 7, 24, 24];
+                let b = [RIGHT_X + 13 + i as i32 * 30, y + 5, 28, 28];
                 if !held && ids.len() > 1 {
                     self.hit(b, BuildItem(item.clone(), row.ids.clone()));
                 }
@@ -1517,13 +1549,13 @@ impl Canvas<'_> {
             } else {
                 None
             };
-            let name_x = RIGHT_X + 43;
+            let name_x = RIGHT_X + 48;
             let name_w = (RIGHT_X + 178 - 4) - name_x;
             if let Some(note) = secondary {
                 self.label([name_x, y + 2, name_w, 18], &title, 12, text_color, false)?;
                 self.label([name_x, y + 20, name_w, 16], note, 12, MUTED, false)?;
             } else {
-                self.label([name_x, y, name_w, 38], &title, 12, text_color, false)?;
+                self.text([name_x, y, name_w, 38], &title, 12, true, text_color, false)?;
             }
             if let Some(action) = &exclude_action {
                 let b = [EXCLUDE_X, y + 2, 22, 28];
@@ -1537,9 +1569,9 @@ impl Canvas<'_> {
         let rest_color = if thin { MUTED } else { row.rest.map_or(MUTED, stats::place_color) };
         let share = stats::frequency_share(row.games, total_games);
         self.label([freq_col.x, y, freq_col.w, 24], &format!("{:.1}%", share * 100.), 12, INK, true)?;
-        self.fill([freq_col.x + 9, y + 28, 56, 4], WELL)?;
+        self.fill([freq_col.x + 9, y + 27, 56, 3], LINE_2)?;
         let bar = ((stats::frequency_bar(row.games, peak) * 56.).round() as i32).max(1);
-        self.fill([freq_col.x + 9, y + 28, bar, 4], if thin { MUTED } else { SAGE_INK })?;
+        self.fill([freq_col.x + 9, y + 27, bar, 3], if thin { MUTED } else { SAGE_INK })?;
         self.text([with_col.x, y, with_col.w, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
         self.label(
             [without_col.x, y, without_col.w, 38],
@@ -1574,13 +1606,13 @@ impl Canvas<'_> {
             return Ok(stats::ROW_HEIGHT);
         }
         let sy = y + 38;
-        self.pane([RIGHT_X + 13, sy, 480, 60], 4, WELL, Some(LINE))?;
-        self.label([RIGHT_X + 22, sy + 6, 70, 16], "Top 4", 12, MUTED, false)?;
-        self.label([RIGHT_X + 22, sy + 22, 70, 24], &format!("{:.1}%", row.top4 * 100.), 14, INK, false)?;
-        self.label([RIGHT_X + 102, sy + 6, 70, 16], "Win", 12, MUTED, false)?;
-        self.label([RIGHT_X + 102, sy + 22, 70, 24], &format!("{:.1}%", row.win * 100.), 14, INK, false)?;
-        self.label([RIGHT_X + 182, sy + 6, 120, 16], "99% range", 12, MUTED, false)?;
-        self.label([RIGHT_X + 182, sy + 22, 120, 24], &format!("{:.2} - {:.2}", row.low, row.high), 14, INK, false)?;
+        self.fill([RIGHT_X + 25, sy + 3, 2, 44], LINE_3)?;
+        self.label([RIGHT_X + 44, sy + 6, 70, 16], "Top 4", 12, MUTED, false)?;
+        self.label([RIGHT_X + 44, sy + 22, 70, 24], &format!("{:.1}%", row.top4 * 100.), 14, INK, false)?;
+        self.label([RIGHT_X + 116, sy + 6, 70, 16], "Win", 12, MUTED, false)?;
+        self.label([RIGHT_X + 116, sy + 22, 70, 24], &format!("{:.1}%", row.win * 100.), 14, INK, false)?;
+        self.label([RIGHT_X + 184, sy + 6, 120, 16], "99% range", 12, MUTED, false)?;
+        self.label([RIGHT_X + 184, sy + 22, 120, 24], &format!("{:.2} - {:.2}", row.low, row.high), 14, INK, false)?;
         let add_b = [RIGHT_X + 310, sy + 16, 86, 28];
         let add_hot = self.hit(add_b, Explore(edit.clone()));
         if add_hot { self.pane(add_b, 4, HOVER, None)?; }

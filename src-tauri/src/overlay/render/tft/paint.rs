@@ -156,7 +156,7 @@ pub(super) struct Canvas<'a> {
     pub hover_index: Option<usize>,
     pub scrollbar: Option<(Box2, usize)>,
     /// Hit index range of the active picker's result list, if one is open.
-    pub picker_hits: Option<(usize, usize)>,
+    pub picker_hits: Option<PickerHits>,
     pub clip_y: Option<(i32, i32)>,
     pub hover: Option<Action>,
     pub drag: Option<&'a Drag>,

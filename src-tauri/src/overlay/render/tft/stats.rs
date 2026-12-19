@@ -591,6 +591,7 @@ pub(super) struct Explorer {
     pub item_filter: ItemType,
     /// View-only minimum games filter; never changes the request.
     pub min_games: u64,
+    pub rail_offset: usize,
     /// Row key whose detail strip is open, if any.
     pub expanded: Option<String>,
     pub picker: Option<Picker>,
@@ -615,6 +616,7 @@ impl Default for Explorer {
             question: Question::default(),
             item_filter: ItemType::default(),
             min_games: DEFAULT_MIN_GAMES,
+            rail_offset: 0,
             expanded: None,
             picker: None,
             target: None,
@@ -1459,6 +1461,19 @@ pub(super) enum SearchKind {
     Trait,
     Item,
     Level,
+}
+
+impl SearchKind {
+    // Mirrors HIT_KIND in src/full-app/tft/TftExplorerQuestion.tsx. Holder scope
+    // affects where an item goes, never which type of result it is.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unit => "Unit",
+            Self::Trait => "Trait",
+            Self::Item => "Item",
+            Self::Level => "Level",
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]

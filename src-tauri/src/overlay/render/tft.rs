@@ -35,6 +35,15 @@ pub(super) const PREVIEW: bool = cfg!(all(debug_assertions, not(test)));
 type Box2 = [i32; 4];
 type Hit = (Box2, Action);
 
+#[derive(Clone, Copy)]
+struct PickerHits {
+    start: usize,
+    end: usize,
+    /// Anchored menus own the entire surface, including padding between controls.
+    popup: Option<Box2>,
+}
+
+
 #[derive(Clone, Debug, PartialEq)]
 struct Flyout {
     trigger: Box2,
@@ -589,6 +598,8 @@ const CTRL_KEY: u32 = 0x100;
 const KEY_BACK: u32 = 8;
 const KEY_ENTER: u32 = 13;
 const KEY_ESC: u32 = 27;
+const KEY_UP: u32 = 38;
+const KEY_DOWN: u32 = 40;
 const KEY_SPACE: u32 = 32;
 
 /// Maps a window pixel to layout units by its centre, so it lands in the row painted on it.
@@ -824,6 +835,13 @@ fn keeps_search(p: &Panel, a: &Action) -> bool {
     matches!(a, Action::ClearSearch) || p.tab == Tab::Comps && matches!(a, Action::Provider(_))
 }
 
+fn search_has_picker(p: &Panel) -> bool {
+    use stats::Picker;
+    p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
+        || matches!(p.stats.picker, Some(Picker::Add | Picker::Item(_) | Picker::ReplaceUnit(_) | Picker::Exclude | Picker::BoardItems))
+        || p.stats.picker.is_none() && p.stats.question.view == stats::View::Items)
+}
+
 #[derive(Clone, PartialEq)]
 struct PickerSnapshot {
     tab: Tab,
@@ -860,7 +878,7 @@ struct Input {
     nav: Option<usize>,
     comp_origin: Option<(usize, Action)>,
     /// Hit index range of the active picker's result list, if one is open.
-    picker_hits: Option<(usize, usize)>,
+    picker_hits: Option<PickerHits>,
     picker_snapshot: Option<PickerSnapshot>,
     scroll_limit: usize,
     wheel: i32,
@@ -878,17 +896,21 @@ impl Input {
         self.comp_origin = None;
         self.repeat = None;
     }
-    fn mode(&mut self, search: bool) -> bool {
+    fn mode(&mut self, p: &Panel) -> bool {
         self.release();
-        self.register_keys(search, |id, mods, vk| unsafe {
+        self.register_keys(p, |id, mods, vk| unsafe {
             RegisterHotKey(null_mut(), id as i32, MOD_NOREPEAT | mods, vk) != 0
         })
     }
 
-    fn register_keys(&mut self, search: bool, mut register: impl FnMut(u32, u32, u32) -> bool) -> bool {
+    fn register_keys(&mut self, p: &Panel, mut register: impl FnMut(u32, u32, u32) -> bool) -> bool {
+        let search = p.search;
         // A conflict belongs to one chord, never the entire search field.
         let mut keys = vec![KEY_BACK, KEY_ENTER, KEY_ESC, KEY_SPACE];
         if search {
+            if p.tab == Tab::Explorer && search_has_picker(p) {
+                keys.extend([KEY_UP, KEY_DOWN]);
+            }
             keys.push(KEY_DELETE);
             keys.extend(48..=57);
             keys.extend(65..=90);
@@ -919,7 +941,33 @@ impl Input {
         }
         !self.keys.is_empty()
     }
+    fn scroll_at(&self, p: &mut Panel, x: i32, y: i32, step: isize) -> bool {
+        for (bounds, action) in self.hits.iter().rev() {
+            if !in_box(bounds, x, y) { continue; }
+            match *action {
+                Action::RailScroll(limit) if p.stats.picker != Some(stats::Picker::Exclude) => {
+                    let offset = &mut p.stats.rail_offset;
+                    *offset = (*offset).min(limit).saturating_add_signed(step * 28).min(limit);
+                    return true;
+                }
+                Action::DrawerScroll(limit) if limit > 0 => {
+                    p.scroll_item_start(step, limit);
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if self.scroll_limit == 0 { return false; }
+        p.scroll(step, self.scroll_limit);
+        true
+    }
+    fn in_popup(&self, x: i32, y: i32) -> bool {
+        self.picker_hits.and_then(|rows| rows.popup).is_some_and(|rect| in_box(&rect, x, y))
+    }
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
+        if let Some(rows) = self.picker_hits.filter(|_| self.in_popup(x, y)) {
+            return (rows.start..rows.end).rev().find(|&i| in_box(&self.hits[i].0, x, y));
+        }
         self.hits.iter().rposition(|(b, _)| in_box(b, x, y))
     }
     /// Hover resolution: the flyout card and its trigger-row gap keep the
@@ -975,25 +1023,30 @@ impl Input {
             return;
         }
         if p.search {
-            if k == KEY_ENTER && !p.query.trim().is_empty()
-                && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
-                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_) | stats::Picker::Exclude | stats::Picker::BoardItems)))) {
-                use stats::Edit::*;
+            if matches!(k, KEY_UP | KEY_DOWN | KEY_ENTER) && !p.query.trim().is_empty() && search_has_picker(p) {
                 if self.picker_snapshot.as_ref() != Some(&PickerSnapshot::of(p)) {
                     return;
                 }
-                let picker_action = self.picker_hits.and_then(|(start, end)| {
-                    self.hits.get(start..end).and_then(|hits| {
-                        hits.iter().find(|(_,a)| matches!(a,
-                            Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | RemoveBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..))))
-                    }).map(|(_, action)| action.clone())
-                });
-                if let Some(action) = picker_action {
-                    p.act(action, None, false);
-                    self.release();
+                // Match ExplorerSearch in src/full-app/tft/TftExplorerQuestion.tsx. Only
+                // painted choices are selectable, never a table action under the popup.
+                if let Some(rows) = self.picker_hits.filter(|r| r.start < r.end && r.end <= self.hits.len()) {
+                    let current = self.nav.or(self.hover_index.filter(|_| p.tab == Tab::Explorer))
+                        .filter(|i| (rows.start..rows.end).contains(i)).unwrap_or(rows.start);
+                    if k == KEY_ENTER {
+                        p.act(self.hits[current].1.clone(), None, false);
+                        self.release();
+                    } else {
+                        let count = rows.end - rows.start;
+                        let step = if k == KEY_UP { count - 1 } else { 1 };
+                        self.nav = Some(rows.start + (current - rows.start + step) % count);
+                        self.repeat = None;
+                    }
+                    self.hover = None;
                     return;
                 }
+                if p.tab == Tab::Explorer { return; }
             }
+            self.nav = None;
             match apply_search_key(p, k, paste) {
                 SearchKeyEffect::End => self.release(),
                 SearchKeyEffect::StopRepeat => self.repeat = None,
@@ -1056,7 +1109,7 @@ impl Input {
                         let origin = matches!(&action, Action::CompDetail(Some(_))).then(|| (i, action.clone()));
                         p.act(action, None, k == KEY_DELETE);
                         if p.search {
-                            p.search = self.mode(true);
+                            p.search = self.mode(p);
                             p.search_failed = !p.search;
                         } else if p.folded {
                             self.release();
@@ -1264,6 +1317,9 @@ impl Input {
                         && (0..BAR).contains(&cursor_y)),
                 Ordering::Relaxed,
             );
+            if p.search && self.hover_index != index {
+                self.nav = None;
+            }
             if self.nav.is_none() && (self.hover != hit || self.hover_index != index) {
                 self.hover_index = index;
                 if let Some(Action::Component(id)) = &hit {
@@ -1274,7 +1330,8 @@ impl Input {
             }
             if !self.keys.is_empty()
                 && (down(1) || down(2))
-                && !matches!(hit, Some(Action::Search))
+                && !matches!(hit, Some(Action::Search | Action::SearchItem(_)))
+                && !self.in_popup(cursor_x, cursor_y)
                 && !hit.as_ref().is_some_and(|a| keeps_search(p, a))
             {
                 self.release();
@@ -1299,31 +1356,11 @@ impl Input {
                     self.wheel += (m.wParam >> 16) as i16 as i32;
                     let steps = self.wheel / 120;
                     self.wheel %= 120;
-                    if steps != 0 {
-                        let drawer_limit = self.hits.iter().rev().find_map(|([l, t, w, h], action)| match action {
-                            Action::DrawerScroll(limit)
-                                if cursor_x >= *l && cursor_x < *l + *w && cursor_y >= *t && cursor_y < *t + *h =>
-                            {
-                                Some(*limit)
-                            }
-                            _ => None,
-                        });
-                        let moved = match drawer_limit {
-                            Some(limit) if limit > 0 => {
-                                p.scroll_item_start(-steps as isize, limit);
-                                true
-                            }
-                            _ if self.scroll_limit > 0 => {
-                                p.scroll(-steps as isize, self.scroll_limit);
-                                true
-                            }
-                            _ => false,
-                        };
-                        if moved {
-                            p.detail = None;
-                            self.hover = None;
-                            dirty = true;
-                        }
+                    if steps != 0 && self.scroll_at(p, cursor_x, cursor_y, -steps as isize) {
+                        if p.search { self.nav = None; }
+                        p.detail = None;
+                        self.hover = None;
+                        dirty = true;
                     }
                 } else if m.hwnd == hwnd
                     && matches!(m.message, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP)
@@ -1331,14 +1368,22 @@ impl Input {
                     let (px, py) = (m.lParam as i16 as i32, (m.lParam >> 16) as i16 as i32);
                     let (x, y) = (hit_coord(px, s) - l.offset, hit_coord(py, s));
                     let (on_card, a) = self.click_at(&l, px, py);
+                    if a.is_none() && self.in_popup(x, y) && self.moving.is_none() {
+                        self.pressed = None;
+                        self.clear_resume = false;
+                        continue;
+                    }
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
                         self.pressed = a;
                         self.clear_resume = p.search && self.pressed.as_ref().is_some_and(|a| keeps_search(p, a));
                         p.search_failed = false;
-                        self.release();
-                        p.search = false;
-                        p.search_selected = false;
+                        // Keep item suggestions painted and hittable through mouse-up.
+                        if !matches!(self.pressed, Some(Action::SearchItem(_))) {
+                            self.release();
+                            p.search = false;
+                            p.search_selected = false;
+                        }
                         if self.pressed == Some(Action::ToggleMini) && (p.minimized || y < BAR) {
                             self.pressed = None;
                             self.press_socket((pt.x, pt.y), (l.x, l.y));
@@ -1386,12 +1431,15 @@ impl Input {
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
+                            if matches!(start, Action::SearchItem(_)) {
+                                self.release();
+                            }
                             p.act(start, drop, false);
                             if resume {
                                 p.search = true;
                             }
                             if p.search {
-                                p.search = self.mode(true);
+                                p.search = self.mode(p);
                                 p.search_failed = !p.search;
                             }
                         }
@@ -1445,7 +1493,7 @@ impl Input {
                 self.release();
                 p.search = false;
                 p.search_selected = false;
-                if down(16) && !self.hits.is_empty() && self.mode(false) {
+                if down(16) && !self.hits.is_empty() && self.mode(p) {
                     self.nav = Some(0);
                     self.hover = Some(self.hits[0].1.clone());
                 } else {
