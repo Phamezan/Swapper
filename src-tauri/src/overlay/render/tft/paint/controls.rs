@@ -728,9 +728,9 @@ impl<'a> Canvas<'a> {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items => "Find item",
-            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait or item",
+            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait, item or level",
             Tab::Explorer => match &p.stats.picker {
-                Some(stats::Picker::Add) => "Find a unit, trait or item",
+                Some(stats::Picker::Add) => "Find a unit, trait, item or level",
                 Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
                 Some(stats::Picker::Item(_)) => "Find item",
                 None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {

@@ -91,6 +91,7 @@ impl Canvas<'_> {
                 ),
                 SearchKind::Trait => Edit::AddTrait(hit.id.clone(), hit.at),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
+                SearchKind::Level => Edit::AddLevel(hit.at.unwrap_or(8)),
             };
             let capped = hit.kind == SearchKind::Unit && q.units.len() >= stats::MAX_UNITS
                 && !q.units.iter().any(|u| u.id == hit.id);
@@ -119,6 +120,11 @@ impl Canvas<'_> {
                 SearchKind::Item => {
                     self.icon(icon_b, &hit.id)?;
                 }
+                SearchKind::Level => {
+                    self.slab(icon_b, 4, WELL, Some(LINE))?;
+                    let text = hit.at.map_or_else(String::new, |at| at.to_string());
+                    self.label(icon_b, &text, 13, INK, true)?;
+                }
             }
             let color = if hit.kind == SearchKind::Unit {
                 self.cost(&hit.id)
@@ -136,6 +142,7 @@ impl Canvas<'_> {
                 SearchKind::Trait => "Trait",
                 SearchKind::Item if !q.units.is_empty() && p.stats.item_target(self.emblem(&hit.id)) == ItemTarget::Any => "Any unit",
                 SearchKind::Item => "Item",
+                SearchKind::Level => "Level",
             };
             self.badge([338, y+9, 70, 20], tag, None, if capped { GOLD } else if hit.kind == SearchKind::Unit { color } else { MUTED })?;
             y += 38;
@@ -153,13 +160,13 @@ impl Canvas<'_> {
         let mut bottom = 137;
         if !p.query.trim().is_empty() {
             let hits = stats::search_catalog(c, &p.query);
-            self.draw_search_hits(bottom, &hits, "No matching unit, trait or item")?;
+            self.draw_search_hits(bottom, &hits, "No matching unit, trait, item or level")?;
             bottom += 38 * (hits.len() as i32).max(1);
         }
         let top = self.height - 172;
         if top >= bottom {
             self.miso(top, Miso::Sit)?;
-            self.label([13,top+110,400,22], "Type a unit, trait or item to query placement deltas", 12, MUTED, true)?;
+            self.label([13,top+110,400,22], "Type a unit, trait, item or level to query placement deltas", 12, MUTED, true)?;
         }
         Ok(())
     }
@@ -169,14 +176,8 @@ impl Canvas<'_> {
         let s = &p.stats;
         let planner = p.item_slot.is_some();
         let Some(c) = &p.catalog else { return self.empty(y) };
-        let mut list: Vec<_> = c
-            .assets
-            .items
-            .keys()
-            .filter(|id| stats::is_searchable_item(id))
-            .collect();
-        list.retain(|id| matches_query(name(p, id), &p.query));
-        list.sort_by_key(|id| name(p, id));
+        // Mirrors the app's ItemPicker search, aliases included (`searchTerms` in explorerQuery.ts).
+        let list = stats::picker_items(c, &p.query);
         let only_emblems = !list.is_empty() && list.iter().all(|id| self.emblem(id));
         if !planner {
             self.item_targets(y, only_emblems)?;
@@ -228,7 +229,7 @@ impl Canvas<'_> {
         let mut y = 87;
         // Keep four result rows available even with every filter set. Page
         // the filters separately so result scrolling never hides the controls.
-        let chips = q.traits.len() + q.board_items.len();
+        let chips = q.traits.len() + q.board_items.len() + usize::from(q.level.is_some());
         let chip_rows = chips.div_ceil(2);
         let rows = q.units.len() + chip_rows + q.exclusions.len();
         let space = (self.height - y - 66 - 40 - 28 - 4*38 - 5).max(0) as usize;
@@ -278,13 +279,14 @@ impl Canvas<'_> {
                 false,
             )?;
 
-            // Per-unit hairline-joined star level selector (1★ 2★ 3★).
+            // Per-unit hairline-joined star level selector: exact, then that star or more, then any.
             self.pane([66, y + 25, 102, 20], 3, DEEP_WELL, Some(LINE))?;
             for n in 1u8..=3 {
                 let bx = 66 + (n as i32 - 1) * 34;
                 let sb = [bx, y + 25, 34, 20];
                 let hot = self.hit(sb, Explore(Edit::Stars(idx, n)));
-                let on = u.stars == Some(n);
+                let on = u.stars.is_some_and(|step| step.at == n);
+                let up = on && u.stars.is_some_and(|step| step.up);
                 if n > 1 {
                     self.fill([bx, y + 26, 1, 18], SLAB_LINE)?;
                 }
@@ -294,7 +296,7 @@ impl Canvas<'_> {
                     self.pane(inset(sb, 1), 2, HOVER, None)?;
                 }
                 self.label(
-                    [bx + 3, y + 25, 14, 20],
+                    [bx + 2, y + 25, 9, 20],
                     &n.to_string(),
                     12,
                     if on {
@@ -304,13 +306,16 @@ impl Canvas<'_> {
                     } else {
                         MUTED
                     },
-                    true,
+                    false,
                 )?;
                 self.glyph(
-                    [bx + 17, y + 30, 10, 10],
+                    [bx + 11, y + 30, 10, 10],
                     Glyph::Star,
                     if on { RAIL } else { GOLD },
                 )?;
+                if up {
+                    self.glyph([bx + 22, y + 30, 9, 9], Glyph::Plus, RAIL)?;
+                }
             }
 
             // Per-unit 3 item sockets: filled slots remove on click, empty slots open item picker for this unit.
@@ -386,8 +391,35 @@ impl Canvas<'_> {
                 y += 30;
             }
         }
+        let level_count = usize::from(q.level.is_some());
+        if let Some(level) = q.level {
+            let chip_row = q.units.len() + q.traits.len() / 2;
+            if page.contains(&chip_row) {
+                let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
+                let cycle_box = [b[0], b[1], 164, 26];
+                let cycle_hot = self.hit(cycle_box, Explore(Edit::LevelStep(level.at)));
+                let remove_box = [b[0] + 170, b[1] + 2, 22, 22];
+                let remove_hot = self.hit(remove_box, Explore(Edit::RemoveLevel));
+                self.pane(b, 4, if cycle_hot || remove_hot { HOVER } else { RAISED }, Some(LINE))?;
+                self.slab([b[0] + 5, b[1] + 4, 18, 18], 3, WELL, Some(LINE))?;
+                let label = format!("Level {}{}", level.at, if level.up { "+" } else { "" });
+                self.label([b[0] + 28, b[1], 132, 26], &label, 12, INK, false)?;
+                if level.up {
+                    self.glyph([b[0] + 150, b[1] + 7, 12, 12], Glyph::Up, SAGE)?;
+                }
+                self.glyph(
+                    [b[0] + 175, b[1] + 7, 12, 12],
+                    Glyph::Cross,
+                    if remove_hot { SAGE } else { MUTED },
+                )?;
+                chip_index += 1;
+                if chip_index % 2 == 0 {
+                    y += 30;
+                }
+            }
+        }
         for (i, id) in q.board_items.iter().enumerate() {
-            if !page.contains(&(q.units.len()+(q.traits.len()+i)/2)) { continue; }
+            if !page.contains(&(q.units.len()+(q.traits.len()+level_count+i)/2)) { continue; }
             let b = [13 + 203 * (chip_index % 2) as i32, y, 197, 26];
             let hot = self.hit(b, Explore(Edit::RemoveBoardItem(i)));
             self.pane(b, 4, if hot { HOVER } else { RAISED }, Some(LINE))?;
@@ -471,13 +503,13 @@ impl Canvas<'_> {
                 if p.query.trim().is_empty() {
                     return self.label(
                         [13, y, 400, 38],
-                        "Type a unit, trait or item to add",
+                        "Type a unit, trait, item or level to add",
                         13,
                         TEXT_3,
                         false,
                     );
                 }
-                return self.draw_search_hits(y, &hits, "No matching unit, trait or item");
+                return self.draw_search_hits(y, &hits, "No matching unit, trait, item or level");
             }
             Some(Picker::ReplaceUnit(idx)) => {
                 let idx = *idx;
@@ -493,7 +525,7 @@ impl Canvas<'_> {
                 }
                 let visible = ((self.height - y - 6) / 38).max(1) as usize;
                 let start = self.scroll_start(y, list.len(), visible);
-                for id in list.into_iter().skip(start).take(visible) {
+        for id in list.iter().map(String::as_str).skip(start).take(visible) {
                     if self.hit([12, y, 400, 38], Explore(Edit::ReplaceUnit(idx, id.clone()))) {
                         self.pane([12, y, 400, 38], 4, HOVER, None)?;
                     }
@@ -514,10 +546,30 @@ impl Canvas<'_> {
 
         // ---------- Summary Strip + Rank Trigger + Days Segmented Toggle (docs/design.md) ----------
         let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
-        self.pane([2,y,422,60], 0, RAISED, None)?;
+        // Cached and rank-fallback status both show, as the app's two notices do (`TftExplorer.tsx`).
+        let mut status_lines: Vec<(String, u32)> = Vec::new();
+        if let Some(r) = report {
+            if r.stale {
+                status_lines.push(("Cached".into(), GOLD));
+            }
+            if r.ranks_used.is_some() {
+                status_lines.push((
+                    format!(
+                        "Used {}",
+                        stats::format_ranks_used(r.ranks_used.as_deref().unwrap_or_default())
+                    ),
+                    GOLD,
+                ));
+            }
+        }
+        if status_lines.is_empty() && q.active_unit().is_some_and(|u| u.full) {
+            status_lines.push(("3-item builds".into(), MUTED));
+        }
+        let strip_h = 60 + (status_lines.len().saturating_sub(1) as i32) * 20;
+        self.pane([2,y,422,strip_h], 0, RAISED, None)?;
         for x in [87, 167] { self.fill([x, y+9, 1, 42], LINE)?; }
         self.fill([2, y, 422, 1], SLAB_LINE)?;
-        self.fill([2, y + 59, 422, 1], SLAB_LINE)?;
+        self.fill([2, y + strip_h - 1, 422, 1], SLAB_LINE)?;
 
         let games_text = report.map_or("–".into(), |r| games_count(r.games));
         let (avg_text, avg_color) = match report {
@@ -579,20 +631,6 @@ impl Canvas<'_> {
             self.filter_chip(b, &format!("{days}d"), Explore(Edit::Days(days)), None, q.days == days)?;
         }
 
-        let (status_text, status_color) = match report {
-            Some(r) if r.ranks_used.is_some() => (
-                Some(format!(
-                    "Used {}",
-                    stats::format_ranks_used(r.ranks_used.as_deref().unwrap_or_default())
-                )),
-                GOLD,
-            ),
-            Some(r) if r.stale => (Some("Cached".into()), GOLD),
-            _ if q.active_unit().is_some_and(|u| u.full) => {
-                (Some("3-item builds".into()), MUTED)
-            }
-            _ => (None, TEXT_3),
-        };
         // Current and previous patch, as in the React explorer.
         for (i, patch) in s.patches.iter().take(2).enumerate() {
             let past = (i > 0).then(|| patch.clone());
@@ -601,10 +639,10 @@ impl Canvas<'_> {
             let label = format!("{}{}", patch.patch, patch.b_patch);
             self.filter_chip(b, &label, Explore(Edit::Patch(past)), None, on)?;
         }
-        if let Some(status) = status_text {
-            self.badge([312, y+37, 101, 19], &status, None, status_color)?;
+        for (i, (status, color)) in status_lines.iter().enumerate() {
+            self.badge([312, y + 37 + i as i32 * 20, 101, 19], status, None, *color)?;
         }
-        y += 66;
+        y += strip_h + 6;
 
         let before_results = self.hits.len();
         self.results(y)?;
@@ -654,9 +692,22 @@ impl Canvas<'_> {
         let active_full = active_unit.is_none_or(|u| u.items.len() >= stats::MAX_ITEMS);
         // An item with no unit: Holders takes the place of the unit's two tabs, as in the React explorer.
         let tabs: &[(View, &str, i32)] = if q.has_holders() {
-            &[(View::Holders, "Holders", 64), (View::Units, "Units", 52), (View::Teams, "Teams", 52)]
+            &[
+                (View::Holders, "Holders", 58),
+                (View::Units, "Units", 42),
+                (View::Traits, "Traits", 44),
+                (View::Levels, "Levels", 46),
+                (View::Teams, "Teams", 42),
+            ]
         } else {
-            &[(View::Items, "Items", 52), (View::Builds, "Builds", 52), (View::Units, "Units", 52), (View::Teams, "Teams", 52)]
+            &[
+                (View::Items, "Items", 42),
+                (View::Builds, "Builds", 46),
+                (View::Units, "Units", 42),
+                (View::Traits, "Traits", 44),
+                (View::Levels, "Levels", 46),
+                (View::Teams, "Teams", 42),
+            ]
         };
         let mut x = 13;
         for &(v, title, w) in tabs {
@@ -670,7 +721,7 @@ impl Canvas<'_> {
                 self.segment(b, title, Explore(Edit::View(v)), q.view == v)?;
             }
         }
-        self.search(y, 184)?;
+        self.search(y, 130)?;
         y += 40;
 
         if q.view == View::Teams {
@@ -684,14 +735,25 @@ impl Canvas<'_> {
             .rows
             .iter()
             .filter(|row| {
-                row.ids.iter().all(|id| match q.view {
+                let valid = row.ids.iter().all(|id| match q.view {
                     View::Units | View::Holders => c.shop_champion(id),
+                    View::Traits => c.assets.traits.contains_key(id) && !stats::is_own_trait(c, id),
+                    View::Levels => id.parse::<u8>().is_ok(),
                     _ => c.assets.items.contains_key(id),
-                })
-                    && row
-                        .ids
-                        .iter()
-                        .any(|id| matches_query(name(p, id), &p.query))
+                });
+                let matches = match q.view {
+                    View::Traits => {
+                        let id = &row.ids[0];
+                        let at = row.at.unwrap_or(0);
+                        matches_query(
+                            &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
+                            &p.query,
+                        )
+                    }
+                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
+                    _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
+                };
+                valid && matches
             })
             .collect();
         if list.is_empty() {
@@ -737,6 +799,17 @@ impl Canvas<'_> {
             }
         }
         y += 28;
+        // Explain once why low-sample rows carry no Change or placement colour.
+        if list.iter().any(|row| row.verdict == Verdict::Thin) {
+            self.label(
+                [13, y, 400, 22],
+                &format!("Under {} games: low confidence, no Change", stats::THIN_FLOOR),
+                12,
+                MUTED,
+                false,
+            )?;
+            y += 22;
+        }
         let visible = ((self.height - y - 5) / 38).max(1) as usize;
         let start = self.scroll_start(y, list.len(), visible);
         for row in list.into_iter().skip(start).take(visible) {
@@ -744,7 +817,7 @@ impl Canvas<'_> {
                 Verdict::Better => stats::BETTER_COLOR,
                 Verdict::Even => INK,
                 Verdict::Worse => stats::WORSE_COLOR,
-                Verdict::Thin => stats::dim_color(MUTED),
+                Verdict::Thin => MUTED,
             };
             self.stat_row(y, row, color)?;
             y += 38;
@@ -863,7 +936,10 @@ impl Canvas<'_> {
         let p = self.panel;
         let q = &p.stats.question;
         let id = &row.ids[0];
-        let unit = matches!(q.view, View::Units | View::Holders);
+        let view = q.view;
+        let unit = view.is_unit_view();
+        let trait_row = view == View::Traits;
+        let level_row = view == View::Levels;
         let thin = row.verdict == Verdict::Thin;
         let can_add_unit = q.units.len() < stats::MAX_UNITS;
         let can_exclude = q.exclusions.len() < stats::MAX_EXCLUSIONS;
@@ -873,6 +949,14 @@ impl Canvas<'_> {
             } else {
                 Edit::AddUnit(id.clone(), None)
             }
+        } else if trait_row {
+            let at = row.at;
+            match (at, q.traits.iter().position(|(t, _)| t == id)) {
+                (Some(at), Some(pos)) if q.traits[pos].1 == Some(at) => Edit::RemoveTrait(pos),
+                _ => Edit::AddTrait(id.clone(), at),
+            }
+        } else if level_row {
+            Edit::AddLevel(row.at.unwrap_or(8))
         } else {
             Edit::AddItems(q.active, row.ids.clone())
         };
@@ -887,14 +971,14 @@ impl Canvas<'_> {
         // Build rows show held items as static icons; each other icon adds only that item
         // (mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`).
         let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
-        if q.view == View::Builds {
+        if view == View::Builds {
             if let Some(u) = q.active_unit() {
                 if u.items.len() == 1 {
                     ids.insert(0, (u.items[0].clone(), true));
                 }
             }
         }
-        let row_left = if q.view == View::Builds && ids.len() > 1 {
+        let row_left = if view == View::Builds && ids.len() > 1 {
             13 + ids.len() as i32 * 30
         } else {
             10
@@ -903,24 +987,51 @@ impl Canvas<'_> {
             self.pane([row_left, y, 378 - (row_left - 10), 38], 3, HOVER, None)?;
         }
         self.fill([13, y + 37, 400, 1], LINE)?;
-        for (i, (item, held)) in ids.iter().enumerate() {
-            let b = [13 + i as i32 * 30, y + 7, 24, 24];
-            if !held && ids.len() > 1 {
-                self.hit(b, BuildItem(item.clone(), row.ids.clone()));
+        if trait_row || level_row {
+            let b = [13, y + 7, 24, 24];
+            if trait_row {
+                let at = row.at.unwrap_or(1);
+                if let Some(c) = &p.catalog {
+                    self.metal_hex(b, stats::breakpoint_tone(c, id, at))?;
+                } else {
+                    self.slab(b, 3, WELL, Some(LINE))?;
+                }
+                self.icon(inset(b, 6), id)?;
+            } else {
+                self.slab(b, 3, WELL, Some(LINE))?;
+                let at = row.at.unwrap_or(0).to_string();
+                self.label(b, &at, 12, INK, true)?;
             }
-            self.icon(b, item)?;
-            if thin {
-                self.slab(b, 3, 0x660b0b0d, None)?;
+        } else {
+            for (i, (item, held)) in ids.iter().enumerate() {
+                let b = [13 + i as i32 * 30, y + 7, 24, 24];
+                if !held && ids.len() > 1 {
+                    self.hit(b, BuildItem(item.clone(), row.ids.clone()));
+                }
+                self.icon(b, item)?;
+                if thin {
+                    // Keep low-sample icons readable instead of nearly blacking them out.
+                    self.slab(b, 3, 0x330b0b0d, None)?;
+                }
             }
         }
         if ids.len() == 1 {
-            let title = match row.copy {
-                2 => format!("2nd {}", name(p, id)),
-                3 => format!("3rd {}", name(p, id)),
-                _ => name(p, id).to_owned(),
+            let title = if trait_row {
+                let at = row.at.unwrap_or(1);
+                let label = p.catalog.as_ref().map_or_else(|| format!("Tier {at}"), |c| stats::breakpoint_label(c, id, at));
+                format!("{label} {}", name(p, id))
+            } else if level_row {
+                format!("Level {}", row.at.unwrap_or(0))
+            } else {
+                match row.copy {
+                    2 => format!("2nd {}", name(p, id)),
+                    3 => format!("3rd {}", name(p, id)),
+                    _ => name(p, id).to_owned(),
+                }
             };
             let base_color = if unit { self.cost(id) } else { INK };
-            let text_color = if thin { stats::dim_color(base_color) } else { base_color };
+            // Low-sample names keep their normal contrast; only confidence colour is dropped.
+            let text_color = base_color;
             let mut lines = self.wrap(&title, 116, 12)?;
             if unit && !can_add_unit {
                 lines.truncate(1);
@@ -944,28 +1055,15 @@ impl Canvas<'_> {
                     false,
                 )?;
             }
-            if can_exclude {
+            if can_exclude && !trait_row && !level_row {
                 let b = [389, y + 4, 24, 30];
                 let hot = self.hit(b, Explore(Edit::Exclude(id.clone(), unit)));
                 if hot { self.slab(b, 4, HOVER, None)?; }
                 self.glyph([394, y + 12, 14, 14], Glyph::Exclude, MUTED)?;
             }
         }
-        let avg_color = if thin {
-            stats::dim_color(stats::place_color(row.avg))
-        } else {
-            stats::place_color(row.avg)
-        };
-        let rest_color = row.rest.map_or(
-            if thin { stats::dim_color(MUTED) } else { MUTED },
-            |v| {
-                if thin {
-                    stats::dim_color(stats::place_color(v))
-                } else {
-                    stats::place_color(v)
-                }
-            },
-        );
+        let avg_color = if thin { MUTED } else { stats::place_color(row.avg) };
+        let rest_color = if thin { MUTED } else { row.rest.map_or(MUTED, stats::place_color) };
         self.text([160, y, 46, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
         self.label(
             [206, y, 58, 38],
@@ -987,7 +1085,7 @@ impl Canvas<'_> {
             [337, y, 52, 38],
             &if row.games >= 100_000 { games_count(row.games) } else { count(row.games) },
             13,
-            if thin { stats::dim_color(INK) } else { INK },
+            INK,
             true,
         )
     }
