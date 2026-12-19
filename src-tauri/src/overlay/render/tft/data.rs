@@ -68,6 +68,7 @@ impl Panel {
                 self.catalog = Some(*c);
                 self.recanonicalize_stars();
                 self.sync_beach_pop();
+                self.reconcile_comp_tier();
             }
             Update::Guide(id, Some(guide)) if self.pin.as_ref() == Some(&id) => {
                 let keep = self.edited || (!self.units.is_empty() && guide.units.is_empty());
@@ -83,6 +84,7 @@ impl Panel {
                     *row = *comp;
                     row.change = change;
                 }
+                self.reconcile_comp_tier();
             }
             Update::Comps(rows) => {
                 self.comps = rows;
@@ -98,6 +100,7 @@ impl Panel {
                     }
                 }
                 self.comps_loaded = true;
+                self.reconcile_comp_tier();
             }
             Update::Smeech(unlock) => {
                 self.smeech_pick = super::smeech_plan::prune_pick(self.smeech_pick.take(), &unlock.rows);

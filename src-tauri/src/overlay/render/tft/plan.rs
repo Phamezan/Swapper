@@ -948,6 +948,7 @@ impl Panel {
             Search => self.search = true,
             ClearSearch => {
                 self.query.clear();
+                self.reconcile_comp_tier();
                 self.offsets[self.tab as usize] = 0;
             }
             Tier(tier) => {
@@ -973,10 +974,12 @@ impl Panel {
                         self.held_items.insert(id, 1);
                     }
                 }
+                self.reconcile_comp_tier();
                 self.offsets[Tab::Comps as usize] = 0;
             }
             ClearHeld => {
                 self.held_items.clear();
+                self.reconcile_comp_tier();
                 self.offsets[Tab::Comps as usize] = 0;
             }
             CarryAlt(id, on) => {
