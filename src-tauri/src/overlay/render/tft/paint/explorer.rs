@@ -645,7 +645,7 @@ impl Canvas<'_> {
             for (i, &count) in r.places.iter().enumerate() {
                 let bx = RIGHT_X + 300 + i as i32 * 27;
                 let h = ((count as f64 / peak as f64) * 40.).round() as i32;
-                self.label([bx - 5, y + 6, 27, 14], &count_label(count), 11, INK, true)?;
+                self.label([bx - 5, y + 6, 27, 14], &count_label(count as u64), 11, INK, true)?;
                 self.slab([bx, base - h.max(2), 17, h.max(2)], 2, if i < 4 { SAGE_INK } else { MUTED }, None)?;
                 let suffix = match i { 0 => "st", 1 => "nd", 2 => "rd", _ => "th" };
                 self.label([bx - 5, base + 3, 27, 14], &format!("{}{}", i + 1, suffix), 11, TEXT_3, true)?;
