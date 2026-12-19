@@ -143,31 +143,28 @@ fn render_overlay_screenshots() {
         .iter()
         .filter(|c| c.source == Source::TftAcademy)
         .max_by_key(|c| (c.units.len(), !c.stage_tips.is_empty()))
-        .map(|c| c.id.clone());
-    if let Some(id) = &comp {
-        p.act(Action::CompDetail(Some(id.clone())), None, false);
-        input.hover = None;
-        shot(&out, "overlay-comp-detail", &mut r, &p, &mut input, game, false, false);
-        p.act(Action::CompDetail(None), None, false);
-    } else {
-        println!("skipped overlay-comp-detail: no TftAcademy comps in fixture");
-    }
+        .map(|c| c.id.clone())
+        .expect("fixture needs a TftAcademy comp for overlay-comp-detail");
+    p.act(Action::CompDetail(Some(comp)), None, false);
+    input.hover = None;
+    shot(&out, "overlay-comp-detail", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::CompDetail(None), None, false);
 
     p.act(Action::Open(Tab::Comps), None, false);
     p.act(Action::Overview(false), None, false);
     input.hover = None;
     present(&mut r, &p, &mut input, game).unwrap();
-    let hovered = input.hits.iter().find_map(|(_, action)| match action {
-        Action::Pin(id) => Some(id.clone()),
-        _ => None,
-    });
-    if let Some(id) = hovered {
-        input.hover = Some(Action::Pin(id));
-        shot(&out, "overlay-comp-board-hover", &mut r, &p, &mut input, game, true, false);
-        input.hover = None;
-    } else {
-        println!("skipped overlay-comp-board-hover: no visible comp row");
-    }
+    let hovered = input
+        .hits
+        .iter()
+        .find_map(|(_, action)| match action {
+            Action::Pin(id) => Some(id.clone()),
+            _ => None,
+        })
+        .expect("comps list needs a visible row for overlay-comp-board-hover");
+    input.hover = Some(Action::Pin(hovered));
+    shot(&out, "overlay-comp-board-hover", &mut r, &p, &mut input, game, true, false);
+    input.hover = None;
 
     p.act(Action::Open(Tab::Items), None, false);
     p.act(Action::Recipes(true), None, false);
@@ -238,16 +235,13 @@ fn render_overlay_screenshots() {
                 c.units.len(),
             )
         })
-        .map(|c| c.id.clone());
-    if let Some(id) = pin {
-        p.load_pin(Some(id));
-        assert!(p.guide.is_some(), "pinned comp guide must load");
-        p.act(Action::Fold, None, false);
-        assert!(p.folded);
-        input.hover = None;
-        shot(&out, "overlay-planner-pin", &mut r, &p, &mut input, game, true, false);
-        p.act(Action::Fold, None, false);
-    } else {
-        println!("skipped overlay-planner-pin: no pinned comp available");
-    }
+        .map(|c| c.id.clone())
+        .expect("fixture needs a pinnable TftAcademy comp for overlay-planner-pin");
+    p.load_pin(Some(pin));
+    assert!(p.guide.is_some(), "pinned comp guide must load");
+    p.act(Action::Fold, None, false);
+    assert!(p.folded);
+    input.hover = None;
+    shot(&out, "overlay-planner-pin", &mut r, &p, &mut input, game, true, false);
+    p.act(Action::Fold, None, false);
 }
