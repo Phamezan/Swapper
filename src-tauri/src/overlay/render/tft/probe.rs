@@ -2653,6 +2653,63 @@ fn planner_slots_replace_remove_and_preserve_other_items() {
 }
 
 #[test]
+fn plan_item_picker_fits_the_narrow_panel() {
+    let mut p = Panel::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    p.act(Action::Open(Tab::Plan), None, false);
+    let items: serde_json::Map<String, serde_json::Value> = (0..20)
+        .map(|i| (format!("DA_Item{i:02}"), serde_json::json!({ "name": format!("Item {i:02}") })))
+        .collect();
+    p.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19,
+            "champions": {},
+            "items": items,
+            "traits": {},
+            "augments": {},
+            "wisps": {}
+        },
+        "champion_traits": {},
+        "trait_breakpoints": {},
+        "item_traits": {},
+        "augment_tiers": {},
+        "legends": []
+    })).unwrap());
+    p.item_slot = Some((0, 0));
+    let _running = Renderer::create(false).unwrap();
+    let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let mut canvas = paint::Canvas {
+        surface: paint::Target::Gdi(&surface),
+        panel: &p,
+        hits: vec![],
+        scale: l.scale,
+        offset: l.offset,
+        gutter: l.gutter,
+        height: l.height,
+        focus: None,
+        hover_index: None,
+        scrollbar: None, picker_hits: None,
+        clip_y: None,
+        hover: None,
+        drag: None,
+        flyout: None,
+    };
+    canvas.draw().unwrap();
+    assert_eq!(p.width(), WIDTH);
+    let rows: Vec<_> = canvas.hits.iter()
+        .filter(|(_, a)| matches!(a, Action::Equip(Some(_))))
+        .collect();
+    assert!(!rows.is_empty());
+    for ([x, _, w, _], action) in &rows {
+        assert!(*x >= 0 && x + w <= WIDTH, "item picker row {action:?} escapes at {x} ({w})");
+    }
+    let (bar, _) = canvas.scrollbar.expect("item picker scrolls");
+    assert!(bar[0] >= 0 && bar[0] + bar[2] <= WIDTH, "item picker scrollbar {bar:?} escapes panel");
+}
+
+#[test]
 fn teams_detail_returns_without_pinning_and_tools_survive_switch() {
     let mut p = Panel::default();
     p.act(Action::Open(Tab::Tools), None, false);
@@ -2676,8 +2733,32 @@ fn enter_picks_first_visible_catalog_match() {
     let mut input = Input::default();
     input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(),Some(2)))));
     input.picker_hits = Some((0, 1));
+    input.picker_snapshot = Some(PickerSnapshot::of(&p));
     input.key(&mut p, KEY_ENTER);
     assert_eq!(p.stats.question.units[0].id, "Kayn");
+    assert!(!p.search);
+}
+
+#[test]
+fn enter_ignores_hits_painted_for_an_older_query() {
+    let mut p = Panel::default();
+    p.tab = Tab::Explorer;
+    p.stats.picker = Some(stats::Picker::Add);
+    p.search = true;
+    p.query = "ka".into();
+    let mut input = Input::default();
+    input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(), Some(2)))));
+    input.picker_hits = Some((0, 1));
+    input.picker_snapshot = Some(PickerSnapshot::of(&p));
+    p.query = "so".into();
+    input.key(&mut p, KEY_ENTER);
+    assert!(p.stats.question.units.is_empty());
+    assert!(p.search, "stale Enter waits for the next paint");
+    input.hits = vec![([0;4], Action::Explore(stats::Edit::AddUnit("Sona".into(), Some(2))))];
+    input.picker_hits = Some((0, 1));
+    input.picker_snapshot = Some(PickerSnapshot::of(&p));
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.stats.question.units[0].id, "Sona");
     assert!(!p.search);
 }
 

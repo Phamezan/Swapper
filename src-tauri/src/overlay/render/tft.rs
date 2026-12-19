@@ -820,6 +820,25 @@ fn keeps_search(p: &Panel, a: &Action) -> bool {
     matches!(a, Action::ClearSearch) || p.tab == Tab::Comps && matches!(a, Action::Provider(_))
 }
 
+#[derive(Clone, PartialEq)]
+struct PickerSnapshot {
+    tab: Tab,
+    item_slot: Option<(u8, usize)>,
+    picker: Option<stats::Picker>,
+    query: String,
+}
+
+impl PickerSnapshot {
+    fn of(p: &Panel) -> Self {
+        Self {
+            tab: p.tab,
+            item_slot: p.item_slot,
+            picker: p.stats.picker.clone(),
+            query: p.query.clone(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Input {
     moving: Option<Move>,
@@ -838,6 +857,7 @@ struct Input {
     comp_origin: Option<(usize, Action)>,
     /// Hit index range of the active picker's result list, if one is open.
     picker_hits: Option<(usize, usize)>,
+    picker_snapshot: Option<PickerSnapshot>,
     scroll_limit: usize,
     wheel: i32,
     previous: [bool; 1],
@@ -955,6 +975,9 @@ impl Input {
                 && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
                     || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_) | stats::Picker::Exclude | stats::Picker::BoardItems)))) {
                 use stats::Edit::*;
+                if self.picker_snapshot.as_ref() != Some(&PickerSnapshot::of(p)) {
+                    return;
+                }
                 let picker_action = self.picker_hits.and_then(|(start, end)| {
                     self.hits.get(start..end).and_then(|hits| {
                         hits.iter().find(|(_,a)| matches!(a,
@@ -1829,5 +1852,6 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
     input.hits = canvas.hits;
     input.flyout = canvas.flyout;
     input.picker_hits = canvas.picker_hits;
+    input.picker_snapshot = Some(PickerSnapshot::of(p));
     Ok(())
 }

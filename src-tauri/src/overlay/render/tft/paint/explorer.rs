@@ -218,23 +218,28 @@ impl Canvas<'_> {
             self.item_targets(y, only_emblems)?;
             y += 34;
         }
+        let (x, w) = if planner {
+            (LEFT_X, p.width() - 2 * LEFT_X)
+        } else {
+            (RIGHT_X, RIGHT_W)
+        };
         if list.is_empty() {
-            return self.label([RIGHT_X, y, RIGHT_W, 40], "No matches", 14, MUTED, false);
+            return self.label([x, y, w, 40], "No matches", 14, MUTED, false);
         }
         let visible = ((self.height - y - 6) / 38).max(1) as usize;
-        let start = self.scroll_start_at(y, list.len(), visible, SCROLLBAR_X);
+        let start = self.scroll_start_at(y, list.len(), visible, x + w - 7);
         let hit_start = self.hits.len();
         for id in list.iter().map(String::as_str).skip(start).take(visible) {
             if self.hit(
-                [RIGHT_X, y, RIGHT_W, 38],
+                [x, y, w, 38],
                 if planner { Equip(Some(id.to_owned())) } else { Explore(s.item_edit(id, self.emblem(id))) },
             ) {
-                self.pane([RIGHT_X, y, RIGHT_W, 38], 4, HOVER, None)?;
+                self.pane([x, y, w, 38], 4, HOVER, None)?;
             }
-            self.icon([RIGHT_X + 2, y + 5, 28, 28], id)?;
-            self.label([RIGHT_X + 40, y, RIGHT_W - 132, 38], name(p, id), 14, INK, false)?;
+            self.icon([x + 2, y + 5, 28, 28], id)?;
+            self.label([x + 40, y, w - 132, 38], name(p, id), 14, INK, false)?;
             if !planner && !only_emblems && s.item_target(false) != s.item_target(self.emblem(id)) {
-                self.label([RIGHT_X + RIGHT_W - 80, y, 76, 38], "Any unit", 12, SAGE_INK, true)?;
+                self.label([x + w - 80, y, 76, 38], "Any unit", 12, SAGE_INK, true)?;
             }
             y += 38;
         }
@@ -554,7 +559,7 @@ impl Canvas<'_> {
             }
         }
         for (i, (status, color)) in status_lines.iter().enumerate() {
-            self.badge([RIGHT_X + 420, y + 8 + i as i32 * 18, 96, 18], status, None, *color)?;
+            self.badge([RIGHT_X + 12, y + 56 + i as i32 * 18, 96, 18], status, None, *color)?;
         }
         y += strip_h + 8;
         // Inline catalog pickers.

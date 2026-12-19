@@ -179,6 +179,11 @@ pub(super) fn is_required_term(q: &Question, id: &str, is_unit: bool) -> bool {
     }
 }
 
+fn drop_unit_exclusions(q: &mut Question, unit_id: &str) {
+    q.exclusions
+        .retain(|e| e.on_unit.as_deref() != Some(unit_id));
+}
+
 pub(super) const MAX_UNITS: usize = 5;
 /// Matches `SLOTS` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) const MAX_ITEMS: usize = 3;
@@ -772,8 +777,7 @@ impl Explorer {
                 }
                 let active_id = q.units.get(q.active).map(|u| u.id.clone());
                 let removed = q.units.remove(idx);
-                q.exclusions
-                    .retain(|e| e.on_unit.as_deref() != Some(removed.id.as_str()));
+                drop_unit_exclusions(&mut q, &removed.id);
                 if q.units.is_empty() {
                     q.active = 0;
                     if !q.is_empty() {
@@ -867,8 +871,15 @@ impl Explorer {
             Edit::ClearFilters => {
                 if !q.units.is_empty() {
                     let active = q.active.min(q.units.len() - 1);
+                    let removed: Vec<String> = q.units.iter().enumerate()
+                        .filter(|(i, _)| *i != active)
+                        .map(|(_, u)| u.id.clone())
+                        .collect();
                     let keep = q.units.remove(active);
                     q.units = vec![keep];
+                    for id in &removed {
+                        drop_unit_exclusions(&mut q, id);
+                    }
                     q.active = 0;
                     q.traits.clear();
                     q.level = None;
@@ -1655,7 +1666,6 @@ pub(super) fn build_type_choices<'a, B>(
 where
     B: IntoIterator<Item = &'a str>,
 {
-    let mut groups = HashSet::new();
     let mut counts = [0usize; 4];
     let mut total = 0usize;
     for build in builds {
@@ -1663,17 +1673,13 @@ where
         total += 1;
         for (index, kind) in ItemType::TYPES.iter().copied().enumerate() {
             if build_matches_item_type(catalog, items.iter().copied(), kind) {
-                groups.insert(index);
                 counts[index] += 1;
             }
         }
     }
-    if groups.len() <= 1 {
-        return None;
-    }
     let mut choices = vec![(ItemType::All, total)];
     for (index, kind) in ItemType::TYPES.iter().copied().enumerate() {
-        if counts[index] > 0 {
+        if counts[index] > 0 && counts[index] < total {
             choices.push((kind, counts[index]));
         }
     }
@@ -3053,6 +3059,11 @@ fn level_ranges_build_family_and_holder_assignment_view() {
         build_type_choices(craft_only.iter().map(|row| row.iter().map(String::as_str)), &catalog),
         None
     );
+    let craft_and_mixed = vec![build(&[craft, craft]), build(&[craft, artifact])];
+    assert_eq!(
+        build_type_choices(craft_and_mixed.iter().map(|row| row.iter().map(String::as_str)), &catalog),
+        Some(vec![(ItemType::All, 2), (ItemType::Craftable, 1)])
+    );
 
     let mut s = Explorer::default();
     s.edit(Edit::LevelUp(7));
@@ -3103,6 +3114,19 @@ fn clear_filters_resets_filter_two_and_keeps_subject() {
     s.edit(Edit::ClearFilters);
     assert_eq!(s.question.board_items, ["a"]);
     assert!(s.question.traits.is_empty());
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.edit(Edit::AddUnit("DA_Sona19".into(), None));
+    s.edit(Edit::Exclude("A".into(), false, Some("DA_Sona19".into())));
+    s.edit(Edit::Exclude("B".into(), false, Some("DA_Kayle19".into())));
+    assert_eq!(s.question.exclusions.len(), 2);
+    s.edit(Edit::ClearFilters);
+    assert_eq!(s.question.units.len(), 1);
+    assert_eq!(s.question.units[0].id, "DA_Kayle19");
+    assert_eq!(s.question.exclusions.len(), 1);
+    assert_eq!(s.question.exclusions[0].id, "B");
+    assert_eq!(s.question.exclusions[0].on_unit.as_deref(), Some("DA_Kayle19"));
 }
 
 #[test]
