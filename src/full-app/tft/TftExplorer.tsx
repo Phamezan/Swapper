@@ -8,6 +8,7 @@ import { Picker } from "../Picker";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
+import { useRetryableSource } from "../../lib/retryReact";
 import { Art } from "./TftHoverCard";
 import { AnswerRows, Compare, Headline, ItemFamilyChips, type Saved } from "./TftExplorerAnswer";
 import { TftExplorerTeams } from "./TftExplorerTeams";
@@ -19,7 +20,7 @@ import {
   type Hit, type ItemTarget, type ItemTerm, type ItemType, type LevelTerm, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
-import { assetName, dataAge, SOURCE_ICONS, type Assets } from "./model";
+import { assetName, dataAge, SOURCE_ICONS, unitSplashUrls, type Assets } from "./model";
 import { useExplorer, type ExplorerAnswer, type ExplorerFailure } from "./useExplorer";
 import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
@@ -120,6 +121,13 @@ function ItemHolderPicker({ units, currentId, assets, onPick }: {
       trigger={<><span className="xp-pick-art"><Art id={current.id} asset={assets.champions[current.id]} /></span><span>{name}</span></>}
       triggerClassName="xp-pick xp-holder-pick" contentClassName="xp-menu" />
   </div>;
+}
+
+function UnitBackdrop({ id, name }: { id: string; name: string }) {
+  const splash = useRetryableSource(unitSplashUrls(id, name));
+  return splash.src ? <div className="xp-backdrop">
+    <img key={splash.key} src={splash.src} alt="" draggable={false} onLoad={splash.onLoad} onError={splash.onError} />
+  </div> : null;
 }
 
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
@@ -283,6 +291,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     if (next !== question) change(next);
   };
 
+  const showRowTools = question.terms.length > 0 && resultAnswer && resultStats && !failure && view !== "teams";
   const searchLabel = view === "items" ? "Search items" : view === "builds" ? "Search builds" : "Search rows";
 
   return <section className="xp" aria-label="Stats explorer">
@@ -322,6 +331,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     </div>
 
     <div className="xp-body">
+      {subjectTerm?.kind === "unit" && <UnitBackdrop id={subjectTerm.id} name={termName(subjectTerm, assets)} />}
       <aside className="xp-filters" aria-label="Filters">
         <section className="xp-block">
           <div className="xp-block-head">
@@ -332,6 +342,15 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
             selected unitIndex={positiveUnits.findIndex(unit => unit.id === subjectTerm.id)} onSwapUnit={swapUnit} onChange={change} />}
           {subjectTerm?.kind === "item" && <ItemSubjectCard term={subjectTerm} question={question} assets={assets} onChange={change} />}
           {!subjectTerm && <p className="xp-filters-empty">Pick a unit or item to start.</p>}
+          {showRowTools && <div className="xp-settings">
+            {(view === "items" || view === "builds") && positiveUnits.length > 0 && <ItemHolderPicker units={positiveUnits}
+              currentId={subject?.kind === "unit" ? subject.id : positiveUnits[0].id} assets={assets} onPick={focusUnit} />}
+            <div className="xp-tool-group">
+              <small>Min games</small>
+              <MenuPicker ariaLabel="Min games" value={String(minGames)} options={MIN_GAME_OPTIONS.map(value => ({ value: String(value), label: String(value) }))}
+                onChange={value => setMinGames(Number(value))} />
+            </div>
+          </div>}
         </section>
 
         <section className="xp-block" aria-label="Filter #2">
@@ -373,20 +392,11 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
             {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
             {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
 
-            <ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} />
-
-            {resultAnswer && resultStats && !failure && view !== "teams" && <div className="xp-toolbar">
-              {(view === "items" || view === "builds") && positiveUnits.length > 0 && <ItemHolderPicker units={positiveUnits}
-                currentId={subject?.kind === "unit" ? subject.id : positiveUnits[0].id} assets={assets} onPick={focusUnit} />}
-              <span className="xp-toolbar-spacer" />
-              <div className="xp-tool-group">
-                <small>Min games</small>
-                <MenuPicker ariaLabel="Min games" value={String(minGames)} options={MIN_GAME_OPTIONS.map(value => ({ value: String(value), label: String(value) }))}
-                  onChange={value => setMinGames(Number(value))} />
-              </div>
-              <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={searchLabel} placeholder={searchLabel} value={rowFilter}
-                onChange={event => setRowFilter(event.target.value)} onClear={() => setRowFilter("")} />
-            </div>}
+            <div className="xp-toolbar">
+              <ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} />
+              {showRowTools && <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={searchLabel} placeholder={searchLabel} value={rowFilter}
+                onChange={event => setRowFilter(event.target.value)} onClear={() => setRowFilter("")} />}
+            </div>
 
             {familyChoices && <ItemFamilyChips choices={familyChoices} value={itemType} onChange={setItemType} assets={assets} />}
 

@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -356,6 +356,12 @@ export const scenes = [
       await ctx.page.visible(".xp-headline");
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
+      await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      await ctx.page.visible(".xp-detail");
+      await ctx.shot("tft-explorer-expanded");
+      await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      // Leave space below Filter #2 so Radix opens across Exclude and exercises the stacking regression.
+      await ctx.viewport(1280, 920);
       for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
         await ctx.page.evaluate(`document.querySelector('.xp-block[aria-label="${section}"] input').focus({ preventScroll: true })`);
         await ctx.cdp.send("Input.insertText", { text: "f" });
@@ -364,7 +370,9 @@ export const scenes = [
         if (!await ctx.page.evaluate(`(() => {
           const menu = document.querySelector(".xp-suggestions");
           const r = menu.getBoundingClientRect();
-          return document.querySelectorAll(".xp-filters input[role=combobox]").length === 2
+          const exclude = document.querySelector('.xp-block[aria-label="Exclude"] input').getBoundingClientRect();
+          return ("${file}" !== "filter" || (exclude.top > r.top && exclude.bottom < r.bottom))
+            && document.querySelectorAll(".xp-filters input[role=combobox]").length === 2
             && [...document.querySelectorAll(".xp-filters input")].every(input => {
               const b = input.getBoundingClientRect();
               const y = b.top + b.height / 2;
@@ -375,6 +383,7 @@ export const scenes = [
         await ctx.key("Escape", 27);
         await ctx.key("Escape", 27);
       }
+      await ctx.viewport(1280, 820);
       await ctx.page.type(".xp-row-search input", "red");
       await ctx.shot("tft-explorer-items");
       await ctx.page.click(".xp-row-search .sw-search-clear");
