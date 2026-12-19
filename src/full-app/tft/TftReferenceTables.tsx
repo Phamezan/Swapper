@@ -158,7 +158,8 @@ export function AugmentLootTable({ sheet, assets, matches }: {
             <th scope="row">
               <span className="tool-loot-token">
                 {"unit" in row && <LootArt src={unit?.icon_url ?? `${ACADEMY_ASSETS}/champions/champion_icons/${row.unit}.webp`} />}
-                <span>{unit?.name ?? row.condition}{"stars" in row && row.stars === 2 && <small>2-star</small>}</span>
+                {/* "Sum unknown" shows as "–", like the overlay's condition in scripts/build-tft-overlay-tools.mjs. */}
+                <span>{unit?.name ?? (row.condition === "Sum unknown" ? "–" : row.condition)}{"stars" in row && row.stars === 2 && <small>2-star</small>}</span>
               </span>
             </th>
             {showOdds && <td>{row.chance === null ? "Unknown" : `${sheet.id === "call-to-chaos" ? "≈" : ""}${Number(row.chance.toFixed(2))}%`}</td>}
