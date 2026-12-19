@@ -25,6 +25,8 @@ use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 #[cfg(test)]
 mod probe;
+#[cfg(test)]
+mod screenshots;
 
 /// Dev builds keep the panel up without TFT in front, and visible in
 /// screenshots, so it can be reviewed on the desktop. Release builds never do.
