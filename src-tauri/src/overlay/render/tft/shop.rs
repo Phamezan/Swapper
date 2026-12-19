@@ -27,7 +27,7 @@ const SCENE_POLL: Duration = Duration::from_millis(250);
 use super::{
     Bounds, Renderer, Duration, Instant, mpsc,
     paint::hud,
-    plan::{star_target, Panel},
+    plan::{same_unit, star_target, Panel},
     vision::{normalize, read},
 };
 #[cfg(test)]
@@ -1021,7 +1021,9 @@ impl Live {
             if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
                 // Which copy was bought is unknown: clear them all, the rescan restores the rest.
                 for name in &mut reading.names {
-                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit.as_str()) {
+                    if name.as_deref().and_then(|name| shop_id(panel, name))
+                        .is_some_and(|id| same_unit(id, unit))
+                    {
                         *name = None;
                         changed = true;
                     }

@@ -76,12 +76,23 @@ fn flag(line: &str, tag: &str) -> Option<bool> {
 }
 
 fn unit(line: &str) -> Option<String> {
-    let (_, character) = line.split_once("[TFTCharacter_")?;
-    let (instance, character) = character.split_once(" {")?;
-    let (id, _) = character.split_once("}]")?;
-    (!instance.is_empty() && instance.bytes().all(|b| b.is_ascii_digit())
-        && id.starts_with("DA_") && (4..=96).contains(&id.len())
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then(|| id.to_owned())
+    // Audio lines name an actor before the unit id. Most units use
+    // TFTCharacter_<instance>, but skinned units use named blueprints such as
+    // BP_Yorick_Skin21_C_<instance>; only the trailing instance and id matter.
+    for (brace, _) in line.match_indices(" {") {
+        let Some((_, actor)) = line[..brace].rsplit_once('[') else { continue };
+        let Some((id, _)) = line[brace + 2..].split_once("}]") else { continue };
+        let instance = actor.rsplit_once('_').map_or(actor, |(_, tail)| tail);
+        if !instance.is_empty()
+            && instance.bytes().all(|b| b.is_ascii_digit())
+            && (id.starts_with("DA_") || id.starts_with("TFT19_"))
+            && (4..=96).contains(&id.len())
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Some(id.to_owned());
+        }
+    }
+    None
 }
 
 /// Only the id: the text before it holds the player's name.
@@ -388,6 +399,15 @@ mod tests {
         for stars in [2, 3] {
             assert_eq!(event(&star_up("DA_Ahri19", stars)), Some(Event::StarUp { unit: "DA_Ahri19".into(), stars }));
         }
+        // Real StarUp lines use Actor[...] and some skinned units use BP_* actors.
+        let real = "Log: TFTAudioEventSubsystem: [Audio.Event.VO.Unit.StarUp.2Star] Actor[TFTCharacter_2147304650 {DA_Viego19}] x Event[A_VO_StarUp_2_Cue] x";
+        assert_eq!(event(real), Some(Event::StarUp { unit: "DA_Viego19".into(), stars: 2 }));
+        let skinned = real
+            .replace("TFTCharacter_2147304650", "BP_Yorick_Skin21_C_2147327124")
+            .replace("DA_Viego19", "DA_Yorick19");
+        assert_eq!(event(&skinned), Some(Event::StarUp { unit: "DA_Yorick19".into(), stars: 2 }));
+        let purchase = buy("DA_Yorick19").replace("TFTCharacter_2147234722", "BP_Yorick_Skin21_C_2147327124");
+        assert_eq!(event(&purchase), Some(Event::Purchase(Some("DA_Yorick19".into()))));
         let Some(Event::Augment(phase)) = event(&augment([1, 3, 1, 0, 0, 1])) else { panic!("augment") };
         assert!(phase.choosing() && !phase.hidden);
         let Some(Event::Augment(idle)) = event(&augment([1, 0, 0, 0, 0, 0])) else { panic!("augment") };

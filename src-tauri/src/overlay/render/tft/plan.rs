@@ -55,6 +55,16 @@ pub(super) fn star_target(unit: &Unit) -> u8 {
     if unit.stars == Some(3) { 3 } else { 2 }
 }
 
+/// Set 19 client logs use form-qualified ids for a few units (for example
+/// DA_Sona19_Pentakill), while comps and the catalog use the base id.
+/// Treat an underscore-separated form as the same unit.
+pub(super) fn same_unit(a: &str, b: &str) -> bool {
+    let form = |base: &str, qualified: &str| {
+        qualified.strip_prefix(base).is_some_and(|rest| rest.starts_with('_'))
+    };
+    a == b || form(a, b) || form(b, a)
+}
+
 pub(super) fn is_beach_pop_instrument(id: &str) -> bool {
     BEACH_POP_INSTRUMENTS.contains(&id)
 }
@@ -299,7 +309,19 @@ impl Panel {
     }
 
     pub fn reached(&self, unit: &Unit) -> bool {
-        self.starred.get(&unit.api_name).is_some_and(|&n| n >= star_target(unit))
+        self.star_count(&unit.api_name).is_some_and(|n| n >= star_target(unit))
+    }
+
+    fn star_count(&self, id: &str) -> Option<u8> {
+        if let Some(&n) = self.starred.get(id) {
+            return Some(n);
+        }
+        // Set 19 forms can log a suffix on the id, for example
+        // DA_Sona19_Pentakill for the catalog unit DA_Sona19.
+        self.starred.iter()
+            .filter(|(logged, _)| same_unit(logged, id))
+            .map(|(_, &n)| n)
+            .max()
     }
 
     pub fn playable(&self, id: &str) -> bool {
@@ -1499,6 +1521,29 @@ mod tests {
             assert_eq!(loaded.smeech_pick.as_deref(), Some("comp#abc"));
             Panel::clear_saved_plan();
         });
+    }
+
+    #[test]
+    fn reached_counts_viego_and_form_suffixed_star_ups() {
+        let mut p = Panel::default();
+        p.act(Add("DA_Viego19".into()), Some(4), false);
+        p.units[0].stars = Some(3);
+        p.log_stars(false, &[("DA_Viego19".into(), 2)]);
+        assert!(!p.reached(&p.units[0]));
+        p.log_stars(false, &[("DA_Viego19".into(), 3)]);
+        assert!(p.reached(&p.units[0]));
+
+        let mut p = Panel::default();
+        p.act(Add("DA_Sona19".into()), Some(5), false);
+        p.log_stars(false, &[("DA_Sona19_Pentakill".into(), 2)]);
+        assert!(p.reached(&p.units[0]), "form suffix must match the catalog id");
+        assert!(same_unit("DA_Sona19", "DA_Sona19_Pentakill"));
+        assert!(!same_unit("DA_AkaliKDA19", "DA_Akali_TrueDamage19"));
+
+        p.act(Add("DA_Yorick19".into()), Some(6), false);
+        p.log_stars(false, &[("DA_Yorick19".into(), 2)]);
+        let yorick = p.units.iter().find(|u| u.api_name == "DA_Yorick19").unwrap();
+        assert!(p.reached(yorick));
     }
 
     #[test]
