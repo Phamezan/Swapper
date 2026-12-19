@@ -80,8 +80,6 @@ impl Canvas<'_> {
                 x -= 6 + 58;
                 self.button([x, 49, 58, 32], "Undo", Explore(Edit::Undo), false)?;
             }
-            x -= 6 + 64;
-            self.button([x, 49, 64, 32], "+ Add", Explore(Edit::Pick(Picker::Add)), s.picker == Some(Picker::Add))?;
         } else if !s.history.is_empty() {
             x -= 58;
             self.button([x, 49, 58, 32], "Undo", Explore(Edit::Undo), false)?;
@@ -301,14 +299,12 @@ impl Canvas<'_> {
                 y += 34;
             }
             let u = &q.units[idx];
-            let card = [lx, y, lw, 76];
-            self.pane(card, 6, RAISED, Some(LINE))?;
-            let portrait = [lx + 8, y + 8, 52, 52];
+            let portrait = [lx + 1, y + 6, 60, 60];
             let portrait_hot = self.hit(portrait, Explore(Edit::Pick(Picker::ReplaceUnit(idx))));
             self.slab(inset(portrait, -1), 4, if portrait_hot { SAGE } else { self.cost(&u.id) }, None)?;
             self.icon(portrait, &u.id)?;
             let right_x = lx + 68;
-            let right_w = lw - 68 - 8;
+            let right_w = lw - 68;
             let name_box = [right_x, y + 6, right_w - 22, 18];
             let name_hot = self.hit(name_box, Explore(Edit::FocusUnit(idx)));
             self.label(name_box, name(p, &u.id), 13, if name_hot { SAGE } else { self.cost(&u.id) }, false)?;
@@ -345,23 +341,23 @@ impl Canvas<'_> {
                     }
                 }
             }
-            y += 84;
+            y += 78;
 
             // Star pips: Any, 1 bronze, 2 silver, 3 gold.
-            let any_b = [lx, y, 34, 24];
+            let any_b = [lx, y, 38, 26];
             let any_on = u.stars.is_none();
             let any_hot = self.hit(any_b, Explore(Edit::Stars(idx, 0)));
-            self.slab(any_b, 3, if any_on { SAGE_FILL } else if any_hot { HOVER } else { DEEP_WELL }, Some(if any_on { SAGE_BORDER } else { SLAB_LINE }))?;
+            if any_on || any_hot { self.slab(any_b, 3, if any_on { SAGE_FILL } else { HOVER }, any_on.then_some(SAGE_BORDER))?; }
             self.label(any_b, "Any", 12, if any_on { SAGE_INK } else if any_hot { INK } else { MUTED }, true)?;
             let tones = [BRONZE, SILVER, GOLD];
             for n in 1u8..=3 {
-                let b = [lx + 38 + (n as i32 - 1) * 47, y, 44, 24];
+                let b = [lx + 39 + (n as i32 - 1) * 47, y, 46, 26];
                 let on = u.stars.is_some_and(|step| step.at == n);
                 let hot = self.hit(b, Explore(Edit::Stars(idx, n)));
-                self.slab(b, 3, if on { SAGE_FILL } else if hot { HOVER } else { DEEP_WELL }, Some(if on { SAGE_BORDER } else { SLAB_LINE }))?;
+                if on || hot { self.slab(b, 3, if on { SAGE_FILL } else { HOVER }, on.then_some(SAGE_BORDER))?; }
                 for k in 0..n {
                     let sx = b[0] + 5 + k as i32 * 12;
-                    self.glyph([sx, b[1] + 6, 12, 12], Glyph::Star, tones[n as usize - 1])?;
+                    self.glyph([sx, b[1] + 7, 12, 12], Glyph::Star, tones[n as usize - 1])?;
                 }
                 if on && u.stars.is_some_and(|step| step.up) {
                     self.glyph([b[0] + 34, b[1] + 8, 8, 8], Glyph::Plus, SAGE)?;
@@ -375,11 +371,11 @@ impl Canvas<'_> {
             let any_item_b = [lx, y, 87, 26];
             let full = u.full;
             let any_hot = self.hit(any_item_b, Explore(Edit::Full(idx, false)));
-            self.slab(any_item_b, 3, if !full { SAGE_FILL } else if any_hot { HOVER } else { DEEP_WELL }, Some(if !full { SAGE_BORDER } else { SLAB_LINE }))?;
+            if !full || any_hot { self.slab(any_item_b, 3, if !full { SAGE_FILL } else { HOVER }, (!full).then_some(SAGE_BORDER))?; }
             self.label(any_item_b, "Any", 12, if !full { SAGE_INK } else { MUTED }, true)?;
             let three_b = [lx + 91, y, 89, 26];
             let three_hot = self.hit(three_b, Explore(Edit::Full(idx, true)));
-            self.slab(three_b, 3, if full { SAGE_FILL } else if three_hot { HOVER } else { DEEP_WELL }, Some(if full { SAGE_BORDER } else { SLAB_LINE }))?;
+            if full || three_hot { self.slab(three_b, 3, if full { SAGE_FILL } else { HOVER }, full.then_some(SAGE_BORDER))?; }
             self.label(three_b, "3 items", 12, if full { SAGE_INK } else { MUTED }, true)?;
             y += 32;
             self.fill([lx, y, lw, 1], LINE)?;
@@ -514,6 +510,7 @@ impl Canvas<'_> {
         if q.is_empty() {
             return self.explorer_start(BODY_Y);
         }
+        self.fill([RIGHT_X, BODY_Y, 1, self.height - BODY_Y - 10], LINE)?;
         self.explorer_left(BODY_Y)?;
         self.explorer_right(BODY_Y)
     }
@@ -562,7 +559,7 @@ impl Canvas<'_> {
             w[4] = (w[4] + inner_w - used).max(24);
             w
         };
-        self.pane([LEFT_X, y, outer_w, HEADER_H], 6, RAISED, Some(LINE))?;
+        self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
         let mut x = LEFT_X + 2;
         for (i, (label, value, action, on, rank)) in cells.into_iter().enumerate() {
             let w = widths[i];
@@ -610,7 +607,7 @@ impl Canvas<'_> {
             }
         }
         let strip_h = 90 + (status_lines.len().saturating_sub(1) as i32) * 18;
-        self.pane([RIGHT_X + 2, y, 520, strip_h], 6, RAISED, Some(LINE))?;
+        let kpi_y = y + if status_lines.is_empty() { 14 } else { 0 };
         let caption = 12;
         #[cfg(feature = "d2d")]
         let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
@@ -621,15 +618,15 @@ impl Canvas<'_> {
         };
         let top4_text = report.filter(|r| r.games > 0).map_or("-".into(), |r| format!("{:.1}%", r.top4() * 100.));
         let win_text = report.filter(|r| r.games > 0).map_or("-".into(), |r| format!("{:.1}%", r.win() * 100.));
-        self.label([RIGHT_X + 12, y + 8, 66, 16], "Avg place", caption, MUTED, false)?;
-        self.label([RIGHT_X + 12, y + 26, 66, 28], &avg_text, 20, avg_color, false)?;
-        self.label([RIGHT_X + 82, y + 8, 66, 16], "Top 4", caption, MUTED, false)?;
-        self.label([RIGHT_X + 82, y + 26, 66, 28], &top4_text, 18, INK, false)?;
-        self.label([RIGHT_X + 152, y + 8, 66, 16], "Win", caption, MUTED, false)?;
-        self.label([RIGHT_X + 152, y + 26, 66, 28], &win_text, 18, INK, false)?;
-        self.label([RIGHT_X + 222, y + 8, 70, 16], "Games", caption, MUTED, false)?;
-        self.label([RIGHT_X + 222, y + 26, 70, 28], &games_text, 18, INK, false)?;
-        for sx in [76, 146, 216] { self.fill([RIGHT_X + sx, y + 12, 1, 40], LINE)?; }
+        self.label([RIGHT_X + 12, kpi_y + 8, 66, 16], "Avg place", caption, MUTED, false)?;
+        self.label([RIGHT_X + 12, kpi_y + 26, 66, 28], &avg_text, 20, avg_color, false)?;
+        self.label([RIGHT_X + 82, kpi_y + 8, 66, 16], "Top 4", caption, MUTED, false)?;
+        self.label([RIGHT_X + 82, kpi_y + 26, 66, 28], &top4_text, 18, INK, false)?;
+        self.label([RIGHT_X + 152, kpi_y + 8, 66, 16], "Win", caption, MUTED, false)?;
+        self.label([RIGHT_X + 152, kpi_y + 26, 66, 28], &win_text, 18, INK, false)?;
+        self.label([RIGHT_X + 222, kpi_y + 8, 70, 16], "Games", caption, MUTED, false)?;
+        self.label([RIGHT_X + 222, kpi_y + 26, 70, 28], &games_text, 18, INK, false)?;
+        for sx in [76, 146, 216] { self.fill([RIGHT_X + sx, kpi_y + 12, 1, 40], LINE)?; }
         if let Some(r) = report {
             let peak = r.places.iter().copied().max().unwrap_or(0).max(1);
             let base = y + 68;
@@ -923,7 +920,7 @@ impl Canvas<'_> {
         let below = trigger[1] + trigger[3] + 6;
         let room = self.height - below - 6;
         let above = anchored && room < 130 && trigger[1] > room;
-        let max_h = if above { trigger[1] - 12 } else if anchored { room } else { self.height - 8 };
+        let max_h = if above { trigger[1] - 12 } else if anchored { room.min(282) } else { self.height - 8 };
         let visible_cap = (((max_h - header - 8) / 38).max(1)) as usize;
         let visible = rows.len().max(1).min(visible_cap);
         let h = header + visible as i32 * 38 + 8;
@@ -1283,7 +1280,7 @@ impl Canvas<'_> {
         let n = labels.len() as i32;
         let mut pad = 10;
         let mut gap = 4;
-        let mut widths: Vec<i32> = Vec::new();
+        let mut widths: Vec<i32>;
         loop {
             widths = labels
                 .iter()
@@ -1318,7 +1315,9 @@ impl Canvas<'_> {
             let b = [bx, y, w, 32];
             let on = kind == selected;
             let hot = self.hit(b, Explore(Edit::ItemFilter(kind, count)));
-            self.slab(b, 4, if on { SAGE_FILL } else if hot { HOVER } else { RAISED }, Some(if on { SAGE_BORDER } else { LINE }))?;
+            if on || hot {
+                self.slab(b, 4, if on { SAGE_FILL } else { HOVER }, on.then_some(SAGE_BORDER))?;
+            }
             let ink = if on { SAGE_INK } else if hot { INK } else { MUTED };
             let content_w = text_w + if icon.is_some() { 23 } else { 0 };
             let mut tx = bx + (w - content_w).max(0) / 2;
@@ -1482,14 +1481,9 @@ impl Canvas<'_> {
             }
             None => None,
         };
-        let rgb = color & 0xffffff;
-        let alpha = match row.verdict {
-            Verdict::Thin => 0x08000000,
-            Verdict::Even => 0x14000000,
-            _ => 0x30000000,
-        };
-        self.wash([RIGHT_X + 2, y, 462, 38], rgb, alpha | rgb, true)?;
-        self.fill([RIGHT_X + 464, y, 3, 38], color)?;
+        if matches!(row.verdict, Verdict::Better | Verdict::Worse) {
+            self.fill([RIGHT_X + 5, y + 7, 2, 24], color)?;
+        }
         // Build rows show held items as static icons; each other icon adds only that item
         // (mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`).
         let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
@@ -1508,7 +1502,7 @@ impl Canvas<'_> {
         if (!unit || can_add_unit) && self.hit([row_left, y, LEDGER_END_X - row_left, 38], Explore(edit.clone())) {
             self.pane([row_left, y, (LEDGER_END_X - 6 - row_left).max(0), 38], 3, HOVER, None)?;
         }
-        self.fill([RIGHT_X + 13, y + 37, 452, 1], LINE)?;
+        self.fill([RIGHT_X + 13, y + 37, RIGHT_W - 23, 1], LINE)?;
         if trait_row || level_row {
             let b = [RIGHT_X + 13, y + 7, 24, 24];
             if trait_row {
@@ -1618,7 +1612,7 @@ impl Canvas<'_> {
             return Ok(stats::ROW_HEIGHT);
         }
         let sy = y + 38;
-        self.pane([RIGHT_X + 13, sy, 480, 60], 4, WELL, Some(LINE))?;
+        self.fill([RIGHT_X + 13, sy, RIGHT_W - 23, 60], RAIL)?;
         self.label([RIGHT_X + 22, sy + 6, 70, 16], "Top 4", 12, MUTED, false)?;
         self.label([RIGHT_X + 22, sy + 22, 70, 24], &format!("{:.1}%", row.top4 * 100.), 14, INK, false)?;
         self.label([RIGHT_X + 102, sy + 6, 70, 16], "Win", 12, MUTED, false)?;
