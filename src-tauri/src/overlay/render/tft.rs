@@ -1019,7 +1019,7 @@ impl Input {
                         p.act(action, None, k == KEY_DELETE);
                         if p.search {
                             p.search = self.mode(true);
-                            self.search_failed = !p.search;
+                            p.search_failed = !p.search;
                         } else if p.folded {
                             self.release();
                         } else if comp_back {
