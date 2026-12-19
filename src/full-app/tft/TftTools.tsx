@@ -690,21 +690,23 @@ function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; mat
   </div>;
 }
 
-type BambooGuideState = { status: "loading" | "ready" | "error"; tips: BambooTip[] };
+type BambooGuideState = { status: "loading" | "ready" | "error"; tips: BambooTip[]; retrying: boolean };
 
 function useBambooGuide() {
-  const [state, setState] = useState<BambooGuideState>({ status: "loading", tips: [] });
+  const [state, setState] = useState<BambooGuideState>({ status: "loading", tips: [], retrying: false });
   const [attempt, setAttempt] = useState(0);
   const retry = useRetry();
   useEffect(() => {
     let live = true;
-    setState(current => current.status === "loading" ? current : { status: "loading", tips: [] });
+    setState(current => current.status === "error"
+      ? { ...current, retrying: true }
+      : current.status === "loading" ? current : { status: "loading", tips: [], retrying: false });
     void loadBambooGuide().then(guide => {
       retry.settled();
-      if (live) setState({ status: "ready", tips: guide.tips });
+      if (live) setState({ status: "ready", tips: guide.tips, retrying: false });
     }, () => {
       retry.retry("bamboo");
-      if (live) setState({ status: "error", tips: [] });
+      if (live) setState({ status: "error", tips: [], retrying: false });
     });
     return () => { live = false; };
   }, [attempt, retry.tick]);
@@ -732,12 +734,14 @@ function TechVault({ assets }: { assets: Assets | null }) {
     </div>
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
     {guide.status === "error"
-      ? <Notice tone="error" action={<Button type="button" className="fa-secondary tft-button" onClick={guide.reload}>Retry</Button>}>Couldn't load Tech Vault tips.</Notice>
+      ? <Notice tone="error" action={<Button type="button" className="fa-secondary tft-button"
+        aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>Couldn't load Tech Vault tips.</Notice>
       : guide.status === "loading"
         ? <p className="tft-bamboo-empty" role="status">Loading Tech Vault tips…</p>
         : rows.length > 0
           ? <div className="tft-bamboo-box tool-vault-list">
-            {rows.map((tip, index) => <BambooTipRow key={`${tip.subject ?? "none"}-${tip.date}-${index}`} tip={tip} assets={assets ?? undefined} />)}
+            {rows.map((tip, index) => <BambooTipRow key={`${tip.subject ?? "none"}-${tip.date}-${index}`} tip={tip} assets={assets ?? undefined}
+              textFallback credit={<BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} />} />)}
           </div>
           : guide.tips.length > 0
             ? <p className="tft-bamboo-empty" role="status">No Tech Vault tips match that search.</p>

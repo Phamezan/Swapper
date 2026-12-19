@@ -67,12 +67,12 @@ test("trait subjects keep kind trait and read the trait catalog", () => {
 test("opening encounter tips match only the host and a trimmed, case-insensitive Encounters category", () => {
   const tips = [
     tip({ category: "Units", text: "Janna unit note.", subject: "DA_Janna19", kind: "unit", date: "2026-12-19T16:30:50Z" }),
-    tip({ category: "Encounters", text: "Encounters note on an item id.", subject: "DA_Janna19", kind: "item", date: "2026-12-18T16:30:50Z" }),
-    tip({ category: "Encounters", text: "Cheaper Levels note.", subject: "DA_Janna19", kind: "unit", date: "2026-12-10T00:00:00Z" }),
-    tip({ category: "  encounters  ", text: "Beat Drop note.", subject: "DA_Braum19", kind: "unit", date: "2026-12-09T00:00:00Z" }),
+    tip({ category: "Encounters", text: "Cheaper Levels note.", subject: "DA_Janna19", kind: null, date: "2026-12-10T00:00:00Z" }),
+    tip({ category: "Encounters", text: "Newer item-kind Cheaper Levels note.", subject: "DA_Janna19", kind: "item", date: "2026-12-18T16:30:50Z" }),
+    tip({ category: "  encounters  ", text: "Beat Drop note.", subject: "DA_Braum19", kind: null, date: "2026-12-09T00:00:00Z" }),
     tip({ category: "Encounters", text: "Older Cheaper Levels note.", subject: "DA_Janna19", kind: "unit", date: "2026-12-08T00:00:00Z" }),
   ];
-  assert.equal(encounterTip(tips, "DA_Janna19")?.text, "Cheaper Levels note.");
+  assert.equal(encounterTip(tips, "DA_Janna19")?.text, "Newer item-kind Cheaper Levels note.");
   assert.equal(encounterTip(tips, " DA_Braum19 ")?.text, "Beat Drop note.");
   assert.equal(encounterTip(tips, "DA_Teemo19"), null);
   assert.equal(encounterTip(tips, null), null);

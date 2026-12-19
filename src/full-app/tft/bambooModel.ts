@@ -168,6 +168,5 @@ export function encounterTip(tips: readonly BambooTip[], host: string | null | u
   if (!id) return null;
   return techVaultRows(tips).find(tip =>
     tip.category.trim().toLowerCase() === "encounters"
-    && tip.kind === "unit"
     && tip.subject?.trim() === id) ?? null;
 }

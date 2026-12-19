@@ -297,10 +297,14 @@ function BambooCarryHeader({ column, assets }: { column: BambooColumn; assets?: 
   </div>;
 }
 
-export function BambooTipRow({ tip, assets }: { tip: BambooTip; assets?: Assets }) {
+export function BambooTipRow({ tip, assets, textFallback = false, credit }: {
+  tip: BambooTip; assets?: Assets; textFallback?: boolean; credit?: ReactNode;
+}) {
   const subject = bambooTipSubject(tip, assets);
+  const hasArt = Boolean(subject?.asset?.icon_url);
+  const showArt = Boolean(subject) && (!textFallback || hasArt);
   return <article className="tft-bamboo-tip">
-    {subject && <CardTip label={subject.name} card={cardFor(subject.kind, subject.id, assets)}>
+    {subject && showArt && <CardTip label={subject.name} card={cardFor(subject.kind, subject.id, assets)}>
       <span className="tft-bamboo-tip-art" tabIndex={0} role="img" aria-label={subject.name}>
         <Art id={subject.id} asset={subject.asset} />
       </span>
@@ -312,6 +316,7 @@ export function BambooTipRow({ tip, assets }: { tip: BambooTip; assets?: Assets 
         <time dateTime={tip.date}>{formatTipDate(tip.date)}</time>
       </header>
       <p>{tip.text}</p>
+      {credit && <footer className="tft-bamboo-tip-credit">{credit}</footer>}
     </div>
   </article>;
 }
