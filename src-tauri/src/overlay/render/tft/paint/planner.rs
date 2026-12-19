@@ -233,6 +233,7 @@ impl Canvas<'_> {
             };
             let shortcut = if alt { format!("Alt+{key}") } else { key };
             self.badge([318, 53, 70, 22], &shortcut, None, SAGE)?;
+            self.hit([318, 53, 70, 22], Open(Tab::Plan));
             let mini = [394, 53, 22, 22];
             let mini_hot = self.hit(mini, ToggleMini);
             self.slab(
@@ -262,6 +263,7 @@ impl Canvas<'_> {
         if !order.is_empty() {
             let y = self.height - 38;
             self.fill([2, y, 422, 1], LINE)?;
+            self.hit([13, y, 64, 36], Open(Tab::Plan));
             self.label([13, y, 64, 36], "Carousel", 12, MUTED, false)?;
             let pitch = (314 / order.len() as i32).min(44);
             for (j, id) in order.iter().enumerate() {

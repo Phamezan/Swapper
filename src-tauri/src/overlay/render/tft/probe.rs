@@ -1231,17 +1231,16 @@ fn folded_overlay_hits_only_real_controls() {
     assert!(button[2] < WIDTH / 2, "button must be sized to its label: {button:?}");
     let bx = button[0] + button[2] / 2;
     let by = button[1] + button[3] / 2;
-    assert!(region_contains(&region, px(&l, bx), py(&l, by)), "button center is a hit");
-    let screen = POINT { x: l.window.x + px(&l, bx), y: l.window.y + py(&l, by) };
-    assert!(screen_point_in_region(&region, &l, screen), "button center is not click-through");
+    assert!(region_contains(&region, px(&l, bx), py(&l, by)), "button center is in the folded region");
+    assert!(window_region(&p, region.clone()).is_some(), "folded uses a window region");
+    assert!(window_region(&Panel::default(), region.clone()).is_none(), "unfolded restores the null region");
     for (x, y) in [(300, 64), (230, 80), (380, 80), (250, 55)] {
-        assert!(!region_contains(&region, px(&l, x), py(&l, y)), "folded empty space at ({x},{y}) must pass through");
-        let pt = POINT { x: l.window.x + px(&l, x), y: l.window.y + py(&l, y) };
-        assert!(!screen_point_in_region(&region, &l, pt), "folded gap at ({x},{y}) must be click-through");
+        assert!(!region_contains(&region, px(&l, x), py(&l, y)), "folded gap at ({x},{y}) must be excluded");
     }
-    // Drag bar, brand socket and shrink-to-puck button keep working.
+    // Drag bar, brand socket, shortcut chip and shrink-to-puck button keep working.
     assert!(region_contains(&region, px(&l, 200), py(&l, 20)));
     assert!(region_contains(&region, px(&l, 20), py(&l, 20)));
+    assert!(region_contains(&region, px(&l, 350), py(&l, 64)), "shortcut chip stays in the folded region");
     assert!(region_contains(&region, px(&l, 405), py(&l, 64)));
 
     // The pinned folded bar hits its unit and carousel items, not the gaps.
@@ -1277,18 +1276,23 @@ fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
         action: Action::Pin("a".into()),
     };
     input.flyout = Some(flyout.clone());
-    // Over the flyout, even where tile B is underneath.
+    // Over the flyout, even where tile B is underneath, hover keeps the originating comp.
     assert_eq!(input.resolve_at(300, 150).1, Some(Action::Pin("a".into())));
-    // Cross the 6px gap between trigger and flyout.
+    // Cross the narrow trigger-row gap between trigger and flyout.
     assert_eq!(input.resolve_at(193, 150).1, Some(Action::Pin("a".into())));
+    // Below the trigger row the old full-height corridor would have swallowed tile B.
+    assert_eq!(input.resolve_at(193, 330).1, Some(Action::Pin("b".into())));
     // Outside the flyout and gap, the underlying tile is still reachable.
     assert_eq!(input.resolve_at(20, 300).1, Some(Action::Pin("b".into())));
-    // Clicks use the same priority and the flyout belongs to the hit region.
+    // Clicks on the visible card are consumed; the gap never replays trigger A.
     let p = Panel::default();
     let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
     let click_x = ((196 + l.offset + 10) as f32 * l.scale) as i32;
     let click_y = (110.0 * l.scale) as i32;
-    assert_eq!(input.click_at(&l, click_x, click_y), Some(Action::Pin("a".into())));
+    assert_eq!(input.click_at(&l, click_x, click_y), (true, None));
+    let gap_x = ((193 + l.offset) as f32 * l.scale) as i32;
+    let gap_y = (150.0 * l.scale) as i32;
+    assert_eq!(input.click_at(&l, gap_x, gap_y), (false, Some(Action::Pin("b".into()))));
     let region = hit_region(&p, &l, &input.hits, Some(&flyout));
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let py = |n: i32| (n as f32 * l.scale).round() as i32;
@@ -1305,14 +1309,14 @@ fn click_dispatch_uses_the_painted_layout_snapshot() {
     painted.offset = 0;
     let mut fresh = painted;
     fresh.scale = 2.0;
-    assert_eq!(input.click_at(&painted, 140, 55), Some(Action::Detail("x".into())));
-    assert_eq!(input.click_at(&fresh, 140, 55), None, "a fresh layout would miss the painted control");
+    assert_eq!(input.click_at(&painted, 140, 55), (false, Some(Action::Detail("x".into()))));
+    assert_eq!(input.click_at(&fresh, 140, 55), (false, None), "a fresh layout would miss the painted control");
 
     let fake = std::ptr::null_mut::<std::ffi::c_void>();
     set_painted(fake, painted, vec![[100, 40, 80, 30]]);
     let snapshot = painted_for(fake).expect("painted snapshot");
     assert_eq!(snapshot.layout, painted);
-    assert_eq!(input.click_at(&snapshot.layout, 140, 55), Some(Action::Detail("x".into())));
+    assert_eq!(input.click_at(&snapshot.layout, 140, 55), (false, Some(Action::Detail("x".into()))));
     clear_painted(fake);
     assert!(painted_for(fake).is_none());
 }
