@@ -499,7 +499,8 @@ impl Canvas<'_> {
                 y += 40;
                 return self.item_picker(y);
             }
-            Some(Picker::Exclude | Picker::BoardItems) => {}`n            None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level) => {}
+            Some(Picker::Exclude | Picker::BoardItems) => {}
+            None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level) => {}
         }
 
         // ---------- Summary Strip + Rank Trigger + Days Segmented Toggle (docs/design.md) ----------
