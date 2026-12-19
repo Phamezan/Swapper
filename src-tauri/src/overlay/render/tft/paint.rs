@@ -469,13 +469,18 @@ impl Canvas<'_> {
         self.replace(|| self.polygon(shrink(r), color))
     }
     fn scroll_start(&mut self, top: i32, count: usize, visible: usize) -> usize {
+        let x = self.panel.width() - 7;
+        self.scroll_start_at(top, count, visible, x)
+    }
+
+    fn scroll_start_at(&mut self, top: i32, count: usize, visible: usize, x: i32) -> usize {
         let limit = count.saturating_sub(visible);
         let start = self.panel.offsets[self.panel.tab as usize].min(limit);
         if limit != 0 {
             let track = self.height - top - 8;
             let h = (track * visible as i32 / count as i32).max(22);
             let y = top + (track - h) * start as i32 / limit as i32;
-            self.scrollbar = Some(([self.panel.width() - 7, y, 4, h], limit));
+            self.scrollbar = Some(([x, y, 4, h], limit));
         }
         start
     }
