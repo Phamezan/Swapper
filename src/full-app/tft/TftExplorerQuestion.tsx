@@ -139,7 +139,7 @@ function UnitSwap({ term, assets, onSwap }: { term: UnitTerm; assets: Assets; on
     }), [assets]);
   const name = termName(term, assets);
   return <Picker label="Swap unit" ariaLabel={`Swap ${name}`} tooltip={`Swap ${name}`} value={term.id} options={options}
-    onChange={onSwap} searchable searchLabel="Search units" searchPlaceholder="Search units…"
+    onChange={onSwap} searchable selectFirstOnEnter searchLabel="Search units" searchPlaceholder="Search units…"
     emptyLabel="No units match that search." hideLabel hideChevron
     trigger={<ArrowLeftRight size={14} aria-hidden />}
     triggerClassName="xp-icon xp-swap" contentClassName="xp-swap-popover" />;

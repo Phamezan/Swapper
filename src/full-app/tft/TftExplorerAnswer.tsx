@@ -7,7 +7,7 @@ import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addRowFilter, addUnit, assignHolder, breakpointLabel, canExclude, dropTerm, excludeRow, holdItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowMatchesItemType, rowSearchText, rowSubject, SLOTS, traitTerm,
+  addRowFilter, addUnit, assignHolder, breakpointLabel, canExclude, dropTerm, excludeRow, holdItem, holderCarriesItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowMatchesItemType, rowSearchText, rowSubject, SLOTS, traitTerm,
   type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
 import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
@@ -272,6 +272,9 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
       : subjectOfRow.kind === "item"
         ? `Boards without ${assetName(subjectOfRow.id, assets.items[subjectOfRow.id])} on ${assetName(subject, assets.champions[subject])}`
         : "";
+    const excludeBlocked = view === "holders" && subjectOfRow.kind === "unit" && holderCarriesItem(question, subjectOfRow.id, subject)
+      ? `${assetName(subject, assets.items[subject])} is already on ${holderName}`
+      : undefined;
     return <Fragment key={row.key}>
       <tr data-verdict={tone} data-tone={low ? "low" : undefined}>
         <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
@@ -307,7 +310,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
                   <Plus size={14} aria-hidden />Add filter
                 </button>
               </Tooltip>
-              {excluded && <ExcludeButton next={excluded} label={excludeLabel} question={question} onChange={onChange} disabled={disabled} />}
+              {excluded && <ExcludeButton next={excluded} label={excludeLabel} blockedReason={excludeBlocked} question={question} onChange={onChange} disabled={disabled} />}
             </div>
           </div>
         </td>
@@ -338,14 +341,14 @@ function Head({ column, sort, onSort }: { column: Column; sort: Sort; onSort: (k
     <Tooltip label={column.tip}><button type="button" aria-pressed={on} data-ascending={on && sort.ascending || undefined} onClick={() => onSort(column.key)}>{column.label}</button></Tooltip></th>;
 }
 
-function ExcludeButton({ next, label, question, onChange, disabled }: {
-  next: Question; label: string; question: Question; onChange: Act; disabled?: boolean;
+function ExcludeButton({ next, label, blockedReason, question, onChange, disabled }: {
+  next: Question; label: string; blockedReason?: string; question: Question; onChange: Act; disabled?: boolean;
 }) {
   const full = !canExclude(question);
-  const blocked = disabled || full;
-  return <Tooltip label={blocked ? disabled ? "Loading the answer" : `Exclusions full (${MAX_EXCLUSIONS})` : label}>
-    <button type="button" className="xp-detail-act" aria-label={label} aria-disabled={blocked || undefined} disabled={disabled}
-      onClick={() => { if (!full) onChange(next); }}><Ban size={14} aria-hidden />Exclude</button>
+  const blocked = disabled || full || blockedReason != null;
+  return <Tooltip label={blockedReason ?? (blocked ? disabled ? "Loading the answer" : `Exclusions full (${MAX_EXCLUSIONS})` : label)}>
+    <button type="button" className="xp-detail-act" aria-label={label} title={blockedReason} aria-disabled={blocked || undefined} disabled={disabled}
+      onClick={() => { if (!full && !blockedReason) onChange(next); }}><Ban size={14} aria-hidden />Exclude</button>
   </Tooltip>;
 }
 

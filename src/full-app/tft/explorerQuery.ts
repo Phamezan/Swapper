@@ -241,7 +241,8 @@ export function siteUrl(question: Question, view: View) {
 /** What one row of an answer is about. `copy` above 1 is the second or third copy of it. */
 export type RowSubject =
   | { kind: "build"; unit: string; items: string[] }
-  | { kind: "item" | "unit"; id: string; copy: number }
+  | { kind: "item"; id: string; copy: number }
+  | { kind: "unit"; id: string; copy: number }
   | { kind: "trait"; id: string; at: number }
   | { kind: "level"; at: number };
 
@@ -426,6 +427,13 @@ export function addRowFilter(question: Question, view: View, subject: string, ro
   if (row.kind === "unit") return view === "holders" ? assignHolder(question, row.id, subject) : addUnit(question, row.id);
   if (row.kind === "level") return putTerm(question, levelTerm(row.at));
   return putTerm(question, traitTerm(row.id, row.at));
+}
+
+/** True when the question already requires this holder to carry the item,
+ *  so excluding the item from that holder only removes an extra copy. */
+export function holderCarriesItem(question: Question, unitId: string, itemId: string): boolean {
+  const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === unitId);
+  return holder?.held.includes(itemId) ?? false;
 }
 
 /** "Exclude" on a ledger row: a holder row excludes the subject item on that holder, not the champion. */

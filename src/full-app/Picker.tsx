@@ -11,9 +11,12 @@ import { Tooltip } from "./ui/Tooltip";
 /** `accent` tints the option (and the trigger while it is chosen), e.g. a rune tree's colour. `count` shows right-aligned in the menu only. */
 export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };
 const accented = (accent?: string) => accent ? { "--accent": accent } as CSSProperties : undefined;
-export function Picker({ label, value, selected, options, onChange, grid = false, searchable = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", closeOnSelect = true, hideChevron = false, triggerClassName, contentClassName, tooltip }: {
+export function Picker({ label, value, selected, options, onChange, grid = false, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", closeOnSelect = true, hideChevron = false, triggerClassName, contentClassName, tooltip }: {
   label: string; value?: string; selected?: readonly string[]; options: PickOption[]; onChange: (value: string) => void;
-  grid?: boolean; searchable?: boolean; disabled?: boolean;
+  grid?: boolean; searchable?: boolean;
+  /** Enter in the search field picks the first visible enabled option. */
+  selectFirstOnEnter?: boolean;
+  disabled?: boolean;
   /** Drop the visible heading in the menu; it stays the accessible name. */
   hideLabel?: boolean; className?: string;
   trigger?: ReactNode;
@@ -48,7 +51,14 @@ export function Picker({ label, value, selected, options, onChange, grid = false
       buttons[next].focus();
     }}>
       {!hideLabel && <p className="fa-picker-label">{label}</p>}
-      {searchable && <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label={searchLabel ?? `Search ${label.toLowerCase()}`} placeholder={searchPlaceholder} value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} clearOnEscape />}
+      {searchable && <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label={searchLabel ?? `Search ${label.toLowerCase()}`} placeholder={searchPlaceholder} value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} clearOnEscape
+        onKeyDown={event => {
+          if (!selectFirstOnEnter || event.key !== "Enter") return;
+          const first = visible.find(option => !option.disabled);
+          if (!first) return;
+          event.preventDefault();
+          select(first.value);
+        }} />}
       <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} key={option.value} disabled={option.disabled} aria-pressed={chosen.includes(option.value)} onClick={() => select(option.value)}>
         {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{option.detail !== undefined && <span className="fa-picker-count">{option.detail}</span>}{chosen.includes(option.value) && <Check size={13} className="fa-picker-check" />}
       </button>)}</div>

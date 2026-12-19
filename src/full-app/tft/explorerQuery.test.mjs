@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelChoices, levelFromValue, levelTerm, levelValue, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelChoices, levelFromValue, levelTerm, levelValue, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -484,6 +484,10 @@ test("holder rows keep item scope for Add filter and Exclude", () => {
   const excluded = excludeRow(question, "holders", GUINSOO, holderRow);
   assert.ok(excluded.terms.some(term => term.kind === "item" && term.not && term.id === GUINSOO && term.on_unit === "DA_Vi19"));
   assert.ok(!excluded.terms.some(term => term.kind === "unit" && term.not && term.id === "DA_Vi19"));
+  assert.equal(holderCarriesItem(question, "DA_Vi19", GUINSOO), false);
+  assert.equal(holderCarriesItem(added, "DA_Vi19", GUINSOO), true);
+  assert.equal(holderCarriesItem(added, "DA_Vi19", "DA_RedBuff"), false);
+  assert.equal(holderCarriesItem(excluded, "DA_Vi19", GUINSOO), false);
 
   const excludedUnit = excludeRow(question, "units", "", { kind: "unit", id: KAYLE, copy: 1 });
   assert.ok(excludedUnit.terms.some(term => term.kind === "unit" && term.not && term.id === KAYLE));
