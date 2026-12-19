@@ -220,18 +220,19 @@ impl Canvas<'_> {
 
     fn explorer_start(&mut self, y: i32) -> Result<(), String> {
         let p = self.panel;
-        self.search(y, 400)?;
+        let width = p.width() - 2 * LEFT_X;
+        self.search_at([LEFT_X, y, width, 32])?;
         let Some(c) = &p.catalog else { return self.empty(y + 50); };
-        let mut bottom = y + 40;
+        let results_y = y + 40;
         if !p.query.trim().is_empty() {
             let hits = stats::search_catalog(c, &p.query);
-            self.draw_search_hits(13, 400, bottom, &hits, "No matching unit, trait, item or level")?;
-            bottom += 38 * (hits.len() as i32).max(1);
+            return self.draw_search_hits(LEFT_X, width, results_y, &hits, "No matching unit, trait, item or level");
         }
-        let top = self.height - 172;
-        if top >= bottom {
+        let space = self.height - results_y;
+        if space >= 140 {
+            let top = results_y + (space - 132) / 2;
             self.miso(top, Miso::Sit)?;
-            self.label([13,top+110,400,22], "Type a unit, trait, item or level to query placement deltas", 12, MUTED, true)?;
+            self.label([LEFT_X, top + 110, width, 22], "Type a unit, trait, item or level to query placement deltas", 12, MUTED, true)?;
         }
         Ok(())
     }

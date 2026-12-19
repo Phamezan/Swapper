@@ -183,6 +183,17 @@ fn render_overlay_screenshots() {
 
     p.act(Action::Open(Tab::Explorer), None, false);
     p.act(Action::Explore(stats::Edit::Reset), None, false);
+    shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Search, None, false);
+    p.query = "mi".into();
+    shot(&out, "overlay-stats-start-search", &mut r, &p, &mut input, game, false, false);
+    let search = input.hits.iter().find(|(_, a)| *a == Action::Search).unwrap().0;
+    let (first, end) = input.picker_hits.unwrap();
+    assert!(end > first);
+    for (row, _) in &input.hits[first..end] {
+        assert_eq!((row[0], row[2]), (search[0], search[2]));
+        assert!(row[1] >= search[1] + search[3]);
+    }
     p.act(
         Action::Explore(stats::Edit::Rank(stats::Rank::PlatinumPlus)),
         None,
