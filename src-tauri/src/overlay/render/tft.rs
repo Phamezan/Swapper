@@ -1036,9 +1036,6 @@ impl Input {
                         self.hover = None;
                     }
                 }
-                        self.hover = None;
-                    }
-                }
                 _ => {
                     let next = if matches!(k, 37 | 38) {
                         (i + n - 1) % n
