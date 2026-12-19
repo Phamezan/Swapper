@@ -1,17 +1,16 @@
-import { useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Ban, Info, LayoutGrid, Plus } from "@/components/icons/lucide";
+import { Fragment, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Ban, ChevronDown, Info, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
-import { SearchField } from "@/components/ui/search-field";
 import { EmptyState } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addUnit, applyBuild, assignHolder, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTypeMatches, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm,
+  addUnit, applyBuild, assignHolder, breakpointLabel, buildMatchesItemType, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, itemTypeMatches, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm,
   type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
@@ -36,7 +35,7 @@ function Finishes({ places }: { places: Places }) {
       <button type="button" className="xp-finish-col" data-finish={index === 0 ? "first" : index < 4 ? "top" : "bottom"}
         aria-label={`${count(value)} games finished ${ordinal(index + 1)}`}>
         <span className="xp-finish-count">{count(value)}</span>
-        <i className="xp-finish-bar" aria-hidden style={{ height: `${Math.max(4, Math.round((value / top) * 104))}px` }} />
+        <i className="xp-finish-bar" aria-hidden style={{ height: `${Math.max(6, Math.round((value / top) * 64))}px` }} />
         <span className="xp-finish-place">{ordinal(index + 1)}</span>
       </button>
     </Tooltip>)}
@@ -105,16 +104,13 @@ type Column = { key: SortKey; label: string; tip: string; className: string };
 const COLUMNS: Column[] = [
   { key: "avg", label: "With", tip: "Sort by average place with this row, whatever the number of games", className: "is-avg" },
   { key: "without", label: "Without", tip: `Total minus this row: the average of the remaining games, when at least ${MIN_GAMES} remain.`, className: "is-without" },
-  { key: "delta", label: "Delta", tip: "With minus Without. A negative delta is better than the rest of the question.", className: "is-diff" },
-  { key: "top4", label: "Top 4", tip: "Sort by top 4 rate", className: "is-rate" },
-  { key: "win", label: "Win", tip: "Sort by win rate", className: "is-rate is-win" },
+  { key: "delta", label: "Change", tip: "With minus Without. A negative change is better than the rest of the question.", className: "is-diff" },
   { key: "games", label: "Games", tip: "Sort by games", className: "is-games" },
-  { key: "share", label: "Share", tip: "Share of the question's games", className: "is-share" },
+  { key: "share", label: "Frequency", tip: "Share of the question's games. Bars are relative to the most frequent result.", className: "is-freq" },
 ];
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
-const SORT_NAME: Record<SortKey, string> = { proven: "99% range", avg: "With", without: "Without", delta: "Delta", top4: "Top 4", win: "Win", games: "Games", share: "Share" };
 
-function Subject({ row, answer, assets, held, onChange, disabled, lowSample }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean; lowSample?: boolean }) {
+function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean }) {
   const { question, view, subject } = answer;
   if (row.kind === "build") {
     const left = [...held];
@@ -160,7 +156,6 @@ function Subject({ row, answer, assets, held, onChange, disabled, lowSample }: {
     <button type="button" className="xp-subject" aria-label={label} disabled={disabled || fullHolder} onClick={act}>
       <span className="xp-item" data-cost={cost}><Art id={row.id} asset={table[row.id]} /></span>
       <span className="xp-name" data-cost={cost}>{name}{row.copy > 1 && <small>copy {row.copy}</small>}</span>
-      {lowSample && <small className="xp-low-sample">Low sample</small>}
     </button>
   </CardTip>;
 }
@@ -174,29 +169,18 @@ function rowSearchText(row: Row, assets: Assets): string {
   return assetName(subject.id, table[subject.id]);
 }
 
-export function RowFilter({ view, value, onChange, itemChoices, itemType, onItemType }: {
-  view: View; value: string; onChange: (value: string) => void;
-  itemChoices: { key: ItemType; count: number }[] | null;
-  itemType: ItemType; onItemType: (type: ItemType) => void;
-}) {
-  return <div className="xp-row-filter">
-    {itemChoices && <ItemTypeFilter choices={itemChoices} value={itemType} onChange={onItemType} />}
-    <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={`Filter ${SUBJECT[view].toLowerCase()} rows`}
-      placeholder={`Filter ${SUBJECT[view].toLowerCase()}s.`} value={value}
-      onChange={event => onChange(event.target.value)} onClear={() => onChange("")} />
-  </div>;
+function familyArt(key: ItemType, assets: Assets): { src: string; alt: string; round?: boolean } | null {
+  if (key === "All") return null;
+  if (key === "Artifacts") return { src: "/tft-sources/AnvilArtifact.webp", alt: "" };
+  if (key === "Radiant") return { src: "/tft-sources/RandomRadiantItem.webp", alt: "", round: true };
+  const needle = key === "Craftable" ? "BFSword" : "Spatula";
+  const id = Object.keys(assets.items).find(id => id.toLowerCase().includes(needle.toLowerCase()));
+  const fallback = key === "Craftable" ? "/tft-sources/RandomCompletedItem.webp" : "/tft-sources/RandomEmblem.webp";
+  return { src: (id ? assets.items[id]?.icon_url : undefined) ?? fallback, alt: "" };
 }
 
-// Bundled copies of the overlay's embedded item-type art (`src-tauri/src/overlay/render/tft/loot`).
-const ITEM_TYPE_ART: Record<Exclude<ItemType, "All">, string> = {
-  Craftable: "/tft-sources/RandomCompletedItem.webp",
-  Artifacts: "/tft-sources/AnvilArtifact.webp",
-  Radiant: "/tft-sources/RandomRadiantItem.webp",
-  Emblems: "/tft-sources/RandomEmblem.webp",
-};
-
-function ItemTypeFilter({ choices, value, onChange }: {
-  choices: { key: ItemType; count: number }[]; value: ItemType; onChange: (type: ItemType) => void;
+export function ItemFamilyChips({ choices, value, onChange, assets }: {
+  choices: { key: ItemType; count: number }[]; value: ItemType; onChange: (type: ItemType) => void; assets: Assets;
 }) {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
@@ -212,26 +196,29 @@ function ItemTypeFilter({ choices, value, onChange }: {
     onChange(choices[next].key);
     buttons[next].focus();
   };
-  return <div className="xp-item-types" role="group" aria-label="Item type" onKeyDown={onKeyDown}>
-    {choices.map(({ key, count }) => {
-      const label = `${key} · ${count}`;
-      return <Tooltip key={key} label={label}>
-        <button type="button" tabIndex={value === key ? 0 : -1} aria-pressed={value === key} aria-label={label} onClick={() => onChange(key)}>
-          {key === "All" ? <LayoutGrid size={18} aria-hidden /> : <img src={ITEM_TYPE_ART[key]} alt="" draggable={false} />}
+  return <div className="xp-types" role="group" aria-label="Item family" onKeyDown={onKeyDown}>
+    {choices.map(({ key, count: total }) => {
+      const label = key === "All" ? "All" : key;
+      const art = familyArt(key, assets);
+      const tip = key === "All" ? `All items · ${total}` : `${label} · ${total}`;
+      return <Tooltip key={key} label={tip}>
+        <button type="button" className="xp-family" tabIndex={value === key ? 0 : -1} aria-pressed={value === key} aria-label={tip} onClick={() => onChange(key)}>
+          {art && <img className={art.round ? "is-round" : undefined} src={art.src} alt={art.alt} draggable={false} />}
+          <span>{label}</span>
         </button>
       </Tooltip>;
     })}
   </div>;
 }
 
-export function AnswerRows({ answer, assets, onChange, filter, itemType = "All", disabled }: {
-  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string; itemType?: ItemType; disabled?: boolean;
+export function AnswerRows({ answer, assets, onChange, filter, itemType = "All", minGames = 10, disabled }: {
+  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string; itemType?: ItemType; minGames?: number; disabled?: boolean;
 }) {
   const { question, view, subject } = answer;
   const total = summarize(answer.total);
-  const [sort, setSort] = useState<Sort>({ key: "proven", ascending: true });
+  const [sort, setSort] = useState<Sort>({ key: "games", ascending: false });
   const [all, setAll] = useState(false);
-  const [thinOpen, setThinOpen] = useState(false);
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const rows = useMemo(() => answer.rows.flatMap((row): Row[] => {
     const parsed = rowSubject(view, row.key);
     const stats = summarize(row.places);
@@ -239,9 +226,12 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   }), [answer]);
   const search = filter.trim().toLowerCase();
   const filtered = useMemo(() => rows.filter(row =>
-    (!search || rowSearchText(row, assets).toLowerCase().includes(search))
-    && (itemType === "All" || (row.subject.kind === "item" && itemTypeMatches(row.subject.id, itemType, assets)))),
-  [rows, search, itemType, assets]);
+    row.stats.games >= minGames
+    && (!search || rowSearchText(row, assets).toLowerCase().includes(search))
+    && (itemType === "All"
+      || (row.subject.kind === "item" && itemTypeMatches(row.subject.id, itemType, assets))
+      || (row.subject.kind === "build" && buildMatchesItemType(row.subject.items, itemType, assets)))),
+  [rows, search, itemType, assets, minGames]);
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
   if (!total) return null;
@@ -253,72 +243,98 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} disabled={disabled} />
     : <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>}</>;
 
-  const inlineThin = itemType !== "All";
   const { solid, thin } = sortRows(filtered, answer.total, sort);
-  const visible = pagedRows(solid, thin, all, thinOpen);
-  const shown = inlineThin ? inlineRows(solid, thin, all) : visible.solid;
-  // Nothing has enough games: show what there is, without ranks or colours.
-  const thinShown = inlineThin ? [] : visible.thin;
-  const shownTotal = inlineThin ? solid.length + thin.length : solid.length;
+  const shown = inlineRows(solid, thin, all);
+  const shownTotal = solid.length + thin.length;
+  const maxGames = Math.max(1, ...filtered.map(row => row.stats.games));
   const scale = plotScale(filtered.map(row => row.stats), total);
-  const hasBuildAct = view === "builds";
   const showExclude = view === "units" || view === "items" || view === "holders";
-  const showAct = hasBuildAct || showExclude;
-  const columns = showAct ? 11 : 10;
   const onSort = (key: SortKey) => setSort(current => toggleSort(current, key));
-  const line = (row: Row, rank: number | null) => {
+  const lowShown = shown.some(row => row.stats.games < MIN_GAMES);
+
+  const addRow = (row: Row) => {
+    if (disabled) return;
+    if (row.subject.kind === "build") return onChange(applyBuild(question, subject, row.subject.items));
+    if (row.subject.kind === "item") {
+      if (view === "items") return onChange(holdItem(question, subject, row.subject.id));
+      if (view === "holders") return onChange(assignHolder(question, row.subject.id, subject), { kind: "unit", id: row.subject.id });
+      return onChange(putTerm(question, itemTerm(row.subject.id)));
+    }
+    if (row.subject.kind === "unit") return onChange(addUnit(question, row.subject.id));
+    if (row.subject.kind === "level") return onChange(putTerm(question, levelTerm(row.subject.at)));
+    if (row.subject.kind === "trait") return onChange(putTerm(question, traitTerm(row.subject.id, row.subject.at)));
+  };
+
+  const line = (row: Row) => {
     const split = splitRow(row.places, answer.total);
     const stats = split?.with ?? row.stats;
     const tone: Verdict = split?.verdict ?? "thin";
+    const low = stats.games < MIN_GAMES;
     const delta = split?.delta ?? null;
     const without = split?.without ?? null;
-    const deltaTone = tone === "thin" || delta == null ? undefined
+    const deltaTone = low || delta == null ? undefined
       : delta < -.005 ? "better" : delta > .005 ? "worse" : "neutral";
-    const buildRow = row.subject.kind === "build" && view === "builds";
-    return <tr key={row.key} data-verdict={tone}>
-      <td className="is-rank">{rank}</td>
-      <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} lowSample={inlineThin && tone === "thin"} /></th>
-      <td className="is-range"><Range stats={stats} scale={scale} /></td>
-      <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
-      <td className="is-without" data-place-tone={without ? placeTone(without.avg) : undefined}>{without ? place(without.avg) : "-"}</td>
-      <td className="is-diff" data-delta-tone={deltaTone}>{tone === "thin" ? "" : delta == null ? "-" : signed(delta)}</td>
-      <td className="is-rate">{percent(stats.top4)}</td>
-      <td className="is-rate is-win">{percent(stats.win)}</td>
-      <td className="is-games">{count(stats.games)}</td>
-      <td className="is-share">{percent(stats.games / total.games)}</td>
-      {showAct && <td className="is-act">{buildRow
-        ? <Tooltip label={`Apply this build to ${assetName(subject, assets.champions[subject])}`}>
-            <button type="button" className="xp-icon xp-apply" aria-label={`Apply this build to ${assetName(subject, assets.champions[subject])}`} disabled={disabled}
-              onClick={() => onChange(applyBuild(question, subject, row.subject.kind === "build" ? row.subject.items : []))}><Plus size={14} aria-hidden /></button>
+    const open = openRow === row.key;
+    const detailId = `xp-detail-${view}-${row.key.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
+    const freq = frequencyShare(stats.games, maxGames);
+    return <Fragment key={row.key}>
+      <tr data-verdict={tone} data-tone={low ? "low" : undefined}>
+        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
+        <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
+        <td className="is-without" data-place-tone={without ? placeTone(without.avg) : undefined}>{without ? place(without.avg) : "-"}</td>
+        <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signed(delta)}</td>
+        <td className="is-games">{count(stats.games)}</td>
+        <td className="is-freq">
+          <div className="xp-freq">
+            <span>{percent(stats.games / total.games)}</span>
+            <i aria-hidden style={{ "--freq": `${(freq * 100).toFixed(1)}%` } as CSSProperties} />
+          </div>
+        </td>
+        <td className="is-expand">
+          <Tooltip label={open ? "Hide details" : "Show details"}>
+            <button type="button" className="xp-expand" aria-expanded={open} aria-controls={detailId}
+              aria-label={`${open ? "Hide" : "Show"} details for ${rowSearchText(row, assets)}`} onClick={() => setOpenRow(open ? null : row.key)}>
+              <ChevronDown size={15} aria-hidden />
+            </button>
           </Tooltip>
-        : showExclude && row.subject.kind !== "build" && row.subject.kind !== "trait" && row.subject.kind !== "level" && <ExcludeButton
-            id={row.subject.id} unit={row.subject.kind === "unit"} onUnit={row.subject.kind === "item" ? subject : null} question={question} assets={assets} onChange={onChange} disabled={disabled} />}</td>}
-    </tr>;
+        </td>
+      </tr>
+      {open && <tr className="xp-detail-row" id={detailId}>
+        <td colSpan={7}>
+          <div className="xp-detail">
+            <span>Top 4 <b>{percent(stats.top4)}</b></span>
+            <span>Win <b>{percent(stats.win)}</b></span>
+            <span className="xp-detail-range"><em>99% range</em><Range stats={stats} scale={scale} /></span>
+            {low && <small className="xp-detail-note">Low sample</small>}
+            <div className="xp-detail-actions">
+              <Tooltip label={row.subject.kind === "build" ? `Add this build to ${assetName(subject, assets.champions[subject])}` : "Add this result as a filter"}>
+                <button type="button" className="xp-detail-act" disabled={disabled} onClick={() => addRow(row)}>
+                  <Plus size={14} aria-hidden />Add filter
+                </button>
+              </Tooltip>
+              {showExclude && row.subject.kind !== "build" && row.subject.kind !== "trait" && row.subject.kind !== "level" && <ExcludeButton
+                id={row.subject.id} unit={row.subject.kind === "unit"} onUnit={row.subject.kind === "item" ? subject : null} question={question} assets={assets} onChange={onChange} disabled={disabled} />}
+            </div>
+          </div>
+        </td>
+      </tr>}
+    </Fragment>;
   };
+
   return <>
     {!filtered.length ? <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>
-      : <table className="xp-table" data-view={view} data-stale={disabled || undefined}>
-      <thead><tr>
-        <th className="is-rank"><span className="sr-only">Rank</span></th>
-        <th scope="col">{SUBJECT[view]}</th>
-        <th scope="col" className="is-range" aria-sort={sort.key === "proven" ? (sort.ascending ? "ascending" : "descending") : undefined}>
-          <Tooltip label="Where the true average likely is (99%). Sorts by the bad end, so a row with few games has to earn its place.">
-            <button type="button" aria-pressed={sort.key === "proven"} data-ascending={sort.key === "proven" && sort.ascending || undefined} onClick={() => onSort("proven")}>99% range</button>
-          </Tooltip></th>
-        {COLUMNS.map(column => <Head key={column.key} column={column} sort={sort} onSort={onSort} />)}
-        {showAct && <th className="is-act"><span className="sr-only">{hasBuildAct ? "Apply build" : "Exclude"}</span></th>}
-      </tr></thead>
-      <tbody>{shown.map((row, index) => line(row, index + 1))}</tbody>
-      {!filtered.length && <tbody><tr className="xp-more"><td colSpan={columns}>No rows match that filter.</td></tr></tbody>}
-      {!all && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
-      {!inlineThin && thin.length > 0 && <tbody className="xp-thin">
-        <tr className="xp-more xp-thin-divider"><td colSpan={columns}><div>{solid.length > 0
-          ? <><span>Too few games (&lt;{MIN_GAMES}) · low confidence</span><Button variant="ghost" type="button" aria-expanded={thinOpen} onClick={() => setThinOpen(!thinOpen)}>{thinOpen ? "Hide" : "Show"} {thin.length}</Button></>
-          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Sorted by {SORT_NAME[sort.key]}.</span>}</div></td></tr>
-        {thinShown.map(row => line(row, null))}
-        {!thinOpen && !solid.length && thin.length > PAGE && <tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setThinOpen(true)}>Show {thin.length - PAGE} more</Button></td></tr>}
-      </tbody>}
-    </table>}
+      : <div className="xp-ledger">
+        <table className="xp-table" data-view={view} data-stale={disabled || undefined}>
+          <thead><tr>
+            <th scope="col" className="is-subject">{SUBJECT[view]}</th>
+            {COLUMNS.map(column => <Head key={column.key} column={column} sort={sort} onSort={onSort} />)}
+            <th className="is-expand"><span className="sr-only">Details</span></th>
+          </tr></thead>
+          <tbody>{shown.map(row => line(row))}</tbody>
+          {!all && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={7}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
+        </table>
+        {lowShown && <div className="xp-warning"><Info size={14} aria-hidden />Under {MIN_GAMES} games. Change is hidden for these rows.</div>}
+      </div>}
   </>;
 }
 
@@ -339,8 +355,8 @@ function ExcludeButton({ id, unit, onUnit, question, assets, onChange, disabled 
   const next = unit ? excludeUnit(question, id) : excludeItem(question, id, onUnit);
   const blocked = disabled || full;
   return <Tooltip label={blocked ? disabled ? "Loading the answer" : `Exclusions full (${MAX_EXCLUSIONS})` : label}>
-    <button type="button" className="xp-icon xp-exclude" aria-label={label} aria-disabled={blocked || undefined} disabled={disabled}
-      onClick={() => { if (!full) onChange(next); }}><Ban size={14} aria-hidden /></button>
+    <button type="button" className="xp-detail-act" aria-label={label} aria-disabled={blocked || undefined} disabled={disabled}
+      onClick={() => { if (!full) onChange(next); }}><Ban size={14} aria-hidden />Exclude</button>
   </Tooltip>;
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, defaultSortAscending, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
+import { compare, defaultSortAscending, frequencyShare, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
 
 const times = (places, factor) => places.map(count => count * factor);
 const even = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -121,6 +121,15 @@ test("low-confidence rows page and expand on their own", () => {
   assert.equal(pagedRows([], thin, true, false).thin.length, 40);
   const thinExpanded = pagedRows([], thin, false, true);
   assert.deepEqual([thinExpanded.solid.length, thinExpanded.thin.length], [0, 80]);
+});
+
+test("frequency bars are relative to the most frequent row", () => {
+  assert.equal(frequencyShare(29664, 29664), 1);
+  assert.equal(frequencyShare(28225, 29664), 28225 / 29664);
+  assert.equal(frequencyShare(0, 100), 0);
+  assert.equal(frequencyShare(100, 0), 0);
+  assert.equal(frequencyShare(150, 100), 1);
+  assert.equal(frequencyShare(-5, 100), 0);
 });
 
 test("a selected item type keeps low-sample rows inline in the same paged list", () => {

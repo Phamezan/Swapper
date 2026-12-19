@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemGroup, itemRowIds, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
-  RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
+  addItem, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -250,7 +250,7 @@ test("no two steps of a trait share a label", () => {
 
 test("teams is the last explorer view and requests the total endpoint", () => {
   const question = addUnit(emptyQuestion, KAYLE, 2);
-  assert.deepEqual(viewsFor(question.terms[0]), ["builds", "items", "units", "traits", "levels", "teams"]);
+  assert.deepEqual(viewsFor(question.terms[0]), ["items", "builds", "units", "traits", "levels", "teams"]);
   assert.equal(viewRequest(question, "teams", KAYLE).path, "total");
 });
 
@@ -374,6 +374,63 @@ test("item type filter groups items, hides empty groups and hides itself for one
   assert.equal(itemTypeMatches(GUINSOO, "Craftable", assets), true);
   assert.equal(itemTypeMatches(GUINSOO, "Artifacts", assets), false);
   assert.equal(itemTypeMatches(ARTIFACT, "Artifacts", assets), true);
+});
+
+test("item slots add and remove in order, three sockets at most", () => {
+  const empty = unitTerm(KAYLE);
+  assert.deepEqual(itemSlotStates(empty), [null, null, null]);
+  const one = holdItem(ask(empty), KAYLE, GUINSOO);
+  assert.deepEqual(itemSlotStates(one.terms[0]), [GUINSOO, null, null]);
+  const two = holdItem(one, KAYLE, "DA_RedBuff");
+  assert.deepEqual(itemSlotStates(two.terms[0]), [GUINSOO, "DA_RedBuff", null]);
+  const removed = dropHeld(two, KAYLE, 0);
+  assert.deepEqual(itemSlotStates(removed.terms[0]), ["DA_RedBuff", null, null]);
+  const refilled = holdItem(removed, KAYLE, "DA_BlueBuff");
+  assert.deepEqual(itemSlotStates(refilled.terms[0]), ["DA_RedBuff", "DA_BlueBuff", null]);
+});
+
+test("star pips go exact, or that star and above, then any", () => {
+  const one = nextStep(null, 1);
+  const two = nextStep(null, 2);
+  const three = nextStep(null, 3);
+  assert.deepEqual([one, two, three], [{ at: 1, up: false }, { at: 2, up: false }, { at: 3, up: false }]);
+  const twoPlus = nextStep(two, 2);
+  assert.deepEqual(twoPlus, { at: 2, up: true });
+  assert.deepEqual(conditions(ask(unitTerm(KAYLE, { stars: twoPlus }))), [`unit_tier_numitems_unique=${KAYLE}-1_2_.*,${KAYLE}-1_3_.*,${KAYLE}-1_4_.*`]);
+  assert.equal(nextStep(twoPlus, 2), null);
+  assert.deepEqual(nextStep(twoPlus, 3), { at: 3, up: false });
+});
+
+test("suggested filters take the top three unit rows, skipping the subject, filters and exclusions", () => {
+  const question = putTerm(putTerm(addUnit(emptyQuestion, KAYLE), unitTerm("DA_Vi19")), unitTerm("DA_Zac19", { not: true }));
+  const rows = [
+    { id: KAYLE, games: 900 },
+    { id: "DA_Vi19", games: 800 },
+    { id: "DA_Zac19", games: 700 },
+    { id: "DA_Galio19", games: 500 },
+    { id: "DA_Galio19", games: 100 },
+    { id: "DA_Lucian19", games: 600 },
+    { id: "DA_Smeech19", games: 300 },
+    { id: "DA_Zero19", games: 0 },
+  ];
+  assert.deepEqual(suggestedUnitFilters(rows, question), ["DA_Lucian19", "DA_Galio19", "DA_Smeech19"]);
+  assert.deepEqual(suggestedUnitFilters(rows, question, 1), ["DA_Lucian19"]);
+  assert.deepEqual(suggestedUnitFilters([], question), []);
+});
+
+test("family chips stay all five when the result has only one group", () => {
+  assert.deepEqual(itemFamilyChoices([GUINSOO, ARTIFACT, ARTIFACT, EMBLEM], assets), [
+    { key: "All", count: 4 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 2 },
+    { key: "Radiant", count: 0 },
+    { key: "Emblems", count: 1 },
+  ]);
+  assert.deepEqual(itemFamilyChoices([GUINSOO], assets).map(choice => choice.key), ["All", "Craftable", "Artifacts", "Radiant", "Emblems"]);
+  assert.equal(buildMatchesItemType([GUINSOO, "DA_RedBuff"], "Craftable", assets), true);
+  assert.equal(buildMatchesItemType([GUINSOO, ARTIFACT], "Craftable", assets), false);
+  assert.equal(buildMatchesItemType([ARTIFACT, ARTIFACT], "Artifacts", assets), true);
+  assert.equal(buildMatchesItemType([ARTIFACT], "All", assets), true);
 });
 
 test("item rows drop noise and count rows after row search, before group selection", () => {
