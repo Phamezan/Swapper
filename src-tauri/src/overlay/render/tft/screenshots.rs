@@ -214,7 +214,7 @@ fn render_overlay_screenshots() {
                 .rows
                 .iter()
                 .find(|row| row.ids.iter().any(|id| id == "DA_Artifact_StatikkShiv"))
-                .map(|row| format!("{}|{}", row.ids.join("|"), row.at.unwrap_or(0)))
+                .map(|row| stats::row_key(row))
         });
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);

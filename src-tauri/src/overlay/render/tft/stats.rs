@@ -350,6 +350,8 @@ pub(super) enum Edit {
     RemoveTrait(usize),
     /// A level query, as in `levelTerm` in `src/full-app/tft/explorerQuery.ts`.
     AddLevel(u8),
+    /// A level range, that level or more, as the Board level picker's `N+` choice.
+    LevelUp(u8),
     /// Cycles a level term through exact, that level or more, then any.
     LevelStep(u8),
     RemoveLevel,
@@ -360,6 +362,8 @@ pub(super) enum Edit {
     Exclude(String, bool, Option<String>),
     ClearExclusion(usize),
     ClearExclusions,
+    /// Clears Filter #2 conditions: extra units, traits, level and non-subject board items.
+    ClearFilters,
     View(View),
     ItemFilter(ItemType, usize),
     Undo,
@@ -594,9 +598,9 @@ pub(super) struct Explorer {
     pub patches: Vec<PatchInfo>,
     patches_pending: Option<oneshot::Receiver<Vec<PatchInfo>>>,
     pub result: Option<Response>,
-    /// Unit rows (id, games) from the last fetched unit view; used for suggested filters without a new request.
-    pub suggestions: Vec<(String, u64)>,
-    /// Request params the cached unit rows belong to.
+    /// Top-3 suggested filter unit ids from the last fetched Units answer.
+    pub suggestions: Vec<String>,
+    /// Request params the cached suggestions belong to.
     pub suggestion_key: Option<Vec<(String, String)>>,
 }
 
@@ -860,6 +864,21 @@ impl Explorer {
             Edit::ClearExclusions => {
                 q.exclusions.clear();
             }
+            Edit::ClearFilters => {
+                if !q.units.is_empty() {
+                    let active = q.active.min(q.units.len() - 1);
+                    let keep = q.units.remove(active);
+                    q.units = vec![keep];
+                    q.active = 0;
+                    q.traits.clear();
+                    q.level = None;
+                    q.board_items.clear();
+                } else {
+                    q.board_items.truncate(1);
+                    q.traits.clear();
+                    q.level = None;
+                }
+            }
             Edit::Exclude(id, is_unit, on_unit) => {
                 let on_unit = if is_unit {
                     None
@@ -928,6 +947,12 @@ impl Explorer {
                     q.view = View::Units;
                 }
             }
+            Edit::LevelUp(at) => {
+                q.level = Some(Step { at, up: true });
+                if q.units.is_empty() && !matches!(q.view, View::Traits | View::Levels) {
+                    q.view = View::Units;
+                }
+            }
             Edit::LevelStep(at) => {
                 q.level = next_step(q.level, at);
             }
@@ -972,7 +997,7 @@ impl Explorer {
                 q.view = if q.units[idx].items.len() >= MAX_ITEMS {
                     View::Units
                 } else {
-                    View::Builds
+                    View::Items
                 };
             }
         }
@@ -990,6 +1015,16 @@ impl Explorer {
             }
             self.history.push(std::mem::replace(&mut self.question, q));
         }
+    }
+
+    fn cache_suggestions(&mut self, rows: Vec<(String, u64)>) {
+        if self.question.view != View::Units {
+            return;
+        }
+        let mut excluded: Vec<String> = self.question.units.iter().map(|u| u.id.clone()).collect();
+        excluded.extend(self.question.exclusions.iter().map(|e| e.id.clone()));
+        self.suggestions = suggested_filters(&rows, &excluded, 3);
+        self.suggestion_key = Some(self.question.request(true).params);
     }
 
     pub fn stop(&mut self) {
@@ -1056,7 +1091,7 @@ impl Explorer {
                 Err(_) => Err(Failure::Cancelled),
             });
             self.pending = None;
-            if self.question.view.is_unit_view() {
+            if self.question.view == View::Units {
                 let rows = match &self.result {
                     Some(Ok(report)) => Some(
                         report
@@ -1068,8 +1103,7 @@ impl Explorer {
                     _ => None,
                 };
                 if let Some(rows) = rows {
-                    self.suggestions = rows;
-                    self.suggestion_key = Some(self.question.request(true).params);
+                    self.cache_suggestions(rows);
                 }
             }
             return true;
@@ -1085,6 +1119,10 @@ pub(super) enum Verdict {
     Worse,
     Thin,
 }
+/// Ledger row heights: closed row and open row with its detail strip.
+pub(super) const ROW_HEIGHT: i32 = 38;
+pub(super) const EXPANDED_ROW_HEIGHT: i32 = 98;
+
 pub(super) struct Entry {
     pub ids: Vec<String>,
     pub copy: usize,
@@ -1248,6 +1286,21 @@ pub(super) fn filter_min_games<'a>(
     min_games: u64,
 ) -> Vec<&'a Entry> {
     rows.into_iter().filter(|row| row.games >= min_games).collect()
+}
+
+/// Expansion key for a ledger row: subject ids, breakpoint/level and copy, so copies expand separately.
+pub(super) fn row_key(row: &Entry) -> String {
+    format!("{}|{}|{}", row.ids.join("|"), row.at.unwrap_or(0), row.copy)
+}
+
+/// Height of a ledger row in pixels: 98 when its detail strip is open, else 38.
+pub(super) fn row_height(row: &Entry, expanded: Option<&str>) -> i32 {
+    let key = row_key(row);
+    if expanded == Some(key.as_str()) {
+        EXPANDED_ROW_HEIGHT
+    } else {
+        ROW_HEIGHT
+    }
 }
 
 /// Row's share of all games in the question.
@@ -1581,6 +1634,50 @@ pub(super) fn item_type_matches(
     kind: ItemType,
 ) -> bool {
     kind == ItemType::All || item_group(catalog, id) == kind.group()
+}
+
+/// A build belongs to a family only when all of its items do.
+/// Mirrors `buildMatchesItemType` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn build_matches_item_type<'a>(
+    catalog: &crate::tft::model::Catalog,
+    ids: impl IntoIterator<Item = &'a str>,
+    kind: ItemType,
+) -> bool {
+    kind == ItemType::All || ids.into_iter().all(|id| item_type_matches(catalog, id, kind))
+}
+
+/// Buttons for the item type filter on Builds: All plus each present family,
+/// counting a build only when every item matches the family.
+pub(super) fn build_type_choices<'a, B>(
+    builds: impl IntoIterator<Item = B>,
+    catalog: &crate::tft::model::Catalog,
+) -> Option<Vec<(ItemType, usize)>>
+where
+    B: IntoIterator<Item = &'a str>,
+{
+    let mut groups = HashSet::new();
+    let mut counts = [0usize; 4];
+    let mut total = 0usize;
+    for build in builds {
+        let items: Vec<&str> = build.into_iter().collect();
+        total += 1;
+        for (index, kind) in ItemType::TYPES.iter().copied().enumerate() {
+            if build_matches_item_type(catalog, items.iter().copied(), kind) {
+                groups.insert(index);
+                counts[index] += 1;
+            }
+        }
+    }
+    if groups.len() <= 1 {
+        return None;
+    }
+    let mut choices = vec![(ItemType::All, total)];
+    for (index, kind) in ItemType::TYPES.iter().copied().enumerate() {
+        if counts[index] > 0 {
+            choices.push((kind, counts[index]));
+        }
+    }
+    (choices.len() > 1).then_some(choices)
 }
 
 /// Low-sample rows stay inline when a group other than All is picked.
@@ -2846,6 +2943,166 @@ fn exclude_skips_required_terms() {
         Some("DA_Sona19".into()),
     ));
     assert_eq!(s.question.exclusions.len(), 1);
+}
+
+#[test]
+fn expanded_row_key_includes_copy_and_height() {
+    let row = |copy| Entry {
+        ids: vec!["DA_Sona19".into()],
+        copy,
+        at: None,
+        games: 10,
+        avg: 4.,
+        rest: None,
+        change: None,
+        verdict: Verdict::Even,
+        top4: 0.,
+        win: 0.,
+        low: 1.,
+        high: 8.,
+    };
+    let first = row(1);
+    let second = row(2);
+    assert_ne!(row_key(&first), row_key(&second));
+    assert_eq!(row_height(&first, None), ROW_HEIGHT);
+    assert_eq!(row_height(&first, Some(&row_key(&first))), EXPANDED_ROW_HEIGHT);
+    assert_eq!(row_height(&second, Some(&row_key(&first))), ROW_HEIGHT);
+}
+
+#[test]
+fn suggestions_cache_only_units_and_precompute_top_three() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.question.view = View::Holders;
+    s.cache_suggestions(vec![
+        ("DA_Sona19".into(), 500),
+        ("DA_Aatrox19".into(), 400),
+    ]);
+    assert!(s.suggestions.is_empty());
+    assert!(s.suggestion_key.is_none());
+    s.question.view = View::Units;
+    s.question.exclusions.push(Exclusion {
+        id: "DA_Aatrox19".into(),
+        is_unit: true,
+        on_unit: None,
+    });
+    s.cache_suggestions(vec![
+        ("DA_Sona19".into(), 500),
+        ("DA_Aatrox19".into(), 400),
+        ("DA_Garen19".into(), 300),
+        ("DA_Galio19".into(), 200),
+        ("DA_Kayle19".into(), 900),
+    ]);
+    assert_eq!(s.suggestions, ["DA_Sona19", "DA_Garen19", "DA_Galio19"]);
+    assert!(s.suggestion_key.is_some());
+}
+
+#[test]
+fn level_ranges_build_family_and_holder_assignment_view() {
+    let catalog: crate::tft::model::Catalog = serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19,
+            "champions": {},
+            "items": {
+                "DA_GuinsoosRageblade": {
+                    "name": "Guinsoo's Rageblade",
+                    "composition": ["DA_Component_BFSword", "DA_Component_RecurveBow"]
+                },
+                "DA_Artifact_StatikkShiv": { "name": "Statikk Shiv" },
+                "DA_HandOfJusticeRadiant": { "name": "Radiant Hand of Justice" }
+            },
+            "wisps": {},
+            "traits": {},
+            "augments": {},
+            "champion_costs": {},
+            "champion_cards": {},
+            "trait_breakpoints": {},
+            "trait_colors": {}
+        },
+        "champion_traits": {},
+        "trait_breakpoints": {},
+        "item_traits": {},
+        "augment_tiers": {},
+        "legends": []
+    }))
+    .unwrap();
+    let craft = "DA_GuinsoosRageblade";
+    let artifact = "DA_Artifact_StatikkShiv";
+    let radiant = "DA_HandOfJusticeRadiant";
+    assert!(build_matches_item_type(&catalog, [craft], ItemType::Craftable));
+    assert!(!build_matches_item_type(&catalog, [craft, artifact], ItemType::Craftable));
+    assert!(build_matches_item_type(&catalog, [craft, artifact], ItemType::All));
+    let build = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    let builds = vec![
+        build(&[craft, craft]),
+        build(&[craft, artifact]),
+        build(&[artifact]),
+        build(&[radiant]),
+    ];
+    assert_eq!(
+        build_type_choices(builds.iter().map(|row| row.iter().map(String::as_str)), &catalog),
+        Some(vec![
+            (ItemType::All, 4),
+            (ItemType::Craftable, 1),
+            (ItemType::Artifacts, 1),
+            (ItemType::Radiant, 1),
+        ])
+    );
+    let craft_only = vec![build(&[craft, craft]), build(&[craft])];
+    assert_eq!(
+        build_type_choices(craft_only.iter().map(|row| row.iter().map(String::as_str)), &catalog),
+        None
+    );
+
+    let mut s = Explorer::default();
+    s.edit(Edit::LevelUp(7));
+    assert_eq!(s.question.level, Some(Step { at: 7, up: true }));
+    assert_eq!(s.question.view, View::Units);
+    assert!(s
+        .question
+        .request(true)
+        .params
+        .contains(&("level".into(), "7,8,9,10,11".into())));
+    s.edit(Edit::AddLevel(7));
+    assert_eq!(s.question.level, Some(Step { at: 7, up: false }));
+    assert!(s
+        .question
+        .request(true)
+        .params
+        .contains(&("level".into(), "7".into())));
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddBoardItem(artifact.into()));
+    assert_eq!(s.question.view, View::Holders);
+    s.edit(Edit::AssignBoardItemsToUnit("DA_Sona19".into()));
+    assert_eq!(s.question.units[0].items, [artifact]);
+    assert_eq!(s.question.view, View::Items);
+}
+
+#[test]
+fn clear_filters_resets_filter_two_and_keeps_subject() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.edit(Edit::AddUnit("DA_Sona19".into(), Some(2)));
+    s.edit(Edit::FocusUnit(1));
+    s.edit(Edit::AddTrait("Juggernaut".into(), Some(2)));
+    s.edit(Edit::LevelUp(8));
+    s.edit(Edit::AddBoardItem("DA_Artifact_StatikkShiv".into()));
+    s.edit(Edit::ClearFilters);
+    assert_eq!(s.question.units.len(), 1);
+    assert_eq!(s.question.units[0].id, "DA_Sona19");
+    assert_eq!(s.question.active, 0);
+    assert!(s.question.traits.is_empty());
+    assert!(s.question.level.is_none());
+    assert!(s.question.board_items.is_empty());
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddBoardItem("a".into()));
+    s.edit(Edit::AddBoardItem("b".into()));
+    s.edit(Edit::AddTrait("T".into(), None));
+    s.edit(Edit::ClearFilters);
+    assert_eq!(s.question.board_items, ["a"]);
+    assert!(s.question.traits.is_empty());
 }
 
 #[test]

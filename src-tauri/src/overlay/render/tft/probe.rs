@@ -2675,6 +2675,7 @@ fn enter_picks_first_visible_catalog_match() {
     p.query = "kay".into();
     let mut input = Input::default();
     input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(),Some(2)))));
+    input.picker_hits = Some((0, 1));
     input.key(&mut p, KEY_ENTER);
     assert_eq!(p.stats.question.units[0].id, "Kayn");
     assert!(!p.search);
