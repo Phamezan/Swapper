@@ -1043,7 +1043,7 @@ impl Canvas<'_> {
                 let b = [438, y + 2, 22, 28];
                 let hot = self.hit(b, Explore(Edit::Exclude(id.clone(), unit)));
                 if hot { self.slab(b, 4, HOVER, None)?; }
-                self.glyph([394, y + 12, 14, 14], Glyph::Exclude, MUTED)?;
+                self.glyph([443, y + 10, 12, 12], Glyph::Exclude, MUTED)?;
             }
         }
         let avg_color = if thin { MUTED } else { stats::place_color(row.avg) };
@@ -1070,12 +1070,40 @@ impl Canvas<'_> {
                 true,
             )?;
         }
+        let key = format!("{}|{}", row.ids.join("|"), row.at.unwrap_or(0));
+        let expanded = p.stats.expanded.as_deref() == Some(key.as_str());
+        let toggle = [464, y + 4, 26, 30];
+        let toggle_hot = self.hit(toggle, Explore(Edit::Expand(key.clone())));
+        if toggle_hot { self.slab(toggle, 4, HOVER, None)?; }
+        self.glyph([471, y + 11, 12, 12], if expanded { Glyph::Up } else { Glyph::Down }, if toggle_hot { SAGE } else { MUTED })?;
         self.label(
-            [337, y, 52, 38],
+            [370, y, 62, 38],
             &if row.games >= 100_000 { games_count(row.games) } else { count(row.games) },
             13,
-            INK,
+            if row.games < stats::THIN_FLOOR { GOLD } else { INK },
             true,
-        )
+        )?;
+        if !expanded {
+            return Ok(38);
+        }
+        let sy = y + 38;
+        self.pane([13, sy, 480, 60], 4, WELL, Some(LINE))?;
+        self.label([22, sy + 6, 70, 16], "Top 4", 12, MUTED, false)?;
+        self.label([22, sy + 22, 70, 24], &format!("{:.1}%", row.top4 * 100.), 14, INK, false)?;
+        self.label([102, sy + 6, 70, 16], "Win", 12, MUTED, false)?;
+        self.label([102, sy + 22, 70, 24], &format!("{:.1}%", row.win * 100.), 14, INK, false)?;
+        self.label([182, sy + 6, 120, 16], "99% range", 12, MUTED, false)?;
+        self.label([182, sy + 22, 120, 24], &format!("{:.2} - {:.2}", row.low, row.high), 14, INK, false)?;
+        let add_b = [310, sy + 16, 86, 28];
+        let add_hot = self.hit(add_b, Explore(edit.clone()));
+        if add_hot { self.pane(add_b, 4, HOVER, None)?; }
+        self.label(add_b, "Add filter", 12, if add_hot { SAGE } else { SAGE_INK }, true)?;
+        if can_exclude && !trait_row && !level_row {
+            let ex_b = [402, sy + 16, 82, 28];
+            let ex_hot = self.hit(ex_b, Explore(Edit::Exclude(id.clone(), unit)));
+            if ex_hot { self.pane(ex_b, 4, HOVER, None)?; }
+            self.label(ex_b, "Exclude", 12, if ex_hot { SAGE } else { MUTED }, true)?;
+        }
+        Ok(98)
     }
 }
