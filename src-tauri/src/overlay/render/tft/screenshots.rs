@@ -219,22 +219,22 @@ fn render_overlay_screenshots() {
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
 
-    let guide: crate::tft::model::BambooGuide = serde_json::from_value(serde_json::json!({
-        "tips": [
-            {"category":"Augments","text":"Bonus Gifts pairs with Pilfer when you can turn extra components into a carry item.","subject":"DA_BonusGift","kind":"augment","date":"2026-12-19T16:30:50Z"},
-            {"category":"Encounters","text":"Cheaper Levels trims early hero options, so plan a cheaper level-up curve before committing to a fast 8.","subject":"DA_Janna19","kind":"unit","date":"2026-12-11T08:00:00Z"},
-            {"category":"Traits","text":"Bodyguard survival depends on where the first enemy cast lands, so keep your tanks spread against the carry side.","subject":"DA_Bodyguard19","kind":"trait","date":"2026-12-10T10:00:00Z"},
-            {"category":"Units","text":"Lulu's targeting tie-break picks the highest-damage ally first.","subject":"DA_Lulu19","kind":"unit","date":"2026-12-07T14:13:53Z"},
-            {"category":"Augments","text":"Tier sequences point toward a Prismatic finale.","date":"2026-12-07T14:13:45Z"},
-            {"category":"Items","text":"Silvermere Dawn holders need enough mana to cast early.","subject":"DA_SilvermereDawn","kind":"item","date":"2026-12-07T14:13:40Z"},
-            {"category":"Encounters","text":"Item Forge removes some artifact and emblem options from later rewards.","subject":"DA_Alune19","kind":"unit","date":"2026-12-07T14:13:32Z"},
-            {"category":"Encounters","text":"Reroll Subscription excludes several reroll augments from the pool.","subject":"DA_Teemo19","kind":"unit","date":"2026-12-07T14:13:31Z"},
-            {"category":"Encounters","text":"Beat Drop rewards vary across gold, components and items.","subject":"DA_Braum19","kind":"unit","date":"2026-12-07T14:13:30Z"}
-        ],
-        "champion_items": {}
-    }))
+    let tips: Vec<crate::tft::model::BambooTip> = serde_json::from_value(serde_json::json!([
+        {"category":"Augments","text":"Bonus Gifts pairs with Pilfer when you can turn extra components into a carry item.","subject":"DA_BonusGift","kind":"augment","date":"2026-12-19T16:30:50Z"},
+        {"category":"Encounters","text":"Cheaper Levels trims early hero options, so plan a cheaper level-up curve before committing to a fast 8.","subject":"DA_Janna19","kind":"unit","date":"2026-12-11T08:00:00Z"},
+        {"category":"Traits","text":"Bodyguard survival depends on where the first enemy cast lands, so keep your tanks spread against the carry side.","subject":"DA_Bodyguard19","kind":"trait","date":"2026-12-10T10:00:00Z"},
+        {"category":"Units","text":"Lulu's targeting tie-break picks the highest-damage ally first.","subject":"DA_Lulu19","kind":"unit","date":"2026-12-07T14:13:53Z"},
+        {"category":"Augments","text":"Tier sequences point toward a Prismatic finale.","date":"2026-12-07T14:13:45Z"},
+        {"category":"Items","text":"Silvermere Dawn holders need enough mana to cast early.","subject":"DA_SilvermereDawn","kind":"item","date":"2026-12-07T14:13:40Z"},
+        {"category":"Encounters","text":"Item Forge removes some artifact and emblem options from later rewards.","subject":"DA_Alune19","kind":"unit","date":"2026-12-07T14:13:32Z"},
+        {"category":"Encounters","text":"Reroll Subscription excludes several reroll augments from the pool.","subject":"DA_Teemo19","kind":"unit","date":"2026-12-07T14:13:31Z"},
+        {"category":"Encounters","text":"Beat Drop rewards vary across gold, components and items.","subject":"DA_Braum19","kind":"unit","date":"2026-12-07T14:13:30Z"}
+    ]))
     .unwrap();
-    p.bamboo.set_guide(guide);
+    p.bamboo.set_guide(crate::tft::model::BambooGuide {
+        tips,
+        champion_items: std::collections::BTreeMap::new(),
+    });
 
     p.act(Action::Open(Tab::Tools), None, false);
     p.act(Action::Tool(tools::Edit::Open(None)), None, false);

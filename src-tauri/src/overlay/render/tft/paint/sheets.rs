@@ -236,7 +236,7 @@ impl Canvas<'_> {
         let mut rows_view = Vec::with_capacity(rows.len());
         for tip in rows {
             let subject = tip.subject.as_deref().map(str::trim).filter(|s| !s.is_empty());
-            let resolved = subject.filter(|id| asset(p, id).is_some());
+            let resolved = subject.filter(|id| asset(p, *id).is_some());
             let icon = resolved.map(str::to_owned);
             let label = subject.map(|id| {
                 if resolved.is_some() {
