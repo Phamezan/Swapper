@@ -48,6 +48,7 @@ function createHarness(commands = {}) {
       },
     },
     "./comboTextModel": comboTextModel,
+    "./ui/Tooltip": { Tooltip: "tooltip" },
     "./combo-text.css": {},
     "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
     "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
@@ -118,7 +119,9 @@ test("ComboText renders owner portrait, spell icon, key, keeps punctuation attac
   const spells = nodes.filter(n => n.props?.className === "ct-spell");
   assert.equal(spells.length, 2);
   assert.equal(spells[0].props["aria-label"], "Milio E");
-  assert.equal(spells[0].props.title, "Milio E: Warm Hugs");
+  assert.equal(spells[0].props.title, undefined, "no native title tooltip");
+  assert.equal(spells[0].props.tabIndex, 0, "spell chip is keyboard focusable");
+  assert.deepEqual(nodes.filter(n => n.type === "tooltip").map(n => n.props.label), ["Milio E: Warm Hugs", "Milio E: Warm Hugs"]);
   assert.ok(nodes.some(n => n.type === "img" && n.props?.className === "ct-icon" && n.props.src === "data:image/png;base64,milioE"));
   assert.ok(nodes.some(n => n.type === "champ-icon" && n.props?.id === 902));
   assert.ok(nodes.some(n => n.props?.className === "ct-nowrap" && textOf(n).endsWith(",")));
@@ -142,8 +145,9 @@ test("ComboText falls back to key letter without a broken image when ability ico
   const fallbacks = nodes.filter(n => n.props?.className === "ct-icon-fallback");
   assert.deepEqual(fallbacks.map(textOf), ["W", "Q"]);
   const spells = nodes.filter(n => n.props?.className === "ct-spell");
-  assert.equal(spells[0].props.title, "Thresh W: Dark Passage");
-  assert.equal(spells[1].props.title, "Thresh Q");
+  assert.deepEqual(nodes.filter(n => n.type === "tooltip").map(n => n.props.label), ["Thresh W: Dark Passage", "Thresh Q"]);
+  assert.deepEqual(spells.map(s => s.props["aria-label"]), ["Thresh W", "Thresh Q"]);
+  assert.deepEqual(spells.map(s => s.props.tabIndex), [0, -1], "one tab stop per inline combo");
 });
 
 test("ComboText handles an unknown champion without throwing or rendering a broken image", async () => {
@@ -162,6 +166,29 @@ test("ComboText handles an unknown champion without throwing or rendering a brok
   assert.equal(spell.props["aria-label"], "Champion 9999 R");
   assert.equal(nodes.filter(n => n.type === "img").length, 0);
   assert.equal(textOf(nodes.find(n => n.props?.className === "ct-icon-fallback")), "R");
+});
+
+test("static ComboText chips have no focus or tooltips and keep ability names in the description", async () => {
+  // Arrange
+  const names = new Map([[902, "Milio"]]);
+  const h = createHarness({
+    full_app_abilities: () => [{ key: "E", name: "Warm Hugs", icon: null }],
+  });
+
+  // Act
+  h.render(mod => mod.ComboText({ text: "Use {a:902:E} now.", names, static: true }));
+  await h.flush();
+
+  // Assert
+  const nodes = expand(h.tree());
+  const combo = nodes.find(n => typeof n.props?.className === "string" && n.props.className.startsWith("ct-combo"));
+  assert.equal(combo.props.role, "group");
+  assert.equal(combo.props["aria-label"], "Use Milio E: Warm Hugs now.");
+  const spells = nodes.filter(n => n.props?.className === "ct-spell");
+  assert.equal(spells.length, 1);
+  assert.equal(spells[0].props.tabIndex, undefined);
+  assert.equal(spells[0].props["aria-label"], "Milio E: Warm Hugs");
+  assert.equal(nodes.filter(n => n.type === "tooltip").length, 0);
 });
 
 test("ComboChain renders ordered steps with arrows including passives, and warmChampionAssets pre-fetches icons", async () => {
@@ -188,6 +215,7 @@ test("ComboChain renders ordered steps with arrows including passives, and warmC
   assert.equal(nodes.filter(n => n.props?.className === "ct-arrow").length, 1, "one arrow between two steps");
   const spells = nodes.filter(n => n.props?.className === "ct-spell");
   assert.deepEqual(spells.map(s => s.props["aria-label"]), ["Nautilus P", "Kai'Sa R"]);
+  assert.deepEqual(spells.map(s => s.props.tabIndex), [0, -1], "one tab stop for the cast chain");
   assert.deepEqual(nodes.filter(n => n.type === "img").map(img => img.props.src), [
     "data:image/png;base64,nautP",
     "data:image/png;base64,kaisaR",

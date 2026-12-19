@@ -64,7 +64,7 @@ function EdgeBadge({ badge, names, onClick }: { badge: DraftBadge; names: Readon
     !badge.locked && "is-hovering",
   ].filter(Boolean).join(" ");
   const content = badge.tooltipTokens
-    ? <span className="ct-tooltip-copy"><ComboText text={badge.tooltipTokens} names={names} /></span>
+    ? <span className="ct-tooltip-copy"><ComboText text={badge.tooltipTokens} names={names} static /></span>
     : undefined;
   return <Tooltip label={badge.tooltip} content={content}>
     <span className={cls} aria-hidden="true" onClick={onClick}>
@@ -77,7 +77,7 @@ function EdgeBadge({ badge, names, onClick }: { badge: DraftBadge; names: Readon
 function OverflowBadge({ overflow, side, names, onClick }: { overflow: DraftBadge[]; side: "ally" | "enemy"; names: ReadonlyMap<number, string>; onClick: () => void }) {
   const label = overflow.map(b => b.tooltip).join("\n");
   const content = <div className="cs-badge-more-tip">{overflow.map((b, i) => (
-    <div key={i}>{b.tooltipTokens ? <span className="ct-tooltip-copy"><ComboText text={b.tooltipTokens} names={names} /></span> : b.tooltip}</div>
+    <div key={i}>{b.tooltipTokens ? <span className="ct-tooltip-copy"><ComboText text={b.tooltipTokens} names={names} static /></span> : b.tooltip}</div>
   ))}</div>;
   return <Tooltip label={label} content={content}>
     <span className={`cs-badge-more is-${side}`} aria-hidden="true" onClick={onClick}>+{overflow.length}</span>

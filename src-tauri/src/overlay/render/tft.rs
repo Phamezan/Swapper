@@ -831,6 +831,7 @@ struct Input {
     keys: Vec<u32>,
     repeat: Option<KeyRepeat>,
     nav: Option<usize>,
+    comp_origin: Option<(usize, Action)>,
     scroll_limit: usize,
     wheel: i32,
     previous: [bool; 1],
@@ -844,6 +845,7 @@ impl Input {
             }
         }
         self.nav = None;
+        self.comp_origin = None;
         self.repeat = None;
     }
     fn mode(&mut self, search: bool) -> bool {
@@ -990,6 +992,7 @@ impl Input {
                 KEY_BACK => {
                     let back = self.hits.iter().find(|(_,a)| matches!(a,
                         Action::ItemSlot(None) | Action::CompDetail(None) | Action::ItemPage | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
+                    let comp_back = back.is_some_and(|(_, a)| *a == Action::CompDetail(None));
                     if let Some((_,a)) = back {
                         p.act(a.clone(), None, false);
                     } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {
@@ -998,21 +1001,41 @@ impl Input {
                     } else if !p.folded {
                         p.act(Action::Fold, None, false);
                     }
+                    if comp_back {
+                        if let Some((index, origin)) = self.comp_origin.take() {
+                            self.nav = Some(index);
+                            self.hover = Some(origin);
+                            return;
+                        }
+                    }
                     self.release();
                     self.hover = None;
                 }
                 KEY_ENTER | KEY_SPACE | KEY_DELETE => {
                     if let Some((_, a)) = self.hits.get(i) {
                         let action = a.clone();
+                        let comp_back = matches!(&action, Action::CompDetail(None));
+                        let origin = matches!(&action, Action::CompDetail(Some(_))).then(|| (i, action.clone()));
                         p.act(action, None, k == KEY_DELETE);
                         if p.search {
                             p.search = self.mode(true);
-                            p.search_failed = !p.search;
+                            self.search_failed = !p.search;
                         } else if p.folded {
                             self.release();
+                        } else if comp_back {
+                            if let Some((index, origin)) = self.comp_origin.take() {
+                                self.nav = Some(index);
+                                self.hover = Some(origin);
+                                return;
+                            }
+                            self.nav = Some(0);
                         } else {
+                            if origin.is_some() { self.comp_origin = origin; }
                             self.nav = Some(0);
                         }
+                        self.hover = None;
+                    }
+                }
                         self.hover = None;
                     }
                 }

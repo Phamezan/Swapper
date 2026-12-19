@@ -19,6 +19,7 @@ import { CompPreview } from "./TftCompPreview";
 import { DifficultyChip, PinButton, TftCompDetail } from "./TftCompDetail";
 import { CompChangeChip, RankedTier, TftStripRow, VariantDiffChips } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
+import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
 import { TftComponentFinder } from "./TftComponentFinder";
 import { loadBambooGuide } from "./tftGuideData";
 import { useTftPin } from "./useTftPin";
@@ -287,6 +288,7 @@ export default function TftComps() {
   const root = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const returnBoardId = useRef<string | null>(null);
+  const returnFocus = useRef<{ groupId: string; control: string | null } | null>(null);
   const transition = useRef<ViewTransition | null>(null);
   const [source, setSource] = useState<Source>(storedSource);
   const listSource = useDeferredValue(source);
@@ -350,16 +352,50 @@ export default function TftComps() {
     const comp = next ?? selected;
     if (!comp) return;
     const scroller = root.current?.closest("main");
-    if (next) listScroll.current = scroller?.scrollTop ?? 0;
     const findBoard = () => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(comp.id)}"]`);
+    const captureReturnFocus = () => {
+      const node = root.current;
+      if (!node) return;
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const activeGroup = active?.closest<HTMLElement>("[data-tft-group]");
+      const group = findBoard()?.closest<HTMLElement>("[data-tft-group]")
+        ?? node.querySelector<HTMLElement>('[data-tft-row][aria-selected="true"]')?.closest<HTMLElement>("[data-tft-group]")
+        ?? activeGroup;
+      let control: string | null = null;
+      if (active && group) {
+        for (const selector of COMP_ORIGIN_SELECTORS) {
+          const hit = active.closest<HTMLElement>(selector);
+          if (hit && group.contains(hit)) { control = selector; break; }
+        }
+      }
+      returnFocus.current = { groupId: group?.dataset.tftGroup ?? comp.id, control };
+    };
+    const findCompControl = (groupId: string) => {
+      const node = root.current;
+      if (!node) return null;
+      const group = node.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`)
+        ?? findBoard()?.closest<HTMLElement>("[data-tft-group]");
+      const pick = (selector: string) => {
+        if (!group) return null;
+        return group.matches(selector) ? group : group.querySelector<HTMLElement>(selector);
+      };
+      return pickCompControl(returnFocus.current?.control, pick)
+        ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
+    };
     const update = () => {
-      returnBoardId.current = next ? null : comp.id;
+      const returnGroup = returnFocus.current?.groupId;
+      returnBoardId.current = next ? null : returnGroup ?? comp.id;
       flushSync(() => setSelected(next));
       if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
       const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
-        : findBoard()?.closest(".tft-card")?.querySelector<HTMLElement>(".tft-open-card");
+        : findCompControl(returnGroup ?? comp.id);
       focus?.focus({ preventScroll: true });
+      if (!next) returnFocus.current = null;
     };
+    if (next && !selected) {
+      listScroll.current = scroller?.scrollTop ?? 0;
+      captureReturnFocus();
+    }
 
     transition.current?.skipTransition();
     const from = findBoard();

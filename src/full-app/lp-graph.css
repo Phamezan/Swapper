@@ -88,7 +88,7 @@
 .fa-frame[data-look] .dashboard-shell .lp-graph-cross { stroke: var(--ui-line-3); stroke-width: 1; stroke-dasharray: 3 4; }
 .fa-frame[data-look] .dashboard-shell .lp-graph-idle { position: absolute; top: 0; bottom: 0; pointer-events: none;
   border-inline: 1px dashed rgb(255 255 255 / .06); background: repeating-linear-gradient(45deg, rgb(255 255 255 / .024) 0 1px, transparent 1px 8px); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-idle small { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 550; white-space: nowrap;
+.fa-frame[data-look] .dashboard-shell .lp-graph-idle small { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; padding: 1px 6px; border-radius: 5px; font-size: 12px; line-height: 1.2; font-weight: 550; white-space: nowrap;
   color: var(--ui-text-3); background: rgb(9 9 12 / .86); box-shadow: inset 0 0 0 1px var(--lp-hair); }
 .fa-frame[data-look] .dashboard-shell .lp-graph-node { position: absolute; width: 3.5px; height: 3.5px; margin: -1.75px 0 0 -1.75px; border-radius: 50%; background: currentColor; opacity: .45; pointer-events: none; }
 .fa-frame[data-look] .dashboard-shell .lp-graph[data-density="sparse"] .lp-graph-node { width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box; border: 2px solid currentColor; background: var(--lp-well); opacity: 1; }
@@ -127,10 +127,10 @@
 .fa-frame[data-look] .dashboard-shell .lp-graph-rank { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 650; white-space: nowrap; }
 
 /* Per-point LP gain/loss numbers, then the date axis */
-.fa-frame[data-look] .dashboard-shell .lp-graph-deltas { position: relative; height: 18px; margin-top: 6px; border-top: 1px solid var(--lp-hair); }
-.fa-frame[data-look] .dashboard-shell .lp-graph-deltas span { position: absolute; top: 3px; translate: -50% 0; font-size: 11px; font-weight: 600; line-height: 14px; white-space: nowrap; opacity: .82; transition: opacity var(--ui-fast); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-deltas { position: relative; height: 20px; margin-top: 6px; border-top: 1px solid var(--lp-hair); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-deltas span { position: absolute; top: 3px; translate: -50% 0; font-size: 12px; font-weight: 600; line-height: 15px; white-space: nowrap; opacity: .82; transition: opacity var(--ui-fast); }
 .fa-frame[data-look] .dashboard-shell .lp-graph-deltas span.is-active { opacity: 1; }
-.fa-frame[data-look] .dashboard-shell .lp-graph-dates { position: relative; height: 16px; margin-top: 4px; font-size: 11.5px; color: var(--ui-text-3); }
+.fa-frame[data-look] .dashboard-shell .lp-graph-dates { position: relative; height: 16px; margin-top: 4px; font-size: 12px; color: var(--ui-text-3); }
 .fa-frame[data-look] .dashboard-shell .lp-graph-dates span { position: absolute; top: 0; translate: -50% 0; white-space: nowrap; }
 .fa-frame[data-look] .dashboard-shell .lp-graph-dates span:last-child:not(:first-child) { translate: -100% 0; margin-left: 10px; }
 
