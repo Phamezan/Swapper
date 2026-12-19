@@ -86,6 +86,8 @@ pub(super) struct Row {
     pub stage: Option<String>,
     #[serde(default)]
     pub kind: Option<String>,
+    #[serde(default)]
+    pub host: Option<String>,
 }
 #[derive(Deserialize)]
 pub(super) struct Level {
@@ -116,6 +118,7 @@ pub(super) enum Edit {
     CheatTier(usize),
     Smeech(Option<String>),
     Vault(String),
+    Encounter(usize),
 }
 
 pub(super) fn cheat_steps(label: &str) -> Vec<&str> {
@@ -185,6 +188,7 @@ pub(super) struct Tools {
     pub smeech_detail: Option<String>,
     pub sheet: Option<usize>,
     pub vault_expanded: Option<String>,
+    pub encounter_selected: Option<usize>,
     #[cfg(test)]
     pub fixture: Option<Sheet>,
     pub expanded: BTreeSet<usize>,
@@ -205,6 +209,7 @@ impl Default for Tools {
             smeech_detail: None,
             sheet: None,
             vault_expanded: None,
+            encounter_selected: None,
             #[cfg(test)]
             fixture: None,
             expanded: BTreeSet::new(),
@@ -244,6 +249,7 @@ impl Tools {
                 self.calculator = false;
                 self.expanded.clear();
                 self.vault_expanded = None;
+                self.encounter_selected = None;
                 if sheet.is_some_and(|i| i != TECH_VAULT && DATA.sheets[i].groups.len() > 1) {
                     self.expanded.insert(0);
                 }
@@ -307,6 +313,13 @@ impl Tools {
                 } else {
                     self.vault_expanded = Some(key);
                 }
+            }
+            Edit::Encounter(row) => {
+                self.encounter_selected = if self.encounter_selected == Some(row) {
+                    None
+                } else {
+                    Some(row)
+                };
             }
         }
     }
@@ -464,6 +477,23 @@ fn cheat_code_steps_keep_numbers_and_four_step_beats() {
     assert_eq!(beats[2][1], (10, "Roll"));
     let four = cheat_steps("Buy → XP → Roll → Sell");
     assert_eq!(cheat_beats(&four).len(), 1);
+}
+
+#[test]
+fn encounter_host_deserializes_and_selection_toggles() {
+    let row: Row = serde_json::from_str(
+        r#"{"label":"Beat Drop","value":"","icons":["DA_Braum19"],"host":"DA_Braum19"}"#,
+    )
+    .unwrap();
+    assert_eq!(row.host.as_deref(), Some("DA_Braum19"));
+    let mut tools = Tools::default();
+    tools.edit(Edit::Encounter(4));
+    assert_eq!(tools.encounter_selected, Some(4));
+    tools.edit(Edit::Encounter(4));
+    assert_eq!(tools.encounter_selected, None);
+    tools.edit(Edit::Encounter(1));
+    tools.edit(Edit::Encounter(2));
+    assert_eq!(tools.encounter_selected, Some(2));
 }
 
 #[test]

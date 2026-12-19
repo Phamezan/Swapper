@@ -1120,24 +1120,51 @@ impl Canvas<'_> {
         self.text([12, 87, 320, 28], "Encounter", 12, false, TEXT_3, false)?;
         self.text_right(412, 87, 28, "Odds", 12, false, TEXT_3)?;
 
+        struct EncNote {
+            date: String,
+            lines: Vec<String>,
+        }
         struct EncRow<'a> {
             row: &'a tools::Row,
             odds: &'a str,
             desc: Vec<String>,
+            note: Option<EncNote>,
             h: i32,
         }
+        let p = self.panel;
+        let selected_idx = p.tools.encounter_selected;
+        let tips: &[crate::tft::model::BambooTip] = p
+            .bamboo
+            .guide
+            .as_ref()
+            .map_or(&[], |guide| guide.tips.as_slice());
         let mut items = Vec::new();
+        let mut index = 0usize;
         for g in &s.groups {
             for r in &g.rows {
                 let desc = self.wrap(&r.value, 304, 12)?;
-                let text_h = 18 + desc.len() as i32 * 16;
+                let note = if selected_idx == Some(index) {
+                    match r.host.as_deref().and_then(|host| bamboo::encounter_tip(tips, host)) {
+                        Some(tip) => Some(EncNote {
+                            date: format_tip_date(&tip.date),
+                            lines: self.wrap(&tip.text, 304, 12)?,
+                        }),
+                        None => None,
+                    }
+                } else {
+                    None
+                };
+                let note_h = note.as_ref().map_or(0, |note| 30 + note.lines.len() as i32 * 16);
+                let text_h = 18 + desc.len() as i32 * 16 + note_h;
                 let h = (text_h + 14).max(46);
                 items.push(EncRow {
                     row: r,
                     odds: g.title.as_str(),
                     desc,
+                    note,
                     h,
                 });
+                index += 1;
             }
         }
 
@@ -1152,14 +1179,25 @@ impl Canvas<'_> {
             })
             .count();
         let start = self.scroll_start(top_y, items.len(), visible);
-        let p = self.panel;
         let mut y = top_y;
         let last_idx = items.len().saturating_sub(1);
         for (idx, item) in items.into_iter().enumerate().skip(start) {
             if y + item.h > self.height - 6 {
                 break;
             }
-            let ib = [12, y + (item.h - 28) / 2, 28, 28];
+            let selected = selected_idx == Some(idx);
+            let row_hot = self.hit([6, y, 404, item.h], Tool(Edit::Encounter(idx)));
+            if selected {
+                self.fill([2, y, 416, item.h], 0x14c5e39e)?;
+                self.fill([2, y, 3, item.h], SAGE)?;
+            } else if row_hot {
+                self.wash([2, y, 416, item.h], 0x574e963e, 0x1228603c, true)?;
+            }
+            let ib = if item.note.is_some() {
+                [12, y + 8, 28, 28]
+            } else {
+                [12, y + (item.h - 28) / 2, 28, 28]
+            };
             self.slab(ib, 4, DEEP_WELL, None)?;
             if let Some(id) = item
                 .row
@@ -1178,11 +1216,22 @@ impl Canvas<'_> {
                 self.glyph(inset(ib, 5), Glyph::Gem, MUTED)?;
                 self.slab(ib, 4, 0, Some(0x28ffffff))?;
             }
-            let text_h = 18 + item.desc.len() as i32 * 16;
-            let top = y + (item.h - text_h) / 2;
+            let text_h = 18 + item.desc.len() as i32 * 16
+                + item.note.as_ref().map_or(0, |note| 30 + note.lines.len() as i32 * 16);
+            let top = if item.note.is_some() { y + 12 } else { y + (item.h - text_h) / 2 };
             self.text([49, top, 304, 18], &item.row.label, 13, true, INK, false)?;
             for (j, line) in item.desc.iter().enumerate() {
                 self.text([49, top + 18 + j as i32 * 16, 304, 16], line, 12, false, MUTED, false)?;
+            }
+            if let Some(note) = &item.note {
+                let mut ny = top + 18 + item.desc.len() as i32 * 16 + 4;
+                self.fill([49, ny, 304, 1], LINE)?;
+                ny += 9;
+                self.text([49, ny, 304, 16], &format!("Bamboo · {}", note.date), 11, true, SAGE, false)?;
+                ny += 16;
+                for (j, line) in note.lines.iter().enumerate() {
+                    self.text([49, ny + j as i32 * 16, 304, 16], line, 12, false, INK, false)?;
+                }
             }
             self.text_right(412, y, item.h, item.odds, 12, true, TEXT_3)?;
             if idx < last_idx {
