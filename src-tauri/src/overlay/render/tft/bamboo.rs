@@ -233,14 +233,14 @@ pub(super) fn search_tech_vault<'a>(tips: &'a [BambooTip], query: &str) -> Vec<&
     rows
 }
 
-/// One Encounters note for an explicit encounter host unit id.
-/// Mirrors `encounterTip` in src/full-app/tft/ (bambooModel.ts or techVault.ts).
+/// One Encounters note for an explicit encounter host unit id, newest first on collision.
+/// Mirrors `encounterTip` in src/full-app/tft/bambooModel.ts.
 pub(super) fn encounter_tip<'a>(tips: &'a [BambooTip], host_id: &str) -> Option<&'a BambooTip> {
     let host = host_id.trim();
     if host.is_empty() {
         return None;
     }
-    tips.iter().find(|tip| {
+    tech_vault_rows(tips).into_iter().find(|tip| {
         tip.category.trim().eq_ignore_ascii_case("encounters")
             && tip.subject.as_deref().is_some_and(|subject| subject.trim() == host)
     })
@@ -693,6 +693,35 @@ mod tests {
         );
         assert!(encounter_tip(&tips, "DA_Missing").is_none());
         assert!(encounter_tip(&tips, "").is_none());
+    }
+
+    #[test]
+    fn encounter_tip_ignores_kind_and_picks_newest_on_collision() {
+        let mut tips: Vec<BambooTip> = serde_json::from_value(json!([
+            {"category":"Encounters","text":"older note","subject":"DA_Teemo19","date":"2026-12-07T14:13:30Z"},
+            {"category":" encounters ","text":"newest note","subject":"DA_Teemo19","date":"2026-12-19T16:30:50Z"},
+            {"category":"Encounters","text":"middle note","subject":"DA_Teemo19","kind":"augment","date":"2026-12-11T08:00:00Z"},
+            {"category":"Units","text":"non-encounter newer","subject":"DA_Teemo19","date":"2026-12-20T00:00:00Z"}
+        ]))
+        .unwrap();
+        assert_eq!(
+            encounter_tip(&tips, "DA_Teemo19").map(|tip| tip.text.as_str()),
+            Some("newest note")
+        );
+        // Host match with no kind requirement.
+        let no_kind: Vec<BambooTip> = serde_json::from_value(json!([
+            {"category":"Encounters","text":"no kind","subject":"DA_Braum19","date":"2026-12-07T14:13:30Z"}
+        ]))
+        .unwrap();
+        assert_eq!(
+            encounter_tip(&no_kind, "DA_Braum19").map(|tip| tip.text.as_str()),
+            Some("no kind")
+        );
+        tips.truncate(1);
+        assert_eq!(
+            encounter_tip(&tips, "DA_Teemo19").map(|tip| tip.text.as_str()),
+            Some("older note")
+        );
     }
 
     #[test]

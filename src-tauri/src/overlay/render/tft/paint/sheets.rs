@@ -236,15 +236,11 @@ impl Canvas<'_> {
         let mut rows_view = Vec::with_capacity(rows.len());
         for tip in rows {
             let subject = tip.subject.as_deref().map(str::trim).filter(|s| !s.is_empty());
-            let resolved = subject.filter(|id| asset(p, *id).is_some());
-            let icon = resolved.map(str::to_owned);
-            let label = subject.map(|id| {
-                if resolved.is_some() {
-                    name(p, id).to_owned()
-                } else {
-                    id.to_owned()
-                }
+            let resolved = subject.filter(|id| {
+                asset(p, *id).is_some() && p.icons.get(*id).is_some_and(Option::is_some)
             });
+            let icon = resolved.map(str::to_owned);
+            let label = subject.map(|id| name(p, id).to_owned());
             let key = format!(
                 "{}\u{1f}{}\u{1f}{}",
                 tip.date,
@@ -304,6 +300,21 @@ impl Canvas<'_> {
                         .ceil() as i32
                         + 4;
                     canvas.text([412 - date_w, y + 8, date_w, 16], &row.date, 12, false, MUTED, false)?;
+                    let credit_w = (canvas
+                        .font()?
+                        .measure("Bamboo", canvas.px(11), true)
+                        .map_err(|e| e.to_string())?
+                        / canvas.scale)
+                        .ceil() as i32
+                        + 2;
+                    canvas.text(
+                        [412 - date_w - credit_w - 6, y + 9, credit_w, 14],
+                        "Bamboo",
+                        11,
+                        true,
+                        SAGE,
+                        false,
+                    )?;
                     if let Some(label) = row.label.as_deref() {
                         canvas.text([TEXT_X, y + 24, 330, 20], label, 14, true, INK, false)?;
                     }
