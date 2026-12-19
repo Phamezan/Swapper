@@ -7,6 +7,13 @@ const RIGHT_X: i32 = 196;
 const RIGHT_W: i32 = 528;
 const SCROLLBAR_X: i32 = RIGHT_X + RIGHT_W - 7;
 
+struct FlyoutRow {
+    icon: Option<String>,
+    label: String,
+    action: Action,
+    selected: bool,
+}
+
 pub(super) fn count(n: u64) -> String {
     if n < 1000 {
         n.to_string()
@@ -570,8 +577,17 @@ impl Canvas<'_> {
         let _ = (c, &status_lines, filter_open);
         y += 4;
 
+        let flyout_picker = matches!(
+            &s.picker,
+            Some(Picker::Exclude | Picker::BoardItems | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level)
+        );
         let before_results = self.hits.len();
         self.results(y)?;
+        let flyout_trigger = if flyout_picker {
+            s.picker.as_ref().and_then(|picker| self.picker_trigger(picker))
+        } else {
+            None
+        };
         if filter_open {
             // Modal sheet draws last. Covered results must also leave keyboard navigation.
             self.flush()?;
@@ -581,6 +597,218 @@ impl Canvas<'_> {
             self.hit([RIGHT_X, top, RIGHT_W, self.height-top], Explore(Edit::Pick(Picker::Filter)));
             self.fill([RIGHT_X,top,RIGHT_W,self.height-top], 0xb0090910)?;
             self.rank_sheet(top, q.rank)?;
+        } else if flyout_picker {
+            // Popover draws last. Covered results must also leave keyboard navigation.
+            self.flush()?;
+            self.hits.truncate(before_results);
+            self.scrollbar = None;
+            let trigger = flyout_trigger.unwrap_or([RIGHT_X, 50, 80, 28]);
+            self.picker_flyout(trigger)?;
+        }
+        Ok(())
+    }
+
+    fn picker_trigger(&self, picker: &Picker) -> Option<Box2> {
+        self.hits
+            .iter()
+            .find(|(_, action)| matches!(action, Explore(Edit::Pick(open)) if open == picker))
+            .map(|(b, _)| *b)
+    }
+
+    fn picker_flyout(&mut self, trigger: Box2) -> Result<(), String> {
+        let p = self.panel;
+        let s = &p.stats;
+        let q = &s.question;
+        let Some(picker) = s.picker.clone() else {
+            return Ok(());
+        };
+        let searchable = matches!(picker, Picker::Exclude | Picker::BoardItems);
+        let mut rows: Vec<FlyoutRow> = Vec::new();
+        let mut empty = "No options";
+        match &picker {
+            Picker::Exclude => {
+                empty = "Type a unit or item";
+                if !p.query.trim().is_empty() {
+                    if let Some(c) = &p.catalog {
+                        for hit in stats::search_catalog(c, &p.query) {
+                            match hit.kind {
+                                SearchKind::Unit => {
+                                    let id = hit.id;
+                                    rows.push(FlyoutRow {
+                                        icon: Some(id.clone()),
+                                        label: hit.name,
+                                        action: Explore(Edit::Exclude(id, true)),
+                                        selected: false,
+                                    });
+                                }
+                                SearchKind::Item => {
+                                    let id = hit.id;
+                                    rows.push(FlyoutRow {
+                                        icon: Some(id.clone()),
+                                        label: hit.name,
+                                        action: Explore(Edit::Exclude(id, false)),
+                                        selected: false,
+                                    });
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    if rows.is_empty() {
+                        empty = "No matches";
+                    }
+                }
+            }
+            Picker::BoardItems => {
+                empty = "No matches";
+                if let Some(c) = &p.catalog {
+                    for id in stats::picker_items(c, &p.query) {
+                        let listed = q.board_items.iter().position(|item| item == &id);
+                        let action = match listed {
+                            Some(pos) => Edit::RemoveBoardItem(pos),
+                            None => Edit::AddBoardItem(id.clone()),
+                        };
+                        rows.push(FlyoutRow {
+                            icon: Some(id.clone()),
+                            label: name(p, &id).to_owned(),
+                            action: Explore(action),
+                            selected: listed.is_some(),
+                        });
+                    }
+                }
+            }
+            Picker::Patch => {
+                let current = s
+                    .patches
+                    .first()
+                    .map(|patch| format!("{}{}", patch.patch, patch.b_patch));
+                let current_label = current
+                    .map_or_else(|| "Current".to_owned(), |label| format!("Current · {label}"));
+                rows.push(FlyoutRow {
+                    icon: None,
+                    label: current_label,
+                    action: Explore(Edit::Patch(None)),
+                    selected: q.patch.is_none(),
+                });
+                for patch in s.patches.iter().skip(1) {
+                    rows.push(FlyoutRow {
+                        icon: None,
+                        label: format!("{}{}", patch.patch, patch.b_patch),
+                        action: Explore(Edit::Patch(Some(patch.clone()))),
+                        selected: q.patch.as_ref() == Some(patch),
+                    });
+                }
+            }
+            Picker::Days => {
+                for &days in &stats::DAYS {
+                    let label = match days {
+                        1 => "1 day".to_owned(),
+                        3 => "3 days".to_owned(),
+                        _ => "7 days".to_owned(),
+                    };
+                    rows.push(FlyoutRow {
+                        icon: None,
+                        label,
+                        action: Explore(Edit::Days(days)),
+                        selected: q.days == days,
+                    });
+                }
+            }
+            Picker::MinGames => {
+                for &value in &stats::MIN_GAMES_CHOICES {
+                    rows.push(FlyoutRow {
+                        icon: None,
+                        label: format!("{value}+ games"),
+                        action: Explore(Edit::MinGames(value)),
+                        selected: s.min_games == value,
+                    });
+                }
+            }
+            Picker::Holder => {
+                empty = "No item holder";
+                for (i, unit) in q.units.iter().enumerate() {
+                    rows.push(FlyoutRow {
+                        icon: Some(unit.id.clone()),
+                        label: name(p, &unit.id).to_owned(),
+                        action: Explore(Edit::FocusUnit(i)),
+                        selected: q.active == i,
+                    });
+                }
+            }
+            Picker::Level => {
+                rows.push(FlyoutRow {
+                    icon: None,
+                    label: "Any".to_owned(),
+                    action: Explore(Edit::RemoveLevel),
+                    selected: q.level.is_none(),
+                });
+                for &at in &stats::LEVELS {
+                    rows.push(FlyoutRow {
+                        icon: None,
+                        label: format!("Level {at}"),
+                        action: Explore(Edit::AddLevel(at)),
+                        selected: q.level.is_some_and(|level| level.at == at && !level.up),
+                    });
+                }
+            }
+            _ => {}
+        }
+        let w = if searchable {
+            300
+        } else if matches!(picker, Picker::Holder) {
+            220
+        } else {
+            200
+        };
+        let header = if searchable { 44 } else { 8 };
+        let max_h = (self.height - 8).max(54);
+        let visible_cap = (((max_h - header - 8) / 38).max(1)) as usize;
+        let visible = rows.len().max(1).min(visible_cap);
+        let h = header + visible as i32 * 38 + 8;
+        let rect = cards::flyout(trigger, EXPLORER_WIDTH, self.height, 0, 0, w, h);
+        self.flush()?;
+        self.popover(rect, SLAB, SLAB_LINE)?;
+        self.fill([rect[0] + 8, rect[1] + 1, rect[2] - 16, 2], SAGE)?;
+        if searchable {
+            self.search_at([rect[0] + 8, rect[1] + 8, rect[2] - 16, 32])?;
+        }
+        let rows_top = rect[1] + header;
+        if rows.is_empty() {
+            self.label([rect[0] + 12, rows_top, rect[2] - 24, 38], empty, 13, MUTED, false)?;
+            return Ok(());
+        }
+        let limit = rows.len().saturating_sub(visible);
+        let start = if limit > 0 {
+            self.panel.offsets[self.panel.tab as usize].min(limit)
+        } else {
+            0
+        };
+        if limit > 0 {
+            let track = visible as i32 * 38;
+            let th = (track * visible as i32 / rows.len() as i32).max(22);
+            let ty = rows_top + (track - th) * start as i32 / limit as i32;
+            self.scrollbar = Some(([rect[0] + rect[2] - 7, ty, 3, th], limit));
+        }
+        let mut y = rows_top;
+        for row in rows.iter().skip(start).take(visible) {
+            let b = [rect[0] + 6, y, rect[2] - 12, 38];
+            let hot = self.hit(b, row.action.clone());
+            if row.selected {
+                self.pane(b, 4, WELL, Some(SAGE_BORDER))?;
+            } else if hot {
+                self.pane(b, 4, HOVER, None)?;
+            }
+            let ink = if row.selected { SAGE_INK } else { INK };
+            if let Some(icon) = &row.icon {
+                self.icon([rect[0] + 10, y + 5, 28, 28], icon)?;
+                self.label([rect[0] + 44, y, rect[2] - 68, 38], &row.label, 14, ink, false)?;
+            } else {
+                self.label([rect[0] + 14, y, rect[2] - 38, 38], &row.label, 13, ink, false)?;
+            }
+            if row.selected {
+                self.fill([rect[0] + rect[2] - 20, y + 17, 8, 8], SAGE)?;
+            }
+            y += 38;
         }
         Ok(())
     }

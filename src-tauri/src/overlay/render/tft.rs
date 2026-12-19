@@ -954,7 +954,7 @@ impl Input {
                     || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_) | stats::Picker::Exclude | stats::Picker::BoardItems)))) {
                 use stats::Edit::*;
                 if let Some((_, action)) = self.hits.iter().find(|(_,a)| matches!(a,
-                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..)))) {
+                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | RemoveBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..)))) {
                     p.act(action.clone(), None, false);
                     self.release();
                     return;
