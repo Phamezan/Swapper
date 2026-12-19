@@ -1,6 +1,6 @@
 // The stats explorer's questions: what a player can ask, how MetaTFT wants it asked,
 // and what its rows mean. No React and no Tauri, so the overlay can use it too.
-import type { Assets } from "./model";
+import { assetName, type Assets } from "./model.ts";
 
 /** One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it. */
 export type Step = { at: number; up: boolean };
@@ -405,6 +405,51 @@ export function itemGroup(id: string, assets: Assets): ItemGroup | null {
   if (/_Artifact_/.test(id)) return "Artifacts";
   if (/Radiant/.test(id)) return "Radiant";
   return assets.items[id]?.composition?.length ? "Craftable" : "Other";
+}
+
+/** Item type filter groups, in segmented order. `All` keeps the unfiltered list.
+ *  Mirrors `ItemType` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export const ITEM_TYPES = ["Craftable", "Artifacts", "Radiant", "Emblems"] as const;
+export type ItemType = "All" | (typeof ITEM_TYPES)[number];
+
+/** Eligible item rows for a unit's item results, one id per row: noise rows dropped,
+ *  row search applied. Mirrors the item row collection in `results`
+ *  (`src-tauri/src/overlay/render/tft/paint/explorer.rs`). */
+export function itemRowIds(rows: { key: string | null }[], question: Question, subject: string, search = "", assets?: Assets): string[] {
+  const needle = search.trim().toLowerCase();
+  const ids: string[] = [];
+  for (const row of rows) {
+    const parsed = rowSubject("items", row.key);
+    if (parsed?.kind !== "item" || isNoise(question, "items", subject, parsed)) continue;
+    if (needle && assets && !assetName(parsed.id, assets.items[parsed.id]).toLowerCase().includes(needle)) continue;
+    ids.push(parsed.id);
+  }
+  return ids;
+}
+
+/** Buttons for the item type filter: All plus each present group, one count per eligible row,
+ *  or null when the rows carry only one group.
+ *  Mirrors `item_type_choices` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function itemTypeChoices(ids: readonly string[], assets: Assets): { key: ItemType; count: number }[] | null {
+  const groups = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const id of ids) {
+    const group = itemGroup(id, assets);
+    if (!group) continue;
+    groups.add(group);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  if (groups.size <= 1) return null;
+  const choices: { key: ItemType; count: number }[] = [{ key: "All", count: ids.length }];
+  for (const group of ITEM_TYPES) {
+    const count = counts.get(group) ?? 0;
+    if (count) choices.push({ key: group, count });
+  }
+  return choices.length > 1 ? choices : null;
+}
+
+export function itemTypeMatches(id: string, type: ItemType, assets: Assets): boolean {
+  return type === "All" || itemGroup(id, assets) === type;
 }
 
 /** Traits whose only step is one unit say no more than that unit does. */

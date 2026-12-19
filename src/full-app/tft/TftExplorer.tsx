@@ -10,9 +10,9 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, itemRowIds, itemTypeChoices, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
-  type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
+  type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, type Assets } from "./model";
@@ -50,6 +50,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const [state, setState] = useState(memory);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
   const [rowFilter, setRowFilter] = useState("");
+  const [itemType, setItemType] = useState<ItemType>("All");
   const { question, focus, history } = state;
   const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
@@ -59,7 +60,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const { patches, loading: patchesLoading } = useExplorerPatches();
 
   useEffect(() => { memory = state; }, [state]);
-  useEffect(() => { setRowFilter(""); }, [view, subject?.id]);
+  useEffect(() => { setRowFilter(""); setItemType("All"); }, [view, subject?.id]);
   useEffect(() => {
     if (!answer) return;
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
@@ -135,6 +136,9 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const stats = answer && summarize(answer.total);
   const resultAnswer = answer ?? pending;
   const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
+  const itemChoices = resultAnswer && resultStats && !failure && view === "items" && subject?.kind === "unit"
+    ? itemTypeChoices(itemRowIds(resultAnswer.rows, resultAnswer.question, resultAnswer.subject, rowFilter, assets), assets) : null;
+  const activeItemType = itemChoices?.some(choice => choice.key === itemType) ? itemType : "All";
   const reportedRank = answer?.ranksUsed ?? question.rank;
   const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
   const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
@@ -219,7 +223,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
           <div className="xp-result-head">
             <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
-            {resultAnswer && resultStats && !failure && view !== "teams" && <RowFilter view={view} value={rowFilter} onChange={setRowFilter} />}
+            {resultAnswer && resultStats && !failure && view !== "teams" && <RowFilter view={view} value={rowFilter} onChange={setRowFilter}
+              itemChoices={itemChoices} itemType={activeItemType} onItemType={setItemType} />}
           </div>
           {view === "teams" ? <TftExplorerTeams assets={assets} question={question} /> : <>
             {failure ? null
@@ -227,13 +232,13 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
               : <div className="xp-result" data-busy={busy || undefined} data-loading={!answer || undefined}>
                 {answer?.stale && <Notice tone="warn" action={siteButton}>MetaTFT didn't answer. These numbers are from {dataAge(answer.fetchedAt)}.</Notice>}
                 {answer?.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {rankLabel(answer.ranksUsed)}.</Notice>}
-                {!answer ? <AnswerRows key={resultAnswer.view + resultAnswer.subject} answer={resultAnswer} assets={assets} onChange={change} filter={rowFilter} disabled /> : !stats ? <>
+                {!answer ? <AnswerRows key={resultAnswer.view + resultAnswer.subject} answer={resultAnswer} assets={assets} onChange={change} filter={rowFilter} itemType={activeItemType} disabled /> : !stats ? <>
                   <EmptyState title="No games match all of this" action={removeSuggestion && <Button variant="outline" type="button" className="xp-button" onClick={() => change(removeSuggestion.next)}>Remove {removeSuggestion.name}</Button>}>
                     Nobody finished a ranked game with this board at this rank in these days.
                   </EmptyState>
                 </> : <>
                   {stats.games < MIN_GAMES && <Notice tone="warn">Only {stats.games} {stats.games === 1 ? "game" : "games"} match. That is too few to call anything good or bad. Lower the rank, add days or drop a condition.</Notice>}
-                  <AnswerRows key={resultAnswer.view + resultAnswer.subject} answer={resultAnswer} assets={assets} onChange={change} filter={rowFilter} />
+                  <AnswerRows key={resultAnswer.view + resultAnswer.subject} answer={resultAnswer} assets={assets} onChange={change} filter={rowFilter} itemType={activeItemType} />
                 </>}
               </div>}
           </>}

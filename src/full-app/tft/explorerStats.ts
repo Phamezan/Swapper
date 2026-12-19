@@ -164,3 +164,10 @@ export function pagedRows<T>(solid: T[], thin: T[], allSolid: boolean, thinOpen:
     thin: thinOpen ? thin : solid.length ? [] : thin.slice(0, PAGE),
   };
 }
+
+/** When an item type group is selected, low-sample rows stay in the same list instead of below the fold.
+ *  Mirrors `inline_thin` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function inlineRows<T>(solid: T[], thin: T[], all: boolean): T[] {
+  const rows = [...solid, ...thin];
+  return all ? rows : rows.slice(0, PAGE);
+}
