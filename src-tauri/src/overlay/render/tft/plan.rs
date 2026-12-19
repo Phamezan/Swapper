@@ -55,6 +55,102 @@ pub(super) fn star_target(unit: &Unit) -> u8 {
     if unit.stars == Some(3) { 3 } else { 2 }
 }
 
+fn normalized_unit_key(value: &str) -> String {
+    value.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+fn catalog_unit_key(api_name: &str) -> String {
+    let rest = api_name.strip_prefix("DA_").unwrap_or(api_name);
+    let rest = rest.strip_prefix("19_").unwrap_or(rest);
+    let rest = rest.strip_suffix("19").unwrap_or(rest);
+    let rest = rest.replace("19_", "");
+    normalized_unit_key(&rest)
+}
+
+fn known_form_part(part: &str) -> bool {
+    let lower = part.to_ascii_lowercase();
+    matches!(lower.as_str(), "pentakill" | "indie" | "kda" | "truedamage")
+        || (part.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("skin"))
+            && part.get(4..).is_some_and(|digits| {
+                !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+            }))
+}
+
+fn known_form_suffix(suffix: &str) -> bool {
+    !suffix.is_empty() && suffix.split('_').all(known_form_part)
+}
+
+fn tft19_alias(name: &str, catalog: &Catalog) -> Option<String> {
+    let mut bases = vec![name];
+    let mut rest = name;
+    while let Some((head, tail)) = rest.rsplit_once('_') {
+        if !known_form_suffix(tail) {
+            break;
+        }
+        bases.push(head);
+        rest = head;
+    }
+    for base in bases {
+        let key = normalized_unit_key(base);
+        if key.is_empty() {
+            continue;
+        }
+        let mut found: Option<&String> = None;
+        let mut duplicates = false;
+        for api in catalog.assets.champions.keys() {
+            if !api.starts_with("DA_") || catalog_unit_key(api) != key {
+                continue;
+            }
+            if found.is_some() {
+                duplicates = true;
+                break;
+            }
+            found = Some(api);
+        }
+        if !duplicates {
+            if let Some(api) = found {
+                return Some(api.clone());
+            }
+        }
+    }
+    None
+}
+
+/// Canonical catalog unit id for a client-log id. Accepts exact catalog ids,
+/// known Set 19 `TFT19_` aliases, and form/skin suffixes on a real catalog unit
+/// (for example `DA_Sona19_Pentakill` -> `DA_Sona19`). Trait-shaped suffixes
+/// are rejected.
+pub(super) fn canonical_unit_id(id: &str, catalog: &Catalog) -> Option<String> {
+    if catalog.assets.champions.contains_key(id) {
+        return Some(id.to_owned());
+    }
+    if let Some(alias) = id.strip_prefix("TFT19_") {
+        if let Some(found) = tft19_alias(alias, catalog) {
+            return Some(found);
+        }
+    }
+    if id.starts_with("DA_") {
+        let mut rest = id;
+        while let Some((head, _)) = rest.rsplit_once('_') {
+            if head.len() <= 3 {
+                break;
+            }
+            rest = head;
+            if !rest.starts_with("DA_") {
+                break;
+            }
+            if catalog.assets.champions.contains_key(rest) {
+                let suffix = &id[rest.len() + 1..];
+                return known_form_suffix(suffix).then(|| rest.to_owned());
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn is_beach_pop_instrument(id: &str) -> bool {
     BEACH_POP_INSTRUMENTS.contains(&id)
 }
@@ -228,8 +324,8 @@ pub(super) struct Panel {
     pub stats: super::stats::Explorer,
     pub item_users: super::item_users::ItemUsers,
     pub units: Vec<Unit>,
-    /// Highest star-up the client logged for each unit this match.
-    /// shortcut: sells are never logged, so a sold 2★ stays reached until the next match.
+    /// Highest star-up the client logged for each unit this match, keyed by catalog unit id.
+    /// shortcut: no sell/remove line exists to reconcile ownership; sold or lost units stay reached and 2★ grants without a StarUp stay bright until the next match.
     pub starred: BTreeMap<String, u8>,
     pub pin: Option<String>,
     pub guide: Option<Comp>,
@@ -291,11 +387,28 @@ impl Panel {
     /// Returns whether anything may have changed on screen.
     pub fn log_stars(&mut self, new_match: bool, stars: &[(String, u8)]) -> bool {
         if new_match { self.starred.clear(); }
+        let mut changed = new_match;
         for (unit, n) in stars {
-            let best = self.starred.entry(unit.clone()).or_default();
+            let unit = match &self.catalog {
+                Some(catalog) => canonical_unit_id(unit, catalog),
+                None => Some(unit.clone()),
+            };
+            let Some(unit) = unit else { continue; };
+            let best = self.starred.entry(unit).or_default();
             *best = (*best).max(*n);
+            changed = true;
         }
-        new_match || !stars.is_empty()
+        changed
+    }
+
+    pub(super) fn recanonicalize_stars(&mut self) {
+        let Some(catalog) = &self.catalog else { return; };
+        let old = std::mem::take(&mut self.starred);
+        for (id, n) in old {
+            let Some(unit) = canonical_unit_id(&id, catalog) else { continue; };
+            let best = self.starred.entry(unit).or_default();
+            *best = (*best).max(n);
+        }
     }
 
     pub fn reached(&self, unit: &Unit) -> bool {
@@ -1499,6 +1612,75 @@ mod tests {
             assert_eq!(loaded.smeech_pick.as_deref(), Some("comp#abc"));
             Panel::clear_saved_plan();
         });
+    }
+
+    fn star_catalog() -> Catalog {
+        serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19,
+                "champions": {
+                    "DA_Viego19": {"name": "Viego"},
+                    "DA_Vi19": {"name": "Vi"},
+                    "DA_Sona19": {"name": "Sona"},
+                    "DA_Seraphine19_Indie": {"name": "Seraphine"},
+                    "DA_Yorick19": {"name": "Yorick"},
+                    "TFT19_Maracas": {"name": "Maracas"}
+                },
+                "items": {}, "traits": {}, "augments": {}, "wisps": {}
+            },
+            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {},
+            "augment_tiers": {}, "legends": []
+        })).unwrap()
+    }
+
+    #[test]
+    fn canonical_star_ids_accept_forms_aliases_and_reject_trait_shapes() {
+        let catalog = star_catalog();
+        let id = |raw: &str| canonical_unit_id(raw, &catalog);
+        assert_eq!(id("DA_Vi19").as_deref(), Some("DA_Vi19"));
+        assert_eq!(id("DA_Viego19").as_deref(), Some("DA_Viego19"));
+        assert_eq!(id("DA_Vi19_Pentakill").as_deref(), Some("DA_Vi19"));
+        assert_eq!(id("DA_Viego19_Pentakill").as_deref(), Some("DA_Viego19"));
+        assert_eq!(id("DA_Viego19_Mosher"), None, "trait-like suffix is not a form");
+        assert_eq!(id("DA_Viego19_DA_Mosher19"), None);
+        assert_eq!(id("DA_Viego19_Pentakill19"), None);
+        assert_eq!(id("TFT19_Viego").as_deref(), Some("DA_Viego19"));
+        assert_eq!(id("TFT19_Vi").as_deref(), Some("DA_Vi19"));
+        assert_eq!(id("TFT19_Sona_Pentakill").as_deref(), Some("DA_Sona19"));
+        assert_eq!(id("TFT19_Maracas").as_deref(), Some("TFT19_Maracas"));
+    }
+
+    #[test]
+    fn reached_counts_viego_and_form_suffixed_star_ups() {
+        let mut p = Panel::default();
+        p.catalog = Some(star_catalog());
+        p.act(Add("DA_Viego19".into()), Some(4), false);
+        p.units[0].stars = Some(3);
+        p.log_stars(false, &[("DA_Viego19".into(), 2)]);
+        assert!(!p.reached(&p.units[0]));
+        p.log_stars(false, &[("DA_Viego19".into(), 3)]);
+        assert!(p.reached(&p.units[0]));
+
+        let mut p = Panel::default();
+        p.catalog = Some(star_catalog());
+        p.act(Add("DA_Sona19".into()), Some(5), false);
+        p.units[0].stars = Some(3);
+        p.log_stars(false, &[("DA_Sona19".into(), 2), ("DA_Sona19_Pentakill".into(), 3)]);
+        assert!(p.reached(&p.units[0]), "form suffix 3★ must beat the exact 2★ alias");
+        assert_eq!(p.starred.get("DA_Sona19"), Some(&3));
+        assert_eq!(p.starred.len(), 1);
+
+        p.log_stars(false, &[("TFT19_Viego".into(), 2)]);
+        assert_eq!(p.starred.get("DA_Viego19"), Some(&2));
+        assert!(!p.log_stars(false, &[("DA_Viego19_Mosher".into(), 3)]));
+        assert_eq!(p.starred.get("DA_Viego19"), Some(&2));
+
+        let mut late = Panel::default();
+        late.act(Add("DA_Sona19".into()), Some(5), false);
+        late.log_stars(false, &[("DA_Sona19".into(), 2), ("DA_Sona19_Pentakill".into(), 3)]);
+        late.receive(super::super::data::Update::Catalog(Box::new(star_catalog())));
+        assert_eq!(late.starred.get("DA_Sona19"), Some(&3));
+        assert!(late.reached(&late.units[0]));
     }
 
     #[test]

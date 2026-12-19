@@ -66,6 +66,7 @@ impl Panel {
         match update {
             Update::Catalog(c) => {
                 self.catalog = Some(*c);
+                self.recanonicalize_stars();
                 self.sync_beach_pop();
             }
             Update::Guide(id, Some(guide)) if self.pin.as_ref() == Some(&id) => {

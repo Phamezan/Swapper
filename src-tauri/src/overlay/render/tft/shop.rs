@@ -27,7 +27,7 @@ const SCENE_POLL: Duration = Duration::from_millis(250);
 use super::{
     Bounds, Renderer, Duration, Instant, mpsc,
     paint::hud,
-    plan::{star_target, Panel},
+    plan::{canonical_unit_id, star_target, Panel},
     vision::{normalize, read},
 };
 #[cfg(test)]
@@ -1014,14 +1014,16 @@ impl Live {
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
-            let unit_id = purchase.unit.as_ref().filter(|id| panel.catalog.as_ref().is_some_and(|c| c.shop_champion(id))).cloned();
-            self.bought.push((purchase.when, unit_id));
+            let unit_id = purchase.unit.as_ref()
+                .and_then(|raw| panel.catalog.as_ref().and_then(|c| canonical_unit_id(raw, c)))
+                .filter(|id| panel.catalog.as_ref().is_some_and(|c| c.shop_champion(id)));
+            self.bought.push((purchase.when, unit_id.clone()));
             self.rescan = true;
             self.stale |= self.pending;
-            if let (Some((_, reading)), Some(unit)) = (&mut self.reading, &purchase.unit) {
+            if let (Some((_, reading)), Some(unit)) = (&mut self.reading, unit_id.as_deref()) {
                 // Which copy was bought is unknown: clear them all, the rescan restores the rest.
                 for name in &mut reading.names {
-                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit.as_str()) {
+                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit) {
                         *name = None;
                         changed = true;
                     }

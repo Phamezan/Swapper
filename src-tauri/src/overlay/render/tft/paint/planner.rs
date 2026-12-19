@@ -67,6 +67,11 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
     rows
 }
 
+/// Collapsed pin keeps item rows only for carries (three planned items).
+fn folded_shows_items(u: &Unit) -> bool {
+    u.items.len() >= 3
+}
+
 impl Canvas<'_> {
     fn lock(&self, [x, y, w, _]: Box2, id: &str) -> Result<(), String> {
         if self
@@ -93,7 +98,7 @@ impl Canvas<'_> {
         else { self.glyph(inset(b,1), Glyph::Plus, MUTED) }
     }
 
-    fn face(&mut self, b: Box2, u: &Unit, hot: bool, edit: bool, row_step: Option<i32>) -> Result<(), String> {
+    fn face(&mut self, b: Box2, u: &Unit, hot: bool, edit: bool, row_step: Option<i32>, show_items: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
         self.portrait(b, &u.api_name, hot)?;
         if !self.panel.playable(&u.api_name) { return Ok(()); }
@@ -120,8 +125,8 @@ impl Canvas<'_> {
                 )?;
             }
         }
-        let editing = edit && self.drag.is_none() && (hot || matches!(self.hover, Some(ItemSlot(Some((i,_)))) if Some(i) == u.board_index));
-        let slots = (u.items.len() + usize::from(editing)).min(3);
+        let editing = show_items && edit && self.drag.is_none() && (hot || matches!(self.hover, Some(ItemSlot(Some((i,_)))) if Some(i) == u.board_index));
+        let slots = if show_items { (u.items.len() + usize::from(editing)).min(3) } else { 0 };
         let left = x + (w - size * slots as i32) / 2;
         for j in 0..slots {
             let slot = [left + j as i32 * size, bottom - size, size, size];
@@ -160,7 +165,7 @@ impl Canvas<'_> {
                 let crowded = units.iter().filter_map(|other| other.board_index).any(|j| {
                     (i / 7).abs_diff(j / 7) == 1 && (cell(j)[0] - b[0]).abs() < w
                 });
-                self.face(b, u, hot, editable, crowded.then_some(step))?;
+                self.face(b, u, hot, editable, crowded.then_some(step), true)?;
             } else {
                 self.polygon(self.rect(b), if hot { SAGE } else { 0xff434954 })?;
                 self.hex_pane(inset(b, 1), if hot { 0xff3c4734 } else { 0xff191e27 })?;
@@ -257,6 +262,7 @@ impl Canvas<'_> {
                     false,
                     false,
                     None,
+                    folded_shows_items(u),
                 )?;
             }
         }
@@ -729,6 +735,19 @@ mod tests {
         tones.sort_by_key(|&t| std::cmp::Reverse(metal(t).0));
         assert_eq!(tones, [6, 5, 4, 3, 1]);
     }
+    #[test]
+    fn collapsed_pin_shows_items_only_for_three_item_carries() {
+        let unit = |items: usize| Unit {
+            api_name: "DA_Viego19".into(),
+            stars: None,
+            items: vec!["item".into(); items],
+            board_index: None,
+        };
+        assert!(!folded_shows_items(&unit(0)));
+        assert!(!folded_shows_items(&unit(2)));
+        assert!(folded_shows_items(&unit(3)));
+    }
+
     #[test]
     fn pool_keeps_ten_columns_and_scrolls_by_whole_rows() {
         assert_eq!(pool_rows(696 - 484), 5);
