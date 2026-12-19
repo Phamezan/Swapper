@@ -4,7 +4,7 @@ import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData.ts";
 
 export const TOOLS_PATCH = "19.1";
 
-export type FactSource = "TFTAcademy" | "MetaTFT" | "Riot" | "LittleBuddyBot" | "TFT Flow" | "PivotTFT";
+export type FactSource = "TFTAcademy" | "MetaTFT" | "Riot" | "LittleBuddyBot" | "TFT Flow" | "PivotTFT" | "Bamboo";
 export const FACT_SOURCE_ICONS: Record<FactSource, string> = {
   TFTAcademy: SOURCE_ICONS.TFTAcademy,
   MetaTFT: SOURCE_ICONS.MetaTFT,
@@ -12,6 +12,7 @@ export const FACT_SOURCE_ICONS: Record<FactSource, string> = {
   LittleBuddyBot: "/tft-sources/littlebuddy.png",
   "TFT Flow": "https://tftflow.com/favicon.ico",
   PivotTFT: "https://www.pivottft.com/favicon.ico",
+  Bamboo: SOURCE_ICONS.Bamboo,
 };
 
 export type ToolTab = "odds" | "items" | "augments" | "loot" | "set19";
@@ -51,6 +52,7 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "prismatic", tab: "set19", title: "Prismatic Tour", blurb: "A trait quest, three of its champions, and a bundle. Plus arrives later.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "true-damage", tab: "set19", title: "True Damage cashouts", blurb: "Every 4 rounds, cash out Bling or keep rising. Cashout rolls one option from the highest checkpoint reached.", sources: ["MetaTFT", "TFTAcademy", "LittleBuddyBot"] },
   { id: "eight-bit", tab: "set19", title: "8-Bit high scores", blurb: "Team damage adds to the score. Miss Fortune's counts triple. Each checkpoint pays once.", sources: ["MetaTFT", "TFTAcademy"] },
+  { id: "tech-vault", tab: "set19", title: "Tech Vault", blurb: "Bamboo's Set 19 tips for units, augments, items, traits, encounters and gameplay.", sources: ["Bamboo"] },
   { id: "encounters", tab: "set19", title: "Opening encounters", blurb: "One encounter opens each game.", sources: ["TFTAcademy", "LittleBuddyBot"] },
 ];
 
@@ -1890,25 +1892,29 @@ export const PRISMATIC: Quest[] = [
     ]
   }
 ];
-export type Encounter = { name: string; icon: string | null };
+export type Encounter = { name: string; icon: string | null; host: string | null };
 export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
   {
     "chance": "6.02%",
     "rows": [
       {
         "name": "Augment Crescendo",
+        "host": "DA_Malzahar19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Malzahar19.webp"
       },
       {
         "name": "Cheaper Levels",
+        "host": "DA_Janna19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Janna19.webp"
       },
       {
         "name": "Golden Gala",
+        "host": "DA_Mel19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Mel19.webp"
       },
       {
         "name": "Scouting Party",
+        "host": "DA_Yuumi19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Yuumi19.webp"
       }
     ]
@@ -1918,38 +1924,47 @@ export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
     "rows": [
       {
         "name": "Completed Item Anvil",
+        "host": "DA_Ekko19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Ekko19.webp"
       },
       {
         "name": "Component Anvils",
+        "host": "DA_Jinx19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Jinx19.webp"
       },
       {
         "name": "Gold Subscription",
+        "host": "DA_Illaoi19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Illaoi19.webp"
       },
       {
         "name": "Golden Finale",
+        "host": "DA_Rell19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Rell19.webp"
       },
       {
         "name": "Golden Prelude",
+        "host": "DA_19_Ahri",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_19_Ahri.webp"
       },
       {
         "name": "Gwen's Gifts",
+        "host": "DA_Gwen19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Gwen19.webp"
       },
       {
         "name": "Item Forge",
+        "host": "DA_Alune19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Alune19.webp"
       },
       {
         "name": "Reroll Subscription",
+        "host": "DA_Teemo19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Teemo19.webp"
       },
       {
         "name": "Scuttle Party",
+        "host": null,
         "icon": null
       }
     ]
@@ -1959,14 +1974,17 @@ export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
     "rows": [
       {
         "name": "2 Cost Start",
+        "host": "DA_Qiyana19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Qiyana19.webp"
       },
       {
         "name": "3 Cost Start",
+        "host": "DA_Seraphine19_Indie",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Seraphine19_Indie.webp"
       },
       {
         "name": "Upgraded Start",
+        "host": "DA_Kobuko19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Kobuko19.webp"
       }
     ]
@@ -1976,26 +1994,32 @@ export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
     "rows": [
       {
         "name": "Beat Drop",
+        "host": "DA_Braum19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Braum19.webp"
       },
       {
         "name": "Emblem Ensemble",
+        "host": "DA_Smeech19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Smeech19.webp"
       },
       {
         "name": "Prismatic Finale",
+        "host": "DA_Nunu19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Nunu19.webp"
       },
       {
         "name": "Prismatic Opener",
+        "host": "DA_AkaliKDA19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_AkaliKDA19.webp"
       },
       {
         "name": "Prismatic Party",
+        "host": "DA_Rakan19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Rakan19.webp"
       },
       {
         "name": "Star Attraction",
+        "host": "DA_LeeSin19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_LeeSin19.webp"
       }
     ]
@@ -2005,10 +2029,12 @@ export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
     "rows": [
       {
         "name": "Lucky Treasure",
+        "host": "DA_DrMundo19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_DrMundo19.webp"
       },
       {
         "name": "Prismatic Tour",
+        "host": "DA_Sona19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp"
       }
     ]
@@ -2018,6 +2044,7 @@ export const ENCOUNTERS: { chance: string; rows: Encounter[] }[] = [
     "rows": [
       {
         "name": "Superstar",
+        "host": "DA_Xayah19",
         "icon": "https://assets.tftacademy.com/champions/champion_icons/DA_Xayah19.webp"
       }
     ]

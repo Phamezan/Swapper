@@ -15,12 +15,13 @@ import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { Art, TraitChip } from "./TftBoard";
-import { BambooCredit } from "./TftCompDetail";
+import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, breakpointTone, orderedBoardUnits, tierLabel, type Assets, type Comp, type Source, type Tier } from "./model";
+import { assetName, breakpointTone, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooTip, type Comp, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
-import { loadPinnedComp } from "./tftGuideData";
+import { loadBambooGuide, loadPinnedComp } from "./tftGuideData";
+import { encounterTip, searchTechVault, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
@@ -132,6 +133,7 @@ function markFor(id: string, className?: string) {
     "solo-1-costs": COST_ICONS[0],
     prismatic: PRISMATIC_ICON, "true-damage": TRUE_DAMAGE_ICON, "eight-bit": EIGHT_BIT_ICON,
     "smeech-unlock": SMEECH_ICON,
+    "tech-vault": SOURCE_ICONS.Bamboo,
     encounters: "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp",
   };
   return <RetryImg className={className} src={marks[id]} alt="" />;
@@ -632,6 +634,7 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
   if (table.id === "player-damage") return <PlayerDamageTables />;
   if (table.id === "cheat-code") return <CheatCodeTable />;
   if (table.id === "solo-1-costs") return <SoloCostTable assets={assets} matches={matches} />;
+  if (table.id === "tech-vault") return <TechVault assets={assets} />;
   const sheet = AUGMENT_LOOT.find(entry => entry.id === table.id);
   if (sheet) return <AugmentLootTable sheet={sheet} assets={assets} matches={matches} />;
   if (table.id === "pool") return <>
@@ -687,18 +690,97 @@ function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; mat
   </div>;
 }
 
+type BambooGuideState = { status: "loading" | "ready" | "error"; tips: BambooTip[]; retrying: boolean };
+
+function useBambooGuide() {
+  const [state, setState] = useState<BambooGuideState>({ status: "loading", tips: [], retrying: false });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useRetry();
+  useEffect(() => {
+    let live = true;
+    setState(current => current.status === "error"
+      ? { ...current, retrying: true }
+      : current.status === "loading" ? current : { status: "loading", tips: [], retrying: false });
+    void loadBambooGuide().then(guide => {
+      retry.settled();
+      if (live) setState({ status: "ready", tips: guide.tips, retrying: false });
+    }, () => {
+      retry.retry("bamboo");
+      if (live) setState({ status: "error", tips: [], retrying: false });
+    });
+    return () => { live = false; };
+  }, [attempt, retry.tick]);
+  return { ...state, reload: () => { retry.settled(); setAttempt(value => value + 1); } };
+}
+
+function TechVault({ assets }: { assets: Assets | null }) {
+  const guide = useBambooGuide();
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All");
+  const [sourceError, setSourceError] = useState("");
+  const rows = useMemo(
+    () => guide.status === "ready" ? searchTechVault(techVaultRows(guide.tips), query, category, assets) : [],
+    [guide.status, guide.tips, query, category, assets],
+  );
+  const filters = ["All", ...TECH_VAULT_CATEGORIES];
+  return <section className="tool-vault" aria-label="Tech Vault">
+    <div className="tool-vault-bar">
+      <SearchField aria-label="Search Tech Vault tips" placeholder="Search by subject, category or tip text" value={query}
+        onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
+      <BambooCredit onAttempt={() => setSourceError("")} onError={setSourceError} />
+    </div>
+    <div className="tool-switch tool-vault-filters" role="group" aria-label="Filter tips by category">
+      {filters.map(value => <Button variant="ghost" key={value} aria-pressed={category === value} onClick={() => setCategory(value)}>{value}</Button>)}
+    </div>
+    {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
+    {guide.status === "error"
+      ? <Notice tone="error" action={<Button type="button" className="fa-secondary tft-button"
+        aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>Couldn't load Tech Vault tips.</Notice>
+      : guide.status === "loading"
+        ? <p className="tft-bamboo-empty" role="status">Loading Tech Vault tips…</p>
+        : rows.length > 0
+          ? <div className="tft-bamboo-box tool-vault-list">
+            {rows.map((tip, index) => <BambooTipRow key={`${tip.subject ?? "none"}-${tip.date}-${index}`} tip={tip} assets={assets ?? undefined}
+              textFallback credit={<BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} />} />)}
+          </div>
+          : guide.tips.length > 0
+            ? <p className="tft-bamboo-empty" role="status">No Tech Vault tips match that search.</p>
+            : <p className="tft-bamboo-empty" role="status">No Tech Vault tips yet.</p>}
+  </section>;
+}
+
 function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
   const bands = ENCOUNTERS.map((band, index) => ({
     ...band, index, rows: band.rows.map((row, i) => ({ ...row, id: encounterId(band.chance, i) })),
   }));
+  const guide = useBambooGuide();
+  const tips = guide.status === "ready" ? guide.tips : [];
+  const [selected, setSelected] = useState<string | null>(() =>
+    [...matches ?? []].find(key => key.startsWith("encounter-")) ?? null);
+  const [sourceError, setSourceError] = useState("");
   return <div className="tool-layout"><div className="lad">{bands.map(band => <section className="ckp" id={`encounters-${band.chance}`} key={band.chance} data-cost={[1, 2, 3, 4, 5, 7][band.index]}>
     <div className="ckp-node">{band.index + 1}</div>
     <div className="ckp-value"><strong>{band.chance}</strong><span>Each</span></div>
-    <div className="enc-grid">{band.rows.map(row => <article className="enc-card" id={row.id} key={row.id} data-match={matches?.has(row.id)}>
-      {row.icon && <img className="is-hex" src={row.icon} alt="" />}<span>{row.name}</span>
-    </article>)}</div>
+    <div className="enc-grid">{band.rows.map(row => {
+      const active = selected === row.id;
+      const tip = active ? encounterTip(tips, row.host) : null;
+      return <div className="enc-item" key={row.id}>
+        <button type="button" className="enc-card" id={row.id} data-match={matches?.has(row.id)} aria-pressed={active}
+          onClick={() => setSelected(row.id)}>
+          {row.icon && <img className="is-hex" src={row.icon} alt="" />}<span>{row.name}</span>
+        </button>
+        {tip && <aside className="enc-note" aria-label={`Bamboo note for ${row.name}`}>
+          <p>{tip.text}</p>
+          <footer>
+            <time dateTime={tip.date}>{formatTipDate(tip.date)}</time>
+            <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} />
+          </footer>
+        </aside>}
+      </div>;
+    })}</div>
   </section>)}</div>
   <SetRail current="encounters" jumps={bands.map(band => ({ id: `encounters-${band.chance}`, label: band.chance }))} onOpen={onOpen} />
+  {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
   <p className="tool-note">MetaTFT lists 4% for every encounter. These odds are TFTAcademy, matched by LittleBuddyBot.</p></div>;
 }
 
