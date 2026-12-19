@@ -280,6 +280,7 @@ impl Drop for Renderer {
         self.surface.take();
         unsafe {
             if !self.hwnd.is_null() {
+                tft::clear_hit_region(self.hwnd);
                 DestroyWindow(self.hwnd);
             }
             if self.token != 0 {

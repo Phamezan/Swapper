@@ -483,7 +483,7 @@ impl<'a> Canvas<'a> {
                 let lines = self.wrap(label, w - 22, 13)?;
                 let count = lines.len().max(1) as i32;
                 let h = (count * 18 + 14).max(32);
-                let b = cards::flyout(p.width(), self.height, self.offset, self.gutter, anchor[1], w, h);
+                let b = cards::flyout(*anchor, p.width(), self.height, self.offset, self.gutter, w, h);
                 self.flush()?;
                 self.popover(b, WELL, LINE)?;
                 self.fill([b[0] + 8, b[1], b[2] - 16, 2], SAGE)?;

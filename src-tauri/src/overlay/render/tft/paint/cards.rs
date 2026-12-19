@@ -91,21 +91,49 @@ fn unlock_numbers_preserve_stars_and_punctuation() {
     assert_eq!(unlock_condition("Earn 1000+ or 2,500."), "Earn 1,000+ or 2,500.");
 }
 
-// The whole gutter is reserved for the largest sheet. Align the near edge
-// of the actual popup with the panel, including for narrow provider labels.
-pub(super) fn flyout(panel: i32, height: i32, offset: i32, gutter: i32, row: i32, w: i32, h: i32) -> Box2 {
-    let x = if offset > 0 { -w - 6 } else { panel + 6 };
-    let x = x.clamp(4 - offset, panel + gutter - offset - w - 4);
-    [x, row.clamp(2, (height - h - 2).max(2)), w, h]
+// Place a card next to its trigger: prefer the right side, then left, then
+// below/above, always clamped inside the overlay window.
+pub(super) fn flyout(trigger: Box2, panel: i32, height: i32, offset: i32, gutter: i32, w: i32, h: i32) -> Box2 {
+    let [tx, ty, tw, th] = trigger;
+    let min_x = 4 - offset;
+    let max_x = (panel + gutter - offset - w - 4).max(min_x);
+    let max_y = (height - h - 2).max(2);
+    let gap = 6;
+    let top = ty.clamp(2, max_y);
+    let right = tx + tw + gap;
+    let left = tx - gap - w;
+    let (x, y) = if right >= min_x && right <= max_x {
+        (right, top)
+    } else if left >= min_x && left <= max_x {
+        (left, top)
+    } else {
+        let x = tx.clamp(min_x, max_x);
+        let below = ty + th + gap;
+        let above = ty - gap - h;
+        if below <= max_y {
+            (x, below)
+        } else if above >= 2 {
+            (x, above)
+        } else {
+            (x, top)
+        }
+    };
+    [x.clamp(min_x, max_x), y.clamp(2, max_y), w, h]
 }
 
 #[test]
-fn flyouts_use_their_own_width_and_clamp_at_the_bottom() {
-    for w in [110, 134, 320] {
-        assert_eq!(flyout(WIDTH, 780, CARD, CARD, 51, w, 34), [-w-6,51,w,34]);
-        assert_eq!(flyout(WIDTH, 780, 0, CARD, 51, w, 34), [WIDTH+6,51,w,34]);
-    }
-    assert_eq!(flyout(WIDTH, 780, 90, 90, 752, 320, 246), [-86,532,320,246]);
+fn flyouts_open_beside_the_trigger_flip_and_clamp() {
+    // Opens right next to the trigger, over the panel instead of at the edge.
+    assert_eq!(flyout([12, 51, 24, 22], WIDTH, 780, 0, CARD, 110, 34), [42, 51, 110, 34]);
+    // No room right: flips to the left of the trigger.
+    assert_eq!(flyout([390, 100, 24, 24], WIDTH, 780, 0, 0, 320, 246), [64, 100, 320, 246]);
+    // Clamps at the bottom after choosing the right side.
+    assert_eq!(flyout([12, 752, 24, 20], WIDTH, 780, 0, CARD, 320, 246), [42, 532, 320, 246]);
+    // Neither side fits: opens below, then above when below has no room.
+    assert_eq!(flyout([150, 100, 40, 30], WIDTH, 780, 0, 0, 320, 100), [102, 136, 320, 100]);
+    assert_eq!(flyout([150, 690, 40, 30], WIDTH, 780, 0, 0, 320, 100), [102, 584, 320, 100]);
+    // Left gutter uses the same clamp bounds.
+    assert_eq!(flyout([12, 51, 24, 22], WIDTH, 780, CARD, CARD, 110, 34), [42, 51, 110, 34]);
 }
 
 /// The card lists items to build, so a build that repeats one names it once.
@@ -163,8 +191,8 @@ impl Canvas<'_> {
         if p.tab == Tab::Items && p.item_page_open() && !matches!(self.hover, Some(HoverUser(_))) {
             return Ok(());
         }
-        let row = self.anchor().map_or(90, |(b, _)| b[1]);
-        let place = |w, h| flyout(p.width(), self.height, self.offset, self.gutter, row, w, h);
+        let trigger = self.anchor().map_or([p.width() - 20, 90, 20, 20], |(b, _)| *b);
+        let place = |w, h| flyout(trigger, p.width(), self.height, self.offset, self.gutter, w, h);
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
             let sheet = active_sheet(p, i);
@@ -478,11 +506,15 @@ impl Canvas<'_> {
                 self.icon(icon, id)?;
                 INK
             };
-            self.label([x + 54, y + 9, if locked { 168 } else { 256 }, 36], &asset.name, 16, ink, false)?;
+            let unlock_label = "Unlock condition";
+            let unlock_w = (self.measure_text(unlock_label, 13, true)? + 31).min(180);
+            let name_w = if locked { (308 - unlock_w - 58).max(64) } else { 256 };
+            self.label([x + 54, y + 9, name_w, 36], &asset.name, 16, ink, false)?;
             if locked {
-                self.slab([x+226,y+15,82,24], 4, 0x22f0b45a, Some(0x66f0b45a))?;
-                self.glyph([x+232,y+19,16,16], Glyph::Lock, GOLD)?;
-                self.text([x+251,y+15,54,24], "Locked", 13, true, GOLD, false)?;
+                let bx = x + 308 - unlock_w;
+                self.slab([bx, y + 15, unlock_w, 24], 4, 0x22f0b45a, Some(0x66f0b45a))?;
+                self.glyph([bx + 6, y + 19, 16, 16], Glyph::Lock, GOLD)?;
+                self.text([bx + 25, y + 15, unlock_w - 31, 24], unlock_label, 13, true, GOLD, false)?;
             }
             if let Some(card) = champion {
                 self.unit_badges(x+12, top, id, card.role.as_deref(), placed.and_then(|u| u.stars))?;

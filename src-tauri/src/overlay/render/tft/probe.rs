@@ -1203,6 +1203,61 @@ fn r19a_brand_socket_click_toggles_puck_and_drag_moves_without_toggling() {
     assert_eq!(input.hit_index(40, PUCK_HEIGHT + 10), None);
 }
 
+#[test]
+fn folded_overlay_hits_only_real_controls() {
+    let mut p = Panel::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    p.folded = true;
+    p.units.clear();
+    let layout_and_hits = |p: &Panel| {
+        let l = layout_on_mode(GAME, p, false, |_, _| Some(GAME));
+        let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut input = Input::default();
+        paint_panel(paint::Target::Gdi(&surface), p, &mut input, &l).unwrap();
+        let region = hit_region(p, &l, &input.hits);
+        let hit = move |x: i32, y: i32| {
+            region.iter().any(|&[rx, ry, rw, rh]| x >= rx && x < rx + rw && y >= ry && y < ry + rh)
+        };
+        let px = move |x: i32| ((x + l.offset) as f32 * l.scale).round() as i32;
+        let py = move |y: i32| (y as f32 * l.scale).round() as i32;
+        (input.hits, hit, px, py)
+    };
+
+    let (hits, hit, px, py) = layout_and_hits(&p);
+    let button = hits
+        .iter()
+        .find(|(_, a)| *a == Action::Open(Tab::Plan))
+        .map(|(b, _)| *b)
+        .expect("folded Open planner button");
+    assert!(button[2] < WIDTH / 2, "button must be sized to its label: {button:?}");
+    assert!(hit(px(button[0] + button[2] / 2), py(button[1] + button[3] / 2)), "button center is a hit");
+    for (x, y) in [(300, 64), (230, 80), (380, 80), (250, 55)] {
+        assert!(!hit(px(x), py(y)), "folded empty space at ({x},{y}) must pass through");
+    }
+    // Drag bar, brand socket and shrink-to-puck button keep working.
+    assert!(hit(px(200), py(20)));
+    assert!(hit(px(20), py(20)));
+    assert!(hit(px(405), py(64)));
+
+    // The pinned folded bar hits its unit and carousel items, not the gaps.
+    p.units.push(crate::tft::model::Unit {
+        api_name: "DA_Viego19".into(),
+        items: vec![],
+        stars: None,
+        board_index: None,
+    });
+    let (hits, hit, px, py) = layout_and_hits(&p);
+    let unit = hits
+        .iter()
+        .find(|(_, a)| *a == Action::Open(Tab::Plan))
+        .map(|(b, _)| *b)
+        .expect("pinned folded unit");
+    assert!(unit[2] <= 42, "pinned fold must not register the whole strip: {unit:?}");
+    assert!(hit(px(unit[0] + unit[2] / 2), py(unit[1] + unit[3] / 2)));
+    assert!(!hit(px(300), py(80)));
+}
+
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
 
 #[test]

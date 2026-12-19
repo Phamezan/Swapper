@@ -77,6 +77,47 @@ pub(crate) fn simulate_cheat_code(tier: Option<u8>, stage: Option<u8>, action: O
 
 /// The cursor is on the bar that moves the panel.
 static ON_BAR: AtomicBool = AtomicBool::new(false);
+/// Per-window client-pixel hit rectangles from the last paint. Folded panels
+/// only accept clicks on the drag bar and real controls, not empty space.
+static HIT_REGIONS: Mutex<Vec<(usize, Vec<Box2>)>> = Mutex::new(Vec::new());
+
+fn set_hit_region(hwnd: HWND, rects: Vec<Box2>) {
+    let Ok(mut regions) = HIT_REGIONS.lock() else { return };
+    let key = hwnd as usize;
+    if let Some(entry) = regions.iter_mut().find(|(h, _)| *h == key) {
+        entry.1 = rects;
+    } else {
+        regions.push((key, rects));
+    }
+}
+
+pub(super) fn clear_hit_region(hwnd: HWND) {
+    if let Ok(mut regions) = HIT_REGIONS.lock() {
+        regions.retain(|(h, _)| *h != hwnd as usize);
+    }
+}
+
+fn hit_test_region(hwnd: HWND, pt: POINT) -> Option<bool> {
+    let regions = HIT_REGIONS.lock().ok()?;
+    let (_, rects) = regions.iter().find(|(h, _)| *h == hwnd as usize)?;
+    Some(rects.iter().any(|&[x, y, w, h]| pt.x >= x && pt.x < x + w && pt.y >= y && pt.y < y + h))
+}
+
+fn hit_region(p: &Panel, l: &Layout, hits: &[Hit]) -> Vec<Box2> {
+    let px = |n: i32| (n as f32 * l.scale).round() as i32;
+    if p.minimized || !p.folded {
+        return vec![[px(l.offset), 0, px(l.hit_w), px(l.hit_h)]];
+    }
+    let mut rects = vec![[px(l.offset), 0, px(p.width()), px(BAR)]];
+    for [x, y, w, h] in hits.iter().map(|(b, _)| *b) {
+        let x0 = px(x + l.offset);
+        let y0 = px(y);
+        let x1 = px(x + l.offset + w);
+        let y1 = px(y + h);
+        rects.push([x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]);
+    }
+    rects
+}
 
 pub(super) unsafe extern "system" fn panel_proc(
     hwnd: HWND,
@@ -85,18 +126,27 @@ pub(super) unsafe extern "system" fn panel_proc(
     l: LPARAM,
 ) -> LRESULT {
     match msg {
-        #[cfg(feature = "d2d")]
-        WM_NCHITTEST if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP as isize != 0 => {
+        WM_NCHITTEST => {
             let mut pt = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
             ScreenToClient(hwnd, &mut pt);
-            let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
-            let left = (edges & 0xffff) as u16 as i32;
-            let right = ((edges >> 16) & 0xffff) as u16 as i32;
-            let bottom = ((edges >> 32) & 0xffff) as u16 as i32;
-            let in_y = bottom == 0 || (0..bottom).contains(&pt.y);
-            if (left..right).contains(&pt.x) && in_y {
-                HTCLIENT as LRESULT
-            } else { HTTRANSPARENT as LRESULT }
+            if let Some(hit) = hit_test_region(hwnd, pt) {
+                return if hit { HTCLIENT } else { HTTRANSPARENT } as LRESULT;
+            }
+            #[cfg(feature = "d2d")]
+            {
+                if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP as isize != 0 {
+                    let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
+                    let left = (edges & 0xffff) as u16 as i32;
+                    let right = ((edges >> 16) & 0xffff) as u16 as i32;
+                    let bottom = ((edges >> 32) & 0xffff) as u16 as i32;
+                    let in_y = bottom == 0 || (0..bottom).contains(&pt.y);
+                    if (left..right).contains(&pt.x) && in_y {
+                        return HTCLIENT as LRESULT;
+                    }
+                    return HTTRANSPARENT as LRESULT;
+                }
+            }
+            DefWindowProcW(hwnd, msg, w, l)
         }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
@@ -1187,6 +1237,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         let result = paint_panel(paint::Target::Gpu(gpu), p, input, &l);
         gpu.finish().map_err(|e| e.to_string())?;
         result?;
+        set_hit_region(r.hwnd, hit_region(p, &l, &input.hits));
         if !r.visible {
             unsafe { ShowWindow(r.hwnd, SW_SHOWNOACTIVATE); }
             r.visible = true;
@@ -1195,6 +1246,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     }
     let surface = layer_surface(r, b)?;
     paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
+    set_hit_region(r.hwnd, hit_region(p, &l, &input.hits));
     show_layer(r, b)
 }
 
