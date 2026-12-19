@@ -3725,7 +3725,7 @@ fn r15_icons_probe() {
 }
 
 #[cfg(feature = "d2d")]
-fn loaded_probe_panel() -> Panel {
+pub(super) fn loaded_probe_panel() -> Panel {
     let root = std::path::PathBuf::from(
         std::env::var_os("SWAPPER_DATA_DIR").expect("Set SWAPPER_DATA_DIR to a scratch dir"),
     );

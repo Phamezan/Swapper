@@ -1,0 +1,253 @@
+use super::*;
+use crate::tft::model::Source;
+use std::path::Path;
+
+#[cfg(feature = "d2d")]
+fn flash_pixel(rgba: &mut [u8], width: i32, x: i32, y: i32, color: [u8; 4]) {
+    if width <= 0 || x < 0 || y < 0 || x >= width {
+        return;
+    }
+    let height = rgba.len() as i32 / (width * 4);
+    if y >= height {
+        return;
+    }
+    let i = ((y * width + x) * 4) as usize;
+    rgba[i..i + 4].copy_from_slice(&color);
+}
+
+#[cfg(feature = "d2d")]
+fn save_shot(
+    out_dir: &Path,
+    name: &str,
+    r: &Renderer,
+    p: &Panel,
+    l: &Layout,
+    whole_window: bool,
+    outline: bool,
+) {
+    let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+    let win_w = l.window.width;
+    let win_h = l.window.height;
+    let panel_w = (p.width() as f32 * l.scale).round() as i32;
+    let left = (l.x - l.window.x).max(0);
+    let (x0, out_w) = if whole_window {
+        (0, win_w)
+    } else {
+        (left, panel_w.min(win_w - left))
+    };
+    assert!(out_w > 0 && win_h > 0, "{name}: empty overlay layout");
+    let mut rgba = vec![0u8; (out_w * win_h * 4) as usize];
+    for row in 0..win_h {
+        for col in 0..out_w {
+            let src = ((row * win_w + x0 + col) * 4) as usize;
+            let dst = ((row * out_w + col) * 4) as usize;
+            let a = u16::from(pixels[src + 3]);
+            let bg = [0x10u16, 0x11, 0x19];
+            rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+            rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+            rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+            rgba[dst + 3] = 255;
+        }
+    }
+    if outline {
+        let bx = l.x - l.window.x - x0;
+        let bw = (l.hit_w as f32 * l.scale).round() as i32;
+        let bh = (l.hit_h as f32 * l.scale).round() as i32;
+        let edge = [0xff, 0x40, 0x40, 0xff];
+        for x in bx.max(0)..(bx + bw).min(out_w) {
+            flash_pixel(&mut rgba, out_w, x, 0, edge);
+            flash_pixel(&mut rgba, out_w, x, bh - 1, edge);
+        }
+        for y in 0..bh.min(win_h) {
+            flash_pixel(&mut rgba, out_w, bx, y, edge);
+            flash_pixel(&mut rgba, out_w, bx + bw - 1, y, edge);
+        }
+    }
+    let path = out_dir.join(format!("{name}.png"));
+    image::save_buffer(
+        &path,
+        &rgba,
+        out_w as u32,
+        win_h as u32,
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    println!("saved {} ({out_w}x{win_h})", path.display());
+}
+
+#[cfg(feature = "d2d")]
+#[allow(clippy::too_many_arguments)]
+fn shot(
+    out_dir: &Path,
+    name: &str,
+    r: &mut Renderer,
+    p: &Panel,
+    input: &mut Input,
+    game: Bounds,
+    whole_window: bool,
+    outline: bool,
+) {
+    present(r, p, input, game).unwrap();
+    let l = layout(game, p);
+    save_shot(out_dir, name, r, p, &l, whole_window, outline);
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Render the TFT overlay screenshot set into SWAPPER_PREVIEW_OUT (needs a scratch SWAPPER_DATA_DIR with cached provider data)"]
+fn overlay_screenshots() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(render_overlay_screenshots)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[cfg(feature = "d2d")]
+fn render_overlay_screenshots() {
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = probe::loaded_probe_panel();
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let game = Bounds {
+        x: -20000,
+        y: -20000,
+        width: 1920,
+        height: 1080,
+    };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+
+    p.act(Action::Open(Tab::Plan), None, false);
+    input.hover = None;
+    shot(&out, "overlay-planner", &mut r, &p, &mut input, game, false, false);
+
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Overview(true), None, false);
+    input.hover = None;
+    shot(&out, "overlay-comps", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Overview(false), None, false);
+    shot(&out, "overlay-comps-list", &mut r, &p, &mut input, game, false, false);
+
+    let comp = p
+        .comps
+        .iter()
+        .filter(|c| c.source == Source::TftAcademy)
+        .max_by_key(|c| (c.units.len(), !c.stage_tips.is_empty()))
+        .map(|c| c.id.clone());
+    if let Some(id) = &comp {
+        p.act(Action::CompDetail(Some(id.clone())), None, false);
+        input.hover = None;
+        shot(&out, "overlay-comp-detail", &mut r, &p, &mut input, game, false, false);
+        p.act(Action::CompDetail(None), None, false);
+    } else {
+        println!("skipped overlay-comp-detail: no TftAcademy comps in fixture");
+    }
+
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Overview(false), None, false);
+    input.hover = None;
+    present(&mut r, &p, &mut input, game).unwrap();
+    let hovered = input.hits.iter().find_map(|(_, action)| match action {
+        Action::Pin(id) => Some(id.clone()),
+        _ => None,
+    });
+    if let Some(id) = hovered {
+        input.hover = Some(Action::Pin(id));
+        shot(&out, "overlay-comp-board-hover", &mut r, &p, &mut input, game, true, false);
+        input.hover = None;
+    } else {
+        println!("skipped overlay-comp-board-hover: no visible comp row");
+    }
+
+    p.act(Action::Open(Tab::Items), None, false);
+    p.act(Action::Recipes(true), None, false);
+    input.hover = None;
+    shot(&out, "overlay-items", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Recipes(false), None, false);
+    shot(&out, "overlay-items-tiers", &mut r, &p, &mut input, game, false, false);
+
+    p.act(Action::Open(Tab::Augments), None, false);
+    p.act(Action::Overview(false), None, false);
+    p.act(Action::Kind(None), None, false);
+    p.act(Action::Tier(None), None, false);
+    p.query.clear();
+    input.hover = None;
+    shot(&out, "overlay-augments", &mut r, &p, &mut input, game, false, false);
+
+    p.act(Action::Open(Tab::Explorer), None, false);
+    p.act(Action::Explore(stats::Edit::Reset), None, false);
+    p.act(
+        Action::Explore(stats::Edit::AddBoardItem("DA_Artifact_StatikkShiv".into())),
+        None,
+        false,
+    );
+    p.act(
+        Action::Explore(stats::Edit::Rank(stats::Rank::PlatinumPlus)),
+        None,
+        false,
+    );
+    p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+    input.hover = None;
+    shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
+
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(None)), None, false);
+    p.offsets[Tab::Tools as usize] = 0;
+    input.hover = None;
+    shot(&out, "overlay-tools", &mut r, &p, &mut input, game, false, false);
+
+    p.act(Action::Open(Tab::Plan), None, false);
+    p.pin = None;
+    p.guide = None;
+    p.units.clear();
+    p.edited = false;
+    p.folded = false;
+    p.act(Action::Fold, None, false);
+    assert!(p.folded);
+    input.hover = None;
+    shot(&out, "overlay-folded", &mut r, &p, &mut input, game, true, true);
+    p.act(Action::Fold, None, false);
+
+    p.act(Action::ToggleMini, None, false);
+    assert!(p.minimized);
+    input.hover = None;
+    shot(&out, "overlay-minimized", &mut r, &p, &mut input, game, true, false);
+    p.act(Action::ToggleMini, None, false);
+
+    p.act(Action::Open(Tab::Plan), None, false);
+    let pin = p
+        .comps
+        .iter()
+        .filter(|c| c.source == Source::TftAcademy && c.units.iter().any(|u| p.playable(&u.api_name)))
+        .max_by_key(|c| {
+            (
+                c.units.iter().filter(|u| p.playable(&u.api_name)).count(),
+                c.units
+                    .iter()
+                    .any(|u| u.stars.is_some_and(|s| s >= 2) && !u.items.is_empty()),
+                c.units.len(),
+            )
+        })
+        .map(|c| c.id.clone());
+    if let Some(id) = pin {
+        p.load_pin(Some(id));
+        assert!(p.guide.is_some(), "pinned comp guide must load");
+        p.act(Action::Fold, None, false);
+        assert!(p.folded);
+        input.hover = None;
+        shot(&out, "overlay-planner-pin", &mut r, &p, &mut input, game, true, false);
+        p.act(Action::Fold, None, false);
+    } else {
+        println!("skipped overlay-planner-pin: no pinned comp available");
+    }
+}
