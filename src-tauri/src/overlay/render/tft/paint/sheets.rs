@@ -1119,6 +1119,16 @@ impl Canvas<'_> {
         self.fill([2, 114, 422, 1], LINE)?;
         self.text([12, 87, 320, 28], "Encounter", 12, false, TEXT_3, false)?;
         self.text_right(412, 87, 28, "Odds", 12, false, TEXT_3)?;
+        let p = self.panel;
+        let need_retry = p.bamboo.guide.is_none() && p.bamboo.status == bamboo::GuideStatus::Failed;
+        if need_retry {
+            self.text([12, 118, 350, 24], "Couldn't load Tech Vault notes.", 12, false, MUTED, false)?;
+            let retry = [385, 118, 28, 24];
+            let hot = self.hit(retry, Action::BambooGuideRetry);
+            self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
+            self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+            self.fill([2, 144, 422, 1], LINE)?;
+        }
 
         struct EncNote {
             date: String,
@@ -1131,7 +1141,6 @@ impl Canvas<'_> {
             note: Option<EncNote>,
             h: i32,
         }
-        let p = self.panel;
         let selected_idx = p.tools.encounter_selected;
         let tips: &[crate::tft::model::BambooTip] = p
             .bamboo
