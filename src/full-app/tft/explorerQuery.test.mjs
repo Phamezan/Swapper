@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, answerForKey, answersAgree, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemTerm, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -309,6 +309,28 @@ test("only an answer for the current key is shown, and totals must agree with de
   assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, null), true);
   assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, { patch: "19.1", ranks_used: null }), false);
   assert.equal(answersAgree({ patch: "19.2", ranks_used: "EMERALD,DIAMOND" }, { patch: "19.2", ranks_used: null }), false);
+});
+
+test("only the previous same-view answer is kept as a loading placeholder", () => {
+  const answer = { key: "k1", view: "items", subject: KAYLE };
+  assert.equal(loadingAnswer(answer, "k2", "items", KAYLE, true), answer);
+  assert.equal(loadingAnswer(answer, "k2", "builds", KAYLE, true), null);
+  assert.equal(loadingAnswer(answer, "k2", "items", "DA_Zac19", true), null);
+  assert.equal(loadingAnswer(answer, "k2", "items", KAYLE, false), null);
+  assert.equal(loadingAnswer(answer, "k1", "items", KAYLE, true), null);
+  assert.equal(loadingAnswer(null, "k2", "items", KAYLE, true), null);
+});
+
+test("assigning an item to a full holder leaves the board-item condition alone", () => {
+  const full = [GUINSOO, "DA_RedBuff", "DA_BlueBuff"].reduce((q, item) => holdItem(q, KAYLE, item), addUnit(emptyQuestion, KAYLE, 2));
+  const filtered = putTerm(full, itemTerm("DA_VoidStaff"));
+  assert.equal(assignHolder(filtered, KAYLE, "DA_VoidStaff"), filtered);
+  assert.ok(filtered.terms.some(term => term.kind === "item" && term.id === "DA_VoidStaff"));
+
+  const two = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
+  const next = assignHolder(putTerm(two, itemTerm("DA_VoidStaff")), KAYLE, "DA_VoidStaff");
+  assert.deepEqual(next.terms.find(term => term.kind === "unit").held, [GUINSOO, "DA_VoidStaff"]);
+  assert.ok(!next.terms.some(term => term.kind === "item" && term.id === "DA_VoidStaff"));
 });
 
 test("applying a build adds every missing item up to three, counting copies", () => {

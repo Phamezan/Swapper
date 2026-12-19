@@ -550,17 +550,22 @@ impl Explorer {
                 if idx >= q.units.len() {
                     return;
                 }
-                if let Some(existing) = q.units.iter().position(|u| u.id == id) {
-                    q.active = existing;
-                } else {
-                    let old_id = q.units[idx].id.clone();
-                    q.exclusions.retain(|e| {
-                        !(e.is_unit && e.id == id)
-                            && e.on_unit.as_deref() != Some(old_id.as_str())
-                    });
-                    // Keep star level, three-item filter and held items, as `replaceUnit` in explorerQuery.ts does.
-                    q.units[idx].id = id;
-                    q.active = idx;
+                // Same-unit and already-present replacements are no-ops, as in `replaceUnit` (explorerQuery.ts).
+                if q.units[idx].id == id || q.units.iter().any(|u| u.id == id) {
+                    return;
+                }
+                let old_id = q.units[idx].id.clone();
+                q.exclusions.retain(|e| {
+                    !(e.is_unit && e.id == id)
+                        && e.on_unit.as_deref() != Some(old_id.as_str())
+                });
+                // Keep star level, three-item filter and held items, as `replaceUnit` in explorerQuery.ts does.
+                q.units[idx].id = id;
+                q.active = idx;
+                if q.units[idx].items.len() >= MAX_ITEMS
+                    && matches!(q.view, View::Items | View::Builds)
+                {
+                    q.view = View::Units;
                 }
             }
             Edit::FocusUnit(idx) => {
@@ -735,11 +740,13 @@ impl Explorer {
                 if q.board_items.is_empty() {
                     return;
                 }
+                let existing = q.units.iter().position(|u| u.id == unit_id);
+                if existing.is_some_and(|pos| q.units[pos].items.len() >= MAX_ITEMS) {
+                    return;
+                }
                 let item = q.board_items.remove(0);
-                let idx = if let Some(pos) = q.units.iter().position(|u| u.id == unit_id) {
-                    if q.units[pos].items.len() < MAX_ITEMS {
-                        q.units[pos].items.push(item);
-                    }
+                let idx = if let Some(pos) = existing {
+                    q.units[pos].items.push(item);
                     pos
                 } else {
                     let mut u = UnitTerm::new(unit_id, None, false);
@@ -1909,4 +1916,39 @@ fn builds_use_the_same_confidence_floor_as_desktop() {
     assert_eq!(report.rows.len(), 1);
     assert_eq!(report.rows[0].games, 120);
     assert_ne!(report.rows[0].verdict, Verdict::Thin);
+}
+
+#[test]
+fn assign_holder_refuses_full_holder_and_keeps_board_item() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("u".into(), Some(2)));
+    s.edit(Edit::AddItems(0, vec!["a".into(), "b".into(), "c".into()]));
+    s.edit(Edit::AddBoardItem("d".into()));
+    let before = s.question.clone();
+    s.edit(Edit::AssignBoardItemsToUnit("u".into()));
+    assert_eq!(s.question, before);
+    assert_eq!(s.question.units[0].items, ["a", "b", "c"]);
+    assert_eq!(s.question.board_items, ["d"]);
+}
+
+#[test]
+fn replace_unit_ignores_same_or_present_and_leaves_full_holder_off_builds() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), Some(2)));
+    s.edit(Edit::AddUnit("b".into(), None));
+    s.edit(Edit::FocusUnit(1));
+    let before = s.question.clone();
+    s.edit(Edit::ReplaceUnit(1, "a".into()));
+    assert_eq!(s.question, before);
+    s.edit(Edit::ReplaceUnit(1, "b".into()));
+    assert_eq!(s.question, before);
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), Some(2)));
+    s.edit(Edit::AddItems(0, vec!["x".into(), "y".into(), "z".into()]));
+    s.edit(Edit::View(View::Items));
+    s.edit(Edit::ReplaceUnit(0, "c".into()));
+    assert_eq!(s.question.units[0].id, "c");
+    assert_eq!(s.question.units[0].items, ["x", "y", "z"]);
+    assert_eq!(s.question.view, View::Units);
 }

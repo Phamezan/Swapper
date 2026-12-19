@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { answerForKey, answersAgree, requestKey, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
+import { answerForKey, answersAgree, loadingAnswer, requestKey, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
 import type { Places } from "./explorerStats";
 
 type Reply = {
   rows: { key: string | null; places: Places }[];
   patch: string | null; ranks_used: string | null; fetched_at: number; stale: boolean;
 };
-export type ExplorerFailure = "offline" | "refused" | "changed" | "invalid";
+export type ExplorerFailure = "offline" | "refused" | "changed" | "invalid" | "mismatch";
 export type ExplorerAnswer = {
   key: string; question: Question; view: View; subject: string;
   total: Places; rows: Reply["rows"];
@@ -44,7 +44,8 @@ export function useExplorer(question: Question, view: View, subject: string) {
       const rowsRequest = view === "teams" ? Promise.resolve(null) : ask(request, control.signal);
       Promise.all([ask(totalRequest(question), control.signal), rowsRequest]).then(([total, rows]) => {
         if (control.signal.aborted) return;
-        if (!total.rows[0] || !answersAgree(total, rows)) throw "changed";
+        if (!total.rows[0]) throw "changed";
+        if (!answersAgree(total, rows)) throw "mismatch";
         const detail = rows ?? total;
         setFailed(null);
         setAnswer({
@@ -54,7 +55,7 @@ export function useExplorer(question: Question, view: View, subject: string) {
         });
       }).catch((error: unknown) => {
         if (control.signal.aborted) return;
-        setFailed({ key, kind: error === "refused" || error === "changed" || error === "invalid" ? error : "offline" });
+        setFailed({ key, kind: error === "refused" || error === "changed" || error === "invalid" || error === "mismatch" ? error : "offline" });
       }).finally(() => clearTimeout(slow));
     }, SETTLE_MS);
     return () => { clearTimeout(settle); clearTimeout(slow); control.abort(); };
@@ -64,7 +65,9 @@ export function useExplorer(question: Question, view: View, subject: string) {
   const failure = failed?.key === key ? failed.kind : null;
   const busy = Boolean(key) && answer?.key !== key && !failure;
   return {
-    answer: answerForKey(answer, key), failure, busy, slow: busy && slowKey === key,
+    answer: answerForKey(answer, key),
+    pending: loadingAnswer(answer, key, view, subject, busy),
+    failure, busy, slow: busy && slowKey === key,
     retry: () => { setFailed(null); setSlowKey(""); setAttempt(n => n + 1); },
   };
 }

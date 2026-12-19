@@ -423,7 +423,7 @@ impl Canvas<'_> {
             }
             Some(ItemSlot(Some(_))) => hint = "Click to change item".into(),
             Some(Equip(Some(_))) => hint = "Click to equip".into(),
-            Some(BuildItem(..)) => hint = "Click to use this build".into(),
+            Some(BuildItem(..)) => hint = "Click to hold this item".into(),
             _ => (),
         }
         let stats = stat_chips(&asset.stats);
