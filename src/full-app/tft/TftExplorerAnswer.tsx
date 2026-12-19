@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ban, Info, LayoutGrid, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
@@ -12,7 +12,6 @@ import {
   type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
 import { compare, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
-import { LOOT_ICONS } from "./lootIcons";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
@@ -115,7 +114,7 @@ const COLUMNS: Column[] = [
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
 const SORT_NAME: Record<SortKey, string> = { proven: "99% range", avg: "With", without: "Without", delta: "Delta", top4: "Top 4", win: "Win", games: "Games", share: "Share" };
 
-function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean }) {
+function Subject({ row, answer, assets, held, onChange, disabled, lowSample }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean; lowSample?: boolean }) {
   const { question, view, subject } = answer;
   if (row.kind === "build") {
     const left = [...held];
@@ -161,6 +160,7 @@ function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSu
     <button type="button" className="xp-subject" aria-label={label} disabled={disabled || fullHolder} onClick={act}>
       <span className="xp-item" data-cost={cost}><Art id={row.id} asset={table[row.id]} /></span>
       <span className="xp-name" data-cost={cost}>{name}{row.copy > 1 && <small>copy {row.copy}</small>}</span>
+      {lowSample && <small className="xp-low-sample">Low sample</small>}
     </button>
   </CardTip>;
 }
@@ -187,21 +187,36 @@ export function RowFilter({ view, value, onChange, itemChoices, itemType, onItem
   </div>;
 }
 
+// Bundled copies of the overlay's embedded item-type art (`src-tauri/src/overlay/render/tft/loot`).
 const ITEM_TYPE_ART: Record<Exclude<ItemType, "All">, string> = {
-  Craftable: LOOT_ICONS.component,
-  Artifacts: LOOT_ICONS.artifactAnvil,
-  Radiant: LOOT_ICONS.radiant,
-  Emblems: LOOT_ICONS.emblem,
+  Craftable: "/tft-sources/RandomCompletedItem.webp",
+  Artifacts: "/tft-sources/AnvilArtifact.webp",
+  Radiant: "/tft-sources/RandomRadiantItem.webp",
+  Emblems: "/tft-sources/RandomEmblem.webp",
 };
 
 function ItemTypeFilter({ choices, value, onChange }: {
   choices: { key: ItemType; count: number }[]; value: ItemType; onChange: (type: ItemType) => void;
 }) {
-  return <div className="xp-item-types" role="group" aria-label="Item type">
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    const next = event.key === "ArrowRight" ? (index + 1) % buttons.length
+      : event.key === "ArrowLeft" ? (index - 1 + buttons.length) % buttons.length
+        : event.key === "Home" ? 0
+          : event.key === "End" ? buttons.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    if (next === index) return;
+    onChange(choices[next].key);
+    buttons[next].focus();
+  };
+  return <div className="xp-item-types" role="group" aria-label="Item type" onKeyDown={onKeyDown}>
     {choices.map(({ key, count }) => {
       const label = `${key} · ${count}`;
       return <Tooltip key={key} label={label}>
-        <button type="button" aria-pressed={value === key} aria-label={label} onClick={() => onChange(key)}>
+        <button type="button" tabIndex={value === key ? 0 : -1} aria-pressed={value === key} aria-label={label} onClick={() => onChange(key)}>
           {key === "All" ? <LayoutGrid size={18} aria-hidden /> : <img src={ITEM_TYPE_ART[key]} alt="" draggable={false} />}
         </button>
       </Tooltip>;
@@ -262,11 +277,11 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     const buildRow = row.subject.kind === "build" && view === "builds";
     return <tr key={row.key} data-verdict={tone}>
       <td className="is-rank">{rank}</td>
-      <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
+      <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} lowSample={inlineThin && tone === "thin"} /></th>
       <td className="is-range"><Range stats={stats} scale={scale} /></td>
       <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
       <td className="is-without" data-place-tone={without ? placeTone(without.avg) : undefined}>{without ? place(without.avg) : "-"}</td>
-      <td className="is-diff" data-delta-tone={deltaTone}>{tone === "thin" ? inlineThin ? <span className="xp-low-sample">Low sample</span> : "" : delta == null ? "-" : signed(delta)}</td>
+      <td className="is-diff" data-delta-tone={deltaTone}>{tone === "thin" ? "" : delta == null ? "-" : signed(delta)}</td>
       <td className="is-rate">{percent(stats.top4)}</td>
       <td className="is-rate is-win">{percent(stats.win)}</td>
       <td className="is-games">{count(stats.games)}</td>

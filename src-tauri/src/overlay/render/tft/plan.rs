@@ -843,7 +843,10 @@ impl Panel {
             FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
                 if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
-                if matches!(edit, super::stats::Edit::Sort(_)) {
+                if matches!(
+                    edit,
+                    super::stats::Edit::Sort(_) | super::stats::Edit::ItemFilter(..)
+                ) {
                     self.offsets[self.tab as usize] = 0;
                 } else if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();

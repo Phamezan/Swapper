@@ -137,7 +137,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const resultAnswer = answer ?? pending;
   const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
   const itemChoices = resultAnswer && resultStats && !failure && view === "items" && subject?.kind === "unit"
-    ? itemTypeChoices(itemRowIds(resultAnswer.rows, resultAnswer.question, resultAnswer.subject), assets) : null;
+    ? itemTypeChoices(itemRowIds(resultAnswer.rows, resultAnswer.question, resultAnswer.subject, rowFilter, assets), assets) : null;
   const activeItemType = itemChoices?.some(choice => choice.key === itemType) ? itemType : "All";
   const reportedRank = answer?.ranksUsed ?? question.rank;
   const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;

@@ -742,8 +742,21 @@ impl Canvas<'_> {
                     _ => c.assets.items.contains_key(id),
                 })
             })
+            .filter(|row| match q.view {
+                View::Traits => {
+                    let id = &row.ids[0];
+                    let at = row.at.unwrap_or(0);
+                    matches_query(
+                        &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
+                        &p.query,
+                    )
+                }
+                View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
+                _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
+            })
             .collect();
         // Item type filter: only for a unit's Items view and only when the rows hold more than one group.
+        // Rows are counted after row search and before group selection, one count per row.
         // Mirrors `itemTypeChoices` / `itemTypeMatches` in `src/full-app/tft/explorerQuery.ts`.
         let item_choices = (q.view == View::Items && q.active_unit().is_some())
             .then(|| {
@@ -763,26 +776,13 @@ impl Canvas<'_> {
             self.item_type_filter(y, choices, selected_type)?;
             y += 36;
         }
-        list.retain(|row| {
-            let matches = match q.view {
-                View::Traits => {
-                    let id = &row.ids[0];
-                    let at = row.at.unwrap_or(0);
-                    matches_query(
-                        &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
-                        &p.query,
-                    )
-                }
-                View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
-                _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
-            };
-            let typed = selected_type == ItemType::All
-                || row
-                    .ids
+        if selected_type != ItemType::All {
+            list.retain(|row| {
+                row.ids
                     .first()
-                    .is_some_and(|id| stats::item_type_matches(c, id, selected_type));
-            matches && typed
-        });
+                    .is_some_and(|id| stats::item_type_matches(c, id, selected_type))
+            });
+        }
         if list.is_empty() {
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
@@ -861,10 +861,10 @@ impl Canvas<'_> {
     ) -> Result<(), String> {
         let width = choices.len() as i32 * 30 + 2;
         self.pane([13, y, width, 30], 4, WELL, Some(LINE))?;
-        for (index, &(kind, _)) in choices.iter().enumerate() {
+        for (index, &(kind, count)) in choices.iter().enumerate() {
             let b = [15 + index as i32 * 30, y + 2, 26, 26];
             let on = kind == selected;
-            let hot = self.hit(b, Explore(Edit::ItemFilter(kind)));
+            let hot = self.hit(b, Explore(Edit::ItemFilter(kind, count)));
             if on {
                 self.slab(b, 3, SAGE_FILL, Some(SAGE_BORDER))?;
             } else if hot {
@@ -1083,10 +1083,14 @@ impl Canvas<'_> {
                     _ => name(p, id).to_owned(),
                 }
             };
-            let base_color = if unit { self.cost(id) } else { INK };
             // Low-sample names keep their normal contrast; only confidence colour is dropped.
-            let text_color = base_color;
+            let text_color = if unit { self.cost(id) } else { INK };
+            let low_sample = thin && mark_low_sample && view == View::Items;
             let mut lines = self.wrap(&title, 116, 12)?;
+            if low_sample {
+                lines.truncate(1);
+                lines.push("Low sample".into());
+            }
             if unit && !can_add_unit {
                 lines.truncate(1);
                 lines.push("5/5 units".into());
@@ -1105,7 +1109,7 @@ impl Canvas<'_> {
                     ],
                     line,
                     12,
-                    text_color,
+                    if low_sample && i == 1 { MUTED } else { text_color },
                     false,
                 )?;
             }
@@ -1134,8 +1138,6 @@ impl Canvas<'_> {
                 color,
                 true,
             )?;
-        } else if mark_low_sample {
-            self.label([264, y, 73, 38], "Low sample", 12, MUTED, true)?;
         }
         self.label(
             [337, y, 52, 38],

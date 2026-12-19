@@ -354,9 +354,9 @@ test("item type filter groups items, hides empty groups and hides itself for one
   assert.equal(itemGroup("DA_MysteryItem", assets), "Other");
 
   assert.deepEqual(itemTypeChoices([GUINSOO, ARTIFACT, RADIANT, EMBLEM, ARTIFACT], assets), [
-    { key: "All", count: 4 },
+    { key: "All", count: 5 },
     { key: "Craftable", count: 1 },
-    { key: "Artifacts", count: 1 },
+    { key: "Artifacts", count: 2 },
     { key: "Radiant", count: 1 },
     { key: "Emblems", count: 1 },
   ]);
@@ -376,13 +376,24 @@ test("item type filter groups items, hides empty groups and hides itself for one
   assert.equal(itemTypeMatches(ARTIFACT, "Artifacts", assets), true);
 });
 
-test("item row ids drop noise rows, copies and duplicates", () => {
+test("item rows drop noise and count rows after row search, before group selection", () => {
   const question = holdItem(addUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO);
-  const ids = itemRowIds([
+  const rows = [
     { key: `${KAYLE}&${GUINSOO}-1` },
     { key: `${KAYLE}&${ARTIFACT}-1` },
     { key: `${KAYLE}&${ARTIFACT}-2` },
+    { key: `${KAYLE}&${GUINSOO}-2` },
     { key: null },
-  ], question, KAYLE);
-  assert.deepEqual(ids, [ARTIFACT]);
+  ];
+  const ids = itemRowIds(rows, question, KAYLE);
+  assert.deepEqual(ids, [ARTIFACT, ARTIFACT, GUINSOO]);
+  assert.deepEqual(itemTypeChoices(ids, assets), [
+    { key: "All", count: 3 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 2 },
+  ]);
+  assert.deepEqual(itemRowIds(rows, question, KAYLE, "statikk", assets), [ARTIFACT, ARTIFACT]);
+  assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "statikk", assets), assets), null);
+  assert.deepEqual(itemRowIds(rows, question, KAYLE, "zzzz", assets), []);
+  assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "zzzz", assets), assets), null);
 });

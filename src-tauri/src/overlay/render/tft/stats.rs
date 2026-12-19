@@ -322,7 +322,7 @@ pub(super) enum Edit {
     ClearExclusion(usize),
     ClearExclusions,
     View(View),
-    ItemFilter(ItemType),
+    ItemFilter(ItemType, usize),
     Undo,
     Reset,
     Retry,
@@ -582,7 +582,7 @@ impl Explorer {
             self.question.view,
             self.question.active_unit().map(|u| u.id.clone()),
         );
-        if !matches!(edit, Edit::Target(_) | Edit::ItemFilter(_)) {
+        if !matches!(edit, Edit::Target(_) | Edit::ItemFilter(..)) {
             self.picker = None;
             self.target = None;
         }
@@ -594,7 +594,7 @@ impl Explorer {
                 self.target = Some(target);
                 return;
             }
-            Edit::ItemFilter(filter) => {
+            Edit::ItemFilter(filter, _) => {
                 self.item_filter = filter;
                 return;
             }
@@ -1329,11 +1329,21 @@ impl ItemType {
         Self::Emblems,
     ];
 
-    /// Icon art, matching `ITEM_TYPE_ART` in `src/full-app/tft/TftExplorerAnswer.tsx`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Craftable => "Craftable",
+            Self::Artifacts => "Artifacts",
+            Self::Radiant => "Radiant",
+            Self::Emblems => "Emblems",
+        }
+    }
+
+    /// Icon art: the same bundled webp files as `ITEM_TYPE_ART` in `src/full-app/tft/TftExplorerAnswer.tsx`.
     pub fn icon(self) -> Option<&'static str> {
         match self {
             Self::All => None,
-            Self::Craftable => Some("DA_RandomComponent"),
+            Self::Craftable => Some("DA_RandomCompletedItem"),
             Self::Artifacts => Some("DA_AnvilArtifact"),
             Self::Radiant => Some("DA_RandomRadiantItem"),
             Self::Emblems => Some("DA_RandomEmblem"),
@@ -1372,14 +1382,10 @@ pub(super) fn item_type_choices<'a>(
     ids: impl IntoIterator<Item = &'a str>,
     catalog: &crate::tft::model::Catalog,
 ) -> Option<Vec<(ItemType, usize)>> {
-    let mut seen = HashSet::new();
     let mut groups = HashSet::new();
     let mut counts = [0usize; 4];
     let mut total = 0usize;
     for id in ids {
-        if !seen.insert(id) {
-            continue;
-        }
         total += 1;
         if let Some(group) = item_group(catalog, id) {
             groups.insert(std::mem::discriminant(&group));
@@ -2420,9 +2426,9 @@ fn item_type_filter_groups_rows_and_resets_with_subject() {
     assert_eq!(
         item_type_choices([craft, artifact, radiant, emblem, artifact], &catalog),
         Some(vec![
-            (ItemType::All, 4),
+            (ItemType::All, 5),
             (ItemType::Craftable, 1),
-            (ItemType::Artifacts, 1),
+            (ItemType::Artifacts, 2),
             (ItemType::Radiant, 1),
             (ItemType::Emblems, 1),
         ])
@@ -2447,18 +2453,19 @@ fn item_type_filter_groups_rows_and_resets_with_subject() {
     s.edit(Edit::AddUnit("a".into(), Some(2)));
     let history = s.history.len();
     let before = s.question.request(false);
-    s.edit(Edit::ItemFilter(ItemType::Artifacts));
+    s.edit(Edit::ItemFilter(ItemType::Artifacts, 4));
     assert_eq!(s.item_filter, ItemType::Artifacts);
-    assert_eq!(s.question.request(false), before);
+    let after = s.question.request(false);
+    assert_eq!((after.path, after.params), (before.path, before.params));
     assert_eq!(s.history.len(), history);
     s.edit(Edit::View(View::Builds));
     assert_eq!(s.item_filter, ItemType::All);
     s.edit(Edit::View(View::Items));
-    s.edit(Edit::ItemFilter(ItemType::Radiant));
+    s.edit(Edit::ItemFilter(ItemType::Radiant, 4));
     s.edit(Edit::AddUnit("b".into(), None));
     s.edit(Edit::FocusUnit(1));
     assert_eq!(s.item_filter, ItemType::All);
-    s.edit(Edit::ItemFilter(ItemType::Emblems));
+    s.edit(Edit::ItemFilter(ItemType::Emblems, 4));
     s.edit(Edit::FocusUnit(0));
     assert_eq!(s.item_filter, ItemType::All);
 }

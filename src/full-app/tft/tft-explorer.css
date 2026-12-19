@@ -163,7 +163,7 @@ button.xp-term-name { cursor: pointer; }
 .xp-item-types button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-brand); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
 .xp-item-types button:active { transform: scale(.97); }
 .xp-item-types button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.xp-low-sample { color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 14px; white-space: normal; }
+.xp-low-sample { flex: none; color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 14px; white-space: nowrap; }
 .xp-empty-rows { margin: 0; padding: 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-1); color: var(--ui-text-2); font-size: 13px; }
 
 /* Item picker: in a portal, so outside .xp and .tft-tools */
