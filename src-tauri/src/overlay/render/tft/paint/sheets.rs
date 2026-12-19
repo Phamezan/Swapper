@@ -240,7 +240,12 @@ impl Canvas<'_> {
                 asset(p, *id).is_some() && p.icons.get(*id).is_some_and(Option::is_some)
             });
             let icon = resolved.map(str::to_owned);
-            let label = subject.map(|id| name(p, id).to_owned());
+            // Unresolved ids fall back to Bamboo's own label, then a de-prefixed id (mirrors `bambooTipSubject` in src/full-app/tft/bambooModel.ts).
+            let label = subject.map(|id| match name(p, id) {
+                n if n != id => n.to_owned(),
+                _ => tip.subject_label.clone().filter(|l| !l.trim().is_empty())
+                    .unwrap_or_else(|| id.rsplit('_').next().unwrap_or(id).to_owned()),
+            });
             let key = format!(
                 "{}\u{1f}{}\u{1f}{}",
                 tip.date,
@@ -288,8 +293,13 @@ impl Canvas<'_> {
                         canvas.fill([2, y, 3, row.h], SAGE)?;
                     }
                     if let Some(id) = row.icon.as_deref() {
-                        let tier = asset(p, id).and_then(|a| a.tier);
-                        canvas.icon_socket([12, y + 8, 28, 28], Some(id), tier)?;
+                        // Trait art is an alpha mask: tint it like trait chips instead of a dark socket.
+                        if p.catalog.as_ref().is_some_and(|c| c.assets.traits.contains_key(id)) {
+                            canvas.icon_tinted([14, y + 10, 24, 24], id, INK)?;
+                        } else {
+                            let tier = asset(p, id).and_then(|a| a.tier);
+                            canvas.icon_socket([12, y + 8, 28, 28], Some(id), tier)?;
+                        }
                     }
                     canvas.text([TEXT_X, y + 8, 220, 16], &row.category, 12, true, TEXT_3, false)?;
                     let date_w = (canvas

@@ -354,6 +354,8 @@ export const scenes = [
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
   fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=augments&tft-table=slightly-magic-roll", ".tft-tools .tool-loot-sheet"),
   fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),
+  fullPage("tft-tools-tech-vault", "?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault", ".tool-vault"),
+  fullPage("tft-tools-encounters", "?page=TFT%20Tools&tft-tab=set19&tft-table=encounters", ".tft-tools .enc-grid"),
   fullPage("tft-augment-sources", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
     const point = await ctx.page.evaluate(`(async () => {
       const el = document.querySelector('#augment-DA_19_PyramidScheme');

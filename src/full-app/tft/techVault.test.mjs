@@ -101,3 +101,10 @@ test("global tool search finds the Tech Vault entry by name and Bamboo alias", (
     assert.deepEqual([hits[0].table.title, hits[0].table.tab, hits[0].table.sources], ["Tech Vault", "set19", ["Bamboo"]]);
   }
 });
+
+test("unresolved tip subjects use Bamboo's label before the bare id", async () => {
+  const { bambooTipSubject } = await import("./bambooModel.ts");
+  const tip = { category: "Items", text: "x", subject: "DA_SilvermereDawn", kind: "item", date: "2026-12-07", subject_label: "Silvermere Dawn" };
+  assert.equal(bambooTipSubject(tip, { champions: {}, items: {}, augments: {}, traits: {} })?.name, "Silvermere Dawn");
+  assert.equal(bambooTipSubject({ ...tip, subject_label: null }, { champions: {}, items: {}, augments: {}, traits: {} })?.name, "SilvermereDawn");
+});

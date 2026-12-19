@@ -140,7 +140,8 @@ export function bambooTipSubject(tip: BambooTip, assets?: Assets | null): { kind
   if (!id || !tip.kind) return null;
   const table = tip.kind === "unit" ? assets?.champions : tip.kind === "item" ? assets?.items : tip.kind === "augment" ? assets?.augments : assets?.traits;
   const asset = table?.[id];
-  return { kind: tip.kind, id, name: assetName(id, asset), asset };
+  // Unresolved ids prefer Bamboo's own label (mirrors the vault label fallback in src-tauri/src/overlay/render/tft/paint/sheets.rs).
+  return { kind: tip.kind, id, name: asset ? assetName(id, asset) : tip.subject_label?.trim() || assetName(id), asset };
 }
 
 // Mirrored by search_tech_vault in src-tauri/src/overlay/render/tft/bamboo.rs and src-tauri/src/overlay/render/tft/tools.rs.
