@@ -3,7 +3,8 @@
 /** Boards that finished 1st to 8th. */
 export type Places = number[];
 
-/** Fewer games than this are listed apart and never ranked: the average still moves by half a place. */
+/** Fewer games than this are listed apart and never ranked: the average still moves by half a place.
+ *  Mirrors `THIN_FLOOR` in `src-tauri/src/overlay/render/tft/stats.rs`. */
 export const MIN_GAMES = 100;
 /** 99%: an answer compares dozens of rows at once, and at 95% some would look good by luck alone. */
 const Z = 2.576;
@@ -151,5 +152,15 @@ export function sortRows<T extends { places: Places; stats: Summary }>(rows: T[]
   return {
     solid: rows.filter(row => row.stats.games >= MIN_GAMES).sort(compare),
     thin: rows.filter(row => row.stats.games < MIN_GAMES).sort(compare),
+  };
+}
+
+export const PAGE = 40;
+
+/** High-confidence and low-confidence rows page and expand on their own. */
+export function pagedRows<T>(solid: T[], thin: T[], allSolid: boolean, thinOpen: boolean): { solid: T[]; thin: T[] } {
+  return {
+    solid: allSolid ? solid : solid.slice(0, PAGE),
+    thin: thinOpen ? thin : solid.length ? [] : thin.slice(0, PAGE),
   };
 }

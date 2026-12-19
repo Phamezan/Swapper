@@ -173,6 +173,27 @@ export const rankCountsRequest = (patch: string, days: Days): Request => ({ path
 export const requestKey = (request: Request) =>
   `${request.path}?${request.params.map(([key, value]) => `${key}=${value}`).join("&")}`;
 
+/** The answer to render: only one whose key matches the current question. */
+export function answerForKey<T extends { key: string }>(answer: T | null, key: string): T | null {
+  return key && answer?.key === key ? answer : null;
+}
+
+/** The last answer kept on screen while the next one loads, only for the same view and subject. */
+export function loadingAnswer<T extends { key: string; view: string; subject: string }>(
+  answer: T | null, key: string, view: string, subject: string, busy: boolean,
+): T | null {
+  return busy && answer && answer.key !== key && answer.view === view && answer.subject === subject ? answer : null;
+}
+
+/** Desktop mirror of `Report::new` in `src-tauri/src/overlay/render/tft/stats.rs`:
+ *  totals and detail rows must share the patch and rank fallback or share / Without are wrong. */
+export function answersAgree(
+  total: { patch: string | null; ranks_used: string | null },
+  detail: { patch: string | null; ranks_used: string | null } | null,
+): boolean {
+  return detail == null || (total.patch === detail.patch && total.ranks_used === detail.ranks_used);
+}
+
 /** The same conditions on MetaTFT's own page. It does not read rank or days from a link. */
 export function siteUrl(question: Question, view: View) {
   const tab = { builds: "builds", items: "items", holders: "items", units: "units", traits: "traits", levels: "units", teams: "units" }[view];
@@ -312,7 +333,9 @@ export function holdItem(question: Question, unit: string, item: string): Questi
   };
 }
 
-/** Swaps the unit at `index` and keeps its star level, item filter and held items. */
+/** Swaps the unit at `index` and keeps its star level, item filter and held items.
+ *  Mirrored by `Edit::ReplaceUnit` in `src-tauri/src/overlay/render/tft/stats.rs`:
+ *  choosing the same unit or one already on the board changes nothing. */
 export function replaceUnit(question: Question, index: number, id: string): Question {
   const units = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
   const old = units[index];
@@ -341,6 +364,16 @@ export function resolveItemTarget(question: Question, focus: { kind: "unit" | "i
 
 export function addItem(question: Question, id: string, target: ItemTarget): Question {
   return target.kind === "unit" ? holdItem(question, target.id, id) : putTerm(question, itemTerm(id));
+}
+
+/** Moves the asked item from a board-item condition onto a holder unit (Holders view).
+ *  A full holder (3 items) is left untouched, keeping the board-item condition.
+ *  Mirrors `Edit::AssignBoardItemsToUnit` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function assignHolder(question: Question, unitId: string, itemId: string): Question {
+  const before = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === unitId);
+  if (before && before.held.length >= SLOTS) return question;
+  const holder = unitTerm(unitId, { ...before, not: false, held: [...(before?.held ?? []), itemId] });
+  return putTerm(dropTerm(question, itemTerm(itemId)), holder);
 }
 
 /** Applies every missing item of a build to the unit, up to three held items. */
@@ -398,6 +431,13 @@ export type Hit =
   | { kind: "trait"; id: string; name: string; at: number | null }
   | { kind: "item"; id: string; name: string; on: string | null }
   | { kind: "level"; id: "level"; name: string; at: number };
+
+/** The holder an item search hit picks: its named unit, or Any unit.
+ *  Mirrors the overlay's per-pick target in `item_edit` (`src-tauri/src/overlay/render/tft/stats.rs`). */
+export function hitItemTarget(hit: Hit): ItemTarget | null {
+  if (hit.kind !== "item") return null;
+  return hit.on ? { kind: "unit", id: hit.on } : { kind: "any" };
+}
 
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
 

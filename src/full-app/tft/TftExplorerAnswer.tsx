@@ -2,19 +2,19 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { Ban, Info, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
+import { EmptyState } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addUnit, applyBuild, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm, unitTerm,
+  addUnit, applyBuild, assignHolder, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm,
   type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, MIN_GAMES, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, MIN_GAMES, PAGE, pagedRows, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
-const PAGE = 40;
 const place = (value: number) => value.toFixed(2);
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const count = (value: number) => value.toLocaleString("en");
@@ -112,8 +112,9 @@ const COLUMNS: Column[] = [
   { key: "share", label: "Share", tip: "Share of the question's games", className: "is-share" },
 ];
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
+const SORT_NAME: Record<SortKey, string> = { proven: "99% range", avg: "With", without: "Without", delta: "Delta", top4: "Top 4", win: "Win", games: "Games", share: "Share" };
 
-function Subject({ row, answer, assets, held, onChange }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act }) {
+function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean }) {
   const { question, view, subject } = answer;
   if (row.kind === "build") {
     const left = [...held];
@@ -128,28 +129,35 @@ function Subject({ row, answer, assets, held, onChange }: { row: RowSubject; ans
         if (already) return <CardTip key={index} label={`${name} held`} card={cardFor("item", item, assets)}>
           <span className="xp-item is-held" tabIndex={0} aria-label={`${name} held`}><Art id={item} asset={assets.items[item]} /></span>
         </CardTip>;
+        // One build icon holds one item; mirrors `BuildItem` in `src-tauri/src/overlay/render/tft/plan.rs`.
         return <CardTip key={index} label={name} card={cardFor("item", item, assets)}>
-          <button type="button" className="xp-item" aria-label={`Hold ${name}`} onClick={() => onChange(holdItem(question, subject, item))}><Art id={item} asset={assets.items[item]} /></button>
+          <button type="button" className="xp-item" aria-label={`Hold ${name}`} disabled={disabled} onClick={() => onChange(holdItem(question, subject, item))}><Art id={item} asset={assets.items[item]} /></button>
         </CardTip>;
       })}
     </div>;
   }
   if (row.kind === "trait") return null;
-  if (row.kind === "level") return <button type="button" className="xp-subject" aria-label={`Only level ${row.at} boards`} onClick={() => onChange(putTerm(question, levelTerm(row.at)))}>
+  if (row.kind === "level") return <button type="button" className="xp-subject" aria-label={`Only level ${row.at} boards`} disabled={disabled} onClick={() => onChange(putTerm(question, levelTerm(row.at)))}>
     <span className="xp-item"><img src={STYLE_ICONS.boost} alt="" /></span><span className="xp-name">Level {row.at}</span></button>;
   const table = row.kind === "unit" ? assets.champions : assets.items;
   const name = assetName(row.id, table[row.id]);
+  const before = view === "holders" && row.kind === "unit"
+    ? question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === row.id)
+    : undefined;
+  const fullHolder = view === "holders" && (before?.held.length ?? 0) >= SLOTS;
   const act = () => {
+    if (disabled || fullHolder) return;
     if (view === "items") return onChange(holdItem(question, subject, row.id));
     if (view !== "holders") return onChange(addUnit(question, row.id));
-    const before = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === row.id);
-    const holder = unitTerm(row.id, { ...before, not: false, held: [...(before?.held ?? []), subject].slice(0, SLOTS) });
-    onChange(putTerm(dropTerm(question, itemTerm(subject)), holder), { kind: "unit", id: row.id });
+    // Moves only the asked board item onto the holder; mirrors `AssignBoardItemsToUnit` in `src-tauri/src/overlay/render/tft/stats.rs`.
+    onChange(assignHolder(question, row.id, subject), { kind: "unit", id: row.id });
   };
-  const label = view === "items" ? `Hold ${name}` : view === "holders" ? `${name} holding it` : `Boards with ${name}`;
+  const label = view === "items" ? `Hold ${name}`
+    : view === "holders" ? fullHolder ? `${name} already holds ${SLOTS} items` : `${name} holding it`
+      : `Boards with ${name}`;
   const cost = row.kind === "unit" ? assets.champion_costs[row.id] : undefined;
   return <CardTip label={label} card={cardFor(row.kind, row.id, assets)}>
-    <button type="button" className="xp-subject" aria-label={label} onClick={act}>
+    <button type="button" className="xp-subject" aria-label={label} disabled={disabled || fullHolder} onClick={act}>
       <span className="xp-item" data-cost={cost}><Art id={row.id} asset={table[row.id]} /></span>
       <span className="xp-name" data-cost={cost}>{name}{row.copy > 1 && <small>copy {row.copy}</small>}</span>
     </button>
@@ -173,8 +181,8 @@ export function RowFilter({ view, value, onChange }: { view: View; value: string
   </div>;
 }
 
-export function AnswerRows({ answer, assets, onChange, filter }: {
-  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string;
+export function AnswerRows({ answer, assets, onChange, filter, disabled }: {
+  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string; disabled?: boolean;
 }) {
   const { question, view, subject } = answer;
   const total = summarize(answer.total);
@@ -192,15 +200,20 @@ export function AnswerRows({ answer, assets, onChange, filter }: {
     : rows, [rows, search, assets]);
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
-  if (!total || !rows.length) return null;
+  if (!total) return null;
+  if (!rows.length) {
+    const kind = SUBJECT[view].toLowerCase();
+    return <EmptyState title={`No ${kind} rows`}>MetaTFT found games for this question, but returned no {kind} rows for this view.</EmptyState>;
+  }
   if (view === "traits") return <>{filtered.length
-    ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} />
+    ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} disabled={disabled} />
     : <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>}</>;
 
   const { solid, thin } = sortRows(filtered, answer.total, sort);
-  const shown = all ? solid : solid.slice(0, PAGE);
+  const visible = pagedRows(solid, thin, all, thinOpen);
+  const shown = visible.solid;
   // Nothing has enough games: show what there is, without ranks or colours.
-  const thinShown = thinOpen || !solid.length ? thin.slice(0, all ? undefined : PAGE) : [];
+  const thinShown = visible.thin;
   const scale = plotScale(filtered.map(row => row.stats), total);
   const hasBuildAct = view === "builds";
   const showExclude = view === "units" || view === "items" || view === "holders";
@@ -218,7 +231,7 @@ export function AnswerRows({ answer, assets, onChange, filter }: {
     const buildRow = row.subject.kind === "build" && view === "builds";
     return <tr key={row.key} data-verdict={tone}>
       <td className="is-rank">{rank}</td>
-      <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} /></th>
+      <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
       <td className="is-range"><Range stats={stats} scale={scale} /></td>
       <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
       <td className="is-without" data-place-tone={without ? placeTone(without.avg) : undefined}>{without ? place(without.avg) : "-"}</td>
@@ -229,16 +242,16 @@ export function AnswerRows({ answer, assets, onChange, filter }: {
       <td className="is-share">{percent(stats.games / total.games)}</td>
       {showAct && <td className="is-act">{buildRow
         ? <Tooltip label={`Apply this build to ${assetName(subject, assets.champions[subject])}`}>
-            <button type="button" className="xp-icon xp-apply" aria-label={`Apply this build to ${assetName(subject, assets.champions[subject])}`}
+            <button type="button" className="xp-icon xp-apply" aria-label={`Apply this build to ${assetName(subject, assets.champions[subject])}`} disabled={disabled}
               onClick={() => onChange(applyBuild(question, subject, row.subject.kind === "build" ? row.subject.items : []))}><Plus size={14} aria-hidden /></button>
           </Tooltip>
         : showExclude && row.subject.kind !== "build" && row.subject.kind !== "trait" && row.subject.kind !== "level" && <ExcludeButton
-            id={row.subject.id} unit={row.subject.kind === "unit"} onUnit={row.subject.kind === "item" ? subject : null} question={question} assets={assets} onChange={onChange} />}</td>}
+            id={row.subject.id} unit={row.subject.kind === "unit"} onUnit={row.subject.kind === "item" ? subject : null} question={question} assets={assets} onChange={onChange} disabled={disabled} />}</td>}
     </tr>;
   };
   return <>
     {!filtered.length ? <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>
-      : <table className="xp-table" data-view={view}>
+      : <table className="xp-table" data-view={view} data-stale={disabled || undefined}>
       <thead><tr>
         <th className="is-rank"><span className="sr-only">Rank</span></th>
         <th scope="col">{SUBJECT[view]}</th>
@@ -255,8 +268,9 @@ export function AnswerRows({ answer, assets, onChange, filter }: {
       {thin.length > 0 && <tbody className="xp-thin">
         <tr className="xp-more xp-thin-divider"><td colSpan={columns}><div>{solid.length > 0
           ? <><span>Too few games (&lt;{MIN_GAMES}) · low confidence</span><Button variant="ghost" type="button" aria-expanded={thinOpen} onClick={() => setThinOpen(!thinOpen)}>{thinOpen ? "Hide" : "Show"} {thin.length}</Button></>
-          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Most played first.</span>}</div></td></tr>
+          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Sorted by {SORT_NAME[sort.key]}.</span>}</div></td></tr>
         {thinShown.map(row => line(row, null))}
+        {!thinOpen && !solid.length && thin.length > PAGE && <tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setThinOpen(true)}>Show {thin.length - PAGE} more</Button></td></tr>}
       </tbody>}
     </table>}
   </>;
@@ -268,8 +282,8 @@ function Head({ column, sort, onSort }: { column: Column; sort: Sort; onSort: (k
     <Tooltip label={column.tip}><button type="button" aria-pressed={on} data-ascending={on && sort.ascending || undefined} onClick={() => onSort(column.key)}>{column.label}</button></Tooltip></th>;
 }
 
-function ExcludeButton({ id, unit, onUnit, question, assets, onChange }: {
-  id: string; unit: boolean; onUnit: string | null; question: Question; assets: Assets; onChange: Act;
+function ExcludeButton({ id, unit, onUnit, question, assets, onChange, disabled }: {
+  id: string; unit: boolean; onUnit: string | null; question: Question; assets: Assets; onChange: Act; disabled?: boolean;
 }) {
   const full = !canExclude(question);
   const label = unit
@@ -277,8 +291,9 @@ function ExcludeButton({ id, unit, onUnit, question, assets, onChange }: {
     : onUnit ? `Boards without ${assetName(id, assets.items[id])} on ${assetName(onUnit, assets.champions[onUnit])}`
       : `Boards without ${assetName(id, assets.items[id])}`;
   const next = unit ? excludeUnit(question, id) : excludeItem(question, id, onUnit);
-  return <Tooltip label={full ? `Exclusions full (${MAX_EXCLUSIONS})` : label}>
-    <button type="button" className="xp-icon xp-exclude" aria-label={label} aria-disabled={full || undefined}
+  const blocked = disabled || full;
+  return <Tooltip label={blocked ? disabled ? "Loading the answer" : `Exclusions full (${MAX_EXCLUSIONS})` : label}>
+    <button type="button" className="xp-icon xp-exclude" aria-label={label} aria-disabled={blocked || undefined} disabled={disabled}
       onClick={() => { if (!full) onChange(next); }}><Ban size={14} aria-hidden /></button>
   </Tooltip>;
 }
@@ -302,7 +317,7 @@ function Range({ stats, scale }: { stats: Summary; scale: Scale }) {
 }
 
 /** One line per trait with every step side by side, so 4 and 6 of it read as one comparison. */
-function TraitRows({ rows, total, question, assets, onChange }: { rows: Row[]; total: Summary; question: Question; assets: Assets; onChange: Act }) {
+function TraitRows({ rows, total, question, assets, onChange, disabled }: { rows: Row[]; total: Summary; question: Question; assets: Assets; onChange: Act; disabled?: boolean }) {
   const groups = useMemo(() => {
     const byTrait = new Map<string, { at: number; stats: Summary }[]>();
     for (const { subject, stats } of rows) {
@@ -314,7 +329,7 @@ function TraitRows({ rows, total, question, assets, onChange }: { rows: Row[]; t
       return { id, steps: steps.sort((a, b) => a.at - b.at), best: Math.min(9, ...solid.map(step => step.stats.high)) };
     }).sort((a, b) => a.best - b.best || a.id.localeCompare(b.id));
   }, [rows, assets]);
-  return <div className="xp-traits">{groups.map(({ id, steps }) => {
+  return <div className="xp-traits" data-stale={disabled || undefined}>{groups.map(({ id, steps }) => {
     const name = assetName(id, assets.traits[id]);
     const asked = question.terms.find(term => term.kind === "trait" && term.id === id);
     const colors = assets.trait_colors[id] ?? [];
@@ -330,7 +345,7 @@ function TraitRows({ rows, total, question, assets, onChange }: { rows: Row[]; t
         const rating = verdict(stats, total);
         const on = asked?.kind === "trait" && asked.step?.at === at && !asked.step.up;
         return <Tooltip key={at} label={rating === "thin" ? `${label} ${name}: only ${stats.games} games` : `${label} ${name}: likely between ${place(stats.low)} and ${place(stats.high)}, top 4 ${percent(stats.top4)}`}>
-          <button type="button" className="xp-step" data-verdict={rating} aria-pressed={on} onClick={() => onChange(on && asked ? dropTerm(question, asked) : putTerm(question, traitTerm(id, at)))}>
+          <button type="button" className="xp-step" data-verdict={rating} aria-pressed={on} disabled={disabled} onClick={() => onChange(on && asked ? dropTerm(question, asked) : putTerm(question, traitTerm(id, at)))}>
             <span className="xp-step-break"><TraitHex tone={tone} className="xp-step-hex">{hex}</TraitHex>{suffix && <em>{suffix}</em>}</span>
             <strong>{place(stats.avg)}</strong><small>{count(stats.games)}</small>
           </button>

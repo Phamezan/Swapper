@@ -10,7 +10,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -29,6 +29,7 @@ const FAILED: Record<ExplorerFailure, string> = {
   refused: "MetaTFT refused the question. Its explorer may be closed to other apps for now.",
   changed: "MetaTFT answered in a form Swapper can't read. Its explorer has probably changed.",
   invalid: "Swapper couldn't put this question to MetaTFT. Remove a condition and try again.",
+  mismatch: "Stats sources disagree on patch or rank; try again shortly.",
 };
 
 type Focus = { kind: "unit" | "item"; id: string };
@@ -53,14 +54,14 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
-  const { answer, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
+  const { answer, pending, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
   const rankCounts = useRankCounts(question.patch, question.days);
   const { patches, loading: patchesLoading } = useExplorerPatches();
 
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => { setRowFilter(""); }, [view, subject?.id]);
   useEffect(() => {
-    if (!answer) { setTrail({ now: null, before: null }); return; }
+    if (!answer) return;
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
     setTrail(last => last.now?.key === now.key ? { ...last, now } : { now, before: last.now });
   }, [answer]);
@@ -97,6 +98,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   }
 
   function reset() {
+    setTrail({ now: null, before: null });
     setState(last => ({
       ...last,
       question: { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch },
@@ -110,11 +112,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     }
     if (hit.kind === "trait") return change(putTerm(question, traitTerm(hit.id, hit.at)));
     if (hit.kind === "level") return change(putTerm(question, levelTerm(hit.at)));
-    const target = resolveItemTarget(question, focus, state.target);
-    if (target.kind === "unit") {
-      const next = addItem(question, hit.id, target);
-      return change(next, focus?.kind === "unit" ? focus : { kind: "unit", id: target.id });
-    }
+    const target = hitItemTarget(hit) ?? { kind: "any" };
+    if (target.kind === "unit") return change(addItem(question, hit.id, target), target);
     return change(addItem(question, hit.id, target), { kind: "item", id: hit.id });
   }
 
@@ -134,6 +133,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
 
   const stats = answer && summarize(answer.total);
+  const resultAnswer = answer ?? pending;
+  const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
   const reportedRank = answer?.ranksUsed ?? question.rank;
   const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
   const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
@@ -215,24 +216,24 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
           {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
           {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
-          {answer && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
+          {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
           <div className="xp-result-head">
             <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
-            {answer && stats && !failure && view !== "teams" && <RowFilter view={view} value={rowFilter} onChange={setRowFilter} />}
+            {resultAnswer && resultStats && !failure && view !== "teams" && <RowFilter view={view} value={rowFilter} onChange={setRowFilter} />}
           </div>
           {view === "teams" ? <TftExplorerTeams assets={assets} question={question} /> : <>
             {failure ? null
-              : !answer ? <Skeleton label="Loading the answer" rows={9} height={44} />
-              : <div className="xp-result" data-busy={busy || undefined}>
-                {answer.stale && <Notice tone="warn" action={siteButton}>MetaTFT didn't answer. These numbers are from {dataAge(answer.fetchedAt)}.</Notice>}
-                {answer.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {rankLabel(answer.ranksUsed)}.</Notice>}
-                {!stats ? <>
+              : !resultAnswer ? <Skeleton label="Loading the answer" rows={9} height={44} />
+              : <div className="xp-result" data-busy={busy || undefined} data-loading={!answer || undefined}>
+                {answer?.stale && <Notice tone="warn" action={siteButton}>MetaTFT didn't answer. These numbers are from {dataAge(answer.fetchedAt)}.</Notice>}
+                {answer?.ranksUsed && <Notice tone="warn">Too few games at this rank, so MetaTFT answered for {rankLabel(answer.ranksUsed)}.</Notice>}
+                {!answer ? <AnswerRows key={resultAnswer.view + resultAnswer.subject} answer={resultAnswer} assets={assets} onChange={change} filter={rowFilter} disabled /> : !stats ? <>
                   <EmptyState title="No games match all of this" action={removeSuggestion && <Button variant="outline" type="button" className="xp-button" onClick={() => change(removeSuggestion.next)}>Remove {removeSuggestion.name}</Button>}>
                     Nobody finished a ranked game with this board at this rank in these days.
                   </EmptyState>
                 </> : <>
                   {stats.games < MIN_GAMES && <Notice tone="warn">Only {stats.games} {stats.games === 1 ? "game" : "games"} match. That is too few to call anything good or bad. Lower the rank, add days or drop a condition.</Notice>}
-                  <AnswerRows key={answer.view + answer.subject} answer={answer} assets={assets} onChange={change} filter={rowFilter} />
+                  <AnswerRows key={resultAnswer.view + resultAnswer.subject} answer={resultAnswer} assets={assets} onChange={change} filter={rowFilter} />
                 </>}
               </div>}
           </>}

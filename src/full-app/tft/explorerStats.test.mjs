@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, defaultSortAscending, MIN_GAMES, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
+import { compare, defaultSortAscending, MIN_GAMES, PAGE, pagedRows, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
 
 const times = (places, factor) => places.map(count => count * factor);
 const even = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -100,4 +100,25 @@ test("sorting reverses on Without and Delta, keeping missing values last", () =>
   assert.deepEqual(toggleSort({ key: "delta", ascending: true }, "games"), { key: "games", ascending: false });
   assert.equal(defaultSortAscending("without"), true);
   assert.equal(defaultSortAscending("share"), false);
+});
+
+test("low-confidence rows page and expand on their own", () => {
+  const solid = Array.from({ length: 80 }, (_, i) => `solid${i}`);
+  const thin = Array.from({ length: 80 }, (_, i) => `thin${i}`);
+  assert.equal(PAGE, 40);
+
+  // Both groups: thin stays hidden until opened, then shows all of them even if solid is still paged.
+  const bothClosed = pagedRows(solid, thin, false, false);
+  assert.deepEqual([bothClosed.solid.length, bothClosed.thin.length], [40, 0]);
+  const thinOnlyOpen = pagedRows(solid, thin, false, true);
+  assert.deepEqual([thinOnlyOpen.solid.length, thinOnlyOpen.thin.length], [40, 80]);
+  const solidAll = pagedRows(solid, thin, true, false);
+  assert.deepEqual([solidAll.solid.length, solidAll.thin.length], [80, 0]);
+
+  // Only thin groups: the first page shows, and expanding belongs to the thin group alone.
+  const thinOnly = pagedRows([], thin, false, false);
+  assert.deepEqual([thinOnly.solid.length, thinOnly.thin.length], [0, 40]);
+  assert.equal(pagedRows([], thin, true, false).thin.length, 40);
+  const thinExpanded = pagedRows([], thin, false, true);
+  assert.deepEqual([thinExpanded.solid.length, thinExpanded.thin.length], [0, 80]);
 });

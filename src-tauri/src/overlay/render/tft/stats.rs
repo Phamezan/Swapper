@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 
 pub(super) const DAYS: [u8; 3] = [1, 3, 7];
+/// Matches `MIN_GAMES` in `src/full-app/tft/explorerStats.ts`.
 pub(super) const THIN_FLOOR: u64 = 100;
 pub(super) const BETTER_COLOR: u32 = 0xff52d7c1;
 pub(super) const GOOD_COLOR: u32 = 0xff9ae5d6;
@@ -549,18 +550,22 @@ impl Explorer {
                 if idx >= q.units.len() {
                     return;
                 }
-                if let Some(existing) = q.units.iter().position(|u| u.id == id) {
-                    q.active = existing;
-                } else {
-                    let old_id = q.units[idx].id.clone();
-                    q.exclusions.retain(|e| {
-                        !(e.is_unit && e.id == id)
-                            && e.on_unit.as_deref() != Some(old_id.as_str())
-                    });
-                    let stars = q.units[idx].stars;
-                    let full = q.units[idx].full;
-                    q.units[idx] = UnitTerm::new(id, stars, full);
-                    q.active = idx;
+                // Same-unit and already-present replacements are no-ops, as in `replaceUnit` (explorerQuery.ts).
+                if q.units[idx].id == id || q.units.iter().any(|u| u.id == id) {
+                    return;
+                }
+                let old_id = q.units[idx].id.clone();
+                q.exclusions.retain(|e| {
+                    !(e.is_unit && e.id == id)
+                        && e.on_unit.as_deref() != Some(old_id.as_str())
+                });
+                // Keep star level, three-item filter and held items, as `replaceUnit` in explorerQuery.ts does.
+                q.units[idx].id = id;
+                q.active = idx;
+                if q.units[idx].items.len() >= MAX_ITEMS
+                    && matches!(q.view, View::Items | View::Builds)
+                {
+                    q.view = View::Units;
                 }
             }
             Edit::FocusUnit(idx) => {
@@ -582,6 +587,7 @@ impl Explorer {
                 if idx >= q.units.len() {
                     return;
                 }
+                let active_id = q.units.get(q.active).map(|u| u.id.clone());
                 let removed = q.units.remove(idx);
                 q.exclusions
                     .retain(|e| e.on_unit.as_deref() != Some(removed.id.as_str()));
@@ -591,9 +597,11 @@ impl Explorer {
                         q.view = if q.board_items.is_empty() { View::Units } else { View::Holders };
                     }
                 } else {
-                    if q.active >= q.units.len() {
-                        q.active = q.units.len() - 1;
-                    }
+                    // Track the active unit by identity, not index (desktop keeps focus on the term).
+                    q.active = active_id
+                        .as_deref()
+                        .and_then(|id| q.units.iter().position(|u| u.id == id))
+                        .unwrap_or_else(|| q.active.min(q.units.len() - 1));
                     if q.units[q.active].items.len() >= MAX_ITEMS
                         && matches!(q.view, View::Items | View::Builds)
                     {
@@ -726,18 +734,23 @@ impl Explorer {
                     q.board_items.remove(idx);
                 }
             }
+            // Mirrors the Holders row action in `src/full-app/tft/TftExplorerAnswer.tsx`:
+            // move only the selected board item onto the holder, keeping the rest as conditions.
             Edit::AssignBoardItemsToUnit(unit_id) => {
-                let items: Vec<_> = q.board_items.drain(..).take(MAX_ITEMS).collect();
-                let idx = if let Some(pos) = q.units.iter().position(|u| u.id == unit_id) {
-                    for item in items {
-                        if q.units[pos].items.len() < MAX_ITEMS {
-                            q.units[pos].items.push(item);
-                        }
-                    }
+                if q.board_items.is_empty() {
+                    return;
+                }
+                let existing = q.units.iter().position(|u| u.id == unit_id);
+                if existing.is_some_and(|pos| q.units[pos].items.len() >= MAX_ITEMS) {
+                    return;
+                }
+                let item = q.board_items.remove(0);
+                let idx = if let Some(pos) = existing {
+                    q.units[pos].items.push(item);
                     pos
                 } else {
                     let mut u = UnitTerm::new(unit_id, None, false);
-                    u.items = items;
+                    u.items = vec![item];
                     q.units.push(u);
                     q.units.len() - 1
                 };
@@ -868,6 +881,7 @@ pub(super) fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
 
 impl Report {
     fn new(q: &Question, total: Answer, answer: Answer) -> Response {
+        // Mirrors `answersAgree` in `src/full-app/tft/explorerQuery.ts`.
         if total.patch != answer.patch || total.ranks_used != answer.ranks_used {
             return Err(Failure::Changed);
         }
@@ -882,11 +896,6 @@ impl Report {
                 rows: vec![],
             });
         }
-        let floor = if q.view == View::Builds {
-            games.div_ceil(THIN_FLOOR).max(THIN_FLOOR)
-        } else {
-            THIN_FLOOR
-        };
         let mut rows: Vec<_> = answer
             .rows
             .into_iter()
@@ -901,7 +910,7 @@ impl Report {
                 }));
                 let rest = (m >= THIN_FLOOR).then_some(b);
                 let change = rest.map(|r| a - r);
-                let verdict = if n < floor {
+                let verdict = if n < THIN_FLOOR {
                     Verdict::Thin
                 } else if rest.is_none()
                     || (a - b).abs() <= 2.576 * (v / n as f64 + w / m as f64).sqrt()
@@ -1334,7 +1343,7 @@ fn matches_explorer_fixture() {
         .rows
         .iter()
         .filter(|r| r.verdict != Verdict::Thin)
-        .all(|r| r.games >= builds.games.div_ceil(100)));
+        .all(|r| r.games >= THIN_FLOOR));
     q.units[0].items = vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()];
     assert!(fixture(&q).rows.iter().all(|row| row.ids.len() == 1));
     q.units[0].items.clear();
@@ -1842,4 +1851,104 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     assert!(exp.sort.is_some());
     exp.edit(Edit::Undo);
     assert_eq!(exp.sort, None);
+}
+
+#[test]
+fn assign_holder_moves_only_selected_board_item() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddBoardItem("A".into()));
+    s.edit(Edit::AddBoardItem("B".into()));
+    s.edit(Edit::AddBoardItem("C".into()));
+    assert_eq!(s.question.view, View::Holders);
+    s.edit(Edit::AssignBoardItemsToUnit("u".into()));
+    assert_eq!(s.question.units.len(), 1);
+    assert_eq!(s.question.units[0].id, "u");
+    assert_eq!(s.question.units[0].items, ["A"]);
+    assert_eq!(s.question.board_items, ["B", "C"]);
+    assert_eq!(s.question.active, 0);
+}
+
+#[test]
+fn replace_unit_keeps_equipment_and_remove_tracks_active_unit() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), Some(2)));
+    s.edit(Edit::AddItems(0, vec!["x".into()]));
+    s.edit(Edit::ReplaceUnit(0, "b".into()));
+    assert_eq!(s.question.units[0].id, "b");
+    assert_eq!(s.question.units[0].items, ["x"]);
+    assert_eq!(s.question.units[0].stars, Some(2));
+    assert!(s.question.units[0].full);
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), None));
+    s.edit(Edit::AddUnit("b".into(), None));
+    s.edit(Edit::AddUnit("c".into(), None));
+    s.edit(Edit::FocusUnit(1));
+    assert_eq!(s.question.active_unit().unwrap().id, "b");
+    s.edit(Edit::RemoveUnit(0));
+    assert_eq!(s.question.active_unit().unwrap().id, "b");
+    assert_eq!(s.question.active, 0);
+}
+
+#[test]
+fn builds_use_the_same_confidence_floor_as_desktop() {
+    use crate::tft::explorer::{Answer, Row};
+    let mut q = Question::for_unit("DA_Kayle19", Some(2));
+    q.view = View::Builds;
+    let total = Answer {
+        rows: vec![Row { key: None, places: [12500; 8] }],
+        patch: Some("19.2".into()),
+        ranks_used: None,
+        fetched_at: 0,
+        stale: false,
+    };
+    let answer = Answer {
+        rows: vec![Row {
+            key: Some("DA_Kayle19&A|B|C".into()),
+            places: [120, 0, 0, 0, 0, 0, 0, 0],
+        }],
+        patch: Some("19.2".into()),
+        ranks_used: None,
+        fetched_at: 0,
+        stale: false,
+    };
+    let report = Report::new(&q, total, answer).unwrap();
+    assert_eq!(report.rows.len(), 1);
+    assert_eq!(report.rows[0].games, 120);
+    assert_ne!(report.rows[0].verdict, Verdict::Thin);
+}
+
+#[test]
+fn assign_holder_refuses_full_holder_and_keeps_board_item() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("u".into(), Some(2)));
+    s.edit(Edit::AddItems(0, vec!["a".into(), "b".into(), "c".into()]));
+    s.edit(Edit::AddBoardItem("d".into()));
+    let before = s.question.clone();
+    s.edit(Edit::AssignBoardItemsToUnit("u".into()));
+    assert_eq!(s.question, before);
+    assert_eq!(s.question.units[0].items, ["a", "b", "c"]);
+    assert_eq!(s.question.board_items, ["d"]);
+}
+
+#[test]
+fn replace_unit_ignores_same_or_present_and_leaves_full_holder_off_builds() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), Some(2)));
+    s.edit(Edit::AddUnit("b".into(), None));
+    s.edit(Edit::FocusUnit(1));
+    let before = s.question.clone();
+    s.edit(Edit::ReplaceUnit(1, "a".into()));
+    assert_eq!(s.question, before);
+    s.edit(Edit::ReplaceUnit(1, "b".into()));
+    assert_eq!(s.question, before);
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), Some(2)));
+    s.edit(Edit::AddItems(0, vec!["x".into(), "y".into(), "z".into()]));
+    s.edit(Edit::View(View::Items));
+    s.edit(Edit::ReplaceUnit(0, "c".into()));
+    assert_eq!(s.question.units[0].id, "c");
+    assert_eq!(s.question.units[0].items, ["x", "y", "z"]);
+    assert_eq!(s.question.view, View::Units);
 }

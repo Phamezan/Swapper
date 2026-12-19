@@ -884,21 +884,28 @@ impl Canvas<'_> {
         };
         self.wash([2,y,414,38], rgb, alpha | rgb, true)?;
         self.fill([416,y,3,38], color)?;
-        if (!unit || can_add_unit) && self.hit([10, y, 378, 38], Explore(edit)) {
-            self.pane([10, y, 378, 38], 3, HOVER, None)?;
-        }
-        self.fill([13, y + 37, 400, 1], LINE)?;
-        let mut ids = row.ids.clone();
+        // Build rows show held items as static icons; each other icon adds only that item
+        // (mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`).
+        let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
         if q.view == View::Builds {
             if let Some(u) = q.active_unit() {
                 if u.items.len() == 1 {
-                    ids.insert(0, u.items[0].clone());
+                    ids.insert(0, (u.items[0].clone(), true));
                 }
             }
         }
-        for (i, item) in ids.iter().enumerate() {
+        let row_left = if q.view == View::Builds && ids.len() > 1 {
+            13 + ids.len() as i32 * 30
+        } else {
+            10
+        };
+        if (!unit || can_add_unit) && self.hit([row_left, y, 388 - row_left, 38], Explore(edit)) {
+            self.pane([row_left, y, 378 - (row_left - 10), 38], 3, HOVER, None)?;
+        }
+        self.fill([13, y + 37, 400, 1], LINE)?;
+        for (i, (item, held)) in ids.iter().enumerate() {
             let b = [13 + i as i32 * 30, y + 7, 24, 24];
-            if ids.len() > 1 {
+            if !held && ids.len() > 1 {
                 self.hit(b, BuildItem(item.clone(), row.ids.clone()));
             }
             self.icon(b, item)?;

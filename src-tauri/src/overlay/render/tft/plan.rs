@@ -835,9 +835,10 @@ impl Panel {
                 }
                 self.tools.edit(edit);
             }
-            BuildItem(_, items) => {
+            // One build icon adds only that item; mirrors the build row icons in `TftExplorerAnswer.tsx`.
+            BuildItem(item, _) => {
                 let idx = self.stats.question.active;
-                self.act(Explore(super::stats::Edit::AddItems(idx, items)), None, false);
+                self.act(Explore(super::stats::Edit::AddItems(idx, vec![item])), None, false);
             }
             FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
@@ -1152,6 +1153,16 @@ mod tests {
             .unwrap(),
         );
         assert_eq!(p.carousel(), ["z", "a", "z"]);
+    }
+
+    #[test]
+    fn build_item_click_adds_only_clicked_item() {
+        use super::super::stats::Edit;
+        let mut p = Panel::default();
+        p.act(Explore(Edit::AddUnit("u".into(), Some(2))), None, false);
+        p.act(Explore(Edit::AddItems(0, vec!["a".into()])), None, false);
+        p.act(BuildItem("b".into(), vec!["b".into(), "c".into()]), None, false);
+        assert_eq!(p.stats.question.units[0].items, ["a", "b"]);
     }
 
     #[test]
