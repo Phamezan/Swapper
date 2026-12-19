@@ -48,6 +48,7 @@ function createHarness(commands = {}) {
       },
     },
     "./comboTextModel": comboTextModel,
+    "./ui/Tooltip": { Tooltip: "tooltip" },
     "./combo-text.css": {},
     "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
     "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
@@ -118,7 +119,9 @@ test("ComboText renders owner portrait, spell icon, key, keeps punctuation attac
   const spells = nodes.filter(n => n.props?.className === "ct-spell");
   assert.equal(spells.length, 2);
   assert.equal(spells[0].props["aria-label"], "Milio E");
-  assert.equal(spells[0].props.title, "Milio E: Warm Hugs");
+  assert.equal(spells[0].props.title, undefined, "no native title tooltip");
+  assert.equal(spells[0].props.tabIndex, 0, "spell chip is keyboard focusable");
+  assert.deepEqual(nodes.filter(n => n.type === "tooltip").map(n => n.props.label), ["Milio E: Warm Hugs", "Milio E: Warm Hugs"]);
   assert.ok(nodes.some(n => n.type === "img" && n.props?.className === "ct-icon" && n.props.src === "data:image/png;base64,milioE"));
   assert.ok(nodes.some(n => n.type === "champ-icon" && n.props?.id === 902));
   assert.ok(nodes.some(n => n.props?.className === "ct-nowrap" && textOf(n).endsWith(",")));
@@ -142,8 +145,8 @@ test("ComboText falls back to key letter without a broken image when ability ico
   const fallbacks = nodes.filter(n => n.props?.className === "ct-icon-fallback");
   assert.deepEqual(fallbacks.map(textOf), ["W", "Q"]);
   const spells = nodes.filter(n => n.props?.className === "ct-spell");
-  assert.equal(spells[0].props.title, "Thresh W: Dark Passage");
-  assert.equal(spells[1].props.title, "Thresh Q");
+  assert.deepEqual(nodes.filter(n => n.type === "tooltip").map(n => n.props.label), ["Thresh W: Dark Passage", "Thresh Q"]);
+  assert.deepEqual(spells.map(s => s.props["aria-label"]), ["Thresh W", "Thresh Q"]);
 });
 
 test("ComboText handles an unknown champion without throwing or rendering a broken image", async () => {

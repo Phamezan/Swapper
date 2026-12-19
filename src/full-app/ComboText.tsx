@@ -5,6 +5,7 @@ import { loadIcon } from "../runes/iconLoader";
 import { useRetryableSource, useRetry } from "../lib/retryReact";
 import type { ComboAbilityKey, ComboChainStep } from "./compsModel";
 import { comboTextChampionIds, parseComboText } from "./comboTextModel";
+import { Tooltip } from "./ui/Tooltip";
 import "./combo-text.css";
 
 export type AbilitySummary = { key: string; name: string; icon: string | null };
@@ -100,19 +101,21 @@ function SpellChip({
   const label = `${championName} ${abilityKey}`;
   const title = ability?.name ? `${label}: ${ability.name}` : label;
 
-  return <span className="ct-spell" role="img" aria-label={label} title={title}>
-    <span className="ct-face" aria-hidden="true">
-      <ChampionIcon id={championId} mode="desktop" />
+  return <Tooltip label={title}>
+    <span className="ct-spell" role="img" aria-label={label} tabIndex={0}>
+      <span className="ct-face" aria-hidden="true">
+        <ChampionIcon id={championId} mode="desktop" />
+      </span>
+      {img.src ? (
+        <>
+          <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} onLoad={img.onLoad} />
+          <b className="ct-key" aria-hidden="true">{abilityKey}</b>
+        </>
+      ) : (
+        <span className="ct-icon-fallback" aria-hidden="true">{abilityKey}</span>
+      )}
     </span>
-    {img.src ? (
-      <>
-        <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} onLoad={img.onLoad} />
-        <b className="ct-key" aria-hidden="true">{abilityKey}</b>
-      </>
-    ) : (
-      <span className="ct-icon-fallback" aria-hidden="true">{abilityKey}</span>
-    )}
-  </span>;
+  </Tooltip>;
 }
 
 /** Renders tokenized combo text with inline champion-portrait + ability-icon tags (version A). */

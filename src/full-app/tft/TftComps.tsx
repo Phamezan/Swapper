@@ -352,12 +352,20 @@ export default function TftComps() {
     const scroller = root.current?.closest("main");
     if (next) listScroll.current = scroller?.scrollTop ?? 0;
     const findBoard = () => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(comp.id)}"]`);
+    const findCompControl = () => {
+      const node = root.current;
+      if (!node) return null;
+      const id = CSS.escape(comp.id);
+      const group = findBoard()?.closest<HTMLElement>("[data-tft-group]") ?? node.querySelector<HTMLElement>(`[data-tft-group="${id}"]`);
+      const selector = ".tft-open-card, .tft-chip, .tft-chip-lead, .tft-guide-row";
+      if (group?.matches(selector)) return group;
+      return group?.querySelector<HTMLElement>(selector) ?? node.querySelector<HTMLElement>(`[data-tft-row="${id}"]`);
+    };
     const update = () => {
       returnBoardId.current = next ? null : comp.id;
       flushSync(() => setSelected(next));
       if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
-      const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
-        : findBoard()?.closest(".tft-card")?.querySelector<HTMLElement>(".tft-open-card");
+      const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]") : findCompControl();
       focus?.focus({ preventScroll: true });
     };
 

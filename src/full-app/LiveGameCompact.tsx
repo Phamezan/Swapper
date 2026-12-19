@@ -93,10 +93,12 @@ function Card() {
                       {side === "blue" ? "Blue team" : "Red team"}
                     </span>
                     {avgLabel && (
-                      <span className="lgc-team-avg" title={`Team average: ${summary.averageTier} ${summary.averageDivision}`.trim()}>
-                        <RankCrest tier={crestSlug(summary.averageTier)} size={15} mode="desktop" />
-                        <span>Avg {avgLabel}</span>
-                      </span>
+                      <Tooltip label={`Team average: ${summary.averageTier} ${summary.averageDivision}`.trim()}>
+                        <span className="lgc-team-avg" tabIndex={0}>
+                          <RankCrest tier={crestSlug(summary.averageTier)} size={15} mode="desktop" />
+                          <span>Avg {avgLabel}</span>
+                        </span>
+                      </Tooltip>
                     )}
                   </div>
                   <ol>

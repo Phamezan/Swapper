@@ -12,6 +12,11 @@
   min-height: 1.6em;
   margin: 0 1px;
 }
+.ct-spell:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 .ct-face {
   position: relative;
   z-index: 1;

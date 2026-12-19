@@ -593,7 +593,7 @@ function AbilityBadge({ championId, ability, skill }: { championId: number; abil
 function SkillOrderGrid({ order, abilities }: { order: string; abilities: Ability[] }) {
   return <div className="cs-skill-grid" role="table" aria-label={`Skill order by level: ${order.split("").join(" ")}`}>
     {skillGrid(order).map(row => <div className="cs-skill-row" role="row" key={row.skill}>
-      <Tooltip label={abilities.find(ability => ability.key === row.skill)?.name}><span role="rowheader" className={row.skill === "R" ? "is-ultimate" : ""}>{row.skill}</span></Tooltip>
+      <Tooltip label={abilities.find(ability => ability.key === row.skill)?.name}><span role="rowheader" tabIndex={0} className={row.skill === "R" ? "is-ultimate" : ""}>{row.skill}</span></Tooltip>
       {row.cells.map((level, index) => <b role="cell" key={index} className={level ? `is-filled${row.skill === "R" ? " is-ultimate" : ""}` : ""}>{level ?? ""}</b>)}
     </div>)}
   </div>;
