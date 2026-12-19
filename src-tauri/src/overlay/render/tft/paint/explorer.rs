@@ -637,7 +637,7 @@ impl Canvas<'_> {
                                     rows.push(FlyoutRow {
                                         icon: Some(id.clone()),
                                         label: hit.name,
-                                        action: Explore(Edit::Exclude(id, true)),
+                                        action: Explore(Edit::Exclude(id, true, None)),
                                         selected: false,
                                     });
                                 }
@@ -646,7 +646,7 @@ impl Canvas<'_> {
                                     rows.push(FlyoutRow {
                                         icon: Some(id.clone()),
                                         label: hit.name,
-                                        action: Explore(Edit::Exclude(id, false)),
+                                        action: Explore(Edit::Exclude(id, false, None)),
                                         selected: false,
                                     });
                                 }
@@ -1186,6 +1186,22 @@ impl Canvas<'_> {
         } else {
             Edit::AddItems(q.active, row.ids.clone())
         };
+        // Mirrors `excludeRow` in `src/full-app/tft/explorerQuery.ts`: a Holders row
+        // excludes the subject item on that holder, not the champion.
+        let holder_subject = (view == View::Holders)
+            .then(|| q.board_items.first().cloned())
+            .flatten();
+        let holder_blocked = holder_subject
+            .as_ref()
+            .is_some_and(|item| stats::holder_carries_item(q, id, item));
+        let exclude_action = match &holder_subject {
+            Some(item) => (!holder_blocked && can_exclude)
+                .then(|| Explore(Edit::Exclude(item.clone(), false, Some(id.clone())))),
+            None if can_exclude && !trait_row && !level_row => {
+                Some(Explore(Edit::Exclude(id.clone(), unit, None)))
+            }
+            None => None,
+        };
         let rgb = color & 0xffffff;
         let alpha = match row.verdict {
             Verdict::Thin => 0x08000000,
@@ -1285,9 +1301,9 @@ impl Canvas<'_> {
                     false,
                 )?;
             }
-            if can_exclude && !trait_row && !level_row {
+            if let Some(action) = &exclude_action {
                 let b = [RIGHT_X + 438, y + 2, 22, 28];
-                let hot = self.hit(b, Explore(Edit::Exclude(id.clone(), unit)));
+                let hot = self.hit(b, action.clone());
                 if hot { self.slab(b, 4, HOVER, None)?; }
                 self.glyph([RIGHT_X + 443, y + 10, 12, 12], Glyph::Exclude, MUTED)?;
             }
@@ -1344,9 +1360,9 @@ impl Canvas<'_> {
         let add_hot = self.hit(add_b, Explore(edit.clone()));
         if add_hot { self.pane(add_b, 4, HOVER, None)?; }
         self.label(add_b, "Add filter", 12, if add_hot { SAGE } else { SAGE_INK }, true)?;
-        if can_exclude && !trait_row && !level_row {
+        if let Some(action) = &exclude_action {
             let ex_b = [RIGHT_X + 402, sy + 16, 82, 28];
-            let ex_hot = self.hit(ex_b, Explore(Edit::Exclude(id.clone(), unit)));
+            let ex_hot = self.hit(ex_b, action.clone());
             if ex_hot { self.pane(ex_b, 4, HOVER, None)?; }
             self.label(ex_b, "Exclude", 12, if ex_hot { SAGE } else { MUTED }, true)?;
         }

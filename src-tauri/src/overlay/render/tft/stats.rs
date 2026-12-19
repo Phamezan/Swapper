@@ -159,6 +159,16 @@ pub(super) fn dim_color(color: u32) -> u32 {
     0xff00_0000 | (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
 }
 
+/// True when the question already requires this holder to carry the item,
+/// so excluding the item from that holder only removes an extra copy.
+/// Mirrors `holderCarriesItem` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn holder_carries_item(q: &Question, unit_id: &str, item_id: &str) -> bool {
+    q.units
+        .iter()
+        .find(|u| u.id == unit_id)
+        .is_some_and(|u| u.items.iter().any(|item| item == item_id))
+}
+
 pub(super) const MAX_UNITS: usize = 5;
 /// Matches `SLOTS` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) const MAX_ITEMS: usize = 3;
@@ -336,7 +346,8 @@ pub(super) enum Edit {
     AddBoardItem(String),
     RemoveBoardItem(usize),
     AssignBoardItemsToUnit(String),
-    Exclude(String, bool),
+    /// `is_unit` excludes a champion; otherwise `on_unit` scopes an item exclusion to that holder.
+    Exclude(String, bool, Option<String>),
     ClearExclusion(usize),
     ClearExclusions,
     View(View),
@@ -839,9 +850,13 @@ impl Explorer {
             Edit::ClearExclusions => {
                 q.exclusions.clear();
             }
-            Edit::Exclude(id, is_unit) => {
+            Edit::Exclude(id, is_unit, on_unit) => {
                 if q.exclusions.len() < MAX_EXCLUSIONS {
-                    let on_unit = (!is_unit).then(|| q.active_unit().map(|u| u.id.clone())).flatten();
+                    let on_unit = if is_unit {
+                        None
+                    } else {
+                        on_unit.or_else(|| q.active_unit().map(|u| u.id.clone()))
+                    };
                     let ex = Exclusion { id, is_unit, on_unit };
                     if !q.exclusions.contains(&ex) {
                         q.exclusions.push(ex);
@@ -1892,7 +1907,7 @@ fn duplicate_items_and_exclusions() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddItems(0, vec!["A".into(), "A".into()]));
-    s.edit(Edit::Exclude("A".into(), false));
+    s.edit(Edit::Exclude("A".into(), false, None));
     let params = s.question.request(true).params;
     assert_eq!(params.len(), 5);
     assert_eq!(params[3].1, "DA_Kayle19-1&A-2");
@@ -2301,8 +2316,8 @@ fn clear_exclusions_supports_undo_and_preserves_units() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddUnit("DA_Sona19".into(), None));
-    s.edit(Edit::Exclude("A".into(), false));
-    s.edit(Edit::Exclude("B".into(), false));
+    s.edit(Edit::Exclude("A".into(), false, None));
+    s.edit(Edit::Exclude("B".into(), false, None));
     assert_eq!(s.question.exclusions.len(), 2);
     s.edit(Edit::ClearExclusions);
     assert!(s.question.exclusions.is_empty());
@@ -2468,6 +2483,34 @@ fn assign_holder_moves_only_selected_board_item() {
     assert_eq!(s.question.units[0].items, ["A"]);
     assert_eq!(s.question.board_items, ["B", "C"]);
     assert_eq!(s.question.active, 0);
+}
+
+#[test]
+fn holders_row_excludes_item_on_that_holder_only() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddBoardItem("DA_GuinsoosRageblade".into()));
+    assert_eq!(s.question.view, View::Holders);
+    let holder = "DA_Kayle19";
+    s.edit(Edit::Exclude(
+        "DA_GuinsoosRageblade".into(),
+        false,
+        Some(holder.into()),
+    ));
+    assert_eq!(
+        s.question.exclusions,
+        vec![Exclusion {
+            id: "DA_GuinsoosRageblade".into(),
+            is_unit: false,
+            on_unit: Some(holder.into()),
+        }]
+    );
+    let params = s.question.request(false).params;
+    assert!(params.contains(&(
+        "unit_item_unique".into(),
+        format!("!{holder}-1&DA_GuinsoosRageblade-1"),
+    )));
+    assert!(!params.contains(&("unit_unique".into(), format!("!{holder}-1"))));
+    assert!(!params.iter().any(|(key, value)| key == "item_unique" && value.starts_with('!')));
 }
 
 #[test]
@@ -2708,7 +2751,7 @@ fn item_slots_add_and_remove_keeping_held_logic() {
     assert_eq!(s.question.units[0].items, ["DA_GuinsoosRageblade"]);
     s.edit(Edit::AddItems(0, vec!["DA_JeweledGauntlet".into()]));
     assert_eq!(s.question.units[0].items.len(), 2);
-    s.edit(Edit::Exclude("DA_JeweledGauntlet".into(), false));
+    s.edit(Edit::Exclude("DA_JeweledGauntlet".into(), false, None));
     assert!(s.question.exclusions.iter().any(|e| e.id == "DA_JeweledGauntlet"));
     s.edit(Edit::RemoveItem(0, 1));
     assert_eq!(s.question.units[0].items, ["DA_GuinsoosRageblade"]);

@@ -372,7 +372,7 @@ impl Canvas<'_> {
                 | stats::Edit::AddTrait(id, _)
                 | stats::Edit::AddBoardItem(id)
                 | stats::Edit::AssignBoardItemsToUnit(id)
-                | stats::Edit::Exclude(id, _),
+                | stats::Edit::Exclude(id, _, _),
             )) => id,
             Some(Explore(stats::Edit::ClearExclusion(i))) => {
                 let Some(ex) = p.stats.question.exclusions.get(*i) else { return Ok(()) };

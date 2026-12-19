@@ -759,7 +759,7 @@ fn stand_in() {
             p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("two-items-{scale}-{opacity}"), &r, &p);
-            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(_, false)))).unwrap().1.clone();
+            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(_, false, _)))).unwrap().1.clone();
             click(&r, &mut input, &mut p, game, exclude);
             p.stats.result = None;
             show(&mut r, &mut p, &mut input, game);
