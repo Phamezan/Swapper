@@ -201,14 +201,7 @@ impl Canvas<'_> {
                 _ => hit.name.clone(),
             };
             self.text([x + 43, y, w - 130, 38], &label, 14, true, color, false)?;
-            let tag = match hit.kind {
-                SearchKind::Unit if capped => "5/5 full",
-                SearchKind::Unit => "Unit",
-                SearchKind::Trait => "Trait",
-                SearchKind::Item if !q.units.is_empty() && p.stats.item_target(self.emblem(&hit.id)) == ItemTarget::Any => "Any unit",
-                SearchKind::Item => "Item",
-                SearchKind::Level => "Level",
-            };
+            let tag = if capped { "5/5 full" } else { hit.kind.label() };
             self.badge([x + w - 75, y+9, 70, 20], tag, None, if capped { GOLD } else if hit.kind == SearchKind::Unit { color } else { MUTED })?;
             y += 38;
         }

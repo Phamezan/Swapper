@@ -298,6 +298,7 @@ export function QuestionLine({ question, against, assets }: { question: Question
 
 // ---------- Search ----------
 
+// Mirrors SearchKind::label in src-tauri/src/overlay/render/tft/stats.rs.
 const HIT_KIND: Record<Hit["kind"], string> = { unit: "Unit", item: "Item", trait: "Trait", level: "Level" };
 
 function hitDetail(hit: Hit, assets: Assets, holder: string | null) {
