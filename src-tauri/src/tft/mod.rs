@@ -519,7 +519,7 @@ where
         .load_entry(root, refresh, now_secs, async {
             let comps = fetch.await?;
             history::record(root, Source::LaCasita, &comps, now_secs);
-            Ok(comps)
+            Ok::<_, E>(comps)
         })
         .await?;
     apply_casita_details(root, &mut entry.data);
@@ -586,7 +586,7 @@ where
         .load_entry(root, refresh, now_secs, async {
             let (comps, tips, champion_items) = fetch.await?;
             history::record(root, Source::Bamboo, &comps, now_secs);
-            Ok(BambooData { comps, tips, champion_items })
+            Ok::<_, E>(BambooData { comps, tips, champion_items })
         })
         .await?;
     history::apply(root, Source::Bamboo, &mut entry.data.comps, now_secs);

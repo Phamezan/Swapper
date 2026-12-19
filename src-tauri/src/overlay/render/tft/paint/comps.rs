@@ -379,7 +379,7 @@ impl Canvas<'_> {
         let limit = total_rows.saturating_sub(available_rows);
         let start = self.panel.item_start_offset.min(limit);
         let visible_rows = total_rows.min(available_rows);
-        let region_h = (visible_rows * (cell + gap) + 4).max(1) as i32;
+        let region_h = (visible_rows as i32 * (cell + gap) + 4).max(1);
         let _ = self.hit([2, cy, width - 4, region_h], DrawerScroll(limit));
         if limit != 0 {
             let track = self.height - cy - 8;
