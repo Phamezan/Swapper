@@ -7,7 +7,7 @@ import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addUnit, applyBuild, assignHolder, breakpointLabel, buildMatchesItemType, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, itemTypeMatches, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm,
+  addRowFilter, addUnit, assignHolder, breakpointLabel, canExclude, dropTerm, excludeRow, holdItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowMatchesItemType, rowSearchText, rowSubject, SLOTS, traitTerm,
   type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
 import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
@@ -160,15 +160,6 @@ function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSu
   </CardTip>;
 }
 
-function rowSearchText(row: Row, assets: Assets): string {
-  const subject = row.subject;
-  if (subject.kind === "build") return subject.items.map(id => assetName(id, assets.items[id])).join(" ");
-  if (subject.kind === "level") return `level ${subject.at}`;
-  if (subject.kind === "trait") return `${assetName(subject.id, assets.traits[subject.id])} ${breakpointLabel(subject.id, subject.at, assets)}`;
-  const table = subject.kind === "unit" ? assets.champions : assets.items;
-  return assetName(subject.id, table[subject.id]);
-}
-
 function familyArt(key: ItemType, assets: Assets): { src: string; alt: string; round?: boolean } | null {
   if (key === "All") return null;
   if (key === "Artifacts") return { src: "/tft-sources/AnvilArtifact.webp", alt: "" };
@@ -227,10 +218,8 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   const search = filter.trim().toLowerCase();
   const filtered = useMemo(() => rows.filter(row =>
     row.stats.games >= minGames
-    && (!search || rowSearchText(row, assets).toLowerCase().includes(search))
-    && (itemType === "All"
-      || (row.subject.kind === "item" && itemTypeMatches(row.subject.id, itemType, assets))
-      || (row.subject.kind === "build" && buildMatchesItemType(row.subject.items, itemType, assets)))),
+    && (!search || rowSearchText(row.subject, assets).toLowerCase().includes(search))
+    && rowMatchesItemType(row.subject, itemType, assets)),
   [rows, search, itemType, assets, minGames]);
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
@@ -254,15 +243,9 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
 
   const addRow = (row: Row) => {
     if (disabled) return;
-    if (row.subject.kind === "build") return onChange(applyBuild(question, subject, row.subject.items));
-    if (row.subject.kind === "item") {
-      if (view === "items") return onChange(holdItem(question, subject, row.subject.id));
-      if (view === "holders") return onChange(assignHolder(question, row.subject.id, subject), { kind: "unit", id: row.subject.id });
-      return onChange(putTerm(question, itemTerm(row.subject.id)));
-    }
-    if (row.subject.kind === "unit") return onChange(addUnit(question, row.subject.id));
-    if (row.subject.kind === "level") return onChange(putTerm(question, levelTerm(row.subject.at)));
-    if (row.subject.kind === "trait") return onChange(putTerm(question, traitTerm(row.subject.id, row.subject.at)));
+    const next = addRowFilter(question, view, subject, row.subject);
+    if (next === question) return;
+    onChange(next, view === "holders" && row.subject.kind === "unit" ? { kind: "unit", id: row.subject.id } : undefined);
   };
 
   const line = (row: Row) => {
@@ -277,6 +260,18 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     const open = openRow === row.key;
     const detailId = `xp-detail-${view}-${row.key.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
     const freq = frequencyShare(stats.games, maxGames);
+    const subjectOfRow = row.subject;
+    const holderId = view === "holders" && subjectOfRow.kind === "unit" ? subjectOfRow.id : null;
+    const holderName = subjectOfRow.kind === "unit" ? assetName(subjectOfRow.id, assets.champions[subjectOfRow.id]) : "";
+    const fullHolder = holderId != null && (question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === holderId)?.held.length ?? 0) >= SLOTS;
+    const excluded = showExclude ? excludeRow(question, view, subject, subjectOfRow) : null;
+    const excludeLabel = excluded == null ? "" : subjectOfRow.kind === "unit"
+      ? view === "holders"
+        ? `Boards without ${assetName(subject, assets.items[subject])} on ${assetName(subjectOfRow.id, assets.champions[subjectOfRow.id])}`
+        : `Boards without ${assetName(subjectOfRow.id, assets.champions[subjectOfRow.id])}`
+      : subjectOfRow.kind === "item"
+        ? `Boards without ${assetName(subjectOfRow.id, assets.items[subjectOfRow.id])} on ${assetName(subject, assets.champions[subject])}`
+        : "";
     return <Fragment key={row.key}>
       <tr data-verdict={tone} data-tone={low ? "low" : undefined}>
         <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
@@ -293,7 +288,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
         <td className="is-expand">
           <Tooltip label={open ? "Hide details" : "Show details"}>
             <button type="button" className="xp-expand" aria-expanded={open} aria-controls={detailId}
-              aria-label={`${open ? "Hide" : "Show"} details for ${rowSearchText(row, assets)}`} onClick={() => setOpenRow(open ? null : row.key)}>
+              aria-label={`${open ? "Hide" : "Show"} details for ${rowSearchText(row.subject, assets)}`} onClick={() => setOpenRow(open ? null : row.key)}>
               <ChevronDown size={15} aria-hidden />
             </button>
           </Tooltip>
@@ -307,13 +302,12 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
             <span className="xp-detail-range"><em>99% range</em><Range stats={stats} scale={scale} /></span>
             {low && <small className="xp-detail-note">Low sample</small>}
             <div className="xp-detail-actions">
-              <Tooltip label={row.subject.kind === "build" ? `Add this build to ${assetName(subject, assets.champions[subject])}` : "Add this result as a filter"}>
-                <button type="button" className="xp-detail-act" disabled={disabled} onClick={() => addRow(row)}>
+              <Tooltip label={fullHolder ? `${holderName} already holds ${SLOTS} items` : subjectOfRow.kind === "build" ? `Add this build to ${assetName(subject, assets.champions[subject])}` : "Add this result as a filter"}>
+                <button type="button" className="xp-detail-act" disabled={disabled || fullHolder} onClick={() => addRow(row)}>
                   <Plus size={14} aria-hidden />Add filter
                 </button>
               </Tooltip>
-              {showExclude && row.subject.kind !== "build" && row.subject.kind !== "trait" && row.subject.kind !== "level" && <ExcludeButton
-                id={row.subject.id} unit={row.subject.kind === "unit"} onUnit={row.subject.kind === "item" ? subject : null} question={question} assets={assets} onChange={onChange} disabled={disabled} />}
+              {excluded && <ExcludeButton next={excluded} label={excludeLabel} question={question} onChange={onChange} disabled={disabled} />}
             </div>
           </div>
         </td>
@@ -344,15 +338,10 @@ function Head({ column, sort, onSort }: { column: Column; sort: Sort; onSort: (k
     <Tooltip label={column.tip}><button type="button" aria-pressed={on} data-ascending={on && sort.ascending || undefined} onClick={() => onSort(column.key)}>{column.label}</button></Tooltip></th>;
 }
 
-function ExcludeButton({ id, unit, onUnit, question, assets, onChange, disabled }: {
-  id: string; unit: boolean; onUnit: string | null; question: Question; assets: Assets; onChange: Act; disabled?: boolean;
+function ExcludeButton({ next, label, question, onChange, disabled }: {
+  next: Question; label: string; question: Question; onChange: Act; disabled?: boolean;
 }) {
   const full = !canExclude(question);
-  const label = unit
-    ? `Boards without ${assetName(id, assets.champions[id])}`
-    : onUnit ? `Boards without ${assetName(id, assets.items[id])} on ${assetName(onUnit, assets.champions[onUnit])}`
-      : `Boards without ${assetName(id, assets.items[id])}`;
-  const next = unit ? excludeUnit(question, id) : excludeItem(question, id, onUnit);
   const blocked = disabled || full;
   return <Tooltip label={blocked ? disabled ? "Loading the answer" : `Exclusions full (${MAX_EXCLUSIONS})` : label}>
     <button type="button" className="xp-detail-act" aria-label={label} aria-disabled={blocked || undefined} disabled={disabled}

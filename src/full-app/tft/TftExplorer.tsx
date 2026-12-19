@@ -4,6 +4,7 @@ import { Popover } from "radix-ui";
 import { Check, ChevronDown, ExternalLink, Plus, RotateCcw, SkipBack } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
+import { Picker } from "../Picker";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
@@ -13,13 +14,13 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemTerm, LEVELS, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
-  replaceUnit, requestKey, resolveItemTarget, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, viewsFor,
-  type Hit, type ItemTarget, type ItemTerm, type ItemType, type LevelTerm, type Question, type UnitTerm, type View,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, itemGroup, itemTerm, levelChoices, levelFromValue, levelTerm, levelValue, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitsAnswerFor, viewsFor,
+  type Hit, type ItemTarget, type ItemTerm, type ItemType, type LevelTerm, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, type Assets } from "./model";
-import { useExplorer, type ExplorerFailure } from "./useExplorer";
+import { useExplorer, type ExplorerAnswer, type ExplorerFailure } from "./useExplorer";
 import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
 import "./tft-explorer.css";
@@ -88,85 +89,43 @@ function MenuPicker({ ariaLabel, value, options, onChange, disabled, popoverClas
 }
 
 function BoardItemsPicker({ question, assets, onChange }: { question: Question; assets: Assets; onChange: (next: Question) => void }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const selected = question.terms.filter((term): term is ItemTerm => term.kind === "item" && !term.not && term.on_unit == null).map(term => term.id);
-  const chosen = new Set(selected);
-  const ids = useMemo(() => Object.keys(assets.items)
+  const options = useMemo(() => Object.keys(assets.items)
     .filter(id => itemGroup(id, assets))
-    .filter(id => !query.trim() || assetName(id, assets.items[id]).toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => assetName(a, assets.items[a]).localeCompare(assetName(b, assets.items[b]))), [assets, query]);
+    .sort((a, b) => assetName(a, assets.items[a]).localeCompare(assetName(b, assets.items[b])))
+    .map(id => ({ value: id, label: assetName(id, assets.items[id]), icon: <Art id={id} asset={assets.items[id]} /> })), [assets]);
   const label = selected.length === 0 ? "Any" : selected.length === 1 ? assetName(selected[0], assets.items[selected[0]]) : `${selected.length} items`;
   const toggle = (id: string) => {
     const known = question.terms.some(term => term.kind === "item" && term.id === id && !term.not && term.on_unit == null);
     onChange(known ? dropTerm(question, itemTerm(id)) : putTerm(question, itemTerm(id)));
   };
-  return <Popover.Root open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
-    <Popover.Trigger className="xp-pick" aria-label={`Board items: ${label}`}>
-      <span>{label}</span><ChevronDown size={13} aria-hidden />
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Content className="fa-picker-popover xp-board-items" align="start" sideOffset={6} collisionPadding={12} aria-label="Board items">
-        <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label="Search items" placeholder="Search items" value={query}
-          onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} />
-        <div className="xp-board-items-list" role="listbox" aria-label="Board items" aria-multiselectable="true">
-          {ids.map(id => {
-            const on = chosen.has(id);
-            return <button key={id} type="button" role="option" aria-selected={on} className="xp-menu-option" onClick={() => toggle(id)}>
-              <Art id={id} asset={assets.items[id]} /><span>{assetName(id, assets.items[id])}</span>{on && <Check size={13} aria-hidden />}
-            </button>;
-          })}
-          {!ids.length && <p className="fa-picker-label">No items found.</p>}
-        </div>
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>;
+  return <Picker label="Board items" ariaLabel={`Board items: ${label}`} selected={selected} options={options} onChange={toggle}
+    searchable searchLabel="Search items" searchPlaceholder="Search items…" emptyLabel="No items found." closeOnSelect={false}
+    trigger={<span>{label}</span>} triggerClassName="xp-pick" contentClassName="xp-board-items" />;
 }
 
 function ItemHolderPicker({ units, currentId, assets, onPick }: {
   units: UnitTerm[]; currentId: string; assets: Assets; onPick: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const current = units.find(unit => unit.id === currentId) ?? units[0];
   if (!current) return null;
-  const move = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".xp-menu-option"));
-    if (!buttons.length) return;
-    event.preventDefault();
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
-      : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
-    buttons[next]?.focus();
-  };
+  const name = assetName(current.id, assets.champions[current.id]);
+  const options = units.map(unit => ({
+    value: unit.id, label: assetName(unit.id, assets.champions[unit.id]),
+    icon: <span className="xp-pick-art"><Art id={unit.id} asset={assets.champions[unit.id]} /></span>,
+  }));
   return <div className="xp-tool-group">
     <small>Item holder</small>
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className="xp-pick xp-holder-pick" aria-label={`Item holder: ${assetName(current.id, assets.champions[current.id])}`}>
-        <span className="xp-pick-art"><Art id={current.id} asset={assets.champions[current.id]} /></span>
-        <span>{assetName(current.id, assets.champions[current.id])}</span><ChevronDown size={13} aria-hidden />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content className="fa-picker-popover xp-menu" align="start" sideOffset={6} collisionPadding={12} aria-label="Item holder" onKeyDown={move}>
-          <div className="xp-menu-list" role="listbox" aria-label="Item holder">
-            {units.map(unit => {
-              const on = unit.id === current.id;
-              return <button key={unit.id} type="button" role="option" aria-selected={on} className="xp-menu-option"
-                onClick={() => { onPick(unit.id); setOpen(false); }}>
-                <span className="xp-pick-art"><Art id={unit.id} asset={assets.champions[unit.id]} /></span>
-                <span>{assetName(unit.id, assets.champions[unit.id])}</span>{on && <Check size={13} aria-hidden />}
-              </button>;
-            })}
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <Picker label="Item holder" ariaLabel={`Item holder: ${name}`} value={current.id} options={options} onChange={onPick} hideLabel
+      trigger={<><span className="xp-pick-art"><Art id={current.id} asset={assets.champions[current.id]} /></span><span>{name}</span></>}
+      triggerClassName="xp-pick xp-holder-pick" contentClassName="xp-menu" />
   </div>;
 }
 
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
   const [state, setState] = useState(memory);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
+  const [unitsCache, setUnitsCache] = useState<{ key: string; answer: ExplorerAnswer } | null>(null);
   const [rowFilter, setRowFilter] = useState("");
   const [itemType, setItemType] = useState<ItemType>("All");
   const [minGames, setMinGames] = useState(10);
@@ -246,6 +205,19 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const openSite = (url: string) => void invoke("open_guide_source", { url }).catch(() => {});
   const site = siteUrl(question, view);
 
+  useEffect(() => { memory = state; }, [state]);
+  useEffect(() => { setRowFilter(""); setItemType("All"); setAddingFilter(false); }, [view, subject?.id]);
+  useEffect(() => {
+    if (!answer) return;
+    const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
+    setTrail(lastTrail => lastTrail.now?.key === now.key ? { ...lastTrail, now } : { now, before: lastTrail.now });
+  }, [answer]);
+  useEffect(() => {
+    if (!answer || view !== "units") return;
+    const key = savedKey(answer.question);
+    setUnitsCache(last => last?.key === key && last.answer === answer ? last : { key, answer });
+  }, [answer, view]);
+
   if (!assets && assetsFailed) return <Notice tone="error">The unit and item list didn't load. Reopen the page to try again.</Notice>;
   if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
 
@@ -263,33 +235,19 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const positiveUnits = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
   const levelFilter = question.terms.find((term): term is LevelTerm => term.kind === "level");
 
-  useEffect(() => { memory = state; }, [state]);
-  useEffect(() => { setRowFilter(""); setItemType("All"); setAddingFilter(false); }, [view, subject?.id]);
-  useEffect(() => {
-    if (!answer) return;
-    const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
-    setTrail(lastTrail => lastTrail.now?.key === now.key ? { ...lastTrail, now } : { now, before: lastTrail.now });
-  }, [answer]);
-
+  const unitsAnswer = unitsAnswerFor(question, view === "units" ? answer : null, unitsCache?.answer ?? null);
   const familyChoices = (() => {
     if (!resultAnswer || !resultStats || failure || (view !== "items" && view !== "builds")) return null;
-    const list = resultAnswer;
-    const ids = view === "items"
-      ? itemRowIds(list.rows, list.question, list.subject, rowFilter, assets)
-      : list.rows.flatMap(row => {
-        const parsed = rowSubject("builds", row.key);
-        return parsed?.kind === "build" && !isNoise(list.question, "builds", list.subject, parsed) ? parsed.items : [];
-      });
-    return itemFamilyChoices(ids, assets);
+    return resultFamilyChoices(view, resultAnswer.rows, resultAnswer.question, resultAnswer.subject, rowFilter, minGames, assets);
   })();
 
-  const unitCandidates = view === "units" && answer ? answer.rows.flatMap(row => {
+  const unitCandidates = unitsAnswer ? unitsAnswer.rows.flatMap(row => {
     const parsed = rowSubject("units", row.key);
     if (!parsed || parsed.kind !== "unit" || parsed.copy !== 1 || isNoise(question, "units", "", parsed)) return [];
     const rowStats = summarize(row.places);
     return rowStats ? [{ id: parsed.id, games: rowStats.games }] : [];
   }) : [];
-  const suggestions = view === "units" && answer ? suggestedUnitFilters(unitCandidates, answer.question) : [];
+  const suggestions = unitsAnswer ? suggestedUnitFilters(unitCandidates, question) : [];
 
   // What to take back when nothing matches: the last item in hand, else the last condition.
   const last = question.terms[question.terms.length - 1];
@@ -346,11 +304,11 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       </div>
       <div className="xp-global-cell">
         <small>Board level</small>
-        <MenuPicker ariaLabel="Board level" value={levelFilter ? String(levelFilter.step.at) : "any"}
-          options={[{ value: "any", label: "Any" }, ...LEVELS.map(level => ({ value: String(level), label: `Level ${level}` }))]}
+        <MenuPicker ariaLabel="Board level" value={levelValue(levelFilter)} options={levelChoices()}
           onChange={value => {
-            if (value === "any") { if (levelFilter) change(dropTerm(question, levelFilter)); return; }
-            change(putTerm(question, levelTerm(Number(value))));
+            const term = levelFromValue(value);
+            if (term) change(putTerm(question, term));
+            else if (levelFilter) change(dropTerm(question, levelFilter));
           }} />
       </div>
       <div className="xp-global-cell">
@@ -397,7 +355,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 
         <ExclusionsPanel question={question} assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onChange={change} />
 
-        {view === "units" && answer && suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
+        {unitsAnswer && suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
           <div className="xp-block-head"><small>Suggested filters</small></div>
           <div className="xp-suggest-list">{suggestions.map(id => {
             const name = assetName(id, assets.champions[id]);
@@ -418,7 +376,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
             {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
             {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
 
-            <div className="xp-tabs" role="tablist" aria-label="Look at"><ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} /></div>
+            <ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} />
 
             {resultAnswer && resultStats && !failure && view !== "teams" && <div className="xp-toolbar">
               {(view === "items" || view === "builds") && positiveUnits.length > 0 && <ItemHolderPicker units={positiveUnits}
@@ -467,7 +425,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 }
 
 function ViewTabs({ views, view, onView }: { views: View[]; view: View; onView: (view: View) => void }) {
-  const onKey = (event: ReactKeyboardEvent) => {
+  const onKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const move = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!move) return;
     event.preventDefault();
@@ -475,6 +433,6 @@ function ViewTabs({ views, view, onView }: { views: View[]; view: View; onView: 
     onView(views[index]);
     event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[index]?.focus();
   };
-  return <>{views.map(item =>
-    <button key={item} type="button" role="tab" aria-selected={item === view} tabIndex={item === view ? 0 : -1} onClick={() => onView(item)}>{VIEW_LABEL[item]}</button>)}</>;
+  return <div className="xp-tabs" role="tablist" aria-label="Look at" onKeyDown={onKey}>{views.map(item =>
+    <button key={item} type="button" role="tab" aria-selected={item === view} tabIndex={item === view ? 0 : -1} onClick={() => onView(item)}>{VIEW_LABEL[item]}</button>)}</div>;
 }

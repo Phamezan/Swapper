@@ -51,15 +51,24 @@
   white-space: nowrap; cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
-.xp-pick:hover:not(:disabled) { border-color: var(--ui-line-3); }
+.xp .fa-picker.xp-pick {
+  height: 30px; min-height: 0; padding: 0 8px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r);
+  background: var(--ui-well-deep); color: var(--ui-text-1); font-size: 13px; font-weight: 550; gap: 6px; box-shadow: none;
+}
+.xp-pick:hover:not(:disabled), .xp .fa-picker.xp-pick:hover:not(:disabled), .xp .fa-picker.xp-pick[data-state="open"] { border-color: var(--ui-line-3); }
+.xp .fa-picker.xp-pick:hover:not(:disabled), .xp .fa-picker.xp-pick[data-state="open"] { background: var(--ui-well-deep); color: var(--ui-text-1); }
 .xp-pick > span:not(.xp-pick-art) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.xp-pick > svg { flex: none; color: var(--ui-text-3); }
+.xp-pick > svg, .xp .fa-picker.xp-pick > svg:last-child { flex: none; color: var(--ui-text-3); }
 .xp-pick:disabled { opacity: .5; cursor: default; }
 .xp-pick:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.xp .fa-picker.xp-pick:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .xp-pick-art { flex: none; display: block; width: 20px; height: 20px; border-radius: 4px; overflow: hidden; }
 .xp-pick-art .tft-art, .xp-pick-art img { width: 100%; height: 100%; object-fit: cover; }
 
 .xp-menu { box-sizing: border-box; width: 200px; padding: 6px; }
+.xp-menu .fa-picker-options { gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); }
+.xp-menu .fa-picker-option { min-height: 32px; padding: 4px 8px; gap: 8px; font-size: 13px; font-weight: 500; }
+.xp-menu .fa-picker-option .xp-pick-art { width: 24px; height: 24px; }
 .xp-menu-list { display: grid; gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); overflow-y: auto; scrollbar-width: thin; }
 .xp-menu-option {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px;
@@ -74,7 +83,9 @@
 .xp-menu-option > .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; }
 .xp-board-items { box-sizing: border-box; width: min(300px, var(--radix-popover-content-available-width, 300px)); padding: 8px; }
 .xp-board-items .fa-picker-search { width: 100%; }
-.xp-board-items-list { display: grid; gap: 2px; max-height: min(320px, calc(var(--radix-popover-content-available-height, 400px) - 70px)); overflow-y: auto; margin-top: 8px; scrollbar-width: thin; }
+.xp-board-items .fa-picker-options { max-height: min(320px, calc(var(--radix-popover-content-available-height, 400px) - 70px)); gap: 2px; }
+.xp-board-items .fa-picker-option { min-height: 34px; padding: 4px 8px; gap: 8px; font-size: 13px; font-weight: 500; }
+.xp-board-items .fa-picker-option .fa-option-icon .tft-art { width: 24px; height: 24px; border-radius: 4px; }
 
 /* Horizontal work area: filter column left, stats right. Never stacked. */
 .xp-body { display: grid; grid-template-columns: 226px minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
@@ -474,15 +485,26 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp-grid button:hover { border-color: var(--ui-text-1); }
 
 /* Swap unit popover */
-.xp-swap-popover { width: min(320px, var(--radix-popover-content-available-width)); padding: 10px; }
-.xp-swap-list { display: grid; gap: 2px; max-height: 320px; overflow-y: auto; margin-top: 8px; scrollbar-width: thin; }
-.xp-swap-option { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 42px; padding: 4px 8px 4px 4px; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; }
-.xp-swap-option:hover, .xp-swap-option[aria-pressed="true"] { border-color: var(--ui-line-2); background: var(--ui-surface-3); }
-.xp-swap-option[aria-pressed="true"] { border-color: var(--ui-brand-line); }
-.xp-swap-option .xp-art { width: 30px; height: 30px; margin: 0; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: 4px; overflow: hidden; }
-.xp-swap-option .xp-art > img { width: 100%; height: 100%; object-fit: contain; }
-.xp-swap-option strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.xp-swap-option small { color: var(--ui-text-3); font-size: 12px; }
+.fa-picker-popover.xp-swap-popover { width: min(320px, var(--radix-popover-content-available-width)); padding: 10px; }
+.xp-swap-popover .fa-picker-options { max-height: 320px; gap: 2px; }
+.xp-swap-popover .fa-picker-option { min-height: 42px; padding: 4px 8px 4px 4px; gap: 8px; }
+.xp-swap-popover .fa-picker-option .fa-option-icon .xp-art,
+.xp-swap-popover .fa-picker-option .xp-art { width: 30px; height: 30px; margin: 0; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: 4px; overflow: hidden; }
+.xp-swap-popover .fa-picker-option .xp-art .tft-art,
+.xp-swap-popover .fa-picker-option .xp-art > img { width: 100%; height: 100%; object-fit: cover; }
+.xp .fa-picker.xp-swap {
+  width: 22px; height: 22px; min-height: 0; padding: 0; border: 0; border-radius: var(--ui-btn-r);
+  background: transparent; box-shadow: none; color: var(--ui-text-3); gap: 0;
+}
+.xp .fa-picker.xp-swap:hover:not(:disabled), .xp .fa-picker.xp-swap[data-state="open"] {
+  background: var(--ui-surface-hover); color: var(--ui-text-1);
+}
+.fa-picker-popover [data-cost="1"] { --tool-cost-tone: var(--ui-tft-cost-1); }
+.fa-picker-popover [data-cost="2"] { --tool-cost-tone: var(--ui-tft-cost-2); }
+.fa-picker-popover [data-cost="3"] { --tool-cost-tone: var(--ui-tft-cost-3); }
+.fa-picker-popover [data-cost="4"] { --tool-cost-tone: var(--ui-tft-cost-4); }
+.fa-picker-popover [data-cost="5"] { --tool-cost-tone: var(--ui-tft-cost-5); }
+.fa-picker-popover [data-cost="7"] { --tool-cost-tone: var(--ui-tft-cost-7); }
 
 /* Teams: guide comps with the full board and level 9/10 additions */
 .xp-team-shell { display: grid; gap: 12px; min-width: 0; }
@@ -589,25 +611,45 @@ button.xp-team-add.is-empty { cursor: pointer; }
   .xp-loadout-portrait .xp-star, .xp-star { width: 15px; height: 15px; }
 }
 @container (max-width: 820px) {
+  .xp-body { grid-template-columns: 188px minmax(0, 1fr); gap: 10px; }
+  .xp-filters { padding: 0 9px; }
   .xp-types .xp-family { padding: 0 8px; font-size: 12px; }
   .xp-table .is-freq { width: 76px; }
   .xp-freq i { width: 52px; }
 }
 @container (max-width: 720px) {
-  .xp-table .is-without { display: none; }
-  .xp-headline { flex-direction: column; align-items: stretch; }
-  .xp-finishes-box { border-left: 0; border-top: 1px solid var(--ui-line-1); padding-left: 0; padding-top: 10px; }
+  .xp-body { grid-template-columns: 168px minmax(0, 1fr); gap: 10px; }
+  .xp-filters { padding: 0 8px; }
+  .xp-headline { gap: 8px; padding: 10px; }
+  .xp-kpis { min-width: 136px; gap: 6px 8px; }
+  .xp-kpi-value { font-size: 18px; }
+  .xp-finishes-box { padding-left: 8px; }
+  .xp-finishes { gap: 2px; }
+  .xp-table :is(td, th) { padding: 0 6px; }
+  .xp-table tbody th, .xp-table thead th.is-subject { padding-left: 10px; }
+  .xp-table .is-avg { width: 50px; }
+  .xp-table .is-without { width: 56px; }
+  .xp-table .is-diff { width: 54px; }
+  .xp-table .is-games { width: 58px; }
+  .xp-table .is-freq { width: 66px; }
+  .xp-freq i { width: 44px; }
+  .xp-table .is-expand { width: 28px; }
   .xp-globals { flex-wrap: wrap; gap: 8px 12px; }
   .xp-global-cell { flex: 1 1 120px; }
   .xp-global-cell + .xp-global-cell { padding-left: 0; border-left: 0; }
-  .xp-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (max-width: 560px) {
+  .xp-headline { flex-direction: column; align-items: stretch; }
+  .xp-finishes-box { border-left: 0; border-top: 1px solid var(--ui-line-1); padding-left: 0; padding-top: 10px; }
   .xp-table .is-freq { display: none; }
   .xp-table .is-diff { width: 56px; }
-  .xp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; }
   .xp-detail-range { flex-basis: 100%; max-width: none; }
   .xp-detail-actions { margin-left: 0; }
+}
+@container (max-width: 480px) {
+  .xp-table .is-without { display: none; }
+  .xp-body { grid-template-columns: 150px minmax(0, 1fr); }
 }
 @container (min-width: 1080px) {
   .xp-start { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; }

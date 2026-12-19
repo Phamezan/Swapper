@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { Popover } from "radix-ui";
 import { ArrowLeftRight, Check, Plus, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
+import { Picker } from "../Picker";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
@@ -125,38 +126,23 @@ function HeldSlots({ term, assets, question, onChange }: { term: UnitTerm; asset
 }
 
 function UnitSwap({ term, assets, onSwap }: { term: UnitTerm; assets: Assets; onSwap: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const ids = useMemo(() => Object.keys(assets.champions)
+  const options = useMemo(() => Object.keys(assets.champions)
     .filter(id => (assets.champion_costs[id] ?? 0) > 0)
-    .filter(id => !query.trim() || assetName(id, assets.champions[id]).toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => assetName(a, assets.champions[a]).localeCompare(assetName(b, assets.champions[b]))), [assets, query]);
-  return <Popover.Root open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
-    <Tooltip label={`Swap ${termName(term, assets)}`}>
-      <Popover.Trigger asChild>
-        <button type="button" className="xp-icon xp-swap" aria-label={`Swap ${termName(term, assets)}`}><ArrowLeftRight size={14} aria-hidden /></button>
-      </Popover.Trigger>
-    </Tooltip>
-    <Popover.Portal>
-      <Popover.Content className="fa-picker-popover xp-swap-popover" align="start" sideOffset={6} collisionPadding={12} aria-label="Swap unit">
-        <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label="Search units" placeholder="Search units" value={query}
-          onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")}
-          onKeyDown={event => { if (event.key === "Enter" && ids[0]) { event.preventDefault(); onSwap(ids[0]); setOpen(false); } }} />
-        <div className="xp-swap-list">
-          {ids.map(id => {
-            const name = assetName(id, assets.champions[id]);
-            const cost = assets.champion_costs[id];
-            return <button key={id} type="button" className="xp-swap-option" aria-pressed={id === term.id}
-              onClick={() => { onSwap(id); setOpen(false); }}>
-              <span className="xp-art" data-kind="unit" data-cost={cost}><Art id={id} asset={assets.champions[id]} /></span>
-              <strong>{name}</strong><small>{cost}-cost</small>
-            </button>;
-          })}
-          {!ids.length && <p className="xp-empty-rows">No units match that search.</p>}
-        </div>
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>;
+    .sort((a, b) => assetName(a, assets.champions[a]).localeCompare(assetName(b, assets.champions[b])))
+    .map(id => {
+      const name = assetName(id, assets.champions[id]);
+      const cost = assets.champion_costs[id];
+      return {
+        value: id, label: name, detail: `${cost}-cost`,
+        icon: <span className="xp-art" data-kind="unit" data-cost={cost}><Art id={id} asset={assets.champions[id]} /></span>,
+      };
+    }), [assets]);
+  const name = termName(term, assets);
+  return <Picker label="Swap unit" ariaLabel={`Swap ${name}`} tooltip={`Swap ${name}`} value={term.id} options={options}
+    onChange={onSwap} searchable searchLabel="Search units" searchPlaceholder="Search units…"
+    emptyLabel="No units match that search." hideLabel hideChevron
+    trigger={<ArrowLeftRight size={14} aria-hidden />}
+    triggerClassName="xp-icon xp-swap" contentClassName="xp-swap-popover" />;
 }
 
 /** The subject unit card (or a Filter #2 follow card): portrait, name, traits,
