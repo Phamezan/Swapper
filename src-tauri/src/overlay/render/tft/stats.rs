@@ -160,6 +160,7 @@ pub(super) fn dim_color(color: u32) -> u32 {
 }
 
 pub(super) const MAX_UNITS: usize = 5;
+/// Matches `SLOTS` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) const MAX_ITEMS: usize = 3;
 pub(super) const MAX_EXCLUSIONS: usize = 6;
 pub(super) const MAX_STARS: u8 = 4;
@@ -211,6 +212,7 @@ pub(super) struct UnitTerm {
     /// True restricts to 3-item boards for this unit (default true for the first unit).
     pub full: bool,
     /// Items held by this specific unit (up to 3; duplicates mean multiple copies).
+    /// Mirrors `UnitTerm.held` and `itemSlotStates` in `src/full-app/tft/explorerQuery.ts`.
     pub items: Vec<String>,
 }
 
