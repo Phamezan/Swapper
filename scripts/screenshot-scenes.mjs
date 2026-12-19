@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -357,7 +357,8 @@ export const scenes = [
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
       for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
-        await ctx.page.type(`.xp-block[aria-label="${section}"] input`, "f");
+        await ctx.page.evaluate(`document.querySelector('.xp-block[aria-label="${section}"] input').focus({ preventScroll: true })`);
+        await ctx.cdp.send("Input.insertText", { text: "f" });
         await ctx.page.visible(".xp-suggestions [role=option]");
         await ctx.page.settle();
         if (!await ctx.page.evaluate(`(() => {
@@ -371,13 +372,26 @@ export const scenes = [
             });
         })()`)) throw new Error("Explorer search fields overlap their menu");
         await ctx.shot("tft-explorer-" + file);
-        await ctx.page.click(".xp-search .sw-search-clear");
+        await ctx.key("Escape", 27);
+        await ctx.key("Escape", 27);
       }
       await ctx.page.type(".xp-row-search input", "red");
       await ctx.shot("tft-explorer-items");
       await ctx.page.click(".xp-row-search .sw-search-clear");
       await ctx.viewport(900, 820);
       await ctx.shot("tft-explorer-narrow");
+      await ctx.viewport(720, 820);
+      await ctx.shot("tft-explorer-compact");
+      await ctx.viewport(1600, 900);
+      await ctx.shot("tft-explorer-wide");
+      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "frontman");
+      await ctx.page.visible(".xp-suggestions [role=option]");
+      await ctx.page.click(".xp-suggestions [role=option]");
+      await ctx.page.visible(".xp-filters-list");
+      await ctx.page.type('.xp-block[aria-label="Exclude"] input', "fishbones");
+      await ctx.page.visible(".xp-suggestions [role=option]");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible(".xp-exclusion-row");
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
