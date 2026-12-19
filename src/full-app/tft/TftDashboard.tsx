@@ -12,6 +12,7 @@ import { DashboardEmpty, MisoSprite } from "../ui/DashboardEmpty";
 import { Tooltip } from "../ui/Tooltip";
 import { DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
+import { TftDaylight } from "./TftDaylight";
 import { assetName, type Assets } from "./model";
 import {
   avgTone, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, meta, moreGamesLabel, nextStep, percentileMark,
@@ -578,6 +579,7 @@ export default function TftDashboard({ gameFound = false }: { gameFound?: boolea
   </Tooltip>;
   return <div className="tft-dash">
     {error && <Notice tone="error">{error}</Notice>}
+    <TftDaylight />
     <header className="tft-dash-title">
       <img src={tftIcon} width={30} height={30} alt="" />
       <h1>Teamfight Tactics</h1>

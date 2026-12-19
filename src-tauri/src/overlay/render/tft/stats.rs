@@ -1349,13 +1349,13 @@ pub(super) fn suggested_filters(
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
     let mut out = Vec::new();
     for (id, _) in ranked {
+        if out.len() >= limit {
+            break;
+        }
         if out.iter().any(|taken: &String| taken == id) {
             continue;
         }
         out.push(id.to_owned());
-        if out.len() >= limit {
-            break;
-        }
     }
     out
 }
