@@ -11,6 +11,37 @@ export function rowsThatFit({ space, row, gap, pager, total, hasMore }: { space:
 /** The page's first row: a whole number of pages in, so a resize neither skips nor repeats games. */
 export const pageStart = (offset: number, rows: number, total: number) => Math.floor(Math.min(offset, Math.max(0, total - 1)) / rows) * rows;
 
+export type ProPage = { start: number; end: number };
+
+/** The page on screen: a stored page keeps its own boundary; the first page follows the fit. */
+export function clampPage(page: ProPage | null, rows: number, total: number, showAll: boolean): ProPage {
+  const limit = Math.max(0, total);
+  if (!limit) return { start: 0, end: 0 };
+  if (showAll) return { start: 0, end: limit };
+  if (!page) return { start: 0, end: Math.min(Math.max(0, rows), limit) };
+  const start = Math.min(Math.max(0, page.start), limit - 1);
+  return { start, end: Math.min(Math.max(page.end, start + 1), limit) };
+}
+
+/** A paged range fitted to the current row count and matches loaded, so more matches can fill it. */
+export function fitPage(page: ProPage, rows: number, total: number): ProPage {
+  const limit = Math.max(0, total);
+  if (!limit) return { start: 0, end: 0 };
+  const start = Math.min(Math.max(0, page.start), limit - 1);
+  return { start, end: Math.min(start + Math.max(1, rows), limit) };
+}
+
+/** The next page from the end of this one, or null when no match exists at that offset. */
+export function nextPage(page: ProPage, rows: number, total: number): ProPage | null {
+  if (page.end >= Math.max(0, total)) return null;
+  return { start: page.end, end: Math.min(page.end + Math.max(1, rows), Math.max(0, total)) };
+}
+
+export function previousPage(page: ProPage, rows: number, total: number): ProPage {
+  const start = Math.max(0, page.start - Math.max(1, rows));
+  return { start, end: Math.min(page.start, Math.max(0, total)) };
+}
+
 /** Fractions count: the app zooms with the window, and rounded rows add up to a pixel too much. */
 const heightOf = (node: Element) => node.getBoundingClientRect().height;
 const outerHeight = (node: HTMLElement) => {

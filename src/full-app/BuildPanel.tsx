@@ -23,7 +23,7 @@ import { NearViewport } from "./NearViewport";
 import { AbilityHover } from "./AbilityHover";
 import { Picker } from "./Picker";
 import { ProAvatar } from "./ProAvatar";
-import { pageStart, useProRows } from "./proRows";
+import { clampPage, fitPage, nextPage, previousPage, useProRows, type ProPage } from "./proRows";
 import { isBoots, mergeProPage, mixPro, proVariant, suggestionCaption, type ProPart, type BuildVariant as Variant } from "./champ-select-pro";
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
@@ -100,13 +100,18 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const [proPart, setProPart] = useState<ProPart>("all");
   // Pages hold many matches; show a few at a time so the build column stays aligned.
   const [proLimit, setProLimit] = useState(PRO_STEP);
-  const [proOffset, setProOffset] = useState(0);
+  const [proPage, setProPage] = useState<ProPage | null>(null);
+  const [proPrevious, setProPrevious] = useState<ProPage[]>([]);
   const [proError, setProError] = useState("");
   const isFit = proPages === "fit";
   const list = useRef<HTMLElement>(null);
   const fitRows = useProRows(list, isFit && !!build, pros?.matches.length ?? 0, !!pros?.hasMore);
   const proPageSize = isFit ? fitRows : proPages;
-  const proStart = isFit ? pageStart(proOffset, fitRows, pros?.matches.length ?? 0) : proOffset;
+  const proRowsSize = proPageSize ?? proLimit;
+  const proTotal = pros?.matches.length ?? 0;
+  const allFit = isFit && !!pros && !pros.hasMore && proTotal <= proRowsSize;
+  // A page keeps its own start and end, so going back never overlaps or skips after the fit changes.
+  const proRange = clampPage(proPage, proRowsSize, proTotal, allFit);
   // Games known when the last page was asked for by itself: one that brought nothing new is not asked for again.
   const filledFrom = useRef(0);
   const [flashKey, setFlashKey] = useState<FlashKey>("keep");
@@ -150,7 +155,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const sourceKey = JSON.stringify(build);
   useEffect(() => {
     extraRequest.current++; setExtra(null); setExtraLoading(false); setMoreOpen(false);
-    setDetails(null); setOther(null); setChosenLabel(null); setPro(null); setPros(null); setProLimit(PRO_STEP); setProOffset(0); setNotice(""); setFailed(null); setCustom(null);
+    setDetails(null); setOther(null); setChosenLabel(null); setPro(null); setPros(null); setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setNotice(""); setFailed(null); setCustom(null);
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
     setImported(null);
   }, [championId, lane, tier, sourceKey]);
@@ -182,14 +187,26 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const showOtp = (next: boolean) => {
     if (next === otp) return;
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
-    setPros(null); setProLimit(PRO_STEP); setProOffset(0); setOtp(next);
+    setPros(null); setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setOtp(next);
   };
   useEffect(() => {
     const known = pros?.matches.length ?? 0;
-    if (!isFit || !pros?.hasMore || proLoading || proError || proStart + fitRows <= known || known <= filledFrom.current) return;
+    if (!isFit || !pros?.hasMore || proLoading || proError || proRange.end >= proRange.start + fitRows || proRange.end < known || known <= filledFrom.current) return;
     filledFrom.current = known;
     void loadPros(pros.page + 1);
-  }, [isFit, pros, proLoading, proError, proStart, fitRows]);
+  }, [isFit, pros, proLoading, proError, proRange.start, proRange.end, fitRows]);
+  useEffect(() => {
+    if (allFit) {
+      setProPage(current => current ? null : current);
+      setProPrevious(history => history.length ? [] : history);
+      return;
+    }
+    setProPage(current => {
+      if (!current) return current;
+      const next = fitPage(current, proRowsSize, proTotal);
+      return next.start === current.start && next.end === current.end ? current : next;
+    });
+  }, [allFit, proRowsSize, proTotal]);
   useEffect(() => () => { proRequest.current++; extraRequest.current++; }, []);
   // With auto-apply on, switching to another build (or editing its runes) applies it; set each render below.
   const autoRun = useRef<() => void>(() => {});
@@ -202,26 +219,26 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     const timer = setTimeout(() => autoRun.current(), custom ? 500 : 0);
     return () => clearTimeout(timer);
   }, [pickKey]);
-  const loadPros = async (page: number) => {
-    if (proBusy.current) return false;
+  const loadPros = async (page: number): Promise<ProBuildsView | null> => {
+    if (proBusy.current) return null;
     const request = ++proRequest.current;
     if (page === 1) filledFrom.current = 0;
     proBusy.current = true; setProLoading(true);
     setProError("");
     try {
       const value = await invoke<ProBuildsView>("get_pro_builds", { championId, position: lane, page, isOtp: otp });
-      if (request !== proRequest.current) return false;
+      if (request !== proRequest.current) return null;
       if (value.unavailable) throw new Error(value.message || "Pro builds are unavailable. Try again shortly.");
       setPros(previous => mergeProPage(page === 1 ? null : previous, value));
-      return true;
-    } catch (error) { if (request === proRequest.current) setProError(String(error)); return false; }
+      return value;
+    } catch (error) { if (request === proRequest.current) setProError(String(error)); return null; }
     finally { if (request === proRequest.current) { proBusy.current = false; setProLoading(false); } }
   };
 
   if (isChampionPreview && championPreview) return <ChampionBuildPreview {...{ championId, lane, tier, build, loading }} data={championPreview} />;
 
   const laneLabel = positionLabels[lane] ?? lane;
-  const proRows = pros?.matches.slice(proStart, proStart + (proPageSize ?? proLimit)) ?? [];
+  const proRows = pros?.matches.slice(proRange.start, proRange.end) ?? [];
   const showPage = (next: "build" | "pro") => {
     if (next === page) return;
     if (custom) { skipPick.current = true; setCustom(null); }
@@ -281,7 +298,9 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const variantIndex = labelIndex >= 0 ? labelIndex : preferMatchup && matchupIndex > 0 ? matchupIndex : 0;
   const base = variants[variantIndex] ?? variants[0];
   // The Pro & OTP tab shows its first match until one is picked; the Build tab never shows a pro build.
-  const shownPro = preview ? pro : page === "pro" ? pro ?? proRows[0] ?? null : null;
+  // Keep that match across pages: each match's build sheet has its own height, so following the page's
+  // first row changed the page size between Next clicks and repeated the page boundary game.
+  const shownPro = preview ? pro : page === "pro" ? pro ?? pros?.matches[0] ?? null : null;
   const noProShown = !preview && page === "pro" && !shownPro;
   const chosen: Variant = shownPro ? mixPro(base, proVariant(shownPro), proPart) : base;
   const proItems = shownPro && proPart !== "runes";
@@ -377,18 +396,28 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const coreBriefLabel = coreLen > 0 ? "Core" : "Core path";
   const otpEmpty = otp ? "No recent OTP builds for this role." : "No recent pro builds for this role.";
   const pickPro = (match: ProBuild) => { extraRequest.current++; setExtraLoading(false); setPro(match); setProPart("all"); setCustom(null); setNotice(""); setFailed(null); };
-  const pageCount = proPageSize && pros ? Math.ceil(pros.matches.length / proPageSize) : 0;
   const proStatus = <>
       {pros?.stale && <CachedBadge stale updatedAt={pros.updatedAt} />}
       {proError && <p role="alert">{proError}</p>}
       {proLoading && (!pros || !proPageSize) ? <Skeleton label="Loading pro builds" rows={proPageSize ?? 4} height={46} /> : proError ? <button className="fa-text-button" onClick={() => void loadPros((pros?.page ?? 0) + 1)}>Retry</button>
         : pros && !pros.matches.length ? <p>{otpEmpty}</p> : proPageSize && pros ? (!isFit || pros.hasMore || pros.matches.length > proPageSize) && <nav className="cs-pro-pages" aria-label="Pro build pages">
-          <button className="fa-text-button" disabled={proStart === 0 || proLoading} onClick={() => setProOffset(Math.max(0, proStart - proPageSize))}>Previous</button>
-          <span>{Math.floor(proStart / proPageSize) + 1}{!preview && ` of ${pageCount}${pros.hasMore ? "+" : ""}`}</span>
-          <button className="fa-text-button" disabled={proLoading || (proStart + proPageSize >= pros.matches.length && !pros.hasMore)} onClick={async () => {
-            const next = proStart + proPageSize;
-            if (next + proPageSize > pros.matches.length && pros.hasMore && !await loadPros(pros.page + 1)) return;
-            setProOffset(next);
+          <button className="fa-text-button" disabled={proRange.start === 0 || proLoading} onClick={() => {
+            setProPage(proPrevious[proPrevious.length - 1] ?? previousPage(proRange, proRowsSize, proTotal));
+            setProPrevious(history => history.slice(0, -1));
+          }}>Previous</button>
+          <span>{proRange.end > proRange.start ? `${proRange.start + 1}–${proRange.end}` : "0"}</span>
+          <button className="fa-text-button" disabled={proLoading || (proRange.end >= proTotal && !pros.hasMore)} onClick={async () => {
+            const target = proRange.end;
+            let known = proTotal;
+            if (target + proRowsSize > known && pros.hasMore) {
+              const loaded = await loadPros(pros.page + 1);
+              if (!loaded) return;
+              known = mergeProPage(pros, loaded).matches.length;
+            }
+            const next = nextPage(proRange, proRowsSize, known);
+            if (!next) return;
+            setProPrevious(history => [...history, proRange]);
+            setProPage(next);
           }}>{proLoading ? "Loading…" : "Next"}</button>
         </nav> : pros && (pros.matches.length > proLimit || pros.hasMore) ? <button className="fa-text-button cs-load-pros" onClick={() => { setProLimit(limit => limit + PRO_STEP); if (pros.matches.length <= proLimit + PRO_STEP && pros.hasMore) void loadPros(pros.page + 1); }}>Load more</button> : null}
   </>;
