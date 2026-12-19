@@ -2494,6 +2494,30 @@ fn backspace_leaves_comp_detail_in_navigation() {
 }
 
 #[test]
+fn comp_detail_back_restores_originating_nav_action() {
+    let origin = Action::CompDetail(Some("guide".into()));
+    let list = vec![
+        ([0; 4], Action::CompDetail(Some("other".into()))),
+        ([0; 4], origin.clone()),
+    ];
+    let mut p = Panel::default();
+    let mut input = Input::default();
+    for back_key in [KEY_BACK, KEY_ENTER] {
+        input.hits = list.clone();
+        input.nav = Some(1);
+        input.key(&mut p, KEY_ENTER);
+        assert_eq!(p.comp_detail.as_deref(), Some("guide"));
+        assert_eq!(input.nav, Some(0), "detail focuses Back first");
+        input.hits = vec![([0; 4], Action::CompDetail(None))];
+        input.nav = Some(0);
+        input.key(&mut p, back_key);
+        assert_eq!(p.comp_detail, None);
+        assert_eq!(input.nav, Some(1), "Back returns to the originating comp action for key {back_key}");
+        assert_eq!(input.hover, Some(origin.clone()));
+    }
+}
+
+#[test]
 fn planner_slots_replace_remove_and_preserve_other_items() {
     let mut p = Panel::default();
     p.act(Action::Add("a".into()), Some(2), false);

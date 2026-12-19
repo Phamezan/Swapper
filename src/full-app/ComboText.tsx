@@ -85,67 +85,122 @@ function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<numbe
   return map;
 }
 
+function moveChipFocus(container: HTMLElement | null, current: HTMLElement, key: string): boolean {
+  if (!container) return false;
+  const chips = Array.from(container.querySelectorAll<HTMLElement>(".ct-spell[data-ct-chip]"));
+  const index = chips.indexOf(current);
+  if (index < 0 || chips.length < 2) return false;
+  let next = -1;
+  if (key === "ArrowRight" || key === "ArrowDown") next = (index + 1) % chips.length;
+  else if (key === "ArrowLeft" || key === "ArrowUp") next = (index - 1 + chips.length) % chips.length;
+  else if (key === "Home") next = 0;
+  else if (key === "End") next = chips.length - 1;
+  if (next < 0) return false;
+  chips[next].focus();
+  return true;
+}
+
+function comboKeys(event: { target: EventTarget; currentTarget: HTMLElement; key: string; preventDefault: () => void }) {
+  const target = event.target as HTMLElement | null;
+  const current = target?.closest?.(".ct-spell") as HTMLElement | null;
+  if (current && moveChipFocus(event.currentTarget, current, event.key)) event.preventDefault();
+}
+
 function SpellChip({
   championId,
   abilityKey,
   ability,
   championName,
+  interactive = true,
+  chipIndex,
+  tabIndex,
+  onFocus,
 }: {
   championId: number;
   abilityKey: ComboAbilityKey;
   ability?: AbilitySummary;
   championName: string;
+  interactive?: boolean;
+  chipIndex?: number;
+  tabIndex?: number;
+  onFocus?: () => void;
 }) {
   const icon = ability?.icon ?? null;
   const img = useRetryableSource([icon]);
   const label = `${championName} ${abilityKey}`;
   const title = ability?.name ? `${label}: ${ability.name}` : label;
-
-  return <Tooltip label={title}>
-    <span className="ct-spell" role="img" aria-label={label} tabIndex={0}>
-      <span className="ct-face" aria-hidden="true">
-        <ChampionIcon id={championId} mode="desktop" />
-      </span>
-      {img.src ? (
-        <>
-          <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} onLoad={img.onLoad} />
-          <b className="ct-key" aria-hidden="true">{abilityKey}</b>
-        </>
-      ) : (
-        <span className="ct-icon-fallback" aria-hidden="true">{abilityKey}</span>
-      )}
+  const body = <>
+    <span className="ct-face" aria-hidden="true">
+      <ChampionIcon id={championId} mode="desktop" />
     </span>
+    {img.src ? (
+      <>
+        <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} onLoad={img.onLoad} />
+        <b className="ct-key" aria-hidden="true">{abilityKey}</b>
+      </>
+    ) : (
+      <span className="ct-icon-fallback" aria-hidden="true">{abilityKey}</span>
+    )}
+  </>;
+
+  if (!interactive) {
+    return <span className="ct-spell" role="img" aria-label={title}>{body}</span>;
+  }
+  return <Tooltip label={title}>
+    <span className="ct-spell" role="img" aria-label={label} tabIndex={tabIndex} data-ct-chip={chipIndex} onFocus={onFocus}>{body}</span>
   </Tooltip>;
 }
 
 /** Renders tokenized combo text with inline champion-portrait + ability-icon tags (version A). */
-export function ComboText({ text, names }: { text: string; names: ReadonlyMap<number, string> }) {
+export function ComboText({ text, names, static: staticMode = false }: { text: string; names: ReadonlyMap<number, string>; static?: boolean }) {
   const parts = parseComboText(text);
   const ids = comboTextChampionIds(text);
   const abilities = useChampionAbilities(ids);
-
-  return <>{parts.map((part, index) => {
-    if (part.kind === "text") return part.text;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const totalChips = parts.reduce((count, part) => count + (part.kind === "ability" ? 1 : 0), 0);
+  const active = Math.min(activeIndex, Math.max(0, totalChips - 1));
+  let chipIndex = -1;
+  const description: string[] = [];
+  const content = parts.map((part, index) => {
+    if (part.kind === "text") {
+      description.push(part.text);
+      return part.text;
+    }
+    chipIndex += 1;
+    const position = chipIndex;
     const ability = abilities.get(part.championId)?.find(a => a.key === part.key);
     const championName = names.get(part.championId) ?? `Champion ${part.championId}`;
-    const chip = <SpellChip key={index} championId={part.championId} abilityKey={part.key} ability={ability} championName={championName} />;
+    description.push(`${ability?.name ? `${championName} ${part.key}: ${ability.name}` : `${championName} ${part.key}`}${part.trailing}`);
+    const chip = <SpellChip key={index} championId={part.championId} abilityKey={part.key} ability={ability} championName={championName}
+      interactive={!staticMode} chipIndex={position} tabIndex={staticMode ? undefined : position === active ? 0 : -1}
+      onFocus={staticMode ? undefined : () => setActiveIndex(position)} />;
     return part.trailing ? <span key={index} className="ct-nowrap">{chip}{part.trailing}</span> : chip;
-  })}</>;
+  });
+
+  return <span className={staticMode ? "ct-combo is-static" : "ct-combo"}
+    role={staticMode ? "group" : undefined}
+    aria-label={staticMode ? description.join("") : undefined}
+    onKeyDown={staticMode ? undefined : event => comboKeys(event)}>
+    {content}
+  </span>;
 }
 
 /** Renders an ordered cast chain strip with arrows between abilities (version B). */
 export function ComboChain({ chain, names }: { chain: readonly ComboChainStep[]; names: ReadonlyMap<number, string> }) {
   const ids = comboTextChampionIds("", chain);
   const abilities = useChampionAbilities(ids);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   if (!chain.length) return null;
-  return <ol className="ct-chain" aria-label="Cast order">
+  const active = Math.min(activeIndex, chain.length - 1);
+  return <ol className="ct-chain" aria-label="Cast order" onKeyDown={event => comboKeys(event)}>
     {chain.map((step, index) => {
       const ability = abilities.get(step.champion)?.find(a => a.key === step.key);
       const championName = names.get(step.champion) ?? `Champion ${step.champion}`;
       return <li key={`${step.champion}-${step.key}-${index}`}>
         {index > 0 && <span className="ct-arrow" aria-hidden="true">→</span>}
-        <SpellChip championId={step.champion} abilityKey={step.key} ability={ability} championName={championName} />
+        <SpellChip championId={step.champion} abilityKey={step.key} ability={ability} championName={championName}
+          chipIndex={index} tabIndex={index === active ? 0 : -1} onFocus={() => setActiveIndex(index)} />
       </li>;
     })}
   </ol>;

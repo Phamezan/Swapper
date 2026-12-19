@@ -205,10 +205,16 @@
 /* The workspace stacks by its own width, not the window's: the build list beside it is fixed, so a
    window between the minimum and full screen used to squeeze runes and skill order into two thin columns.
    Champion and Matchups pages only: the Draft page has its own fixed layout. */
-.fa-frame .champion-tools .fa-build-section.cs-build-browser { container: build-browser / inline-size; }
+.fa-frame .champion-tools .cs-build-browser-wrap { container: build-browser / inline-size; }
 @container build-browser (max-width: 1170px) {
   .fa-frame .champion-tools .fa-build-section .cs-build-grid { grid-template-columns: 1fr; grid-template-areas: "runes" "skill" "items"; }
   .fa-frame .champion-tools .fa-build-section .cs-build-grid > div + div, .fa-frame .champion-tools .fa-build-section .cs-build-grid > .fa-item-area { border-left: 0; border-top: 1px solid var(--ui-line-1); }
+}
+/* Beside the 330px build list the skill grid (304px) needs 654px; stack the list above it below that. */
+@container build-browser (max-width: 660px) {
+  .fa-frame .champion-tools .fa-build-section.cs-build-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; row-gap: 14px; }
+  .fa-frame .champion-tools .fa-build-section.cs-build-browser :is(.cs-build-list, .cs-build-head, .cs-build-grid) { grid-column: 1; grid-row: auto; }
+  .fa-frame .champion-tools .fa-build-section.cs-build-browser .cs-build-list { height: auto; min-height: 0; max-height: 240px; }
 }
 .fa-frame .fa-build-section .cs-build-list h3.cs-pro-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fa-frame .cs-pro-kind { display: inline-flex; padding: 2px; border: 1px solid var(--ui-line-1); border-radius: 8px; background: var(--ui-surface-2, rgb(255 255 255 / .03)); }

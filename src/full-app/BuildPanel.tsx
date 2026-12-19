@@ -430,7 +430,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   </span>;
 
   // Browsing (Matchups and champion pages): the list beside a read-only build.
-  if (preview) return <div className="fa-build-section cs-build-browser">
+  if (preview) return <div className="cs-build-browser-wrap">
+  <div className="fa-build-section cs-build-browser">
     <aside ref={list} className="cs-build-list" aria-label="Browse builds">
       <h3>Builds</h3><div className="cs-build-entries">{variants.map((variant, index) => <button className={`cs-build-row${variant.enemyId ? " is-matchup" : ""}${variant.selection?.keystone ? " has-keystone" : ""}`} disabled={!!busy} key={variant.label} aria-pressed={!pro && index === variantIndex} onClick={() => showTab(variant.label)}>
         {variant.enemyId ? <span className="cs-row-logo"><ChampionIcon id={variant.enemyId} name={variant.label.slice(3)} mode="desktop" /></span> : null}
@@ -462,6 +463,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       <div className="fa-item-area cs-items-row"><h4>Item build</h4>{itemList}{staleItems}</div>
     </section>
     </div>
+  </div>
   </div>;
 
   const sheetRunes = <div className="fa-rune-area" role="group" aria-label={shownPreset ? `${shownPreset.name} runes` : "Runes"}>
