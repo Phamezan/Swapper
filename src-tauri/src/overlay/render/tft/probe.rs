@@ -1237,7 +1237,7 @@ fn folded_overlay_hits_only_real_controls() {
         let mut input = Input::default();
         paint_panel(paint::Target::Gdi(&surface), p, &mut input, &l).unwrap();
         let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
-        (input.hits, region, l)
+        (std::mem::take(&mut input.hits), region, l)
     };
 
     fn px(l: &Layout, x: i32) -> i32 { ((x + l.offset) as f32 * l.scale).round() as i32 }

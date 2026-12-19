@@ -256,7 +256,7 @@ pub(super) unsafe extern "system" fn panel_proc(
             let mut pt = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
             ScreenToClient(hwnd, &mut pt);
             if let Some(hit) = hit_test_region(hwnd, pt) {
-                return if hit { HTCLIENT } else { HTTRANSPARENT } as LRESULT;
+                return if hit { HTCLIENT as LRESULT } else { HTTRANSPARENT as LRESULT };
             }
             #[cfg(feature = "d2d")]
             {
