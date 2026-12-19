@@ -38,7 +38,7 @@ pub enum TftSide {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, Default)]
 pub enum TftSource {
     #[default]
     #[serde(rename = "TFTAcademy")]
@@ -47,8 +47,45 @@ pub enum TftSource {
     MetaTft,
     #[serde(rename = "TFT Handbook")]
     TftHandbook,
-    #[serde(rename = "Experimental")]
-    Experimental,
+}
+
+impl<'de> Deserialize<'de> for TftSource {
+    /// Mirrors `TFT_SOURCES` in src/full-app/tft/overlaySettings.ts: Experimental is only a comp source. A previously saved Experimental (or unknown) value falls back to the default.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+        Ok(match value.as_ref().and_then(|value| value.as_str()) {
+            Some("MetaTFT") => Self::MetaTft,
+            Some("TFT Handbook") => Self::TftHandbook,
+            _ => Self::TftAcademy,
+        })
+    }
+}
+
+/// Mirrors `isReservedHotkey` in src/full-app/tft/overlaySettings.ts. Windows owns these combos, so the overlay must not claim them.
+fn reserved_fold_hotkey(alt: bool, key: u16) -> bool {
+    alt && matches!(key, 9 | 27 | 115)
+}
+
+/// Accepts any saved JSON value so one bad fold key does not discard the whole settings file. 0 is the invalid sentinel: saved state normalizes it, command input rejects it.
+fn lenient_fold_key<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value
+        .and_then(|value| value.as_u64())
+        .filter(|value| *value <= u16::MAX as u64)
+        .map_or(0, |value| value as u16))
+}
+
+fn lenient_fold_alt<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| value.as_bool()).unwrap_or(TftSettings::default().fold_alt))
+}
+
+fn default_fold_key() -> u16 {
+    TftSettings::default().fold_key
+}
+
+fn default_fold_alt() -> bool {
+    TftSettings::default().fold_alt
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -58,7 +95,9 @@ pub struct TftSettings {
     pub side: TftSide,
     pub scale: u8,
     pub opacity: u8,
+    #[serde(default = "default_fold_key", deserialize_with = "lenient_fold_key")]
     pub fold_key: u16,
+    #[serde(default = "default_fold_alt", deserialize_with = "lenient_fold_alt")]
     pub fold_alt: bool,
     pub start_collapsed: bool,
     pub augment_source: TftSource,
@@ -100,6 +139,16 @@ impl Default for TftSettings {
 }
 
 impl TftSettings {
+    /// Saved-state fallback mirrored by `readTft` in src/full-app/tft/overlaySettings.ts. Kept out of Deserialize so command input is validated instead of silently rewritten.
+    pub(crate) fn normalized(mut self) -> Self {
+        if !matches!(self.fold_key, 9 | 192 | 112..=123) || reserved_fold_hotkey(self.fold_alt, self.fold_key) {
+            let default = Self::default();
+            self.fold_key = default.fold_key;
+            self.fold_alt = default.fold_alt;
+        }
+        self
+    }
+
     /// Settings pages may hold an old copy, so only a drag or picking a side moves the panel.
     fn with_position(self, saved: Self, reset: bool) -> Self {
         let position = saved.position.filter(|_| !reset && self.side == saved.side);
@@ -114,7 +163,7 @@ impl TftSettings {
         if !matches!(self.opacity, 60 | 75 | 85 | 100) {
             return Err("Pick an opacity of 60, 75, 85, or 100.".into());
         }
-        if !matches!(self.fold_key, 9 | 192 | 112..=123) {
+        if !matches!(self.fold_key, 9 | 192 | 112..=123) || reserved_fold_hotkey(self.fold_alt, self.fold_key) {
             return Err("Pick Alt with `, Tab, or F1–F12 to fold the panel.".into());
         }
         Ok(())
@@ -855,6 +904,74 @@ mod tests {
         let left = TftSettings { side: TftSide::Left, ..page };
         assert_eq!(left.with_position(saved, false).position, None);
         assert!(left.with_position(saved, false).minimized);
+    }
+
+    #[test]
+    fn saved_reserved_fold_key_and_experimental_augment_source_fall_back() {
+        // Mirrors readTft tests in src/full-app/tft/overlaySettings.test.mjs.
+        let saved: TftSettings = serde_json::from_str(
+            r#"{"foldKey":9,"foldAlt":true,"augmentSource":"Experimental","shopMarks":false}"#,
+        )
+        .unwrap()
+        .normalized();
+        assert_eq!((saved.fold_key, saved.fold_alt), (192, true));
+        assert_eq!(saved.augment_source, TftSource::TftAcademy);
+        assert!(!saved.shop_marks);
+        for json in [
+            r#"{"foldKey":115,"foldAlt":true}"#,
+            r#"{"foldKey":27,"foldAlt":true}"#,
+            r#"{"foldKey":1,"foldAlt":false}"#,
+        ] {
+            let saved: TftSettings = serde_json::from_str(json).unwrap().normalized();
+            assert_eq!((saved.fold_key, saved.fold_alt), (192, true));
+        }
+        let kept: TftSettings =
+            serde_json::from_str(r#"{"foldKey":120,"foldAlt":true,"augmentSource":"MetaTFT"}"#)
+                .unwrap()
+                .normalized();
+        assert_eq!((kept.fold_key, kept.fold_alt), (120, true));
+        assert_eq!(kept.augment_source, TftSource::MetaTft);
+    }
+
+    #[test]
+    fn saved_bad_fold_key_types_load_and_keep_other_settings() {
+        for bad in ["-1", "null", "\"115\"", "1.5", "true"] {
+            let json = format!(
+                r#"{{"enabled":true,"side":"right","scale":125,"opacity":60,"foldKey":{bad},"foldAlt":true,"augmentSource":"MetaTFT","shopMarks":false}}"#
+            );
+            let raw: TftSettings = serde_json::from_str(&json).unwrap();
+            assert_eq!(raw.side, TftSide::Right);
+            assert_eq!(raw.scale, 125);
+            assert_eq!(raw.opacity, 60);
+            assert_eq!(raw.augment_source, TftSource::MetaTft);
+            assert!(!raw.shop_marks);
+            assert!(raw.validate().is_err());
+            let loaded = raw.normalized();
+            assert_eq!((loaded.fold_key, loaded.fold_alt), (192, true));
+            assert_eq!(loaded.side, TftSide::Right);
+            assert_eq!(loaded.scale, 125);
+            assert_eq!(loaded.opacity, 60);
+            assert_eq!(loaded.augment_source, TftSource::MetaTft);
+            assert!(!loaded.shop_marks);
+        }
+    }
+
+    #[test]
+    fn command_input_rejects_reserved_or_invalid_fold_hotkey() {
+        for json in [
+            r#"{"tft":{"foldKey":115,"foldAlt":true}}"#,
+            r#"{"tft":{"foldKey":9,"foldAlt":true}}"#,
+            r#"{"tft":{"foldKey":"115","foldAlt":true}}"#,
+            r#"{"tft":{"foldKey":-1,"foldAlt":true}}"#,
+            r#"{"tft":{"foldKey":null,"foldAlt":true}}"#,
+        ] {
+            let input: Settings = serde_json::from_str(json).unwrap();
+            assert!(input.validate().is_err(), "{json}");
+        }
+        let valid: Settings =
+            serde_json::from_str(r#"{"tft":{"foldKey":120,"foldAlt":true}}"#).unwrap();
+        valid.validate().unwrap();
+        assert_eq!((valid.tft.fold_key, valid.tft.fold_alt), (120, true));
     }
 
     #[test]

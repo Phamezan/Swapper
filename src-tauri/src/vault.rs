@@ -333,6 +333,7 @@ pub fn load() -> Result<Config, String> {
     };
     // Settings saved before the setup existed belong to an existing user.
     config.onboarded.get_or_insert(true);
+    config.overlay.tft = config.overlay.tft.normalized();
     Ok(config)
 }
 

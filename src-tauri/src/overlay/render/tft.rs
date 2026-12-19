@@ -1144,7 +1144,8 @@ impl Input {
             }
             let settings = p.settings;
             let alt = down(18);
-            let state = down(settings.fold_key as i32) && alt == settings.fold_alt;
+            let win = down(VK_LWIN as i32) || down(VK_RWIN as i32);
+            let state = !win && down(settings.fold_key as i32) && alt == settings.fold_alt;
             if state && !self.previous[0] {
                 self.release();
                 p.search = false;
