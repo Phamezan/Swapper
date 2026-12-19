@@ -6,8 +6,8 @@ import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, LayoutGrid, List, PanelRightOpen } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import { onRetryClear, scheduleRetry } from "../../lib/retry";
-import { useRetryTick } from "../../lib/retryReact";
+import { onRetryClear } from "../../lib/retry";
+import { useRetry } from "../../lib/retryReact";
 import { NearViewport } from "../NearViewport";
 import { PageHeader } from "../ui/PageHeader";
 import { RetryImg } from "../ui/RetryImg";
@@ -51,13 +51,13 @@ function refreshCached<T>(entry: CacheEntry<T>, request: () => Promise<T>, keep:
 }
 
 onRetryClear(() => {
+  // Keep any active promise: a second fetch would let the older response
+  // overwrite the newer one when it resolves.
   assetsCache.value = undefined;
   assetsCache.checkedAt = undefined;
-  assetsCache.pending = undefined;
   for (const entry of compLists.values()) {
     entry.value = undefined;
     entry.checkedAt = undefined;
-    entry.pending = undefined;
   }
 });
 
@@ -296,9 +296,8 @@ export default function TftComps() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [load, setLoad] = useState<LoadState>();
   const [assets, setAssets] = useState<Assets | null | undefined>(() => assetsCache.value);
-  const [retry, setRetry] = useState(0);
-  const tick = useRetryTick();
-  const lastTick = useRef(tick);
+  const listRetry = useRetry();
+  const assetsRetry = useRetry();
   const { pinned, busy: pinBusy, error, setError, togglePin } = useTftPin();
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
@@ -318,37 +317,32 @@ export default function TftComps() {
 
   useEffect(() => {
     requestedPositions.current.clear();
-  }, [retry]);
-
-  useEffect(() => {
-    if (lastTick.current === tick) return;
-    lastTick.current = tick;
-    setRetry(value => value + 1);
-  }, [tick]);
+  }, [listRetry.tick]);
 
   useEffect(() => {
     let active = true;
     void loadCompList(source).then(
       result => {
+        listRetry.settled();
         if (active) setLoad(previous => previous?.source === source && previous.result === result ? previous : { source, result });
       },
       () => {
-        scheduleRetry();
+        listRetry.retry(source);
         const cached = compLists.get(source)?.value;
         if (active) setLoad({ source, result: cached && { ...cached, stale: true } });
       },
     );
     return () => { active = false; };
-  }, [source, retry]);
+  }, [source, listRetry.tick]);
 
   useEffect(() => {
     let active = true;
     void loadAssets().then(
-      result => { if (active) setAssets(result); },
-      () => { scheduleRetry(); if (active) setAssets(assetsCache.value ?? null); },
+      result => { assetsRetry.settled(); if (active) setAssets(result); },
+      () => { assetsRetry.retry("assets"); if (active) setAssets(assetsCache.value ?? null); },
     );
     return () => { active = false; };
-  }, [retry]);
+  }, [assetsRetry.tick]);
 
   useEffect(() => () => transition.current?.skipTransition(), []);
 
@@ -471,7 +465,7 @@ export default function TftComps() {
       return next;
     }, reason => {
       detailCache.delete(id);
-      scheduleRetry();
+      listRetry.retry(id);
       throw reason;
     });
     detailCache.set(id, request);
@@ -664,7 +658,9 @@ export default function TftComps() {
           compLists.get(source)!.checkedAt = undefined;
           assetsCache.checkedAt = undefined;
           setLoad(undefined);
-          setRetry(value => value + 1);
+          listRetry.settled();
+          assetsRetry.settled();
+          listRetry.retry(source);
         }}>Retry</Button>
       }>Can't reach {source}. Retry or choose another source</Notice>
       : shownGroups.length === 0 ? <EmptyState

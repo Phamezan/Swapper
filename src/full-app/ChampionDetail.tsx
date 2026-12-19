@@ -9,8 +9,7 @@ import { displayPatch } from "../patchDisplay";
 import { useChampionArt } from "./art";
 import { BuildPanel } from "./BuildPanel";
 import { abilities as abilityCache, runeCatalog } from "./championsCache";
-import { scheduleRetry } from "../lib/retry";
-import { useRetryTick } from "../lib/retryReact";
+import { useRetry } from "../lib/retryReact";
 import { ChampionSkill, type ChampionRuneCatalog } from "./ChampionBuildParts";
 import { ChampionItemsStats } from "./ChampionItemsStats";
 import { ChampionProBuilds } from "./ChampionProBuilds";
@@ -29,7 +28,7 @@ export function ChampionDetail({ champion, champions, role, roleLabel, tier, pat
   const [tab, setTab] = useState<(typeof tabs)[number]>("Build");
   const [abilities, setAbilities] = useState<ChampionAbility[]>(() => abilityCache.peek(String(champion.id)) ?? []);
   const [catalog, setCatalog] = useState<ChampionRuneCatalog | null>(() => runeCatalog.peek("all") ?? null);
-  const tick = useRetryTick();
+  const retry = useRetry();
   const splash = useChampionArt(champion.id, "splash");
   const stats = overview?.stats;
   const version = stats?.patch || patch;
@@ -37,13 +36,15 @@ export function ChampionDetail({ champion, champions, role, roleLabel, tier, pat
   useEffect(() => {
     let active = true;
     void abilityCache.load(String(champion.id), () => invoke<ChampionAbility[]>("full_app_abilities", { championId: champion.id })).then(value => {
+      retry.settled();
       if (active) setAbilities(value);
-    }).catch(() => { scheduleRetry(); });
+    }).catch(() => { retry.retry(`abilities:${champion.id}`); });
     void runeCatalog.load("all", () => invoke<ChampionRuneCatalog>("full_app_rune_catalog")).then(value => {
+      retry.settled();
       if (active) setCatalog(value);
-    }).catch(() => { scheduleRetry(); });
+    }).catch(() => { retry.retry("rune_catalog"); });
     return () => { active = false; };
-  }, [champion.id, tick]);
+  }, [champion.id, retry.tick]);
 
   return <div className="cv-page cv-detail" data-ui style={splash ? { "--cv-splash": `url("${splash}")` } as CSSProperties : undefined}>
     <header className="cv-hero">

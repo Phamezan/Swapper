@@ -9,8 +9,7 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
-import { scheduleRetry } from "../../lib/retry";
-import { useRetryTick, useRetryableSource } from "../../lib/retryReact";
+import { useRetry, useRetryableSource } from "../../lib/retryReact";
 import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
@@ -115,7 +114,7 @@ function Icons({ icons, label = "" }: { icons: string[]; label?: string }) {
 
 function SheetMark({ className, academy, fallback }: { className?: string; academy: string; fallback: string }) {
   const img = useRetryableSource([academy, fallback]);
-  return img.src ? <img key={img.key} className={className} src={img.src} alt="" onError={img.onError} /> : null;
+  return img.src ? <img key={img.key} className={className} src={img.src} alt="" onError={img.onError} onLoad={img.onLoad} /> : null;
 }
 
 function markFor(id: string, className?: string) {
@@ -139,7 +138,7 @@ function markFor(id: string, className?: string) {
 
 function AugmentIcon({ art, fallback }: { art: string; fallback: string }) {
   const img = useRetryableSource([art, fallback]);
-  return img.src ? <img key={img.key} src={img.src} alt="" loading="lazy" onError={img.onError} /> : null;
+  return img.src ? <img key={img.key} src={img.src} alt="" loading="lazy" onError={img.onError} onLoad={img.onLoad} /> : null;
 }
 
 type Matches = ReadonlySet<string> | undefined;
@@ -496,17 +495,18 @@ function AugmentOdds({ first, second, onFirst, onSecond }: { first: AugmentTierN
 function useRatings() {
   const [rows, setRows] = useState<Rating[] | null>(null);
   const [error, setError] = useState("");
-  const tick = useRetryTick();
+  const retry = useRetry();
   useEffect(() => {
     let live = true;
     void invoke<Rating[]>("tft_augment_ratings").then(ratings => {
+      retry.settled();
       if (live) { setRows(ratings); setError(""); }
     }, () => {
-      scheduleRetry();
+      retry.retry("ratings");
       if (live) setError("Augment tiers are unavailable.");
     });
     return () => { live = false; };
-  }, [tick]);
+  }, [retry.tick]);
   return { rows, error };
 }
 
@@ -753,13 +753,15 @@ export default function TftTools() {
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
-  const tick = useRetryTick();
+  const retry = useRetry();
   useEffect(() => {
     let active = true;
     setSmeechFailed(false);
-    const fail = () => { scheduleRetry(); if (active) setSmeechFailed(true); };
-    void invoke<Assets>("tft_assets").then(value => { if (active) setAssets(value); }, fail);
-    void invoke<SmeechData>("tft_smeech_unlock").then(value => { if (active) setSmeech(value); }, fail);
+    let pending = 2;
+    const ok = () => { if (--pending === 0) retry.settled(); };
+    const fail = () => { retry.retry("tools"); if (active) setSmeechFailed(true); };
+    void invoke<Assets>("tft_assets").then(value => { ok(); if (active) setAssets(value); }, fail);
+    void invoke<SmeechData>("tft_smeech_unlock").then(value => { ok(); if (active) setSmeech(value); }, fail);
     const refreshPin = () => { void invoke<string | null>("tft_pinned_comp_get").then(id => { if (active) setPin(id); }, () => {}); };
     const clear = listen("tft_pinned_comp_cleared", refreshPin);
     refreshPin();
@@ -769,7 +771,7 @@ export default function TftTools() {
       window.removeEventListener("focus", refreshPin);
       void clear.then(unlisten => unlisten()).catch(() => {});
     };
-  }, [tick]);
+  }, [retry.tick]);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);

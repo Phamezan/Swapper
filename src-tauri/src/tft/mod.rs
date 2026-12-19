@@ -74,7 +74,38 @@ fn now() -> u64 {
         .as_secs()
 }
 
-pub(crate) async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
+#[derive(Debug)]
+pub(crate) enum FetchError {
+    Client(String),
+    Transport(String),
+    Status(u16),
+    TooLarge(usize),
+}
+
+impl FetchError {
+    /// 404 and other client errors are final; timeouts/rate limits and server
+    /// errors are worth retrying.
+    pub(crate) fn retryable(&self) -> bool {
+        match self {
+            Self::Status(code) => *code == 408 || *code == 429 || *code >= 500,
+            Self::Transport(_) => true,
+            Self::Client(_) | Self::TooLarge(_) => false,
+        }
+    }
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Client(error) => write!(formatter, "TFT HTTP client: {error}"),
+            Self::Transport(error) => formatter.write_str(error),
+            Self::Status(code) => write!(formatter, "HTTP {code}"),
+            Self::TooLarge(limit) => write!(formatter, "response exceeds {limit} bytes"),
+        }
+    }
+}
+
+pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, FetchError> {
     let client = HTTP
         .get_or_init(|| {
             reqwest::Client::builder()
@@ -85,23 +116,27 @@ pub(crate) async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
                 .build()
         })
         .as_ref()
-        .map_err(|error| format!("TFT HTTP client: {error}"))?;
-    let failure = |error: reqwest::Error| format!("TFT request failed for {url}: {error}");
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(failure)?
-        .error_for_status()
-        .map_err(failure)?;
+        .map_err(|error| FetchError::Client(error.to_string()))?;
+    let transport = |error: reqwest::Error| FetchError::Transport(error.to_string());
+    let mut response = client.get(url).send().await.map_err(transport)?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(FetchError::Status(status.as_u16()));
+    }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(failure)? {
+    while let Some(chunk) = response.chunk().await.map_err(transport)? {
         if body.len() + chunk.len() > MAX_BODY {
-            return Err(format!("TFT response from {url} exceeds {MAX_BODY} bytes"));
+            return Err(FetchError::TooLarge(MAX_BODY));
         }
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+pub(crate) async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    fetch_bytes(url)
+        .await
+        .map_err(|error| format!("TFT request failed for {url}: {error}"))
 }
 
 async fn get_json(url: &str) -> Result<Value, String> {

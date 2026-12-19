@@ -10,6 +10,6 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "onError"> & {
 export function RetryImg({ src, fallback = null, ...props }: Props) {
   const img = useRetryableSource([src]);
   return img.src
-    ? <img key={img.key} src={img.src} onError={img.onError} {...props} />
+    ? <img key={img.key} src={img.src} onError={img.onError} onLoad={img.onLoad} {...props} />
     : <>{fallback}</>;
 }

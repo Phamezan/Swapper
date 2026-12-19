@@ -42,7 +42,7 @@ function RowThumb({ vod, row }: { vod: MatchupVod; row: VodRow }) {
   const seg = segmentOf(vod);
   const splash = useChampionArt(img.src ? null : vod.enemy || vod.champion, "splash");
   return <span className="mv-thumb" aria-hidden>
-    {img.src ? <img key={img.key} src={img.src} alt="" loading="lazy" decoding="async" draggable={false} width={320} height={180} onError={img.onError} onLoad={event => { if (event.currentTarget.naturalWidth <= 120) img.onError(); }} /> : <>
+    {img.src ? <img key={img.key} src={img.src} alt="" loading="lazy" decoding="async" draggable={false} width={320} height={180} onError={img.onError} onLoad={event => { img.onLoad(); if (event.currentTarget.naturalWidth <= 120) img.onError(); }} /> : <>
       {splash && <img className="mv-thumb-splash" src={splash} alt="" loading="lazy" decoding="async" draggable={false} width={320} height={180} />}
       <span className="mv-thumb-shade" />
     </>}

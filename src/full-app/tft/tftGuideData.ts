@@ -1,6 +1,6 @@
 // Shared TFT guide-data loaders for the Stats explorer, Teams tab and Tools odds.
 import { invoke } from "@tauri-apps/api/core";
-import { onRetryClear, scheduleRetry } from "../../lib/retry";
+import { onRetryClear } from "../../lib/retry";
 import { SOURCES, type Assets, type BambooGuide, type Comp, type CompList, type Source } from "./model.ts";
 
 type Cache<T> = { value?: T; at?: number; pending?: Promise<T> };
@@ -20,18 +20,16 @@ function cached<T>(entry: Cache<T>, load: () => Promise<T>, keep: (value: T) => 
     entry.value = value;
     entry.at = Date.now();
     return value;
-  }).catch(error => {
-    scheduleRetry();
-    throw error;
   }).finally(() => { entry.pending = undefined; });
   return entry.pending;
 }
 
 onRetryClear(() => {
+  // Keep any active promise: starting a second fetch would let the older
+  // response overwrite the newer one when it resolves.
   for (const entry of [assetsCache, bambooGuideCache, ...compCaches.values()]) {
     entry.value = undefined;
     entry.at = undefined;
-    entry.pending = undefined;
   }
 });
 

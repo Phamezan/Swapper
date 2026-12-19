@@ -17,7 +17,7 @@ export function Art({ id, asset }: { id: string; asset?: Asset }) {
   return <span className="tft-art" aria-hidden>
     {img.src
       ? <img key={img.key} src={img.src} alt="" draggable={false} loading="lazy"
-          decoding="async" onError={img.onError} />
+          decoding="async" onError={img.onError} onLoad={img.onLoad} />
       : <span>{name.slice(0, 2)}</span>}
   </span>;
 }
@@ -49,7 +49,7 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
   const mana = manaLabel(card?.mana_start, card?.mana);
   return <div className="tft-unit-card" data-cost={cost}>
     <header className="tft-unit-splash">
-      {splash.src && <img key={splash.key} src={splash.src} alt="" onError={splash.onError} />}
+      {splash.src && <img key={splash.key} src={splash.src} alt="" onError={splash.onError} onLoad={splash.onLoad} />}
       <div>
         <strong>{name}</strong>
         {(cost != null || card?.role) && <span className="tft-unit-role">
@@ -68,7 +68,7 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
       {traits.map(trait => <span key={trait}><Art id={trait} asset={assets?.traits[trait]} />{assetName(trait, assets?.traits[trait])}</span>)}
     </div>}
     {showAbility && <div className="tft-unit-ability" data-icon={showIcon || undefined}>
-      {showIcon && <img key={ability.key} src={ability.src!} alt="" draggable={false} onError={ability.onError} />}
+      {showIcon && <img key={ability.key} src={ability.src!} alt="" draggable={false} onError={ability.onError} onLoad={ability.onLoad} />}
       <strong>{card?.ability_name ?? "Ability"}</strong>
       {mana && <em>{mana}</em>}
       {card?.ability && <p className="tft-card-text"><Rich text={card.ability} /></p>}
@@ -100,7 +100,7 @@ function Card({ icon, fallbackIcon, name, nameClass, sub, augmentTier, traitTone
   const img = useRetryableSource([icon, fallbackIcon]);
   return <div className="tft-hover-card" data-augment-tier={augmentTier} data-trait-tone={traitTone}>
     <header className="tft-card-head">
-      {img.src && <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} />}
+      {img.src && <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} onLoad={img.onLoad} />}
       <div>
         <strong className={nameClass}>{name}</strong>
         {sub && <span>{sub}</span>}

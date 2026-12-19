@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { RetryImg } from "../ui/RetryImg";
-import { onRetryClear, scheduleRetry } from "../../lib/retry";
-import { useRetryTick, useRetryableSource } from "../../lib/retryReact";
+import { onRetryClear } from "../../lib/retry";
+import { useRetry, useRetryableSource } from "../../lib/retryReact";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { MisoSprite } from "../ui/DashboardEmpty";
 import { PageHeader } from "../ui/PageHeader";
@@ -45,7 +45,7 @@ const GROUPS = [
   { key: "adjusted", title: "Adjusted", mark: "↻", tone: "is-adjust" },
 ] as const;
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
-const bannerCache = new Map<string, string>();
+const bannerCache = new Map<string, string | null>();
 onRetryClear(() => bannerCache.clear());
 const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const PATCH_ART: Record<string, { name: string; url: string }> = {
@@ -62,15 +62,16 @@ export default function TftPatchNotes() {
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(false);
   const page = useRef<HTMLDivElement>(null);
-  const tick = useRetryTick();
+  const retry = useRetry();
 
   const load = useCallback(async (force: boolean, version?: string) => {
     setRefreshing(true);
     try {
       const value = await invoke<TftNotes>("tft_patch_notes", { force, version });
+      retry.settled();
       if (mounted.current) { setArticle(value); setError(""); }
     } catch (reason) {
-      scheduleRetry();
+      retry.retry("patch_notes");
       if (mounted.current) setError(String(reason));
     } finally {
       if (mounted.current) setRefreshing(false);
@@ -81,16 +82,16 @@ export default function TftPatchNotes() {
     mounted.current = true;
     void load(false);
     return () => { mounted.current = false; };
-  }, [load, tick]);
+  }, [load, retry.tick]);
   const notes = useMemo(() => article ? tftPatchView(article, version) : null, [article, version]);
   const set = article ? Number(article.patch.split(".")[0]) : null;
   useEffect(() => {
     if (!set) return;
     let active = true;
-    void invoke<Assets>("tft_assets", { set }).then(value => { if (active) setAssets(value); })
-      .catch(() => { scheduleRetry(); if (active) setAssets(null); });
+    void invoke<Assets>("tft_assets", { set }).then(value => { retry.settled(); if (active) setAssets(value); })
+      .catch(() => { retry.retry(`assets:${set}`); if (active) setAssets(null); });
     return () => { active = false; };
-  }, [set, tick]);
+  }, [set, retry.tick]);
   const patchAssets = assets?.set === set ? assets : null;
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
@@ -165,7 +166,7 @@ export default function TftPatchNotes() {
 
 function useBanners(versions: string[]) {
   const key = versions.join(",");
-  const tick = useRetryTick();
+  const retry = useRetry();
   const [banners, setBanners] = useState<Record<string, string | null>>(() => {
     const initial: Record<string, string | null> = {};
     for (const version of versions) if (bannerCache.has(version)) initial[version] = bannerCache.get(version) ?? null;
@@ -179,14 +180,14 @@ function useBanners(versions: string[]) {
         setBanners(prev => prev[version] === cached ? prev : { ...prev, [version]: cached });
         continue;
       }
-      void invoke<string>("tft_patch_banner", { version }).then(url => {
-        if (!url) { scheduleRetry(); return; }
-        bannerCache.set(version, url);
-        if (live) setBanners(prev => ({ ...prev, [version]: url }));
-      }).catch(() => { scheduleRetry(); });
+      void invoke<string | null>("tft_patch_banner", { version }).then(url => {
+        retry.settled();
+        bannerCache.set(version, url ?? null);
+        if (live) setBanners(prev => ({ ...prev, [version]: url ?? null }));
+      }).catch(() => { retry.retry(`banner:${version}`); });
     }
     return () => { live = false; };
-  }, [key, tick]);
+  }, [key, retry.tick]);
   return banners;
 }
 
@@ -242,7 +243,7 @@ function PatchHero({ notes, article, choices, overview, assets, refreshing, onSe
 function Mark({ icon, cost, trait, name, card }: { icon: string | null; cost: number | null; trait?: boolean; name?: string; card?: ReactNode }) {
   const img = useRetryableSource([icon]);
   if (!img.src) return null;
-  const art = <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} />;
+  const art = <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} onLoad={img.onLoad} />;
   const mark = <span className={trait ? "tft-pn-hex" : "tft-pn-face"} data-cost={cost ?? undefined}>{art}</span>;
   if (!card || !name) return mark;
   return <CardTip label={name} card={card}>
@@ -359,7 +360,7 @@ function isWideLine(line: TftLine) {
 function AbilityBadge({ name, icon }: { name: string; icon?: string | null }) {
   const img = useRetryableSource([icon]);
   return <p className="tft-pn-ability">
-    {img.src && <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} />}
+    {img.src && <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} onLoad={img.onLoad} />}
     <span><span className="pn-sr">Ability: </span>{name}</span>
   </p>;
 }

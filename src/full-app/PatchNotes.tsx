@@ -11,8 +11,8 @@ import type { Abilities } from "./cooldownModel";
 import { RefreshIcon, WrenchIcon } from "./ui/icons";
 import { RetryImg } from "./ui/RetryImg";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
-import { onRetryClear, scheduleRetry } from "../lib/retry";
-import { useRetryTick } from "../lib/retryReact";
+import { onRetryClear } from "../lib/retry";
+import { useRetry } from "../lib/retryReact";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { Tooltip } from "./ui/Tooltip";
 import {
@@ -27,7 +27,7 @@ const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adju
 type Checkpoint = { id: string; label: string; championId: number | null; kind?: ChangeKind; itemIds?: number[] };
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const entryId = (section: string, index: number) => `${sectionId(section)}-${index}`;
-const bannerCache = new Map<string, string>();
+const bannerCache = new Map<string, string | null>();
 onRetryClear(() => bannerCache.clear());
 
 export default function PatchNotes() {
@@ -37,18 +37,19 @@ export default function PatchNotes() {
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(false);
   const page = useRef<HTMLDivElement>(null);
-  const tick = useRetryTick();
+  const retry = useRetry();
 
   const load = useCallback(async (force: boolean, version?: string) => {
     setRefreshing(true);
     try {
       const value = await invoke<Notes>("get_latest_patch_notes", { force, version });
+      retry.settled();
       if (mounted.current) {
         setNotes({ ...value, sections: riftSections(value.sections) });
         setError("");
       }
     } catch (reason) {
-      scheduleRetry();
+      retry.retry("patch_notes");
       if (mounted.current) setError(String(reason));
     } finally {
       if (mounted.current) setRefreshing(false);
@@ -58,10 +59,11 @@ export default function PatchNotes() {
     mounted.current = true;
     void load(false);
     void invoke<ChampionOption[]>("get_champion_list").then(list => {
+      retry.settled();
       if (mounted.current) setChampions(list);
-    }).catch(() => { scheduleRetry(); });
+    }).catch(() => { retry.retry("champions"); });
     return () => { mounted.current = false; };
-  }, [load, tick]);
+  }, [load, retry.tick]);
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
   }, [notes?.patch]);
@@ -144,7 +146,7 @@ export default function PatchNotes() {
 
 function usePatchBanners(versions: string[]) {
   const key = versions.join(",");
-  const tick = useRetryTick();
+  const retry = useRetry();
   const [banners, setBanners] = useState<Record<string, string | null>>(() => {
     const initial: Record<string, string | null> = {};
     for (const v of versions) if (bannerCache.has(v)) initial[v] = bannerCache.get(v) ?? null;
@@ -159,13 +161,13 @@ function usePatchBanners(versions: string[]) {
         continue;
       }
       void invoke<string | null>("patch_banner", { version }).then(url => {
-        if (!url) { scheduleRetry(); return; }
-        bannerCache.set(version, url);
-        if (live) setBanners(prev => prev[version] === url ? prev : { ...prev, [version]: url });
-      }).catch(() => { scheduleRetry(); });
+        retry.settled();
+        bannerCache.set(version, url ?? null);
+        if (live) setBanners(prev => prev[version] === (url ?? null) ? prev : { ...prev, [version]: url ?? null });
+      }).catch(() => { retry.retry(`banner:${version}`); });
     }
     return () => { live = false; };
-  }, [key, tick]);
+  }, [key, retry.tick]);
   return banners;
 }
 
@@ -335,7 +337,7 @@ function CheckpointArt({ point }: { point: Checkpoint }) {
 
 function EntryCard({ id, entry, championId, itemId }: { id: string; entry: PatchEntry; championId: number | null; itemId?: number | null }) {
   const art = useChampionArt(championId, "splash");
-  const tick = useRetryTick();
+  const retry = useRetry();
   const [abilities, setAbilities] = useState<PatchAbility[]>([]);
   const keys = entry.groups.map(group => abilityHeading(group.title)?.key);
   const hasSpells = keys.some(key => key && key !== "P");
@@ -344,19 +346,20 @@ function EntryCard({ id, entry, championId, itemId }: { id: string; entry: Patch
     let live = true;
     setAbilities([]);
     if (championId == null || (!hasSpells && !hasPassive)) return;
-    const spells = hasSpells ? invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => { scheduleRetry(); return []; }) : Promise.resolve([]);
+    const spells = hasSpells ? invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => { retry.retry(`spells:${championId}`); return []; }) : Promise.resolve([]);
     // full_app_abilities also lists the passive; the existing sheet supplies it here.
     const passive = hasPassive ? invoke<Abilities>("champion_abilities", { championId }).then(async sheet => ({
       key: "P", name: sheet.passive.name,
       icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
         () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null,
-    })).catch(() => { scheduleRetry(); return null; }) : Promise.resolve(null);
+    })).catch(() => { retry.retry(`passive:${championId}`); return null; }) : Promise.resolve(null);
     void Promise.all([spells, passive]).then(([spells, passive]) => {
+      retry.settled();
       const active = spells.filter(spell => spell.key !== "P");
       if (live) setAbilities(passive ? [...active, passive] : active);
     });
     return () => { live = false; };
-  }, [championId, hasSpells, hasPassive, tick]);
+  }, [championId, hasSpells, hasPassive, retry.tick]);
   const kind = classifyChange(entry);
   return <article id={id} className={`pn-entry is-${kind}${championId != null ? " is-champion" : ""}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {(entry.name || entry.context) && <header className="pn-entry-head">

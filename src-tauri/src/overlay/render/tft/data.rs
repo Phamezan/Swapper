@@ -9,6 +9,8 @@ use std::time::Duration;
 /// Backoff for failed overlay asset loads. Mirrors `RETRY_DELAYS_MS` in
 /// `src/lib/retry.ts` (the desktop app retries on `online` plus this backoff).
 pub(super) const RETRY_DELAYS_MS: [u64; 4] = [1_500, 4_000, 10_000, 30_000];
+pub(super) const MAX_FEED_RETRIES: usize = 3;
+pub(super) const MAX_ICON_RETRIES: usize = 3;
 
 pub(super) fn retry_delay_ms(attempt: usize) -> u64 {
     RETRY_DELAYS_MS[attempt.min(RETRY_DELAYS_MS.len() - 1)]
@@ -255,12 +257,35 @@ async fn retryable_catalog(tx: &Sender<Update>) -> Option<Catalog> {
     loop {
         match tft::overlay_catalog().await {
             Ok(catalog) => return Some(catalog),
-            Err(_) => {
+            Err(error) => {
+                if attempt >= MAX_FEED_RETRIES {
+                    return None;
+                }
                 // Probe the channel so a closed panel ends the retry task.
                 if tx.send(Update::Icons(Vec::new())).is_err() {
                     return None;
                 }
+                let _ = error;
                 tokio::time::sleep(Duration::from_millis(retry_delay_ms(attempt))).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
+async fn fetch_with_retries<F, Fut, T, D>(mut fetch: F, delay: D) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+    D: Fn(usize) -> u64,
+{
+    let mut attempt = 0usize;
+    loop {
+        match fetch().await {
+            Ok(value) => return Ok(value),
+            Err(error) if attempt >= MAX_FEED_RETRIES => return Err(error),
+            Err(_) => {
+                tokio::time::sleep(Duration::from_millis(delay(attempt))).await;
                 attempt += 1;
             }
         }
@@ -327,7 +352,7 @@ pub(super) async fn load(tx: Sender<Update>) {
         return;
     }
     let comps = async {
-        let rows = tft::tft_comps(None).await.unwrap_or_default();
+        let rows = fetch_with_retries(|| tft::tft_comps(None), retry_delay_ms).await.unwrap_or_default();
         if tx.send(Update::Comps(rows.clone())).is_err() { return; }
         if let Ok(unlock) = tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await {
             let _ = tx.send(Update::Smeech(unlock));
@@ -342,7 +367,10 @@ pub(super) async fn load(tx: Sender<Update>) {
         }
     };
     let ratings = async {
-        let (ratings, items) = tokio::join!(tft::tft_augment_ratings(), tft::tft_item_tiers());
+        let (ratings, items) = tokio::join!(
+            fetch_with_retries(|| tft::tft_augment_ratings(), retry_delay_ms),
+            fetch_with_retries(|| tft::tft_item_tiers(), retry_delay_ms),
+        );
         let mut rows = ratings.unwrap_or_default();
         rows.retain(|r| {
             r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
@@ -571,6 +599,7 @@ async fn icons_with<F, Fut, D>(
         return;
     }
     let mut attempt = 0usize;
+    let mut retry_counts = std::collections::HashMap::<String, usize>::new();
     while !pending.is_empty() {
         let mut retry = Vec::new();
         for group in pending.chunks(GROUP) {
@@ -600,7 +629,11 @@ async fn icons_with<F, Fut, D>(
             for (job, pixels, retryable) in outcomes {
                 batch.push((job.id.clone(), pixels));
                 if retryable {
-                    retry.push(job);
+                    let failures = retry_counts.entry(job.id.clone()).or_default();
+                    *failures += 1;
+                    if *failures <= MAX_ICON_RETRIES {
+                        retry.push(job);
+                    }
                 }
             }
             if tx.send(Update::Icons(batch)).is_err() {
@@ -636,8 +669,10 @@ async fn download(dir: &Path, url: &str, job: &Job) -> Fetch {
     if !allowed_icon_url(url) {
         return Fetch::Missing;
     }
-    let Ok(bytes) = tft::get_bytes(url).await else {
-        return Fetch::Retryable;
+    let bytes = match tft::fetch_bytes(url).await {
+        Ok(bytes) => bytes,
+        Err(error) if error.retryable() => return Fetch::Retryable,
+        Err(_) => return Fetch::Missing,
     };
     let Some(pixels) = job.decode(url, &bytes) else {
         return Fetch::Missing;
@@ -718,6 +753,38 @@ fn transient_network_icon_failures_are_retried_until_they_load() {
     assert!(rx.recv().is_err());
     assert_eq!(retry_delay_ms(0), RETRY_DELAYS_MS[0]);
     assert_eq!(retry_delay_ms(99), RETRY_DELAYS_MS[RETRY_DELAYS_MS.len() - 1]);
+}
+
+#[test]
+fn not_found_network_errors_are_final_and_feed_retries_are_capped() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    assert!(!tft::FetchError::Status(404).retryable());
+    assert!(!tft::FetchError::Status(403).retryable());
+    assert!(!tft::FetchError::Status(301).retryable());
+    assert!(tft::FetchError::Status(408).retryable());
+    assert!(tft::FetchError::Status(429).retryable());
+    assert!(tft::FetchError::Status(503).retryable());
+    assert!(tft::FetchError::Transport("timeout".into()).retryable());
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let fetch = {
+        let calls = calls.clone();
+        move || {
+            let calls = calls.clone();
+            async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err::<Vec<u32>, String>("offline".into())
+            }
+        }
+    };
+    let result = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(fetch_with_retries(fetch, |_| 0));
+    assert!(result.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), MAX_FEED_RETRIES + 1);
 }
 
 #[test]

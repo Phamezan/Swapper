@@ -98,7 +98,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "./ranked5s/draft": scoutDraft, "./ranked5s/useScouting": { useScouting: () => null },
     "./ranked5s/useRankedScout": { useRankedScout: () => ({ scout: null, failed: false }) },
     "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url, onRetryClear: () => () => {}, startOnlineRetry() {} },
-    "../lib/retryReact": { useRetryTick: () => 0, useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, failed: !src }; } },
+    "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
     ...environment.modules,
   };
   const load = path => {

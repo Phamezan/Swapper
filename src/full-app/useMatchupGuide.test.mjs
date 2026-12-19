@@ -28,7 +28,7 @@ function harness() {
     } },
     "./loadMatchupGuide": { loadMatchupGuide: (...args) => new Promise(resolve => requests.push({ args, resolve })) },
     "../lib/retry": { scheduleRetry() {} },
-    "../lib/retryReact": { useRetryTick: () => 0 },
+    "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }) },
   };
   const code = ts.transpileModule(readFileSync(new URL("./useMatchupGuide.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

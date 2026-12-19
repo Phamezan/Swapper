@@ -28,7 +28,7 @@ type ModuleId = (typeof MODULES)[number]["id"];
 function Icon({ src, alt, className = "" }: { src: string; alt: string; className?: string }) {
   const img = useRetryableSource([src]);
   if (!img.src) return <span className={`tft-ov-fallback ${className}`.trim()} aria-hidden>{alt.slice(0, 1)}</span>;
-  return <img key={img.key} src={img.src} alt="" draggable={false} className={className} onError={img.onError} />;
+  return <img key={img.key} src={img.src} alt="" draggable={false} className={className} onError={img.onError} onLoad={img.onLoad} />;
 }
 
 function Field({ label, value, options, disabled, onChange }: {

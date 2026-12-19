@@ -2,8 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChampionIcon } from "./ChampionIcon";
 import { CachedBadge } from "./CachedBadge";
 import { fmtExactGames, fmtPct, tierClass, wrTone } from "./types";
-import { scheduleRetry } from "../lib/retry";
-import { useRetryTick } from "../lib/retryReact";
+import { useRetry } from "../lib/retryReact";
 import type { ChampionOption, DuoListView, TierListView } from "./types";
 
 /** Rows shown at first, and added by each "Show more". */
@@ -41,7 +40,7 @@ export function TierList({ mode, position, tier, onLoad, onLoadDuos, onPick }: P
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [duoMode, setDuoMode] = useState(false);
-  const tick = useRetryTick();
+  const retry = useRetry();
   const botLane = position === "adc" || position === "support";
   const duos = botLane && duoMode;
 
@@ -55,10 +54,11 @@ export function TierList({ mode, position, tier, onLoad, onLoadDuos, onPick }: P
       : onLoad(position, tier).then((list) => ({ duos: false, list }));
     load
       .then((next) => {
+        retry.settled();
         if (live) setLoaded(next);
       })
       .catch(() => {
-        scheduleRetry();
+        retry.retry(`${position}:${tier}`);
         if (live) setFailed(true);
       });
     return () => {
@@ -66,7 +66,7 @@ export function TierList({ mode, position, tier, onLoad, onLoadDuos, onPick }: P
     };
     // The loaders are stable wrappers; only the filter values should refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [position, tier, duos, tick]);
+  }, [position, tier, duos, retry.tick]);
 
   const view = loaded && loaded.duos === duos ? loaded : null;
   const toggle = botLane && (

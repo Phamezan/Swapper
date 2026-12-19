@@ -49,7 +49,7 @@ function RewardIcon({ reward }: { reward: Reward }) {
   const label = `${reward.count} ${name}${reward.count > 1 && reward.kind !== "gold" ? "s" : ""}`;
   return <Tooltip label={label}>
     <span className="tool-code-reward" tabIndex={0} role="img" aria-label={label}>
-      {img.src ? <img key={img.key} src={img.src} alt="" onError={img.onError} /> : <span aria-hidden>{fallback}</span>}
+      {img.src ? <img key={img.key} src={img.src} alt="" onError={img.onError} onLoad={img.onLoad} /> : <span aria-hidden>{fallback}</span>}
       <span aria-hidden>×{reward.count}</span>
     </span>
   </Tooltip>;

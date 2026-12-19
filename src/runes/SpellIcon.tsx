@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
-import { scheduleRetry } from "../lib/retry";
-import { useRetryableSource, useRetryTick } from "../lib/retryReact";
+import { useRetryableSource, useRetry } from "../lib/retryReact";
 
 type Props = {
   id: number;
@@ -13,7 +12,7 @@ type Props = {
  *  phone, fetched over IPC in the desktop flyout, like the rune icons. */
 export function SpellIcon({ id, mode, className }: Props) {
   const key = `spell:${id}`;
-  const tick = useRetryTick();
+  const retry = useRetry();
   const [src, setSrc] = useState<string | null>(() =>
     mode === "remote" && id > 0 ? `/api/spell/icon/${id}` : cachedIcon(key) ?? null,
   );
@@ -38,14 +37,15 @@ export function SpellIcon({ id, mode, className }: Props) {
       import("@tauri-apps/api/core").then(({ invoke }) => invoke<string>("spell_icon", { id })),
     )
       .then((data) => {
+        retry.settled();
         if (live) setSrc(data);
       })
-      .catch(() => { scheduleRetry(); });
+      .catch(() => { retry.retry(key); });
     return () => {
       live = false;
     };
-  }, [id, key, mode, tick]);
+  }, [id, key, mode, retry.tick]);
 
   if (id <= 0 || !img.src) return <span className={`spell-icon-fallback ${className ?? ""}`} aria-hidden />;
-  return <img key={img.key} className={`spell-icon ${className ?? ""}`} src={img.src} alt="" loading="lazy" draggable={false} onError={img.onError} />;
+  return <img key={img.key} className={`spell-icon ${className ?? ""}`} src={img.src} alt="" loading="lazy" draggable={false} onError={img.onError} onLoad={img.onLoad} />;
 }

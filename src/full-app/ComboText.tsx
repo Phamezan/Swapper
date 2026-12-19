@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { loadIcon } from "../runes/iconLoader";
-import { scheduleRetry } from "../lib/retry";
-import { useRetryableSource, useRetryTick } from "../lib/retryReact";
+import { useRetryableSource, useRetry } from "../lib/retryReact";
 import type { ComboAbilityKey, ComboChainStep } from "./compsModel";
 import { comboTextChampionIds, parseComboText } from "./comboTextModel";
 import "./combo-text.css";
@@ -34,7 +33,7 @@ export function loadChampionAbilities(championId: number): Promise<AbilitySummar
       for (const ability of safe) preloadImage(ability.icon);
       return safe;
     })
-    .catch(() => { scheduleRetry(); return []; })
+    .catch(() => [])
     .finally(() => { inflightAbilities.delete(championId); });
   inflightAbilities.set(championId, promise);
   return promise;
@@ -60,7 +59,7 @@ export function clearAbilityCacheForTests() {
 
 function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<number, AbilitySummary[]> {
   const key = championIds.join(",");
-  const tick = useRetryTick();
+  const retry = useRetry();
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -68,10 +67,14 @@ function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<numbe
     if (!missing.length) return;
     let live = true;
     void Promise.all(missing.map(loadChampionAbilities)).then(() => {
-      if (live) setTick(t => t + 1);
+      if (!live) return;
+      const stillMissing = missing.filter(id => !resolvedAbilities.has(id));
+      if (stillMissing.length) retry.retry(stillMissing.join(","));
+      else retry.settled();
+      setTick(t => t + 1);
     });
     return () => { live = false; };
-  }, [key, tick]);
+  }, [key, retry.tick]);
 
   const map = new Map<number, AbilitySummary[]>();
   for (const id of championIds) {
@@ -103,7 +106,7 @@ function SpellChip({
     </span>
     {img.src ? (
       <>
-        <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} />
+        <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} onLoad={img.onLoad} />
         <b className="ct-key" aria-hidden="true">{abilityKey}</b>
       </>
     ) : (

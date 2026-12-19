@@ -38,7 +38,7 @@ export function CompPreview({ comp, assets, onOpen }: {
       <div className="tft-preview-holders-head">
         <h2>Item holders</h2>
         <span className="tft-preview-source">
-          {sourceIcon.src && <img key={sourceIcon.key} src={sourceIcon.src} alt="" draggable={false} onError={sourceIcon.onError} />}
+          {sourceIcon.src && <img key={sourceIcon.key} src={sourceIcon.src} alt="" draggable={false} onError={sourceIcon.onError} onLoad={sourceIcon.onLoad} />}
           {comp.source}
         </span>
       </div>

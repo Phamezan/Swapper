@@ -39,11 +39,11 @@ function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(
     "./MatchupGuideSummary": { MatchupGuideSummary: "summary" }, "./TradeWindows": { TradeWindows: "trades" }, "./PowerSpikeTimeline": { PowerSpikeTimeline: "spikes" },
     "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
     "../lib/retryReact": {
-      useRetryTick: () => 0,
+      useRetry: () => ({ tick: 0, retry() {}, settled() {} }),
       useRetryableSource(candidates) {
         const [failed, setFailed] = react.useState([]);
         const src = candidates.find(url => url && !failed.includes(url)) ?? null;
-        return { src, key: src ?? "", onError() { if (src) setFailed([...failed, src]); }, failed: !src };
+        return { src, key: src ?? "", onError() { if (src) setFailed([...failed, src]); }, onLoad() {}, failed: !src };
       },
     },
   };

@@ -30,7 +30,7 @@ function harness(exportName, command, file = "./AbilityHover.tsx") {
     "./cooldownModel": cooldownModel,
     "./CooldownSheet": { AbilityIcon: "ability-icon" },
     "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
-    "../lib/retryReact": { useRetryTick: () => 0, useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, failed: !src }; } },
+    "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
     "radix-ui": { HoverCard: { Root: "hover-root", Trigger: "hover-trigger", Portal: "hover-portal", Content: "hover-content" } },
   };
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
