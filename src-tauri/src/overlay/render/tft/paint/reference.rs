@@ -135,6 +135,47 @@ impl Ranked<'_> {
     }
 }
 
+fn augment_rarity(p: &Panel, id: &str) -> u8 {
+    p.catalog
+        .as_ref()
+        .and_then(|catalog| {
+            catalog.augment_tiers.get(id).copied().or_else(|| {
+                catalog.assets.augments.get(id).and_then(|asset| asset.tier)
+            })
+        })
+        .unwrap_or(0)
+}
+
+fn augment_effect(asset: Option<&crate::tft::model::Asset>) -> String {
+    let raw = asset.and_then(|asset| asset.description.as_deref()).unwrap_or("");
+    let mut plain = String::new();
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => plain.push(ch),
+            _ => {}
+        }
+    }
+    plain.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Mirrors `augmentIdentity` in `src/full-app/tft/compAugments.ts`.
+fn augment_identity(p: &Panel, id: &str) -> (String, String, u8, String) {
+    let asset = p.catalog.as_ref().and_then(|catalog| catalog.assets.augments.get(id));
+    let art = asset
+        .and_then(|asset| asset.icon_url.clone())
+        .filter(|url| !url.is_empty())
+        .unwrap_or_else(|| format!("missing:{id}"));
+    (
+        name(p, id).trim().to_lowercase(),
+        art,
+        augment_rarity(p, id),
+        augment_effect(asset),
+    )
+}
+
 /// The open tier list, best tier first.
 fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
     let mut rows: Vec<_> = if p.tab == Tab::Augments {
@@ -147,13 +188,7 @@ fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
             .filter_map(|r| {
                 let tier = r.tier.as_deref()?;
                 let id = &r.augment_api_name;
-                let art = p
-                    .catalog
-                    .as_ref()
-                    .and_then(|c| c.assets.augments.get(id))
-                    .and_then(|a| a.icon_url.as_deref())
-                    .unwrap_or("");
-                if !seen.insert((name(p, id).to_lowercase(), art, tier.to_uppercase())) {
+                if !seen.insert(augment_identity(p, id)) {
                     return None;
                 }
                 Some(Ranked {
@@ -341,6 +376,7 @@ impl Canvas<'_> {
 
     pub(super) fn rankings(&mut self) -> Result<(), String> {
         let p = self.panel;
+        let augment_provider = p.augment_source();
         if p.tab == Tab::Augments { self.sources(p.augment_source())?; }
         let mut rows = ranked(p);
         if p.tab == Tab::Augments {
@@ -352,14 +388,19 @@ impl Canvas<'_> {
             self.search(93, 400)?;
         }
         self.filters(rows.iter().map(|r| r.tier.to_owned()), p.tier.as_deref())?;
+        if p.tab == Tab::Augments && p.augment_unavailable(augment_provider) {
+            return self.feed_failed(
+                230,
+                "Augment tiers are unavailable",
+                "",
+                RetryTarget::Ratings(augment_provider),
+            );
+        }
+        if p.tab == Tab::Items && p.items_unavailable() {
+            return self.feed_failed(230, "Item tiers are unavailable", "", RetryTarget::Items);
+        }
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
-            if p.tab == Tab::Augments && p.augments_failed {
-                return self.feed_failed(230, "Augment tiers are unavailable", "", Feed::Ratings);
-            }
-            if p.tab == Tab::Items && p.items_failed {
-                return self.feed_failed(230, "Item tiers are unavailable", "", Feed::Items);
-            }
             return self.empty(230);
         }
         if p.width() > WIDTH {
@@ -406,8 +447,13 @@ impl Canvas<'_> {
     pub(super) fn recipes(&mut self) -> Result<(), String> {
         let p = self.panel;
         let Some(c) = &p.catalog else {
-            if p.loaded && p.items_failed {
-                return self.feed_failed(160, "TFT assets are unavailable", "", Feed::Items);
+            if p.loaded && p.catalog_failed() {
+                return self.feed_failed(
+                    160,
+                    "TFT assets are unavailable",
+                    "",
+                    RetryTarget::Catalog,
+                );
             }
             return self.empty(160);
         };
@@ -512,7 +558,7 @@ fn filters_combine() {
 }
 
 #[test]
-fn ranked_augments_dedupe_identical_name_art_and_tier() {
+fn ranked_augments_dedupe_identical_name_art_rarity_and_effect() {
     let rating = |id: &str, tier: &str| serde_json::json!({
         "augment_api_name": id, "tier": tier, "provider": "TFTAcademy", "source_url": ""
     });
@@ -521,27 +567,41 @@ fn ranked_augments_dedupe_identical_name_art_and_tier() {
         catalog: Some(
             serde_json::from_value(serde_json::json!({
                 "assets": {"set": 19, "champions": {}, "items": {}, "wisps": {}, "traits": {}, "augments": {
-                    "a": {"name": "Branching Out", "icon_url": "https://example/out.webp"},
-                    "b": {"name": "Branching Out", "icon_url": "https://example/out.webp"},
-                    "c": {"name": "Branching Out", "icon_url": "https://example/other.webp"},
-                    "d": {"name": "Branching Out", "icon_url": "https://example/out.webp"}
+                    "same1": {"name": "Branching Out", "icon_url": "https://example/out.webp", "tier": 2, "description": "Gain 1 gold."},
+                    "same2": {"name": "Branching Out", "icon_url": "https://example/out.webp", "tier": 2, "description": "Gain 1 gold."},
+                    "effect": {"name": "Branching Out", "icon_url": "https://example/out.webp", "tier": 2, "description": "Gain 2 gold."},
+                    "rarity": {"name": "Branching Out", "icon_url": "https://example/out.webp", "tier": 3, "description": "Gain 1 gold."},
+                    "missing1": {"name": "No Art", "icon_url": null, "tier": 2, "description": "Same text."},
+                    "missing2": {"name": "No Art", "icon_url": null, "tier": 2, "description": "Same text."},
+                    "art": {"name": "Branching Out", "icon_url": "https://example/other.webp", "tier": 2, "description": "Gain 1 gold."}
                 }},
                 "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
-                "augment_tiers": {"a": 2, "b": 2, "c": 2, "d": 2}
+                "augment_tiers": {"same1": 2, "same2": 2, "effect": 2, "rarity": 3, "missing1": 2, "missing2": 2, "art": 2}
             }))
             .unwrap(),
         ),
         augments: [
-            serde_json::from_value(rating("a", "S")).unwrap(),
-            serde_json::from_value(rating("b", "S")).unwrap(),
-            serde_json::from_value(rating("c", "S")).unwrap(),
-            serde_json::from_value(rating("d", "A")).unwrap(),
+            ("same1", "S"),
+            ("same2", "A"),
+            ("effect", "S"),
+            ("rarity", "S"),
+            ("missing1", "S"),
+            ("missing2", "S"),
+            ("art", "S"),
         ]
-        .into(),
+        .into_iter()
+        .map(|(id, tier)| serde_json::from_value(rating(id, tier)).unwrap())
+        .collect(),
         ..Default::default()
     };
     let ids: Vec<_> = ranked(&p).into_iter().map(|r| r.id.to_owned()).collect();
-    assert_eq!(ids, ["a", "c", "d"]);
+    assert!(ids.contains(&"same1".to_owned()), "{ids:?}");
+    assert!(!ids.contains(&"same2".to_owned()), "rating grade must not split identical records: {ids:?}");
+    assert!(ids.contains(&"effect".to_owned()), "effect text distinguishes variants: {ids:?}");
+    assert!(ids.contains(&"rarity".to_owned()), "rarity distinguishes variants: {ids:?}");
+    assert!(ids.contains(&"missing1".to_owned()) && ids.contains(&"missing2".to_owned()), "missing art fallback is ID-specific: {ids:?}");
+    assert!(ids.contains(&"art".to_owned()), "art distinguishes variants: {ids:?}");
+    assert_eq!(ids.len(), 6);
 }
 
 #[test]

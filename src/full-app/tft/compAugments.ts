@@ -40,6 +40,14 @@ export function augmentCount(ids: readonly string[]): number {
   return new Set(ids).size;
 }
 
+/** Display-row identity; mirrors augment_identity in the overlay's paint/reference.rs. */
+export function augmentIdentity(id: string, asset?: Asset): string {
+  const art = asset?.icon_url || `missing:${id}`;
+  const rarity = asset?.tier ?? 0;
+  const effect = augmentDescription(asset).toLowerCase();
+  return `${assetName(id, asset).trim().toLowerCase()}|${art}|${rarity}|${effect}`;
+}
+
 /**
  * All of a comp's augments grouped Silver / Gold / Prismatic, each rarity sorted by the
  * selected source's tier letter (best first) with unrated augments last. Duplicate ids are ignored.

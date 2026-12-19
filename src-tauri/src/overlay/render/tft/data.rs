@@ -1,4 +1,4 @@
-use super::plan::{Feed, Panel};
+use super::plan::{AUGMENT_SOURCES, COMP_SOURCES, LoadState, Panel, RetryTarget};
 use crate::tft::{self, model::*};
 use futures_util::{stream, StreamExt};
 use image::RgbaImage;
@@ -20,11 +20,13 @@ pub(super) enum Update {
     Catalog(Box<Catalog>),
     Guide(String, Option<Comp>),
     Comps(Vec<Comp>),
+    CompSource(Source, Vec<Comp>),
     Smeech(tft::smeech::Unlock),
     CompDetail(Box<Comp>),
     Ratings(Vec<AugmentRating>),
+    RatingSource(Source, Vec<AugmentRating>),
     Items(Vec<ItemTier>),
-    Failed(Feed),
+    Failed(RetryTarget),
     Icons(Vec<(String, Option<RgbaImage>)>),
     Loaded,
 }
@@ -66,6 +68,9 @@ impl Panel {
     pub fn receive(&mut self, update: Update) {
         match update {
             Update::Catalog(c) => {
+                self.catalog_state = LoadState::Loaded;
+                self.retrying.remove(&RetryTarget::Catalog);
+                self.retry_ready = None;
                 self.catalog = Some(*c);
                 self.recanonicalize_stars();
                 self.sync_beach_pop();
@@ -88,20 +93,25 @@ impl Panel {
                 self.reconcile_comp_tier();
             }
             Update::Comps(rows) => {
-                self.comps_failed = false;
                 self.comps = rows;
-                if self.guide.is_none() && self.pin.is_some() {
-                    if !self.edited && self.units.is_empty() {
-                        self.load_pin(self.pin.clone());
-                    } else {
-                        self.guide = self
-                            .pin
-                            .as_ref()
-                            .and_then(|id| self.comps.iter().find(|c| &c.id == id))
-                            .cloned();
-                    }
-                }
                 self.comps_loaded = true;
+                for source in COMP_SOURCES {
+                    self.comp_state.insert(source, LoadState::Loaded);
+                    self.retrying.remove(&RetryTarget::Comps(source));
+                }
+                self.retry_ready = None;
+                self.refresh_pin_guide();
+                self.reconcile_comp_tier();
+            }
+            Update::CompSource(source, rows) => {
+                self.comp_state.insert(source, LoadState::Loaded);
+                self.comps_loaded =
+                    COMP_SOURCES.iter().all(|source| self.comp_state.contains_key(source));
+                self.retrying.remove(&RetryTarget::Comps(source));
+                self.retry_ready = None;
+                self.comps.retain(|comp| comp.source != source);
+                self.comps.extend(rows);
+                self.refresh_pin_guide();
                 self.reconcile_comp_tier();
             }
             Update::Smeech(unlock) => {
@@ -110,34 +120,91 @@ impl Panel {
                 self.tools.smeech = Some(unlock);
             }
             Update::Ratings(rows) => {
-                self.augments_failed = false;
-                if let Some(catalog) = &mut self.catalog {
-                    for rating in &rows {
-                        let id = &rating.augment_api_name;
-                        catalog.assets.augments.entry(id.clone()).or_insert_with(|| Asset {
-                            name: rating_label(id),
-                            description: Some("Description unavailable".into()),
-                            icon_url: Some(rating_icon(id)), tier: None, composition: vec![], stats: Default::default(),
-                            effects: vec![], rules: vec![],
-                        });
-                    }
-                }
+                self.add_missing_augments(&rows);
                 self.augments = rows;
+                for source in AUGMENT_SOURCES {
+                    self.augment_state.insert(source, LoadState::Loaded);
+                    self.retrying.remove(&RetryTarget::Ratings(source));
+                }
+                self.retry_ready = None;
+            }
+            Update::RatingSource(source, rows) => {
+                self.add_missing_augments(&rows);
+                self.augment_state.insert(source, LoadState::Loaded);
+                self.retrying.remove(&RetryTarget::Ratings(source));
+                self.retry_ready = None;
+                self.augments.retain(|row| row.provider != source);
+                self.augments.extend(rows);
             }
             Update::Items(rows) => {
-                self.items_failed = false;
+                self.items_state = LoadState::Loaded;
+                self.retrying.remove(&RetryTarget::Items);
+                self.retry_ready = None;
                 self.items = rows;
             }
-            Update::Failed(feed) => match feed {
-                Feed::Comps => {
-                    self.comps_loaded = true;
-                    self.comps_failed = true;
+            Update::Failed(target) => {
+                self.retrying.remove(&target);
+                self.retry_ready =
+                    Some(std::time::Instant::now() + super::plan::RETRY_COOLDOWN);
+                match target {
+                    RetryTarget::Catalog => {
+                        self.catalog_state = LoadState::Failed;
+                        for source in COMP_SOURCES {
+                            self.comp_state.insert(source, LoadState::Failed);
+                        }
+                        for source in AUGMENT_SOURCES {
+                            self.augment_state.insert(source, LoadState::Failed);
+                        }
+                        self.items_state = LoadState::Failed;
+                        self.comps_loaded = true;
+                        self.retrying.clear();
+                    }
+                    RetryTarget::Comps(source) => {
+                        self.comp_state.insert(source, LoadState::Failed);
+                        self.comps_loaded =
+                            COMP_SOURCES.iter().all(|source| self.comp_state.contains_key(source));
+                    }
+                    RetryTarget::Ratings(source) => {
+                        self.augment_state.insert(source, LoadState::Failed);
+                    }
+                    RetryTarget::Items => self.items_state = LoadState::Failed,
                 }
-                Feed::Ratings => self.augments_failed = true,
-                Feed::Items => self.items_failed = true,
-            },
+            }
             Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
+        }
+    }
+
+    fn add_missing_augments(&mut self, rows: &[AugmentRating]) {
+        if let Some(catalog) = &mut self.catalog {
+            for rating in rows {
+                let id = &rating.augment_api_name;
+                catalog.assets.augments.entry(id.clone()).or_insert_with(|| Asset {
+                    name: rating_label(id),
+                    description: Some("Description unavailable".into()),
+                    icon_url: Some(rating_icon(id)), tier: None, composition: vec![], stats: Default::default(),
+                    effects: vec![], rules: vec![],
+                });
+            }
+        }
+    }
+
+    fn refresh_pin_guide(&mut self) {
+        if self.guide.is_some() || self.pin.is_none() {
+            return;
+        }
+        let Some(found) = self
+            .pin
+            .as_ref()
+            .and_then(|id| self.comps.iter().find(|comp| &comp.id == id))
+            .cloned()
+        else {
+            return;
+        };
+        if !self.edited && self.units.is_empty() {
+            self.load_pin(self.pin.clone());
+        } else {
+            self.guide = Some(found);
         }
     }
 }
@@ -276,14 +343,13 @@ async fn retryable_catalog(tx: &Sender<Update>) -> Option<Catalog> {
         match tft::overlay_catalog().await {
             Ok(catalog) => return Some(catalog),
             Err(error) => {
-                if attempt >= MAX_FEED_RETRIES {
+                if !error.retryable() || attempt >= MAX_FEED_RETRIES {
                     return None;
                 }
                 // Probe the channel so a closed panel ends the retry task.
                 if tx.send(Update::Icons(Vec::new())).is_err() {
                     return None;
                 }
-                let _ = error;
                 tokio::time::sleep(Duration::from_millis(retry_delay_ms(attempt))).await;
                 attempt += 1;
             }
@@ -291,16 +357,17 @@ async fn retryable_catalog(tx: &Sender<Update>) -> Option<Catalog> {
     }
 }
 
-async fn fetch_with_retries<F, Fut, T, D>(mut fetch: F, delay: D) -> Result<T, String>
+async fn fetch_with_retries<F, Fut, T, D>(mut fetch: F, delay: D) -> Result<T, tft::TftError>
 where
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Result<T, String>>,
+    Fut: std::future::Future<Output = Result<T, tft::TftError>>,
     D: Fn(usize) -> u64,
 {
     let mut attempt = 0usize;
     loop {
         match fetch().await {
             Ok(value) => return Ok(value),
+            Err(error) if !error.retryable() => return Err(error),
             Err(error) if attempt >= MAX_FEED_RETRIES => return Err(error),
             Err(_) => {
                 tokio::time::sleep(Duration::from_millis(delay(attempt))).await;
@@ -354,9 +421,7 @@ pub(super) async fn load(tx: Sender<Update>) {
     embedded.extend(STAT_ICONS.iter().map(|s| (s.icon_id.into(), decode_stat(s.bytes))));
     let _ = tx.send(Update::Icons(embedded));
     let Some(catalog) = retryable_catalog(&tx).await else {
-        let _ = tx.send(Update::Failed(Feed::Comps));
-        let _ = tx.send(Update::Failed(Feed::Ratings));
-        let _ = tx.send(Update::Failed(Feed::Items));
+        let _ = tx.send(Update::Failed(RetryTarget::Catalog));
         let _ = tx.send(Update::Loaded);
         return;
     };
@@ -380,14 +445,33 @@ pub(super) async fn load(tx: Sender<Update>) {
         return;
     }
     let comps = async {
-        match fetch_with_retries(|| tft::tft_comps(None), retry_delay_ms).await {
-            Ok(rows) => {
-                if tx.send(Update::Comps(rows.clone())).is_err() { return; }
-                if let Ok(unlock) = tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await {
-                    let _ = tx.send(Update::Smeech(unlock));
+        let results = stream::iter(COMP_SOURCES.into_iter().map(|source| {
+            let tx = tx.clone();
+            async move {
+                match fetch_with_retries(|| tft::overlay_comps(source), retry_delay_ms).await {
+                    Ok(rows) => {
+                        if tx.send(Update::CompSource(source, rows.clone())).is_err() {
+                            return None;
+                        }
+                        Some(rows)
+                    }
+                    Err(_) => {
+                        let _ = tx.send(Update::Failed(RetryTarget::Comps(source)));
+                        None
+                    }
                 }
             }
-            Err(_) => { let _ = tx.send(Update::Failed(Feed::Comps)); }
+        }))
+        .buffer_unordered(COMP_SOURCES.len())
+        .collect::<Vec<_>>()
+        .await;
+        let rows: Vec<Comp> = results.into_iter().flatten().flatten().collect();
+        if !rows.is_empty() {
+            if let Ok(unlock) =
+                tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await
+            {
+                let _ = tx.send(Update::Smeech(unlock));
+            }
         }
     };
     let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
@@ -399,27 +483,37 @@ pub(super) async fn load(tx: Sender<Update>) {
         }
     };
     let ratings = async {
-        let (ratings, items) = tokio::join!(
-            fetch_with_retries(|| tft::tft_augment_ratings(), retry_delay_ms),
-            fetch_with_retries(|| tft::tft_item_tiers(), retry_delay_ms),
+        let (outcomes, items) = tokio::join!(
+            stream::iter(AUGMENT_SOURCES.into_iter().map(|source| async move {
+                let result = fetch_with_retries(|| tft::overlay_ratings(source), retry_delay_ms).await;
+                (source, result)
+            }))
+            .buffer_unordered(AUGMENT_SOURCES.len())
+            .collect::<Vec<_>>(),
+            fetch_with_retries(|| tft::overlay_item_tiers(), retry_delay_ms),
         );
         let mut extra = Vec::new();
-        match ratings {
-            Ok(mut rows) => {
-                rows.retain(|r| {
-                    r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
-                });
-                // Ratings can arrive with IDs absent from both catalog feeds.
-                extra = rows.iter().map(|r| &r.augment_api_name)
-                    .filter(|id| known_augments.insert((*id).clone()))
-                    .map(|id| Job::augment(id.clone(), rating_icon(id), None)).collect();
-                let _ = tx.send(Update::Ratings(rows));
+        for (source, result) in outcomes {
+            match result {
+                Ok(mut rows) => {
+                    rows.retain(|r| {
+                        r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
+                    });
+                    // Ratings can arrive with IDs absent from both catalog feeds.
+                    for row in &rows {
+                        let id = &row.augment_api_name;
+                        if known_augments.insert(id.clone()) {
+                            extra.push(Job::augment(id.clone(), rating_icon(id), None));
+                        }
+                    }
+                    let _ = tx.send(Update::RatingSource(source, rows));
+                }
+                Err(_) => { let _ = tx.send(Update::Failed(RetryTarget::Ratings(source))); }
             }
-            Err(_) => { let _ = tx.send(Update::Failed(Feed::Ratings)); }
         }
         match items {
             Ok(rows) => { let _ = tx.send(Update::Items(rows)); }
-            Err(_) => { let _ = tx.send(Update::Failed(Feed::Items)); }
+            Err(_) => { let _ = tx.send(Update::Failed(RetryTarget::Items)); }
         }
         let _ = tx.send(Update::Loaded);
         fetch_icons(extra).await;
@@ -431,63 +525,132 @@ pub(super) async fn load(tx: Sender<Update>) {
 #[test]
 fn feed_failure_stays_distinct_from_empty_data() {
     let mut p = Panel::default();
-    p.receive(Update::Failed(Feed::Comps));
-    assert!(p.comps_failed && p.comps_loaded && p.comps.is_empty());
-    p.receive(Update::Failed(Feed::Ratings));
-    assert!(p.augments_failed && p.augments.is_empty());
-    p.receive(Update::Failed(Feed::Items));
-    assert!(p.items_failed && p.items.is_empty());
-    p.receive(Update::Comps(vec![]));
-    assert!(!p.comps_failed && p.augments_failed && p.items_failed);
-    p.receive(Update::Ratings(vec![]));
-    assert!(!p.augments_failed && p.items_failed);
+    p.receive(Update::Failed(RetryTarget::Comps(Source::TftAcademy)));
+    assert!(p.comp_failed(Source::TftAcademy));
+    assert!(!p.comp_failed(Source::MetaTft));
+    assert!(p.comp_unavailable(Source::TftAcademy));
+    p.receive(Update::CompSource(Source::TftAcademy, vec![]));
+    assert!(!p.comp_failed(Source::TftAcademy));
+    assert!(!p.comp_unavailable(Source::TftAcademy));
+    p.receive(Update::Failed(RetryTarget::Ratings(Source::TftAcademy)));
+    assert!(p.augment_failed(Source::TftAcademy));
+    assert!(!p.augment_failed(Source::MetaTft));
+    assert!(p.augment_unavailable(Source::TftAcademy));
+    p.receive(Update::Failed(RetryTarget::Items));
+    assert!(p.items_failed() && p.items_unavailable());
     p.receive(Update::Items(vec![]));
-    assert!(!p.items_failed);
+    assert!(!p.items_failed());
 }
 
-pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Catalog, feed: Feed) {
-    match feed {
-        Feed::Comps => match fetch_with_retries(|| tft::tft_comps(None), retry_delay_ms).await {
-            Ok(rows) => {
-                let _ = tx.send(Update::Comps(rows.clone()));
-                if let Ok(unlock) =
-                    tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&catalog, &rows)).await
-                {
-                    let _ = tx.send(Update::Smeech(unlock));
-                }
+#[test]
+fn provider_failure_keeps_cached_rows_and_survives_filter_misses() {
+    let comp = |id: &str, source: Source| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "tier": "S", "source": source, "source_url": "", "units": []
+        }))
+        .unwrap()
+    };
+    let mut p = Panel::default();
+    p.receive(Update::CompSource(Source::MetaTft, vec![comp("metatft:a", Source::MetaTft)]));
+    p.receive(Update::Failed(RetryTarget::Comps(Source::MetaTft)));
+    assert!(p.comp_failed(Source::MetaTft));
+    assert!(!p.comp_unavailable(Source::MetaTft));
+    assert_eq!(p.comps.len(), 1);
+    p.receive(Update::Failed(RetryTarget::Comps(Source::LaCasita)));
+    assert!(p.comp_unavailable(Source::LaCasita));
+    assert!(!p.comp_unavailable(Source::MetaTft));
+
+    let rating = |provider: Source| -> AugmentRating {
+        AugmentRating {
+            augment_api_name: "aug".into(),
+            provider,
+            tier: Some("S".into()),
+            source_url: String::new(),
+            avg_placement: None,
+            pick_rate: None,
+        }
+    };
+    p.receive(Update::RatingSource(Source::MetaTft, vec![rating(Source::MetaTft)]));
+    p.receive(Update::Failed(RetryTarget::Ratings(Source::MetaTft)));
+    assert!(p.augment_failed(Source::MetaTft));
+    assert!(!p.augment_unavailable(Source::MetaTft));
+    p.receive(Update::Failed(RetryTarget::Ratings(Source::TftAcademy)));
+    assert!(p.augment_unavailable(Source::TftAcademy));
+}
+
+#[test]
+fn terminal_feed_errors_stop_retrying() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    assert!(!tft::TftError::from(tft::FetchError::Status(404)).retryable());
+    assert!(!tft::TftError::from(tft::FetchError::Status(403)).retryable());
+    assert!(!tft::TftError::from("parse failed").retryable());
+    assert!(tft::TftError::from(tft::FetchError::Status(408)).retryable());
+    assert!(tft::TftError::from(tft::FetchError::Status(429)).retryable());
+    assert!(tft::TftError::from(tft::FetchError::Status(503)).retryable());
+    assert!(tft::TftError::from(tft::FetchError::Transport("timeout".into())).retryable());
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let fetch = {
+        let calls = calls.clone();
+        move || {
+            let calls = calls.clone();
+            async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err::<Vec<u32>, tft::TftError>(tft::TftError::from(tft::FetchError::Status(403)))
             }
-            Err(_) => { let _ = tx.send(Update::Failed(Feed::Comps)); }
-        },
-        Feed::Ratings => {
-            let mut extra = Vec::new();
-            match fetch_with_retries(|| tft::tft_augment_ratings(), retry_delay_ms).await {
+        }
+    };
+    let result = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(fetch_with_retries(fetch, |_| 0));
+    assert!(result.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Catalog, target: RetryTarget) {
+    match target {
+        RetryTarget::Comps(source) => {
+            match fetch_with_retries(|| tft::overlay_comps(source), retry_delay_ms).await {
+                Ok(rows) => { let _ = tx.send(Update::CompSource(source, rows)); }
+                Err(_) => { let _ = tx.send(Update::Failed(RetryTarget::Comps(source))); }
+            }
+        }
+        RetryTarget::Ratings(source) => {
+            match fetch_with_retries(|| tft::overlay_ratings(source), retry_delay_ms).await {
                 Ok(mut rows) => {
                     rows.retain(|r| {
                         r.tier.is_some()
                             && !catalog.legends.contains(&r.augment_api_name.to_ascii_lowercase())
                     });
-                    let mut known: std::collections::BTreeSet<_> =
+                    let known: std::collections::BTreeSet<_> =
                         catalog.assets.augments.keys().cloned().collect();
-                    extra = rows.iter().map(|r| &r.augment_api_name)
-                        .filter(|id| known.insert((*id).clone()))
-                        .map(|id| Job::augment(id.clone(), rating_icon(id), None))
+                    let extra: Vec<Job> = rows
+                        .iter()
+                        .map(|r| &r.augment_api_name)
+                        .filter(|id| !known.contains(*id))
+                        .cloned()
+                        .map(|id| Job::augment(id.clone(), rating_icon(&id), None))
                         .collect();
-                    let _ = tx.send(Update::Ratings(rows));
+                    let _ = tx.send(Update::RatingSource(source, rows));
+                    if !extra.is_empty() {
+                        if let Ok(dir) = crate::vault::data_root()
+                            .map(|root| root.join("tft-cache").join("overlay-icons"))
+                        {
+                            icons(tx.clone(), &dir, extra).await;
+                        }
+                    }
                 }
-                Err(_) => { let _ = tx.send(Update::Failed(Feed::Ratings)); }
-            }
-            if !extra.is_empty() {
-                if let Ok(dir) =
-                    crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"))
-                {
-                    icons(tx.clone(), &dir, extra).await;
-                }
+                Err(_) => { let _ = tx.send(Update::Failed(RetryTarget::Ratings(source))); }
             }
         }
-        Feed::Items => match fetch_with_retries(|| tft::tft_item_tiers(), retry_delay_ms).await {
+        RetryTarget::Items => match fetch_with_retries(|| tft::overlay_item_tiers(), retry_delay_ms).await {
             Ok(rows) => { let _ = tx.send(Update::Items(rows)); }
-            Err(_) => { let _ = tx.send(Update::Failed(Feed::Items)); }
+            Err(_) => { let _ = tx.send(Update::Failed(RetryTarget::Items)); }
         },
+        RetryTarget::Catalog => (),
     }
 }
 
@@ -859,16 +1022,12 @@ fn transient_network_icon_failures_are_retried_until_they_load() {
 }
 
 #[test]
-fn not_found_network_errors_are_final_and_feed_retries_are_capped() {
+fn retryable_network_errors_are_capped() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    assert!(!tft::FetchError::Status(404).retryable());
-    assert!(!tft::FetchError::Status(403).retryable());
     assert!(!tft::FetchError::Status(301).retryable());
-    assert!(tft::FetchError::Status(408).retryable());
-    assert!(tft::FetchError::Status(429).retryable());
-    assert!(tft::FetchError::Status(503).retryable());
-    assert!(tft::FetchError::Transport("timeout".into()).retryable());
+    assert_eq!(retry_delay_ms(0), RETRY_DELAYS_MS[0]);
+    assert_eq!(retry_delay_ms(99), RETRY_DELAYS_MS[RETRY_DELAYS_MS.len() - 1]);
 
     let calls = Arc::new(AtomicUsize::new(0));
     let fetch = {
@@ -877,7 +1036,7 @@ fn not_found_network_errors_are_final_and_feed_retries_are_capped() {
             let calls = calls.clone();
             async move {
                 calls.fetch_add(1, Ordering::SeqCst);
-                Err::<Vec<u32>, String>("offline".into())
+                Err::<Vec<u32>, tft::TftError>(tft::TftError::from(tft::FetchError::Status(503)))
             }
         }
     };

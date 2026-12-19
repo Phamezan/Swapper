@@ -235,10 +235,31 @@ impl Tab {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Feed {
-    Comps,
-    Ratings,
+pub(super) const COMP_SOURCES: [Source; 6] = [
+    Source::TftAcademy,
+    Source::LaCasita,
+    Source::MetaTft,
+    Source::TftHandbook,
+    Source::Experimental,
+    Source::Bamboo,
+];
+pub(super) const AUGMENT_SOURCES: [Source; 3] =
+    [Source::TftAcademy, Source::MetaTft, Source::TftHandbook];
+pub(super) const RETRY_COOLDOWN: std::time::Duration = std::time::Duration::from_millis(800);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum LoadState {
+    #[default]
+    Loading,
+    Loaded,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum RetryTarget {
+    Catalog,
+    Comps(Source),
+    Ratings(Source),
     Items,
 }
 
@@ -261,7 +282,7 @@ pub(super) enum Action {
     Overview(bool),
     Provider(Source),
     Pin(String),
-    RetryFeed(Feed),
+    RetryFeed(RetryTarget),
     CompDetail(Option<String>),
     Recipes(bool),
     ItemSlot(Option<(u8, usize)>),
@@ -281,6 +302,8 @@ pub(super) enum Action {
     ItemUsersRetry,
     HoverUser(String),
     ItemStart(bool),
+    /// Pointer region of the component drawer; carries its scroll limit for wheel routing.
+    DrawerScroll(usize),
     Family(ItemFamily),
     HoldItem(String),
     ClearHeld,
@@ -316,10 +339,13 @@ pub(super) struct Panel {
     pub aug_source: Option<Source>,
     pub comps: Vec<Comp>,
     pub comps_loaded: bool,
-    pub comps_failed: bool,
-    pub augments_failed: bool,
-    pub items_failed: bool,
-    pub feed_retry: Option<Feed>,
+    pub comp_state: BTreeMap<Source, LoadState>,
+    pub augment_state: BTreeMap<Source, LoadState>,
+    pub items_state: LoadState,
+    pub catalog_state: LoadState,
+    pub retrying: BTreeSet<RetryTarget>,
+    pub retry_ready: Option<std::time::Instant>,
+    pub feed_retry: Option<RetryTarget>,
     pub pin_failed: bool,
     pub reset_pin_failed: bool,
     pub item_list: bool,
@@ -331,6 +357,7 @@ pub(super) struct Panel {
     pub tier: Option<String>,
     pub kind: Option<u8>,
     pub item_start_open: bool,
+    pub item_start_offset: usize,
     pub item_family: ItemFamily,
     pub held_items: HeldItems,
     pub alt_carries: BTreeSet<String>,
@@ -366,8 +393,78 @@ pub(super) struct Panel {
 }
 
 impl Panel {
-    pub fn take_feed_retry(&mut self) -> Option<Feed> {
+    pub fn take_feed_retry(&mut self) -> Option<RetryTarget> {
         self.feed_retry.take()
+    }
+
+    pub fn comp_state(&self, source: Source) -> LoadState {
+        self.comp_state.get(&source).copied().unwrap_or(LoadState::Loading)
+    }
+
+    pub fn comp_failed(&self, source: Source) -> bool {
+        self.comp_state(source) == LoadState::Failed
+    }
+
+    pub fn comp_loading(&self, source: Source) -> bool {
+        self.comp_state(source) == LoadState::Loading
+    }
+
+    pub fn comp_unavailable(&self, source: Source) -> bool {
+        self.comp_failed(source) && !self.comps.iter().any(|c| c.source == source)
+    }
+
+    pub fn augment_state(&self, source: Source) -> LoadState {
+        self.augment_state.get(&source).copied().unwrap_or(LoadState::Loading)
+    }
+
+    pub fn augment_failed(&self, source: Source) -> bool {
+        self.augment_state(source) == LoadState::Failed
+    }
+
+    pub fn augment_loading(&self, source: Source) -> bool {
+        self.augment_state(source) == LoadState::Loading
+    }
+
+    pub fn augment_unavailable(&self, source: Source) -> bool {
+        self.augment_failed(source) && !self.augments.iter().any(|r| r.provider == source)
+    }
+
+    pub fn items_failed(&self) -> bool {
+        self.items_state == LoadState::Failed
+    }
+
+    pub fn items_unavailable(&self) -> bool {
+        self.items_failed() && self.items.is_empty()
+    }
+
+    pub fn catalog_failed(&self) -> bool {
+        self.catalog_state == LoadState::Failed
+    }
+
+    pub fn retry_available(&self, target: RetryTarget) -> bool {
+        !self.retrying.contains(&target)
+            && !self.retrying.contains(&RetryTarget::Catalog)
+            && self.retry_ready.is_none_or(|until| std::time::Instant::now() >= until)
+    }
+
+    fn request_retry(&mut self, target: RetryTarget) {
+        if !self.retry_available(target) {
+            return;
+        }
+        let target = if self.catalog.is_none() {
+            RetryTarget::Catalog
+        } else {
+            target
+        };
+        if target == RetryTarget::Catalog {
+            self.retrying.insert(RetryTarget::Catalog);
+            self.retrying.extend(COMP_SOURCES.into_iter().map(RetryTarget::Comps));
+            self.retrying.extend(AUGMENT_SOURCES.into_iter().map(RetryTarget::Ratings));
+            self.retrying.insert(RetryTarget::Items);
+        } else {
+            self.retrying.insert(target);
+        }
+        self.feed_retry = Some(target);
     }
 
     pub(super) fn augment_grade(&self, id: &str, provider: crate::tft::model::Source) -> Option<&str> {
@@ -392,6 +489,11 @@ impl Panel {
 
     pub fn scroll(&mut self, step: isize, limit: usize) {
         let offset = &mut self.offsets[self.tab as usize];
+        *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
+    }
+
+    pub fn scroll_item_start(&mut self, step: isize, limit: usize) {
+        let offset = &mut self.item_start_offset;
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
 
@@ -917,6 +1019,7 @@ impl Panel {
                 // A comp search carries over: the new source's list is searched again.
                 if self.tab == Tab::Comps {
                     self.comp_source = Some(source);
+                    self.item_start_offset = 0;
                 } else {
                     self.query.clear();
                     self.aug_source = Some(source);
@@ -949,7 +1052,8 @@ impl Panel {
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
-            RetryFeed(feed) => self.feed_retry = Some(feed),
+            RetryFeed(target) => self.request_retry(target),
+            DrawerScroll(_) => (),
             Recipes(on) => {
                 self.close_item_page();
                 self.item_list = !on;
@@ -989,6 +1093,7 @@ impl Panel {
                     self.overview = false;
                     self.comp_detail = None;
                 }
+                self.item_start_offset = 0;
                 self.offsets[Tab::Comps as usize] = 0;
             }
             Family(family) => self.item_family = family,
@@ -999,11 +1104,13 @@ impl Panel {
                     }
                 }
                 self.reconcile_comp_tier();
+                self.item_start_offset = 0;
                 self.offsets[Tab::Comps as usize] = 0;
             }
             ClearHeld => {
                 self.held_items.clear();
                 self.reconcile_comp_tier();
+                self.item_start_offset = 0;
                 self.offsets[Tab::Comps as usize] = 0;
             }
             CarryAlt(id, on) => {
@@ -1843,5 +1950,37 @@ mod tests {
             assert_eq!(p.match_id.as_deref(), Some("uuid-b"));
             assert_eq!(p.match_started_at, joined + 9_000);
         });
+    }
+
+    #[test]
+    fn retry_requests_are_single_flight_shared_catalog_and_cooldown() {
+        let mut p = Panel::default();
+        p.act(RetryFeed(RetryTarget::Comps(Source::TftAcademy)), None, false);
+        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Catalog));
+        assert!(!p.retry_available(RetryTarget::Comps(Source::TftAcademy)));
+        assert!(!p.retry_available(RetryTarget::Items));
+        p.act(RetryFeed(RetryTarget::Ratings(Source::MetaTft)), None, false);
+        assert_eq!(p.take_feed_retry(), None, "shared catalog reload is single-flight");
+        p.receive(super::super::data::Update::Failed(RetryTarget::Catalog));
+        assert!(!p.retrying.contains(&RetryTarget::Catalog));
+        assert!(!p.retry_available(RetryTarget::Comps(Source::TftAcademy)), "cooldown after failure");
+        p.act(RetryFeed(RetryTarget::Comps(Source::TftAcademy)), None, false);
+        assert_eq!(p.take_feed_retry(), None);
+        p.retry_ready = Some(std::time::Instant::now() - std::time::Duration::from_millis(1));
+        p.act(RetryFeed(RetryTarget::Comps(Source::TftAcademy)), None, false);
+        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Catalog));
+    }
+
+    #[test]
+    fn drawer_scroll_is_separate_from_list_scroll() {
+        let mut p = Panel::default();
+        p.tab = Tab::Comps;
+        p.scroll(3, 10);
+        p.scroll_item_start(2, 5);
+        assert_eq!(p.offsets[Tab::Comps as usize], 3);
+        assert_eq!(p.item_start_offset, 2);
+        p.scroll_item_start(99, 5);
+        assert_eq!(p.item_start_offset, 5);
+        assert_eq!(p.offsets[Tab::Comps as usize], 3);
     }
 }

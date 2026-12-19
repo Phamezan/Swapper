@@ -19,6 +19,7 @@ import { BambooCredit } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, breakpointTone, orderedBoardUnits, tierLabel, type Assets, type Comp, type Source, type Tier } from "./model";
+import { augmentIdentity } from "./compAugments";
 import { loadPinnedComp } from "./tftGuideData";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
@@ -520,11 +521,7 @@ function AugmentList({ augments, matches, data }: {
   const picked = [...matches ?? []][0]?.slice("augment-".length);
   useEffect(() => { if (rows && picked) reveal(augmentId(picked)); }, [rows, picked]);
   const rawIds = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
-  const displayKey = (id: string) => {
-    const asset = augments[id];
-    const art = asset?.icon_url ?? `https://assets.tftacademy.com/augments/${id}.webp`;
-    return `${assetName(id, asset).toLowerCase()}|${art}|${(mine.get(id)?.tier ?? "X").toUpperCase()}`;
-  };
+  const displayKey = (id: string) => augmentIdentity(id, augments[id]);
   const pickedKey = picked ? displayKey(picked) : null;
   const seen = new Set<string>();
   const deduped = rawIds.filter(id => {

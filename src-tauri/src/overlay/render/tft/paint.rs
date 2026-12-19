@@ -53,7 +53,7 @@ fn miso_skips_blank_atlas_cells() {
 
 use super::{
     native::Glyph,
-    plan::{Action::*, Feed, Tab},
+    plan::{Action::*, RetryTarget, Tab},
     *,
 };
 use crate::tft::model::{Asset, Source};
@@ -643,11 +643,17 @@ impl Canvas<'_> {
         y: i32,
         title: &str,
         subtitle: &str,
-        feed: Feed,
+        target: RetryTarget,
     ) -> Result<(), String> {
         let y = y + ((self.height - y - 216) / 3).max(0);
         self.status_message(y, Miso::Sad, title, subtitle)?;
-        self.button([181, y + 174, 64, 28], "Retry", RetryFeed(feed), false)
+        let b = [181, y + 174, 64, 28];
+        if self.panel.retry_available(target) {
+            self.button(b, "Retry", RetryFeed(target), false)
+        } else {
+            self.slab(b, 4, WELL, Some(LINE))?;
+            self.label(b, "Retry", 12, TEXT_3, true)
+        }
     }
 
     fn empty(&self, y: i32) -> Result<(), String> {

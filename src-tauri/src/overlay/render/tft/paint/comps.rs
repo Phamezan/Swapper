@@ -256,12 +256,12 @@ impl Canvas<'_> {
         if let Some(id) = &p.comp_detail {
             self.action([10, 50, 30, 30], Glyph::Back, CompDetail(None))?;
             let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
-                if p.comps_failed {
+                if p.comp_unavailable(provider) {
                     return self.feed_failed(
                         100,
                         &format!("Can't reach {}", source(provider)),
                         "Retry or choose another source",
-                        Feed::Comps,
+                        RetryTarget::Comps(provider),
                     );
                 }
                 return self.empty(100);
@@ -289,7 +289,9 @@ impl Canvas<'_> {
             }
             return self.guide(c, top, true);
         }
-        if !p.comps_loaded && p.comps.is_empty() {
+        if p.comps.is_empty()
+            && (p.comp_loading(provider) || (!p.comps_loaded && !p.comp_failed(provider)))
+        {
             let top = (self.height - 404) / 2 + 87;
             self.status_message(top, Miso::Busy, "Loading comps", "Syncing tier lists and boards")?;
             for i in 0..3 {
@@ -374,12 +376,17 @@ impl Canvas<'_> {
         let cell = ((inner - gap * (cols as i32 - 1)) / cols as i32).max(24);
         let available_rows = (((self.height - cy - 3 * 68) / (cell + gap)).max(1) as usize).min(4);
         let total_rows = ids.len().div_ceil(cols);
-        let start = if total_rows > available_rows {
-            self.scroll_start(cy, total_rows, available_rows)
-        } else {
-            0
-        };
+        let limit = total_rows.saturating_sub(available_rows);
+        let start = self.panel.item_start_offset.min(limit);
         let visible_rows = total_rows.min(available_rows);
+        let region_h = (visible_rows * (cell + gap) + 4).max(1) as i32;
+        let _ = self.hit([2, cy, width - 4, region_h], DrawerScroll(limit));
+        if limit != 0 {
+            let track = self.height - cy - 8;
+            let h = (track * available_rows as i32 / total_rows as i32).max(22);
+            let thumb_y = cy + (track - h) * start as i32 / limit as i32;
+            self.scrollbar = Some(([self.panel.width() - 7, thumb_y, 4, h], limit));
+        }
         let skip = start * cols;
         for (i, id) in ids.iter().enumerate().skip(skip).take(visible_rows * cols) {
             let j = i - skip;
@@ -424,6 +431,17 @@ impl Canvas<'_> {
         let tiered = is_tiered_source(provider);
         let item_filtered = !p.held_items.is_empty() && p.catalog.is_some();
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
+        if p.comp_unavailable(provider) {
+            return self.feed_failed(
+                184,
+                &format!("Can't reach {}", source(provider)),
+                "Retry or choose another source",
+                RetryTarget::Comps(provider),
+            );
+        }
+        if p.comp_loading(provider) && rows.is_empty() {
+            return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
+        }
         order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
         self.search_at(comp_search_box(width, p.overview, tiered, p.pin_failed))?;
         // A search is one list in relevance order, so each row carries its own tier.
@@ -440,17 +458,6 @@ impl Canvas<'_> {
             list_top += self.item_start_drawer(list_top, width, provider)?;
         }
         if rows.is_empty() {
-            if p.comps_failed {
-                return self.feed_failed(
-                    184,
-                    &format!("Can't reach {}", source(provider)),
-                    "Retry or choose another source",
-                    Feed::Comps,
-                );
-            }
-            if !p.comps_loaded {
-                return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
-            }
             return self.empty(184);
         }
         if p.overview {
