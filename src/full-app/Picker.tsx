@@ -6,26 +6,42 @@ import { ChampionIcon } from "../runes/ChampionIcon";
 import { RankCrest } from "../runes/RankCrest";
 import { TIER_OPTIONS, type ChampionOption } from "../runes/types";
 import { NearViewport } from "./NearViewport";
+import { Tooltip } from "./ui/Tooltip";
 
 /** `accent` tints the option (and the trigger while it is chosen), e.g. a rune tree's colour. `count` shows right-aligned in the menu only. */
-export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number };
+export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };
 const accented = (accent?: string) => accent ? { "--accent": accent } as CSSProperties : undefined;
-export function Picker({ label, value, options, onChange, grid = false, searchable = false, disabled = false, hideLabel = false, className = "", trigger }: {
-  label: string; value: string; options: PickOption[]; onChange: (value: string) => void;
-  grid?: boolean; searchable?: boolean; disabled?: boolean;
+export function Picker({ label, value, selected, options, onChange, grid = false, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", closeOnSelect = true, hideChevron = false, triggerClassName, contentClassName, tooltip }: {
+  label: string; value?: string; selected?: readonly string[]; options: PickOption[]; onChange: (value: string) => void;
+  grid?: boolean; searchable?: boolean;
+  /** Enter in the search field picks the first visible enabled option. */
+  selectFirstOnEnter?: boolean;
+  disabled?: boolean;
   /** Drop the visible heading in the menu; it stays the accessible name. */
   hideLabel?: boolean; className?: string;
   trigger?: ReactNode;
+  ariaLabel?: string;
+  searchPlaceholder?: string;
+  searchLabel?: string;
+  emptyLabel?: string;
+  closeOnSelect?: boolean;
+  hideChevron?: boolean;
+  triggerClassName?: string;
+  contentClassName?: string;
+  tooltip?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const selected = options.find(option => option.value === value);
+  const chosen = selected ?? (value === undefined ? [] : [value]);
+  const selectedOption = value !== undefined ? options.find(option => option.value === value) : options.find(option => selected?.includes(option.value));
   const visible = options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const select = (optionValue: string) => { onChange(optionValue); if (closeOnSelect) setOpen(false); };
+  const triggerButton = <Popover.Trigger className={`fa-picker${selectedOption?.accent ? " is-accented" : ""} ${triggerClassName ?? className}`.trim()} style={accented(selectedOption?.accent)} disabled={disabled} aria-label={ariaLabel ?? `${label}: ${selectedOption?.label ?? "Choose"}`}>
+    {trigger ?? <>{selectedOption?.icon}<span>{selectedOption?.label ?? label}</span></>}{!hideChevron && <ChevronDown size={14} />}
+  </Popover.Trigger>;
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
-    <Popover.Trigger className={`fa-picker${selected?.accent ? " is-accented" : ""} ${className}`.trim()} style={accented(selected?.accent)} disabled={disabled} aria-label={`${label}: ${selected?.label ?? "Choose"}`}>
-      {trigger ?? <>{selected?.icon}<span>{selected?.label ?? label}</span></>}<ChevronDown size={14} />
-    </Popover.Trigger>
-    <Popover.Portal><Popover.Content className={`fa-picker-popover${grid ? " is-grid" : ""} ${className}`.trim()} sideOffset={8} collisionPadding={12} aria-label={label} onKeyDown={event => {
+    {tooltip ? <Tooltip label={tooltip}>{triggerButton}</Tooltip> : triggerButton}
+    <Popover.Portal><Popover.Content className={`fa-picker-popover${grid ? " is-grid" : ""} ${contentClassName ?? className}`.trim()} sideOffset={8} collisionPadding={12} aria-label={label} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".fa-picker-option:not(:disabled)"));
       if (!buttons.length) return;
@@ -35,11 +51,18 @@ export function Picker({ label, value, options, onChange, grid = false, searchab
       buttons[next].focus();
     }}>
       {!hideLabel && <p className="fa-picker-label">{label}</p>}
-      {searchable && <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label={`Search ${label.toLowerCase()}`} placeholder="Search champions…" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} clearOnEscape />}
-      <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} key={option.value} disabled={option.disabled} aria-pressed={value === option.value} onClick={() => { onChange(option.value); setOpen(false); }}>
-        {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{value === option.value && <Check size={13} className="fa-picker-check" />}
+      {searchable && <SearchField size="sm" wrapperClassName="fa-picker-search" aria-label={searchLabel ?? `Search ${label.toLowerCase()}`} placeholder={searchPlaceholder} value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} clearOnEscape
+        onKeyDown={event => {
+          if (!selectFirstOnEnter || event.key !== "Enter") return;
+          const first = visible.find(option => !option.disabled);
+          if (!first) return;
+          event.preventDefault();
+          select(first.value);
+        }} />}
+      <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} key={option.value} disabled={option.disabled} aria-pressed={chosen.includes(option.value)} onClick={() => select(option.value)}>
+        {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{option.detail !== undefined && <span className="fa-picker-count">{option.detail}</span>}{chosen.includes(option.value) && <Check size={13} className="fa-picker-check" />}
       </button>)}</div>
-      {!visible.length && <p className="fa-picker-label">No champions found.</p>}
+      {!visible.length && <p className="fa-picker-label">{emptyLabel}</p>}
     </Popover.Content></Popover.Portal>
   </Popover.Root>;
 }

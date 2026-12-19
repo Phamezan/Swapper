@@ -155,6 +155,13 @@ export function sortRows<T extends { places: Places; stats: Summary }>(rows: T[]
   };
 }
 
+/** Bar length for the Frequency column: a row's games against the most frequent row, 0..1.
+ *  Mirrors the frequency bar in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function frequencyShare(games: number, mostGames: number): number {
+  if (!(games > 0) || !(mostGames > 0)) return 0;
+  return Math.min(1, games / mostGames);
+}
+
 export const PAGE = 40;
 
 /** High-confidence and low-confidence rows page and expand on their own. */

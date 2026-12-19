@@ -1,6 +1,7 @@
 // The stats explorer's questions: what a player can ask, how MetaTFT wants it asked,
 // and what its rows mean. No React and no Tauri, so the overlay can use it too.
 import { assetName, type Assets } from "./model.ts";
+import { summarize, type Places } from "./explorerStats.ts";
 
 /** One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it. */
 export type Step = { at: number; up: boolean };
@@ -108,10 +109,28 @@ export const itemTerm = (id: string, not = false, onUnit: string | null = null):
   ({ kind: "item", id, not, ...(onUnit == null ? {} : { on_unit: onUnit }) });
 export const levelTerm = (at: number): LevelTerm => ({ kind: "level", id: "level", not: false, step: { at, up: false } });
 
+/** The Board level picker's value: `any`, exact `7`, or range `7+`. */
+export const levelValue = (term: LevelTerm | null | undefined): string =>
+  term ? (term.step.up ? `${term.step.at}+` : String(term.step.at)) : "any";
+export function levelChoices(): { value: string; label: string }[] {
+  return [{ value: "any", label: "Any" }, ...LEVELS.flatMap(at => [
+    { value: String(at), label: `Level ${at}` },
+    { value: `${at}+`, label: `Level ${at}+` },
+  ])];
+}
+/** Turns a Board level picker value back into a condition, keeping range vs exact. */
+export function levelFromValue(value: string): LevelTerm | null {
+  if (value === "any") return null;
+  const up = value.endsWith("+");
+  const at = Number(up ? value.slice(0, -1) : value);
+  return { ...levelTerm(at), step: { at, up } };
+}
+
 const steps = (step: Step, top: number) =>
   step.up ? Array.from({ length: Math.max(1, top - step.at + 1) }, (_, i) => step.at + i) : [step.at];
 
-/** Clicking a ladder step: exactly this, then this or more, then any. */
+/** Clicking a ladder step: exactly this, then this or more, then any.
+ *  Mirrors `next_step` in `src-tauri/src/overlay/render/tft/stats.rs`. */
 export function nextStep(current: Step | null, at: number): Step | null {
   if (current?.at !== at) return { at, up: false };
   return current.up ? null : { at, up: true };
@@ -185,6 +204,14 @@ export function loadingAnswer<T extends { key: string; view: string; subject: st
   return busy && answer && answer.key !== key && answer.view === view && answer.subject === subject ? answer : null;
 }
 
+/** The Units answer used for Suggested filters: the current one, else the last Units answer kept
+ *  for the same question while looking at another tab. */
+export function unitsAnswerFor<T extends { question: Question }>(question: Question, current: T | null, cached: T | null): T | null {
+  const key = requestKey(totalRequest(question));
+  if (current && requestKey(totalRequest(current.question)) === key) return current;
+  return cached && requestKey(totalRequest(cached.question)) === key ? cached : null;
+}
+
 /** Desktop mirror of `Report::new` in `src-tauri/src/overlay/render/tft/stats.rs`:
  *  totals and detail rows must share the patch and rank fallback or share / Without are wrong. */
 export function answersAgree(
@@ -214,7 +241,8 @@ export function siteUrl(question: Question, view: View) {
 /** What one row of an answer is about. `copy` above 1 is the second or third copy of it. */
 export type RowSubject =
   | { kind: "build"; unit: string; items: string[] }
-  | { kind: "item" | "unit"; id: string; copy: number }
+  | { kind: "item"; id: string; copy: number }
+  | { kind: "unit"; id: string; copy: number }
   | { kind: "trait"; id: string; at: number }
   | { kind: "level"; at: number };
 
@@ -388,10 +416,57 @@ export function dropHeld(question: Question, unit: string, index: number): Quest
   return term ? putTerm(question, { ...term, held: term.held.filter((_, i) => i !== index) }) : question;
 }
 
-/** The views that make sense for what is selected, best first. A unit with three items has no build left to pick. */
+/** "Add filter" on a ledger row. Holders rows move the subject item onto that holder. */
+export function addRowFilter(question: Question, view: View, subject: string, row: RowSubject): Question {
+  if (row.kind === "build") return applyBuild(question, subject, row.items);
+  if (row.kind === "item") {
+    if (view === "items") return holdItem(question, subject, row.id);
+    if (view === "holders") return assignHolder(question, row.id, subject);
+    return putTerm(question, itemTerm(row.id));
+  }
+  if (row.kind === "unit") return view === "holders" ? assignHolder(question, row.id, subject) : addUnit(question, row.id);
+  if (row.kind === "level") return putTerm(question, levelTerm(row.at));
+  return putTerm(question, traitTerm(row.id, row.at));
+}
+
+/** True when the question already requires this holder to carry the item,
+ *  so excluding the item from that holder only removes an extra copy. */
+export function holderCarriesItem(question: Question, unitId: string, itemId: string): boolean {
+  const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === unitId);
+  return holder?.held.includes(itemId) ?? false;
+}
+
+/** "Exclude" on a ledger row: a holder row excludes the subject item on that holder, not the champion. */
+export function excludeRow(question: Question, view: View, subject: string, row: RowSubject): Question | null {
+  if (row.kind === "unit") return view === "holders" ? excludeItem(question, subject, row.id) : excludeUnit(question, row.id);
+  if (row.kind === "item") return excludeItem(question, row.id, subject);
+  return null;
+}
+
+/** The views that make sense for what is selected, best first, with Items the default.
+ *  A unit with three items has no build left to pick. */
 export function viewsFor(subject: Term | undefined): View[] {
-  const own: View[] = subject?.not ? [] : subject?.kind === "unit" ? subject.held.length < SLOTS ? ["builds", "items"] : [] : subject?.kind === "item" ? ["holders"] : [];
+  const own: View[] = subject?.not ? [] : subject?.kind === "unit" ? subject.held.length < SLOTS ? ["items", "builds"] : [] : subject?.kind === "item" ? ["holders"] : [];
   return [...own, "units", "traits", "levels", "teams"];
+}
+
+/** The three item sockets of a unit term, null where a slot is empty.
+ *  Mirrors the item slot state in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function itemSlotStates(term: Pick<UnitTerm, "held">): (string | null)[] {
+  return Array.from({ length: SLOTS }, (_, index) => term.held[index] ?? null);
+}
+
+/** Top unit rows by games for Suggested filters, skipping the subject and any unit
+ *  already in Filter #2 or Exclude. Mirrors the suggested-filter list in
+ *  `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function suggestedUnitFilters(candidates: readonly { id: string; games: number }[], question: Question, limit = 3): string[] {
+  const taken = new Set(question.terms.filter(term => term.kind === "unit").map(term => term.id));
+  const best = new Map<string, number>();
+  for (const candidate of candidates) {
+    if (taken.has(candidate.id) || !(candidate.games > 0)) continue;
+    best.set(candidate.id, Math.max(best.get(candidate.id) ?? 0, candidate.games));
+  }
+  return [...best].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([id]) => id);
 }
 
 // ---------- Names ----------
@@ -450,6 +525,68 @@ export function itemTypeChoices(ids: readonly string[], assets: Assets): { key: 
 
 export function itemTypeMatches(id: string, type: ItemType, assets: Assets): boolean {
   return type === "All" || itemGroup(id, assets) === type;
+}
+
+/** Every family chip on item results, always all five, with counts of eligible rows.
+ *  Mirrors the item family filter in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function itemFamilyChoices(ids: readonly string[], assets: Assets): { key: ItemType; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const id of ids) {
+    const group = itemGroup(id, assets);
+    if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  return [
+    { key: "All", count: ids.length },
+    ...ITEM_TYPES.map(key => ({ key, count: counts.get(key) ?? 0 })),
+  ];
+}
+
+/** A build belongs to a family only when all of its items do.
+ *  Mirrors the build family match in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function buildMatchesItemType(items: readonly string[], type: ItemType, assets: Assets): boolean {
+  return type === "All" || items.every(id => itemTypeMatches(id, type, assets));
+}
+
+/** Text a ledger row is found by in the row search. */
+export function rowSearchText(subject: RowSubject, assets: Assets): string {
+  if (subject.kind === "build") return subject.items.map(id => assetName(id, assets.items[id])).join(" ");
+  if (subject.kind === "level") return `level ${subject.at}`;
+  if (subject.kind === "trait") return `${assetName(subject.id, assets.traits[subject.id])} ${breakpointLabel(subject.id, subject.at, assets)}`;
+  const table = subject.kind === "unit" ? assets.champions : assets.items;
+  return assetName(subject.id, table[subject.id]);
+}
+
+/** Whether a ledger row passes the item family filter, matching the table. */
+export function rowMatchesItemType(subject: RowSubject, type: ItemType, assets: Assets): boolean {
+  return type === "All"
+    || (subject.kind === "item" && itemTypeMatches(subject.id, type, assets))
+    || (subject.kind === "build" && buildMatchesItemType(subject.items, type, assets));
+}
+
+/** Family chip counts from the visible result rows: noise dropped, row search and Min games applied,
+ *  then the same family predicate the table uses. */
+export function resultFamilyChoices(
+  view: "items" | "builds",
+  rows: { key: string | null; places: Places }[],
+  question: Question,
+  subject: string,
+  search: string,
+  minGames: number,
+  assets: Assets,
+): { key: ItemType; count: number }[] {
+  const needle = search.trim().toLowerCase();
+  const counts = new Map<string, number>();
+  let all = 0;
+  for (const row of rows) {
+    const parsed = rowSubject(view, row.key);
+    if (!parsed || isNoise(question, view, subject, parsed)) continue;
+    const stats = summarize(row.places);
+    if (!stats || stats.games < minGames) continue;
+    if (needle && !rowSearchText(parsed, assets).toLowerCase().includes(needle)) continue;
+    all += 1;
+    for (const key of ITEM_TYPES) if (rowMatchesItemType(parsed, key, assets)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [{ key: "All", count: all }, ...ITEM_TYPES.map(key => ({ key, count: counts.get(key) ?? 0 }))];
 }
 
 /** Traits whose only step is one unit say no more than that unit does. */

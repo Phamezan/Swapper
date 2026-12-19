@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemGroup, itemRowIds, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
-  RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
+  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelChoices, levelFromValue, levelTerm, levelValue, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -250,7 +250,7 @@ test("no two steps of a trait share a label", () => {
 
 test("teams is the last explorer view and requests the total endpoint", () => {
   const question = addUnit(emptyQuestion, KAYLE, 2);
-  assert.deepEqual(viewsFor(question.terms[0]), ["builds", "items", "units", "traits", "levels", "teams"]);
+  assert.deepEqual(viewsFor(question.terms[0]), ["items", "builds", "units", "traits", "levels", "teams"]);
   assert.equal(viewRequest(question, "teams", KAYLE).path, "total");
 });
 
@@ -376,6 +376,63 @@ test("item type filter groups items, hides empty groups and hides itself for one
   assert.equal(itemTypeMatches(ARTIFACT, "Artifacts", assets), true);
 });
 
+test("item slots add and remove in order, three sockets at most", () => {
+  const empty = unitTerm(KAYLE);
+  assert.deepEqual(itemSlotStates(empty), [null, null, null]);
+  const one = holdItem(ask(empty), KAYLE, GUINSOO);
+  assert.deepEqual(itemSlotStates(one.terms[0]), [GUINSOO, null, null]);
+  const two = holdItem(one, KAYLE, "DA_RedBuff");
+  assert.deepEqual(itemSlotStates(two.terms[0]), [GUINSOO, "DA_RedBuff", null]);
+  const removed = dropHeld(two, KAYLE, 0);
+  assert.deepEqual(itemSlotStates(removed.terms[0]), ["DA_RedBuff", null, null]);
+  const refilled = holdItem(removed, KAYLE, "DA_BlueBuff");
+  assert.deepEqual(itemSlotStates(refilled.terms[0]), ["DA_RedBuff", "DA_BlueBuff", null]);
+});
+
+test("star pips go exact, or that star and above, then any", () => {
+  const one = nextStep(null, 1);
+  const two = nextStep(null, 2);
+  const three = nextStep(null, 3);
+  assert.deepEqual([one, two, three], [{ at: 1, up: false }, { at: 2, up: false }, { at: 3, up: false }]);
+  const twoPlus = nextStep(two, 2);
+  assert.deepEqual(twoPlus, { at: 2, up: true });
+  assert.deepEqual(conditions(ask(unitTerm(KAYLE, { stars: twoPlus }))), [`unit_tier_numitems_unique=${KAYLE}-1_2_.*,${KAYLE}-1_3_.*,${KAYLE}-1_4_.*`]);
+  assert.equal(nextStep(twoPlus, 2), null);
+  assert.deepEqual(nextStep(twoPlus, 3), { at: 3, up: false });
+});
+
+test("suggested filters take the top three unit rows, skipping the subject, filters and exclusions", () => {
+  const question = putTerm(putTerm(addUnit(emptyQuestion, KAYLE), unitTerm("DA_Vi19")), unitTerm("DA_Zac19", { not: true }));
+  const rows = [
+    { id: KAYLE, games: 900 },
+    { id: "DA_Vi19", games: 800 },
+    { id: "DA_Zac19", games: 700 },
+    { id: "DA_Galio19", games: 500 },
+    { id: "DA_Galio19", games: 100 },
+    { id: "DA_Lucian19", games: 600 },
+    { id: "DA_Smeech19", games: 300 },
+    { id: "DA_Zero19", games: 0 },
+  ];
+  assert.deepEqual(suggestedUnitFilters(rows, question), ["DA_Lucian19", "DA_Galio19", "DA_Smeech19"]);
+  assert.deepEqual(suggestedUnitFilters(rows, question, 1), ["DA_Lucian19"]);
+  assert.deepEqual(suggestedUnitFilters([], question), []);
+});
+
+test("family chips stay all five when the result has only one group", () => {
+  assert.deepEqual(itemFamilyChoices([GUINSOO, ARTIFACT, ARTIFACT, EMBLEM], assets), [
+    { key: "All", count: 4 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 2 },
+    { key: "Radiant", count: 0 },
+    { key: "Emblems", count: 1 },
+  ]);
+  assert.deepEqual(itemFamilyChoices([GUINSOO], assets).map(choice => choice.key), ["All", "Craftable", "Artifacts", "Radiant", "Emblems"]);
+  assert.equal(buildMatchesItemType([GUINSOO, "DA_RedBuff"], "Craftable", assets), true);
+  assert.equal(buildMatchesItemType([GUINSOO, ARTIFACT], "Craftable", assets), false);
+  assert.equal(buildMatchesItemType([ARTIFACT, ARTIFACT], "Artifacts", assets), true);
+  assert.equal(buildMatchesItemType([ARTIFACT], "All", assets), true);
+});
+
 test("item rows drop noise and count rows after row search, before group selection", () => {
   const question = holdItem(addUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO);
   const rows = [
@@ -396,4 +453,105 @@ test("item rows drop noise and count rows after row search, before group selecti
   assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "statikk", assets), assets), null);
   assert.deepEqual(itemRowIds(rows, question, KAYLE, "zzzz", assets), []);
   assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "zzzz", assets), assets), null);
+});
+
+test("suggested filters keep the last Units answer across tabs for the same question", () => {
+  const question = addUnit(emptyQuestion, KAYLE, 2);
+  const changed = addUnit(question, "DA_Vi19");
+  const answer = { key: "units", question, rows: [] };
+  assert.equal(unitsAnswerFor(question, null, answer), answer);
+  assert.equal(unitsAnswerFor(changed, null, answer), null);
+  const fresh = { key: "new", question: changed, rows: [] };
+  assert.equal(unitsAnswerFor(changed, fresh, answer), fresh);
+  assert.equal(unitsAnswerFor(question, answer, null), answer);
+  assert.equal(unitsAnswerFor(question, null, null), null);
+});
+
+test("holder rows keep item scope for Add filter and Exclude", () => {
+  const base = addUnit(emptyQuestion, KAYLE, 2);
+  const question = putTerm(base, itemTerm(GUINSOO));
+  const holderRow = { kind: "unit", id: "DA_Vi19", copy: 1 };
+  const added = addRowFilter(question, "holders", GUINSOO, holderRow);
+  const vi = added.terms.find(term => term.kind === "unit" && term.id === "DA_Vi19");
+  assert.deepEqual(vi?.held, [GUINSOO]);
+  assert.ok(!added.terms.some(term => term.kind === "item" && !term.not && term.id === GUINSOO));
+
+  let fullQuestion = putTerm(base, itemTerm(GUINSOO));
+  fullQuestion = addUnit(fullQuestion, "DA_Vi19");
+  for (const item of [GUINSOO, "DA_RedBuff", "DA_BlueBuff"]) fullQuestion = holdItem(fullQuestion, "DA_Vi19", item);
+  assert.equal(addRowFilter(fullQuestion, "holders", GUINSOO, holderRow), fullQuestion);
+
+  const excluded = excludeRow(question, "holders", GUINSOO, holderRow);
+  assert.ok(excluded.terms.some(term => term.kind === "item" && term.not && term.id === GUINSOO && term.on_unit === "DA_Vi19"));
+  assert.ok(!excluded.terms.some(term => term.kind === "unit" && term.not && term.id === "DA_Vi19"));
+  assert.equal(holderCarriesItem(question, "DA_Vi19", GUINSOO), false);
+  assert.equal(holderCarriesItem(added, "DA_Vi19", GUINSOO), true);
+  assert.equal(holderCarriesItem(added, "DA_Vi19", "DA_RedBuff"), false);
+  assert.equal(holderCarriesItem(excluded, "DA_Vi19", GUINSOO), false);
+
+  const excludedUnit = excludeRow(question, "units", "", { kind: "unit", id: KAYLE, copy: 1 });
+  assert.ok(excludedUnit.terms.some(term => term.kind === "unit" && term.not && term.id === KAYLE));
+  assert.equal(excludeRow(question, "builds", KAYLE, { kind: "build", unit: KAYLE, items: [GUINSOO] }), null);
+});
+
+test("family chips count visible rows after search and Min games with the table predicate", () => {
+  const question = addUnit(emptyQuestion, KAYLE, 2);
+  const rows = [
+    { key: `${KAYLE}&${GUINSOO}-1`, places: [200, 0, 0, 0, 0, 0, 0, 0] },
+    { key: `${KAYLE}&${ARTIFACT}-1`, places: [200, 0, 0, 0, 0, 0, 0, 0] },
+    { key: `${KAYLE}&${ARTIFACT}-2`, places: [50, 0, 0, 0, 0, 0, 0, 0] },
+    { key: `${KAYLE}&${RADIANT}-1`, places: [200, 0, 0, 0, 0, 0, 0, 0] },
+  ];
+  assert.deepEqual(resultFamilyChoices("items", rows, question, KAYLE, "", 100, assets), [
+    { key: "All", count: 3 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 1 },
+    { key: "Radiant", count: 1 },
+    { key: "Emblems", count: 0 },
+  ]);
+  assert.deepEqual(resultFamilyChoices("items", rows, question, KAYLE, "statikk", 100, assets), [
+    { key: "All", count: 1 },
+    { key: "Craftable", count: 0 },
+    { key: "Artifacts", count: 1 },
+    { key: "Radiant", count: 0 },
+    { key: "Emblems", count: 0 },
+  ]);
+
+  const buildRows = [
+    { key: `${KAYLE}&${GUINSOO}|DA_RedBuff`, places: [200, 0, 0, 0, 0, 0, 0, 0] },
+    { key: `${KAYLE}&${GUINSOO}|${ARTIFACT}`, places: [200, 0, 0, 0, 0, 0, 0, 0] },
+    { key: `${KAYLE}&${RADIANT}|${ARTIFACT}`, places: [50, 0, 0, 0, 0, 0, 0, 0] },
+  ];
+  assert.deepEqual(resultFamilyChoices("builds", buildRows, question, KAYLE, "", 100, assets), [
+    { key: "All", count: 2 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 0 },
+    { key: "Radiant", count: 0 },
+    { key: "Emblems", count: 0 },
+  ]);
+  assert.deepEqual(resultFamilyChoices("builds", buildRows, question, KAYLE, "statikk", 100, assets), [
+    { key: "All", count: 1 },
+    { key: "Craftable", count: 0 },
+    { key: "Artifacts", count: 0 },
+    { key: "Radiant", count: 0 },
+    { key: "Emblems", count: 0 },
+  ]);
+  assert.equal(rowSearchText({ kind: "item", id: GUINSOO, copy: 1 }, assets), assets.items[GUINSOO].name);
+  assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "Craftable", assets), false);
+  assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "All", assets), true);
+});
+
+test("Board level shows a range as Level 7+ and can switch to exact", () => {
+  const range = { ...levelTerm(7), step: { at: 7, up: true } };
+  assert.equal(levelValue(null), "any");
+  assert.equal(levelValue(levelTerm(7)), "7");
+  assert.equal(levelValue(range), "7+");
+  const options = levelChoices();
+  assert.equal(options.find(option => option.value === "7+")?.label, "Level 7+");
+  assert.equal(options.find(option => option.value === "7")?.label, "Level 7");
+  assert.deepEqual(levelFromValue("7+"), range);
+  assert.deepEqual(levelFromValue("7"), levelTerm(7));
+  assert.equal(levelFromValue("any"), null);
+  assert.deepEqual(conditions(ask(levelFromValue("7+"))), ["level=7,8,9,10,11"]);
+  assert.deepEqual(conditions(ask(levelFromValue("7"))), ["level=7"]);
 });
