@@ -4917,3 +4917,15 @@ fn new_match_probe() {
     assert!(p.units.is_empty() && p.pin.is_none());
     save("2-after-new-match", &p);
 }
+
+#[test]
+fn explorer_panel_hit_area_spans_narrow_wide_width() {
+    let mut p = Panel::default();
+    p.tab = Tab::Explorer;
+    let l = layout(GAME, &p);
+    assert_eq!(l.hit_w, super::EXPLORER_WIDTH);
+    assert_eq!(l.hit_w, 728);
+    p.minimized = true;
+    let puck = layout(GAME, &p);
+    assert_eq!(puck.hit_w, PUCK_IDLE);
+}
