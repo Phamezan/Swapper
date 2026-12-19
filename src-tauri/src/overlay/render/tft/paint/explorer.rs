@@ -748,11 +748,14 @@ impl Canvas<'_> {
                 self.label(b, title, 12, ink, true)?;
             }
         }
+        self.label([136, y, 70, 28], "Frequency", 12, MUTED, true)?;
         y += 28;
+        self.label([220, y, 300, 22], "Bars relative to the most frequent result", 12, MUTED, false)?;
+        y += 22;
         // Explain once why low-sample rows carry no Change or placement colour.
         if list.iter().any(|row| row.verdict == Verdict::Thin) {
             self.label(
-                [13, y, 400, 22],
+                [13, y, 480, 22],
                 &format!("Under {} games: low confidence, no Change", stats::THIN_FLOOR),
                 12,
                 MUTED,
@@ -763,6 +766,7 @@ impl Canvas<'_> {
         let visible = ((self.height - y - 5) / 38).max(1) as usize;
         let start = self.scroll_start(y, list.len(), visible);
         let inline_thin = stats::inline_thin(selected_type);
+        let peak = list.iter().map(|row| row.games).max().unwrap_or(0);
         for row in list.into_iter().skip(start).take(visible) {
             let color = match row.verdict {
                 Verdict::Better => stats::BETTER_COLOR,
@@ -770,8 +774,7 @@ impl Canvas<'_> {
                 Verdict::Worse => stats::WORSE_COLOR,
                 Verdict::Thin => MUTED,
             };
-            self.stat_row(y, row, color, inline_thin)?;
-            y += 38;
+            y += self.stat_row(y, &row, color, inline_thin, peak, r.games)?;
         }
         Ok(())
     }
@@ -909,7 +912,7 @@ impl Canvas<'_> {
         self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)
     }
 
-    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, mark_low_sample: bool) -> Result<(), String> {
+    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, mark_low_sample: bool, peak: u64, total_games: u64) -> Result<i32, String> {
         let p = self.panel;
         let q = &p.stats.question;
         let id = &row.ids[0];
@@ -960,7 +963,7 @@ impl Canvas<'_> {
         } else {
             10
         };
-        if (!unit || can_add_unit) && self.hit([row_left, y, 388 - row_left, 38], Explore(edit)) {
+        if (!unit || can_add_unit) && self.hit([row_left, y, 388 - row_left, 38], Explore(edit.clone())) {
             self.pane([row_left, y, 378 - (row_left - 10), 38], 3, HOVER, None)?;
         }
         self.fill([13, y + 37, 400, 1], LINE)?;
@@ -1009,7 +1012,7 @@ impl Canvas<'_> {
             // Low-sample names keep their normal contrast; only confidence colour is dropped.
             let text_color = if unit { self.cost(id) } else { INK };
             let low_sample = thin && mark_low_sample && view == View::Items;
-            let mut lines = self.wrap(&title, 116, 12)?;
+            let mut lines = self.wrap(&title, 88, 12)?;
             if low_sample {
                 lines.truncate(1);
                 lines.push("Low sample".into());
@@ -1027,7 +1030,7 @@ impl Canvas<'_> {
                         } else {
                             3 + 16 * i as i32
                         },
-                        116,
+                        88,
                         if lines.len() == 1 { 38 } else { 16 },
                     ],
                     line,
@@ -1037,7 +1040,7 @@ impl Canvas<'_> {
                 )?;
             }
             if can_exclude && !trait_row && !level_row {
-                let b = [389, y + 4, 24, 30];
+                let b = [438, y + 2, 22, 28];
                 let hot = self.hit(b, Explore(Edit::Exclude(id.clone(), unit)));
                 if hot { self.slab(b, 4, HOVER, None)?; }
                 self.glyph([394, y + 12, 14, 14], Glyph::Exclude, MUTED)?;
@@ -1045,9 +1048,14 @@ impl Canvas<'_> {
         }
         let avg_color = if thin { MUTED } else { stats::place_color(row.avg) };
         let rest_color = if thin { MUTED } else { row.rest.map_or(MUTED, stats::place_color) };
-        self.text([160, y, 46, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
+        let share = stats::frequency_share(row.games, total_games);
+        self.label([136, y, 70, 24], &format!("{:.1}%", share * 100.), 12, INK, true)?;
+        self.fill([140, y + 28, 56, 4], WELL)?;
+        let bar = ((stats::frequency_bar(row.games, peak) * 56.).round() as i32).max(1);
+        self.fill([140, y + 28, bar, 4], if thin { MUTED } else { SAGE_INK })?;
+        self.text([210, y, 44, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
         self.label(
-            [206, y, 58, 38],
+            [256, y, 52, 38],
             &row.rest.map_or("–".into(), |v| format!("{v:.2}")),
             14,
             rest_color,
@@ -1055,7 +1063,7 @@ impl Canvas<'_> {
         )?;
         if !thin {
             self.label(
-                [264, y, 73, 38],
+                [310, y, 58, 38],
                 &row.change.map_or("–".into(), |v| format!("{v:+.2}")),
                 17,
                 color,
