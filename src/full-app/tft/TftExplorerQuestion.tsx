@@ -365,7 +365,8 @@ export function ExplorerSearch({ assets, holder, exclude = false, disabled, onPi
     <Popover.Portal>
       <Popover.Content className="tool-suggest xp-suggestions" align="start" sideOffset={6} collisionPadding={12}
         onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
-        onPointerDown={event => event.preventDefault()}>
+        // The input owns Escape. Dismissing in Radix capture would also clear the text on that key.
+        onEscapeKeyDown={event => event.preventDefault()} onPointerDown={event => event.preventDefault()}>
         <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
           const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
           const detail = hitDetail(hit, assets, holder);

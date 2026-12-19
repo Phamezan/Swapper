@@ -363,7 +363,8 @@ export const scenes = [
       // Leave space below Filter #2 so Radix opens across Exclude and exercises the stacking regression.
       await ctx.viewport(1280, 920);
       for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
-        await ctx.page.evaluate(`document.querySelector('.xp-block[aria-label="${section}"] input').focus({ preventScroll: true })`);
+        if (file === "filter") await ctx.key("/", 191);
+        else await ctx.page.evaluate(`document.querySelector('.xp-block[aria-label="${section}"] input').focus({ preventScroll: true })`);
         await ctx.cdp.send("Input.insertText", { text: "f" });
         await ctx.page.visible(".xp-suggestions [role=option]");
         await ctx.page.settle();
@@ -380,6 +381,28 @@ export const scenes = [
             });
         })()`)) throw new Error("Explorer search fields overlap their menu");
         await ctx.shot("tft-explorer-" + file);
+        for (const [key, code, index] of [["ArrowDown", 40, 1], ["ArrowUp", 38, 0]]) {
+          await ctx.key(key, code);
+          if (!await ctx.page.evaluate(`(() => {
+            const field = document.querySelector('.xp-block[aria-label="${section}"] input');
+            const row = document.querySelectorAll(".xp-suggestions [role=option]")[${index}];
+            return document.activeElement === field && row?.getAttribute("aria-selected") === "true"
+              && field.getAttribute("aria-activedescendant") === row.id;
+          })()`)) throw new Error(section + " lost keyboard selection on " + key);
+        }
+        await ctx.key("Escape", 27);
+        const dismissed = await ctx.page.evaluate(`({
+          open: !!document.querySelector(".xp-suggestions"),
+          focus: document.activeElement.getAttribute("aria-label"),
+          query: document.activeElement.value
+        })`);
+        if (dismissed.open || dismissed.query !== "f")
+          throw new Error(section + " failed Escape " + JSON.stringify(dismissed));
+        await ctx.cdp.send("Input.insertText", { text: "zzzzzz" });
+        await ctx.page.visible(".xp-suggestions [role=status]");
+        await ctx.key("Enter", 13);
+        if (!await ctx.page.evaluate(`!document.querySelector(".xp-suggestions [role=option]") && document.activeElement.value === "fzzzzzz"`))
+          throw new Error(section + " applied a stale match");
         await ctx.key("Escape", 27);
         await ctx.key("Escape", 27);
       }
@@ -397,10 +420,12 @@ export const scenes = [
       await ctx.page.visible(".xp-suggestions [role=option]");
       await ctx.page.click(".xp-suggestions [role=option]");
       await ctx.page.visible(".xp-filters-list");
-      await ctx.page.type('.xp-block[aria-label="Exclude"] input', "fishbones");
+      await ctx.page.type('.xp-block[aria-label="Exclude"] input', "f");
       await ctx.page.visible(".xp-suggestions [role=option]");
+      await ctx.key("ArrowDown", 40);
+      const selected = await ctx.page.evaluate(`document.querySelector('.xp-suggestions [aria-selected="true"] strong').textContent`);
       await ctx.key("Enter", 13);
-      await ctx.page.visible(".xp-exclusion-row");
+      await ctx.page.text(".xp-exclusion-info strong", selected);
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
