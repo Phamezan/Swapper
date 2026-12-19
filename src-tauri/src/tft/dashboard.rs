@@ -23,6 +23,8 @@ const RETIRED_HYPER_ROLL: u64 = 1130;
 const MAX_BODY: usize = 16 * 1024 * 1024;
 const LP_POINTS: u32 = 50;
 const MATCH_PAGE: u64 = 20;
+/// Tracked picks and the finished game start can differ by a few seconds.
+const TRACKED_SAME_GAME_MS: i64 = 5 * 60 * 1000;
 static HTTP: OnceCell<reqwest::Client> = OnceCell::const_new();
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -594,6 +596,50 @@ fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> 
     games
 }
 
+fn tracked_game_start(game: &SavedGame) -> Option<i64> {
+    match game.duration {
+        Some(duration) => game.ended_at.or(game.at).map(|end| end - i64::from(duration) * 1000),
+        None => game.at,
+    }
+}
+
+fn tracked_augments<'a>(game: &SavedGame, store: &'a super::augment_picks::PickStore) -> Option<&'a [String]> {
+    let id = game.id.to_string();
+    if let Some(entry) = store
+        .values()
+        .find(|entry| entry.match_id.as_deref() == Some(id.as_str()) && !entry.augments.is_empty())
+    {
+        return Some(entry.augments.as_slice());
+    }
+    let start = tracked_game_start(game)?;
+    store
+        .values()
+        .filter(|entry| !entry.augments.is_empty())
+        .filter_map(|entry| {
+            let diff = (i64::try_from(entry.started_at).ok()? - start).abs();
+            (diff <= TRACKED_SAME_GAME_MS).then_some((diff, entry))
+        })
+        .min_by_key(|(diff, _)| *diff)
+        .map(|(_, entry)| entry.augments.as_slice())
+}
+
+fn apply_tracked_augments(games: &mut [SavedGame], store: &super::augment_picks::PickStore) {
+    for game in games {
+        let augments = game.augments.clone();
+        if augments.is_empty() {
+            if let Some(tracked) = tracked_augments(game, store) {
+                game.augments = tracked.to_vec();
+            }
+        }
+        let augments = game.augments.clone();
+        for player in &mut game.lobby {
+            if player.me && player.augments.is_empty() && !augments.is_empty() {
+                player.augments.clone_from(&augments);
+            }
+        }
+    }
+}
+
 fn board_traits(units: &[Unit], catalog: &super::model::BoardAssets) -> Vec<Trait> {
     let mut seen = BTreeSet::new();
     let mut counts = BTreeMap::<_, u32>::new();
@@ -1015,6 +1061,8 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             }
         }
     }
+    let mut games = merge_games(local, history);
+    apply_tracked_augments(&mut games, &super::augment_picks::load());
     Ok(Dashboard {
         fetched_at,
         stale,
@@ -1024,7 +1072,7 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
         ranked: profile.ranked,
         double_up: profile.double_up,
         lp: profile.lp,
-        games: merge_games(local, history),
+        games,
     })
 }
 
@@ -1173,6 +1221,47 @@ mod tests {
         assert_eq!(game.augments, ["FixtureAugment"]);
         assert_eq!(game.ended_at, Some(1_795_000_000_000));
         assert_eq!(game.at, game.ended_at);
+    }
+
+    #[test]
+    fn tracked_augments_backfill_empty_local_game_and_me_only() {
+        let local = client_game();
+        assert!(local.augments.is_empty());
+        let root = std::env::temp_dir().join(format!("swapper-dashboard-picks-{}", uuid::Uuid::new_v4()));
+        let started = tracked_game_start(&local).unwrap();
+        for pick in ["~DA_PickOne19", "~DA_PickTwo19"] {
+            super::super::augment_picks::record_at(&root, None, (started + 4_000) as u64, pick);
+        }
+        let store = super::super::augment_picks::load_at(&root);
+        let mut games = merge_games(vec![local.clone()], Vec::new());
+        apply_tracked_augments(&mut games, &store);
+        assert_eq!(games[0].augments, ["~DA_PickOne19", "~DA_PickTwo19"]);
+        let me = games[0].lobby.iter().find(|player| player.me).unwrap();
+        assert_eq!(me.augments, ["~DA_PickOne19", "~DA_PickTwo19"]);
+        for player in games[0].lobby.iter().filter(|player| !player.me) {
+            assert!(player.augments.is_empty(), "opponent picks must never be filled");
+        }
+
+        let mut existing = local.clone();
+        existing.augments = vec!["FeedAugment".into()];
+        let mut games = merge_games(vec![existing], Vec::new());
+        apply_tracked_augments(&mut games, &store);
+        assert_eq!(games[0].augments, ["FeedAugment"]);
+        let me = games[0].lobby.iter().find(|player| player.me).unwrap();
+        assert_eq!(me.augments, ["FeedAugment"]);
+
+        let mut by_id = client_game();
+        by_id.augments.clear();
+        for player in &mut by_id.lobby {
+            player.augments.clear();
+        }
+        let root = root.join("id-keyed");
+        super::super::augment_picks::record_at(&root, Some(&by_id.id.to_string()), 1, "~DA_ById19");
+        let store = super::super::augment_picks::load_at(&root);
+        let mut games = merge_games(vec![by_id], Vec::new());
+        apply_tracked_augments(&mut games, &store);
+        assert_eq!(games[0].augments, ["~DA_ById19"]);
+        let _ = fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]

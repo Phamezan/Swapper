@@ -132,10 +132,12 @@ fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
 }
 
 /// The match the log already named: what was playing before this tail started.
-fn last_match(mut log: impl BufRead) -> Option<String> {
+fn last_match(mut log: impl BufRead) -> Option<(String, u64)> {
     let (mut line, mut found) = (Vec::new(), None);
     while log.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
-        if let Some((_, Event::Match(id))) = parse(&line) { found = Some(id); }
+        if let Some((stamp, Event::Match(id))) = parse(&line) {
+            found = Some((id, stamp.and_utc().timestamp_millis().max(0) as u64));
+        }
         line.clear();
     }
     found
@@ -143,15 +145,16 @@ fn last_match(mut log: impl BufRead) -> Option<String> {
 
 enum Message {
     Reset,
-    History(String),
+    History(String, u64),
     /// `delay`: line timestamp (UTC) to the tail reading it, in ms.
-    Event { event: Event, delay: i64, read: Instant },
+    Event { event: Event, delay: i64, read: Instant, at: u64 },
 }
 
 fn message(line: Option<(NaiveDateTime, Event)>) -> Message {
     let Some((stamp, event)) = line else { return Message::Reset };
     let delay = Utc::now().signed_duration_since(stamp.and_utc()).num_milliseconds();
-    Message::Event { event, delay, read: Instant::now() }
+    let at = stamp.and_utc().timestamp_millis().max(0) as u64;
+    Message::Event { event, delay, read: Instant::now(), at }
 }
 
 #[derive(Default)]
@@ -164,7 +167,7 @@ struct Tail {
 
 impl Tail {
     /// The first read skips to the end and returns only the last match id before it.
-    fn poll(&mut self, path: &Path, mut on_line: impl FnMut(Option<(NaiveDateTime, Event)>)) -> io::Result<Option<String>> {
+    fn poll(&mut self, path: &Path, mut on_line: impl FnMut(Option<(NaiveDateTime, Event)>)) -> io::Result<Option<(String, u64)>> {
         let mut file = match OpenOptions::new().read(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).open(path)
         {
@@ -223,8 +226,10 @@ pub(in super::super) struct Update {
     pub stars: Vec<(String, u8)>,
     /// A match joined just now: the same id again after a reconnect.
     pub joined: Option<String>,
+    pub joined_at: Option<u64>,
     /// A match the log named too long ago to act on.
     pub seen: Option<String>,
+    pub seen_at: Option<u64>,
     pub delays: Vec<(String, i64)>,
     pub scouting: bool,
     pub choosing: bool,
@@ -268,8 +273,8 @@ impl ClientLog {
                 let history = tail.poll(&path, |line| {
                     disconnected |= matches!(tx.try_send(message(line)), Err(TrySendError::Disconnected(_)));
                 });
-                if let Ok(Some(id)) = history {
-                    disconnected |= matches!(tx.try_send(Message::History(id)), Err(TrySendError::Disconnected(_)));
+                if let Ok(Some((id, at))) = history {
+                    disconnected |= matches!(tx.try_send(Message::History(id, at)), Err(TrySendError::Disconnected(_)));
                 }
                 if disconnected || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
@@ -292,14 +297,22 @@ impl ClientLog {
         let mut update = Update::default();
         let now = Instant::now();
         for message in self.messages.try_iter() {
-            let (event, delay, read) = match message {
-                Message::Event { event, delay, read } => (event, delay, read),
-                Message::History(id) => {
+            let (event, delay, read, at) = match message {
+                Message::Event { event, delay, read, at } => (event, delay, read, at),
+                Message::History(id, at) => {
                     update.seen = Some(id);
+                    update.seen_at = Some(at);
                     continue;
                 }
                 Message::Reset => {
-                    update = Update { delays: update.delays, joined: update.joined, seen: update.seen, ..Update::default() };
+                    update = Update {
+                        delays: update.delays,
+                        joined: update.joined,
+                        joined_at: update.joined_at,
+                        seen: update.seen,
+                        seen_at: update.seen_at,
+                        ..Update::default()
+                    };
                     self.scouting_since = None;
                     self.choosing_since = None;
                     continue;
@@ -313,7 +326,10 @@ impl ClientLog {
             if delay < -50 { continue; }
             let age = Duration::from_millis(delay.max(0) as u64) + now.saturating_duration_since(read);
             let Some(when) = now.checked_sub(age) else {
-                if let Event::Match(id) = event { update.seen = Some(id); }
+                if let Event::Match(id) = event {
+                    update.seen = Some(id);
+                    update.seen_at = Some(at);
+                }
                 continue;
             };
             match event {
@@ -324,8 +340,12 @@ impl ClientLog {
                 Event::Match(id) if age <= MAX_STATE_AGE => {
                     update.stars.clear();
                     update.joined = Some(id);
+                    update.joined_at = Some(at);
                 }
-                Event::Match(id) => update.seen = Some(id),
+                Event::Match(id) => {
+                    update.seen = Some(id);
+                    update.seen_at = Some(at);
+                }
                 Event::Augment(phase) if age <= MAX_PHASE_AGE => {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
@@ -472,7 +492,7 @@ mod tests {
         assert!(poll().is_empty(), "between rename and create");
         append(&line(0, &buy("DA_Zoe19")));
         assert_eq!(poll(), [None, Some(Event::Purchase(Some("DA_Zoe19".into())))]);
-        assert_eq!(history.as_deref(), Some("00000000-0000-0000-0000-000000000002"));
+        assert_eq!(history.as_ref().map(|(id, _)| id.as_str()), Some("00000000-0000-0000-0000-000000000002"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

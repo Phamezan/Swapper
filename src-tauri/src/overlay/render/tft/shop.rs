@@ -7,6 +7,7 @@ mod client_log;
 mod corpus;
 mod diagnostic;
 mod icon;
+mod pick;
 mod scout;
 mod swords;
 #[cfg(test)]
@@ -493,6 +494,7 @@ enum Update {
     Frame(Option<(Row, Reading)>),
     Cheat(super::cheat::Signal),
     Augments(augment::Offer),
+    AugmentPick(String),
     Armory(armory::Offer),
     Scout(scout::Marks),
 }
@@ -749,6 +751,8 @@ pub(super) struct Live {
     stale: bool,
     augment_names: Option<choice::Names>,
     augment_marks: augment::Live,
+    pick_templates: Option<std::sync::Arc<pick::Templates>>,
+    pick_signature: (u32, usize),
     item_names: Option<choice::Names>,
     item_grades: armory::Live,
     scout_marks: scout::Live,
@@ -763,6 +767,7 @@ struct Job {
     rescan: bool,
     scouting: bool,
     augment_names: Option<choice::Names>,
+    pick_templates: Option<std::sync::Arc<pick::Templates>>,
     item_names: Option<choice::Names>,
     scout: bool,
 }
@@ -823,6 +828,8 @@ fn watch(
     let debug = diagnostic::enabled();
     let mut detector = cheat::Detector::default();
     let mut augment_reader = choice::Reader::<3>::default();
+    let mut augment_offer = augment::Offer::default();
+    let mut picker = pick::Tracker::default();
     let mut item_reader = choice::Reader::<4>::default();
     let mut last_choices: Option<Instant> = None;
     let mut last_swords: Option<Instant> = None;
@@ -832,7 +839,7 @@ fn watch(
     let mut last_reading = None;
     let mut scout_reader = scout::Reader::default();
     let mut last_scout: Option<Instant> = None;
-    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names, item_names, scout }) = jobs.recv() {
+    while let Ok(Job { marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates, item_names, scout }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
@@ -843,6 +850,8 @@ fn watch(
             detector.pause_shop(start);
             augment_reader.clear();
             item_reader.clear();
+            augment_offer = augment::Offer::default();
+            picker.clear();
             last_choices = None;
         }
         let captured = (|| {
@@ -927,6 +936,7 @@ fn watch(
                     if let Some(names) = &augment_names {
                         let (offer, sample) = augment::observe(&mut augment_reader, ocr, game, &full, names, recording.is_some());
                         if let Some((_, record)) = &mut recording { record.choices[0] = sample; }
+                        augment_offer = offer.clone();
                         if tx.send(Update::Augments(offer)).is_err() { break; }
                     }
                     if let Some(names) = &item_names {
@@ -945,6 +955,9 @@ fn watch(
                     }
                 }
                 let Some(scene) = cheat::Scene::sample(game, &full) else { continue };
+                if let Some(id) = picker.observe(&augment_offer.ids, scene.icons[0].as_ref(), game, pick_templates.as_deref(), start) {
+                    if tx.send(Update::AugmentPick(id)).is_err() { break; }
+                }
                 let signal = detector.observe(&engine, game, &scene, strip, &pixels, start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
@@ -1010,6 +1023,14 @@ impl Live {
         if self.augment_names.is_none() {
             self.augment_names = augment::names(panel);
         }
+        let pick_signature = (
+            panel.catalog.as_ref().map_or(0, |catalog| catalog.assets.set),
+            panel.icons.values().filter(|icon| icon.is_some()).count(),
+        );
+        if pick_signature != self.pick_signature {
+            self.pick_signature = pick_signature;
+            self.pick_templates = pick::Templates::new(panel);
+        }
         if self.item_names.is_none() { self.item_names = armory::names(panel); }
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
@@ -1050,6 +1071,9 @@ impl Live {
                     self.cheat.push(signal);
                 }
                 Update::Augments(offer) => self.augment_marks.update(offer),
+                Update::AugmentPick(id) => {
+                    crate::tft::augment_picks::record(panel.match_id.as_deref(), panel.match_started_at, &id);
+                }
                 Update::Armory(offer) => self.item_grades.update(offer),
                 Update::Scout(marks) => self.scout_marks.update(marks),
             }
@@ -1071,9 +1095,10 @@ impl Live {
             };
             let (scan, rescan, scouting) = (std::mem::take(&mut self.scan), std::mem::take(&mut self.rescan), self.scouting);
             let augment_names = self.augment_names.clone();
+            let pick_templates = self.pick_templates.clone();
             let item_names = self.item_names.clone();
             let scout = panel.settings.opponent_marks;
-            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names, item_names, scout }).is_ok();
+            self.pending = requests.send(Job { marks, xp, record, log, scan, rescan, scouting, augment_names, pick_templates, item_names, scout }).is_ok();
             self.sent = Some(Instant::now());
         }
         if let Some((game, _)) = target {

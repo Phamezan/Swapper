@@ -51,6 +51,13 @@ fn remember_match(id: &str) -> bool {
     true
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 pub(super) fn star_target(unit: &Unit) -> u8 {
     if unit.stars == Some(3) { 3 } else { 2 }
 }
@@ -241,6 +248,10 @@ pub(super) struct Panel {
     pub detail: Option<String>,
     pub loaded: bool,
     pub edited: bool,
+    /// Match named by the client log, used to key tracked augment picks.
+    pub match_id: Option<String>,
+    /// Epoch milliseconds of that match's join line.
+    pub match_started_at: u64,
 }
 
 impl Panel {
@@ -277,15 +288,39 @@ impl Panel {
     /// planner; `seen` (history) is only remembered, so a restart keeps the plan.
     /// Returns whether anything may have changed on screen.
     pub fn log_match(&mut self, seen: Option<&str>, joined: Option<&str>, stars: &[(String, u8)]) -> bool {
+        self.log_match_at(seen, None, joined, None, stars)
+    }
+
+    pub fn log_match_at(
+        &mut self,
+        seen: Option<&str>,
+        seen_at: Option<u64>,
+        joined: Option<&str>,
+        joined_at: Option<u64>,
+        stars: &[(String, u8)],
+    ) -> bool {
         // History first: a rejoin in the same batch as the history is not new.
         if let Some(id) = seen {
+            self.set_match(id, seen_at);
             remember_match(id);
         }
-        let new_match = joined.is_some_and(remember_match);
+        let new_match = joined.is_some_and(|id| {
+            self.set_match(id, joined_at);
+            remember_match(id)
+        });
         if new_match {
             self.new_match();
         }
         self.log_stars(new_match, stars)
+    }
+
+    fn set_match(&mut self, id: &str, at: Option<u64>) {
+        if self.match_id.as_deref() != Some(id) {
+            self.match_id = Some(id.to_owned());
+            self.match_started_at = at.unwrap_or_else(now_ms);
+        } else if self.match_started_at == 0 {
+            self.match_started_at = at.unwrap_or_else(now_ms);
+        }
     }
 
     /// Returns whether anything may have changed on screen.
