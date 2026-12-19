@@ -67,9 +67,9 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
     rows
 }
 
-/// Collapsed pin keeps item rows only for carries (three planned items).
+/// Collapsed pin keeps item rows only for units the user starred (2 or 3 stars) in the plan.
 fn folded_shows_items(u: &Unit) -> bool {
-    u.items.len() >= 3
+    u.stars.is_some_and(|s| s >= 2)
 }
 
 impl Canvas<'_> {
@@ -736,16 +736,17 @@ mod tests {
         assert_eq!(tones, [6, 5, 4, 3, 1]);
     }
     #[test]
-    fn collapsed_pin_shows_items_only_for_three_item_carries() {
-        let unit = |items: usize| Unit {
+    fn collapsed_pin_shows_items_only_for_starred_units() {
+        let unit = |stars: Option<u8>| Unit {
             api_name: "DA_Viego19".into(),
-            stars: None,
-            items: vec!["item".into(); items],
+            stars,
+            items: vec!["item".into(); 3],
             board_index: None,
         };
-        assert!(!folded_shows_items(&unit(0)));
-        assert!(!folded_shows_items(&unit(2)));
-        assert!(folded_shows_items(&unit(3)));
+        assert!(!folded_shows_items(&unit(None)));
+        assert!(!folded_shows_items(&unit(Some(1))));
+        assert!(folded_shows_items(&unit(Some(2))));
+        assert!(folded_shows_items(&unit(Some(3))));
     }
 
     #[test]
