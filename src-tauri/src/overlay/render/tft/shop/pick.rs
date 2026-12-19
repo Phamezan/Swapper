@@ -1,5 +1,5 @@
-//! Matches the player's picked-augment HUD icon against the confirmed offer.
-use super::{Bounds, Duration, Instant, Panel};
+//! Matches a new picked-augment HUD slot against the confirmed offer.
+use super::{Duration, Instant, Panel};
 use image::{imageops, GrayImage, RgbImage, RgbaImage};
 use std::{
     collections::BTreeMap,
@@ -7,39 +7,60 @@ use std::{
     sync::Arc,
 };
 
+const WIDTH: u32 = 80;
+const HEIGHT: u32 = 40;
 const GRID: usize = 12;
 const POINTS: usize = GRID * GRID;
-const SIZES: RangeInclusive<usize> = 16..=24;
+const SIZES: RangeInclusive<usize> = 18..=22;
+const OFFSET: i32 = 2;
+const SLOT_Y: i32 = 20;
+/// Rightmost slot centres for a row of 1, 2 or 3 augments (half reference px).
+const SLOT_CENTERS: [i32; 3] = [40, 50, 60];
+/// Every possible occupied slot centre in a row of up to three augments.
+const ROW_CENTERS: [i32; 5] = [20, 30, 40, 50, 60];
 const MIN_SHAPE: f32 = 0.55;
 const MIN_MARGIN: f32 = 0.03;
+const MIN_SLOT_DIFF: f32 = 10.0;
 const MIN_ALPHA: u8 = 32;
 const ABSENT_HOLD: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
-struct Art {
-    light: GrayImage,
-    alpha: GrayImage,
+struct Template {
+    size: i32,
+    points: Vec<(usize, usize, i32)>,
+    sum: i32,
+    variance: i32,
 }
 
 pub(in super::super) struct Templates {
-    art: BTreeMap<String, Art>,
+    art: BTreeMap<String, Vec<Template>>,
 }
 
 impl Templates {
-    pub(in super::super) fn new(panel: &Panel) -> Option<Arc<Self>> {
-        let catalog = panel.catalog.as_ref()?;
-        let mut art = BTreeMap::new();
-        for (id, _) in catalog.assets.augments.iter()
+    pub(in super::super) fn snapshot(panel: &Panel) -> Vec<(String, RgbaImage)> {
+        let Some(catalog) = panel.catalog.as_ref() else { return Vec::new() };
+        catalog.assets.augments.iter()
             .filter(|(id, _)| !catalog.legends.contains(&id.to_ascii_lowercase()))
-        {
-            let Some(Some(icon)) = panel.icons.get(id) else { continue };
-            art.insert(id.clone(), gray_art(icon));
-        }
-        (!art.is_empty()).then(|| Arc::new(Self { art }))
+            .filter_map(|(id, _)| {
+                let icon = panel.icons.get(id).and_then(Option::as_ref)?;
+                Some((id.clone(), icon.clone()))
+            })
+            .collect()
+    }
+
+    pub(in super::super) fn from_icons(entries: Vec<(String, RgbaImage)>) -> Arc<Self> {
+        let art = entries.into_iter().map(|(id, icon)| (id, sized_templates(&icon))).collect();
+        Arc::new(Self { art })
+    }
+
+    #[cfg(test)]
+    pub(in super::super) fn new(panel: &Panel) -> Option<Arc<Self>> {
+        let entries = Self::snapshot(panel);
+        (!entries.is_empty()).then(|| Self::from_icons(entries))
     }
 }
 
-fn gray_art(icon: &RgbaImage) -> Art {
+fn sized_templates(icon: &RgbaImage) -> Vec<Template> {
     // Overlay icon pixels are BGRA. Average channels so the stored order does
     // not matter, and composite transparent art over the HUD's dark backing.
     let blend = |v: u8, a: u8| -> u16 {
@@ -54,22 +75,12 @@ fn gray_art(icon: &RgbaImage) -> Art {
     let alpha = GrayImage::from_fn(icon.width(), icon.height(), |x, y| {
         image::Luma([icon.get_pixel(x, y).0[3]])
     });
-    let (w, h) = light.dimensions();
-    Art {
-        light: imageops::resize(&light, w.max(1), h.max(1), imageops::FilterType::Triangle),
-        alpha: imageops::resize(&alpha, w.max(1), h.max(1), imageops::FilterType::Triangle),
-    }
+    SIZES.clone().filter_map(|size| template(&light, &alpha, size)).collect()
 }
 
-struct Template {
-    points: Vec<(usize, usize, i32)>,
-    sum: i32,
-    variance: i32,
-}
-
-fn template(art: &Art, size: usize) -> Option<Template> {
-    let light = imageops::resize(&art.light, size as u32, size as u32, imageops::FilterType::Triangle);
-    let alpha = imageops::resize(&art.alpha, size as u32, size as u32, imageops::FilterType::Triangle);
+fn template(light: &GrayImage, alpha: &GrayImage, size: usize) -> Option<Template> {
+    let light = imageops::resize(light, size as u32, size as u32, imageops::FilterType::Triangle);
+    let alpha = imageops::resize(alpha, size as u32, size as u32, imageops::FilterType::Triangle);
     let pad = (size * 14 + 50) / 100;
     let span = size.saturating_sub(2 * pad).max(1);
     let offsets: [usize; GRID] = std::array::from_fn(|i| pad + (2 * i + 1) * span / (2 * GRID));
@@ -97,27 +108,32 @@ fn template(art: &Art, size: usize) -> Option<Template> {
     let n = points.len() as i32;
     let sum: i32 = points.iter().map(|(_, _, value)| value).sum();
     let variance = n * points.iter().map(|(_, _, value)| value * value).sum::<i32>() - sum * sum;
-    (variance > 0).then_some(Template { points, sum, variance })
+    (variance > 0).then_some(Template { size: size as i32, points, sum, variance })
 }
 
-fn best_shape(img: &[i32], width: usize, height: usize, art: &Art) -> f32 {
+fn shape_at(row: &Row, templates: &[Template], cx: i32, cy: i32) -> f32 {
     let mut best = 0.0f32;
-    for size in SIZES.clone() {
-        if size > width || size > height {
-            continue;
-        }
-        let Some(template) = template(art, size) else { continue };
+    for template in templates {
+        let half = template.size / 2;
         let n = template.points.len() as i32;
         if n < 8 {
             continue;
         }
-        for y in 0..=height - size {
-            for x in 0..=width - size {
+        for oy in -OFFSET..=OFFSET {
+            for ox in -OFFSET..=OFFSET {
+                let left = cx - half + ox;
+                let top = cy - half + oy;
+                if left < 0 || top < 0
+                    || left + template.size > row.width as i32
+                    || top + template.size > row.height as i32
+                {
+                    continue;
+                }
                 let mut sum = 0i32;
                 let mut squares = 0i32;
                 let mut dot = 0i32;
                 for &(dx, dy, value) in &template.points {
-                    let p = img[(y + dy) * width + x + dx];
+                    let p = row.light[(top + dy as i32) as usize * row.width + (left + dx as i32) as usize];
                     sum += p;
                     squares += p * p;
                     dot += p * value;
@@ -137,16 +153,18 @@ fn best_shape(img: &[i32], width: usize, height: usize, art: &Art) -> f32 {
     best
 }
 
-fn scale_crop(crop: &RgbImage, game: Bounds) -> Option<(Vec<i32>, usize, usize)> {
-    if game.width <= 0 || game.height <= 0 || crop.width() == 0 || crop.height() == 0 {
+#[derive(Clone)]
+struct Row {
+    light: Vec<i32>,
+    width: usize,
+    height: usize,
+}
+
+fn scale_crop(crop: &RgbImage) -> Option<Row> {
+    if crop.width() == 0 || crop.height() == 0 {
         return None;
     }
-    let half = |p: u32| -> u32 {
-        let scaled = u64::from(p) * 1132 + game.height as u64;
-        (scaled / (2 * game.height.max(1) as u64)).max(1) as u32
-    };
-    let (w, h) = (half(crop.width()), half(crop.height()));
-    let scaled = imageops::resize(crop, w, h, imageops::FilterType::Triangle);
+    let scaled = imageops::resize(crop, WIDTH, HEIGHT, imageops::FilterType::Triangle);
     let light = scaled
         .pixels()
         .map(|p| {
@@ -154,42 +172,89 @@ fn scale_crop(crop: &RgbImage, game: Bounds) -> Option<(Vec<i32>, usize, usize)>
             (77 * i32::from(r) + 150 * i32::from(g) + 29 * i32::from(b)) / 256
         })
         .collect();
-    Some((light, w as usize, h as usize))
+    Some(Row { light, width: WIDTH as usize, height: HEIGHT as usize })
 }
 
-pub(super) fn detect(
-    crop: &RgbImage,
-    game: Bounds,
+fn slot_diff(after: &Row, before: &Row, cx: i32) -> f32 {
+    if after.width != before.width || after.height != before.height {
+        return 0.0;
+    }
+    let left = (cx - 10).max(0) as usize;
+    let right = (cx + 10).min(after.width as i32).max(0) as usize;
+    let top = (SLOT_Y - 10).max(0) as usize;
+    let bottom = (SLOT_Y + 10).min(after.height as i32).max(0) as usize;
+    if right <= left || bottom <= top {
+        return 0.0;
+    }
+    let mut total = 0u64;
+    let mut count = 0u64;
+    for y in top..bottom {
+        for x in left..right {
+            let index = y * after.width + x;
+            total += u64::from(after.light[index].abs_diff(before.light[index]));
+            count += 1;
+        }
+    }
+    if count == 0 { 0.0 } else { total as f32 / count as f32 }
+}
+
+fn detect_new_slot(
+    after: &Row,
+    before: &Row,
     offered: &[Option<String>; 3],
     templates: &Templates,
-) -> Option<String> {
-    let (light, width, height) = scale_crop(crop, game)?;
-    let mut scores: Vec<(f32, &str)> = Vec::new();
+) -> Option<(String, i32)> {
+    let mut scores: Vec<(f32, &str, i32)> = Vec::new();
     for id in offered.iter().flatten() {
-        let Some(art) = templates.art.get(id) else { continue };
-        if scores.iter().any(|&(_, seen)| seen == id.as_str()) {
+        if scores.iter().any(|&(_, seen, _)| seen == id.as_str()) {
             continue;
         }
-        scores.push((best_shape(&light, width, height, art), id.as_str()));
+        let Some(art) = templates.art.get(id) else { continue };
+        // An augment already in the pre-offer row cannot be the new pick.
+        if ROW_CENTERS.iter().any(|&cx| shape_at(before, art, cx, SLOT_Y) >= MIN_SHAPE) {
+            continue;
+        }
+        let mut best: Option<(f32, i32)> = None;
+        for &cx in &SLOT_CENTERS {
+            if slot_diff(after, before, cx) < MIN_SLOT_DIFF {
+                continue;
+            }
+            let shape = shape_at(after, art, cx, SLOT_Y);
+            if shape >= MIN_SHAPE && best.is_none_or(|(old, _)| shape > old) {
+                best = Some((shape, cx));
+            }
+        }
+        if let Some((shape, cx)) = best {
+            scores.push((shape, id.as_str(), cx));
+        }
     }
-    scores.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(b.1)));
-    let (best, id) = scores.first()?;
-    if *best < MIN_SHAPE {
+    scores.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.1.cmp(b.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    let (shape, id, cx) = scores.first()?;
+    if *shape < MIN_SHAPE {
         return None;
     }
     if let Some(second) = scores.get(1) {
-        if *best - second.0 < MIN_MARGIN {
+        if *shape - second.0 < MIN_MARGIN {
             return None;
         }
     }
-    Some((*id).to_owned())
+    Some(((*id).to_owned(), *cx))
 }
 
 #[derive(Default)]
 pub(super) struct Tracker {
+    last_row: Option<Row>,
     pending: Option<[Option<String>; 3]>,
     open: bool,
+    closed_observations: u8,
     closed_at: Option<Instant>,
+    baseline: Option<Row>,
+    candidate: Option<(String, i32)>,
 }
 
 impl Tracker {
@@ -201,45 +266,84 @@ impl Tracker {
         &mut self,
         offered: &[Option<String>; 3],
         crop: Option<&RgbImage>,
-        game: Bounds,
         templates: Option<&Templates>,
+        own_view: bool,
         now: Instant,
     ) -> Option<String> {
+        if !own_view {
+            self.clear();
+            return None;
+        }
+        let row = crop.and_then(scale_crop);
         if offered.iter().any(Option::is_some) {
+            if !self.open {
+                self.open = true;
+                self.closed_observations = 0;
+                self.closed_at = None;
+                self.candidate = None;
+                self.baseline = self.last_row.clone().or_else(|| row.clone());
+            } else {
+                self.closed_observations = 0;
+                self.closed_at = None;
+                self.candidate = None;
+            }
             self.pending = Some(offered.clone());
-            self.open = true;
-            self.closed_at = None;
             return None;
         }
         if self.open {
             self.open = false;
+            self.closed_observations = 0;
             self.closed_at = Some(now);
+            self.candidate = None;
         }
-        let pending = self.pending.clone()?;
-        let picked = crop
-            .zip(templates)
-            .and_then(|(crop, templates)| detect(crop, game, &pending, templates));
-        if let Some(id) = picked {
+        if self.pending.is_none() {
+            if row.is_some() {
+                self.last_row = row;
+            }
+            return None;
+        }
+        self.closed_observations = self.closed_observations.saturating_add(1);
+        if self.closed_observations < 2 {
+            return None;
+        }
+        let Some(pending) = self.pending.clone() else { return None };
+        let baseline = self.baseline.clone();
+        let (Some(after), Some(before), Some(templates)) = (row.as_ref(), baseline.as_ref(), templates) else {
             self.pending = None;
-            self.open = false;
-            self.closed_at = None;
-            return Some(id);
+            self.baseline = None;
+            self.candidate = None;
+            self.last_row = row.clone();
+            return None;
+        };
+        if let Some((id, slot)) = detect_new_slot(after, before, &pending, templates) {
+            if self.candidate.as_ref() == Some(&(id.clone(), slot)) {
+                self.pending = None;
+                self.open = false;
+                self.closed_observations = 0;
+                self.closed_at = None;
+                self.candidate = None;
+                self.baseline = None;
+                self.last_row = row.clone();
+                return Some(id);
+            }
+            self.candidate = Some((id, slot));
+        } else {
+            self.candidate = None;
         }
         if self.closed_at.is_some_and(|closed| now.duration_since(closed) >= ABSENT_HOLD) {
             self.pending = None;
+            self.baseline = None;
+            self.candidate = None;
+            self.last_row = row.clone();
         }
         None
     }
 }
 
 #[cfg(test)]
-fn board_strip(game: Bounds, pixels: &[u32]) -> Option<RgbImage> {
-    super::icon::sample(game, pixels)[0].clone()
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::overlay::render::Bounds;
     use image::{Rgba, RgbaImage};
     use serde_json::json;
 
@@ -249,7 +353,7 @@ mod tests {
             let on = match kind {
                 0 => x > -24 && x < 24 && y > -24 && y < -6, // bar
                 1 => (x + y) > -18 && (x + y) < 18 && (x - y).abs() < 22, // diamond
-                _ => (x - 18).abs() + (y).abs() < 18 || (x + 18).abs() + y.abs() < 18, // two dots
+                _ => (x - 18).abs() + y.abs() < 18 || (x + 18).abs() + y.abs() < 18, // two dots
             };
             if on { Rgba([235, 225, 190, 255]) } else { Rgba([18, 20, 24, 255]) }
         })
@@ -284,44 +388,90 @@ mod tests {
         frame.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect()
     }
 
+    fn row_crop(game: Bounds, kinds: &[usize]) -> RgbImage {
+        let (width, height) = (game.width, game.height);
+        let scale = |p: i32| (p * height + 566) / 1132;
+        let mut frame = RgbaImage::from_pixel(width as u32, height as u32, Rgba([25, 27, 29, 255]));
+        let n = kinds.len() as i32;
+        for (i, &kind) in kinds.iter().enumerate() {
+            let center = -470 + (2 * i as i32 - (n - 1)) * 20;
+            paste(
+                &mut frame,
+                &pattern(kind),
+                width / 2 + scale(center - 20),
+                scale(238),
+                scale(40),
+            );
+        }
+        super::super::cheat::Scene::sample(game, &packed(&frame))
+            .and_then(|scene| scene.icons[0].clone())
+            .expect("board HUD crop")
+    }
+
     #[test]
-    fn pick_matches_offered_icon_in_the_hud_row_at_both_scales() {
+    fn pick_matches_through_real_crop_mask_at_common_aspects() {
         let templates = Templates::new(&panel()).unwrap();
         let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
-        for (width, height) in [(1920, 1080), (2560, 1440)] {
+        for (width, height) in [(1920, 1080), (1920, 1200), (1440, 1080)] {
             let game = Bounds { x: -2560, y: 0, width, height };
-            let scale = |p: i32| (p * height + 566) / 1132;
-            for (kind, id, extra) in [(1usize, "DA_Diamond", 0), (2, "DA_Dots", 1)] {
-                let mut frame = RgbaImage::from_pixel(width as u32, height as u32, Rgba([25, 27, 29, 255]));
-                let left = width / 2 + scale(-492 - extra * 20);
-                let top = scale(238);
-                paste(&mut frame, &pattern(kind), left, top, scale(41));
-                let pixels = packed(&frame);
-                let crop = board_strip(game, &pixels).unwrap();
-                assert_eq!(detect(&crop, game, &offered, &templates).as_deref(), Some(id), "{width}x{height} extra={extra}");
-                let blank = RgbaImage::from_pixel(width as u32, height as u32, Rgba([25, 27, 29, 255]));
-                let blank_crop = board_strip(game, &packed(&blank)).unwrap();
-                assert_eq!(detect(&blank_crop, game, &offered, &templates), None, "{width}x{height} blank");
-            }
+            let before = row_crop(game, &[]);
+            let after = row_crop(game, &[1]);
+            let row = scale_crop(&after).unwrap();
+            let prior = scale_crop(&before).unwrap();
+            assert!(slot_diff(&row, &prior, 40) >= MIN_SLOT_DIFF, "{width}x{height}");
+            assert_eq!(
+                detect_new_slot(&row, &prior, &offered, &*templates).map(|(id, _)| id).as_deref(),
+                Some("DA_Diamond"),
+                "{width}x{height}",
+            );
         }
     }
 
     #[test]
-    fn tracker_waits_for_the_offer_to_close_then_records_once() {
+    fn three_picks_in_a_row_keep_earlier_icons_and_pick_the_new_slot() {
         let templates = Templates::new(&panel()).unwrap();
         let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
-        let scale = |p: i32| (p * 1080 + 566) / 1132;
-        let mut frame = RgbaImage::from_pixel(1920, 1080, Rgba([25, 27, 29, 255]));
-        paste(&mut frame, &pattern(0), 1920 / 2 + scale(-492), scale(238), scale(41));
-        let crop = board_strip(game, &packed(&frame)).unwrap();
+        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
         let mut tracker = Tracker::default();
-        let mut offer = [None, None, None];
-        offer[0] = Some("DA_Bar".into());
-        offer[1] = Some("DA_Diamond".into());
-        offer[2] = Some("DA_Dots".into());
         let zero = Instant::now();
-        assert_eq!(tracker.observe(&offer, Some(&crop), game, Some(templates.as_ref()), zero), None);
-        assert_eq!(tracker.observe(&[None, None, None], Some(&crop), game, Some(templates.as_ref()), zero), Some("DA_Bar".into()));
-        assert_eq!(tracker.observe(&[None, None, None], Some(&crop), game, Some(templates.as_ref()), zero), None);
+        let blank = row_crop(game, &[]);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true, zero), None);
+
+        let mut kinds: Vec<usize> = Vec::new();
+        for (i, expected) in ["DA_Bar", "DA_Diamond", "DA_Dots"].into_iter().enumerate() {
+            let before = row_crop(game, &kinds);
+            assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true, zero), None);
+            kinds.push(i);
+            let after = row_crop(game, &kinds);
+            // First empty sample only counts; the second verifies the close, the
+            // third confirms the same new slot is stable.
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+            assert_eq!(
+                tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero).as_deref(),
+                Some(expected),
+                "pick {}",
+                i + 1,
+            );
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+        }
+    }
+
+    #[test]
+    fn one_off_close_and_opponent_view_never_record() {
+        let templates = Templates::new(&panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+        let before = row_crop(game, &[]);
+        let after = row_crop(game, &[0]);
+        let mut tracker = Tracker::default();
+        let zero = Instant::now();
+        assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true, zero), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+        assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true, zero), None);
+        assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), false, zero), None);
+        for _ in 0..4 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+        }
     }
 }

@@ -1354,6 +1354,11 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             logged.joined_at,
             &logged.stars,
         );
+        if let Some((old_start, new_start, id)) = panel.augment_reconcile.take() {
+            if let Some(account) = crate::tft::augment_picks::active_account() {
+                crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
+            }
+        }
         if PREVIEW && game.is_none() {
             game = last.or_else(|| Some(desktop()));
         }

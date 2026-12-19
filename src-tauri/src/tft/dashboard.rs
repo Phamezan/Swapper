@@ -603,31 +603,42 @@ fn tracked_game_start(game: &SavedGame) -> Option<i64> {
     }
 }
 
-fn tracked_augments<'a>(game: &SavedGame, store: &'a super::augment_picks::PickStore) -> Option<&'a [String]> {
+fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
     let id = game.id.to_string();
-    if let Some(entry) = store
-        .values()
-        .find(|entry| entry.match_id.as_deref() == Some(id.as_str()) && !entry.augments.is_empty())
-    {
-        return Some(entry.augments.as_slice());
+    if entry.match_id.as_deref() == Some(id.as_str()) {
+        return true;
     }
-    let start = tracked_game_start(game)?;
-    store
-        .values()
-        .filter(|entry| !entry.augments.is_empty())
-        .filter_map(|entry| {
-            let diff = (i64::try_from(entry.started_at).ok()? - start).abs();
-            (diff <= TRACKED_SAME_GAME_MS).then_some((diff, entry))
-        })
-        .min_by_key(|(diff, _)| *diff)
-        .map(|(_, entry)| entry.augments.as_slice())
+    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(entry.started_at)) else {
+        return false;
+    };
+    (entry_start - start).abs() <= TRACKED_SAME_GAME_MS
 }
 
-fn apply_tracked_augments(games: &mut [SavedGame], store: &super::augment_picks::PickStore) {
-    for game in games {
+fn apply_tracked_augments(games: &mut [SavedGame], store: &super::augment_picks::PickStore, account: &str) {
+    let account = account.trim().to_ascii_lowercase();
+    let entries: Vec<_> = store
+        .values()
+        .filter(|entry| entry.account == account && !entry.augments.is_empty())
+        .collect();
+    let mut game_candidates = vec![Vec::new(); games.len()];
+    let mut entry_candidates = vec![Vec::new(); entries.len()];
+    for (gi, game) in games.iter().enumerate() {
+        for (ei, entry) in entries.iter().enumerate() {
+            if tracked_augments_compatible(game, entry) {
+                game_candidates[gi].push(ei);
+                entry_candidates[ei].push(gi);
+            }
+        }
+    }
+    for (game, candidates) in games.iter_mut().zip(game_candidates) {
+        let tracked = if candidates.len() == 1 && entry_candidates[candidates[0]].len() == 1 {
+            Some(entries[candidates[0]].augments.as_slice())
+        } else {
+            None
+        };
         let augments = game.augments.clone();
         if augments.is_empty() {
-            if let Some(tracked) = tracked_augments(game, store) {
+            if let Some(tracked) = tracked {
                 game.augments = tracked.to_vec();
             }
         }
@@ -1062,7 +1073,8 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
         }
     }
     let mut games = merge_games(local, history);
-    apply_tracked_augments(&mut games, &super::augment_picks::load());
+    let account = format!("{}#{}", who.name, who.tag).to_ascii_lowercase();
+    apply_tracked_augments(&mut games, &super::augment_picks::load(), &account);
     Ok(Dashboard {
         fetched_at,
         stale,
@@ -1224,17 +1236,17 @@ mod tests {
     }
 
     #[test]
-    fn tracked_augments_backfill_empty_local_game_and_me_only() {
+    fn tracked_augments_backfill_empty_game_uniquely_and_only_for_the_account() {
         let local = client_game();
         assert!(local.augments.is_empty());
         let root = std::env::temp_dir().join(format!("swapper-dashboard-picks-{}", uuid::Uuid::new_v4()));
         let started = tracked_game_start(&local).unwrap();
         for pick in ["~DA_PickOne19", "~DA_PickTwo19"] {
-            super::super::augment_picks::record_at(&root, None, (started + 4_000) as u64, pick);
+            super::super::augment_picks::record_at(&root, "Ada#EUW", None, (started + 4_000) as u64, pick);
         }
         let store = super::super::augment_picks::load_at(&root);
         let mut games = merge_games(vec![local.clone()], Vec::new());
-        apply_tracked_augments(&mut games, &store);
+        apply_tracked_augments(&mut games, &store, "ada#euw");
         assert_eq!(games[0].augments, ["~DA_PickOne19", "~DA_PickTwo19"]);
         let me = games[0].lobby.iter().find(|player| player.me).unwrap();
         assert_eq!(me.augments, ["~DA_PickOne19", "~DA_PickTwo19"]);
@@ -1242,24 +1254,45 @@ mod tests {
             assert!(player.augments.is_empty(), "opponent picks must never be filled");
         }
 
+        // Another account's pick at the same time never leaks.
+        let mut games = merge_games(vec![local.clone()], Vec::new());
+        apply_tracked_augments(&mut games, &store, "other#euw");
+        assert!(games[0].augments.is_empty());
+
+        // Existing remote augments are never overwritten.
         let mut existing = local.clone();
         existing.augments = vec!["FeedAugment".into()];
         let mut games = merge_games(vec![existing], Vec::new());
-        apply_tracked_augments(&mut games, &store);
+        apply_tracked_augments(&mut games, &store, "ada#euw");
         assert_eq!(games[0].augments, ["FeedAugment"]);
         let me = games[0].lobby.iter().find(|player| player.me).unwrap();
         assert_eq!(me.augments, ["FeedAugment"]);
 
+        // Two games near the same tracked start are ambiguous: fill neither.
+        let mut second = client_game();
+        second.id += 1;
+        let mut games = merge_games(vec![local.clone(), second], Vec::new());
+        apply_tracked_augments(&mut games, &store, "ada#euw");
+        assert!(games.iter().all(|game| game.augments.is_empty()));
+
+        // Two tracked entries near one game are ambiguous too.
+        super::super::augment_picks::record_at(&root, "ada#euw", None, (started + 8_000) as u64, "~DA_Extra19");
+        let store = super::super::augment_picks::load_at(&root);
+        let mut games = merge_games(vec![local.clone()], Vec::new());
+        apply_tracked_augments(&mut games, &store, "ada#euw");
+        assert!(games[0].augments.is_empty());
+
+        // Match id exact match still works.
         let mut by_id = client_game();
         by_id.augments.clear();
         for player in &mut by_id.lobby {
             player.augments.clear();
         }
         let root = root.join("id-keyed");
-        super::super::augment_picks::record_at(&root, Some(&by_id.id.to_string()), 1, "~DA_ById19");
+        super::super::augment_picks::record_at(&root, "ada#euw", Some(&by_id.id.to_string()), 1, "~DA_ById19");
         let store = super::super::augment_picks::load_at(&root);
         let mut games = merge_games(vec![by_id], Vec::new());
-        apply_tracked_augments(&mut games, &store);
+        apply_tracked_augments(&mut games, &store, "ada#euw");
         assert_eq!(games[0].augments, ["~DA_ById19"]);
         let _ = fs::remove_dir_all(root.parent().unwrap());
     }

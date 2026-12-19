@@ -21,8 +21,11 @@ const MAX_LINE: usize = 16 * 1024;
 pub(super) const MAX_BUY_AGE: Duration = Duration::from_millis(400);
 const MAX_PHASE_AGE: Duration = Duration::from_secs(2);
 const SCOUT_LEASE: Duration = Duration::from_secs(6);
-// Star-ups and match joins stay true for longer; this only excludes history.
+/// Star-ups and match joins stay true for longer; this only excludes history.
 const MAX_STATE_AGE: Duration = Duration::from_secs(10);
+/// A match identity older than this is from an earlier session, not this game.
+const MAX_IDENTITY_AGE_MS: i64 = 2 * 60 * 60 * 1000;
+const IDENTITY_SKEW_MS: i64 = 5 * 1000;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
@@ -84,12 +87,37 @@ fn unit(line: &str) -> Option<String> {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then(|| id.to_owned())
 }
 
+/// Canonical lowercase UUID, with hyphens only at 8-4-4-4-12.
+fn canonical_uuid(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 36 {
+        return None;
+    }
+    for (i, &b) in bytes.iter().enumerate() {
+        if matches!(i, 8 | 13 | 18 | 23) {
+            if b != b'-' {
+                return None;
+            }
+        } else if !b.is_ascii_hexdigit() {
+            return None;
+        }
+    }
+    Some(text.to_ascii_lowercase())
+}
+
+fn identity_fresh(at: u64, now_ms: i64) -> bool {
+    let age = now_ms.saturating_sub(i64::try_from(at).unwrap_or(i64::MAX));
+    (-IDENTITY_SKEW_MS..=MAX_IDENTITY_AGE_MS).contains(&age)
+}
+
 /// Only the id: the text before it holds the player's name.
 fn match_id(body: &str) -> Option<String> {
     let (head, rest) = body.split_once(": MatchId replicated to client MatchId[")?;
     let (id, _) = rest.split_once(']')?;
-    (head.trim_start().starts_with("[Client] ") && id.len() == 36
-        && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then(|| id.to_owned())
+    if !head.trim_start().starts_with("[Client] ") {
+        return None;
+    }
+    canonical_uuid(id)
 }
 
 fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
@@ -131,12 +159,16 @@ fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
     Ok((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
 }
 
-/// The match the log already named: what was playing before this tail started.
+/// The match the log already named, with its earliest join time (not a reconnect).
 fn last_match(mut log: impl BufRead) -> Option<(String, u64)> {
-    let (mut line, mut found) = (Vec::new(), None);
+    let (mut line, mut found): (Vec<u8>, Option<(String, u64)>) = (Vec::new(), None);
     while log.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
         if let Some((stamp, Event::Match(id))) = parse(&line) {
-            found = Some((id, stamp.and_utc().timestamp_millis().max(0) as u64));
+            let at = stamp.and_utc().timestamp_millis().max(0) as u64;
+            found = Some(match found {
+                Some((last, earliest)) if last == id => (last, earliest.min(at)),
+                _ => (id, at),
+            });
         }
         line.clear();
     }
@@ -274,7 +306,12 @@ impl ClientLog {
                     disconnected |= matches!(tx.try_send(message(line)), Err(TrySendError::Disconnected(_)));
                 });
                 if let Ok(Some((id, at))) = history {
-                    disconnected |= matches!(tx.try_send(Message::History(id, at)), Err(TrySendError::Disconnected(_)));
+                    let now = Utc::now().timestamp_millis().max(0);
+                    if identity_fresh(at, now)
+                        && matches!(tx.try_send(Message::History(id, at)), Err(TrySendError::Disconnected(_)))
+                    {
+                        disconnected = true;
+                    }
                 }
                 if disconnected || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
@@ -327,8 +364,10 @@ impl ClientLog {
             let age = Duration::from_millis(delay.max(0) as u64) + now.saturating_duration_since(read);
             let Some(when) = now.checked_sub(age) else {
                 if let Event::Match(id) = event {
-                    update.seen = Some(id);
-                    update.seen_at = Some(at);
+                    if identity_fresh(at, Utc::now().timestamp_millis()) {
+                        update.seen = Some(id);
+                        update.seen_at = Some(at);
+                    }
                 }
                 continue;
             };
@@ -343,8 +382,10 @@ impl ClientLog {
                     update.joined_at = Some(at);
                 }
                 Event::Match(id) => {
-                    update.seen = Some(id);
-                    update.seen_at = Some(at);
+                    if identity_fresh(at, Utc::now().timestamp_millis()) {
+                        update.seen = Some(id);
+                        update.seen_at = Some(at);
+                    }
                 }
                 Event::Augment(phase) if age <= MAX_PHASE_AGE => {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
@@ -415,8 +456,42 @@ mod tests {
         assert_eq!(event(&join(7)), Some(Event::Match("00000000-0000-0000-0000-000000000007".into())));
         assert_eq!(event(&join(7).replace("[Client]", "[Other]")), None);
         assert_eq!(event(&join(7).replace("0000-0000-0000-", "not-an-id-")), None);
+        let upper = join(7).replace("00000000-0000-0000-0000-000000000007", "ABCDEF00-1234-5678-9ABC-DEF012345678");
+        assert_eq!(event(&upper), Some(Event::Match("abcdef00-1234-5678-9abc-def012345678".into())));
+        for malformed in [
+            "ABCDEF00-1234-5678-9ABC-DEF01234567",
+            "ABCDEF001234-5678-9ABC-DEF012345678",
+            "ABCDEF00-1234-5678-9ABC-DEF01234567G",
+            "ABCDEF00_1234_5678_9ABC_DEF012345678",
+        ] {
+            assert_eq!(event(&join(7).replace("00000000-0000-0000-0000-000000000007", malformed)), None, "{malformed}");
+        }
         assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), None, "the lobby loading");
         assert!(parse(b"[bad][1]TFT: x").is_none());
+    }
+
+    #[test]
+    fn startup_history_keeps_earliest_join_and_rejects_stale_identity() {
+        let stamp = |text: &str| -> String {
+            format!("[{text}][591]TFT: {}\n", join(3))
+        };
+        let log = format!(
+            "{}{}{}",
+            stamp("2026.12.19-04.00.00:000"),
+            stamp("2026.12.19-04.05.00:000"),
+            line(0, &buy("DA_Ahri19")),
+        );
+        let (id, at) = last_match(log.as_bytes()).unwrap();
+        assert_eq!(id, "00000000-0000-0000-0000-000000000003");
+        let earliest = NaiveDateTime::parse_from_str("2026.12.19-04.00.00:000", "%Y.%m.%d-%H.%M.%S:%3f")
+            .unwrap().and_utc().timestamp_millis() as u64;
+        assert_eq!(at, earliest);
+        let now = earliest as i64 + MAX_IDENTITY_AGE_MS;
+        assert!(identity_fresh(at, now));
+        assert!(!identity_fresh(at, now + 1));
+        assert!(!identity_fresh(at + 10_000, (at as i64) + 1_000));
+        let stale = ClientLog::fake(&[line(3 * 3_600_000, &join(1))]).poll();
+        assert!(stale.seen.is_none() && stale.seen_at.is_none());
     }
 
     #[test]
