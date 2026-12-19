@@ -408,10 +408,11 @@ impl Question {
                 View::Teams => "total".into(),
             }
         };
-        let mut params = vec![
-            ("days".into(), self.days.to_string()),
-            ("rank".into(), self.rank.param().into()),
-        ];
+        let mut params = vec![("days".into(), self.days.to_string())];
+        // Mirrors `rankParam` in explorerQuery.ts: All ranks omits the rank filter.
+        if self.rank != Rank::All {
+            params.push(("rank".into(), self.rank.param().into()));
+        }
         if let Some(p) = &self.patch {
             params.push(("patch".into(), p.patch.clone()));
             params.push(("b_patch".into(), p.b_patch.clone()));
@@ -1735,7 +1736,10 @@ fn level_queries_and_trait_level_views_match_the_react_explorer() {
     assert!(s.question.is_empty());
     s.edit(Edit::AddLevel(7));
     s.edit(Edit::View(View::Levels));
+    s.edit(Edit::Rank(Rank::All));
+    let level_params = s.question.request(false).params;
     assert_eq!(s.question.request(false).path, "level");
+    assert!(!level_params.iter().any(|(key, _)| key == "rank"));
 
     let mut q = Question::for_unit("DA_Kayle19", Some(2));
     q.rank = Rank::PlatinumPlus;
@@ -1922,6 +1926,13 @@ fn rank_and_days_params_and_session_memory() {
     let params = s.question.request(true).params;
     assert_eq!(params[0], ("days".into(), "7".into()));
     assert_eq!(params[1], ("rank".into(), "MASTER,GRANDMASTER,CHALLENGER".into()));
+
+    // All ranks omits the rank filter, as desktop `rankParam` does.
+    s.edit(Edit::Rank(Rank::All));
+    let all = s.question.request(true).params;
+    assert_eq!(all[0], ("days".into(), "7".into()));
+    assert!(!all.iter().any(|(key, _)| key == "rank"));
+    s.edit(Edit::Rank(Rank::MasterPlus));
 
     // Invalid days value is ignored.
     s.edit(Edit::Days(99));

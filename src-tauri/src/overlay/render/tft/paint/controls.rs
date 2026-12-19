@@ -551,6 +551,20 @@ impl<'a> Canvas<'a> {
                 self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
                 self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
+            Explore(stats::Edit::Stars(..)) | Explore(stats::Edit::LevelStep(..)) => {
+                let p = self.panel;
+                let label = "Click: exact · again: minimum · again: any";
+                let tip_w = 280;
+                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
+                let y = if anchor[1] < BAR {
+                    BAR + 4
+                } else {
+                    (anchor[1] - 30).max(4)
+                };
+                self.flush()?;
+                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
+                self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
+            }
             _ => Ok(()),
         }
     }

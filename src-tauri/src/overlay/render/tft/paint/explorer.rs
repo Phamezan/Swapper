@@ -188,10 +188,10 @@ impl Canvas<'_> {
         }
         let visible = ((self.height - y - 6) / 38).max(1) as usize;
         let start = self.scroll_start(y, list.len(), visible);
-        for id in list.into_iter().skip(start).take(visible) {
+        for id in list.iter().map(String::as_str).skip(start).take(visible) {
             if self.hit(
                 [12, y, 400, 38],
-                if planner { Equip(Some(id.clone())) } else { Explore(s.item_edit(id, self.emblem(id))) },
+                if planner { Equip(Some(id.to_owned())) } else { Explore(s.item_edit(id, self.emblem(id))) },
             ) {
                 self.pane([12, y, 400, 38], 4, HOVER, None)?;
             }
@@ -525,8 +525,8 @@ impl Canvas<'_> {
                 }
                 let visible = ((self.height - y - 6) / 38).max(1) as usize;
                 let start = self.scroll_start(y, list.len(), visible);
-        for id in list.iter().map(String::as_str).skip(start).take(visible) {
-                    if self.hit([12, y, 400, 38], Explore(Edit::ReplaceUnit(idx, id.clone()))) {
+                for id in list.iter().map(|id| id.as_str()).skip(start).take(visible) {
+                    if self.hit([12, y, 400, 38], Explore(Edit::ReplaceUnit(idx, id.to_owned()))) {
                         self.pane([12, y, 400, 38], 4, HOVER, None)?;
                     }
                     self.icon([14, y + 5, 28, 28], id)?;

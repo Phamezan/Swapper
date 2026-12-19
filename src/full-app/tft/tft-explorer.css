@@ -175,7 +175,7 @@ button.xp-term-name { cursor: pointer; }
 .xp-views button:hover { color: var(--ui-text-1); }
 .xp-views button[aria-selected="true"] { border-bottom-color: var(--ui-brand); color: var(--ui-text-1); }
 .xp-views small { color: var(--ui-text-3); font-size: 12px; font-weight: 400; }
-.xp-answer { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.xp-answer { container-type: inline-size; display: grid; gap: 12px; align-content: start; min-width: 0; }
 .xp-answer .ui-notice { margin: 0; }
 .xp-answer .ui-notice > .xp-actions { flex: none; }
 .xp-result { display: grid; gap: 12px; transition: opacity 120ms ease; }
@@ -307,7 +307,8 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp-step[data-verdict="thin"] strong { color: var(--ui-text-3); font-size: 13px; font-weight: 400; }
 .xp-step[data-verdict="thin"] { border-style: dashed; background: transparent; }
 
-/* Narrow containers drop secondary metrics before the subject column gets cramped. */
+/* The answer pane is the size container, so two-column layout width is measured directly.
+   Narrow panes drop secondary metrics before the subject column gets cramped. */
 @container (max-width: 900px) {
   .xp-table { --xp-fixed-cols: 488px; }
   .xp-table :is(.is-share, .is-win) { display: none; }
@@ -319,6 +320,10 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 @container (max-width: 560px) {
   .xp-table { --xp-fixed-cols: 230px; }
   .xp-table .is-range { display: none; }
+}
+@container (max-width: 420px) {
+  .xp-table { --xp-fixed-cols: 110px; }
+  .xp-table :is(.is-rank, .is-diff, .is-act) { display: none; }
 }
 
 @container (min-width: 860px) {
