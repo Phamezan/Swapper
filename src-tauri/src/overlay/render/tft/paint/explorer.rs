@@ -630,6 +630,8 @@ impl Canvas<'_> {
                 (View::Teams, "Teams", 42),
             ]
         };
+        let selected_type = p.stats.item_filter;
+        let item_choices: Option<Vec<(ItemType, usize)>> = None;
         let mut x = 13;
         for &(v, title, w) in tabs {
             let b = [x, y, w, 32];
