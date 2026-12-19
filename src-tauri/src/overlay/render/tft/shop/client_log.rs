@@ -342,12 +342,10 @@ impl ClientLog {
         std::thread::Builder::new().name("tft-client-log".into()).spawn(move || {
             let mut tail = Tail::default();
             loop {
+                // Both callbacks flag a closed receiver; Cell lets them share the flag.
                 let disconnected = std::cell::Cell::new(false);
-                let _ = tail.poll(&path, |line| {
-                    disconnected.set(disconnected.get() || matches!(tx.try_send(message(line)), Err(TrySendError::Disconnected(_))));
-                }, |replay, reattach| {
-                    disconnected.set(disconnected.get() || matches!(tx.try_send(Message::Replay { replay, reattach }), Err(TrySendError::Disconnected(_))));
-                });
+                let send = |m| if matches!(tx.try_send(m), Err(TrySendError::Disconnected(_))) { disconnected.set(true) };
+                let _ = tail.poll(&path, |line| send(message(line)), |replay, reattach| send(Message::Replay { replay, reattach }));
                 if disconnected.get() || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
                 }
