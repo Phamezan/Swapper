@@ -18,6 +18,7 @@ export function loadIcon(key: string, resolve: () => Promise<string>): Promise<s
   if (pending) return pending;
   const promise = resolve()
     .then((data) => {
+      if (!data) throw new Error(`Empty icon for ${key}`);
       resolved.set(key, data);
       return data;
     })

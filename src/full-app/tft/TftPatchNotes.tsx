@@ -4,6 +4,9 @@ import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
+import { RetryImg } from "../ui/RetryImg";
+import { onRetryClear } from "../../lib/retry";
+import { useRetry, useRetryableSource } from "../../lib/retryReact";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { MisoSprite } from "../ui/DashboardEmpty";
 import { PageHeader } from "../ui/PageHeader";
@@ -43,6 +46,7 @@ const GROUPS = [
 ] as const;
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const bannerCache = new Map<string, string | null>();
+onRetryClear(() => bannerCache.clear());
 const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const PATCH_ART: Record<string, { name: string; url: string }> = {
   "19.1": { name: "Prismatic Tour", url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/yone/skins/skin45/images/yone_splash_centered_45.jpg" },
@@ -58,13 +62,16 @@ export default function TftPatchNotes() {
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(false);
   const page = useRef<HTMLDivElement>(null);
+  const retry = useRetry();
 
   const load = useCallback(async (force: boolean, version?: string) => {
     setRefreshing(true);
     try {
       const value = await invoke<TftNotes>("tft_patch_notes", { force, version });
+      retry.settled();
       if (mounted.current) { setArticle(value); setError(""); }
     } catch (reason) {
+      retry.retry("patch_notes");
       if (mounted.current) setError(String(reason));
     } finally {
       if (mounted.current) setRefreshing(false);
@@ -75,16 +82,16 @@ export default function TftPatchNotes() {
     mounted.current = true;
     void load(false);
     return () => { mounted.current = false; };
-  }, [load]);
+  }, [load, retry.tick]);
   const notes = useMemo(() => article ? tftPatchView(article, version) : null, [article, version]);
   const set = article ? Number(article.patch.split(".")[0]) : null;
   useEffect(() => {
     if (!set) return;
     let active = true;
-    void invoke<Assets>("tft_assets", { set }).then(value => { if (active) setAssets(value); })
-      .catch(() => { if (active) setAssets(null); });
+    void invoke<Assets>("tft_assets", { set }).then(value => { retry.settled(); if (active) setAssets(value); })
+      .catch(() => { retry.retry(`assets:${set}`); if (active) setAssets(null); });
     return () => { active = false; };
-  }, [set]);
+  }, [set, retry.tick]);
   const patchAssets = assets?.set === set ? assets : null;
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
@@ -125,7 +132,7 @@ export default function TftPatchNotes() {
       <div className="pn-header-actions">
         <Tooltip label={sourceLabel}>
           <span className="tft-pn-source" tabIndex={0} role="img" aria-label={sourceLabel}>
-            <img src={SOURCE_ICONS.Riot} alt="" draggable={false} />
+            <RetryImg src={SOURCE_ICONS.Riot} alt="" draggable={false} />
           </span>
         </Tooltip>
         <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, article.patch)} disabled={refreshing}>
@@ -159,6 +166,7 @@ export default function TftPatchNotes() {
 
 function useBanners(versions: string[]) {
   const key = versions.join(",");
+  const retry = useRetry();
   const [banners, setBanners] = useState<Record<string, string | null>>(() => {
     const initial: Record<string, string | null> = {};
     for (const version of versions) if (bannerCache.has(version)) initial[version] = bannerCache.get(version) ?? null;
@@ -167,14 +175,19 @@ function useBanners(versions: string[]) {
   useEffect(() => {
     let live = true;
     for (const version of versions) {
-      if (bannerCache.has(version)) continue;
-      void invoke<string>("tft_patch_banner", { version }).then(url => {
-        bannerCache.set(version, url);
-        if (live) setBanners(prev => ({ ...prev, [version]: url }));
-      }).catch(() => { bannerCache.set(version, null); });
+      if (bannerCache.has(version)) {
+        const cached = bannerCache.get(version) ?? null;
+        setBanners(prev => prev[version] === cached ? prev : { ...prev, [version]: cached });
+        continue;
+      }
+      void invoke<string | null>("tft_patch_banner", { version }).then(url => {
+        retry.settled();
+        bannerCache.set(version, url ?? null);
+        if (live) setBanners(prev => ({ ...prev, [version]: url ?? null }));
+      }).catch(() => { retry.retry(`banner:${version}`); });
     }
     return () => { live = false; };
-  }, [key]);
+  }, [key, retry.tick]);
   return banners;
 }
 
@@ -191,7 +204,7 @@ function PatchHero({ notes, article, choices, overview, assets, refreshing, onSe
   const activeIndex = choices.findIndex(patch => patch.version === notes.patch);
   const hasSteps = choices[0]?.version !== article.availablePatches[0]?.version;
   return <section className={`pn-hero${art ? " has-art" : ""}`} aria-label={`Patch ${notes.patch} overview`}>
-    {art && <div className="pn-hero-backdrop" aria-hidden><img className="pn-hero-art" src={art} alt="" draggable={false} /></div>}
+    {art && <div className="pn-hero-backdrop" aria-hidden><RetryImg className="pn-hero-art" src={art} alt="" draggable={false} /></div>}
     <div className="pn-hero-stage">
       <div className="pn-hero-copy">
         {choices.length > 0 && <div className="pn-patch-tabs pn-patch-switch" role="group" aria-label="Patch version" onKeyDown={event => {
@@ -228,9 +241,9 @@ function PatchHero({ notes, article, choices, overview, assets, refreshing, onSe
 }
 
 function Mark({ icon, cost, trait, name, card }: { icon: string | null; cost: number | null; trait?: boolean; name?: string; card?: ReactNode }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (!icon || failed === icon) return null;
-  const art = <img src={icon} alt="" draggable={false} onError={() => setFailed(icon)} />;
+  const img = useRetryableSource([icon]);
+  if (!img.src) return null;
+  const art = <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} onLoad={img.onLoad} />;
   const mark = <span className={trait ? "tft-pn-hex" : "tft-pn-face"} data-cost={cost ?? undefined}>{art}</span>;
   if (!card || !name) return mark;
   return <CardTip label={name} card={card}>
@@ -297,7 +310,7 @@ function Overview({ overview, assets }: { overview: TftOverview; assets: Assets 
 function RewardText({ parts }: { parts: ReturnType<typeof rewardParts> }) {
   return parts.map((part, index) => part.icon
     ? <span key={index} className="tft-pn-reward" data-cost={part.cost}>
-      <img src={part.icon} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />{part.text}
+      <RetryImg src={part.icon} alt="" draggable={false} />{part.text}
     </span>
     : part.text);
 }
@@ -345,9 +358,9 @@ function isWideLine(line: TftLine) {
 }
 
 function AbilityBadge({ name, icon }: { name: string; icon?: string | null }) {
-  const [failed, setFailed] = useState<string | null>(null);
+  const img = useRetryableSource([icon]);
   return <p className="tft-pn-ability">
-    {icon && failed !== icon && <img src={icon} alt="" draggable={false} onError={() => setFailed(icon)} />}
+    {img.src && <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} onLoad={img.onLoad} />}
     <span><span className="pn-sr">Ability: </span>{name}</span>
   </p>;
 }

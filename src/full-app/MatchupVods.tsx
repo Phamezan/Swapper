@@ -21,6 +21,7 @@ import { VodPlayer } from "./VodPlayer";
 import { YoutubeVodPlayer, type VodSeek } from "./YoutubeVodPlayer";
 import { usePlayerPhoto } from "./PlayerPhoto";
 import { useChampionArt } from "./art";
+import { useRetryableSource } from "../lib/retryReact";
 import { Skeleton, Notice } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
 import "./matchup-vods.css";
@@ -36,11 +37,12 @@ function RowAvatar({ vod }: { vod: MatchupVod }) {
   return photo ? <img className="mv-row-photo" src={photo} alt="" draggable={false} /> : <span className={`mv-row-initials${name ? "" : " is-unnamed"}`}>{name ? playerInitials(name) : "?"}</span>;
 }
 function RowThumb({ vod, row }: { vod: MatchupVod; row: VodRow }) {
-  const [failed, setFailed] = useState(false);
-  const src = vodThumbnail(vod), seg = segmentOf(vod);
-  const splash = useChampionArt(!src || failed ? vod.enemy || vod.champion : null, "splash");
+  const src = vodThumbnail(vod);
+  const img = useRetryableSource([src]);
+  const seg = segmentOf(vod);
+  const splash = useChampionArt(img.src ? null : vod.enemy || vod.champion, "splash");
   return <span className="mv-thumb" aria-hidden>
-    {src && !failed ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} width={320} height={180} onError={() => setFailed(true)} onLoad={event => { if (event.currentTarget.naturalWidth <= 120) setFailed(true); }} /> : <>
+    {img.src ? <img key={img.key} src={img.src} alt="" loading="lazy" decoding="async" draggable={false} width={320} height={180} onError={img.onError} onLoad={event => { img.onLoad(); if (event.currentTarget.naturalWidth <= 120) img.onError(); }} /> : <>
       {splash && <img className="mv-thumb-splash" src={splash} alt="" loading="lazy" decoding="async" draggable={false} width={320} height={180} />}
       <span className="mv-thumb-shade" />
     </>}

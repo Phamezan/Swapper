@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { cachedIcon, loadIcon } from "../runes/iconLoader";
 import { SpellIcon } from "../runes/SpellIcon";
+import { useRetryableSource, useRetry } from "../lib/retryReact";
 import { abilityDetails, perRank, type Abilities } from "./cooldownModel";
 import "./cooldown-sheet.css";
 
@@ -10,6 +11,7 @@ import "./cooldown-sheet.css";
 export function CooldownSheet({ championId, spells, compact }: { championId: number; spells?: number[]; compact?: boolean }) {
   const [sheet, setSheet] = useState<Abilities | null>(null);
   const [failed, setFailed] = useState(false);
+  const retry = useRetry();
   const spellKey = spells?.join(",") ?? "";
   useEffect(() => {
     setSheet(null);
@@ -18,10 +20,10 @@ export function CooldownSheet({ championId, spells, compact }: { championId: num
     let live = true;
     const spellIds = spellKey ? spellKey.split(",").map(Number) : undefined;
     void invoke<Abilities>("champion_abilities", { championId, spellIds })
-      .then(value => { if (live) setSheet(value); })
-      .catch(() => { if (live) setFailed(true); });
+      .then(value => { retry.settled(); if (live) setSheet(value); })
+      .catch(() => { retry.retry(`abilities:${championId}`); if (live) setFailed(true); });
     return () => { live = false; };
-  }, [championId, spellKey]);
+  }, [championId, spellKey, retry.tick]);
 
   if (championId <= 0) return null;
   if (!sheet) return <section className="cd-sheet is-empty"><small>{failed ? "Abilities need League open." : "Loading abilities…"}</small></section>;
@@ -57,17 +59,19 @@ export function CooldownSheet({ championId, spells, compact }: { championId: num
 
 export function AbilityIcon({ path, letter }: { path: string | null; letter: string }) {
   const key = `ability:${path}`;
+  const retry = useRetry();
   const [src, setSrc] = useState<string | null>(() => (path ? cachedIcon(key) ?? null : null));
+  const img = useRetryableSource([src]);
   useEffect(() => {
     if (!path || !isTauri()) { setSrc(null); return; }
     let live = true;
     void loadIcon(key, () => invoke<string>("ability_icon", { path }))
-      .then(data => { if (live) setSrc(data); })
-      .catch(() => {});
+      .then(data => { retry.settled(); if (live) setSrc(data); })
+      .catch(() => { retry.retry(key); });
     return () => { live = false; };
-  }, [key, path]);
+  }, [key, path, retry.tick]);
   return <span className="cd-icon">
-    {src ? <img src={src} alt="" draggable={false} /> : <i aria-hidden />}
+    {img.src ? <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} onLoad={img.onLoad} /> : <i aria-hidden />}
     <kbd>{letter}</kbd>
   </span>;
 }

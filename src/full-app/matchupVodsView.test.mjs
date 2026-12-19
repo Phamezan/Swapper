@@ -37,6 +37,15 @@ function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(
     "./VodPlayer": { VodPlayer: "player-identity" }, "./PlayerPhoto": { usePlayerPhoto: name => photos[name] ?? null }, "../runes/TeamLogo": { TeamLogo: "team-logo" }, "../runes/RankCrest": { RankCrest: "rank-crest" },
     "./ui/States": { Skeleton: "skeleton", Notice: "notice" }, "./ui/Tooltip": { Tooltip: "tooltip" }, "./MomentIcon": { MomentIcon: "moment-icon" }, "@tauri-apps/api/window": { getCurrentWindow: () => tauriWindow }, "./MatchupGuideContent": { GuideSectionContent: "guide-content" },
     "./MatchupGuideSummary": { MatchupGuideSummary: "summary" }, "./TradeWindows": { TradeWindows: "trades" }, "./PowerSpikeTimeline": { PowerSpikeTimeline: "spikes" },
+    "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
+    "../lib/retryReact": {
+      useRetry: () => ({ tick: 0, retry() {}, settled() {} }),
+      useRetryableSource(candidates) {
+        const [failed, setFailed] = react.useState([]);
+        const src = candidates.find(url => url && !failed.includes(url)) ?? null;
+        return { src, key: src ?? "", onError() { if (src) setFailed([...failed, src]); }, onLoad() {}, failed: !src };
+      },
+    },
   };
   const source = readFileSync(new URL(file, import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText + (["RowThumb", "VodFacts"].includes(component) ? `\nexports.${component} = ${component};` : "");

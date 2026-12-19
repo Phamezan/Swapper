@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
+import { useRetryableSource, useRetry } from "../lib/retryReact";
 import { resolveItemName, useItemInfo } from "../full-app/itemDetails";
 import { ItemTooltipContent } from "../full-app/ItemTooltip";
 import { Tooltip } from "../full-app/ui/Tooltip";
@@ -19,9 +20,11 @@ type Props = {
  *  description are shown on hover and to screen readers. */
 export function ItemIcon({ id, name, mode, className, noTooltip }: Props) {
   const key = `item:${id}`;
+  const retry = useRetry();
   const [src, setSrc] = useState<string | null>(() =>
     mode === "remote" && id > 0 ? `/api/item/icon/${id}` : cachedIcon(key) ?? null,
   );
+  const img = useRetryableSource([src]);
   const info = useItemInfo(id, mode === "desktop" && !noTooltip && id > 0);
 
   useEffect(() => {
@@ -43,28 +46,31 @@ export function ItemIcon({ id, name, mode, className, noTooltip }: Props) {
       import("@tauri-apps/api/core").then(({ invoke }) => invoke<string>("item_icon", { id })),
     )
       .then((data) => {
+        retry.settled();
         if (live) setSrc(data);
       })
-      .catch(() => {});
+      .catch(() => { retry.retry(key); });
     return () => {
       live = false;
     };
-  }, [id, key, mode]);
+  }, [id, key, mode, retry.tick]);
 
   const label = resolveItemName(id, name, info);
   if (id <= 0) return <span className={`item-icon-fallback ${className ?? ""}`} aria-hidden />;
-  const node = !src ? (
+  const node = !img.src ? (
     <span
       className={`item-icon-fallback ${className ?? ""}`}
       role="img" aria-label={label}
     />
   ) : (
     <img
+      key={img.key}
       className={`item-icon ${className ?? ""}`}
-      src={src}
+      src={img.src}
       alt={label}
       loading="lazy"
       draggable={false}
+      onError={img.onError} onLoad={img.onLoad}
     />
   );
   if (noTooltip) return node;

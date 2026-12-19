@@ -28,6 +28,7 @@ import { useChampionArt } from "./art";
 import { useAmbientChampion } from './AmbientArt';
 import { autoRows, championPool, mainRoles, mostPlayed, ROLES } from "./championsModel";
 import { championKey, championList, counterViews, overviews, roleLists, tierLists } from "./championsCache";
+import { useRetry } from "../lib/retryReact";
 import type { DashboardView } from "./types";
 import { Notice, Skeleton } from "./ui/States";
 import { fmtCount } from "./ui/format";
@@ -111,6 +112,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const [matchupRoles, setMatchupRoles] = useState<Record<string, TierRow[]> | null>(() => matchups ? roleLists.peek(tier) ?? null : null);
   const [showAll, setShowAll] = useState(false);
   const selectionRequest = useRef(0);
+  const retry = useRetry();
   // A recently opened champion renders from the session cache without a skeleton.
   const showCached = (championId: number, forRole: string, forTier: string) => {
     const key = championKey(championId, forRole, forTier), cached = overviews.peek(key);
@@ -137,49 +139,53 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   useEffect(() => {
     let live = true;
     void championList.load("all", () => invoke<ChampionOption[]>("get_champion_list"))
-      .then(value => { if (live) setChampions(value); }).catch(reason => { if (live) setError(String(reason)); });
+      .then(value => { retry.settled(); if (live) setChampions(value); }).catch(reason => { retry.retry("champion_list"); if (live) setError(String(reason)); });
     return () => { live = false; };
-  }, []);
+  }, [retry.tick]);
   // Quick picks on the Matchups page come from the champions in the player's own recent games.
   useEffect(() => {
     if (!matchups) return;
     let live = true;
     // Recent games give roles; League Client's mastery fills in the rest of the pool (empty while the client is closed).
     void Promise.all([
-      invoke<DashboardView>("dashboard_snapshot").then(view => mostPlayed(view.snapshot?.games ?? [], 6)).catch(() => []),
+      invoke<DashboardView>("dashboard_snapshot").then(view => { retry.settled(); return mostPlayed(view.snapshot?.games ?? [], 6); }).catch(() => { retry.retry("recent"); return []; }),
       invoke<{ championId: number; lastPlayed: number }[]>("full_app_champion_pool").catch(() => []),
     ]).then(([recent, mastery]) => { if (live) setRecent(championPool(recent, mastery)); });
     return () => { live = false; };
-  }, [matchups]);
+  }, [matchups, retry.tick]);
   useEffect(() => {
     let live = true; setError("");
     if (matchups) {
       setList(null); setMatchupRoles(roleLists.peek(tier) ?? null);
-      void loadRoleLists(tier).then(lists => { if (live) setMatchupRoles(lists); });
+      void loadRoleLists(tier).then(lists => {
+        if (!Object.values(lists).some(rows => rows.length > 0)) retry.retry("role_lists");
+        else retry.settled();
+        if (live) setMatchupRoles(lists);
+      });
       return () => { live = false; };
     }
     const cached = peekList(lane, tier);
     setList(cached);
-    if (!cached) void loadList(lane, tier).then(value => { if (live) setList(value); }).catch(reason => { if (live) setError(String(reason)); });
+    if (!cached) void loadList(lane, tier).then(value => { retry.settled(); if (live) setList(value); }).catch(reason => { retry.retry("tier_list"); if (live) setError(String(reason)); });
     return () => { live = false; };
-  }, [lane, tier, matchups]);
+  }, [lane, tier, matchups, retry.tick]);
   useEffect(() => {
     let live = true; setOverview(null); setCounters(null); setError("");
     if (selected && (!matchups || hasEnemy)) {
       showCached(selected.id, role, tier);
       // The build shows as soon as it arrives; the matchup strip fills in on its own. Cached loads resolve without IPC.
       void loadOverview(selected.id, role, tier)
-        .then(overview => { if (live) setOverview(overview); }).catch(reason => { if (live) setError(String(reason)); }).finally(() => { if (live) setLoading(false); });
+        .then(overview => { retry.settled(); if (live) setOverview(overview); }).catch(reason => { retry.retry("overview"); if (live) setError(String(reason)); }).finally(() => { if (live) setLoading(false); });
       void loadCounters(selected.id, role, tier)
-        .then(counters => { if (live) setCounters(counters); }).catch(reason => { if (live) setError(String(reason)); });
+        .then(counters => { retry.settled(); if (live) setCounters(counters); }).catch(reason => { retry.retry("counters"); if (live) setError(String(reason)); });
     }
     return () => { live = false; };
-  }, [selected, role, tier, matchups, hasEnemy]);
+  }, [selected, role, tier, matchups, hasEnemy, retry.tick]);
   useEffect(() => {
     let live = true; setDetail(null);
-    if (selected && enemy && selected.id !== enemy) void loadMatchup(selected.id, enemy, role, tier).then(value => { if (live) setDetail(value); }).catch(reason => { if (live) setError(String(reason)); });
+    if (selected && enemy && selected.id !== enemy) void loadMatchup(selected.id, enemy, role, tier).then(value => { retry.settled(); if (live) setDetail(value); }).catch(reason => { retry.retry("matchup"); if (live) setError(String(reason)); });
     return () => { live = false; };
-  }, [selected, enemy, role, tier]);
+  }, [selected, enemy, role, tier, retry.tick]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();

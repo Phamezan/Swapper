@@ -29,6 +29,7 @@ import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 import { Notice, Skeleton } from "./ui/States";
 import { fmtCompact, fmtCount } from "./ui/format";
+import { useRetry } from "../lib/retryReact";
 import "./champ-select.css";
 import "./build-panel.css";
 
@@ -73,6 +74,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
 }) {
   const isChampionPreview = !!(preview && championPreview);
   const [catalog, setCatalog] = useState<RuneCatalog | null>(null);
+  const retry = useRetry();
   const [details, setDetails] = useState<PresetBuildView | null>(null);
   // A common build on another keystone than Most played and Highest WR.
   const [other, setOther] = useState<HighestWinView | null>(null);
@@ -118,11 +120,11 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   useEffect(() => {
     if (isChampionPreview) return;
     let live = true;
-    const load = () => void invoke<FlashKey>("get_flash_key").then(key => { if (live) setFlashKey(key); }).catch(() => {});
+    const load = () => void invoke<FlashKey>("get_flash_key").then(key => { retry.settled(); if (live) setFlashKey(key); }).catch(() => { retry.retry("flash"); });
     load();
     const stop = listen("runes_changed", load);
     return () => { live = false; void stop.then(unlisten => unlisten()); };
-  }, [isChampionPreview]);
+  }, [isChampionPreview, retry.tick]);
   const [custom, setCustom] = useState<Selection | null>(null);
   const [presets, setPresets] = useState<SavedRunes[]>([]);
   const [presetName, setPresetName] = useState<string | null>(null);
@@ -135,21 +137,21 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   useEffect(() => {
     let live = true;
     setPresets([]); setPresetName(null); setNaming(null);
-    if (!preview) void invoke<SavedRunes[]>("get_rune_presets", { championId }).then(value => { if (live) setPresets(value); }).catch(() => {});
+    if (!preview) void invoke<SavedRunes[]>("get_rune_presets", { championId }).then(value => { retry.settled(); if (live) setPresets(value); }).catch(() => { retry.retry(`presets:${championId}`); });
     return () => { live = false; };
-  }, [championId, preview]);
+  }, [championId, preview, retry.tick]);
   useEffect(() => {
     if (isChampionPreview) return;
     let live = true;
     setImported(null);
-    void invoke<RuneCatalog>("full_app_rune_catalog").then(value => { if (live) setCatalog(value); }).catch(() => {});
-    void invoke<Ability[]>("full_app_abilities", { championId }).then(value => { if (live) setAbilities(value); }).catch(() => {});
+    void invoke<RuneCatalog>("full_app_rune_catalog").then(value => { retry.settled(); if (live) setCatalog(value); }).catch(() => { retry.retry("rune_catalog"); });
+    void invoke<Ability[]>("full_app_abilities", { championId }).then(value => { retry.settled(); if (live) setAbilities(value); }).catch(() => { retry.retry(`abilities:${championId}`); });
     const update = () => actions.read().then(value => { if (live) setClient(value); }).catch(() => {});
     if (!liveView) void update();
     const events = listen("champ_select", () => { void update(); });
     const items = listen<ItemsImported>("items_imported", ({ payload }) => { if (live && !payload.ok) setNotice(shopNoticeFrom(payload).message); });
     return () => { live = false; void events.then(stop => stop()); void items.then(stop => stop()); };
-  }, [championId, isChampionPreview]);
+  }, [championId, isChampionPreview, retry.tick]);
   useEffect(() => { if (liveView) setClient(liveView); }, [liveView]);
   const selection = overviewSelection(build, catalog?.trees ?? []);
   const sourceKey = JSON.stringify(build);
@@ -162,28 +164,28 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   useEffect(() => {
     let live = true;
     if (!isChampionPreview && build?.runes) void invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: build.runes.keystone, mostPlayed: selection })
-      .then(value => { if (live) setDetails(value); }).catch(() => {});
+      .then(value => { retry.settled(); if (live) setDetails(value); }).catch(() => { retry.retry(`keystone:${championId}:${lane}:${tier}`); });
     return () => { live = false; };
-  }, [championId, lane, tier, sourceKey, catalog, isChampionPreview]);
+  }, [championId, lane, tier, sourceKey, catalog, isChampionPreview, retry.tick]);
   useEffect(() => {
     let live = true;
     const keystone = build?.runes?.keystone;
     if (isChampionPreview || !keystone || !details) return;
     const exclude = details.highestWin && !details.highestWinMatchesPick ? [keystone, details.highestWin.preset.keystone] : [keystone];
     void invoke<HighestWinView | null>("get_other_build", { championId, position: lane, tier, exclude })
-      .then(value => { if (live) setOther(value); }).catch(() => {});
+      .then(value => { retry.settled(); if (live) setOther(value); }).catch(() => { retry.retry(`other:${championId}:${lane}:${tier}`); });
     return () => { live = false; };
-  }, [championId, lane, tier, sourceKey, details, isChampionPreview]);
-  useEffect(() => { if (!isChampionPreview) void loadPros(1); }, [championId, lane, tier, sourceKey, otp, isChampionPreview]);
+  }, [championId, lane, tier, sourceKey, details, isChampionPreview, retry.tick]);
+  useEffect(() => { if (!isChampionPreview) void loadPros(1); }, [championId, lane, tier, sourceKey, otp, isChampionPreview, retry.tick]);
   // A slow first pro load misses the build's short wait, so ask again once the games are here.
   const needsBuyOrder = !isChampionPreview && !!details && !details.buyFirst?.length && details.bootsAfter == null && !!pros?.matches.length;
   useEffect(() => {
     let live = true;
     if (!needsBuyOrder || !build?.runes) return;
     void invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: build.runes.keystone, mostPlayed: selection })
-      .then(value => { if (live && value && (value.buyFirst?.length || value.bootsAfter != null)) setDetails(value); }).catch(() => {});
+      .then(value => { retry.settled(); if (live && value && (value.buyFirst?.length || value.bootsAfter != null)) setDetails(value); }).catch(() => { retry.retry(`buyorder:${championId}:${lane}:${tier}`); });
     return () => { live = false; };
-  }, [championId, lane, tier, sourceKey, needsBuyOrder]);
+  }, [championId, lane, tier, sourceKey, needsBuyOrder, retry.tick]);
   const showOtp = (next: boolean) => {
     if (next === otp) return;
     proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
@@ -229,9 +231,10 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       const value = await invoke<ProBuildsView>("get_pro_builds", { championId, position: lane, page, isOtp: otp });
       if (request !== proRequest.current) return null;
       if (value.unavailable) throw new Error(value.message || "Pro builds are unavailable. Try again shortly.");
+      retry.settled();
       setPros(previous => mergeProPage(page === 1 ? null : previous, value));
       return value;
-    } catch (error) { if (request === proRequest.current) setProError(String(error)); return null; }
+    } catch (error) { retry.retry(`pro:${championId}:${lane}:${tier}`); if (request === proRequest.current) setProError(String(error)); return null; }
     finally { if (request === proRequest.current) { proBusy.current = false; setProLoading(false); } }
   };
 

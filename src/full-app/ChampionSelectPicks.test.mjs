@@ -74,6 +74,8 @@ function createHarness(commands = {}) {
     "./compsData": compsData,
     "./comboTextModel": comboTextModel,
     "./ComboText": { ComboText: props => ({ type: "combo-text", props }), warmChampionAssets: ids => warmed.push(...ids) },
+    "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
+    "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
   };
   const resolve = key => baseModules[key] ?? {};
   const useDraftMatchupsMod = compileModule("./useDraftMatchups.ts", resolve);

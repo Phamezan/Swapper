@@ -9,6 +9,7 @@ import { TierList } from "./TierList";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "../full-app/ui/Tooltip";
 import { TIER_OPTIONS } from "./types";
+import { useRetry } from "../lib/retryReact";
 import type {
   ChampionApi,
   ChampionCountersView,
@@ -104,21 +105,23 @@ export function ChampionTab({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [overview, setOverview] = useState<ChampionOverviewView | null>(null);
+  const retry = useRetry();
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let live = true;
     api.list()
       .then((list) => {
+        retry.settled();
         if (live) setChampions(list);
       })
-      .catch(() => {});
+      .catch(() => { retry.retry("champion_list"); });
     return () => {
       live = false;
     };
     // Loaded once when the tab opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [retry.tick]);
 
   // A prefill replaces the search only when the picked champion or enemy is
   // new; otherwise what the user typed stays.
@@ -160,15 +163,18 @@ export function ChampionTab({
     api
       .overview(championId, lane, tier)
       .then((next) => {
+        retry.settled();
         if (live) setOverview(next);
       })
-      .catch(() => {});
+      .catch(() => { retry.retry(`overview:${championId}`); });
     api
       .counters(championId, lane, tier)
       .then((next) => {
+        retry.settled();
         if (live) setData(next);
       })
       .catch(() => {
+        retry.retry(`counters:${championId}`);
         if (live) setFailed(true);
       })
       .finally(() => {
@@ -179,7 +185,7 @@ export function ChampionTab({
     };
     // The loader is a stable wrapper; only the filter values should refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [championId, lane, tier]);
+  }, [championId, lane, tier, retry.tick]);
 
   const suggestions = useMemo(() => {
     const needle = query.trim().toLowerCase();

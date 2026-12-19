@@ -1,6 +1,7 @@
 import type { ChampionAbility } from "./types";
 import type { ChampionRuneCatalog } from "./ChampionBuildParts";
 import type { ChampionCountersView, ChampionOption, ChampionOverviewView, TierListView, TierRow } from "../runes/types";
+import { onRetryClear } from "../lib/retry.ts";
 
 // The Champions pages unmount on every sidebar switch; these outlive them so a return visit renders at once.
 // Matches the backend's 25 minute SUCCESS_TTL.
@@ -53,3 +54,4 @@ export const runeCatalog = sessionCache<ChampionRuneCatalog>();
 export function clearChampionsCache() {
   all.forEach(entries => entries.clear());
 }
+onRetryClear(clearChampionsCache);

@@ -9,7 +9,10 @@ import { loadIcon } from "../runes/iconLoader";
 import { useChampionArt } from "./art";
 import type { Abilities } from "./cooldownModel";
 import { RefreshIcon, WrenchIcon } from "./ui/icons";
+import { RetryImg } from "./ui/RetryImg";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
+import { onRetryClear } from "../lib/retry";
+import { useRetry } from "../lib/retryReact";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { Tooltip } from "./ui/Tooltip";
 import {
@@ -25,6 +28,7 @@ type Checkpoint = { id: string; label: string; championId: number | null; kind?:
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const entryId = (section: string, index: number) => `${sectionId(section)}-${index}`;
 const bannerCache = new Map<string, string | null>();
+onRetryClear(() => bannerCache.clear());
 
 export default function PatchNotes() {
   const [notes, setNotes] = useState<Notes | null>(null);
@@ -33,16 +37,19 @@ export default function PatchNotes() {
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(false);
   const page = useRef<HTMLDivElement>(null);
+  const retry = useRetry();
 
   const load = useCallback(async (force: boolean, version?: string) => {
     setRefreshing(true);
     try {
       const value = await invoke<Notes>("get_latest_patch_notes", { force, version });
+      retry.settled();
       if (mounted.current) {
         setNotes({ ...value, sections: riftSections(value.sections) });
         setError("");
       }
     } catch (reason) {
+      retry.retry("patch_notes");
       if (mounted.current) setError(String(reason));
     } finally {
       if (mounted.current) setRefreshing(false);
@@ -52,10 +59,11 @@ export default function PatchNotes() {
     mounted.current = true;
     void load(false);
     void invoke<ChampionOption[]>("get_champion_list").then(list => {
+      retry.settled();
       if (mounted.current) setChampions(list);
-    }).catch(() => {});
+    }).catch(() => { retry.retry("champions"); });
     return () => { mounted.current = false; };
-  }, [load]);
+  }, [load, retry.tick]);
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
   }, [notes?.patch]);
@@ -138,6 +146,7 @@ export default function PatchNotes() {
 
 function usePatchBanners(versions: string[]) {
   const key = versions.join(",");
+  const retry = useRetry();
   const [banners, setBanners] = useState<Record<string, string | null>>(() => {
     const initial: Record<string, string | null> = {};
     for (const v of versions) if (bannerCache.has(v)) initial[v] = bannerCache.get(v) ?? null;
@@ -152,12 +161,13 @@ function usePatchBanners(versions: string[]) {
         continue;
       }
       void invoke<string | null>("patch_banner", { version }).then(url => {
-        bannerCache.set(version, url);
-        if (live) setBanners(prev => prev[version] === url ? prev : { ...prev, [version]: url });
-      }).catch(() => {});
+        retry.settled();
+        bannerCache.set(version, url ?? null);
+        if (live) setBanners(prev => prev[version] === (url ?? null) ? prev : { ...prev, [version]: url ?? null });
+      }).catch(() => { retry.retry(`banner:${version}`); });
     }
     return () => { live = false; };
-  }, [key]);
+  }, [key, retry.tick]);
   return banners;
 }
 
@@ -188,7 +198,7 @@ function PatchHero({ patch, availablePatches, sections, champions, refreshing, o
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
       aria-hidden
     >
-      <img className="pn-hero-art" src={activeArt} alt="" draggable={false} />
+      <RetryImg className="pn-hero-art" src={activeArt} alt="" draggable={false} />
     </motion.div>}
     <div className="pn-hero-stage">
       <div className="pn-hero-copy">
@@ -319,7 +329,7 @@ function CheckpointArt({ point }: { point: Checkpoint }) {
   const art = useChampionArt(point.championId, "tile");
   return <span className="pn-checkpoint-art" aria-hidden>
     {point.itemIds?.length ? <span className="pn-item-mosaic">{point.itemIds.map(id => <ItemIcon key={id} id={id} name="" mode="desktop" />)}</span>
-      : art ? <img src={art} alt="" draggable={false} />
+      : art ? <RetryImg src={art} alt="" draggable={false} />
       : point.championId != null ? <ChampionIcon id={point.championId} name={point.label} mode="desktop" />
       : <span className="pn-section-mark">{point.label === "Bugfixes" ? <WrenchIcon size={18} /> : point.label.slice(0, 1)}</span>}
   </span>;
@@ -327,6 +337,7 @@ function CheckpointArt({ point }: { point: Checkpoint }) {
 
 function EntryCard({ id, entry, championId, itemId }: { id: string; entry: PatchEntry; championId: number | null; itemId?: number | null }) {
   const art = useChampionArt(championId, "splash");
+  const retry = useRetry();
   const [abilities, setAbilities] = useState<PatchAbility[]>([]);
   const keys = entry.groups.map(group => abilityHeading(group.title)?.key);
   const hasSpells = keys.some(key => key && key !== "P");
@@ -335,23 +346,24 @@ function EntryCard({ id, entry, championId, itemId }: { id: string; entry: Patch
     let live = true;
     setAbilities([]);
     if (championId == null || (!hasSpells && !hasPassive)) return;
-    const spells = hasSpells ? invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => []) : Promise.resolve([]);
+    const spells = hasSpells ? invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => { retry.retry(`spells:${championId}`); return []; }) : Promise.resolve([]);
     // full_app_abilities also lists the passive; the existing sheet supplies it here.
     const passive = hasPassive ? invoke<Abilities>("champion_abilities", { championId }).then(async sheet => ({
       key: "P", name: sheet.passive.name,
       icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
         () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null,
-    })).catch(() => null) : Promise.resolve(null);
+    })).catch(() => { retry.retry(`passive:${championId}`); return null; }) : Promise.resolve(null);
     void Promise.all([spells, passive]).then(([spells, passive]) => {
+      retry.settled();
       const active = spells.filter(spell => spell.key !== "P");
       if (live) setAbilities(passive ? [...active, passive] : active);
     });
     return () => { live = false; };
-  }, [championId, hasSpells, hasPassive]);
+  }, [championId, hasSpells, hasPassive, retry.tick]);
   const kind = classifyChange(entry);
   return <article id={id} className={`pn-entry is-${kind}${championId != null ? " is-champion" : ""}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {(entry.name || entry.context) && <header className="pn-entry-head">
-      {art && <img className="pn-entry-art" src={art} alt="" draggable={false} />}
+      {art && <RetryImg className="pn-entry-art" src={art} alt="" draggable={false} />}
       <div className="pn-entry-identity">
         {championId != null && <ChampionIcon id={championId} name={entry.name} mode="desktop" />}
         {championId == null && itemId != null && <ItemIcon id={itemId} name={entry.name} mode="desktop" />}
@@ -365,7 +377,7 @@ function EntryCard({ id, entry, championId, itemId }: { id: string; entry: Patch
       {entry.groups.map((group, gi) => {
         const ability = abilityHeading(group.title, abilities);
         return <div key={gi} className="pn-group">
-          {group.title && <h4>{ability?.icon && <img className="pn-ability-icon" src={ability.icon} alt="" draggable={false} />}<span>{ability?.text ?? group.title}</span></h4>}
+          {group.title && <h4>{ability?.icon && <RetryImg className="pn-ability-icon" src={ability.icon} alt="" draggable={false} />}<span>{ability?.text ?? group.title}</span></h4>}
           <ul>{group.lines.map((line, li) => <li key={li} className="pn-line">
             {line.label && <span className="pn-line-label">{line.label}</span>}
             {line.before != null || line.after != null ? <span className="pn-change">

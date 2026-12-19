@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
+import { retryImageUrl } from "../lib/retry";
+import { useRetry } from "../lib/retryReact";
 
 /** League positions, as the slugs used across the rune and pro-build data. */
 export type RoleKey = "all" | "fill" | "top" | "jungle" | "mid" | "adc" | "support" | "none";
@@ -95,6 +97,7 @@ export function RoleIcon({
   const key = roleKey(role);
   const asset = ASSET[key] ?? null;
   const cacheKey = `role:${asset}`;
+  const retry = useRetry();
   const [failed, setFailed] = useState(false);
   const [src, setSrc] = useState<string | null>(() =>
     asset ? (mode === "remote" ? `/api/role/icon/${asset}` : cachedIcon(cacheKey) ?? null) : null,
@@ -103,7 +106,7 @@ export function RoleIcon({
   useEffect(() => {
     if (!asset) return;
     if (mode !== "desktop") {
-      setSrc(`/api/role/icon/${asset}`);
+      setSrc(retryImageUrl(`/api/role/icon/${asset}`, retry.tick));
       return;
     }
     setFailed(false);
@@ -120,12 +123,13 @@ export function RoleIcon({
         import("@tauri-apps/api/core").then(({ invoke }) => invoke<string>("role_icon", { role: asset })),
       )
         .then((data) => {
+          retry.settled();
           if (live) setSrc(data);
         })
         .catch(() => {
           if (!live) return;
           if (triesLeft > 1) timer = setTimeout(() => attempt(triesLeft - 1), ICON_RETRY_MS);
-          else setFailed(true);
+          else { setFailed(true); retry.retry(cacheKey); }
         });
     };
     attempt(ICON_LOAD_TRIES);
@@ -133,7 +137,7 @@ export function RoleIcon({
       live = false;
       if (timer) clearTimeout(timer);
     };
-  }, [asset, cacheKey, mode]);
+  }, [asset, cacheKey, mode, retry.tick]);
 
   if (!asset) {
     return (

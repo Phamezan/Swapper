@@ -42,6 +42,8 @@ function harness(file, name, command, cached = new Map()) {
     "./MatchupGuideContent": { GuideAuthorCredit: "source-credit" },
     "../runes/RankCrest": { RankCrest: "rank-crest" },
     "../patchDisplay": { displayPatch: version => version },
+    "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url, onRetryClear: () => () => {} },
+    "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
     "radix-ui": { Popover: { Root: "popover-root", Trigger: "popover-trigger", Portal: "popover-portal", Content: "popover-content" } },
   };
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {

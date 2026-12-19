@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "../runes/iconLoader";
+import { useRetry } from "../lib/retryReact";
 import { isPlaceholderPhoto } from "./matchupVodModel";
 
 // Cached like a photo so a silhouette is measured once per session, never shown.
@@ -21,15 +22,16 @@ async function realPhoto(data: string): Promise<string> {
 /** A pro's headshot as a data URL; null while loading, without a name, or when the CDN has none or only a silhouette. */
 export function usePlayerPhoto(name: string | null): string | null {
   const key = `player:${name}`;
+  const retry = useRetry();
   const [photo, setPhoto] = useState<string | null>(() => (name ? cachedIcon(key) ?? null : null));
   useEffect(() => {
     if (!name) { setPhoto(null); return; }
     let live = true;
     // The desktop webview cannot reach the CDN directly, so the PNG comes over IPC like team logos.
     void loadIcon(key, () => import("@tauri-apps/api/core").then(({ invoke }) => invoke<string>("player_photo", { player: name })).then(realPhoto))
-      .then(data => { if (live) setPhoto(data); })
-      .catch(() => { if (live) setPhoto(null); });
+      .then(data => { retry.settled(); if (live) setPhoto(data); })
+      .catch(() => { retry.retry(key); if (live) setPhoto(null); });
     return () => { live = false; };
-  }, [name, key]);
+  }, [name, key, retry.tick]);
   return photo === NO_PHOTO ? null : photo;
 }

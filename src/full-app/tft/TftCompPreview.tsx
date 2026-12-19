@@ -1,4 +1,5 @@
 import { ChevronRight } from "@/components/icons/lucide";
+import { useRetryableSource } from "../../lib/retryReact";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board } from "./TftBoard";
@@ -17,7 +18,7 @@ export function CompPreview({ comp, assets, onOpen }: {
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
   const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
   const holders = itemHolders(comp, assets);
-  const sourceIcon = SOURCE_ICONS[comp.source];
+  const sourceIcon = useRetryableSource([SOURCE_ICONS[comp.source]]);
 
   return <section className="tft-preview" aria-label={`${comp.name} preview`}>
     <header className="tft-preview-head">
@@ -37,7 +38,7 @@ export function CompPreview({ comp, assets, onOpen }: {
       <div className="tft-preview-holders-head">
         <h2>Item holders</h2>
         <span className="tft-preview-source">
-          {sourceIcon && <img src={sourceIcon} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />}
+          {sourceIcon.src && <img key={sourceIcon.key} src={sourceIcon.src} alt="" draggable={false} onError={sourceIcon.onError} onLoad={sourceIcon.onLoad} />}
           {comp.source}
         </span>
       </div>

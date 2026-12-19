@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
+import { useRetryableSource, useRetry } from "../lib/retryReact";
 
 /** op.gg tier slug -> the client's crest asset name. Kept in step with
  *  `runes::ranks::asset_name`. */
@@ -36,9 +37,11 @@ type Props = {
 export function RankCrest({ tier, size = 22, mode = "remote", className }: Props) {
   const asset = ASSET[tier] ?? null;
   const cacheKey = `rank:${tier}`;
+  const retry = useRetry();
   const [src, setSrc] = useState<string | null>(() =>
     asset ? (mode === "remote" ? `/api/rank/icon/${tier}` : cachedIcon(cacheKey) ?? null) : null,
   );
+  const img = useRetryableSource([src]);
 
   useEffect(() => {
     if (!asset) {
@@ -62,11 +65,14 @@ export function RankCrest({ tier, size = 22, mode = "remote", className }: Props
         import("@tauri-apps/api/core").then(({ invoke }) => invoke<string>("rank_icon", { tier })),
       )
         .then((data) => {
+          retry.settled();
           if (live) setSrc(data);
         })
         .catch(() => {
           if (live && triesLeft > 1) {
             timer = setTimeout(() => attempt(triesLeft - 1), ICON_RETRY_MS);
+          } else {
+            retry.retry(cacheKey);
           }
         });
     };
@@ -75,9 +81,9 @@ export function RankCrest({ tier, size = 22, mode = "remote", className }: Props
       live = false;
       if (timer) clearTimeout(timer);
     };
-  }, [asset, tier, cacheKey, mode]);
+  }, [asset, tier, cacheKey, mode, retry.tick]);
 
-  if (!asset || !src) {
+  if (!asset || !img.src) {
     return (
       <span
         className={`rank-crest-fallback ${className ?? ""}`}
@@ -88,12 +94,14 @@ export function RankCrest({ tier, size = 22, mode = "remote", className }: Props
   }
   return (
     <img
+      key={img.key}
       className={`rank-crest ${className ?? ""}`}
-      src={src}
+      src={img.src}
       alt=""
       width={size}
       height={size}
       draggable={false}
+      onError={img.onError} onLoad={img.onLoad}
     />
   );
 }

@@ -11,6 +11,8 @@ import { Dashboard, DashboardSkeleton, crestSlug, isLeagueDashboardEmpty, queueL
 import { dashboardFreshness, viewHasLiveIdentity } from "./dashboardFreshness";
 import { isGameFoundPhase } from "./ui/dashboardEmptyModel";
 import { formatPatchDate } from "./PatchNotesModel";
+import { startOnlineRetry } from "../lib/retry";
+import { useRetry } from "../lib/retryReact";
 import { TitleBar } from "./TitleBar";
 import { locationTrail } from './locationTrail';
 import { useInGame } from "./LiveGameData";
@@ -308,15 +310,17 @@ function App() {
   const mounted = useRef(false);
   const queued = useRef(false);
   const lastPhase = useRef("");
+  const retryTick = useRetry();
   async function refresh() {
     if (!isTauri()) { setLoading(false); setError("Open Swapper from the tray to connect to League."); return; }
     if (fetching.current) { queued.current = true; return; }
     fetching.current = true; setLoading(true);
     void invoke<AppState>("get_state").then(state => {
+      retryTick.settled();
       if (mounted.current) { setAccounts(state); setRegion(state.accounts.find(a => a.id === state.activeId)?.region ?? null); }
-    }).catch(() => {});
-    try { const next = await invoke<DashboardView>("dashboard_snapshot"); if (mounted.current) { setView(next); setError(""); setLaunchError(false); } }
-    catch (reason) { if (mounted.current) { setError(String(reason)); setLaunchError(false); } }
+    }).catch(() => { retryTick.retry("get_state"); });
+    try { const next = await invoke<DashboardView>("dashboard_snapshot"); retryTick.settled(); if (mounted.current) { setView(next); setError(""); setLaunchError(false); } }
+    catch (reason) { retryTick.retry("dashboard_snapshot"); if (mounted.current) { setError(String(reason)); setLaunchError(false); } }
     finally {
       fetching.current = false;
       if (mounted.current) { setLoading(false); if (queued.current) { queued.current = false; void refresh(); } }
@@ -370,6 +374,12 @@ function App() {
       void stop.then(unlisten => unlisten());
     };
   }, []);
+  const lastRetryTick = useRef(retryTick.tick);
+  useEffect(() => {
+    if (lastRetryTick.current === retryTick.tick) return;
+    lastRetryTick.current = retryTick.tick;
+    void refresh();
+  }, [retryTick.tick]);
   useEffect(() => {
     if (!freshness.historyPending || clientHealth !== "ok" || error || loading) return;
     const timer = window.setTimeout(() => void refresh(), LIVE_HISTORY_RETRY_MS);
@@ -614,6 +624,7 @@ function fmtAgoShort(at: number) {
 }
 
 disableDefaultContextMenu();
+startOnlineRetry();
 createRoot(document.getElementById("root")!).render(
   <MotionConfig reducedMotion="user">
     <App />

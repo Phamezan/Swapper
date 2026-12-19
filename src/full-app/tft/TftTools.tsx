@@ -8,6 +8,8 @@ import { SearchField } from "@/components/ui/search-field";
 import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
+import { RetryImg } from "../ui/RetryImg";
+import { useRetry, useRetryableSource } from "../../lib/retryReact";
 import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
@@ -67,12 +69,12 @@ function Sources({ ids, tableId }: { ids: FactSource[]; tableId?: string }) {
       setOpenFailed(false);
       void invoke("open_guide_source", { url }).catch(() => setOpenFailed(true));
     }}>
-      <img src={FACT_SOURCE_ICONS[id]} alt="" />
+      <RetryImg src={FACT_SOURCE_ICONS[id]} alt="" />
       <span>{id}<small>Updated <time dateTime={updated}>{REFERENCE_DATE.format(new Date(updated))}</time></small></span>
       <ExternalLink size={14} aria-hidden />
     </a>
     : <Tooltip key={id} label={id}>
-    <span className="tool-source" tabIndex={0} role="img" aria-label={id}><img src={FACT_SOURCE_ICONS[id]} alt="" /></span>
+    <span className="tool-source" tabIndex={0} role="img" aria-label={id}><RetryImg src={FACT_SOURCE_ICONS[id]} alt="" /></span>
   </Tooltip>)}{openFailed && <small className="tool-source-error" role="status">Couldn’t open the source.</small>}</span>;
 }
 
@@ -105,21 +107,20 @@ function badgesFor(label: string, icons: string[]) {
 function Icons({ icons, label = "" }: { icons: string[]; label?: string }) {
   const badges = badgesFor(label, icons);
   return <span className="tool-icons">{icons.map((src, index) => <span className="tool-ico" key={`${src}-${index}`}>
-    <img className={/champion_icons/.test(src) ? "is-hex" : ""} src={src} alt="" />
+    <RetryImg className={/champion_icons/.test(src) ? "is-hex" : ""} src={src} alt="" />
     {badges[index] && <i>{badges[index]}</i>}
   </span>)}</span>;
+}
+
+function SheetMark({ className, academy, fallback }: { className?: string; academy: string; fallback: string }) {
+  const img = useRetryableSource([academy, fallback]);
+  return img.src ? <img key={img.key} className={className} src={img.src} alt="" onError={img.onError} onLoad={img.onLoad} /> : null;
 }
 
 function markFor(id: string, className?: string) {
   if (id === "player-damage") return <Swords className={className} aria-hidden trigger="manual" />;
   const sheet = AUGMENT_LOOT.find(entry => entry.id === id);
-  if (sheet) return <img className={className} src={`https://assets.tftacademy.com/augments/${sheet.apiName}.webp`}
-    alt="" onError={event => {
-      const icon = event.currentTarget;
-      const fallback = TIER_ICON[AUGMENT_TIERS[sheet.tier - 1]];
-      if (icon.src === fallback) icon.hidden = true;
-      else icon.src = fallback;
-    }} />;
+  if (sheet) return <SheetMark className={className} academy={`https://assets.tftacademy.com/augments/${sheet.apiName}.webp`} fallback={TIER_ICON[AUGMENT_TIERS[sheet.tier - 1]]} />;
   const marks: Record<string, string> = {
     shop: COST_ICONS[3], pool: COST_ICONS[2], xp: COST_ICONS[0],
     recipes: "https://assets.tftacademy.com/items/DA_InfinityEdge.webp",
@@ -132,7 +133,12 @@ function markFor(id: string, className?: string) {
     "smeech-unlock": SMEECH_ICON,
     encounters: "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp",
   };
-  return <img className={className} src={marks[id]} alt="" />;
+  return <RetryImg className={className} src={marks[id]} alt="" />;
+}
+
+function AugmentIcon({ art, fallback }: { art: string; fallback: string }) {
+  const img = useRetryableSource([art, fallback]);
+  return img.src ? <img key={img.key} src={img.src} alt="" loading="lazy" onError={img.onError} onLoad={img.onLoad} /> : null;
 }
 
 type Matches = ReadonlySet<string> | undefined;
@@ -489,11 +495,18 @@ function AugmentOdds({ first, second, onFirst, onSecond }: { first: AugmentTierN
 function useRatings() {
   const [rows, setRows] = useState<Rating[] | null>(null);
   const [error, setError] = useState("");
+  const retry = useRetry();
   useEffect(() => {
     let live = true;
-    void invoke<Rating[]>("tft_augment_ratings").then(ratings => { if (live) setRows(ratings); }, () => { if (live) setError("Augment tiers are unavailable."); });
+    void invoke<Rating[]>("tft_augment_ratings").then(ratings => {
+      retry.settled();
+      if (live) { setRows(ratings); setError(""); }
+    }, () => {
+      retry.retry("ratings");
+      if (live) setError("Augment tiers are unavailable.");
+    });
     return () => { live = false; };
-  }, []);
+  }, [retry.tick]);
   return { rows, error };
 }
 
@@ -529,9 +542,6 @@ function AugmentList({ augments, matches, data }: {
         const name = assetName(id, asset);
         const art = asset?.icon_url ?? `https://assets.tftacademy.com/augments/${id}.webp`;
         const fallback = TIER_ICON[AUGMENT_TIERS[(asset?.tier ?? 2) - 1]] ?? TIER_ICON.Gold;
-        const useTierArt = (event: React.SyntheticEvent<HTMLImageElement>) => {
-          if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
-        };
         const nameClass = asset?.tier === 3 ? "ui-tier-prismatic" : undefined;
         return <CardTip key={id} label={name} card={<AugmentCard id={id} asset={{ ...asset, name, icon_url: art }} fallbackIcon={fallback}>
           {(ratings.get(id) ?? []).map(row => {
@@ -543,7 +553,7 @@ function AugmentList({ augments, matches, data }: {
             </div>;
           })}
         </AugmentCard>}>
-          <span className="tool-aug" tabIndex={0} id={augmentId(id)} data-match={matches?.has(augmentId(id))}><img src={art} alt="" loading="lazy" onError={useTierArt} /><span className={nameClass}>{name}</span></span>
+          <span className="tool-aug" tabIndex={0} id={augmentId(id)} data-match={matches?.has(augmentId(id))}><AugmentIcon art={art} fallback={fallback} /><span className={nameClass}>{name}</span></span>
         </CardTip>;
       })}</div>
     </section>)}</div>
@@ -743,11 +753,15 @@ export default function TftTools() {
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
+  const retry = useRetry();
   useEffect(() => {
     let active = true;
-    const fail = () => { if (active) setSmeechFailed(true); };
-    void invoke<Assets>("tft_assets").then(value => { if (active) setAssets(value); }, fail);
-    void invoke<SmeechData>("tft_smeech_unlock").then(value => { if (active) setSmeech(value); }, fail);
+    setSmeechFailed(false);
+    let pending = 2;
+    const ok = () => { if (--pending === 0) retry.settled(); };
+    const fail = () => { retry.retry("tools"); if (active) setSmeechFailed(true); };
+    void invoke<Assets>("tft_assets").then(value => { ok(); if (active) setAssets(value); }, fail);
+    void invoke<SmeechData>("tft_smeech_unlock").then(value => { ok(); if (active) setSmeech(value); }, fail);
     const refreshPin = () => { void invoke<string | null>("tft_pinned_comp_get").then(id => { if (active) setPin(id); }, () => {}); };
     const clear = listen("tft_pinned_comp_cleared", refreshPin);
     refreshPin();
@@ -757,7 +771,7 @@ export default function TftTools() {
       window.removeEventListener("focus", refreshPin);
       void clear.then(unlisten => unlisten()).catch(() => {});
     };
-  }, []);
+  }, [retry.tick]);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);
