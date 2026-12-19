@@ -305,6 +305,7 @@ pub(super) enum Action {
     ItemStart(bool),
     /// Pointer region of the component drawer; carries its scroll limit for wheel routing.
     DrawerScroll(usize),
+    RailScroll(usize),
     Family(ItemFamily),
     HoldItem(String),
     ClearHeld,
@@ -1074,7 +1075,7 @@ impl Panel {
                 }
             }
             RetryFeed(target) => self.request_retry(target),
-            DrawerScroll(_) => (),
+            DrawerScroll(_) | RailScroll(_) => (),
             Recipes(on) => {
                 self.close_item_page();
                 self.item_list = !on;

@@ -919,6 +919,26 @@ impl Input {
         }
         !self.keys.is_empty()
     }
+    fn scroll_at(&self, p: &mut Panel, x: i32, y: i32, step: isize) -> bool {
+        for (bounds, action) in self.hits.iter().rev() {
+            if !in_box(bounds, x, y) { continue; }
+            match *action {
+                Action::RailScroll(limit) if p.stats.picker != Some(stats::Picker::Exclude) => {
+                    let offset = &mut p.stats.rail_offset;
+                    *offset = (*offset).min(limit).saturating_add_signed(step * 28).min(limit);
+                    return true;
+                }
+                Action::DrawerScroll(limit) if limit > 0 => {
+                    p.scroll_item_start(step, limit);
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if self.scroll_limit == 0 { return false; }
+        p.scroll(step, self.scroll_limit);
+        true
+    }
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
         self.hits.iter().rposition(|(b, _)| in_box(b, x, y))
     }
@@ -1299,31 +1319,10 @@ impl Input {
                     self.wheel += (m.wParam >> 16) as i16 as i32;
                     let steps = self.wheel / 120;
                     self.wheel %= 120;
-                    if steps != 0 {
-                        let drawer_limit = self.hits.iter().rev().find_map(|([l, t, w, h], action)| match action {
-                            Action::DrawerScroll(limit)
-                                if cursor_x >= *l && cursor_x < *l + *w && cursor_y >= *t && cursor_y < *t + *h =>
-                            {
-                                Some(*limit)
-                            }
-                            _ => None,
-                        });
-                        let moved = match drawer_limit {
-                            Some(limit) if limit > 0 => {
-                                p.scroll_item_start(-steps as isize, limit);
-                                true
-                            }
-                            _ if self.scroll_limit > 0 => {
-                                p.scroll(-steps as isize, self.scroll_limit);
-                                true
-                            }
-                            _ => false,
-                        };
-                        if moved {
-                            p.detail = None;
-                            self.hover = None;
-                            dirty = true;
-                        }
+                    if steps != 0 && self.scroll_at(p, cursor_x, cursor_y, -steps as isize) {
+                        p.detail = None;
+                        self.hover = None;
+                        dirty = true;
                     }
                 } else if m.hwnd == hwnd
                     && matches!(m.message, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP)

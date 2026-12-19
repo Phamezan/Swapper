@@ -257,6 +257,30 @@ fn render_overlay_screenshots() {
     p.search = false;
     p.query.clear();
 
+    let original = p.stats.question.clone();
+    for id in ["DA_Taric19", "DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
+        p.stats.edit(stats::Edit::AddUnit(id.into(), None));
+    }
+    p.stats.edit(stats::Edit::AddLevel(8));
+    for id in ["DA_Graves19", "DA_Zac19", "DA_Vayne19", "DA_Renekton19", "DA_Alune19"] {
+        p.stats.edit(stats::Edit::Exclude(id.into(), true, None));
+    }
+    present(&mut r, &p, &mut input, game).unwrap();
+    let height = layout(game, &p).height;
+    let rail = input.hits.iter().find(|(_, a)| matches!(a, Action::RailScroll(_))).unwrap().0;
+    let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
+    assert!(input.hits.iter().all(|(b, _)| b[1] + b[3] <= height));
+    assert!(!input.hits.iter().any(|(_, a)| *a == exclude));
+    let offset = p.offsets[p.tab as usize];
+    assert!(input.scroll_at(&mut p, rail[0] + 5, rail[1] + 20, 10));
+    assert_eq!(p.offsets[p.tab as usize], offset);
+    shot(&out, "overlay-stats-rail", &mut r, &p, &mut input, game, false, false);
+    let field = input.hits.iter().find(|(_, a)| *a == exclude).unwrap().0;
+    assert!(field[1] + field[3] <= height && field[3] == 32);
+    assert_eq!(input.resolve_at(field[0] + 6, field[1] + 16).1, Some(exclude));
+    p.stats.question = original;
+    p.stats.rail_offset = 0;
+
     let tips: Vec<crate::tft::model::BambooTip> = serde_json::from_value(serde_json::json!([
         {"category":"Augments","text":"Bonus Gifts pairs with Pilfer when you can turn extra components into a carry item.","subject":"DA_BonusGift","kind":"augment","date":"2026-12-19T16:30:50Z"},
         {"category":"Encounters","text":"Cheaper Levels trims early hero options, so plan a cheaper level-up curve before committing to a fast 8.","subject":"DA_Janna19","kind":"unit","date":"2026-12-11T08:00:00Z"},

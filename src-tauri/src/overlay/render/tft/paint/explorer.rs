@@ -381,6 +381,34 @@ impl Canvas<'_> {
         self.fill([lx, y, lw, 1], LINE_2)?;
         y += 12;
 
+        // Scroll the variable-length part independently from the answer. clip_scroll
+        // applies the same bounds to paint and pointer targets.
+        let rows = q.units.len().saturating_sub(1) + q.traits.len() + usize::from(q.level.is_some())
+            + q.board_items.len() + q.exclusions.len();
+        let mut content = 2 * (24 + 32) + 21 + rows as i32 * 28;
+        if !s.suggestions.is_empty() {
+            content += 21 + 22 + s.suggestions.len() as i32 * 30;
+        }
+        let bottom = self.height - 8;
+        let height = bottom - y;
+        if content <= height {
+            return self.explorer_terms(y);
+        }
+        let limit = (content - height) as usize;
+        let offset = s.rail_offset.min(limit) as i32;
+        self.hit([lx, y, RIGHT_X - lx, height], RailScroll(limit));
+        let thumb = (height * height / content).max(22);
+        let top = y + (height - thumb) * offset / limit as i32;
+        self.slab([RIGHT_X - 5, top, 3, thumb], 1, TEXT_3, None)?;
+        self.clip_scroll(y, bottom, |this| this.explorer_terms(y - offset))
+    }
+
+    fn explorer_terms(&mut self, mut y: i32) -> Result<(), String> {
+        let p = self.panel;
+        let s = &p.stats;
+        let q = &s.question;
+        let lx = LEFT_X;
+        let lw = LEFT_W;
         // Filter #2 list (extra units, traits, level and board items) with Clear all and Add filter.
         self.text([lx, y, 90, 22], "Filter #2", 12, true, INK, false)?;
         let clear_b = [lx + lw - 58, y, 58, 22];
@@ -443,8 +471,7 @@ impl Canvas<'_> {
             y += 28;
         }
         self.search_field([lx, y, lw, 32], Explore(Edit::Pick(Picker::Add)), "Add filter", s.picker == Some(Picker::Add))?;
-        y += 42;
-        y += 11;
+        y += 32 + 21;
 
         // Exclude list with Add exclusion and Clear all.
         self.text([lx, y, 90, 22], "Exclude", 12, true, INK, false)?;
@@ -472,15 +499,14 @@ impl Canvas<'_> {
         } else {
             self.label([lx, y, lw, 32], "Exclusions full", 12, MUTED, false)?;
         }
-        y += 42;
-        y += 11;
+        y += 32 + 21;
 
         // Suggested filters: top 3 from loaded unit rows; hidden when rows are not loaded.
         if !s.suggestions.is_empty() {
             self.label([lx, y, lw, 18], "Suggested filters", 12, MUTED, false)?;
             y += 22;
             for id in s.suggestions.iter() {
-                if y + 28 > self.height - 4 {
+                if y >= self.height - 8 {
                     break;
                 }
                 let b = [lx, y, lw, 28];
@@ -491,7 +517,6 @@ impl Canvas<'_> {
                 y += 30;
             }
         }
-        let _ = c;
         Ok(())
     }
 
