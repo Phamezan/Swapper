@@ -314,6 +314,14 @@ pub(super) async fn load(tx: Sender<Update>) {
             include_bytes!("../../../../../public/tft-sources/metatft.png").as_slice(),
         ),
         (
+            "TFTAcademy",
+            include_bytes!("../../../../../public/tft-sources/tftacademy.png").as_slice(),
+        ),
+        (
+            "Experimental",
+            include_bytes!("../../../../../public/tft-sources/experimental.png").as_slice(),
+        ),
+        (
             "La Casita",
             include_bytes!("../../../../../public/tft-sources/lacasita.png").as_slice(),
         ),

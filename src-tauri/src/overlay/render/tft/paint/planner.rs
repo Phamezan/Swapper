@@ -14,6 +14,17 @@ pub(super) fn metal(tone: u8) -> (u8, u32) {
     }
 }
 
+pub(super) fn metal_tone(color: u32) -> Option<u8> {
+    match color {
+        0xffcfe9f2 => Some(6),
+        0xffe8c25a => Some(5),
+        0xffe0855a => Some(4),
+        0xffd5dee6 => Some(3),
+        0xffefac75 => Some(1),
+        _ => None,
+    }
+}
+
 /// Active traits of `units` as (rank, fielded count, id, metal colour), strongest first.
 pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
     let mut totals = BTreeMap::new();
@@ -216,7 +227,8 @@ impl Canvas<'_> {
             let x = 13 + j as i32 % 12 * pitch;
             let b = [x, y + j as i32 / 12 * 27, pitch - if pitch < 44 { 3 } else { 6 }, 24];
             let hot = self.hit(b, Detail(id.clone()));
-            self.trait_chip(b, &id, &n.to_string(), color, hot)?;
+            let count = n.to_string();
+            self.trait_chip(b, &id, name(p, &id), Some(&count), color, hot)?;
         }
         Ok(extra)
     }

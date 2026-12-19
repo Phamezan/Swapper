@@ -229,13 +229,7 @@ impl Canvas<'_> {
         for s in source_list(p.tab) {
             let b = [x, 51, 30, 28];
             self.switch_cell(b, Provider(s), current == s)?;
-            if s == Source::TftAcademy {
-                self.glyph(inset(b, 5), Glyph::Academy, if current == s { INK } else { MUTED })?;
-            } else if s == Source::Experimental {
-                self.glyph(inset(b, 5), Glyph::Wand, if current == s { INK } else { MUTED })?;
-            } else {
-                self.icon([x + 7, 57, 16, 16], source(s))?;
-            }
+            self.icon([x + 7, 57, 16, 16], source_icon(s))?;
             x += 30;
         }
         Ok(())

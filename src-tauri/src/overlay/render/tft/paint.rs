@@ -227,6 +227,39 @@ fn source(s: Source) -> &'static str {
     }
 }
 
+/// Provider art id for each guide source, loaded from the bundled PNGs in `data.rs`.
+/// Mirrors `SOURCE_ICONS` in `src/full-app/tft/model.ts`.
+pub(super) fn source_icon(s: Source) -> &'static str {
+    match s {
+        Source::TftAcademy => "TFTAcademy",
+        Source::LaCasita => "La Casita",
+        Source::MetaTft => "MetaTFT",
+        Source::TftHandbook => "TFT Handbook",
+        Source::Experimental => "Experimental",
+        Source::Bamboo => "Bamboo",
+    }
+}
+
+#[test]
+fn source_icon_covers_every_source() {
+    let all = [
+        Source::TftAcademy,
+        Source::LaCasita,
+        Source::MetaTft,
+        Source::TftHandbook,
+        Source::Experimental,
+        Source::Bamboo,
+    ];
+    let mut ids = std::collections::BTreeSet::new();
+    for s in all {
+        let id = source_icon(s);
+        assert!(!id.is_empty());
+        assert!(ids.insert(id), "duplicate source icon id for {s:?}");
+    }
+    assert_eq!(source_icon(Source::TftAcademy), "TFTAcademy");
+    assert_eq!(source_icon(Source::Experimental), "Experimental");
+}
+
 impl Canvas<'_> {
     fn rect(&self, [x, y, w, h]: Box2) -> RectF {
         let x = x + self.offset;
@@ -325,6 +358,23 @@ impl Canvas<'_> {
         let r = self.rect(b);
         let s = gdi!(self, g => g.icon(r, id, pixels));
         Self::bitmap(s, r, pixels.as_raw(), 64, 64, 256)
+    }
+
+    /// Draws an alpha-mask icon tinted to `tint`, keeping the mask alpha.
+    fn icon_tinted(&self, b: Box2, id: &str, tint: u32) -> Result<(), String> {
+        let Some(Some(pixels)) = self.panel.icons.get(id) else {
+            return self.icon(b, id);
+        };
+        let mut tinted = (*pixels).clone();
+        for px in tinted.pixels_mut() {
+            px.0[0] = (tint & 0xff) as u8;
+            px.0[1] = ((tint >> 8) & 0xff) as u8;
+            px.0[2] = ((tint >> 16) & 0xff) as u8;
+        }
+        let r = self.rect(b);
+        let key = format!("{id}:{tint:08x}");
+        let s = gdi!(self, g => g.icon(r, &key, &tinted));
+        Self::bitmap(s, r, tinted.as_raw(), 64, 64, 256)
     }
 
     fn bitmap(s: &Surface, r: RectF, pixels: &[u8], w: i32, h: i32, stride: i32) -> Result<(), String> {

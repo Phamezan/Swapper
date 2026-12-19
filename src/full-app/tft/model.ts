@@ -1,11 +1,12 @@
 export const SOURCES = ["TFTAcademy", "La Casita", "MetaTFT", "TFT Handbook", "Experimental", "Bamboo"] as const;
 export type Source = typeof SOURCES[number];
+// Mirrors source_icon in src-tauri/src/overlay/render/tft/paint.rs.
 export const SOURCE_ICONS = {
-  TFTAcademy: "https://tftacademy.com/favicon.svg",
+  TFTAcademy: "/tft-sources/tftacademy.png",
   "La Casita": "/tft-sources/lacasita.png",
   MetaTFT: "https://www.metatft.com/MetaTFTLogo.png",
   "TFT Handbook": "/tft-sources/handbook.png",
-  Experimental: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2f2f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2'/%3E%3Cpath d='M8.5 2h7'/%3E%3Cpath d='M7 16h10'/%3E%3C/svg%3E",
+  Experimental: "/tft-sources/experimental.png",
   Bamboo: "/tft-sources/bamboo.png",
   Riot: "/tft-sources/riot.png",
 } satisfies Record<Source | "Riot", string>;

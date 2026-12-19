@@ -486,7 +486,7 @@ impl Gpu {
             Exclude => circle(2,2,20,false),
             _ => (),
         }
-        let filled = matches!(kind, Brand | Academy | Group | Star | Bag | Crystal);
+        let filled = matches!(kind, Brand | Group | Star | Bag | Crystal);
         for path in paths {
             let pts: Vec<_> = path.iter().map(|&(x,y)| point(x,y)).collect();
             self.path(&pts, c, (!filled).then_some(width))?;
