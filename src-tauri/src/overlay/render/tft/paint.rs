@@ -490,7 +490,11 @@ impl Canvas<'_> {
     /// Pixel-offset scrolling for variable-height content, clamped so the last
     /// step lands flush with the viewport bottom (zero dead space at the end).
     fn scroll_pixels(&mut self, top: i32, content_h: i32, step: i32) -> i32 {
-        let view_h = (self.height - top - 8).max(1);
+        self.scroll_pixels_between(top, self.height - 8, content_h, step)
+    }
+
+    fn scroll_pixels_between(&mut self, top: i32, bottom: i32, content_h: i32, step: i32) -> i32 {
+        let view_h = (bottom - top).max(1);
         let overflow = (content_h - view_h).max(0);
         if overflow == 0 {
             return 0;
@@ -726,6 +730,9 @@ impl Canvas<'_> {
                 self.item_header()?;
             } else if p.tab != Tab::Plan && !(p.tab == Tab::Comps && p.comp_detail.is_some()) {
                 self.label([12, 45, 196, 40], p.tab.title(), 16, INK, false)?;
+                if p.tab == Tab::Explorer {
+                    self.explorer_header()?;
+                }
             }
             match p.tab {
                 Tab::Plan => self.planner()?,
