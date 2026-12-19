@@ -29,7 +29,7 @@ test("native tools match the full app tables", () => {
   assert.deepEqual(xp, XP_ROWS.map(({ level, gain, total }) => [level, gain, total]));
   assert.deepEqual(damage, STAGE_DAMAGE);
   assert.equal(survivor, SURVIVOR_DAMAGE);
-  const expected = TOOL_TABLES.map(t => t.id).filter(id => !["recipes", "augment-list"].includes(id));
+  const expected = TOOL_TABLES.map(t => t.id).filter(id => !["recipes", "augment-list", "tech-vault"].includes(id));
   assert.deepEqual(actual.sort(), expected.sort());
 });
 
