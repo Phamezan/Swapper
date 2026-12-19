@@ -1468,6 +1468,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             dirty |= gpu.animating();
         }
         dirty |= panel.stats.sync(!panel.minimized && !panel.folded && panel.tab == Tab::Explorer);
+        dirty |= panel.reconcile_comp_tier();
         if dirty || last != Some(game) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);

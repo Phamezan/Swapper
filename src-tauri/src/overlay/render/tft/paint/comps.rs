@@ -177,6 +177,31 @@ fn reconcile_tier<'a>(selected: Option<&'a str>, rows: &[&Comp]) -> Option<&'a s
     selected.filter(|tier| rows.iter().any(|c| grade(c) == *tier))
 }
 
+impl Panel {
+    /// Clears a comp tier filter the current source and search results no longer carry,
+    /// mirroring `activeTierFilter` in src/full-app/tft/TftComps.tsx. Returns whether it cleared.
+    pub(in super::super) fn reconcile_comp_tier(&mut self) -> bool {
+        if self.tab != Tab::Comps || self.tier.is_none() {
+            return false;
+        }
+        let tier = self.tier.clone().unwrap_or_default();
+        let provider = self.comp_source.unwrap_or(Source::TftAcademy);
+        let tiered = is_tiered_source(provider);
+        let present = tiered && {
+            let mut rows: Vec<&Comp> = self.comps.iter().filter(|c| c.source == provider).collect();
+            order_comp_rows(&mut rows, provider, self.catalog.as_ref(), &self.held_items);
+            search_comps(self, &mut rows, tiered);
+            reconcile_tier(Some(tier.as_str()), &rows).is_some()
+        };
+        if present {
+            false
+        } else {
+            self.tier = None;
+            true
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CompRowFitLayout {
     held_icon: Box2,
@@ -399,7 +424,7 @@ impl Canvas<'_> {
         }
         if p.overview {
             if tiered && !ranked && !item_filtered {
-                return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true), provider == Source::Bamboo);
+                return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true, false), provider == Source::Bamboo);
             }
             return self.flat_overview(&rows, tiered, provider == Source::Bamboo);
         } else {
@@ -414,7 +439,7 @@ impl Canvas<'_> {
                     self.tier_edge(y, 68, tier, ranked || last != Some(tier))?;
                     last = Some(tier);
                 }
-                self.comp_row(c, [2, y, 422, 68], false, tiered)?;
+                self.comp_row(c, [2, y, 422, 68], false, tiered, false)?;
             }
             if footer > 0 {
                 let foot = self.height - footer;
@@ -444,7 +469,7 @@ impl Canvas<'_> {
         for (i, row) in rows[first..first + take].iter().enumerate() {
             let col = i % cols;
             let top = GRID_TOP + (i / cols) as i32 * pitch;
-            self.comp_row(row, [left(col), top, left(col + 1) - left(col), pitch], true, false)?;
+            self.comp_row(row, [left(col), top, left(col + 1) - left(col), pitch], true, false, badges)?;
             if badges {
                 let tier = grade(row);
                 let b = [left(col) + 3, top + 3, 16, 16];
@@ -570,7 +595,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool, tiered: bool) -> Result<(), String> {
+    fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool, tiered: bool, reserve_badge: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
@@ -583,8 +608,9 @@ impl Canvas<'_> {
             let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
             self.tile(b, hot, pinned, title)?;
             let d = (h - 48).min(36);
-            let support = ((w - d - 14) / 2).min(d * 5 / 6);
-            let left = x + (w - d - 2 * support - 6) / 2;
+            let inset = if reserve_badge { 22 } else { 0 };
+            let support = ((w - inset - d - 14) / 2).max(0).min(d * 5 / 6);
+            let left = x + inset + (w - inset - d - 2 * support - 6) / 2;
             for (j, u) in units.iter().take(3).enumerate() {
                 let size = if j == 0 { d } else { support };
                 let x = if j == 0 { left } else { left + d + 3 + (j as i32 - 1) * (support + 3) };
@@ -595,12 +621,13 @@ impl Canvas<'_> {
         }
         // Exclude the tier rail so hover/pin never paints over the tier letter.
         let highlight_x = if tiered { x + 35 } else { x };
+        let highlight = [highlight_x, y, w - (highlight_x - x), h];
         if pinned || hot {
-            self.fill([highlight_x, y, w - (highlight_x - x), h], if hot { HOVER } else { RAISED })?;
+            self.fill(highlight, if hot { HOVER } else { RAISED })?;
         }
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
-            g.feedback(self.rect(b), &Pin(c.id.clone()))?;
+            g.feedback(self.rect(highlight), &Pin(c.id.clone()))?;
         }
         self.fill([highlight_x, y, w - (highlight_x - x), 1], 0x20ffffff)?;
         let lead_x = if tiered { 41 } else { 13 };
@@ -834,10 +861,32 @@ fn search_reconciles_an_impossible_tier_filter() {
     let mut rows: Vec<&Comp> = comps.iter().collect();
     // Searching first leaves only the A-tier comp, so an S-tier selection is cleared
     // and the A match stays visible (desktop activeTierFilter parity).
-    let p = Panel { query: "beta".into(), ..Default::default() };
+    let mut p = Panel { query: "beta".into(), ..Default::default() };
     assert!(search_comps(&p, &mut rows, true));
     assert_eq!(rows.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a"]);
     assert_eq!(reconcile_tier(Some("S"), &rows), None);
     assert_eq!(reconcile_tier(Some("A"), &rows), Some("A"));
     assert_eq!(reconcile_tier(None, &rows), None);
+
+    // Overlay state: searching clears an impossible S selection, and clearing
+    // the search does not restore it.
+    p.tab = Tab::Comps;
+    p.comps = comps.to_vec();
+    p.tier = Some("S".into());
+    assert!(p.reconcile_comp_tier());
+    assert_eq!(p.tier, None);
+    p.query.clear();
+    assert!(!p.reconcile_comp_tier());
+    assert_eq!(p.tier, None);
+    // An explicit tier that remains available stays selected.
+    p.tier = Some("A".into());
+    p.query = "beta".into();
+    assert!(!p.reconcile_comp_tier());
+    assert_eq!(p.tier.as_deref(), Some("A"));
+    // A source whose results lack the tier also clears it.
+    p.tier = Some("S".into());
+    p.query.clear();
+    p.comp_source = Some(Source::Experimental);
+    assert!(p.reconcile_comp_tier());
+    assert_eq!(p.tier, None);
 }
