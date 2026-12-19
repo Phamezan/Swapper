@@ -337,6 +337,7 @@ mod tests {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         }
     }
 
@@ -422,6 +423,7 @@ mod tests {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         canvas.comp_tabs(CompTab::Items).unwrap();
         let items = canvas.hits.iter().find(|(_, a)| *a == Action::CompTabTo(CompTab::Items)).unwrap().0;

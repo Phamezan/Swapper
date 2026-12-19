@@ -1011,6 +1011,7 @@ fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         canvas.draw().unwrap();
         let mut input = Input::default();
@@ -1215,30 +1216,33 @@ fn folded_overlay_hits_only_real_controls() {
         surface.tft_text = Some(Type::new().unwrap());
         let mut input = Input::default();
         paint_panel(paint::Target::Gdi(&surface), p, &mut input, &l).unwrap();
-        let region = hit_region(p, &l, &input.hits);
-        let hit = move |x: i32, y: i32| {
-            region.iter().any(|&[rx, ry, rw, rh]| x >= rx && x < rx + rw && y >= ry && y < ry + rh)
-        };
-        let px = move |x: i32| ((x + l.offset) as f32 * l.scale).round() as i32;
-        let py = move |y: i32| (y as f32 * l.scale).round() as i32;
-        (input.hits, hit, px, py)
+        let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
+        (input.hits, region, l)
     };
 
-    let (hits, hit, px, py) = layout_and_hits(&p);
+    fn px(l: &Layout, x: i32) -> i32 { ((x + l.offset) as f32 * l.scale).round() as i32 }
+    fn py(l: &Layout, y: i32) -> i32 { (y as f32 * l.scale).round() as i32 }
+    let (hits, region, l) = layout_and_hits(&p);
     let button = hits
         .iter()
         .find(|(_, a)| *a == Action::Open(Tab::Plan))
         .map(|(b, _)| *b)
         .expect("folded Open planner button");
     assert!(button[2] < WIDTH / 2, "button must be sized to its label: {button:?}");
-    assert!(hit(px(button[0] + button[2] / 2), py(button[1] + button[3] / 2)), "button center is a hit");
+    let bx = button[0] + button[2] / 2;
+    let by = button[1] + button[3] / 2;
+    assert!(region_contains(&region, px(&l, bx), py(&l, by)), "button center is a hit");
+    let screen = POINT { x: l.window.x + px(&l, bx), y: l.window.y + py(&l, by) };
+    assert!(screen_point_in_region(&region, &l, screen), "button center is not click-through");
     for (x, y) in [(300, 64), (230, 80), (380, 80), (250, 55)] {
-        assert!(!hit(px(x), py(y)), "folded empty space at ({x},{y}) must pass through");
+        assert!(!region_contains(&region, px(&l, x), py(&l, y)), "folded empty space at ({x},{y}) must pass through");
+        let pt = POINT { x: l.window.x + px(&l, x), y: l.window.y + py(&l, y) };
+        assert!(!screen_point_in_region(&region, &l, pt), "folded gap at ({x},{y}) must be click-through");
     }
     // Drag bar, brand socket and shrink-to-puck button keep working.
-    assert!(hit(px(200), py(20)));
-    assert!(hit(px(20), py(20)));
-    assert!(hit(px(405), py(64)));
+    assert!(region_contains(&region, px(&l, 200), py(&l, 20)));
+    assert!(region_contains(&region, px(&l, 20), py(&l, 20)));
+    assert!(region_contains(&region, px(&l, 405), py(&l, 64)));
 
     // The pinned folded bar hits its unit and carousel items, not the gaps.
     p.units.push(crate::tft::model::Unit {
@@ -1247,15 +1251,70 @@ fn folded_overlay_hits_only_real_controls() {
         stars: None,
         board_index: None,
     });
-    let (hits, hit, px, py) = layout_and_hits(&p);
+    let (hits, region, l) = layout_and_hits(&p);
     let unit = hits
         .iter()
         .find(|(_, a)| *a == Action::Open(Tab::Plan))
         .map(|(b, _)| *b)
         .expect("pinned folded unit");
     assert!(unit[2] <= 42, "pinned fold must not register the whole strip: {unit:?}");
-    assert!(hit(px(unit[0] + unit[2] / 2), py(unit[1] + unit[3] / 2)));
-    assert!(!hit(px(300), py(80)));
+    let ux = unit[0] + unit[2] / 2;
+    let uy = unit[1] + unit[3] / 2;
+    assert!(region_contains(&region, px(&l, ux), py(&l, uy)));
+    assert!(!region_contains(&region, px(&l, 300), py(&l, 80)));
+}
+
+#[test]
+fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
+    let mut input = Input::default();
+    input.hits = vec![
+        ([10, 100, 180, 220], Action::Pin("a".into())),
+        ([10, 100, 400, 320], Action::Pin("b".into())),
+    ];
+    let flyout = Flyout {
+        trigger: [10, 100, 180, 220],
+        rect: [196, 100, 320, 246],
+        action: Action::Pin("a".into()),
+    };
+    input.flyout = Some(flyout.clone());
+    // Over the flyout, even where tile B is underneath.
+    assert_eq!(input.resolve_at(300, 150).1, Some(Action::Pin("a".into())));
+    // Cross the 6px gap between trigger and flyout.
+    assert_eq!(input.resolve_at(193, 150).1, Some(Action::Pin("a".into())));
+    // Outside the flyout and gap, the underlying tile is still reachable.
+    assert_eq!(input.resolve_at(20, 300).1, Some(Action::Pin("b".into())));
+    // Clicks use the same priority and the flyout belongs to the hit region.
+    let p = Panel::default();
+    let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    let click_x = ((196 + l.offset + 10) as f32 * l.scale) as i32;
+    let click_y = (110.0 * l.scale) as i32;
+    assert_eq!(input.click_at(&l, click_x, click_y), Some(Action::Pin("a".into())));
+    let region = hit_region(&p, &l, &input.hits, Some(&flyout));
+    let px = |n: i32| (n as f32 * l.scale).round() as i32;
+    let py = |n: i32| (n as f32 * l.scale).round() as i32;
+    assert!(region_contains(&region, px(l.offset + 480), py(150)), "flyout gutter is clickable");
+    assert!(!region_contains(&hit_region(&p, &l, &input.hits, None), px(l.offset + 480), py(150)));
+}
+
+#[test]
+fn click_dispatch_uses_the_painted_layout_snapshot() {
+    let mut input = Input::default();
+    input.hits = vec![([100, 40, 80, 30], Action::Detail("x".into()))];
+    let mut painted = layout_on_mode(GAME, &Panel::default(), false, |_, _| Some(GAME));
+    painted.scale = 1.0;
+    painted.offset = 0;
+    let mut fresh = painted;
+    fresh.scale = 2.0;
+    assert_eq!(input.click_at(&painted, 140, 55), Some(Action::Detail("x".into())));
+    assert_eq!(input.click_at(&fresh, 140, 55), None, "a fresh layout would miss the painted control");
+
+    let fake = std::ptr::null_mut::<std::ffi::c_void>();
+    set_painted(fake, painted, vec![[100, 40, 80, 30]]);
+    let snapshot = painted_for(fake).expect("painted snapshot");
+    assert_eq!(snapshot.layout, painted);
+    assert_eq!(input.click_at(&snapshot.layout, 140, 55), Some(Action::Detail("x".into())));
+    clear_painted(fake);
+    assert!(painted_for(fake).is_none());
 }
 
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
@@ -2632,6 +2691,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         canvas.draw().unwrap();
 
@@ -2701,6 +2761,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         clip_y: None,
         hover: None,
         drag: None,
+        flyout: None,
     };
     canvas.draw().unwrap();
     for ([x, y, w, h], action) in &canvas.hits {
@@ -2751,6 +2812,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         let (heights, content_h) = canvas.prismatic_measure(sheet).unwrap();
         assert_eq!(heights.len(), 5);
@@ -2789,6 +2851,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         bottom_canvas.draw().unwrap();
         let (thumb, bottom_limit) = bottom_canvas.scrollbar.expect("scrollbar at bottom");
@@ -2865,6 +2928,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         let (heights, content_h) = c0.prismatic_measure(sheet).unwrap();
         c0.draw().unwrap();
@@ -2884,6 +2948,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             clip_y: None,
             hover: None,
             drag: None,
+            flyout: None,
         };
         c1.draw().unwrap();
         let last_hdr = c1
@@ -3317,6 +3382,7 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
             hover: None,
             drag: None,
             clip_y: None,
+            flyout: None,
         };
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
@@ -3635,6 +3701,7 @@ fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
             hover: None,
             drag: None,
             clip_y: None,
+            flyout: None,
         };
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {

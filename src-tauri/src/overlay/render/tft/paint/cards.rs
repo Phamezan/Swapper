@@ -121,6 +121,31 @@ pub(super) fn flyout(trigger: Box2, panel: i32, height: i32, offset: i32, gutter
     [x.clamp(min_x, max_x), y.clamp(2, max_y), w, h]
 }
 
+/// The trigger rect of a selected (sticky) detail card in the current layout.
+pub(super) fn detail_trigger(hits: &[Hit], id: &str) -> Option<Box2> {
+    hits.iter().find(|(_, a)| matches!(a, Detail(d) if d == id)).map(|(b, _)| *b)
+}
+
+fn card_trigger(anchor: Option<Box2>, detail: Option<&str>, hits: &[Hit], width: i32) -> Box2 {
+    anchor
+        .or_else(|| detail.and_then(|id| detail_trigger(hits, id)))
+        .unwrap_or([width - 20, 90, 20, 20])
+}
+
+#[test]
+fn selected_detail_keeps_its_trigger_rect() {
+    let hits = vec![
+        ([10, 20, 80, 30], Detail("a".into())),
+        ([10, 60, 80, 30], Detail("b".into())),
+    ];
+    assert_eq!(detail_trigger(&hits, "b"), Some([10, 60, 80, 30]));
+    assert_eq!(detail_trigger(&hits, "missing"), None);
+    // A sticky detail resolves its current hit instead of the right-edge fallback.
+    assert_eq!(card_trigger(None, Some("b"), &hits, WIDTH), [10, 60, 80, 30]);
+    assert_eq!(card_trigger(None, Some("missing"), &hits, WIDTH), [WIDTH - 20, 90, 20, 20]);
+    assert_eq!(card_trigger(Some([1, 2, 3, 4]), Some("b"), &hits, WIDTH), [1, 2, 3, 4]);
+}
+
 #[test]
 fn flyouts_open_beside_the_trigger_flip_and_clamp() {
     // Opens right next to the trigger, over the panel instead of at the edge.
@@ -185,13 +210,25 @@ impl Canvas<'_> {
             .map_err(|e| e.to_string())
     }
 
+    fn record_flyout(&mut self, trigger: Box2, rect: Box2, action: Option<Action>) {
+        if let Some(action) = action {
+            self.flyout = Some(Flyout { trigger, rect, action });
+        }
+    }
+
     pub(super) fn card(&mut self) -> Result<(), String> {
         if self.rank_modal() { return Ok(()); }
         let p = self.panel;
         if p.tab == Tab::Items && p.item_page_open() && !matches!(self.hover, Some(HoverUser(_))) {
             return Ok(());
         }
-        let trigger = self.anchor().map_or([p.width() - 20, 90, 20, 20], |(b, _)| *b);
+        let trigger = card_trigger(
+            self.anchor().map(|(b, _)| *b),
+            p.detail.as_deref(),
+            &self.hits,
+            p.width(),
+        );
+        let origin = self.hover.clone().or_else(|| p.detail.as_ref().map(|id| Detail(id.clone())));
         let place = |w, h| flyout(trigger, p.width(), self.height, self.offset, self.gutter, w, h);
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
@@ -201,6 +238,7 @@ impl Canvas<'_> {
             let b = place(w, 10 + sources.len() as i32 * 18);
             let [x,y,_,_] = b;
             self.popover(b, WELL, LINE)?;
+            self.record_flyout(trigger, b, origin.clone());
             self.fill([x+8,y,w-16,2], SAGE)?;
             for (j, line) in sources.iter().enumerate() {
                 self.label([x+6,y+5+j as i32*18,w-12,18], line, 12, INK, true)?;
@@ -209,21 +247,29 @@ impl Canvas<'_> {
         }
         if let Some(Kind(Some(i))) = self.hover {
             if let Some(name) = reference::kind_labels(p.tab).get(i as usize) {
-                self.popover(place(110, 34), WELL, LINE)?;
-                return self.label(place(110, 34), name, 14, INK, true);
+                let b = place(110, 34);
+                self.popover(b, WELL, LINE)?;
+                self.record_flyout(trigger, b, origin.clone());
+                return self.label(b, name, 14, INK, true);
             }
         }
         if let Some(Provider(s)) = self.hover {
-            self.popover(place(134, 34), WELL, LINE)?;
-            return self.label(place(134, 34), source(s), 14, INK, true);
+            let b = place(134, 34);
+            self.popover(b, WELL, LINE)?;
+            self.record_flyout(trigger, b, origin.clone());
+            return self.label(b, source(s), 14, INK, true);
         }
         if let Some(Family(family)) = self.hover {
-            self.popover(place(120, 34), WELL, LINE)?;
-            return self.label(place(120, 34), family.label(), 14, INK, true);
+            let b = place(120, 34);
+            self.popover(b, WELL, LINE)?;
+            self.record_flyout(trigger, b, origin.clone());
+            return self.label(b, family.label(), 14, INK, true);
         }
         if matches!(self.hover, Some(ItemStart(_))) {
-            self.popover(place(110, 34), WELL, LINE)?;
-            return self.label(place(110, 34), "Item start", 14, INK, true);
+            let b = place(110, 34);
+            self.popover(b, WELL, LINE)?;
+            self.record_flyout(trigger, b, origin.clone());
+            return self.label(b, "Item start", 14, INK, true);
         }
         let Some(catalog) = &p.catalog else {
             return Ok(());
@@ -234,8 +280,10 @@ impl Canvas<'_> {
                 let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                     return Ok(());
                 };
-                let [x,y,_,_] = place(320,246);
-                self.popover([x, y, 320, 246], RAIL, LINE)?;
+                let b = place(320, 246);
+                let [x,y,_,_] = b;
+                self.popover(b, RAIL, LINE)?;
+                self.record_flyout(trigger, b, origin.clone());
                 let tier = reference::tone(c.tier.as_deref().unwrap_or("X"));
                 self.wash([x+3, y+3, 314, 35], (tier & 0xffffff) | 0x50000000, 0, true)?;
                 self.fill([x+8, y, 304, 2], tier)?;
@@ -255,9 +303,11 @@ impl Canvas<'_> {
                 return Ok(());
             }
             Some(Overview(all)) => {
-                self.popover(place(110, 34), WELL, LINE)?;
+                let b = place(110, 34);
+                self.popover(b, WELL, LINE)?;
+                self.record_flyout(trigger, b, origin.clone());
                 return self.label(
-                    place(110, 34),
+                    b,
                     match (*all, p.tab) {
                         (false, _) => "List",
                         (_, Tab::Augments) => "All augments",
@@ -405,8 +455,10 @@ impl Canvas<'_> {
             let tier = rating(p.augment_source());
             lines.truncate(((self.height - 126) / 20) as usize);
             let h = 122 + lines.len() as i32 * 20;
-            let [x,y,_,_] = place(320,h);
-            self.popover([x, y, 320, h], RAISED, LINE)?;
+            let b = place(320, h);
+            let [x,y,_,_] = b;
+            self.popover(b, RAISED, LINE)?;
+            self.record_flyout(trigger, b, origin.clone());
             self.rarity([x+8, y, 304, 3], kind)?;
             self.icon([x+14, y+15, 36, 36], id)?;
             self.label([x+60, y+10, 248, 24], &asset.name, 16, INK, false)?;
@@ -488,8 +540,10 @@ impl Canvas<'_> {
         let base = item_card_base_height(meta_height, callout, items_h, users_view, !hint.is_empty());
         lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
-        let [x,y,_,_] = place(320,h);
-        self.popover([x, y, 320, h], RAISED, LINE)?;
+        let b = place(320, h);
+        let [x,y,_,_] = b;
+        self.popover(b, RAISED, LINE)?;
+        self.record_flyout(trigger, b, origin.clone());
         let mut top = y + 51;
         if let Some(header) = &item_header {
             self.draw_item_header(x, y, id, 296, header, &lines)?;
@@ -564,7 +618,7 @@ impl Canvas<'_> {
             let title = if placed.is_some() { "Equipped items" } else if champion.is_some() { "Best items" } else { "Components" };
             self.fill([x+12,top+3,296,1], LINE)?;
             self.text([x+12,top+6,296,20], title, 12, true, MUTED, false)?;
-            // The flyout is click-through. Item names must be readable without leaving the source.
+            // The flyout keeps its trigger active and blocks hits beneath it.
             for (i, item) in gear.iter().take(3).enumerate() {
                 let row = top+26+i as i32*30;
                 self.icon([x+12,row+2,26,26], item)?;
