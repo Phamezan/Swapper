@@ -552,6 +552,20 @@ impl<'a> Canvas<'a> {
                 self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
                 self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
+            Explore(stats::Edit::Stars(..)) | Explore(stats::Edit::LevelStep(..)) => {
+                let p = self.panel;
+                let label = "Click: exact · again: minimum · again: any";
+                let tip_w = 280;
+                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
+                let y = if anchor[1] < BAR {
+                    BAR + 4
+                } else {
+                    (anchor[1] - 30).max(4)
+                };
+                self.flush()?;
+                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
+                self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
+            }
             _ => Ok(()),
         }
     }
@@ -729,9 +743,9 @@ impl<'a> Canvas<'a> {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items => "Find item",
-            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait or item",
+            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait, item or level",
             Tab::Explorer => match &p.stats.picker {
-                Some(stats::Picker::Add) => "Find a unit, trait or item",
+                Some(stats::Picker::Add) => "Find a unit, trait, item or level",
                 Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
                 Some(stats::Picker::Item(_)) => "Find item",
                 None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {

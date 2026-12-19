@@ -158,13 +158,52 @@ pub(super) fn dim_color(color: u32) -> u32 {
 pub(super) const MAX_UNITS: usize = 5;
 pub(super) const MAX_ITEMS: usize = 3;
 pub(super) const MAX_EXCLUSIONS: usize = 6;
+pub(super) const MAX_STARS: u8 = 4;
+pub(super) const MAX_LEVEL: u8 = 11;
+/// MetaTFT's level filter, as in `LEVELS` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) const LEVELS: [u8; 6] = [5, 6, 7, 8, 9, 10];
 const BREAKPOINTS_CAP: u8 = 8;
+
+/// One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Step {
+    pub at: u8,
+    pub up: bool,
+}
+
+impl Step {
+    pub fn exact(at: u8) -> Self {
+        Self { at, up: false }
+    }
+}
+
+/// Clicking a ladder step: exactly this, then this or more, then any.
+/// Mirrors `nextStep` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn next_step(current: Option<Step>, at: u8) -> Option<Step> {
+    if current.is_none_or(|step| step.at != at) {
+        Some(Step::exact(at))
+    } else if current.is_some_and(|step| step.up) {
+        None
+    } else {
+        Some(Step { at, up: true })
+    }
+}
+
+/// The steps a ladder asks for: exactly `at`, or `at..=top` when `up`.
+/// Mirrors `steps` in `src/full-app/tft/explorerQuery.ts`.
+fn steps_upto(step: Step, top: u8) -> Vec<u8> {
+    if step.up {
+        (step.at..=top.max(step.at)).collect()
+    } else {
+        vec![step.at]
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct UnitTerm {
     pub id: String,
-    /// `None` means any star level; `Some(1..=3)` filters to that exact star level.
-    pub stars: Option<u8>,
+    /// `None` means any star level; `Some` filters to that star level, or that one and above.
+    pub stars: Option<Step>,
     /// True restricts to 3-item boards for this unit (default true for the first unit).
     pub full: bool,
     /// Items held by this specific unit (up to 3; duplicates mean multiple copies).
@@ -175,7 +214,7 @@ impl UnitTerm {
     pub fn new(id: String, stars: Option<u8>, full: bool) -> Self {
         Self {
             id,
-            stars,
+            stars: stars.map(Step::exact),
             full,
             items: vec![],
         }
@@ -211,7 +250,18 @@ pub(super) enum View {
     Holders,
     /// Which units are on the boards, the React explorer's Units view.
     Units,
+    /// Trait breakpoints across matching boards, the React explorer's Traits view.
+    Traits,
+    /// Board levels across matching boards, the React explorer's Levels view.
+    Levels,
     Teams,
+}
+
+impl View {
+    /// Whether the view's rows name catalog units, as in `rowSubject` in `src/full-app/tft/explorerQuery.ts`.
+    pub fn is_unit_view(self) -> bool {
+        matches!(self, Self::Units | Self::Holders)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,6 +309,11 @@ pub(super) enum Edit {
     /// The breakpoint number, counted from 1; `None` is any level.
     AddTrait(String, Option<u8>),
     RemoveTrait(usize),
+    /// A level query, as in `levelTerm` in `src/full-app/tft/explorerQuery.ts`.
+    AddLevel(u8),
+    /// Cycles a level term through exact, that level or more, then any.
+    LevelStep(u8),
+    RemoveLevel,
     AddBoardItem(String),
     RemoveBoardItem(usize),
     AssignBoardItemsToUnit(String),
@@ -278,6 +333,8 @@ pub(super) struct Question {
     pub board_items: Vec<String>,
     /// Trait id and breakpoint, as in [`Edit::AddTrait`].
     pub traits: Vec<(String, Option<u8>)>,
+    /// Board level term; there is one at most, as `putTerm` replaces the `level` term.
+    pub level: Option<Step>,
     pub exclusions: Vec<Exclusion>,
     pub rank: Rank,
     pub days: u8,
@@ -293,6 +350,7 @@ impl Default for Question {
             active: 0,
             board_items: vec![],
             traits: vec![],
+            level: None,
             exclusions: vec![],
             rank: Rank::DiamondPlus,
             days: 3,
@@ -312,7 +370,7 @@ impl Question {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.units.is_empty() && self.board_items.is_empty() && self.traits.is_empty()
+        self.units.is_empty() && self.board_items.is_empty() && self.traits.is_empty() && self.level.is_none()
     }
 
     pub fn active_unit(&self) -> Option<&UnitTerm> {
@@ -345,13 +403,16 @@ impl Question {
                     _ => "units_unique".into(),
                 },
                 View::Units => "units_unique".into(),
+                View::Traits => "traits".into(),
+                View::Levels => "level".into(),
                 View::Teams => "total".into(),
             }
         };
-        let mut params = vec![
-            ("days".into(), self.days.to_string()),
-            ("rank".into(), self.rank.param().into()),
-        ];
+        let mut params = vec![("days".into(), self.days.to_string())];
+        // Mirrors `rankParam` in explorerQuery.ts: All ranks omits the rank filter.
+        if self.rank != Rank::All {
+            params.push(("rank".into(), self.rank.param().into()));
+        }
         if let Some(p) = &self.patch {
             params.push(("patch".into(), p.patch.clone()));
             params.push(("b_patch".into(), p.b_patch.clone()));
@@ -361,14 +422,16 @@ impl Question {
             if u.stars.is_none() && !u.full && u.items.is_empty() {
                 params.push(("unit_unique".into(), unit));
             } else {
-                let stars = u
-                    .stars
-                    .map_or_else(|| ".*".into(), |n| n.to_string());
                 let slots = if u.full { "3" } else { ".*" };
-                params.push((
-                    "unit_tier_numitems_unique".into(),
-                    format!("{unit}_{stars}_{slots}"),
-                ));
+                let tiers = match u.stars {
+                    Some(step) => steps_upto(step, MAX_STARS)
+                        .into_iter()
+                        .map(|star| format!("{unit}_{star}_{slots}"))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    None => format!("{unit}_.*_{slots}"),
+                };
+                params.push(("unit_tier_numitems_unique".into(), tiers));
                 for (i, id) in u.items.iter().enumerate() {
                     if !u.items[..i].contains(id) {
                         params.push((
@@ -388,6 +451,14 @@ impl Question {
                 .collect::<Vec<_>>()
                 .join(",");
             params.push(("trait".into(), levels));
+        }
+        if let Some(step) = self.level {
+            let levels = steps_upto(step, MAX_LEVEL)
+                .into_iter()
+                .map(|lvl| lvl.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            params.push(("level".into(), levels));
         }
         for ex in &self.exclusions {
             if ex.is_unit {
@@ -418,6 +489,15 @@ impl Question {
                 .iter()
                 .any(|e| !e.is_unit && e.id == id && e.on_unit.as_deref() == owner)
         };
+        // Mirrors `rowSubject` in `src/full-app/tft/explorerQuery.ts`.
+        if self.view == View::Traits {
+            return key.rsplit_once('_').and_then(|(id, n)| {
+                n.parse::<u8>().ok().map(|_| (vec![id.to_owned()], 1))
+            });
+        }
+        if self.view == View::Levels {
+            return key.parse::<u8>().ok().map(|_| (vec![key.to_owned()], 1));
+        }
         let key = if self.is_holders_view() {
             key.split_once('&')?.0
         } else if self.view == View::Units {
@@ -528,7 +608,7 @@ impl Explorer {
             Edit::AddUnit(id, stars) => {
                 if let Some(pos) = q.units.iter().position(|u| u.id == id) {
                     if let Some(s) = stars {
-                        q.units[pos].stars = Some(s);
+                        q.units[pos].stars = Some(Step::exact(s));
                     }
                     q.active = pos;
                 } else if q.units.len() < MAX_UNITS {
@@ -611,7 +691,8 @@ impl Explorer {
             }
             Edit::Stars(idx, n) => {
                 if let Some(u) = q.units.get_mut(idx) {
-                    u.stars = if u.stars == Some(n) { None } else { Some(n) };
+                    // Exact star -> that star or more -> any, as `StarSteps`/`nextStep` in explorerQuery.ts.
+                    u.stars = next_step(u.stars, n);
                 } else {
                     return;
                 }
@@ -711,7 +792,7 @@ impl Explorer {
                     Some(term) => term.1 = at,
                     None => q.traits.push((id, at)),
                 }
-                if q.units.is_empty() {
+                if q.units.is_empty() && !matches!(q.view, View::Traits | View::Levels) {
                     q.view = View::Units;
                 }
             }
@@ -719,6 +800,18 @@ impl Explorer {
                 if idx < q.traits.len() {
                     q.traits.remove(idx);
                 }
+            }
+            Edit::AddLevel(at) => {
+                q.level = Some(Step::exact(at));
+                if q.units.is_empty() && !matches!(q.view, View::Traits | View::Levels) {
+                    q.view = View::Units;
+                }
+            }
+            Edit::LevelStep(at) => {
+                q.level = next_step(q.level, at);
+            }
+            Edit::RemoveLevel => {
+                q.level = None;
             }
             Edit::AddBoardItem(id) => {
                 q.exclusions.retain(|e| e.is_unit || e.on_unit.is_some() || e.id != id);
@@ -849,6 +942,8 @@ pub(super) enum Verdict {
 pub(super) struct Entry {
     pub ids: Vec<String>,
     pub copy: usize,
+    /// Trait breakpoint or board level for the Traits/Levels views.
+    pub at: Option<u8>,
     pub games: u64,
     pub avg: f64,
     pub rest: Option<f64>,
@@ -900,7 +995,14 @@ impl Report {
             .rows
             .into_iter()
             .filter_map(|row| {
-                let (ids, copy) = q.subjects(row.key.as_deref()?)?;
+                let key = row.key.as_deref()?;
+                let (ids, copy) = q.subjects(key)?;
+                // Traits keys end in `_<step>`, levels are the level number, as `rowSubject` in explorerQuery.ts.
+                let at = match q.view {
+                    View::Traits => key.rsplit_once('_').and_then(|(_, n)| n.parse::<u8>().ok()),
+                    View::Levels => key.parse::<u8>().ok(),
+                    _ => None,
+                };
                 let (n, a, v) = summary(&row.places);
                 if n == 0 || games == 0 {
                     return None;
@@ -924,6 +1026,7 @@ impl Report {
                 Some(Entry {
                     ids,
                     copy,
+                    at,
                     games: n,
                     avg: a,
                     rest,
@@ -1054,6 +1157,7 @@ pub(super) enum SearchKind {
     Unit,
     Trait,
     Item,
+    Level,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -1143,18 +1247,61 @@ pub(super) fn is_searchable_item(id: &str) -> bool {
         || id.contains("CHANGEME"))
 }
 
+/// Traits whose only step is one unit say no more than that unit does.
+/// Mirrors `isOwnTrait` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn is_own_trait(catalog: &crate::tft::model::Catalog, id: &str) -> bool {
+    catalog.trait_breakpoints.get(id).is_some_and(|needs| needs.len() == 1 && needs[0] == 1)
+}
+
+/// `level 8`, `lvl 8` or `lv8` names a level query, as in `searchTerms` in explorerQuery.ts.
+fn level_query(text: &str) -> Option<u8> {
+    let rest = text
+        .strip_prefix("level")
+        .or_else(|| text.strip_prefix("lvl"))
+        .or_else(|| text.strip_prefix("lv"))?;
+    let digits = rest.strip_prefix(' ').unwrap_or(rest);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
 /// Same rules as `searchTerms` in `src/full-app/tft/explorerQuery.ts`: `kayle 2` is a 2-star Kayle,
 /// `4 jug` is 4 Juggernaut, `4` alone is every trait at 4.
 pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) -> Vec<SearchHit> {
     let text = plain_words(raw);
-    let number = text.split(' ').find(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()));
-    let query = text.split(' ').filter(|w| Some(*w) != number).collect::<Vec<_>>().join(" ");
+    let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
+    if let Some(at) = level_query(&words.join(" ")) {
+        if LEVELS.contains(&at) {
+            return vec![SearchHit {
+                kind: SearchKind::Level,
+                id: "level".into(),
+                name: format!("Level {at}"),
+                at: Some(at),
+            }];
+        }
+    }
+    let number = words.iter().copied().find(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()));
+    let query = words.iter().copied().filter(|w| Some(*w) != number).collect::<Vec<_>>().join(" ");
     if query.is_empty() && number.is_none() {
         return vec![];
     }
     let is_count = |need: u8| number.is_some_and(|n| n.parse() == Ok(need));
     let stars = (1..=3).find(|&s| is_count(s));
     let mut hits: Vec<(u8, SearchHit)> = Vec::new();
+    if query.is_empty() {
+        if let Some(value) = number.and_then(|n| n.parse::<u8>().ok()).filter(|n| LEVELS.contains(n)) {
+            hits.push((
+                0,
+                SearchHit {
+                    kind: SearchKind::Level,
+                    id: "level".into(),
+                    name: format!("Level {value}"),
+                    at: Some(value),
+                },
+            ));
+        }
+    }
     for (id, asset) in &catalog.assets.champions {
         if !catalog.shop_champion(id) {
             continue;
@@ -1173,8 +1320,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
     }
     for (id, asset) in &catalog.assets.traits {
         let breakpoints = catalog.trait_breakpoints.get(id);
-        let is_own = breakpoints.is_some_and(|b| b.len() == 1 && b[0] == 1);
-        if is_own || !breakpoints.is_some_and(|b| b.iter().any(|&v| v > 0)) {
+        if is_own_trait(catalog, id) || !breakpoints.is_some_and(|b| b.iter().any(|&v| v > 0)) {
             continue;
         }
         let rank = if query.is_empty() { Some(0) } else { match_rank(&asset.name, &query) };
@@ -1231,6 +1377,32 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
             .then_with(|| a.name.cmp(&b.name))
     });
     hits.into_iter().map(|(_, hit)| hit).collect()
+}
+
+/// Items for the slot picker, with the same alias matching as `searchTerms` in explorerQuery.ts.
+/// Mirrors the app's `ItemPicker` search (`TftExplorerQuestion.tsx`).
+pub(super) fn picker_items(catalog: &crate::tft::model::Catalog, raw: &str) -> Vec<String> {
+    if raw.trim().is_empty() {
+        let mut list: Vec<String> = catalog
+            .assets
+            .items
+            .keys()
+            .filter(|id| is_searchable_item(id))
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| {
+            let a_name = catalog.assets.items.get(a).map_or(a.as_str(), |asset| asset.name.as_str());
+            let b_name = catalog.assets.items.get(b).map_or(b.as_str(), |asset| asset.name.as_str());
+            a_name.cmp(b_name)
+        });
+        list
+    } else {
+        search_catalog(catalog, raw)
+            .into_iter()
+            .filter(|hit| hit.kind == SearchKind::Item)
+            .map(|hit| hit.id)
+            .collect()
+    }
 }
 
 /// Comps from the four guide sources whose final board contains every unit in `units`.
@@ -1410,7 +1582,7 @@ fn per_unit_items_and_stars_respect_unit_pairs() {
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddUnit("DA_Sona19".into(), None));
     assert_eq!(s.question.units.len(), 2);
-    assert_eq!(s.question.units[0].stars, Some(2));
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));
     assert!(s.question.units[0].full);
     assert_eq!(s.question.units[1].stars, None);
     assert!(!s.question.units[1].full);
@@ -1450,7 +1622,14 @@ fn per_unit_items_and_stars_respect_unit_pairs() {
     s.edit(Edit::View(View::Builds));
     assert_eq!(s.question.request(false).path, "unit_builds/DA_Sona19");
 
-    // Clicking active star toggles it back to None (any star level).
+    // Clicking the active star goes from exact to that star or more, then back to None.
+    s.edit(Edit::Stars(1, 3));
+    assert_eq!(s.question.units[1].stars, Some(Step { at: 3, up: true }));
+    let params = s.question.request(true).params;
+    assert!(params.contains(&(
+        "unit_tier_numitems_unique".into(),
+        "DA_Sona19-1_3_.*,DA_Sona19-1_4_.*".into(),
+    )));
     s.edit(Edit::Stars(1, 3));
     assert_eq!(s.question.units[1].stars, None);
     let params = s.question.request(true).params;
@@ -1544,6 +1723,65 @@ fn start_from_item_or_trait_and_assign_holder() {
 }
 
 #[test]
+fn level_queries_and_trait_level_views_match_the_react_explorer() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddLevel(8));
+    assert!(!s.question.is_empty());
+    assert_eq!(s.question.view, View::Units);
+    assert!(s.question.request(true).params.contains(&("level".into(), "8".into())));
+    s.edit(Edit::LevelStep(8));
+    assert!(s.question.request(true).params.contains(&("level".into(), "8,9,10,11".into())));
+    s.edit(Edit::LevelStep(8));
+    assert_eq!(s.question.level, None);
+    assert!(s.question.is_empty());
+    s.edit(Edit::AddLevel(7));
+    s.edit(Edit::View(View::Levels));
+    s.edit(Edit::Rank(Rank::All));
+    let level_params = s.question.request(false).params;
+    assert_eq!(s.question.request(false).path, "level");
+    assert!(!level_params.iter().any(|(key, _)| key == "rank"));
+
+    let mut q = Question::for_unit("DA_Kayle19", Some(2));
+    q.rank = Rank::PlatinumPlus;
+    q.view = View::Traits;
+    assert_eq!(q.request(false).path, "traits");
+    let traits = fixture(&q);
+    let arcanist = traits
+        .rows
+        .iter()
+        .find(|row| row.ids.first().map(String::as_str) == Some("DA_Arcanist19"))
+        .expect("Arcanist row");
+    assert_eq!(arcanist.at, Some(1));
+    assert_eq!(q.subjects("DA_Arcanist19_2").unwrap().0, ["DA_Arcanist19"]);
+    assert!(q.subjects("DA_Arcanist19").is_none());
+
+    q.view = View::Levels;
+    let levels = fixture(&q);
+    let eight = levels
+        .rows
+        .iter()
+        .find(|row| row.ids.first().map(String::as_str) == Some("8"))
+        .expect("Level 8 row");
+    assert_eq!(eight.at, Some(8));
+    assert_eq!(q.subjects("8").unwrap().0, ["8"]);
+    assert!(q.subjects("eight").is_none());
+}
+
+#[test]
+fn minimum_star_filter_asks_for_that_star_and_above() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.edit(Edit::Stars(0, 2));
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: true }));
+    assert!(s.question.request(true).params.contains(&(
+        "unit_tier_numitems_unique".into(),
+        "DA_Kayle19-1_2_3,DA_Kayle19-1_3_3,DA_Kayle19-1_4_3".into(),
+    )));
+    s.edit(Edit::Stars(0, 2));
+    assert_eq!(s.question.units[0].stars, None);
+}
+
+#[test]
 fn search_catalog_finds_units_traits_and_items() {
     let catalog: crate::tft::model::Catalog = serde_json::from_value(serde_json::json!({
         "assets": {
@@ -1574,6 +1812,21 @@ fn search_catalog_finds_units_traits_and_items() {
     assert_eq!(search_catalog(&catalog, "jg")[0].kind, SearchKind::Item);
     assert_eq!(search_catalog(&catalog, "jg")[0].id, "DA_JeweledGauntlet");
     assert!(search_catalog(&catalog, "sword").is_empty());
+
+    // Level queries, bare or with a keyword, as in explorerQuery.ts.
+    for text in ["level 8", "lvl 8", "lv8"] {
+        let hits = search_catalog(&catalog, text);
+        let hit = &hits[0];
+        assert_eq!((hit.kind, hit.id.as_str(), hit.name.as_str(), hit.at), (SearchKind::Level, "level", "Level 8", Some(8)), "{text}");
+    }
+    assert!(search_catalog(&catalog, "level 4").is_empty());
+    assert!(search_catalog(&catalog, "99").is_empty());
+    let eight = search_catalog(&catalog, "8");
+    assert_eq!((eight[0].kind, eight[0].at), (SearchKind::Level, Some(8)));
+    assert!(eight.iter().skip(1).all(|hit| hit.kind == SearchKind::Trait));
+    // The slot picker shares the main search's aliases.
+    assert_eq!(picker_items(&catalog, "jg"), ["DA_JeweledGauntlet"]);
+    assert_eq!(picker_items(&catalog, ""), ["DA_JeweledGauntlet"]);
 
     // The plain trait first, then one row per breakpoint.
     let rows: Vec<_> = search_catalog(&catalog, "juggernaut").into_iter().map(|h| (h.name, h.at)).collect();
@@ -1673,6 +1926,13 @@ fn rank_and_days_params_and_session_memory() {
     let params = s.question.request(true).params;
     assert_eq!(params[0], ("days".into(), "7".into()));
     assert_eq!(params[1], ("rank".into(), "MASTER,GRANDMASTER,CHALLENGER".into()));
+
+    // All ranks omits the rank filter, as desktop `rankParam` does.
+    s.edit(Edit::Rank(Rank::All));
+    let all = s.question.request(true).params;
+    assert_eq!(all[0], ("days".into(), "7".into()));
+    assert!(!all.iter().any(|(key, _)| key == "rank"));
+    s.edit(Edit::Rank(Rank::MasterPlus));
 
     // Invalid days value is ignored.
     s.edit(Edit::Days(99));
@@ -1790,6 +2050,7 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     let row = |id: &str, avg: f64, rest: Option<f64>, change: Option<f64>, games: u64, verdict: Verdict| Entry {
         ids: vec![id.into()],
         copy: 1,
+        at: None,
         games,
         avg,
         rest,
@@ -1876,7 +2137,7 @@ fn replace_unit_keeps_equipment_and_remove_tracks_active_unit() {
     s.edit(Edit::ReplaceUnit(0, "b".into()));
     assert_eq!(s.question.units[0].id, "b");
     assert_eq!(s.question.units[0].items, ["x"]);
-    assert_eq!(s.question.units[0].stars, Some(2));
+    assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));
     assert!(s.question.units[0].full);
 
     let mut s = Explorer::default();
