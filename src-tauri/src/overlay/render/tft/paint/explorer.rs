@@ -435,17 +435,76 @@ impl Canvas<'_> {
             return self.empty(130);
         };
         let mut y = y;
-        self.button(
-            [172, 49, 66, 32],
-            "+ Add",
-            Explore(Edit::Pick(Picker::Add)),
-            s.picker == Some(Picker::Add),
-        )?;
-        if !s.history.is_empty() {
-            self.button([244, 49, 60, 32], "Undo", Explore(Edit::Undo), false)?;
+        // Top bar: Rank, Patch, Date, Board level, Board items (no Region, no Mode).
+        let filter_open = s.picker == Some(Picker::Filter);
+        let top_bar = [
+            ("Rank", 116, Explore(Edit::Pick(Picker::Filter)), q.rank.label().to_owned(), filter_open),
+            ("Patch", 80, Explore(Edit::Pick(Picker::Patch)), q.patch.as_ref().map_or_else(|| s.patches.first().map_or("Current".into(), |p| format!("{}{}", p.patch, p.b_patch)), |p| format!("{}{}", p.patch, p.b_patch)), s.picker == Some(Picker::Patch)),
+            ("Date", 80, Explore(Edit::Pick(Picker::Days)), format!("{}d", q.days), s.picker == Some(Picker::Days)),
+            ("Level", 90, Explore(Edit::Pick(Picker::Level)), q.level.map_or("Any".into(), |l| format!("{}{}", l.at, if l.up { "+" } else { "" })), s.picker == Some(Picker::Level)),
+            ("Board items", 90, Explore(Edit::Pick(Picker::BoardItems)), if q.board_items.is_empty() { "Any".into() } else { q.board_items.len().to_string() }, s.picker == Some(Picker::BoardItems)),
+        ];
+        let mut x = 2;
+        for (kind, w, action, value, on) in top_bar {
+            let b = [x, y, w, 28];
+            x += w + 6;
+            let hot = self.hit(b, action);
+            self.pane(b, 4, if hot { HOVER } else if on { WELL } else { BASE }, Some(if on { SAGE_BORDER } else { LINE }))?;
+            if kind == "Rank" {
+                self.rank_crest([b[0] + 6, y + 5, 18, 18], q.rank, false)?;
+                self.text([b[0] + 28, y, w - 38, 28], &value, 13, on, INK, false)?;
+            } else {
+                self.label([b[0] + 7, y, w - 14, 28], &format!("{kind}: {value}"), 12, if on { SAGE_INK } else { INK }, false)?;
+            }
+            self.glyph([b[0] + w - 16, y + 8, 10, 10], if on { Glyph::Up } else { Glyph::Down }, if on { SAGE } else { TEXT_3 })?;
         }
-        self.button([310, 49, 64, 32], "Reset", Explore(Edit::Reset), false)?;
-        y += 4;
+        y += 36;
+
+        // Summary: Avg place, Top 4, Win, Games + 8-bar placement histogram.
+        let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
+        let mut status_lines: Vec<(String, u32)> = Vec::new();
+        if let Some(r) = report {
+            if r.stale { status_lines.push(("Cached".into(), GOLD)); }
+            if r.ranks_used.is_some() {
+                status_lines.push((format!("Used {}", stats::format_ranks_used(r.ranks_used.as_deref().unwrap_or_default())), GOLD));
+            }
+        }
+        let strip_h = 76 + (status_lines.len().saturating_sub(1) as i32) * 18;
+        self.pane([2, y, 520, strip_h], 6, RAISED, Some(LINE))?;
+        let caption = 12;
+        #[cfg(feature = "d2d")]
+        let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
+        let games_text = report.map_or("-".into(), |r| games_count(r.games));
+        let (avg_text, avg_color) = match report {
+            Some(r) if r.games > 0 => (format!("{:.2}", r.avg), stats::place_color(r.avg)),
+            _ => ("-".into(), TEXT_3),
+        };
+        let top4_text = report.filter(|r| r.games > 0).map_or("-".into(), |r| format!("{:.1}%", r.top4() * 100.));
+        let win_text = report.filter(|r| r.games > 0).map_or("-".into(), |r| format!("{:.1}%", r.win() * 100.));
+        self.label([12, y + 8, 66, 16], "Avg place", caption, MUTED, false)?;
+        self.label([12, y + 26, 66, 28], &avg_text, 20, avg_color, false)?;
+        self.label([82, y + 8, 66, 16], "Top 4", caption, MUTED, false)?;
+        self.label([82, y + 26, 66, 28], &top4_text, 18, INK, false)?;
+        self.label([152, y + 8, 66, 16], "Win", caption, MUTED, false)?;
+        self.label([152, y + 26, 66, 28], &win_text, 18, INK, false)?;
+        self.label([222, y + 8, 70, 16], "Games", caption, MUTED, false)?;
+        self.label([222, y + 26, 70, 28], &games_text, 18, INK, false)?;
+        for sx in [76, 146, 216] { self.fill([sx, y + 12, 1, 40], LINE)?; }
+        if let Some(r) = report {
+            let peak = r.places.iter().copied().max().unwrap_or(0).max(1);
+            let base = y + 62;
+            for (i, &count) in r.places.iter().enumerate() {
+                let bx = 304 + i as i32 * 26;
+                let h = ((count as f64 / peak as f64) * 42.).round() as i32;
+                self.slab([bx, base - h.max(2), 20, h.max(2)], 2, if i == 0 { SAGE_INK } else { MUTED }, None)?;
+                self.label([bx - 2, base + 2, 24, 12], &format!("{}", i + 1), 11.max(12), TEXT_3, true)?;
+            }
+        }
+        for (i, (status, color)) in status_lines.iter().enumerate() {
+            self.badge([420, y + 8 + i as i32 * 18, 96, 18], status, None, *color)?;
+        }
+        y += strip_h + 8;
+        let _ = (c, status_lines, filter_open);
         // Inline catalog pickers.
         match &s.picker {
             Some(Picker::Add) => {
@@ -503,105 +562,8 @@ impl Canvas<'_> {
             None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level) => {}
         }
 
-        // ---------- Summary Strip + Rank Trigger + Days Segmented Toggle (docs/design.md) ----------
-        let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
-        // Cached and rank-fallback status both show, as the app's two notices do (`TftExplorer.tsx`).
-        let mut status_lines: Vec<(String, u32)> = Vec::new();
-        if let Some(r) = report {
-            if r.stale {
-                status_lines.push(("Cached".into(), GOLD));
-            }
-            if r.ranks_used.is_some() {
-                status_lines.push((
-                    format!(
-                        "Used {}",
-                        stats::format_ranks_used(r.ranks_used.as_deref().unwrap_or_default())
-                    ),
-                    GOLD,
-                ));
-            }
-        }
-        if status_lines.is_empty() && q.active_unit().is_some_and(|u| u.full) {
-            status_lines.push(("3-item builds".into(), MUTED));
-        }
-        let strip_h = 60 + (status_lines.len().saturating_sub(1) as i32) * 20;
-        self.pane([2,y,422,strip_h], 0, RAISED, None)?;
-        for x in [87, 167] { self.fill([x, y+9, 1, 42], LINE)?; }
-        self.fill([2, y, 422, 1], SLAB_LINE)?;
-        self.fill([2, y + strip_h - 1, 422, 1], SLAB_LINE)?;
-
-        let games_text = report.map_or("–".into(), |r| games_count(r.games));
-        let (avg_text, avg_color) = match report {
-            Some(r) if r.games > 0 => (format!("{:.2}", r.avg), stats::place_color(r.avg)),
-            _ => ("–".into(), TEXT_3),
-        };
-        // Label-above-value metric strip (docs/design.md §6 R2-02C).
-        let caption = 12;
-        #[cfg(feature = "d2d")]
-        let caption = match self.surface { Target::Gpu(_) => gpu::ui::CAPTION, _ => caption };
-        self.label([13, y + 6, 74, 16], "Games", caption, MUTED, false)?;
-        self.label([13, y + 23, 74, 30], &games_text, 18, INK, false)?;
-        self.label([92, y + 6, 76, 16], "Avg place", caption, MUTED, false)?;
-        self.label([92, y + 23, 76, 30], &avg_text, 20, avg_color, false)?;
-
-        // Rank trigger styled after React RankPicker (.fa-rank-trigger) + Hairline Architect.
-        let filter_open = s.picker == Some(Picker::Filter);
-        let rank_box = [174, y + 6, 132, 28];
-        let rank_hot = self.hit(rank_box, Explore(Edit::Pick(Picker::Filter)));
-        let rank_accent = q.rank.accent();
-        let rank_border = mix_rgb(
-            rank_accent,
-            LINE,
-            if filter_open || rank_hot { 118 } else { 66 },
-        );
-        self.pane(
-            rank_box,
-            4,
-            if rank_hot {
-                HOVER
-            } else if filter_open {
-                WELL
-            } else {
-                BASE
-            },
-            Some(rank_border),
-        )?;
-        // Subtle metallic tier-accent hairline along bottom edge (.fa-rank-trigger::after).
-        self.fill(
-            [rank_box[0] + 18, rank_box[1] + rank_box[3] - 1, rank_box[2] - 36, 1],
-            mix_rgb(rank_accent, SLAB, if filter_open || rank_hot { 210 } else { 115 }),
-        )?;
-        self.rank_crest([rank_box[0] + 7, rank_box[1] + 5, 18, 18], q.rank, false)?;
-        self.label(
-            [rank_box[0] + 30, rank_box[1], 82, rank_box[3]],
-            q.rank.label(),
-            13,
-            INK,
-            false,
-        )?;
-        self.glyph(
-            [rank_box[0] + 114, rank_box[1] + 8, 12, 12],
-            if filter_open { Glyph::Up } else { Glyph::Down },
-            if filter_open { SAGE } else { TEXT_3 },
-        )?;
-
-        for (i, &days) in stats::DAYS.iter().enumerate() {
-            let b = [312 + i as i32 * 35, y + 6, 31, 28];
-            self.filter_chip(b, &format!("{days}d"), Explore(Edit::Days(days)), None, q.days == days)?;
-        }
-
-        // Current and previous patch, as in the React explorer.
-        for (i, patch) in s.patches.iter().take(2).enumerate() {
-            let past = (i > 0).then(|| patch.clone());
-            let on = q.patch.is_some() == past.is_some();
-            let b = [174 + i as i32 * 68, y + 36, 64, 22];
-            let label = format!("{}{}", patch.patch, patch.b_patch);
-            self.filter_chip(b, &label, Explore(Edit::Patch(past)), None, on)?;
-        }
-        for (i, (status, color)) in status_lines.iter().enumerate() {
-            self.badge([312, y + 37 + i as i32 * 20, 101, 19], status, None, *color)?;
-        }
-        y += strip_h + 6;
+        let _ = (c, &status_lines, filter_open);
+        y += 4;
 
         let before_results = self.hits.len();
         self.results(y)?;
