@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addUnit, answerForKey, answersAgree, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemTerm, levelTerm, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -278,6 +278,37 @@ test("item target resolves to a holder or any unit, and addItem routes there", (
   assert.deepEqual(resolveItemTarget(question, { kind: "unit", id: KAYLE }, { kind: "any" }), { kind: "any" });
   const full = holdItem(holdItem(question, KAYLE, "DA_RedBuff"), KAYLE, "DA_BlueBuff");
   assert.deepEqual(resolveItemTarget(full, { kind: "unit", id: KAYLE }, null), { kind: "any" });
+});
+
+test("an item search hit applies its own target instead of the focused champion", () => {
+  const question = addUnit(emptyQuestion, KAYLE, 2);
+  const hits = searchTerms("jg", assets, KAYLE).filter(hit => hit.kind === "item");
+  const onChampion = hits.find(hit => hit.on === KAYLE);
+  const anyUnit = hits.find(hit => hit.on === null);
+  assert.ok(onChampion && anyUnit && onChampion.id === anyUnit.id);
+  assert.deepEqual(hitItemTarget(onChampion), { kind: "unit", id: KAYLE });
+  assert.deepEqual(hitItemTarget(anyUnit), { kind: "any" });
+
+  const anyNext = addItem(question, anyUnit.id, hitItemTarget(anyUnit));
+  assert.deepEqual(anyNext.terms[0].held, []);
+  assert.ok(anyNext.terms.some(term => term.kind === "item" && !term.not && term.id === anyUnit.id));
+  const onNext = addItem(question, onChampion.id, hitItemTarget(onChampion));
+  assert.deepEqual(onNext.terms[0].held, [onChampion.id]);
+  assert.equal(hitItemTarget({ kind: "unit", id: KAYLE, name: "Kayle", stars: null }), null);
+});
+
+test("only an answer for the current key is shown, and totals must agree with details", () => {
+  const question = addUnit(emptyQuestion, KAYLE, 2);
+  const key = requestKey(viewRequest(question, "items", KAYLE));
+  const answer = { key, patch: "19.2", ranks_used: null };
+  assert.equal(answerForKey(answer, key), answer);
+  assert.equal(answerForKey(answer, `${key}x`), null);
+  assert.equal(answerForKey(answer, ""), null);
+  assert.equal(answerForKey(null, key), null);
+  assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, { patch: "19.2", ranks_used: null }), true);
+  assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, null), true);
+  assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, { patch: "19.1", ranks_used: null }), false);
+  assert.equal(answersAgree({ patch: "19.2", ranks_used: "EMERALD,DIAMOND" }, { patch: "19.2", ranks_used: null }), false);
 });
 
 test("applying a build adds every missing item up to three, counting copies", () => {

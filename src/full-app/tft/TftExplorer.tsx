@@ -10,7 +10,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, ItemTargetRow, TermCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, levelTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, siteUrl, totalRequest, traitTerm, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -60,7 +60,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => { setRowFilter(""); }, [view, subject?.id]);
   useEffect(() => {
-    if (!answer) { setTrail({ now: null, before: null }); return; }
+    if (!answer) return;
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
     setTrail(last => last.now?.key === now.key ? { ...last, now } : { now, before: last.now });
   }, [answer]);
@@ -97,6 +97,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   }
 
   function reset() {
+    setTrail({ now: null, before: null });
     setState(last => ({
       ...last,
       question: { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch },
@@ -110,11 +111,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     }
     if (hit.kind === "trait") return change(putTerm(question, traitTerm(hit.id, hit.at)));
     if (hit.kind === "level") return change(putTerm(question, levelTerm(hit.at)));
-    const target = resolveItemTarget(question, focus, state.target);
-    if (target.kind === "unit") {
-      const next = addItem(question, hit.id, target);
-      return change(next, focus?.kind === "unit" ? focus : { kind: "unit", id: target.id });
-    }
+    const target = hitItemTarget(hit) ?? { kind: "any" };
+    if (target.kind === "unit") return change(addItem(question, hit.id, target), target);
     return change(addItem(question, hit.id, target), { kind: "item", id: hit.id });
   }
 
@@ -215,7 +213,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
           {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
           {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
-          {answer && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
+          {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
           <div className="xp-result-head">
             <ViewTabs views={views} view={view} subject={subject} assets={assets} onView={next => setState(last => ({ ...last, view: next }))} />
             {answer && stats && !failure && view !== "teams" && <RowFilter view={view} value={rowFilter} onChange={setRowFilter} />}

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { requestKey, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
+import { answerForKey, answersAgree, requestKey, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
 import type { Places } from "./explorerStats";
 
 type Reply = {
@@ -44,8 +44,9 @@ export function useExplorer(question: Question, view: View, subject: string) {
       const rowsRequest = view === "teams" ? Promise.resolve(null) : ask(request, control.signal);
       Promise.all([ask(totalRequest(question), control.signal), rowsRequest]).then(([total, rows]) => {
         if (control.signal.aborted) return;
-        if (!total.rows[0]) throw "changed";
+        if (!total.rows[0] || !answersAgree(total, rows)) throw "changed";
         const detail = rows ?? total;
+        setFailed(null);
         setAnswer({
           key, question, view, subject, total: total.rows[0].places, rows: detail.rows,
           patch: detail.patch ?? total.patch, ranksUsed: total.ranks_used ?? detail.ranks_used,
@@ -63,7 +64,7 @@ export function useExplorer(question: Question, view: View, subject: string) {
   const failure = failed?.key === key ? failed.kind : null;
   const busy = Boolean(key) && answer?.key !== key && !failure;
   return {
-    answer: key ? answer : null, failure, busy, slow: busy && slowKey === key,
+    answer: answerForKey(answer, key), failure, busy, slow: busy && slowKey === key,
     retry: () => { setFailed(null); setSlowKey(""); setAttempt(n => n + 1); },
   };
 }

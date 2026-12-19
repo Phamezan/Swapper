@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { Ban, Info, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
+import { EmptyState } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
@@ -10,11 +11,10 @@ import {
   addUnit, applyBuild, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTerm, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm, unitTerm,
   type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, MIN_GAMES, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, MIN_GAMES, PAGE, pagedRows, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
-const PAGE = 40;
 const place = (value: number) => value.toFixed(2);
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const count = (value: number) => value.toLocaleString("en");
@@ -112,6 +112,7 @@ const COLUMNS: Column[] = [
   { key: "share", label: "Share", tip: "Share of the question's games", className: "is-share" },
 ];
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
+const SORT_NAME: Record<SortKey, string> = { proven: "99% range", avg: "With", without: "Without", delta: "Delta", top4: "Top 4", win: "Win", games: "Games", share: "Share" };
 
 function Subject({ row, answer, assets, held, onChange }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act }) {
   const { question, view, subject } = answer;
@@ -192,15 +193,20 @@ export function AnswerRows({ answer, assets, onChange, filter }: {
     : rows, [rows, search, assets]);
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
-  if (!total || !rows.length) return null;
+  if (!total) return null;
+  if (!rows.length) {
+    const kind = SUBJECT[view].toLowerCase();
+    return <EmptyState title={`No ${kind} rows`}>MetaTFT found games for this question, but returned no {kind} rows for this view.</EmptyState>;
+  }
   if (view === "traits") return <>{filtered.length
     ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} />
     : <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>}</>;
 
   const { solid, thin } = sortRows(filtered, answer.total, sort);
-  const shown = all ? solid : solid.slice(0, PAGE);
+  const visible = pagedRows(solid, thin, all, thinOpen);
+  const shown = visible.solid;
   // Nothing has enough games: show what there is, without ranks or colours.
-  const thinShown = thinOpen || !solid.length ? thin.slice(0, all ? undefined : PAGE) : [];
+  const thinShown = visible.thin;
   const scale = plotScale(filtered.map(row => row.stats), total);
   const hasBuildAct = view === "builds";
   const showExclude = view === "units" || view === "items" || view === "holders";
@@ -255,8 +261,9 @@ export function AnswerRows({ answer, assets, onChange, filter }: {
       {thin.length > 0 && <tbody className="xp-thin">
         <tr className="xp-more xp-thin-divider"><td colSpan={columns}><div>{solid.length > 0
           ? <><span>Too few games (&lt;{MIN_GAMES}) · low confidence</span><Button variant="ghost" type="button" aria-expanded={thinOpen} onClick={() => setThinOpen(!thinOpen)}>{thinOpen ? "Hide" : "Show"} {thin.length}</Button></>
-          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Most played first.</span>}</div></td></tr>
+          : <span>Every row has under {MIN_GAMES} games, so none is ranked. Sorted by {SORT_NAME[sort.key]}.</span>}</div></td></tr>
         {thinShown.map(row => line(row, null))}
+        {!thinOpen && !solid.length && thin.length > PAGE && <tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setThinOpen(true)}>Show {thin.length - PAGE} more</Button></td></tr>}
       </tbody>}
     </table>}
   </>;
