@@ -1247,7 +1247,8 @@ fn folded_overlay_hits_only_real_controls() {
     let (hits, region, l) = layout_and_hits(&p);
     let button = hits
         .iter()
-        .find(|(_, a)| *a == Action::Open(Tab::Plan))
+        // Skip the tab bar's own Planner tab (top 40 px).
+        .find(|(b, a)| *a == Action::Open(Tab::Plan) && b[1] >= 40)
         .map(|(b, _)| *b)
         .expect("folded Open planner button");
     assert!(button[2] < WIDTH / 2, "button must be sized to its label: {button:?}");
@@ -1275,7 +1276,8 @@ fn folded_overlay_hits_only_real_controls() {
     let (hits, region, l) = layout_and_hits(&p);
     let unit = hits
         .iter()
-        .find(|(_, a)| *a == Action::Open(Tab::Plan))
+        // Skip the tab bar's own Planner tab (top 40 px).
+        .find(|(b, a)| *a == Action::Open(Tab::Plan) && b[1] >= 40)
         .map(|(b, _)| *b)
         .expect("pinned folded unit");
     assert!(unit[2] <= 42, "pinned fold must not register the whole strip: {unit:?}");
