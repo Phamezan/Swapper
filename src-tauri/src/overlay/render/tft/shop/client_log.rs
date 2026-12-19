@@ -21,8 +21,11 @@ const MAX_LINE: usize = 16 * 1024;
 pub(super) const MAX_BUY_AGE: Duration = Duration::from_millis(400);
 const MAX_PHASE_AGE: Duration = Duration::from_secs(2);
 const SCOUT_LEASE: Duration = Duration::from_secs(6);
-// Star-ups and match joins stay true for longer; this only excludes history.
+/// Star-ups and match joins stay true for longer; this only excludes history.
 const MAX_STATE_AGE: Duration = Duration::from_secs(10);
+/// A match identity older than this is from an earlier session, not this game.
+const MAX_IDENTITY_AGE_MS: i64 = 2 * 60 * 60 * 1000;
+const IDENTITY_SKEW_MS: i64 = 5 * 1000;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
@@ -95,12 +98,37 @@ fn unit(line: &str) -> Option<String> {
     None
 }
 
+/// Canonical lowercase UUID, with hyphens only at 8-4-4-4-12.
+fn canonical_uuid(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 36 {
+        return None;
+    }
+    for (i, &b) in bytes.iter().enumerate() {
+        if matches!(i, 8 | 13 | 18 | 23) {
+            if b != b'-' {
+                return None;
+            }
+        } else if !b.is_ascii_hexdigit() {
+            return None;
+        }
+    }
+    Some(text.to_ascii_lowercase())
+}
+
+fn identity_fresh(at: u64, now_ms: i64) -> bool {
+    let age = now_ms.saturating_sub(i64::try_from(at).unwrap_or(i64::MAX));
+    (-IDENTITY_SKEW_MS..=MAX_IDENTITY_AGE_MS).contains(&age)
+}
+
 /// Only the id: the text before it holds the player's name.
 fn match_id(body: &str) -> Option<String> {
     let (head, rest) = body.split_once(": MatchId replicated to client MatchId[")?;
     let (id, _) = rest.split_once(']')?;
-    (head.trim_start().starts_with("[Client] ") && id.len() == 36
-        && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then(|| id.to_owned())
+    if !head.trim_start().starts_with("[Client] ") {
+        return None;
+    }
+    canonical_uuid(id)
 }
 
 fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
@@ -145,11 +173,12 @@ fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
     Ok((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
 }
 
-/// The current match section: last match id and the user's star-ups after its
-/// first join line. Replayed when the overlay attaches or reattaches mid-match.
+/// The current match section: last match id, earliest join time and the user's
+/// star-ups after its first join line. Replayed on attach or reattach.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Replay {
     match_id: Option<String>,
+    joined_at: Option<u64>,
     stars: Vec<(String, u8)>,
 }
 
@@ -157,12 +186,16 @@ fn replay_match(mut log: impl BufRead) -> Replay {
     let mut line = Vec::new();
     let mut replay = Replay::default();
     while log.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
-        if let Some((_, event)) = parse(&line) {
+        if let Some((stamp, event)) = parse(&line) {
+            let at = stamp.and_utc().timestamp_millis().max(0) as u64;
             match event {
                 Event::Match(id) => {
                     if replay.match_id.as_deref() != Some(id.as_str()) {
                         replay.stars.clear();
                         replay.match_id = Some(id);
+                        replay.joined_at = Some(at);
+                    } else {
+                        replay.joined_at = Some(replay.joined_at.map_or(at, |old| old.min(at)));
                     }
                 }
                 Event::StarUp { unit, stars } if replay.match_id.is_some() => {
@@ -179,12 +212,13 @@ fn replay_match(mut log: impl BufRead) -> Replay {
 enum Message {
     Replay { replay: Replay, reattach: bool },
     /// `delay`: line timestamp (UTC) to the tail reading it, in ms.
-    Event { event: Event, delay: i64, read: Instant },
+    Event { event: Event, delay: i64, read: Instant, at: u64 },
 }
 
 fn message((stamp, event): (NaiveDateTime, Event)) -> Message {
     let delay = Utc::now().signed_duration_since(stamp.and_utc()).num_milliseconds();
-    Message::Event { event, delay, read: Instant::now() }
+    let at = stamp.and_utc().timestamp_millis().max(0) as u64;
+    Message::Event { event, delay, read: Instant::now(), at }
 }
 
 #[derive(Default)]
@@ -265,8 +299,10 @@ pub(in super::super) struct Update {
     pub stars: Vec<(String, u8)>,
     /// A match joined just now: the same id again after a reconnect.
     pub joined: Option<String>,
+    pub joined_at: Option<u64>,
     /// A match the log named too long ago to act on.
     pub seen: Option<String>,
+    pub seen_at: Option<u64>,
     pub delays: Vec<(String, i64)>,
     pub scouting: bool,
     pub choosing: bool,
@@ -332,16 +368,33 @@ impl ClientLog {
         let now = Instant::now();
         let mut replayed_id: Option<String> = None;
         for message in self.messages.try_iter() {
-            let (event, delay, read) = match message {
-                Message::Event { event, delay, read } => (event, delay, read),
+            let (event, delay, read, at) = match message {
+                Message::Event { event, delay, read, at } => (event, delay, read, at),
                 Message::Replay { replay, reattach } => {
                     if reattach {
-                        update = Update { delays: update.delays, seen: update.seen, ..Update::default() };
+                        update = Update {
+                            delays: update.delays,
+                            joined: update.joined,
+                            joined_at: update.joined_at,
+                            seen: update.seen,
+                            seen_at: update.seen_at,
+                            ..Update::default()
+                        };
                         self.scouting_since = None;
                         self.choosing_since = None;
                     }
+                    let fresh = replay.joined_at.is_none_or(|at| identity_fresh(at, Utc::now().timestamp_millis()));
+                    if !fresh {
+                        continue;
+                    }
                     if let Some(id) = replay.match_id {
-                        if reattach { update.joined = Some(id.clone()); } else { update.seen = Some(id.clone()); }
+                        if reattach {
+                            update.joined = Some(id.clone());
+                            update.joined_at = replay.joined_at;
+                        } else {
+                            update.seen = Some(id.clone());
+                            update.seen_at = replay.joined_at;
+                        }
                         replayed_id = Some(id);
                     }
                     update.stars.extend(replay.stars);
@@ -356,7 +409,12 @@ impl ClientLog {
             if delay < -50 { continue; }
             let age = Duration::from_millis(delay.max(0) as u64) + now.saturating_duration_since(read);
             let Some(when) = now.checked_sub(age) else {
-                if let Event::Match(id) = event { update.seen = Some(id); }
+                if let Event::Match(id) = event {
+                    if identity_fresh(at, Utc::now().timestamp_millis()) {
+                        update.seen = Some(id);
+                        update.seen_at = Some(at);
+                    }
+                }
                 continue;
             };
             match event {
@@ -369,10 +427,14 @@ impl ClientLog {
                         update.stars.clear();
                     }
                     update.joined = Some(id);
+                    update.joined_at = Some(at);
                 }
                 Event::Match(id) => {
-                    if replayed_id.as_deref() != Some(id.as_str()) {
+                    if replayed_id.as_deref() != Some(id.as_str())
+                        && identity_fresh(at, Utc::now().timestamp_millis())
+                    {
                         update.seen = Some(id);
+                        update.seen_at = Some(at);
                     }
                 }
                 Event::Augment(phase) if age <= MAX_PHASE_AGE => {
@@ -454,8 +516,45 @@ mod tests {
         assert_eq!(event(&join(7)), Some(Event::Match("00000000-0000-0000-0000-000000000007".into())));
         assert_eq!(event(&join(7).replace("[Client]", "[Other]")), None);
         assert_eq!(event(&join(7).replace("0000-0000-0000-", "not-an-id-")), None);
+        let upper = join(7).replace("00000000-0000-0000-0000-000000000007", "ABCDEF00-1234-5678-9ABC-DEF012345678");
+        assert_eq!(event(&upper), Some(Event::Match("abcdef00-1234-5678-9abc-def012345678".into())));
+        for malformed in [
+            "ABCDEF00-1234-5678-9ABC-DEF01234567",
+            "ABCDEF001234-5678-9ABC-DEF012345678",
+            "ABCDEF00-1234-5678-9ABC-DEF01234567G",
+            "ABCDEF00_1234_5678_9ABC_DEF012345678",
+        ] {
+            assert_eq!(event(&join(7).replace("00000000-0000-0000-0000-000000000007", malformed)), None, "{malformed}");
+        }
         assert_eq!(event("TFTShopPlayerSubsystem_1: TrySetupShop"), None, "the lobby loading");
         assert!(parse(b"[bad][1]TFT: x").is_none());
+    }
+
+    #[test]
+    fn startup_history_keeps_earliest_join_and_rejects_stale_identity() {
+        let stamp = |text: &str| -> String {
+            format!("[{text}][591]TFT: {}\n", join(3))
+        };
+        let log = format!(
+            "{}{}{}",
+            stamp("2026.12.19-04.00.00:000"),
+            stamp("2026.12.19-04.05.00:000"),
+            line(0, &buy("DA_Ahri19")),
+        );
+        let replay = replay_match(log.as_bytes());
+        assert_eq!(replay.match_id.as_deref(), Some("00000000-0000-0000-0000-000000000003"));
+        let earliest = NaiveDateTime::parse_from_str("2026.12.19-04.00.00:000", "%Y.%m.%d-%H.%M.%S:%3f")
+            .unwrap().and_utc().timestamp_millis() as u64;
+        assert_eq!(replay.joined_at, Some(earliest));
+        let trail = format!("{}{}", log, line(0, &star_up("DA_Viego19", 2)));
+        let replay = replay_match(trail.as_bytes());
+        assert_eq!(replay.stars, [("DA_Viego19".to_string(), 2)]);
+        let now = earliest as i64 + MAX_IDENTITY_AGE_MS;
+        assert!(identity_fresh(earliest, now));
+        assert!(!identity_fresh(earliest, now + 1));
+        assert!(!identity_fresh(earliest + 10_000, (earliest as i64) + 1_000));
+        let stale = ClientLog::fake(&[line(3 * 3_600_000, &join(1))]).poll();
+        assert!(stale.seen.is_none() && stale.seen_at.is_none());
     }
 
     #[test]
@@ -483,10 +582,12 @@ mod tests {
         ]).poll();
         assert!(update.joined.is_some());
         assert_eq!(update.stars, [("DA_Ahri19".to_string(), 3)]);
-        for age in [11_000, 3 * 3_600_000] {
+        for age in [11_000, 3_600_000] {
             let old = ClientLog::fake(&[line(age, &join(1))]).poll();
             assert!(old.joined.is_none() && old.seen.is_some(), "{age}");
         }
+        let stale = ClientLog::fake(&[line(3 * 3_600_000, &join(1))]).poll();
+        assert!(stale.seen.is_none(), "stale identity is rejected");
     }
 
     #[test]

@@ -51,6 +51,13 @@ fn remember_match(id: &str) -> bool {
     true
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 pub(super) fn star_target(unit: &Unit) -> u8 {
     if unit.stars == Some(3) { 3 } else { 2 }
 }
@@ -337,6 +344,12 @@ pub(super) struct Panel {
     pub detail: Option<String>,
     pub loaded: bool,
     pub edited: bool,
+    /// Match named by the client log, used to key tracked augment picks.
+    pub match_id: Option<String>,
+    /// Epoch milliseconds of that match's join line.
+    pub match_started_at: u64,
+    /// (old fallback start, new join start, match id) to move pending picks once the UUID arrives.
+    pub augment_reconcile: Option<(u64, u64, String)>,
 }
 
 impl Panel {
@@ -373,15 +386,60 @@ impl Panel {
     /// planner; `seen` (history) is only remembered, so a restart keeps the plan.
     /// Returns whether anything may have changed on screen.
     pub fn log_match(&mut self, seen: Option<&str>, joined: Option<&str>, stars: &[(String, u8)]) -> bool {
+        self.log_match_at(seen, None, joined, None, stars)
+    }
+
+    pub fn log_match_at(
+        &mut self,
+        seen: Option<&str>,
+        seen_at: Option<u64>,
+        joined: Option<&str>,
+        joined_at: Option<u64>,
+        stars: &[(String, u8)],
+    ) -> bool {
         // History first: a rejoin in the same batch as the history is not new.
+        if seen.is_none() && joined.is_none() && self.match_started_at == 0 {
+            self.match_started_at = now_ms();
+        }
         if let Some(id) = seen {
+            self.set_match(id, seen_at);
             remember_match(id);
         }
-        let new_match = joined.is_some_and(remember_match);
+        let new_match = joined.is_some_and(|id| {
+            self.set_match(id, joined_at);
+            remember_match(id)
+        });
         if new_match {
             self.new_match();
         }
         self.log_stars(new_match, stars)
+    }
+
+    fn set_match(&mut self, id: &str, at: Option<u64>) {
+        match self.match_id.as_deref() {
+            Some(current) if current == id => {
+                if self.match_started_at == 0 {
+                    self.match_started_at = at.unwrap_or_else(now_ms);
+                }
+            }
+            Some(_) => {
+                self.match_id = Some(id.to_owned());
+                self.match_started_at = at.unwrap_or_else(now_ms);
+            }
+            None => {
+                let old_start = self.match_started_at;
+                let started = if old_start != 0 && at.is_none() {
+                    old_start
+                } else {
+                    at.unwrap_or_else(now_ms)
+                };
+                self.match_id = Some(id.to_owned());
+                self.match_started_at = started;
+                if old_start != 0 {
+                    self.augment_reconcile = Some((old_start, started, id.to_owned()));
+                }
+            }
+        }
     }
 
     /// Returns whether anything may have changed on screen.
@@ -1721,5 +1779,32 @@ mod tests {
         assert!(!bp.board_full());
         bp.act(Add("DA_Eleventh19".into()), None, false);
         assert_eq!(bp.roll_units().count(), 26);
+    }
+
+    #[test]
+    fn augment_pick_match_key_stays_stable_until_uuid_arrives() {
+        crate::vault::with_test_data(|_| {
+            let mut p = Panel::default();
+            p.log_match(None, None, &[]);
+            let fallback = p.match_started_at;
+            assert!(fallback > 0 && p.match_id.is_none());
+            p.log_match(None, None, &[]);
+            assert_eq!(p.match_started_at, fallback, "no per-pick start keys");
+
+            let joined = fallback.saturating_sub(100);
+            p.log_match_at(None, None, Some("uuid-a"), Some(joined), &[]);
+            assert_eq!(p.match_id.as_deref(), Some("uuid-a"));
+            assert_eq!(p.match_started_at, joined);
+            assert_eq!(
+                p.augment_reconcile.take(),
+                Some((fallback, joined, "uuid-a".to_owned())),
+            );
+
+            p.log_match_at(None, None, Some("uuid-a"), Some(joined + 500), &[]);
+            assert_eq!(p.match_started_at, joined, "reconnect keeps earliest join");
+            p.log_match_at(None, None, Some("uuid-b"), Some(joined + 9_000), &[]);
+            assert_eq!(p.match_id.as_deref(), Some("uuid-b"));
+            assert_eq!(p.match_started_at, joined + 9_000);
+        });
     }
 }

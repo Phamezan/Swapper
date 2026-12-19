@@ -1347,7 +1347,18 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             client_log = shop::ClientLog::start();
         }
         let logged = client_log.as_mut().map(shop::ClientLog::poll).unwrap_or_default();
-        dirty |= panel.log_match(logged.seen.as_deref(), logged.joined.as_deref(), &logged.stars);
+        dirty |= panel.log_match_at(
+            logged.seen.as_deref(),
+            logged.seen_at,
+            logged.joined.as_deref(),
+            logged.joined_at,
+            &logged.stars,
+        );
+        if let Some((old_start, new_start, id)) = panel.augment_reconcile.take() {
+            if let Some(account) = crate::tft::augment_picks::active_account() {
+                crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
+            }
+        }
         if PREVIEW && game.is_none() {
             game = last.or_else(|| Some(desktop()));
         }

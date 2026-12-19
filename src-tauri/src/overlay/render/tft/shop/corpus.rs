@@ -109,7 +109,10 @@ fn shop_allowed(game: Bounds, rect: [i32; 4]) -> bool {
 }
 
 fn icon_allowed(game: Bounds, rect: [i32; 4]) -> bool {
-    inside(rect, [game.width * 18 / 100, game.height * 18 / 100, game.width / 2, game.height * 40 / 100])
+    // Covers the picked-augment row and Augments panel at 16:9, 16:10 and 4:3.
+    let scale = |p: i32| p * game.height / 1132;
+    let centre = game.width / 2;
+    inside(rect, [centre - scale(575), scale(208), centre - scale(255), scale(452)])
 }
 
 fn round_allowed(game: Bounds, rect: [i32; 4]) -> bool {
@@ -355,7 +358,14 @@ impl Writer {
 
 #[test]
 fn recorder_rects_and_mask_stay_in_hud_regions() {
-    for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440), (3440, 1440)] {
+    for (width, height) in [
+        (1600, 900),
+        (1920, 1080),
+        (1920, 1200),
+        (1440, 1080),
+        (2560, 1440),
+        (3440, 1440),
+    ] {
         let game = Bounds { x: -2100, y: 80, width, height };
         let strip = super::capture_strip(game);
         let (pixels, _) = super::fixture(strip.width as u32, height as u32);

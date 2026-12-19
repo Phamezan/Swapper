@@ -1,3 +1,4 @@
+pub(crate) mod augment_picks;
 mod cache;
 pub(crate) mod dashboard;
 pub(crate) mod explorer;
