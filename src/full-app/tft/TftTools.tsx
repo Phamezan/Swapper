@@ -519,7 +519,24 @@ function AugmentList({ augments, matches, data }: {
   // A searched augment shows even when this source does not rate it.
   const picked = [...matches ?? []][0]?.slice("augment-".length);
   useEffect(() => { if (rows && picked) reveal(augmentId(picked)); }, [rows, picked]);
-  const ids = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
+  const rawIds = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
+  const displayKey = (id: string) => {
+    const asset = augments[id];
+    const art = asset?.icon_url ?? `https://assets.tftacademy.com/augments/${id}.webp`;
+    return `${assetName(id, asset).toLowerCase()}|${art}|${(mine.get(id)?.tier ?? "X").toUpperCase()}`;
+  };
+  const pickedKey = picked ? displayKey(picked) : null;
+  const seen = new Set<string>();
+  const deduped = rawIds.filter(id => {
+    if (id === picked) return false;
+    const key = displayKey(id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const ids = picked && rawIds.includes(picked)
+    ? [picked, ...deduped.filter(id => displayKey(id) !== pickedKey)]
+    : deduped;
   const groups = TIER_ORDER.map(tier => ({ tier, ids: ids.filter(id => (mine.get(id)?.tier ?? "X").toUpperCase() === tier) }));
   const ratings = new Map<string, Rating[]>();
   for (const row of rows ?? []) {

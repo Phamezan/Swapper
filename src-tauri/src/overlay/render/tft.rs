@@ -1440,6 +1440,17 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         let r = renderer.as_mut().unwrap();
         let previous = panel.comp_detail.clone();
         dirty |= input.poll(r.hwnd, &mut panel, game);
+        if let Some(feed) = panel.take_feed_retry() {
+            dirty = true;
+            match panel.catalog.clone() {
+                Some(catalog) => {
+                    tauri::async_runtime::spawn(data::retry_feed(tx.clone(), catalog, feed));
+                }
+                None => {
+                    tauri::async_runtime::spawn(data::load(tx.clone()));
+                }
+            }
+        }
         if panel.comp_detail != previous {
             if let Some(id) = panel.comp_detail.clone().filter(|id| id.starts_with("lacasita:")) {
                 let tx = tx.clone();

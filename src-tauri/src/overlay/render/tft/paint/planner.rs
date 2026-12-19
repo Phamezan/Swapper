@@ -502,9 +502,31 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    fn placed_board(
+        units: &[Unit],
+        main: Option<&str>,
+        catalog: Option<&crate::tft::model::Catalog>,
+    ) -> Option<Vec<Unit>> {
+        if !units.iter().any(|u| u.board_index.is_some_and(|i| i < 28)) {
+            return None;
+        }
+        let mut team = units.to_vec();
+        for unit in &mut team {
+            if unit.board_index.is_some_and(|i| i >= 28) {
+                unit.board_index = None;
+            }
+        }
+        if team.iter().any(|u| u.board_index.is_none()) {
+            crate::tft::auto_place(&mut team, main, catalog);
+        }
+        Some(team)
+    }
+
     pub(super) fn guide(&mut self, g: &Comp, y: i32, show_final: bool) -> Result<(), String> {
+        const BOARD_H: i32 = 160;
         enum Row<'a> {
             Title(&'static str),
+            Board(Vec<Unit>),
             Units(&'a [Unit]),
             Parts(&'a [String], usize),
             Augments(&'a [String]),
@@ -514,12 +536,26 @@ impl Canvas<'_> {
         }
         let mut lines = Vec::new();
         if show_final && !g.units.is_empty() {
-            lines.push((Row::Title("Final board"), 28));
-            for group in g.units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            if let Some(team) =
+                Self::placed_board(&g.units, g.main_champion.as_deref(), self.panel.catalog.as_ref())
+            {
+                lines.push((Row::Title("Final board"), 28));
+                lines.push((Row::Board(team), BOARD_H));
+            } else {
+                lines.push((Row::Title("Lineup"), 28));
+                for group in g.units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            }
         }
         if !g.early_units.is_empty() {
-            lines.push((Row::Title("Early board"), 28));
-            for group in g.early_units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            if let Some(team) =
+                Self::placed_board(&g.early_units, g.main_champion.as_deref(), self.panel.catalog.as_ref())
+            {
+                lines.push((Row::Title("Early board"), 28));
+                lines.push((Row::Board(team), BOARD_H));
+            } else {
+                lines.push((Row::Title("Early lineup"), 28));
+                for group in g.early_units.chunks(9) { lines.push((Row::Units(group), 51)); }
+            }
         }
         if !g.carousel.is_empty() {
             lines.push((Row::Title("Carousel priority"), 28));
@@ -564,6 +600,7 @@ impl Canvas<'_> {
                     self.fill([13, top, 400, 1], LINE)?;
                     self.text([13, top, 396, h], title, 13, true, MUTED, false)?;
                 }
+                Row::Board(team) => self.board(213, top, &team, false, true)?,
                 Row::Units(units) => for (i, u) in units.iter().enumerate() {
                     let b = [13+i as i32*45, top+2, 38, 42];
                     let hot = self.hit(b, Detail(u.api_name.clone()));

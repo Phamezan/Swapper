@@ -1,4 +1,4 @@
-use super::plan::Panel;
+use super::plan::{Feed, Panel};
 use crate::tft::{self, model::*};
 use futures_util::{stream, StreamExt};
 use image::RgbaImage;
@@ -24,6 +24,7 @@ pub(super) enum Update {
     CompDetail(Box<Comp>),
     Ratings(Vec<AugmentRating>),
     Items(Vec<ItemTier>),
+    Failed(Feed),
     Icons(Vec<(String, Option<RgbaImage>)>),
     Loaded,
 }
@@ -87,6 +88,7 @@ impl Panel {
                 self.reconcile_comp_tier();
             }
             Update::Comps(rows) => {
+                self.comps_failed = false;
                 self.comps = rows;
                 if self.guide.is_none() && self.pin.is_some() {
                     if !self.edited && self.units.is_empty() {
@@ -108,6 +110,7 @@ impl Panel {
                 self.tools.smeech = Some(unlock);
             }
             Update::Ratings(rows) => {
+                self.augments_failed = false;
                 if let Some(catalog) = &mut self.catalog {
                     for rating in &rows {
                         let id = &rating.augment_api_name;
@@ -121,7 +124,18 @@ impl Panel {
                 }
                 self.augments = rows;
             }
-            Update::Items(rows) => self.items = rows,
+            Update::Items(rows) => {
+                self.items_failed = false;
+                self.items = rows;
+            }
+            Update::Failed(feed) => match feed {
+                Feed::Comps => {
+                    self.comps_loaded = true;
+                    self.comps_failed = true;
+                }
+                Feed::Ratings => self.augments_failed = true,
+                Feed::Items => self.items_failed = true,
+            },
             Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
         }
@@ -340,7 +354,9 @@ pub(super) async fn load(tx: Sender<Update>) {
     embedded.extend(STAT_ICONS.iter().map(|s| (s.icon_id.into(), decode_stat(s.bytes))));
     let _ = tx.send(Update::Icons(embedded));
     let Some(catalog) = retryable_catalog(&tx).await else {
-        let _ = tx.send(Update::Comps(vec![]));
+        let _ = tx.send(Update::Failed(Feed::Comps));
+        let _ = tx.send(Update::Failed(Feed::Ratings));
+        let _ = tx.send(Update::Failed(Feed::Items));
         let _ = tx.send(Update::Loaded);
         return;
     };
@@ -364,10 +380,14 @@ pub(super) async fn load(tx: Sender<Update>) {
         return;
     }
     let comps = async {
-        let rows = fetch_with_retries(|| tft::tft_comps(None), retry_delay_ms).await.unwrap_or_default();
-        if tx.send(Update::Comps(rows.clone())).is_err() { return; }
-        if let Ok(unlock) = tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await {
-            let _ = tx.send(Update::Smeech(unlock));
+        match fetch_with_retries(|| tft::tft_comps(None), retry_delay_ms).await {
+            Ok(rows) => {
+                if tx.send(Update::Comps(rows.clone())).is_err() { return; }
+                if let Ok(unlock) = tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await {
+                    let _ = tx.send(Update::Smeech(unlock));
+                }
+            }
+            Err(_) => { let _ = tx.send(Update::Failed(Feed::Comps)); }
         }
     };
     let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
@@ -383,21 +403,92 @@ pub(super) async fn load(tx: Sender<Update>) {
             fetch_with_retries(|| tft::tft_augment_ratings(), retry_delay_ms),
             fetch_with_retries(|| tft::tft_item_tiers(), retry_delay_ms),
         );
-        let mut rows = ratings.unwrap_or_default();
-        rows.retain(|r| {
-            r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
-        });
-        // Ratings can arrive with IDs absent from both catalog feeds.
-        let extra: Vec<_> = rows.iter().map(|r| &r.augment_api_name)
-            .filter(|id| known_augments.insert((*id).clone()))
-            .map(|id| Job::augment(id.clone(), rating_icon(id), None)).collect();
-        let _ = tx.send(Update::Ratings(rows));
-        let _ = tx.send(Update::Items(items.unwrap_or_default()));
+        let mut extra = Vec::new();
+        match ratings {
+            Ok(mut rows) => {
+                rows.retain(|r| {
+                    r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
+                });
+                // Ratings can arrive with IDs absent from both catalog feeds.
+                extra = rows.iter().map(|r| &r.augment_api_name)
+                    .filter(|id| known_augments.insert((*id).clone()))
+                    .map(|id| Job::augment(id.clone(), rating_icon(id), None)).collect();
+                let _ = tx.send(Update::Ratings(rows));
+            }
+            Err(_) => { let _ = tx.send(Update::Failed(Feed::Ratings)); }
+        }
+        match items {
+            Ok(rows) => { let _ = tx.send(Update::Items(rows)); }
+            Err(_) => { let _ = tx.send(Update::Failed(Feed::Items)); }
+        }
         let _ = tx.send(Update::Loaded);
         fetch_icons(extra).await;
     };
     let emblems = load_emblems(tx.clone());
     tokio::join!(comps, ratings, fetch_icons(wanted), emblems);
+}
+
+#[test]
+fn feed_failure_stays_distinct_from_empty_data() {
+    let mut p = Panel::default();
+    p.receive(Update::Failed(Feed::Comps));
+    assert!(p.comps_failed && p.comps_loaded && p.comps.is_empty());
+    p.receive(Update::Failed(Feed::Ratings));
+    assert!(p.augments_failed && p.augments.is_empty());
+    p.receive(Update::Failed(Feed::Items));
+    assert!(p.items_failed && p.items.is_empty());
+    p.receive(Update::Comps(vec![]));
+    assert!(!p.comps_failed && p.augments_failed && p.items_failed);
+    p.receive(Update::Ratings(vec![]));
+    assert!(!p.augments_failed && p.items_failed);
+    p.receive(Update::Items(vec![]));
+    assert!(!p.items_failed);
+}
+
+pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Catalog, feed: Feed) {
+    match feed {
+        Feed::Comps => match fetch_with_retries(|| tft::tft_comps(None), retry_delay_ms).await {
+            Ok(rows) => {
+                let _ = tx.send(Update::Comps(rows.clone()));
+                if let Ok(unlock) =
+                    tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&catalog, &rows)).await
+                {
+                    let _ = tx.send(Update::Smeech(unlock));
+                }
+            }
+            Err(_) => { let _ = tx.send(Update::Failed(Feed::Comps)); }
+        },
+        Feed::Ratings => {
+            let mut extra = Vec::new();
+            match fetch_with_retries(|| tft::tft_augment_ratings(), retry_delay_ms).await {
+                Ok(mut rows) => {
+                    rows.retain(|r| {
+                        r.tier.is_some()
+                            && !catalog.legends.contains(&r.augment_api_name.to_ascii_lowercase())
+                    });
+                    let mut known: std::collections::BTreeSet<_> =
+                        catalog.assets.augments.keys().cloned().collect();
+                    extra = rows.iter().map(|r| &r.augment_api_name)
+                        .filter(|id| known.insert((*id).clone()))
+                        .map(|id| Job::augment(id.clone(), rating_icon(id), None))
+                        .collect();
+                    let _ = tx.send(Update::Ratings(rows));
+                }
+                Err(_) => { let _ = tx.send(Update::Failed(Feed::Ratings)); }
+            }
+            if !extra.is_empty() {
+                if let Ok(dir) =
+                    crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"))
+                {
+                    icons(tx.clone(), &dir, extra).await;
+                }
+            }
+        }
+        Feed::Items => match fetch_with_retries(|| tft::tft_item_tiers(), retry_delay_ms).await {
+            Ok(rows) => { let _ = tx.send(Update::Items(rows)); }
+            Err(_) => { let _ = tx.send(Update::Failed(Feed::Items)); }
+        },
+    }
 }
 
 async fn load_emblems(tx: Sender<Update>) {

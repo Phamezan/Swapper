@@ -92,6 +92,18 @@ fn change_chip(change: Option<&CompChange>) -> Option<ChangeChip> {
 
 const GRID_TOP: i32 = 137;
 const FOOTER: i32 = 34;
+const PIN_FAILED_W: i32 = 111;
+const PIN_FAILED_GAP: i32 = 6;
+
+fn pin_failed_box(width: i32) -> Box2 {
+    [width - 13 - PIN_FAILED_W, 96, PIN_FAILED_W, 32]
+}
+
+fn comp_search_box(width: i32, overview: bool, tiered: bool, pin_failed: bool) -> Box2 {
+    let right = width - 13 - if pin_failed { PIN_FAILED_W + PIN_FAILED_GAP } else { 0 };
+    let left = if overview && tiered { 485 } else { 13 };
+    [left, if overview { 96 } else { 93 }, (right - left).max(80), 32]
+}
 
 fn grid(counts: &[usize], room: i32, comps: bool) -> (usize, i32) {
     if comps {
@@ -244,6 +256,14 @@ impl Canvas<'_> {
         if let Some(id) = &p.comp_detail {
             self.action([10, 50, 30, 30], Glyph::Back, CompDetail(None))?;
             let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
+                if p.comps_failed {
+                    return self.feed_failed(
+                        100,
+                        &format!("Can't reach {}", source(provider)),
+                        "Retry or choose another source",
+                        Feed::Comps,
+                    );
+                }
                 return self.empty(100);
             };
             let mut title_x = 46;
@@ -353,17 +373,25 @@ impl Canvas<'_> {
         let cols = 10usize;
         let cell = ((inner - gap * (cols as i32 - 1)) / cols as i32).max(24);
         let available_rows = (((self.height - cy - 3 * 68) / (cell + gap)).max(1) as usize).min(4);
-        let count = ids.len().min(cols * available_rows);
-        for (i, id) in ids.iter().take(count).enumerate() {
-            let col = i % cols;
-            let row = i / cols;
+        let total_rows = ids.len().div_ceil(cols);
+        let start = if total_rows > available_rows {
+            self.scroll_start(cy, total_rows, available_rows)
+        } else {
+            0
+        };
+        let visible_rows = total_rows.min(available_rows);
+        let skip = start * cols;
+        for (i, id) in ids.iter().enumerate().skip(skip).take(visible_rows * cols) {
+            let j = i - skip;
+            let col = j % cols;
+            let row = j / cols;
             let b = [13 + col as i32 * (cell + gap), cy + row as i32 * (cell + gap), cell, cell];
             let on = p.held_items.contains_key(id);
             let hot = self.hit(b, HoldItem(id.clone()));
             self.slab(b, 3, if on { SAGE_FILL } else { RAIL }, Some(if on || hot { SAGE } else { LINE }))?;
             self.icon(inset(b, 4), id)?;
         }
-        let rows = count.div_ceil(cols) as i32;
+        let rows = visible_rows as i32;
         let height = cy - y + rows * (cell + gap) + 4;
         self.fill([2, y + height - 1, width - 4, 1], LINE)?;
         Ok(height)
@@ -372,7 +400,7 @@ impl Canvas<'_> {
     fn comp_list(&mut self, provider: Source, width: i32) -> Result<(), String> {
         let p = self.panel;
         if p.pin_failed {
-            self.label([width - 124, 96, 111, 32], "Pin failed", 14, 0xffff7d76, true)?;
+            self.label(pin_failed_box(width), "Pin failed", 14, 0xffff7d76, true)?;
         }
         self.sources(provider)?;
         let item_btn = [width - 138, 51, 30, 28];
@@ -397,12 +425,7 @@ impl Canvas<'_> {
         let item_filtered = !p.held_items.is_empty() && p.catalog.is_some();
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
         order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
-        if p.overview {
-            let search_x = if tiered { 485 } else { 13 };
-            self.search_at([search_x, 96, width - search_x - if p.pin_failed { 148 } else { 13 }, 32])?;
-        } else {
-            self.search(93, width - if p.pin_failed { 148 } else { 26 })?;
-        }
+        self.search_at(comp_search_box(width, p.overview, tiered, p.pin_failed))?;
         // A search is one list in relevance order, so each row carries its own tier.
         let ranked = search_comps(p, &mut rows, tiered);
         if tiered {
@@ -417,6 +440,14 @@ impl Canvas<'_> {
             list_top += self.item_start_drawer(list_top, width, provider)?;
         }
         if rows.is_empty() {
+            if p.comps_failed {
+                return self.feed_failed(
+                    184,
+                    &format!("Can't reach {}", source(provider)),
+                    "Retry or choose another source",
+                    Feed::Comps,
+                );
+            }
             if !p.comps_loaded {
                 return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
             }
@@ -687,6 +718,40 @@ impl Canvas<'_> {
         self.fill([b[0], b[1]+b[3]-2, b[2], 2], self.cost(id))
     }
 
+}
+
+#[test]
+fn entering_overview_closes_item_start_drawer() {
+    let mut p = Panel::default();
+    p.tab = Tab::Comps;
+    p.act(ItemStart(true), None, false);
+    assert!(p.item_start_open && !p.overview);
+    p.act(Overview(true), None, false);
+    assert!(p.overview);
+    assert!(!p.item_start_open);
+    p.act(Overview(false), None, false);
+    assert!(!p.item_start_open);
+}
+
+#[test]
+fn pin_failed_message_leaves_search_uncovered() {
+    for (width, overview, tiered) in [
+        (426, false, true),
+        (426, false, false),
+        (426, true, false),
+        (1160, true, true),
+        (1160, true, false),
+    ] {
+        let search = comp_search_box(width, overview, tiered, true);
+        let message = pin_failed_box(width);
+        assert!(
+            search[0] + search[2] + PIN_FAILED_GAP <= message[0],
+            "overlap width={width} overview={overview} tiered={tiered}: {search:?} {message:?}"
+        );
+        assert_eq!(message[0] + message[2], width - 13);
+        let full = comp_search_box(width, overview, tiered, false);
+        assert_eq!(full[0] + full[2], width - 13);
+    }
 }
 
 #[test]

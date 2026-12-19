@@ -235,6 +235,13 @@ impl Tab {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Feed {
+    Comps,
+    Ratings,
+    Items,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Action {
     Open(Tab),
@@ -254,6 +261,7 @@ pub(super) enum Action {
     Overview(bool),
     Provider(Source),
     Pin(String),
+    RetryFeed(Feed),
     CompDetail(Option<String>),
     Recipes(bool),
     ItemSlot(Option<(u8, usize)>),
@@ -308,7 +316,12 @@ pub(super) struct Panel {
     pub aug_source: Option<Source>,
     pub comps: Vec<Comp>,
     pub comps_loaded: bool,
+    pub comps_failed: bool,
+    pub augments_failed: bool,
+    pub items_failed: bool,
+    pub feed_retry: Option<Feed>,
     pub pin_failed: bool,
+    pub reset_pin_failed: bool,
     pub item_list: bool,
     pub component: Option<String>,
     pub search: bool,
@@ -353,6 +366,10 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    pub fn take_feed_retry(&mut self) -> Option<Feed> {
+        self.feed_retry.take()
+    }
+
     pub(super) fn augment_grade(&self, id: &str, provider: crate::tft::model::Source) -> Option<&str> {
         self.augments.iter().find(|row| row.provider == provider && row.augment_api_name == id)
             .and_then(|row| row.tier.as_deref())
@@ -596,10 +613,11 @@ impl Panel {
     fn clear_plan(&mut self) -> bool {
         // The saved pin counts too: the panel may not have loaded it yet.
         let pinned = self.pin.is_some() || crate::tft::tft_pinned_comp_get().is_ok_and(|pin| pin.is_some());
-        self.pin_failed = pinned && crate::tft::tft_pinned_comp_set(None).is_err();
-        if self.pin_failed {
+        self.reset_pin_failed = pinned && crate::tft::tft_pinned_comp_set(None).is_err();
+        if self.reset_pin_failed {
             return false;
         }
+        self.pin_failed = false;
         self.guide = None;
         self.cost = None;
         self.pin = None;
@@ -888,6 +906,9 @@ impl Panel {
                     self.aug_overview = on;
                 } else {
                     self.overview = on;
+                    if on {
+                        self.item_start_open = false;
+                    }
                 }
                 self.offsets[self.tab as usize] = 0;
             }
@@ -924,9 +945,11 @@ impl Panel {
             Pin(id) => {
                 self.pin_failed = crate::tft::tft_pinned_comp_set(Some(id)).is_err();
                 if !self.pin_failed {
+                    self.reset_pin_failed = false;
                     self.act(Open(Tab::Plan), None, false);
                 }
             }
+            RetryFeed(feed) => self.feed_retry = Some(feed),
             Recipes(on) => {
                 self.close_item_page();
                 self.item_list = !on;

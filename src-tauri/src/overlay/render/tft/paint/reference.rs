@@ -140,15 +140,27 @@ fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
     let mut rows: Vec<_> = if p.tab == Tab::Augments {
         let provider = p.augment_source();
         let rarity = p.catalog.as_ref().map(|c| &c.augment_tiers);
+        let mut seen = std::collections::BTreeSet::new();
         p.augments
             .iter()
             .filter(|r| r.provider == provider)
             .filter_map(|r| {
+                let tier = r.tier.as_deref()?;
+                let id = &r.augment_api_name;
+                let art = p
+                    .catalog
+                    .as_ref()
+                    .and_then(|c| c.assets.augments.get(id))
+                    .and_then(|a| a.icon_url.as_deref())
+                    .unwrap_or("");
+                if !seen.insert((name(p, id).to_lowercase(), art, tier.to_uppercase())) {
+                    return None;
+                }
                 Some(Ranked {
-                    tier: r.tier.as_deref()?,
-                    id: &r.augment_api_name,
+                    tier,
+                    id,
                     kind: rarity
-                        .and_then(|m| m.get(&r.augment_api_name))
+                        .and_then(|m| m.get(id))
                         .copied()
                         .unwrap_or(0),
                 })
@@ -342,6 +354,12 @@ impl Canvas<'_> {
         self.filters(rows.iter().map(|r| r.tier.to_owned()), p.tier.as_deref())?;
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
+            if p.tab == Tab::Augments && p.augments_failed {
+                return self.feed_failed(230, "Augment tiers are unavailable", "", Feed::Ratings);
+            }
+            if p.tab == Tab::Items && p.items_failed {
+                return self.feed_failed(230, "Item tiers are unavailable", "", Feed::Items);
+            }
             return self.empty(230);
         }
         if p.width() > WIDTH {
@@ -388,6 +406,9 @@ impl Canvas<'_> {
     pub(super) fn recipes(&mut self) -> Result<(), String> {
         let p = self.panel;
         let Some(c) = &p.catalog else {
+            if p.loaded && p.items_failed {
+                return self.feed_failed(160, "TFT assets are unavailable", "", Feed::Items);
+            }
             return self.empty(160);
         };
         let items = &c.assets.items;
@@ -488,6 +509,39 @@ fn filters_combine() {
     assert_eq!(ids(&p), "y");
     p.act(Kind(None), None, false);
     assert_eq!(ids(&p), "x y z");
+}
+
+#[test]
+fn ranked_augments_dedupe_identical_name_art_and_tier() {
+    let rating = |id: &str, tier: &str| serde_json::json!({
+        "augment_api_name": id, "tier": tier, "provider": "TFTAcademy", "source_url": ""
+    });
+    let mut p = Panel {
+        tab: Tab::Augments,
+        catalog: Some(
+            serde_json::from_value(serde_json::json!({
+                "assets": {"set": 19, "champions": {}, "items": {}, "wisps": {}, "traits": {}, "augments": {
+                    "a": {"name": "Branching Out", "icon_url": "https://example/out.webp"},
+                    "b": {"name": "Branching Out", "icon_url": "https://example/out.webp"},
+                    "c": {"name": "Branching Out", "icon_url": "https://example/other.webp"},
+                    "d": {"name": "Branching Out", "icon_url": "https://example/out.webp"}
+                }},
+                "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
+                "augment_tiers": {"a": 2, "b": 2, "c": 2, "d": 2}
+            }))
+            .unwrap(),
+        ),
+        augments: [
+            serde_json::from_value(rating("a", "S")).unwrap(),
+            serde_json::from_value(rating("b", "S")).unwrap(),
+            serde_json::from_value(rating("c", "S")).unwrap(),
+            serde_json::from_value(rating("d", "A")).unwrap(),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    let ids: Vec<_> = ranked(&p).into_iter().map(|r| r.id.to_owned()).collect();
+    assert_eq!(ids, ["a", "c", "d"]);
 }
 
 #[test]
