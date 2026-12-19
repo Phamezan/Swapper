@@ -290,6 +290,7 @@ pub(super) enum Action {
     Component(String),
     Clear,
     Search,
+    SearchItem(String),
     ClearSearch,
     Add(String),
     Cell(u8),
@@ -965,6 +966,15 @@ impl Panel {
             }
             FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
+                use super::stats::{Edit, Picker};
+                // Like ExplorerSearch in src/full-app/tft/TftExplorerQuestion.tsx, each rail
+                // field starts typing on the first click. Refocusing keeps the current text.
+                if let Edit::Pick(kind @ (Picker::Add | Picker::Exclude)) = &edit {
+                    self.search = true;
+                    if self.stats.picker.as_ref() == Some(kind) {
+                        return;
+                    }
+                }
                 if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if matches!(
                     edit,
@@ -1084,7 +1094,18 @@ impl Panel {
                     self.edited = true;
                 }
             }
-            Search => self.search = true,
+            Search => {
+                if self.tab == Tab::Explorer && self.stats.picker == Some(super::stats::Picker::Exclude) {
+                    self.stats.picker = None;
+                    self.query.clear();
+                    self.offsets[self.tab as usize] = 0;
+                }
+                self.search = true;
+            }
+            SearchItem(label) => {
+                self.query = label;
+                self.offsets[self.tab as usize] = 0;
+            }
             ClearSearch => {
                 self.query.clear();
                 self.reconcile_comp_tier();
@@ -1294,6 +1315,26 @@ mod tests {
             .unwrap(),
         );
         assert_eq!(p.carousel(), ["z", "a", "z"]);
+    }
+
+    #[test]
+    fn explorer_rail_focus_is_immediate_and_does_not_leak_into_row_search() {
+        use super::super::stats::{Edit, Picker};
+        let mut p = Panel::default();
+        p.act(Open(Tab::Explorer), None, false);
+        for kind in [Picker::Add, Picker::Exclude] {
+            p.act(Explore(Edit::Pick(kind.clone())), None, false);
+            assert!(p.search && p.query.is_empty());
+            p.query = "f".into();
+            p.act(Explore(Edit::Pick(kind)), None, false);
+            assert_eq!(p.query, "f");
+        }
+        p.act(Search, None, false);
+        assert!(p.search && p.stats.picker.is_none() && p.query.is_empty());
+        p.act(SearchItem("Fishbones".into()), None, false);
+        assert!(!p.search);
+        assert_eq!(p.query, "Fishbones");
+        assert!(p.stats.question.is_empty());
     }
 
     #[test]

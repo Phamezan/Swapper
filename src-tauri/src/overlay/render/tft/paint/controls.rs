@@ -740,36 +740,18 @@ impl<'a> Canvas<'a> {
     }
     pub(super) fn search_at(&mut self, b: Box2) -> Result<(), String> {
         let p = self.panel;
-        let [_, y, width, _] = b;
-        let hot = self.hit(b, Search);
-        let clear = (!p.query.is_empty() && width >= 96)
-            .then_some([b[0] + width - 28, y + 4, 24, 24]);
-        let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
-        self.pane(
-            b,
-            4,
-            RAIL,
-            Some(if hot || clear_hot || p.search { SAGE } else { LINE }),
-        )?;
-        self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let hint = match p.tab {
             Tab::Plan if p.item_slot.is_some() => "Find item",
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items => "Find item",
             Tab::Explorer if p.stats.question.is_empty() => {
-                if width < 220 { "Search" } else { "Find a unit, trait, item or level" }
+                if b[2] < 220 { "Search" } else { "Find a unit, trait, item or level" }
             }
             Tab::Explorer => match &p.stats.picker {
-                Some(stats::Picker::Add) => "Find a unit, trait, item or level",
                 Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
                 Some(stats::Picker::Item(_)) => "Find item",
-                Some(stats::Picker::Exclude) => "Find a unit or item",
                 Some(stats::Picker::BoardItems) => "Find an item",
-                None | Some(stats::Picker::Filter | stats::Picker::Patch | stats::Picker::Days | stats::Picker::MinGames | stats::Picker::Holder | stats::Picker::Level)
-                    if p.stats.question.view == stats::View::Teams => "Find a team",
-                None | Some(stats::Picker::Filter | stats::Picker::Patch | stats::Picker::Days | stats::Picker::MinGames | stats::Picker::Holder | stats::Picker::Level)
-                    if p.stats.question.view == stats::View::Items => "Search items",
                 _ => "Search results",
             },
             Tab::Tools if p.tools.sheet == Some(tools::TECH_VAULT) => "Find a tip",
@@ -777,29 +759,49 @@ impl<'a> Canvas<'a> {
             Tab::Tools => "Search tools",
             Tab::Augments => "Search augments",
         };
+        self.search_field(b, Search, hint, true)
+    }
+
+    pub(super) fn search_field(&mut self, b: Box2, action: Action, hint: &str, owns_query: bool) -> Result<(), String> {
+        let p = self.panel;
+        let query = if owns_query { p.query.as_str() } else { "" };
+        let focused = owns_query && p.search;
+        let failed = owns_query && p.search_failed;
+        let [_, y, width, _] = b;
+        let hot = self.hit(b, action);
+        let clear = (!query.is_empty() && width >= 96)
+            .then_some([b[0] + width - 28, y + 4, 24, 24]);
+        let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
+        self.pane(
+            b,
+            4,
+            RAIL,
+            Some(if hot || clear_hot || focused { SAGE } else { LINE }),
+        )?;
+        self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let text_w = if clear.is_some() { width - 60 } else { width - 34 };
-        let selected = p.search && p.search_selected && !p.query.is_empty() && !p.search_failed;
+        let selected = focused && p.search_selected && !query.is_empty() && !failed;
         if selected {
             let query_w = self
                 .font()?
-                .measure(&p.query, self.px(13), false)
+                .measure(query, self.px(13), false)
                 .map_err(|e| e.to_string())?;
             let sel_w = ((query_w / self.scale).ceil() as i32 + 4).clamp(6, text_w + 2);
             self.slab([b[0] + 28, y + 6, sel_w, 20], 3, 0x52c5e39e, None)?;
         }
-        let text = if p.search_failed {
+        let text = if failed {
             "Keys unavailable".into()
         } else if selected {
-            p.query.clone()
-        } else if p.search {
-            format!("{}|", p.query)
-        } else if p.query.is_empty() {
+            query.to_owned()
+        } else if focused {
+            format!("{}|", query)
+        } else if query.is_empty() {
             hint.into()
         } else {
-            p.query.clone()
+            query.to_owned()
         };
         let mut visible = text.as_str();
-        if p.search && !p.search_failed {
+        if focused && !failed {
             while !visible.is_empty() && self.font()?.measure(visible, self.px(13), false)
                 .map_err(|e| e.to_string())? > (text_w-3) as f32 * self.scale {
                 visible = &visible[visible.chars().next().unwrap().len_utf8()..];
@@ -809,7 +811,7 @@ impl<'a> Canvas<'a> {
             [b[0] + 30, y, text_w, 32],
             visible,
             13,
-            if p.query.is_empty() && !p.search {
+            if query.is_empty() && !focused {
                 MUTED
             } else {
                 INK

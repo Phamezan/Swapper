@@ -1274,7 +1274,7 @@ impl Input {
             }
             if !self.keys.is_empty()
                 && (down(1) || down(2))
-                && !matches!(hit, Some(Action::Search))
+                && !matches!(hit, Some(Action::Search | Action::SearchItem(_)))
                 && !hit.as_ref().is_some_and(|a| keeps_search(p, a))
             {
                 self.release();
@@ -1336,9 +1336,12 @@ impl Input {
                         self.pressed = a;
                         self.clear_resume = p.search && self.pressed.as_ref().is_some_and(|a| keeps_search(p, a));
                         p.search_failed = false;
-                        self.release();
-                        p.search = false;
-                        p.search_selected = false;
+                        // Keep item suggestions painted and hittable through mouse-up.
+                        if !matches!(self.pressed, Some(Action::SearchItem(_))) {
+                            self.release();
+                            p.search = false;
+                            p.search_selected = false;
+                        }
                         if self.pressed == Some(Action::ToggleMini) && (p.minimized || y < BAR) {
                             self.pressed = None;
                             self.press_socket((pt.x, pt.y), (l.x, l.y));
@@ -1386,6 +1389,9 @@ impl Input {
                         if a == Some(start.clone())
                             || (drop.is_some() && matches!(start, Action::Add(_) | Action::Cell(_)))
                         {
+                            if matches!(start, Action::SearchItem(_)) {
+                                self.release();
+                            }
                             p.act(start, drop, false);
                             if resume {
                                 p.search = true;

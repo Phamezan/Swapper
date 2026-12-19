@@ -450,12 +450,8 @@ impl Canvas<'_> {
             self.glyph([lx + lw - 20, y + 7, 12, 12], Glyph::Cross, if hot { SAGE } else { MUTED })?;
             y += 28;
         }
-        let add_b = [lx, y, lw, 28];
-        let add_hot = self.hit(add_b, Explore(Edit::Pick(Picker::Add)));
-        self.pane(add_b, 4, if add_hot { HOVER } else { WELL }, Some(if add_hot { SAGE_BORDER } else { LINE }))?;
-        self.glyph([lx + 8, y + 8, 12, 12], Glyph::Plus, if add_hot { SAGE } else { TEXT_3 })?;
-        self.label([lx + 26, y, lw - 32, 28], "Add filter", 12, if add_hot { SAGE } else { SAGE_INK }, false)?;
-        y += 32;
+        self.search_field([lx, y, lw, 32], Explore(Edit::Pick(Picker::Add)), "Add filter", s.picker == Some(Picker::Add))?;
+        y += 42;
         self.fill([lx, y, lw, 1], LINE)?;
         y += 11;
 
@@ -482,12 +478,12 @@ impl Canvas<'_> {
             self.glyph([lx + lw - 17, y + 7, 12, 12], Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
             y += 28;
         }
-        let ex_add = [lx, y, lw, 28];
-        let ex_add_hot = self.hit(ex_add, Explore(Edit::Pick(Picker::Exclude)));
-        self.pane(ex_add, 4, if ex_add_hot { HOVER } else { WELL }, Some(if ex_add_hot { SAGE_BORDER } else { LINE }))?;
-        self.glyph([lx + 8, y + 8, 12, 12], Glyph::Plus, if ex_add_hot { SAGE } else { TEXT_3 })?;
-        self.label([lx + 26, y, lw - 32, 28], "Add exclusion", 12, if ex_add_hot { SAGE } else { SAGE_INK }, false)?;
-        y += 32;
+        if q.exclusions.len() < stats::MAX_EXCLUSIONS {
+            self.search_field([lx, y, lw, 32], Explore(Edit::Pick(Picker::Exclude)), "Add exclusion", s.picker == Some(Picker::Exclude))?;
+        } else {
+            self.label([lx, y, lw, 32], "Exclusions full", 12, MUTED, false)?;
+        }
+        y += 42;
         self.fill([lx, y, lw, 1], LINE)?;
         y += 11;
 
@@ -660,7 +656,7 @@ impl Canvas<'_> {
         match &s.picker {
             Some(Picker::Add) => {
                 self.action([RIGHT_X + 13, y, 32, 32], Glyph::Back, Explore(Edit::View(q.view)))?;
-                self.search_at([RIGHT_X + 55, y, RIGHT_W - 59, 32])?;
+                self.label([RIGHT_X + 55, y, RIGHT_W - 59, 32], "Filter #2", 14, INK, false)?;
                 y += 40;
                 let hits = stats::search_catalog(c, &p.query);
                 if !q.units.is_empty() && hits.iter().any(|h| h.kind == SearchKind::Item) {
@@ -740,7 +736,14 @@ impl Canvas<'_> {
         } else if flyout_picker {
             // Popover draws last. Covered results must also leave keyboard navigation.
             self.flush()?;
-            self.hits.truncate(before_results);
+            if s.picker == Some(Picker::Exclude) {
+                // Leave the row field reachable so it can take focus from Exclude.
+                let search = self.hits[before_results..].iter().find(|(_, a)| *a == Search).cloned();
+                self.hits.truncate(before_results);
+                self.hits.extend(search);
+            } else {
+                self.hits.truncate(before_results);
+            }
             self.scrollbar = None;
             let trigger = flyout_trigger.unwrap_or([RIGHT_X, 50, 80, 28]);
             self.picker_flyout(trigger)?;
@@ -762,7 +765,7 @@ impl Canvas<'_> {
         let Some(picker) = s.picker.clone() else {
             return Ok(());
         };
-        let searchable = matches!(picker, Picker::Exclude | Picker::BoardItems);
+        let searchable = picker == Picker::BoardItems;
         let mut rows: Vec<FlyoutRow> = Vec::new();
         let mut empty = "No options";
         match &picker {
@@ -905,19 +908,31 @@ impl Canvas<'_> {
             }
             _ => {}
         }
-        let w = if searchable {
+        let w = if searchable || picker == Picker::Exclude {
             300
         } else if matches!(picker, Picker::Holder) {
             220
         } else {
             200
         };
+        self.explorer_menu(trigger, w, &rows, empty, searchable, picker == Picker::Exclude)
+    }
+
+    fn explorer_menu(&mut self, trigger: Box2, w: i32, rows: &[FlyoutRow], empty: &str, searchable: bool, anchored: bool) -> Result<(), String> {
         let header = if searchable { 44 } else { 8 };
-        let max_h = (self.height - 8).max(54);
+        let below = trigger[1] + trigger[3] + 6;
+        let room = self.height - below - 6;
+        let above = anchored && room < 130 && trigger[1] > room;
+        let max_h = if above { trigger[1] - 12 } else if anchored { room } else { self.height - 8 };
         let visible_cap = (((max_h - header - 8) / 38).max(1)) as usize;
         let visible = rows.len().max(1).min(visible_cap);
         let h = header + visible as i32 * 38 + 8;
-        let rect = cards::flyout(trigger, EXPLORER_WIDTH, self.height, 0, 0, w, h);
+        let rect = if anchored {
+            let x = if trigger[0] == LEFT_X { LEFT_X } else { trigger[0] + trigger[2] - w };
+            [x, if above { trigger[1] - 6 - h } else { below }, w, h]
+        } else {
+            cards::flyout(trigger, EXPLORER_WIDTH, self.height, 0, 0, w, h)
+        };
         self.flush()?;
         self.popover(rect, SLAB, SLAB_LINE)?;
         self.fill([rect[0] + 8, rect[1] + 1, rect[2] - 16, 2], SAGE)?;
@@ -1055,11 +1070,22 @@ impl Canvas<'_> {
         let min_hot = self.hit(min_b, Explore(Edit::Pick(Picker::MinGames)));
         self.pane(min_b, 4, if min_hot { HOVER } else if min_on { WELL } else { BASE }, Some(if min_on { SAGE_BORDER } else { LINE }))?;
         self.label(min_b, &format!("{}+", p.stats.min_games), 12, if min_on { SAGE_INK } else { INK }, true)?;
-        self.search_at([search_x, y, search_w, 30])?;
+        let search = [search_x, y, search_w, 30];
+        // The rail and Board items own their query while open. The table keeps its
+        // own scope, like rowFilter in src/full-app/tft/TftExplorer.tsx.
+        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::BoardItems));
+        let query = if owns_query { p.query.as_str() } else { "" };
+        let hint = match q.view {
+            View::Items => "Search items",
+            View::Teams => "Find a team",
+            _ => "Search results",
+        };
+        self.search_field(search, Search, hint, owns_query)?;
+        let after_search = self.hits.len();
         y += 38;
 
         if q.view == View::Teams {
-            return self.explorer_teams(y);
+            return self.explorer_teams(y, query);
         }
 
         let Some(r) = report else {
@@ -1082,11 +1108,11 @@ impl Canvas<'_> {
                         let at = row.at.unwrap_or(0);
                         matches_query(
                             &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
-                            &p.query,
+                            query,
                         )
                     }
-                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
-                    _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
+                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), query),
+                    _ => row.ids.iter().any(|id| matches_query(name(p, id), query)),
                 }),
             p.stats.min_games,
         );
@@ -1222,6 +1248,23 @@ impl Canvas<'_> {
         for (i, line) in footer_lines.iter().enumerate() {
             self.label([RIGHT_X + 13, footer_top + 6 + i as i32 * 18, RIGHT_W - 26, 16], line, 12, MUTED, false)?;
         }
+        if q.view == View::Items && p.stats.picker.is_none() && p.search && !query.trim().is_empty() {
+            // Complete the row filter from these item results, never from the mixed catalog.
+            let mut rows = Vec::new();
+            for id in list.iter().filter_map(|row| row.ids.first()) {
+                let label = name(p, id);
+                if rows.iter().any(|row: &FlyoutRow| row.label == label) { continue; }
+                rows.push(FlyoutRow {
+                    icon: Some(id.clone()),
+                    label: label.to_owned(),
+                    action: SearchItem(label.to_owned()),
+                    selected: false,
+                });
+            }
+            self.hits.truncate(after_search);
+            self.scrollbar = None;
+            self.explorer_menu(search, 244, &rows, "No matching items", false, true)?;
+        }
         Ok(())
     }
 
@@ -1288,15 +1331,15 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn explorer_teams(&mut self, mut y: i32) -> Result<(), String> {
+    fn explorer_teams(&mut self, mut y: i32, query: &str) -> Result<(), String> {
         let p = self.panel;
         let q = &p.stats.question;
         let unit_ids: Vec<String> = q.units.iter().map(|u| u.id.clone()).collect();
-        let teams = stats::unit_teams(&p.comps, &unit_ids, &p.query, |id| name(p, id));
+        let teams = stats::unit_teams(&p.comps, &unit_ids, query, |id| name(p, id));
         if teams.is_empty() {
             let msg = if !p.comps_loaded {
                 "Loading comps…"
-            } else if !p.query.is_empty() {
+            } else if !query.is_empty() {
                 "No matching teams"
             } else {
                 "No guide teams include these units"

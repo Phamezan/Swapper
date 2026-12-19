@@ -230,6 +230,29 @@ fn render_overlay_screenshots() {
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
 
+    for (picker, file) in [(stats::Picker::Add, "overlay-stats-filter"), (stats::Picker::Exclude, "overlay-stats-exclude")] {
+        p.act(Action::Explore(stats::Edit::Pick(picker)), None, false);
+        assert!(p.search && p.query.is_empty());
+        p.query = "f".into();
+        shot(&out, file, &mut r, &p, &mut input, game, false, false);
+        assert_eq!(input.hits.iter().filter(|(_, a)| *a == Action::ClearSearch).count(), 1);
+    }
+    p.act(Action::Search, None, false);
+    assert!(p.stats.picker.is_none() && p.query.is_empty());
+    p.query = "f".into();
+    shot(&out, "overlay-stats-items", &mut r, &p, &mut input, game, false, false);
+    let search = input.hits.iter().find(|(_, a)| *a == Action::Search).unwrap().0;
+    let (first, end) = input.picker_hits.unwrap();
+    assert!(end > first);
+    for (row, action) in &input.hits[first..end] {
+        assert!(row[1] > search[1] + search[3]);
+        assert_eq!(row[0] + row[2] + 6, search[0] + search[2]);
+        let Action::SearchItem(label) = action else { panic!("unexpected suggestion {action:?}") };
+        assert!(p.catalog.as_ref().unwrap().assets.items.values().any(|a| a.name == *label));
+    }
+    p.search = false;
+    p.query.clear();
+
     let tips: Vec<crate::tft::model::BambooTip> = serde_json::from_value(serde_json::json!([
         {"category":"Augments","text":"Bonus Gifts pairs with Pilfer when you can turn extra components into a carry item.","subject":"DA_BonusGift","kind":"augment","date":"2026-12-19T16:30:50Z"},
         {"category":"Encounters","text":"Cheaper Levels trims early hero options, so plan a cheaper level-up curve before committing to a fast 8.","subject":"DA_Janna19","kind":"unit","date":"2026-12-11T08:00:00Z"},
