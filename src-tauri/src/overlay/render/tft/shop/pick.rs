@@ -19,6 +19,9 @@ const SLOT_CENTERS: [i32; 3] = [40, 50, 60];
 /// Every possible occupied slot centre in a row of up to three augments.
 const ROW_CENTERS: [i32; 5] = [20, 30, 40, 50, 60];
 const MIN_SHAPE: f32 = 0.55;
+/// An icon already in the row matches its own template more tightly than a
+/// different offered icon can.
+const OLD_SHAPE: f32 = 0.80;
 const MIN_MARGIN: f32 = 0.03;
 const MIN_SLOT_DIFF: f32 = 10.0;
 const MIN_ALPHA: u8 = 32;
@@ -211,7 +214,7 @@ fn detect_new_slot(
         }
         let Some(art) = templates.art.get(id) else { continue };
         // An augment already in the pre-offer row cannot be the new pick.
-        if ROW_CENTERS.iter().any(|&cx| shape_at(before, art, cx, SLOT_Y) >= MIN_SHAPE) {
+        if ROW_CENTERS.iter().any(|&cx| shape_at(before, art, cx, SLOT_Y) >= OLD_SHAPE) {
             continue;
         }
         let mut best: Option<(f32, i32)> = None;
