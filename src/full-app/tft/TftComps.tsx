@@ -6,8 +6,11 @@ import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, LayoutGrid, List, PanelRightOpen } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
+import { onRetryClear, scheduleRetry } from "../../lib/retry";
+import { useRetryTick } from "../../lib/retryReact";
 import { NearViewport } from "../NearViewport";
 import { PageHeader } from "../ui/PageHeader";
+import { RetryImg } from "../ui/RetryImg";
 import { Tooltip } from "../ui/Tooltip";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { CompsIcon } from "../ui/icons";
@@ -32,16 +35,31 @@ const compLists = new Map(SOURCES.map(source => [source, {} as CacheEntry<CompLi
 const noDetails: Record<string, Comp> = {};
 const CACHE_RECHECK_MS = 60_000;
 
-function refreshCached<T>(entry: CacheEntry<T>, request: () => Promise<T>): Promise<T> {
+function refreshCached<T>(entry: CacheEntry<T>, request: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
   if (entry.pending) return entry.pending;
   if (entry.value && entry.checkedAt && Date.now() - entry.checkedAt < CACHE_RECHECK_MS) return Promise.resolve(entry.value);
   entry.pending = request().then(value => {
+    if (!keep(value)) {
+      entry.checkedAt = undefined;
+      throw new Error("Empty response");
+    }
     entry.value = value;
     entry.checkedAt = Date.now();
     return value;
   }).finally(() => { entry.pending = undefined; });
   return entry.pending;
 }
+
+onRetryClear(() => {
+  assetsCache.value = undefined;
+  assetsCache.checkedAt = undefined;
+  assetsCache.pending = undefined;
+  for (const entry of compLists.values()) {
+    entry.value = undefined;
+    entry.checkedAt = undefined;
+    entry.pending = undefined;
+  }
+});
 
 const OverviewBoard = memo(Board);
 
@@ -58,11 +76,11 @@ function storedSource(): Source {
 }
 
 function loadCompList(source: Source) {
-  return refreshCached(compLists.get(source)!, () => invoke<CompList>("tft_comp_list", { source }));
+  return refreshCached(compLists.get(source)!, () => invoke<CompList>("tft_comp_list", { source }), value => value.data.length > 0);
 }
 
 function loadAssets() {
-  return refreshCached(assetsCache, () => invoke<Assets>("tft_assets"));
+  return refreshCached(assetsCache, () => invoke<Assets>("tft_assets"), value => Object.keys(value.champions).length > 0);
 }
 
 export function prefetchTftComps() {
@@ -187,7 +205,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
           </div>}
         </div>
         {hasMeta && <div className="tft-card-meta">
-          {comp.style ? <span className="tft-card-style"><img src={styleIcon(comp)} alt="" />{caption(comp.style)}</span> : <span />}
+          {comp.style ? <span className="tft-card-style"><RetryImg src={styleIcon(comp)} alt="" />{caption(comp.style)}</span> : <span />}
           <DifficultyChip difficulty={comp.difficulty} className="tft-card-diff" iconSize={14} />
         </div>}
         {traits.length > 0 && <div className="tft-traits tft-traits-compact">
@@ -279,6 +297,8 @@ export default function TftComps() {
   const [load, setLoad] = useState<LoadState>();
   const [assets, setAssets] = useState<Assets | null | undefined>(() => assetsCache.value);
   const [retry, setRetry] = useState(0);
+  const tick = useRetryTick();
+  const lastTick = useRef(tick);
   const { pinned, busy: pinBusy, error, setError, togglePin } = useTftPin();
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
@@ -301,12 +321,19 @@ export default function TftComps() {
   }, [retry]);
 
   useEffect(() => {
+    if (lastTick.current === tick) return;
+    lastTick.current = tick;
+    setRetry(value => value + 1);
+  }, [tick]);
+
+  useEffect(() => {
     let active = true;
     void loadCompList(source).then(
       result => {
         if (active) setLoad(previous => previous?.source === source && previous.result === result ? previous : { source, result });
       },
       () => {
+        scheduleRetry();
         const cached = compLists.get(source)?.value;
         if (active) setLoad({ source, result: cached && { ...cached, stale: true } });
       },
@@ -318,7 +345,7 @@ export default function TftComps() {
     let active = true;
     void loadAssets().then(
       result => { if (active) setAssets(result); },
-      () => { if (active) setAssets(assetsCache.value ?? null); },
+      () => { scheduleRetry(); if (active) setAssets(assetsCache.value ?? null); },
     );
     return () => { active = false; };
   }, [retry]);
@@ -444,6 +471,7 @@ export default function TftComps() {
       return next;
     }, reason => {
       detailCache.delete(id);
+      scheduleRetry();
       throw reason;
     });
     detailCache.set(id, request);
@@ -597,7 +625,7 @@ export default function TftComps() {
       <PageHeader title="Comps" actions={
         <div className="tft-sources" role="group" aria-label="Comp source">
           {SOURCES.map(value => <button key={value} type="button" className="tft-source-chip" aria-pressed={value === source} onClick={() => pickSource(value)}>
-            <img src={SOURCE_ICONS[value]} alt="" onError={event => { event.currentTarget.hidden = true; }} />
+            <RetryImg src={SOURCE_ICONS[value]} alt="" />
             {value}
           </button>)}
         </div>
@@ -609,7 +637,7 @@ export default function TftComps() {
           {STYLE_FILTERS.map(filter => <Tooltip key={filter.id} label={filter.hint}>
             <button type="button" className="tft-glyph" aria-pressed={styles.includes(filter.id)} aria-label={filter.label}
               onClick={() => setStyles(current => current.includes(filter.id) ? current.filter(id => id !== filter.id) : [...current, filter.id])}>
-              <img src={STYLE_ICONS[filter.icon]} alt="" />
+              <RetryImg src={STYLE_ICONS[filter.icon]} alt="" />
               <b>{filter.mark}</b>
             </button>
           </Tooltip>)}

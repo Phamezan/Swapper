@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ChampionIcon } from "../../runes/ChampionIcon";
+import { scheduleRetry } from "../../lib/retry";
+import { useRetryableSource, useRetryTick } from "../../lib/retryReact";
 import { mapPosition, personalKill, type MatchPlayer, type TimelineKill } from "../MatchDetailModel";
 import { eventLabel, side, time } from "./GraphEvents";
 import { Tooltip } from "../ui/Tooltip";
@@ -13,18 +15,20 @@ export function KillMap({ kills, total, minute, pinned, onUnpin, players, select
   onSelect: (id: number | null) => void; inspect: InspectEvent; close: () => void; name: (id: number) => string;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  const tick = useRetryTick();
+  const img = useRetryableSource([src]);
   useEffect(() => {
     let live = true;
     minimap ??= invoke<string>("objective_icon", {name: "map11"}).catch(error => { minimap = undefined; throw error; });
-    void minimap.then(url => { if (live) setSrc(url); }).catch(() => {});
+    void minimap.then(url => { if (live) setSrc(url); }).catch(() => { scheduleRetry(); });
     return () => { live = false; };
-  }, []);
+  }, [tick]);
   return <aside className="md-kill-map" aria-label="Champion kill map">
     <header><h3>Kill map</h3>{minute == null ? <span>{kills.length} of {total} positioned kills</span>
       : <span className="md-map-minute">{kills.length ? `${kills.length} ${kills.length === 1 ? "kill" : "kills"}` : "No kills"} in minute {minute}
         {pinned && <button type="button" onClick={onUnpin} aria-label="Show every kill">Show all</button>}</span>}</header>
     <div className="md-map-surface">
-      {src ? <img className="md-minimap" src={src} alt="Summoner's Rift minimap" onError={() => setSrc(null)} /> : <p>Map image unavailable</p>}
+      {img.src ? <img key={img.key} className="md-minimap" src={img.src} alt="Summoner's Rift minimap" onError={img.onError} /> : <p>Map image unavailable</p>}
       {src && kills.map((event, i) => {
         const point = mapPosition(event.position)!;
         return <button key={i} className={`md-map-dot ${side(event.teamId)}${personalKill(event) ? " is-personal" : ""}`} style={{left: `${point.x}%`, top: `${point.y}%`}}

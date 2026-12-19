@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { scheduleRetry } from "../lib/retry";
+import { useRetryTick } from "../lib/retryReact";
 import type { DraftMatchupTable } from "./types";
 import type { MatchupRequest } from "./draftPicksModel";
 
 const MAX_CONCURRENT = 3;
 const MAX_CACHED_TABLES = 256;
 
-type CacheEntry = DraftMatchupTable | "failed";
-
 /** Background matchup-table loader: bounded to 3 concurrent requests, newest draft first,
- *  cached per tier, and never surfaces an error to the page. */
+ *  cached per tier, and never surfaces an error to the page. Failed tables are not cached. */
 export function useDraftMatchups(tier: string, requests: readonly MatchupRequest[]): ReadonlyMap<string, DraftMatchupTable> {
-  const cache = useRef(new Map<string, CacheEntry>());
+  const cache = useRef(new Map<string, DraftMatchupTable>());
   const inFlight = useRef(new Set<string>());
   const queue = useRef<{ fullKey: string; req: MatchupRequest; tier: string }[]>([]);
   const mounted = useRef(true);
   const [version, setVersion] = useState(0);
+  const tick = useRetryTick();
 
   const requestSig = `${tier}|${requests.map(r => r.key).join(",")}`;
 
@@ -46,7 +47,7 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
           tier: next.tier,
         })
           .then(table => {
-            if (table && Array.isArray(table.rows)) {
+            if (table && Array.isArray(table.rows) && table.rows.length) {
               if (cache.current.size >= MAX_CACHED_TABLES) {
                 const oldest = cache.current.keys().next().value;
                 if (oldest) cache.current.delete(oldest);
@@ -54,12 +55,10 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
               cache.current.set(next.fullKey, table);
               if (mounted.current) setVersion(v => v + 1);
             } else {
-              cache.current.set(next.fullKey, "failed");
+              scheduleRetry();
             }
           })
-          .catch(() => {
-            cache.current.set(next.fullKey, "failed");
-          })
+          .catch(() => { scheduleRetry(); })
           .finally(() => {
             inFlight.current.delete(next.fullKey);
             if (mounted.current) pump();
@@ -67,13 +66,13 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
       }
     };
     pump();
-  }, [requestSig]);
+  }, [requestSig, tick]);
 
   return useMemo(() => {
     const map = new Map<string, DraftMatchupTable>();
     for (const req of requests) {
       const entry = cache.current.get(`${tier}:${req.key}`);
-      if (entry && entry !== "failed") map.set(req.key, entry);
+      if (entry) map.set(req.key, entry);
     }
     return map;
   }, [requestSig, version]);

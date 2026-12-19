@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { scheduleRetry } from "../lib/retry";
+import { useRetryableSource, useRetryTick } from "../lib/retryReact";
 
 // League's own match-history icons (served by the `objective_icon` command; side-tinted where the client has both).
 const FILES: Record<string, [string, string]> = {
@@ -16,12 +18,17 @@ const load = (name: string) => {
 
 export function ObjectiveIcon({ label, side }: { label: string; side: number }) {
   const name = FILES[label]?.[side === 200 ? 1 : 0];
+  const tick = useRetryTick();
   const [src, setSrc] = useState<string | null>(null);
+  const img = useRetryableSource([src]);
   useEffect(() => {
     if (!name) return;
     let live = true;
-    void load(name).then(url => { if (live) setSrc(url); });
+    void load(name).then(url => {
+      if (!url) scheduleRetry();
+      if (live) setSrc(url);
+    });
     return () => { live = false; };
-  }, [name]);
-  return src ? <img className="md-objective-icon" src={src} alt="" /> : <span className="md-objective-icon is-text">{label.slice(0, 1)}</span>;
+  }, [name, tick]);
+  return img.src ? <img key={img.key} className="md-objective-icon" src={img.src} alt="" onError={img.onError} /> : <span className="md-objective-icon is-text">{label.slice(0, 1)}</span>;
 }

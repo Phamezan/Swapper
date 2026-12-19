@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
+import { scheduleRetry } from "../lib/retry";
+import { useRetryableSource, useRetryTick } from "../lib/retryReact";
 
 /** How many times a desktop logo load is attempted before giving up. The CDN
  *  can fail transiently, so a late logo beats a permanent initial. Failed loads
@@ -31,6 +33,7 @@ type Props = {
  *  shows the team's initials, never a broken image. */
 export function TeamLogo({ team, size = 24, mode = "remote", className }: Props) {
   const cacheKey = `team:${team}`;
+  const tick = useRetryTick();
   const [src, setSrc] = useState<string | null>(() =>
     team
       ? mode === "remote"
@@ -38,6 +41,7 @@ export function TeamLogo({ team, size = 24, mode = "remote", className }: Props)
         : cachedIcon(cacheKey) ?? null
       : null,
   );
+  const img = useRetryableSource([src]);
 
   useEffect(() => {
     if (!team) {
@@ -66,6 +70,8 @@ export function TeamLogo({ team, size = 24, mode = "remote", className }: Props)
         .catch(() => {
           if (live && triesLeft > 1) {
             timer = setTimeout(() => attempt(triesLeft - 1), ICON_RETRY_MS);
+          } else {
+            scheduleRetry();
           }
         });
     };
@@ -74,17 +80,19 @@ export function TeamLogo({ team, size = 24, mode = "remote", className }: Props)
       live = false;
       if (timer) clearTimeout(timer);
     };
-  }, [team, cacheKey, mode]);
+  }, [team, cacheKey, mode, tick]);
 
-  if (src) {
+  if (img.src) {
     return (
       <img
+        key={img.key}
         className={`team-logo ${className ?? ""}`}
-        src={src}
+        src={img.src}
         alt=""
         width={size}
         height={size}
         draggable={false}
+        onError={img.onError}
       />
     );
   }

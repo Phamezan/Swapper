@@ -1,5 +1,6 @@
 // Shared TFT guide-data loaders for the Stats explorer, Teams tab and Tools odds.
 import { invoke } from "@tauri-apps/api/core";
+import { onRetryClear, scheduleRetry } from "../../lib/retry";
 import { SOURCES, type Assets, type BambooGuide, type Comp, type CompList, type Source } from "./model.ts";
 
 type Cache<T> = { value?: T; at?: number; pending?: Promise<T> };
@@ -8,27 +9,42 @@ const compCaches = new Map<Source, Cache<CompList>>(SOURCES.map(source => [sourc
 const bambooGuideCache: Cache<BambooGuide> = {};
 const RECHECK_MS = 60_000;
 
-function cached<T>(entry: Cache<T>, load: () => Promise<T>): Promise<T> {
+function cached<T>(entry: Cache<T>, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
   if (entry.pending) return entry.pending;
   if (entry.value !== undefined && entry.at !== undefined && Date.now() - entry.at < RECHECK_MS) return Promise.resolve(entry.value);
   entry.pending = load().then(value => {
+    if (!keep(value)) {
+      entry.at = undefined;
+      throw new Error("Empty response");
+    }
     entry.value = value;
     entry.at = Date.now();
     return value;
+  }).catch(error => {
+    scheduleRetry();
+    throw error;
   }).finally(() => { entry.pending = undefined; });
   return entry.pending;
 }
 
+onRetryClear(() => {
+  for (const entry of [assetsCache, bambooGuideCache, ...compCaches.values()]) {
+    entry.value = undefined;
+    entry.at = undefined;
+    entry.pending = undefined;
+  }
+});
+
 export function loadTftAssets() {
-  return cached(assetsCache, () => invoke<Assets>("tft_assets"));
+  return cached(assetsCache, () => invoke<Assets>("tft_assets"), value => Object.keys(value.champions).length > 0);
 }
 
 export function loadTftCompList(source: Source) {
-  return cached(compCaches.get(source)!, () => invoke<CompList>("tft_comp_list", { source }));
+  return cached(compCaches.get(source)!, () => invoke<CompList>("tft_comp_list", { source }), value => value.data.length > 0);
 }
 
 export function loadBambooGuide() {
-  return cached(bambooGuideCache, () => invoke<BambooGuide>("tft_bamboo_tips"));
+  return cached(bambooGuideCache, () => invoke<BambooGuide>("tft_bamboo_tips"), value => Boolean(value && (value.tips.length || Object.keys(value.champion_items ?? {}).length)));
 }
 
 /** All guide sources in the same source order as the Comps page. */

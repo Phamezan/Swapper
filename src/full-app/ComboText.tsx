@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { loadIcon } from "../runes/iconLoader";
+import { scheduleRetry } from "../lib/retry";
+import { useRetryableSource, useRetryTick } from "../lib/retryReact";
 import type { ComboAbilityKey, ComboChainStep } from "./compsModel";
 import { comboTextChampionIds, parseComboText } from "./comboTextModel";
 import "./combo-text.css";
@@ -28,11 +30,11 @@ export function loadChampionAbilities(championId: number): Promise<AbilitySummar
   const promise = invoke<AbilitySummary[]>("full_app_abilities", { championId })
     .then(list => {
       const safe = Array.isArray(list) ? list : [];
-      resolvedAbilities.set(championId, safe);
+      if (safe.length) resolvedAbilities.set(championId, safe);
       for (const ability of safe) preloadImage(ability.icon);
       return safe;
     })
-    .catch(() => [])
+    .catch(() => { scheduleRetry(); return []; })
     .finally(() => { inflightAbilities.delete(championId); });
   inflightAbilities.set(championId, promise);
   return promise;
@@ -58,6 +60,7 @@ export function clearAbilityCacheForTests() {
 
 function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<number, AbilitySummary[]> {
   const key = championIds.join(",");
+  const tick = useRetryTick();
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -68,7 +71,7 @@ function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<numbe
       if (live) setTick(t => t + 1);
     });
     return () => { live = false; };
-  }, [key]);
+  }, [key, tick]);
 
   const map = new Map<number, AbilitySummary[]>();
   for (const id of championIds) {
@@ -89,8 +92,8 @@ function SpellChip({
   ability?: AbilitySummary;
   championName: string;
 }) {
-  const [broken, setBroken] = useState(false);
-  const icon = !broken && ability?.icon ? ability.icon : null;
+  const icon = ability?.icon ?? null;
+  const img = useRetryableSource([icon]);
   const label = `${championName} ${abilityKey}`;
   const title = ability?.name ? `${label}: ${ability.name}` : label;
 
@@ -98,9 +101,9 @@ function SpellChip({
     <span className="ct-face" aria-hidden="true">
       <ChampionIcon id={championId} mode="desktop" />
     </span>
-    {icon ? (
+    {img.src ? (
       <>
-        <img className="ct-icon" src={icon} alt="" aria-hidden="true" onError={() => setBroken(true)} />
+        <img key={img.key} className="ct-icon" src={img.src} alt="" aria-hidden="true" onError={img.onError} />
         <b className="ct-key" aria-hidden="true">{abilityKey}</b>
       </>
     ) : (

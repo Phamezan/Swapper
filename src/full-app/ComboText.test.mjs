@@ -49,6 +49,8 @@ function createHarness(commands = {}) {
     },
     "./comboTextModel": comboTextModel,
     "./combo-text.css": {},
+    "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url },
+    "../lib/retryReact": { useRetryTick: () => 0, useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, failed: !src }; } },
   };
   const mod = compileModule("./ComboText.tsx", key => baseModules[key] ?? {});
   const render = fn => {

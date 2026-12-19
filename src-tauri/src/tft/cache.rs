@@ -1,4 +1,5 @@
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
 use std::{fs, future::Future, io, path::Path};
 use tokio::sync::Mutex;
 
@@ -67,7 +68,16 @@ impl Cache {
             return Ok(cached.unwrap());
         }
 
-        match fetch.await {
+        // A failed or empty network result must never become a fresh cache entry.
+        // The TS side mirrors this in `refreshCached` and `cached` (`TftComps.tsx`,
+        // `tftGuideData.ts`).
+        let fetched = match fetch.await {
+            Ok(data) if is_empty_data(&data) => {
+                Err(format!("Empty {} data from network", self.file))
+            }
+            other => other,
+        };
+        match fetched {
             Ok(data) => {
                 let entry = Entry {
                     fetched_at: now,
@@ -82,6 +92,23 @@ impl Cache {
                 .ok_or_else(|| format!("{error}. No cached {} data available.", self.file)),
             Err(error) => Err(error),
         }
+    }
+}
+
+/// True when a serialized result carries no usable rows or fields.
+fn is_empty_data<T: Serialize>(data: &T) -> bool {
+    serde_json::to_value(data)
+        .map(|value| is_empty_value(&value))
+        .unwrap_or(false)
+}
+
+fn is_empty_value(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Bool(_) | Value::Number(_) => false,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.iter().all(is_empty_value),
+        Value::Object(map) => map.values().all(is_empty_value),
     }
 }
 
@@ -101,4 +128,43 @@ pub(super) fn save_json(path: &Path, value: &impl Serialize) -> Result<(), Strin
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_network_results_are_not_cached() {
+        let root = std::env::temp_dir().join(format!("swapper-tft-cache-{}", uuid::Uuid::new_v4()));
+        let cache = Cache::with_ttl("test.json", 10);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let empty: Result<Vec<u32>, String> = runtime.block_on(cache.load(
+            &root, false, 100, async { Ok(vec![]) },
+        ));
+        assert!(empty.is_err());
+        assert!(!root.join("test.json").exists());
+
+        let filled: Vec<u32> = runtime.block_on(cache.load(
+            &root, false, 100, async { Ok(vec![1, 2]) },
+        )).unwrap();
+        assert_eq!(filled, vec![1, 2]);
+
+        // Past the TTL, an empty fetch falls back to the saved data instead of replacing it.
+        let stale: Vec<u32> = runtime.block_on(cache.load(
+            &root, false, 200, async { Ok(vec![]) },
+        )).unwrap();
+        assert_eq!(stale, vec![1, 2]);
+
+        // A forced refresh with an empty result is an error and keeps the saved data.
+        let refreshed: Result<Vec<u32>, String> = runtime.block_on(cache.load(
+            &root, true, 200, async { Ok(vec![]) },
+        ));
+        assert!(refreshed.is_err());
+        let kept: Vec<u32> = runtime.block_on(cache.load(
+            &root, false, 10_000, async { Err("offline".into()) },
+        )).unwrap();
+        assert_eq!(kept, vec![1, 2]);
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

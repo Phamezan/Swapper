@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useRetryableSource } from "../../lib/retryReact";
 import { Tooltip } from "../ui/Tooltip";
 import {
   abilityParts, assetName, breakpointTone, effectRows, itemStats, manaLabel, unitSplashUrls, STATS, TONE_STAT,
@@ -10,14 +11,13 @@ import "./tft-hover-card.css";
 const AUGMENT_TIER_NAMES = ["Silver", "Gold", "Prismatic"];
 
 export function Art({ id, asset }: { id: string; asset?: Asset }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = asset?.icon_url ?? null;
-  const showImage = Boolean(url) && failedUrl !== url;
+  const img = useRetryableSource([url]);
   const name = assetName(id, asset);
   return <span className="tft-art" aria-hidden>
-    {showImage
-      ? <img key={url} src={url!} alt="" draggable={false} loading="lazy"
-          decoding="async" onError={() => setFailedUrl(url)} />
+    {img.src
+      ? <img key={img.key} src={img.src} alt="" draggable={false} loading="lazy"
+          decoding="async" onError={img.onError} />
       : <span>{name.slice(0, 2)}</span>}
   </span>;
 }
@@ -39,18 +39,17 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
   const name = assetName(id, champion);
   const card = assets?.champion_cards?.[id];
   const splashes = unitSplashUrls(id, name);
-  const [failed, setFailed] = useState(0);
-  const splash = splashes[failed];
-  const [iconFailed, setIconFailed] = useState(false);
+  const splash = useRetryableSource(splashes);
+  const ability = useRetryableSource([card?.ability_icon]);
   const cost = assets?.champion_costs[id];
   const traits = Object.keys(assets?.champion_traits?.[id] ?? {});
   const recommended = [...new Set(card?.recommended)].slice(0, 12);
   const showAbility = Boolean(card?.ability_name) || Boolean(card?.ability);
-  const showIcon = Boolean(card?.ability_icon) && !iconFailed;
+  const showIcon = Boolean(ability.src);
   const mana = manaLabel(card?.mana_start, card?.mana);
   return <div className="tft-unit-card" data-cost={cost}>
     <header className="tft-unit-splash">
-      {splash && <img key={splash} src={splash} alt="" onError={() => setFailed(failed + 1)} />}
+      {splash.src && <img key={splash.key} src={splash.src} alt="" onError={splash.onError} />}
       <div>
         <strong>{name}</strong>
         {(cost != null || card?.role) && <span className="tft-unit-role">
@@ -69,7 +68,7 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
       {traits.map(trait => <span key={trait}><Art id={trait} asset={assets?.traits[trait]} />{assetName(trait, assets?.traits[trait])}</span>)}
     </div>}
     {showAbility && <div className="tft-unit-ability" data-icon={showIcon || undefined}>
-      {showIcon && <img src={card!.ability_icon!} alt="" draggable={false} onError={() => setIconFailed(true)} />}
+      {showIcon && <img key={ability.key} src={ability.src!} alt="" draggable={false} onError={ability.onError} />}
       <strong>{card?.ability_name ?? "Ability"}</strong>
       {mana && <em>{mana}</em>}
       {card?.ability && <p className="tft-card-text"><Rich text={card.ability} /></p>}
@@ -98,11 +97,10 @@ function Card({ icon, fallbackIcon, name, nameClass, sub, augmentTier, traitTone
   icon: string | null; fallbackIcon?: string; name: string; nameClass?: string; sub?: ReactNode;
   augmentTier?: string; traitTone?: string; children: ReactNode;
 }) {
-  const [failed, setFailed] = useState<string[]>([]);
-  const src = [icon, fallbackIcon].find(url => url && !failed.includes(url));
+  const img = useRetryableSource([icon, fallbackIcon]);
   return <div className="tft-hover-card" data-augment-tier={augmentTier} data-trait-tone={traitTone}>
     <header className="tft-card-head">
-      {src && <img src={src} alt="" draggable={false} onError={() => setFailed([...failed, src])} />}
+      {img.src && <img key={img.key} src={img.src} alt="" draggable={false} onError={img.onError} />}
       <div>
         <strong className={nameClass}>{name}</strong>
         {sub && <span>{sub}</span>}

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { scheduleRetry } from "../../lib/retry";
+import { useRetryTick } from "../../lib/retryReact";
 
 /** Shared pinned-comp invoke/listen contract for the Comps page, Teams tab and Tools odds. */
 export function useTftPin() {
@@ -9,6 +11,7 @@ export function useTftPin() {
   const [pinned, setPinned] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const tick = useRetryTick();
 
   const readPin = useCallback(async () => {
     const current = ++revision.current;
@@ -16,6 +19,7 @@ export function useTftPin() {
       const id = await invoke<string | null>("tft_pinned_comp_get");
       if (revision.current === current) setPinned(id);
     } catch {
+      scheduleRetry();
       if (revision.current === current) setError("Couldn't read the pinned comp.");
     }
   }, []);
@@ -34,7 +38,7 @@ export function useTftPin() {
       revision.current++;
       void stop.then(unlisten => unlisten()).catch(() => {});
     };
-  }, [readPin]);
+  }, [readPin, tick]);
 
   const togglePin = useCallback(async (id: string) => {
     if (pending.current) return;

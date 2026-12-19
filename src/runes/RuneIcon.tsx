@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
+import { scheduleRetry } from "../lib/retry";
+import { useRetryableSource, useRetryTick } from "../lib/retryReact";
 
 type Props = {
   id: number;
@@ -11,9 +13,11 @@ type Props = {
  *  over IPC in the desktop flyout, because the webview cannot reach the LCU. */
 export function RuneIcon({ id, mode, className }: Props) {
   const key = `rune:${id}`;
+  const tick = useRetryTick();
   const [src, setSrc] = useState<string | null>(() =>
     mode === "remote" ? `/api/rune/icon/${id}` : cachedIcon(key) ?? null,
   );
+  const img = useRetryableSource([src]);
 
   useEffect(() => {
     if (mode !== "desktop") {
@@ -34,12 +38,12 @@ export function RuneIcon({ id, mode, className }: Props) {
       .then((data) => {
         if (live) setSrc(data);
       })
-      .catch(() => {});
+      .catch(() => { scheduleRetry(); });
     return () => {
       live = false;
     };
-  }, [id, key, mode]);
+  }, [id, key, mode, tick]);
 
-  if (!src) return <span className={`rune-icon-fallback ${className ?? ""}`} aria-hidden />;
-  return <img className={className} src={src} alt="" loading="lazy" draggable={false} />;
+  if (!img.src) return <span className={`rune-icon-fallback ${className ?? ""}`} aria-hidden />;
+  return <img key={img.key} className={className} src={img.src} alt="" loading="lazy" draggable={false} onError={img.onError} />;
 }

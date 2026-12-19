@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { cachedIcon, loadIcon } from "./iconLoader";
 import { Tooltip } from "../full-app/ui/Tooltip";
+import { scheduleRetry } from "../lib/retry";
+import { useRetryableSource, useRetryTick } from "../lib/retryReact";
 // Bundled: the release CSP blocks remote image hosts.
 import unknownIcon from "../assets/champion-unknown.png";
 
@@ -16,9 +18,11 @@ type Props = {
  *  fetched over IPC in the desktop flyout. Shows a muted square until it loads. */
 export function ChampionIcon({ id, name, mode, tip }: Props) {
   const key = `champion:${id}`;
+  const tick = useRetryTick();
   const [src, setSrc] = useState<string | null>(() =>
     mode === "remote" && id > 0 ? `/api/champion/icon/${id}` : cachedIcon(key) ?? null,
   );
+  const img = useRetryableSource([src]);
 
   useEffect(() => {
     if (id <= 0) {
@@ -44,14 +48,15 @@ export function ChampionIcon({ id, name, mode, tip }: Props) {
         if (live) setSrc(data);
       })
       .catch(() => {
+        scheduleRetry();
         if (live) setSrc(null);
       });
     return () => {
       live = false;
     };
-  }, [id, key, mode]);
+  }, [id, key, mode, tick]);
 
   if (id === -1) return <img className="champion-icon" src={unknownIcon} alt={name ?? ""} loading="lazy" draggable={false} />;
-  if (!src) return <Tooltip label={name} content={tip}><span className="champion-icon-fallback" role={name ? "img" : undefined} aria-label={name} aria-hidden={!name} /></Tooltip>;
-  return <Tooltip label={name} content={tip}><img className="champion-icon" src={src} alt={name ?? ""} loading="lazy" draggable={false} onError={() => setSrc(null)} /></Tooltip>;
+  if (!img.src) return <Tooltip label={name} content={tip}><span className="champion-icon-fallback" role={name ? "img" : undefined} aria-label={name} aria-hidden={!name} /></Tooltip>;
+  return <Tooltip label={name} content={tip}><img key={img.key} className="champion-icon" src={img.src} alt={name ?? ""} loading="lazy" draggable={false} onError={img.onError} /></Tooltip>;
 }

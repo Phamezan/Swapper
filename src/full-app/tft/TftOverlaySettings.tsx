@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsVersion } from "../../settingsEvents";
 import { Picker, type PickOption } from "../Picker";
+import { useRetryableSource } from "../../lib/retryReact";
 import { PageHeader } from "../ui/PageHeader";
 import { Notice, Skeleton } from "../ui/States";
 import {
@@ -25,9 +26,9 @@ const MODULES = [
 type ModuleId = (typeof MODULES)[number]["id"];
 
 function Icon({ src, alt, className = "" }: { src: string; alt: string; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span className={`tft-ov-fallback ${className}`.trim()} aria-hidden>{alt.slice(0, 1)}</span>;
-  return <img src={src} alt="" draggable={false} className={className} onError={() => setFailed(true)} />;
+  const img = useRetryableSource([src]);
+  if (!img.src) return <span className={`tft-ov-fallback ${className}`.trim()} aria-hidden>{alt.slice(0, 1)}</span>;
+  return <img key={img.key} src={img.src} alt="" draggable={false} className={className} onError={img.onError} />;
 }
 
 function Field({ label, value, options, disabled, onChange }: {

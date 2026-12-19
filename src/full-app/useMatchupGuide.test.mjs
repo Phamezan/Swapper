@@ -27,6 +27,8 @@ function harness() {
       return () => { if (listeners.get(name) === callback) listeners.delete(name); };
     } },
     "./loadMatchupGuide": { loadMatchupGuide: (...args) => new Promise(resolve => requests.push({ args, resolve })) },
+    "../lib/retry": { scheduleRetry() {} },
+    "../lib/retryReact": { useRetryTick: () => 0 },
   };
   const code = ts.transpileModule(readFileSync(new URL("./useMatchupGuide.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

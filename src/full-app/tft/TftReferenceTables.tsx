@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Heart, Trash2 } from "@/components/icons/lucide";
 import { Tooltip } from "../ui/Tooltip";
+import { RetryImg } from "../ui/RetryImg";
+import { useRetryableSource } from "../../lib/retryReact";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData";
 import {
   CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatTierRewards,
@@ -34,20 +36,20 @@ type Reward = (typeof CHEAT_CODE_STAGES)[number]["rewards"][number][number];
 function ActionIcon({ action, size = 16 }: { action: CheatAction; size?: number }) {
   const { icon } = ACTIONS[action];
   return icon
-    ? <img className="tool-cheat-action-icon" src={icon} width={size} height={size} alt="" />
+    ? <RetryImg className="tool-cheat-action-icon" src={icon} width={size} height={size} alt="" />
     : <Trash2 className="tool-cheat-action-icon" size={size} aria-hidden trigger="manual" />;
 }
 
 function RewardIcon({ reward }: { reward: Reward }) {
-  const [unavailable, setUnavailable] = useState(false);
   const icon = reward.kind === "champion" ? COST_ICONS[reward.cost - 1] : LOOT_ICONS[reward.kind];
+  const img = useRetryableSource([icon]);
   const name = reward.kind === "champion" ? `random ${reward.cost}-cost champion`
     : reward.kind === "component" ? "random component" : "gold";
   const fallback = reward.kind === "champion" ? `${reward.cost}-cost` : reward.kind === "component" ? "Comp." : "Gold";
   const label = `${reward.count} ${name}${reward.count > 1 && reward.kind !== "gold" ? "s" : ""}`;
   return <Tooltip label={label}>
     <span className="tool-code-reward" tabIndex={0} role="img" aria-label={label}>
-      {unavailable ? <span aria-hidden>{fallback}</span> : <img src={icon} alt="" onError={() => setUnavailable(true)} />}
+      {img.src ? <img key={img.key} src={img.src} alt="" onError={img.onError} /> : <span aria-hidden>{fallback}</span>}
       <span aria-hidden>×{reward.count}</span>
     </span>
   </Tooltip>;
@@ -61,7 +63,7 @@ export function CheatCodeTable() {
       <div className="tool-cheat-tier" role="group" aria-label="Cheat Code augment tier">
         {CHEAT_CODE_TIERS.map(({ label, icon }, index) => <button type="button" key={label}
           data-tier={index} aria-pressed={tier === index} onClick={() => setTier(index as CheatCodeTier)}>
-          <img src={icon} alt="" />
+          <RetryImg src={icon} alt="" />
           <span className={index === 2 ? "ui-tier-prismatic" : undefined}>{label}</span>
         </button>)}
       </div>
@@ -125,7 +127,7 @@ type AugmentLoot = (typeof AUGMENT_LOOT)[number];
 const ACADEMY_ASSETS = "https://assets.tftacademy.com";
 
 function LootArt({ src }: { src?: string }) {
-  return src && <img src={src} alt="" onError={event => { event.currentTarget.hidden = true; }} />;
+  return <RetryImg src={src} alt="" />;
 }
 
 export function AugmentLootTable({ sheet, assets, matches }: {

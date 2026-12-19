@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
+import { RetryImg } from "../ui/RetryImg";
 import { Art } from "./TftBoard";
 import { LOOT_ICONS } from "./lootIcons";
 import { assetName, availableItemFamilies, type Assets, type Comp, type Held, type ItemFamily } from "./model";
@@ -34,7 +35,7 @@ export function TftComponentFinder({ assets, comps, held, onChange }: {
         {families.map(item => <Tooltip key={item.id} label={item.label}>
           <button type="button" aria-label={item.label} aria-pressed={active?.id === item.id}
             onClick={() => setFamily(item.id)}>
-            <img src={FAMILY_ICONS[item.id]} alt="" draggable={false} />
+            <RetryImg src={FAMILY_ICONS[item.id]} alt="" draggable={false} />
           </button>
         </Tooltip>)}
       </div>}

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect } from 'react';
 import { useChampionArt } from './art';
+import { RetryImg } from './ui/RetryImg';
 import type { AmbientChampions } from './lookModel';
 
 export const AmbientArtContext = createContext<(kind: keyof AmbientChampions, id: number | null) => void>(() => {});
@@ -19,6 +20,6 @@ export function useAmbientArt(championId: number | null) {
 
 export function AmbientArt({ src, kind }: { src: string; kind?: "comps" | "matchups" }) {
   return <div className={kind ? `ui-ambient is-${kind}` : "ui-ambient"} aria-hidden="true">
-    <img key={src} src={src} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />
+    <RetryImg src={src} alt="" draggable={false} />
   </div>;
 }

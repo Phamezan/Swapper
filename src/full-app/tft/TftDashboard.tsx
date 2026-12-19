@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { scheduleRetry } from "../../lib/retry";
+import { useRetryableSource, useRetryTick } from "../../lib/retryReact";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, RefreshCw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
@@ -32,12 +34,12 @@ const STOP_LABEL = ["Top 0.1%", "1%", "10%", "100%"];
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
 
 function Source({ id, stale = false }: { id?: string | null; stale?: boolean }) {
-  const [failed, setFailed] = useState<string>();
   const source = id === "metatft" ? SOURCES.metatft : id === "lolchess" ? SOURCES.lolchess : null;
+  const icon = useRetryableSource([source?.icon]);
   if (!source) return null;
   return <Tooltip label={stale ? `${source.label} · saved earlier` : source.label}>
     <span className="tft-source-avatar" aria-label={source.label} tabIndex={0}>
-      {failed === source.icon ? source.label.charAt(0) : <img src={source.icon} alt="" onError={() => setFailed(source.icon)} />}
+      {icon.src ? <img key={icon.key} src={icon.src} alt="" onError={icon.onError} /> : source.label.charAt(0)}
     </span>
   </Tooltip>;
 }
@@ -526,24 +528,26 @@ export default function TftDashboard({ gameFound = false }: { gameFound?: boolea
   const [open, setOpen] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState(true);
+  const tick = useRetryTick();
 
   useEffect(() => {
     let live = true;
     invoke<Dashboard>("tft_dashboard").then(next => {
-      if (live) setData(next);
+      if (live) { setData(next); setError(""); }
     }, () => {
+      scheduleRetry();
       if (live) setError("Couldn't load the TFT dashboard.");
     }).finally(() => {
       if (live) setPending(false);
     });
     return () => { live = false; };
-  }, [refresh]);
+  }, [refresh, tick]);
 
   useEffect(() => {
     let live = true;
-    invoke<Assets>("tft_assets").then(next => { if (live) setAssets(next); }, () => {});
+    invoke<Assets>("tft_assets").then(next => { if (live) setAssets(next); }, () => { scheduleRetry(); });
     return () => { live = false; };
-  }, []);
+  }, [tick]);
 
   const reload = () => {
     setPending(true);

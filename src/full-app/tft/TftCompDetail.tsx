@@ -4,6 +4,8 @@ import { GaugeIcon } from "@/components/icons/gauge-icon";
 import { ChevronLeft, ExternalLink } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useRetryableSource, useRetryTick } from "../../lib/retryReact";
+import { scheduleRetry } from "../../lib/retry";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
@@ -40,6 +42,7 @@ const BAMBOO_URL = "https://bambootft.com/";
 export function BambooCredit({ onError, className, compact = false, onAttempt }: {
   onError: (message: string) => void; className?: string; compact?: boolean; onAttempt?: () => void;
 }) {
+  const avatar = useRetryableSource([SOURCE_ICONS.Bamboo]);
   const link = <a className={className ? `tft-source tft-bamboo-credit ${className}` : "tft-source tft-bamboo-credit"}
     href={BAMBOO_URL} target="_blank" rel="noreferrer" aria-label="Bamboo by @ImpetuousPanda" onClick={event => {
       onAttempt?.();
@@ -48,7 +51,7 @@ export function BambooCredit({ onError, className, compact = false, onAttempt }:
       event.preventDefault();
       void invoke("open_guide_source", { url: BAMBOO_URL }).catch(() => onError("Couldn't open the source link."));
     }}>
-    <img className="tft-bamboo-avatar" src={SOURCE_ICONS.Bamboo} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />
+    {avatar.src && <img key={avatar.key} className="tft-bamboo-avatar" src={avatar.src} alt="" draggable={false} onError={avatar.onError} />}
     <span>Bamboo</span>
     {!compact && <span className="tft-bamboo-author">@ImpetuousPanda</span>}
     <ExternalLink size={13} aria-hidden />
@@ -73,9 +76,10 @@ export function CompStyle({ comp }: { comp: Comp }) {
 }
 
 function SourceMark({ source }: { source: Source }) {
+  const icon = useRetryableSource([SOURCE_ICONS[source]]);
   return <Tooltip label={source}>
     <span className="tft-source-mark" tabIndex={0} role="img" aria-label={source}>
-      <img src={SOURCE_ICONS[source]} alt="" draggable={false} onError={event => { event.currentTarget.hidden = true; }} />
+      {icon.src && <img key={icon.key} src={icon.src} alt="" draggable={false} onError={icon.onError} />}
     </span>
   </Tooltip>;
 }
@@ -103,10 +107,11 @@ function PlanIcons({ comp, hideLevelPlan = false }: { comp: Comp; hideLevelPlan?
   const rawLabel = planLabel(comp);
   const label = hideLevelPlan && rawLabel && /^(?:lvl|level)\s*\d+$/i.test(rawLabel) ? null : rawLabel;
   const hint = styleHint(comp);
+  const icon = useRetryableSource([styleIcon(comp)]);
   return <div className="tft-plan">
     {label && hint && <Tooltip label={hint}>
       <span className="tft-plan-chip" tabIndex={0}>
-        <img src={styleIcon(comp)} alt="" />
+        {icon.src && <img key={icon.key} src={icon.src} alt="" onError={icon.onError} />}
         {label}
       </span>
     </Tooltip>}
@@ -144,6 +149,7 @@ function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt: Unit; assets?: 
 
 function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   const [pack, setPack] = useState<LevelPack | null>(null);
+  const boost = useRetryableSource([STYLE_ICONS.boost]);
   useEffect(() => {
     let live = true;
     setPack(null);
@@ -161,7 +167,7 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
     {pack.curve.length > 0 && <Panel title="Levelling" source="MetaTFT">
       <div className="tft-curve">
         {pack.curve.map(step => <span key={step.label} data-roll={step.roll || undefined}>
-          <img src={STYLE_ICONS.boost} alt="" />
+          {boost.src && <img key={boost.key} src={boost.src} alt="" onError={boost.onError} />}
           <b>{step.level}</b>
           <small>{step.roll ? `${step.label} roll` : step.label}</small>
         </span>)}
@@ -450,6 +456,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     ...(hasBamboo ? [{ id: "items" as const, label: "Items and tips" }] : []),
   ];
   const tabBase = useId();
+  const tick = useRetryTick();
   useEffect(() => { setTab("plan"); }, [comp.id]);
   useEffect(() => {
     if ((tab === "augments" && !hasAugments) || (tab === "items" && !hasBamboo)) setTab("plan");
@@ -466,10 +473,10 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
           championItems: guide?.champion_items ?? {},
         });
       },
-      () => { if (live) setBambooState({ compId: comp.id, status: "error", tips: [], championItems: {} }); },
+      () => { scheduleRetry(); if (live) setBambooState({ compId: comp.id, status: "error", tips: [], championItems: {} }); },
     );
     return () => { live = false; };
-  }, [comp.id]);
+  }, [comp.id, tick]);
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
