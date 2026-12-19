@@ -177,7 +177,7 @@ fn sticky_detail_ignores_unrelated_hover_for_source_and_trigger() {
         height: 600,
         focus: None,
         hover_index: Some(0),
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: Some(Action::Fold),
         drag: None,
@@ -372,7 +372,7 @@ impl Canvas<'_> {
                 | stats::Edit::AddTrait(id, _)
                 | stats::Edit::AddBoardItem(id)
                 | stats::Edit::AssignBoardItemsToUnit(id)
-                | stats::Edit::Exclude(id, _),
+                | stats::Edit::Exclude(id, _, _),
             )) => id,
             Some(Explore(stats::Edit::ClearExclusion(i))) => {
                 let Some(ex) = p.stats.question.exclusions.get(*i) else { return Ok(()) };

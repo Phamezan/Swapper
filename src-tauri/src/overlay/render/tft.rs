@@ -324,6 +324,8 @@ fn desktop() -> Bounds {
 }
 
 const WIDTH: i32 = 426;
+/// Stats explorer v2 panel width at 1080p; other tabs keep `WIDTH`.
+pub(super) const EXPLORER_WIDTH: i32 = 728;
 const CARD: i32 = 330;
 const BAR: i32 = 44;
 pub(super) const PUCK_IDLE: i32 = 36;
@@ -336,7 +338,9 @@ const PARTS: i32 = 10_000;
 
 impl Panel {
     fn width(&self) -> i32 {
-        if !self.folded && ((self.tab == Tab::Comps && self.overview && self.comp_detail.is_none())
+        if !self.minimized && self.tab == Tab::Explorer {
+            EXPLORER_WIDTH
+        } else if !self.folded && ((self.tab == Tab::Comps && self.overview && self.comp_detail.is_none())
             || (self.tab == Tab::Augments && self.aug_overview))
         {
             1160
@@ -465,6 +469,8 @@ fn layout_on_mode(
         ((game.height as f32 * 0.80 / scale) as i32).min(696)
     } else if p.tab == Tab::Comps && !p.overview && !p.comps_loaded && p.comps.is_empty() {
         492
+    } else if p.tab == Tab::Explorer {
+        ((game.height as f32 * 0.80 / scale) as i32).min(774)
     } else if p.width() > WIDTH {
         ((game.height as f32 * 0.80 / scale) as i32).min(if p.tab == Tab::Comps { 846 } else { 820 })
     } else if let Some(i) = p.tools.sheet.filter(|_| p.tab == Tab::Tools) {
@@ -488,8 +494,6 @@ fn layout_on_mode(
         ((game.height as f32 * 0.80 / scale) as i32).min(target)
     } else if p.tab == Tab::Items && !p.item_list {
         ((game.height as f32 * 0.80 / scale) as i32).min(576)
-    } else if p.tab == Tab::Explorer {
-        ((game.height as f32 * 0.80 / scale) as i32).min(774)
     } else if p.tab == Tab::Augments {
         ((game.height as f32 * 0.80 / scale) as i32).min(730)
     } else if p.tab == Tab::Comps {
@@ -816,6 +820,25 @@ fn keeps_search(p: &Panel, a: &Action) -> bool {
     matches!(a, Action::ClearSearch) || p.tab == Tab::Comps && matches!(a, Action::Provider(_))
 }
 
+#[derive(Clone, PartialEq)]
+struct PickerSnapshot {
+    tab: Tab,
+    item_slot: Option<(u8, usize)>,
+    picker: Option<stats::Picker>,
+    query: String,
+}
+
+impl PickerSnapshot {
+    fn of(p: &Panel) -> Self {
+        Self {
+            tab: p.tab,
+            item_slot: p.item_slot,
+            picker: p.stats.picker.clone(),
+            query: p.query.clone(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Input {
     moving: Option<Move>,
@@ -832,6 +855,9 @@ struct Input {
     repeat: Option<KeyRepeat>,
     nav: Option<usize>,
     comp_origin: Option<(usize, Action)>,
+    /// Hit index range of the active picker's result list, if one is open.
+    picker_hits: Option<(usize, usize)>,
+    picker_snapshot: Option<PickerSnapshot>,
     scroll_limit: usize,
     wheel: i32,
     previous: [bool; 1],
@@ -947,11 +973,19 @@ impl Input {
         if p.search {
             if k == KEY_ENTER && !p.query.trim().is_empty()
                 && (p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
-                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_))))) {
+                    || matches!(p.stats.picker, Some(stats::Picker::Add | stats::Picker::Item(_) | stats::Picker::ReplaceUnit(_) | stats::Picker::Exclude | stats::Picker::BoardItems)))) {
                 use stats::Edit::*;
-                if let Some((_, action)) = self.hits.iter().find(|(_,a)| matches!(a,
-                    Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | AddItems(..) | ReplaceUnit(..)))) {
-                    p.act(action.clone(), None, false);
+                if self.picker_snapshot.as_ref() != Some(&PickerSnapshot::of(p)) {
+                    return;
+                }
+                let picker_action = self.picker_hits.and_then(|(start, end)| {
+                    self.hits.get(start..end).and_then(|hits| {
+                        hits.iter().find(|(_,a)| matches!(a,
+                            Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | RemoveBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..))))
+                    }).map(|(_, action)| action.clone())
+                });
+                if let Some(action) = picker_action {
+                    p.act(action, None, false);
                     self.release();
                     return;
                 }
@@ -1808,7 +1842,7 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         hover: input.hover.clone(),
         focus: input.nav,
         hover_index: input.nav.or(input.hover_index),
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         drag: input.drag.as_ref(),
         flyout: None,
@@ -1817,5 +1851,7 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
     input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
     input.hits = canvas.hits;
     input.flyout = canvas.flyout;
+    input.picker_hits = canvas.picker_hits;
+    input.picker_snapshot = Some(PickerSnapshot::of(p));
     Ok(())
 }

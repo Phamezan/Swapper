@@ -155,6 +155,8 @@ pub(super) struct Canvas<'a> {
     pub focus: Option<usize>,
     pub hover_index: Option<usize>,
     pub scrollbar: Option<(Box2, usize)>,
+    /// Hit index range of the active picker's result list, if one is open.
+    pub picker_hits: Option<(usize, usize)>,
     pub clip_y: Option<(i32, i32)>,
     pub hover: Option<Action>,
     pub drag: Option<&'a Drag>,
@@ -469,13 +471,18 @@ impl Canvas<'_> {
         self.replace(|| self.polygon(shrink(r), color))
     }
     fn scroll_start(&mut self, top: i32, count: usize, visible: usize) -> usize {
+        let x = self.panel.width() - 7;
+        self.scroll_start_at(top, count, visible, x)
+    }
+
+    fn scroll_start_at(&mut self, top: i32, count: usize, visible: usize, x: i32) -> usize {
         let limit = count.saturating_sub(visible);
         let start = self.panel.offsets[self.panel.tab as usize].min(limit);
         if limit != 0 {
             let track = self.height - top - 8;
             let h = (track * visible as i32 / count as i32).max(22);
             let y = top + (track - h) * start as i32 / limit as i32;
-            self.scrollbar = Some(([self.panel.width() - 7, y, 4, h], limit));
+            self.scrollbar = Some(([x, y, 4, h], limit));
         }
         start
     }
@@ -684,7 +691,7 @@ impl Canvas<'_> {
         if p.folded {
             self.folded()?;
         } else {
-            self.pane([2, 44, width - 4, 42], 0, RAISED, None)?;
+            self.pane([2, 44, width - 4, 42], 0, if p.tab == Tab::Explorer { 0xff17181c } else { RAISED }, None)?;
             self.fill([2, 86, width - 4, 1], LINE)?;
             self.action(
                 [width - 40, 49, 32, 32],
@@ -804,7 +811,7 @@ fn matte_floor_applies_only_to_surfaces() {
         height: 100,
         focus: None,
         hover_index: None,
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: None,
         drag: None,
@@ -868,7 +875,7 @@ fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
         height: 64,
         focus: None,
         hover_index: None,
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: None,
         drag: None,
@@ -918,7 +925,7 @@ pub(super) fn cheat_layer(
         height,
         focus: None,
         hover_index: None,
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: None,
         drag: None,

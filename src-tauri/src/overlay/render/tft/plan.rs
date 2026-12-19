@@ -965,8 +965,13 @@ impl Panel {
                 if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if matches!(
                     edit,
-                    super::stats::Edit::Sort(_) | super::stats::Edit::ItemFilter(..)
+                    super::stats::Edit::Sort(_)
+                        | super::stats::Edit::ItemFilter(..)
+                        | super::stats::Edit::ClearFilters
                 ) {
+                    self.offsets[self.tab as usize] = 0;
+                } else if matches!(edit, super::stats::Edit::Expand(_)) {
+                } else if matches!(edit, super::stats::Edit::MinGames(_)) {
                     self.offsets[self.tab as usize] = 0;
                 } else if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
                     self.query.clear();

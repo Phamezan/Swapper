@@ -184,16 +184,38 @@ fn render_overlay_screenshots() {
     p.act(Action::Open(Tab::Explorer), None, false);
     p.act(Action::Explore(stats::Edit::Reset), None, false);
     p.act(
-        Action::Explore(stats::Edit::AddBoardItem("DA_Artifact_StatikkShiv".into())),
-        None,
-        false,
-    );
-    p.act(
         Action::Explore(stats::Edit::Rank(stats::Rank::PlatinumPlus)),
         None,
         false,
     );
+    p.act(
+        Action::Explore(stats::Edit::AddUnit("DA_Kayle19".into(), Some(2))),
+        None,
+        false,
+    );
+    p.act(
+        Action::Explore(stats::Edit::AddItems(
+            0,
+            vec!["DA_GuinsoosRageblade".into(), "DA_JeweledGauntlet".into()],
+        )),
+        None,
+        false,
+    );
+    p.act(Action::Explore(stats::Edit::View(stats::View::Items)), None, false);
     p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+    p.act(Action::Explore(stats::Edit::Sort(stats::SortColumn::With)), None, false);
+    p.stats.expanded = p
+        .stats
+        .result
+        .as_ref()
+        .and_then(|result| result.as_ref().ok())
+        .and_then(|report| {
+            report
+                .rows
+                .iter()
+                .find(|row| row.ids.iter().any(|id| id == "DA_Artifact_StatikkShiv"))
+                .map(|row| stats::row_key(row))
+        });
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
 

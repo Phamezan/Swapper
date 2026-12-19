@@ -759,7 +759,7 @@ fn stand_in() {
             p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("two-items-{scale}-{opacity}"), &r, &p);
-            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(_, false)))).unwrap().1.clone();
+            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(_, false, _)))).unwrap().1.clone();
             click(&r, &mut input, &mut p, game, exclude);
             p.stats.result = None;
             show(&mut r, &mut p, &mut input, game);
@@ -776,6 +776,7 @@ fn stand_in() {
             }
             p.stats.result = Some(Ok(stats::Report {
                 games: 0, avg: 0., ranks_used: None, stale: false, rows: vec![],
+                places: [0; 8],
             }));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("no-results-{scale}-{opacity}"), &r, &p);
@@ -1027,7 +1028,7 @@ fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
             height: l.height,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2652,6 +2653,63 @@ fn planner_slots_replace_remove_and_preserve_other_items() {
 }
 
 #[test]
+fn plan_item_picker_fits_the_narrow_panel() {
+    let mut p = Panel::default();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    p.act(Action::Open(Tab::Plan), None, false);
+    let items: serde_json::Map<String, serde_json::Value> = (0..20)
+        .map(|i| (format!("DA_Item{i:02}"), serde_json::json!({ "name": format!("Item {i:02}") })))
+        .collect();
+    p.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19,
+            "champions": {},
+            "items": items,
+            "traits": {},
+            "augments": {},
+            "wisps": {}
+        },
+        "champion_traits": {},
+        "trait_breakpoints": {},
+        "item_traits": {},
+        "augment_tiers": {},
+        "legends": []
+    })).unwrap());
+    p.item_slot = Some((0, 0));
+    let _running = Renderer::create(false).unwrap();
+    let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let mut canvas = paint::Canvas {
+        surface: paint::Target::Gdi(&surface),
+        panel: &p,
+        hits: vec![],
+        scale: l.scale,
+        offset: l.offset,
+        gutter: l.gutter,
+        height: l.height,
+        focus: None,
+        hover_index: None,
+        scrollbar: None, picker_hits: None,
+        clip_y: None,
+        hover: None,
+        drag: None,
+        flyout: None,
+    };
+    canvas.draw().unwrap();
+    assert_eq!(p.width(), WIDTH);
+    let rows: Vec<_> = canvas.hits.iter()
+        .filter(|(_, a)| matches!(a, Action::Equip(Some(_))))
+        .collect();
+    assert!(!rows.is_empty());
+    for ([x, _, w, _], action) in &rows {
+        assert!(*x >= 0 && x + w <= WIDTH, "item picker row {action:?} escapes at {x} ({w})");
+    }
+    let (bar, _) = canvas.scrollbar.expect("item picker scrolls");
+    assert!(bar[0] >= 0 && bar[0] + bar[2] <= WIDTH, "item picker scrollbar {bar:?} escapes panel");
+}
+
+#[test]
 fn teams_detail_returns_without_pinning_and_tools_survive_switch() {
     let mut p = Panel::default();
     p.act(Action::Open(Tab::Tools), None, false);
@@ -2674,8 +2732,33 @@ fn enter_picks_first_visible_catalog_match() {
     p.query = "kay".into();
     let mut input = Input::default();
     input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(),Some(2)))));
+    input.picker_hits = Some((0, 1));
+    input.picker_snapshot = Some(PickerSnapshot::of(&p));
     input.key(&mut p, KEY_ENTER);
     assert_eq!(p.stats.question.units[0].id, "Kayn");
+    assert!(!p.search);
+}
+
+#[test]
+fn enter_ignores_hits_painted_for_an_older_query() {
+    let mut p = Panel::default();
+    p.tab = Tab::Explorer;
+    p.stats.picker = Some(stats::Picker::Add);
+    p.search = true;
+    p.query = "ka".into();
+    let mut input = Input::default();
+    input.hits.push(([0;4], Action::Explore(stats::Edit::AddUnit("Kayn".into(), Some(2)))));
+    input.picker_hits = Some((0, 1));
+    input.picker_snapshot = Some(PickerSnapshot::of(&p));
+    p.query = "so".into();
+    input.key(&mut p, KEY_ENTER);
+    assert!(p.stats.question.units.is_empty());
+    assert!(p.search, "stale Enter waits for the next paint");
+    input.hits = vec![([0;4], Action::Explore(stats::Edit::AddUnit("Sona".into(), Some(2))))];
+    input.picker_hits = Some((0, 1));
+    input.picker_snapshot = Some(PickerSnapshot::of(&p));
+    input.key(&mut p, KEY_ENTER);
+    assert_eq!(p.stats.question.units[0].id, "Sona");
     assert!(!p.search);
 }
 
@@ -2739,7 +2822,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2809,7 +2892,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         height: 796,
         focus: None,
         hover_index: None,
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: None,
         drag: None,
@@ -2860,7 +2943,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2899,7 +2982,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2976,7 +3059,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2996,7 +3079,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -3430,7 +3513,7 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             hover: None,
             drag: None,
             clip_y: None,
@@ -3749,7 +3832,7 @@ fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             hover: None,
             drag: None,
             clip_y: None,
@@ -4916,4 +4999,25 @@ fn new_match_probe() {
     join(&mut p, 2);
     assert!(p.units.is_empty() && p.pin.is_none());
     save("2-after-new-match", &p);
+}
+
+#[test]
+fn explorer_panel_hit_area_spans_narrow_wide_width() {
+    let mut p = Panel::default();
+    p.tab = Tab::Explorer;
+    let l = layout(GAME, &p);
+    assert_eq!(l.hit_w, super::EXPLORER_WIDTH);
+    assert_eq!(l.hit_w, 728);
+    assert_eq!(l.hit_h, 774);
+    p.tab = Tab::Comps;
+    p.overview = true;
+    let wide = layout(GAME, &p);
+    assert_eq!(wide.hit_w, 1160);
+    assert_eq!(wide.hit_h, 846);
+    p.tab = Tab::Explorer;
+    let restored = layout(GAME, &p);
+    assert_eq!((restored.hit_w, restored.hit_h), (728, 774));
+    p.minimized = true;
+    let puck = layout(GAME, &p);
+    assert_eq!(puck.hit_w, PUCK_IDLE);
 }

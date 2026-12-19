@@ -757,15 +757,20 @@ impl<'a> Canvas<'a> {
             Tab::Plan => "Highlight unit or trait",
             Tab::Comps => "Find a comp, unit or trait",
             Tab::Items => "Find item",
-            Tab::Explorer if p.stats.question.is_empty() => "Find a unit, trait, item or level",
+            Tab::Explorer if p.stats.question.is_empty() => {
+                if width < 220 { "Search" } else { "Find a unit, trait, item or level" }
+            }
             Tab::Explorer => match &p.stats.picker {
                 Some(stats::Picker::Add) => "Find a unit, trait, item or level",
                 Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
                 Some(stats::Picker::Item(_)) => "Find item",
-                None | Some(stats::Picker::Filter) if p.stats.question.view == stats::View::Teams => {
-                    "Find a team"
-                }
-                None | Some(stats::Picker::Filter) => "Find a result",
+                Some(stats::Picker::Exclude) => "Find a unit or item",
+                Some(stats::Picker::BoardItems) => "Find an item",
+                None | Some(stats::Picker::Filter | stats::Picker::Patch | stats::Picker::Days | stats::Picker::MinGames | stats::Picker::Holder | stats::Picker::Level)
+                    if p.stats.question.view == stats::View::Teams => "Find a team",
+                None | Some(stats::Picker::Filter | stats::Picker::Patch | stats::Picker::Days | stats::Picker::MinGames | stats::Picker::Holder | stats::Picker::Level)
+                    if p.stats.question.view == stats::View::Items => "Search items",
+                _ => "Search results",
             },
             Tab::Tools if p.tools.sheet.is_some_and(|i| tools::DATA.sheets[i].id == "smeech-unlock") => "Find a unit or trait",
             Tab::Tools => "Search tools",
