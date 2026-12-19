@@ -29,7 +29,7 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-fn format_tip_date(value: &str) -> String {
+pub(super) fn format_tip_date(value: &str) -> String {
     let Some(date) = value.get(..10) else {
         return value.to_owned();
     };

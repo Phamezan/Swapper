@@ -946,6 +946,9 @@ impl Panel {
                 ) {
                     self.offsets[Tab::Tools as usize] = 0;
                 }
+                if matches!(edit, super::tools::Edit::Open(Some(super::tools::TECH_VAULT))) {
+                    self.query.clear();
+                }
                 if matches!(edit, super::tools::Edit::Calculator(true))
                     && !self.roll_units().any(|u| Some(&u.api_name) == self.tools.unit.as_ref())
                 {

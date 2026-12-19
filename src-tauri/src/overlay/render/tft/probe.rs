@@ -3620,6 +3620,111 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
     );
 }
 
+#[test]
+fn encounters_scroll_clips_rows_keeps_selection_visible_and_reflows_retry_strip() {
+    use crate::tft::model::{BambooGuide, BambooTip};
+
+    let mut p = Panel::default();
+    p.configure(TftSettings {
+        enabled: true,
+        opacity: 100,
+        side: TftSide::Left,
+        scale: 100,
+        ..Default::default()
+    });
+    let _running = Renderer::create(false).unwrap();
+    let height = 796;
+    let mut surface = Surface::new(WIDTH + CARD, height).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let idx = tools::DATA.sheets.iter().position(|s| s.id == "encounters").unwrap();
+    let rows: Vec<&tools::Row> = tools::DATA.sheets[idx]
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .collect();
+    let last = rows.len() - 1;
+    let host = rows[last].host.clone().expect("last encounter has a host");
+    let tip: BambooTip = serde_json::from_value(serde_json::json!({
+        "category": "Encounters",
+        "text": "A long opening note that needs many wrapped lines. ".repeat(80),
+        "subject": host,
+        "kind": "unit",
+        "date": "2026-12-19T16:30:50Z"
+    }))
+    .unwrap();
+    let draw = |p: &Panel, surface: &Surface| -> (Vec<Hit>, Option<([i32; 4], usize)>) {
+        let mut canvas = paint::Canvas {
+            surface: paint::Target::Gdi(surface),
+            panel: p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height,
+            focus: None,
+            hover_index: None,
+            scrollbar: None, picker_hits: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+            flyout: None,
+        };
+        canvas.draw().unwrap();
+        for ([x, y, w, h], action) in &canvas.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= WIDTH && y + h <= height,
+                "clipped {action:?} at {x},{y} ({w}x{h})"
+            );
+        }
+        (canvas.hits, canvas.scrollbar)
+    };
+
+    p.act(Action::Open(Tab::Tools), None, false);
+    p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
+
+    // Failed guide shows the retry strip and starts rows at 145.
+    p.bamboo.set_status(bamboo::GuideStatus::Failed);
+    p.offsets[Tab::Tools as usize] = 0;
+    let (hits, _) = draw(&p, &surface);
+    assert!(hits.iter().any(|(_, action)| *action == Action::BambooGuideRetry));
+    let first_row_y = |hits: &[Hit]| -> i32 {
+        hits.iter()
+            .filter(|(_, action)| matches!(action, Action::Tool(tools::Edit::Encounter(_))))
+            .map(|(b, _)| b[1])
+            .min()
+            .expect("encounter rows are visible")
+    };
+    assert_eq!(first_row_y(&hits), 145);
+
+    // Ready guide removes the retry strip and starts rows at 115.
+    p.bamboo.set_guide(BambooGuide { tips: vec![tip], champion_items: Default::default() });
+    p.offsets[Tab::Tools as usize] = 0;
+    let (hits, _) = draw(&p, &surface);
+    assert!(!hits.iter().any(|(_, action)| *action == Action::BambooGuideRetry));
+    assert_eq!(first_row_y(&hits), 115);
+
+    // Selecting a bottom row expands a note taller than the viewport; the row
+    // still renders clipped, stays in view, and its hit box can toggle it off.
+    p.act(Action::Tool(tools::Edit::Encounter(last)), None, false);
+    let (hits, scrollbar) = draw(&p, &surface);
+    let (selected, _) = hits
+        .iter()
+        .find(|(_, action)| *action == Action::Tool(tools::Edit::Encounter(last)))
+        .expect("selected row is visible");
+    assert_eq!(selected[1], 115, "selected row scrolls into the top of the viewport");
+    assert!(selected[1] + selected[3] <= height - 6, "selected row stays inside the clipped viewport");
+    let (_, limit) = scrollbar.expect("a tall selected note scrolls");
+    assert!(limit > 0);
+    p.scroll(999, limit);
+    let (bottom_hits, _) = draw(&p, &surface);
+    assert!(
+        bottom_hits.iter().any(|(_, action)| *action == Action::Tool(tools::Edit::Encounter(last))),
+        "scrolling reads the rest of a row taller than the viewport"
+    );
+    p.act(Action::Tool(tools::Edit::Encounter(last)), None, false);
+    assert_eq!(p.tools.encounter_selected, None);
+}
+
 #[cfg(feature = "d2d")]
 #[test]
 #[ignore = "Off-screen D2D probe for R14 Pattern A & B sheets screenshots + idle/scroll CPU & RAM"]

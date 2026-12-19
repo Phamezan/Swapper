@@ -209,6 +209,47 @@ pub(super) fn matching_tips<'a>(
         .collect()
 }
 
+/// All Bamboo tips newest first, for the Tools Tech Vault sheet.
+/// Mirrors `techVaultRows` in src/full-app/tft/ (bambooModel.ts or techVault.ts).
+pub(super) fn tech_vault_rows(tips: &[BambooTip]) -> Vec<&BambooTip> {
+    let mut rows: Vec<&BambooTip> = tips.iter().collect();
+    rows.sort_by(|a, b| b.date.cmp(&a.date));
+    rows
+}
+
+/// Filters the Tech Vault by subject, category or note text, ignoring ASCII/Unicode case.
+/// Mirrors `searchTechVault` in src/full-app/tft/ (bambooModel.ts or techVault.ts).
+pub(super) fn search_tech_vault<'a>(tips: &'a [BambooTip], query: &str) -> Vec<&'a BambooTip> {
+    let query = query.trim().to_lowercase();
+    let mut rows = tech_vault_rows(tips);
+    if query.is_empty() {
+        return rows;
+    }
+    rows.retain(|tip| {
+        tip.subject.as_deref().is_some_and(|subject| subject.to_lowercase().contains(&query))
+            || tip
+                .subject_label
+                .as_deref()
+                .is_some_and(|label| label.to_lowercase().contains(&query))
+            || tip.category.to_lowercase().contains(&query)
+            || tip.text.to_lowercase().contains(&query)
+    });
+    rows
+}
+
+/// One Encounters note for an explicit encounter host unit id, newest first on collision.
+/// Mirrors `encounterTip` in src/full-app/tft/bambooModel.ts.
+pub(super) fn encounter_tip<'a>(tips: &'a [BambooTip], host_id: &str) -> Option<&'a BambooTip> {
+    let host = host_id.trim();
+    if host.is_empty() {
+        return None;
+    }
+    tech_vault_rows(tips).into_iter().find(|tip| {
+        tip.category.trim().eq_ignore_ascii_case("encounters")
+            && tip.subject.as_deref().is_some_and(|subject| subject.trim() == host)
+    })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum GuideStatus {
     #[default]
@@ -572,6 +613,137 @@ mod tests {
             })),
         });
         assert!(p.items_tips_view(&bamboo_with_champion_list).visible);
+    }
+
+    fn vault_tips() -> Vec<BambooTip> {
+        let tip = |category: &str, text: &str, subject: Option<&str>, kind: Option<&str>, date: &str| {
+            let mut value = json!({ "category": category, "text": text, "date": date });
+            if let Some(subject) = subject { value["subject"] = json!(subject); }
+            if let Some(kind) = kind { value["kind"] = json!(kind); }
+            serde_json::from_value(value).unwrap()
+        };
+        vec![
+            tip("Units", "Lulu targets the highest damage tie-break.", Some("DA_Lulu19"), Some("unit"), "2026-12-07T14:13:53Z"),
+            tip("Augments", "Take Pilfer with Bonus Gifts.", Some("BonusGifts"), Some("augment"), "2026-12-19T16:30:50Z"),
+            tip("Traits", "Bodyguard survives the first burst.", Some("DA_Bodyguard19"), Some("trait"), "2026-12-10T10:00:00Z"),
+            tip("Encounters", "Cheaper Levels trims early hero options.", Some("DA_Janna19"), Some("unit"), "2026-12-11T08:00:00Z"),
+            tip("Units", "Subjectless row stays visible.", None, None, "2026-12-07T14:13:30Z"),
+        ]
+    }
+
+    #[test]
+    fn tech_vault_rows_sort_newest_first_and_keep_subjectless_rows() {
+        let tips = vault_tips();
+        let dates: Vec<&str> = tech_vault_rows(&tips).iter().map(|tip| tip.date.as_str()).collect();
+        assert_eq!(
+            dates,
+            [
+                "2026-12-19T16:30:50Z",
+                "2026-12-11T08:00:00Z",
+                "2026-12-10T10:00:00Z",
+                "2026-12-07T14:13:53Z",
+                "2026-12-07T14:13:30Z",
+            ]
+        );
+        assert!(tech_vault_rows(&tips).iter().any(|tip| tip.subject.is_none()));
+    }
+
+    #[test]
+    fn search_tech_vault_matches_subject_category_and_text_case_insensitively() {
+        let tips = vault_tips();
+        let texts = |query: &str| -> Vec<&str> {
+            search_tech_vault(&tips, query).into_iter().map(|tip| tip.text.as_str()).collect()
+        };
+        assert_eq!(texts("da_lulu19"), ["Lulu targets the highest damage tie-break."]);
+        assert_eq!(texts("TRAITS"), ["Bodyguard survives the first burst."]);
+        assert_eq!(texts("pilfer with bonus"), ["Take Pilfer with Bonus Gifts."]);
+        assert_eq!(texts("  "), tech_vault_rows(&tips).iter().map(|tip| tip.text.as_str()).collect::<Vec<_>>());
+        assert!(texts("nothing matches this").is_empty());
+    }
+
+    #[test]
+    fn search_tech_vault_matches_source_subject_label() {
+        let tips: Vec<BambooTip> = serde_json::from_value(json!([
+            {
+                "category": "Augments",
+                "text": "Pilfer pairs well.",
+                "subject": "DA_BonusGift",
+                "subject_label": "Bonus Gifts",
+                "kind": "augment",
+                "date": "2026-12-19T16:30:50Z"
+            }
+        ]))
+        .unwrap();
+        let rows = search_tech_vault(&tips, "bonus gifts");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].subject.as_deref(), Some("DA_BonusGift"));
+        assert!(search_tech_vault(&tips, "bonusgift").len() == 1);
+    }
+
+    #[test]
+    fn search_tech_vault_keeps_trait_subject_kind() {
+        let tips = vault_tips();
+        let rows = search_tech_vault(&tips, "DA_Bodyguard19");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, Some(TipKind::Trait));
+        assert_eq!(rows[0].subject.as_deref(), Some("DA_Bodyguard19"));
+        assert_eq!(rows[0].category, "Traits");
+    }
+
+    #[test]
+    fn encounter_tip_matches_only_the_encounters_category_for_its_host() {
+        let mut tips = vault_tips();
+        tips.push(serde_json::from_value(json!({
+            "category": "  encounters ",
+            "text": "Braum reward variance.",
+            "subject": "DA_Braum19",
+            "kind": "unit",
+            "date": "2026-12-12T00:00:00Z"
+        })).unwrap());
+        assert_eq!(
+            encounter_tip(&tips, "DA_Janna19").map(|tip| tip.text.as_str()),
+            Some("Cheaper Levels trims early hero options.")
+        );
+        assert_eq!(
+            encounter_tip(&tips, "DA_Braum19").map(|tip| tip.text.as_str()),
+            Some("Braum reward variance.")
+        );
+        // A non-encounter tip on the same host id never matches.
+        assert_eq!(
+            encounter_tip(&tips, "DA_Lulu19").map(|tip| tip.text.as_str()),
+            None
+        );
+        assert!(encounter_tip(&tips, "DA_Missing").is_none());
+        assert!(encounter_tip(&tips, "").is_none());
+    }
+
+    #[test]
+    fn encounter_tip_ignores_kind_and_picks_newest_on_collision() {
+        let mut tips: Vec<BambooTip> = serde_json::from_value(json!([
+            {"category":"Encounters","text":"older note","subject":"DA_Teemo19","date":"2026-12-07T14:13:30Z"},
+            {"category":" encounters ","text":"newest note","subject":"DA_Teemo19","date":"2026-12-19T16:30:50Z"},
+            {"category":"Encounters","text":"middle note","subject":"DA_Teemo19","kind":"augment","date":"2026-12-11T08:00:00Z"},
+            {"category":"Units","text":"non-encounter newer","subject":"DA_Teemo19","date":"2026-12-20T00:00:00Z"}
+        ]))
+        .unwrap();
+        assert_eq!(
+            encounter_tip(&tips, "DA_Teemo19").map(|tip| tip.text.as_str()),
+            Some("newest note")
+        );
+        // Host match with no kind requirement.
+        let no_kind: Vec<BambooTip> = serde_json::from_value(json!([
+            {"category":"Encounters","text":"no kind","subject":"DA_Braum19","date":"2026-12-07T14:13:30Z"}
+        ]))
+        .unwrap();
+        assert_eq!(
+            encounter_tip(&no_kind, "DA_Braum19").map(|tip| tip.text.as_str()),
+            Some("no kind")
+        );
+        tips.truncate(1);
+        assert_eq!(
+            encounter_tip(&tips, "DA_Teemo19").map(|tip| tip.text.as_str()),
+            Some("older note")
+        );
     }
 
     #[test]

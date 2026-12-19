@@ -1,6 +1,8 @@
+use super::super::bamboo;
+use super::guide::format_tip_date;
 use super::*;
 use controls::{REWARD_GAP, REWARD_ICON, REWARD_ROW_GAP};
-use tools::{cheat_beats, cheat_steps, Edit, Level, Sheet, DATA};
+use tools::{cheat_beats, cheat_steps, Edit, Level, Sheet, DATA, TECH_VAULT};
 
 enum Content<'a> {
     Tokens(Vec<Vec<(usize, i32, i32)>>),
@@ -85,6 +87,9 @@ impl Canvas<'_> {
             return self.rolls();
         }
         if let Some(i) = p.tools.sheet {
+            if i == TECH_VAULT {
+                return self.tech_vault();
+            }
             return self.sheet(active_sheet(p, i));
         }
         self.search(96, 400)?;
@@ -119,6 +124,16 @@ impl Canvas<'_> {
             }
             rows.push((i, false));
         }
+        let vault_match = matches_query("Tech Vault", &p.query)
+            || matches_query("Bamboo tips", &p.query)
+            || matches_query("Set 19", &p.query);
+        if vault_match {
+            if category != "Set 19" {
+                category = "Set 19";
+                rows.push((TECH_VAULT, true));
+            }
+            rows.push((TECH_VAULT, false));
+        }
         if rows.is_empty() {
             return self.empty(150);
         }
@@ -130,7 +145,12 @@ impl Canvas<'_> {
         let start = self.scroll_start(136, rows.len(), visible);
         let mut y = 136;
         for (j, &(i, heading)) in rows.iter().enumerate().skip(start) {
-            let s = &DATA.sheets[i];
+            let (title, image, tier, row_category) = if i == TECH_VAULT {
+                ("Tech Vault", Some("Bamboo"), None, "Set 19")
+            } else {
+                let s = &DATA.sheets[i];
+                (s.title.as_str(), s.image.as_deref(), s.tier, s.category.as_str())
+            };
             let h = if heading { 28 } else { 40 };
             if y+h > self.height-6 { break; }
             let b = [2, y, 416, h];
@@ -138,7 +158,7 @@ impl Canvas<'_> {
                 let n = rows[j+1..].iter().take_while(|(_, heading)| !heading).count();
                 self.fill(b, 0x74090910)?;
                 self.fill([2,y,416,1], LINE)?;
-                self.text([13,y,350,h], &s.category, 12, true, MUTED, false)?;
+                self.text([13,y,350,h], row_category, 12, true, MUTED, false)?;
                 self.badge([384,y+(h-18)/2,32,18], &n.to_string(), None, MUTED)?;
                 y += h;
                 continue;
@@ -148,13 +168,178 @@ impl Canvas<'_> {
                 self.wash(b, 0x574e963e, 0x1228603c, true)?;
                 self.fill([2,y,3,h], SAGE)?;
             }
-            self.icon_socket([13, y + 6, 28, 28], s.image.as_deref(), s.tier)?;
-            self.text([50, y, 336, h], &s.title, 14, true, if hot { SAGE } else { INK }, false)?;
+            self.icon_socket([13, y + 6, 28, 28], image, tier)?;
+            self.text([50, y, 336, h], title, 14, true, if hot { SAGE } else { INK }, false)?;
             self.glyph([391, y + 12, 16, 16], Glyph::Next, MUTED)?;
             self.fill([2, y+h-1, 416, 1], LINE)?;
             y += h;
         }
         Ok(())
+    }
+
+    /// Tools Tech Vault: live Bamboo tips, newest first, with one long note expanded at a time.
+    fn tech_vault(&mut self) -> Result<(), String> {
+        const TOP: i32 = 136;
+        const TEXT_X: i32 = 50;
+        const TEXT_W: i32 = 362;
+        const LINE_H: i32 = 18;
+        const CREDIT_H: i32 = 40;
+
+        self.search(96, 400)?;
+        let p = self.panel;
+        let status = p.bamboo.status;
+        let tips: &[crate::tft::model::BambooTip] = p
+            .bamboo
+            .guide
+            .as_ref()
+            .map_or(&[], |guide| guide.tips.as_slice());
+        let rows = bamboo::search_tech_vault(tips, &p.query);
+        if rows.is_empty() {
+            let y = TOP;
+            match status {
+                bamboo::GuideStatus::Failed => {
+                    self.text([12, y, 350, 26], "Couldn't load Tech Vault tips.", 13, false, MUTED, false)?;
+                    let retry = [385, y + 1, 28, 24];
+                    let hot = self.hit(retry, Action::BambooGuideRetry);
+                    self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
+                    self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+                }
+                bamboo::GuideStatus::Loading | bamboo::GuideStatus::Idle => {
+                    self.text([12, y, 400, 26], "Loading Tech Vault tips.", 13, false, MUTED, false)?;
+                }
+                bamboo::GuideStatus::Ready => {
+                    let message = if p.query.trim().is_empty() {
+                        "No Tech Vault tips yet."
+                    } else {
+                        "No Tech Vault tips match."
+                    };
+                    self.text([12, y, 400, 26], message, 13, false, MUTED, false)?;
+                }
+            }
+            let credit_y = y + 40;
+            if credit_y + CREDIT_H <= self.height - 8 {
+                self.fill([12, credit_y, 400, 1], LINE)?;
+                self.bamboo_credit(12, credit_y + 8)?;
+            }
+            return Ok(());
+        }
+
+        struct VaultRow {
+            key: String,
+            category: String,
+            date: String,
+            icon: Option<String>,
+            label: Option<String>,
+            lines: Vec<String>,
+            h: i32,
+        }
+        let mut rows_view = Vec::with_capacity(rows.len());
+        for tip in rows {
+            let subject = tip.subject.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            let resolved = subject.filter(|id| {
+                asset(p, *id).is_some() && p.icons.get(*id).is_some_and(Option::is_some)
+            });
+            let icon = resolved.map(str::to_owned);
+            let label = subject.map(|id| name(p, id).to_owned());
+            let key = format!(
+                "{}\u{1f}{}\u{1f}{}",
+                tip.date,
+                tip.subject.as_deref().unwrap_or(""),
+                tip.text
+            );
+            let wrapped = self.wrap(&tip.text, TEXT_W, 13)?;
+            let expanded = p.tools.vault_expanded.as_deref() == Some(key.as_str());
+            let lines = if wrapped.len() > 2 && !expanded {
+                let mut lines = wrapped[..2].to_vec();
+                if let Some(last) = lines.last_mut() {
+                    last.push('…');
+                }
+                lines
+            } else {
+                wrapped
+            };
+            let text_y = if label.is_some() { 46 } else { 28 };
+            let h = text_y + lines.len().max(1) as i32 * LINE_H + 10;
+            rows_view.push(VaultRow {
+                key,
+                category: tip.category.clone(),
+                date: format_tip_date(&tip.date),
+                icon,
+                label,
+                lines,
+                h,
+            });
+        }
+
+        let content_h: i32 = rows_view.iter().map(|row| row.h).sum::<i32>() + CREDIT_H;
+        let scroll_y = self.scroll_pixels(TOP, content_h, 44);
+        let bottom = self.height - 8;
+        self.clip_scroll(TOP, bottom, |canvas| {
+            let mut y = TOP - scroll_y;
+            for row in &rows_view {
+                if y >= bottom {
+                    break;
+                }
+                if y + row.h >= TOP {
+                    let b = [2, y, 416, row.h];
+                    let hot = canvas.hit(b, Tool(Edit::Vault(row.key.clone())));
+                    if hot {
+                        canvas.wash(b, 0x574e963e, 0x1228603c, true)?;
+                        canvas.fill([2, y, 3, row.h], SAGE)?;
+                    }
+                    if let Some(id) = row.icon.as_deref() {
+                        let tier = asset(p, id).and_then(|a| a.tier);
+                        canvas.icon_socket([12, y + 8, 28, 28], Some(id), tier)?;
+                    }
+                    canvas.text([TEXT_X, y + 8, 220, 16], &row.category, 12, true, TEXT_3, false)?;
+                    let date_w = (canvas
+                        .font()?
+                        .measure(&row.date, canvas.px(12), false)
+                        .map_err(|e| e.to_string())?
+                        / canvas.scale)
+                        .ceil() as i32
+                        + 4;
+                    canvas.text([412 - date_w, y + 8, date_w, 16], &row.date, 12, false, MUTED, false)?;
+                    let credit_w = (canvas
+                        .font()?
+                        .measure("Bamboo", canvas.px(12), true)
+                        .map_err(|e| e.to_string())?
+                        / canvas.scale)
+                        .ceil() as i32
+                        + 2;
+                    canvas.text(
+                        [412 - date_w - credit_w - 6, y + 9, credit_w, 14],
+                        "Bamboo",
+                        12,
+                        true,
+                        SAGE,
+                        false,
+                    )?;
+                    if let Some(label) = row.label.as_deref() {
+                        canvas.text([TEXT_X, y + 24, 330, 20], label, 14, true, INK, false)?;
+                    }
+                    let text_y = y + if row.label.is_some() { 46 } else { 28 };
+                    for (index, line) in row.lines.iter().enumerate() {
+                        canvas.text(
+                            [TEXT_X, text_y + index as i32 * LINE_H, TEXT_W, LINE_H],
+                            line,
+                            13,
+                            false,
+                            INK,
+                            false,
+                        )?;
+                    }
+                    canvas.fill([12, y + row.h - 1, 400, 1], LINE)?;
+                }
+                y += row.h;
+            }
+            let credit_y = y.max(TOP - scroll_y);
+            if credit_y < bottom {
+                canvas.fill([12, credit_y, 400, 1], LINE)?;
+                canvas.bamboo_credit(12, credit_y + 8)?;
+            }
+            Ok(())
+        })
     }
 
     fn sheet(&mut self, s: &Sheet) -> Result<(), String> {
@@ -945,78 +1130,157 @@ impl Canvas<'_> {
         self.fill([2, 114, 422, 1], LINE)?;
         self.text([12, 87, 320, 28], "Encounter", 12, false, TEXT_3, false)?;
         self.text_right(412, 87, 28, "Odds", 12, false, TEXT_3)?;
+        let p = self.panel;
+        let need_retry = p.bamboo.guide.is_none() && p.bamboo.status == bamboo::GuideStatus::Failed;
+        if need_retry {
+            self.text([12, 118, 350, 24], "Couldn't load Tech Vault notes.", 12, false, MUTED, false)?;
+            let retry = [385, 118, 28, 24];
+            let hot = self.hit(retry, Action::BambooGuideRetry);
+            self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
+            self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+            self.fill([2, 144, 422, 1], LINE)?;
+        }
 
+        struct EncNote {
+            date: String,
+            lines: Vec<String>,
+        }
         struct EncRow<'a> {
             row: &'a tools::Row,
             odds: &'a str,
             desc: Vec<String>,
+            note: Option<EncNote>,
             h: i32,
         }
+        let selected_idx = p.tools.encounter_selected;
+        let tips: &[crate::tft::model::BambooTip] = p
+            .bamboo
+            .guide
+            .as_ref()
+            .map_or(&[], |guide| guide.tips.as_slice());
         let mut items = Vec::new();
+        let mut index = 0usize;
         for g in &s.groups {
             for r in &g.rows {
                 let desc = self.wrap(&r.value, 304, 12)?;
-                let text_h = 18 + desc.len() as i32 * 16;
+                let note = if selected_idx == Some(index) {
+                    match r.host.as_deref().and_then(|host| bamboo::encounter_tip(tips, host)) {
+                        Some(tip) => Some(EncNote {
+                            date: format_tip_date(&tip.date),
+                            lines: self.wrap(&tip.text, 304, 12)?,
+                        }),
+                        None => None,
+                    }
+                } else {
+                    None
+                };
+                let note_h = note.as_ref().map_or(0, |note| 30 + note.lines.len() as i32 * 16);
+                let text_h = 18 + desc.len() as i32 * 16 + note_h;
                 let h = (text_h + 14).max(46);
                 items.push(EncRow {
                     row: r,
                     odds: g.title.as_str(),
                     desc,
+                    note,
                     h,
                 });
+                index += 1;
             }
         }
 
-        let top_y = 115;
-        let mut room = self.height - top_y - 6;
-        let visible = items
-            .iter()
-            .rev()
-            .take_while(|item| {
-                room -= item.h;
-                room >= 0
-            })
-            .count();
-        let start = self.scroll_start(top_y, items.len(), visible);
-        let p = self.panel;
-        let mut y = top_y;
-        let last_idx = items.len().saturating_sub(1);
-        for (idx, item) in items.into_iter().enumerate().skip(start) {
-            if y + item.h > self.height - 6 {
-                break;
-            }
-            let ib = [12, y + (item.h - 28) / 2, 28, 28];
-            self.slab(ib, 4, DEEP_WELL, None)?;
-            if let Some(id) = item
-                .row
-                .icons
-                .first()
-                .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
-            {
-                let hot = if asset(p, id).is_some() {
-                    self.hit(ib, Detail(id.clone()))
-                } else {
-                    false
-                };
-                self.icon(ib, id)?;
-                self.slab(ib, 4, 0, Some(if hot { SAGE } else { 0x28ffffff }))?;
+        let top_y = if need_retry { 145 } else { 115 };
+        let bottom = self.height - 6;
+        let view_h = (bottom - top_y).max(1);
+        let content_h: i32 = items.iter().map(|item| item.h).sum();
+        let mut scroll_y = self.scroll_pixels_between(top_y, bottom, content_h, 44);
+        if let Some(idx) = selected_idx.filter(|&idx| idx < items.len()) {
+            let sel_top: i32 = items[..idx].iter().map(|item| item.h).sum();
+            let sel_bottom = sel_top + items[idx].h;
+            let max_scroll = (content_h - view_h).max(0);
+            let (low, high) = if items[idx].h > view_h {
+                (sel_top, sel_bottom - view_h)
             } else {
-                self.glyph(inset(ib, 5), Glyph::Gem, MUTED)?;
-                self.slab(ib, 4, 0, Some(0x28ffffff))?;
+                (sel_bottom - view_h, sel_top)
+            };
+            let clamped = scroll_y.clamp(
+                low.clamp(0, max_scroll).min(high.clamp(0, max_scroll)),
+                low.clamp(0, max_scroll).max(high.clamp(0, max_scroll)),
+            );
+            if clamped != scroll_y {
+                scroll_y = clamped;
+                if content_h > view_h {
+                    if let Some((thumb, limit)) = self.scrollbar {
+                        let thumb_y = top_y + (view_h - thumb[3]) * scroll_y / (content_h - view_h);
+                        self.scrollbar = Some(([thumb[0], thumb_y, thumb[2], thumb[3]], limit));
+                    }
+                }
             }
-            let text_h = 18 + item.desc.len() as i32 * 16;
-            let top = y + (item.h - text_h) / 2;
-            self.text([49, top, 304, 18], &item.row.label, 13, true, INK, false)?;
-            for (j, line) in item.desc.iter().enumerate() {
-                self.text([49, top + 18 + j as i32 * 16, 304, 16], line, 12, false, MUTED, false)?;
-            }
-            self.text_right(412, y, item.h, item.odds, 12, true, TEXT_3)?;
-            if idx < last_idx {
-                self.fill([12, y + item.h - 1, 400, 1], LINE)?;
-            }
-            y += item.h;
         }
-        Ok(())
+        let last_idx = items.len().saturating_sub(1);
+        self.clip_scroll(top_y, bottom, |canvas| {
+            let mut y = top_y - scroll_y;
+            for (idx, item) in items.iter().enumerate() {
+                if y >= bottom {
+                    break;
+                }
+                if y + item.h > top_y {
+                    let selected = selected_idx == Some(idx);
+                    let row_hot = canvas.hit([6, y, 404, item.h], Tool(Edit::Encounter(idx)));
+                    if selected {
+                        canvas.fill([2, y, 416, item.h], 0x14c5e39e)?;
+                        canvas.fill([2, y, 3, item.h], SAGE)?;
+                    } else if row_hot {
+                        canvas.wash([2, y, 416, item.h], 0x574e963e, 0x1228603c, true)?;
+                    }
+                    let ib = if item.note.is_some() {
+                        [12, y + 8, 28, 28]
+                    } else {
+                        [12, y + (item.h - 28) / 2, 28, 28]
+                    };
+                    canvas.slab(ib, 4, DEEP_WELL, None)?;
+                    if let Some(id) = item
+                        .row
+                        .icons
+                        .first()
+                        .filter(|id| p.icons.get(*id).is_some_and(Option::is_some))
+                    {
+                        let hot = if asset(p, id).is_some() {
+                            canvas.hit(ib, Detail(id.clone()))
+                        } else {
+                            false
+                        };
+                        canvas.icon(ib, id)?;
+                        canvas.slab(ib, 4, 0, Some(if hot { SAGE } else { 0x28ffffff }))?;
+                    } else {
+                        canvas.glyph(inset(ib, 5), Glyph::Gem, MUTED)?;
+                        canvas.slab(ib, 4, 0, Some(0x28ffffff))?;
+                    }
+                    let text_h = 18 + item.desc.len() as i32 * 16
+                        + item.note.as_ref().map_or(0, |note| 30 + note.lines.len() as i32 * 16);
+                    let top = if item.note.is_some() { y + 12 } else { y + (item.h - text_h) / 2 };
+                    canvas.text([49, top, 304, 18], &item.row.label, 13, true, INK, false)?;
+                    for (j, line) in item.desc.iter().enumerate() {
+                        canvas.text([49, top + 18 + j as i32 * 16, 304, 16], line, 12, false, MUTED, false)?;
+                    }
+                    if let Some(note) = &item.note {
+                        let mut ny = top + 18 + item.desc.len() as i32 * 16 + 4;
+                        canvas.fill([49, ny, 304, 1], LINE)?;
+                        ny += 9;
+                        canvas.text([49, ny, 304, 16], &format!("Bamboo · {}", note.date), 12, true, SAGE, false)?;
+                        ny += 16;
+                        for (j, line) in note.lines.iter().enumerate() {
+                            canvas.text([49, ny + j as i32 * 16, 304, 16], line, 12, false, INK, false)?;
+                        }
+                    }
+                    canvas.text_right(412, y, item.h, item.odds, 12, true, TEXT_3)?;
+                    if idx < last_idx {
+                        canvas.fill([12, y + item.h - 1, 400, 1], LINE)?;
+                    }
+                }
+                y += item.h;
+            }
+            Ok(())
+        })
     }
 
     /// R20-OB static Cheat Code sheet: stage + tier view filters, reward banner, fixed 4-step beats.

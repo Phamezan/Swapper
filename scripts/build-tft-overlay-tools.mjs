@@ -293,7 +293,10 @@ const groups = {
   encounters: T.ENCOUNTERS.map(g => group(g.chance, g.rows.map(r => {
     if (!encounters[r.name]) throw Error("Missing encounter rule for " + r.name);
     const id = icon(r.icon);
-    return row(r.name, encounters[r.name], id ? [id] : [], [{ icon: id ?? null, qty: null, name: r.name }]);
+    return {
+      ...row(r.name, encounters[r.name], id ? [id] : [], [{ icon: id ?? null, qty: null, name: r.name }]),
+      host: r.host,
+    };
   }))),
   prismatic: T.PRISMATIC.map(g => group(g.name, [
     prismaticQuestRow(g.name),
