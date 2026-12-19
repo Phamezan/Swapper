@@ -1160,7 +1160,11 @@ impl Canvas<'_> {
                 }
             });
         }
+        let suggest_items = q.view == View::Items && p.stats.picker.is_none() && p.search && !query.trim().is_empty();
         if list.is_empty() {
+            if suggest_items {
+                return self.explorer_menu(search, 244, &[], "No matching items", false, true);
+            }
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
         }
@@ -1237,7 +1241,7 @@ impl Canvas<'_> {
         for (i, line) in footer_lines.iter().enumerate() {
             self.label([RIGHT_X + 13, footer_top + 6 + i as i32 * 18, RIGHT_W - 26, 16], line, 12, MUTED, false)?;
         }
-        if q.view == View::Items && p.stats.picker.is_none() && p.search && !query.trim().is_empty() {
+        if suggest_items {
             // Complete the row filter from these item results, never from the mixed catalog.
             let mut rows = Vec::new();
             for id in list.iter().filter_map(|row| row.ids.first()) {

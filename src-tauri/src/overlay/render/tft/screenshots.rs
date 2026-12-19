@@ -276,6 +276,21 @@ fn render_overlay_screenshots() {
     assert!(!p.search && input.nav.is_none());
     p.query.clear();
 
+    p.act(Action::Search, None, false);
+    p.query = "zzzzzz".into();
+    shot(&out, "overlay-stats-items-empty", &mut r, &p, &mut input, game, false, false);
+    let menu = input.picker_hits.unwrap();
+    assert_eq!(menu.start, menu.end);
+    let rect = menu.popup.unwrap();
+    assert_eq!(rect[0] + rect[2], search[0] + search[2]);
+    assert_eq!(rect[1], search[1] + search[3] + 6);
+    assert!(input.resolve_at(rect[0] + 10, rect[1] + 20).1.is_none());
+    input.key(&mut p, KEY_ENTER);
+    assert!(p.search && p.query == "zzzzzz");
+    input.key(&mut p, KEY_ESC);
+    assert!(!p.search);
+    p.query.clear();
+
     let original = p.stats.question.clone();
     for id in ["DA_Taric19", "DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
         p.stats.edit(stats::Edit::AddUnit(id.into(), None));
