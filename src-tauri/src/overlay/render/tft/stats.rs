@@ -2004,7 +2004,9 @@ fn search_catalog_finds_units_traits_and_items() {
     assert_eq!(found("5 jug"), [("Juggernaut".to_owned(), None)]);
     assert_eq!(found("kayle 2"), [("Kayle".to_owned(), Some(2))]);
     assert_eq!(found("2 jeweled"), [("Jeweled Gauntlet".to_owned(), None)]);
-    assert!(["5", "0", "999", "  "].iter().all(|text| found(text).is_empty()));
+    // A bare level number (5-10) is a level query, as `8` above.
+    assert_eq!(found("5"), [("Level 5".to_owned(), Some(5))]);
+    assert!(["0", "999", "  "].iter().all(|text| found(text).is_empty()));
 }
 
 #[test]

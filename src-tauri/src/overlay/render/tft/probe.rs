@@ -1230,6 +1230,8 @@ fn folded_overlay_hits_only_real_controls() {
     p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
     p.folded = true;
     p.units.clear();
+    // GDI surfaces need GDI+ started, which the renderer does.
+    let _running = Renderer::create(false).unwrap();
     let layout_and_hits = |p: &Panel| {
         let l = layout_on_mode(GAME, p, false, |_, _| Some(GAME));
         let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
