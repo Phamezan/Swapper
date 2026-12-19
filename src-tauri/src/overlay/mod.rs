@@ -909,7 +909,7 @@ mod tests {
     #[test]
     fn saved_reserved_fold_key_and_experimental_augment_source_fall_back() {
         // Mirrors readTft tests in src/full-app/tft/overlaySettings.test.mjs.
-        let saved: TftSettings = serde_json::from_str(
+        let saved: TftSettings = serde_json::from_str::<TftSettings>(
             r#"{"foldKey":9,"foldAlt":true,"augmentSource":"Experimental","shopMarks":false}"#,
         )
         .unwrap()
@@ -922,11 +922,11 @@ mod tests {
             r#"{"foldKey":27,"foldAlt":true}"#,
             r#"{"foldKey":1,"foldAlt":false}"#,
         ] {
-            let saved: TftSettings = serde_json::from_str(json).unwrap().normalized();
+            let saved: TftSettings = serde_json::from_str::<TftSettings>(json).unwrap().normalized();
             assert_eq!((saved.fold_key, saved.fold_alt), (192, true));
         }
         let kept: TftSettings =
-            serde_json::from_str(r#"{"foldKey":120,"foldAlt":true,"augmentSource":"MetaTFT"}"#)
+            serde_json::from_str::<TftSettings>(r#"{"foldKey":120,"foldAlt":true,"augmentSource":"MetaTFT"}"#)
                 .unwrap()
                 .normalized();
         assert_eq!((kept.fold_key, kept.fold_alt), (120, true));
