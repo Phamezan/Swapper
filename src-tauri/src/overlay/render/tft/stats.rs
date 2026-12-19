@@ -169,6 +169,16 @@ pub(super) fn holder_carries_item(q: &Question, unit_id: &str, item_id: &str) ->
         .is_some_and(|u| u.items.iter().any(|item| item == item_id))
 }
 
+/// Whether a positive condition already requires this unit or board item,
+/// so excluding it would send both `X-1` and `!X-1`.
+pub(super) fn is_required_term(q: &Question, id: &str, is_unit: bool) -> bool {
+    if is_unit {
+        q.units.iter().any(|u| u.id == id)
+    } else {
+        q.board_items.iter().any(|item| item == id)
+    }
+}
+
 pub(super) const MAX_UNITS: usize = 5;
 /// Matches `SLOTS` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) const MAX_ITEMS: usize = 3;
@@ -851,12 +861,15 @@ impl Explorer {
                 q.exclusions.clear();
             }
             Edit::Exclude(id, is_unit, on_unit) => {
-                if q.exclusions.len() < MAX_EXCLUSIONS {
-                    let on_unit = if is_unit {
-                        None
-                    } else {
-                        on_unit.or_else(|| q.active_unit().map(|u| u.id.clone()))
-                    };
+                let on_unit = if is_unit {
+                    None
+                } else {
+                    on_unit.or_else(|| q.active_unit().map(|u| u.id.clone()))
+                };
+                let unscoped = is_unit || on_unit.is_none();
+                if !(is_required_term(&q, &id, is_unit) && unscoped)
+                    && q.exclusions.len() < MAX_EXCLUSIONS
+                {
                     let ex = Exclusion { id, is_unit, on_unit };
                     if !q.exclusions.contains(&ex) {
                         q.exclusions.push(ex);
@@ -1226,6 +1239,15 @@ impl Report {
             places: counts,
         })
     }
+}
+
+/// Rows kept by the view-only Min games picker; never part of the request.
+/// Mirrors the `games >= minGames` filter in `src/full-app/tft/TftExplorerAnswer.tsx`.
+pub(super) fn filter_min_games<'a>(
+    rows: impl IntoIterator<Item = &'a Entry>,
+    min_games: u64,
+) -> Vec<&'a Entry> {
+    rows.into_iter().filter(|row| row.games >= min_games).collect()
 }
 
 /// Row's share of all games in the question.
@@ -2776,6 +2798,54 @@ fn star_pips_cycle_and_any_clears() {
     assert_eq!(s.question.units[0].stars, Some(Step { at: 1, up: false }));
     s.edit(Edit::Stars(0, 0));
     assert_eq!(s.question.units[0].stars, None);
+}
+
+#[test]
+fn min_games_filters_rows_without_changing_request() {
+    let mut q = Question::for_unit("DA_Kayle19", Some(2));
+    q.rank = Rank::PlatinumPlus;
+    let report = fixture(&q);
+    let all = filter_min_games(&report.rows, DEFAULT_MIN_GAMES);
+    let raised = filter_min_games(&report.rows, THIN_FLOOR);
+    assert_eq!(all.len(), report.rows.len());
+    assert!(raised.len() < all.len());
+    assert!(raised.iter().all(|row| row.games >= THIN_FLOOR));
+    let mut s = Explorer::default();
+    s.edit(Edit::RemoveUnit(0));
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.edit(Edit::Rank(Rank::PlatinumPlus));
+    let before = s.question.request(true);
+    s.edit(Edit::MinGames(THIN_FLOOR));
+    let after = s.question.request(true);
+    assert_eq!((after.path, after.params), (before.path, before.params));
+}
+
+#[test]
+fn exclude_skips_required_terms() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert!(is_required_term(&s.question, "DA_Kayle19", true));
+    s.edit(Edit::Exclude("DA_Kayle19".into(), true, None));
+    assert!(s.question.exclusions.is_empty());
+    assert!(!s
+        .question
+        .request(true)
+        .params
+        .iter()
+        .any(|(key, value)| key == "unit_unique" && value.starts_with('!')));
+
+    s.edit(Edit::AddBoardItem("DA_Artifact_StatikkShiv".into()));
+    assert!(is_required_term(&s.question, "DA_Artifact_StatikkShiv", false));
+    s.edit(Edit::RemoveUnit(0));
+    assert!(s.question.units.is_empty());
+    s.edit(Edit::Exclude("DA_Artifact_StatikkShiv".into(), false, None));
+    assert!(s.question.exclusions.is_empty());
+    s.edit(Edit::Exclude(
+        "DA_Artifact_StatikkShiv".into(),
+        false,
+        Some("DA_Sona19".into()),
+    ));
+    assert_eq!(s.question.exclusions.len(), 1);
 }
 
 #[test]

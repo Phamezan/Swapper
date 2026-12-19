@@ -14,7 +14,7 @@ pub(in super::super) fn item_choice_layer(s: &Surface, panel: &Panel, b: Bounds,
     unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
     let c = Canvas {
         surface: Target::Gdi(s), panel, hits: vec![], scale: 1., offset: 0, gutter: 0,
-        height: b.height, focus: None, hover_index: None, scrollbar: None, clip_y: None, hover: None, drag: None, flyout: None,
+        height: b.height, focus: None, hover_index: None, scrollbar: None, picker_hits: None, clip_y: None, hover: None, drag: None, flyout: None,
     };
     for (rect, tier) in grades { tier_chip(&c, *rect, tier, true)?; }
     c.flush()
@@ -26,7 +26,7 @@ pub(in super::super) fn augment_layer(
     unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
     let c = Canvas {
         surface: Target::Gdi(s), panel, hits: vec![], scale: 1., offset: 0, gutter: 0,
-        height: b.height, focus: None, hover_index: None, scrollbar: None, clip_y: None, hover: None, drag: None, flyout: None,
+        height: b.height, focus: None, hover_index: None, scrollbar: None, picker_hits: None, clip_y: None, hover: None, drag: None, flyout: None,
     };
     let p = |n: i32| (n * game.height + REFERENCE_HEIGHT / 2) / REFERENCE_HEIGHT;
     let local = |[x,y,w,h]: Box2| [x + game.x - b.x, y + game.y - b.y, w, h];

@@ -1028,7 +1028,7 @@ fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
             height: l.height,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2740,7 +2740,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2810,7 +2810,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         height: 796,
         focus: None,
         hover_index: None,
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: None,
         drag: None,
@@ -2861,7 +2861,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2900,7 +2900,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2977,7 +2977,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -2997,7 +2997,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             clip_y: None,
             hover: None,
             drag: None,
@@ -3431,7 +3431,7 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             hover: None,
             drag: None,
             clip_y: None,
@@ -3750,7 +3750,7 @@ fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
             height: 796,
             focus: None,
             hover_index: None,
-            scrollbar: None,
+            scrollbar: None, picker_hits: None,
             hover: None,
             drag: None,
             clip_y: None,
@@ -4926,6 +4926,15 @@ fn explorer_panel_hit_area_spans_narrow_wide_width() {
     let l = layout(GAME, &p);
     assert_eq!(l.hit_w, super::EXPLORER_WIDTH);
     assert_eq!(l.hit_w, 728);
+    assert_eq!(l.hit_h, 774);
+    p.tab = Tab::Comps;
+    p.overview = true;
+    let wide = layout(GAME, &p);
+    assert_eq!(wide.hit_w, 1160);
+    assert_eq!(wide.hit_h, 846);
+    p.tab = Tab::Explorer;
+    let restored = layout(GAME, &p);
+    assert_eq!((restored.hit_w, restored.hit_h), (728, 774));
     p.minimized = true;
     let puck = layout(GAME, &p);
     assert_eq!(puck.hit_w, PUCK_IDLE);

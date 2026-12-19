@@ -177,7 +177,7 @@ fn sticky_detail_ignores_unrelated_hover_for_source_and_trigger() {
         height: 600,
         focus: None,
         hover_index: Some(0),
-        scrollbar: None,
+        scrollbar: None, picker_hits: None,
         clip_y: None,
         hover: Some(Action::Fold),
         drag: None,

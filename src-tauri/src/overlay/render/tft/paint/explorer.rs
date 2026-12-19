@@ -14,6 +14,23 @@ struct FlyoutRow {
     selected: bool,
 }
 
+#[derive(Clone, Copy)]
+struct LedgerColumn {
+    x: i32,
+    w: i32,
+    title: &'static str,
+    sort: Option<stats::SortColumn>,
+}
+
+/// One bounds table for the ledger headings, values and sort hit targets.
+const LEDGER_COLUMNS: [LedgerColumn; 5] = [
+    LedgerColumn { x: RIGHT_X + 136, w: 68, title: "Frequency", sort: None },
+    LedgerColumn { x: RIGHT_X + 208, w: 46, title: "With", sort: Some(stats::SortColumn::With) },
+    LedgerColumn { x: RIGHT_X + 256, w: 52, title: "Without", sort: Some(stats::SortColumn::Without) },
+    LedgerColumn { x: RIGHT_X + 310, w: 58, title: "Change", sort: Some(stats::SortColumn::Change) },
+    LedgerColumn { x: RIGHT_X + 370, w: 62, title: "Games", sort: Some(stats::SortColumn::Games) },
+];
+
 pub(super) fn count(n: u64) -> String {
     if n < 1000 {
         n.to_string()
@@ -98,6 +115,7 @@ impl Canvas<'_> {
         }
         let visible = ((self.height - y_start - 6) / 38).max(1) as usize;
         let start = self.scroll_start_at(y_start, hits.len(), visible, x + w - 7);
+        let hit_start = self.hits.len();
         let mut y = y_start;
         for hit in hits.iter().skip(start).take(visible) {
             let edit = match hit.kind {
@@ -163,6 +181,7 @@ impl Canvas<'_> {
             self.badge([x + w - 75, y+9, 70, 20], tag, None, if capped { GOLD } else if hit.kind == SearchKind::Unit { color } else { MUTED })?;
             y += 38;
         }
+        self.picker_hits = Some((hit_start, self.hits.len()));
         Ok(())
     }
 
@@ -204,6 +223,7 @@ impl Canvas<'_> {
         }
         let visible = ((self.height - y - 6) / 38).max(1) as usize;
         let start = self.scroll_start_at(y, list.len(), visible, SCROLLBAR_X);
+        let hit_start = self.hits.len();
         for id in list.iter().map(String::as_str).skip(start).take(visible) {
             if self.hit(
                 [RIGHT_X, y, RIGHT_W, 38],
@@ -218,6 +238,7 @@ impl Canvas<'_> {
             }
             y += 38;
         }
+        self.picker_hits = Some((hit_start, self.hits.len()));
         Ok(())
     }
 
@@ -553,6 +574,7 @@ impl Canvas<'_> {
                 }
                 let visible = ((self.height - y - 6) / 38).max(1) as usize;
                 let start = self.scroll_start_at(y, list.len(), visible, SCROLLBAR_X);
+                let hit_start = self.hits.len();
                 for id in list.iter().map(|id| id.as_str()).skip(start).take(visible) {
                     if self.hit([RIGHT_X, y, RIGHT_W, 38], Explore(Edit::ReplaceUnit(idx, id.to_owned()))) {
                         self.pane([RIGHT_X, y, RIGHT_W, 38], 4, HOVER, None)?;
@@ -561,6 +583,7 @@ impl Canvas<'_> {
                     self.label([RIGHT_X + 40, y, RIGHT_W - 40, 38], name(p, id), 14, self.cost(id), false)?;
                     y += 38;
                 }
+                self.picker_hits = Some((hit_start, self.hits.len()));
                 return Ok(());
             }
             Some(Picker::Item(_)) => {
@@ -632,6 +655,9 @@ impl Canvas<'_> {
                             match hit.kind {
                                 SearchKind::Unit => {
                                     let id = hit.id;
+                                    if stats::is_required_term(q, &id, true) {
+                                        continue;
+                                    }
                                     rows.push(FlyoutRow {
                                         icon: Some(id.clone()),
                                         label: hit.name,
@@ -641,6 +667,9 @@ impl Canvas<'_> {
                                 }
                                 SearchKind::Item => {
                                     let id = hit.id;
+                                    if stats::is_required_term(q, &id, false) {
+                                        continue;
+                                    }
                                     rows.push(FlyoutRow {
                                         icon: Some(id.clone()),
                                         label: hit.name,
@@ -788,6 +817,7 @@ impl Canvas<'_> {
             self.scrollbar = Some(([rect[0] + rect[2] - 7, ty, 3, th], limit));
         }
         let mut y = rows_top;
+        let hit_start = self.hits.len();
         for row in rows.iter().skip(start).take(visible) {
             let b = [rect[0] + 6, y, rect[2] - 12, 38];
             let hot = self.hit(b, row.action.clone());
@@ -808,6 +838,7 @@ impl Canvas<'_> {
             }
             y += 38;
         }
+        self.picker_hits = Some((hit_start, self.hits.len()));
         Ok(())
     }
 
@@ -898,30 +929,31 @@ impl Canvas<'_> {
         let Some(r) = report else {
             return self.stats_status(y);
         };
-        let mut list: Vec<_> = r
-            .rows
-            .iter()
-            .filter(|row| {
-                row.ids.iter().all(|id| match q.view {
-                    View::Units | View::Holders => c.shop_champion(id),
-                    View::Traits => c.assets.traits.contains_key(id) && !stats::is_own_trait(c, id),
-                    View::Levels => id.parse::<u8>().is_ok(),
-                    _ => c.assets.items.contains_key(id),
+        let mut list = stats::filter_min_games(
+            r.rows
+                .iter()
+                .filter(|row| {
+                    row.ids.iter().all(|id| match q.view {
+                        View::Units | View::Holders => c.shop_champion(id),
+                        View::Traits => c.assets.traits.contains_key(id) && !stats::is_own_trait(c, id),
+                        View::Levels => id.parse::<u8>().is_ok(),
+                        _ => c.assets.items.contains_key(id),
+                    })
                 })
-            })
-            .filter(|row| match q.view {
-                View::Traits => {
-                    let id = &row.ids[0];
-                    let at = row.at.unwrap_or(0);
-                    matches_query(
-                        &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
-                        &p.query,
-                    )
-                }
-                View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
-                _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
-            })
-            .collect();
+                .filter(|row| match q.view {
+                    View::Traits => {
+                        let id = &row.ids[0];
+                        let at = row.at.unwrap_or(0);
+                        matches_query(
+                            &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
+                            &p.query,
+                        )
+                    }
+                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
+                    _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
+                }),
+            p.stats.min_games,
+        );
         // Item type filter: only for a unit's Items view and only when the rows hold more than one group.
         // Rows are counted after row search and before group selection, one count per row.
         // Mirrors `itemTypeChoices` / `itemTypeMatches` in `src/full-app/tft/explorerQuery.ts`.
@@ -957,42 +989,40 @@ impl Canvas<'_> {
         if let Some(sort) = p.stats.sort {
             stats::sort_rows(&mut list, sort);
         }
-        for (x, w, title, col) in [
-            (RIGHT_X + 160, 46, "With", stats::SortColumn::With),
-            (RIGHT_X + 206, 58, "Without", stats::SortColumn::Without),
-            (RIGHT_X + 264, 73, "Change", stats::SortColumn::Change),
-            (RIGHT_X + 337, 52, "Games", stats::SortColumn::Games),
-        ] {
-            let b = [x, y, w, 28];
+        for column in LEDGER_COLUMNS {
+            let b = [column.x, y, column.w, 28];
+            let Some(col) = column.sort else {
+                self.label(b, column.title, 12, MUTED, true)?;
+                continue;
+            };
             let hot = self.hit(b, Explore(Edit::Sort(col)));
             let active = p.stats.sort.filter(|s| s.column == col);
             if hot {
-                self.slab([x + 1, y + 3, w - 2, 22], 3, HOVER, None)?;
+                self.slab([column.x + 1, y + 3, column.w - 2, 22], 3, HOVER, None)?;
             }
             let ink = if active.is_some() || hot { INK } else { MUTED };
             if let Some(sort) = active {
                 let tw = (self
                     .font()?
-                    .width(title, self.px(12))
+                    .width(column.title, self.px(12))
                     .map_err(|e| e.to_string())?
                     / self.scale)
                     .ceil() as i32;
                 let caret = 9;
                 let gap = 2;
-                let total = (tw + gap + caret).min(w - 2);
-                let left = x + (w - total) / 2;
+                let total = (tw + gap + caret).min(column.w - 2);
+                let left = column.x + (column.w - total) / 2;
                 let label_w = (total - gap - caret).max(8);
-                self.text([left, y, label_w, 28], title, 12, true, ink, false)?;
+                self.text([left, y, label_w, 28], column.title, 12, true, ink, false)?;
                 self.glyph(
                     [left + label_w + gap, y + 10, caret, caret],
                     if sort.ascending { Glyph::Up } else { Glyph::Down },
                     SAGE,
                 )?;
             } else {
-                self.label(b, title, 12, ink, true)?;
+                self.label(b, column.title, 12, ink, true)?;
             }
         }
-        self.label([RIGHT_X + 136, y, 70, 28], "Frequency", 12, MUTED, true)?;
         y += 28;
         self.label([RIGHT_X + 220, y, 300, 22], "Bars relative to the most frequent result", 12, MUTED, false)?;
         y += 22;
@@ -1306,16 +1336,17 @@ impl Canvas<'_> {
                 self.glyph([RIGHT_X + 443, y + 10, 12, 12], Glyph::Exclude, MUTED)?;
             }
         }
+        let [freq_col, with_col, without_col, change_col, games_col] = LEDGER_COLUMNS;
         let avg_color = if thin { MUTED } else { stats::place_color(row.avg) };
         let rest_color = if thin { MUTED } else { row.rest.map_or(MUTED, stats::place_color) };
         let share = stats::frequency_share(row.games, total_games);
-        self.label([RIGHT_X + 136, y, 70, 24], &format!("{:.1}%", share * 100.), 12, INK, true)?;
-        self.fill([RIGHT_X + 140, y + 28, 56, 4], WELL)?;
+        self.label([freq_col.x, y, freq_col.w, 24], &format!("{:.1}%", share * 100.), 12, INK, true)?;
+        self.fill([freq_col.x + 4, y + 28, 56, 4], WELL)?;
         let bar = ((stats::frequency_bar(row.games, peak) * 56.).round() as i32).max(1);
-        self.fill([RIGHT_X + 140, y + 28, bar, 4], if thin { MUTED } else { SAGE_INK })?;
-        self.text([RIGHT_X + 210, y, 44, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
+        self.fill([freq_col.x + 4, y + 28, bar, 4], if thin { MUTED } else { SAGE_INK })?;
+        self.text([with_col.x, y, with_col.w, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
         self.label(
-            [RIGHT_X + 256, y, 52, 38],
+            [without_col.x, y, without_col.w, 38],
             &row.rest.map_or("–".into(), |v| format!("{v:.2}")),
             14,
             rest_color,
@@ -1323,7 +1354,7 @@ impl Canvas<'_> {
         )?;
         if !thin {
             self.label(
-                [RIGHT_X + 310, y, 58, 38],
+                [change_col.x, y, change_col.w, 38],
                 &row.change.map_or("–".into(), |v| format!("{v:+.2}")),
                 17,
                 color,
@@ -1337,7 +1368,7 @@ impl Canvas<'_> {
         if toggle_hot { self.slab(toggle, 4, HOVER, None)?; }
         self.glyph([RIGHT_X + 471, y + 11, 12, 12], if expanded { Glyph::Up } else { Glyph::Down }, if toggle_hot { SAGE } else { MUTED })?;
         self.label(
-            [RIGHT_X + 370, y, 62, 38],
+            [games_col.x, y, games_col.w, 38],
             &if row.games >= 100_000 { games_count(row.games) } else { count(row.games) },
             13,
             if row.games < stats::THIN_FLOOR { GOLD } else { INK },
