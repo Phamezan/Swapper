@@ -171,6 +171,12 @@ fn search_comps(p: &Panel, rows: &mut Vec<&Comp>, tiered: bool) -> bool {
     true
 }
 
+/// Keeps a selected tier only while the current rows still carry it, mirroring
+/// `activeTierFilter` in src/full-app/tft/TftComps.tsx.
+fn reconcile_tier<'a>(selected: Option<&'a str>, rows: &[&Comp]) -> Option<&'a str> {
+    selected.filter(|tier| rows.iter().any(|c| grade(c) == *tier))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CompRowFitLayout {
     held_icon: Box2,
@@ -363,6 +369,7 @@ impl Canvas<'_> {
             self.text(badge, &p.held_items.len().to_string(), 11, true, RAIL, true)?;
         }
         let tiered = is_tiered_source(provider);
+        let item_filtered = !p.held_items.is_empty() && p.catalog.is_some();
         let mut rows: Vec<_> = p.comps.iter().filter(|c| c.source == provider).collect();
         order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
         if p.overview {
@@ -371,12 +378,15 @@ impl Canvas<'_> {
         } else {
             self.search(93, width - if p.pin_failed { 148 } else { 26 })?;
         }
-        if tiered {
-            self.filters(rows.iter().map(|c| grade(c).to_owned()))?;
-            rows.retain(|c| p.tier.as_ref().is_none_or(|t| grade(c) == t));
-        }
         // A search is one list in relevance order, so each row carries its own tier.
         let ranked = search_comps(p, &mut rows, tiered);
+        if tiered {
+            // Search first, then reconcile the tier filter against the results, mirroring
+            // TftComps.tsx (src/full-app/tft/TftComps.tsx).
+            let active = reconcile_tier(p.tier.as_deref(), &rows);
+            self.filters(rows.iter().map(|c| grade(c).to_owned()), active)?;
+            rows.retain(|c| active.is_none_or(|t| grade(c) == t));
+        }
         let mut list_top = if tiered { 168 } else { 134 };
         if p.item_start_open && !p.overview && p.comp_detail.is_none() {
             list_top += self.item_start_drawer(list_top, width, provider)?;
@@ -388,7 +398,7 @@ impl Canvas<'_> {
             return self.empty(184);
         }
         if p.overview {
-            if tiered && !ranked {
+            if tiered && !ranked && !item_filtered {
                 return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true), provider == Source::Bamboo);
             }
             return self.flat_overview(&rows, tiered, provider == Source::Bamboo);
@@ -418,14 +428,17 @@ impl Canvas<'_> {
     fn flat_overview(&mut self, rows: &[&Comp], badges: bool, credit_footer: bool) -> Result<(), String> {
         let width = self.panel.width();
         let credit_h = if credit_footer { FOOTER } else { 0 };
-        let room = self.height - GRID_TOP - FOOTER - credit_h;
-        let counts = [rows.len()];
-        let (cols, pitch) = grid(&counts, room, true);
+        let full_room = self.height - GRID_TOP - credit_h;
+        let (cols, pitch) = grid(&[rows.len()], full_room, true);
+        let lines = rows.len().div_ceil(cols);
+        let foot_h = if lines > (full_room / pitch).max(1) as usize { FOOTER } else { 0 };
+        let room = full_room - foot_h;
+        let (cols, pitch) = if foot_h > 0 { grid(&[rows.len()], room, true) } else { (cols, pitch) };
         let lines = rows.len().div_ceil(cols);
         let visible = (room / pitch).max(1) as usize;
         let skip = self.scroll_start(GRID_TOP, lines, visible);
         let first = (skip * cols).min(rows.len());
-        let take = (rows.len() - first).min(((self.height - FOOTER - credit_h - GRID_TOP) / pitch).max(1) as usize * cols);
+        let take = (rows.len() - first).min((room / pitch).max(1) as usize * cols);
         let left = |col: usize| 13 + (width - 26) * col as i32 / cols as i32;
         self.fill([2, GRID_TOP, width - 4, 1], LINE)?;
         for (i, row) in rows[first..first + take].iter().enumerate() {
@@ -439,14 +452,17 @@ impl Canvas<'_> {
                 self.text(b, tier, 12, true, RAIL, true)?;
             }
         }
-        let foot = self.height - FOOTER - credit_h;
-        self.fill([2, foot, width - 4, 1], LINE)?;
-        let range = if take < rows.len() { format!("{}–{} of ", first + 1, first + take) } else { String::new() };
-        let more = if first + take < rows.len() { " · Scroll for more ↓" } else { "" };
-        self.label([15, foot, 300, FOOTER], &format!("{range}{} comps", rows.len()), 12, MUTED, false)?;
-        let hint = format!("Hover for board · Click to pin{more}");
-        let w = self.font()?.width(&hint, self.px(12)).map_err(|e| e.to_string())? / self.scale;
-        self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], &hint, 12, MUTED, false)?;
+        if foot_h > 0 {
+            let foot = self.height - foot_h - credit_h;
+            self.fill([2, foot, width - 4, 1], LINE)?;
+            let range = format!("{}–{} of {}", first + 1, first + take, rows.len());
+            self.label([15, foot, 300, FOOTER], &range, 12, MUTED, false)?;
+            if first + take < rows.len() {
+                let more = "Scroll for more ↓";
+                let w = self.font()?.width(more, self.px(12)).map_err(|e| e.to_string())? / self.scale;
+                self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], more, 12, MUTED, false)?;
+            }
+        }
         if credit_footer {
             let credit = self.height - FOOTER;
             self.fill([2, credit, width - 4, 1], LINE)?;
@@ -476,12 +492,16 @@ impl Canvas<'_> {
         let comps = self.panel.tab == Tab::Comps;
         let width = self.panel.width();
         let credit_h = if credit_footer { FOOTER } else { 0 };
-        let room = self.height - GRID_TOP - FOOTER - credit_h;
         let groups = || rows.chunk_by(|a, b| grade(a) == grade(b));
         let counts: Vec<_> = groups().map(|g| g.len()).collect();
-        let (cols, pitch) = grid(&counts, room, comps);
-        let lines = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>();
-        let visible = (room / pitch) as usize;
+        let full_room = self.height - GRID_TOP - credit_h;
+        let (full_cols, full_pitch) = grid(&counts, full_room, comps);
+        let full_lines = counts.iter().map(|n| n.div_ceil(full_cols)).sum::<usize>();
+        let foot_h = if full_lines > (full_room / full_pitch).max(1) as usize { FOOTER } else { 0 };
+        let room = full_room - foot_h;
+        let (cols, pitch) = if foot_h > 0 { grid(&counts, room, comps) } else { (full_cols, full_pitch) };
+        let lines = if foot_h > 0 { counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>() } else { full_lines };
+        let visible = (room / pitch).max(1) as usize;
         let mut skip = self.scroll_start(GRID_TOP, lines, visible);
         let mut y = GRID_TOP;
         let mut first = 0;
@@ -492,7 +512,7 @@ impl Canvas<'_> {
             let skipped = (skip * cols).min(n);
             skip -= skipped.div_ceil(cols);
             first += skipped;
-            let take = (n - skipped).min(((self.height - FOOTER - credit_h - y) / pitch) as usize * cols);
+            let take = (n - skipped).min(((self.height - foot_h - credit_h - y) / pitch).max(0) as usize * cols);
             if take == 0 { continue; }
             let tier = grade(&group[0]);
             shown += take;
@@ -513,16 +533,17 @@ impl Canvas<'_> {
             }
             y += h;
         }
-        let foot = self.height - FOOTER - credit_h;
-        self.fill([2, foot, width-4, 1], LINE)?;
-        let (noun, hint) = if comps { ("comps", "Hover for board · Click to pin") }
-            else { ("augments", "Hover for details") };
-        let range = if shown < rows.len() { format!("{}–{} of ", first+1, first+shown) } else { String::new() };
-        let more = if first + shown < rows.len() { " · Scroll for more ↓" } else { "" };
-        self.label([15, foot, 300, FOOTER], &format!("{range}{} {noun}", rows.len()), 12, MUTED, false)?;
-        let hint = format!("{hint}{more}");
-        let w = self.font()?.width(&hint, self.px(12)).map_err(|e| e.to_string())? / self.scale;
-        self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], &hint, 12, MUTED, false)?;
+        if foot_h > 0 {
+            let foot = self.height - foot_h - credit_h;
+            self.fill([2, foot, width-4, 1], LINE)?;
+            let range = format!("{}–{} of {}", first+1, first+shown, rows.len());
+            self.label([15, foot, 300, FOOTER], &range, 12, MUTED, false)?;
+            if first + shown < rows.len() {
+                let more = "Scroll for more ↓";
+                let w = self.font()?.width(more, self.px(12)).map_err(|e| e.to_string())? / self.scale;
+                self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], more, 12, MUTED, false)?;
+            }
+        }
         if credit_footer {
             let credit = self.height - FOOTER;
             self.fill([2, credit, width - 4, 1], LINE)?;
@@ -572,14 +593,16 @@ impl Canvas<'_> {
             if pinned { self.fill([x+w-13, y+7, 6, 8], SAGE)?; }
             return Ok(());
         }
+        // Exclude the tier rail so hover/pin never paints over the tier letter.
+        let highlight_x = if tiered { x + 35 } else { x };
         if pinned || hot {
-            self.fill(b, if hot { HOVER } else { RAISED })?;
+            self.fill([highlight_x, y, w - (highlight_x - x), h], if hot { HOVER } else { RAISED })?;
         }
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
             g.feedback(self.rect(b), &Pin(c.id.clone()))?;
         }
-        self.fill([x, y, w, 1], 0x20ffffff)?;
+        self.fill([highlight_x, y, w - (highlight_x - x), 1], 0x20ffffff)?;
         let lead_x = if tiered { 41 } else { 13 };
         let text_x = if tiered { 95 } else { 67 };
         let text_w = if tiered { 184 } else { 212 };
@@ -796,4 +819,25 @@ fn search_ranks_name_then_trait_count_then_carry_then_the_rest() {
     // A carry beats a unit that is only on the board.
     p.query = "sett".into();
     assert_eq!(ids(&p), "seven max");
+}
+
+#[test]
+fn search_reconciles_an_impossible_tier_filter() {
+    let mk = |id: &str, name: &str, tier: &str| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "tier": tier, "source": "TFTAcademy",
+            "source_url": "", "units": []
+        }))
+        .unwrap()
+    };
+    let comps = [mk("s", "Alpha", "S"), mk("a", "Beta", "A")];
+    let mut rows: Vec<&Comp> = comps.iter().collect();
+    // Searching first leaves only the A-tier comp, so an S-tier selection is cleared
+    // and the A match stays visible (desktop activeTierFilter parity).
+    let p = Panel { query: "beta".into(), ..Default::default() };
+    assert!(search_comps(&p, &mut rows, true));
+    assert_eq!(rows.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a"]);
+    assert_eq!(reconcile_tier(Some("S"), &rows), None);
+    assert_eq!(reconcile_tier(Some("A"), &rows), Some("A"));
+    assert_eq!(reconcile_tier(None, &rows), None);
 }

@@ -101,9 +101,9 @@ const VIEW_OPTIONS = [
   { id: "strip", label: "Strip", Icon: PanelRightOpen },
 ] as const;
 
-const VIEW_HINTS: Record<OverviewView, string> = {
+const VIEW_HINTS: Record<OverviewView, string | null> = {
   cards: "Hover or focus a card to reveal its board",
-  compact: "Hover or focus a comp to reveal its board",
+  compact: null,
   strip: "Select a comp to preview its board",
 };
 
@@ -434,6 +434,8 @@ export default function TftComps() {
     () => search ? rankGroups(matchedGroups, search, comp => assetsFor(comp, assets), holding) : matchedGroups,
     [matchedGroups, search, assets, holding],
   );
+  // Mirrors search-then-reconcile in reconcile_tier (src-tauri/src/overlay/render/tft/paint/comps.rs):
+  // search first, then drop a tier selection that no visible comp carries.
   const tierFilterOptions = useMemo((): readonly Tier[] => tiered ? presentTiers(visibleGroups) : [], [visibleGroups, tiered]);
   const activeTier = tiered ? activeTierFilter(tierFilter, visibleGroups) : null;
   useEffect(() => {
@@ -609,8 +611,10 @@ export default function TftComps() {
     selected={preview?.group.comp.id === group.comp.id}
     onSelect={selectStrip} onOpen={showComp} />;
 
+  const viewHint = VIEW_HINTS[view];
+  const hint = viewHint ? <span className="tft-tier-hint">{viewHint}</span> : null;
   const viewBar = <div className="tft-view-bar">
-    <span className="tft-tier-hint">{VIEW_HINTS[view]}</span>
+    {hint}
     <ViewToggle view={view} onPick={pickView} />
   </div>;
 
@@ -707,7 +711,7 @@ export default function TftComps() {
               <div className="tft-tier-tint" aria-hidden />
               <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
                 {index === 0 && <div className="tft-tier-tools">
-                  <span className="tft-tier-hint">{VIEW_HINTS[view]}</span>
+                  {hint}
                   <ViewToggle view={view} onPick={pickView} />
                 </div>}
               </header>
@@ -727,7 +731,7 @@ export default function TftComps() {
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
             {index === 0 && <div className="tft-tier-tools">
-              <span className="tft-tier-hint">{VIEW_HINTS[view]}</span>
+              {hint}
               <ViewToggle view={view} onPick={pickView} />
             </div>}
           </header>
