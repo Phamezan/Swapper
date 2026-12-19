@@ -611,7 +611,6 @@ mod tests {
         assert!(p.items_tips_view(&bamboo_with_champion_list).visible);
     }
 
-    #[test]
     fn vault_tips() -> Vec<BambooTip> {
         let tip = |category: &str, text: &str, subject: Option<&str>, kind: Option<&str>, date: &str| {
             let mut value = json!({ "category": category, "text": text, "date": date });
