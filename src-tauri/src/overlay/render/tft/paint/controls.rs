@@ -772,12 +772,12 @@ impl<'a> Canvas<'a> {
         let clear = (!query.is_empty() && width >= 96)
             .then_some([b[0] + width - 28, y + 4, 24, 24]);
         let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
-        self.pane(
-            b,
-            4,
-            RAIL,
-            Some(if hot || clear_hot || focused { SAGE } else { LINE }),
-        )?;
+        let edge = if hot || clear_hot || focused { SAGE } else { LINE };
+        if p.tab == Tab::Explorer {
+            self.fill([b[0], b[1] + b[3] - 1, width, 1], edge)?;
+        } else {
+            self.pane(b, 4, RAIL, Some(edge))?;
+        }
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let text_w = if clear.is_some() { width - 60 } else { width - 34 };
         let selected = focused && p.search_selected && !query.is_empty() && !failed;
