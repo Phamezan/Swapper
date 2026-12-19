@@ -360,6 +360,23 @@ impl Canvas<'_> {
         Self::bitmap(s, r, pixels.as_raw(), 64, 64, 256)
     }
 
+    /// Draws an alpha-mask icon tinted to `tint`, keeping the mask alpha.
+    fn icon_tinted(&self, b: Box2, id: &str, tint: u32) -> Result<(), String> {
+        let Some(Some(pixels)) = self.panel.icons.get(id) else {
+            return self.icon(b, id);
+        };
+        let mut tinted = (*pixels).clone();
+        for px in tinted.pixels_mut() {
+            px.0[0] = (tint & 0xff) as u8;
+            px.0[1] = ((tint >> 8) & 0xff) as u8;
+            px.0[2] = ((tint >> 16) & 0xff) as u8;
+        }
+        let r = self.rect(b);
+        let key = format!("{id}:{tint:08x}");
+        let s = gdi!(self, g => g.icon(r, &key, &tinted));
+        Self::bitmap(s, r, tinted.as_raw(), 64, 64, 256)
+    }
+
     fn bitmap(s: &Surface, r: RectF, pixels: &[u8], w: i32, h: i32, stride: i32) -> Result<(), String> {
         assert!(pixels.len() >= (h * stride) as usize);
         unsafe {

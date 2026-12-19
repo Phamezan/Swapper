@@ -1,7 +1,8 @@
 use super::*;
 
 const ROLE_BADGE_ICON: Option<Glyph> = None;
-const INACTIVE_TRAIT_HEX: u32 = 0xff434954;
+const INACTIVE_TRAIT_RIM: u32 = 0xff6f6f79;
+const INACTIVE_TRAIT_GLYPH: u32 = 0xff9a9aa4;
 
 fn badge_pad(icon: Option<Glyph>, h: i32) -> i32 {
     if icon.is_some() { h + 2 } else { 6 }
@@ -321,33 +322,63 @@ impl<'a> Canvas<'a> {
         Ok(())
     }
 
-    pub(super) fn trait_chip(&self, b: Box2, id: &str, label: &str, color: u32, hot: bool) -> Result<(), String> {
+    pub(super) fn trait_chip(&self, b: Box2, id: &str, name: &str, count: Option<&str>, color: u32, hot: bool) -> Result<(), String> {
         let [x,y,w,h] = b;
         self.slab(b, 4, WELL, hot.then_some(SAGE))?;
-        let number = label.bytes().all(|c| c.is_ascii_digit());
-        let compact = number && w < 38 && !label.is_empty();
-        let (hex_w, hex_h) = if compact && label.len() > 1 { (16, 18) } else { (18, 20) };
+        let count = count.filter(|c| !c.is_empty());
+        let compact = count.is_some() && w < 38;
+        let (hex_w, hex_h) = if compact && count.is_some_and(|c| c.len() > 1) { (16, 18) } else { (18, 20) };
         let hex = [x + 2, y + (h - hex_h) / 2, hex_w, hex_h];
-        match planner::metal_tone(color) {
+        let tone = planner::metal_tone(color);
+        match tone {
             Some(tone) => self.metal_hex(hex, tone)?,
-            None => self.polygon(self.rect(hex), INACTIVE_TRAIT_HEX)?,
+            None => self.polygon(self.rect(hex), INACTIVE_TRAIT_RIM)?,
         }
+        self.polygon(self.rect(inset(hex, 1)), DEEP_WELL)?;
+        let glyph = if tone.is_some() { INK } else { INACTIVE_TRAIT_GLYPH };
         let icon = 14;
-        self.icon(
+        self.icon_tinted(
             [hex[0] + (hex_w - icon) / 2, hex[1] + (hex_h - icon) / 2, icon, icon],
             id,
+            glyph,
         )?;
-        if label.is_empty() { return Ok(()); }
-        let gap = if compact && label.len() > 1 { 1 } else { 2 };
+        let gap = if compact && count.is_some_and(|c| c.len() > 1) { 1 } else { 2 };
         let start = hex[0] - x + hex_w + gap;
-        self.text(
-            [x+start,y,w-start,h],
-            label,
-            if number && !compact { 14 } else { 12 },
-            true,
-            INK,
-            true,
-        )
+        let avail = w - start;
+        if avail <= 0 { return Ok(()); }
+        let width = |text: &str, size: i32| -> Result<i32, String> {
+            Ok((self.font()?.width(text, self.px(size)).map_err(|e| e.to_string())? / self.scale).ceil() as i32)
+        };
+        let truncate = |text: &str, size: i32| -> Result<Option<String>, String> {
+            if text.is_empty() { return Ok(None); }
+            if width(text, size)? <= avail { return Ok(Some(text.to_owned())); }
+            let mut chars: Vec<char> = text.chars().collect();
+            while !chars.is_empty() {
+                chars.pop();
+                let candidate = format!("{}…", chars.iter().collect::<String>());
+                if width(&candidate, size)? <= avail {
+                    return Ok(Some(candidate));
+                }
+            }
+            Ok(None)
+        };
+        let (label, size) = if let Some(count) = count {
+            let combined = if name.is_empty() { count.to_owned() } else { format!("{name} {count}") };
+            if width(&combined, 12)? <= avail {
+                (Some(combined), 12)
+            } else {
+                let fitted = [14, 12, 11].into_iter().find_map(|size| {
+                    width(count, size).ok().filter(|&tw| tw <= avail).map(|_| (count.to_owned(), size))
+                }).or(truncate(count, 11)?.map(|t| (t, 11)));
+                fitted.map_or((None, 12), |(t, size)| (Some(t), size))
+            }
+        } else if let Some(text) = truncate(name, 12)? {
+            (Some(text), 12)
+        } else {
+            (None, 12)
+        };
+        let Some(label) = label else { return Ok(()); };
+        self.text([x+start,y,w-start,h], &label, size, true, INK, true)
     }
 
     pub(super) fn trait_labels(&self, id: &str, width: i32) -> Result<Vec<(&'a str, i32)>, String> {

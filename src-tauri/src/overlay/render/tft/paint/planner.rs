@@ -227,7 +227,8 @@ impl Canvas<'_> {
             let x = 13 + j as i32 % 12 * pitch;
             let b = [x, y + j as i32 / 12 * 27, pitch - if pitch < 44 { 3 } else { 6 }, 24];
             let hot = self.hit(b, Detail(id.clone()));
-            self.trait_chip(b, &id, &n.to_string(), color, hot)?;
+            let count = n.to_string();
+            self.trait_chip(b, &id, name(p, &id), Some(&count), color, hot)?;
         }
         Ok(extra)
     }

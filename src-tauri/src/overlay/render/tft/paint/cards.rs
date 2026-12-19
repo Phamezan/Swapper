@@ -488,7 +488,7 @@ impl Canvas<'_> {
                 let metals = self.trait_metals(id);
                 for (key, left, row, w) in traits {
                     let color = metals.iter().find(|(id, _)| id == key).map_or(TEXT_3, |(_, color)| *color);
-                    self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), color, false)?;
+                    self.trait_chip([x+12+left,top+row,w,22], key, name(p,key), None, color, false)?;
                 }
             } else if let Some(values) = breaks {
                 self.text([x+12,top,296,20], "Breakpoints", 12, true, MUTED, false)?;
