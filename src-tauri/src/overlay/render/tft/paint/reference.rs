@@ -241,7 +241,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    pub(super) fn filters(&mut self, tiers: impl Iterator<Item = String>) -> Result<(), String> {
+    pub(super) fn filters(&mut self, tiers: impl Iterator<Item = String>, active: Option<&str>) -> Result<(), String> {
         let mut choices: Vec<_> = tiers.collect();
         choices.sort_by_key(|s| tier_order(s));
         choices.dedup();
@@ -260,7 +260,7 @@ impl Canvas<'_> {
         for (i, t) in std::iter::once(None).chain(choices.into_iter().map(Some)).enumerate() {
             let b = chip_box(13, y, width, i, count);
             let label = t.as_deref().unwrap_or("All");
-            self.filter_chip(b, label, Tier(t.clone()), t.as_deref().map(tone), p.tier == t)?;
+            self.filter_chip(b, label, Tier(t.clone()), t.as_deref().map(tone), active == t.as_deref())?;
         }
         if kinds.is_empty() { return Ok(()); }
         self.fill([25 + width, y, 1, 30], LINE)?;
@@ -345,7 +345,7 @@ impl Canvas<'_> {
         } else {
             self.search(93, 400)?;
         }
-        self.filters(rows.iter().map(|r| r.tier.to_owned()))?;
+        self.filters(rows.iter().map(|r| r.tier.to_owned()), p.tier.as_deref())?;
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
             return self.empty(230);

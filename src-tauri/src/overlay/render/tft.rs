@@ -564,7 +564,7 @@ fn apply_search_key(
     k: u32,
     paste: impl FnOnce() -> Option<String>,
 ) -> SearchKeyEffect {
-    match k {
+    let effect = match k {
         KEY_ENTER | KEY_ESC => {
             p.search = false;
             p.search_selected = false;
@@ -630,7 +630,9 @@ fn apply_search_key(
             SearchKeyEffect::StopRepeat
         }
         _ => SearchKeyEffect::StopRepeat,
-    }
+    };
+    p.reconcile_comp_tier();
+    effect
 }
 
 /// Clicks that act on the search field's text or results, so typing carries on after them.
