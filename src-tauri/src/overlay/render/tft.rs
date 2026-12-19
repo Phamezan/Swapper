@@ -35,6 +35,15 @@ pub(super) const PREVIEW: bool = cfg!(all(debug_assertions, not(test)));
 type Box2 = [i32; 4];
 type Hit = (Box2, Action);
 
+#[derive(Clone, Copy)]
+struct PickerHits {
+    start: usize,
+    end: usize,
+    /// Anchored menus own the entire surface, including padding between controls.
+    popup: Option<Box2>,
+}
+
+
 #[derive(Clone, Debug, PartialEq)]
 struct Flyout {
     trigger: Box2,
@@ -860,7 +869,7 @@ struct Input {
     nav: Option<usize>,
     comp_origin: Option<(usize, Action)>,
     /// Hit index range of the active picker's result list, if one is open.
-    picker_hits: Option<(usize, usize)>,
+    picker_hits: Option<PickerHits>,
     picker_snapshot: Option<PickerSnapshot>,
     scroll_limit: usize,
     wheel: i32,
@@ -939,7 +948,13 @@ impl Input {
         p.scroll(step, self.scroll_limit);
         true
     }
+    fn in_popup(&self, x: i32, y: i32) -> bool {
+        self.picker_hits.and_then(|rows| rows.popup).is_some_and(|rect| in_box(&rect, x, y))
+    }
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
+        if let Some(rows) = self.picker_hits.filter(|_| self.in_popup(x, y)) {
+            return (rows.start..rows.end).rev().find(|&i| in_box(&self.hits[i].0, x, y));
+        }
         self.hits.iter().rposition(|(b, _)| in_box(b, x, y))
     }
     /// Hover resolution: the flyout card and its trigger-row gap keep the
@@ -1002,7 +1017,7 @@ impl Input {
                 if self.picker_snapshot.as_ref() != Some(&PickerSnapshot::of(p)) {
                     return;
                 }
-                let picker_action = self.picker_hits.and_then(|(start, end)| {
+                let picker_action = self.picker_hits.and_then(|PickerHits { start, end, .. }| {
                     self.hits.get(start..end).and_then(|hits| {
                         hits.iter().find(|(_,a)| matches!(a,
                             Action::Equip(Some(_)) | Action::Explore(AddUnit(..) | AddTrait(..) | AddLevel(..) | AddBoardItem(_) | RemoveBoardItem(_) | AddItems(..) | ReplaceUnit(..) | Exclude(..))))
@@ -1295,6 +1310,7 @@ impl Input {
             if !self.keys.is_empty()
                 && (down(1) || down(2))
                 && !matches!(hit, Some(Action::Search | Action::SearchItem(_)))
+                && !self.in_popup(cursor_x, cursor_y)
                 && !hit.as_ref().is_some_and(|a| keeps_search(p, a))
             {
                 self.release();
@@ -1330,6 +1346,11 @@ impl Input {
                     let (px, py) = (m.lParam as i16 as i32, (m.lParam >> 16) as i16 as i32);
                     let (x, y) = (hit_coord(px, s) - l.offset, hit_coord(py, s));
                     let (on_card, a) = self.click_at(&l, px, py);
+                    if a.is_none() && self.in_popup(x, y) && self.moving.is_none() {
+                        self.pressed = None;
+                        self.clear_resume = false;
+                        continue;
+                    }
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
                         self.pressed = a;

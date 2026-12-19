@@ -188,7 +188,7 @@ fn render_overlay_screenshots() {
     p.query = "mi".into();
     shot(&out, "overlay-stats-start-search", &mut r, &p, &mut input, game, false, false);
     let search = input.hits.iter().find(|(_, a)| *a == Action::Search).unwrap().0;
-    let (first, end) = input.picker_hits.unwrap();
+    let PickerHits { start: first, end, .. } = input.picker_hits.unwrap();
     assert!(end > first);
     for (row, _) in &input.hits[first..end] {
         assert_eq!((row[0], row[2]), (search[0], search[2]));
@@ -240,14 +240,23 @@ fn render_overlay_screenshots() {
         p.query = "f".into();
         shot(&out, file, &mut r, &p, &mut input, game, false, false);
         assert_eq!(input.hits.iter().filter(|(_, a)| *a == Action::ClearSearch).count(), 1);
+        if file == "overlay-stats-exclude" {
+            let rect = input.picker_hits.unwrap().popup.unwrap();
+            assert!(input.resolve_at(rect[0] + 2, rect[1] + 10).1.is_none());
+            assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))));
+        }
     }
     p.act(Action::Search, None, false);
     assert!(p.stats.picker.is_none() && p.query.is_empty());
     p.query = "f".into();
     shot(&out, "overlay-stats-items", &mut r, &p, &mut input, game, false, false);
     let search = input.hits.iter().find(|(_, a)| *a == Action::Search).unwrap().0;
-    let (first, end) = input.picker_hits.unwrap();
+    let PickerHits { start: first, end, .. } = input.picker_hits.unwrap();
     assert!(end > first);
+    let [x, y, _, _] = input.picker_hits.unwrap().popup.unwrap();
+    assert!(input.resolve_at(x + 2, y + 10).1.is_none());
+    assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::ItemFilter(..)))));
+    assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))));
     for (row, action) in &input.hits[first..end] {
         assert!(row[1] > search[1] + search[3]);
         assert_eq!(row[0] + row[2] + 6, search[0] + search[2]);

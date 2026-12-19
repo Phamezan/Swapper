@@ -202,7 +202,7 @@ impl Canvas<'_> {
             self.label([x + w - 74, y, 64, 38], tag, 12, if capped { GOLD } else { TEXT_3 }, true)?;
             y += 38;
         }
-        self.picker_hits = Some((hit_start, self.hits.len()));
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
         Ok(())
     }
 
@@ -262,7 +262,7 @@ impl Canvas<'_> {
             }
             y += 38;
         }
-        self.picker_hits = Some((hit_start, self.hits.len()));
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
         Ok(())
     }
 
@@ -707,7 +707,7 @@ impl Canvas<'_> {
                     self.label([RIGHT_X + 40, y, RIGHT_W - 40, 38], name(p, id), 14, self.cost(id), false)?;
                     y += 38;
                 }
-                self.picker_hits = Some((hit_start, self.hits.len()));
+                self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
                 return Ok(());
             }
             Some(Picker::Item(_)) => {
@@ -743,14 +743,9 @@ impl Canvas<'_> {
             self.fill([RIGHT_X,top,RIGHT_W,self.height-top], 0xb0090910)?;
             self.rank_sheet(top, q.rank)?;
         } else if flyout_picker {
-            // Popover draws last. Covered results must also leave keyboard navigation.
+            // Exclude and the item search share the same bounded popup hit handling.
             self.flush()?;
-            if s.picker == Some(Picker::Exclude) {
-                // Leave the row field reachable so it can take focus from Exclude.
-                let search = self.hits[before_results..].iter().find(|(_, a)| *a == Search).cloned();
-                self.hits.truncate(before_results);
-                self.hits.extend(search);
-            } else {
+            if s.picker != Some(Picker::Exclude) {
                 self.hits.truncate(before_results);
             }
             self.scrollbar = None;
@@ -948,8 +943,19 @@ impl Canvas<'_> {
         if searchable {
             self.search_at([rect[0] + 8, rect[1] + 8, rect[2] - 16, 32])?;
         }
+        // Keep partially covered controls reachable outside the popup. Input::hit_index
+        // restricts pointer hits inside it to the painted rows, even for an empty menu.
+        let popup = anchored.then_some(rect);
+        if anchored {
+            let [x, y, w, h] = rect;
+            self.hits.retain(|([l, t, width, height], _)| {
+                *l < x || *t < y || l + width > x + w || t + height > y + h
+            });
+        }
+        let hit_start = self.hits.len();
         let rows_top = rect[1] + header;
         if rows.is_empty() {
+            self.picker_hits = Some(PickerHits { start: hit_start, end: hit_start, popup });
             self.label([rect[0] + 12, rows_top, rect[2] - 24, 38], empty, 13, MUTED, false)?;
             return Ok(());
         }
@@ -966,7 +972,6 @@ impl Canvas<'_> {
             self.scrollbar = Some(([rect[0] + rect[2] - 7, ty, 3, th], limit));
         }
         let mut y = rows_top;
-        let hit_start = self.hits.len();
         for row in rows.iter().skip(start).take(visible) {
             let b = [rect[0] + 6, y, rect[2] - 12, 38];
             let hot = self.hit(b, row.action.clone());
@@ -987,7 +992,7 @@ impl Canvas<'_> {
             }
             y += 38;
         }
-        self.picker_hits = Some((hit_start, self.hits.len()));
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup });
         Ok(())
     }
 
@@ -1065,7 +1070,6 @@ impl Canvas<'_> {
             _ => "Search results",
         };
         self.search_field(search, Search, hint, owns_query)?;
-        let after_search = self.hits.len();
         y += 38;
 
         if q.view == View::Teams {
@@ -1246,7 +1250,6 @@ impl Canvas<'_> {
                     selected: false,
                 });
             }
-            self.hits.truncate(after_search);
             self.scrollbar = None;
             self.explorer_menu(search, 244, &rows, "No matching items", false, true)?;
         }

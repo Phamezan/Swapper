@@ -976,6 +976,12 @@ impl Panel {
                         return;
                     }
                 }
+                // Clicking an uncovered result must not transfer the exclusion text to row search.
+                if self.stats.picker == Some(Picker::Exclude) {
+                    self.stats.picker = None;
+                    self.query.clear();
+                    self.offsets[self.tab as usize] = 0;
+                }
                 if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if matches!(
                     edit,
