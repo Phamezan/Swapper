@@ -153,8 +153,17 @@ button.xp-term-name { cursor: pointer; }
 .xp-brief-items { flex: none; display: inline-flex; gap: 2px; }
 .xp-brief-items .tft-art { width: 20px; height: 20px; border-radius: 4px; }
 /* Row filter beside the table */
-.xp-row-filter { display: flex; justify-content: flex-end; }
+.xp-row-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; min-width: 0; }
 .xp-row-search, .xp-row-filter .sw-search { width: 220px; max-width: 100%; }
+/* Icon-only item type filter for a unit's items; selected state matches .xp-steps. */
+.xp-item-types { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r); background: var(--ui-well); }
+.xp-item-types button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: calc(var(--ui-btn-r) - 1px); background: transparent; color: var(--ui-text-3); cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease, box-shadow 140ms ease; }
+.xp-item-types button :is(img, svg) { display: block; width: 19px; height: 19px; object-fit: contain; }
+.xp-item-types button:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+.xp-item-types button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-brand); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
+.xp-item-types button:active { transform: scale(.97); }
+.xp-item-types button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.xp-low-sample { color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 14px; white-space: normal; }
 .xp-empty-rows { margin: 0; padding: 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-1); color: var(--ui-text-2); font-size: 13px; }
 
 /* Item picker: in a portal, so outside .xp and .tft-tools */
@@ -258,6 +267,9 @@ button.xp-term-name { cursor: pointer; }
 /* Flex on an inner div: a flex td stops being a table cell and drops its colSpan. */
 .xp-thin-divider td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .xp-thin tr:not(.xp-more) > * { color: var(--ui-text-2); opacity: .72; }
+.xp-table tbody tr[data-verdict="thin"] > * { color: var(--ui-text-2); }
+.xp-table tbody tr[data-verdict="thin"] td.is-avg { font-size: 14px; font-weight: 400; }
+.xp-table tbody tr[data-verdict="thin"] .xp-item { opacity: .7; }
 .xp-table .xp-thin td.is-avg { font-size: 14px; font-weight: 400; }
 .xp-thin .xp-item { opacity: .7; }
 .xp-table td.is-diff[data-delta-tone="better"] { color: var(--xp-place-better); }
@@ -355,6 +367,8 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 @media (prefers-reduced-motion: reduce) {
   .xp-result { transition: none; }
   .xp-items button:active { transform: none; }
+  .xp-item-types button { transition: none; }
+  .xp-item-types button:active { transform: none; }
 }
 
 /* R24: item target, swap popover, team strip */

@@ -1,5 +1,5 @@
 use super::*;
-use stats::{Edit, Entry, ItemTarget, Picker, Rank, SearchHit, SearchKind, Verdict, View};
+use stats::{Edit, Entry, ItemTarget, ItemType, Picker, Rank, SearchHit, SearchKind, Verdict, View};
 
 pub(super) fn count(n: u64) -> String {
     if n < 1000 {
@@ -735,27 +735,54 @@ impl Canvas<'_> {
             .rows
             .iter()
             .filter(|row| {
-                let valid = row.ids.iter().all(|id| match q.view {
+                row.ids.iter().all(|id| match q.view {
                     View::Units | View::Holders => c.shop_champion(id),
                     View::Traits => c.assets.traits.contains_key(id) && !stats::is_own_trait(c, id),
                     View::Levels => id.parse::<u8>().is_ok(),
                     _ => c.assets.items.contains_key(id),
-                });
-                let matches = match q.view {
-                    View::Traits => {
-                        let id = &row.ids[0];
-                        let at = row.at.unwrap_or(0);
-                        matches_query(
-                            &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
-                            &p.query,
-                        )
-                    }
-                    View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
-                    _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
-                };
-                valid && matches
+                })
             })
             .collect();
+        // Item type filter: only for a unit's Items view and only when the rows hold more than one group.
+        // Mirrors `itemTypeChoices` / `itemTypeMatches` in `src/full-app/tft/explorerQuery.ts`.
+        let item_choices = (q.view == View::Items && q.active_unit().is_some())
+            .then(|| {
+                stats::item_type_choices(
+                    list.iter().filter_map(|row| row.ids.first().map(String::as_str)),
+                    c,
+                )
+            })
+            .flatten();
+        let selected_type = item_choices.as_ref().map_or(ItemType::All, |choices| {
+            (p.stats.item_filter != ItemType::All
+                && choices.iter().any(|(kind, _)| *kind == p.stats.item_filter))
+                .then_some(p.stats.item_filter)
+                .unwrap_or(ItemType::All)
+        });
+        if let Some(choices) = &item_choices {
+            self.item_type_filter(y, choices, selected_type)?;
+            y += 36;
+        }
+        list.retain(|row| {
+            let matches = match q.view {
+                View::Traits => {
+                    let id = &row.ids[0];
+                    let at = row.at.unwrap_or(0);
+                    matches_query(
+                        &format!("{} {}", name(p, id), stats::breakpoint_label(c, id, at)),
+                        &p.query,
+                    )
+                }
+                View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), &p.query),
+                _ => row.ids.iter().any(|id| matches_query(name(p, id), &p.query)),
+            };
+            let typed = selected_type == ItemType::All
+                || row
+                    .ids
+                    .first()
+                    .is_some_and(|id| stats::item_type_matches(c, id, selected_type));
+            matches && typed
+        });
         if list.is_empty() {
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
@@ -812,6 +839,7 @@ impl Canvas<'_> {
         }
         let visible = ((self.height - y - 5) / 38).max(1) as usize;
         let start = self.scroll_start(y, list.len(), visible);
+        let inline_thin = stats::inline_thin(selected_type);
         for row in list.into_iter().skip(start).take(visible) {
             let color = match row.verdict {
                 Verdict::Better => stats::BETTER_COLOR,
@@ -819,8 +847,34 @@ impl Canvas<'_> {
                 Verdict::Worse => stats::WORSE_COLOR,
                 Verdict::Thin => MUTED,
             };
-            self.stat_row(y, row, color)?;
+            self.stat_row(y, row, color, inline_thin)?;
             y += 38;
+        }
+        Ok(())
+    }
+
+    fn item_type_filter(
+        &mut self,
+        y: i32,
+        choices: &[(ItemType, usize)],
+        selected: ItemType,
+    ) -> Result<(), String> {
+        let width = choices.len() as i32 * 30 + 2;
+        self.pane([13, y, width, 30], 4, WELL, Some(LINE))?;
+        for (index, &(kind, _)) in choices.iter().enumerate() {
+            let b = [15 + index as i32 * 30, y + 2, 26, 26];
+            let on = kind == selected;
+            let hot = self.hit(b, Explore(Edit::ItemFilter(kind)));
+            if on {
+                self.slab(b, 3, SAGE_FILL, Some(SAGE_BORDER))?;
+            } else if hot {
+                self.slab(b, 3, HOVER, None)?;
+            }
+            let ink = if on { SAGE } else if hot { INK } else { MUTED };
+            match kind.icon() {
+                Some(icon) => self.icon(inset(b, 4), icon)?,
+                None => self.glyph(inset(b, 5), Glyph::Hexes, ink)?,
+            }
         }
         Ok(())
     }
@@ -932,7 +986,7 @@ impl Canvas<'_> {
         self.button([181,top+174,64,28], "Retry", Explore(Edit::Retry), false)
     }
 
-    fn stat_row(&mut self, y: i32, row: &Entry, color: u32) -> Result<(), String> {
+    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, mark_low_sample: bool) -> Result<(), String> {
         let p = self.panel;
         let q = &p.stats.question;
         let id = &row.ids[0];
@@ -1080,6 +1134,8 @@ impl Canvas<'_> {
                 color,
                 true,
             )?;
+        } else if mark_low_sample {
+            self.label([264, y, 73, 38], "Low sample", 12, MUTED, true)?;
         }
         self.label(
             [337, y, 52, 38],

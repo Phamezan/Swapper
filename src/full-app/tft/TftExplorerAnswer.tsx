@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { Ban, Info, Plus } from "@/components/icons/lucide";
+import { Ban, Info, LayoutGrid, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { EmptyState } from "../ui/States";
@@ -8,10 +8,11 @@ import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addUnit, applyBuild, assignHolder, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm,
-  type Question, type RowSubject, type UnitTerm, type View,
+  addUnit, applyBuild, assignHolder, breakpointLabel, canExclude, dropTerm, excludeItem, excludeUnit, holdItem, isNoise, isOwnTrait, itemTypeMatches, levelTerm, MAX_EXCLUSIONS, putTerm, rowSubject, SLOTS, traitTerm,
+  type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, MIN_GAMES, PAGE, pagedRows, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { LOOT_ICONS } from "./lootIcons";
 import { QuestionLine } from "./TftExplorerQuestion";
 import type { ExplorerAnswer } from "./useExplorer";
 
@@ -173,16 +174,43 @@ function rowSearchText(row: Row, assets: Assets): string {
   return assetName(subject.id, table[subject.id]);
 }
 
-export function RowFilter({ view, value, onChange }: { view: View; value: string; onChange: (value: string) => void }) {
+export function RowFilter({ view, value, onChange, itemChoices, itemType, onItemType }: {
+  view: View; value: string; onChange: (value: string) => void;
+  itemChoices: { key: ItemType; count: number }[] | null;
+  itemType: ItemType; onItemType: (type: ItemType) => void;
+}) {
   return <div className="xp-row-filter">
+    {itemChoices && <ItemTypeFilter choices={itemChoices} value={itemType} onChange={onItemType} />}
     <SearchField size="sm" wrapperClassName="xp-row-search" aria-label={`Filter ${SUBJECT[view].toLowerCase()} rows`}
       placeholder={`Filter ${SUBJECT[view].toLowerCase()}s.`} value={value}
       onChange={event => onChange(event.target.value)} onClear={() => onChange("")} />
   </div>;
 }
 
-export function AnswerRows({ answer, assets, onChange, filter, disabled }: {
-  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string; disabled?: boolean;
+const ITEM_TYPE_ART: Record<Exclude<ItemType, "All">, string> = {
+  Craftable: LOOT_ICONS.component,
+  Artifacts: LOOT_ICONS.artifactAnvil,
+  Radiant: LOOT_ICONS.radiant,
+  Emblems: LOOT_ICONS.emblem,
+};
+
+function ItemTypeFilter({ choices, value, onChange }: {
+  choices: { key: ItemType; count: number }[]; value: ItemType; onChange: (type: ItemType) => void;
+}) {
+  return <div className="xp-item-types" role="group" aria-label="Item type">
+    {choices.map(({ key, count }) => {
+      const label = `${key} · ${count}`;
+      return <Tooltip key={key} label={label}>
+        <button type="button" aria-pressed={value === key} aria-label={label} onClick={() => onChange(key)}>
+          {key === "All" ? <LayoutGrid size={18} aria-hidden /> : <img src={ITEM_TYPE_ART[key]} alt="" draggable={false} />}
+        </button>
+      </Tooltip>;
+    })}
+  </div>;
+}
+
+export function AnswerRows({ answer, assets, onChange, filter, itemType = "All", disabled }: {
+  answer: ExplorerAnswer; assets: Assets; onChange: Act; filter: string; itemType?: ItemType; disabled?: boolean;
 }) {
   const { question, view, subject } = answer;
   const total = summarize(answer.total);
@@ -195,9 +223,10 @@ export function AnswerRows({ answer, assets, onChange, filter, disabled }: {
     return parsed && stats && !isNoise(question, view, subject, parsed) ? [{ key: row.key!, subject: parsed, stats, places: row.places }] : [];
   }), [answer]);
   const search = filter.trim().toLowerCase();
-  const filtered = useMemo(() => search
-    ? rows.filter(row => rowSearchText(row, assets).toLowerCase().includes(search))
-    : rows, [rows, search, assets]);
+  const filtered = useMemo(() => rows.filter(row =>
+    (!search || rowSearchText(row, assets).toLowerCase().includes(search))
+    && (itemType === "All" || (row.subject.kind === "item" && itemTypeMatches(row.subject.id, itemType, assets)))),
+  [rows, search, itemType, assets]);
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
   if (!total) return null;
@@ -209,11 +238,13 @@ export function AnswerRows({ answer, assets, onChange, filter, disabled }: {
     ? <TraitRows rows={filtered} total={total} question={question} assets={assets} onChange={onChange} disabled={disabled} />
     : <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>}</>;
 
+  const inlineThin = itemType !== "All";
   const { solid, thin } = sortRows(filtered, answer.total, sort);
   const visible = pagedRows(solid, thin, all, thinOpen);
-  const shown = visible.solid;
+  const shown = inlineThin ? inlineRows(solid, thin, all) : visible.solid;
   // Nothing has enough games: show what there is, without ranks or colours.
-  const thinShown = visible.thin;
+  const thinShown = inlineThin ? [] : visible.thin;
+  const shownTotal = inlineThin ? solid.length + thin.length : solid.length;
   const scale = plotScale(filtered.map(row => row.stats), total);
   const hasBuildAct = view === "builds";
   const showExclude = view === "units" || view === "items" || view === "holders";
@@ -235,7 +266,7 @@ export function AnswerRows({ answer, assets, onChange, filter, disabled }: {
       <td className="is-range"><Range stats={stats} scale={scale} /></td>
       <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
       <td className="is-without" data-place-tone={without ? placeTone(without.avg) : undefined}>{without ? place(without.avg) : "-"}</td>
-      <td className="is-diff" data-delta-tone={deltaTone}>{tone === "thin" ? "" : delta == null ? "-" : signed(delta)}</td>
+      <td className="is-diff" data-delta-tone={deltaTone}>{tone === "thin" ? inlineThin ? <span className="xp-low-sample">Low sample</span> : "" : delta == null ? "-" : signed(delta)}</td>
       <td className="is-rate">{percent(stats.top4)}</td>
       <td className="is-rate is-win">{percent(stats.win)}</td>
       <td className="is-games">{count(stats.games)}</td>
@@ -264,8 +295,8 @@ export function AnswerRows({ answer, assets, onChange, filter, disabled }: {
       </tr></thead>
       <tbody>{shown.map((row, index) => line(row, index + 1))}</tbody>
       {!filtered.length && <tbody><tr className="xp-more"><td colSpan={columns}>No rows match that filter.</td></tr></tbody>}
-      {!all && solid.length > PAGE && <tbody><tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {solid.length - PAGE} more</Button></td></tr></tbody>}
-      {thin.length > 0 && <tbody className="xp-thin">
+      {!all && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={columns}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
+      {!inlineThin && thin.length > 0 && <tbody className="xp-thin">
         <tr className="xp-more xp-thin-divider"><td colSpan={columns}><div>{solid.length > 0
           ? <><span>Too few games (&lt;{MIN_GAMES}) · low confidence</span><Button variant="ghost" type="button" aria-expanded={thinOpen} onClick={() => setThinOpen(!thinOpen)}>{thinOpen ? "Hide" : "Show"} {thin.length}</Button></>
           : <span>Every row has under {MIN_GAMES} games, so none is ranked. Sorted by {SORT_NAME[sort.key]}.</span>}</div></td></tr>

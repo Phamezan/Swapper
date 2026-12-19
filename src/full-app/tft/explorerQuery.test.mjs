@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemTerm, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeUnit, exclusionsOf, hitItemTarget, holdItem, isNoise, itemGroup, itemRowIds, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, rowSubject, searchTerms, siteUrl, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -339,4 +339,50 @@ test("applying a build adds every missing item up to three, counting copies", ()
   assert.deepEqual(next.terms[0].held, [GUINSOO, GUINSOO, "DA_RedBuff"]);
   assert.ok(next.terms.some(term => term.kind === "item" && term.not && term.id === "DA_RedBuff") === false);
   assert.equal(applyBuild(emptyQuestion, KAYLE, [GUINSOO]), emptyQuestion);
+});
+
+const ARTIFACT = "DA_Artifact_StatikkShiv";
+const RADIANT = "DA_HandOfJusticeRadiant";
+const EMBLEM = "DA_KDA19_Emblem";
+
+test("item type filter groups items, hides empty groups and hides itself for one group", () => {
+  assert.deepEqual(
+    [itemGroup(GUINSOO, assets), itemGroup(ARTIFACT, assets), itemGroup(RADIANT, assets), itemGroup(EMBLEM, assets)],
+    ["Craftable", "Artifacts", "Radiant", "Emblems"],
+  );
+  assert.equal(itemGroup("DA_Component_BFSword", assets), null);
+  assert.equal(itemGroup("DA_MysteryItem", assets), "Other");
+
+  assert.deepEqual(itemTypeChoices([GUINSOO, ARTIFACT, RADIANT, EMBLEM, ARTIFACT], assets), [
+    { key: "All", count: 4 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 1 },
+    { key: "Radiant", count: 1 },
+    { key: "Emblems", count: 1 },
+  ]);
+  assert.deepEqual(itemTypeChoices([GUINSOO, ARTIFACT], assets), [
+    { key: "All", count: 2 },
+    { key: "Craftable", count: 1 },
+    { key: "Artifacts", count: 1 },
+  ]);
+  assert.equal(itemTypeChoices([GUINSOO, "DA_RedBuff"], assets), null);
+  assert.equal(itemTypeChoices([ARTIFACT], assets), null);
+  assert.equal(itemTypeChoices([ARTIFACT, "DA_Component_BFSword"], assets), null);
+  assert.equal(itemTypeChoices([], assets), null);
+
+  assert.equal(itemTypeMatches(GUINSOO, "All", assets), true);
+  assert.equal(itemTypeMatches(GUINSOO, "Craftable", assets), true);
+  assert.equal(itemTypeMatches(GUINSOO, "Artifacts", assets), false);
+  assert.equal(itemTypeMatches(ARTIFACT, "Artifacts", assets), true);
+});
+
+test("item row ids drop noise rows, copies and duplicates", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO);
+  const ids = itemRowIds([
+    { key: `${KAYLE}&${GUINSOO}-1` },
+    { key: `${KAYLE}&${ARTIFACT}-1` },
+    { key: `${KAYLE}&${ARTIFACT}-2` },
+    { key: null },
+  ], question, KAYLE);
+  assert.deepEqual(ids, [ARTIFACT]);
 });

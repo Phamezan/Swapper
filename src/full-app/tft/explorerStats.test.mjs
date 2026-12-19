@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, defaultSortAscending, MIN_GAMES, PAGE, pagedRows, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
+import { compare, defaultSortAscending, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
 
 const times = (places, factor) => places.map(count => count * factor);
 const even = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -121,4 +121,13 @@ test("low-confidence rows page and expand on their own", () => {
   assert.equal(pagedRows([], thin, true, false).thin.length, 40);
   const thinExpanded = pagedRows([], thin, false, true);
   assert.deepEqual([thinExpanded.solid.length, thinExpanded.thin.length], [0, 80]);
+});
+
+test("a selected item type keeps low-sample rows inline in the same paged list", () => {
+  const solid = Array.from({ length: 30 }, (_, i) => `solid${i}`);
+  const thin = Array.from({ length: 20 }, (_, i) => `thin${i}`);
+  const first = inlineRows(solid, thin, false);
+  assert.equal(first.length, PAGE);
+  assert.deepEqual([first[0], first[29], first[30], first[39]], ["solid0", "solid29", "thin0", "thin9"]);
+  assert.equal(inlineRows(solid, thin, true).length, 50);
 });

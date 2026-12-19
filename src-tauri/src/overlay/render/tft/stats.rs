@@ -1,6 +1,7 @@
 //! Native counterpart of explorerQuery.ts and explorerStats.ts.
 use crate::tft::explorer::{query, tft_explorer_patches, Answer, Failure, PatchInfo, Request};
 use crate::tft::model::{Comp, Source};
+use std::collections::HashSet;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -321,6 +322,7 @@ pub(super) enum Edit {
     ClearExclusion(usize),
     ClearExclusions,
     View(View),
+    ItemFilter(ItemType),
     Undo,
     Reset,
     Retry,
@@ -538,6 +540,8 @@ type Response = Result<Report, Failure>;
 #[derive(Default)]
 pub(super) struct Explorer {
     pub question: Question,
+    /// View-only item type filter for a unit's Items view; not part of the request.
+    pub item_filter: ItemType,
     pub picker: Option<Picker>,
     pub target: Option<ItemTarget>,
     pub sort: Option<Sort>,
@@ -574,7 +578,11 @@ impl Explorer {
     pub fn edit(&mut self, edit: Edit) {
         let mut q = self.question.clone();
         let was_filter = self.picker == Some(Picker::Filter);
-        if !matches!(edit, Edit::Target(_)) {
+        let before_subject = (
+            self.question.view,
+            self.question.active_unit().map(|u| u.id.clone()),
+        );
+        if !matches!(edit, Edit::Target(_) | Edit::ItemFilter(_)) {
             self.picker = None;
             self.target = None;
         }
@@ -584,6 +592,10 @@ impl Explorer {
                     if q.units.get(i).is_none_or(|u| u.items.len() >= MAX_ITEMS) { return; }
                 }
                 self.target = Some(target);
+                return;
+            }
+            Edit::ItemFilter(filter) => {
+                self.item_filter = filter;
                 return;
             }
             Edit::Pick(kind) => {
@@ -660,6 +672,11 @@ impl Explorer {
                     if (self.question.active, self.question.view) != prev {
                         self.sort = None;
                     }
+                    if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
+                        != before_subject
+                    {
+                        self.item_filter = ItemType::All;
+                    }
                 }
                 return;
             }
@@ -713,6 +730,7 @@ impl Explorer {
                 if self.question.view != v {
                     self.question.view = v;
                     self.sort = None;
+                    self.item_filter = ItemType::All;
                 }
                 return;
             }
@@ -720,6 +738,11 @@ impl Explorer {
                 if let Some(old) = self.history.pop() {
                     self.question = old;
                     self.sort = None;
+                    if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
+                        != before_subject
+                    {
+                        self.item_filter = ItemType::All;
+                    }
                 }
                 return;
             }
@@ -857,6 +880,9 @@ impl Explorer {
         }
         if q.view == View::Holders && !q.has_holders() {
             q.view = View::Units;
+        }
+        if (q.view, q.active_unit().map(|u| u.id.clone())) != before_subject {
+            self.item_filter = ItemType::All;
         }
         if q != self.question {
             self.sort = None;
@@ -1245,6 +1271,133 @@ pub(super) fn is_searchable_item(id: &str) -> bool {
         || id.contains("PrismaticQuestItem")
         || id.contains("ItemChest")
         || id.contains("CHANGEME"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum ItemGroup {
+    Craftable,
+    Emblems,
+    Artifacts,
+    Radiant,
+    Other,
+}
+
+/// Item group classifier: components and consumables have none.
+/// Mirrors `itemGroup` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn item_group(catalog: &crate::tft::model::Catalog, id: &str) -> Option<ItemGroup> {
+    if !is_searchable_item(id) {
+        return None;
+    }
+    if id.contains("_Emblem") {
+        return Some(ItemGroup::Emblems);
+    }
+    if id.contains("_Artifact_") {
+        return Some(ItemGroup::Artifacts);
+    }
+    if id.contains("Radiant") {
+        return Some(ItemGroup::Radiant);
+    }
+    if catalog
+        .assets
+        .items
+        .get(id)
+        .is_some_and(|a| !a.composition.is_empty())
+    {
+        Some(ItemGroup::Craftable)
+    } else {
+        Some(ItemGroup::Other)
+    }
+}
+
+/// Item type filter options in segmented order; `All` keeps the unfiltered list.
+/// Mirrors `ItemType` and `ITEM_TYPES` in `src/full-app/tft/explorerQuery.ts`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum ItemType {
+    #[default]
+    All,
+    Craftable,
+    Artifacts,
+    Radiant,
+    Emblems,
+}
+
+impl ItemType {
+    pub const TYPES: [Self; 4] = [
+        Self::Craftable,
+        Self::Artifacts,
+        Self::Radiant,
+        Self::Emblems,
+    ];
+
+    /// Icon art, matching `ITEM_TYPE_ART` in `src/full-app/tft/TftExplorerAnswer.tsx`.
+    pub fn icon(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Craftable => Some("DA_RandomComponent"),
+            Self::Artifacts => Some("DA_AnvilArtifact"),
+            Self::Radiant => Some("DA_RandomRadiantItem"),
+            Self::Emblems => Some("DA_RandomEmblem"),
+        }
+    }
+
+    fn group(self) -> Option<ItemGroup> {
+        match self {
+            Self::All => None,
+            Self::Craftable => Some(ItemGroup::Craftable),
+            Self::Artifacts => Some(ItemGroup::Artifacts),
+            Self::Radiant => Some(ItemGroup::Radiant),
+            Self::Emblems => Some(ItemGroup::Emblems),
+        }
+    }
+}
+
+/// Mirrors `itemTypeMatches` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn item_type_matches(
+    catalog: &crate::tft::model::Catalog,
+    id: &str,
+    kind: ItemType,
+) -> bool {
+    kind == ItemType::All || item_group(catalog, id) == kind.group()
+}
+
+/// Low-sample rows stay inline when a group other than All is picked.
+/// Mirrors `inlineRows` in `src/full-app/tft/explorerStats.ts`.
+pub(super) fn inline_thin(kind: ItemType) -> bool {
+    kind != ItemType::All
+}
+
+/// Buttons for the item type filter: All plus each present group, or None when only one group is present.
+/// Mirrors `itemTypeChoices` in `src/full-app/tft/explorerQuery.ts`.
+pub(super) fn item_type_choices<'a>(
+    ids: impl IntoIterator<Item = &'a str>,
+    catalog: &crate::tft::model::Catalog,
+) -> Option<Vec<(ItemType, usize)>> {
+    let mut seen = HashSet::new();
+    let mut groups = HashSet::new();
+    let mut counts = [0usize; 4];
+    let mut total = 0usize;
+    for id in ids {
+        if !seen.insert(id) {
+            continue;
+        }
+        total += 1;
+        if let Some(group) = item_group(catalog, id) {
+            groups.insert(std::mem::discriminant(&group));
+            if let Some(index) = ItemType::TYPES.iter().position(|kind| kind.group() == Some(group)) {
+                counts[index] += 1;
+            }
+        }
+    }
+    if groups.len() <= 1 {
+        return None;
+    }
+    let mut choices = vec![(ItemType::All, total)];
+    for (index, kind) in ItemType::TYPES.iter().copied().enumerate() {
+        if counts[index] > 0 {
+            choices.push((kind, counts[index]));
+        }
+    }
+    (choices.len() > 1).then_some(choices)
 }
 
 /// Traits whose only step is one unit say no more than that unit does.
@@ -2212,4 +2365,100 @@ fn replace_unit_ignores_same_or_present_and_leaves_full_holder_off_builds() {
     assert_eq!(s.question.units[0].id, "c");
     assert_eq!(s.question.units[0].items, ["x", "y", "z"]);
     assert_eq!(s.question.view, View::Units);
+}
+
+#[test]
+fn item_type_filter_groups_rows_and_resets_with_subject() {
+    let catalog: crate::tft::model::Catalog = serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19,
+            "champions": {},
+            "items": {
+                "DA_GuinsoosRageblade": {
+                    "name": "Guinsoo's Rageblade",
+                    "composition": ["DA_Component_BFSword", "DA_Component_RecurveBow"]
+                },
+                "DA_Component_BFSword": { "name": "B.F. Sword" },
+                "DA_Artifact_StatikkShiv": { "name": "Statikk Shiv" },
+                "DA_HandOfJusticeRadiant": { "name": "Radiant Hand of Justice" },
+                "DA_KDA19_Emblem": { "name": "K/DA Emblem" },
+                "DA_MysteryItem": { "name": "Mystery" }
+            },
+            "wisps": {},
+            "traits": {},
+            "augments": {},
+            "champion_costs": {},
+            "champion_cards": {},
+            "trait_breakpoints": {},
+            "trait_colors": {}
+        },
+        "champion_traits": {},
+        "trait_breakpoints": {},
+        "item_traits": {},
+        "augment_tiers": {},
+        "legends": []
+    }))
+    .unwrap();
+    let craft = "DA_GuinsoosRageblade";
+    let artifact = "DA_Artifact_StatikkShiv";
+    let radiant = "DA_HandOfJusticeRadiant";
+    let emblem = "DA_KDA19_Emblem";
+    assert_eq!(item_group(&catalog, craft), Some(ItemGroup::Craftable));
+    assert_eq!(item_group(&catalog, artifact), Some(ItemGroup::Artifacts));
+    assert_eq!(item_group(&catalog, radiant), Some(ItemGroup::Radiant));
+    assert_eq!(item_group(&catalog, emblem), Some(ItemGroup::Emblems));
+    assert_eq!(item_group(&catalog, "DA_MysteryItem"), Some(ItemGroup::Other));
+    assert_eq!(item_group(&catalog, "DA_Component_BFSword"), None);
+    assert_eq!(item_group(&catalog, "DA_Consumable_ItemRemover"), None);
+
+    assert!(item_type_matches(&catalog, craft, ItemType::All));
+    assert!(item_type_matches(&catalog, craft, ItemType::Craftable));
+    assert!(!item_type_matches(&catalog, craft, ItemType::Artifacts));
+    assert!(item_type_matches(&catalog, "DA_MysteryItem", ItemType::All));
+    assert!(!item_type_matches(&catalog, "DA_MysteryItem", ItemType::Craftable));
+
+    assert_eq!(
+        item_type_choices([craft, artifact, radiant, emblem, artifact], &catalog),
+        Some(vec![
+            (ItemType::All, 4),
+            (ItemType::Craftable, 1),
+            (ItemType::Artifacts, 1),
+            (ItemType::Radiant, 1),
+            (ItemType::Emblems, 1),
+        ])
+    );
+    assert_eq!(
+        item_type_choices([craft, artifact], &catalog),
+        Some(vec![
+            (ItemType::All, 2),
+            (ItemType::Craftable, 1),
+            (ItemType::Artifacts, 1),
+        ])
+    );
+    assert_eq!(item_type_choices([artifact], &catalog), None);
+    assert_eq!(
+        item_type_choices([artifact, "DA_Component_BFSword"], &catalog),
+        None
+    );
+    assert!(!inline_thin(ItemType::All));
+    assert!(inline_thin(ItemType::Artifacts));
+
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), Some(2)));
+    let history = s.history.len();
+    let before = s.question.request(false);
+    s.edit(Edit::ItemFilter(ItemType::Artifacts));
+    assert_eq!(s.item_filter, ItemType::Artifacts);
+    assert_eq!(s.question.request(false), before);
+    assert_eq!(s.history.len(), history);
+    s.edit(Edit::View(View::Builds));
+    assert_eq!(s.item_filter, ItemType::All);
+    s.edit(Edit::View(View::Items));
+    s.edit(Edit::ItemFilter(ItemType::Radiant));
+    s.edit(Edit::AddUnit("b".into(), None));
+    s.edit(Edit::FocusUnit(1));
+    assert_eq!(s.item_filter, ItemType::All);
+    s.edit(Edit::ItemFilter(ItemType::Emblems));
+    s.edit(Edit::FocusUnit(0));
+    assert_eq!(s.item_filter, ItemType::All);
 }

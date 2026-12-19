@@ -407,6 +407,50 @@ export function itemGroup(id: string, assets: Assets): ItemGroup | null {
   return assets.items[id]?.composition?.length ? "Craftable" : "Other";
 }
 
+/** Item type filter groups, in segmented order. `All` keeps the unfiltered list.
+ *  Mirrors `ItemType` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export const ITEM_TYPES = ["Craftable", "Artifacts", "Radiant", "Emblems"] as const;
+export type ItemType = "All" | (typeof ITEM_TYPES)[number];
+
+/** Unique item ids in an items answer, noise rows left out.
+ *  Mirrors the item row collection in `results` (`src-tauri/src/overlay/render/tft/paint/explorer.rs`). */
+export function itemRowIds(rows: { key: string | null }[], question: Question, subject: string): string[] {
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const row of rows) {
+    const parsed = rowSubject("items", row.key);
+    if (parsed?.kind !== "item" || seen.has(parsed.id) || isNoise(question, "items", subject, parsed)) continue;
+    seen.add(parsed.id);
+    ids.push(parsed.id);
+  }
+  return ids;
+}
+
+/** Buttons for the item type filter: All plus each present group, or null when the rows carry only one group.
+ *  Mirrors `item_type_choices` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function itemTypeChoices(ids: readonly string[], assets: Assets): { key: ItemType; count: number }[] | null {
+  const groups = new Set<string>();
+  const counts = new Map<string, number>();
+  const unique = new Set(ids);
+  for (const id of unique) {
+    const group = itemGroup(id, assets);
+    if (!group) continue;
+    groups.add(group);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  if (groups.size <= 1) return null;
+  const choices: { key: ItemType; count: number }[] = [{ key: "All", count: unique.size }];
+  for (const group of ITEM_TYPES) {
+    const count = counts.get(group) ?? 0;
+    if (count) choices.push({ key: group, count });
+  }
+  return choices.length > 1 ? choices : null;
+}
+
+export function itemTypeMatches(id: string, type: ItemType, assets: Assets): boolean {
+  return type === "All" || itemGroup(id, assets) === type;
+}
+
 /** Traits whose only step is one unit say no more than that unit does. */
 export const isOwnTrait = (id: string, assets: Assets) => {
   const needs = assets.trait_breakpoints[id];
