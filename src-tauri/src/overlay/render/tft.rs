@@ -35,6 +35,46 @@ pub(super) const PREVIEW: bool = cfg!(all(debug_assertions, not(test)));
 type Box2 = [i32; 4];
 type Hit = (Box2, Action);
 
+#[derive(Clone, Debug, PartialEq)]
+struct Flyout {
+    trigger: Box2,
+    rect: Box2,
+    action: Action,
+}
+
+fn in_box(b: &Box2, px: i32, py: i32) -> bool {
+    let [x, y, w, h] = *b;
+    px >= x && px < x + w && py >= y && py < y + h
+}
+
+impl Flyout {
+    /// True inside the card or in the trigger-row gap between trigger and card.
+    fn at(&self, x: i32, y: i32) -> Option<Action> {
+        if self.contains(x, y) || self.in_gap(x, y) {
+            return Some(self.action.clone());
+        }
+        None
+    }
+    fn contains(&self, x: i32, y: i32) -> bool {
+        in_box(&self.rect, x, y)
+    }
+    fn in_gap(&self, x: i32, y: i32) -> bool {
+        let [tx, ty, tw, th] = self.trigger;
+        let [fx, fy, fw, fh] = self.rect;
+        if fx >= tx + tw {
+            (tx + tw..fx).contains(&x) && (ty..ty + th).contains(&y)
+        } else if fx + fw <= tx {
+            (fx + fw..tx).contains(&x) && (ty..ty + th).contains(&y)
+        } else if fy >= ty + th {
+            (ty + th..fy).contains(&y) && (tx..tx + tw).contains(&x)
+        } else if fy + fh <= ty {
+            (fy + fh..ty).contains(&y) && (tx..tx + tw).contains(&x)
+        } else {
+            false
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Controller(Mutex<Option<mpsc::Sender<TftSettings>>>);
 
@@ -77,6 +117,133 @@ pub(crate) fn simulate_cheat_code(tier: Option<u8>, stage: Option<u8>, action: O
 
 /// The cursor is on the bar that moves the panel.
 static ON_BAR: AtomicBool = AtomicBool::new(false);
+/// Per-window client-pixel hit rectangles from the last paint. Windows
+/// routes events by position via SetWindowRgn on folded panels; this region
+/// also backs WM_NCHITTEST for gutters and tooltips.
+#[derive(Clone)]
+struct Painted {
+    layout: Layout,
+    region: Vec<Box2>,
+}
+
+static PAINTED: Mutex<Vec<(usize, Painted)>> = Mutex::new(Vec::new());
+static WINDOW_REGIONS: Mutex<Vec<(usize, Option<Vec<Box2>>)>> = Mutex::new(Vec::new());
+
+fn set_painted(hwnd: HWND, layout: Layout, region: Vec<Box2>) {
+    let Ok(mut painted) = PAINTED.lock() else { return };
+    let key = hwnd as usize;
+    if let Some(entry) = painted.iter_mut().find(|(h, _)| *h == key) {
+        entry.1 = Painted { layout, region };
+    } else {
+        painted.push((key, Painted { layout, region }));
+    }
+}
+
+pub(super) fn clear_painted(hwnd: HWND) {
+    if let Ok(mut painted) = PAINTED.lock() {
+        painted.retain(|(h, _)| *h != hwnd as usize);
+    }
+    if let Ok(mut regions) = WINDOW_REGIONS.lock() {
+        regions.retain(|(h, _)| *h != hwnd as usize);
+    }
+}
+
+/// Keep the snapshot's origin in step when a drag moves the window without repainting.
+fn move_painted(hwnd: HWND, layout: Layout) {
+    if let Ok(mut painted) = PAINTED.lock() {
+        if let Some((_, p)) = painted.iter_mut().find(|(h, _)| *h == hwnd as usize) {
+            p.layout = layout;
+        }
+    }
+}
+
+fn painted_for(hwnd: HWND) -> Option<Painted> {
+    let painted = PAINTED.lock().ok()?;
+    painted.iter().find(|(h, _)| *h == hwnd as usize).map(|(_, p)| p.clone())
+}
+
+fn region_contains(region: &[Box2], x: i32, y: i32) -> bool {
+    region.iter().any(|b| in_box(b, x, y))
+}
+
+fn hit_test_region(hwnd: HWND, pt: POINT) -> Option<bool> {
+    let painted = PAINTED.lock().ok()?;
+    let (_, p) = painted.iter().find(|(h, _)| *h == hwnd as usize)?;
+    Some(region_contains(&p.region, pt.x, pt.y))
+}
+
+fn window_region(p: &Panel, region: Vec<Box2>) -> Option<Vec<Box2>> {
+    (p.folded && !p.minimized && !region.is_empty()).then_some(region)
+}
+
+/// Folded gaps are clipped out of the window, so the game underneath shows
+/// through and receives clicks across processes. Unfolded uses the null region.
+fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
+    if hwnd.is_null() {
+        return;
+    }
+    let Ok(mut cache) = WINDOW_REGIONS.lock() else { return };
+    let key = hwnd as usize;
+    let unchanged = cache.iter().any(|(h, last)| *h == key && *last == desired);
+    if unchanged {
+        return;
+    }
+    if let Some((_, last)) = cache.iter_mut().find(|(h, _)| *h == key) {
+        *last = desired.clone();
+    } else {
+        cache.push((key, desired.clone()));
+    }
+    drop(cache);
+    use windows_sys::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_OR};
+    unsafe {
+        match desired {
+            Some(rects) => {
+                let rgn = CreateRectRgn(0, 0, 0, 0);
+                if rgn.is_null() {
+                    return;
+                }
+                for [x, y, w, h] in &rects {
+                    let part = CreateRectRgn(*x, *y, *x + *w, *y + *h);
+                    if part.is_null() {
+                        continue;
+                    }
+                    CombineRgn(rgn, rgn, part, RGN_OR);
+                    DeleteObject(part);
+                }
+                if SetWindowRgn(hwnd, rgn, 1) == 0 {
+                    DeleteObject(rgn);
+                }
+            }
+            None => {
+                SetWindowRgn(hwnd, null_mut(), 1);
+            }
+        }
+    }
+}
+
+fn hit_region(p: &Panel, l: &Layout, hits: &[Hit], flyout: Option<&Flyout>) -> Vec<Box2> {
+    let px = |n: i32| (n as f32 * l.scale).round() as i32;
+    let px_box = |b: Box2| {
+        let [x, y, w, h] = b;
+        let x0 = px(x + l.offset);
+        let y0 = px(y);
+        let x1 = px(x + l.offset + w);
+        let y1 = px(y + h);
+        [x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]
+    };
+    if p.minimized || !p.folded {
+        let mut rects = vec![[px(l.offset), 0, px(l.hit_w), px(l.hit_h)]];
+        if let Some(flyout) = flyout {
+            rects.push(px_box(flyout.rect));
+        }
+        return rects;
+    }
+    let mut rects = vec![[px(l.offset), 0, px(p.width()), px(BAR)]];
+    for b in hits.iter().map(|(b, _)| *b) {
+        rects.push(px_box(b));
+    }
+    rects
+}
 
 pub(super) unsafe extern "system" fn panel_proc(
     hwnd: HWND,
@@ -85,18 +252,27 @@ pub(super) unsafe extern "system" fn panel_proc(
     l: LPARAM,
 ) -> LRESULT {
     match msg {
-        #[cfg(feature = "d2d")]
-        WM_NCHITTEST if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP as isize != 0 => {
+        WM_NCHITTEST => {
             let mut pt = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
             ScreenToClient(hwnd, &mut pt);
-            let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
-            let left = (edges & 0xffff) as u16 as i32;
-            let right = ((edges >> 16) & 0xffff) as u16 as i32;
-            let bottom = ((edges >> 32) & 0xffff) as u16 as i32;
-            let in_y = bottom == 0 || (0..bottom).contains(&pt.y);
-            if (left..right).contains(&pt.x) && in_y {
-                HTCLIENT as LRESULT
-            } else { HTTRANSPARENT as LRESULT }
+            if let Some(hit) = hit_test_region(hwnd, pt) {
+                return if hit { HTCLIENT } else { HTTRANSPARENT } as LRESULT;
+            }
+            #[cfg(feature = "d2d")]
+            {
+                if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP as isize != 0 {
+                    let edges = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
+                    let left = (edges & 0xffff) as u16 as i32;
+                    let right = ((edges >> 16) & 0xffff) as u16 as i32;
+                    let bottom = ((edges >> 32) & 0xffff) as u16 as i32;
+                    let in_y = bottom == 0 || (0..bottom).contains(&pt.y);
+                    if (left..right).contains(&pt.x) && in_y {
+                        return HTCLIENT as LRESULT;
+                    }
+                    return HTTRANSPARENT as LRESULT;
+                }
+            }
+            DefWindowProcW(hwnd, msg, w, l)
         }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
@@ -645,6 +821,7 @@ struct Input {
     moving: Option<Move>,
     bar_click: Option<u32>,
     hits: Vec<Hit>,
+    flyout: Option<Flyout>,
     hover: Option<Action>,
     hover_index: Option<usize>,
     pressed: Option<Action>,
@@ -711,7 +888,36 @@ impl Input {
         !self.keys.is_empty()
     }
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
-        self.hits.iter().rposition(|([l, t, w, h], _)| x >= *l && x < l + w && y >= *t && y < t + h)
+        self.hits.iter().rposition(|(b, _)| in_box(b, x, y))
+    }
+    /// Hover resolution: the flyout card and its trigger-row gap keep the
+    /// originating action active over the hits beneath them.
+    fn resolve_at(&self, x: i32, y: i32) -> (Option<usize>, Option<Action>) {
+        if let Some(flyout) = &self.flyout {
+            if let Some(action) = flyout.at(x, y) {
+                let index = self.hits.iter()
+                    .position(|(b, a)| *a == action && *b == flyout.trigger)
+                    .or_else(|| self.hits.iter().rposition(|(_, a)| *a == action));
+                return (index, Some(action));
+            }
+        }
+        let index = self.hit_index(x, y);
+        (index, index.map(|i| self.hits[i].1.clone()))
+    }
+    fn cursor_at(&self, l: &Layout, pt: POINT) -> (Option<usize>, Option<Action>) {
+        let x = hit_coord(pt.x - l.window.x, l.scale) - l.offset;
+        let y = hit_coord(pt.y - l.window.y, l.scale);
+        self.resolve_at(x, y)
+    }
+    /// Click resolution: a visible card consumes the click; the gap between
+    /// trigger and card never replays the trigger action.
+    fn click_at(&self, l: &Layout, px: i32, py: i32) -> (bool, Option<Action>) {
+        let x = hit_coord(px, l.scale) - l.offset;
+        let y = hit_coord(py, l.scale);
+        if self.flyout.as_ref().is_some_and(|f| f.contains(x, y)) {
+            return (true, None);
+        }
+        (false, self.hit_index(x, y).map(|i| self.hits[i].1.clone()))
     }
     #[cfg(test)]
     fn key(&mut self, p: &mut Panel, k: u32) {
@@ -971,7 +1177,9 @@ impl Input {
         now: Instant,
         down: impl Fn(i32) -> bool,
     ) -> bool {
-        let l = layout_for(game, p, self.puck_expanded(p));
+        // Hit testing and click dispatch both use the last painted snapshot.
+        let painted = painted_for(hwnd);
+        let l = painted.as_ref().map_or_else(|| layout_for(game, p, self.puck_expanded(p)), |p| p.layout);
         let (b, s) = (l.window, l.scale);
         let mut dirty = false;
         if p.reset_until.is_some_and(|t| now >= t) {
@@ -981,10 +1189,15 @@ impl Input {
         unsafe {
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
-            let cursor_x = hit_coord(pt.x - b.x, s) - l.offset;
-            let cursor_y = hit_coord(pt.y - b.y, s);
-            let index = self.hit_index(cursor_x, cursor_y).filter(|_| self.moving.is_none());
-            let hit = index.map(|i| self.hits[i].1.clone());
+            let (cursor_x, cursor_y) = (
+                hit_coord(pt.x - b.x, s) - l.offset,
+                hit_coord(pt.y - b.y, s),
+            );
+            let (index, hit) = if self.moving.is_some() {
+                (None, None)
+            } else {
+                self.cursor_at(&l, pt)
+            };
             ON_BAR.store(
                 self.moving.as_ref().is_some_and(|m| m.moved)
                     || (!p.minimized
@@ -1039,7 +1252,7 @@ impl Input {
                 {
                     let (px, py) = (m.lParam as i16 as i32, (m.lParam >> 16) as i16 as i32);
                     let (x, y) = (hit_coord(px, s) - l.offset, hit_coord(py, s));
-                    let a = self.hit_index(x, y).map(|i| self.hits[i].1.clone());
+                    let (on_card, a) = self.click_at(&l, px, py);
                     if m.message == WM_LBUTTONDOWN {
                         self.origin = (x, y);
                         self.pressed = a;
@@ -1052,7 +1265,8 @@ impl Input {
                             self.pressed = None;
                             self.press_socket((pt.x, pt.y), (l.x, l.y));
                             SetCapture(hwnd);
-                        } else if self.pressed.is_none()
+                        } else if !on_card
+                            && self.pressed.is_none()
                             && !p.minimized
                             && (0..p.width()).contains(&x)
                             && y < BAR
@@ -1130,6 +1344,7 @@ impl Input {
                         0,
                         SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
                     );
+                    move_painted(hwnd, next);
                 }
             }
             if !down(1) {
@@ -1188,6 +1403,11 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     if let Some(gpu) = &mut r.gpu {
         gpu.prepare(r.hwnd, &l, p, input).map_err(|e| e.to_string())?;
         let result = paint_panel(paint::Target::Gpu(gpu), p, input, &l);
+        if result.is_ok() {
+            let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
+            apply_window_region(r.hwnd, window_region(p, region.clone()));
+            set_painted(r.hwnd, l, region);
+        }
         gpu.finish().map_err(|e| e.to_string())?;
         result?;
         if !r.visible {
@@ -1198,6 +1418,9 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     }
     let surface = layer_surface(r, b)?;
     paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
+    let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
+    apply_window_region(r.hwnd, window_region(p, region.clone()));
+    set_painted(r.hwnd, l, region);
     show_layer(r, b)
 }
 
@@ -1538,9 +1761,11 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         scrollbar: None,
         clip_y: None,
         drag: input.drag.as_ref(),
+        flyout: None,
     };
     canvas.draw()?;
     input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
     input.hits = canvas.hits;
+    input.flyout = canvas.flyout;
     Ok(())
 }

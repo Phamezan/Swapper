@@ -515,11 +515,11 @@ impl<'a> Canvas<'a> {
         Ok(())
     }
 
-    pub(super) fn dock_hint(&self) -> Result<(), String> {
-        let Some((anchor, action)) = self.anchor() else {
+    pub(super) fn dock_hint(&mut self) -> Result<(), String> {
+        let Some((anchor, action)) = self.anchor().cloned() else {
             return Ok(());
         };
-        match action {
+        match &action {
             Tool(tools::Edit::Reward(label)) if !label.is_empty() => {
                 let p = self.panel;
                 let text_w = self.font()?.measure(label, self.px(13), false).map_err(|e| e.to_string())?;
@@ -527,9 +527,10 @@ impl<'a> Canvas<'a> {
                 let lines = self.wrap(label, w - 22, 13)?;
                 let count = lines.len().max(1) as i32;
                 let h = (count * 18 + 14).max(32);
-                let b = cards::flyout(p.width(), self.height, self.offset, self.gutter, anchor[1], w, h);
+                let b = cards::flyout(anchor, p.width(), self.height, self.offset, self.gutter, w, h);
                 self.flush()?;
                 self.popover(b, WELL, LINE)?;
+                cards::record_flyout(&mut self.flyout, anchor, b, Some(action.clone()));
                 self.fill([b[0] + 8, b[1], b[2] - 16, 2], SAGE)?;
                 let top = b[1] + (b[3] - count * 18) / 2;
                 for (j, line) in lines.iter().enumerate() {

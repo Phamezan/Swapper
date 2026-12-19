@@ -235,7 +235,6 @@ impl Canvas<'_> {
 
     pub(super) fn folded(&mut self) -> Result<(), String> {
         let p = self.panel;
-        self.hit([2, 44, 422, self.height - 46], Open(Tab::Plan));
         if p.roll_units().next().is_none() {
             let (alt, key) = (p.settings.fold_alt, p.settings.fold_key);
             let key = match key {
@@ -246,6 +245,7 @@ impl Canvas<'_> {
             };
             let shortcut = if alt { format!("Alt+{key}") } else { key };
             self.badge([318, 53, 70, 22], &shortcut, None, SAGE)?;
+            self.hit([318, 53, 70, 22], Open(Tab::Plan));
             let mini = [394, 53, 22, 22];
             let mini_hot = self.hit(mini, ToggleMini);
             self.slab(
@@ -255,41 +255,37 @@ impl Canvas<'_> {
                 Some(if mini_hot { SAGE } else { LINE_2 }),
             )?;
             self.glyph(inset(mini, 4), Glyph::Back, if mini_hot { SAGE } else { TEXT_3 })?;
-            return self.label(
-                [12, 45, 296, 38],
-                "Open planner",
-                14,
-                SAGE,
-                false,
-            );
+            let label = "Open planner";
+            self.label([12, 45, 296, 38], label, 14, SAGE, false)?;
+            let w = self.measure_text(label, 14, false)?;
+            self.hit([8, 45, w + 20, 38], Open(Tab::Plan));
+            return Ok(());
         }
         let team = ranked_units(p);
         let pitch = (400 / team.len().clamp(1, 12) as i32).min(50);
         for (i, row) in team.chunks(12).enumerate() {
             for (j, u) in row.iter().enumerate() {
                 let w = (pitch - 3).min(42);
-                self.face(
-                    [13 + j as i32 * pitch, 62 + i as i32 * 68, w, w + 4],
-                    u,
-                    false,
-                    false,
-                    None,
-                    folded_shows_items(u),
-                )?;
+                let b = [13 + j as i32 * pitch, 62 + i as i32 * 68, w, w + 4];
+                self.hit(b, Open(Tab::Plan));
+                self.face(b, u, false, false, None, folded_shows_items(u))?;
             }
         }
         let order = p.carousel();
         if !order.is_empty() {
             let y = self.height - 38;
             self.fill([2, y, 422, 1], LINE)?;
+            self.hit([13, y, 64, 36], Open(Tab::Plan));
             self.label([13, y, 64, 36], "Carousel", 12, MUTED, false)?;
             let pitch = (314 / order.len() as i32).min(44);
             for (j, id) in order.iter().enumerate() {
                 let x = 74 + j as i32 * pitch;
+                self.hit([x, y + 2, (pitch - 2).clamp(20, 38), 34], Open(Tab::Plan));
                 self.text([x, y, 15, 36], &(j+1).to_string(), 12, true,
                     if j == 0 { SAGE } else { MUTED }, true)?;
                 self.icon([x+15, y+8, 21, 21], id)?;
             }
+            self.hit([398, y + 10, 16, 16], Open(Tab::Plan));
             self.glyph([398, y+10, 16, 16], Glyph::Down, MUTED)?;
         }
         Ok(())

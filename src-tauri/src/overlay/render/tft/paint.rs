@@ -158,6 +158,7 @@ pub(super) struct Canvas<'a> {
     pub clip_y: Option<(i32, i32)>,
     pub hover: Option<Action>,
     pub drag: Option<&'a Drag>,
+    pub flyout: Option<Flyout>,
 }
 
 fn active_sheet<'a>(_p: &'a Panel, i: usize) -> &'a tools::Sheet {
@@ -789,6 +790,7 @@ fn matte_floor_applies_only_to_surfaces() {
         clip_y: None,
         hover: None,
         drag: None,
+        flyout: None,
     };
     unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
     canvas.pane([0, 0, 200, 100], 8, BASE, Some(LINE)).unwrap();
@@ -852,6 +854,7 @@ fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
         clip_y: None,
         hover: None,
         drag: None,
+        flyout: None,
     };
     const BACKDROP: u32 = 0xff202428;
     unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
@@ -901,6 +904,7 @@ pub(super) fn cheat_layer(
         clip_y: None,
         hover: None,
         drag: None,
+        flyout: None,
     };
     canvas.cheat_banner(view, now, reduced)
 }
