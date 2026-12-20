@@ -22,14 +22,14 @@
 .cs-band-label { font-size: 12px; font-weight: 600; letter-spacing: .02em; }
 .cs-band-label.is-ally { color: var(--fa-you); }
 .cs-band-label.is-enemy { color: var(--text-secondary); text-align: right; }
-.cs-band-phase { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
+.cs-band-phase { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 .cs-teams { display: grid; grid-template-columns: minmax(0, 1fr) var(--cs-clock-width) minmax(0, 1fr); gap: 12px; align-items: center; }
 .cs-team { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--cs-stage-gap); min-width: 0; grid-row: 1; }
 .cs-team.is-allies { grid-column: 1; }
 .cs-team.is-enemies { grid-column: 3; }
 .cs-draft-clock { grid-column: 2; grid-row: 1; display: grid; justify-items: center; gap: 5px; color: var(--text-muted); }
 .cs-draft-clock > strong { margin-top: 7px; color: var(--text-primary); font-size: 36px; line-height: 1; font-weight: 450; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
-.cs-draft-clock > span { font-size: 10px; }
+.cs-draft-clock > span { font-size: 12px; }
 .cs-bans { display: flex; align-items: center; gap: 4px; }
 .cs-bans > span { width: 22px; height: 22px; overflow: hidden; border-radius: var(--fa-radius-xs); opacity: .8; }
 .cs-bans > .is-empty { border: 1px solid var(--fa-line); background: var(--fa-panel-2); opacity: .5; }
@@ -243,7 +243,7 @@
 /* ---------- Build mode: skill order grid ---------- */
 .cs-skill-grid { display: grid; gap: 3px; overflow-x: auto; padding: 5px; }
 .cs-skill-row { display: grid; grid-template-columns: 22px repeat(18, 18px); gap: 3px; }
-.cs-skill-row > span { display: grid; place-items: center; color: var(--text-secondary); font-size: 11px; font-weight: 700; }
+.cs-skill-row > span { display: grid; place-items: center; color: var(--text-secondary); font-size: 12px; font-weight: 700; }
 .cs-skill-row > span.is-ultimate { color: var(--fa-gold); }
 .cs-skill-row > span:focus-visible { outline: none; box-shadow: var(--ui-focus); border-radius: 4px; }
 .cs-skill-row > b { display: grid; place-items: center; height: 20px; border-radius: 4px; background: var(--fa-panel-2); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -339,7 +339,7 @@
 .cs-workspace > .cd-sheet { gap: 4px; }
 .cs-workspace > .cd-sheet li { grid-template-columns: 28px minmax(0, 1fr); gap: 2px 6px; padding: 4px 6px; }
 .cs-workspace > .cd-sheet .cd-icon, .cs-workspace > .cd-sheet .cd-icon img, .cs-workspace > .cd-sheet .cd-icon i { width: 26px; height: 26px; }
-.cs-workspace > .cd-sheet .cd-time { grid-column: 2; font-size: 11px; white-space: normal; }
+.cs-workspace > .cd-sheet .cd-time { grid-column: 2; font-size: 12px; white-space: normal; }
 /* On your ban turn the same button bans, in the loss colour. */
 .fa-frame .cs-lock-in.is-ban { --accent: var(--fa-loss); }
 .fa-frame .cs-lock-in.is-ban:hover:not(:disabled) { border-color: var(--fa-loss); background-color: var(--fa-loss); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 10px 28px -10px rgb(239 143 137 / .9); }
