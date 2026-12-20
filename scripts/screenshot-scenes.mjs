@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -459,6 +459,9 @@ export const scenes = [
       await ctx.page.click(".xp-menu .fa-picker-option", "2+ items");
       await ctx.page.text(".xp-exclusions-list .xp-require", "2+ items");
       await ctx.shot("tft-explorer-braum");
+      await ctx.page.type(exclude, "board");
+      await ctx.page.text(".xp-suggestions [role=option]", "Placement 1–4");
+      await ctx.shot("tft-explorer-board");
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),

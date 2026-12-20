@@ -189,6 +189,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     if (hit.kind === "unit") {
       return change(addUnit(question, hit.id, hit.stars, hit.up), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
     }
+    if (hit.kind === "board") return change(putTerm(question, { ...hit, not: false }));
     if (hit.kind !== "item") return change(putTerm(question, ladderTerm(hit)));
     const target = hitItemTarget(hit) ?? { kind: "any" };
     if (target.kind === "unit") return change(addItem(question, hit.id, target), target);

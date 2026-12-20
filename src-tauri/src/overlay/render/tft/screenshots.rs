@@ -365,6 +365,26 @@ fn render_overlay_screenshots() {
     assert!(p.stats.question.request(true).params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "DA_Braum19-1_3_2,DA_Braum19-1_3_3".into())));
     shot(&out, "overlay-stats-braum", &mut r, &p, &mut input, game, false, false);
     p.stats.edit(stats::Edit::ClearExclusions);
+    p.act(exclude.clone(), None, false);
+    p.query = "board".into();
+    shot(&out, "overlay-stats-board", &mut r, &p, &mut input, game, false, false);
+    p.stats.edit(stats::Edit::Pick(stats::Picker::Exclude));
+    for (query, key, value) in [
+        ("placement 1-4", "placement", "1,2,3,4"),
+        ("emblems 1-3", "emblem_count", "1-3"),
+        ("3-star units 2", "3_star_count", "2-2"),
+        ("shred", "tags", "Shred_Item"),
+        ("emblems 1 on Braum", "unit_itemtype_counts", "DA_Braum19-1|emblem_1"),
+    ] {
+        let hit = &stats::search_catalog(p.catalog.as_ref().unwrap(), query)[0];
+        let stats::SearchKind::Board(field) = hit.kind else { panic!("{query}") };
+        p.stats.edit(stats::Edit::AddBoard(hit.board_term(field)));
+        assert!(p.stats.question.request(true).params.contains(&(key.into(), value.into())));
+        p.stats.edit(stats::Edit::RemoveBoard(0));
+        p.stats.edit(stats::Edit::Exclude(hit.exclusion(false, None)));
+        assert!(p.stats.question.request(true).params.contains(&(key.into(), format!("!{value}"))));
+    }
+    p.stats.edit(stats::Edit::ClearExclusions);
     for id in ["DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
         p.stats.edit(stats::Edit::AddUnit(id.into(), None));
     }

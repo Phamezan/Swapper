@@ -26,6 +26,17 @@ const PARAMS: [&str; 10] = [
     "patch", "b_patch", "rank", "days", "level", "trait", "unit_unique", "unit_tier_numitems_unique", "unit_item_unique", "item_unique",
 ];
 
+#[derive(Deserialize)]
+pub(crate) struct BoardFields {
+    pub counts: HashMap<String, String>,
+    pub tags: HashMap<String, String>,
+    pub types: HashMap<String, String>,
+}
+
+pub(crate) static BOARD: LazyLock<BoardFields> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../src/full-app/tft/explorerBoard.json")).expect("explorer board fields")
+});
+
 static ANSWERS: LazyLock<Mutex<HashMap<String, Answer>>> = LazyLock::new(Mutex::default);
 static RUNNING: LazyLock<Mutex<HashMap<String, oneshot::Sender<()>>>> = LazyLock::new(Mutex::default);
 static PATCHES: LazyLock<Mutex<Option<(u64, Vec<PatchInfo>)>>> = LazyLock::new(Mutex::default);
@@ -115,7 +126,15 @@ fn url(request: &Request) -> Result<String, Failure> {
         && patch_count <= 1
         && b_patch_count <= 1
         && request.params.iter().all(|(key, value)| {
-            (PARAMS.contains(&key.as_str()) || is_loadout_key(key)) && (key == "b_patch" || is_value(value))
+            match key.as_str() {
+                "tags" => BOARD.tags.contains_key(value.strip_prefix('!').unwrap_or(value)),
+                "unit_itemtype_counts" => value.split_once('|').is_some_and(|(unit, count)| {
+                    is_value(unit) && is_value(count) && count.split_once('_').is_some_and(|(kind, _)|
+                        BOARD.types.values().any(|name| name == kind))
+                }),
+                _ => (PARAMS.contains(&key.as_str()) || BOARD.counts.contains_key(key) || is_loadout_key(key))
+                    && (key == "b_patch" || is_value(value)),
+            }
         });
     if !known || !allowed {
         return Err(Failure::Invalid);
@@ -142,7 +161,7 @@ fn url(request: &Request) -> Result<String, Failure> {
     url.push_str("&permit_filter_adjustment=true");
     for (key, value) in &request.params {
         if !matches!(key.as_str(), "patch" | "b_patch" | "days" | "rank") {
-            url.push_str(&format!("&{key}={}", value.replace('&', "%26")));
+            url.push_str(&format!("&{key}={}", value.replace('&', "%26").replace('|', "%7C")));
         }
     }
     Ok(url)
@@ -331,6 +350,8 @@ mod tests {
             ("augments", vec![]),
             ("total", vec![("augment", "DA_GlassCannon")]),
             ("total", vec![("augment1", "DA_GlassCannon")]),
+            ("total", vec![("tags", "!DA_GlassCannon")]),
+            ("total", vec![("unit_itemtype_counts", ".*|augment_1")]),
             ("total", vec![("patch", "18.7")]),
             ("total", vec![("patch", "19.1")]),
             ("total", vec![("b_patch", "c")]),

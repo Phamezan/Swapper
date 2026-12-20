@@ -197,7 +197,7 @@ pub(super) const MAX_EXCLUSIONS: usize = 6;
 pub(super) const MAX_STARS: u8 = 4;
 pub(super) const MAX_LEVEL: u8 = 11;
 /// MetaTFT's level filter, as in `LEVELS` in `src/full-app/tft/explorerQuery.ts`.
-pub(super) const LEVELS: [u8; 6] = [5, 6, 7, 8, 9, 10];
+pub(super) const LEVELS: [u8; 8] = [4, 5, 6, 7, 8, 9, 10, 11];
 const BREAKPOINTS_CAP: u8 = 8;
 
 /// One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it.
@@ -307,7 +307,15 @@ impl UnitTerm {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct BoardTerm {
+    key: &'static str,
+    value: String,
+    pub name: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Exclusion {
+    Board(BoardTerm),
     Unit(UnitTerm),
     Item(String, Option<String>),
     Trait(String, Option<Step>),
@@ -320,6 +328,7 @@ impl Exclusion {
             Self::Unit(u) => &u.id,
             Self::Item(id, _) | Self::Trait(id, _) => id,
             Self::Level(_) => "level",
+            Self::Board(term) => term.key,
         }
     }
 
@@ -440,6 +449,8 @@ pub(super) enum Edit {
     /// Cycles a level term through exact, that level or more, then any.
     LevelStep(u8),
     RemoveLevel,
+    AddBoard(BoardTerm),
+    RemoveBoard(usize),
     AddBoardItem(String),
     RemoveBoardItem(usize),
     AssignBoardItemsToUnit(String),
@@ -461,6 +472,7 @@ pub(super) enum Edit {
 pub(super) struct Question {
     pub units: Vec<UnitTerm>,
     pub active: usize,
+    pub board: Vec<BoardTerm>,
     pub board_items: Vec<String>,
     /// Trait id and breakpoint, as in [`Edit::AddTrait`].
     pub traits: Vec<(String, Option<Step>)>,
@@ -479,6 +491,7 @@ impl Default for Question {
         Self {
             units: vec![],
             active: 0,
+            board: vec![],
             board_items: vec![],
             traits: vec![],
             level: None,
@@ -501,7 +514,7 @@ impl Question {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.units.is_empty() && self.board_items.is_empty() && self.traits.is_empty() && self.level.is_none() && self.exclusions.is_empty()
+        self.units.is_empty() && self.board_items.is_empty() && self.board.is_empty() && self.traits.is_empty() && self.level.is_none() && self.exclusions.is_empty()
     }
 
     pub fn active_unit(&self) -> Option<&UnitTerm> {
@@ -529,6 +542,7 @@ impl Question {
             Exclusion::Item(_, Some(_)) => true,
             Exclusion::Trait(id, step) => !self.traits.iter().any(|(t, required)| t == id
                 && step.is_none_or(|s| required.is_some_and(|r| covers(s, r)))),
+            Exclusion::Board(term) => !self.board.contains(term),
             Exclusion::Level(step) => !self.level.is_some_and(|s| covers(*step, s)),
         }
     }
@@ -571,6 +585,9 @@ impl Question {
         for id in &self.board_items {
             params.push(("item_unique".into(), format!("{id}-1")));
         }
+        for term in &self.board {
+            params.push((term.key.into(), term.value.clone()));
+        }
         for (id, step) in &self.traits {
             params.push(("trait".into(), trait_value(id, *step)));
         }
@@ -580,6 +597,7 @@ impl Question {
         let mut group = 0;
         for ex in &self.exclusions {
             match ex {
+                Exclusion::Board(term) => params.push((term.key.into(), format!("!{}", term.value))),
                 Exclusion::Unit(u) => u.params(&mut params, Some(&mut group)),
                 Exclusion::Trait(id, step) => params.push(("trait".into(), format!("!{}", trait_value(id, *step)))),
                 Exclusion::Level(step) => params.push(("level".into(), format!("!{}", level_value(*step)))),
@@ -782,7 +800,7 @@ impl Explorer {
                     q.active = pos;
                 } else if q.units.len() < MAX_UNITS {
                     let first = q.units.is_empty();
-                    let default_stars = if first && q.board_items.is_empty() && q.traits.is_empty() {
+                    let default_stars = if first && q.board_items.is_empty() && q.board.is_empty() && q.traits.is_empty() {
                         stars.or(Some(2))
                     } else {
                         stars
@@ -937,6 +955,7 @@ impl Explorer {
                 q.exclusions.clear();
             }
             Edit::ClearFilters => {
+                q.board.clear();
                 if !q.units.is_empty() {
                     let active = q.active.min(q.units.len() - 1);
                     let removed: Vec<String> = q.units.iter().enumerate()
@@ -1008,6 +1027,19 @@ impl Explorer {
                     && matches!(q.view, View::Items | View::Builds)
                 {
                     q.view = View::Units;
+                }
+            }
+            Edit::AddBoard(term) => {
+                if !q.board.contains(&term) {
+                    q.board.push(term);
+                }
+                if q.units.is_empty() && !matches!(q.view, View::Traits | View::Levels) {
+                    q.view = View::Units;
+                }
+            }
+            Edit::RemoveBoard(i) => {
+                if i < q.board.len() {
+                    q.board.remove(i);
                 }
             }
             Edit::AddTrait(id, at) => {
@@ -1527,6 +1559,7 @@ fn norm_contains(haystack: &str, needle: &str) -> bool {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum SearchKind {
+    Board(&'static str),
     Unit,
     Trait,
     Item,
@@ -1542,6 +1575,7 @@ impl SearchKind {
             Self::Trait => "Trait",
             Self::Item => "Item",
             Self::Level => "Level",
+            Self::Board(_) => "Board",
         }
     }
 }
@@ -1565,6 +1599,10 @@ impl SearchHit {
         }
     }
 
+    pub fn board_term(&self, key: &'static str) -> BoardTerm {
+        BoardTerm { key, value: self.id.clone(), name: self.name.clone() }
+    }
+
     // Mirrors exclusionFor in src/full-app/tft/explorerQuery.ts.
     pub fn exclusion(&self, up: bool, owner: Option<String>) -> Exclusion {
         let step = self.at.map(|at| Step { at, up });
@@ -1574,6 +1612,7 @@ impl SearchHit {
                 u.stars = step;
                 Exclusion::Unit(u)
             }
+            SearchKind::Board(key) => Exclusion::Board(self.board_term(key)),
             SearchKind::Trait => Exclusion::Trait(self.id.clone(), step),
             SearchKind::Level => Exclusion::Level(step.expect("level hits have a value")),
             SearchKind::Item => Exclusion::Item(self.id.clone(), owner),
@@ -1852,9 +1891,63 @@ fn level_query(text: &str) -> Option<u8> {
     digits.parse().ok()
 }
 
+// Mirrors boardHit in src/full-app/tft/explorerQuery.ts.
+fn board_hit(catalog: &crate::tft::model::Catalog, raw: &str) -> Option<SearchHit> {
+    use crate::tft::explorer::BOARD;
+    let text = raw.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
+    let hit = |key, id, name| Some(SearchHit { kind: SearchKind::Board(key), id, name, at: None });
+    for (tag, label) in &BOARD.tags {
+        if label.eq_ignore_ascii_case(&text) || label.strip_suffix(" item").is_some_and(|s| s.eq_ignore_ascii_case(&text)) {
+            return hit("tags", tag.clone(), label.clone());
+        }
+    }
+    for (key, label) in &BOARD.counts {
+        let Some(tail) = text.strip_prefix(&label.to_ascii_lowercase()) else { continue };
+        let tail = match tail.trim() {
+            "" if key == "placement" => "1-4",
+            "" => "1+",
+            rest => rest,
+        };
+        let (range, on) = tail.split_once(" on ").map_or((tail, None), |(n, unit)| (n, Some(unit)));
+        let up = range.ends_with('+');
+        let number = |s: &str| (s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u8>().ok()).flatten();
+        let (lo, hi) = if let Some(first) = range.strip_suffix('+') {
+            (number(first)?, if on.is_some() { 3 } else { 8 })
+        } else {
+            let (first, last) = range.split_once('-').unwrap_or((range, range));
+            (number(first)?, number(last)?)
+        };
+        if !up && lo > hi { return None; }
+        let name = if up { format!("{label} {lo}+") } else if lo == hi { format!("{label} {lo}") } else { format!("{label} {lo}–{hi}") };
+        if on.is_some() || key == "placement" {
+            if lo == 0 || lo > hi || hi > if on.is_some() { 3 } else { 8 } { return None; }
+            let values = (lo..=hi).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+            let Some(on) = on else { return hit("placement", values, name) };
+            let kind = BOARD.types.get(key)?;
+            let (unit, holder) = if on == "any unit" {
+                (".*".to_string(), "Any unit")
+            } else {
+                let (id, c) = catalog.assets.champions.iter().find(|(id, c)| catalog.shop_champion(id) && plain_words(&c.name) == plain_words(on))?;
+                (format!("{id}-1"), c.name.as_str())
+            };
+            return hit("unit_itemtype_counts", format!("{unit}|{kind}_{values}"), format!("{name} on {holder}"));
+        }
+        let value = if up { format!("{lo}-any") } else { format!("{lo}-{hi}") };
+        return hit(key, value, name);
+    }
+    None
+}
+
 /// Same rules as `searchTerms` in `src/full-app/tft/explorerQuery.ts`: `kayle 2` is a 2-star Kayle,
 /// `4 jug` is 4 Juggernaut, `4` alone is every trait at 4.
 pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) -> Vec<SearchHit> {
+    if raw.trim().eq_ignore_ascii_case("board") {
+        use crate::tft::explorer::BOARD;
+        let mut hits: Vec<_> = BOARD.counts.values().chain(BOARD.tags.values()).filter_map(|s| board_hit(catalog, s)).collect();
+        hits.sort_by(|a, b| a.name.cmp(&b.name));
+        return hits;
+    }
+    if let Some(hit) = board_hit(catalog, raw) { return vec![hit]; }
     let text = plain_words(raw);
     let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
     if let Some(at) = level_query(&words.join(" ")) {
@@ -1876,7 +1969,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
     let stars = (1..=MAX_STARS).find(|&s| is_count(s));
     let mut hits: Vec<(u8, SearchHit)> = Vec::new();
     if query.is_empty() {
-        if let Some(value) = number.and_then(|n| n.parse::<u8>().ok()).filter(|n| LEVELS.contains(n)) {
+        if let Some(value) = number.and_then(|n| n.parse::<u8>().ok()).filter(|n| *n >= 5 && LEVELS.contains(n)) {
             hits.push((
                 0,
                 SearchHit {
@@ -2405,7 +2498,9 @@ fn search_catalog_finds_units_traits_and_items() {
         let hit = &hits[0];
         assert_eq!((hit.kind, hit.id.as_str(), hit.name.as_str(), hit.at), (SearchKind::Level, "level", "Level 8", Some(8)), "{text}");
     }
-    assert!(search_catalog(&catalog, "level 4").is_empty());
+    assert_eq!(search_catalog(&catalog, "level 4")[0].at, Some(4));
+    assert_eq!(search_catalog(&catalog, "level 11")[0].at, Some(11));
+    assert_eq!(search_catalog(&catalog, "board").len(), 21);
     assert!(search_catalog(&catalog, "99").is_empty());
     let eight = search_catalog(&catalog, "8");
     assert_eq!((eight[0].kind, eight[0].at), (SearchKind::Level, Some(8)));

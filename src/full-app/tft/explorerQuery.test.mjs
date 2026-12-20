@@ -101,6 +101,23 @@ test("clicking a step goes from exact to or more to any", () => {
   assert.deepEqual([exact, more, nextStep(more, 2), nextStep(more, 3)], [{ at: 2, up: false }, { at: 2, up: true }, null, { at: 3, up: false }]);
 });
 
+test("board filters and exclusions encode counts, placement, item effects and per-unit type counts", () => {
+  for (const [query, key, value] of [
+    ["placement 1-4", "placement", "1,2,3,4"], ["emblems 1-3", "emblem_count", "1-3"],
+    ["3-star units 2", "3_star_count", "2-2"], ["5-cost units 2+", "5_cost_count", "2-any"],
+    ["shred", "tags", "Shred_Item"], ["emblems 1 on Braum", "unit_itemtype_counts", "DA_Braum19-1|emblem_1"],
+    ["artifacts 2+ on any unit", "unit_itemtype_counts", ".*|artifact_2,3"],
+  ]) {
+    const hit = searchTerms(query, assets, null)[0];
+    assert.equal(hit.kind, "board", query);
+    assert.deepEqual(conditions(ask({ ...hit, not: false })), [key + "=" + value]);
+    assert.deepEqual(conditions(ask(exclusionFor(hit))), [key + "=!" + value]);
+  }
+  for (const query of ["placement 9", "placement 3-1", "emblems 4 on Braum", "emblems 2 on nonexistent"]) {
+    assert.ok(!searchTerms(query, assets, null).some(hit => hit.kind === "board"));
+  }
+});
+
 test("exclude searches keep breakpoint, level and star scopes", () => {
   const hit = text => searchTerms(text, assets, null)[0];
   const negative = text => exclusionFor(hit(text));
@@ -265,6 +282,9 @@ test("search understands stars, breakpoints, initials and levels", () => {
   assert.deepEqual([jug.kind, jug.id, breakpointLabel(jug.id, jug.at, assets)], ["trait", JUGGERNAUT, "4"]);
   assert.deepEqual([first("jg", KAYLE).id, first("jg", KAYLE).on], ["DA_JeweledGauntlet", KAYLE]);
   assert.equal(first("level 8").at, 8);
+  assert.equal(first("level 4").at, 4);
+  assert.equal(first("level 11").at, 11);
+  assert.equal(searchTerms("board", assets, null).length, 21);
   assert.deepEqual([searchTerms("  ", assets, null), searchTerms("zzzz", assets, null)], [[], []]);
 });
 

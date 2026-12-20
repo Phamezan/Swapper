@@ -1,5 +1,6 @@
 // The stats explorer's questions: what a player can ask, how MetaTFT wants it asked,
 // and what its rows mean. No React and no Tauri, so the overlay can use it too.
+import board from "./explorerBoard.json" with { type: "json" };
 import { assetName, type Assets } from "./model.ts";
 import { summarize, type Places } from "./explorerStats.ts";
 
@@ -16,7 +17,8 @@ export type UnitTerm = {
 export type TraitTerm = { kind: "trait"; id: string; not: boolean; step: Step | null };
 export type ItemTerm = { kind: "item"; id: string; not: boolean; on_unit?: string | null };
 export type LevelTerm = { kind: "level"; id: "level"; not: boolean; step: Step };
-export type Term = UnitTerm | TraitTerm | ItemTerm | LevelTerm;
+type BoardHit = { kind: "board"; id: string; name: string; key: string; value: string };
+export type Term = (BoardHit & { not: boolean }) | UnitTerm | TraitTerm | ItemTerm | LevelTerm;
 export type Days = 1 | 3 | 7;
 export type PatchInfo = { patch: string; b_patch: string };
 export type Question = { terms: Term[]; rank: string; days: Days; patch: string };
@@ -89,7 +91,7 @@ export function rankLabel(rank: string): string {
   }
   return runs.map(([from, to]) => from === to ? RANK_LABELS[RANK_TIERS[from]] : `${RANK_LABELS[RANK_TIERS[from]]}–${RANK_LABELS[RANK_TIERS[to]]}`).join(", ");
 }
-export const LEVELS = [5, 6, 7, 8, 9, 10];
+export const LEVELS = [4, 5, 6, 7, 8, 9, 10, 11];
 export const STARS = [1, 2, 3];
 const MAX_STARS = 4;
 const MAX_LEVEL = 11;
@@ -121,7 +123,7 @@ export const levelValue = (term: LevelTerm | null | undefined): string =>
 export function levelChoices(): { value: string; label: string }[] {
   return [{ value: "any", label: "Any" }, ...LEVELS.flatMap(at => [
     { value: String(at), label: `Level ${at}` },
-    { value: `${at}+`, label: `Level ${at}+` },
+    ...(at < MAX_LEVEL ? [{ value: `${at}+`, label: `Level ${at}+` }] : []),
   ])];
 }
 /** Turns a Board level picker value back into a condition, keeping range vs exact. */
@@ -153,6 +155,7 @@ function itemExclusionParams(term: ItemTerm, question: Question): [string, strin
 
 function termParams(term: Term, question: Question, group = 0): [string, string][] {
   const not = term.not ? "!" : "";
+  if (term.kind === "board") return [[term.key, not + term.value]];
   if (term.kind === "level") return [["level", not + steps(term.step, MAX_LEVEL).join(",")]];
   if (term.kind === "item") {
     return term.not ? itemExclusionParams(term, question) : [["item_unique", `${term.id}-1`]];
@@ -251,6 +254,10 @@ export function siteUrl(question: Question, view: View) {
       const stars = term.stars ? steps(term.stars, MAX_STARS).join(",") : "x";
       return [["unit", `${not}${term.id}-1_${stars}_${ITEM_COUNTS[term.itemCount].join(",") || "x"}`], ...termParams(term, question).slice(1)];
     }
+    if (term.kind === "board" && term.key === "placement") {
+      const places = term.value.split(",");
+      return [["final_placement", not + places[0] + "-" + places[places.length - 1]]];
+    }
     if (term.kind === "trait" && !term.step) return [["trait", not + term.id]];
     return termParams(term, question);
   });
@@ -331,6 +338,7 @@ export function allowsExclusion(question: Question, term: Term) {
   return !question.terms.some(other => {
     if (other.kind !== term.kind || other.id !== term.id) return false;
     if (other.not) return sameTerm(other, term);
+    if (term.kind === "board") return true;
     if (term.kind === "item") return !term.on_unit;
     if (term.kind === "unit" && other.kind === "unit") {
       return !term.stars || (other.stars && (term.stars.up ? other.stars.at >= term.stars.at : !other.stars.up && other.stars.at === term.stars.at));
@@ -350,6 +358,7 @@ export function excludeUnit(question: Question, id: string, stars: Step | null =
 }
 
 export function exclusionFor(hit: Hit): Term {
+  if (hit.kind === "board") return { ...hit, not: true };
   if (hit.kind === "item") return itemTerm(hit.id, true, hit.on);
   if (hit.kind === "unit") return unitTerm(hit.id, { not: true, stars: hit.stars ? { at: hit.stars, up: !!hit.up } : null });
   return { ...ladderTerm(hit), not: true };
@@ -407,7 +416,7 @@ export const dropTerm = (question: Question, term: Term): Question =>
 export function addUnit(question: Question, id: string, stars: number | null = null, up = false): Question {
   const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
   const first = !question.terms.some(term => term.kind === "unit" && !term.not);
-  const bare = !question.terms.some(term => !term.not && (term.kind === "trait" || term.kind === "item"));
+  const bare = !question.terms.some(term => !term.not && (term.kind === "board" || term.kind === "trait" || term.kind === "item"));
   const defaultStars = first && bare ? stars ?? 2 : stars;
   const term = known ?? unitTerm(id, { itemCount: first ? "3" : "any", stars: defaultStars == null ? null : { at: defaultStars, up: false } });
   return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up } });
@@ -678,6 +687,7 @@ export function breakpointLabel(id: string, at: number, assets: Assets) {
 // ---------- Search ----------
 
 export type Hit = (
+  | BoardHit
   | { kind: "unit"; id: string; name: string; stars: number | null }
   | { kind: "trait"; id: string; name: string; at: number | null }
   | { kind: "item"; id: string; name: string; on: string | null }
@@ -703,9 +713,47 @@ function matchRank(name: string, query: string): number | null {
   return query.length > 2 && text.replace(/ /g, "").includes(query.replace(/ /g, "")) ? 4 : null;
 }
 
+// Mirrors board_hit in src-tauri/src/overlay/render/tft/stats.rs.
+// "Emblems 2" counts the board. "Emblems 2 on Braum" counts one holder.
+function boardHit(raw: string, assets: Assets): BoardHit | null {
+  const text = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  const hit = (key: string, value: string, name: string): BoardHit => ({ kind: "board", id: key + "=" + value, key, value, name });
+  for (const [tag, label] of Object.entries(board.tags)) {
+    if (text === label.toLowerCase() || text + " item" === label.toLowerCase()) return hit("tags", tag, label);
+  }
+  for (const [key, label] of Object.entries(board.counts)) {
+    if (!text.startsWith(label.toLowerCase())) continue;
+    const match = /^(\d{1,2})(?:-(\d{1,2})|(\+))?(?: on (.+))?$/.exec(text.slice(label.length).trim() || (key === "placement" ? "1-4" : "1+"));
+    if (!match) return null;
+    const [, first, last, up, on] = match;
+    const low = Number(first);
+    const high = up ? (on ? 3 : 8) : Number(last ?? first);
+    if (!up && low > high) return null;
+    const name = label + " " + low + (up ? "+" : low === high ? "" : "–" + high);
+    if (on || key === "placement") {
+      if (!low || low > high || high > (on ? 3 : 8)) return null;
+      const values = Array.from({ length: high - low + 1 }, (_, i) => low + i).join(",");
+      if (!on) return hit(key, values, name);
+      const type = (board.types as Record<string, string>)[key];
+      if (!type) return null;
+      const holder = Object.entries(assets.champions).find(([id, c]) => assets.champion_costs[id] > 0 && plain(c.name) === plain(on));
+      if (!holder && on !== "any unit") return null;
+      return hit("unit_itemtype_counts", (holder ? holder[0] + "-1" : ".*") + "|" + type + "_" + values, name + " on " + (holder?.[1].name ?? "Any unit"));
+    }
+    return hit(key, low + "-" + (up ? "any" : high), name);
+  }
+  return null;
+}
+
 /** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut, `4` alone is every trait at 4. `holder` takes the items that are typed.
  *  The overlay mirrors these rules in `search_catalog` (`src-tauri/src/overlay/render/tft/stats.rs`). */
 export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 12, holders: string[] = []): Hit[] {
+  if (raw.trim().toLowerCase() === "board") {
+    return [...Object.values(board.counts), ...Object.values(board.tags)]
+      .flatMap(label => boardHit(label, assets) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const condition = boardHit(raw, assets);
+  if (condition) return [condition];
   const range = /\d\s*\+/.test(raw) ? { up: true } : {};
   const words = plain(raw).split(/\s+/).filter(Boolean);
   const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));
@@ -719,7 +767,7 @@ export function searchTerms(raw: string, assets: Assets, holder: string | null, 
     const rank = query ? matchRank(name, query) : 0;
     if (rank != null) found.push({ hit, rank: rank + bias });
   };
-  if (!query && value != null && LEVELS.includes(value)) add("", 0, { kind: "level", id: "level", name: `Level ${value}${range.up ? "+" : ""}`, at: value, ...range });
+  if (!query && value != null && value >= 5 && LEVELS.includes(value)) add("", 0, { kind: "level", id: "level", name: `Level ${value}${range.up ? "+" : ""}`, at: value, ...range });
   if (query) for (const [id, asset] of Object.entries(assets.champions)) {
     if ((assets.champion_costs[id] ?? 0) > 0) {
       add(asset.name, 0, { kind: "unit", id, name: asset.name, stars: value && value <= MAX_STARS ? value : null, ...range });

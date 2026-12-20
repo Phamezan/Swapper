@@ -163,6 +163,7 @@ impl Canvas<'_> {
                     hit.id.clone(),
                     hit.at.or(q.is_empty().then_some(2)),
                 ),
+                SearchKind::Board(key) => Edit::AddBoard(hit.board_term(key)),
                 SearchKind::Trait => Edit::AddTrait(hit.id.clone(), hit.at.map(|at| stats::Step { at, up })),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
                 SearchKind::Level if up => Edit::LevelUp(hit.at.unwrap_or(8)),
@@ -194,6 +195,7 @@ impl Canvas<'_> {
                 SearchKind::Item => {
                     self.icon(icon_b, &hit.id)?;
                 }
+                SearchKind::Board(_) => {}
                 SearchKind::Level => {
                     self.slab(icon_b, 4, WELL, Some(LINE))?;
                     let text = hit.at.map_or_else(String::new, |at| at.to_string());
@@ -223,7 +225,7 @@ impl Canvas<'_> {
         let results_y = y + 40;
         if !p.query.trim().is_empty() {
             let hits = stats::search_catalog(c, &p.query);
-            return self.draw_search_hits(LEFT_X, width, results_y, &hits, "No matching unit, trait, item or level");
+            return self.draw_search_hits(LEFT_X, width, results_y, &hits, "No matches. Try “board” for more filters.");
         }
         let space = self.height - results_y;
         if space >= 140 {
@@ -425,7 +427,7 @@ impl Canvas<'_> {
 
         // Scroll the variable-length part independently from the answer. clip_scroll
         // applies the same bounds to paint and pointer targets.
-        let rows = q.units.len().saturating_sub(1) + q.traits.len() + usize::from(q.level.is_some())
+        let rows = q.units.len().saturating_sub(1) + q.board.len() + q.traits.len() + usize::from(q.level.is_some())
             + q.board_items.len() + q.exclusions.len();
         let mut content = 2 * (24 + 32) + 21 + rows as i32 * 28;
         for ex in &q.exclusions {
@@ -476,6 +478,14 @@ impl Canvas<'_> {
             self.icon([lx + 4, y + 4, 18, 18], &unit.id)?;
             self.label([lx + 26, y, lw - 50, 26], name(p, &unit.id), 12, INK, false)?;
             self.glyph([lx + lw - 20, y + 7, 12, 12], Glyph::Cross, if rm_hot { SAGE } else { MUTED })?;
+            y += 28;
+        }
+        for (i, term) in q.board.iter().enumerate() {
+            let b = [lx, y, lw, 26];
+            let hot = self.hit(b, Explore(Edit::RemoveBoard(i)));
+            if hot { self.pane(b, 4, HOVER, None)?; }
+            self.label([lx + 8, y, lw - 34, 26], &term.name, 12, INK, false)?;
+            self.glyph([lx + lw - 20, y + 7, 12, 12], Glyph::Cross, if hot { SAGE } else { MUTED })?;
             y += 28;
         }
         for (i, (id, at)) in q.traits.iter().enumerate() {
@@ -530,7 +540,7 @@ impl Canvas<'_> {
         self.label(clear, "Clear all", 12, if clear_hot { SAGE } else { MUTED }, true)?;
         y += 24;
         for (k, ex) in q.exclusions.iter().enumerate() {
-            if !matches!(ex, Exclusion::Level(_)) {
+            if !matches!(ex, Exclusion::Level(_) | Exclusion::Board(_)) {
                 if let (Exclusion::Trait(id, step), Some(c)) = (ex, &p.catalog) {
                     if let Some(step) = step {
                         self.metal_hex([lx + 4, y + 4, 18, 18], stats::breakpoint_tone(c, id, step.at))?;
@@ -547,6 +557,7 @@ impl Canvas<'_> {
                     let count = p.catalog.as_ref().map(|c| stats::breakpoint_label(c, id, step.at)).unwrap_or_default();
                     format!("{count}{} {}", if step.up { "+" } else { "" }, name(p, id))
                 }
+                Exclusion::Board(term) => term.name.clone(),
                 Exclusion::Level(step) => format!("Level {}{}", step.at, if step.up { "+" } else { "" }),
                 _ => name(p, ex.id()).to_owned(),
             };
@@ -760,7 +771,7 @@ impl Canvas<'_> {
                         false,
                     );
                 }
-                return self.draw_search_hits(RIGHT_X, RIGHT_W, y, &hits, "No matching unit, trait, item or level");
+                return self.draw_search_hits(RIGHT_X, RIGHT_W, y, &hits, "No matches. Try “board” for more filters.");
             }
             Some(Picker::ReplaceUnit(idx)) => {
                 let idx = *idx;
@@ -852,7 +863,7 @@ impl Canvas<'_> {
         let mut empty = "No options";
         match &picker {
             Picker::Exclude => {
-                empty = "Type a unit, trait, item or level";
+                empty = "Unit, trait, item, level or “board”";
                 if !p.query.trim().is_empty() {
                     let up = p.query.contains('+');
                     if let Some(c) = &p.catalog {
@@ -861,7 +872,7 @@ impl Canvas<'_> {
                                 let ex = hit.exclusion(up, owner.map(str::to_owned));
                                 if q.allows_exclusion(&ex) {
                                     rows.push(FlyoutRow {
-                                        icon: (hit.kind != SearchKind::Level).then(|| hit.id.clone()),
+                                        icon: (!matches!(hit.kind, SearchKind::Level | SearchKind::Board(_))).then(|| hit.id.clone()),
                                         label,
                                         action: Explore(Edit::Exclude(ex)),
                                         selected: false,
@@ -878,7 +889,7 @@ impl Canvas<'_> {
                             }
                         }
                     }
-                    if rows.is_empty() { empty = "No matches"; }
+                    if rows.is_empty() { empty = "No matches. Try “board” for filters."; }
                 }
             }
             Picker::ItemCount(idx, excluded) => {
@@ -1008,6 +1019,7 @@ impl Canvas<'_> {
                         action: Explore(Edit::AddLevel(at)),
                         selected: q.level.is_some_and(|level| level.at == at && !level.up),
                     });
+                    if at == stats::MAX_LEVEL { continue; }
                     rows.push(FlyoutRow {
                         icon: None,
                         label: format!("Level {at}+"),
