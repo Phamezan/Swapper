@@ -545,7 +545,10 @@ export function tftPreview(params: URLSearchParams) {
         fetched_at: Math.floor(Date.now() / 1000) - (state === "stale" ? 7200 : 60), stale: state === "stale",
       };
     },
-    tft_explorer_patches: () => [{ patch: "19.2", b_patch: "" }, { patch: "19.1", b_patch: "c" }],
+    tft_explorer_patches: () => [
+      { patch: "19.2", b_patch: "", start: Date.now() / 1000 - 28 * 3600 },
+      { patch: "19.1", b_patch: "c", start: Date.now() / 1000 - 100 * 3600 },
+    ],
     tft_explorer_cancel: () => null,
     tft_augment_ratings: () => [
       ...previewRatings,

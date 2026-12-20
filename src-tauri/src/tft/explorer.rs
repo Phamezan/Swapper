@@ -45,6 +45,8 @@ static PATCHES: LazyLock<Mutex<Option<(u64, Vec<PatchInfo>)>>> = LazyLock::new(M
 pub(crate) struct PatchInfo {
     pub patch: String,
     pub b_patch: String,
+    /// First game in MetaTFT's seven-day patch list, as Unix seconds.
+    pub start: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -174,6 +176,7 @@ fn parse_patches(body: &[u8]) -> Result<Vec<PatchInfo>, Failure> {
         let patch = entry["patch"].as_str()?;
         Some(PatchInfo {
             patch: patch.to_owned(),
+            start: entry["start"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|t| t.timestamp()),
             b_patch: entry["b_patch_version"].as_str().unwrap_or_default().to_owned(),
         })
     }).collect();
@@ -327,10 +330,10 @@ mod tests {
 
     #[test]
     fn reads_recent_patch_versions() {
-        let body = br#"{"patch":{"patch_data":[{"patch":"19.2","b_patch_version":""},{"patch":"19.1","b_patch_version":"c"}]}}"#;
+        let body = br#"{"patch":{"patch_data":[{"patch":"19.2","b_patch_version":"","start":"2026-12-18T20:05:47.525Z"},{"patch":"19.1","b_patch_version":"c"}]}}"#;
         assert_eq!(parse_patches(body).unwrap(), vec![
-            PatchInfo { patch: "19.2".into(), b_patch: "".into() },
-            PatchInfo { patch: "19.1".into(), b_patch: "c".into() },
+            PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(1797624347) },
+            PatchInfo { patch: "19.1".into(), b_patch: "c".into(), start: None },
         ]);
         assert_eq!(parse_patches(br#"{"patch":{}}"#), Err(Failure::Changed));
     }

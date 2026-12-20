@@ -20,7 +20,7 @@ export type LevelTerm = { kind: "level"; id: "level"; not: boolean; step: Step }
 type BoardHit = { kind: "board"; id: string; name: string; key: string; value: string };
 export type Term = (BoardHit & { not: boolean }) | UnitTerm | TraitTerm | ItemTerm | LevelTerm;
 export type Days = 1 | 3 | 7;
-export type PatchInfo = { patch: string; b_patch: string };
+export type PatchInfo = { patch: string; b_patch: string; start?: number | null };
 export type Question = { terms: Term[]; rank: string; days: Days; patch: string };
 
 export type View = "builds" | "items" | "holders" | "units" | "traits" | "levels" | "teams";
@@ -30,6 +30,24 @@ export const DAYS: Days[] = [1, 3, 7];
 export const PATCH_CURRENT = "current";
 /** MetaTFT's patch option value for a past patch, e.g. `19.1_c`. */
 export const patchKey = (patch: PatchInfo) => `${patch.patch}_${patch.b_patch}`;
+/** MetaTFT intersects the rolling window with one patch. The next patch's start
+ *  estimates the previous patch's end. Mirrors date_label
+ *  in src-tauri/src/overlay/render/tft/stats.rs. */
+export function dateLabel(patches: PatchInfo[] | null, { patch, days }: Question, now: number): string {
+  if (!patches) return "Date";
+  const index = patch === PATCH_CURRENT ? 0 : patches.findIndex(p => patchKey(p) === patch);
+  const start = patches[index]?.start;
+  const end = index === 0 ? now : patches[index - 1]?.start;
+  if (start == null || end == null || start >= end || end > now) return "Date";
+  const since = now - days * 86400;
+  if (end <= since) return "Date · No overlap";
+  if (start <= since && end === now) return "Date";
+  const seconds = end - Math.max(start, since);
+  const span = seconds < 3600 ? "<1h" : `${Math.round(seconds / 3600)}h`;
+  // The oldest patch may already have been live when the seven-day list began.
+  return start >= since && index + 1 < patches.length ? `Date · Full patch (${span})` : `Date · ${span} on patch`;
+}
+
 /** The value shown for a chosen patch. The current patch label comes from the answer. */
 export function patchLabel(patch: string): string {
   if (!patch || patch === PATCH_CURRENT) return "";

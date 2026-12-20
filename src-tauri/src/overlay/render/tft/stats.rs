@@ -724,6 +724,30 @@ impl Default for Explorer {
 }
 
 impl Explorer {
+    // Mirrors dateLabel in src/full-app/tft/explorerQuery.ts. MetaTFT lists newest first.
+    pub fn date_label(&self, now: i64) -> String {
+        let index = match &self.question.patch {
+            Some(p) => self.patches.iter().position(|v| v.patch == p.patch && v.b_patch == p.b_patch),
+            None => Some(0),
+        };
+        let Some(i) = index else { return "Date".into() };
+        let start = self.patches.get(i).and_then(|p| p.start);
+        let end = if i == 0 { Some(now) } else { self.patches[i - 1].start };
+        let (Some(start), Some(end)) = (start, end) else { return "Date".into() };
+        if start >= end || end > now { return "Date".into(); }
+        let since = now - i64::from(self.question.days) * 86400;
+        if end <= since { return "Date · No overlap".into(); }
+        if start <= since && end == now { return "Date".into(); }
+        let seconds = end - start.max(since);
+        let span = if seconds < 3600 { "<1h".into() } else { format!("{}h", (seconds + 1800) / 3600) };
+        // The oldest patch may predate the seven-day list.
+        if start >= since && i + 1 < self.patches.len() {
+            format!("Date · Full patch ({span})")
+        } else {
+            format!("Date · {span} on patch")
+        }
+    }
+
     pub fn item_target(&self, emblem: bool) -> ItemTarget {
         if let Some(target) = self.target { return target; }
         let idx = match self.picker {
@@ -1265,6 +1289,7 @@ pub(super) struct Entry {
     pub high: f64,
 }
 pub(super) struct Report {
+    pub fetched_at: u64,
     pub games: u64,
     pub avg: f64,
     pub ranks_used: Option<String>,
@@ -1323,6 +1348,7 @@ impl Report {
                 games,
                 avg,
                 ranks_used: total.ranks_used,
+                fetched_at: total.fetched_at.min(answer.fetched_at),
                 stale: answer.stale || total.stale,
                 rows: vec![],
                 places: counts,
@@ -1394,6 +1420,7 @@ impl Report {
             games,
             avg,
             ranks_used: total.ranks_used,
+            fetched_at: total.fetched_at.min(answer.fetched_at),
             stale: answer.stale || total.stale,
             rows,
             places: counts,
@@ -2342,10 +2369,33 @@ fn units_view_lists_board_units_not_only_item_holders() {
 }
 
 #[test]
-fn past_patch_is_two_params_and_survives_reset() {
-    let past = PatchInfo { patch: "19.1".into(), b_patch: "c".into() };
+fn date_window_intersects_the_selected_patch() {
     let mut s = Explorer::default();
-    s.patches = vec![PatchInfo { patch: "19.2".into(), b_patch: String::new() }, past.clone()];
+    let now = 200 * 3600;
+    assert_eq!(s.date_label(now), "Date");
+    s.patches = vec![
+        PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 28 * 3600) },
+        PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 100 * 3600) },
+    ];
+    for (days, current, previous) in [
+        (1, "Date", "Date · No overlap"),
+        (3, "Date · Full patch (28h)", "Date · 44h on patch"),
+        (7, "Date · Full patch (28h)", "Date · 72h on patch"),
+    ] {
+        s.edit(Edit::Days(days));
+        s.edit(Edit::Patch(None));
+        assert_eq!(s.date_label(now), current);
+        assert!(s.question.request(true).params.contains(&("days".into(), days.to_string())));
+        s.edit(Edit::Patch(Some(s.patches[1].clone())));
+        assert_eq!(s.date_label(now), previous);
+    }
+}
+
+#[test]
+fn past_patch_is_two_params_and_survives_reset() {
+    let past = PatchInfo { patch: "19.1".into(), b_patch: "c".into(), start: None };
+    let mut s = Explorer::default();
+    s.patches = vec![PatchInfo { patch: "19.2".into(), b_patch: String::new(), start: None }, past.clone()];
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     assert!(!s.question.request(true).params.iter().any(|(k, _)| k == "patch"));
     s.edit(Edit::Patch(Some(past.clone())));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  allowsExclusion, changeExclusionHolder, exclusionFor, ladderTerm,
+  allowsExclusion, changeExclusionHolder, dateLabel, exclusionFor, ladderTerm,
   addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
@@ -43,6 +43,18 @@ test("a previous patch asks with MetaTFT's patch and b_patch pair", () => {
   ]);
   assert.deepEqual(patchParams(PATCH_CURRENT), []);
   assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"]]);
+});
+
+test("date windows have distinct keys even when they cover the same patch", () => {
+  const hour = 3600, now = 200 * hour;
+  const patches = [{ patch: "19.2", b_patch: "b", start: now - 28 * hour }, { patch: "19.2", b_patch: "", start: now - 100 * hour }];
+  const questions = [1, 3, 7].map(days => ({ ...emptyQuestion, days }));
+  assert.equal(new Set(questions.map(q => requestKey(totalRequest(q)))).size, 3);
+  assert.deepEqual(questions.map(q => dateLabel(patches, q, now)), ["Date", "Date · Full patch (28h)", "Date · Full patch (28h)"]);
+  assert.deepEqual(questions.map(q => dateLabel(patches, { ...q, patch: "19.2_" }, now)),
+    ["Date · No overlap", "Date · 44h on patch", "Date · 72h on patch"]);
+  assert.equal(dateLabel([{ patch: "19.2", b_patch: "" }], emptyQuestion, now), "Date");
+  assert.equal(dateLabel(patches, emptyQuestion, patches[0].start + 90), "Date · Full patch (<1h)");
 });
 
 test("rank counts follow the selected patch and days", () => {

@@ -183,6 +183,12 @@ fn render_overlay_screenshots() {
 
     p.act(Action::Open(Tab::Explorer), None, false);
     p.act(Action::Explore(stats::Edit::Reset), None, false);
+    let now = chrono::Utc::now().timestamp();
+    p.stats.patches = vec![
+        crate::tft::explorer::PatchInfo { patch: "19.2".into(), b_patch: String::new(), start: Some(now - 28 * 3600) },
+        crate::tft::explorer::PatchInfo { patch: "19.1".into(), b_patch: "c".into(), start: Some(now - 100 * 3600) },
+    ];
+    assert_eq!(p.stats.date_label(now), "Date · Full patch (28h)");
     shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
     p.act(Action::Search, None, false);
     p.query = "mi".into();

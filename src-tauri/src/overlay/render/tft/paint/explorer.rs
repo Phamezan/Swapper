@@ -631,10 +631,13 @@ impl Canvas<'_> {
             || s.patches.first().map_or("Current".to_owned(), |p| format!("{}{}", p.patch, p.b_patch)),
             |p| format!("{}{}", p.patch, p.b_patch),
         );
+        let now = s.result.as_ref().and_then(|r| r.as_ref().ok()).map(|r| r.fetched_at as i64)
+            .filter(|&t| t > 0).unwrap_or_else(|| chrono::Utc::now().timestamp());
+        let date = s.date_label(now);
         let cells = [
             ("Rank", q.rank.label().to_owned(), Explore(Edit::Pick(Picker::Filter)), s.picker == Some(Picker::Filter), true),
             ("Patch", patch, Explore(Edit::Pick(Picker::Patch)), s.picker == Some(Picker::Patch), false),
-            ("Date", format!("{} days", q.days), Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
+            (date.as_str(), if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
         ];
         let outer_w = width - 2 * LEFT_X;
         self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
@@ -919,7 +922,7 @@ impl Canvas<'_> {
                         icon: None,
                         label: format!("{}{}", patch.patch, patch.b_patch),
                         action: Explore(Edit::Patch(Some(patch.clone()))),
-                        selected: q.patch.as_ref() == Some(patch),
+                        selected: q.patch.as_ref().is_some_and(|p| p.patch == patch.patch && p.b_patch == patch.b_patch),
                     });
                 }
             }
