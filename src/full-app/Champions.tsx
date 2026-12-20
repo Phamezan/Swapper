@@ -1,6 +1,7 @@
 import { displayPatch } from "../patchDisplay";
 import { AbilityHover } from "./AbilityHover";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { RefreshCw } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
@@ -27,8 +28,6 @@ import type { ChampionOption, ChampionOverviewView, ChampionCountersView, TierLi
 import { useChampionArt } from "./art";
 import { useAmbientChampion } from './AmbientArt';
 import { autoRows, championPool, mainRoles, mostPlayed, ROLES } from "./championsModel";
-import { championKey, championList, counterViews, overviews, roleLists, tierLists } from "./championsCache";
-import { useRetry } from "../lib/retryReact";
 import type { DashboardView } from "./types";
 import { Notice, Skeleton } from "./ui/States";
 import { fmtCount } from "./ui/format";
@@ -40,23 +39,13 @@ const lanes = [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bo
 const laneLabel = (lane: string) => lane === "auto" ? "Auto" : lanes.find(([value]) => value === lane)?.[1] ?? lane;
 const tierLabel = (tier: string) => TIER_OPTIONS.find(option => option.value === tier)?.label ?? tier;
 const loadMatchup = (championId: number, enemyChampionId: number, position: string, tier: string) => invoke<MatchupView | null>("get_matchup", { championId, enemyChampionId, position, tier });
+const loadCounters = (championId: number, position: string, tier: string) => invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier });
 // The five role tier lists share one cached u.gg file per rank, so loading all of them is cheap.
-const loadRoleLists = (tier: string) => roleLists.load(tier, () => Promise.all(ROLES.map(role =>
+const fetchRoleLists = (tier: string) => Promise.all(ROLES.map(role =>
   invoke<TierListView>("get_tier_list", { position: role, tier }).then(view => [role, view.rows] as const).catch(() => [role, []] as const)))
-  .then(entries => Object.fromEntries(entries)));
+  .then(entries => Object.fromEntries(entries));
 const autoList = (lists: Record<string, TierRow[]>): TierListView =>
   ({ rows: autoRows(lists), unavailable: !Object.values(lists).some(rows => rows.length), stale: false, updatedAt: null });
-const peekList = (lane: string, tier: string) => {
-  if (lane !== "auto") return tierLists.peek(`${lane}|${tier}`) ?? null;
-  const lists = roleLists.peek(tier);
-  return lists ? autoList(lists) : null;
-};
-const loadList = (lane: string, tier: string) => lane === "auto" ? loadRoleLists(tier).then(autoList)
-  : tierLists.load(`${lane}|${tier}`, () => invoke<TierListView>("get_tier_list", { position: lane, tier }));
-const loadOverview = (championId: number, position: string, tier: string) =>
-  overviews.load(championKey(championId, position, tier), () => invoke<ChampionOverviewView>("get_champion_overview", { championId, position, tier }));
-const loadCounters = (championId: number, position: string, tier: string) =>
-  counterViews.load(championKey(championId, position, tier), () => invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier }));
 // The tier list renders this many rows at first, then more as the page is scrolled.
 const ROW_STEP = 40;
 const shortRole = { top: "Top", jungle: "Jng", mid: "Mid", adc: "Bot", support: "Sup" };
@@ -77,8 +66,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const [tier, setTier] = useState("emerald_plus");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<TierSort>("rank");
-  const [list, setList] = useState<TierListView | null>(() => matchups ? null : peekList(lane, tier));
-  const [champions, setChampions] = useState<ChampionOption[]>(() => championList.peek("all") ?? []);
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<ChampionOption | null>(initialMatchup ? focus?.champion ?? null : null);
   useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
   useEffect(() => () => onSelectionChange(null), [onSelectionChange]);
@@ -102,90 +90,81 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   useEffect(() => {
     if (matchups) (hasEnemy ? backToOpponents.current : search.current)?.focus();
   }, [matchups, selected, hasEnemy]);
-  const [detail, setDetail] = useState<MatchupView | null>(null);
-  const [overview, setOverview] = useState<ChampionOverviewView | null>(null);
-  const [counters, setCounters] = useState<ChampionCountersView | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [limit, setLimit] = useState(ROW_STEP);
-  const [recent, setRecent] = useState<{ championId: number; role: string }[]>([]);
-  const [matchupRoles, setMatchupRoles] = useState<Record<string, TierRow[]> | null>(() => matchups ? roleLists.peek(tier) ?? null : null);
   const [showAll, setShowAll] = useState(false);
   const selectionRequest = useRef(0);
-  const retry = useRetry();
-  // A recently opened champion renders from the session cache without a skeleton.
-  const showCached = (championId: number, forRole: string, forTier: string) => {
-    const key = championKey(championId, forRole, forTier), cached = overviews.peek(key);
-    setOverview(cached ?? null); setCounters(counterViews.peek(key) ?? null); setLoading(!cached);
-  };
+  const championsQuery = useQuery({
+    queryKey: ["get_champion_list"],
+    queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
+  });
+  const listQuery = useQuery({
+    queryKey: lane === "auto" ? ["get_tier_list", "auto", tier] : ["get_tier_list", lane, tier],
+    queryFn: () => lane === "auto" ? fetchRoleLists(tier).then(autoList) : invoke<TierListView>("get_tier_list", { position: lane, tier }),
+    enabled: !matchups,
+  });
+  const matchupRolesQuery = useQuery({
+    queryKey: ["get_tier_list", "roles", tier],
+    queryFn: () => fetchRoleLists(tier),
+    enabled: matchups,
+  });
+  // Quick picks on the Matchups page come from the champions in the player's own recent games.
+  const recentQuery = useQuery({
+    queryKey: ["matchup_recent_champions"],
+    // Recent games give roles; League Client's mastery fills in the rest of the pool (empty while the client is closed).
+    queryFn: () => Promise.all([
+      invoke<DashboardView>("dashboard_snapshot").then(view => mostPlayed(view.snapshot?.games ?? [], 6)),
+      invoke<{ championId: number; lastPlayed: number }[]>("full_app_champion_pool").catch(() => []),
+    ]).then(([recent, mastery]) => championPool(recent, mastery)),
+    enabled: matchups,
+  });
+  const overviewActive = Boolean(selected && (!matchups || hasEnemy));
+  const overviewQuery = useQuery({
+    queryKey: ["get_champion_overview", selected?.id, role, tier],
+    queryFn: () => invoke<ChampionOverviewView>("get_champion_overview", { championId: selected!.id, position: role, tier }),
+    enabled: overviewActive,
+  });
+  const countersQuery = useQuery({
+    queryKey: ["full_app_matchups", selected?.id, role, tier],
+    queryFn: () => loadCounters(selected!.id, role, tier),
+    enabled: overviewActive,
+  });
+  const detailActive = Boolean(selected && enemy && selected.id !== enemy);
+  const detailQuery = useQuery({
+    queryKey: ["get_matchup", selected?.id, enemy, role, tier],
+    queryFn: () => loadMatchup(selected!.id, enemy, role, tier),
+    enabled: detailActive,
+  });
+  const champions = championsQuery.data ?? [];
+  const list = matchups ? null : listQuery.data ?? null;
+  const matchupRoles = matchups ? matchupRolesQuery.data ?? null : null;
+  const recent = recentQuery.data ?? [];
+  const overview = overviewActive ? overviewQuery.data ?? null : null;
+  const counters = overviewActive ? countersQuery.data ?? null : null;
+  const detail = detailActive ? detailQuery.data ?? null : null;
+  const loading = overviewActive && overviewQuery.isPending;
+  const error = [championsQuery.error, listQuery.error, overviewQuery.error, countersQuery.error, detailQuery.error]
+    .map(reason => reason ? String(reason) : "").find(Boolean) ?? "";
   const open = async (champion: ChampionOption | null, filter = lane, forTier = tier) => {
     const request = ++selectionRequest.current;
     if (!champion) { setSelected(null); setEnemy(0); setQuery(""); setDuos(false); return; }
-    const next = filter !== "auto" ? filter : mainRoles(await loadRoleLists(forTier)).get(champion.id) ?? "mid";
+    const next = filter !== "auto" ? filter : mainRoles(await queryClient.fetchQuery({
+      queryKey: ["get_tier_list", "roles", forTier], queryFn: () => fetchRoleLists(forTier),
+    })).get(champion.id) ?? "mid";
     if (request !== selectionRequest.current) return;
-    if (!matchups && (selected?.id !== champion.id || role !== next)) showCached(champion.id, next, forTier);
     setRole(next); setSelected(champion);
     if (matchups && !enemy) { setShowAll(false); setQuery(""); }
     if (!matchups) document.querySelector(".dashboard-main")?.scrollTo({ top: 0 });
   };
   useEffect(() => () => { ++selectionRequest.current; }, []);
   useEffect(() => { if (focus && !initialMatchup) void open(focus.champion); }, [focus]);
-  // Hovering a row starts its downloads; the session cache dedupes them, so the click finds them ready.
+  // Hovering a row starts its downloads; the query cache dedupes them, so the click finds them ready.
   const prefetch = (championId: number, role: string) => {
     if (role === "auto") return;
-    void loadOverview(championId, role, tier).catch(() => {});
-    void loadCounters(championId, role, tier).catch(() => {});
+    void queryClient.prefetchQuery({ queryKey: ["get_champion_overview", championId, role, tier],
+      queryFn: () => invoke<ChampionOverviewView>("get_champion_overview", { championId, position: role, tier }) });
+    void queryClient.prefetchQuery({ queryKey: ["full_app_matchups", championId, role, tier],
+      queryFn: () => loadCounters(championId, role, tier) });
   };
-  useEffect(() => {
-    let live = true;
-    void championList.load("all", () => invoke<ChampionOption[]>("get_champion_list"))
-      .then(value => { retry.settled(); if (live) setChampions(value); }).catch(reason => { retry.retry("champion_list"); if (live) setError(String(reason)); });
-    return () => { live = false; };
-  }, [retry.tick]);
-  // Quick picks on the Matchups page come from the champions in the player's own recent games.
-  useEffect(() => {
-    if (!matchups) return;
-    let live = true;
-    // Recent games give roles; League Client's mastery fills in the rest of the pool (empty while the client is closed).
-    void Promise.all([
-      invoke<DashboardView>("dashboard_snapshot").then(view => { retry.settled(); return mostPlayed(view.snapshot?.games ?? [], 6); }).catch(() => { retry.retry("recent"); return []; }),
-      invoke<{ championId: number; lastPlayed: number }[]>("full_app_champion_pool").catch(() => []),
-    ]).then(([recent, mastery]) => { if (live) setRecent(championPool(recent, mastery)); });
-    return () => { live = false; };
-  }, [matchups, retry.tick]);
-  useEffect(() => {
-    let live = true; setError("");
-    if (matchups) {
-      setList(null); setMatchupRoles(roleLists.peek(tier) ?? null);
-      void loadRoleLists(tier).then(lists => {
-        if (!Object.values(lists).some(rows => rows.length > 0)) retry.retry("role_lists");
-        else retry.settled();
-        if (live) setMatchupRoles(lists);
-      });
-      return () => { live = false; };
-    }
-    const cached = peekList(lane, tier);
-    setList(cached);
-    if (!cached) void loadList(lane, tier).then(value => { retry.settled(); if (live) setList(value); }).catch(reason => { retry.retry("tier_list"); if (live) setError(String(reason)); });
-    return () => { live = false; };
-  }, [lane, tier, matchups, retry.tick]);
-  useEffect(() => {
-    let live = true; setOverview(null); setCounters(null); setError("");
-    if (selected && (!matchups || hasEnemy)) {
-      showCached(selected.id, role, tier);
-      // The build shows as soon as it arrives; the matchup strip fills in on its own. Cached loads resolve without IPC.
-      void loadOverview(selected.id, role, tier)
-        .then(overview => { retry.settled(); if (live) setOverview(overview); }).catch(reason => { retry.retry("overview"); if (live) setError(String(reason)); }).finally(() => { if (live) setLoading(false); });
-      void loadCounters(selected.id, role, tier)
-        .then(counters => { retry.settled(); if (live) setCounters(counters); }).catch(reason => { retry.retry("counters"); if (live) setError(String(reason)); });
-    }
-    return () => { live = false; };
-  }, [selected, role, tier, matchups, hasEnemy, retry.tick]);
-  useEffect(() => {
-    let live = true; setDetail(null);
-    if (selected && enemy && selected.id !== enemy) void loadMatchup(selected.id, enemy, role, tier).then(value => { retry.settled(); if (live) setDetail(value); }).catch(reason => { retry.retry("matchup"); if (live) setError(String(reason)); });
-    return () => { live = false; };
-  }, [selected, enemy, role, tier, retry.tick]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -206,13 +185,11 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const pickTier = (value: string) => {
     if (value === tier) return;
     ++selectionRequest.current;
-    if (!matchups && selected) showCached(selected.id, role, value);
     setTier(value);
     if (matchups && selected) void open(selected, lane, value);
   };
   const pickDetailRole = (value: string) => {
     if (value === role) return;
-    if (selected) showCached(selected.id, value, tier);
     setRole(value);
   };
   const picking = matchups && (!selected || !enemy);
@@ -265,7 +242,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         </div>
       </> : <Notice>No stats for this role and rank.</Notice>}</>;
   const itemization = matchups && <MatchupItemization detail={detail} usual={overview?.build ?? null} guide={guideState.guide} abilities={guideState.abilities} />;
-  const buildContent = selected && <BuildPanel key={`build-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} build={overview?.build ?? null} loading={loading && !overview} matchups={matchups && detail ? [detail] : []} preferMatchup={matchups} preview />;
+  const buildContent = selected && <BuildPanel key={`build-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} build={overview?.build ?? null} loading={overviewActive && overviewQuery.isPending} matchups={matchups && detail ? [detail] : []} preferMatchup={matchups} preview />;
   const counterContent = selected && <>{counters?.stale && <CachedBadge stale updatedAt={counters.updatedAt} />}
       <MatchupStrip key={`matchups-${selected.id}-${role}-${tier}`} championId={selected.id} name={selected.name} lane={role} tier={tier} counters={counters} onPick={setEnemy} /></>;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -418,12 +395,11 @@ export function StatPct({ value }: { value: number | null | undefined }) {
 
 function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel, children }: { champion: ChampionOption; lane: string; tier: string; patch?: string; onBack: () => void; backLabel: string; children?: ReactNode }) {
   const splash = useChampionArt(champion.id, "splash");
-  const [abilities, setAbilities] = useState<{ key: string; name: string; icon: string | null }[]>([]);
-  useEffect(() => {
-    let live = true;
-    void invoke<typeof abilities>("full_app_abilities", { championId: champion.id }).then(value => { if (live) setAbilities(value.filter(ability => ability.key !== "P")); }).catch(() => {});
-    return () => { live = false; };
-  }, [champion.id]);
+  const abilitiesQuery = useQuery({
+    queryKey: ["full_app_abilities", champion.id],
+    queryFn: () => invoke<{ key: string; name: string; icon: string | null }[]>("full_app_abilities", { championId: champion.id }),
+  });
+  const abilities = (abilitiesQuery.data ?? []).filter(ability => ability.key !== "P");
   return <header className="champion-hero">
     {splash && <img className="hero-art" src={splash} alt="" draggable={false} />}
     <button className="back-to-list" onClick={onBack}>← {backLabel}</button>
