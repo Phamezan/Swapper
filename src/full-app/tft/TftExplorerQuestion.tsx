@@ -9,18 +9,21 @@ import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import "./tool-search.css";
 import {
-  breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, excludeItem, excludeUnit, exclusionsOf, holdItem, isOwnTrait, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, SLOTS, STARS,
-  type Hit, type ItemTerm, type Question, type Step, type Term, type UnitTerm,
+  breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, SLOTS, STARS,
+  type Hit, type ItemCount, type ItemTerm, type Question, type Step, type Term, type UnitTerm,
 } from "./explorerQuery";
+
+const itemCounts: ItemCount[] = ["any", "0", "1", "1+", "0–1", "2", "2+", "0–2", "3"];
 
 export function termName(term: Term, assets: Assets) {
   if (term.kind === "level") return "Level";
+  if (term.kind === "board") return term.name;
   const table = term.kind === "unit" ? assets.champions : term.kind === "item" ? assets.items : assets.traits;
   return assetName(term.id, table[term.id]);
 }
 
 export const termKey = (term: Term) =>
-  `${term.kind}:${term.id}${term.kind === "item" && term.on_unit ? `:${term.on_unit}` : ""}`;
+  `${term.not ? "!" : ""}${term.kind}:${term.id}${term.not && "step" in term && term.step ? `${term.step.at}${term.step.up}` : ""}${term.kind === "item" && term.on_unit ? `:${term.on_unit}` : ""}`;
 
 /** Arrow keys move through a grid of buttons, so the grid is one Tab stop. */
 export function roveGrid(event: ReactKeyboardEvent<HTMLElement>) {
@@ -64,7 +67,8 @@ function StarIcon({ star }: { star: number }) {
 
 export function StarPips({ value, onChange }: { value: Step | null; onChange: (value: Step | null) => void }) {
   return <div className="xp-pips" role="group" aria-label="Star level">
-    <Tooltip label="Any star level"><button type="button" className="xp-pip is-any" aria-pressed={!value} onClick={() => onChange(null)}>Any</button></Tooltip>
+    <Tooltip label="Any star level"><button type="button" className="xp-pip is-any" aria-pressed={!value || value.at === 4}
+      onClick={() => onChange(null)}>{value?.at === 4 ? "4★" : "Any"}</button></Tooltip>
     {STARS.map(at => {
       const on = value?.at === at;
       const up = on && value.up;
@@ -114,12 +118,12 @@ function HeldSlots({ term, assets, question, onChange }: { term: UnitTerm; asset
     if (item) {
       const label = assetName(item, assets.items[item]);
       return <CardTip key={index} label={label} card={cardFor("item", item, assets)}>
-        <button type="button" className="xp-slot is-filled" aria-label={`Remove ${label}`} onClick={() => onChange(dropHeld(question, term.id, index))}>
+        <button type="button" className="xp-slot is-filled" aria-label={`Remove ${label}`} onClick={() => onChange(dropHeld(question, term.id, index, term.not))}>
           <Art id={item} asset={assets.items[item]} /><span className="xp-slot-x" aria-hidden><X size={12} /></span>
         </button>
       </CardTip>;
     }
-    return <ItemPicker key={index} unit={term.id} assets={assets} onPick={id => onChange(holdItem(question, term.id, id))}>
+    return <ItemPicker key={index} unit={term.id} assets={assets} onPick={id => onChange(holdItem(question, term.id, id, term.not))}>
       <Popover.Trigger className="xp-slot" aria-label={`Add an item to ${name}`}><Plus size={14} aria-hidden /></Popover.Trigger>
     </ItemPicker>;
   })}</div>;
@@ -177,14 +181,27 @@ export function UnitCard({ term, question, assets, variant = "subject", selected
     </div>
     <div className="xp-unit-lower">
       <StarPips value={term.stars} onChange={stars => put({ ...term, stars })} />
-      <Tooltip label="Only count boards where it holds three items">
-        <button type="button" className="xp-require" aria-pressed={term.full} onClick={() => put({ ...term, full: !term.full })}>{term.full && <Check size={12} aria-hidden />}3 items</button>
-      </Tooltip>
+      <div className="xp-count">
+        <Tooltip label={term.itemCount !== "any" ? "Clear item count" : "Only match units holding three items"}>
+          <button type="button" className="xp-require" aria-pressed={term.itemCount !== "any"}
+            onClick={() => put({ ...term, itemCount: term.itemCount === "any" ? "3" : "any" })}>
+            {term.itemCount !== "any" && <Check size={12} aria-hidden />}{itemCountLabel(term.itemCount === "any" ? "3" : term.itemCount)}
+          </button>
+        </Tooltip>
+        <Picker label={`Item count on ${name}`} hideLabel value={term.itemCount} trigger={<span />} triggerClassName="xp-pick" contentClassName="xp-menu"
+          options={itemCounts.map(value => ({
+            value, label: itemCountLabel(value), disabled: value !== "any" && Math.max(...ITEM_COUNTS[value]) < term.held.length,
+          }))}
+          onChange={value => {
+            const itemCount = itemCounts.find(count => count === value);
+            if (itemCount) put({ ...term, itemCount });
+          }} />
+      </div>
     </div>
   </div>;
 }
 
-/** One non-unit positive condition in Filter #2: item, trait or level. */
+/** One non-unit positive condition in Filter #2. */
 export function FilterTermCard({ term, question, assets, selected, unitIndex, onSwapUnit, onSelect, onChange }: {
   term: Term; question: Question; assets: Assets; selected?: boolean; unitIndex?: number;
   onSwapUnit?: (index: number, id: string) => void; onSelect?: () => void; onChange: (next: Question) => void;
@@ -193,7 +210,7 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
     unitIndex={unitIndex} onSwapUnit={onSwapUnit} onSelect={onSelect} onChange={onChange} />;
   const name = termName(term, assets);
   const put = (next: Term) => onChange(putTerm(question, next));
-  const art = term.kind === "level" ? <span className="xp-art"><img src={STYLE_ICONS.boost} alt="" /></span>
+  const art = term.kind === "level" || term.kind === "board" ? <span className="xp-art"><img src={STYLE_ICONS.boost} alt="" /></span>
     : <CardTip label={name} card={cardFor(term.kind === "item" ? "item" : "trait", term.id, assets)}>
       <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>
     </CardTip>;
@@ -207,7 +224,7 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
       options={(assets.trait_breakpoints[term.id] ?? [1]).map((_, index) => ({
         at: index + 1, label: breakpointLabel(term.id, index + 1, assets), tone: breakpointTone(assets.trait_colors[term.id]?.[index], index),
       }))} />}
-    {term.kind === "level" && <Steps name="level" value={term.step} options={LEVELS.slice(1).map(at => ({ at, label: String(at) }))}
+    {term.kind === "level" && <Steps name="level" value={term.step} options={LEVELS.filter(at => at === term.step.at || (at >= 6 && at <= 10)).map(at => ({ at, label: String(at) }))}
       onChange={step => step ? put({ ...term, step }) : onChange(dropTerm(question, term))} />}
     <Tooltip label={`Remove ${name}`}><button type="button" className="xp-icon" aria-label={`Remove ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button></Tooltip>
   </div>;
@@ -218,33 +235,40 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
 }) {
   const exclusions = exclusionsOf(question);
   const full = !canExclude(question);
-  const onHit = (hit: Hit) => {
-    if (hit.kind === "unit") onChange(excludeUnit(question, hit.id));
-    else if (hit.kind === "item") onChange(excludeItem(question, hit.id, hit.on));
-  };
+  const units = question.terms.flatMap(term => term.kind === "unit" && !term.not ? [term.id] : []);
+  const onHit = (hit: Hit) => onChange(putTerm(question, exclusionFor(hit)));
   return <section className="xp-block" aria-label="Exclude">
     <div className="xp-block-head">
       <b>Exclude</b>
       <button type="button" className="xp-clear" disabled={!exclusions.length} onClick={() => onChange(clearExclusions(question))}>Clear all</button>
     </div>
     {exclusions.length > 0 && <ul className="xp-exclusions-list">{exclusions.map(term => {
-      const name = termName(term, assets);
-      const unit = term.kind === "unit";
-      const cost = unit ? assets.champion_costs[term.id] : undefined;
-      const table = unit ? assets.champions : term.kind === "item" ? assets.items : assets.traits;
-      const scope = term.kind === "item" && term.on_unit ? `on ${assetName(term.on_unit, assets.champions[term.on_unit])}` : "";
+      if (term.kind === "unit") return <li key={termKey(term)}>
+        <UnitCard term={term} variant="filter" assets={assets} question={question} onChange={onChange} />
+      </li>;
+      const name = term.kind === "level" ? `Level ${term.step.at}${term.step.up ? "+" : ""}`
+        : term.kind === "trait" && term.step ? `${breakpointLabel(term.id, term.step.at, assets)}${term.step.up ? "+" : ""} ${termName(term, assets)}`
+        : termName(term, assets);
+      const scope = term.kind === "item" && term.on_unit ? `On ${assetName(term.on_unit, assets.champions[term.on_unit])}` : "Any unit";
       return <li key={termKey(term)} className="xp-exclusion-row">
-        <span className="xp-exclusion-art" data-cost={cost}><Art id={term.id} asset={table[term.id]} /></span>
+        <span className="xp-exclusion-art">{term.kind === "level" || term.kind === "board" ? <img src={STYLE_ICONS.boost} alt="" width={24} />
+          : <Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} />}</span>
         <span className="xp-exclusion-info">
-          <strong data-cost={cost}>{name}</strong>
-          {scope && <small>{scope}</small>}
+          <Tooltip label={name}><strong tabIndex={0}>{name}</strong></Tooltip>
+          {term.kind === "item" && (units.length || term.on_unit) ? <Picker label={`Exclude ${name} on`} hideLabel
+            value={term.on_unit ?? ""} trigger={<span>{scope}</span>} triggerClassName="xp-pick" contentClassName="xp-menu"
+            options={[...new Set([...units, term.on_unit ?? "", ""])].map(id => ({
+              value: id, label: id ? assetName(id, assets.champions[id]) : "Any unit",
+              disabled: id !== (term.on_unit ?? "") && !allowsExclusion(question, { ...term, on_unit: id || null }),
+            }))}
+            onChange={id => onChange(changeExclusionHolder(question, term, id || null))} /> : null}
         </span>
         <Tooltip label={`Remove exclusion ${name}`}>
           <button type="button" className="xp-icon xp-exclusion-x" aria-label={`Remove exclusion ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button>
         </Tooltip>
       </li>;
     })}</ul>}
-    <ExplorerSearch assets={assets} holder={holder} exclude disabled={full} onPick={onHit} />
+    <ExplorerSearch assets={assets} holder={holder} question={question} exclude disabled={full} onPick={onHit} />
   </section>;
 }
 
@@ -276,7 +300,7 @@ function UnitBrief({ term, assets }: { term: UnitTerm; assets: Assets }) {
   return <>
     {term.stars && <span className="xp-brief">{starText(term.stars)}</span>}
     {term.held.length > 0 && <span className="xp-brief-items">{term.held.map((item, index) => <Art key={index} id={item} asset={assets.items[item]} />)}</span>}
-    {term.full && term.held.length < SLOTS && <span className="xp-brief">3 items</span>}
+    {term.itemCount !== "any" && term.held.length < SLOTS && <span className="xp-brief">{itemCountLabel(term.itemCount)}</span>}
   </>;
 }
 
@@ -284,11 +308,11 @@ function UnitBrief({ term, assets }: { term: UnitTerm; assets: Assets }) {
 export function QuestionLine({ question, against, assets }: { question: Question; against: Question; assets: Assets }) {
   return <span className="xp-line">{question.terms.map(term => <span key={termKey(term)} className="xp-line-term" data-not={term.not || undefined}>
     {term.not && <span className="xp-brief">Without</span>}
-    {term.kind !== "level" && <span className="xp-line-art"><Art id={term.id} asset={(term.kind === "unit" ? assets.champions : term.kind === "item" ? assets.items : assets.traits)[term.id]} /></span>}
+    {term.kind !== "level" && term.kind !== "board" && <span className="xp-line-art"><Art id={term.id} asset={(term.kind === "unit" ? assets.champions : term.kind === "item" ? assets.items : assets.traits)[term.id]} /></span>}
     <span className="xp-line-name" data-cost={term.kind === "unit" ? assets.champion_costs[term.id] : undefined}>{termName(term, assets)}</span>
     {term.kind === "item" && term.not && term.on_unit && <span className="xp-brief">on {assetName(term.on_unit, assets.champions[term.on_unit])}</span>}
-    {term.kind === "unit" && !term.not && <UnitBrief term={term} assets={assets} />}
-    {term.kind === "trait" && term.step && !term.not && <span className="xp-brief">{breakpointLabel(term.id, term.step.at, assets)}{term.step.up && "+"}</span>}
+    {term.kind === "unit" && <UnitBrief term={term} assets={assets} />}
+    {term.kind === "trait" && term.step && <span className="xp-brief">{breakpointLabel(term.id, term.step.at, assets)}{term.step.up && "+"}</span>}
     {term.kind === "level" && <span className="xp-brief">{term.step.at}{term.step.up && "+"}</span>}
   </span>)}
     {question.rank !== against.rank && <span className="xp-brief">{rankLabel(question.rank)}</span>}
@@ -299,24 +323,30 @@ export function QuestionLine({ question, against, assets }: { question: Question
 // ---------- Search ----------
 
 // Mirrors SearchKind::label in src-tauri/src/overlay/render/tft/stats.rs.
-const HIT_KIND: Record<Hit["kind"], string> = { unit: "Unit", item: "Item", trait: "Trait", level: "Level" };
+const HIT_KIND: Record<Hit["kind"], string> = { unit: "Unit", item: "Item", trait: "Trait", level: "Level", board: "Board" };
 
-function hitDetail(hit: Hit, assets: Assets, holder: string | null) {
-  if (hit.kind === "unit" && hit.stars) return `${hit.stars}★`;
+function hitDetail(hit: Hit, assets: Assets) {
+  if (hit.kind === "unit" && hit.stars) return `${hit.stars}${hit.up ? "+" : ""}★`;
   if (hit.kind !== "item") return "";
   if (hit.on) return `On ${assetName(hit.on, assets.champions[hit.on])}`;
-  return holder ? "Any unit" : "";
+  return "Any unit";
 }
 
-export function ExplorerSearch({ assets, holder, exclude = false, disabled, onPick }: {
-  assets: Assets; holder: string | null; exclude?: boolean; disabled?: boolean; onPick: (hit: Hit) => void;
+export function ExplorerSearch({ assets, question, holder, exclude = false, disabled, onPick }: {
+  assets: Assets; question?: Question; holder: string | null; exclude?: boolean; disabled?: boolean; onPick: (hit: Hit) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const hits = useMemo(() => searchTerms(query, assets, holder).filter(hit => !exclude || hit.kind === "unit" || hit.kind === "item"), [query, assets, holder, exclude]);
+  const hits = useMemo(() => {
+    const holders = question?.terms.flatMap(term => term.kind === "unit" && !term.not && (exclude || term.held.length < SLOTS) ? [term.id] : []);
+    const found = searchTerms(query, assets, holder, exclude ? Infinity : 12, holders);
+    if (!exclude || !question) return found;
+    const available = found.filter(hit => allowsExclusion(question, exclusionFor(hit)));
+    return /^(?:\d+|board)$/i.test(query.trim()) ? available : available.slice(0, 12);
+  }, [query, assets, holder, question, exclude]);
   const shown = !disabled && open && Boolean(query.trim());
 
   useEffect(() => {
@@ -369,20 +399,20 @@ export function ExplorerSearch({ assets, holder, exclude = false, disabled, onPi
         onEscapeKeyDown={event => event.preventDefault()} onPointerDown={event => event.preventDefault()}>
         <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
           const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
-          const detail = hitDetail(hit, assets, holder);
+          const detail = hitDetail(hit, assets);
           return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : hit.kind === "trait" ? hit.at ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
             onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
-            {hit.kind === "level" ? <img src={STYLE_ICONS.boost} alt="" />
+            {hit.kind === "level" || hit.kind === "board" ? <img src={STYLE_ICONS.boost} alt="" />
               : hit.kind === "trait" && hit.at ? <TraitHex tone={breakpointTone(assets.trait_colors[hit.id]?.[hit.at - 1], hit.at - 1)} className="xp-trait-hex"><Art id={hit.id} asset={table[hit.id]} /></TraitHex>
               : <Art id={hit.id} asset={table[hit.id]} />}
             <span className="tool-suggest-copy">
-              <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)} ` : ""}{hit.name}</strong>
+              <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)}${hit.up ? "+" : ""} ` : ""}{hit.name}</strong>
               {detail && <small>{detail}</small>}
             </span>
             <span className="tool-suggest-tab">{HIT_KIND[hit.kind]}</span>
           </div>;
         })}</div>
-        {!hits.length && <div className="tool-suggest-empty" role="status">{exclude ? "No matching unit or item." : "No matching unit, item, trait or level."}</div>}
+        {!hits.length && <div className="tool-suggest-empty" role="status">No matches. Try “board” for more filters.</div>}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;
@@ -401,9 +431,9 @@ export function ExplorerStart({ assets, onPick }: { assets: Assets; onPick: (hit
       items: (["Emblems", "Artifacts"] as const).map(group => ({ group, ids: Object.keys(assets.items).filter(id => itemGroup(id, assets) === group).sort(byName(assets.items)) })),
     };
   }, [assets]);
-  const button = (hit: Hit, index: number) => {
+  const button = (hit: Exclude<Hit, { kind: "level" | "board" }>, index: number) => {
     const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
-    return <CardTip key={hit.id} label={hit.name} card={cardFor(hit.kind === "level" ? "unit" : hit.kind, hit.id, assets)}>
+    return <CardTip key={hit.id} label={hit.name} card={cardFor(hit.kind, hit.id, assets)}>
       <button type="button" tabIndex={index ? -1 : 0} aria-label={hit.name} onClick={() => onPick(hit)}><Art id={hit.id} asset={table[hit.id]} /></button>
     </CardTip>;
   };

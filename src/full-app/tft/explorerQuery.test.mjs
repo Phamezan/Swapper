@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelChoices, levelFromValue, levelTerm, levelValue, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  allowsExclusion, changeExclusionHolder, dateLabel, exclusionFor, ladderTerm,
+  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -44,6 +45,18 @@ test("a previous patch asks with MetaTFT's patch and b_patch pair", () => {
   assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"]]);
 });
 
+test("date windows have distinct keys even when they cover the same patch", () => {
+  const hour = 3600, now = 200 * hour;
+  const patches = [{ patch: "19.2", b_patch: "b", start: now - 28 * hour }, { patch: "19.2", b_patch: "", start: now - 100 * hour }];
+  const questions = [1, 3, 7].map(days => ({ ...emptyQuestion, days }));
+  assert.equal(new Set(questions.map(q => requestKey(totalRequest(q)))).size, 3);
+  assert.deepEqual(questions.map(q => dateLabel(patches, q, now)), ["Date", "Date · Full patch (28h)", "Date · Full patch (28h)"]);
+  assert.deepEqual(questions.map(q => dateLabel(patches, { ...q, patch: "19.2_" }, now)),
+    ["Date · No overlap", "Date · 44h on patch", "Date · 72h on patch"]);
+  assert.equal(dateLabel([{ patch: "19.2", b_patch: "" }], emptyQuestion, now), "Date");
+  assert.equal(dateLabel(patches, emptyQuestion, patches[0].start + 90), "Date · Full patch (<1h)");
+});
+
 test("rank counts follow the selected patch and days", () => {
   const request = rankCountsRequest("19.1_c", 7);
   assert.deepEqual(request, { path: "rank", params: [["patch", "19.1"], ["b_patch", "c"], ["days", "7"]] });
@@ -63,6 +76,15 @@ test("a 2-star Kayle with Guinsoo's asks for three items on her and that one in 
   const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
   assert.deepEqual(conditions(question), [`unit_tier_numitems_unique=${KAYLE}-1_2_3`, `unit_item_unique=${KAYLE}-1&${GUINSOO}-1`]);
   assert.equal(viewRequest(question, "builds", KAYLE).path, `unit_builds/${KAYLE}`);
+});
+
+test("item count and star ranges combine before negation", () => {
+  const stars = { at: 3, up: true };
+  for (const not of [true, false]) {
+    const term = unitTerm("U", { itemCount: "2+", stars, not });
+    assert.deepEqual(conditions(ask(term)), [`unit_tier_numitems_unique=${not ? "!" : ""}U-1_3_2,U-1_3_3,U-1_4_2,U-1_4_3`]);
+    assert.deepEqual(conditions(ask(unitTerm("U", { itemCount: "0", not }))), [`unit_tier_numitems_unique=${not ? "!" : ""}U-1_.*_0`]);
+  }
 });
 
 test("the same item twice asks for two copies, not for one twice", () => {
@@ -91,13 +113,70 @@ test("clicking a step goes from exact to or more to any", () => {
   assert.deepEqual([exact, more, nextStep(more, 2), nextStep(more, 3)], [{ at: 2, up: false }, { at: 2, up: true }, null, { at: 3, up: false }]);
 });
 
-test("boards without something leave its other conditions out", () => {
-  assert.deepEqual(conditions(ask(unitTerm(KAYLE, { not: true, full: true, held: [GUINSOO] }), itemTerm(GUINSOO, true))), [`unit_unique=!${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
+test("board filters and exclusions encode counts, placement, item effects and per-unit type counts", () => {
+  for (const [query, key, value] of [
+    ["placement 1-4", "placement", "1,2,3,4"], ["emblems 1-3", "emblem_count", "1-3"],
+    ["3-star units 2", "3_star_count", "2-2"], ["5-cost units 2+", "5_cost_count", "2-any"],
+    ["shred", "tags", "Shred_Item"], ["emblems 1 on Braum", "unit_itemtype_counts", "DA_Braum19-1|emblem_1"],
+    ["artifacts 2+ on any unit", "unit_itemtype_counts", ".*|artifact_2,3"],
+  ]) {
+    const hit = searchTerms(query, assets, null)[0];
+    assert.equal(hit.kind, "board", query);
+    assert.deepEqual(conditions(ask({ ...hit, not: false })), [key + "=" + value]);
+    assert.deepEqual(conditions(ask(exclusionFor(hit))), [key + "=!" + value]);
+  }
+  for (const query of ["placement 9", "placement 3-1", "emblems 4 on Braum", "emblems 2 on nonexistent"]) {
+    assert.ok(!searchTerms(query, assets, null).some(hit => hit.kind === "board"));
+  }
+});
+
+test("exclude searches keep breakpoint, level and star scopes", () => {
+  const hit = text => searchTerms(text, assets, null)[0];
+  const negative = text => exclusionFor(hit(text));
+  assert.deepEqual(conditions(ask(negative("4 jaz"), negative("level 8+"))), ["trait=!DA_Jazz19_3", "level=!8,9,10,11"]);
+  assert.deepEqual(conditions(ask(negative("3+ jaz"))), ["trait=!DA_Jazz19_2,DA_Jazz19_3,DA_Jazz19_4,DA_Jazz19_5,DA_Jazz19_6,DA_Jazz19_7,DA_Jazz19_8"]);
+  assert.deepEqual(conditions(ask(ladderTerm(hit("level 7+")))), ["level=7,8,9,10,11"]);
+  const q = putTerm(putTerm(ask(negative("4 jaz")), negative("3 jaz")), ladderTerm(hit("2 jaz")));
+  assert.equal(q.terms.length, 3);
+  assert.deepEqual(conditions(clearExclusions(q)), ["trait=DA_Jazz19_1"]);
+  assert.equal(allowsExclusion(q, negative("2 jaz")), false);
+  assert.equal(allowsExclusion(q, negative("4 jaz")), false);
+  assert.deepEqual(conditions(ask(negative("Braum 3"))), ["unit_tier_numitems_unique=!DA_Braum19-1_3_.*"]);
+  assert.equal(isNoise(ask(negative("Braum 3")), "units", "", { kind: "unit", id: "DA_Braum19", copy: 1 }), false);
+  assert.deepEqual(conditions(excludeRow(emptyQuestion, "levels", "", { kind: "level", at: 8 })), ["level=!8"]);
+  assert.deepEqual(conditions(excludeRow(emptyQuestion, "traits", "", { kind: "trait", id: "DA_Jazz19", at: 3 })), ["trait=!DA_Jazz19_3"]);
+});
+
+test("a refined unit excludes only the specified loadout, grouping multiple conditions", () => {
+  const one = holdItem(excludeUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO, true);
+  assert.deepEqual(conditions(one), [`unit_item_unique=!${KAYLE}-1&${GUINSOO}-1`]);
+  const two = holdItem(one, KAYLE, GUINSOO, true);
+  const full = putTerm(two, { ...two.terms[0], itemCount: "3" });
+  assert.deepEqual(conditions(full), [
+    `sf[0][!and][0][unit_tier_numitems_unique]=${KAYLE}-1_.*_3`,
+    `sf[0][!and][1][unit_item_unique]=${KAYLE}-1&${GUINSOO}-2`,
+  ]);
+  assert.equal(new URL(siteUrl(full, "units")).searchParams.get("sf[0][!and][1][unit_item_unique]"), `${KAYLE}-1&${GUINSOO}-2`);
+  assert.deepEqual(conditions(dropHeld(one, KAYLE, 0, true)), [`unit_unique=!${KAYLE}-1`]);
+});
+
+test("item searches and editable exclusions cover every selected unit and the board", () => {
+  const holders = [KAYLE, "DA_Draven19"];
+  const hits = searchTerms("jg", assets, KAYLE, 12, holders).filter(h => h.id === "DA_JeweledGauntlet");
+  assert.deepEqual(hits.map(h => h.on), [...holders, null]);
+  const base = addUnit(addUnit(emptyQuestion, KAYLE), holders[1]);
+  let q = excludeItem(base, GUINSOO);
+  for (const id of [...holders, null]) {
+    q = changeExclusionHolder(q, exclusionsOf(q)[0], id);
+    assert.equal(conditions(q).at(-1), id ? `unit_item_unique=!${id}-1&${GUINSOO}-1` : `item_unique=!${GUINSOO}-1`);
+    assert.equal(exclusionsOf(q).length, 1);
+  }
+  assert.equal(changeExclusionHolder(q, exclusionsOf(q)[0], null), q);
 });
 
 test("only the first unit starts with three items and defaults to two stars, and adding it again keeps what was set", () => {
   const two = addUnit(addUnit(emptyQuestion, KAYLE), "DA_Zac19");
-  assert.deepEqual(two.terms.map(term => term.full), [true, false]);
+  assert.deepEqual(two.terms.map(term => term.itemCount), ["3", "any"]);
   assert.deepEqual([two.terms[0].stars, two.terms[1].stars], [{ at: 2, up: false }, null]);
   const again = addUnit(holdItem(two, KAYLE, GUINSOO), KAYLE, 2);
   assert.equal(again.terms.length, 2);
@@ -109,6 +188,11 @@ test("exclusions cover units and items, including an item on one unit", () => {
   const itemOnUnit = excludeItem(held, GUINSOO, KAYLE);
   assert.deepEqual(conditions(itemOnUnit).at(-1), `unit_item_unique=!${KAYLE}-1&${GUINSOO}-3`);
   assert.equal(isNoise(itemOnUnit, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 3 }), true);
+
+  const build = item => isNoise(itemOnUnit, "builds", KAYLE, { kind: "build", unit: KAYLE, items: [GUINSOO, GUINSOO, item] });
+  assert.equal(build("DA_RedBuff"), false);
+  assert.equal(build(GUINSOO), true);
+  assert.deepEqual(exclusionsOf(dropHeld(itemOnUnit, KAYLE, 0)), []);
 
   const globalItem = excludeItem(ask(unitTerm(KAYLE)), GUINSOO);
   assert.deepEqual(conditions(globalItem), [`unit_unique=${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
@@ -215,6 +299,9 @@ test("search understands stars, breakpoints, initials and levels", () => {
   assert.deepEqual([jug.kind, jug.id, breakpointLabel(jug.id, jug.at, assets)], ["trait", JUGGERNAUT, "4"]);
   assert.deepEqual([first("jg", KAYLE).id, first("jg", KAYLE).on], ["DA_JeweledGauntlet", KAYLE]);
   assert.equal(first("level 8").at, 8);
+  assert.equal(first("level 4").at, 4);
+  assert.equal(first("level 11").at, 11);
+  assert.equal(searchTerms("board", assets, null).length, 21);
   assert.deepEqual([searchTerms("  ", assets, null), searchTerms("zzzz", assets, null)], [[], []]);
 });
 
@@ -258,7 +345,7 @@ test("swapping a unit keeps stars, held items and the three-item filter", () => 
   const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
   const swapped = replaceUnit(question, 0, "DA_Vi19");
   assert.equal(swapped.terms[0].id, "DA_Vi19");
-  assert.deepEqual([swapped.terms[0].stars, swapped.terms[0].full, swapped.terms[0].held], [{ at: 2, up: false }, true, [GUINSOO]]);
+  assert.deepEqual([swapped.terms[0].stars, swapped.terms[0].itemCount, swapped.terms[0].held], [{ at: 2, up: false }, "3", [GUINSOO]]);
   // Duplicate units are not created.
   const two = addUnit(question, "DA_Vi19");
   assert.equal(replaceUnit(two, 0, "DA_Vi19"), two);
@@ -266,6 +353,8 @@ test("swapping a unit keeps stars, held items and the three-item filter", () => 
   const excluded = dropTerm(putTerm(putTerm(question, unitTerm("DA_Vi19", { not: true })), itemTerm("DA_RedBuff", true, KAYLE)), itemTerm("DA_RedBuff", true, KAYLE));
   const clean = replaceUnit(excluded, 0, "DA_Vi19");
   assert.ok(clean.terms.every(term => !term.not));
+  const refined = excludeUnit(question, "DA_Vi19", { at: 3, up: false });
+  assert.deepEqual(exclusionsOf(replaceUnit(refined, 0, "DA_Vi19")), exclusionsOf(refined));
 });
 
 test("item target resolves to a holder or any unit, and addItem routes there", () => {
@@ -539,21 +628,6 @@ test("family chips count visible rows after search and Min games with the table 
   assert.equal(rowSearchText({ kind: "item", id: GUINSOO, copy: 1 }, assets), assets.items[GUINSOO].name);
   assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "Craftable", assets), false);
   assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "All", assets), true);
-});
-
-test("Board level shows a range as Level 7+ and can switch to exact", () => {
-  const range = { ...levelTerm(7), step: { at: 7, up: true } };
-  assert.equal(levelValue(null), "any");
-  assert.equal(levelValue(levelTerm(7)), "7");
-  assert.equal(levelValue(range), "7+");
-  const options = levelChoices();
-  assert.equal(options.find(option => option.value === "7+")?.label, "Level 7+");
-  assert.equal(options.find(option => option.value === "7")?.label, "Level 7");
-  assert.deepEqual(levelFromValue("7+"), range);
-  assert.deepEqual(levelFromValue("7"), levelTerm(7));
-  assert.equal(levelFromValue("any"), null);
-  assert.deepEqual(conditions(ask(levelFromValue("7+"))), ["level=7,8,9,10,11"]);
-  assert.deepEqual(conditions(ask(levelFromValue("7"))), ["level=7"]);
 });
 
 test("the two rail sections each own a persistent search and only Filter #2 takes /", () => {

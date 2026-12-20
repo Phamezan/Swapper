@@ -39,7 +39,7 @@ type Hit = (Box2, Action);
 struct PickerHits {
     start: usize,
     end: usize,
-    /// Anchored menus own the entire surface, including padding between controls.
+    /// Dropdowns and search suggestions own the entire surface, including padding between controls.
     popup: Option<Box2>,
 }
 
@@ -126,9 +126,7 @@ pub(crate) fn simulate_cheat_code(tier: Option<u8>, stage: Option<u8>, action: O
 
 /// The cursor is on the bar that moves the panel.
 static ON_BAR: AtomicBool = AtomicBool::new(false);
-/// Per-window client-pixel hit rectangles from the last paint. Windows
-/// routes events by position via SetWindowRgn on folded panels; this region
-/// also backs WM_NCHITTEST for gutters and tooltips.
+/// The same client-pixel rectangles drive SetWindowRgn and WM_NCHITTEST.
 #[derive(Clone)]
 struct Painted {
     layout: Layout,
@@ -182,11 +180,11 @@ fn hit_test_region(hwnd: HWND, pt: POINT) -> Option<bool> {
 }
 
 fn window_region(p: &Panel, region: Vec<Box2>) -> Option<Vec<Box2>> {
-    (p.folded && !p.minimized && !region.is_empty()).then_some(region)
+    (!p.minimized && !region.is_empty()).then_some(region)
 }
 
-/// Folded gaps are clipped out of the window, so the game underneath shows
-/// through and receives clicks across processes. Unfolded uses the null region.
+/// Clip folded gaps and unused card gutters out of the window. HTTRANSPARENT
+/// alone cannot route clicks to the game on another thread.
 fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
     if hwnd.is_null() {
         return;
@@ -241,9 +239,14 @@ fn hit_region(p: &Panel, l: &Layout, hits: &[Hit], flyout: Option<&Flyout>) -> V
         [x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]
     };
     if p.minimized || !p.folded {
-        let mut rects = vec![[px(l.offset), 0, px(l.hit_w), px(l.hit_h)]];
+        // Match Canvas::rect at fractional scales. Menus inside the panel
+        // already belong to it. Only a card in the gutter changes the region.
+        let mut rects = vec![px_box([0, 0, l.hit_w, l.hit_h])];
         if let Some(flyout) = flyout {
-            rects.push(px_box(flyout.rect));
+            let [x, _, w, _] = flyout.rect;
+            if x < 0 || x + w > l.hit_w {
+                rects.push(px_box(flyout.rect));
+            }
         }
         return rects;
     }
@@ -826,6 +829,7 @@ fn apply_search_key(
         }
         _ => SearchKeyEffect::StopRepeat,
     };
+    p.stats.menu_offset = 0;
     p.reconcile_comp_tier();
     effect
 }
@@ -838,7 +842,7 @@ fn keeps_search(p: &Panel, a: &Action) -> bool {
 fn search_has_picker(p: &Panel) -> bool {
     use stats::Picker;
     p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
-        || matches!(p.stats.picker, Some(Picker::Add | Picker::Item(_) | Picker::ReplaceUnit(_) | Picker::Exclude | Picker::BoardItems))
+        || matches!(p.stats.picker, Some(Picker::Add | Picker::Item(_) | Picker::ExcludedItem(_) | Picker::ReplaceUnit(_) | Picker::Exclude))
         || p.stats.picker.is_none() && p.stats.question.view == stats::View::Items)
 }
 
@@ -942,6 +946,16 @@ impl Input {
         !self.keys.is_empty()
     }
     fn scroll_at(&self, p: &mut Panel, x: i32, y: i32, step: isize) -> bool {
+        // Popup and table share the screen, never a scroll position. Consume even
+        // at the ends and over padding, like overscroll-behavior in tft-explorer.css.
+        if self.in_popup(x, y) {
+            let offset = &mut p.stats.menu_offset;
+            *offset = (*offset).min(self.scroll_limit).saturating_add_signed(step).min(self.scroll_limit);
+            return true;
+        }
+        if p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu) && p.tab == Tab::Explorer {
+            return false;
+        }
         for (bounds, action) in self.hits.iter().rev() {
             if !in_box(bounds, x, y) { continue; }
             match *action {
@@ -957,12 +971,22 @@ impl Input {
                 _ => {}
             }
         }
-        if self.scroll_limit == 0 { return false; }
+        if self.scroll_limit == 0 || self.picker_hits.is_some_and(|rows| rows.popup.is_some()) { return false; }
         p.scroll(step, self.scroll_limit);
         true
     }
     fn in_popup(&self, x: i32, y: i32) -> bool {
         self.picker_hits.and_then(|rows| rows.popup).is_some_and(|rect| in_box(&rect, x, y))
+    }
+    fn dismiss_menu_at(&self, p: &mut Panel, x: i32, y: i32) -> bool {
+        if p.tab != Tab::Explorer || !p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu)
+            || self.in_popup(x, y)
+            || matches!(self.hit_index(x, y).map(|i| &self.hits[i].1), Some(Action::Explore(stats::Edit::Pick(k))) if k.is_menu())
+        {
+            return false;
+        }
+        p.stats.picker = None;
+        true
     }
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
         if let Some(rows) = self.picker_hits.filter(|_| self.in_popup(x, y)) {
@@ -1014,6 +1038,8 @@ impl Input {
         if k == KEY_ESC && p.picker_open() {
             if p.item_slot.is_some() {
                 p.act(Action::ItemSlot(None), None, false);
+            } else if !p.search && p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu) {
+                p.stats.picker = None;
             } else {
                 p.act(Action::Explore(stats::Edit::View(p.stats.question.view)), None, false);
                 p.query.clear();
@@ -1304,6 +1330,10 @@ impl Input {
                 hit_coord(pt.x - b.x, s) - l.offset,
                 hit_coord(pt.y - b.y, s),
             );
+            // A click in the game never sends this non-activating window a button message.
+            if (down(1) || down(2)) && (!(0..l.hit_w).contains(&cursor_x) || !(0..l.hit_h).contains(&cursor_y)) {
+                dirty |= self.dismiss_menu_at(p, cursor_x, cursor_y);
+            }
             let (index, hit) = if self.moving.is_some() {
                 (None, None)
             } else {
@@ -1356,7 +1386,10 @@ impl Input {
                     self.wheel += (m.wParam >> 16) as i16 as i32;
                     let steps = self.wheel / 120;
                     self.wheel %= 120;
-                    if steps != 0 && self.scroll_at(p, cursor_x, cursor_y, -steps as isize) {
+                    // WM_MOUSEWHEEL carries the screen position when the event occurred.
+                    let x = hit_coord(m.lParam as i16 as i32 - b.x, s) - l.offset;
+                    let y = hit_coord((m.lParam >> 16) as i16 as i32 - b.y, s);
+                    if steps != 0 && self.scroll_at(p, x, y, -steps as isize) {
                         if p.search { self.nav = None; }
                         p.detail = None;
                         self.hover = None;
@@ -1367,6 +1400,12 @@ impl Input {
                 {
                     let (px, py) = (m.lParam as i16 as i32, (m.lParam >> 16) as i16 as i32);
                     let (x, y) = (hit_coord(px, s) - l.offset, hit_coord(py, s));
+                    if matches!(m.message, WM_LBUTTONDOWN | WM_RBUTTONUP) && self.dismiss_menu_at(p, x, y) {
+                        self.pressed = None;
+                        self.release();
+                        dirty = true;
+                        continue;
+                    }
                     let (on_card, a) = self.click_at(&l, px, py);
                     if a.is_none() && self.in_popup(x, y) && self.moving.is_none() {
                         self.pressed = None;

@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-holder", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -356,10 +356,98 @@ export const scenes = [
       await ctx.page.visible(".xp-headline");
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
-      await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
-      await ctx.page.visible(".xp-detail");
-      await ctx.shot("tft-explorer-expanded");
-      await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      const headers = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table thead th')].slice(0,6).map(th => th.textContent)");
+      if (headers.join("|") !== "Unit & Item|Avg Place|Place Change|Top 4 Rate|Win Rate|Frequency") throw new Error(headers.join("|"));
+      const cells = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table tbody tr:first-child :is(.is-avg,.is-diff,.is-top4,.is-win,.xp-freq strong,.xp-freq span)')].map(el => el.textContent)");
+      if (cells.join("|") !== "4.09|−0.01|59.4%|8.8%|11,305|75.1%") throw new Error(cells.join("|"));
+      if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
+      if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
+      const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
+      if (globals.join("|") !== "Rank|Patch|Date · Full patch (28h)") throw new Error("Unexpected explorer globals " + globals);
+      // Exercise Radix through real input, including a wheel event over the menu.
+      const menuChecks = async (trigger, menu, selected, file) => {
+        const open = async () => { await ctx.page.click(trigger); await ctx.page.visible(menu); };
+        const closed = () => ctx.page.wait(`!document.querySelector('${menu}')`, "closed " + menu);
+        await open();
+        await ctx.page.click(trigger);
+        await closed();
+        await open();
+        await ctx.page.click(".xp-page-set");
+        await closed();
+        await open();
+        await ctx.key("Escape", 27);
+        await closed();
+        await open();
+        await ctx.page.settle();
+        const point = await ctx.page.evaluate(`(() => {
+          const r = document.querySelector('${menu}').getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        })()`);
+        const scroll = () => ctx.page.evaluate("document.querySelector('.dashboard-main').scrollTop");
+        const before = await scroll();
+        for (const deltaY of [800, 800, -800, -800]) {
+          await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point, deltaY, deltaX: 0 });
+          await ctx.page.settle();
+          if (await scroll() !== before) throw new Error(menu + " scrolled the underlying page");
+        }
+        if (file) await ctx.shot(file);
+        if (selected) {
+          await ctx.page.click(menu + " " + selected);
+          await closed();
+        }
+      };
+      await menuChecks(".xp-swap", ".xp-swap-popover");
+      await ctx.key("Escape", 27);
+      await menuChecks(".xp-rank-trigger", ".xp-rank-pop");
+      await ctx.page.visible('.xp-rank-option[aria-selected="true"] .xp-rank-count');
+      await ctx.shot("tft-explorer-rank");
+      const contrast = await ctx.page.evaluate(`(() => {
+        const menu = document.querySelector(".xp-rank-pop");
+        const luminance = color => color.match(/[0-9]+/g).slice(0, 3).reduce((sum, channel, i) => {
+          const c = channel / 255;
+          return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        for (const row of menu.querySelectorAll('[aria-selected="true"]')) {
+          const style = getComputedStyle(row);
+          if (style.borderWidth !== "0px" || (!row.matches(":hover") && style.backgroundColor !== "rgba(0, 0, 0, 0)")) throw new Error("Boxed rank selection");
+        }
+        const bg = luminance(getComputedStyle(menu).backgroundColor);
+        return Math.min(...[...menu.querySelectorAll(".fa-picker-label, .xp-rank-count, .xp-rank-name, .xp-rank-foot-label")]
+          .map(el => (luminance(getComputedStyle(el).color) + 0.05) / (bg + 0.05)));
+      })()`);
+      if (!(contrast >= 4.5)) throw new Error("Rank contrast " + contrast);
+      await ctx.key("Escape", 27);
+      const expanded = async file => {
+        await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+        await ctx.page.visible(".xp-detail");
+        if (!await ctx.page.evaluate(`(() => {
+          const detail = document.querySelector(".xp-detail");
+          const buttons = [...detail.querySelectorAll("button")];
+          return !document.querySelector(".xp-warning, .xp-foot > span")
+            && detail.textContent.includes("99% range for avg place")
+            && getComputedStyle(detail).borderLeftWidth === "0px"
+            && buttons.map(b => b.textContent).join("|") === "Add filter|Exclude"
+            && buttons.every(b => {
+              const r = b.getBoundingClientRect();
+              return r.height >= 30 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            });
+        })()`)) throw new Error("Broken row details in " + file);
+        await ctx.shot(file);
+        await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      };
+      await expanded("tft-explorer-expanded");
+      for (const [tab, title, sort] of [["Builds", "Build", "diff"], ["Units", "Unit", "top4"], ["Traits", "Trait", "win"], ["Items", "Unit & Item"]]) {
+        await ctx.page.evaluate(`[...document.querySelectorAll('.xp-tabs [role=tab]')].find(t => t.textContent === "${tab}").click()`);
+        const view = tab.toLowerCase();
+        await ctx.page.visible(`.xp-answer:not([aria-busy]) .xp-table[data-view="${view}"] tbody tr`);
+        await ctx.page.text(".xp-table .is-subject", title);
+        if (sort) {
+          await ctx.page.evaluate(`document.querySelector('.xp-table thead .is-${sort} button').click()`);
+          await ctx.page.visible(`.xp-table th.is-${sort}[aria-sort="${sort === "diff" ? "ascending" : "descending"}"]`);
+          await ctx.shot("tft-explorer-" + view);
+          if (view === "units") await expanded("tft-explorer-units-expanded");
+        }
+      }
       // Leave space below Filter #2 so Radix opens across Exclude and exercises the stacking regression.
       await ctx.viewport(1280, 920);
       for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
@@ -413,19 +501,61 @@ export const scenes = [
       await ctx.viewport(900, 820);
       await ctx.shot("tft-explorer-narrow");
       await ctx.viewport(720, 820);
+      await ctx.page.evaluate("document.querySelector('.xp-table').scrollIntoView({ block: 'start' })");
       await ctx.shot("tft-explorer-compact");
+      await ctx.page.evaluate("document.querySelector('.xp').scrollIntoView({ block: 'start' })");
       await ctx.viewport(1600, 900);
       await ctx.shot("tft-explorer-wide");
-      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "frontman");
-      await ctx.page.visible(".xp-suggestions [role=option]");
+      if (!await ctx.page.evaluate(`(() => {
+        const [rank, patch, date] = Array.from(document.querySelectorAll(".xp-global-cell"), el => el.getBoundingClientRect());
+        return rank.width <= 280 && patch.left - rank.right <= 20 && date.left - patch.right <= 20 && date.top === rank.top;
+      })()`)) throw new Error("Global filters stretched across the wide explorer");
+      // The captured two-unit answer is for Zac + Yorick, with no star or item requirement.
+      await ctx.page.click('.xp-loadout-x');
+      await ctx.page.click('.xp-start button[aria-label="Zac"]');
+      await ctx.page.click('.xp-pip.is-any');
+      await ctx.page.click('.xp-require');
+      await ctx.page.click('.xp-tabs [role=tab]:nth-child(2)');
+      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "yorick");
       await ctx.page.click(".xp-suggestions [role=option]");
-      await ctx.page.visible(".xp-filters-list");
-      await ctx.page.type('.xp-block[aria-label="Exclude"] input', "f");
+      await ctx.page.visible(".xp-holder-pick");
+      await ctx.page.visible('.xp-answer:not([aria-busy]) .xp-table tbody tr');
+      await ctx.shot("tft-explorer-two-units");
+      await menuChecks(".xp-holder-pick", ".xp-menu", '.fa-picker-option[aria-pressed="true"]', "tft-explorer-holder");
+      await menuChecks('.xp-pick[aria-label^="Min games"]', ".xp-menu", '.xp-menu-option[aria-selected="true"]', "tft-explorer-min-games");
+      const exclude = '.xp-block[aria-label="Exclude"] input';
+      await ctx.page.type(exclude, "4 jaz");
+      await ctx.page.text(".xp-suggestions [aria-selected=true] strong", "4 Jazz");
+      await ctx.shot("tft-explorer-jazz");
+      await ctx.key("Enter", 13);
+      await ctx.page.text(".xp-exclusion-info strong", "4 Jazz");
+      await ctx.page.type(exclude, "jg");
       await ctx.page.visible(".xp-suggestions [role=option]");
       await ctx.key("ArrowDown", 40);
-      const selected = await ctx.page.evaluate(`document.querySelector('.xp-suggestions [aria-selected="true"] strong').textContent`);
       await ctx.key("Enter", 13);
-      await ctx.page.text(".xp-exclusion-info strong", selected);
+      await ctx.page.click(".xp-exclusion-info .xp-pick");
+      await ctx.page.visible(".xp-menu .fa-picker-option");
+      await ctx.shot("tft-explorer-scope");
+      await ctx.page.click(".xp-menu .fa-picker-option:last-child");
+      await ctx.page.text(".xp-exclusion-info .xp-pick", "Any unit");
+      await ctx.page.type(exclude, "braum 3");
+      await ctx.page.visible(".xp-suggestions [role=option]");
+      await ctx.key("Enter", 13);
+      await ctx.page.click('.xp-exclusions-list .xp-slot');
+      await ctx.page.visible(".xp-items input");
+      await ctx.page.settle();
+      await ctx.page.evaluate("document.querySelector('.xp-items input').focus()");
+      await ctx.cdp.send("Input.insertText", { text: "warmog" });
+      await ctx.page.visible(".xp-items .xp-grid button");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible(".xp-exclusions-list .xp-slot.is-filled");
+      await ctx.page.click(".xp-exclusions-list .xp-count .xp-pick");
+      await ctx.page.click(".xp-menu .fa-picker-option", "2+ items");
+      await ctx.page.text(".xp-exclusions-list .xp-require", "2+ items");
+      await ctx.shot("tft-explorer-braum");
+      await ctx.page.type(exclude, "board");
+      await ctx.page.text(".xp-suggestions [role=option]", "Placement 1–4");
+      await ctx.shot("tft-explorer-board");
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),

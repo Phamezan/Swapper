@@ -993,7 +993,7 @@ impl Panel {
                 } else if matches!(edit, super::stats::Edit::Expand(_)) {
                 } else if matches!(edit, super::stats::Edit::MinGames(_)) {
                     self.offsets[self.tab as usize] = 0;
-                } else if !matches!(edit, super::stats::Edit::Pick(super::stats::Picker::Filter) | super::stats::Edit::Target(_)) {
+                } else if !matches!(edit, Edit::Target(_)) && !matches!(&edit, Edit::Pick(kind) if kind.is_menu()) {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
                 }
@@ -1102,6 +1102,7 @@ impl Panel {
                 }
             }
             Search => {
+                self.stats.menu_offset = 0;
                 if self.tab == Tab::Explorer && self.stats.picker == Some(super::stats::Picker::Exclude) {
                     self.stats.picker = None;
                     self.query.clear();

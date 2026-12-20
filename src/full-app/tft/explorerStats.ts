@@ -89,12 +89,12 @@ export function splitRow(rowPlaces: Places, totalPlaces: Places): Split | null {
   return { with: withStats, without, delta, verdict };
 }
 
-export type SortKey = "proven" | "avg" | "without" | "delta" | "top4" | "win" | "games" | "share";
+export type SortKey = "proven" | "avg" | "delta" | "top4" | "win" | "share";
 export type Sort = { key: SortKey; ascending: boolean };
 
 /** Lower placement averages and deltas are better; rates and counts sort high first. */
 export function defaultSortAscending(key: SortKey): boolean {
-  return key === "proven" || key === "avg" || key === "without" || key === "delta";
+  return key === "proven" || key === "avg" || key === "delta";
 }
 
 export function toggleSort(current: Sort, key: SortKey): Sort {
@@ -110,8 +110,8 @@ function orderRow(sort: Sort) {
         case "avg": return row.avg;
         case "top4": return row.top4;
         case "win": return row.win;
-        case "games": case "share": return row.games;
-        case "without": case "delta": return null;
+        case "share": return row.games;
+        case "delta": return null;
       }
     };
     const av = raw(a.stats), bv = raw(b.stats);
@@ -130,18 +130,17 @@ export function rankRows<T extends { stats: Summary }>(rows: T[], sort: SortKey 
   };
 }
 
-/** Sorts answer rows by any ledger column; missing Without/Delta values stay last in both directions. */
+/** Sorts answer rows by any ledger column; missing Place Change values stay last in both directions.
+ * Mirrors sort_rows in src-tauri/src/overlay/render/tft/stats.rs. */
 export function sortRows<T extends { places: Places; stats: Summary }>(rows: T[], total: Places, sort: Sort): { solid: T[]; thin: T[] } {
   const value = (row: T): number | null => {
-    const split = sort.key === "without" || sort.key === "delta" ? splitRow(row.places, total) : null;
     switch (sort.key) {
       case "proven": return row.stats.high;
       case "avg": return row.stats.avg;
-      case "without": return split?.without?.avg ?? null;
-      case "delta": return split?.delta ?? null;
+      case "delta": return row.stats.games < MIN_GAMES ? null : splitRow(row.places, total)?.delta ?? null;
       case "top4": return row.stats.top4;
       case "win": return row.stats.win;
-      case "games": case "share": return row.stats.games;
+      case "share": return row.stats.games;
     }
   };
   const compare = (a: T, b: T) => {

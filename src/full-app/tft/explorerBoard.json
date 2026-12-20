@@ -1,0 +1,33 @@
+{
+  "counts": {
+    "artifact_count": "Artifacts",
+    "radiant_count": "Radiant items",
+    "emblem_count": "Emblems",
+    "normal_item_count": "Normal items",
+    "tactician_item_count": "Tactician items",
+    "trait_item_count": "Trait items",
+    "duplicate_unit_count": "Duplicate units",
+    "1_cost_count": "1-cost units",
+    "2_cost_count": "2-cost units",
+    "3_cost_count": "3-cost units",
+    "4_cost_count": "4-cost units",
+    "5_cost_count": "5-cost units",
+    "bronze_trait_count": "Bronze traits",
+    "extra_traits_count": "Extra traits",
+    "3_star_count": "3-star units",
+    "4_star_count": "4-star units",
+    "placement": "Placement"
+  },
+  "types": {
+    "artifact_count": "artifact",
+    "radiant_count": "radiant",
+    "emblem_count": "emblem",
+    "trait_item_count": "trait"
+  },
+  "tags": {
+    "Support_Item": "Support item",
+    "Shred_Item": "Shred item",
+    "Sunder_Item": "Sunder item",
+    "Wound_Item": "Wound item"
+  }
+}

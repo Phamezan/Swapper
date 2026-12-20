@@ -104,6 +104,21 @@ fn overlay_screenshots() {
         .unwrap();
 }
 
+// Check the actual Win32 region, independent of the overlay's WM_NCHITTEST.
+#[cfg(feature = "d2d")]
+fn window_contains(hwnd: HWND, x: i32, y: i32) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion};
+    unsafe {
+        let region = CreateRectRgn(0, 0, 0, 0);
+        assert!(!region.is_null());
+        let kind = GetWindowRgn(hwnd, region);
+        let inside = PtInRegion(region, x, y) != 0;
+        DeleteObject(region);
+        assert_ne!(kind, 0, "missing window region");
+        inside
+    }
+}
+
 #[cfg(feature = "d2d")]
 fn render_overlay_screenshots() {
     let out = std::path::PathBuf::from(
@@ -162,9 +177,21 @@ fn render_overlay_screenshots() {
             _ => None,
         })
         .expect("comps list needs a visible row for overlay-comp-board-hover");
+    // This fixture has a right gutter and 1:1 client pixels.
+    assert!(window_contains(r.hwnd, 20, 20));
+    assert!(window_contains(r.hwnd, p.width() - 1, 200));
+    assert!(!window_contains(r.hwnd, p.width(), 200));
     input.hover = Some(Action::Pin(hovered));
     shot(&out, "overlay-comp-board-hover", &mut r, &p, &mut input, game, true, false);
+    let [x, y, w, h] = input.flyout.as_ref().unwrap().rect;
+    let card_x = x + w - 1;
+    assert!(card_x >= p.width());
+    assert!(window_contains(r.hwnd, card_x, y + h / 2));
+    assert!(!window_contains(r.hwnd, card_x, y - 1));
+    assert!(!window_contains(r.hwnd, card_x, y + h));
     input.hover = None;
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(!window_contains(r.hwnd, card_x, y + h / 2));
 
     p.act(Action::Open(Tab::Items), None, false);
     p.act(Action::Recipes(true), None, false);
@@ -183,7 +210,17 @@ fn render_overlay_screenshots() {
 
     p.act(Action::Open(Tab::Explorer), None, false);
     p.act(Action::Explore(stats::Edit::Reset), None, false);
+    let now = chrono::Utc::now().timestamp();
+    p.stats.patches = vec![
+        crate::tft::explorer::PatchInfo { patch: "19.2".into(), b_patch: String::new(), start: Some(now - 28 * 3600) },
+        crate::tft::explorer::PatchInfo { patch: "19.1".into(), b_patch: "c".into(), start: Some(now - 100 * 3600) },
+    ];
+    assert_eq!(p.stats.date_label(now), "Date · Full patch (28h)");
     shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Patch)), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Patch(Some(_))))));
+    input.key(&mut p, KEY_ESC);
     p.act(Action::Search, None, false);
     p.query = "mi".into();
     shot(&out, "overlay-stats-start-search", &mut r, &p, &mut input, game, false, false);
@@ -204,6 +241,50 @@ fn render_overlay_screenshots() {
         None,
         false,
     );
+    // Same Kayle answer as the desktop table scenes in scripts/screenshot-scenes.mjs.
+    use stats::{SortColumn, View};
+    for (view, column, file) in [
+        (View::Items, SortColumn::Frequency, "overlay-stats-table-items"),
+        (View::Units, SortColumn::Top4, "overlay-stats-table-units"),
+        (View::Traits, SortColumn::Win, "overlay-stats-table-traits"),
+        (View::Builds, SortColumn::Change, "overlay-stats-table-builds"),
+    ] {
+        p.act(Action::Explore(stats::Edit::View(view)), None, false);
+        let report = stats::fixture(&p.stats.question);
+        p.act(Action::Explore(stats::Edit::Sort(column)), None, false);
+        let mut rows: Vec<_> = report.rows.iter().collect();
+        stats::sort_rows(&mut rows, p.stats.sort.unwrap());
+        assert!(rows[0].games >= stats::THIN_FLOOR);
+        if view == View::Items {
+            let first = rows[0];
+            assert_eq!(first.games, 11_305);
+            assert_eq!(format!("{:.2}", first.avg), "4.09");
+            assert_eq!(format!("{:.2}", first.change.unwrap()), "-0.01");
+            assert_eq!(format!("{:.1}", first.top4 * 100.), "59.4");
+            assert_eq!(format!("{:.1}", first.win * 100.), "8.8");
+            assert_eq!(format!("{:.1}", stats::frequency_share(first.games, report.games) * 100.), "75.1");
+        }
+        p.stats.result = Some(Ok(report));
+        shot(&out, file, &mut r, &p, &mut input, game, false, false);
+        assert_eq!(input.hits.iter().filter(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))).count(), 5);
+        if matches!(view, View::Items | View::Units) {
+            let (toggle, expand) = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::Expand(_)))).unwrap().clone();
+            p.act(expand.clone(), None, false);
+            shot(&out, &format!("{file}-expanded"), &mut r, &p, &mut input, game, false, false);
+            let details_y = toggle[1] - 4 + stats::ROW_HEIGHT + 8;
+            let controls: Vec<_> = input.hits.iter().filter(|(b, _)| b[1] == details_y && b[3] == 30).collect();
+            assert_eq!(controls.len(), 2);
+            assert!(controls.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Exclude(_)))));
+            assert!(controls.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::AddItems(..) | stats::Edit::AddUnit(..)))));
+            for ([x, y, w, h], action) in controls {
+                for px in [x + 2, x + w / 2, x + w - 3] {
+                    let i = input.hit_index(px, y + h / 2).unwrap();
+                    assert_eq!(&input.hits[i].1, action);
+                }
+            }
+            p.act(expand, None, false);
+        }
+    }
     p.act(
         Action::Explore(stats::Edit::AddItems(
             0,
@@ -214,7 +295,7 @@ fn render_overlay_screenshots() {
     );
     p.act(Action::Explore(stats::Edit::View(stats::View::Items)), None, false);
     p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
-    p.act(Action::Explore(stats::Edit::Sort(stats::SortColumn::With)), None, false);
+    p.act(Action::Explore(stats::Edit::Sort(stats::SortColumn::AvgPlace)), None, false);
     p.stats.expanded = p
         .stats
         .result
@@ -229,6 +310,20 @@ fn render_overlay_screenshots() {
         });
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
+    for picker in [stats::Picker::Filter, stats::Picker::Patch, stats::Picker::Days] {
+        let action = Action::Explore(stats::Edit::Pick(picker));
+        let (rect, _) = input.hits.iter().find(|(_, a)| *a == action).unwrap();
+        assert!(rect[2] > 50 && rect[2] < 200);
+    }
+    let holder = Action::Explore(stats::Edit::Pick(stats::Picker::Holder));
+    assert!(!input.hits.iter().any(|(_, a)| *a == holder));
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Filter)), None, false);
+    shot(&out, "overlay-stats-rank", &mut r, &p, &mut input, game, false, false);
+    for rank in stats::Rank::ALL {
+        assert!(input.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::Rank(rank))));
+    }
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Filter)), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
 
     let l = layout(game, &p);
     let click = |input: &Input, x: i32, y: i32| {
@@ -248,6 +343,15 @@ fn render_overlay_screenshots() {
         if file == "overlay-stats-exclude" {
             let rect = input.picker_hits.unwrap().popup.unwrap();
             assert!(click(&input, rect[0] + 2, rect[1] + 10).is_none());
+            let first = input.hits[input.picker_hits.unwrap().start].1.clone();
+            let offset = p.offsets[Tab::Explorer as usize];
+            assert!(input.scroll_limit > 0);
+            for step in [1, 100, 1, -100, -1] {
+                assert!(input.scroll_at(&mut p, rect[0] + 10, rect[1] + 16, step));
+                present(&mut r, &p, &mut input, game).unwrap();
+                assert_eq!(p.offsets[Tab::Explorer as usize], offset);
+                assert_eq!(input.hits[input.picker_hits.unwrap().start].1 == first, step < 0);
+            }
             let (button, action) = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::Expand(_)))).unwrap();
             assert_eq!(click(&input, button[0] + 4, button[1] + 4).as_ref(), Some(action));
             assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))));
@@ -312,21 +416,127 @@ fn render_overlay_screenshots() {
     p.query.clear();
 
     let original = p.stats.question.clone();
-    for id in ["DA_Taric19", "DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
+    p.stats.edit(stats::Edit::AddUnit("DA_Taric19".into(), None));
+    shot(&out, "overlay-stats-two-units", &mut r, &p, &mut input, game, false, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == holder));
+    use stats::{Edit, Picker};
+    for (picker, choice, file) in [
+        (Picker::Holder, Edit::FocusUnit(p.stats.question.active), "overlay-stats-holder"),
+        (Picker::MinGames, Edit::MinGames(p.stats.min_games), "overlay-stats-min-games"),
+        (Picker::Patch, Edit::Patch(None), "overlay-stats-patch"),
+        (Picker::Days, Edit::Days(p.stats.question.days), "overlay-stats-days"),
+        (Picker::Filter, Edit::Rank(p.stats.question.rank), "overlay-stats-rank-open"),
+    ] {
+        let trigger = Action::Explore(Edit::Pick(picker));
+        let button = input.hits.iter().find(|(_, a)| *a == trigger).unwrap().0;
+        let (tx, ty) = (button[0] + 8, button[1] + 8);
+        p.offsets[Tab::Explorer as usize] = 2;
+        for close in 0..4 {
+            p.act(click(&input, tx, ty).unwrap(), None, false);
+            if close == 0 {
+                shot(&out, file, &mut r, &p, &mut input, game, false, false);
+            } else {
+                present(&mut r, &p, &mut input, game).unwrap();
+            }
+            let [x, y, w, h] = input.picker_hits.unwrap().popup.unwrap();
+            assert!(click(&input, x + 2, y + 2).is_none());
+            assert!(!input.dismiss_menu_at(&mut p, x + 2, y + 2));
+            assert!(input.scroll_at(&mut p, x + w / 2, y + h / 2, 1));
+            assert_eq!(p.offsets[Tab::Explorer as usize], 2);
+            match close {
+                0 => {
+                    assert!(!input.dismiss_menu_at(&mut p, tx, ty));
+                    p.act(click(&input, tx, ty).unwrap(), None, false);
+                }
+                1 => assert!(input.dismiss_menu_at(&mut p, 5, 65)),
+                2 => input.key(&mut p, KEY_ESC),
+                _ => {
+                    let b = input.hits.iter().find(|(_, a)| *a == Action::Explore(choice.clone())).unwrap().0;
+                    p.act(click(&input, b[0] + 8, b[1] + 8).unwrap(), None, false);
+                }
+            }
+            assert!(p.stats.picker.is_none(), "{file} did not close on {close}");
+            present(&mut r, &p, &mut input, game).unwrap();
+        }
+    }
+    // Exercise real picker actions as well as the request they produce.
+    let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
+    p.act(exclude.clone(), None, false);
+    p.query = "4 jaz".into();
+    shot(&out, "overlay-stats-jazz", &mut r, &p, &mut input, game, false, false);
+    let pick = input.hits[input.picker_hits.unwrap().start].1.clone();
+    p.act(pick, None, false);
+    assert!(p.stats.question.request(true).params.contains(&("trait".into(), "!DA_Jazz19_3".into())));
+    p.act(exclude.clone(), None, false);
+    p.query = "jg".into();
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert_eq!(p.stats.menu_offset, 0);
+    let first = input.picker_hits.unwrap().start;
+    for (offset, expected) in [Some("DA_Kayle19"), Some("DA_Taric19"), None].into_iter().enumerate() {
+        let Action::Explore(stats::Edit::Exclude(stats::Exclusion::Item(_, owner))) = &input.hits[first + offset].1 else { panic!("missing item target") };
+        assert_eq!(owner.as_deref(), expected);
+    }
+    p.act(input.hits[first + 1].1.clone(), None, false);
+    p.stats.edit(stats::Edit::Pick(stats::Picker::ExclusionHolder(1)));
+    shot(&out, "overlay-stats-scope", &mut r, &p, &mut input, game, false, false);
+    let any = Action::Explore(stats::Edit::ExclusionHolder(1, None));
+    assert!(input.hits.iter().any(|(_, a)| *a == any));
+    p.act(any, None, false);
+    assert!(p.stats.question.request(true).params.contains(&("item_unique".into(), "!DA_JeweledGauntlet-1".into())));
+    p.stats.edit(stats::Edit::ClearExclusions);
+    p.act(exclude.clone(), None, false);
+    p.query = "braum 3".into();
+    present(&mut r, &p, &mut input, game).unwrap();
+    p.act(input.hits[input.picker_hits.unwrap().start].1.clone(), None, false);
+    assert!(p.stats.question.request(true).params.contains(&("unit_tier_numitems_unique".into(), "!DA_Braum19-1_3_.*".into())));
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::ExcludedItem(0))), None, false);
+    p.query = "warmog".into();
+    present(&mut r, &p, &mut input, game).unwrap();
+    p.act(input.hits[input.picker_hits.unwrap().start].1.clone(), None, false);
+    let params = p.stats.question.request(true).params;
+    assert!(params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "DA_Braum19-1_3_.*".into())));
+    assert!(params.contains(&("sf[0][!and][1][unit_item_unique]".into(), "DA_Braum19-1&DA_WarmogsArmor-1".into())));
+    p.stats.edit(stats::Edit::Pick(stats::Picker::ItemCount(0, true)));
+    present(&mut r, &p, &mut input, game).unwrap();
+    let count = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::RefineUnit(0, u)) if u.counts == &[2, 3])).unwrap().1.clone();
+    p.act(count, None, false);
+    assert!(p.stats.question.request(true).params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "DA_Braum19-1_3_2,DA_Braum19-1_3_3".into())));
+    shot(&out, "overlay-stats-braum", &mut r, &p, &mut input, game, false, false);
+    p.stats.edit(stats::Edit::ClearExclusions);
+    p.act(exclude.clone(), None, false);
+    p.query = "board".into();
+    shot(&out, "overlay-stats-board", &mut r, &p, &mut input, game, false, false);
+    p.stats.edit(stats::Edit::Pick(stats::Picker::Exclude));
+    for (query, key, value) in [
+        ("placement 1-4", "placement", "1,2,3,4"),
+        ("emblems 1-3", "emblem_count", "1-3"),
+        ("3-star units 2", "3_star_count", "2-2"),
+        ("shred", "tags", "Shred_Item"),
+        ("emblems 1 on Braum", "unit_itemtype_counts", "DA_Braum19-1|emblem_1"),
+    ] {
+        let hit = &stats::search_catalog(p.catalog.as_ref().unwrap(), query)[0];
+        let stats::SearchKind::Board(field) = hit.kind else { panic!("{query}") };
+        p.stats.edit(stats::Edit::AddBoard(hit.board_term(field)));
+        assert!(p.stats.question.request(true).params.contains(&(key.into(), value.into())));
+        p.stats.edit(stats::Edit::RemoveBoard(0));
+        p.stats.edit(stats::Edit::Exclude(hit.exclusion(false, None)));
+        assert!(p.stats.question.request(true).params.contains(&(key.into(), format!("!{value}"))));
+    }
+    p.stats.edit(stats::Edit::ClearExclusions);
+    for id in ["DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
         p.stats.edit(stats::Edit::AddUnit(id.into(), None));
     }
     p.stats.edit(stats::Edit::AddLevel(8));
     for id in ["DA_Graves19", "DA_Zac19", "DA_Vayne19", "DA_Renekton19", "DA_Alune19"] {
-        p.stats.edit(stats::Edit::Exclude(id.into(), true, None));
+        p.stats.edit(stats::Edit::Exclude(stats::Exclusion::Unit(stats::UnitTerm::new(id.into(), None, false))));
     }
     present(&mut r, &p, &mut input, game).unwrap();
     let height = layout(game, &p).height;
     let rail = input.hits.iter().find(|(_, a)| matches!(a, Action::RailScroll(_))).unwrap().0;
-    let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
     assert!(input.hits.iter().all(|(b, _)| b[1] + b[3] <= height));
     assert!(!input.hits.iter().any(|(_, a)| *a == exclude));
     let offset = p.offsets[p.tab as usize];
-    assert!(input.scroll_at(&mut p, rail[0] + 5, rail[1] + 20, 10));
+    assert!(input.scroll_at(&mut p, rail[0] + 5, rail[1] + 20, 40));
     assert_eq!(p.offsets[p.tab as usize], offset);
     shot(&out, "overlay-stats-rail", &mut r, &p, &mut input, game, false, false);
     let field = input.hits.iter().find(|(_, a)| *a == exclude).unwrap().0;
@@ -397,6 +607,9 @@ fn render_overlay_screenshots() {
     assert!(p.folded);
     input.hover = None;
     shot(&out, "overlay-folded", &mut r, &p, &mut input, game, true, true);
+    assert!(window_contains(r.hwnd, 200, 20));
+    assert!(window_contains(r.hwnd, 20, 64));
+    assert!(!window_contains(r.hwnd, 230, 64));
     p.act(Action::Fold, None, false);
 
     p.act(Action::ToggleMini, None, false);
