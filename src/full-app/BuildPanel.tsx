@@ -357,12 +357,12 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       if (spells) for (const [index, slot] of (["d", "f"] as const).entries()) await actions.spell(slot, chosenSpells[index]);
       if (items) { await actions.items(championId, name, chosen.items); setImported(itemsKey); }
       if (runes || spells) setClient(await actions.read());
-      const applied = section === "items" ? "Item set added to the shop." : section === "runes" ? "Runes applied." : section === "spells" ? "Summoner spells applied." : "Build applied.";
+      const applied = section === "items" ? "Item set added to the shop." : "Build applied.";
       toast({ tone: "success", title: applied });
     } catch (error) {
       const message = String(error).replace(/^Error: /, "");
       setFailed({ section, message });
-      const what = section === "all" ? "Couldn’t apply the build." : section === "items" ? "Couldn’t apply the item set." : section === "runes" ? "Couldn’t apply the runes." : "Couldn’t apply the summoner spells.";
+      const what = section === "items" ? "Couldn’t apply the item set." : "Couldn’t apply the build.";
       toast({ tone: "error", title: `${what} ${message}` });
     }
     finally { setBusy(null); }
