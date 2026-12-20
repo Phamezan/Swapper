@@ -103,14 +103,14 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
     queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
   });
   const listQuery = useQuery({
-    queryKey: lane === "auto" ? ["get_tier_list", "auto", tier] : ["get_tier_list", lane, tier],
-    queryFn: () => lane === "auto" ? fetchRoleLists(tier).then(autoList) : invoke<TierListView>("get_tier_list", { position: lane, tier }),
-    enabled: !matchups,
+    queryKey: ["get_tier_list", lane, tier],
+    queryFn: () => invoke<TierListView>("get_tier_list", { position: lane, tier }),
+    enabled: !matchups && lane !== "auto",
   });
-  const matchupRolesQuery = useQuery({
+  const roleListsQuery = useQuery({
     queryKey: ["get_tier_list", "roles", tier],
     queryFn: () => fetchRoleLists(tier),
-    enabled: matchups,
+    enabled: matchups || lane === "auto",
   });
   // Quick picks on the Matchups page come from the champions in the player's own recent games.
   const recentQuery = useQuery({
@@ -140,14 +140,16 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
     enabled: detailActive,
   });
   const champions = championsQuery.data ?? [];
-  const list = matchups ? null : listQuery.data ?? null;
-  const matchupRoles = matchups ? matchupRolesQuery.data ?? null : null;
+  const list = useMemo(() => matchups ? null
+    : lane === "auto" ? (roleListsQuery.data ? autoList(roleListsQuery.data) : null)
+    : listQuery.data ?? null, [matchups, lane, roleListsQuery.data, listQuery.data]);
+  const matchupRoles = matchups ? roleListsQuery.data ?? null : null;
   const recent = recentQuery.data ?? [];
   const overview = overviewActive ? overviewQuery.data ?? null : null;
   const counters = overviewActive ? countersQuery.data ?? null : null;
   const detail = detailActive ? detailQuery.data ?? null : null;
   const loading = overviewActive && overviewQuery.isPending;
-  const error = [championsQuery.error, listQuery.error, overviewQuery.error, countersQuery.error, detailQuery.error]
+  const error = [championsQuery.error, listQuery.error, roleListsQuery.error, overviewQuery.error, countersQuery.error, detailQuery.error]
     .map(reason => reason ? String(reason) : "").find(Boolean) ?? "";
   const open = async (champion: ChampionOption | null, filter = lane, forTier = tier) => {
     const request = ++selectionRequest.current;
