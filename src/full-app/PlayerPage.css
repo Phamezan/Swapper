@@ -6,7 +6,7 @@
 .player-back { display: inline-flex; gap: 8px; align-items: center; align-self: flex-start; justify-self: start; color: var(--ui-text-2); background: transparent; border: 0; padding: 4px 0; font: inherit; font-size: var(--ui-label); cursor: pointer; }
 .player-head > .player-back { position: relative; z-index: 3; margin-bottom: 8px; }
 .player-back:hover { color: var(--ui-text-1); }
-.player-page button:focus-visible, .player-live-game button:focus-visible, .player-page [tabindex="0"]:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.player-page button:focus-visible, .player-live-game button:focus-visible, .player-page [tabindex="0"]:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
 /* Profiles sit on Swapper's static graphite ambient canvas (no champion splash bleed, no glass transparency). */
 .fa-frame[data-look] .dashboard-shell .dashboard-main:has(> :is(.player-page, .player-live-game)) {
@@ -135,9 +135,9 @@
 .player-queue-pills { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
 .player-queue-pills button { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none; }
 .player-queue-pills button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
-.player-queue-pills button[aria-pressed="true"] { border-color: transparent; background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
-.player-queue-pills button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
-.player-queue-pills button:disabled { cursor: default; color: var(--ui-text-disabled); font-weight: 450; }
+.player-queue-pills button[aria-pressed="true"] { border-color: transparent; background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.player-queue-pills button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.player-queue-pills button:disabled { cursor: default; color: var(--ui-text-3); font-weight: 450; }
 
 /* Champion filter combobox with autocomplete dropdown and ChampionIcon rows. */
 .player-champ-filter { position: relative; min-width: 184px; width: 212px; max-width: 100%; }
@@ -146,7 +146,7 @@
 .player-champ-filter.is-selected .player-champ-input-wrap { border-color: var(--ui-line-3); background: rgb(255 255 255 / .06); }
 .player-champ-dropdown { position: absolute; top: calc(100% + 6px); right: 0; left: auto; z-index: 30; min-width: 240px; width: 100%; max-width: min(260px, 100cqi); max-height: 288px; overflow-y: auto; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); box-shadow: var(--ui-elev-3); scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
 .player-champ-option { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 9px; border-radius: var(--ui-radius-xs); cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease); }
-.player-champ-option[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
+.player-champ-option[aria-selected="true"] { background: var(--ui-surface-3); box-shadow: inset 0 0 0 1px var(--ui-line-3); }
 .player-champ-option[data-picked="true"]:not([aria-selected="true"]) { background: var(--ui-hover); }
 .player-champ-option .champion-icon, .player-champ-option .champion-icon-fallback { flex: none; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); box-shadow: 0 0 0 1px var(--ui-line-2); }
 .player-champ-option-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }

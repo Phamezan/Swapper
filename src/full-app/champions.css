@@ -123,7 +123,7 @@
 /* Banner: short and wide. Splash art (wide) crops far less than square tiles. */
 .fa-duo-banner { position: relative; isolation: isolate; display: flex; align-items: flex-end; justify-content: space-between; container-type: inline-size; width: 100%; min-width: 300px; height: 76px; padding: 9px 14px; overflow: hidden; border: 1px solid var(--ui-line-2); border-radius: 10px; background: var(--ui-surface-0); box-shadow: inset 0 1px 0 rgb(255 255 255 / .04); transition: border-color var(--ui-fast) var(--ui-ease); }
 .fa-frame .champion-tools .fa-duo-table tbody tr:hover .fa-duo-banner { border-color: var(--ui-line-3); }
-.fa-duo-banner:has([aria-pressed="true"]) { border-color: var(--ui-brand-line); box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
+.fa-duo-banner:has([aria-pressed="true"]) { border-color: var(--ui-line-3); box-shadow: inset 0 0 0 1px var(--ui-line-3); }
 .fa-frame .champion-tools .fa-duo-half { position: absolute; z-index: 0; top: 0; bottom: 0; left: 0; width: 54%; padding: 0; border: 0; background: none; cursor: pointer; clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); }
 .fa-frame .champion-tools .fa-duo-half.is-support { left: auto; right: 0; clip-path: polygon(14% 0, 100% 0, 100% 100%, 0 100%); filter: drop-shadow(-2px 0 4px rgb(0 0 0 / .55)); }
 .fa-duo-art { display: block; width: 100%; height: 100%; }
@@ -132,8 +132,8 @@
 .fa-duo-half[aria-pressed="true"] .fa-duo-art img { filter: brightness(1.1) saturate(1.1); }
 .fa-duo-half:active .fa-duo-art img { transform: scale(.99); }
 .fa-frame .champion-tools .fa-duo-half:focus-visible { outline: none; }
-.fa-frame .champion-tools .fa-duo-filter button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
-.fa-duo-banner:has(.fa-duo-half:focus-visible) { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.fa-frame .champion-tools .fa-duo-filter button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.fa-duo-banner:has(.fa-duo-half:focus-visible) { outline: 0; box-shadow: var(--ui-focus); }
 
 /* Scrim sits over the art (z 1) and under the names (z 2): darkest only where
    the names sit, so faces stay clear. */
@@ -219,7 +219,7 @@
 .fa-opponent-options { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .fa-frame .champion-tools .fa-opponent-options h3 { margin: 0; }
 .fa-frame .fa-show-all { padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); color: var(--ui-text-2); font-size: var(--ui-label); cursor: pointer; }
-.fa-frame .fa-show-all[aria-pressed="true"] { border-color: var(--ui-line-3); background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .fa-show-all[aria-pressed="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .fa-champion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 12px; width: 100%; min-width: 0; justify-self: stretch; }
 .fa-frame .fa-champion-card { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 164px; padding: 12px; overflow: hidden; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-card); color: var(--ui-text-1); text-align: left; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease); }
 .fa-frame .fa-champion-card:hover { border-color: var(--ui-brand-line); }
@@ -466,10 +466,15 @@
   transition: none;
 }
 .cv-role-tabs button:hover:not(:disabled), .cv-segment button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
-.cv-role-tabs button[aria-pressed="true"], .cv-segment button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
-.cv-role-tabs button:focus-visible, .cv-segment button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
-.cv-role-tabs button:disabled, .cv-segment button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-disabled); font-weight: 450; }
+.cv-role-tabs button[aria-pressed="true"], .cv-segment button[aria-pressed="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.cv-role-tabs button:focus-visible, .cv-segment button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.cv-role-tabs button:disabled, .cv-segment button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-3); font-weight: 450; }
 .cv-role-tabs > .ink { display: none; }
+.cv-tier-head .cv-role-tabs { position: relative; display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; padding: 0; border: 0; border-bottom: 1px solid var(--ui-line-1); border-radius: 0; background: transparent; }
+.cv-tier-head .cv-role-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-height: 0; padding: 0 5px; border: 0; border-bottom: 0; border-radius: 0; background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.cv-tier-head .cv-role-tabs button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.cv-tier-head .cv-role-tabs button[aria-pressed="true"] { background: transparent; color: var(--ui-btn-primary-hover); font-weight: 650; }
+.cv-tier-head .cv-role-tabs > .ink { display: block; position: absolute; left: 0; bottom: 0; width: var(--ink-w, 0); height: 2px; background: var(--ui-btn-primary-hover); transform: translateX(var(--ink-x, 0)); pointer-events: none; }
 .cv-detail-tabs { display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; border-bottom: 1px solid var(--ui-line-1); }
 .cv-detail-tabs button {
   appearance: none;
@@ -495,7 +500,7 @@
 }
 .cv-detail-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .cv-detail-tabs button[aria-pressed="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
-.cv-detail-tabs button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+.cv-detail-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .cv-patch, .cv-back, .cv-duos-toggle {
   display: inline-flex;
   align-items: center;
@@ -511,7 +516,7 @@
 .cv-back { cursor: pointer; font-weight: 650 !important; }
 .cv-back:hover { border-color: var(--ui-line-3); }
 .cv-duos-toggle { cursor: pointer; }
-.cv-duos-toggle[aria-pressed="true"] { border-color: var(--ui-line-3); color: var(--ui-btn-primary-hover); background: var(--ui-brand-tint); font-weight: 650; }
+.cv-duos-toggle[aria-pressed="true"] { border-color: var(--ui-line-3); color: var(--ui-btn-primary-hover); background: var(--ui-surface-3); font-weight: 650; }
 .cv-search { width: clamp(155px, 20cqi, 255px); }
 .cv-spotlight { display: grid; gap: 11px; }
 .cv-spotlight > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -601,7 +606,7 @@
 .cv-tier-table th button { background: none; padding: 0; border: 0; color: inherit; cursor: pointer; }
 .cv-tier-table th button:hover, .cv-tier-table th[aria-sort]:focus-within { color: var(--ui-text-1); }
 .cv-tier-table tbody tr { height: 50px; border-top: 1px solid var(--cv-line); cursor: pointer; }
-.cv-tier-table tbody tr:is(:hover, :focus-within) { background: var(--ui-surface-3); box-shadow: inset 2px 0 var(--ui-brand); }
+.cv-tier-table tbody tr:is(:hover, :focus-within) { background: var(--ui-surface-3); box-shadow: inset 2px 0 var(--ui-text-1); }
 .cv-tier-table th.cv-col-rank { width: 7%; }
 .cv-tier-table th.cv-col-champ { width: 22%; }
 .cv-tier-table th.cv-col-tier { width: 7%; }

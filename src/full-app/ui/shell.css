@@ -42,8 +42,8 @@
 .game-switch .game-emblem-mark { width: 20px; height: 20px; object-fit: contain; opacity: .6; transition: none; }
 .game-switch button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .game-switch button:hover .game-emblem-mark { opacity: .85; }
-.game-switch button[aria-checked="true"] { border-color: transparent; background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
-.game-switch button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+.game-switch button[aria-checked="true"] { border-color: transparent; background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.game-switch button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .game-switch button[aria-checked="true"] .game-emblem-mark { opacity: 1; }
 .game-switch button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .game-switch button:active { transform: none; } }
@@ -91,7 +91,7 @@
 .picker-tier { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-2); font-weight: 500; white-space: nowrap; }
 .picker-tier > :is(.rank-crest, .rank-crest-fallback) { flex: none; }
 .picker-row:hover:not(:disabled) { background: var(--ui-surface-hover); }
-.picker-row:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -3px; background: var(--ui-surface-hover); }
+.picker-row:focus-visible { outline: 0; box-shadow: var(--ui-focus); background: var(--ui-surface-hover); }
 .picker-row.is-current { background: rgb(255 255 255 / .025); }
 .picker-row.is-current:disabled { opacity: 1; }
 .picker-row:disabled { cursor: default; }
@@ -103,7 +103,7 @@
 /* Icon-only client action in the current row's action column; the Tooltip names it. */
 .picker-restart { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-text-2); cursor: pointer; translate: 0 -50%; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
 .picker-restart:hover:not(:disabled) { background: var(--ui-press); color: var(--ui-text-1); }
-.picker-restart:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; color: var(--ui-brand); }
+.picker-restart:focus-visible { outline: 0; box-shadow: var(--ui-focus); color: var(--ui-text-1); }
 .picker-restart:disabled { cursor: default; opacity: .5; }
 
 /* ---------- League Client isn't responding: a neutral banner with a warning edge ---------- */
@@ -111,7 +111,7 @@
 .podium-status::before { content: ""; position: absolute; inset: -1px auto -1px -1px; width: 3px; border-radius: var(--ui-radius-sm) 0 0 var(--ui-radius-sm); background: var(--ui-warn); }
 .podium-status button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: rgb(255 255 255 / .05); color: var(--ui-text-1); font: inherit; font-weight: 600; cursor: pointer; }
 .podium-status button:hover:not(:disabled) { border-color: var(--ui-line-3); background: var(--ui-surface-hover); }
-.podium-status button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.podium-status button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .podium-status button:disabled { cursor: default; opacity: .5; }
 
 /* ---------- Restart confirmation ---------- */
@@ -126,7 +126,7 @@
 .picker-foot > button:first-child { flex: 1; }
 .picker-foot > .picker-info { flex: none; justify-content: center; width: 36px; padding: 0; color: var(--ui-text-3); }
 .picker-foot > button:is(:hover, :focus-visible):not(:disabled) { background: var(--ui-press); color: var(--ui-text-1); }
-.picker-foot > button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.picker-foot > button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .picker-foot > button:disabled { cursor: default; opacity: .5; }
 .fa-frame :is(.fa-primary, .fa-secondary).is-compact { min-height: 32px; padding: 5px 14px; }
 

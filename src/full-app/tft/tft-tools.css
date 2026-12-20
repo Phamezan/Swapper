@@ -34,7 +34,7 @@
 }
 .tool-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .tool-tabs button[aria-selected="true"] { background: transparent; color: var(--ui-btn-primary-hover); border-bottom-color: var(--ui-btn-primary-hover); font-weight: 650; }
-.tool-tabs button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; box-shadow: none; }
+.tool-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .tft-tools [data-augment-tier="1"] { color: var(--ui-tft-silver); }
 .tft-tools [data-augment-tier="2"] { color: var(--ui-gold); }
 
@@ -104,8 +104,8 @@
 .tool-table tr > :first-child { text-align: left; padding-left: 13px; }
 .tool-table tr > :last-child { text-align: right; padding-right: 13px; }
 .tool-table tbody tr:last-child > * { border-bottom: 0; }
-.tool-table tr[data-selected="true"] > * { background: var(--ui-brand-tint); }
-.tool-table tr[data-selected="true"] > :first-child { box-shadow: inset 2px 0 var(--ui-brand); }
+.tool-table tr[data-selected="true"] > * { background: var(--ui-surface-3); }
+.tool-table tr[data-selected="true"] > :first-child { box-shadow: inset 2px 0 var(--ui-text-1); }
 .tool-table tr[data-selected="true"] > td[data-cost] { color: var(--ui-text-1); }
 .tool-code-tiers { display: inline-flex; gap: 3px; align-items: center; }
 .tool-code-legend, .tool-code-sequence ol {
@@ -278,8 +278,8 @@
   color: var(--ui-text-1); font-size: 13px; font-weight: 750;
 }
 .tool-level-badge::before { content: ""; position: absolute; z-index: -1; inset: 1px; clip-path: var(--tool-hex); background: var(--ui-surface-2); }
-.tool-level-badge[data-active="true"] { background: var(--ui-brand); color: var(--ui-brand); }
-.tool-level-badge[data-active="true"]::before { background: color-mix(in srgb, var(--ui-brand) 12%, var(--ui-surface-2)); }
+.tool-level-badge[data-active="true"] { background: var(--ui-surface-3); color: var(--ui-text-1); }
+.tool-level-badge[data-active="true"]::before { background: var(--ui-surface-2); }
 .tool-pool :is(th,td) { height: 46px; }
 .tool-pool th:first-child { width: 15%; }
 .tool-pool th:nth-child(5) { width: 36%; }
@@ -296,7 +296,7 @@
 .tool-xp li { display: grid; align-content: start; justify-items: center; gap: 7px; font-size: 12px; text-align: center; color: var(--ui-text-2); }
 .tool-xp small { font-size: 12px; }
 .tool-xp strong { font-size: 16px; color: var(--ui-text-1); }
-.tool-xp li[data-active="true"] strong { color: var(--ui-brand); }
+.tool-xp li[data-active="true"] strong { color: var(--ui-text-1); }
 
 .tft-tools [data-cost="1"] { --tool-cost-tone: var(--ui-tft-cost-1); }
 .tft-tools [data-cost="2"] { --tool-cost-tone: var(--ui-tft-cost-2); }
@@ -450,7 +450,7 @@
 .enc-item { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .enc-card { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 8px; border: 1px solid var(--ui-line-1); border-radius: 7px; background: var(--ui-surface-2); color: var(--ui-text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .enc-card:hover { border-color: var(--ui-line-3); background: var(--ui-surface-3); }
-.enc-card[aria-pressed="true"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); }
+.enc-card[aria-pressed="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-3); }
 .enc-card img { flex: none; width: 32px; height: 36px; }
 .enc-note { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--ui-line-2); border-left: 2px solid var(--ui-brand-line); border-radius: var(--ui-radius-sm); background: var(--ui-surface-1); }
 .enc-note p { margin: 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -489,7 +489,7 @@
 .tool-recipe button { width: 100%; height: 100%; padding: 2px; border-radius: 3px; }
 .tool-recipe button img { width: 38px; height: 38px; }
 .tool-recipe td[data-cross="true"] { background: color-mix(in srgb, var(--ui-brand) 7%, var(--ui-surface-1)); }
-.tool-recipe td:has([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--ui-brand-line); background: var(--ui-brand-tint); }
+.tool-recipe td:has([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--ui-line-3); background: var(--ui-surface-3); }
 .tool-formula { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
 .tool-formula strong { margin-right: auto; font-size: 15px; }
 .tool-formula span { display: inline-flex; align-items: center; gap: 7px; color: var(--ui-text-2); font-size: 13px; }
@@ -585,7 +585,7 @@
 .tool-odds-unit-btn { flex: none; width: 40px; height: 40px; padding: 2px; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); overflow: hidden; cursor: pointer; transition: transform 140ms var(--ui-ease), border-color 120ms ease, box-shadow 120ms ease; }
 .tool-odds-unit-btn .tft-art { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
 .tool-odds-unit-btn:hover { border-color: var(--ui-text-2); }
-.tool-odds-unit-btn[aria-pressed="true"] { border-color: var(--ui-brand); box-shadow: 0 0 0 1px var(--ui-brand-line); }
+.tool-odds-unit-btn[aria-pressed="true"] { border-color: var(--ui-text-1); box-shadow: 0 0 0 1px var(--ui-line-3); }
 .tool-odds-unit-btn:active { transform: scale(.97); }
 .fa-frame .tool-target-picker.fa-picker { flex: none; width: min(220px, 100%); min-height: 36px; padding: 4px 10px 4px 6px; gap: 7px; border-radius: var(--ui-radius-xs); font-size: 13px; }
 .tool-target-picker .tft-art, .tool-level-picker .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; object-fit: cover; }

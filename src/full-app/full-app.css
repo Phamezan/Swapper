@@ -114,7 +114,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .md-header.is-loss { --ui-card-accent: var(--ui-loss); }
 .fa-frame[data-look] .cs-build-grid { --ui-card-accent: var(--ui-brand); }
 .fa-frame[data-look] .dashboard-shell .cs-build-list { box-shadow: var(--ui-inner-hi); }
-.fa-frame[data-look] .dashboard-shell .cs-build-entries > button[aria-pressed="true"] { border-color: var(--ui-brand-line); box-shadow: inset 2px 0 var(--ui-brand); }
+.fa-frame[data-look] .dashboard-shell .cs-build-entries > button[aria-pressed="true"] { border-color: var(--ui-line-3); box-shadow: inset 2px 0 var(--ui-text-1); }
 .fa-frame[data-look] .dashboard-shell .champion-hero .fa-seg { background: var(--ui-control-on-art); }
 .fa-frame[data-look] .dashboard-shell .role-strip > .is-empty { opacity: 1; }
 .fa-frame[data-look] .dashboard-shell .role-strip > .is-empty :is(svg, img) { opacity: .4; }
@@ -167,7 +167,8 @@ body { background: var(--ui-surface-0); }
 .fa-frame .sidebar nav button[aria-current="page"]:hover { background: transparent; color: var(--ui-brand); }
 .fa-frame .sidebar nav button[aria-current="page"] { color: var(--ui-brand); background: transparent; font-weight: 600; }
 .fa-frame .fa-settings-tabs .settings-tab[aria-selected="true"] { color: var(--ui-text-1); background: transparent; font-weight: 600; }
-.fa-frame .fa-settings-tabs .settings-tab[aria-selected="true"] > .nav-item-label { text-decoration: underline 2px var(--ui-brand); text-underline-offset: .42em; }
+.fa-frame .fa-settings-tabs .settings-tab[aria-selected="true"] > .nav-item-label { text-decoration: underline 2px var(--ui-btn-primary-hover); text-underline-offset: .42em; }
+.fa-frame .fa-settings-tabs .settings-tab:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
 .fa-frame .full-app-embedded { background: transparent; }
 .dashboard-shell { position: relative; }
@@ -220,9 +221,9 @@ body { background: var(--ui-surface-0); }
 .fa-frame .fa-seg { display: inline-flex; align-items: center; white-space: nowrap; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); backdrop-filter: none; box-shadow: none; }
 .fa-frame .fa-seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; transition: none; }
 .fa-frame .fa-seg button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
-.fa-frame .fa-seg button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
-.fa-frame .fa-seg button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
-.fa-frame .fa-seg button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-disabled); font-weight: 450; }
+.fa-frame .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .fa-seg button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.fa-frame .fa-seg button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-3); font-weight: 450; }
 .fa-frame .search-pill { height: 36px; }
 .fa-frame .tool-bar { gap: 12px; }
 .fa-frame .versus { padding: 0 2px; color: var(--fa-gold); font-weight: 800; letter-spacing: .08em; }
@@ -358,7 +359,7 @@ body { background: var(--ui-surface-0); }
 .fa-build-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .fa-frame .fa-build-tabs > button { display: flex; align-items: center; gap: 12px; flex: 0 1 290px; min-width: 0; padding: 12px 16px; border: 1px solid var(--fa-line); border-bottom: 0; border-radius: var(--fa-radius) 13px 0 0; background: rgb(25 25 29 / .55); color: var(--text-primary); text-align: left; }
 .fa-frame .fa-build-tabs > button:hover { background: var(--fa-panel); }
-.fa-frame .fa-build-tabs > button[aria-pressed="true"] { border-color: var(--fa-line-2); background: linear-gradient(180deg, var(--fa-raised), var(--fa-panel)); box-shadow: inset 0 3px var(--fa-you); }
+.fa-frame .fa-build-tabs > button[aria-pressed="true"] { border-color: var(--ui-line-2); background: var(--ui-surface-3); box-shadow: inset 0 3px var(--ui-text-1); }
 .fa-build-tabs strong { display: block; font-size: 15px; }
 .fa-build-tabs small { display: block; margin-top: 2px; font-size: 12px; }
 .fa-build-tabs b { margin-left: auto; padding: 4px 9px; border-radius: 8px; background: rgb(95 214 185 / .12); color: var(--fa-win); font-size: 15px; font-weight: 750; }
@@ -411,7 +412,7 @@ body { background: var(--ui-surface-0); }
 .fa-pro-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
 .fa-frame .fa-pro-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--fa-line-2); border-radius: 12px; background: var(--fa-card-bg); color: var(--text-primary); text-align: left; }
 .fa-frame .fa-pro-card:hover { border-color: var(--fa-line-3); }
-.fa-pro-card[aria-pressed="true"] { border-color: var(--fa-you) !important; }
+.fa-pro-card[aria-pressed="true"] { border-color: var(--ui-line-3) !important; }
 .fa-pro-card > span { font-size: 12px; color: var(--text-secondary); }
 .fa-pro-card .fa-item-line img { width: 26px; height: 26px; }
 
@@ -455,7 +456,7 @@ body { background: var(--ui-surface-0); }
 .fa-account-card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; padding: 14px; border-radius: var(--ui-radius-sm); }
 .fa-frame[data-look] .dashboard-shell .fa-account-card { border-color: var(--ui-line-2); }
 .fa-frame[data-look] .dashboard-shell .fa-account-grid:not(.is-editing) .fa-account-card:not(.is-active):hover { border-color: var(--ui-line-3); }
-.fa-frame[data-look] .dashboard-shell .fa-account-card.is-active { border-color: var(--ui-line-2); box-shadow: var(--ui-elev-1), inset 0 2px 0 var(--ui-brand); }
+.fa-frame[data-look] .dashboard-shell .fa-account-card.is-active { border-color: var(--ui-line-2); box-shadow: var(--ui-elev-1), inset 0 2px 0 var(--ui-text-1); }
 .fa-account-wash {
   position: absolute; z-index: -1; inset: 0 0 auto; width: 100%; height: 110px; object-fit: cover; object-position: center 45%;
   opacity: .14; filter: blur(16px); mask-image: linear-gradient(#000, transparent); pointer-events: none;
@@ -484,7 +485,7 @@ body { background: var(--ui-surface-0); }
 .fa-account-state.is-switching { border-color: var(--ui-brand-line); color: var(--ui-brand); }
 .fa-account-well { display: flex; align-items: center; gap: 12px; margin-bottom: auto; padding: 10px; border: 1px solid var(--ui-line-1); border-radius: 6px; background: var(--ui-well-deep); }
 .fa-account-well > img, .fa-account-well .fa-account-initial { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid var(--ui-line-2); border-radius: 6px; background: var(--ui-surface-3); font-size: 18px; font-weight: 700; object-fit: cover; }
-.fa-account-card.is-active .fa-account-well > img, .fa-account-card.is-active .fa-account-well .fa-account-initial { border-color: var(--ui-brand-line); }
+.fa-account-card.is-active .fa-account-well > img, .fa-account-card.is-active .fa-account-well .fa-account-initial { border-color: var(--ui-line-3); }
 .fa-account-copy { min-width: 0; flex: 1; }
 .fa-account-copy h2 { overflow: hidden; font-size: var(--ui-body); font-weight: 650; letter-spacing: -.015em; white-space: nowrap; text-overflow: ellipsis; }
 .fa-account-copy p { overflow: hidden; margin-top: 2px; font-size: var(--ui-caption); white-space: nowrap; text-overflow: ellipsis; }
@@ -634,7 +635,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame .title-search kbd, .palette kbd { font-size: var(--ui-caption); }
 .palette li { font-size: var(--ui-body); }
 .palette li small { font-size: var(--ui-caption); }
-.palette li[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px rgb(197 227 158 / .22); }
+.palette li[aria-selected="true"] { background: var(--ui-surface-3); box-shadow: inset 0 0 0 1px var(--ui-line-3); }
 .palette-page-dot { background: var(--ui-brand-tint) !important; box-shadow: inset 0 0 0 1px rgb(197 227 158 / .3); }
 
 /* ---------- Revision 3: Settings (quiet tab list, sentence-case labels, readable rows) ---------- */
@@ -707,7 +708,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame .fa-rune-page .fa-rune-row > button > * { display: block; width: 100%; height: 100%; }
 /* The rank grid's options set their own background, so they need their own hover and selected states. */
 .fa-picker-popover.is-grid .fa-picker-option:hover:not(:disabled) { background: rgb(255 255 255 / .1); border-color: var(--ui-line-3); }
-.fa-picker-popover.is-grid .fa-picker-option[aria-pressed="true"] { background: var(--ui-brand-tint); border-color: var(--ui-brand-line); }
+.fa-picker-popover.is-grid .fa-picker-option[aria-pressed="true"] { background: var(--ui-surface-3); border-color: var(--ui-line-3); }
 
 .fa-frame button.fa-picker.fa-rank-trigger {
   position: relative;
