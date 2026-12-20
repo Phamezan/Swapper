@@ -14,11 +14,145 @@ import * as runesPanelModel from "../runes/runesPanelModel.ts";
 import * as patchDisplay from "../patchDisplay.ts";
 import * as scoutDraft from "./ranked5s/draft.ts";
 import { fixtureView, fixtureDraft } from "./champ-select-fixtures.ts";
-import * as championsCache from "./championsCache.ts";
 import * as playerModel from "./playerModel.ts";
+
+// Minimal in-memory TanStack Query stand-in for the deterministic hook harness.
+function reactQuery(hooks, cache) {
+  const hash = key => JSON.stringify(key);
+  const useQuery = options => {
+    const key = hash(options.queryKey);
+    const enabled = options.enabled !== false;
+    const ref = hooks.useRef(null);
+    const [, force] = hooks.useState(0);
+    const bump = () => force(value => value + 1);
+    if (!ref.current || ref.current.key !== key || ref.current.enabled !== enabled) {
+      ref.current = {
+        key, enabled, status: enabled && cache.has(key) ? "success" : "pending",
+        data: enabled ? cache.get(key) : undefined, error: undefined, fetching: enabled && !cache.has(key),
+      };
+    }
+    const state = ref.current;
+    hooks.useEffect(() => {
+      if (!enabled) return;
+      if (cache.has(key)) { state.status = "success"; state.data = cache.get(key); state.error = undefined; state.fetching = false; return; }
+      let active = true;
+      state.fetching = true;
+      Promise.resolve().then(() => options.queryFn()).then(data => {
+        cache.set(key, data);
+        if (!active || ref.current !== state) return;
+        state.status = "success"; state.data = data; state.error = undefined; state.fetching = false; bump();
+      }, error => {
+        if (!active || ref.current !== state) return;
+        state.status = "error"; state.error = error; state.fetching = false; bump();
+      });
+      return () => { active = false; };
+    }, [key, enabled]);
+    const refetch = () => {
+      cache.delete(key);
+      ref.current = { key, enabled, status: "pending", data: undefined, error: undefined, fetching: true };
+      const next = ref.current;
+      bump();
+      return Promise.resolve().then(() => options.queryFn()).then(data => {
+        cache.set(key, data);
+        if (ref.current === next) { next.status = "success"; next.data = data; next.error = undefined; next.fetching = false; bump(); }
+        return data;
+      }, error => {
+        if (ref.current === next) { next.status = "error"; next.error = error; next.fetching = false; bump(); }
+        return undefined;
+      });
+    };
+    return {
+      data: enabled ? state.data : undefined, error: enabled ? state.error : undefined,
+      isPending: enabled && state.status === "pending", isFetching: enabled && state.fetching,
+      isError: enabled && state.status === "error", refetch,
+    };
+  };
+  const useInfiniteQuery = options => {
+    const key = hash(options.queryKey);
+    const enabled = options.enabled !== false;
+    const ref = hooks.useRef(null);
+    const [, force] = hooks.useState(0);
+    const bump = () => force(value => value + 1);
+    if (!ref.current || ref.current.key !== key) ref.current = { key, pages: [], started: false, fetching: enabled, pending: enabled, error: undefined };
+    const state = ref.current;
+    const load = pageParam => Promise.resolve().then(() => options.queryFn({ pageParam })).then(value => { state.error = undefined; return value; });
+    hooks.useEffect(() => {
+      if (!enabled || state.started) return;
+      state.started = true; state.fetching = true; state.pending = true;
+      let active = true;
+      load(options.initialPageParam).then(value => {
+        if (!active || ref.current !== state) return;
+        state.pages = [value]; state.fetching = false; state.pending = false; bump();
+      }, error => {
+        if (!active || ref.current !== state) return;
+        state.error = error; state.fetching = false; state.pending = false; bump();
+      });
+      return () => { active = false; };
+    }, [key, enabled]);
+    const data = state.pages.length ? { pages: state.pages } : undefined;
+    const hasNextPage = state.pages.length > 0 && options.getNextPageParam(state.pages[state.pages.length - 1], state.pages) !== undefined;
+    const fetchNextPage = () => {
+      if (state.fetching) return Promise.resolve({ isError: false, data });
+      const pageParam = state.pages.length ? options.getNextPageParam(state.pages[state.pages.length - 1], state.pages) : undefined;
+      if (pageParam === undefined) return Promise.resolve({ isError: false, data });
+      state.fetching = true; bump();
+      return load(pageParam).then(value => {
+        if (ref.current === state) { state.pages = [...state.pages, value]; state.fetching = false; state.pending = false; bump(); }
+        return { isError: false, data: { pages: state.pages } };
+      }, error => {
+        if (ref.current === state) { state.error = error; state.fetching = false; bump(); }
+        return { isError: true, error, data: { pages: state.pages } };
+      });
+    };
+    const refetch = () => {
+      state.pages = []; state.started = false; state.error = undefined; state.pending = enabled; state.fetching = enabled;
+      bump();
+      if (!enabled) return Promise.resolve({ isError: false, data: undefined });
+      state.started = true;
+      return load(options.initialPageParam).then(value => {
+        if (ref.current === state) { state.pages = [value]; state.fetching = false; state.pending = false; bump(); }
+        return { isError: false, data: { pages: state.pages } };
+      }, error => {
+        if (ref.current === state) { state.error = error; state.fetching = false; state.pending = false; bump(); }
+        return { isError: true, error };
+      });
+    };
+    return {
+      data, error: state.error, isFetching: enabled && state.fetching,
+      isFetchingNextPage: enabled && state.fetching && state.pages.length > 0,
+      isPending: enabled && state.pending && !state.pages.length,
+      isError: enabled && Boolean(state.error),
+      isFetchNextPageError: enabled && Boolean(state.error) && state.pages.length > 0,
+      hasNextPage, fetchNextPage, refetch,
+    };
+  };
+  const client = {
+    getQueryData: key => cache.get(hash(key)),
+    setQueryData: (key, data) => { cache.set(hash(key), data); },
+    fetchQuery: async ({ queryKey, queryFn }) => {
+      const key = hash(queryKey);
+      if (cache.has(key)) return cache.get(key);
+      const data = await queryFn();
+      cache.set(key, data);
+      return data;
+    },
+    prefetchQuery: async ({ queryKey, queryFn }) => {
+      const key = hash(queryKey);
+      if (cache.has(key)) return;
+      try { cache.set(key, await queryFn()); } catch { /* prefetch never throws */ }
+    },
+    invalidateQueries: async ({ queryKey } = {}) => {
+      if (queryKey === undefined) { cache.clear(); return; }
+      const prefix = hash(queryKey).slice(0, -1);
+      for (const key of [...cache.keys()]) if (key === hash(queryKey) || key.startsWith(`${prefix},`)) cache.delete(key);
+    },
+  };
+  return { useQuery, useInfiniteQuery, useQueryClient: () => client };
+}
 
 // Execute the actual components with deterministic hooks and command/event boundaries.
 function harness(file, exportName, commands = {}, visibility = "visible", environment = {}) {
+  const queryCache = environment.queryCache ?? new Map();
   const states = [], effects = [], memos = [], handlers = new Map(), timers = new Map();
   const calls = [];
   let cursor = 0, pending = [], result, props, nextTimer = 0;
@@ -86,6 +220,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
       motion: new Proxy({}, { get: (_, tag) => String(tag) }),
     },
     "@tauri-apps/api/core": { invoke, isTauri: () => true },
+    "@tanstack/react-query": reactQuery(hooks, queryCache),
     "./AmbientArt": { useAmbientChampion: () => {} },
     "./LiveGameModel": liveGameModel,
     "./Picker": { ROLES: [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bot"], ["support", "Support"]] },
@@ -133,7 +268,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
   const exports = load(file);
   const render = value => { props = value ?? props; cursor = 0; result = exports[exportName](props); pending.splice(0).forEach(fn => fn()); return result; };
   return {
-    render, calls, timers, document,
+    render, calls, timers, document, queryCache,
     async flush() { for (let i = 0; i < 8; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } return result; },
     async emit(name, payload) { handlers.get(name)?.({ payload }); return this.flush(); },
     async visible(value) { document.visibilityState = value; handlers.get("visibilitychange")?.(); return this.flush(); },
@@ -812,12 +947,44 @@ test("pro and OTP rows load collapsed with the pro's team and a full skill matri
   assert.equal(cells.filter(cell => cell.props["data-filled"]).length, 18);
 });
 
+test("a failed pro builds next page retries the failed page instead of replaying loaded pages", async () => {
+  const match = {
+    matchId: 1, region: "KR", proName: "Faker", team: "T1", league: "LCK", otp: false, win: false, playedAgo: "1d ago", patch: "16.23",
+    keystone: 8112, primaryPageId: 8100, secondaryPageId: 8300, primaryRunes: [], secondaryRunes: [], shards: [], kills: 1, deaths: 2, assists: 3,
+    spells: [4, 14], finalItems: [], completedItems: [], itemPath: [], skillOrder: [],
+  };
+  const pages = [];
+  let failOnce = true;
+  const h = harness("./ChampionProBuilds.tsx", "ChampionProBuilds", { get_pro_builds: ({ page }) => {
+    pages.push(page);
+    if (page === 2 && failOnce) { failOnce = false; throw new Error("offline"); }
+    return { matches: [match], hasMore: page === 1, stale: false, unavailable: false, page };
+  } }, "visible", {
+    modules: {
+      "./ChampionBuildParts": { runeNames: () => new Map(), spellName: () => "", SkillPriority: "skill-priority", ChampionSkill: "skill" },
+      "./PlayerPhoto": { usePlayerPhoto: () => null }, "../runes/TeamLogo": { TeamLogo: "team-logo" },
+      "./champ-select-pro": { mergeProPage: (_, next) => next },
+    },
+  });
+  h.render({ championId: 7, lane: "mid", champions: [], abilities: [], catalog: null });
+  await h.flush();
+  assert.deepEqual(pages, [1, 1]);
+  const more = () => nodes(h.tree()).filter(node => node.type === "button").find(node => /More Pro builds|Retry Pro builds/.test(textOf(node)));
+  more().props.onClick();
+  await h.flush();
+  assert.deepEqual(pages, [1, 1, 2], "the first next-page request fails");
+  assert.match(textOf(more()), /Retry Pro builds/);
+  more().props.onClick();
+  await h.flush();
+  assert.deepEqual(pages, [1, 1, 2, 2], "the failed page is retried, not page 1");
+  assert.match(textOf(more()), /More Pro builds/);
+});
+
 const tierRow = (championId, name, games) => ({ championId, name, tier: "S", winPct: 52, pickPct: 8, banPct: 4, games });
 const counterView = (championId, beats) => ({ championId, championName: "", position: "top", bestInto: [], beats, unavailable: false, stale: false, updatedAt: null });
 const counterRow = (championId, name, delta) => ({ championId, name, winPct: 50 + delta, delta, games: 900, lowSample: false });
 
 test("returning to the tier list renders cached rows and fetched counters at once without new IPC", async () => {
-  championsCache.clearChampionsCache();
   const lists = { top: [tierRow(266, "Aatrox", 900)], jungle: [tierRow(64, "Lee Sin", 800)], mid: [tierRow(103, "Ahri", 700)], adc: [tierRow(222, "Jinx", 600)], support: [tierRow(412, "Thresh", 500)] };
   const counters = counterView(266, [counterRow(24, "Jax", -3)]);
   const commands = {
@@ -825,8 +992,8 @@ test("returning to the tier list renders cached rows and fetched counters at onc
     get_tier_list: ({ position }) => ({ rows: lists[position], unavailable: false, stale: false, updatedAt: null }),
     full_app_matchups: counters,
   };
-  const environment = { modules: {
-    "./championsCache": championsCache, "./art": { useChampionArt: () => null }, "./useMatchupGuide": { useMatchupGuide: () => ({}) },
+  const environment = { queryCache: new Map(), modules: {
+    "./art": { useChampionArt: () => null }, "./useMatchupGuide": { useMatchupGuide: () => ({}) },
     "./ChampionTierList": { ChampionTierList: "tier-list" }, "./MatchupTabs": { MatchupTabs: "matchup-tabs", useSlidingInk: () => () => {} },
   } };
   const props = { matchups: false, onSelectionChange() {} };
@@ -837,21 +1004,21 @@ test("returning to the tier list renders cached rows and fetched counters at onc
   assert.equal(await loaded.loadCounters(266, "top", "emerald_plus"), counters);
   assert.equal(first.calls.filter(call => call.name === "get_tier_list").length, 5);
 
-  // Switching pages unmounts Champions; the next mount renders from the session cache.
+  // Switching pages unmounts Champions; the next mount renders from the query cache.
   const second = harness("./Champions.tsx", "default", commands, "visible", environment);
   const remounted = second.render(props).props;
   assert.deepEqual(remounted.list.rows, loaded.list.rows, "no skeleton on return");
-  assert.equal(await remounted.loadCounters(266, "top", "emerald_plus"), counters);
   await second.flush();
   assert.deepEqual(second.calls, []);
 });
 
-test("tier list counters fetched this session render at once without queuing again", async () => {
-  championsCache.clearChampionsCache();
-  await championsCache.counterViews.load(championsCache.championKey(266, "top", "emerald_plus"),
-    async () => counterView(266, [counterRow(24, "Jax", -3), counterRow(122, "Darius", -1), counterRow(86, "Garen", 2)]));
+test("tier list counters already in the query cache render at once without queuing again", async () => {
+  const queryCache = new Map();
+  queryCache.set(JSON.stringify(["full_app_matchups", 266, "top", "emerald_plus"]),
+    counterView(266, [counterRow(24, "Jax", -3), counterRow(122, "Darius", -1), counterRow(86, "Garen", 2)]));
   const h = harness("./ChampionTierList.tsx", "TierCounters", {}, "visible", {
-    modules: { "./championsCache": championsCache, "./MatchupStrip": {}, "./NearViewport": {}, "./ui/Tooltip": { Tooltip: "tooltip" }, "./ui/States": {}, "../runes/CachedBadge": {} },
+    queryCache,
+    modules: { "./MatchupStrip": {}, "./NearViewport": {}, "./ui/Tooltip": { Tooltip: "tooltip" }, "./ui/States": {}, "../runes/CachedBadge": {} },
   });
   const queued = [];
   const tree = h.render({ id: 266, role: "top", tier: "emerald_plus", enqueue: job => { queued.push(job); return () => {}; },
@@ -859,23 +1026,6 @@ test("tier list counters fetched this session render at once without queuing aga
   assert.deepEqual(tree.map(node => node.props.label.split(":")[0]), ["Jax", "Darius"]);
   await h.flush();
   assert.deepEqual(queued, []);
-
-  championsCache.clearChampionsCache();
-  assert.equal(championsCache.counterViews.peek(championsCache.championKey(266, "top", "emerald_plus")), undefined);
-});
-
-test("the champions session cache never keeps failed or unavailable results", async () => {
-  championsCache.clearChampionsCache();
-  await assert.rejects(championsCache.tierLists.load("top|gold", async () => { throw new Error("offline"); }));
-  assert.equal(championsCache.tierLists.peek("top|gold"), undefined);
-  await championsCache.tierLists.load("mid|gold", async () => ({ rows: [], unavailable: true, stale: false, updatedAt: null }));
-  assert.equal(championsCache.tierLists.peek("mid|gold"), undefined);
-  let loads = 0;
-  const load = async () => { loads++; return { rows: [], unavailable: false, stale: false, updatedAt: null }; };
-  await Promise.all([championsCache.tierLists.load("adc|gold", load), championsCache.tierLists.load("adc|gold", load)]);
-  assert.equal(loads, 1, "concurrent loads share one request");
-  assert.ok(championsCache.tierLists.peek("adc|gold"));
-  championsCache.clearChampionsCache();
 });
 
 const livePlayer = (key, side, overrides = {}) => ({

@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, ChevronDown } from "@/components/icons/lucide";
 import { CachedBadge } from "../runes/CachedBadge";
@@ -15,32 +16,34 @@ import { Slot } from "./ui/Slot";
 import { Notice, Skeleton } from "./ui/States";
 
 type Kind = "All" | "Pro" | "OTP";
-type Feed = { page: number; view: ProBuildsView | null; pending: boolean; error: boolean };
 const kinds = ["Pro", "OTP"] as const;
-const initialFeed: Feed = { page: 1, view: null, pending: true, error: false };
 const matchKey = (match: ProBuild) => `${match.region}-${match.matchId}`;
 
 function useProFeed(championId: number, lane: string, isOtp: boolean) {
-  const [feed, setFeed] = useState<Feed>(initialFeed);
-  const { page, pending } = feed;
-  useEffect(() => {
-    if (!pending) return;
-    let active = true;
-    void invoke<ProBuildsView>("get_pro_builds", { championId, position: lane, page, isOtp }).then(view => {
-      if (!active) return;
-      if (view.unavailable) {
-        setFeed(current => ({ ...current, pending: false, error: true }));
-        return;
-      }
-      setFeed(current => ({ page, view: mergeProPage(current.view, view), pending: false, error: false }));
-    }).catch(() => { if (active) setFeed(current => ({ ...current, pending: false, error: true })); });
-    return () => { active = false; };
-  }, [championId, lane, isOtp, page, pending]);
+  const query = useInfiniteQuery({
+    queryKey: ["get_pro_builds", championId, lane, isOtp],
+    queryFn: async ({ pageParam }) => {
+      const view = await invoke<ProBuildsView>("get_pro_builds", { championId, position: lane, page: pageParam, isOtp });
+      if (view.unavailable) throw new Error(view.message || "Pro builds are unavailable. Try again shortly.");
+      return view;
+    },
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => last.hasMore ? pages.length + 1 : undefined,
+  });
+  const view = useMemo(() => query.data
+    ? query.data.pages.reduce<ProBuildsView | null>((merged, page) => mergeProPage(merged, page), null)
+    : null, [query.data]);
   return {
-    ...feed,
-    loadMore: () => setFeed(current => current.pending ? current : {
-      ...current, page: current.page + Number(!current.error), pending: true,
-    }),
+    page: view?.page ?? 1,
+    view,
+    pending: query.isFetching,
+    error: query.isError || query.isFetchNextPageError,
+    loadMore: () => {
+      if (query.isFetching) return;
+      if (query.isFetchNextPageError) void query.fetchNextPage();
+      else if (query.isError) void query.refetch();
+      else if (query.hasNextPage) void query.fetchNextPage();
+    },
   };
 }
 

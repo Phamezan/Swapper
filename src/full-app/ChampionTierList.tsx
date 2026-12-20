@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "@/components/icons/lucide";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { CachedBadge } from "../runes/CachedBadge";
-import { fmtPct, fmtDelta, type ChampionCountersView, type ChampionOption, type CounterRow, type TierListView, type TierRow } from "../runes/types";
+import { fmtPct, fmtDelta, type ChampionCountersView, type ChampionOption, type TierListView, type TierRow } from "../runes/types";
 import { displayPatch } from "../patchDisplay";
 import { stripRows } from "./buildLogic";
-import { championKey, counterViews } from "./championsCache";
 import type { AutoRow } from "./championsModel";
 import { ChampionArt } from "./MatchupStrip";
 import { NearEnd, NearViewport } from "./NearViewport";
@@ -15,6 +15,7 @@ import { Notice, Skeleton } from "./ui/States";
 import { PageHeader } from "./ui/PageHeader";
 import { Tooltip } from "./ui/Tooltip";
 import { SearchField } from "@/components/ui/search-field";
+import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
 
 export type TierSort = "rank" | "winPct" | "pickPct" | "banPct" | "games";
 const columns: [TierSort | null, string, string][] = [
@@ -117,28 +118,33 @@ function Rate({ value, peak }: { value: number; peak: number }) {
 }
 
 const toughest = (view: ChampionCountersView) => stripRows(view, true).filter(row => row.delta < 0).slice(0, 3);
-const cachedToughest = (id: number, role: string, tier: string) => {
-  const view = counterViews.peek(championKey(id, role, tier));
-  return view ? toughest(view) : null;
-};
 
 export function TierCounters({ id, role, tier, loadCounters, enqueue }: {
   id: number; role: string; tier: string; enqueue: Enqueue;
   loadCounters: (id: number, role: string, tier: string) => Promise<ChampionCountersView>;
 }) {
-  // Counters already fetched this session render at once, without queuing again.
-  const [rows, setRows] = useState<CounterRow[] | null>(() => cachedToughest(id, role, tier));
-  useEffect(() => {
-    const cached = cachedToughest(id, role, tier);
-    if (cached) { setRows(cached); return; }
-    let active = true;
-    setRows(null);
-    // Leaving the tier list (or scrolling the row away) drops the lookup if it is still queued.
-    const cancel = enqueue(() => loadCounters(id, role, tier)
-      .then(view => { if (active) setRows(toughest(view)); })
-      .catch(() => { if (active) setRows([]); }));
-    return () => { active = false; cancel(); };
-  }, [id, role, tier, loadCounters, enqueue]);
+  const query = useQuery({
+    queryKey: ["full_app_matchups", id, role, tier],
+    queryFn: (context?: { signal?: AbortSignal }) => new Promise<ChampionCountersView>((resolve, reject) => {
+      const signal = context?.signal;
+      let settled = false;
+      const finish = (done: (value: any) => void) => (value: any) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener("abort", abort);
+        done(value);
+      };
+      const cancel = enqueue(() => {
+        if (signal?.aborted) return Promise.resolve();
+        return loadCounters(id, role, tier).then(finish(resolve), finish(reject));
+      });
+      const abort = () => { cancel(); finish(reject)(new Error("Counters query cancelled")); };
+      if (signal?.aborted) abort();
+      else signal?.addEventListener("abort", abort, { once: true });
+    }),
+    staleTime: query => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS,
+  });
+  const rows = query.data ? toughest(query.data) : query.isError ? [] : null;
   return rows?.length ? rows.map(row => <Tooltip key={row.championId} label={`${row.name}: ${fmtDelta(row.delta)}% against this matchup`}>
     <span><ChampionIcon id={row.championId} name={row.name} mode="desktop" /></span>
   </Tooltip>) : <span className="cv-muted" aria-label={rows ? "No reliable counters" : "Loading counters"}>–</span>;

@@ -1,6 +1,7 @@
 import { displayPatch } from "../patchDisplay";
 import { ChampionBuildPreview, type ChampionPreviewData } from "./ChampionBuildPreview";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowRight, Bookmark, ChevronDown, ChevronRight, Trash2 } from "@/components/icons/lucide";
@@ -30,7 +31,6 @@ import { Tooltip } from "./ui/Tooltip";
 import { Notice, Skeleton } from "./ui/States";
 import { useToast } from "./ui/Toast";
 import { fmtCompact, fmtCount } from "./ui/format";
-import { useRetry } from "../lib/retryReact";
 import "./champ-select.css";
 import "./build-panel.css";
 
@@ -75,17 +75,12 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
 }) {
   const toast = useToast();
   const isChampionPreview = !!(preview && championPreview);
-  const [catalog, setCatalog] = useState<RuneCatalog | null>(null);
-  const retry = useRetry();
-  const [details, setDetails] = useState<PresetBuildView | null>(null);
-  // A common build on another keystone than Most played and Highest WR.
-  const [other, setOther] = useState<HighestWinView | null>(null);
+  const queryClient = useQueryClient();
   const [extra, setExtra] = useState<Variant | null>(null);
   const [extraLoading, setExtraLoading] = useState(false);
   // Other keystone builds stay folded into the list until "more +n" is opened.
   const [moreOpen, setMoreOpen] = useState(false);
   const extraRequest = useRef(0);
-  const [abilities, setAbilities] = useState<Ability[]>([]);
   // Label of the clicked tab; null until then, so the default follows what loaded. Labels are unique, indexes shift as tabs load.
   const [chosenLabel, setChosenLabel] = useState<string | null>(null);
   const [client, setClient] = useState<RunesView | null>(liveView ?? null);
@@ -94,10 +89,6 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   // The last apply that failed: which section and the reason the client or Swapper gave.
   const [failed, setFailed] = useState<{ section: Section | "all"; message: string } | null>(null);
   const [imported, setImported] = useState<string | null>(null);
-  const [proLoading, setProLoading] = useState(false);
-  const proRequest = useRef(0);
-  const proBusy = useRef(false);
-  const [pros, setPros] = useState<ProBuildsView | null>(null);
   // False lists pro players' games, true one-trick (OTP) players'.
   const [otp, setOtp] = useState(false);
   const [pro, setPro] = useState<ProBuild | null>(null);
@@ -106,29 +97,13 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const [proLimit, setProLimit] = useState(PRO_STEP);
   const [proPage, setProPage] = useState<ProPage | null>(null);
   const [proPrevious, setProPrevious] = useState<ProPage[]>([]);
-  const [proError, setProError] = useState("");
   const isFit = proPages === "fit";
   const list = useRef<HTMLElement>(null);
-  const fitRows = useProRows(list, isFit && !!build, pros?.matches.length ?? 0, !!pros?.hasMore);
-  const proPageSize = isFit ? fitRows : proPages;
-  const proRowsSize = proPageSize ?? proLimit;
-  const proTotal = pros?.matches.length ?? 0;
-  const allFit = isFit && !!pros && !pros.hasMore && proTotal <= proRowsSize;
-  // A page keeps its own start and end, so going back never overlaps or skips after the fit changes.
-  const proRange = clampPage(proPage, proRowsSize, proTotal, allFit);
+  const activeFeed = useRef("");
+  activeFeed.current = `${championId}|${lane}|${otp}`;
   // Games known when the last page was asked for by itself: one that brought nothing new is not asked for again.
   const filledFrom = useRef(0);
-  const [flashKey, setFlashKey] = useState<FlashKey>("keep");
-  useEffect(() => {
-    if (isChampionPreview) return;
-    let live = true;
-    const load = () => void invoke<FlashKey>("get_flash_key").then(key => { retry.settled(); if (live) setFlashKey(key); }).catch(() => { retry.retry("flash"); });
-    load();
-    const stop = listen("runes_changed", load);
-    return () => { live = false; void stop.then(unlisten => unlisten()); };
-  }, [isChampionPreview, retry.tick]);
   const [custom, setCustom] = useState<Selection | null>(null);
-  const [presets, setPresets] = useState<SavedRunes[]>([]);
   const [presetName, setPresetName] = useState<string | null>(null);
   // The name being typed into the save box; null while it is closed.
   const [naming, setNaming] = useState<string | null>(null);
@@ -136,69 +111,122 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const [page, setPage] = useState<"build" | "pro">("build");
   // Leaving a tab drops rune edits; that must not count as a new pick for auto-apply.
   const skipPick = useRef(false);
+  const catalogQuery = useQuery({
+    queryKey: ["full_app_rune_catalog"],
+    queryFn: () => invoke<RuneCatalog>("full_app_rune_catalog"),
+    enabled: !isChampionPreview,
+  });
+  const abilitiesQuery = useQuery({
+    queryKey: ["full_app_abilities", championId],
+    queryFn: () => invoke<Ability[]>("full_app_abilities", { championId }),
+    enabled: !isChampionPreview,
+  });
+  const presetsQuery = useQuery({
+    queryKey: ["get_rune_presets", championId],
+    queryFn: () => invoke<SavedRunes[]>("get_rune_presets", { championId }),
+    enabled: !preview,
+  });
+  const flashQuery = useQuery({
+    queryKey: ["get_flash_key"],
+    queryFn: () => invoke<FlashKey>("get_flash_key"),
+    enabled: !isChampionPreview,
+    staleTime: 0,
+  });
+  const catalog = isChampionPreview ? null : catalogQuery.data ?? null;
+  const abilities = isChampionPreview ? [] : abilitiesQuery.data ?? [];
+  const presets = preview ? [] : presetsQuery.data ?? [];
+  const flashKey = flashQuery.data ?? "keep";
+  const selection = overviewSelection(build, catalog?.trees ?? []);
+  const sourceKey = JSON.stringify(build);
+  const selectionKey = JSON.stringify(selection);
+  const keystone = build?.runes?.keystone;
+  const keystoneQuery = useQuery({
+    queryKey: ["get_keystone_build", championId, lane, tier, sourceKey, selectionKey],
+    queryFn: () => invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: keystone!, mostPlayed: selection }),
+    enabled: !isChampionPreview && Boolean(keystone),
+  });
+  const baseDetails = !isChampionPreview && keystone ? keystoneQuery.data ?? null : null;
+  const proQuery = useInfiniteQuery({
+    queryKey: ["get_pro_builds", championId, lane, otp],
+    queryFn: async ({ pageParam }) => {
+      const value = await invoke<ProBuildsView>("get_pro_builds", { championId, position: lane, page: pageParam, isOtp: otp });
+      if (value.unavailable) throw new Error(value.message || "Pro builds are unavailable. Try again shortly.");
+      return value;
+    },
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => last.hasMore ? pages.length + 1 : undefined,
+    enabled: !isChampionPreview,
+  });
+  const pros = useMemo(() => proQuery.data
+    ? proQuery.data.pages.reduce<ProBuildsView | null>((merged, value) => mergeProPage(merged, value), null)
+    : null, [proQuery.data]);
+  const proLoading = proQuery.isFetching;
+  const proError = proQuery.isError || proQuery.isFetchNextPageError ? String(proQuery.error) : "";
+  // A common build on another keystone than Most played and Highest WR.
+  const exclude = baseDetails?.highestWin && !baseDetails.highestWinMatchesPick ? [keystone!, baseDetails.highestWin.preset.keystone] : [keystone!];
+  const otherQuery = useQuery({
+    queryKey: ["get_other_build", championId, lane, tier, exclude],
+    queryFn: () => invoke<HighestWinView | null>("get_other_build", { championId, position: lane, tier, exclude }),
+    enabled: !isChampionPreview && Boolean(keystone && baseDetails),
+  });
+  const other = !isChampionPreview && keystone && baseDetails ? otherQuery.data ?? null : null;
+  // A slow first pro load misses the build's short wait, so ask again once the games are here.
+  const needsBuyOrder = !isChampionPreview && !!baseDetails && !baseDetails.buyFirst?.length && baseDetails.bootsAfter == null && !!pros?.matches.length;
+  const buyOrderQuery = useQuery({
+    queryKey: ["get_keystone_build", "buyorder", championId, lane, tier, sourceKey, selectionKey],
+    queryFn: () => invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: keystone!, mostPlayed: selection }),
+    enabled: needsBuyOrder && Boolean(keystone),
+  });
+  const buyOrder = buyOrderQuery.data && (buyOrderQuery.data.buyFirst?.length || buyOrderQuery.data.bootsAfter != null) ? buyOrderQuery.data : null;
+  const details = buyOrder ?? baseDetails;
+  const fitRows = useProRows(list, isFit && !!build, pros?.matches.length ?? 0, !!pros?.hasMore);
+  const proPageSize = isFit ? fitRows : proPages;
+  const proRowsSize = proPageSize ?? proLimit;
+  const proTotal = pros?.matches.length ?? 0;
+  const allFit = isFit && !!pros && !pros.hasMore && proTotal <= proRowsSize;
+  // A page keeps its own start and end, so going back never overlaps or skips after the fit changes.
+  const proRange = clampPage(proPage, proRowsSize, proTotal, allFit);
   useEffect(() => {
-    let live = true;
-    setPresets([]); setPresetName(null); setNaming(null);
-    if (!preview) void invoke<SavedRunes[]>("get_rune_presets", { championId }).then(value => { retry.settled(); if (live) setPresets(value); }).catch(() => { retry.retry(`presets:${championId}`); });
-    return () => { live = false; };
-  }, [championId, preview, retry.tick]);
+    if (isChampionPreview) return;
+    const stop = listen("runes_changed", () => { void queryClient.invalidateQueries({ queryKey: ["get_flash_key"] }); });
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [isChampionPreview, queryClient]);
+  useEffect(() => {
+    setPresetName(null); setNaming(null);
+  }, [championId, preview]);
   useEffect(() => {
     if (isChampionPreview) return;
     let live = true;
     setImported(null);
-    void invoke<RuneCatalog>("full_app_rune_catalog").then(value => { retry.settled(); if (live) setCatalog(value); }).catch(() => { retry.retry("rune_catalog"); });
-    void invoke<Ability[]>("full_app_abilities", { championId }).then(value => { retry.settled(); if (live) setAbilities(value); }).catch(() => { retry.retry(`abilities:${championId}`); });
     const update = () => actions.read().then(value => { if (live) setClient(value); }).catch(() => {});
     if (!liveView) void update();
     const events = listen("champ_select", () => { void update(); });
     const items = listen<ItemsImported>("items_imported", ({ payload }) => { if (live && !payload.ok) setNotice(shopNoticeFrom(payload).message); });
     return () => { live = false; void events.then(stop => stop()); void items.then(stop => stop()); };
-  }, [championId, isChampionPreview, retry.tick]);
+  }, [championId, isChampionPreview]);
   useEffect(() => { if (liveView) setClient(liveView); }, [liveView]);
-  const selection = overviewSelection(build, catalog?.trees ?? []);
-  const sourceKey = JSON.stringify(build);
   useEffect(() => {
     extraRequest.current++; setExtra(null); setExtraLoading(false); setMoreOpen(false);
-    setDetails(null); setOther(null); setChosenLabel(null); setPro(null); setPros(null); setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setNotice(""); setFailed(null); setCustom(null);
-    proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
+    setChosenLabel(null); setPro(null); setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setNotice(""); setFailed(null); setCustom(null);
     setImported(null);
   }, [championId, lane, tier, sourceKey]);
-  useEffect(() => {
-    let live = true;
-    if (!isChampionPreview && build?.runes) void invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: build.runes.keystone, mostPlayed: selection })
-      .then(value => { retry.settled(); if (live) setDetails(value); }).catch(() => { retry.retry(`keystone:${championId}:${lane}:${tier}`); });
-    return () => { live = false; };
-  }, [championId, lane, tier, sourceKey, catalog, isChampionPreview, retry.tick]);
-  useEffect(() => {
-    let live = true;
-    const keystone = build?.runes?.keystone;
-    if (isChampionPreview || !keystone || !details) return;
-    const exclude = details.highestWin && !details.highestWinMatchesPick ? [keystone, details.highestWin.preset.keystone] : [keystone];
-    void invoke<HighestWinView | null>("get_other_build", { championId, position: lane, tier, exclude })
-      .then(value => { retry.settled(); if (live) setOther(value); }).catch(() => { retry.retry(`other:${championId}:${lane}:${tier}`); });
-    return () => { live = false; };
-  }, [championId, lane, tier, sourceKey, details, isChampionPreview, retry.tick]);
-  useEffect(() => { if (!isChampionPreview) void loadPros(1); }, [championId, lane, tier, sourceKey, otp, isChampionPreview, retry.tick]);
-  // A slow first pro load misses the build's short wait, so ask again once the games are here.
-  const needsBuyOrder = !isChampionPreview && !!details && !details.buyFirst?.length && details.bootsAfter == null && !!pros?.matches.length;
-  useEffect(() => {
-    let live = true;
-    if (!needsBuyOrder || !build?.runes) return;
-    void invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: build.runes.keystone, mostPlayed: selection })
-      .then(value => { retry.settled(); if (live && value && (value.buyFirst?.length || value.bootsAfter != null)) setDetails(value); }).catch(() => { retry.retry(`buyorder:${championId}:${lane}:${tier}`); });
-    return () => { live = false; };
-  }, [championId, lane, tier, sourceKey, needsBuyOrder, retry.tick]);
+  useEffect(() => { filledFrom.current = 0; }, [championId, lane, tier, otp]);
   const showOtp = (next: boolean) => {
     if (next === otp) return;
-    proRequest.current++; proBusy.current = false; setProLoading(false); setProError("");
-    setPros(null); setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setOtp(next);
+    setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setOtp(next);
+  };
+  const retryPro = () => {
+    if (proQuery.isFetchingNextPage) return;
+    if (proQuery.isFetchNextPageError) void proQuery.fetchNextPage();
+    else if (proQuery.isError) void proQuery.refetch();
+    else if (proQuery.hasNextPage) void proQuery.fetchNextPage();
   };
   useEffect(() => {
     const known = pros?.matches.length ?? 0;
     if (!isFit || !pros?.hasMore || proLoading || proError || proRange.end >= proRange.start + fitRows || proRange.end < known || known <= filledFrom.current) return;
     filledFrom.current = known;
-    void loadPros(pros.page + 1);
-  }, [isFit, pros, proLoading, proError, proRange.start, proRange.end, fitRows]);
+    if (proQuery.hasNextPage && !proQuery.isFetchingNextPage) void proQuery.fetchNextPage();
+  }, [isFit, pros, proLoading, proError, proRange.start, proRange.end, fitRows, proQuery.hasNextPage, proQuery.isFetchingNextPage]);
   useEffect(() => {
     if (allFit) {
       setProPage(current => current ? null : current);
@@ -211,7 +239,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       return next.start === current.start && next.end === current.end ? current : next;
     });
   }, [allFit, proRowsSize, proTotal]);
-  useEffect(() => () => { proRequest.current++; extraRequest.current++; }, []);
+  useEffect(() => () => { extraRequest.current++; }, []);
   // With auto-apply on, switching to another build (or editing its runes) applies it; set each render below.
   const autoRun = useRef<() => void>(() => {});
   const pickKey = JSON.stringify([chosenLabel, pro?.matchId ?? null, proPart, custom]);
@@ -223,23 +251,6 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     const timer = setTimeout(() => autoRun.current(), custom ? 500 : 0);
     return () => clearTimeout(timer);
   }, [pickKey]);
-  const loadPros = async (page: number): Promise<ProBuildsView | null> => {
-    if (proBusy.current) return null;
-    const request = ++proRequest.current;
-    if (page === 1) filledFrom.current = 0;
-    proBusy.current = true; setProLoading(true);
-    setProError("");
-    try {
-      const value = await invoke<ProBuildsView>("get_pro_builds", { championId, position: lane, page, isOtp: otp });
-      if (request !== proRequest.current) return null;
-      if (value.unavailable) throw new Error(value.message || "Pro builds are unavailable. Try again shortly.");
-      retry.settled();
-      setPros(previous => mergeProPage(page === 1 ? null : previous, value));
-      return value;
-    } catch (error) { retry.retry(`pro:${championId}:${lane}:${tier}`); if (request === proRequest.current) setProError(String(error)); return null; }
-    finally { if (request === proRequest.current) { proBusy.current = false; setProLoading(false); } }
-  };
-
   if (isChampionPreview && championPreview) return <ChampionBuildPreview {...{ championId, lane, tier, build, loading }} data={championPreview} />;
 
   const laneLabel = positionLabels[lane] ?? lane;
@@ -334,11 +345,11 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const showTab = (label: string) => { extraRequest.current++; setExtraLoading(false); setPro(null); setChosenLabel(label); setCustom(null); setNotice(""); setFailed(null); };
   const savePreset = async (name: string) => {
     if (!chosenSelection) return;
-    try { setPresets(await invoke<SavedRunes[]>("save_rune_preset", { championId, name, selection: chosenSelection })); setPresetName(name.trim()); setNaming(null); setNotice(""); }
+    try { const next = await invoke<SavedRunes[]>("save_rune_preset", { championId, name, selection: chosenSelection }); queryClient.setQueryData(["get_rune_presets", championId], next); setPresetName(name.trim()); setNaming(null); setNotice(""); }
     catch (error) { setNotice(String(error).replace(/^Error: /, "")); }
   };
   const deletePreset = async (name: string) => {
-    try { setPresets(await invoke<SavedRunes[]>("delete_rune_preset", { championId, name })); }
+    try { queryClient.setQueryData(["get_rune_presets", championId], await invoke<SavedRunes[]>("delete_rune_preset", { championId, name })); }
     catch (error) { setNotice(String(error).replace(/^Error: /, "")); }
   };
 
@@ -411,7 +422,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const proStatus = <>
       {pros?.stale && <CachedBadge stale updatedAt={pros.updatedAt} />}
       {proError && <p role="alert">{proError}</p>}
-      {proLoading && (!pros || !proPageSize) ? <Skeleton label="Loading pro builds" rows={proPageSize ?? 4} height={46} /> : proError ? <button className="fa-text-button" onClick={() => void loadPros((pros?.page ?? 0) + 1)}>Retry</button>
+      {proLoading && (!pros || !proPageSize) ? <Skeleton label="Loading pro builds" rows={proPageSize ?? 4} height={46} /> : proError ? <button className="fa-text-button" onClick={retryPro}>Retry</button>
         : pros && !pros.matches.length ? <p>{otpEmpty}</p> : proPageSize && pros ? (!isFit || pros.hasMore || pros.matches.length > proPageSize) && <nav className="cs-pro-pages" aria-label="Pro build pages">
           <button className="fa-text-button" disabled={proRange.start === 0 || proLoading} onClick={() => {
             setProPage(proPrevious[proPrevious.length - 1] ?? previousPage(proRange, proRowsSize, proTotal));
@@ -419,19 +430,22 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
           }}>Previous</button>
           <span>{proRange.end > proRange.start ? `${proRange.start + 1}–${proRange.end}` : "0"}</span>
           <button className="fa-text-button" disabled={proLoading || (proRange.end >= proTotal && !pros.hasMore)} onClick={async () => {
+            const feed = activeFeed.current;
             const target = proRange.end;
             let known = proTotal;
             if (target + proRowsSize > known && pros.hasMore) {
-              const loaded = await loadPros(pros.page + 1);
-              if (!loaded) return;
-              known = mergeProPage(pros, loaded).matches.length;
+              const result = await proQuery.fetchNextPage();
+              if (activeFeed.current !== feed) return;
+              if (result.isError || !result.data) return;
+              known = result.data.pages.reduce<ProBuildsView | null>((merged, value) => mergeProPage(merged, value), null)?.matches.length ?? known;
             }
+            if (activeFeed.current !== feed) return;
             const next = nextPage(proRange, proRowsSize, known);
             if (!next) return;
             setProPrevious(history => [...history, proRange]);
             setProPage(next);
           }}>{proLoading ? "Loading…" : "Next"}</button>
-        </nav> : pros && (pros.matches.length > proLimit || pros.hasMore) ? <button className="fa-text-button cs-load-pros" onClick={() => { setProLimit(limit => limit + PRO_STEP); if (pros.matches.length <= proLimit + PRO_STEP && pros.hasMore) void loadPros(pros.page + 1); }}>Load more</button> : null}
+        </nav> : pros && (pros.matches.length > proLimit || pros.hasMore) ? <button className="fa-text-button cs-load-pros" onClick={() => { setProLimit(limit => limit + PRO_STEP); if (pros.matches.length <= proLimit + PRO_STEP && pros.hasMore && proQuery.hasNextPage) void proQuery.fetchNextPage(); }}>Load more</button> : null}
   </>;
   const proKind = <span className="cs-pro-kind" role="group" aria-label="Whose builds">
     <button type="button" aria-pressed={!otp} onClick={() => showOtp(false)}>Pro</button>

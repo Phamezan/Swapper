@@ -1,4 +1,5 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { DamageIcon } from "./ui/DamageIcon";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowLeft } from "@/components/icons/lucide";
@@ -8,8 +9,6 @@ import { fmtPct, type ChampionCountersView, type ChampionOption, type ChampionOv
 import { displayPatch } from "../patchDisplay";
 import { useChampionArt } from "./art";
 import { BuildPanel } from "./BuildPanel";
-import { abilities as abilityCache, runeCatalog } from "./championsCache";
-import { useRetry } from "../lib/retryReact";
 import { ChampionSkill, type ChampionRuneCatalog } from "./ChampionBuildParts";
 import { ChampionItemsStats } from "./ChampionItemsStats";
 import { ChampionProBuilds } from "./ChampionProBuilds";
@@ -26,25 +25,20 @@ export function ChampionDetail({ champion, champions, role, roleLabel, tier, pat
   error: string; onBack: () => void; onMatchup: (id: number) => void;
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Build");
-  const [abilities, setAbilities] = useState<ChampionAbility[]>(() => abilityCache.peek(String(champion.id)) ?? []);
-  const [catalog, setCatalog] = useState<ChampionRuneCatalog | null>(() => runeCatalog.peek("all") ?? null);
-  const retry = useRetry();
+  const abilitiesQuery = useQuery({
+    queryKey: ["full_app_abilities", champion.id],
+    queryFn: () => invoke<ChampionAbility[]>("full_app_abilities", { championId: champion.id }),
+  });
+  const catalogQuery = useQuery({
+    queryKey: ["full_app_rune_catalog"],
+    queryFn: () => invoke<ChampionRuneCatalog>("full_app_rune_catalog"),
+  });
+  const abilities = abilitiesQuery.data ?? [];
+  const catalog = catalogQuery.data ?? null;
   const splash = useChampionArt(champion.id, "splash");
   const stats = overview?.stats;
   const version = stats?.patch || patch;
   const bracket = `${role}-${tier}`;
-  useEffect(() => {
-    let active = true;
-    void abilityCache.load(String(champion.id), () => invoke<ChampionAbility[]>("full_app_abilities", { championId: champion.id })).then(value => {
-      retry.settled();
-      if (active) setAbilities(value);
-    }).catch(() => { retry.retry(`abilities:${champion.id}`); });
-    void runeCatalog.load("all", () => invoke<ChampionRuneCatalog>("full_app_rune_catalog")).then(value => {
-      retry.settled();
-      if (active) setCatalog(value);
-    }).catch(() => { retry.retry("rune_catalog"); });
-    return () => { active = false; };
-  }, [champion.id, retry.tick]);
 
   return <div className="cv-page cv-detail" data-ui style={splash ? { "--cv-splash": `url("${splash}")` } as CSSProperties : undefined}>
     <header className="cv-hero">
