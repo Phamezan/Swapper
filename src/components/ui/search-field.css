@@ -140,9 +140,14 @@
   transition: none;
 }
 
-.sw-search-clear:hover {
+.sw-search-clear:hover:not(:disabled) {
   background: var(--ui-surface-hover);
   color: var(--ui-text-1);
+}
+
+.sw-search-clear:disabled {
+  cursor: default;
+  opacity: 1;
 }
 
 .sw-search[data-control="search"] kbd {

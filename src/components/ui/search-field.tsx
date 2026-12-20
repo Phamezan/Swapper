@@ -45,6 +45,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
       onKeyDown,
       onFocus,
       onBlur,
+      disabled,
       autoComplete = "off",
       spellCheck = false,
       ...inputProps
@@ -84,6 +85,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
           value={value}
           autoComplete={autoComplete}
           spellCheck={spellCheck}
+          disabled={disabled}
           onKeyDown={handleKeyDown}
           onFocus={(event) => {
             setEditing(true);
@@ -100,6 +102,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
             type="button"
             className={clearClassName ? `sw-search-clear ${clearClassName}` : "sw-search-clear"}
             aria-label={clearLabel}
+            disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClear}
           >
