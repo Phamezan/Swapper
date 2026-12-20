@@ -197,13 +197,13 @@ fn the_title_is_only_the_champion_and_the_max_order_names_the_first_block() {
 fn a_new_import_replaces_the_previous_swapper_set() {
     let existing = json!({
         "itemSets": [
-            { "title": "Swapper: Ahri, Recommended build", "uid": "old" },
+            { "title": "Swapper: Ahri · Recommended build", "uid": "old" },
             { "title": "Mine", "uid": "a" }
         ]
     });
     let updated = with_item_set_appended(
         existing,
-        json!({ "title": "Swapper: Lux, Recommended build", "uid": "new" }),
+        json!({ "title": "Swapper: Lux · Recommended build", "uid": "new" }),
         1,
     );
     let uids: Vec<&str> = updated["itemSets"]
@@ -220,7 +220,7 @@ fn cleanup_removes_only_swapper_sets() {
     let existing = json!({
         "accountId": 42,
         "itemSets": [
-            { "title": "Swapper: Ahri, Recommended build" },
+            { "title": "Swapper: Ahri · Recommended build" },
             { "title": "My Swapper build" }
         ]
     });
