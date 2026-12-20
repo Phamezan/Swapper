@@ -595,7 +595,7 @@ async function main() {
     assert.equal(await page.evaluate("document.querySelectorAll('.md-event-list button').length"), 12);
     await page.click('.md-event-expand button');
     assert.equal(await page.evaluate("document.querySelectorAll('.md-event-list button').length"), 14);
-    await page.click('.md-chart-select input');
+    await page.click('.md-chart-select [role="slider"]');
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Home', code: 'Home' });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Home', code: 'Home' });
     await page.text('.md-chart-reading', 'Teams even');

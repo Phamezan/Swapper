@@ -61,3 +61,14 @@
 .ui-motion-slot[data-paused="true"] *,
 .ui-motion-slot[data-paused="true"] *::before,
 .ui-motion-slot[data-paused="true"] *::after { animation-play-state: paused !important; }
+
+/* ---------- Slider (Radix): neutral track, neutral fill, round thumb ---------- */
+.ui-slider { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 24px; touch-action: none; user-select: none; cursor: pointer; }
+.ui-slider-track { position: relative; flex: 1; height: 4px; border-radius: 999px; background: var(--ui-surface-3); box-shadow: inset 0 0 0 1px var(--ui-line-2); }
+.ui-slider-range { position: absolute; height: 100%; border-radius: inherit; background: var(--ui-text-3); }
+.ui-slider-thumb { display: block; width: 14px; height: 14px; border: 1px solid var(--ui-line-3); border-radius: 50%; background: var(--ui-text-1); box-shadow: 0 1px 2px rgb(0 0 0 / .45); cursor: grab; }
+.ui-slider-thumb:active { cursor: grabbing; }
+.ui-slider-thumb:focus { outline: 0; }
+.ui-slider-thumb:focus-visible { box-shadow: var(--ui-focus); }
+.ui-slider-thumb:disabled { opacity: .45; cursor: default; }
+.ui-slider[data-disabled] { opacity: .45; cursor: default; }

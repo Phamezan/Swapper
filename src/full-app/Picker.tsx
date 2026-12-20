@@ -7,6 +7,7 @@ import { RankCrest } from "../runes/RankCrest";
 import { TIER_OPTIONS, type ChampionOption } from "../runes/types";
 import { NearViewport } from "./NearViewport";
 import { Tooltip } from "./ui/Tooltip";
+import "./picker.css";
 
 /** `accent` tints the option (and the trigger while it is chosen), e.g. a rune tree's colour. `count` shows right-aligned in the menu only. */
 export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };

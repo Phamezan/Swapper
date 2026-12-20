@@ -63,7 +63,7 @@
 .flyout-themed .setting-row { padding: 12px 0; border-color: var(--ui-line-1); }
 .flyout-themed .setting-row strong, .flyout-themed .setting-copy > label { font-size: var(--ui-label); font-weight: 600; }
 .flyout-themed .setting-row p { font-size: var(--ui-caption); }
-.flyout-themed .setting-select, .flyout-themed .hotkey-trigger { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); font-size: var(--ui-label); }
+.flyout-themed .hotkey-trigger { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); font-size: var(--ui-label); }
 .flyout-themed .hotkey-trigger.is-recording { border-color: var(--ui-brand-line); }
 .flyout-themed .remote-qr-panel, .flyout-themed .paired-device { border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-card-fill); box-shadow: var(--ui-elev-1); }
 .flyout-themed .paired-devices { border-color: var(--ui-line-1); }
