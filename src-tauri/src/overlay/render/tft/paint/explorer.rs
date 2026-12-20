@@ -647,12 +647,15 @@ impl Canvas<'_> {
             || s.patches.first().map_or("Current".to_owned(), |p| format!("{}{}", p.patch, p.b_patch)),
             |p| format!("{}{}", p.patch, p.b_patch),
         );
-        let date = s.date_label();
-        let cells = [
+        let now = chrono::Utc::now().timestamp();
+        let days = s.effective_days(now);
+        let mut cells: Vec<(&str, String, Action, bool, bool)> = vec![
             ("Rank", q.rank.label().to_owned(), Explore(Edit::Pick(Picker::Filter)), s.picker == Some(Picker::Filter), true),
             ("Patch", patch, Explore(Edit::Pick(Picker::Patch)), s.picker == Some(Picker::Patch), false),
-            (date, if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
         ];
+        if s.date_options(now).len() > 1 {
+            cells.push((s.date_label(), if days == 1 { "1 day".into() } else { format!("{days} days") }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false));
+        }
         let outer_w = width - 2 * LEFT_X;
         self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
         let mut x = LEFT_X + 2;
@@ -907,7 +910,9 @@ impl Canvas<'_> {
                 }
             }
             Picker::Days => {
-                for &days in &stats::DAYS {
+                let now = chrono::Utc::now().timestamp();
+                let selected = s.effective_days(now);
+                for days in s.date_options(now) {
                     let label = match days {
                         1 => "1 day".to_owned(),
                         3 => "3 days".to_owned(),
@@ -917,7 +922,7 @@ impl Canvas<'_> {
                         icon: None,
                         label,
                         action: Explore(Edit::Days(days)),
-                        selected: q.days == days,
+                        selected: selected == days,
                     });
                 }
             }
@@ -1004,9 +1009,8 @@ impl Canvas<'_> {
         for row in rows.iter().skip(start).take(visible) {
             let b = [rect[0] + 6, y, rect[2] - 12, 38];
             let hot = self.hit(b, row.action.clone());
-            if row.selected {
-                self.slab(b, 4, if hot { HOVER } else { WELL }, Some(SAGE_BORDER))?;
-            } else if hot {
+            // Like rank_sheet below and the app's menus: selection uses text colour, no boxed row.
+            if hot {
                 self.slab(b, 4, HOVER, None)?;
             }
             let ink = if row.selected { SAGE_INK } else { INK };

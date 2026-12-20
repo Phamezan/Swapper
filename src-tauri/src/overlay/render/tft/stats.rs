@@ -785,6 +785,38 @@ impl Explorer {
         }
     }
 
+    /// Day options that can change the games returned for the selected patch.
+    /// A previous patch keeps every option; the current patch only counts windows shorter
+    /// than the patch's covered span. Mirrors dateOptions in src/full-app/tft/explorerQuery.ts.
+    pub fn date_options(&self, now: i64) -> Vec<u8> {
+        if self.question.patch.is_some() {
+            return DAYS.to_vec();
+        }
+        let Some(start) = self.patches.first().and_then(|p| p.start) else {
+            return DAYS.to_vec();
+        };
+        let covered = now - start;
+        DAYS.iter().copied().filter(|&days| covered > i64::from(days) * 86400).collect()
+    }
+
+    /// The days value sent when the Date control is hidden or clamps a selection no longer shown.
+    /// Mirrors effectiveDays in src/full-app/tft/explorerQuery.ts.
+    pub fn effective_days(&self, now: i64) -> u8 {
+        let options = self.date_options(now);
+        match options.len() {
+            0 => self.question.days,
+            1 => options[0],
+            _ if options.contains(&self.question.days) => self.question.days,
+            _ => *options.last().unwrap_or(&self.question.days),
+        }
+    }
+
+    pub fn effective_question(&self, now: i64) -> Question {
+        let mut q = self.question.clone();
+        q.days = self.effective_days(now);
+        q
+    }
+
     pub fn item_target(&self, emblem: bool) -> ItemTarget {
         if let Some(target) = self.target { return target; }
         let idx = match self.picker {
@@ -1210,7 +1242,7 @@ impl Explorer {
         let mut excluded: Vec<String> = self.question.units.iter().map(|u| u.id.clone()).collect();
         excluded.extend(self.question.exclusions.iter().map(|e| e.id().to_owned()));
         self.suggestions = suggested_filters(&rows, &excluded, 3);
-        self.suggestion_key = Some(self.question.request(true).params);
+        self.suggestion_key = Some(self.effective_question(chrono::Utc::now().timestamp()).request(true).params);
     }
 
     pub fn stop(&mut self) {
@@ -1226,8 +1258,9 @@ impl Explorer {
             self.stop();
             return false;
         }
-        if self.current.as_ref() != Some(&self.question) {
-            let q = self.question.clone();
+        let q_now = self.effective_question(chrono::Utc::now().timestamp());
+        if self.current.as_ref() != Some(&q_now) {
+            let q = q_now;
             self.sort = Some(DEFAULT_SORT);
             self.stop();
             let key = q.request(true).params;
@@ -2410,6 +2443,10 @@ fn date_window_intersects_the_selected_patch() {
             PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 28 * 3600) },
             PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 100 * 3600) },
         ];
+        // 28h old: only 1 day can change results, so the Date control is hidden and 1 day is sent.
+        assert_eq!(s.date_options(now), vec![1]);
+        assert_eq!(s.effective_days(now), 1);
+        assert!(s.effective_question(now).request(true).params.contains(&("days".into(), "1".into())));
         for (days, current, previous) in [
             (1, None, Some("No overlap")),
             (3, Some("Full patch (28h)"), Some("44h on patch")),
@@ -2422,8 +2459,37 @@ fn date_window_intersects_the_selected_patch() {
             assert!(s.question.request(true).params.contains(&("days".into(), days.to_string())));
             s.edit(Edit::Patch(Some(s.patches[1].clone())));
             assert_eq!(s.date_note(now).as_deref(), previous);
+            // A previous patch keeps every day option.
+            assert_eq!(s.date_options(now), stats_days());
+            assert_eq!(s.effective_days(now), days);
         }
-}
+    }
+
+    fn stats_days() -> Vec<u8> {
+        DAYS.to_vec()
+    }
+
+    #[test]
+    fn four_day_patch_shows_one_and_three_days_and_clamps_hidden_choices() {
+        let now = 400 * 3600;
+        let mut s = Explorer::default();
+        s.patches = vec![
+            PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 4 * 86400) },
+            PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 8 * 86400) },
+        ];
+        assert_eq!(s.date_options(now), vec![1, 3]);
+        assert_eq!(s.effective_days(now), 3);
+        s.edit(Edit::Days(7));
+        assert_eq!(s.effective_days(now), 3);
+        assert!(s.effective_question(now).request(true).params.contains(&("days".into(), "3".into())));
+        s.edit(Edit::Days(1));
+        assert_eq!(s.effective_days(now), 1);
+        assert!(s.effective_question(now).request(true).params.contains(&("days".into(), "1".into())));
+        // No patches loaded yet: keep every option and the chosen value.
+        s.patches.clear();
+        assert_eq!(s.date_options(now), DAYS.to_vec());
+        assert_eq!(s.effective_days(now), 1);
+    }
 
 #[test]
 fn past_patch_is_two_params_and_survives_reset() {

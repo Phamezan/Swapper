@@ -546,8 +546,8 @@ export function tftPreview(params: URLSearchParams) {
       };
     },
     tft_explorer_patches: () => [
-      { patch: "19.2", b_patch: "", start: Date.now() / 1000 - 28 * 3600 },
-      { patch: "19.1", b_patch: "c", start: Date.now() / 1000 - 100 * 3600 },
+      { patch: "19.2", b_patch: "", start: Date.now() / 1000 - 4 * 86400 },
+      { patch: "19.1", b_patch: "c", start: Date.now() / 1000 - 8 * 86400 },
     ],
     tft_explorer_cancel: () => null,
     tft_augment_ratings: () => [
