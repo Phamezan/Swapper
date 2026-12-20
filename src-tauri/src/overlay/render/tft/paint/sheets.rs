@@ -1282,7 +1282,8 @@ impl Canvas<'_> {
                         let mut ny = top + 18 + item.desc.len() as i32 * 16 + 4;
                         canvas.fill([49, ny, 304, 1], LINE)?;
                         ny += 9;
-                        canvas.text([49, ny, 304, 16], &format!("Bamboo · {}", note.date), 12, true, SAGE, false)?;
+                        // Mirrors the Bamboo tip date shown in src/full-app/tft/TftCompDetail.tsx.
+                        canvas.text([49, ny, 304, 16], &format!("Bamboo, {}", note.date), 12, true, SAGE, false)?;
                         ny += 16;
                         for (j, line) in note.lines.iter().enumerate() {
                             canvas.text([49, ny + j as i32 * 16, 304, 16], line, 12, false, INK, false)?;
@@ -2088,7 +2089,7 @@ impl Canvas<'_> {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                let display = st.replace(", ", " · ");
+                let display = st.to_string();
                 let stage_lines = self.wrap(&display, 68, 13)?;
                 let kind_label = match row.kind.as_deref().map(str::trim) {
                     Some("plus") => Some(("Plus", true)),

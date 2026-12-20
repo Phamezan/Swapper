@@ -334,9 +334,9 @@ fn shop_pin_replay() {
         let s = super::super::layer_surface(&mut renderer, sheet).unwrap();
         unsafe { super::super::status(GdipGraphicsClear(s.graphics, 0xff131316)).unwrap(); }
         let font = s.tft_text.as_ref().unwrap();
-        for (i, label) in ["Shop fixture", "Framed pins · Veil off", "Framed pins · Veil on"].into_iter().enumerate() {
+        for (i, label) in ["Shop fixture", "Framed pins, Veil off", "Framed pins, Veil on"].into_iter().enumerate() {
             let y = (h + 40) * i as u32 + 8;
-            font.line([16., y as f32, w as f32, 24.], &format!("{height}p · {label}"), 16., true, false, 0xfff2f2f4).unwrap();
+            font.line([16., y as f32, w as f32, 24.], &format!("{height}p, {label}"), 16., true, false, 0xfff2f2f4).unwrap();
         }
         font.flush(s.dc, s.width, s.height).unwrap();
         let mut contact = pixels(s);

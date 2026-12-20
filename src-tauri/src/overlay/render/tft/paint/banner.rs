@@ -353,8 +353,8 @@ impl Canvas<'_> {
 
     fn reset_note(&self, y: i32, reset: &Reset) -> Result<(), String> {
         let left = match reset.expected {
-            Some(expected) => format!("Did {} instead of {} · sequence restarted", reset.actual.label(), expected.label()),
-            None => format!("Did {} · sequence restarted", reset.actual.label()),
+            Some(expected) => format!("Did {} instead of {}, sequence restarted", reset.actual.label(), expected.label()),
+            None => format!("Did {}, sequence restarted", reset.actual.label()),
         };
         self.text([10, y, 330, 18], &left, 12, false, LOSS, false)?;
         let right = format!("Start at {}", reset.start.label());

@@ -134,7 +134,7 @@ impl Canvas<'_> {
             let kept = row.units.iter().filter(|unit| plan_ids.contains(&unit.api_name)).count();
             let to_add = row.units.len().saturating_sub(kept);
             let kept_label = kept.to_string();
-            let total_label = format!(" of {} · ", row.units.len());
+            let total_label = format!(" of {}, ", row.units.len());
             let add_label = to_add.to_string();
             let parts = [
                 ("Keeps ", MUTED, false),
@@ -154,7 +154,7 @@ impl Canvas<'_> {
                 false,
             )?;
         } else {
-            let text = format!("Your plan stays as is · {} units", plan_ids.len());
+            let text = format!("Your plan stays as is, {} units", plan_ids.len());
             self.label([13, y, 280, 36], &text, 13, MUTED, false)?;
             self.smeech_legend(413, y, 36)?;
         }
@@ -273,7 +273,7 @@ impl Canvas<'_> {
             w
         } else {
             let kept = entry.kept.to_string();
-            let total = format!(" of {} · ", entry.row.units.len());
+            let total = format!(" of {}, ", entry.row.units.len());
             let add = entry.to_add.to_string();
             let parts = [
                 ("Keeps ", MUTED, false),
