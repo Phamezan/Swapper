@@ -84,7 +84,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .sidebar { min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 12px; background: var(--fa-frame); }
 :where(.dash-scope) nav { display: grid; gap: 18px; padding-top: 6px; }
 :where(.dash-scope) .nav-group { display: grid; gap: 2px; }
-:where(.dash-scope) .nav-label { padding: 0 12px 6px; color: var(--text-muted); font-size: 10.5px; font-weight: 600; font-variant: all-small-caps; letter-spacing: .09em; }
+:where(.dash-scope) .nav-label { padding: 0 12px 6px; color: var(--text-muted); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 :where(.dash-scope) nav button { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary); font-size: 13.5px; text-align: left; }
 :where(.dash-scope) nav button:hover { background: var(--fa-panel); color: var(--text-primary); }
 :where(.dash-scope) .live-dot { width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--fa-you); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fa-you) 22%, transparent); }
@@ -92,10 +92,10 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 :where(.dash-scope) .profile-card:hover { border-color: var(--fa-line-2); }
 .profile-avatar { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--fa-panel-2); }
 .profile-avatar img { width: 100%; height: 100%; border-radius: 11px; object-fit: cover; }
-.profile-avatar b, .active-avatar b { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 0 6px; border: 2px solid var(--fa-panel); border-radius: 99px; background: var(--fa-panel-2); font-size: 10px; font-weight: 650; line-height: 15px; color: var(--text-secondary); }
+.profile-avatar b, .active-avatar b { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 0 6px; border: 2px solid var(--fa-panel); border-radius: 99px; background: var(--fa-panel-2); font-size: 12px; font-weight: 650; line-height: 16px; color: var(--text-secondary); }
 .profile-copy { min-width: 0; display: grid; gap: 3px; }
 .profile-copy strong { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-copy small { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
+.profile-copy small { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .riot-tag { color: var(--text-muted); font-weight: 450; }
 
 .dashboard-main, .full-app-embed { min-height: 0; min-width: 0; }
@@ -117,7 +117,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 :where(.dash-scope) .panel-head h2 { font-size: 15px; font-weight: 650; }
 :where(.dash-scope) .panel-head small { font-size: 12px; }
 :where(.dash-scope) .panel-empty { padding: 26px 18px; font-size: 13px; text-align: center; }
-:where(.dash-scope) .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, var(--fa-champ) 16%, transparent); color: var(--fa-champ); font-size: 11px; font-weight: 650; }
+:where(.dash-scope) .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, var(--fa-champ) 16%, transparent); color: var(--fa-champ); font-size: 12px; font-weight: 650; }
 :where(.dash-scope) .fa-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--fa-line); border-radius: 10px; background: rgb(9 9 11 / .72); backdrop-filter: blur(8px); }
 :where(.dash-scope) .fa-seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 550; white-space: nowrap; }
 :where(.dash-scope) .fa-seg button:hover { color: var(--text-primary); }
@@ -141,16 +141,16 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 :where(.dash-scope) .champ-perf button:hover { background: var(--fa-panel-2); }
 .champ-perf-copy { min-width: 0; display: grid; gap: 2px; }
 .champ-perf-copy strong { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.champ-perf-copy small { font-size: 11.5px; }
+.champ-perf-copy small { font-size: 12px; }
 .champ-perf-rate { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: baseline; column-gap: 6px; row-gap: 5px; }
 .champ-perf-rate b { font-size: 13.5px; font-weight: 650; }
-.champ-perf-rate small { font-size: 11px; }
+.champ-perf-rate small { font-size: 12px; }
 .champ-perf-rate i { grid-column: 1 / -1; width: 72px; height: 4px; }
 .role-strip { display: grid; grid-template-columns: repeat(5, 1fr); margin: 4px 10px 12px; padding-top: 12px; border-top: 1px solid var(--fa-line); }
 .role-strip div { display: grid; justify-items: center; gap: 3px; color: var(--text-secondary); }
 .role-strip div.is-empty { opacity: .4; }
 .role-strip b { font-size: 13px; font-weight: 650; }
-.role-strip small { font-size: 10.5px; }
+.role-strip small { font-size: 12px; }
 
 /* Dashboard: today and rank cards, one performance block, matches beside champions. */
 .dash-v2 { display: grid; gap: 18px; }
@@ -170,7 +170,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .match-opp { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .match-opp .champion-icon, .match-opp .champion-icon-fallback { width: 28px; height: 28px; border-radius: 8px; }
 .match-opp > span { display: grid; gap: 1px; min-width: 0; }
-.match-opp small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.match-opp small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .match-opp b { font-size: 12px; font-weight: 650; }
 
 /* Tier list & matchups */
@@ -187,7 +187,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .versus { color: var(--text-muted); font-size: 12px; font-weight: 650; }
 .tier-table-wrap { border: 1px solid var(--fa-line); border-radius: var(--fa-radius); background: var(--fa-panel); }
 .tier-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
-.tier-table th { position: sticky; top: -26px; z-index: 1; padding: 0 14px; height: 40px; background: var(--fa-panel); border-bottom: 1px solid var(--fa-line); color: var(--text-muted); font-size: 11.5px; font-weight: 550; white-space: nowrap; }
+.tier-table th { position: sticky; top: -26px; z-index: 1; padding: 0 14px; height: 40px; background: var(--fa-panel); border-bottom: 1px solid var(--fa-line); color: var(--text-muted); font-size: 12px; font-weight: 550; white-space: nowrap; }
 .tier-table th:first-child { border-top-left-radius: var(--fa-radius); text-align: center; }
 .tier-table th:last-child { border-top-right-radius: var(--fa-radius); }
 .tier-table th button { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
@@ -204,7 +204,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .fa-tier.is-splus { --tier: var(--tier-splus); } .fa-tier.is-s { --tier: var(--tier-s); } .fa-tier.is-a { --tier: var(--tier-a); }
 .fa-tier.is-b { --tier: var(--tier-b); } .fa-tier.is-c { --tier: var(--tier-c); } .fa-tier.is-d { --tier: var(--tier-d); }
 .col-wr strong { display: block; font-weight: 600; }
-.col-wr small { font-size: 11px; }
+.col-wr small { font-size: 12px; }
 .col-num { color: var(--text-secondary); }
 .tier-table-wrap.is-loading { padding: 8px; display: grid; gap: 6px; }
 .skeleton-row { height: 46px; border-radius: 9px; background: linear-gradient(90deg, var(--fa-panel-2), #232328, var(--fa-panel-2)); }
@@ -264,7 +264,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 /* MMR estimate (MmrLine): average rank of recent lobbies, under Today's stats and a profile's rank. */
 .mmr-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-top: 14px; border-top: 1px solid var(--ui-line-1); }
 .mmr-line-label { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; font-weight: 750; letter-spacing: .1em; color: var(--ui-text-3); }
-.mmr-line-label small { font-size: 10px; font-weight: 600; letter-spacing: 0; text-transform: none; opacity: .8; }
+.mmr-line-label small { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; opacity: .8; }
 .mmr-line-rank { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 750; white-space: nowrap; }
 .mmr-line-rank b { font-size: 14px; font-weight: 700; color: var(--ui-text-2); }
 .mmr-line-trend { margin-left: auto; font-size: 14px; font-weight: 750; white-space: nowrap; }
@@ -285,7 +285,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .rank-gauge > :is(.rank-crest, .rank-crest-fallback) { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); }
 .rank-gauge-next { position: absolute; display: grid; place-items: center; width: 32px; height: 32px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--ui-surface-2);
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--rank-next-tone) 70%, transparent), 0 0 12px color-mix(in srgb, var(--rank-next-tone) 30%, transparent); }
-.rank-gauge-next em { position: absolute; right: -7px; bottom: -5px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; font-style: normal; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; background: var(--rank-next-tone); color: var(--ui-surface-1); }
+.rank-gauge-next em { position: absolute; right: -7px; bottom: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-style: normal; font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; background: var(--rank-next-tone); color: var(--ui-surface-1); }
 .rank-gauge-gap { position: absolute; left: 22%; right: 22%; bottom: 0; display: grid; justify-items: center; line-height: 1.2; text-align: center; }
 .rank-gauge-gap b { font-size: 16px; font-weight: 750; color: var(--ui-brand); white-space: nowrap; }
 .rank-gauge.is-apex .rank-gauge-gap b { color: var(--ui-text-1); }
