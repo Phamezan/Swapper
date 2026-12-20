@@ -42,7 +42,7 @@ export function useTftPin() {
       const key = { queryKey: ["tft_pinned_comp_get"] };
       await queryClient.cancelQueries(key);
       queryClient.setQueryData(["tft_pinned_comp_get"], next);
-      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"], exact: true });
     } catch {
       setError("Couldn't update the pinned comp.");
     } finally {
