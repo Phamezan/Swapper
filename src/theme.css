@@ -48,56 +48,57 @@
    (full-app.css). See src/full-app/ui/README.md and docs/visual-identity.md. */
 :root {
   /* Surfaces, darkest to brightest: frame, canvas, card, raised. */
-  --ui-surface-0: #0b0b0d;
-  --ui-well-deep: #0c0c0f;
-  --ui-surface-1: #131316;
-  --ui-surface-2: #19191d;
-  --ui-surface-3: #202025;
-  --ui-surface-hover: #28282e;
+  --ui-surface-0: #0B0B0B;
+  --ui-surface-1: #111111;
+  --ui-surface-2: #191919;
+  --ui-surface-3: #232323;
+  --ui-surface-hover: #303030;
+  --ui-well: #0E0E0E;
+  --ui-well-deep: #090909;
   /* Translucent variants: chrome and popovers sit on a blurred backdrop, cards on the ambient canvas. */
   --ui-chrome: rgb(13 13 16 / .72);
   --ui-popover: rgb(30 30 35 / .84);
   --ui-card: rgb(27 27 31 / .78);
   --ui-card-top: rgb(36 36 41 / .82);
   --ui-scrim: rgb(11 11 13 / .62);
-  --ui-well: rgb(8 8 10 / .45);
   /* Lines and highlights */
-  --ui-line-1: rgb(255 255 255 / .07);
-  --ui-line-2: rgb(255 255 255 / .11);
-  --ui-line-3: rgb(255 255 255 / .18);
+  --ui-line-1: #2D2D2D;
+  --ui-line-2: #484848;
+  --ui-line-3: #616161;
   --ui-highlight: rgb(255 255 255 / .06);
   /* Text: primary, secondary, muted (muted still passes 4.5:1 on cards). */
-  --ui-text-1: #f2f2f4;
-  --ui-text-2: #b6b6be;
-  --ui-text-3: #8d8d97;
+  --ui-text-1: #F5F5F5;
+  --ui-text-2: #CECECE;
+  --ui-text-3: #B4B4B4;
+  --ui-text-disabled: #A3A3A3;
   /* Brand */
   --ui-brand: #c5e39e;
   --ui-brand-strong: #d6eeb5;
   --ui-brand-ink: #15200d;
-  --ui-brand-tint: rgb(197 227 158 / .12);
+  --ui-brand-tint: #393939;
   --ui-brand-line: rgb(197 227 158 / .45);
   --ui-brand-gradient: linear-gradient(180deg, #d4eeae, #b3d886);
   --ui-brand-gradient-hover: linear-gradient(180deg, #e0f5c3, #c2e299);
-  /* Buttons (Hairline Architect) */
+  /* Buttons */
   --ui-btn-h: 34px;
-  --ui-btn-px: 14px;
-  --ui-btn-r: 3px;
+  --ui-btn-px: 12px;
+  --ui-btn-r: 4px;
   --ui-btn-fs: 13px;
   --ui-btn-fw: 550;
-  --ui-btn-ls: .005em;
-  --ui-btn-primary: rgb(197 227 158 / .13);
-  --ui-btn-primary-hover: rgb(197 227 158 / .2);
-  --ui-btn-primary-press: rgb(197 227 158 / .09);
-  --ui-btn-primary-ink: #d6eeb5;
-  --ui-btn-primary-ink-hover: #e6f5d0;
-  --ui-btn-primary-border: rgb(197 227 158 / .6);
-  --ui-btn-primary-border-hover: #c5e39e;
-  --ui-btn-secondary: transparent;
-  --ui-btn-secondary-hover: rgb(255 255 255 / .05);
-  --ui-btn-secondary-press: rgb(255 255 255 / .03);
-  --ui-btn-secondary-ink: #e6e6ea;
-  --ui-btn-secondary-border: rgb(255 255 255 / .2);
-  --ui-btn-secondary-border-hover: rgb(255 255 255 / .36);
+  --ui-btn-ls: normal;
+  --ui-btn-primary: #E5E5E5;
+  --ui-btn-primary-hover: #FFFFFF;
+  --ui-btn-primary-press: var(--ui-text-3);
+  --ui-btn-primary-ink: var(--ui-well-deep);
+  --ui-btn-primary-ink-hover: var(--ui-btn-primary-ink);
+  --ui-btn-primary-border: transparent;
+  --ui-btn-primary-border-hover: var(--ui-line-3);
+  --ui-btn-secondary: var(--ui-surface-3);
+  --ui-btn-secondary-hover: var(--ui-surface-hover);
+  --ui-btn-secondary-press: var(--ui-press);
+  --ui-btn-secondary-ink: var(--ui-text-1);
+  --ui-btn-secondary-border: var(--ui-line-2);
+  --ui-btn-secondary-border-hover: var(--ui-line-3);
   --ui-btn-danger: transparent;
   --ui-btn-danger-hover: rgb(255 125 118 / .1);
   --ui-btn-danger-press: rgb(255 125 118 / .06);
@@ -105,7 +106,7 @@
   --ui-btn-danger-ink-hover: #ffb8b3;
   --ui-btn-danger-border: rgb(255 125 118 / .55);
   --ui-btn-danger-border-hover: #ff7d76;
-  --ui-btn-disabled-border: rgb(255 255 255 / .14);
+  --ui-btn-disabled-border: var(--ui-line-1);
   /* Semantic and data */
   --ui-win: #5fcfb4;
   --ui-loss: #ef8f89;
@@ -154,9 +155,10 @@
   --ui-fast: 120ms;
   --ui-base: 180ms;
   --ui-ease: cubic-bezier(.2, .7, .2, 1);
-  --ui-hover: rgb(255 255 255 / .05);
-  --ui-press: rgb(255 255 255 / .08);
-  --ui-focus: 0 0 0 2px var(--ui-surface-1), 0 0 0 4px var(--ui-brand);
+  --ui-hover: var(--ui-surface-hover);
+  --ui-press: #424242;
+  --ui-focus-color: #E8E8E8;
+  --ui-focus: 0 0 0 2px var(--ui-surface-1), 0 0 0 4px var(--ui-focus-color);
   /* Type scale (readable text never below 12px). */
   --ui-display: 30px;
   --ui-title: 20px;
@@ -177,8 +179,6 @@
   --ui-card-pad: 22px;
   --ui-heading-gap: 10px;
   --ui-rank-tone: var(--ui-brand);
-  --ui-text-2: #c4c4cd;
-  --ui-text-3: #b1b1bd;
   --ui-card-accent: var(--ui-champ);
   --ui-control-on-art: rgb(8 8 10 / .78);
   --ui-art-shade: linear-gradient(90deg, rgb(18 18 20 / .92), rgb(18 18 20 / .80) 65%, rgb(18 18 20 / .86));
@@ -196,27 +196,15 @@
 .fa-frame[data-look^="glass-"] {
   --ui-card: rgb(25 25 30 / .48);
   --ui-card-top: rgb(39 39 45 / .54);
-  --ui-text-2: #dedee6;
-  --ui-text-3: #c8c8d2;
   --ui-win: #80e6c9;
   --ui-loss: #ffb4a7;
   --ui-champ: #bed4ef;
   --ui-gold: #f4d390;
-  --ui-line-1: rgb(255 255 255 / .15);
-  --ui-line-2: rgb(255 255 255 / .27);
-  --ui-line-3: rgb(255 255 255 / .44);
   --ui-highlight: rgb(255 255 255 / .22);
   --ui-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='white' opacity='.025' filter='url(%23n)' d='M0 0h96v96H0z'/%3E%3C/svg%3E");
   --ui-card-fill: var(--ui-grain), linear-gradient(180deg, var(--ui-card-top), var(--ui-card) 180px);
 }
 .fa-frame[data-look="glass-context"] {
-  --ui-line-1: rgb(255 255 255 / .07);
-  --ui-line-2: rgb(255 255 255 / .11);
-  --ui-line-3: rgb(255 255 255 / .18);
-  --ui-highlight: rgb(255 255 255 / .06);
-  --ui-surface-1: #111114;
-  --ui-surface-2: #151518;
-  --ui-surface-3: #1d1d21;
   --ui-card: var(--ui-surface-1);
   --ui-card-fill: var(--ui-card);
   --ui-card-edge: rgb(255 255 255 / .12);
