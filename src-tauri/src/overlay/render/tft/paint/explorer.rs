@@ -631,18 +631,14 @@ impl Canvas<'_> {
             || s.patches.first().map_or("Current".to_owned(), |p| format!("{}{}", p.patch, p.b_patch)),
             |p| format!("{}{}", p.patch, p.b_patch),
         );
-        let level = q.level.map_or("Any".into(), |l| format!("{}{}", l.at, if l.up { "+" } else { "" }));
-        let board_items = if q.board_items.is_empty() { "Any".into() } else { q.board_items.len().to_string() };
         let cells = [
             ("Rank", q.rank.label().to_owned(), Explore(Edit::Pick(Picker::Filter)), s.picker == Some(Picker::Filter), true),
             ("Patch", patch, Explore(Edit::Pick(Picker::Patch)), s.picker == Some(Picker::Patch), false),
             ("Date", format!("{} days", q.days), Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
-            ("Board level", level, Explore(Edit::Pick(Picker::Level)), s.picker == Some(Picker::Level), false),
-            ("Board items", board_items, Explore(Edit::Pick(Picker::BoardItems)), s.picker == Some(Picker::BoardItems), false),
         ];
         let outer_w = width - 2 * LEFT_X;
         let inner_w = outer_w - 4;
-        let mut desired = [0i32; 5];
+        let mut desired = [0i32; 3];
         for (i, (label, value, _, _, rank)) in cells.iter().enumerate() {
             let label_w = self.text_width(label, 12)?;
             let value_w = self.text_width(value, 13)?;
@@ -651,19 +647,19 @@ impl Canvas<'_> {
         }
         let sum: i32 = desired.iter().sum();
         let widths = if sum <= inner_w {
-            let extra = (inner_w - sum) / 5;
+            let extra = (inner_w - sum) / 3;
             let mut w = desired;
             for d in &mut w { *d += extra; }
-            w[4] += inner_w - sum - extra * 5;
+            w[2] += inner_w - sum - extra * 3;
             w
         } else {
-            let mut w = [0i32; 5];
+            let mut w = [0i32; 3];
             let mut used = 0;
-            for i in 0..5 {
+            for i in 0..3 {
                 w[i] = (desired[i] * inner_w / sum).max(24);
                 used += w[i];
             }
-            w[4] = (w[4] + inner_w - used).max(24);
+            w[2] = (w[2] + inner_w - used).max(24);
             w
         };
         self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
@@ -806,15 +802,15 @@ impl Canvas<'_> {
                 y += 40;
                 return self.item_picker(y);
             }
-            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::BoardItems) => {}
-            None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level) => {}
+            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..)) => {}
+            None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder) => {}
         }
 
         y += 4;
 
         let flyout_picker = matches!(
             &s.picker,
-            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::BoardItems | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level)
+            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder)
         );
         let before_results = self.hits.len();
         self.results(y)?;
@@ -859,7 +855,6 @@ impl Canvas<'_> {
         let Some(picker) = s.picker.clone() else {
             return Ok(());
         };
-        let searchable = picker == Picker::BoardItems;
         let mut rows: Vec<FlyoutRow> = Vec::new();
         let mut empty = "No options";
         match &picker {
@@ -930,24 +925,6 @@ impl Canvas<'_> {
                     }
                 }
             }
-            Picker::BoardItems => {
-                empty = "No matches";
-                if let Some(c) = &p.catalog {
-                    for id in stats::picker_items(c, &p.query) {
-                        let listed = q.board_items.iter().position(|item| item == &id);
-                        let action = match listed {
-                            Some(pos) => Edit::RemoveBoardItem(pos),
-                            None => Edit::AddBoardItem(id.clone()),
-                        };
-                        rows.push(FlyoutRow {
-                            icon: Some(id.clone()),
-                            label: name(p, &id).to_owned(),
-                            action: Explore(action),
-                            selected: listed.is_some(),
-                        });
-                    }
-                }
-            }
             Picker::Patch => {
                 let current = s
                     .patches
@@ -1006,43 +983,20 @@ impl Canvas<'_> {
                     });
                 }
             }
-            Picker::Level => {
-                rows.push(FlyoutRow {
-                    icon: None,
-                    label: "Any".to_owned(),
-                    action: Explore(Edit::RemoveLevel),
-                    selected: q.level.is_none(),
-                });
-                for &at in &stats::LEVELS {
-                    rows.push(FlyoutRow {
-                        icon: None,
-                        label: format!("Level {at}"),
-                        action: Explore(Edit::AddLevel(at)),
-                        selected: q.level.is_some_and(|level| level.at == at && !level.up),
-                    });
-                    if at == stats::MAX_LEVEL { continue; }
-                    rows.push(FlyoutRow {
-                        icon: None,
-                        label: format!("Level {at}+"),
-                        action: Explore(Edit::LevelUp(at)),
-                        selected: q.level.is_some_and(|level| level.at == at && level.up),
-                    });
-                }
-            }
             _ => {}
         }
-        let w = if searchable || picker == Picker::Exclude {
+        let w = if picker == Picker::Exclude {
             300
         } else if matches!(picker, Picker::Holder) {
             220
         } else {
             200
         };
-        self.explorer_menu(trigger, w, &rows, empty, searchable, picker == Picker::Exclude)
+        self.explorer_menu(trigger, w, &rows, empty, picker == Picker::Exclude)
     }
 
-    fn explorer_menu(&mut self, trigger: Box2, w: i32, rows: &[FlyoutRow], empty: &str, searchable: bool, anchored: bool) -> Result<(), String> {
-        let header = if searchable { 44 } else { 8 };
+    fn explorer_menu(&mut self, trigger: Box2, w: i32, rows: &[FlyoutRow], empty: &str, anchored: bool) -> Result<(), String> {
+        let header = 8;
         let below = trigger[1] + trigger[3] + 6;
         let room = self.height - below - 6;
         let above = anchored && room < 130 && trigger[1] > room;
@@ -1058,9 +1012,6 @@ impl Canvas<'_> {
         };
         self.flush()?;
         self.popover(rect, SLAB, SLAB_LINE)?;
-        if searchable {
-            self.search_at([rect[0] + 8, rect[1] + 8, rect[2] - 16, 32])?;
-        }
         // Keep partially covered controls reachable outside the popup. Input::hit_index
         // restricts pointer hits inside it to the painted rows, even for an empty menu.
         let popup = anchored.then_some(rect);
@@ -1188,9 +1139,9 @@ impl Canvas<'_> {
         }
         let search_w = 176;
         let search = [RIGHT_X + RIGHT_W - 10 - search_w, y, search_w, 30];
-        // The rail and Board items own their query while open. The table keeps its
+        // The rail owns its query while open. The table keeps its
         // own scope, like rowFilter in src/full-app/tft/TftExplorer.tsx.
-        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::BoardItems));
+        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..)));
         let query = if owns_query { p.query.as_str() } else { "" };
         let hint = match q.view {
             View::Items => "Search items",
@@ -1291,7 +1242,7 @@ impl Canvas<'_> {
         let suggest_items = q.view == View::Items && p.stats.picker.is_none() && p.search && !query.trim().is_empty();
         if list.is_empty() {
             if suggest_items {
-                return self.explorer_menu(search, 244, &[], "No matching items", false, true);
+                return self.explorer_menu(search, 244, &[], "No matching items", true);
             }
             let msg = if r.games == 0 { "No games for this question" } else { "No matching results" };
             return self.status_message(y+12, Miso::Loaf, msg, "Try changing the filters");
@@ -1376,7 +1327,7 @@ impl Canvas<'_> {
                 });
             }
             self.scrollbar = None;
-            self.explorer_menu(search, 244, &rows, "No matching items", false, true)?;
+            self.explorer_menu(search, 244, &rows, "No matching items", true)?;
         }
         Ok(())
     }

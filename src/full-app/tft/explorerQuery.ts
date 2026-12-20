@@ -117,23 +117,6 @@ export const itemTerm = (id: string, not = false, onUnit: string | null = null):
   ({ kind: "item", id, not, ...(onUnit == null ? {} : { on_unit: onUnit }) });
 export const levelTerm = (at: number): LevelTerm => ({ kind: "level", id: "level", not: false, step: { at, up: false } });
 
-/** The Board level picker's value: `any`, exact `7`, or range `7+`. */
-export const levelValue = (term: LevelTerm | null | undefined): string =>
-  term ? (term.step.up ? `${term.step.at}+` : String(term.step.at)) : "any";
-export function levelChoices(): { value: string; label: string }[] {
-  return [{ value: "any", label: "Any" }, ...LEVELS.flatMap(at => [
-    { value: String(at), label: `Level ${at}` },
-    ...(at < MAX_LEVEL ? [{ value: `${at}+`, label: `Level ${at}+` }] : []),
-  ])];
-}
-/** Turns a Board level picker value back into a condition, keeping range vs exact. */
-export function levelFromValue(value: string): LevelTerm | null {
-  if (value === "any") return null;
-  const up = value.endsWith("+");
-  const at = Number(up ? value.slice(0, -1) : value);
-  return { ...levelTerm(at), step: { at, up } };
-}
-
 const steps = (step: Step, top: number) =>
   step.up ? Array.from({ length: Math.max(1, top - step.at + 1) }, (_, i) => step.at + i) : [step.at];
 

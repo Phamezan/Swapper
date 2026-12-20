@@ -256,6 +256,9 @@ fn render_overlay_screenshots() {
         });
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
+    for picker in [stats::Picker::Filter, stats::Picker::Patch, stats::Picker::Days] {
+        assert!(input.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::Pick(picker.clone()))));
+    }
     let holder = Action::Explore(stats::Edit::Pick(stats::Picker::Holder));
     assert!(!input.hits.iter().any(|(_, a)| *a == holder));
     p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Filter)), None, false);

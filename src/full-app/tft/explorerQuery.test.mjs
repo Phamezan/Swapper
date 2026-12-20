@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   allowsExclusion, changeExclusionHolder, exclusionFor, ladderTerm,
-  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelChoices, levelFromValue, levelTerm, levelValue, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -616,21 +616,6 @@ test("family chips count visible rows after search and Min games with the table 
   assert.equal(rowSearchText({ kind: "item", id: GUINSOO, copy: 1 }, assets), assets.items[GUINSOO].name);
   assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "Craftable", assets), false);
   assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "All", assets), true);
-});
-
-test("Board level shows a range as Level 7+ and can switch to exact", () => {
-  const range = { ...levelTerm(7), step: { at: 7, up: true } };
-  assert.equal(levelValue(null), "any");
-  assert.equal(levelValue(levelTerm(7)), "7");
-  assert.equal(levelValue(range), "7+");
-  const options = levelChoices();
-  assert.equal(options.find(option => option.value === "7+")?.label, "Level 7+");
-  assert.equal(options.find(option => option.value === "7")?.label, "Level 7");
-  assert.deepEqual(levelFromValue("7+"), range);
-  assert.deepEqual(levelFromValue("7"), levelTerm(7));
-  assert.equal(levelFromValue("any"), null);
-  assert.deepEqual(conditions(ask(levelFromValue("7+"))), ["level=7,8,9,10,11"]);
-  assert.deepEqual(conditions(ask(levelFromValue("7"))), ["level=7"]);
 });
 
 test("the two rail sections each own a persistent search and only Filter #2 takes /", () => {

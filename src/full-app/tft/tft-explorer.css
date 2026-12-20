@@ -29,18 +29,13 @@
 
 /* Top global filters */
 .xp-globals {
-  display: grid; grid-template-columns: minmax(166px, 1.2fr) auto 1fr 1fr auto;
+  display: grid; grid-template-columns: minmax(166px, 1fr) auto auto;
   align-items: stretch; gap: 18px; min-width: 0; padding: 12px 0;
   border-block: 1px solid var(--ui-line-2);
 }
 .xp-global-cell { min-width: 0; display: grid; align-content: start; gap: 2px; }
 .xp-global-cell + .xp-global-cell { padding-left: 18px; border-left: 1px solid var(--ui-line-1); }
 .xp-global-cell > small { color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 16px; }
-.xp .xp-globals .xp-global-cell .xp-pick {
-  width: 100%; justify-content: space-between; padding-inline: 0 4px; background: transparent; border-color: transparent;
-}
-.xp .xp-globals .xp-global-cell .xp-pick:is(:hover, [data-state="open"]) { color: var(--ui-brand); background: transparent; border-color: transparent; }
-.xp-global-cell .xp-pick > span:not(.xp-pick-art) { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp .xp-globals .xp-rank-trigger {
   box-shadow: none;
   width: 100%; max-width: none; height: 30px; min-height: 0; padding: 0; border: 0; background: transparent;
@@ -83,11 +78,6 @@
 .xp-menu-option > span:not(.xp-pick-art) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-menu-option > svg { flex: none; color: var(--ui-text-3); }
 .xp-menu-option > .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; }
-.xp-board-items { box-sizing: border-box; width: min(300px, var(--radix-popover-content-available-width, 300px)); padding: 8px; }
-.xp-board-items .fa-picker-search { width: 100%; }
-.xp-board-items .fa-picker-options { max-height: min(320px, calc(var(--radix-popover-content-available-height, 400px) - 70px)); gap: 2px; }
-.xp-board-items .fa-picker-option { min-height: 34px; padding: 4px 8px; gap: 8px; font-size: 13px; font-weight: 500; }
-.xp-board-items .fa-picker-option .fa-option-icon .tft-art { width: 24px; height: 24px; border-radius: 4px; }
 
 /* Open rail and results share the page canvas. */
 .xp-backdrop {
@@ -629,9 +619,6 @@ button.xp-team-add.is-empty { cursor: pointer; }
   .xp-loadout { grid-template-columns: 54px minmax(0, 1fr); gap: 6px; }
   .xp-row-search { width: 150px; }
   .xp-globals { grid-template-columns: minmax(166px, 1fr) auto auto; }
-  .xp-global-cell:last-child { grid-column: 3; grid-row: 1; }
-  .xp-global-cell:nth-child(3) { padding-left: 0; border-left: 0; }
-  .xp-global-cell:nth-child(4) { grid-column: span 2; }
   .xp-types { column-gap: 12px; }
   .xp-family { font-size: 12px; }
   .xp-headline { gap: 10px; }
@@ -675,7 +662,6 @@ button.xp-team-add.is-empty { cursor: pointer; }
 }
 @container (max-width: 420px) {
   .xp-globals { grid-template-columns: 1fr 1fr; }
-  .xp-global-cell:last-child, .xp-global-cell:nth-child(4) { grid-area: auto; }
   .xp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 980px) {

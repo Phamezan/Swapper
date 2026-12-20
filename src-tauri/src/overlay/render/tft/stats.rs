@@ -363,8 +363,6 @@ pub(super) enum Picker {
     Days,
     MinGames,
     Holder,
-    Level,
-    BoardItems,
     Exclude,
 }
 
@@ -455,7 +453,7 @@ pub(super) enum Edit {
     RemoveTrait(usize),
     /// A level query, as in `levelTerm` in `src/full-app/tft/explorerQuery.ts`.
     AddLevel(u8),
-    /// A level range, that level or more, as the Board level picker's `N+` choice.
+    /// A level range from a search such as `Level 7+`.
     LevelUp(u8),
     /// Cycles a level term through exact, that level or more, then any.
     LevelStep(u8),

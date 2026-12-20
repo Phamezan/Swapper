@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useMemo, useState, useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useState, useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Popover } from "radix-ui";
 import { Check, ChevronDown, ExternalLink, Plus, RotateCcw, SkipBack } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -15,9 +15,9 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, itemGroup, itemTerm, levelChoices, levelFromValue, ladderTerm, levelValue, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, undoQuestion, unitsAnswerFor, viewsFor,
-  type Hit, type ItemTarget, type ItemTerm, type ItemType, type LevelTerm, type Question, type Term, type UnitTerm, type View,
+  type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, unitSplashUrls, type Assets } from "./model";
@@ -87,22 +87,6 @@ function MenuPicker({ ariaLabel, value, options, onChange, disabled, popoverClas
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;
-}
-
-function BoardItemsPicker({ question, assets, onChange }: { question: Question; assets: Assets; onChange: (next: Question) => void }) {
-  const selected = question.terms.filter((term): term is ItemTerm => term.kind === "item" && !term.not && term.on_unit == null).map(term => term.id);
-  const options = useMemo(() => Object.keys(assets.items)
-    .filter(id => itemGroup(id, assets))
-    .sort((a, b) => assetName(a, assets.items[a]).localeCompare(assetName(b, assets.items[b])))
-    .map(id => ({ value: id, label: assetName(id, assets.items[id]), icon: <Art id={id} asset={assets.items[id]} /> })), [assets]);
-  const label = selected.length === 0 ? "Any" : selected.length === 1 ? assetName(selected[0], assets.items[selected[0]]) : `${selected.length} items`;
-  const toggle = (id: string) => {
-    const known = question.terms.some(term => term.kind === "item" && term.id === id && !term.not && term.on_unit == null);
-    onChange(known ? dropTerm(question, itemTerm(id)) : putTerm(question, itemTerm(id)));
-  };
-  return <Picker label="Board items" ariaLabel={`Board items: ${label}`} selected={selected} options={options} onChange={toggle}
-    searchable searchLabel="Search items" searchPlaceholder="Search items…" emptyLabel="No items found." closeOnSelect={false}
-    trigger={<span>{label}</span>} triggerClassName="xp-pick" contentClassName="xp-board-items" />;
 }
 
 function ItemHolderPicker({ units, currentId, assets, onPick }: {
@@ -240,7 +224,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const subjectKey = subjectTerm ? termKey(subjectTerm) : "";
   const filterTerms = positives.filter(term => termKey(term) !== subjectKey);
   const positiveUnits = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
-  const levelFilter = question.terms.find((term): term is LevelTerm => term.kind === "level" && !term.not);
 
   const unitsAnswer = unitsAnswerFor(question, view === "units" ? answer : null, unitsCache?.answer ?? null);
   const familyChoices = (() => {
@@ -309,19 +292,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       <div className="xp-global-cell">
         <small>Patch</small>
         {patchControl}
-      </div>
-      <div className="xp-global-cell">
-        <small>Board level</small>
-        <MenuPicker ariaLabel="Board level" value={levelValue(levelFilter)} options={levelChoices()}
-          onChange={value => {
-            const term = levelFromValue(value);
-            if (term) change(putTerm(question, term));
-            else if (levelFilter) change(dropTerm(question, levelFilter));
-          }} />
-      </div>
-      <div className="xp-global-cell">
-        <small>Board items</small>
-        <BoardItemsPicker question={question} assets={assets} onChange={change} />
       </div>
       <div className="xp-global-cell">
         <small>Date</small>

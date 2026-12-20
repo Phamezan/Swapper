@@ -362,6 +362,8 @@ export const scenes = [
       if (cells.join("|") !== "4.09|−0.01|59.4%|8.8%|11,305|75.1%") throw new Error(cells.join("|"));
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
+      const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
+      if (globals.join("|") !== "Rank|Patch|Date") throw new Error("Unexpected explorer globals " + globals);
       await ctx.page.click(".xp-rank-trigger");
       await ctx.page.visible('.xp-rank-option[aria-selected="true"] .xp-rank-count');
       await ctx.shot("tft-explorer-rank");
