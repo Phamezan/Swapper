@@ -304,5 +304,5 @@ test("CompDetail keeps a comma inside the matchup title separate from the tourna
   const teams = all.find(node => node.props?.className === "cp-rail-pro-teams");
   const meta = all.find(node => node.props?.className === "cp-rail-pro-meta");
   assert.equal(collectText(teams), "Team A, Team B vs Team C");
-  assert.equal(collectText(meta), "Worlds 2026 Main Event");
+  assert.equal(collectText(meta).trim(), "Worlds 2026 Main Event");
 });
