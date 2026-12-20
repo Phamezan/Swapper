@@ -71,12 +71,23 @@ pub(super) fn reward_tooltip(reward: &tools::Reward) -> String {
     }
 }
 
+pub(super) fn reward_row_height(row: &[(usize, i32, i32, i32)]) -> i32 {
+    row.iter().map(|chip| chip.3).max().unwrap_or(REWARD_ICON)
+}
+
+pub(super) fn reward_rows_height(rows: &[Vec<(usize, i32, i32, i32)>]) -> i32 {
+    rows.iter()
+        .enumerate()
+        .map(|(i, row)| reward_row_height(row) + if i > 0 { REWARD_ROW_GAP } else { 0 })
+        .sum()
+}
+
 impl<'a> Canvas<'a> {
     pub(super) fn reward_token_size(
         &self,
         reward: &tools::Reward,
         max_w: i32,
-    ) -> Result<(i32, i32), String> {
+    ) -> Result<(i32, i32, i32), String> {
         if reward.icon.as_deref().is_some_and(|id| !id.is_empty()) {
             if let Some(badge) = reward_badge(reward.qty.as_deref()) {
                 let tw = self
@@ -85,23 +96,31 @@ impl<'a> Canvas<'a> {
                     .map_err(|e| e.to_string())?;
                 let pill = ((tw / self.scale).ceil() as i32 + 8).max(20);
                 let w = REWARD_ICON.max(pill).min(max_w);
-                return Ok((w, pill.min(w)));
+                return Ok((w, pill.min(w), REWARD_ICON));
             }
-            return Ok((REWARD_ICON.min(max_w), 0));
+            return Ok((REWARD_ICON.min(max_w), 0, REWARD_ICON));
         }
         let label = reward_tooltip(reward);
         let tw = self
             .font()?
             .width(&label, self.px(13))
             .map_err(|e| e.to_string())?;
-        Ok((((tw / self.scale).ceil() as i32 + 16).clamp(36, max_w), 0))
+        let natural = (tw / self.scale).ceil() as i32;
+        let w = (natural + 16).clamp(36, max_w);
+        let h = if natural + 16 <= max_w {
+            REWARD_ICON
+        } else {
+            let lines = self.wrap(&label, (w - 18).max(8), 13)?;
+            (lines.len().max(1) as i32 * 18 + 8).max(REWARD_ICON)
+        };
+        Ok((w, 0, h))
     }
 
     pub(super) fn reward_token_rows(
         &self,
         rewards: &[tools::Reward],
         max_w: i32,
-    ) -> Result<Vec<Vec<(usize, i32, i32)>>, String> {
+    ) -> Result<Vec<Vec<(usize, i32, i32, i32)>>, String> {
         self.reward_token_rows_gap(rewards, max_w, REWARD_GAP)
     }
 
@@ -110,12 +129,12 @@ impl<'a> Canvas<'a> {
         rewards: &[tools::Reward],
         max_w: i32,
         gap: i32,
-    ) -> Result<Vec<Vec<(usize, i32, i32)>>, String> {
-        let mut rows: Vec<Vec<(usize, i32, i32)>> = Vec::new();
-        let mut row: Vec<(usize, i32, i32)> = Vec::new();
+    ) -> Result<Vec<Vec<(usize, i32, i32, i32)>>, String> {
+        let mut rows: Vec<Vec<(usize, i32, i32, i32)>> = Vec::new();
+        let mut row: Vec<(usize, i32, i32, i32)> = Vec::new();
         let mut used = 0;
         for (i, reward) in rewards.iter().enumerate() {
-            let (w, pill_w) = self.reward_token_size(reward, max_w)?;
+            let (w, pill_w, h) = self.reward_token_size(reward, max_w)?;
             let next = if row.is_empty() {
                 w
             } else {
@@ -127,7 +146,7 @@ impl<'a> Canvas<'a> {
             } else {
                 used = next;
             }
-            row.push((i, w, pill_w));
+            row.push((i, w, pill_w, h));
         }
         if !row.is_empty() {
             rows.push(row);
@@ -141,6 +160,7 @@ impl<'a> Canvas<'a> {
         y: i32,
         w: i32,
         pill_w: i32,
+        h: i32,
         reward: &tools::Reward,
     ) -> Result<(), String> {
         if let Some(id) = reward.icon.as_deref().filter(|id| !id.is_empty()) {
@@ -183,7 +203,8 @@ impl<'a> Canvas<'a> {
             return Ok(());
         }
         let label = reward_tooltip(reward);
-        let chip = [x, y + (REWARD_ICON - 26) / 2, w, 26];
+        let chip_h = if h <= REWARD_ICON { 26 } else { h };
+        let chip = [x, y + (h - chip_h) / 2, w, chip_h];
         let hot = if !label.is_empty() {
             self.hit(chip, Tool(tools::Edit::Reward(label.clone())))
         } else {
@@ -195,14 +216,25 @@ impl<'a> Canvas<'a> {
             if hot { HOVER } else { WELL },
             Some(if hot { SAGE } else { 0x2cffffff }),
         )?;
-        self.text(
-            [chip[0] + 8, chip[1], (chip[2] - 16).max(8), chip[3]],
-            &label,
-            13,
-            true,
-            INK,
-            false,
-        )
+        let box_w = (chip[2] - 12).max(8);
+        let lines = if h > REWARD_ICON {
+            self.wrap(&label, (chip[2] - 16).max(8), 13)?
+        } else {
+            vec![label]
+        };
+        let line_h = 18;
+        let top = chip[1] + (chip[3] - lines.len().max(1) as i32 * line_h) / 2;
+        for (i, line) in lines.iter().enumerate() {
+            self.text(
+                [chip[0] + 8, top + i as i32 * line_h, box_w, line_h],
+                line,
+                13,
+                true,
+                INK,
+                false,
+            )?;
+        }
+        Ok(())
     }
 
     /// R15-1 Obsidian Socket: uniform 28x28 recessed rounded-square well (5px radius)

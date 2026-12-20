@@ -1,11 +1,11 @@
 use super::super::bamboo;
 use super::guide::format_tip_date;
 use super::*;
-use controls::{REWARD_GAP, REWARD_ICON, REWARD_ROW_GAP};
+use controls::{reward_row_height, reward_rows_height, REWARD_GAP, REWARD_ICON, REWARD_ROW_GAP};
 use tools::{cheat_beats, cheat_steps, Edit, Level, Sheet, DATA, TECH_VAULT};
 
 enum Content<'a> {
-    Tokens(Vec<Vec<(usize, i32, i32)>>),
+            Tokens(Vec<Vec<(usize, i32, i32, i32)>>),
     Legacy(Vec<String>, Vec<&'a str>),
 }
 
@@ -659,8 +659,7 @@ impl Canvas<'_> {
                     let right_pad = if right > 0 { 4 } else { 0 };
                     let reward_w = (400 - left - right - right_pad).max(REWARD_ICON);
                     let token_rows = self.reward_token_rows(&r.rewards, reward_w)?;
-                    let tokens_h = token_rows.len() as i32 * REWARD_ICON
-                        + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                    let tokens_h = reward_rows_height(&token_rows);
                     let h = tokens_h.max(condition.len() as i32 * cond_line_h);
                     lines.push((
                         Line::Payout(r, Content::Tokens(token_rows), condition, cond_size),
@@ -771,16 +770,16 @@ impl Canvas<'_> {
                     }
                     match content {
                         Content::Tokens(token_rows) => {
-                            let tokens_h = token_rows.len() as i32 * REWARD_ICON
-                                + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                            let tokens_h = reward_rows_height(&token_rows);
                             let mut ty = y + (h - tokens_h) / 2;
                             for row in token_rows {
+                                let row_h = reward_row_height(&row);
                                 let mut tx = 13 + left;
-                                for (idx, w, pill_w) in row {
-                                    self.reward_token(tx, ty, w, pill_w, &r.rewards[idx])?;
+                                for (idx, w, pill_w, chip_h) in row {
+                                    self.reward_token(tx, ty, w, pill_w, chip_h, &r.rewards[idx])?;
                                     tx += w + REWARD_GAP;
                                 }
-                                ty += REWARD_ICON + REWARD_ROW_GAP;
+                                ty += row_h + REWARD_ROW_GAP;
                             }
                         }
                         Content::Legacy(text, icons) => {
@@ -884,7 +883,7 @@ impl Canvas<'_> {
 
         struct Bundle<'a> {
             row: &'a tools::Row,
-            token_rows: Vec<Vec<(usize, i32, i32)>>,
+            token_rows: Vec<Vec<(usize, i32, i32, i32)>>,
             bw: i32,
             bh: i32,
             unit_w: i32,
@@ -894,7 +893,7 @@ impl Canvas<'_> {
             key_size: i32,
             show_captions: bool,
             bare: bool,
-            bare_rows: Vec<Vec<(&'a tools::Reward, i32, i32)>>,
+            bare_rows: Vec<Vec<(&'a tools::Reward, i32, i32, i32)>>,
             fallback: Option<&'a str>,
             bundle_lines: Vec<(Vec<Bundle<'a>>, i32)>,
             h: i32,
@@ -910,12 +909,12 @@ impl Canvas<'_> {
             let key_size = if s.id == "expected-unexpectedness" { 14 } else { 15 };
 
             if bare {
-                let mut bare_rows: Vec<Vec<(&tools::Reward, i32, i32)>> = Vec::new();
-                let mut cur: Vec<(&tools::Reward, i32, i32)> = Vec::new();
+                let mut bare_rows: Vec<Vec<(&tools::Reward, i32, i32, i32)>> = Vec::new();
+                let mut cur: Vec<(&tools::Reward, i32, i32, i32)> = Vec::new();
                 let mut used = 0;
                 for r in &g.rows {
                     for reward in &r.rewards {
-                        let (w, pill_w) = self.reward_token_size(reward, OPTS_W)?;
+                        let (w, pill_w, h) = self.reward_token_size(reward, OPTS_W)?;
                         let next = if cur.is_empty() { w } else { used + REWARD_GAP + w };
                         if !cur.is_empty() && next > OPTS_W {
                             bare_rows.push(std::mem::take(&mut cur));
@@ -923,7 +922,7 @@ impl Canvas<'_> {
                         } else {
                             used = next;
                         }
-                        cur.push((reward, w, pill_w));
+                        cur.push((reward, w, pill_w, h));
                     }
                 }
                 if !cur.is_empty() {
@@ -935,8 +934,14 @@ impl Canvas<'_> {
                 let content_h = if bare_rows.is_empty() {
                     24
                 } else {
-                    bare_rows.len() as i32 * REWARD_ICON
-                        + bare_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP
+                    bare_rows
+                        .iter()
+                        .enumerate()
+                        .map(|(i, row)| {
+                            row.iter().map(|token| token.3).max().unwrap_or(REWARD_ICON)
+                                + if i > 0 { REWARD_ROW_GAP } else { 0 }
+                        })
+                        .sum()
                 };
                 let h = (content_h + 2 * ROW_PAD_Y).max(50);
                 rows.push(FlatRow {
@@ -986,13 +991,12 @@ impl Canvas<'_> {
                 let content_w = token_rows
                     .iter()
                     .map(|tr| {
-                        tr.iter().map(|&(_, w, _)| w).sum::<i32>()
+                        tr.iter().map(|&(_, w, _, _)| w).sum::<i32>()
                             + tr.len().saturating_sub(1) as i32 * TOKEN_GAP
                     })
                     .max()
                     .unwrap_or(REWARD_ICON);
-                let inner_h = token_rows.len() as i32 * REWARD_ICON
-                    + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                let inner_h = reward_rows_height(&token_rows);
                 let bw = (content_w + 2 * BUNDLE_PAD).min(OPTS_W);
                 let bh = inner_h + 2 * BUNDLE_PAD;
                 let cap_w = if show_captions && !r.value.is_empty() {
@@ -1081,11 +1085,12 @@ impl Canvas<'_> {
                     let mut ty = y + ROW_PAD_Y;
                     for tr in row.bare_rows {
                         let mut tx = OPTS_X;
-                        for (reward, w, pill_w) in tr {
-                            self.reward_token(tx, ty, w, pill_w, reward)?;
+                        let row_h = tr.iter().map(|token| token.3).max().unwrap_or(REWARD_ICON);
+                        for (reward, w, pill_w, chip_h) in tr {
+                            self.reward_token(tx, ty, w, pill_w, chip_h, reward)?;
                             tx += w + REWARD_GAP;
                         }
-                        ty += REWARD_ICON + REWARD_ROW_GAP;
+                        ty += row_h + REWARD_ROW_GAP;
                     }
                 }
             } else {
@@ -1104,11 +1109,12 @@ impl Canvas<'_> {
                         let mut ty = ly + BUNDLE_PAD;
                         for tr in b.token_rows {
                             let mut tx = bx + BUNDLE_PAD;
-                            for (ri, w, pill_w) in tr {
-                                self.reward_token(tx, ty, w, pill_w, &b.row.rewards[ri])?;
+                            let row_h = reward_row_height(&tr);
+                            for (ri, w, pill_w, chip_h) in tr {
+                                self.reward_token(tx, ty, w, pill_w, chip_h, &b.row.rewards[ri])?;
                                 tx += w + TOKEN_GAP;
                             }
-                            ty += REWARD_ICON + REWARD_ROW_GAP;
+                            ty += row_h + REWARD_ROW_GAP;
                         }
                         if row.show_captions && !b.row.value.is_empty() {
                             self.text(
@@ -1373,7 +1379,11 @@ impl Canvas<'_> {
             .iter()
             .find(|r| !r.rewards.is_empty() && r.value.eq_ignore_ascii_case(tier_label));
         if let Some(row) = reward_row {
-            let h = 36;
+            let mut sizes = Vec::new();
+            for reward in &row.rewards {
+                sizes.push(self.reward_token_size(reward, 130)?);
+            }
+            let h = sizes.iter().map(|(_, _, h)| *h).max().unwrap_or(36).max(36);
             let tone = match tier {
                 0 => 0xffd5dee6,
                 1 => GOLD,
@@ -1382,16 +1392,12 @@ impl Canvas<'_> {
             self.pane([2, y, 422, h], 0, BASE, None)?;
             self.fill([2, y, 3, h], tone)?;
             self.text([12, y, 130, h], &format!("{tier_label} reward"), 12, true, tone, false)?;
-            let mut sizes = Vec::new();
-            for reward in &row.rewards {
-                sizes.push(self.reward_token_size(reward, 130)?);
-            }
             let token_gap = 6;
-            let total = sizes.iter().map(|(w, _)| *w).sum::<i32>()
+            let total = sizes.iter().map(|(w, _, _)| *w).sum::<i32>()
                 + token_gap * (sizes.len() as i32 - 1).max(0);
             let mut tx = (414 - total).max(140);
-            for (i, (w, pill)) in sizes.into_iter().enumerate() {
-                self.reward_token(tx, y + 1, w, pill, &row.rewards[i])?;
+            for (i, (w, pill, h)) in sizes.into_iter().enumerate() {
+                self.reward_token(tx, y + 1, w, pill, h, &row.rewards[i])?;
                 tx += w + token_gap;
             }
             y += h + 1;
@@ -1549,15 +1555,14 @@ impl Canvas<'_> {
         let reward_w = (400 - right_w - 8).max(REWARD_ICON);
 
         enum SelContent {
-            Tokens(Vec<Vec<(usize, i32, i32)>>),
+    Tokens(Vec<Vec<(usize, i32, i32, i32)>>),
             Code(Vec<String>),
         }
         let mut items = Vec::with_capacity(group.rows.len());
         for r in &group.rows {
             if !r.rewards.is_empty() {
                 let token_rows = self.reward_token_rows(&r.rewards, reward_w)?;
-                let tokens_h = token_rows.len() as i32 * REWARD_ICON
-                    + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                let tokens_h = reward_rows_height(&token_rows);
                 items.push((r, SelContent::Tokens(token_rows), (tokens_h + 16).max(50)));
             } else {
                 let parts = self.wrap(&r.label, reward_w, 13)?;
@@ -1583,16 +1588,16 @@ impl Canvas<'_> {
             }
             match content {
                 SelContent::Tokens(token_rows) => {
-                    let tokens_h = token_rows.len() as i32 * REWARD_ICON
-                        + token_rows.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                    let tokens_h = reward_rows_height(&token_rows);
                     let mut ty = y + (h - tokens_h) / 2;
                     for row in token_rows {
+                        let row_h = reward_row_height(&row);
                         let mut tx = 12;
-                        for (ri, w, pill_w) in row {
-                            self.reward_token(tx, ty, w, pill_w, &r.rewards[ri])?;
+                        for (ri, w, pill_w, chip_h) in row {
+                            self.reward_token(tx, ty, w, pill_w, chip_h, &r.rewards[ri])?;
                             tx += w + REWARD_GAP;
                         }
-                        ty += REWARD_ICON + REWARD_ROW_GAP;
+                        ty += row_h + REWARD_ROW_GAP;
                     }
                 }
                 SelContent::Code(parts) => {
@@ -1893,12 +1898,12 @@ enum StageKind {
     Rail {
         stage_lines: Vec<String>,
         kind_label: Option<(&'static str, bool)>,
-        tokens: Vec<Vec<(usize, i32, i32)>>,
+        tokens: Vec<Vec<(usize, i32, i32, i32)>>,
         fallback: Vec<String>,
     },
     Legacy {
         label_lines: Vec<String>,
-        tokens: Vec<Vec<(usize, i32, i32)>>,
+        tokens: Vec<Vec<(usize, i32, i32, i32)>>,
     },
 }
 
@@ -2100,8 +2105,7 @@ impl Canvas<'_> {
                 let tokens_h = if tokens.is_empty() {
                     0
                 } else {
-                    tokens.len() as i32 * REWARD_ICON
-                        + tokens.len().saturating_sub(1) as i32 * REWARD_ROW_GAP
+                    reward_rows_height(&tokens)
                 };
                 let fallback = if tokens.is_empty() {
                     self.wrap(&row.label, PRISMATIC_REWARD_W, 13)?
@@ -2130,8 +2134,7 @@ impl Canvas<'_> {
                 let tokens_h = if tokens.is_empty() {
                     0
                 } else {
-                    tokens.len() as i32 * REWARD_ICON
-                        + tokens.len().saturating_sub(1) as i32 * REWARD_ROW_GAP
+                    reward_rows_height(&tokens)
                 };
                 let gap = if !label_lines.is_empty() && tokens_h > 0 { 6 } else { 0 };
                 let h = 8 + label_lines.len() as i32 * 16 + gap + tokens_h + 8;
@@ -2591,16 +2594,16 @@ impl Canvas<'_> {
                             )?;
                         }
                         if !tokens.is_empty() {
-                            let tokens_h = tokens.len() as i32 * REWARD_ICON
-                                + tokens.len().saturating_sub(1) as i32 * REWARD_ROW_GAP;
+                            let tokens_h = reward_rows_height(&tokens);
                             let mut ty = cy + (stage.h - tokens_h) / 2;
                             for row in tokens {
+                                let row_h = reward_row_height(&row);
                                 let mut tx = PRISMATIC_REWARD_X;
-                                for &(ri, w, pill_w) in row {
-                                    self.reward_token(tx, ty, w, pill_w, &stage.row.rewards[ri])?;
+                                for &(ri, w, pill_w, chip_h) in &row {
+                                    self.reward_token(tx, ty, w, pill_w, chip_h, &stage.row.rewards[ri])?;
                                     tx += w + REWARD_GAP;
                                 }
-                                ty += REWARD_ICON + REWARD_ROW_GAP;
+                                ty += row_h + REWARD_ROW_GAP;
                             }
                         } else {
                             let top = cy + (stage.h - fallback.len().max(1) as i32 * 18) / 2;
@@ -2628,12 +2631,13 @@ impl Canvas<'_> {
                             ry += 6;
                         }
                         for row in tokens {
+                            let row_h = reward_row_height(&row);
                             let mut tx = PRISMATIC_INNER_X;
-                            for &(ri, w, pill_w) in row {
-                                self.reward_token(tx, ry, w, pill_w, &stage.row.rewards[ri])?;
+                            for &(ri, w, pill_w, chip_h) in &row {
+                                self.reward_token(tx, ry, w, pill_w, chip_h, &stage.row.rewards[ri])?;
                                 tx += w + REWARD_GAP;
                             }
-                            ry += REWARD_ICON + REWARD_ROW_GAP;
+                            ry += row_h + REWARD_ROW_GAP;
                         }
                     }
                 }
