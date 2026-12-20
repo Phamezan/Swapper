@@ -977,7 +977,8 @@ test("a failed pro builds next page retries the failed page instead of replaying
   more().props.onClick();
   await h.flush();
   assert.deepEqual(pages, [1, 1, 2, 2], "the failed page is retried, not page 1");
-  assert.match(textOf(more()), /More Pro builds/);
+  // Page 2 is the last page (hasMore only on page 1), so the button goes away once it loads.
+  assert.equal(more(), undefined, "no Retry left after the failed page loads");
 });
 
 const tierRow = (championId, name, games) => ({ championId, name, tier: "S", winPct: 52, pickPct: 8, banPct: 4, games });
