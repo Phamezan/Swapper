@@ -301,7 +301,7 @@ function App() {
   const running = runningQuery.data ?? null;
   const champions = championsQuery.data ?? [];
   const patch = patchQuery.data ?? null;
-  const loading = tauri && snapshotQuery.isFetching;
+  const loading = tauri && (snapshotQuery.isPending || snapshotQuery.isFetching);
   const [localError, setError] = useState("");
   const [launchError, setLaunchError] = useState(false);
   const error = (snapshotQuery.isError ? String(snapshotQuery.error) : "") || localError;
