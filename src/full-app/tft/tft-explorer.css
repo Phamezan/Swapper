@@ -561,7 +561,8 @@ button.xp-team-add.is-empty { cursor: pointer; }
 .xp-rank-pop .fa-picker-label { color: var(--ui-text-1); }
 .xp-rank-pop .fa-picker-option { min-height: 36px; padding: 4px 8px; gap: 9px; font-size: 13px; font-weight: 500; }
 .xp-rank-pop .fa-picker-option > :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 22px; height: 22px; object-fit: contain; }
-.xp-rank-pop .fa-picker-option[aria-pressed="true"] { color: var(--ui-brand); }
+.xp-rank-pop .fa-picker-option[aria-pressed="true"] { color: var(--ui-brand); background: transparent; border-color: transparent; }
+.xp-rank-pop .fa-picker-option[aria-pressed="true"]:hover:not(:disabled) { background: var(--ui-surface-hover); border-color: transparent; }
 
 .dashboard-main:has(> .xp) { background-color: var(--ui-surface-1); }
 .xp .tft-detail { --tft-flight: cubic-bezier(.23, 1, .32, 1); font-variant-numeric: tabular-nums; }

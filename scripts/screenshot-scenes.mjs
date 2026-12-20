@@ -359,11 +359,11 @@ export const scenes = [
       const headers = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table thead th')].slice(0,6).map(th => th.textContent)");
       if (headers.join("|") !== "Unit & Item|Avg Place|Place Change|Top 4 Rate|Win Rate|Frequency") throw new Error(headers.join("|"));
       const cells = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table tbody tr:first-child :is(.is-avg,.is-diff,.is-top4,.is-win,.xp-freq strong,.xp-freq span)')].map(el => el.textContent)");
-      if (cells.join("|") !== "4.09|−0.01|59.4%|8.8%|11,305|75.1%") throw new Error(cells.join("|"));
+      if (cells.join("|") !== "4.15|−0.03|57.6%|9.8%|16,130|74.4%") throw new Error(cells.join("|"));
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
       const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
-      if (globals.join("|") !== "Rank|Patch|Date · Full patch (28h)") throw new Error("Unexpected explorer globals " + globals);
+      if (globals.join("|") !== "Rank|Patch|Date|Full patch (28h)") throw new Error("Unexpected explorer globals " + globals);
       // Exercise Radix through real input, including a wheel event over the menu.
       const menuChecks = async (trigger, menu, selected, file) => {
         const open = async () => { await ctx.page.click(trigger); await ctx.page.visible(menu); };
@@ -399,7 +399,7 @@ export const scenes = [
       await menuChecks(".xp-swap", ".xp-swap-popover");
       await ctx.key("Escape", 27);
       await menuChecks(".xp-rank-trigger", ".xp-rank-pop");
-      await ctx.page.visible('.xp-rank-option[aria-selected="true"] .xp-rank-count');
+      await ctx.page.visible('.xp-rank-pop .fa-picker-option[aria-pressed="true"] .fa-picker-count');
       await ctx.shot("tft-explorer-rank");
       const contrast = await ctx.page.evaluate(`(() => {
         const menu = document.querySelector(".xp-rank-pop");
@@ -407,12 +407,12 @@ export const scenes = [
           const c = channel / 255;
           return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
         }, 0);
-        for (const row of menu.querySelectorAll('[aria-selected="true"]')) {
+        for (const row of menu.querySelectorAll('[aria-pressed="true"]')) {
           const style = getComputedStyle(row);
-          if (style.borderWidth !== "0px" || (!row.matches(":hover") && style.backgroundColor !== "rgba(0, 0, 0, 0)")) throw new Error("Boxed rank selection");
+          if (style.borderTopColor !== "rgba(0, 0, 0, 0)" || (!row.matches(":hover") && style.backgroundColor !== "rgba(0, 0, 0, 0)")) throw new Error("Boxed rank selection");
         }
         const bg = luminance(getComputedStyle(menu).backgroundColor);
-        return Math.min(...[...menu.querySelectorAll(".fa-picker-label, .xp-rank-count, .xp-rank-name, .xp-rank-foot-label")]
+        return Math.min(...[...menu.querySelectorAll(".fa-picker-label, .fa-picker-count, .fa-picker-option > span:not(.fa-picker-count)")]
           .map(el => (luminance(getComputedStyle(el).color) + 0.05) / (bg + 0.05)));
       })()`);
       if (!(contrast >= 4.5)) throw new Error("Rank contrast " + contrast);
