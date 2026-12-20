@@ -972,6 +972,10 @@ test("a failed pro builds next page retries the failed page instead of replaying
   const more = () => nodes(h.tree()).filter(node => node.type === "button").find(node => /More Pro builds|Retry Pro builds/.test(textOf(node)));
   more().props.onClick();
   await h.flush();
+  assert.deepEqual(pages, [1, 1, 2], "the first next-page request fails");
+  assert.match(textOf(more()), /Retry Pro builds/);
+  more().props.onClick();
+  await h.flush();
   assert.deepEqual(pages, [1, 1, 2, 2], "the failed page is retried, not page 1");
   assert.match(textOf(more()), /More Pro builds/);
 });
