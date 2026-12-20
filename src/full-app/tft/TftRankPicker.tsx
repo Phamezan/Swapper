@@ -29,6 +29,6 @@ export function TftRankPicker({ value, counts, onChange, disabled }: {
       ...(total === undefined ? {} : { count: total }),
     }];
   });
-  return <Picker label="Rank" value={value} options={options} onChange={onChange} disabled={disabled}
+  return <Picker label="Rank" value={value} defaultValue="all" options={options} onChange={onChange} disabled={disabled}
     triggerClassName="fa-rank-trigger xp-rank-trigger" contentClassName="xp-rank-pop" />;
 }

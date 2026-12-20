@@ -697,7 +697,7 @@ export default function TftComps() {
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
       : !current && !result ? <CompSkeleton />
       : !result ? <Notice action={
-        <Button type="button" className="fa-secondary tft-button" onClick={() => {
+        <Button type="button" variant="outline" className="tft-button" onClick={() => {
           compLists.get(source)!.checkedAt = undefined;
           assetsCache.checkedAt = undefined;
           setLoad(undefined);

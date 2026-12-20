@@ -72,7 +72,7 @@
 .tft-dash small { color: var(--ui-text-3); font-size: 12px; }
 .tft-dash .up { color: var(--ui-win); }
 .tft-dash .down { color: var(--ui-loss); }
-.tft-dash :is(button, [tabindex]):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.tft-dash :is(button, [tabindex]):focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .tft-dash .tft-button {
   height: 32px;
   border: 1px solid var(--ui-line-3);
@@ -121,16 +121,18 @@
 
 .tft-dash-head, .tft-dash-history > header, .tft-dash-meta > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .tft-dash-head, .tft-dash-history > header { align-items: center; }
-.tft-dash-switch { display: inline-flex; height: 28px; padding: 2px; margin-left: auto; border: 1px solid var(--ui-line-2); border-radius: 3px; background: var(--ui-well); }
-.tft-dash-switch .tft-button { height: 22px; padding: 0 11px; border-color: transparent; border-radius: 2px; background: transparent; color: var(--ui-text-2); }
-.tft-dash-switch .tft-button:hover { background: var(--ui-surface-hover); }
-.tft-dash-switch .tft-button[aria-pressed="true"] { border-color: var(--ui-brand-line); background: var(--ui-surface-3); color: var(--ui-text-1); font-weight: 600; }
+.tft-dash-switch { display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 3px; margin-left: auto; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
+.tft-dash-switch .tft-button { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; transition: none; }
+.tft-dash-switch .tft-button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.tft-dash-switch .tft-button[aria-pressed="true"] { border-color: transparent; background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.tft-dash-switch .tft-button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.tft-dash-switch .tft-button:disabled { cursor: default; color: var(--ui-text-3); font-weight: 450; }
 .tft-dash-plot { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
 /* Recessed plot well (.adr/2026-12-06-obsidian-ascent-rank-graph.md): rank lines on the left, times below. */
 .tft-dash-well { display: grid; grid-template-columns: 90px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 18px auto; min-width: 0; padding: 4px 10px 6px 8px; border-radius: 8px; background: #09090c; box-shadow: inset 0 1px 0 rgb(0 0 0 / .7), inset 0 0 0 1px var(--ui-line-1); font-variant-numeric: tabular-nums; }
 .tft-dash-field { position: relative; grid-column: 2; grid-row: 1; }
 .tft-dash-field input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: crosshair; z-index: 1; }
-.tft-dash-well:has(:focus-visible) { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.tft-dash-well:has(:focus-visible) { outline: 0; box-shadow: var(--ui-focus); }
 .tft-dash-cursor { position: absolute; inset-block: 0; border-left: 1px dashed var(--ui-text-2); }
 .tft-dash-field svg { display: block; width: 100%; position: absolute; inset: 0; height: 100%; }
 .tft-dash-y { position: relative; grid-column: 1; grid-row: 1; }
@@ -193,9 +195,11 @@
 .tft-dash-strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); justify-items: center; gap: 6px 4px; }
 .tft-dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(302px, 33%, 460px); gap: 22px; align-items: start; margin-top: 6px; }
 .tft-dash-meta > header { min-height: 28px; align-items: center; justify-content: space-between; }
-.tft-dash-tabs { display: flex; justify-content: space-between; border-bottom: 1px solid var(--ui-line-2); }
-.tft-dash-tabs .tft-button { height: 40px; padding: 0 7px; border: 0; border-radius: 0; background: transparent; color: var(--ui-text-2); }
-.tft-dash-tabs .tft-button[aria-pressed="true"] { color: var(--ui-brand); box-shadow: inset 0 -2px var(--ui-brand); }
+.tft-dash-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; white-space: nowrap; border-bottom: 1px solid var(--ui-line-1); }
+.tft-dash-tabs .tft-button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ui-text-2); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; transition: none; }
+.tft-dash-tabs .tft-button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.tft-dash-tabs .tft-button[aria-pressed="true"] { background: transparent; color: var(--ui-btn-primary-hover); font-weight: 650; box-shadow: inset 0 -2px var(--ui-btn-primary-hover); }
+.tft-dash-tabs .tft-button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .tft-dash-meta .ui-empty { margin: 0; padding: 24px 12px; border: 0; background: transparent; gap: 4px; }
 .tft-dash-meta .ui-empty .ui-miso-sm { margin-top: -6px; }
 .tft-dash-meta .ui-empty h2 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
@@ -345,7 +349,7 @@
   .tft-dash-head .tft-button { padding-inline: 5px; }
   .tft-dash-legend { gap: 8px; }
   .tft-dash-grid { gap: 14px; }
-  .tft-dash-tabs .tft-button { padding-inline: 4px; }
+  .tft-dash-tabs .tft-button { padding-inline: 5px; }
   .tft-dash-row { gap: 6px; }
 }
 @container dashboard (max-width: 785px) {

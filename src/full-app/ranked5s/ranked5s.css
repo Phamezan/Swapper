@@ -11,7 +11,7 @@
 .fa-frame .dashboard-shell :is(.dashboard-main, .full-app-embedded .main-panel):has(.r5-page) {
   container: r5 / inline-size; padding: 16px;
 }
-.fa-frame .r5-page :is(.r5-band, .cs-planning, .r5-rail) :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--ui-brand-strong); outline-offset: 2px; }
+.fa-frame .r5-page :is(.r5-band, .cs-planning, .r5-rail) :is(button, input, [tabindex]):focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 /* The search box shows focus once, by its own border: no ring on the input, none around the box. */
 .fa-frame .r5-page .cs-planning .cs-search input:focus-visible { outline: 0; }
 
@@ -107,9 +107,12 @@
 /* Every control in the toolbar is 40px high. */
 .fa-frame .r5-page .cs-picks .cs-picks-head { gap: 12px; padding: 16px 16px 8px; border: 0; }
 .r5-page .cs-picks-tools { flex-wrap: nowrap; min-width: 0; }
-.fa-frame .r5-page .cs-planning .fa-seg { flex: none; padding: 4px; border: 0; border-radius: var(--ui-radius-sm); background: var(--ui-well); box-shadow: inset 0 0 0 1px var(--ui-line-1); }
-.fa-frame .r5-page .cs-planning .fa-seg button { height: 32px; min-height: 0; padding: 0 8px; border-radius: 4px; font-size: 14px; font-weight: 500; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
-.fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-hover); box-shadow: none; color: var(--ui-text-1); }
+.fa-frame .r5-page .cs-planning .fa-seg { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); box-shadow: none; }
+.fa-frame .r5-page .cs-planning .fa-seg button { flex: 1; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; transition: none; }
+.fa-frame .r5-page .cs-planning .fa-seg button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .r5-page .cs-planning .fa-seg button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.fa-frame .r5-page .cs-planning .fa-seg button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-3); font-weight: 450; }
 .fa-frame .r5-page .cs-planning .cs-role-buttons button { width: 36px; padding: 0; }
 .fa-frame .r5-page .cs-picks-tools .fa-picker { flex: none; height: 40px; min-height: 40px; padding: 0 12px 0 8px; border-color: var(--ui-line-1); background: var(--ui-well); box-shadow: none; font-size: 14px; font-weight: 500; }
 .fa-frame .r5-page .cs-picks-tools .fa-picker:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--ui-line-2); background: var(--ui-surface-hover); }
@@ -124,7 +127,7 @@
 .fa-frame .r5-page .cs-lock-in.is-ban:is(:hover, :active):not(:disabled) { background: color-mix(in srgb, var(--r5-enemy) 88%, #fff); }
 .fa-frame .r5-page .cs-lock-in:is(:disabled, .is-ban:disabled) { background: var(--ui-surface-3); box-shadow: inset 0 0 0 1px var(--ui-line-1); color: var(--ui-text-3); opacity: 1; }
 .fa-frame .r5-page .cs-lock-in:disabled > * { opacity: .6; }
-.fa-frame .r5-page .cs-lock-in:focus-visible { outline: 2px solid var(--ui-brand-strong); outline-offset: 2px; }
+.fa-frame .r5-page .cs-lock-in:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .r5-page .cs-status-strip { min-height: 32px; padding: 0 16px 4px; font-size: 13px; }
 /* Kept while the suggestions show their key, so the update chip never moves the cards. */
 .r5-page .cs-status-strip:has(> .cs-status-summary:empty):not(:has(.cs-freeze-chip, .cs-legend)) { display: none; }

@@ -26,7 +26,7 @@ export function CompPreview({ comp, assets, onOpen }: {
         <h2>{comp.name}</h2>
         <span>Final board</span>
       </div>
-      <Button type="button" className="fa-primary tft-button tft-preview-open" onClick={() => onOpen(comp)}>
+      <Button type="button" className="tft-button tft-preview-open" onClick={() => onOpen(comp)}>
         <ChevronRight size={15} aria-hidden />
         Open guide
       </Button>

@@ -101,7 +101,7 @@ function ItemHolderPicker({ units, currentId, assets, onPick }: {
   }));
   return <div className="xp-tool-group">
     <small>Item holder</small>
-    <Picker label="Item holder" ariaLabel={`Item holder: ${name}`} value={current.id} options={options} onChange={onPick} hideLabel
+    <Picker label="Item holder" ariaLabel={`Item holder: ${name}`} value={current.id} defaultValue={units[0]?.id} options={options} onChange={onPick} hideLabel
       trigger={<><span className="xp-pick-art"><Art id={current.id} asset={assets.champions[current.id]} /></span><span>{name}</span></>}
       triggerClassName="xp-pick xp-holder-pick" contentClassName="xp-menu" />
   </div>;

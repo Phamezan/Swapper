@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { ArrowLeftRight, Check, Plus, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
@@ -188,7 +188,7 @@ export function UnitCard({ term, question, assets, variant = "subject", selected
             {term.itemCount !== "any" && <Check size={12} aria-hidden />}{itemCountLabel(term.itemCount === "any" ? "3" : term.itemCount)}
           </button>
         </Tooltip>
-        <Picker label={`Item count on ${name}`} hideLabel value={term.itemCount} trigger={<span />} triggerClassName="xp-pick" contentClassName="xp-menu"
+        <Picker label={`Item count on ${name}`} hideLabel value={term.itemCount} defaultValue="any" trigger={<span />} triggerClassName="xp-pick" contentClassName="xp-menu"
           options={itemCounts.map(value => ({
             value, label: itemCountLabel(value), disabled: value !== "any" && Math.max(...ITEM_COUNTS[value]) < term.held.length,
           }))}
@@ -214,19 +214,34 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
     : <CardTip label={name} card={cardFor(term.kind === "item" ? "item" : "trait", term.id, assets)}>
       <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>
     </CardTip>;
-  return <div className="xp-filter-term">
-    {art}
-    <span className="xp-filter-term-name">
-      <strong>{name}</strong>
-      {term.kind === "item" && term.on_unit && <small>on {assetName(term.on_unit, assets.champions[term.on_unit])}</small>}
-    </span>
+  const label = <span className="xp-filter-term-name">
+    <strong>{name}</strong>
+    {term.kind === "item" && term.on_unit && <small>on {assetName(term.on_unit, assets.champions[term.on_unit])}</small>}
+  </span>;
+  const remove = (event: ReactMouseEvent<HTMLElement>) => {
+    const list = event.currentTarget.closest(".xp-filters-list");
+    const controls = list ? Array.from(list.querySelectorAll<HTMLElement>("button.xp-filter-term, .xp-filter-term-main")) : [];
+    const index = controls.indexOf(event.currentTarget);
+    onChange(dropTerm(question, term));
+    requestAnimationFrame(() => {
+      const remaining = list ? Array.from(list.querySelectorAll<HTMLElement>("button.xp-filter-term, .xp-filter-term-main")) : [];
+      const target = remaining.length ? remaining[Math.min(Math.max(index, 0), remaining.length - 1)] : list?.closest(".xp-block")?.querySelector<HTMLElement>('.xp-search input, input[role="combobox"]') ?? document.querySelector<HTMLElement>('.xp-filters .xp-search input, .xp-search input[role="combobox"]');
+      target?.focus();
+    });
+  };
+  if (term.kind === "item" || term.kind === "board") return <button type="button" className="xp-filter-term is-single" data-selected="true" aria-label={`Remove ${name} filter`} onClick={remove}>
+    {art}{label}<X size={13} strokeWidth={1.8} aria-hidden="true" />
+  </button>;
+  return <div className="xp-filter-term" data-selected="true">
+    <button type="button" className="xp-filter-term-main" aria-label={`Remove ${name}`} onClick={remove}>
+      {art}{label}<X size={13} strokeWidth={1.8} aria-hidden />
+    </button>
     {term.kind === "trait" && <Steps name={name} value={term.step} onChange={step => put({ ...term, step })}
       options={(assets.trait_breakpoints[term.id] ?? [1]).map((_, index) => ({
         at: index + 1, label: breakpointLabel(term.id, index + 1, assets), tone: breakpointTone(assets.trait_colors[term.id]?.[index], index),
       }))} />}
     {term.kind === "level" && <Steps name="level" value={term.step} options={LEVELS.filter(at => at === term.step.at || (at >= 6 && at <= 10)).map(at => ({ at, label: String(at) }))}
       onChange={step => step ? put({ ...term, step }) : onChange(dropTerm(question, term))} />}
-    <Tooltip label={`Remove ${name}`}><button type="button" className="xp-icon" aria-label={`Remove ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button></Tooltip>
   </div>;
 }
 
@@ -256,7 +271,7 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
         <span className="xp-exclusion-info">
           <Tooltip label={name}><strong tabIndex={0}>{name}</strong></Tooltip>
           {term.kind === "item" && (units.length || term.on_unit) ? <Picker label={`Exclude ${name} on`} hideLabel
-            value={term.on_unit ?? ""} trigger={<span>{scope}</span>} triggerClassName="xp-pick" contentClassName="xp-menu"
+            value={term.on_unit ?? ""} defaultValue="" trigger={<span>{scope}</span>} triggerClassName="xp-pick" contentClassName="xp-menu"
             options={[...new Set([...units, term.on_unit ?? "", ""])].map(id => ({
               value: id, label: id ? assetName(id, assets.champions[id]) : "Any unit",
               disabled: id !== (term.on_unit ?? "") && !allowsExclusion(question, { ...term, on_unit: id || null }),

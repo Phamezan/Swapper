@@ -7,16 +7,16 @@
 .mg-title-row .mg-workspace-tabs { margin: 0; }
 .fa-frame .champion-tools.is-matchup-guide { flex: 1; min-height: 0; }
 .fa-frame .champion-tools > .is-matchup-workspace { --ui-card: var(--ui-surface-2); --ui-well: var(--ui-surface-1); --ui-card-fill: var(--ui-surface-2); display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; animation: none; padding: 16px 20px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
-.mg-workspace-tabs { position: relative; display: flex; flex-shrink: 0; gap: 22px; padding: 0; margin-bottom: 14px; }
-.mg-workspace-tabs button { min-width: 0; padding: 4px 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-3); font: inherit; font-size: 17px; cursor: pointer; transition: color var(--ui-fast), border-color var(--ui-fast); }
-.mg-workspace-tabs button[aria-selected="true"] { color: var(--ui-text-1); }
-.mg-workspace-tabs > .ink { position: absolute; left: 0; bottom: 0; width: var(--ink-w, 0); height: 2px; border-radius: 2px; background: var(--ui-brand); transform: translateX(var(--ink-x, 0)); pointer-events: none; }
-.mg-workspace-tabs[data-ink] > .ink { transition: transform 220ms var(--ui-ease), width 220ms var(--ui-ease); }
-.mg-workspace-tabs button:hover { color: var(--ui-text-1); }
+.mg-workspace-tabs { position: relative; display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0; gap: 12px; padding: 0; margin-bottom: 14px; border-bottom: 1px solid var(--ui-line-1); }
+.mg-workspace-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.mg-workspace-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.mg-workspace-tabs button[aria-selected="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.mg-workspace-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.mg-workspace-tabs > .ink { display: none; }
 .mg-pickers { display: flex; align-items: center; gap: 8px; }
 .fa-frame .champion-tools .back-to-list.mg-back { height: var(--ui-btn-h); margin-left: 8px; padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-secondary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); letter-spacing: var(--ui-btn-ls); white-space: nowrap; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease), background var(--ui-fast) var(--ui-ease); }
 .fa-frame .champion-tools .back-to-list.mg-back:hover { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
-.fa-frame .champion-tools .back-to-list.mg-back:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.fa-frame .champion-tools .back-to-list.mg-back:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .mg-context { flex-shrink: 0; margin-bottom: 12px; color: var(--ui-text-2); font-size: 14px; }
 .mg-hero { position: relative; isolation: isolate; display: grid; align-items: end; min-height: 250px; overflow: hidden; border-radius: var(--ui-radius-md); background: #111114; }
 .mg-hero::before, .mg-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background-size: 100% 100%, 100% 100%, cover; background-repeat: no-repeat; pointer-events: none; }
@@ -36,7 +36,7 @@
 .mg-hero-vod button:active:not(:disabled) { background: var(--ui-btn-primary-press); }
 .mg-hero-vod button:disabled { opacity: 1; border: 1px dashed var(--ui-btn-disabled-border); background: transparent; color: var(--ui-text-3); }
 .mg-sources-trigger { margin-left: auto; }
-.mg-sources-trigger:focus-visible, .mg-sources-popover button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+.mg-sources-trigger:focus-visible, .mg-sources-popover button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .mg-sources-popover { display: grid; gap: 8px; width: min(360px, calc(100vw - 24px)); max-height: var(--radix-popover-content-available-height); overflow-y: auto; background: var(--ui-surface-2); }
 .mg-sources-popover .mg-author-credit { width: 100%; }
 
@@ -52,7 +52,7 @@
 .mg-rail { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .mg-tabs { display: flex; flex-direction: column; gap: 2px; }
 .mg-tabs button { flex-shrink: 0; padding: 8px 0 8px 14px; border: 0; border-left: 2px solid var(--ui-line-1); border-radius: 0; background: none; color: var(--ui-text-3); font: inherit; font-size: 18px; font-weight: 500; text-align: left; cursor: pointer; transition: color var(--ui-fast), border-color var(--ui-fast); }
-.mg-tabs button[aria-selected="true"] { color: var(--ui-text-1); border-left-color: var(--ui-brand); }
+.mg-tabs button[aria-selected="true"] { color: var(--ui-text-1); border-left-color: var(--ui-btn-primary-hover); font-weight: 650; }
 .mg-tabs button:hover { color: var(--ui-text-1); }
 .mg-rail > .mg-author-credits { margin: 0; padding-top: 16px; border-top: 1px solid var(--ui-line-1); }
 .mg-rail .mg-author-credits .mg-author-credit { flex: 0 1 auto; width: 100%; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 0; border: 0; border-radius: 0; background: none; }
@@ -70,7 +70,8 @@
 .mg-slide-reading > :is(.mg-summary, .mg-empty-overview) { margin-top: 16px; }
 .mg-empty-overview { display: grid; gap: 16px; }
 .mg-empty-tools { display: grid; gap: 14px; min-width: 0; }
-.mg-workspace-tabs button:focus-visible, .mg-deck :is(button, a, [tabindex]):focus-visible, .mg-summary :is(a, [tabindex]):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+.mg-deck :is(button, a, [tabindex]):focus-visible, .mg-summary :is(a, [tabindex]):focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.mg-deck .mg-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .mg-summary { display: grid; grid-template-columns: minmax(210px, .8fr) minmax(0, 1.5fr); gap: 32px; background: var(--ui-surface-2); font-size: 16px; line-height: 1.55; }
 .mg-written-timeline { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 18px; overflow-wrap: anywhere; }
 .mg-written-timeline caption { text-align: left; font-weight: 650; margin-bottom: 10px; }
@@ -120,7 +121,7 @@
 .mg-author-crest { flex-shrink: 0; }
 .mg-original-link { flex-shrink: 0; padding: 4px 0; border: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .mg-original-link:hover { color: var(--ui-text-1); }
-.mg-original-link:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+.mg-original-link:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .is-multi-author .mg-author-credit { gap: 8px; padding: 9px 12px; }
 .is-multi-author .mg-original-label { display: none; }
 .fa-frame .mg-deck .ui-empty { padding: 24px; margin: 0; background: var(--ui-surface-2); }
@@ -153,7 +154,7 @@
   .mg-deck-body { grid-template-columns: 1fr; gap: 22px; padding: 20px 20px 4px; }
   .mg-tabs { flex-direction: row; flex-wrap: wrap; gap: 4px 18px; }
   .mg-tabs button { padding: 6px 0; border-left: 0; border-bottom: 2px solid transparent; }
-  .mg-tabs button[aria-selected="true"] { border-bottom-color: var(--ui-brand); }
+  .mg-tabs button[aria-selected="true"] { border-bottom-color: var(--ui-btn-primary-hover); }
   .mg-rail > .mg-author-credits { padding-top: 0; border-top: 0; }
   .mg-rail .mg-author-credit:has(.mg-author-crest) .mg-original-link { padding-left: 0; }
   .mg-hero { min-height: 240px; }
@@ -164,7 +165,7 @@
   .mg-tip-number { font-size: 42px; }
   .mg-tips p { font-size: 17px; }
 }
-@media (prefers-reduced-motion: reduce) { .mg-slide { animation: none; } .mg-tabs button, .mg-workspace-tabs[data-ink] > .ink, .fa-frame .champion-tools .back-to-list.mg-back { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mg-slide { animation: none; } .mg-tabs button, .fa-frame .champion-tools .back-to-list.mg-back { transition: none; } }
 
 .mg-card-header { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 28px 12px; }
 .mg-card-header h2 { margin: 0; font-size: 18px; }

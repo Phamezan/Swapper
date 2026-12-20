@@ -2949,14 +2949,21 @@ async function main() {
   await check("Draft build keeps its controls and item path opaque in glass themes", async () => {
     await cdp.send('Page.navigate', { url: `${origin}${draft}?fixture=locked-guide` });
     await poll('loaded draft build', () => page.evaluate("!!document.querySelector('.cs-lower > .fa-item-area')"), 20_000);
-    const surfaces = await page.evaluate(`(() => {
-      document.querySelector('.fa-frame').dataset.look = 'glass-context';
-      return ['.cs-build-head', '.cs-variant-strip', '.cs-lower > .fa-item-area'].map(selector => {
+    const resolved = await page.evaluate(`(() => {
+      const frame = document.querySelector('.fa-frame');
+      frame.dataset.look = 'glass-context';
+      const probe = document.createElement('span');
+      probe.style.color = getComputedStyle(frame).getPropertyValue('--ui-surface-2').trim();
+      frame.appendChild(probe);
+      const surface = getComputedStyle(probe).color;
+      probe.remove();
+      const surfaces = ['.cs-build-head', '.cs-variant-strip', '.cs-lower > .fa-item-area'].map(selector => {
         const { backgroundColor, backgroundImage } = getComputedStyle(document.querySelector(selector));
         return [backgroundColor, backgroundImage];
       });
+      return { surface, surfaces };
     })()`);
-    assert.deepEqual(surfaces, [['rgb(21, 21, 24)', 'none'], ['rgba(0, 0, 0, 0)', 'none'], ['rgb(21, 21, 24)', 'none']]);
+    assert.deepEqual(resolved.surfaces, [[resolved.surface, 'none'], ['rgba(0, 0, 0, 0)', 'none'], [resolved.surface, 'none']]);
     const runePanelActions = () => page.evaluate("[...document.querySelectorAll('.cs-rune-actions button')].map(button => button.textContent.trim())");
     const runeAlignment = () => page.evaluate(`(() => {
       const save = document.querySelector('.cs-save-preset').getBoundingClientRect();

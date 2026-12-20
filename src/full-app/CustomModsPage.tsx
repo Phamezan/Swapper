@@ -425,11 +425,11 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
             <section aria-label="Browse RuneForge">
               <div className="cm-filters">
                 <SearchField value={search} label="Search RuneForge" onChange={setSearch} />
-                <Picker label="Category" hideLabel value={category} onChange={setCategory}
+                <Picker label="Category" hideLabel value={category} defaultValue="" onChange={setCategory}
                   options={RF_CATEGORIES.map((c) => ({ value: c.value, label: c.value ? c.label : "All categories" }))} />
                 <ChampionPicker label="All champions" value={championId ?? 0} champions={browse?.champions ?? []}
                   onChange={(id) => setChampionId(id || null)} />
-                <Picker label="Sort" hideLabel value={sort} onChange={(v) => setSort(v as BrowseSort)}
+                <Picker label="Sort" hideLabel value={sort} defaultValue="trending" onChange={(v) => setSort(v as BrowseSort)}
                   options={[{ value: "trending", label: "Trending" }, { value: "downloads", label: "Most downloaded" }, { value: "newest", label: "Newest" }, { value: "updated", label: "Recently updated" }]} />
                 <label className="cm-working">
                   <Switch checked={workingOnly} onCheckedChange={setWorkingOnly} />
@@ -475,9 +475,9 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
               {library.length > 0 && <>
                 <div className="cm-filters">
                   <SearchField value={libSearch} label="Search your library" onChange={setLibSearch} />
-                  <Picker label="Category" hideLabel value={libCategory} onChange={setLibCategory}
+                  <Picker label="Category" hideLabel value={libCategory} defaultValue="" onChange={setLibCategory}
                     options={[{ value: "", label: "All categories" }, ...options.categories.map((c) => ({ value: c, label: libraryCategoryLabel(c) }))]} />
-                  <Picker label="Champion" hideLabel searchable value={libChampion} onChange={setLibChampion}
+                  <Picker label="Champion" hideLabel searchable value={libChampion} defaultValue="" onChange={setLibChampion}
                     options={[{ value: "", label: "All champions" }, ...options.champions.map((name) => {
                       const id = championIds.get(name.toLowerCase());
                       return { value: name, label: name, icon: id ? <ChampionIcon id={id} name={name} mode="desktop" /> : undefined };

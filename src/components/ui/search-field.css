@@ -36,6 +36,168 @@
   outline: none;
 }
 
+/* Search A: desktop consumers only (the tray and remote keep the shared well). */
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] {
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  background: var(--ui-well);
+  border-color: var(--ui-line-2);
+  color: var(--ui-text-1);
+  font-weight: 450;
+  cursor: text;
+  transition: none;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input:placeholder-shown) {
+  color: var(--ui-text-3);
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  caret-color: var(--ui-btn-primary-hover);
+}
+
+.sw-search input,
+.sw-search input:focus,
+.sw-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.sw-search input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.sw-search input::-webkit-search-cancel-button,
+.sw-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] .sw-search-leading,
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] .sw-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] .sw-search-leading svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] .sw-search-clear {
+  width: 20px;
+  height: 20px;
+  margin-inline: -2.5px;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] .sw-search-clear svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+
+.sw-search-leading {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.sw-search-leading > :is(.champion-icon, .champion-icon-fallback) {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.sw-search-clear {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-text-3, #8f96a6);
+  cursor: pointer;
+  transition: background-color var(--ui-fast, 120ms) var(--ui-ease, ease),
+    color var(--ui-fast, 120ms) var(--ui-ease, ease);
+}
+
+.sw-search-clear:hover:not(:disabled) {
+  background: rgb(255 255 255 / .08);
+  color: var(--ui-text-1, #f3f5f8);
+}
+
+.sw-search-clear:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] kbd {
+  padding: 2px 5px;
+  background: var(--ui-surface-3);
+  border: 1px solid var(--ui-line-1);
+  border-radius: 3px;
+  color: var(--ui-text-3);
+  font: 500 var(--ui-caption) "Outfit", "Segoe UI", sans-serif;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:hover {
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-text-3);
+  color: var(--ui-btn-primary-hover);
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input:focus-visible) {
+  outline: 2px solid var(--ui-focus-color);
+  outline-offset: 2px;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:is([data-editing="true"], :has(input[aria-expanded="true"])) {
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-text-3);
+  color: var(--ui-btn-primary-hover);
+  font-weight: 600;
+}
+
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:where([data-editing="true"]):has(input:placeholder-shown) {
+  color: var(--ui-text-2);
+  font-weight: 450;
+}
+
 /* Flush variant: fills a parent container that already draws the outer border (e.g. titlebar omnibox). */
 .sw-search.is-flush {
   display: flex;
@@ -56,74 +218,22 @@
   box-shadow: none;
 }
 
-.sw-search-leading {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-}
-
-.sw-search-leading > :is(.champion-icon, .champion-icon-fallback) {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-}
-
-.sw-search input,
-.sw-search input:focus,
-.sw-search input:focus-visible {
-  flex: 1;
-  min-width: 0;
+:is(.fa-frame, .fa-picker-popover) .sw-search.is-flush[data-control="search"],
+:is(.fa-frame, .fa-picker-popover) .sw-search.is-flush[data-control="search"]:hover,
+:is(.fa-frame, .fa-picker-popover) .sw-search.is-flush[data-control="search"]:is([data-editing="true"], :has(input[aria-expanded="true"])) {
+  display: flex;
   width: 100%;
   height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0 !important;
-  border-radius: 0;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent;
-  color: var(--ui-text-1, #f3f5f8);
-  font: inherit;
-  font-size: var(--ui-label, 13px);
-}
-
-.sw-search input::placeholder {
-  color: var(--ui-text-3, #8f96a6);
-}
-
-.sw-search input::-webkit-search-cancel-button,
-.sw-search input::-webkit-search-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.sw-search-clear {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
+  gap: 9px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
-  color: var(--ui-text-3, #8f96a6);
-  cursor: pointer;
-  transition: background-color var(--ui-fast, 120ms) var(--ui-ease, ease),
-    color var(--ui-fast, 120ms) var(--ui-ease, ease);
+  box-shadow: none;
 }
 
-.sw-search-clear:hover {
-  background: rgb(255 255 255 / .08);
-  color: var(--ui-text-1, #f3f5f8);
-}
-
-.sw-search-clear:focus-visible {
-  outline: none !important;
-  background: rgb(255 255 255 / .12);
-  color: var(--ui-text-1, #f3f5f8);
+:is(.fa-frame, .fa-picker-popover) .sw-search.is-flush[data-control="search"]:has(input:focus-visible) {
+  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

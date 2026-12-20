@@ -35,7 +35,7 @@ function Field({ label, value, options, disabled, onChange }: {
   label: string; value: string; options: PickOption[]; disabled: boolean; onChange: (value: string) => void;
 }) {
   const current = options.find(option => option.value === value)?.label ?? label;
-  return <Picker className="tft-ov-pick" hideLabel label={label} value={value} options={options} disabled={disabled} onChange={onChange}
+  return <Picker className="tft-ov-pick" hideLabel label={label} value={value} defaultValue={options[0]?.value} options={options} disabled={disabled} onChange={onChange}
     trigger={<><span className="tft-ov-k">{label}</span><b>{current}</b></>} />;
 }
 
@@ -84,10 +84,10 @@ function CheatCodeTest({ disabled, onError }: { disabled: boolean; onError: (mes
   return <div className="tft-ov-controls tft-ov-test">
     <strong>Test Cheat Code</strong>
     <Field label="Stage" disabled={disabled} value={stage} options={CHEAT_STAGES} onChange={setStage} />
-    {CHEAT_TIERS.map((name, tier) => <Button key={name} type="button" className="fa-secondary tft-button" disabled={disabled} onClick={() => send({ tier, stage: Number(stage) })}>{name}</Button>)}
+    {CHEAT_TIERS.map((name, tier) => <Button key={name} type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({ tier, stage: Number(stage) })}>{name}</Button>)}
     <span className="tft-ov-test-sep" aria-hidden />
-    {CHEAT_ACTIONS.map(action => <Button key={action} type="button" className="fa-secondary tft-button" disabled={disabled} onClick={() => send({ action })}>{action}</Button>)}
-    <Button type="button" className="fa-secondary tft-button" disabled={disabled} onClick={() => send({})}>Stop</Button>
+    {CHEAT_ACTIONS.map(action => <Button key={action} type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({ action })}>{action}</Button>)}
+    <Button type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({})}>Stop</Button>
   </div>;
 }
 
@@ -150,7 +150,7 @@ export default function TftOverlaySettings() {
             </div>
             <p>{module.description}</p>
             {module.custom && <div className="tft-ov-foot">
-              <Button type="button" className="fa-secondary tft-button" aria-expanded={open === module.id} aria-controls={`${module.id}-custom`} disabled={locked || !on} onClick={() => setOpen(current => current === module.id ? null : module.id)}>Customize</Button>
+              <Button type="button" variant="outline" className="tft-button" aria-expanded={open === module.id} aria-controls={`${module.id}-custom`} disabled={locked || !on} onClick={() => setOpen(current => current === module.id ? null : module.id)}>Customize</Button>
               {open === module.id && <div className="tft-ov-custom" id={`${module.id}-custom`}><Custom tft={tft} disabled={locked || !on} onChange={patch => void update(patch)} /></div>}
             </div>}
           </div>

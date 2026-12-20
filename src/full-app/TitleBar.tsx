@@ -212,7 +212,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
     const seen = player?.lastPlayed && player.ally != null ? `${player.ally ? 'Played with you' : 'Played against you'} ${fmtAgo(player.lastPlayed)}` : null;
     // The wide sheet's columns are narrow: details fold into the subline so the name keeps the full row.
     const playerLine = seen ?? (wide && player?.level != null ? `Level ${player.level}` : group === 'Recent' ? 'Recent search' : 'Player profile');
-    const row = <div className="palette-option" key={key} id={`palette-${i}`} role="option" aria-selected={i === active}
+    const row = <div className="palette-option" data-control={wide ? undefined : "result"} key={key} id={`palette-${i}`} role="option" aria-selected={i === active}
       onPointerDown={event => event.preventDefault()}
       onPointerEnter={() => setActive(i)} onClick={() => pick(result)}>
       {result.kind === 'champion' ? wide
@@ -244,6 +244,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
         aria-expanded
         aria-controls="palette-results"
         aria-activedescendant={results[active] ? `palette-${active}` : undefined}
+        onClear={() => { setQuery(""); input.current?.focus(); }}
         onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
           const step = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] }[event.key];
@@ -252,7 +253,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
           else if (event.key === "Enter") { event.preventDefault(); pick(results[active]); }
         }}
       />
-      <div className={`palette${wide ? ' is-wide' : ''}`}>
+      <div className={`palette${wide ? ' is-wide' : ''}`} data-control={wide ? undefined : "results"}>
       <div className="palette-hint"><span>{q ? pending ? 'Searching players…' : playerHits.length ? 'Player suggestions via OP.GG' : 'Jump to a page, or type to search' : 'Jump to a page, or type to search'}</span>
         <span className="palette-keys" aria-hidden>{wide && <><kbd>←</kbd><kbd>→</kbd>Column</>}<kbd>↑</kbd><kbd>↓</kbd>Move<kbd>↵</kbd>Open<kbd>Esc</kbd>Close</span>
         {recents.length > 0 && <button onClick={() => { save([]); input.current?.focus(); }}>Clear recent</button>}</div>

@@ -64,9 +64,9 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, as
       trailing={!query && <kbd>Ctrl F</kbd>} onClear={() => { type(""); input.current?.focus(); }}
       onChange={event => type(event.target.value)} onKeyDown={onKeyDown}
       onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)} />
-    {shown && <div className="tool-suggest" onPointerDown={event => event.preventDefault()}>
+    {shown && <div className="tool-suggest" data-control="results" onPointerDown={event => event.preventDefault()}>
       <div id={list} role="listbox" aria-label="Search results">
-        {hits.map((hit, index) => <div className="tool-suggest-option" key={`${hit.table.id}-${hit.anchor}`} id={`${list}-${index}`}
+        {hits.map((hit, index) => <div className="tool-suggest-option" data-control="result" key={`${hit.table.id}-${hit.anchor}`} id={`${list}-${index}`}
           role="option" aria-selected={index === active} onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
           {hit.icon ? <img src={hit.icon} alt="" loading="lazy" /> : markFor(hit.table.id)}
           <span className="tool-suggest-copy"><strong data-augment-tier={hit.tier ?? undefined}><span className={hit.tier === 3 ? "ui-tier-prismatic" : undefined}>{hit.label}</span></strong>

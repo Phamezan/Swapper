@@ -369,7 +369,7 @@ function ShopTable({ assets }: { assets: Assets | null }) {
       <div className="tool-odds-target-pick">
         <div className="tool-odds-target-head">
           <span>Target unit</span><small>{pinned.name}</small>
-          <Picker className="tool-level-picker tool-target-picker tool-odds-target-picker" label="Target unit" hideLabel value={targetId} onChange={setUnitId}
+          <Picker className="tool-level-picker tool-target-picker tool-odds-target-picker" label="Target unit" hideLabel value={targetId} defaultValue={units.find(unit => unit.api_name === pinned?.main_champion)?.api_name ?? units[0]?.api_name} onChange={setUnitId}
             options={units.map(unit => ({ value: unit.api_name, label: assetName(unit.api_name, assets?.champions[unit.api_name]),
               icon: <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /> }))}
             trigger={<><Art id={targetId} asset={assets?.champions[targetId]} /><span>{name}</span></>} />
@@ -387,7 +387,7 @@ function ShopTable({ assets }: { assets: Assets | null }) {
       </div>
       <div className="tool-odds-controls">
         <div className="tool-field"><span>Shop level</span>
-          <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} onChange={value => setLevel(Number(value))}
+          <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} defaultValue="8" onChange={value => setLevel(Number(value))}
             options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
             trigger={<><LevelBadge level={level} active /><span>Level {level}</span></>} />
         </div>
@@ -734,7 +734,7 @@ function TechVault({ assets }: { assets: Assets | null }) {
     </div>
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
     {guide.status === "error"
-      ? <Notice tone="error" action={<Button type="button" className="fa-secondary tft-button"
+      ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button"
         aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>Couldn't load Tech Vault tips.</Notice>
       : guide.status === "loading"
         ? <p className="tft-bamboo-empty" role="status">Loading Tech Vault tips…</p>
