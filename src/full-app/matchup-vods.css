@@ -12,7 +12,7 @@
 .mv-banner-top { justify-content: space-between; gap: 16px; }
 .mv-banner-matchup { gap: 14px; }
 .fa-frame .mv-filters .mv-champion-picker { min-height: 42px; max-width: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--ui-text-1); font-size: 28px; font-weight: 760; letter-spacing: -.03em; white-space: normal; text-align: left; }
-.mv-banner-vs { color: var(--ui-text-3); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.mv-banner-vs { color: var(--ui-text-3); font-size: 12px; font-weight: 700; }
 .fa-frame .mv-filters .mv-opponent-picker { min-height: 36px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-sm); background: color-mix(in srgb, var(--ui-surface-1) 70%, transparent); color: var(--ui-text-1); font-size: 15px; white-space: normal; }
 .fa-frame .mv-filters .mv-opponent-picker.is-any { border-style: dashed; color: var(--ui-text-2); }
 .mv-opponent-picker :is(.champion-icon, .champion-icon-fallback) { width: 24px; height: 24px; border-radius: var(--ui-radius-xs); }

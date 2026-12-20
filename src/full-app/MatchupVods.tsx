@@ -168,7 +168,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
                 const games = championCounts.get(c.id) ?? 0;
                 return { value: String(c.id), label: c.name, count: games, disabled: games === 0, icon: <ChampionIcon id={c.id} name={c.name} mode="desktop" /> };
               })]} />
-              <span className="mv-banner-vs">VS</span>
+              <span className="mv-banner-vs">vs</span>
               <Picker label="Opponent" className={`mv-opponent-picker${filters.enemy ? "" : " is-any"}`} trigger={filters.enemy ? undefined : <><Plus size={15} aria-hidden />Any opponent</>}
                 searchable value={String(filters.enemy ?? 0)} onChange={id => { filter({ enemy: Number(id) || null }); setFromOtherSide(false); }}
                 options={[{ value: "0", label: "Any opponent", count: anyOpponentCount, disabled: !anyOpponentCount },
