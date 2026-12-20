@@ -62,7 +62,7 @@
 .fa-frame .champion-tools .fa-solo-table .col-rank.is-top-2 { color: #a8c8f0; text-shadow: 0 0 10px rgb(168 200 240 / 0.35); }
 .fa-frame .champion-tools .fa-solo-table .col-rank.is-top-3 { color: #c98a5a; }
 .fa-frame .champion-tools .fa-solo-table tr.is-tier-start td { border-top: 1px solid color-mix(in srgb, var(--tier, transparent) 45%, transparent); }
-.fa-tier-rule { position: absolute; top: -9px; left: 8px; display: inline-flex; align-items: center; height: 17px; padding: 0 8px; border-radius: 99px; background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier, transparent) 50%, transparent); color: var(--tier); font-size: 11px; font-weight: 750; line-height: 1; white-space: nowrap; }
+.fa-tier-rule { position: absolute; top: -10px; left: 8px; display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 99px; background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier, transparent) 50%, transparent); color: var(--tier); font-size: 12px; font-weight: 750; line-height: 1; white-space: nowrap; }
 .fa-frame .champion-tools .fa-solo-table .tier-champ { width: 100%; }
 .fa-frame .champion-tools .fa-solo-table .tier-champ strong { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
 .fa-role-chip { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border: 1px solid var(--ui-line-2); border-radius: 99px; background: rgb(255 255 255 / .05); color: var(--ui-text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -144,9 +144,9 @@
    tight and lifted off the art by a hard shadow, role as a quiet caption.
    Size follows banner width so long names shrink before they meet at the seam. */
 .fa-duo-name strong { max-width: 100%; overflow: hidden; color: #fff; font-size: clamp(16px, 5.2cqw, 22px); font-weight: 820; letter-spacing: -.02em; line-height: 1.05; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 0 rgb(0 0 0 / .85), 0 2px 4px rgb(0 0 0 / .8), 0 6px 18px rgb(0 0 0 / .65); }
-.fa-duo-name small { align-self: flex-start; padding: 1px 5px; border-radius: 4px; background: rgb(5 5 8 / .55); color: rgb(255 255 255 / .88); font-size: 9.5px; font-weight: 720; text-transform: uppercase; letter-spacing: .09em; line-height: 1.5; }
+.fa-duo-name small { align-self: flex-start; padding: 2px 6px; border-radius: 4px; background: rgb(5 5 8 / .55); color: rgb(255 255 255 / .88); font-size: 12px; font-weight: 720; text-transform: none; letter-spacing: 0; line-height: 1.4; }
 .fa-duo-name.is-support small { align-self: flex-end; }
-.fa-duo-low { flex: none; margin-left: 0; padding: 1px 6px; border-radius: 99px; background: rgb(233 194 122 / .16); color: var(--fa-gold); font-size: 11px; font-style: normal; font-weight: 700; white-space: nowrap; }
+.fa-duo-low { flex: none; margin-left: 0; padding: 1px 6px; border-radius: 99px; background: rgb(233 194 122 / .16); color: var(--fa-gold); font-size: 12px; font-style: normal; font-weight: 700; white-space: nowrap; }
 @media (max-width: 1150px) {
   .fa-duo-banner { min-width: 260px; height: 72px; }
   .fa-duo-name strong { font-size: 17px; }
@@ -360,7 +360,7 @@
 .fa-frame .champion-tools .tier-table .col-tier { white-space: nowrap; }
 .fa-tier-move { display: inline-flex; vertical-align: middle; margin-left: 6px; border-radius: 99px; }
 .fa-tier-move > span { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: inherit; font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.fa-tier-move i { font-size: 9px; font-style: normal; }
+.fa-tier-move i { font-size: 12px; font-style: normal; }
 .fa-tier-move.up > span { color: var(--fa-win); background: color-mix(in srgb, var(--fa-win) 13%, transparent); }
 .fa-tier-move.down > span { color: var(--fa-loss); background: color-mix(in srgb, var(--fa-loss) 13%, transparent); }
 .fa-tier-move.is-glow { animation: fa-tier-move-glow 1.4s var(--ui-ease, ease-out) 1; }

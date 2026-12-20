@@ -9,8 +9,8 @@
 .cs-slot-locked { position: absolute; top: 15px; right: 10px; color: var(--text-secondary); filter: drop-shadow(0 1px 3px #000); }
 .cs-slot-copy { position: absolute; inset: auto 10px 12px; display: grid; gap: 3px; min-width: 0; }
 .cs-slot-copy strong { overflow: hidden; font-size: 15px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
-.cs-slot-copy > small { color: var(--text-secondary); font-size: 11px; }
-.cs-slot-state { margin-bottom: 4px; font-size: 9px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.cs-slot-copy > small { color: var(--text-secondary); font-size: 12px; }
+.cs-slot-state { margin-bottom: 4px; font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .cs-slot.is-empty .cs-slot-art::after { background: linear-gradient(180deg, transparent, rgb(11 11 13 / .4)); }
 .cs-slot.is-empty .cs-slot-copy strong { font-size: 12px; color: var(--text-muted); font-weight: 450; letter-spacing: 0; }
 .cs-slot.is-empty .cs-slot-copy > small { color: var(--text-muted); }
