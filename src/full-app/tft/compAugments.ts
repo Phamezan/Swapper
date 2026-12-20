@@ -13,7 +13,7 @@ export type CompAugmentGroup = { rarity: AugmentRarity; items: CompAugment[] };
 
 const TIER_ORDER = ["S+", "S", "A", "B", "C", "D"];
 const RARITY_FALLBACK: AugmentRarity = "Gold";
-export const TOP_AUGMENTS_PER_RARITY = 2;
+export const TOP_AUGMENTS = 10;
 
 export function rarityOf(asset?: Asset): AugmentRarity {
   return asset?.tier === 1 ? "Silver" : asset?.tier === 3 ? "Prismatic" : RARITY_FALLBACK;
@@ -78,10 +78,15 @@ export function groupCompAugments(
   })).filter(group => group.items.length > 0);
 }
 
-/** Compact panel view: best few per rarity. */
-export function topCompAugments(groups: readonly CompAugmentGroup[], perRarity = TOP_AUGMENTS_PER_RARITY): CompAugmentGroup[] {
-  return groups.map(group => ({ rarity: group.rarity, items: group.items.slice(0, perRarity) }))
-    .filter(group => group.items.length > 0);
+/** Compact panel view: up to ten augments ranked by the selected source's tier letter,
+ *  then Silver -> Gold -> Prismatic, then the guide's order. */
+export function topCompAugments(groups: readonly CompAugmentGroup[], limit = TOP_AUGMENTS): CompAugment[] {
+  const rarityRank = new Map(AUGMENT_RARITIES.map((rarity, index) => [rarity, index]));
+  return groups.flatMap(group => group.items)
+    .sort((a, b) => tierRank(a.tier) - tierRank(b.tier)
+      || (rarityRank.get(a.rarity) ?? 0) - (rarityRank.get(b.rarity) ?? 0)
+      || a.order - b.order)
+    .slice(0, limit);
 }
 
 export function totalCompAugments(groups: readonly CompAugmentGroup[]): number {

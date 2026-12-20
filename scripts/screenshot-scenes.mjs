@@ -349,6 +349,12 @@ export const scenes = [
       const labels = row ? [...row.querySelectorAll(".tft-carry-build-group > small")].map(el => el.textContent) : [];
       return labels.join("|") === "Main|Alt" && !document.querySelector(".tft-carry-seg");
     })()`)) throw new Error("Carry builds should show Main and Alt together");
+    if (!await ctx.page.evaluate(`(() => {
+      const panel = document.querySelector(".tft-aug-panel");
+      return !!panel && !panel.querySelector(".tft-aug-rarity")
+        && panel.querySelectorAll(".tft-aug-row").length === 10
+        && panel.querySelector(".tft-aug-all")?.textContent === "See all 11";
+    })()`)) throw new Error("Augment panel should show 10 ranked rows without tier headings");
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {

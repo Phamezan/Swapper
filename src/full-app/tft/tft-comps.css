@@ -494,9 +494,6 @@
 .tft-aug-panel > header h2 { margin: 0; color: var(--ui-text-1); font-size: 16px; font-weight: 650; }
 .tft-aug-panel > header .tft-aug-source { margin-left: auto; }
 .tft-aug-source-switch .tft-glyph { padding-inline: 8px; font-size: 12px; font-weight: 550; }
-.tft-aug-shelf + .tft-aug-shelf { margin-top: 8px; }
-.tft-aug-rarity { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; color: var(--ui-text-2); font-size: 12px; font-weight: 600; }
-.tft-aug-rarity::after { content: ""; flex: 1; height: 1px; background: var(--ui-line-1); }
 .tft-aug-rarity-mark { flex: none; width: 3px; height: 12px; border-radius: 1px; background: var(--tft-aug-rarity, var(--ui-tft-silver)); }
 .tft-aug-rarity-mark[data-rarity="Silver"] { --tft-aug-rarity: var(--ui-tft-silver); }
 .tft-aug-rarity-mark[data-rarity="Gold"] { --tft-aug-rarity: var(--ui-gold); }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  augmentCount, augmentDescription, augmentIdentity, groupCompAugments, rarityOf, tierLetter, tierRank, topCompAugments, totalCompAugments,
+  augmentCount, augmentDescription, augmentIdentity, groupCompAugments, rarityOf, tierLetter, tierRank, TOP_AUGMENTS, topCompAugments, totalCompAugments,
 } from "./compAugments.ts";
 
 const assets = {
@@ -67,11 +67,26 @@ test("augments group by rarity and sort by the selected source, unrated last", (
   assert.deepEqual(meta[1].items.map(item => [item.id, item.tier]), [["DA_GoldA", "C"], ["DA_GoldUnknown", null]]);
 });
 
-test("the compact panel keeps the top two per rarity and drops empty rarities", () => {
-  const many = groupCompAugments(
-    ["DA_SilverA", "DA_SilverUnrated", "DA_GoldA", "DA_GoldUnknown", "DA_PrismaticA"], assets, ratings, "TFTAcademy",
-  );
-  assert.deepEqual(topCompAugments(many), many);
-  assert.deepEqual(topCompAugments([many[1]], 1).map(group => group.rarity), ["Gold"]);
+test("the compact panel shows ten augments ranked by tier letter then rarity", () => {
+  const tiers = ["S", "S", "S", "A", "A", "A", "B", "B", null, null, "C", "B"];
+  const manyIds = tiers.map((_, index) => `DA_Many${index}`);
+  const manyAssets = Object.fromEntries(manyIds.map((id, index) => [id, {
+    name: `Many ${index}`, icon_url: null, tier: [1, 2, 3][index % 3], description: "",
+  }]));
+  const manyRatings = tiers.map((tier, index) => ({
+    augment_api_name: manyIds[index], provider: "TFTAcademy", tier,
+  }));
+  // Add one more silver S in the guide after the first to prove guide order breaks ties.
+  manyIds.push("DA_ManySilverS");
+  manyAssets.DA_ManySilverS = { name: "Many silver S", icon_url: null, tier: 1, description: "" };
+  manyRatings.push({ augment_api_name: "DA_ManySilverS", provider: "TFTAcademy", tier: "S" });
+  const many = groupCompAugments(manyIds, manyAssets, manyRatings, "TFTAcademy");
+  assert.equal(TOP_AUGMENTS, 10);
+  assert.deepEqual(topCompAugments(many).map(item => item.id), [
+    "DA_Many0", "DA_ManySilverS", "DA_Many1", "DA_Many2",
+    "DA_Many3", "DA_Many4", "DA_Many5",
+    "DA_Many6", "DA_Many7", "DA_Many11",
+  ]);
+  assert.deepEqual(topCompAugments(many, 13).map(item => item.id).slice(10), ["DA_Many10", "DA_Many9", "DA_Many8"]);
   assert.deepEqual(groupCompAugments(["DA_PrismaticA"], assets, ratings, "TFTAcademy").map(group => group.rarity), ["Prismatic"]);
 });

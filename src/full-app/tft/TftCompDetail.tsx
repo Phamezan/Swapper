@@ -10,7 +10,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import {
-  AUGMENT_RATING_SOURCES, groupCompAugments, topCompAugments, totalCompAugments,
+  AUGMENT_RATING_SOURCES, groupCompAugments, TOP_AUGMENTS, topCompAugments, totalCompAugments,
   type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
 } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
@@ -239,11 +239,8 @@ function AugmentPanel({ groups, assets, source, onSource, total, onSeeAll }: {
       <small>{total} in this guide</small>
       <AugmentSource value={source} onChange={onSource} />
     </header>
-    {topCompAugments(groups).map(group => <div className="tft-aug-shelf" key={group.rarity}>
-      <div className="tft-aug-rarity"><i className="tft-aug-rarity-mark" data-rarity={group.rarity} aria-hidden="true" />{group.rarity}</div>
-      <div className="tft-aug-grid">{group.items.map(item => <AugmentLine key={item.id} item={item} assets={assets} />)}</div>
-    </div>)}
-    <div className="tft-aug-foot"><button type="button" className="tft-aug-all" onClick={onSeeAll}>See all {total}</button></div>
+    <div className="tft-aug-grid">{topCompAugments(groups).map(item => <AugmentLine key={item.id} item={item} assets={assets} />)}</div>
+    {total > TOP_AUGMENTS && <div className="tft-aug-foot"><button type="button" className="tft-aug-all" onClick={onSeeAll}>See all {total}</button></div>}
   </section>;
 }
 
