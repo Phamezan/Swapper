@@ -1,12 +1,13 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { RetryImg } from "../ui/RetryImg";
-import { onRetryClear } from "../../lib/retry";
-import { useRetry, useRetryableSource } from "../../lib/retryReact";
+import { useRetryableSource } from "../../lib/retryReact";
+import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { MisoSprite } from "../ui/DashboardEmpty";
 import { PageHeader } from "../ui/PageHeader";
@@ -45,8 +46,7 @@ const GROUPS = [
   { key: "adjusted", title: "Adjusted", mark: "↻", tone: "is-adjust" },
 ] as const;
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
-const bannerCache = new Map<string, string | null>();
-onRetryClear(() => bannerCache.clear());
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const PATCH_ART: Record<string, { name: string; url: string }> = {
   "19.1": { name: "Prismatic Tour", url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/yone/skins/skin45/images/yone_splash_centered_45.jpg" },
@@ -55,43 +55,52 @@ const PATCH_ART: Record<string, { name: string; url: string }> = {
 
 
 export default function TftPatchNotes() {
-  const [article, setArticle] = useState<TftNotes | null>(null);
+  const queryClient = useQueryClient();
   const [version, setVersion] = useState<string>();
-  const [assets, setAssets] = useState<Assets | null>(null);
-  const [error, setError] = useState("");
+  const [remoteVersion, setRemoteVersion] = useState<string>();
+  const [refreshError, setRefreshError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const mounted = useRef(false);
   const page = useRef<HTMLDivElement>(null);
-  const retry = useRetry();
+  const notesKey = ["tft_patch_notes", remoteVersion ?? ""];
+  const notesQuery = useQuery({
+    queryKey: notesKey,
+    queryFn: () => invoke<TftNotes>("tft_patch_notes", { force: false, version: remoteVersion }),
+    staleTime: freshFor,
+    placeholderData: previous => previous,
+  });
+  const article = notesQuery.data ?? null;
+  const busy = refreshing || notesQuery.isFetching;
+  const error = refreshError || (notesQuery.isError ? String(notesQuery.error) : "");
+  useEffect(() => { setRefreshError(""); }, [notesQuery.data]);
 
-  const load = useCallback(async (force: boolean, version?: string) => {
-    setRefreshing(true);
-    try {
-      const value = await invoke<TftNotes>("tft_patch_notes", { force, version });
-      retry.settled();
-      if (mounted.current) { setArticle(value); setError(""); }
-    } catch (reason) {
-      retry.retry("patch_notes");
-      if (mounted.current) setError(String(reason));
-    } finally {
-      if (mounted.current) setRefreshing(false);
+  const load = async (force: boolean, version?: string) => {
+    if (!force) {
+      setVersion(undefined);
+      setRemoteVersion(version);
+      return;
     }
-  }, []);
+    setRefreshing(true);
+    setRefreshError("");
+    try {
+      const value = await invoke<TftNotes>("tft_patch_notes", { force: true, version });
+      queryClient.setQueryData(notesKey, value);
+      setRefreshError("");
+    } catch (reason) {
+      setRefreshError(String(reason));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
-  useEffect(() => {
-    mounted.current = true;
-    void load(false);
-    return () => { mounted.current = false; };
-  }, [load, retry.tick]);
   const notes = useMemo(() => article ? tftPatchView(article, version) : null, [article, version]);
   const set = article ? Number(article.patch.split(".")[0]) : null;
-  useEffect(() => {
-    if (!set) return;
-    let active = true;
-    void invoke<Assets>("tft_assets", { set }).then(value => { retry.settled(); if (active) setAssets(value); })
-      .catch(() => { retry.retry(`assets:${set}`); if (active) setAssets(null); });
-    return () => { active = false; };
-  }, [set, retry.tick]);
+  const assetsQuery = useQuery({
+    queryKey: ["tft_assets", set],
+    queryFn: () => invoke<Assets>("tft_assets", { set }),
+    enabled: Boolean(set),
+    staleTime: freshFor,
+  });
+  const assets = assetsQuery.data ?? null;
   const patchAssets = assets?.set === set ? assets : null;
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
@@ -102,7 +111,7 @@ export default function TftPatchNotes() {
 
   if (!article || !notes || !overview) return <div className="pn-page tft-pn">
     {error ? <EmptyState artwork={<MisoSprite state="sad" size="md" />} title="Couldn't load patch notes"><p>{error}</p>
-      <Button variant="ghost" className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</Button>
+      <Button variant="ghost" className="pn-refresh" onClick={() => void load(true)} disabled={busy}>Try again</Button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
   </div>;
 
@@ -110,7 +119,7 @@ export default function TftPatchNotes() {
   const sourceLabel = `Riot TFT patch ${notes.patch} notes`;
   const choices = tftPatchTabs(article);
   const select = (patch: string) => {
-    if (patch === notes.patch || refreshing) return;
+    if (patch === notes.patch || busy) return;
     if (patch === article.patch || article.steps?.some(step => step.version === patch)) {
       setVersion(patch);
     } else {
@@ -135,7 +144,7 @@ export default function TftPatchNotes() {
             <RetryImg src={SOURCE_ICONS.Riot} alt="" draggable={false} />
           </span>
         </Tooltip>
-        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, article.patch)} disabled={refreshing}>
+        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, article.patch)} disabled={busy}>
           <RefreshIcon size={16} aria-hidden />
         </Button></Tooltip>
       </div>
@@ -144,7 +153,7 @@ export default function TftPatchNotes() {
     {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
     <div className="pn-layout">
       <div className="pn-content">
-        <PatchHero notes={notes} article={article} choices={choices} overview={overview} assets={patchAssets} refreshing={refreshing} onSelect={select} />
+        <PatchHero notes={notes} article={article} choices={choices} overview={overview} assets={patchAssets} refreshing={busy} onSelect={select} />
         <div key={notes.patch}>
           {notes.sections.map(section => {
             if (section.title === "Bugfixes") return <Collapsible.Root key={section.title} id={sectionId(section.title)} className="pn-bugfixes" tabIndex={-1}>
@@ -165,29 +174,17 @@ export default function TftPatchNotes() {
 }
 
 function useBanners(versions: string[]) {
-  const key = versions.join(",");
-  const retry = useRetry();
-  const [banners, setBanners] = useState<Record<string, string | null>>(() => {
-    const initial: Record<string, string | null> = {};
-    for (const version of versions) if (bannerCache.has(version)) initial[version] = bannerCache.get(version) ?? null;
-    return initial;
+  const results = useQueries({
+    queries: versions.map(version => ({
+      queryKey: ["tft_patch_banner", version],
+      queryFn: () => invoke<string | null>("tft_patch_banner", { version }),
+    })),
   });
-  useEffect(() => {
-    let live = true;
-    for (const version of versions) {
-      if (bannerCache.has(version)) {
-        const cached = bannerCache.get(version) ?? null;
-        setBanners(prev => prev[version] === cached ? prev : { ...prev, [version]: cached });
-        continue;
-      }
-      void invoke<string | null>("tft_patch_banner", { version }).then(url => {
-        retry.settled();
-        bannerCache.set(version, url ?? null);
-        if (live) setBanners(prev => ({ ...prev, [version]: url ?? null }));
-      }).catch(() => { retry.retry(`banner:${version}`); });
-    }
-    return () => { live = false; };
-  }, [key, retry.tick]);
+  const banners: Record<string, string | null> = {};
+  versions.forEach((version, index) => {
+    const result = results[index];
+    if (result?.isSuccess) banners[version] = result.data ?? null;
+  });
   return banners;
 }
 
