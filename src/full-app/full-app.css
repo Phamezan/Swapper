@@ -222,20 +222,20 @@ body { background: var(--ui-surface-0); }
 .fa-frame button:not(:disabled):not([data-control]):active { transform: translateY(1px); }
 .fa-frame button:disabled { cursor: not-allowed; }
 .fa-primary, .fa-secondary, .fa-picker, .fa-icon-button, .fa-text-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font: inherit; white-space: nowrap; }
-.fa-frame :is(.fa-primary, .fa-secondary, .fa-text-button, .fa-icon-button, [data-control="primary"], [data-control="secondary"], [data-control="ghost"], [data-control="icon"]):where(:not(.is-compact):not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]):not([data-size="icon-sm"]):not([data-size="icon-lg"])) {
-  height: var(--ui-btn-h); padding: 0 var(--ui-btn-px); gap: 8px;
+.fa-frame :is(.fa-primary, .fa-secondary, .fa-text-button, .fa-icon-button, [data-control="primary"], [data-control="secondary"], [data-control="ghost"], [data-control="icon"]) {
   border: 1px solid transparent; border-radius: var(--ui-btn-r);
-  font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; letter-spacing: 0; text-transform: none;
+  font-weight: var(--ui-btn-fw); letter-spacing: 0; text-transform: none;
   box-shadow: none; transition: none; opacity: 1;
 }
+.fa-frame :is(.fa-primary, .fa-secondary, .fa-text-button, .fa-icon-button, [data-control="primary"], [data-control="secondary"], [data-control="ghost"], [data-control="icon"]):where(:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]):not([data-size="icon-sm"]):not([data-size="icon-lg"])) {
+  height: var(--ui-btn-h); padding: 0 var(--ui-btn-px); gap: 8px;
+  font-size: var(--ui-btn-fs); line-height: 1;
+}
+.fa-frame :is(.fa-primary, .fa-secondary, .fa-text-button, .fa-icon-button).is-compact { height: auto; min-height: 32px; padding: 5px 14px; }
 .fa-frame :is(.fa-primary, [data-control="primary"]) {
   background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink);
   border-color: var(--ui-btn-primary-border); font-weight: 650;
 }
-.fa-frame button[data-slot="button"][data-control] {
-  border-radius: var(--ui-btn-r); font-weight: var(--ui-btn-fw); letter-spacing: 0; text-transform: none;
-}
-.fa-frame button[data-slot="button"][data-control="primary"] { font-weight: 650; }
 .fa-frame :is(.fa-secondary, .fa-icon-button, [data-control="secondary"], [data-control="icon"]) {
   background: var(--ui-btn-secondary); border-color: var(--ui-btn-secondary-border); color: var(--ui-btn-secondary-ink);
 }
