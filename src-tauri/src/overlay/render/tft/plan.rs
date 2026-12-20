@@ -328,7 +328,6 @@ pub(super) struct Panel {
     pub item_slot: Option<(u8, usize)>,
     pub reset_until: Option<std::time::Instant>,
     pub detail_from_teams: bool,
-    pub filter_page: usize,
     pub cost: Option<u8>,
     pub overview: bool,
     pub aug_overview: bool,
@@ -977,7 +976,6 @@ impl Panel {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
                 }
-                if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if matches!(
                     edit,
                     super::stats::Edit::Sort(_)
