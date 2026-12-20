@@ -106,7 +106,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClear}
           >
-            <X size={15} aria-hidden />
+            <X size={13} aria-hidden />
           </button>
         )}
         {trailing}
