@@ -9,7 +9,7 @@ import * as miniPlayer from './miniPlayer.ts';
 import { ahriVsZedVods } from "./fixtures/ahriVsZedVods.ts";
 
 const photos = {};
-function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(vod => ({ ...vod, enemy: 238, lane: "mid" }))) {
+function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(vod => ({ ...vod, enemy: 238, lane: "mid" })), extra = {}) {
   const states = [], effects = [], focus = [], domRefs = new Set(), messages = [], listeners = new Map(), timers = new Map(), fullscreen = [], scrolls = [], events = new Map();
   const contentWindow = { postMessage: (data, origin) => messages.push({ data: JSON.parse(data), origin }) };
   const browser = { innerWidth: 1600, innerHeight: 900, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name), setInterval: fn => { timers.set('interval', fn); return 'interval'; }, clearInterval: name => timers.delete(name), setTimeout: fn => { timers.set('timeout', fn); return 'timeout'; }, clearTimeout: name => timers.delete(name) };
@@ -24,13 +24,59 @@ function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(
     useEffect(fn, deps) { const i = cursor++; if (!effects[i] || deps.some((dep, j) => dep !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() }; }); },
   };
   const jsx = (type, props) => ({ type, props });
+  const queryCache = new Map(), queryErrors = new Map(), querySeq = new Map(), queryRuns = new Map();
+  const queryHash = key => JSON.stringify(key);
+  const matchesQuery = (key, hash) => key === hash || key.startsWith(`${hash.slice(0, -1)},`);
+  function makeQueryHook(options) {
+    const key = queryHash(options.queryKey);
+    const enabled = options.enabled !== false;
+    react.useEffect(() => {
+      if (!enabled) return;
+      const run = () => {
+        const id = (querySeq.get(key) ?? 0) + 1;
+        querySeq.set(key, id);
+        let request;
+        try { request = Promise.resolve(options.queryFn()); } catch (error) { request = Promise.reject(error); }
+        return request.then(data => {
+          if (querySeq.get(key) === id) { queryErrors.delete(key); queryCache.set(key, data); }
+          return data;
+        }, error => {
+          if (querySeq.get(key) === id) queryErrors.set(key, error);
+          throw error;
+        });
+      };
+      const set = queryRuns.get(key) ?? new Set();
+      set.add(run); queryRuns.set(key, set);
+      if (!queryCache.has(key)) void run().catch(() => {});
+      return () => { set.delete(run); if (!set.size) queryRuns.delete(key); };
+    }, [key, enabled]);
+    return { data: enabled ? queryCache.get(key) : undefined, isSuccess: enabled && queryCache.has(key) && !queryErrors.has(key), isError: enabled && queryErrors.has(key),
+      refetch: () => {
+        queryCache.delete(key); queryErrors.delete(key); querySeq.set(key, (querySeq.get(key) ?? 0) + 1);
+        return Promise.allSettled([...(queryRuns.get(key) ?? [])].map(run => run()));
+      } };
+  }
+  const queryClient = {
+    getQueryData: key => queryCache.get(queryHash(key)),
+    setQueryData: (key, data) => { queryCache.set(queryHash(key), data); },
+    invalidateQueries: async ({ queryKey } = {}) => {
+      const hash = queryHash(queryKey);
+      for (const key of [...queryCache.keys()]) if (matchesQuery(key, hash)) queryCache.delete(key);
+      for (const key of [...queryErrors.keys()]) if (matchesQuery(key, hash)) queryErrors.delete(key);
+      for (const key of [...querySeq.keys()]) if (matchesQuery(key, hash)) querySeq.set(key, (querySeq.get(key) ?? 0) + 1);
+      const runs = [];
+      for (const [key, set] of queryRuns) if (matchesQuery(key, hash)) for (const run of [...set]) runs.push(run());
+      await Promise.allSettled(runs);
+    },
+  };
   const modules = {
+    "@tanstack/react-query": { useQuery: makeQueryHook, useQueryClient: () => queryClient },
     "@tauri-apps/api/event": { listen: async (name, fn) => { events.set(name, fn); return () => events.delete(name); } },
     "../components/ui/button": { Button: "shared-button" },
     "@tauri-apps/api/core": { isTauri: () => true, invoke: async () => [{ id: 103, name: "Ahri" }, { id: 238, name: "Zed" }, { id: 157, name: "Yasuo" }] },
     "../runes/ChampionIcon": { ChampionIcon: "champion-icon" }, "../runes/RoleIcon": { RoleIcon: "role-icon" }, "./VodMomentArt": { VodMomentArt: "event-art" },
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" }, "@/components/icons/lucide": { Play: "play", Flag: "flag", ChevronRight: "chevron", ArrowLeft: "back-icon", TriangleAlert: "triangle-alert" },
-    "./matchupVodModel": logic, "./matchupGuide": guide, "./loadMatchupVods": { loadMatchupVods: async () => vods, loadChampionVods: async () => championVods, loadAllVods: async () => championVods.map(vod => ({ ...vod, champion: vod.champion ?? (vod.enemy === 103 ? 238 : 103) })) },
+    "./matchupVodModel": logic, "./matchupGuide": guide, "./loadMatchupVods": { loadMatchupVods: async () => vods, loadChampionVods: async () => championVods, loadAllVods: extra.loadAllVods ?? (async () => championVods.map(vod => ({ ...vod, champion: vod.champion ?? (vod.enemy === 103 ? 238 : 103) }))) },
     "./Picker": { ChampionPicker: "champion-picker", Picker: "picker", ROLES: [["mid", "Mid"], ["top", "Top"]] }, "./NearViewport": { NearEnd: "near-end" },
     './miniPlayer': miniPlayer, './youtubePlayer': youtube, './YoutubeVodPlayer': { YoutubeVodPlayer: 'youtube-player' },
     "./art": { useChampionArt: (id, kind) => id ? `/art/${kind}-${id}.jpg` : null }, "./GuideSourceButton": { GuideSourceButton: "source-button" },
@@ -83,6 +129,24 @@ test('the VOD library reloads after background refresh and removes its listener 
   h.unmount();
   await new Promise(setImmediate);
   assert.equal(h.events.size, 0);
+});
+
+test('a library change during the first VOD read restarts it and ignores the older result', async () => {
+  const first = { ...ahriVsZedVods[0], champion: 103, enemy: 238, lane: 'mid' };
+  let releaseOld, releaseNew, calls = 0;
+  const h = harness('./MatchupVods.tsx', 'MatchupVods', [first], [first], {
+    loadAllVods: () => { calls += 1; return new Promise(resolve => { if (calls === 1) releaseOld = resolve; else releaseNew = resolve; }); },
+  });
+  h.render(props);
+  assert.equal(calls, 1);
+  assert.ok(h.events.has('vod_library_changed'), "listener registered before the first read");
+  h.events.get('vod_library_changed')();
+  await h.flush();
+  assert.equal(calls, 2);
+  releaseNew([first, { ...first, videoId: 'newVod00001' }]);
+  assert.equal(nodes(await h.flush()).filter(node => node.props.className === 'mv-vod-row').length, 2);
+  releaseOld([first]);
+  assert.equal(nodes(await h.flush()).filter(node => node.props.className === 'mv-vod-row').length, 2);
 });
 
 test('moment cards render roster portraits and unnamed replays show a rank crest', async () => {

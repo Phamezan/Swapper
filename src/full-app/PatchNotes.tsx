@@ -1,5 +1,6 @@
 import { displayPatch } from "../patchDisplay";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
 import { ChampionIcon } from "../runes/ChampionIcon";
@@ -11,8 +12,8 @@ import type { Abilities } from "./cooldownModel";
 import { RefreshIcon, WrenchIcon } from "./ui/icons";
 import { RetryImg } from "./ui/RetryImg";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
-import { onRetryClear } from "../lib/retry";
-import { useRetry } from "../lib/retryReact";
+import { MAX_RETRIES, onRetryClear } from "../lib/retry";
+import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { Tooltip } from "./ui/Tooltip";
 import {
@@ -29,41 +30,56 @@ const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word
 const entryId = (section: string, index: number) => `${sectionId(section)}-${index}`;
 const bannerCache = new Map<string, string | null>();
 onRetryClear(() => bannerCache.clear());
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
+const notesKey = (version?: string) => ["get_latest_patch_notes", version ?? null] as const;
+const loadNotes = (force: boolean, version?: string) =>
+  invoke<Notes>("get_latest_patch_notes", { force, version }).then(value => ({ ...value, sections: riftSections(value.sections) }));
 
 export default function PatchNotes() {
-  const [notes, setNotes] = useState<Notes | null>(null);
-  const [champions, setChampions] = useState<ChampionOption[]>([]);
-  const [error, setError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const mounted = useRef(false);
+  const queryClient = useQueryClient();
+  const [version, setVersion] = useState<string | undefined>(undefined);
+  const [refreshError, setRefreshError] = useState("");
+  const [forcing, setForcing] = useState(false);
   const page = useRef<HTMLDivElement>(null);
-  const retry = useRetry();
+  const lastGood = useRef<Notes | null>(null);
+  const notesQuery = useQuery({
+    queryKey: notesKey(version),
+    queryFn: () => loadNotes(false, version),
+    placeholderData: keepPreviousData,
+    retry: (failureCount, error) => {
+      if (String(error).includes("Only the current and previous patches are available")) return false;
+      return failureCount < MAX_RETRIES;
+    },
+    staleTime: freshFor,
+  });
+  const championsQuery = useQuery({
+    queryKey: ["get_champion_list"],
+    queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
+    staleTime: freshFor,
+  });
+  if (notesQuery.isSuccess && notesQuery.data) lastGood.current = notesQuery.data;
+  const notes = notesQuery.data ?? lastGood.current;
+  const champions = championsQuery.data ?? [];
+  const error = refreshError || (notesQuery.isError ? String(notesQuery.error) : "");
+  const refreshing = forcing || notesQuery.isFetching;
 
-  const load = useCallback(async (force: boolean, version?: string) => {
-    setRefreshing(true);
+  const refresh = async () => {
+    setForcing(true);
+    setRefreshError("");
     try {
-      const value = await invoke<Notes>("get_latest_patch_notes", { force, version });
-      retry.settled();
-      if (mounted.current) {
-        setNotes({ ...value, sections: riftSections(value.sections) });
-        setError("");
-      }
+      const value = await loadNotes(true, version);
+      queryClient.setQueryData(notesKey(version), value);
     } catch (reason) {
-      retry.retry("patch_notes");
-      if (mounted.current) setError(String(reason));
+      setRefreshError(String(reason));
     } finally {
-      if (mounted.current) setRefreshing(false);
+      setForcing(false);
     }
-  }, []);
-  useEffect(() => {
-    mounted.current = true;
-    void load(false);
-    void invoke<ChampionOption[]>("get_champion_list").then(list => {
-      retry.settled();
-      if (mounted.current) setChampions(list);
-    }).catch(() => { retry.retry("champions"); });
-    return () => { mounted.current = false; };
-  }, [load, retry.tick]);
+  };
+  const selectVersion = (next: string) => {
+    if (next === notes?.patch && (version === undefined || version === next)) return;
+    setRefreshError("");
+    setVersion(next);
+  };
   useEffect(() => {
     page.current?.closest<HTMLElement>(".dashboard-main")?.scrollTo({ top: 0, behavior: "instant" });
   }, [notes?.patch]);
@@ -79,7 +95,7 @@ export default function PatchNotes() {
 
   if (!notes) return <div className="pn-page">
     {error ? <EmptyState artwork={<MisoSprite state="sad" size="md" />} title="Couldn't load patch notes"><p>{error}</p>
-      <button className="pn-refresh" onClick={() => void load(true)} disabled={refreshing}>Try again</button>
+      <button className="pn-refresh" onClick={() => void refresh()} disabled={refreshing}>Try again</button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
   </div>;
 
@@ -95,7 +111,7 @@ export default function PatchNotes() {
         </p>
       </div>
       <div className="pn-header-actions">
-        <Tooltip label="Refresh patch notes"><button type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, notes.patch)} disabled={refreshing}>
+        <Tooltip label="Refresh patch notes"><button type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void refresh()} disabled={refreshing}>
           <RefreshIcon size={16} aria-hidden />
         </button></Tooltip>
       </div>
@@ -111,7 +127,7 @@ export default function PatchNotes() {
           sections={notes.sections}
           champions={champions}
           refreshing={refreshing}
-          onSelect={version => { if (version !== notes.patch) void load(false, version); }}
+          onSelect={selectVersion}
         />
         <div key={notes.patch}>
         {notes.sections.map(section => {
@@ -145,30 +161,19 @@ export default function PatchNotes() {
 }
 
 function usePatchBanners(versions: string[]) {
-  const key = versions.join(",");
-  const retry = useRetry();
-  const [banners, setBanners] = useState<Record<string, string | null>>(() => {
-    const initial: Record<string, string | null> = {};
-    for (const v of versions) if (bannerCache.has(v)) initial[v] = bannerCache.get(v) ?? null;
-    return initial;
-  });
-  useEffect(() => {
-    let live = true;
-    for (const version of versions) {
-      if (bannerCache.has(version)) {
-        const cached = bannerCache.get(version) ?? null;
-        setBanners(prev => prev[version] === cached ? prev : { ...prev, [version]: cached });
-        continue;
-      }
-      void invoke<string | null>("patch_banner", { version }).then(url => {
-        retry.settled();
+  const query = useQuery({
+    queryKey: ["patch_banner", ...versions],
+    queryFn: async () => {
+      const entries = await Promise.all(versions.map(async version => {
+        if (bannerCache.has(version)) return [version, bannerCache.get(version) ?? null] as const;
+        const url = await invoke<string | null>("patch_banner", { version });
         bannerCache.set(version, url ?? null);
-        if (live) setBanners(prev => prev[version] === (url ?? null) ? prev : { ...prev, [version]: url ?? null });
-      }).catch(() => { retry.retry(`banner:${version}`); });
-    }
-    return () => { live = false; };
-  }, [key, retry.tick]);
-  return banners;
+        return [version, url ?? null] as const;
+      }));
+      return Object.fromEntries(entries) as Record<string, string | null>;
+    },
+  });
+  return query.data ?? {};
 }
 
 /** Combined patch hero: full-width key art stage with version switcher on top and patch overview below. */
@@ -337,29 +342,31 @@ function CheckpointArt({ point }: { point: Checkpoint }) {
 
 function EntryCard({ id, entry, championId, itemId }: { id: string; entry: PatchEntry; championId: number | null; itemId?: number | null }) {
   const art = useChampionArt(championId, "splash");
-  const retry = useRetry();
-  const [abilities, setAbilities] = useState<PatchAbility[]>([]);
   const keys = entry.groups.map(group => abilityHeading(group.title)?.key);
   const hasSpells = keys.some(key => key && key !== "P");
   const hasPassive = keys.includes("P");
-  useEffect(() => {
-    let live = true;
-    setAbilities([]);
-    if (championId == null || (!hasSpells && !hasPassive)) return;
-    const spells = hasSpells ? invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => { retry.retry(`spells:${championId}`); return []; }) : Promise.resolve([]);
-    // full_app_abilities also lists the passive; the existing sheet supplies it here.
-    const passive = hasPassive ? invoke<Abilities>("champion_abilities", { championId }).then(async sheet => ({
-      key: "P", name: sheet.passive.name,
-      icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
-        () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null,
-    })).catch(() => { retry.retry(`passive:${championId}`); return null; }) : Promise.resolve(null);
-    void Promise.all([spells, passive]).then(([spells, passive]) => {
-      retry.settled();
-      const active = spells.filter(spell => spell.key !== "P");
-      if (live) setAbilities(passive ? [...active, passive] : active);
-    });
-    return () => { live = false; };
-  }, [championId, hasSpells, hasPassive, retry.tick]);
+  const spellsQuery = useQuery({
+    queryKey: ["patch_entry_spells", championId],
+    queryFn: () => invoke<PatchAbility[]>("full_app_abilities", { championId }),
+    enabled: championId != null && hasSpells,
+    staleTime: freshFor,
+  });
+  // full_app_abilities also lists the passive; the existing sheet supplies it here.
+  const passiveQuery = useQuery({
+    queryKey: ["patch_entry_passive", championId],
+    queryFn: async () => {
+      const sheet = await invoke<Abilities>("champion_abilities", { championId });
+      return { key: "P", name: sheet.passive.name,
+        icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
+          () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null };
+    },
+    enabled: championId != null && hasPassive,
+    staleTime: freshFor,
+  });
+  const abilities = useMemo<PatchAbility[]>(() => {
+    const active = (spellsQuery.data ?? []).filter(spell => spell.key !== "P");
+    return passiveQuery.data ? [...active, passiveQuery.data] : active;
+  }, [spellsQuery.data, passiveQuery.data]);
   const kind = classifyChange(entry);
   return <article id={id} className={`pn-entry is-${kind}${championId != null ? " is-champion" : ""}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {(entry.name || entry.context) && <header className="pn-entry-head">

@@ -1,5 +1,6 @@
 import { PageHeader } from "./ui/PageHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, ChevronRight, Flag, Play, Plus, Scissors, Globe, X } from "@/components/icons/lucide";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -68,14 +69,10 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
 }) {
   const { champion, enemy, lane } = request;
   const splash = useChampionArt(champion?.id, "splash");
-  const [all, setAll] = useState<MatchupVod[] | null>(null);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [reverse, setReverse] = useState<{ key: number; vods: MatchupVod[] } | null>(null);
+  const queryClient = useQueryClient();
   const [selection, setSelection] = useState<{ vod: MatchupVod; fromOtherSide: boolean; watch: VodRequest } | null>(null);
   const [seek, setSeek] = useState<VodSeek | null>(null);
   const [activeMoment, setActiveMoment] = useState(-1);
-  const [champions, setChampions] = useState<ChampionOption[]>([]);
   const [fromOtherSide, setFromOtherSide] = useState(false);
   const [filters, setFilters] = useState<VodFilters>({ ...ANY_VOD, enemy: enemy?.id ?? null, lane: lane ?? null });
   const [limit, setLimit] = useState(ROW_STEP);
@@ -83,22 +80,26 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
   const lastOpened = useRef("");
   const sourceRow = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
+  // Register before the first reads so a library change during startup is not missed.
   useEffect(() => {
-    let live = true;
-    void invoke<ChampionOption[]>("get_champion_list").then(list => { if (live) setChampions(list); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-  useEffect(() => {
-    let live = true;
-    let version = 0;
-    const load = () => {
-      const current = ++version;
-      return loadAllVods().then(vods => { if (live && current === version) { setAll(vods); setError(vods === null); } });
-    };
-    const stop = listen("vod_library_changed", load).catch(() => () => {});
-    void stop.then(() => { if (live) void load(); });
-    return () => { live = false; void stop.then(unlisten => unlisten()); };
-  }, [retry]);
+    const stop = listen("vod_library_changed", () => {
+      void queryClient.invalidateQueries({ queryKey: ["all_vods"] });
+      void queryClient.invalidateQueries({ queryKey: ["champion_vods"] });
+    }).catch(() => () => {});
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [queryClient]);
+  const championsQuery = useQuery({
+    queryKey: ["get_champion_list"],
+    queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
+  });
+  const champions = championsQuery.data ?? [];
+  const allVodsQuery = useQuery({
+    queryKey: ["all_vods"],
+    queryFn: loadAllVods,
+    staleTime: 0,
+  });
+  const all = allVodsQuery.data ?? null;
+  const error = allVodsQuery.isError || (allVodsQuery.isSuccess && allVodsQuery.data == null);
   useEffect(() => {
     setFilters({ ...ANY_VOD, enemy: enemy?.id ?? null, lane: lane ?? null });
     setFromOtherSide(false); setLimit(ROW_STEP);
@@ -106,15 +107,19 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
     if (champion) { setSelection(null); setSeek(null); setActiveMoment(-1); }
     if (request.play) { setSelection({ vod: request.play, fromOtherSide: false, watch: request }); setSeek(null); setActiveMoment(-1); }
   }, [request]);
-  useEffect(() => {
-    if (!champion || !filters.enemy) return;
-    const id = filters.enemy;
-    let live = true;
-    void loadChampionVods(id).then(vods => { if (live) setReverse({ key: id, vods: (vods ?? []).map(vod => ({ ...vod, champion: id })) }); });
-    return () => { live = false; };
-  }, [champion?.id, filters.enemy]);
+  const enemyId = filters.enemy;
+  const reverseQuery = useQuery({
+    queryKey: ["champion_vods", enemyId],
+    queryFn: () => loadChampionVods(enemyId!),
+    enabled: Boolean(champion && enemyId),
+    staleTime: 0,
+  });
+  // A failed opponent read resolves to null; show no rows instead of a skeleton forever.
+  const reverseVods = champion && enemyId && (reverseQuery.data !== undefined || reverseQuery.isError)
+    ? (reverseQuery.data ?? []).map(vod => ({ ...vod, champion: enemyId }))
+    : null;
   const library = useMemo(() => all ? all.filter(vod => !champion || vod.champion === champion.id) : null, [all, champion?.id]);
-  const otherSide = useMemo(() => champion && reverse?.key === filters.enemy ? reverse.vods.filter(vod => vod.enemy === champion.id) : null, [champion?.id, reverse, filters.enemy]);
+  const otherSide = useMemo(() => champion && reverseVods ? reverseVods.filter(vod => vod.enemy === champion.id) : null, [champion?.id, reverseVods]);
   const pool = useMemo(() => (fromOtherSide ? otherSide : library) ?? [], [fromOtherSide, otherSide, library]);
   const effectiveFilters = useMemo(() => fromOtherSide ? { ...filters, enemy: null } : filters, [fromOtherSide, filters]);
   const counts = useMemo(() => facetCounts(pool, effectiveFilters), [pool, effectiveFilters]);
@@ -157,7 +162,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
       <PageHeader title="VODs" actions={pool.some(vod => vod.fixture) && <span className="mv-preview">Preview data</span>} />
       {(filters.enemy || filters.lane) && <div className="mv-matchup-scope"><span className="mv-scope-label"><span>{champion?.name ?? "All champions"}{filters.enemy ? ` vs ${enemyName(filters.enemy)}` : ""}</span>{" "}{filters.lane && <span>{LANES[filters.lane] ?? filters.lane}</span>}</span>
         <button type="button" className="mv-text-button" onClick={clear}>{champion ? `Browse all ${champion.name} VODs` : "Clear filters"}</button></div>}
-      {error ? <Notice tone="error" action={<button onClick={() => { setError(false); setRetry(n => n + 1); }}>Retry</button>}>Couldn't load VODs.</Notice> : !library || (fromOtherSide && !otherSide) ? <Skeleton label="Loading VODs" rows={6} height={40} /> : <>
+      {error ? <Notice tone="error" action={<button onClick={() => void allVodsQuery.refetch()}>Retry</button>}>Couldn't load VODs.</Notice> : !library || (fromOtherSide && !otherSide) ? <Skeleton label="Loading VODs" rows={6} height={40} /> : <>
         <section className="mv-filters" aria-label="Filter VODs">
           {champion && splash && <img className="mv-banner-art" src={splash} alt="" draggable={false} />}
           <div className="mv-banner-top">

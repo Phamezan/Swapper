@@ -15,6 +15,7 @@ import * as patchDisplay from "../patchDisplay.ts";
 import * as scoutDraft from "./ranked5s/draft.ts";
 import { fixtureView, fixtureDraft } from "./champ-select-fixtures.ts";
 import * as playerModel from "./playerModel.ts";
+import * as customModsModel from "./customModsModel.ts";
 
 // Minimal in-memory TanStack Query stand-in for the deterministic hook harness.
 function reactQuery(hooks, cache) {
@@ -1293,4 +1294,48 @@ test("player profile champion filter shows ChampionIcon autocomplete, supports k
   await h.flush();
   assert.equal(shown().length, 4);
   assert.equal(combo().props.value, "");
+});
+
+test("custom mods browse loads more pages and retries a failed next page", async () => {
+  const mod = id => ({ id, slug: id, name: `Mod ${id}`, author: "A", category: null, champions: [], status: null, thumbnailUrl: null, downloadCount: 0, viewCount: 0, likeCount: 0, publishedAt: null, updatedAt: null, licence: null, pageUrl: "https://example.test", tags: [] });
+  let page2Fails = true;
+  const h = harness("./CustomModsPage.tsx", "CustomModsPage", {
+    mods_list: { mods: [], regionBlocked: false, inGame: false, appliesNextGame: false, needsClose: false },
+    get_champion_list: [],
+    runeforge_list: ({ page }) => {
+      if (page === 1) return { mods: [mod("one")], total: 2, page: 1, champions: [] };
+      if (page2Fails) { page2Fails = false; throw new Error("offline"); }
+      return { mods: [mod("two")], total: 2, page: 2, champions: [] };
+    },
+  }, "visible", { modules: {
+    "./customModsModel": customModsModel,
+    "./NearViewport": { NearViewport: "div" },
+    "./ModGalleryDialog": { ModGalleryDialog: () => null },
+    "./Picker": { Picker: () => null, ChampionPicker: () => null },
+    "./ui/Tooltip": { Tooltip: "span" },
+    "./ui/PageHeader": { PageHeader: "header" },
+    "./ui/States": { EmptyState: "div", Notice: "notice", Skeleton: () => null },
+    "./ui/DashboardEmpty": { MisoSprite: () => null },
+    "./ui/dashboardEmptyModel": { MISO_SIT_CYCLE: [] },
+    "@/components/icons/lucide": new Proxy({}, { get: (_, name) => String(name) }),
+    "@/components/ui/button": { Button: "button" },
+    "@/components/ui/switch": { Switch: () => null },
+    "../runes/ChampionIcon": { ChampionIcon: () => null },
+  } });
+  h.render({ ltkInstalled: true, ltkOutdated: false, ltkNeedsSetup: false, ltkInstalling: false, onInstallLtk() {}, koreanFont: false, onKoreanFont() {} });
+  await h.flush();
+  const header = nodes(h.tree()).find(n => n.props?.title === "Custom mods");
+  nodes(header.props.actions).find(n => n.type === "button" && n.props.role === "tab" && textOf(n).startsWith("Browse")).props.onClick();
+  await h.flush();
+  button(h, "Load more").props.onClick();
+  await h.flush();
+  assert.equal(h.calls.filter(c => c.name === "runeforge_list").length, 2);
+  const retry = button(h, "Retry");
+  assert.ok(retry);
+  retry.props.onClick();
+  await h.flush();
+  const pages = h.calls.filter(c => c.name === "runeforge_list").map(c => c.args.page);
+  assert.deepEqual(pages, [1, 2, 2]);
+  assert.equal(button(h, "Retry"), undefined);
+  assert.equal(button(h, "Load more"), undefined);
 });

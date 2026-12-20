@@ -62,6 +62,12 @@ test("cached snapshot shows offline saved stats, then the notice disappears once
   assert.equal(live.graphStale, false);
 });
 
+test("the snapshot query is keyed by the active account and clears the ended game on switch", () => {
+  const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
+  assert.match(main, /queryKey: \["dashboard_snapshot", stateQuery\.data\?\.activeId \?\? null\]/);
+  assert.match(main, /previous !== null && previous !== accountIdRef\.current && accountIdRef\.current !== null\) setEnded\(null\)/);
+});
+
 test("the shell refreshes on health changes and retries while live history is pending", () => {
   const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
   assert.match(main, /listen<string>\("client_health", \(\{ payload \}\) => \{[\s\S]*?void refresh\(\);/);
