@@ -104,6 +104,21 @@ fn overlay_screenshots() {
         .unwrap();
 }
 
+// Check the actual Win32 region, independent of the overlay's WM_NCHITTEST.
+#[cfg(feature = "d2d")]
+fn window_contains(hwnd: HWND, x: i32, y: i32) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion};
+    unsafe {
+        let region = CreateRectRgn(0, 0, 0, 0);
+        assert!(!region.is_null());
+        let kind = GetWindowRgn(hwnd, region);
+        let inside = PtInRegion(region, x, y) != 0;
+        DeleteObject(region);
+        assert_ne!(kind, 0, "missing window region");
+        inside
+    }
+}
+
 #[cfg(feature = "d2d")]
 fn render_overlay_screenshots() {
     let out = std::path::PathBuf::from(
@@ -162,9 +177,21 @@ fn render_overlay_screenshots() {
             _ => None,
         })
         .expect("comps list needs a visible row for overlay-comp-board-hover");
+    // This fixture has a right gutter and 1:1 client pixels.
+    assert!(window_contains(r.hwnd, 20, 20));
+    assert!(window_contains(r.hwnd, p.width() - 1, 200));
+    assert!(!window_contains(r.hwnd, p.width(), 200));
     input.hover = Some(Action::Pin(hovered));
     shot(&out, "overlay-comp-board-hover", &mut r, &p, &mut input, game, true, false);
+    let [x, y, w, h] = input.flyout.as_ref().unwrap().rect;
+    let card_x = x + w - 1;
+    assert!(card_x >= p.width());
+    assert!(window_contains(r.hwnd, card_x, y + h / 2));
+    assert!(!window_contains(r.hwnd, card_x, y - 1));
+    assert!(!window_contains(r.hwnd, card_x, y + h));
     input.hover = None;
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(!window_contains(r.hwnd, card_x, y + h / 2));
 
     p.act(Action::Open(Tab::Items), None, false);
     p.act(Action::Recipes(true), None, false);
@@ -580,6 +607,9 @@ fn render_overlay_screenshots() {
     assert!(p.folded);
     input.hover = None;
     shot(&out, "overlay-folded", &mut r, &p, &mut input, game, true, true);
+    assert!(window_contains(r.hwnd, 200, 20));
+    assert!(window_contains(r.hwnd, 20, 64));
+    assert!(!window_contains(r.hwnd, 230, 64));
     p.act(Action::Fold, None, false);
 
     p.act(Action::ToggleMini, None, false);

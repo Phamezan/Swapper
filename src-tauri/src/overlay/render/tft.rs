@@ -126,9 +126,7 @@ pub(crate) fn simulate_cheat_code(tier: Option<u8>, stage: Option<u8>, action: O
 
 /// The cursor is on the bar that moves the panel.
 static ON_BAR: AtomicBool = AtomicBool::new(false);
-/// Per-window client-pixel hit rectangles from the last paint. Windows
-/// routes events by position via SetWindowRgn on folded panels; this region
-/// also backs WM_NCHITTEST for gutters and tooltips.
+/// The same client-pixel rectangles drive SetWindowRgn and WM_NCHITTEST.
 #[derive(Clone)]
 struct Painted {
     layout: Layout,
@@ -182,11 +180,11 @@ fn hit_test_region(hwnd: HWND, pt: POINT) -> Option<bool> {
 }
 
 fn window_region(p: &Panel, region: Vec<Box2>) -> Option<Vec<Box2>> {
-    (p.folded && !p.minimized && !region.is_empty()).then_some(region)
+    (!p.minimized && !region.is_empty()).then_some(region)
 }
 
-/// Folded gaps are clipped out of the window, so the game underneath shows
-/// through and receives clicks across processes. Unfolded uses the null region.
+/// Clip folded gaps and unused card gutters out of the window. HTTRANSPARENT
+/// alone cannot route clicks to the game on another thread.
 fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
     if hwnd.is_null() {
         return;
@@ -241,9 +239,14 @@ fn hit_region(p: &Panel, l: &Layout, hits: &[Hit], flyout: Option<&Flyout>) -> V
         [x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]
     };
     if p.minimized || !p.folded {
-        let mut rects = vec![[px(l.offset), 0, px(l.hit_w), px(l.hit_h)]];
+        // Match Canvas::rect at fractional scales. Menus inside the panel
+        // already belong to it. Only a card in the gutter changes the region.
+        let mut rects = vec![px_box([0, 0, l.hit_w, l.hit_h])];
         if let Some(flyout) = flyout {
-            rects.push(px_box(flyout.rect));
+            let [x, _, w, _] = flyout.rect;
+            if x < 0 || x + w > l.hit_w {
+                rects.push(px_box(flyout.rect));
+            }
         }
         return rects;
     }

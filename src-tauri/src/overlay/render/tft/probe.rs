@@ -1257,7 +1257,6 @@ fn folded_overlay_hits_only_real_controls() {
     let by = button[1] + button[3] / 2;
     assert!(region_contains(&region, px(&l, bx), py(&l, by)), "button center is in the folded region");
     assert!(window_region(&p, region.clone()).is_some(), "folded uses a window region");
-    assert!(window_region(&Panel::default(), region.clone()).is_none(), "unfolded restores the null region");
     for (x, y) in [(300, 64), (230, 80), (380, 80), (250, 55)] {
         assert!(!region_contains(&region, px(&l, x), py(&l, y)), "folded gap at ({x},{y}) must be excluded");
     }
@@ -1322,7 +1321,12 @@ fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let py = |n: i32| (n as f32 * l.scale).round() as i32;
     assert!(region_contains(&region, px(l.offset + 480), py(150)), "flyout gutter is clickable");
-    assert!(!region_contains(&hit_region(&p, &l, &input.hits, None), px(l.offset + 480), py(150)));
+    let panel = [px(l.offset), 0, px(l.offset + l.hit_w) - px(l.offset), py(l.hit_h)];
+    let card = [px(l.offset + 196), py(100), px(l.offset + 516) - px(l.offset + 196), py(346) - py(100)];
+    assert_eq!(window_region(&p, region), Some(vec![panel, card]));
+    let closed = hit_region(&p, &l, &input.hits, None);
+    assert!(!region_contains(&closed, px(l.offset + 480), py(150)));
+    assert_eq!(window_region(&p, closed), Some(vec![panel]));
 }
 
 #[test]
