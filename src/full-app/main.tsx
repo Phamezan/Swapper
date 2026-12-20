@@ -468,7 +468,6 @@ function App() {
   const selectedMatch = matchId == null ? null : visitedMatches.current.get(leaguePage) ?? snapshot?.games.find(game => game.id === matchId) ?? (ended?.id === matchId ? ended : undefined);
   const selectedMatchRegion = matchId == null ? null : visitedMatchRegions.current.get(leaguePage) ?? null;
   const headerMatch = selectedMatch && detailGame?.id === selectedMatch.id ? detailGame : selectedMatch;
-  const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId);
   const activeRiotId = activeAccount?.riotId?.toLowerCase();
   const activeRank = !switching && activeRiotId && snapshot?.summoner.riotId.toLowerCase() === activeRiotId ? rank : null;
   const cards = view?.cards;

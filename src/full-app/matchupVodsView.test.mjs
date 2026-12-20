@@ -35,14 +35,15 @@ function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(
       const run = () => {
         const id = (querySeq.get(key) ?? 0) + 1;
         querySeq.set(key, id);
-        const promise = Promise.resolve().then(() => options.queryFn()).then(data => {
+        let request;
+        try { request = Promise.resolve(options.queryFn()); } catch (error) { request = Promise.reject(error); }
+        return request.then(data => {
           if (querySeq.get(key) === id) { queryErrors.delete(key); queryCache.set(key, data); }
           return data;
         }, error => {
           if (querySeq.get(key) === id) queryErrors.set(key, error);
           throw error;
         });
-        return promise;
       };
       const set = queryRuns.get(key) ?? new Set();
       set.add(run); queryRuns.set(key, set);
