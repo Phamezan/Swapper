@@ -267,9 +267,9 @@ function App() {
   });
   // The snapshot is refreshed by client health, phase changes, focus and game end events.
   const snapshotQuery = useQuery({
-    queryKey: ["dashboard_snapshot"],
+    queryKey: ["dashboard_snapshot", stateQuery.data?.activeId ?? null],
     queryFn: () => invoke<DashboardView>("dashboard_snapshot"),
-    enabled: tauri,
+    enabled: tauri && Boolean(stateQuery.data?.activeId) && Boolean(stateQuery.data?.accounts.some(account => account.id === stateQuery.data?.activeId)) && stateQuery.data?.isSwitching !== true,
     staleTime: 0,
   });
   const healthQuery = useQuery({
@@ -295,7 +295,8 @@ function App() {
     enabled: tauri,
   });
   const accounts = stateQuery.data ?? null;
-  const region = accounts?.accounts.find(account => account.id === accounts.activeId)?.region ?? null;
+  const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId) ?? null;
+  const region = activeAccount?.region ?? null;
   const view = snapshotQuery.data ?? null;
   const clientHealth = healthQuery.data ?? "ok";
   const running = runningQuery.data ?? null;
@@ -440,6 +441,12 @@ function App() {
   useEffect(() => {
     if (ended && snapshot?.games.some(game => game.id === ended.id)) setEnded(null);
   }, [ended, snapshot]);
+  const accountIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = accountIdRef.current;
+    accountIdRef.current = accounts?.activeId ?? null;
+    if (previous !== null && previous !== accountIdRef.current && accountIdRef.current !== null) setEnded(null);
+  }, [accounts?.activeId]);
   useEffect(() => {
     const pending = afterGame.current;
     if (!pending?.id || (ended?.id !== pending.id && !snapshot?.games.some(game => game.id === pending.id))) return;
