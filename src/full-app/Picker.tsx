@@ -36,12 +36,13 @@ export function Picker({ label, value, selected, options, onChange, grid = false
   const selectedOption = value !== undefined ? options.find(option => option.value === value) : options.find(option => selected?.includes(option.value));
   const visible = options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()));
   const select = (optionValue: string) => { onChange(optionValue); if (closeOnSelect) setOpen(false); };
-  const triggerButton = <Popover.Trigger className={`fa-picker${selectedOption?.accent ? " is-accented" : ""} ${triggerClassName ?? className}`.trim()} style={accented(selectedOption?.accent)} disabled={disabled} aria-label={ariaLabel ?? `${label}: ${selectedOption?.label ?? "Choose"}`}>
-    {trigger ?? <>{selectedOption?.icon}<span>{selectedOption?.label ?? label}</span></>}{!hideChevron && <ChevronDown size={14} />}
+  const applied = chosen.some(value => options.findIndex(option => option.value === value) > 0);
+  const triggerButton = <Popover.Trigger className={`fa-picker${selectedOption?.accent ? " is-accented" : ""} ${triggerClassName ?? className}`.trim()} style={accented(selectedOption?.accent)} data-control="picker" data-selected={applied ? "true" : undefined} disabled={disabled} aria-label={ariaLabel ?? `${label}: ${selectedOption?.label ?? "Choose"}`}>
+    {trigger ?? <>{selectedOption?.icon}<span>{selectedOption?.label ?? label}</span></>}{!hideChevron && <ChevronDown size={16} data-chevron />}
   </Popover.Trigger>;
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
     {tooltip ? <Tooltip label={tooltip}>{triggerButton}</Tooltip> : triggerButton}
-    <Popover.Portal><Popover.Content className={`fa-picker-popover${grid ? " is-grid" : ""} ${contentClassName ?? className}`.trim()} sideOffset={8} collisionPadding={12} aria-label={label} onKeyDown={event => {
+    <Popover.Portal><Popover.Content className={`fa-picker-popover${grid ? " is-grid" : ""} ${contentClassName ?? className}`.trim()} data-control="menu" sideOffset={6} collisionPadding={12} aria-label={label} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".fa-picker-option:not(:disabled)"));
       if (!buttons.length) return;
@@ -59,8 +60,8 @@ export function Picker({ label, value, selected, options, onChange, grid = false
           event.preventDefault();
           select(first.value);
         }} />}
-      <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} key={option.value} disabled={option.disabled} aria-pressed={chosen.includes(option.value)} onClick={() => select(option.value)}>
-        {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{option.detail !== undefined && <span className="fa-picker-count">{option.detail}</span>}{chosen.includes(option.value) && <Check size={13} className="fa-picker-check" />}
+      <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} data-control="option" key={option.value} disabled={option.disabled} aria-pressed={chosen.includes(option.value)} onClick={() => select(option.value)}>
+        {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{option.detail !== undefined && <span className="fa-picker-count">{option.detail}</span>}{chosen.includes(option.value) && <Check size={16} className="fa-picker-check" />}
       </button>)}</div>
       {!visible.length && <p className="fa-picker-label">{emptyLabel}</p>}
     </Popover.Content></Popover.Portal>
@@ -86,7 +87,7 @@ export function RankPicker({ value, onChange, disabled }: { value: string; onCha
   const selected = TIER_OPTIONS[selectedIndex];
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger className="fa-picker fa-rank-trigger" style={tierAccent(selected.value)} aria-label={`Rank: ${selected.label}`} disabled={disabled}>
-      <RankCrest key={selected.value} tier={selected.value} size={18} mode="desktop" /><span>{selected.label}</span><ChevronDown size={14} />
+      <RankCrest key={selected.value} tier={selected.value} size={18} mode="desktop" /><span>{selected.label}</span><ChevronDown size={16} data-chevron />
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content align="center" sideOffset={8} collisionPadding={12} className="fa-picker-popover fa-rank-dock" aria-label="Rank">
