@@ -144,10 +144,11 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     queryKey: ['full_app_player_live', riotId, true],
     queryFn: () => invoke<PlayerLive>('full_app_player_live', { riotId, details: true }),
     enabled: showLive,
+    staleTime: 0,
   });
   const liveLoading = showLive && detailsQuery.isPending;
   const liveError: PlayerLive = { live: profile?.live ?? livePollQuery.data?.live ?? false, view: null, message: 'Live players are unavailable. Try again shortly.' };
-  const live = showLive
+  const live = showLive && livePollQuery.data?.live !== false
     ? detailsQuery.data ?? (detailsQuery.isError ? liveError : livePollQuery.data ?? null)
     : livePollQuery.data ?? null;
   // Season totals from u.gg in one request; the games below stay the client's last 20.
