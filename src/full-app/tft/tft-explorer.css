@@ -207,10 +207,20 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-require[aria-pressed="true"] { color: var(--ui-brand); }
 .xp-require:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
-.xp-filter-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; min-width: 0; }
+.xp-filter-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 4px 10px; min-width: 0; border: 1px solid var(--ui-line-3); border-radius: 18px; background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font: inherit; font-size: var(--ui-btn-fs); font-weight: 650; line-height: 1.2; text-align: left; cursor: pointer; transition: none; }
+.xp-filter-term:hover { border-color: var(--ui-text-3); }
+.xp-filter-term:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
+.xp-filter-term > svg:last-child { flex: none; width: 13px; height: 13px; stroke-width: 1.8; margin-left: auto; }
+.xp-filter-term .xp-art { width: 22px; height: 22px; border-radius: 4px; }
+.xp-filter-term .xp-steps { padding: 2px; gap: 1px; }
+.xp-filter-term .xp-steps button { height: 24px; min-width: 24px; padding: 0 6px; font-size: 12px; }
 .xp-filter-term-name { flex: 1; min-width: 70px; display: grid; gap: 1px; }
-.xp-filter-term-name strong { color: var(--ui-text-1); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xp-filter-term-name small { color: var(--ui-text-3); font-size: 12px; }
+.xp-filter-term-name strong { color: inherit; font-size: var(--ui-label); font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xp-filter-term-name small { color: inherit; opacity: .7; font-size: 12px; }
+.xp-filter-term-remove { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-right: -4px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; cursor: pointer; }
+.xp-filter-term-remove > svg { width: 13px; height: 13px; stroke-width: 1.8; }
+.xp-filter-term-remove:hover { background: transparent; color: inherit; opacity: .7; }
+.xp-filter-term-remove:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; box-shadow: none; }
 .xp-art { flex: none; display: block; width: 32px; height: 32px; border-radius: var(--ui-radius-xs); overflow: hidden; background: var(--ui-surface-0); }
 .xp-art .tft-art, .xp-art img { width: 100%; height: 100%; object-fit: contain; }
 .xp-art[data-kind="unit"] { border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); }

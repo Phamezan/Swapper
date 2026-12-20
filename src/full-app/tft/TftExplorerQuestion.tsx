@@ -214,19 +214,22 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
     : <CardTip label={name} card={cardFor(term.kind === "item" ? "item" : "trait", term.id, assets)}>
       <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>
     </CardTip>;
-  return <div className="xp-filter-term">
-    {art}
-    <span className="xp-filter-term-name">
-      <strong>{name}</strong>
-      {term.kind === "item" && term.on_unit && <small>on {assetName(term.on_unit, assets.champions[term.on_unit])}</small>}
-    </span>
+  const label = <span className="xp-filter-term-name">
+    <strong>{name}</strong>
+    {term.kind === "item" && term.on_unit && <small>on {assetName(term.on_unit, assets.champions[term.on_unit])}</small>}
+  </span>;
+  if (term.kind === "item" || term.kind === "board") return <button type="button" className="xp-filter-term" data-selected="true" aria-label={`Remove ${name} filter`} onClick={() => onChange(dropTerm(question, term))}>
+    {art}{label}<X size={13} strokeWidth={1.8} aria-hidden="true" />
+  </button>;
+  return <div className="xp-filter-term" data-selected="true">
+    {art}{label}
     {term.kind === "trait" && <Steps name={name} value={term.step} onChange={step => put({ ...term, step })}
       options={(assets.trait_breakpoints[term.id] ?? [1]).map((_, index) => ({
         at: index + 1, label: breakpointLabel(term.id, index + 1, assets), tone: breakpointTone(assets.trait_colors[term.id]?.[index], index),
       }))} />}
     {term.kind === "level" && <Steps name="level" value={term.step} options={LEVELS.filter(at => at === term.step.at || (at >= 6 && at <= 10)).map(at => ({ at, label: String(at) }))}
       onChange={step => step ? put({ ...term, step }) : onChange(dropTerm(question, term))} />}
-    <Tooltip label={`Remove ${name}`}><button type="button" className="xp-icon" aria-label={`Remove ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button></Tooltip>
+    <Tooltip label={`Remove ${name}`}><button type="button" className="xp-filter-term-remove" aria-label={`Remove ${name} filter`} onClick={() => onChange(dropTerm(question, term))}><X size={13} strokeWidth={1.8} aria-hidden /></button></Tooltip>
   </div>;
 }
 

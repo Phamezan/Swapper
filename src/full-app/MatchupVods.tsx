@@ -1,6 +1,6 @@
 import { PageHeader } from "./ui/PageHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronRight, Flag, Play, Plus, Scissors, Globe } from "@/components/icons/lucide";
+import { ArrowLeft, ArrowUpRight, ChevronRight, Flag, Play, Plus, Scissors, Globe, X } from "@/components/icons/lucide";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VodMomentArt } from "./VodMomentArt";
@@ -197,7 +197,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
                   { value: "win", label: "Wins", count: count({ result: "win" }), disabled: !count({ result: "win" }) },
                   { value: "loss", label: "Losses", count: count({ result: "loss" }), disabled: !count({ result: "loss" }) }]} />
               <button type="button" className="mv-filter-chip" aria-label="Streamers" aria-pressed={filters.streamer}
-                disabled={!filters.streamer && !count({ streamer: true })} onClick={() => filter({ streamer: !filters.streamer })}>Streamers <small>{count({ streamer: true }).toLocaleString("en")}</small></button>
+                disabled={!filters.streamer && !count({ streamer: true })} onClick={() => filter({ streamer: !filters.streamer })}>Streamers <small>{count({ streamer: true }).toLocaleString("en")}</small><X size={13} strokeWidth={1.8} aria-hidden="true" /></button>
             </div>
             {(filters.named || filters.streamer || filters.tier || filters.patch || filters.region || filters.result) && <button className="mv-text-button" onClick={clear}>Clear filters</button>}
             <span className="mv-match-count" role="status">{shown.length.toLocaleString("en")} VODs</span>
