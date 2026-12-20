@@ -44,6 +44,7 @@
   color: var(--ui-text-1); font-size: 13px; font-weight: 600; justify-content: flex-start; gap: 6px;
 }
 .xp .xp-globals .xp-rank-trigger:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.xp .xp-globals .xp-rank-trigger::after { content: none; }
 .xp-global-cell .xp-rank-trigger > svg:last-child { margin-left: auto; color: var(--ui-text-3); flex: none; }
 .xp-global-cell .xp-steps { max-width: 100%; min-width: 0; }
 .xp-global-cell .xp-steps button { height: 28px; padding: 0 7px; font-size: 12px; }
@@ -85,6 +86,13 @@
 .xp-menu-option[aria-selected="true"] { background: var(--ui-brand-tint); color: var(--ui-brand); }
 .fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) button:focus-visible {
   outline: 2px solid var(--ui-brand); outline-offset: -2px; box-shadow: none;
+}
+/* Active menu rows use a tint or text colour only: no boxed border, no underline. */
+.fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) .fa-picker-option[aria-pressed="true"] {
+  border-color: transparent; background: var(--ui-brand-tint); color: var(--ui-brand); box-shadow: none; text-decoration: none;
+}
+.fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) .fa-picker-option[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: transparent; background: var(--ui-surface-hover);
 }
 .xp-menu-option > span:not(.xp-pick-art) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-menu-option > svg { flex: none; color: var(--ui-text-3); }
@@ -561,7 +569,7 @@ button.xp-team-add.is-empty { cursor: pointer; }
 .xp-rank-pop .fa-picker-label { color: var(--ui-text-1); }
 .xp-rank-pop .fa-picker-option { min-height: 36px; padding: 4px 8px; gap: 9px; font-size: 13px; font-weight: 500; }
 .xp-rank-pop .fa-picker-option > :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 22px; height: 22px; object-fit: contain; }
-.xp-rank-pop .fa-picker-option[aria-pressed="true"] { color: var(--ui-brand); background: transparent; border-color: transparent; }
+.xp-rank-pop .fa-picker-option[aria-pressed="true"] { color: var(--ui-brand); background: transparent; border-color: transparent; box-shadow: none; text-decoration: none; }
 .xp-rank-pop .fa-picker-option[aria-pressed="true"]:hover:not(:disabled) { background: var(--ui-surface-hover); border-color: transparent; }
 
 .dashboard-main:has(> .xp) { background-color: var(--ui-surface-1); }
