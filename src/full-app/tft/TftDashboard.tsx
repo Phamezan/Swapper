@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useRetryableSource, useRetry } from "../../lib/retryReact";
+import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
+import { useRetryableSource } from "../../lib/retryReact";
+import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, RefreshCw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
@@ -32,6 +34,7 @@ type Queue = "all" | "ranked" | "double";
 const STOPS = [0.1, 1, 10, 100];
 const STOP_LABEL = ["Top 0.1%", "1%", "10%", "100%"];
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 function Source({ id, stale = false }: { id?: string | null; stale?: boolean }) {
   const source = id === "metatft" ? SOURCES.metatft : id === "lolchess" ? SOURCES.lolchess : null;
@@ -520,43 +523,26 @@ function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Asset
 }
 
 export default function TftDashboard({ gameFound = false }: { gameFound?: boolean }) {
-  const [data, setData] = useState<Dashboard | null>(null);
-  const [assets, setAssets] = useState<Assets>();
-  const [error, setError] = useState("");
   const [limit, setLimit] = useState<20 | 50>(20);
   const [tab, setTab] = useState<Tab>("comps");
   const [queue, setQueue] = useState<Queue>("all");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const [pending, setPending] = useState(true);
-  const retry = useRetry();
-
-  useEffect(() => {
-    let live = true;
-    invoke<Dashboard>("tft_dashboard").then(next => {
-      retry.settled();
-      if (live) { setData(next); setError(""); }
-    }, () => {
-      retry.retry("dashboard");
-      if (live) setError("Couldn't load the TFT dashboard.");
-    }).finally(() => {
-      if (live) setPending(false);
-    });
-    return () => { live = false; };
-  }, [refresh, retry.tick]);
-
-  useEffect(() => {
-    let live = true;
-    invoke<Assets>("tft_assets").then(next => { retry.settled(); if (live) setAssets(next); }, () => { retry.retry("assets"); });
-    return () => { live = false; };
-  }, [retry.tick]);
-
-  const reload = () => {
-    setPending(true);
-    setError("");
-    setRefresh(value => value + 1);
-  };
+  const dashboardQuery = useQuery({
+    queryKey: ["tft_dashboard"],
+    queryFn: () => invoke<Dashboard>("tft_dashboard"),
+    staleTime: 0,
+  });
+  const assetsQuery = useQuery({
+    queryKey: ["tft_assets"],
+    queryFn: () => invoke<Assets>("tft_assets"),
+    staleTime: freshFor,
+  });
+  const data = dashboardQuery.data ?? null;
+  const assets = assetsQuery.data;
+  const error = dashboardQuery.isError ? "Couldn't load the TFT dashboard." : "";
+  const pending = dashboardQuery.isFetching;
+  const reload = () => { void dashboardQuery.refetch(); };
   if (!data) return <div className="tft-dash">{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
     : <Skeleton label="Loading TFT dashboard" rows={4} height={120} />}</div>;
 
