@@ -5,6 +5,8 @@
 .location-search .palette-input { display: flex; align-items: center; gap: 9px; height: 100%; padding: 0 12px; color: var(--ui-text-3); }
 .fa-frame .location-search .palette-input input, .fa-frame .location-search .palette-input input:focus { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; outline: none; box-shadow: none; background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); }
 .fa-frame .location-search .palette { position: absolute; top: calc(100% + 8px); left: -1px; width: calc(100% + 2px); max-height: min(640px, calc(100vh - 62px)); display: flex; flex-direction: column; overflow: hidden; padding-top: 10px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-popover); backdrop-filter: var(--ui-blur); box-shadow: var(--ui-elev-3); color: var(--ui-text-1); }
+.fa-frame .location-search .palette[data-control="results"] { top: calc(100% + 6px); left: 0; width: 100%; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; color: var(--ui-text-1); animation: none; }
+.fa-frame .location-search .palette[data-control="results"]::before { display: none; }
 .location-search, .location-trail { animation: location-appear var(--ui-fast) var(--ui-ease); }
 @keyframes location-appear { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
@@ -37,6 +39,7 @@
 @keyframes palette-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
 .fa-frame .location-search .palette::before { content: ""; position: absolute; inset: 0 12% auto; height: 1px; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .34), transparent); pointer-events: none; }
 #palette-results { padding: 4px 8px 8px; scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
+[data-control="results"] #palette-results { padding: 0; }
 .fa-frame .palette h3 { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 10px 6px; font-size: 12px; font-weight: 600; color: var(--ui-text-3); }
 .fa-frame .palette h3::after { content: ""; flex: 1; height: 1px; background: var(--ui-line-1); }
 .palette-option { position: relative; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: 10px; font-weight: 550; transition: background-color var(--ui-fast) var(--ui-ease); }
@@ -61,8 +64,14 @@
 .palette-player-status { order: 2; }
 .palette .palette-empty { padding: 44px 18px; }
 @media (prefers-reduced-motion: reduce) { .fa-frame .location-search .palette { animation: none; } }
+/* Single-list palette rows are neutral and omit the wide sheet's markers. */
+.palette-option[data-control="result"][aria-selected="true"] { background: var(--ui-surface-3); box-shadow: none; color: var(--ui-btn-primary-hover); }
+.palette-option[data-control="result"][aria-selected="true"]::before,
+.palette-option[data-control="result"][aria-selected="true"]::after { content: none; display: none; }
+.palette-option[data-control="result"][aria-selected="true"] .palette-nav-icon { border-color: var(--ui-text-3); color: var(--ui-text-1); }
 /* The open search box is already the obvious focus: a neutral edge instead of the brand ring. */
 .fa-frame .title-location.is-searching, .fa-frame .title-location.is-searching:focus-within { border-color: var(--ui-line-3); box-shadow: var(--ui-inner-hi); outline: none; }
+.fa-frame .title-location.is-searching:has(input:focus-visible) { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .fa-frame .title-location.is-searching :is(.location-search, .palette-input, input) { outline: none; }
 
 /* ---------- Title bar, 46px (ADR 2026-12-05-titlebar-client-dock) ----------

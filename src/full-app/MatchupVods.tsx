@@ -162,7 +162,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
           {champion && splash && <img className="mv-banner-art" src={splash} alt="" draggable={false} />}
           <div className="mv-banner-top">
             <div className="mv-banner-matchup">
-              <Picker label="Champion" className="mv-champion-picker" trigger={champion?.name ?? "Choose champion"} searchable value={String(champion?.id ?? 0)} onChange={id => {
+              <Picker label="Champion" className="mv-champion-picker" trigger={champion?.name ?? "Choose champion"} searchable defaultValue="0" value={String(champion?.id ?? 0)} onChange={id => {
                 onChampionChange?.(champions.find(c => c.id === Number(id)) ?? null);
               }} options={[{ value: "0", label: "All champions", count: all?.length, disabled: all?.length === 0 }, ...champions.map(c => {
                 const games = championCounts.get(c.id) ?? 0;
@@ -170,7 +170,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
               })]} />
               <span className="mv-banner-vs">vs</span>
               <Picker label="Opponent" className={`mv-opponent-picker${filters.enemy ? "" : " is-any"}`} trigger={filters.enemy ? undefined : <><Plus size={15} aria-hidden />Any opponent</>}
-                searchable value={String(filters.enemy ?? 0)} onChange={id => { filter({ enemy: Number(id) || null }); setFromOtherSide(false); }}
+                searchable defaultValue="0" value={String(filters.enemy ?? 0)} onChange={id => { filter({ enemy: Number(id) || null }); setFromOtherSide(false); }}
                 options={[{ value: "0", label: "Any opponent", count: anyOpponentCount, disabled: !anyOpponentCount },
                   ...opponents.map(({ id, name, games }) => ({ value: String(id), label: name, count: games, disabled: !games, icon: <ChampionIcon id={id} name={name} mode="desktop" /> }))]} />
             </div>
@@ -184,15 +184,15 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
                 disabled={filters.lane !== value && !count({ lane: value })} onClick={() => filter({ lane: filters.lane === value ? null : value })}><RoleIcon role={value} size={20} mode="desktop" /></button></Tooltip>)}
             </div>
             <div className="mv-filter-chips">
-              <Picker label="Rank" className={`mv-filter-chip${filters.tier ? " is-active" : ""}`} trigger={filters.tier ? undefined : "Rank"} value={filters.tier ?? ""} onChange={tier => filter({ tier: (tier || null) as RankTier | null })}
+              <Picker label="Rank" className={`mv-filter-chip${filters.tier ? " is-active" : ""}`} trigger={filters.tier ? undefined : "Rank"} defaultValue="" value={filters.tier ?? ""} onChange={tier => filter({ tier: (tier || null) as RankTier | null })}
                 options={[{ value: "", label: "Any rank", count: count({ tier: null }), disabled: !count({ tier: null }) },
                   ...RANK_TIERS.map(([value, label]) => { const games = count({ tier: value }); return { value, label, count: games, disabled: !games, icon: <RankCrest tier={value} size={22} mode="desktop" /> }; })]} />
-              <Picker label="Patch" className={`mv-filter-chip${filters.patch ? " is-active" : ""}`} trigger={filters.patch ?? "Patch"} value={filters.patch ?? ""} onChange={patch => filter({ patch: patch || null })}
+              <Picker label="Patch" className={`mv-filter-chip${filters.patch ? " is-active" : ""}`} trigger={filters.patch ?? "Patch"} defaultValue="" value={filters.patch ?? ""} onChange={patch => filter({ patch: patch || null })}
                 options={[{ value: "", label: "Any patch", count: count({ patch: null }), disabled: !count({ patch: null }) },
                   ...patches.map(patch => { const games = count({ patch }); return { value: patch, label: `Patch ${patch}`, count: games, disabled: !games }; })]} />
-              <Picker label="Region" className={`mv-filter-chip${filters.region ? " is-active" : ""}`} trigger={filters.region ? <><RegionFlag region={filters.region} />{filters.region}</> : "Region"} value={filters.region ?? ""} onChange={region => filter({ region: region || null })}
+              <Picker label="Region" className={`mv-filter-chip${filters.region ? " is-active" : ""}`} trigger={filters.region ? <><RegionFlag region={filters.region} />{filters.region}</> : "Region"} defaultValue="" value={filters.region ?? ""} onChange={region => filter({ region: region || null })}
                 options={[{ value: "", label: "Any region", icon: <Globe size={16} aria-hidden />, count: count({ region: null }) }, ...["KR", "EUW", "NA", "EUNE"].map(value => ({ value, label: value, icon: <RegionFlag region={value} />, count: count({ region: value }) }))]} />
-              <Picker label="Result" className={`mv-filter-chip${filters.result ? " is-active" : ""}`} trigger={filters.result ? (filters.result === "win" ? "Wins" : "Losses") : "Result"} value={filters.result ?? ""} onChange={result => filter({ result: (result || null) as VodFilters["result"] })}
+              <Picker label="Result" className={`mv-filter-chip${filters.result ? " is-active" : ""}`} trigger={filters.result ? (filters.result === "win" ? "Wins" : "Losses") : "Result"} defaultValue="" value={filters.result ?? ""} onChange={result => filter({ result: (result || null) as VodFilters["result"] })}
                 options={[{ value: "", label: "Any result", count: count({ result: null }), disabled: !count({ result: null }) },
                   { value: "win", label: "Wins", count: count({ result: "win" }), disabled: !count({ result: "win" }) },
                   { value: "loss", label: "Losses", count: count({ result: "loss" }), disabled: !count({ result: "loss" }) }]} />

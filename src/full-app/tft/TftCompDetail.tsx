@@ -60,7 +60,7 @@ export function BambooCredit({ onError, className, compact = false, onAttempt }:
 
 export function PinButton({ pinned, busy, onPin }: { pinned: boolean; busy: boolean; onPin: () => void }) {
   return <Tooltip label={pinned ? "Pinned for next game" : "Show in the in-game overlay"}>
-    <Button type="button" className={pinned ? "fa-primary tft-button" : "fa-secondary tft-button"} aria-pressed={pinned}
+    <Button type="button" variant={pinned ? "default" : "outline"} className="tft-button" aria-pressed={pinned}
       aria-disabled={busy} onClick={event => { event.stopPropagation(); if (!busy) onPin(); }}>
       <Pin size={14} aria-hidden />{pinned ? "Pinned" : "Pin"}
     </Button>

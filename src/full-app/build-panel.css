@@ -165,16 +165,10 @@
 .cs-pro-part { align-self: center; align-items: center; margin-left: 6px; }
 .cs-pro-part > small { padding: 0 8px 0 10px; color: var(--text-muted); font-size: 12px; }
 /* Rune tree menus: each tree's icon and colour, like the League client. */
-.fa-frame .fa-picker.fa-tree-picker.is-accented { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)); color: var(--text-primary); }
-.fa-frame .fa-picker.fa-tree-picker.is-accented:hover:not(:disabled) { border-color: var(--accent); }
-.fa-frame .fa-picker.fa-tree-picker img { width: 22px; height: 22px; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.fa-frame .fa-picker.fa-tree-picker img { width: 22px; height: 22px; }
 .fa-picker-popover.fa-tree-picker { padding: 6px; }
 .fa-picker-popover.fa-tree-picker .fa-picker-option { gap: 12px; min-height: 46px; }
 .fa-picker-popover.fa-tree-picker .fa-picker-option img { width: 28px; height: 28px; }
-.fa-picker-popover.fa-tree-picker .fa-picker-option.is-accented:hover:not(:disabled), .fa-picker-popover.fa-tree-picker .fa-picker-option.is-accented:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text-primary); }
-.fa-picker-popover.fa-tree-picker .fa-picker-option.is-accented:hover img { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent)); }
-.fa-picker-popover.fa-tree-picker .fa-picker-option.is-accented[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent); color: var(--text-primary); }
-.fa-picker-popover.fa-tree-picker .fa-picker-option.is-accented[aria-pressed="true"] .fa-picker-check { color: var(--accent); }
 /* Presets list: each row with its delete button on the right of the row. */
 .fa-frame .fa-build-section .cs-build-entries.is-presets { grid-template-columns: minmax(0, 1fr) 30px; align-items: center; column-gap: 2px; }
 .fa-frame .fa-build-section .cs-build-entries > button.cs-preset-delete { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); box-shadow: none; }

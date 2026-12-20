@@ -188,7 +188,7 @@ export function UnitCard({ term, question, assets, variant = "subject", selected
             {term.itemCount !== "any" && <Check size={12} aria-hidden />}{itemCountLabel(term.itemCount === "any" ? "3" : term.itemCount)}
           </button>
         </Tooltip>
-        <Picker label={`Item count on ${name}`} hideLabel value={term.itemCount} trigger={<span />} triggerClassName="xp-pick" contentClassName="xp-menu"
+        <Picker label={`Item count on ${name}`} hideLabel value={term.itemCount} defaultValue="any" trigger={<span />} triggerClassName="xp-pick" contentClassName="xp-menu"
           options={itemCounts.map(value => ({
             value, label: itemCountLabel(value), disabled: value !== "any" && Math.max(...ITEM_COUNTS[value]) < term.held.length,
           }))}
@@ -271,7 +271,7 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
         <span className="xp-exclusion-info">
           <Tooltip label={name}><strong tabIndex={0}>{name}</strong></Tooltip>
           {term.kind === "item" && (units.length || term.on_unit) ? <Picker label={`Exclude ${name} on`} hideLabel
-            value={term.on_unit ?? ""} trigger={<span>{scope}</span>} triggerClassName="xp-pick" contentClassName="xp-menu"
+            value={term.on_unit ?? ""} defaultValue="" trigger={<span>{scope}</span>} triggerClassName="xp-pick" contentClassName="xp-menu"
             options={[...new Set([...units, term.on_unit ?? "", ""])].map(id => ({
               value: id, label: id ? assetName(id, assets.champions[id]) : "Any unit",
               disabled: id !== (term.on_unit ?? "") && !allowsExclusion(question, { ...term, on_unit: id || null }),
