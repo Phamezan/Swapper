@@ -325,7 +325,8 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 }
 .xp .sw-search:hover { border-color: var(--ui-text-3); }
 /* Focus = green underline only (owner, 2026-12-20: no boxed focus ring on rail searches). */
-.xp .sw-search:focus-within { border-color: var(--ui-brand); box-shadow: 0 1px 0 var(--ui-brand); }
+/* outline: none beats the app-wide label:has(input:focus-visible) ring in dashboard.css. */
+.xp .sw-search:focus-within { border-color: var(--ui-brand); box-shadow: 0 1px 0 var(--ui-brand); outline: none; }
 
 .xp-types { display: flex; flex-wrap: wrap; gap: 4px 22px; min-width: 0; }
 .xp-family {
