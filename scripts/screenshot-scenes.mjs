@@ -376,7 +376,7 @@ export const scenes = [
       const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
       if (globals.join("|") !== "Rank|Patch|Date") throw new Error("Unexpected explorer globals " + globals);
       const dayOptions = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell .xp-steps button'), el => el.textContent)");
-      if (dayOptions.join("|") !== "1 day|3 days") throw new Error("Unexpected explorer day options " + dayOptions);
+      if (dayOptions.join("|") !== "19.2|19.1c|1 day|3 days") throw new Error("Unexpected explorer day options " + dayOptions);
       // Exercise Radix through real input, including a wheel event over the menu.
       const menuChecks = async (trigger, menu, selected, file) => {
         const open = async () => { await ctx.page.click(trigger); await ctx.page.visible(menu); };

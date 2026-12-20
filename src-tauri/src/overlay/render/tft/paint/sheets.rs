@@ -2599,7 +2599,7 @@ impl Canvas<'_> {
                             for row in tokens {
                                 let row_h = reward_row_height(&row);
                                 let mut tx = PRISMATIC_REWARD_X;
-                                for &(ri, w, pill_w, chip_h) in &row {
+                                for &(ri, w, pill_w, chip_h) in row {
                                     self.reward_token(tx, ty, w, pill_w, chip_h, &stage.row.rewards[ri])?;
                                     tx += w + REWARD_GAP;
                                 }
@@ -2633,7 +2633,7 @@ impl Canvas<'_> {
                         for row in tokens {
                             let row_h = reward_row_height(&row);
                             let mut tx = PRISMATIC_INNER_X;
-                            for &(ri, w, pill_w, chip_h) in &row {
+                            for &(ri, w, pill_w, chip_h) in row {
                                 self.reward_token(tx, ry, w, pill_w, chip_h, &stage.row.rewards[ri])?;
                                 tx += w + REWARD_GAP;
                             }
