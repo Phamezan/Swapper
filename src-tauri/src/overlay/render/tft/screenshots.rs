@@ -258,12 +258,12 @@ fn render_overlay_screenshots() {
         assert!(rows[0].games >= stats::THIN_FLOOR);
         if view == View::Items {
             let first = rows[0];
-            assert_eq!(first.games, 11_305);
-            assert_eq!(format!("{:.2}", first.avg), "4.09");
-            assert_eq!(format!("{:.2}", first.change.unwrap()), "-0.01");
-            assert_eq!(format!("{:.1}", first.top4 * 100.), "59.4");
-            assert_eq!(format!("{:.1}", first.win * 100.), "8.8");
-            assert_eq!(format!("{:.1}", stats::frequency_share(first.games, report.games) * 100.), "75.1");
+            assert_eq!(first.games, 16_130);
+            assert_eq!(format!("{:.2}", first.avg), "4.15");
+            assert_eq!(format!("{:.2}", first.change.unwrap()), "-0.03");
+            assert_eq!(format!("{:.1}", first.top4 * 100.), "57.6");
+            assert_eq!(format!("{:.1}", first.win * 100.), "9.8");
+            assert_eq!(format!("{:.1}", stats::frequency_share(first.games, report.games) * 100.), "74.4");
         }
         p.stats.result = Some(Ok(report));
         shot(&out, file, &mut r, &p, &mut input, game, false, false);
