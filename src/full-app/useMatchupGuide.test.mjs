@@ -84,6 +84,19 @@ test("record pushes refresh an open guide and older reads cannot replace the new
   assert.equal(h.listeners.size, 0);
 });
 
+test("a record push during the first guide read restarts it and ignores the older result", async () => {
+  const h = harness();
+  h.render();
+  assert.equal(h.requests.length, 1, "listener is registered before the first read");
+  h.listeners.get("matchup_records_changed")({ payload: null });
+  await h.flush();
+  assert.equal(h.requests.length, 2);
+  h.requests[1].resolve({ guide: null, record: { wins: 2, losses: 1 } });
+  assert.deepEqual((await h.flush()).record, { wins: 2, losses: 1 });
+  h.requests[0].resolve({ guide: null, record: { wins: 0, losses: 9 } });
+  assert.deepEqual((await h.flush()).record, { wins: 2, losses: 1 });
+});
+
 test("general guides are accepted only for the requested champion and lane", async () => {
   for (const guide of [{ champion: 103, lane: "mid" }, { champion: 238, lane: "mid" }, { champion: 103, lane: "top" }]) {
     const h = harness(); h.render();
