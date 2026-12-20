@@ -32,6 +32,8 @@ const empty: AppState = {
   notificationsEnabled: true, readyCheckNotifications: true, ranked5sLookup: true, koreanFont: false, customMods: false, customModsPaused: false, customModsRiskAck: false, modsRegionBlocked: false, ltkInstalled: false, ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null, remote: emptyRemote,
 };
 
+/** How long a user-triggered rune apply waits for its background shop import result. */
+const IMPORT_TOAST_WINDOW_MS = 15_000;
 /** Polls (2 s apart) of "unavailable" in a row before the add flow gives up: about 30 s. */
 const DETECT_UNAVAILABLE_LIMIT = 15;
 const wait = (ms: number) =>
@@ -90,6 +92,8 @@ export function useAppController(fullApp?: FullAppBridge) {
   const runePosition = useRef<string | undefined>(undefined);
   const runeChampion = useRef(0);
   const runeRequest = useRef(0);
+  // Timestamps of shop imports this window asked for, so only those get a toast.
+  const pendingImportToasts = useRef<number[]>([]);
   // Bumped when a game ends, so the Champion tab drops its search instead of
   // keeping it for the next champion select.
   const [runeSession, setRuneSession] = useState(0);
@@ -139,7 +143,12 @@ export function useAppController(fullApp?: FullAppBridge) {
       listen<ItemsImported>("items_imported", ({ payload }) => {
         const notice = shopNoticeFrom(payload);
         setShopNotice(notice);
-        toast({ tone: notice.ok ? "success" : "error", title: notice.message });
+        const cutoff = Date.now() - IMPORT_TOAST_WINDOW_MS;
+        pendingImportToasts.current = pendingImportToasts.current.filter((at) => at >= cutoff);
+        if (pendingImportToasts.current.length > 0) {
+          pendingImportToasts.current.shift();
+          toast({ tone: notice.ok ? "success" : "error", title: notice.message });
+        }
       }),
       listen<{ id: string; name: string }>("switch_started", ({ payload }) => {
         setSwitchingAccountId(payload.id);
@@ -400,7 +409,13 @@ export function useAppController(fullApp?: FullAppBridge) {
     setRunesBusy(true);
     setRunesError(null);
     setShopNotice(null);
+    let pendingImportAt: number | null = null;
     try {
+      // Presets, matchup builds and highest-win builds start a background item import.
+      if ((presetIndex !== null || (enemyChampionId ?? null) !== null || highestWin) && data.importItemsWithRunes) {
+        pendingImportAt = Date.now();
+        pendingImportToasts.current.push(pendingImportAt);
+      }
       await invoke("apply_rune_page", {
         selection,
         presetIndex,
@@ -412,6 +427,10 @@ export function useAppController(fullApp?: FullAppBridge) {
       await loadRunes();
       toast({ tone: "success", title: "Rune page applied." });
     } catch (reason) {
+      if (pendingImportAt !== null) {
+        const index = pendingImportToasts.current.indexOf(pendingImportAt);
+        if (index >= 0) pendingImportToasts.current.splice(index, 1);
+      }
       const message = String(reason);
       setRunesError(message);
       toast({ tone: "error", title: message });
