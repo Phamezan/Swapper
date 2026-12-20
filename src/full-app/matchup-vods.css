@@ -12,7 +12,7 @@
 .mv-banner-top { justify-content: space-between; gap: 16px; }
 .mv-banner-matchup { gap: 14px; }
 .fa-frame .mv-filters .mv-champion-picker { min-height: 42px; max-width: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--ui-text-1); font-size: 28px; font-weight: 760; letter-spacing: -.03em; white-space: normal; text-align: left; }
-.mv-banner-vs { color: var(--ui-text-3); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.mv-banner-vs { color: var(--ui-text-3); font-size: 12px; font-weight: 700; }
 .fa-frame .mv-filters .mv-opponent-picker { min-height: 36px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-sm); background: color-mix(in srgb, var(--ui-surface-1) 70%, transparent); color: var(--ui-text-1); font-size: 15px; white-space: normal; }
 .fa-frame .mv-filters .mv-opponent-picker.is-any { border-style: dashed; color: var(--ui-text-2); }
 .mv-opponent-picker :is(.champion-icon, .champion-icon-fallback) { width: 24px; height: 24px; border-radius: var(--ui-radius-xs); }
@@ -72,12 +72,12 @@
 .mv-thumb-play > svg { width: 32px; height: 32px; padding: 8px 7px 8px 10px; border-radius: 50%; background: rgb(0 0 0 / .62); box-shadow: 0 2px 10px rgb(0 0 0 / .5); }
 .mv-vod-row:is(:hover, :focus-visible, .is-hover, .is-focus) .mv-thumb-play { opacity: 1; }
 .mv-vod-row[data-recent] .mv-thumb { box-shadow: 0 0 0 2px var(--ui-brand); }
-.mv-cell-length, .mv-thumb-moments { position: absolute; bottom: 4px; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; background: rgb(0 0 0 / .82); color: #fff; font-size: 11px; font-weight: 650; line-height: 17px; font-variant-numeric: tabular-nums; }
+.mv-cell-length, .mv-thumb-moments { position: absolute; bottom: 4px; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; background: rgb(0 0 0 / .82); color: #fff; font-size: 12px; font-weight: 650; line-height: 17px; font-variant-numeric: tabular-nums; }
 .mv-cell-length { right: 4px; }
 .mv-thumb-moments { left: 4px; }
 /* Known result sits on the thumbnail too, so W/L reads while scanning the
    left edge instead of only in the far-right column. */
-.mv-thumb-result { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 11px; font-weight: 800; line-height: 1; box-shadow: 0 1px 6px rgb(0 0 0 / .55); }
+.mv-thumb-result { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 12px; font-weight: 800; line-height: 1; box-shadow: 0 1px 6px rgb(0 0 0 / .55); }
 .mv-thumb-result.is-win { background: rgb(22 68 52 / .92); color: #6ee7b7; }
 .mv-thumb-result.is-loss { background: rgb(74 26 30 / .92); color: #fca5a5; }
 
@@ -102,7 +102,7 @@
 .mv-who-line strong { overflow: hidden; color: var(--ui-text-1); font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .mv-who-line strong.is-unnamed { color: var(--ui-text-3); font-weight: 500; }
 .mv-team-tag { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 0 6px 0 3px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-2); font-size: 12px; font-weight: 600; line-height: 18px; }
-.mv-stream-tag { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--ui-brand) 55%, transparent); border-radius: var(--ui-radius-xs); background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.mv-stream-tag { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--ui-brand) 55%, transparent); border-radius: var(--ui-radius-xs); background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 .mv-cam-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 /* Rank: crest, tier over region. */
@@ -112,7 +112,7 @@
 
 /* Patch over upload age. */
 .mv-cell-patch > span { color: var(--ui-text-1); font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.mv-patch-estimate { display: inline-flex; vertical-align: middle; margin-left: 4px; padding: 0 3px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-2); font-size: 10px; line-height: 14px; }
+.mv-patch-estimate { display: inline-flex; vertical-align: middle; margin-left: 4px; padding: 0 4px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-2); font-size: 12px; line-height: 16px; }
 
 /* Result, right-aligned inside the frame so the row ends on a clean edge. */
 .mv-cell-chips { display: flex; align-items: center; justify-content: flex-end; }
@@ -185,16 +185,16 @@
 .mv-watch-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-width: 0; padding-bottom: 12px; }
 .mv-back { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .mv-back:hover, .mv-youtube-link:hover { color: var(--ui-brand); }
-.mv-youtube-link { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 0; color: var(--ui-text-3); font: inherit; font-size: 11px; cursor: pointer; }
+.mv-youtube-link { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 0; color: var(--ui-text-3); font: inherit; font-size: 12px; cursor: pointer; }
 .mv-watch-header > .mv-youtube-link { margin-left: auto; }
 .mv-game-info { display: flex; align-items: center; gap: 14px; min-width: 0; overflow: hidden; padding-left: 16px; border-left: 1px solid var(--ui-line-3); }
 .mv-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mv-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; overflow: hidden; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); color: var(--ui-brand); font-size: 11px; font-weight: 600; }
+.mv-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; overflow: hidden; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); color: var(--ui-brand); font-size: 12px; font-weight: 600; }
 .mv-avatar > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 /* Headshots are head and shoulders; the top of the frame keeps the face in a small circle. */
 .mv-player-name { overflow: hidden; color: var(--ui-text-1); font-size: 14px; font-weight: 600; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
-.mv-affiliation { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--ui-text-3); font-size: 11px; }
-.mv-facts { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--ui-text-1); font-size: 11px; line-height: 18px; white-space: nowrap; }
+.mv-affiliation { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--ui-text-3); font-size: 12px; }
+.mv-facts { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--ui-text-1); font-size: 12px; line-height: 18px; white-space: nowrap; }
 .mv-result { font-weight: 600; }
 .mv-result.is-win { color: var(--ui-win); }
 .mv-result.is-loss { color: var(--ui-loss); }
@@ -204,7 +204,7 @@
 .mv-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #08090b; overflow: hidden; }
 .mv-embed > iframe { display: block; width: 100%; height: 100%; border: 0; }
 .mv-preview-frame { display: grid; align-content: center; justify-items: center; color: var(--ui-text-3); }
-.mv-preview { padding: 5px 8px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-3); font-size: 11px; }
+.mv-preview { padding: 5px 8px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-3); font-size: 12px; }
 .mv-notice { display: flex; align-items: center; gap: 12px; height: 32px; margin: 0; padding: 0 8px; color: var(--ui-warn); font-size: 12px; }
 .mv-notice > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mv-notice > .mv-youtube-link { color: var(--ui-text-1); font-size: 12px; }
@@ -229,7 +229,7 @@
 .mv-tick:is(:hover, :focus-visible)::before { height: 18px; background: var(--ui-text-1); }
 .mv-tick.is-current::before { width: 4px; height: 18px; background: var(--ui-brand); }
 .mv-tick:disabled { cursor: default; opacity: .5; }
-.mv-tick-count { position: absolute; top: 0; left: calc(50% + 3px); min-width: 11px; height: 11px; padding: 0 2px; border-radius: 999px; background: var(--ui-text-1); color: var(--ui-surface-0); font-size: 8px; font-weight: 700; line-height: 11px; }
+.mv-tick-count { position: absolute; top: 0; left: calc(50% + 5px); min-width: 18px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--ui-text-1); color: var(--ui-surface-0); font-size: 12px; font-weight: 700; line-height: 16px; }
 .mv-tip { position: absolute; top: calc(100% + 2px); left: 50%; z-index: 6; display: none; flex-direction: column; gap: 4px; width: max-content; max-width: min(280px, 60cqw); padding: 7px 9px; transform: translateX(-50%); border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); box-shadow: 0 8px 24px rgb(0 0 0 / .35); color: var(--ui-text-2); font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; pointer-events: none; }
 .mv-tick.is-start .mv-tip { left: -4px; transform: none; }
 .mv-tick.is-end .mv-tip { left: auto; right: -4px; transform: none; }
@@ -251,16 +251,16 @@
 .mv-moment { display: grid; grid-template-columns: 36px auto minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; padding: 9px 8px; border: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: 12px; line-height: 1.45; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .mv-moment:hover:not(:disabled) { color: var(--ui-text-1); background: var(--ui-surface-hover); }
 .mv-moment:disabled { cursor: default; }
-.mv-moment-time { color: var(--ui-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mv-moment-time { color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .mv-moments > li.is-active .mv-moment-time { color: var(--ui-brand); }
-.mv-section-link { display: inline-flex; align-items: center; gap: 3px; margin: -4px 0 8px 52px; padding: 2px 0; border: 0; background: none; color: var(--ui-brand); font: inherit; font-size: 10px; cursor: pointer; }
+.mv-section-link { display: inline-flex; align-items: center; gap: 3px; margin: -4px 0 8px 52px; padding: 2px 0; border: 0; background: none; color: var(--ui-brand); font: inherit; font-size: 12px; cursor: pointer; }
 .mv-event-art { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .mv-event-art > .mv-kind-icon { opacity: .85; }
 .mv-portraits { display: inline-flex; gap: 2px; }
 .mv-portraits :is(.champion-icon, .champion-icon-fallback) { display: block; width: 24px; height: 24px; border-radius: 3px; border: 1px solid var(--ui-line-3); object-fit: cover; }
 .mv-event-art[data-kind="death"] .mv-portraits { filter: saturate(.35); }
 .mv-event-art[data-kind="death"] .champion-icon { border-color: var(--ui-loss); }
-.mv-event-number { display: grid; place-items: center; width: 24px; height: 24px; background: var(--ui-surface-3); color: var(--ui-text-2); font-size: 11px; font-variant-numeric: tabular-nums; border-radius: 3px; }
+.mv-event-number { display: grid; place-items: center; width: 24px; height: 24px; background: var(--ui-surface-3); color: var(--ui-text-2); font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 3px; }
 .mv-kind-icon { display: inline-grid; place-items: center; flex-shrink: 0; color: var(--ui-text-3); }
 .mv-kind-icon > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 /* WebView fullscreen can keep the shell painted even when fullscreenElement is set. */

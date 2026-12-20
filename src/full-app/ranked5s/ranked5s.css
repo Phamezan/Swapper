@@ -55,8 +55,8 @@
 .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 12px 8px; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .fa-frame .r5-page .r5-band .cs-slot-state { margin: 0; color: var(--ui-text-2); font-size: 13px; font-weight: 500; line-height: 16px; }
 .fa-frame .r5-page .r5-band .cs-slot-copy strong { overflow: visible; color: var(--ui-text-1); font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 20px; text-shadow: none; white-space: normal; }
-.r5-fit { display: block; min-width: 0; white-space: nowrap; }
-.r5-fit > span { display: inline-block; }
+.r5-fit { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r5-fit > span { display: inline-block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fa-frame .r5-page .r5-card { display: block; min-width: 0; padding: 0; border: 0; border-radius: var(--ui-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .fa-frame .r5-page .r5-band .cs-slot-copy > small { color: var(--ui-text-2); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .fa-frame .r5-page .r5-band .cs-slot.is-you .cs-slot-state { color: var(--ui-text-1); font-weight: 600; }

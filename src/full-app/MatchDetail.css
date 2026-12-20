@@ -354,7 +354,7 @@
 .md-recap-dealer.is-red { flex-direction: row-reverse; text-align: right; }
 .md-recap-dealer :is(.champion-icon, .champion-icon-fallback) { flex: none; width: 36px; height: 36px; border-radius: 8px; }
 .md-recap-dealer > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
-.md-recap-dealer small { overflow: hidden; font-size: 11px; color: var(--ui-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.md-recap-dealer small { overflow: hidden; font-size: 12px; color: var(--ui-text-3); text-overflow: ellipsis; white-space: nowrap; }
 .md-recap-dealer b { font-size: 15px; font-weight: 800; }
 .md-recap-dealer i { display: block; width: var(--share); height: 8px; border-radius: 3px; background: var(--md-blue); }
 .md-recap-dealer.is-red i { justify-self: end; background: var(--md-red); }
@@ -363,7 +363,7 @@
 .md-recap-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .md-recap-area.is-blue { fill: color-mix(in srgb, var(--md-blue) 55%, transparent); }
 .md-recap-area.is-red { fill: color-mix(in srgb, var(--md-red) 55%, transparent); }
-.md-recap-axis { position: absolute; left: -40px; font-size: 10px; color: var(--ui-text-3); }
+.md-recap-axis { position: absolute; left: -40px; font-size: 12px; color: var(--ui-text-3); }
 .md-recap-axis.is-top { top: 0; }
 .md-recap-axis.is-bottom { bottom: 0; }
 .md-recap-markers { position: absolute; left: 0; right: 0; bottom: -26px; height: 18px; }

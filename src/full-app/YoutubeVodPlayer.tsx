@@ -17,7 +17,7 @@ export type VodSeek = { moment: Moment; serial: number };
 
 const PLAYING = 1;
 // Ticks closer than this many pixels merge into one group so their hit areas never overlap.
-const TICK_SPACING_PX = 16;
+const TICK_SPACING_PX = 22;
 // After the browser leaves element fullscreen on Esc, the same key must not also close the VOD.
 const ESC_GRACE_MS = 500;
 // Closing the key-moment sidebar is a preference: it stays closed for every VOD, also after a restart.
