@@ -22,8 +22,8 @@ function HexFace({ unit, assets, board, added = false }: {
   </span>;
 }
 
-function HexUnit({ unit, assets, board = false, focusable = false, added = false, side = "right" }: {
-  unit: Unit; assets?: Assets; board?: boolean; focusable?: boolean; added?: boolean; side?: "left" | "right";
+function HexUnit({ unit, assets, board = false, focusable = false, added = false, side = "right", altItems }: {
+  unit: Unit; assets?: Assets; board?: boolean; focusable?: boolean; added?: boolean; side?: "left" | "right"; altItems?: string[];
 }) {
   const champion = assets?.champions[unit.api_name];
   const items = unit.items.slice(0, 3);
@@ -35,7 +35,7 @@ function HexUnit({ unit, assets, board = false, focusable = false, added = false
   const face = <HexFace unit={unit} assets={assets} board={board} added={added} />;
   if (!isBoardChampion(unit.api_name, assets)) return face;
   if (!focusable) return board ? <Tooltip label={description}>{face}</Tooltip> : face;
-  return <UnitPopover label={description} face={face} side={side} card={<UnitCard id={unit.api_name} assets={assets} />} />;
+  return <UnitPopover label={description} face={face} side={side} card={<UnitCard id={unit.api_name} assets={assets} altItems={altItems} />} />;
 }
 
 const popupNow: { owner: { close: () => void } | null } = { owner: null };
@@ -96,8 +96,9 @@ export function CarryLayer({ units, assets }: { units: Unit[]; assets?: Assets }
 
 const BOARD_CELLS = Array.from({ length: 28 }, (_, index) => index);
 
-export function Board({ units, assets, detail = false, id, added }: {
+export function Board({ units, assets, detail = false, id, added, altFor }: {
   units: Unit[]; assets?: Assets; detail?: boolean; id: string; added?: ReadonlySet<string>;
+  altFor?: (unitId: string) => string[];
 }) {
   const placed = new Map<number, Unit>();
   const unplaced = units.filter(unit => {
@@ -114,12 +115,14 @@ export function Board({ units, assets, detail = false, id, added }: {
         const row = Math.floor(index / 7);
         const column = index % 7 + (row % 2) / 2;
         return <div className="tft-hex-cell" key={index} style={{ "--row": row, "--column": column } as CSSProperties}>
-          {unit ? <HexUnit unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)} side={column >= 4 ? "left" : "right"} /> : <i aria-hidden />}
+          {unit ? <HexUnit unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)} side={column >= 4 ? "left" : "right"}
+            altItems={detail ? altFor?.(unit.api_name) : undefined} /> : <i aria-hidden />}
         </div>;
       })}
     </div>}
     {unplaced.length > 0 && <div className="tft-roster">
-      {unplaced.map((unit, index) => <HexUnit key={index} unit={unit} assets={assets} board focusable={detail} />)}
+      {unplaced.map((unit, index) => <HexUnit key={index} unit={unit} assets={assets} board focusable={detail}
+        altItems={detail ? altFor?.(unit.api_name) : undefined} />)}
     </div>}
     {units.length === 0 && <span className="tft-board-empty">Board unavailable</span>}
   </div>;

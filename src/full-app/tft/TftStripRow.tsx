@@ -99,13 +99,14 @@ function StripPlan({ comp }: { comp: Comp }) {
   </Tooltip>;
 }
 
-export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selected = false, rankedTier = false, onSelect, onOpen, onPin }: {
+export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, fitAlt = false, selected = false, rankedTier = false, onSelect, onOpen, onPin }: {
   group: CompGroup;
   assets?: Assets;
   pinned: boolean;
   busy: boolean;
   fit?: Fit;
   fitNote?: string;
+  fitAlt?: boolean;
   selected?: boolean;
   rankedTier?: boolean;
   onSelect: (comp: Comp) => void;
@@ -142,6 +143,7 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, selecte
           <StripPlan comp={comp} />
           <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
           {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
+          {fitAlt && <span className="tft-alt-tag">Alt</span>}
         </div>
       </div>
       {traits.length > 0 && <div className="tft-strip-traits">

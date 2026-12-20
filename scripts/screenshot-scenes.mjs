@@ -344,6 +344,17 @@ export const scenes = [
   fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-chip", async ctx => {
     await ctx.page.click(".tft-chip");
     await ctx.page.visible(".tft-detail .tft-board-open");
+    if (!await ctx.page.evaluate(`(() => {
+      const row = document.querySelector(".tft-carry-build");
+      const labels = row ? [...row.querySelectorAll(".tft-carry-build-group > small")].map(el => el.textContent) : [];
+      return labels.join("|") === "Main|Alt" && !document.querySelector(".tft-carry-seg");
+    })()`)) throw new Error("Carry builds should show Main and Alt together");
+    if (!await ctx.page.evaluate(`(() => {
+      const panel = document.querySelector(".tft-aug-panel");
+      return !!panel && !panel.querySelector(".tft-aug-rarity")
+        && panel.querySelectorAll(".tft-aug-row").length === 10
+        && panel.querySelector(".tft-aug-all")?.textContent === "See all 11";
+    })()`)) throw new Error("Augment panel should show 10 ranked rows without tier headings");
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
@@ -363,7 +374,9 @@ export const scenes = [
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
       const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
-      if (globals.join("|") !== "Rank|Patch|Date|Full patch (28h)") throw new Error("Unexpected explorer globals " + globals);
+      if (globals.join("|") !== "Rank|Patch|Date") throw new Error("Unexpected explorer globals " + globals);
+      const dayOptions = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell .xp-steps button'), el => el.textContent)");
+      if (dayOptions.join("|") !== "19.2|19.1c|1 day|3 days") throw new Error("Unexpected explorer day options " + dayOptions);
       // Exercise Radix through real input, including a wheel event over the menu.
       const menuChecks = async (trigger, menu, selected, file) => {
         const open = async () => { await ctx.page.click(trigger); await ctx.page.visible(menu); };

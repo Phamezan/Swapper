@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
-  allowsExclusion, changeExclusionHolder, dateNote, DEFAULT_RANK, exclusionFor, ladderTerm,
+  allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
   addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
@@ -64,6 +65,41 @@ test("date windows have distinct keys even when they cover the same patch", () =
     ["No overlap", "44h on patch", "72h on patch"]);
   assert.equal(dateNote([{ patch: "19.2", b_patch: "" }], emptyQuestion, now), "");
   assert.equal(dateNote(patches, emptyQuestion, patches[0].start + 90), "Full patch (<1h)");
+});
+
+test("date options only show windows the current patch can change, and hide the control when one is left", () => {
+  const hour = 3600;
+  const now = 400 * hour;
+  const fresh = [{ patch: "19.2", b_patch: "b", start: now - 29 * hour }, { patch: "19.2", b_patch: "", start: now - 100 * hour }];
+  assert.deepEqual(dateOptions(fresh, emptyQuestion, now), [1]);
+  assert.equal(effectiveDays(fresh, emptyQuestion, now), 1);
+  const older = [{ patch: "19.2", b_patch: "b", start: now - 4 * 86400 }, { patch: "19.2", b_patch: "", start: now - 8 * 86400 }];
+  assert.deepEqual(dateOptions(older, emptyQuestion, now), [1, 3]);
+  assert.equal(effectiveDays(older, emptyQuestion, now), 3);
+  assert.equal(effectiveDays(older, { ...emptyQuestion, days: 7 }, now), 3);
+  assert.equal(effectiveDays(older, { ...emptyQuestion, days: 1 }, now), 1);
+  const previous = { ...emptyQuestion, patch: "19.2_" };
+  assert.deepEqual(dateOptions(older, previous, now), [1, 3, 7]);
+  assert.equal(effectiveDays(older, { ...previous, days: 7 }, now), 7);
+  const beforeDay = [{ patch: "19.2", b_patch: "b", start: now - 5 * hour }];
+  assert.deepEqual(dateOptions(beforeDay, emptyQuestion, now), []);
+  assert.equal(effectiveDays(beforeDay, emptyQuestion, now), 3);
+  assert.deepEqual(dateOptions(null, emptyQuestion, now), [1, 3, 7]);
+});
+
+test("returning to the explorer keeps a finished answer for an unchanged request", () => {
+  const memory = emptyExplorerMemory();
+  const answer = { key: "k1", question: emptyQuestion, view: "items", subject: KAYLE, total: [], rows: [], patch: null, ranksUsed: null, fetchedAt: 1, stale: false };
+  memory.answer = answer;
+  memory.slowKey = "k1";
+  const same = rememberedExplorer(memory, "k1");
+  assert.equal(same.answer, answer);
+  assert.equal(same.failed, null);
+  assert.equal(same.slowKey, "");
+  assert.equal(rememberedExplorer(memory, "k2").answer, null);
+  memory.failed = { key: "k2", kind: "offline" };
+  assert.deepEqual(rememberedExplorer(memory, "k2").failed, { key: "k2", kind: "offline" });
+  assert.equal(rememberedExplorer(emptyExplorerMemory(), "k1").answer, null);
 });
 
 test("rank counts follow the selected patch and days", () => {

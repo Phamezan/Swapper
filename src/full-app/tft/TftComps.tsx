@@ -221,17 +221,19 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
         <Art id={indirectTarget} asset={assets?.items[indirectTarget]} />
       </>}
       <span className="tft-card-match-text">{fitNote}</span>
+      {fitMatch?.alt && <span className="tft-alt-tag">Alt</span>}
       <span className="tft-card-match-tag">Match</span>
     </div>}
   </article>;
 }
 
-function CompChip({ group, assets, fit, fitNote, showTier = true, onOpen }: { group: CompGroup; assets?: Assets; fit?: Fit; fitNote?: string; showTier?: boolean; onOpen: (comp: Comp) => void }) {
+function CompChip({ group, assets, fit, fitNote, fitAlt = false, showTier = true, onOpen }: { group: CompGroup; assets?: Assets; fit?: Fit; fitNote?: string; fitAlt?: boolean; showTier?: boolean; onOpen: (comp: Comp) => void }) {
   const [open, setOpen] = useState(false);
   const comp = group.comp;
   const main = comp.units.find(unit => unit.api_name === comp.main_champion) ?? carries(comp)[0] ?? comp.units[0];
   const tier = tierGroup(comp);
   const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
+  const tip = fitNote ? (fitAlt ? `Alt build: ${fitNote}` : fitNote) : undefined;
 
   if (extraVariants.length === 0) {
     const button = <button type="button" className="tft-chip" data-tft-group={comp.id} data-fit={fit} onClick={() => onOpen(comp)}>
@@ -240,7 +242,7 @@ function CompChip({ group, assets, fit, fitNote, showTier = true, onOpen }: { gr
       <CompChangeChip comp={comp} />
       {showTier && <i data-tier={tier} aria-label={tierLabel(tier, comp.source)}>{tier}</i>}
     </button>;
-    return fitNote ? <Tooltip label={fitNote}>{button}</Tooltip> : button;
+    return tip ? <Tooltip label={tip}>{button}</Tooltip> : button;
   }
 
   const leadButton = <button type="button" className="tft-chip tft-chip-lead" onClick={() => onOpen(comp)}>
@@ -252,7 +254,7 @@ function CompChip({ group, assets, fit, fitNote, showTier = true, onOpen }: { gr
 
   return <div className="tft-chip-family" data-open={open || undefined} data-tft-group={comp.id} data-fit={fit}>
     <div className="tft-chip-split">
-      {fitNote ? <Tooltip label={fitNote}>{leadButton}</Tooltip> : leadButton}
+      {tip ? <Tooltip label={tip}>{leadButton}</Tooltip> : leadButton}
       <button type="button" className="tft-chip-var-btn" aria-expanded={open}
         aria-label={open ? "Hide variants" : `Show ${extraVariants.length} ${extraVariants.length === 1 ? "variant" : "variants"}`}
         onClick={() => setOpen(value => !value)}>
@@ -642,6 +644,7 @@ export default function TftComps() {
     assets={assetsFor(group.comp, assets)}
     fit={fits?.get(group.comp.id)}
     fitNote={noteFor(group.comp)}
+    fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false}
     pinned={pinned === group.comp.id} busy={pinBusy} onPin={id => void togglePin(id)}
     rankedTier={Boolean(search) && tiered}
     selected={preview?.group.comp.id === group.comp.id}
@@ -727,7 +730,8 @@ export default function TftComps() {
           {viewBar}
           {view === "compact" ? <div className="tft-chip-row">
             {shownGroups.map(group => <CompChip key={group.comp.id} group={group} showTier={tiered}
-              assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)} onOpen={showComp} />)}
+              assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)}
+              fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false} onOpen={showComp} />)}
           </div> : <div className="tft-card-grid">
             {shownGroups.map((group, index) => <CompCard key={group.comp.id} group={group} showTier={tiered} rankedTier={tiered}
               assets={assetsFor(group.comp, assets)}
@@ -773,7 +777,8 @@ export default function TftComps() {
           </header>
           {view === "compact" ? <div className="tft-chip-row">
             {rows.map(group => <CompChip key={group.comp.id} group={group}
-              assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)} onOpen={showComp} />)}
+              assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)}
+              fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false} onOpen={showComp} />)}
           </div> : <div className="tft-card-grid" id={`tft-grid-${tier}`}>
             {rows.map((group, index) => <CompCard key={group.comp.id} group={group}
               assets={assetsFor(group.comp, assets)}

@@ -15,7 +15,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, dateLabel, dateNote, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
+  addItem, addUnit, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, undoQuestion, unitsAnswerFor, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -125,9 +125,13 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const subject = focus ? question.terms.find(term => !term.not && term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
-  const { answer, pending, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
-  const rankCounts = useRankCounts(question.patch, question.days);
   const { patches, loading: patchesLoading } = useExplorerPatches();
+  const dateNow = Date.now() / 1000;
+  const dayOptions = dateOptions(patches, question, dateNow);
+  const shownDays = effectiveDays(patches, question, dateNow);
+  const activeQuestion = shownDays === question.days ? question : { ...question, days: shownDays };
+  const { answer, pending, failure, busy, slow, retry } = useExplorer(activeQuestion, view, subject?.id ?? "");
+  const rankCounts = useRankCounts(question.patch, shownDays);
 
   const change = (next: Question, focused?: Focus | null, target?: ItemTarget | null | "keep") => {
     setState(last => {
@@ -195,7 +199,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   }
 
   const openSite = (url: string) => void invoke("open_guide_source", { url }).catch(() => {});
-  const site = siteUrl(question, view);
+  const site = siteUrl(activeQuestion, view);
 
   useEffect(() => { memory = state; }, [state]);
   useEffect(() => { setRowFilter(""); setItemType("All"); }, [view, subject?.id]);
@@ -226,7 +230,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const filterTerms = positives.filter(term => termKey(term) !== subjectKey);
   const positiveUnits = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
 
-  const unitsAnswer = unitsAnswerFor(question, view === "units" ? answer : null, unitsCache?.answer ?? null);
+  const unitsAnswer = unitsAnswerFor(activeQuestion, view === "units" ? answer : null, unitsCache?.answer ?? null);
   const familyChoices = (() => {
     if (!resultAnswer || !resultStats || failure || (view !== "items" && view !== "builds")) return null;
     return resultFamilyChoices(view, resultAnswer.rows, resultAnswer.question, resultAnswer.subject, rowFilter, minGames, assets);
@@ -294,13 +298,13 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
         <small>Patch</small>
         {patchControl}
       </div>
-      {(() => {
+      {dayOptions.length > 1 && (() => {
         const fetched = answer?.fetchedAt ?? Date.now() / 1000;
-        const note = dateNote(patches, question, fetched);
+        const note = dateNote(patches, activeQuestion, fetched);
         return <div className="xp-global-cell">
           <small>{dateLabel}</small>
-          <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
-            <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
+          <div className="xp-steps" role="group" aria-label="Games from the last">{dayOptions.map(days =>
+            <button key={days} type="button" aria-pressed={shownDays === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
           {note && <small className="xp-date-note">{note}</small>}
         </div>;
       })()}
@@ -367,7 +371,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
             {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
             {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
             {answer && stats && <Headline places={answer.total} stats={stats} share={share} pool={pool > 0 ? pool : null} />}
-            {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
+            {answer && trail.now?.key === savedKey(answer.question) && <Compare question={activeQuestion} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
 
             <div className="xp-toolbar">
               <ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} />

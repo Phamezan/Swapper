@@ -10,7 +10,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import {
-  AUGMENT_RATING_SOURCES, groupCompAugments, topCompAugments, totalCompAugments,
+  AUGMENT_RATING_SOURCES, groupCompAugments, TOP_AUGMENTS, topCompAugments, totalCompAugments,
   type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
 } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
@@ -19,7 +19,7 @@ import {
 } from "./bambooModel";
 import { loadBambooGuide } from "./tftGuideData";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel,
+  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
@@ -122,26 +122,38 @@ function NamedArt({ id, asset }: { id: string; asset?: Asset }) {
   return <span className="tft-named-art"><Art id={id} asset={asset} />{assetName(id, asset)}</span>;
 }
 
-function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt: Unit; assets?: Assets }) {
-  const [side, setSide] = useState<"main" | "alt">("main");
-  const items = buildItems(side === "main" ? unit.items : alt.items);
+function CarryBuildItems({ items, assets }: { items: string[]; assets?: Assets }) {
+  if (items.length === 1 && isThiefsGloves(items[0])) {
+    const id = items[0];
+    return <div className="tft-solo-build">
+      <Art id={id} asset={assets?.items[id]} />
+      <b>{assetName(id, assets?.items[id])}</b>
+      <span>Fills all 3 slots</span>
+    </div>;
+  }
+  return <div className="tft-carry-items">{items.map((id, itemIndex) =>
+    <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
+      <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
+    </CardTip>)}</div>;
+}
+
+function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt?: Unit; assets?: Assets }) {
   const playerName = assetName(unit.api_name, assets?.champions[unit.api_name]);
-  const solo = items.length === 1 && isThiefsGloves(items[0]);
+  const mainItems = buildItems(unit.items);
+  const altItems = alt ? buildItems(alt.items) : [];
   return <div className="tft-carry-row tft-carry-build">
     <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
     <div className="tft-carry-build-body">
-      <div className="tft-carry-seg" role="group" aria-label={`${playerName} build`}>
-        <button type="button" aria-pressed={side === "main"} onClick={() => setSide("main")}>Main</button>
-        <button type="button" aria-pressed={side === "alt"} onClick={() => setSide("alt")}>Alt</button>
+      <div className="tft-carry-builds">
+        <div className="tft-carry-build-group" role="group" aria-label={`${playerName} main build`}>
+          <small>Main</small>
+          <CarryBuildItems items={mainItems} assets={assets} />
+        </div>
+        {altItems.length > 0 && <div className="tft-carry-build-group" role="group" aria-label={`${playerName} alt build`}>
+          <small>Alt</small>
+          <CarryBuildItems items={altItems} assets={assets} />
+        </div>}
       </div>
-      {solo ? <div className="tft-solo-build">
-        <Art id={items[0]} asset={assets?.items[items[0]]} />
-        <b>{assetName(items[0], assets?.items[items[0]])}</b>
-        <span>Fills all 3 slots</span>
-      </div> : <div className="tft-carry-items">{items.map((id, itemIndex) =>
-        <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
-          <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
-        </CardTip>)}</div>}
     </div>
   </div>;
 }
@@ -227,11 +239,8 @@ function AugmentPanel({ groups, assets, source, onSource, total, onSeeAll }: {
       <small>{total} in this guide</small>
       <AugmentSource value={source} onChange={onSource} />
     </header>
-    {topCompAugments(groups).map(group => <div className="tft-aug-shelf" key={group.rarity}>
-      <div className="tft-aug-rarity"><i className="tft-aug-rarity-mark" data-rarity={group.rarity} aria-hidden="true" />{group.rarity}</div>
-      <div className="tft-aug-grid">{group.items.map(item => <AugmentLine key={item.id} item={item} assets={assets} />)}</div>
-    </div>)}
-    <div className="tft-aug-foot"><button type="button" className="tft-aug-all" onClick={onSeeAll}>See all {total}</button></div>
+    <div className="tft-aug-grid">{topCompAugments(groups).map(item => <AugmentLine key={item.id} item={item} assets={assets} />)}</div>
+    {total > TOP_AUGMENTS && <div className="tft-aug-foot"><button type="button" className="tft-aug-all" onClick={onSeeAll}>See all {total}</button></div>}
   </section>;
 }
 
@@ -532,7 +541,8 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         <section className="tft-board-open">
           <header><h2>{hasPositions ? "Final board" : "Final roster"}</h2>{hasPositions && <small>Front row at the top</small>}</header>
           <div className="tft-detail-stage">
-            <div className="tft-detail-board"><Board units={boardUnits} assets={assets} id={comp.id} detail /></div>
+            <div className="tft-detail-board"><Board units={boardUnits} assets={assets} id={comp.id} detail
+              altFor={unitId => unitAltBuild(comp, unitId, guideChampionItems)} /></div>
           </div>
           {traits.length > 0 && <div className="tft-traits">
             {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}

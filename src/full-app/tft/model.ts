@@ -701,6 +701,18 @@ export function carryBuildOptions(comp: Comp): { unit: Unit; alt: Unit }[] {
   });
 }
 
+/** Alternative item build for a unit from the active comp's alt_builds or Bamboo's
+ *  per-unit alternatives. Mirrors unit_alt_build in src-tauri/src/tft/items.rs. */
+export function unitAltBuild(comp: Comp | null | undefined, unitId: string, bambooChampionItems?: Record<string, BambooChampionItems> | null): string[] {
+  if (!comp) return [];
+  const alt = comp.alt_builds?.find(unit => unit.api_name === unitId && unit.items.length);
+  if (alt?.items.length) return alt.items.slice(0, 3);
+  const own = comp.source === "Bamboo" ? comp.itemizations?.[unitId]?.alt : undefined;
+  if (own?.length) return own.slice(0, 3);
+  const guide = bambooChampionItems?.[unitId]?.alt;
+  return guide?.length ? guide.slice(0, 3) : [];
+}
+
 export type ItemStartMatch = {
   score: number;
   item: string;
@@ -755,12 +767,11 @@ export function itemStartMatch(comp: Comp, held: Held, assets?: Assets): ItemSta
 export function itemStartNote(match: ItemStartMatch, assets?: Assets): string {
   const item = assetName(match.item, assets?.items[match.item]);
   const unit = assetName(match.unit, assets?.champions[match.unit]);
-  const suffix = match.alt ? " · alt" : "";
   if (match.target && match.target !== match.item) {
     const target = assetName(match.target, assets?.items[match.target]);
-    return `${item} → ${target} (${unit}${suffix})`;
+    return `${item} → ${target} (${unit})`;
   }
-  return `${item} → ${unit}${suffix}`;
+  return `${item} → ${unit}`;
 }
 
 /** Items in `family` that at least one comp in `comps` can actually use via `itemStartMatch`. */

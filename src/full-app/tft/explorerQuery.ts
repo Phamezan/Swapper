@@ -50,6 +50,30 @@ export function dateNote(patches: PatchInfo[] | null, { patch, days }: Question,
   return start >= since && index + 1 < patches.length ? `Full patch (${span})` : `${span} on patch`;
 }
 
+/** Day options that can change the games returned for the selected patch.
+ *  A previous patch keeps every option; the current patch only counts windows shorter
+ *  than the patch's covered span. Mirrors date_options in
+ *  src-tauri/src/overlay/render/tft/stats.rs. */
+export function dateOptions(patches: PatchInfo[] | null, { patch }: Question, now: number): Days[] {
+  if (!patches || patch !== PATCH_CURRENT) return DAYS;
+  const start = patches[0]?.start;
+  if (start == null) return DAYS;
+  const covered = now - start;
+  return DAYS.filter(days => covered > days * 86400);
+}
+
+/** The days value sent when the Date control is hidden or clamps a selection
+ *  that is no longer shown. Mirrors effective_days in
+ *  src-tauri/src/overlay/render/tft/stats.rs. */
+export function effectiveDays(patches: PatchInfo[] | null, question: Question, now: number): Days {
+  const options = dateOptions(patches, question, now);
+  if (options.length === 1) return options[0];
+  if (options.length > 1) {
+    return options.includes(question.days) ? question.days : options[options.length - 1];
+  }
+  return question.days;
+}
+
 /** The value shown for a chosen patch. The current patch label comes from the answer. */
 export function patchLabel(patch: string): string {
   if (!patch || patch === PATCH_CURRENT) return "";
