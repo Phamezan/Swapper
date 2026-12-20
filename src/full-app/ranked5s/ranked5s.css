@@ -107,9 +107,12 @@
 /* Every control in the toolbar is 40px high. */
 .fa-frame .r5-page .cs-picks .cs-picks-head { gap: 12px; padding: 16px 16px 8px; border: 0; }
 .r5-page .cs-picks-tools { flex-wrap: nowrap; min-width: 0; }
-.fa-frame .r5-page .cs-planning .fa-seg { flex: none; padding: 4px; border: 0; border-radius: var(--ui-radius-sm); background: var(--ui-well); box-shadow: inset 0 0 0 1px var(--ui-line-1); }
-.fa-frame .r5-page .cs-planning .fa-seg button { height: 32px; min-height: 0; padding: 0 8px; border-radius: 4px; font-size: 14px; font-weight: 500; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
-.fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-hover); box-shadow: none; color: var(--ui-text-1); }
+.fa-frame .r5-page .cs-planning .fa-seg { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); box-shadow: none; }
+.fa-frame .r5-page .cs-planning .fa-seg button { flex: 1; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; transition: none; }
+.fa-frame .r5-page .cs-planning .fa-seg button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .r5-page .cs-planning .fa-seg button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+.fa-frame .r5-page .cs-planning .fa-seg button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-disabled); font-weight: 450; }
 .fa-frame .r5-page .cs-planning .cs-role-buttons button { width: 36px; padding: 0; }
 .fa-frame .r5-page .cs-picks-tools .fa-picker { flex: none; height: 40px; min-height: 40px; padding: 0 12px 0 8px; border-color: var(--ui-line-1); background: var(--ui-well); box-shadow: none; font-size: 14px; font-weight: 500; }
 .fa-frame .r5-page .cs-picks-tools .fa-picker:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--ui-line-2); background: var(--ui-surface-hover); }

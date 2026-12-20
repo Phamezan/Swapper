@@ -118,10 +118,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 :where(.dash-scope) .panel-head small { font-size: 12px; }
 :where(.dash-scope) .panel-empty { padding: 26px 18px; font-size: 13px; text-align: center; }
 :where(.dash-scope) .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, var(--fa-champ) 16%, transparent); color: var(--fa-champ); font-size: 12px; font-weight: 650; }
-:where(.dash-scope) .fa-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--fa-line); border-radius: 10px; background: rgb(9 9 11 / .72); backdrop-filter: blur(8px); }
-:where(.dash-scope) .fa-seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 550; white-space: nowrap; }
-:where(.dash-scope) .fa-seg button:hover { color: var(--text-primary); }
-:where(.dash-scope) .fa-seg button[aria-pressed="true"] { background: var(--fa-panel-2); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--fa-line-2); }
 :where(.dash-scope) .champion-icon, :where(.dash-scope) .champion-icon-fallback { width: 40px; height: 40px; flex: none; display: block; border-radius: 10px; object-fit: cover; background: var(--fa-panel-2); }
 
 /* Dashboard */
@@ -177,7 +173,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 :where(.dash-scope) .champion-tools { gap: 16px; display: flex; flex-direction: column; }
 .tool-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 :where(.dash-scope) .role-tabs button svg { flex: none; }
-:where(.dash-scope) .role-tabs button[aria-pressed="true"] { color: var(--fa-champ); }
 .select-pill, .search-pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--fa-line); border-radius: 10px; background: var(--fa-panel); color: var(--text-secondary); font-size: 12.5px; }
 .select-pill:hover, .search-pill:focus-within { border-color: var(--fa-line-2); }
 .select-pill select { appearance: none; border: 0; outline: 0; padding: 0 18px 0 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2393939c' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") right center no-repeat; color: var(--text-primary); font-weight: 600; cursor: pointer; }
@@ -319,9 +314,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 /* Performance: no card, the five benchmark stats read as one flat row. */
 .fa-frame .dash-v2 .performance { gap: 14px; padding: 0; border: 0; background: none; box-shadow: none; }
 .fa-frame .dash-v2 .performance-head h2 { font-size: 20px; letter-spacing: -.02em; }
-.fa-frame .dash-v2 .fa-seg { padding: 2px; border-color: var(--ui-line-1); background: rgb(255 255 255 / .03); backdrop-filter: none; }
-.fa-frame .dash-v2 .fa-seg button { height: 30px; font-size: 13px; text-transform: none; letter-spacing: 0; }
-.fa-frame .dash-v2 .fa-seg button[aria-pressed="true"] { background: rgb(255 255 255 / .1); color: var(--ui-text-1); box-shadow: none; }
 .wl-strip small { font-size: 13px; }
 .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 0; border-block: 1px solid var(--ui-line-1); }
 .fa-frame .dash-v2 .tile { display: grid; align-content: start; gap: 6px; min-height: 0; padding: 4px 20px; border: 0; border-left: 1px solid var(--ui-line-1); border-radius: 0; background: none; box-shadow: none; }
@@ -626,13 +618,6 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 
 /* Performance: a band at the foot of the rank sheet, one step darker, so the five numbers read as their own row. */
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .dash-hero .performance { background: rgb(0 0 0 / .22); }
-.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .fa-seg { padding: 2px; border: 1px solid var(--ui-line-1); background: transparent; }
-.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .fa-seg button { color: var(--ui-text-3); }
-.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .fa-seg button:hover { color: var(--ui-text-1); }
-.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .fa-seg button[aria-pressed="true"] { background: transparent; color: var(--ui-text-1); box-shadow: none; }
-.performance-queue { position: relative; }
-.performance-queue > button { position: relative; }
-.performance-queue::before { content: ""; position: absolute; inset: 2px auto 2px 0; width: var(--queue-width, 0); transform: translateX(var(--queue-x, 0)); border-radius: 8px; background: var(--dash-raised); box-shadow: inset 0 0 0 1px var(--ui-line-2); pointer-events: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .form-portraits > span { transition: transform 140ms var(--ui-ease), box-shadow 140ms var(--ui-ease); }

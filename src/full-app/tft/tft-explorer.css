@@ -47,7 +47,7 @@
 .xp .xp-globals .xp-rank-trigger::after { content: none; }
 .xp-global-cell .xp-rank-trigger > svg:last-child { margin-left: auto; color: var(--ui-text-3); flex: none; }
 .xp-global-cell .xp-steps { max-width: 100%; min-width: 0; }
-.xp-global-cell .xp-steps button { height: 28px; padding: 0 7px; font-size: 12px; }
+.xp-global-cell .xp-steps button { height: 28px; padding: 0 10px; font-size: var(--ui-btn-fs); }
 
 .xp-pick, .xp .fa-picker.xp-pick {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; min-height: 0; max-width: 100%; min-width: 0;
@@ -182,8 +182,9 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
   color: var(--ui-text-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
   transition: transform 140ms var(--ui-ease), border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 }
-.xp-pip:hover { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-.xp-pip[aria-pressed="true"] { border-color: var(--ui-brand); color: var(--ui-brand); }
+.xp-pip:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.xp-pip[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.xp-pip:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .xp-pip:active { transform: scale(.97); }
 .xp-pip:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .xp-pip-stars { display: inline-flex; align-items: center; pointer-events: none; }
@@ -252,16 +253,16 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-suggestions .tool-suggest-option:hover:not([aria-selected="true"]) { background: var(--ui-surface-hover); }
 
 /* Steps: patch, date, trait and level ladders */
-.xp-steps { flex: none; display: inline-flex; justify-self: start; max-width: 100%; }
+.xp-steps { flex: none; display: inline-flex; align-items: center; white-space: nowrap; gap: 2px; justify-self: start; max-width: 100%; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
 .xp-steps button {
-  min-width: 30px; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text-2);
-  font-size: 12px; font-weight: 550; white-space: nowrap; cursor: pointer;
+  flex: 1; min-width: 30px; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2);
+  font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none;
 }
-.xp-steps button:hover { color: var(--ui-text-1); box-shadow: inset 0 -2px var(--ui-line-3); }
-.xp-steps button[aria-pressed="true"] { color: var(--ui-brand); box-shadow: inset 0 -2px var(--ui-brand); }
-.xp-steps button:disabled { color: var(--ui-text-3); opacity: .55; cursor: default; }
-.xp-steps button:disabled:hover { background: transparent; color: var(--ui-text-3); }
-.xp-steps button:focus-visible { position: relative; z-index: 1; outline: 0; box-shadow: var(--ui-focus); }
+.xp-steps button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.xp-steps button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.xp-steps button:disabled { color: var(--ui-text-disabled); cursor: default; }
+.xp-steps button:disabled:hover { background: transparent; color: var(--ui-text-disabled); }
+.xp-steps button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .xp-patch-steps button { min-width: 46px; padding-inline: 9px; font-variant-numeric: tabular-nums; }
 .xp-step-skeleton { display: block; width: 24px; height: 10px; border-radius: 3px; background: var(--ui-surface-3); }
 

@@ -132,10 +132,12 @@
 .player-history-head .player-section-head { margin-bottom: 0; }
 .player-history-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .player-history > :is(.ui-skeleton, .ui-empty) { margin: 14px 16px 16px; }
-.player-queue-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-.player-queue-pills button { min-height: 28px; padding: 3px 11px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease); }
-.player-queue-pills button:hover { color: var(--ui-text-1); border-color: var(--ui-line-3); }
-.player-queue-pills button[aria-pressed="true"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); color: var(--ui-brand); font-weight: 550; }
+.player-queue-pills { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
+.player-queue-pills button { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none; }
+.player-queue-pills button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.player-queue-pills button[aria-pressed="true"] { border-color: transparent; background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.player-queue-pills button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+.player-queue-pills button:disabled { cursor: default; color: var(--ui-text-disabled); font-weight: 450; }
 
 /* Champion filter combobox with autocomplete dropdown and ChampionIcon rows. */
 .player-champ-filter { position: relative; min-width: 184px; width: 212px; max-width: 100%; }

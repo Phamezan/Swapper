@@ -37,12 +37,13 @@
 
 /* Game switcher: League | TFT, between the account selector and the active game's rank. */
 .podium-games { margin: 14px -14px 0; padding-top: 14px; border-top: 1px solid var(--ui-line-1); }
-.game-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; height: 42px; padding: 3px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); }
-.game-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 550; cursor: pointer; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
-.game-switch .game-emblem-mark { width: 20px; height: 20px; object-fit: contain; opacity: .6; transition: opacity var(--ui-fast); }
-.game-switch button:hover { color: var(--ui-text-1); }
+.game-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 36px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
+.game-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.game-switch .game-emblem-mark { width: 20px; height: 20px; object-fit: contain; opacity: .6; transition: none; }
+.game-switch button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .game-switch button:hover .game-emblem-mark { opacity: .85; }
-.game-switch button[aria-checked="true"] { border-color: var(--ui-brand-line); background: var(--ui-surface-3); color: var(--ui-text-1); font-weight: 650; }
+.game-switch button[aria-checked="true"] { border-color: transparent; background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.game-switch button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .game-switch button[aria-checked="true"] .game-emblem-mark { opacity: 1; }
 .game-switch button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .game-switch button:active { transform: none; } }
