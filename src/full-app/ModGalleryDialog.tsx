@@ -48,7 +48,7 @@ export function ModGalleryDialog({ mod, footer, onClose }: { mod: RfMod; footer:
   const shownUrl = gallery[current];
   const src = native ? images[shownUrl] : shownUrl;
   const date = formatModDate(mod.updatedAt ?? mod.publishedAt);
-  const kind = [categoryLabel(mod.category), ...mod.champions.slice(0, 3)].join(", ");
+  const kind = [categoryLabel(mod.category), ...mod.champions.slice(0, 3)];
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -95,7 +95,7 @@ export function ModGalleryDialog({ mod, footer, onClose }: { mod: RfMod; footer:
             <div className="cm-dialog-copy">
               <strong>{mod.name}</strong>
               <small>By {mod.author || "Unknown author"}</small>
-              <small>{kind}</small>
+              <small className="cm-kind">{kind.map((part, i) => <span key={i}>{part}</span>)}</small>
               <span className="cm-stats">
                 <Tooltip label={`${fmtCount(mod.downloadCount)} downloads`}><span><Download size={14} aria-hidden /><span className="cm-sr">Downloads: </span>{fmtCompact(mod.downloadCount)}</span></Tooltip>
                 {mod.likeCount > 0 && <Tooltip label={mod.likeCount === 1 ? "1 like" : `${fmtCount(mod.likeCount)} likes`}><span><Heart size={14} aria-hidden /><span className="cm-sr">Likes: </span>{fmtCompact(mod.likeCount)}</span></Tooltip>}

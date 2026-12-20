@@ -72,14 +72,14 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
 
   const previewMod = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
     id, name, author: "Ada", version: "1.0.0", category: "champion-skin", champion: "Ahri",
-    slotLabel: "Skin, Ahri", enabled: true, source: null, licence: null, pageUrl: null, runeforgeModId: null, health: "healthy", fatals: 0, errors: 0, ...extra,
+    slotLabel: "Skin, Ahri", slotKey: "skin:ahri", enabled: true, source: null, licence: null, pageUrl: null, runeforgeModId: null, health: "healthy", fatals: 0, errors: 0, ...extra,
   });
   let previewMods = [
     previewMod("m1", "Star Guardian Ahri", { runeforgeModId: "rf-ahri", pageUrl: "https://runeforge.dev/mods/x", source: "runeforge" }),
     previewMod("m2", "Arcade Ahri", { enabled: false }),
-    previewMod("m3", "Winter Rift", { author: "Di", category: "map_skin", champion: null, slotLabel: "Map", enabled: false, health: "repairable", fatals: 1411 }),
-    previewMod("m4", "Quiet Sounds", { author: "", category: null, champion: null, slotLabel: "Other", health: null }),
-    previewMod("m5", "Clean HUD", { author: "Cy", category: "hud", champion: null, slotLabel: "HUD", health: "repairable", fatals: 0 }),
+    previewMod("m3", "Winter Rift", { author: "Di", category: "map_skin", champion: null, slotLabel: "Map", slotKey: "map", enabled: false, health: "repairable", fatals: 1411 }),
+    previewMod("m4", "Quiet Sounds", { author: "", category: null, champion: null, slotLabel: "Other", slotKey: "other", health: null }),
+    previewMod("m5", "Clean HUD", { author: "Cy", category: "hud", champion: null, slotLabel: "HUD", slotKey: "hud", health: "repairable", fatals: 0 }),
   ];
 
   const ROLES = ["top", "jungle", "mid", "adc", "support"] as const;

@@ -6,6 +6,7 @@ export type LibraryMod = {
   category: string | null;
   champion: string | null;
   slotLabel: string;
+  slotKey: string;
   enabled: boolean;
   source?: string | null;
   licence?: string | null;
@@ -66,11 +67,11 @@ export function nextNotice(prev: string | null, view: ModsView): string | null {
   return changeNotice(view) ?? (prev === NEXT_GAME || prev === CLOSE_TO_APPLY ? null : prev);
 }
 
-/** Short line in a list row (the author has its own line). */
-export function modMeta(mod: LibraryMod): string {
+/** Short meta parts in a list row (the author has its own line). */
+export function modMetaParts(mod: LibraryMod): string[] {
   const parts = [mod.slotLabel, mod.version ? `v${mod.version}` : ""].filter(Boolean);
   if (mod.licence) parts.push(mod.licence);
-  return parts.join(", ");
+  return parts;
 }
 
 // ---- RuneForge browse ----
@@ -194,7 +195,7 @@ export type LibraryFilter = {
 export function clashIds(mods: LibraryMod[]): Set<string> {
   const bySlot = new Map<string, string[]>();
   for (const m of mods) {
-    const key = m.slotLabel.toLowerCase();
+    const key = m.slotKey;
     if (key === "other") continue;
     bySlot.set(key, [...(bySlot.get(key) ?? []), m.id]);
   }

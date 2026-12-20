@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isRegionBlocked, changeNotice, nextNotice, modMeta, browseArgs, visibleMods, installedMod, isInstalled, categoryLabel, notWorking, formatModDate, modInitial, clashIds, libraryCounts, libraryOptions, libraryCategoryLabel, filterLibrary, modHealth, needsEnableConfirm } from "./customModsModel.ts";
+import { isRegionBlocked, changeNotice, nextNotice, modMetaParts, browseArgs, visibleMods, installedMod, isInstalled, categoryLabel, notWorking, formatModDate, modInitial, clashIds, libraryCounts, libraryOptions, libraryCategoryLabel, filterLibrary, modHealth, needsEnableConfirm } from "./customModsModel.ts";
 
 const mod = (id, extra = {}) => ({
   id, name: id, author: "Ada", version: "1.0.0", category: null, champion: null,
-  slotLabel: "Other", enabled: true, ...extra,
+  slotLabel: "Other", slotKey: "other", enabled: true, ...extra,
 });
 
 test("korea and china accounts are blocked, others are not", () => {
@@ -69,15 +69,15 @@ test("category labels, patch status, dates and initials", () => {
   assert.equal(modInitial("   "), "?");
 });
 
-test("row meta joins slot, version and licence", () => {
-  assert.equal(modMeta(mod("x", { slotLabel: "Skin, Ahri", licence: "MIT" })), "Skin, Ahri, v1.0.0, MIT");
-  assert.equal(modMeta(mod("x", { version: "" })), "Other");
+test("row meta parts are slot, version and licence", () => {
+  assert.deepEqual(modMetaParts(mod("x", { slotLabel: "Skin, Ahri", slotKey: "skin:ahri", licence: "MIT" })), ["Skin, Ahri", "v1.0.0", "MIT"]);
+  assert.deepEqual(modMetaParts(mod("x", { version: "" })), ["Other"]);
 });
 
 const library = [
-  mod("a", { name: "Star Guardian Ahri", author: "Ada", category: "champion-skin", champion: "Ahri", slotLabel: "Skin, Ahri" }),
-  mod("b", { name: "arcade ahri", author: "Bo", category: "champion-skin", champion: "Ahri", slotLabel: "Skin, Ahri", enabled: false }),
-  mod("c", { name: "Clean HUD", author: "Cy", category: "hud", slotLabel: "HUD" }),
+  mod("a", { name: "Star Guardian Ahri", author: "Ada", category: "champion-skin", champion: "Ahri", slotLabel: "Skin, Ahri", slotKey: "skin:ahri" }),
+  mod("b", { name: "arcade ahri", author: "Bo", category: "champion-skin", champion: "Ahri", slotLabel: "Skin · Ahri", slotKey: "skin:ahri", enabled: false }),
+  mod("c", { name: "Clean HUD", author: "Cy", category: "hud", slotLabel: "HUD", slotKey: "hud" }),
   mod("d", { name: "Big Sounds", author: "Ada", category: null, slotLabel: "Other", enabled: false }),
   mod("e", { name: "More Sounds", author: "Di", category: null, slotLabel: "Other", health: "repairable", fatals: 1411, errors: 0 }),
 ];
