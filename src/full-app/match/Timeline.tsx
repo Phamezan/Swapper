@@ -3,6 +3,7 @@ import { HoverCard } from "radix-ui";
 import { ObjectiveIcon } from "../ObjectiveIcon";
 import { filterTimelineEvents, mapPosition, personalKill, resolveTimelineEvents, timelineChart, timelineLanes, type EventFilter, type MatchPlayer, type ResolvedTimelineEvent, type TimelineKill, type Timeline as TimelineData } from "../MatchDetailModel";
 import { fmtCompact, fmtCount } from "../ui/format";
+import { Slider } from "../ui/Slider";
 import { EventContent, eventLabel, side, time } from "./GraphEvents";
 import { KillMap } from "./KillMap";
 
@@ -98,7 +99,7 @@ export function Timeline({ data, players, name }: { data: TimelineData; players:
           })}</div>
         </div>)}</div>
         <div className="md-chart-times">{[0, .25, .5, .75, 1].map(fraction => <span key={fraction}>{time(chart.start + chart.duration * fraction)}</span>)}</div>
-        <label className="md-chart-select">Inspect minute<input type="range" min={0} max={chart.points.length - 1} value={selected ?? chart.points.length - 1} onFocus={showFrame} onBlur={hide} onChange={event => {setSelected(Number(event.target.value)); showFrame();}} onKeyDown={event => { if (event.key === "Enter") pin(); }} aria-label="Inspect recorded minute" aria-describedby={inspecting ? "md-minute-tooltip" : undefined} aria-valuetext={lead(active.goldDiff, active.timestamp)} /></label>
+        <label className="md-chart-select">Inspect minute<Slider min={0} max={chart.points.length - 1} value={selected ?? chart.points.length - 1} onFocus={showFrame} onBlur={hide} onValueChange={next => {setSelected(next); showFrame();}} onKeyDown={event => { if (event.key === "Enter") pin(); }} aria-label="Inspect recorded minute" aria-describedby={inspecting ? "md-minute-tooltip" : undefined} aria-valuetext={lead(active.goldDiff, active.timestamp)} /></label>
         <p className="md-chart-note"><span>Lanes: objectives and kills</span>{" "}<span>Larger dots group kills within 10 seconds</span>{" "}<span>Rings involve you</span>{participant != null && <>{" "}<span>Showing kills involving {name(players.find(player => player.participantId === participant)!.championId)}</span></>}</p>
       </div>
       {positionedKills.length > 0 && <KillMap kills={mapKills} total={positionedKills.length} minute={focusMinute == null ? null : time(focusMinute * 60000)} pinned={pinned != null} onUnpin={() => setPinned(null)} players={players} selected={participant} onSelect={selectPlayer} inspect={inspectEvents} close={hide} name={name} />}
