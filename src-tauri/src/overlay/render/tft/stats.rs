@@ -453,6 +453,9 @@ pub(super) struct Sort {
     pub ascending: bool,
 }
 
+/// Matches the app's initial `useState<Sort>({ key: "share", ascending: false })`.
+pub(super) const DEFAULT_SORT: Sort = Sort { column: SortColumn::Frequency, ascending: false };
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Edit {
     Target(ItemTarget),
@@ -739,7 +742,7 @@ impl Default for Explorer {
             expanded: None,
             picker: None,
             target: None,
-            sort: None,
+            sort: Some(DEFAULT_SORT),
             history: vec![],
             current: None,
             pending: None,
@@ -915,7 +918,7 @@ impl Explorer {
                         self.question.view = View::Units;
                     }
                     if (self.question.active, self.question.view) != prev {
-                        self.sort = None;
+                        self.sort = Some(DEFAULT_SORT);
                     }
                     if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
                         != before_subject
@@ -980,7 +983,7 @@ impl Explorer {
             Edit::View(v) => {
                 if self.question.view != v {
                     self.question.view = v;
-                    self.sort = None;
+                    self.sort = Some(DEFAULT_SORT);
                     self.item_filter = ItemType::All;
                     self.expanded = None;
                 }
@@ -989,7 +992,7 @@ impl Explorer {
             Edit::Undo => {
                 if let Some(old) = self.history.pop() {
                     self.question = old;
-                    self.sort = None;
+                    self.sort = Some(DEFAULT_SORT);
                     self.expanded = None;
                     if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
                         != before_subject
@@ -1191,7 +1194,7 @@ impl Explorer {
             self.item_filter = ItemType::All;
         }
         if q != self.question {
-            self.sort = None;
+            self.sort = Some(DEFAULT_SORT);
             self.expanded = None;
             if self.history.len() == 40 {
                 self.history.remove(0);
@@ -1225,7 +1228,7 @@ impl Explorer {
         }
         if self.current.as_ref() != Some(&self.question) {
             let q = self.question.clone();
-            self.sort = None;
+            self.sort = Some(DEFAULT_SORT);
             self.stop();
             let key = q.request(true).params;
             if self.suggestion_key.as_ref() != Some(&key) {
@@ -1563,11 +1566,9 @@ pub(super) fn sort_rows(rows: &mut [&Entry], sort: Sort) {
         SortColumn::Frequency => Some(row.games as f64),
     };
     rows.sort_by(|a, b| {
-        // Keep small samples below the ranked rates, as in sortRows/inlineRows in explorerStats.ts.
-        if matches!(sort.column, SortColumn::Top4 | SortColumn::Win) {
-            let confidence = (a.verdict == Verdict::Thin).cmp(&(b.verdict == Verdict::Thin));
-            if !confidence.is_eq() { return confidence; }
-        }
+        // Keep small samples below the ranked rates for every column, as in sortRows in explorerStats.ts.
+        let confidence = (a.verdict == Verdict::Thin).cmp(&(b.verdict == Verdict::Thin));
+        if !confidence.is_eq() { return confidence; }
         let primary = match (value(a), value(b)) {
             (Some(x), Some(y)) => if sort.ascending { x.total_cmp(&y) } else { y.total_cmp(&x) },
             (Some(_), None) => std::cmp::Ordering::Less,
@@ -1897,12 +1898,6 @@ where
         }
     }
     (choices.len() > 1).then_some(choices)
-}
-
-/// Low-sample rows stay inline when a group other than All is picked.
-/// Mirrors `inlineRows` in `src/full-app/tft/explorerStats.ts`.
-pub(super) fn inline_thin(kind: ItemType) -> bool {
-    kind != ItemType::All
 }
 
 /// Buttons for the item type filter: All plus each present group, or None when only one group is present.
@@ -2873,7 +2868,9 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
 
     let mut exp = Explorer::default();
     exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    assert_eq!(exp.sort, None);
+    let mut exp = Explorer::default();
+    exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Frequency, ascending: false }));
 
     // Change: most negative delta first, thin/blank always last; second click flips.
     exp.edit(Edit::Sort(SortColumn::Change));
@@ -2886,7 +2883,7 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     // Avg Place: lowest avg placement first; second click flips.
     exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert_eq!(exp.sort, Some(Sort { column: SortColumn::AvgPlace, ascending: true }));
-    assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "best_change", "mid", "worst"]);
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["best_change", "mid", "worst", "thin"]);
     exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
 
@@ -2904,19 +2901,19 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     assert_eq!(exp.sort, Some(Sort { column: SortColumn::Frequency, ascending: false }));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "best_change", "mid", "thin"]);
     exp.edit(Edit::Sort(SortColumn::Frequency));
-    assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "mid", "best_change", "worst"]);
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["mid", "best_change", "worst", "thin"]);
 
     // Changing the query resets sort back to default.
     exp.edit(Edit::Stars(0, 3));
-    assert_eq!(exp.sort, None);
+    assert_eq!(exp.sort, Some(DEFAULT_SORT));
     exp.edit(Edit::Sort(SortColumn::Frequency));
     assert!(exp.sort.is_some());
     exp.edit(Edit::View(View::Builds));
-    assert_eq!(exp.sort, None);
+    assert_eq!(exp.sort, Some(DEFAULT_SORT));
     exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert!(exp.sort.is_some());
     exp.edit(Edit::Undo);
-    assert_eq!(exp.sort, None);
+    assert_eq!(exp.sort, Some(DEFAULT_SORT));
 }
 
 #[test]
@@ -3115,8 +3112,6 @@ fn item_type_filter_groups_rows_and_resets_with_subject() {
         item_type_choices([artifact, "DA_Component_BFSword"], &catalog),
         None
     );
-    assert!(!inline_thin(ItemType::All));
-    assert!(inline_thin(ItemType::Artifacts));
 
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("a".into(), Some(2)));

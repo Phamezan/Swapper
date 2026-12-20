@@ -162,6 +162,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 
   function reset() {
     setTrail({ now: null, before: null });
+    setMinGames(10);
     setState(last => ({
       ...last,
       question: { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch },

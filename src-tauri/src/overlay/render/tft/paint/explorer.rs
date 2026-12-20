@@ -890,15 +890,14 @@ impl Canvas<'_> {
                     .patches
                     .first()
                     .map(|patch| format!("{}{}", patch.patch, patch.b_patch));
-                let current_label = current
-                    .map_or_else(|| "Current".to_owned(), |label| format!("Current ({label})"));
+                let current_label = current.unwrap_or_else(|| "Current".to_owned());
                 rows.push(FlyoutRow {
                     icon: None,
                     label: current_label,
                     action: Explore(Edit::Patch(None)),
                     selected: q.patch.is_none(),
                 });
-                for patch in s.patches.iter().skip(1) {
+                for patch in s.patches.iter().skip(1).take(1) {
                     rows.push(FlyoutRow {
                         icon: None,
                         label: format!("{}{}", patch.patch, patch.b_patch),
@@ -1246,7 +1245,6 @@ impl Canvas<'_> {
         }
         y += 36;
         let view_bottom = self.height - 6;
-        let inline_thin = stats::inline_thin(selected_type);
         let peak = list.iter().map(|row| row.games).max().unwrap_or(0);
         let expanded = p.stats.expanded.as_deref();
         let heights: Vec<i32> = list.iter().map(|row| stats::row_height(row, expanded)).collect();
@@ -1262,7 +1260,7 @@ impl Canvas<'_> {
                         Verdict::Worse => stats::WORSE_COLOR,
                         Verdict::Thin => MUTED,
                     };
-                    this.stat_row(row_y, *row, color, inline_thin, peak, r.games)?;
+                    this.stat_row(row_y, *row, color, peak, r.games)?;
                 }
                 row_y += *height;
             }
@@ -1456,7 +1454,7 @@ impl Canvas<'_> {
         self.button([RIGHT_X + RIGHT_W / 2 - 32, top+174, 64, 28], "Retry", Explore(Edit::Retry), false)
     }
 
-    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, mark_low_sample: bool, peak: u64, total_games: u64) -> Result<i32, String> {
+    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, peak: u64, total_games: u64) -> Result<i32, String> {
         let p = self.panel;
         let q = &p.stats.question;
         let id = &row.ids[0];
@@ -1565,7 +1563,7 @@ impl Canvas<'_> {
             };
             // Low-sample names keep their normal contrast; only confidence colour is dropped.
             let text_color = if unit { self.cost(id) } else { INK };
-            let low_sample = thin && mark_low_sample && view == View::Items;
+            let low_sample = thin;
             let secondary = if unit && !can_add_unit {
                 Some("5/5 units")
             } else if low_sample {
