@@ -244,6 +244,7 @@ export function Palette({ champions, pages, snapshot, onPickChampion, onPickPage
         aria-expanded
         aria-controls="palette-results"
         aria-activedescendant={results[active] ? `palette-${active}` : undefined}
+        onClear={() => { setQuery(""); input.current?.focus(); }}
         onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
           const step = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] }[event.key];
