@@ -2852,7 +2852,10 @@ fn replace_unit_keeps_equipment_and_remove_tracks_active_unit() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("a".into(), Some(2)));
     s.edit(Edit::AddItems(0, vec!["x".into()]));
+    let refined = Exclusion::Unit(UnitTerm::new("b".into(), Some(3), false));
+    s.edit(Edit::Exclude(refined.clone()));
     s.edit(Edit::ReplaceUnit(0, "b".into()));
+    assert_eq!(s.question.exclusions, [refined]);
     assert_eq!(s.question.units[0].id, "b");
     assert_eq!(s.question.units[0].items, ["x"]);
     assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));

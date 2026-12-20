@@ -177,6 +177,11 @@ test("exclusions cover units and items, including an item on one unit", () => {
   assert.deepEqual(conditions(itemOnUnit).at(-1), `unit_item_unique=!${KAYLE}-1&${GUINSOO}-3`);
   assert.equal(isNoise(itemOnUnit, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 3 }), true);
 
+  const build = item => isNoise(itemOnUnit, "builds", KAYLE, { kind: "build", unit: KAYLE, items: [GUINSOO, GUINSOO, item] });
+  assert.equal(build("DA_RedBuff"), false);
+  assert.equal(build(GUINSOO), true);
+  assert.deepEqual(exclusionsOf(dropHeld(itemOnUnit, KAYLE, 0)), []);
+
   const globalItem = excludeItem(ask(unitTerm(KAYLE)), GUINSOO);
   assert.deepEqual(conditions(globalItem), [`unit_unique=${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
   assert.equal(isNoise(globalItem, "items", KAYLE, { kind: "item", id: GUINSOO, copy: 1 }), true);
@@ -336,6 +341,8 @@ test("swapping a unit keeps stars, held items and the three-item filter", () => 
   const excluded = dropTerm(putTerm(putTerm(question, unitTerm("DA_Vi19", { not: true })), itemTerm("DA_RedBuff", true, KAYLE)), itemTerm("DA_RedBuff", true, KAYLE));
   const clean = replaceUnit(excluded, 0, "DA_Vi19");
   assert.ok(clean.terms.every(term => !term.not));
+  const refined = excludeUnit(question, "DA_Vi19", { at: 3, up: false });
+  assert.deepEqual(exclusionsOf(replaceUnit(refined, 0, "DA_Vi19")), exclusionsOf(refined));
 });
 
 test("item target resolves to a holder or any unit, and addItem routes there", () => {

@@ -304,13 +304,17 @@ export function isNoise(question: Question, view: View, subject: string, row: Ro
   }
   const held = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject)?.held ?? [];
   if (row.kind === "item") return row.copy <= held.filter(item => item === row.id).length || excludedItem(row.id);
-  if (row.kind === "build") return missingItems(row.items, held).length !== row.items.length - held.length
-    || row.items.some(excludedItem);
+  if (row.kind === "build") {
+    // Question::subjects in src-tauri/src/overlay/render/tft/stats.rs also checks only additional copies.
+    const missing = missingItems(row.items, held);
+    return missing.length !== row.items.length - held.length || missing.some(excludedItem);
+  }
   return false;
 }
 
-export const excludedUnit = (question: Question, id: string) =>
-  question.terms.some(term => term.kind === "unit" && term.not && term.id === id && !term.stars && term.itemCount === "any" && !term.held.length);
+const wholeUnit = (term: Term, id: string) =>
+  term.kind === "unit" && term.not && term.id === id && !term.stars && term.itemCount === "any" && !term.held.length;
+export const excludedUnit = (question: Question, id: string) => question.terms.some(term => wholeUnit(term, id));
 
 /** The items of a build the player does not hold yet. */
 export function missingItems(items: string[], held: string[]) {
@@ -443,12 +447,11 @@ export function replaceUnit(question: Question, index: number, id: string): Ques
   const old = units[index];
   if (!old || old.id === id) return question;
   if (units.some(term => term.id === id)) return question;
-  const next = old.id;
   return {
     ...question,
     terms: question.terms
       .map(term => term.kind === "unit" && !term.not && term.id === old.id ? { ...term, id } : term)
-      .filter(term => !(term.not && ((term.kind === "unit" && term.id === id) || (term.kind === "item" && term.on_unit === next)))),
+      .filter(term => !wholeUnit(term, id) && !(term.kind === "item" && term.not && term.on_unit === old.id)),
   };
 }
 
@@ -487,7 +490,10 @@ export function applyBuild(question: Question, unit: string, items: string[]): Q
 
 export function dropHeld(question: Question, unit: string, index: number, not = false): Question {
   const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.not === not && other.id === unit);
-  return term ? putTerm(question, { ...term, held: term.held.filter((_, i) => i !== index) }) : question;
+  if (!term || !term.held[index]) return question;
+  const next = putTerm(question, { ...term, held: term.held.filter((_, i) => i !== index) });
+  // Edit::RemoveItem in src-tauri/src/overlay/render/tft/stats.rs clears the now-stale extra-copy exclusion.
+  return not ? next : dropTerm(next, itemTerm(term.held[index], true, unit));
 }
 
 /** "Add filter" on a ledger row. Holders rows move the subject item onto that holder. */
