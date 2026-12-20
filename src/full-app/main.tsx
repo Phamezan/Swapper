@@ -259,29 +259,31 @@ function App() {
 
   const appQueryClient = useQueryClient();
   const tauri = isTauri();
+  // Event listeners mount before the event-driven queries so the first fetch cannot miss an event.
+  const [listenersReady, setListenersReady] = useState(!tauri);
   const stateQuery = useQuery({
     queryKey: ["get_state"],
     queryFn: () => invoke<AppState>("get_state"),
-    enabled: tauri,
+    enabled: tauri && listenersReady,
     staleTime: 0,
   });
   // The snapshot is refreshed by client health, phase changes, focus and game end events.
   const snapshotQuery = useQuery({
     queryKey: ["dashboard_snapshot", stateQuery.data?.activeId ?? null],
     queryFn: () => invoke<DashboardView>("dashboard_snapshot"),
-    enabled: tauri && Boolean(stateQuery.data?.activeId) && Boolean(stateQuery.data?.accounts.some(account => account.id === stateQuery.data?.activeId)) && stateQuery.data?.isSwitching !== true,
+    enabled: tauri && listenersReady && Boolean(stateQuery.data?.activeId) && Boolean(stateQuery.data?.accounts.some(account => account.id === stateQuery.data?.activeId)) && stateQuery.data?.isSwitching !== true,
     staleTime: 0,
   });
   const healthQuery = useQuery({
     queryKey: ["client_health"],
     queryFn: () => invoke<string>("client_health"),
-    enabled: tauri,
+    enabled: tauri && listenersReady,
     staleTime: 0,
   });
   const runningQuery = useQuery({
     queryKey: ["running_clients"],
     queryFn: () => invoke<RunningClients>("running_clients"),
-    enabled: tauri,
+    enabled: tauri && listenersReady,
     staleTime: 0,
   });
   const championsQuery = useQuery({
@@ -355,8 +357,13 @@ function App() {
   const activeIdRef = useRef<string | null>(null);
   const clientClosed = useRef<(target?: DockTarget) => boolean>(() => false);
   const freshness = dashboardFreshness(view, { clientHealth, error });
-  // League came up after a failed launch: the "didn't start" banner is stale.
-  useEffect(() => { if (clientHealth === "ok" && launchError) { setError(""); setLaunchError(false); } }, [clientHealth, launchError]);
+  // League came up after a failed launch: the "didn't start" banner is stale only on a real transition to ok.
+  const previousHealth = useRef(clientHealth);
+  useEffect(() => {
+    const previous = previousHealth.current;
+    previousHealth.current = clientHealth;
+    if (previous !== "ok" && clientHealth === "ok" && launchError) { setError(""); setLaunchError(false); }
+  }, [clientHealth, launchError]);
   const lastPhase = useRef("");
   function refresh() {
     if (!tauri) { setError("Open Swapper from the tray to connect to League."); return; }
@@ -392,8 +399,11 @@ function App() {
     const runningClients = isTauri() ? listen<RunningClients>("running_clients", ({ payload }) => appQueryClient.setQueryData(["running_clients"], payload)) : Promise.resolve(() => {});
     // A saved account's icon was refreshed: the picker shows it.
     const accountsChanged = isTauri() ? listen("accounts_changed", () => { void appQueryClient.invalidateQueries({ queryKey: ["get_state"] }); }) : Promise.resolve(() => {});
+    let live = true;
+    void Promise.all([stop, navigate, switches, health, runningClients, accountsChanged]).then(() => { if (live) setListenersReady(true); });
     if (isTauri()) void invoke("window_ready").catch(() => {});
     return () => {
+      live = false;
       window.removeEventListener("focus", focusRefresh);
       void navigate.then(unlisten => unlisten());
       void switches.then(stops => stops.forEach(unlisten => unlisten()));
