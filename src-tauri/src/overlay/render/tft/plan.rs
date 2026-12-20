@@ -270,7 +270,6 @@ pub(super) enum Action {
     Tool(super::tools::Edit),
     BuildItem(String, Vec<String>),
     Explore(super::stats::Edit),
-    FilterPage(usize),
     Fold,
     ToggleMini,
     Guide(bool),
@@ -329,7 +328,6 @@ pub(super) struct Panel {
     pub item_slot: Option<(u8, usize)>,
     pub reset_until: Option<std::time::Instant>,
     pub detail_from_teams: bool,
-    pub filter_page: usize,
     pub cost: Option<u8>,
     pub overview: bool,
     pub aug_overview: bool,
@@ -423,10 +421,6 @@ impl Panel {
         self.augment_state(source) == LoadState::Failed
     }
 
-    pub fn augment_loading(&self, source: Source) -> bool {
-        self.augment_state(source) == LoadState::Loading
-    }
-
     pub fn augment_unavailable(&self, source: Source) -> bool {
         self.augment_failed(source) && !self.augments.iter().any(|r| r.provider == source)
     }
@@ -506,6 +500,7 @@ impl Panel {
     /// Applies one log batch. Joining a match other than the last one empties the
     /// planner; `seen` (history) is only remembered, so a restart keeps the plan.
     /// Returns whether anything may have changed on screen.
+    #[cfg(test)]
     pub fn log_match(&mut self, seen: Option<&str>, joined: Option<&str>, stars: &[(String, u8)]) -> bool {
         self.log_match_at(seen, None, joined, None, stars)
     }
@@ -965,7 +960,6 @@ impl Panel {
                 let idx = self.stats.question.active;
                 self.act(Explore(super::stats::Edit::AddItems(idx, vec![item])), None, false);
             }
-            FilterPage(page) => self.filter_page = page,
             Explore(edit) => {
                 use super::stats::{Edit, Picker};
                 // Like ExplorerSearch in src/full-app/tft/TftExplorerQuestion.tsx, each rail
@@ -982,7 +976,6 @@ impl Panel {
                     self.query.clear();
                     self.offsets[self.tab as usize] = 0;
                 }
-                if matches!(edit, super::stats::Edit::Reset) { self.filter_page = 0; }
                 if matches!(
                     edit,
                     super::stats::Edit::Sort(_)

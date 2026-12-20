@@ -112,6 +112,7 @@ fn updated_entry(old: &HistoryEntry, tier: Option<String>, now: u64) -> HistoryE
     }
 }
 
+#[cfg(test)]
 pub(super) fn diff(
     history: &BTreeMap<String, HistoryEntry>,
     fresh: &[Comp],

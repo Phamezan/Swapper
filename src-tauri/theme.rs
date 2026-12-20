@@ -8,6 +8,7 @@ pub fn generate(css: &str) -> String {
         let value = css.lines().find_map(|line| line.trim().strip_prefix(&prefix))
             .and_then(|v| v.split_once(';')).unwrap_or_else(|| panic!("missing {prefix}")).0.trim();
         let name = key.replace('-', "_").to_uppercase();
+        out.push_str("#[allow(dead_code)]\n");
         if let Some(px) = value.strip_suffix("px") {
             out.push_str(&format!("pub const {name}: i32 = {};\n", px.parse::<i32>().unwrap()));
         } else {
