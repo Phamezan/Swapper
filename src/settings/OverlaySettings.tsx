@@ -56,7 +56,7 @@ export function OverlaySettings() {
       </div>)}
       <div className="setting-row">
         <div className="setting-copy"><label>Hold to show gold</label></div>
-        <Picker label="Overlay hotkey" ariaLabel="Hold to show gold" value={String(settings.goldHotkey)} disabled={busy || !settings.enabled || !settings.gold} onChange={value => void update({ goldHotkey: Number(value) })} options={HOTKEY_OPTIONS} />
+        <Picker label="Hold to show gold" value={String(settings.goldHotkey)} disabled={busy || !settings.enabled || !settings.gold} onChange={value => void update({ goldHotkey: Number(value) })} options={HOTKEY_OPTIONS} />
       </div>
       <p>Needs Borderless or Windowed mode. Exclusive Fullscreen is unsupported.</p>
       <p>Gold estimates held items only, not unspent gold or consumed or sold items. Skill hints need a cached build for your champion, role and rank: open a build in draft first. Champions with unusual ability ranks are omitted.</p>

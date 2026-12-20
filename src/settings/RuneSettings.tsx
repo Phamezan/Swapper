@@ -67,7 +67,7 @@ export function RuneSettings({
           <button className="info-button" aria-label="About the rune rank filter" aria-expanded={openInfo === "tier"} onClick={() => toggle("tier")}><Info size={13} /></button>
           {openInfo === "tier" && <p>Stats for this rank bracket from op.gg. Narrower brackets have fewer games.</p>}
         </div>
-        <Picker label="Use builds from" ariaLabel="Use builds from" value={runeTier} disabled={busy} onChange={onRuneTierChange} options={TIER_CHOICES} />
+        <Picker label="Use builds from" value={runeTier} disabled={busy} onChange={onRuneTierChange} options={TIER_CHOICES} />
       </div>
     </>
   );
