@@ -15,8 +15,8 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, itemGroup, itemTerm, levelChoices, levelFromValue, levelTerm, levelValue, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
-  replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitsAnswerFor, viewsFor,
+  addItem, addUnit, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, itemGroup, itemTerm, levelChoices, levelFromValue, ladderTerm, levelValue, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, undoQuestion, unitsAnswerFor, viewsFor,
   type Hit, type ItemTarget, type ItemTerm, type ItemType, type LevelTerm, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
 import { MIN_GAMES, summarize } from "./explorerStats";
@@ -138,7 +138,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const [itemType, setItemType] = useState<ItemType>("All");
   const [minGames, setMinGames] = useState(10);
   const { question, focus, history } = state;
-  const subject = focus ? question.terms.find(term => term.kind === focus.kind && term.id === focus.id) : undefined;
+  const subject = focus ? question.terms.find(term => !term.not && term.kind === focus.kind && term.id === focus.id) : undefined;
   const views = viewsFor(subject);
   const view = views.includes(state.view) ? state.view : views[0];
   const { answer, pending, failure, busy, slow, retry } = useExplorer(question, view, subject?.id ?? "");
@@ -154,7 +154,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       let nextTarget = target === undefined || target === "keep" ? last.target : target;
       const nextTargetId = nextTarget?.kind === "unit" ? nextTarget.id : null;
       if (nextTargetId != null && !next.terms.some(term => term.kind === "unit" && !term.not && term.id === nextTargetId)) nextTarget = null;
-      const nextViews = viewsFor(active ? next.terms.find(term => term.kind === active.kind && term.id === active.id) : undefined);
+      const nextViews = viewsFor(active ? next.terms.find(term => !term.not && term.kind === active.kind && term.id === active.id) : undefined);
       let nextView = last.view;
       if (moved && nextView !== "teams") nextView = nextViews[0] ?? "units";
       if (!nextViews.includes(nextView)) nextView = nextViews[0] ?? "units";
@@ -169,7 +169,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
       if (!undone) return last;
       const next = undone.question;
       const active = isPicked(next.terms, last.focus) ?? fallbackFocus(next);
-      const nextViews = viewsFor(active ? next.terms.find(term => term.kind === active.kind && term.id === active.id) : undefined);
+      const nextViews = viewsFor(active ? next.terms.find(term => !term.not && term.kind === active.kind && term.id === active.id) : undefined);
       const lastTargetId = last.target?.kind === "unit" ? last.target.id : null;
       const target = lastTargetId != null && !next.terms.some(term => term.kind === "unit" && !term.not && term.id === lastTargetId) ? null : last.target;
       return { ...last, question: next, focus: active, target, history: undone.history, view: nextViews.includes(last.view) ? last.view : nextViews[0] ?? "units" };
@@ -187,10 +187,9 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 
   function add(hit: Hit) {
     if (hit.kind === "unit") {
-      return change(addUnit(question, hit.id, hit.stars), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
+      return change(addUnit(question, hit.id, hit.stars, hit.up), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
     }
-    if (hit.kind === "trait") return change(putTerm(question, traitTerm(hit.id, hit.at)));
-    if (hit.kind === "level") return change(putTerm(question, levelTerm(hit.at)));
+    if (hit.kind !== "item") return change(putTerm(question, ladderTerm(hit)));
     const target = hitItemTarget(hit) ?? { kind: "any" };
     if (target.kind === "unit") return change(addItem(question, hit.id, target), target);
     return change(addItem(question, hit.id, target), { kind: "item", id: hit.id });
@@ -240,7 +239,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const subjectKey = subjectTerm ? termKey(subjectTerm) : "";
   const filterTerms = positives.filter(term => termKey(term) !== subjectKey);
   const positiveUnits = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
-  const levelFilter = question.terms.find((term): term is LevelTerm => term.kind === "level");
+  const levelFilter = question.terms.find((term): term is LevelTerm => term.kind === "level" && !term.not);
 
   const unitsAnswer = unitsAnswerFor(question, view === "units" ? answer : null, unitsCache?.answer ?? null);
   const familyChoices = (() => {
@@ -367,7 +366,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
               onSelect={term.kind === "unit" || term.kind === "item" ? () => change(question, { kind: term.kind as Focus["kind"], id: term.id }) : undefined}
               onChange={change} />;
           })}</div>}
-          <ExplorerSearch assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onPick={add} />
+          <ExplorerSearch assets={assets} question={question} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onPick={add} />
         </section>
 
         <ExclusionsPanel question={question} assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onChange={change} />

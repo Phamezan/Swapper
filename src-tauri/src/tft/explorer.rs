@@ -17,7 +17,8 @@ const PATCH_LIST: &str = "https://api-hc.metatft.com/tft-stat-api/games?days=7";
 /// MetaTFT adds games all day. Half an hour keeps a session's answers comparable and its requests few.
 const TTL: u64 = 30 * 60;
 const MAX_ANSWERS: usize = 120;
-const MAX_PARAMS: usize = 40;
+// Five units and six excluded loadouts can each have four conditions.
+const MAX_PARAMS: usize = 64;
 const VIEWS: [&str; 6] = ["total", "items", "units_unique", "traits", "level", "rank"];
 const UNIT_VIEWS: [&str; 3] = ["unit_builds", "unit_items_unique", "item_units_unique"];
 /// No augment key on purpose: Riot does not allow augment win rates or placements, not even as a filter.
@@ -96,6 +97,15 @@ fn is_b_patch_version(value: &str) -> bool {
     value.is_empty() || (value.len() == 1 && value.bytes().all(|byte| byte.is_ascii_lowercase()))
 }
 
+// MetaTFT's negated AND groups are only needed for a unit with named items.
+// Keep the inner keys as tightly restricted as the top-level allowlist.
+fn is_loadout_key(key: &str) -> bool {
+    let Some((group, rest)) = key.strip_prefix("sf[").and_then(|s| s.split_once("][!and][")) else { return false };
+    let Some((index, field)) = rest.split_once("][") else { return false };
+    matches!(group.as_bytes(), [b'0'..=b'5']) && matches!(index.as_bytes(), [b'0'..=b'3'])
+        && matches!(field, "unit_item_unique]" | "unit_tier_numitems_unique]")
+}
+
 fn url(request: &Request) -> Result<String, Failure> {
     let known = VIEWS.contains(&request.path.as_str())
         || request.path.split_once('/').is_some_and(|(view, id)| UNIT_VIEWS.contains(&view) && is_id(id));
@@ -105,7 +115,7 @@ fn url(request: &Request) -> Result<String, Failure> {
         && patch_count <= 1
         && b_patch_count <= 1
         && request.params.iter().all(|(key, value)| {
-            PARAMS.contains(&key.as_str()) && (key == "b_patch" || is_value(value))
+            (PARAMS.contains(&key.as_str()) || is_loadout_key(key)) && (key == "b_patch" || is_value(value))
         });
     if !known || !allowed {
         return Err(Failure::Invalid);
@@ -304,6 +314,15 @@ mod tests {
             PatchInfo { patch: "19.1".into(), b_patch: "c".into() },
         ]);
         assert_eq!(parse_patches(br#"{"patch":{}}"#), Err(Failure::Changed));
+    }
+
+    #[test]
+    fn grouped_loadout_url_only_allows_unit_conditions() {
+        let query = request("total", &[("sf[0][!and][0][unit_item_unique]", "U-1&I-1")]);
+        assert!(url(&query).unwrap().ends_with("&sf[0][!and][0][unit_item_unique]=U-1%26I-1"));
+        for key in ["sf[0][!and][1][augment]", "sf[6][!and][0][unit_item_unique]", "sf[0][!and][0][unit_item_unique]&x"] {
+            assert_eq!(url(&request("total", &[(key, "x")])), Err(Failure::Invalid));
+        }
     }
 
     #[test]

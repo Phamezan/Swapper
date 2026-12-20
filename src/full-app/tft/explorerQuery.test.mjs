@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  allowsExclusion, changeExclusionHolder, exclusionFor, ladderTerm,
   addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelChoices, levelFromValue, levelTerm, levelValue, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
@@ -91,8 +92,48 @@ test("clicking a step goes from exact to or more to any", () => {
   assert.deepEqual([exact, more, nextStep(more, 2), nextStep(more, 3)], [{ at: 2, up: false }, { at: 2, up: true }, null, { at: 3, up: false }]);
 });
 
-test("boards without something leave its other conditions out", () => {
-  assert.deepEqual(conditions(ask(unitTerm(KAYLE, { not: true, full: true, held: [GUINSOO] }), itemTerm(GUINSOO, true))), [`unit_unique=!${KAYLE}-1`, `item_unique=!${GUINSOO}-1`]);
+test("exclude searches keep breakpoint, level and star scopes", () => {
+  const hit = text => searchTerms(text, assets, null)[0];
+  const negative = text => exclusionFor(hit(text));
+  assert.deepEqual(conditions(ask(negative("4 jaz"), negative("level 8+"))), ["trait=!DA_Jazz19_3", "level=!8,9,10,11"]);
+  assert.deepEqual(conditions(ask(negative("3+ jaz"))), ["trait=!DA_Jazz19_2,DA_Jazz19_3,DA_Jazz19_4,DA_Jazz19_5,DA_Jazz19_6,DA_Jazz19_7,DA_Jazz19_8"]);
+  assert.deepEqual(conditions(ask(ladderTerm(hit("level 7+")))), ["level=7,8,9,10,11"]);
+  const q = putTerm(putTerm(ask(negative("4 jaz")), negative("3 jaz")), ladderTerm(hit("2 jaz")));
+  assert.equal(q.terms.length, 3);
+  assert.deepEqual(conditions(clearExclusions(q)), ["trait=DA_Jazz19_1"]);
+  assert.equal(allowsExclusion(q, negative("2 jaz")), false);
+  assert.equal(allowsExclusion(q, negative("4 jaz")), false);
+  assert.deepEqual(conditions(ask(negative("Braum 3"))), ["unit_tier_numitems_unique=!DA_Braum19-1_3_.*"]);
+  assert.equal(isNoise(ask(negative("Braum 3")), "units", "", { kind: "unit", id: "DA_Braum19", copy: 1 }), false);
+  assert.deepEqual(conditions(excludeRow(emptyQuestion, "levels", "", { kind: "level", at: 8 })), ["level=!8"]);
+  assert.deepEqual(conditions(excludeRow(emptyQuestion, "traits", "", { kind: "trait", id: "DA_Jazz19", at: 3 })), ["trait=!DA_Jazz19_3"]);
+});
+
+test("a refined unit excludes only the specified loadout, grouping multiple conditions", () => {
+  const one = holdItem(excludeUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO, true);
+  assert.deepEqual(conditions(one), [`unit_item_unique=!${KAYLE}-1&${GUINSOO}-1`]);
+  const two = holdItem(one, KAYLE, GUINSOO, true);
+  const full = putTerm(two, { ...two.terms[0], full: true });
+  assert.deepEqual(conditions(full), [
+    `sf[0][!and][0][unit_tier_numitems_unique]=${KAYLE}-1_.*_3`,
+    `sf[0][!and][1][unit_item_unique]=${KAYLE}-1&${GUINSOO}-2`,
+  ]);
+  assert.equal(new URL(siteUrl(full, "units")).searchParams.get("sf[0][!and][1][unit_item_unique]"), `${KAYLE}-1&${GUINSOO}-2`);
+  assert.deepEqual(conditions(dropHeld(one, KAYLE, 0, true)), [`unit_unique=!${KAYLE}-1`]);
+});
+
+test("item searches and editable exclusions cover every selected unit and the board", () => {
+  const holders = [KAYLE, "DA_Draven19"];
+  const hits = searchTerms("jg", assets, KAYLE, 12, holders).filter(h => h.id === "DA_JeweledGauntlet");
+  assert.deepEqual(hits.map(h => h.on), [...holders, null]);
+  const base = addUnit(addUnit(emptyQuestion, KAYLE), holders[1]);
+  let q = excludeItem(base, GUINSOO);
+  for (const id of [...holders, null]) {
+    q = changeExclusionHolder(q, exclusionsOf(q)[0], id);
+    assert.equal(conditions(q).at(-1), id ? `unit_item_unique=!${id}-1&${GUINSOO}-1` : `item_unique=!${GUINSOO}-1`);
+    assert.equal(exclusionsOf(q).length, 1);
+  }
+  assert.equal(changeExclusionHolder(q, exclusionsOf(q)[0], null), q);
 });
 
 test("only the first unit starts with three items and defaults to two stars, and adding it again keeps what was set", () => {

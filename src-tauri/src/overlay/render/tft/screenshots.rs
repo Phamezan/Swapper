@@ -322,21 +322,58 @@ fn render_overlay_screenshots() {
         shot(&out, file, &mut r, &p, &mut input, game, false, false);
         assert!(input.picker_hits.is_some());
     }
+    // Exercise real picker actions as well as the request they produce.
+    let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
+    p.act(exclude.clone(), None, false);
+    p.query = "4 jaz".into();
+    shot(&out, "overlay-stats-jazz", &mut r, &p, &mut input, game, false, false);
+    let pick = input.hits[input.picker_hits.unwrap().start].1.clone();
+    p.act(pick, None, false);
+    assert!(p.stats.question.request(true).params.contains(&("trait".into(), "!DA_Jazz19_3".into())));
+    p.act(exclude.clone(), None, false);
+    p.query = "jg".into();
+    present(&mut r, &p, &mut input, game).unwrap();
+    let first = input.picker_hits.unwrap().start;
+    for (offset, expected) in [Some("DA_Kayle19"), Some("DA_Taric19"), None].into_iter().enumerate() {
+        let Action::Explore(stats::Edit::Exclude(stats::Exclusion::Item(_, owner))) = &input.hits[first + offset].1 else { panic!("missing item target") };
+        assert_eq!(owner.as_deref(), expected);
+    }
+    p.act(input.hits[first + 1].1.clone(), None, false);
+    p.stats.edit(stats::Edit::Pick(stats::Picker::ExclusionHolder(1)));
+    shot(&out, "overlay-stats-scope", &mut r, &p, &mut input, game, false, false);
+    let any = Action::Explore(stats::Edit::ExclusionHolder(1, None));
+    assert!(input.hits.iter().any(|(_, a)| *a == any));
+    p.act(any, None, false);
+    assert!(p.stats.question.request(true).params.contains(&("item_unique".into(), "!DA_JeweledGauntlet-1".into())));
+    p.stats.edit(stats::Edit::ClearExclusions);
+    p.act(exclude.clone(), None, false);
+    p.query = "braum 3".into();
+    present(&mut r, &p, &mut input, game).unwrap();
+    p.act(input.hits[input.picker_hits.unwrap().start].1.clone(), None, false);
+    assert!(p.stats.question.request(true).params.contains(&("unit_tier_numitems_unique".into(), "!DA_Braum19-1_3_.*".into())));
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::ExcludedItem(0))), None, false);
+    p.query = "warmog".into();
+    present(&mut r, &p, &mut input, game).unwrap();
+    p.act(input.hits[input.picker_hits.unwrap().start].1.clone(), None, false);
+    let params = p.stats.question.request(true).params;
+    assert!(params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "DA_Braum19-1_3_.*".into())));
+    assert!(params.contains(&("sf[0][!and][1][unit_item_unique]".into(), "DA_Braum19-1&DA_WarmogsArmor-1".into())));
+    shot(&out, "overlay-stats-braum", &mut r, &p, &mut input, game, false, false);
+    p.stats.edit(stats::Edit::ClearExclusions);
     for id in ["DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
         p.stats.edit(stats::Edit::AddUnit(id.into(), None));
     }
     p.stats.edit(stats::Edit::AddLevel(8));
     for id in ["DA_Graves19", "DA_Zac19", "DA_Vayne19", "DA_Renekton19", "DA_Alune19"] {
-        p.stats.edit(stats::Edit::Exclude(id.into(), true, None));
+        p.stats.edit(stats::Edit::Exclude(stats::Exclusion::Unit(stats::UnitTerm::new(id.into(), None, false))));
     }
     present(&mut r, &p, &mut input, game).unwrap();
     let height = layout(game, &p).height;
     let rail = input.hits.iter().find(|(_, a)| matches!(a, Action::RailScroll(_))).unwrap().0;
-    let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
     assert!(input.hits.iter().all(|(b, _)| b[1] + b[3] <= height));
     assert!(!input.hits.iter().any(|(_, a)| *a == exclude));
     let offset = p.offsets[p.tab as usize];
-    assert!(input.scroll_at(&mut p, rail[0] + 5, rail[1] + 20, 10));
+    assert!(input.scroll_at(&mut p, rail[0] + 5, rail[1] + 20, 40));
     assert_eq!(p.offsets[p.tab as usize], offset);
     shot(&out, "overlay-stats-rail", &mut r, &p, &mut input, game, false, false);
     let field = input.hits.iter().find(|(_, a)| *a == exclude).unwrap().0;

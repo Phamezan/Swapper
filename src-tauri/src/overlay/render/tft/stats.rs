@@ -181,7 +181,7 @@ pub(super) fn is_required_term(q: &Question, id: &str, is_unit: bool) -> bool {
 
 fn drop_unit_exclusions(q: &mut Question, unit_id: &str) {
     q.exclusions
-        .retain(|e| e.on_unit.as_deref() != Some(unit_id));
+        .retain(|e| e.on_unit() != Some(unit_id));
 }
 
 pub(super) const MAX_UNITS: usize = 5;
@@ -251,17 +251,77 @@ impl UnitTerm {
         }
     }
 
+    // Mirrors termParams in src/full-app/tft/explorerQuery.ts. Negate the whole
+    // loadout, never its individual predicates (which would also remove partial matches).
+    fn params(&self, out: &mut Vec<(String, String)>, group: Option<&mut usize>) {
+        let start = out.len();
+        let unit = format!("{}-1", self.id);
+        if self.stars.is_none() && !self.full && self.items.is_empty() {
+            out.push(("unit_unique".into(), unit.clone()));
+        } else if group.is_none() || self.stars.is_some() || self.full {
+            let slots = if self.full { "3" } else { ".*" };
+            let tiers = match self.stars {
+                Some(step) => steps_upto(step, MAX_STARS).iter()
+                    .map(|star| format!("{unit}_{star}_{slots}")).collect::<Vec<_>>().join(","),
+                None => format!("{unit}_.*_{slots}"),
+            };
+            out.push(("unit_tier_numitems_unique".into(), tiers));
+        }
+        for (i, id) in self.items.iter().enumerate() {
+            if !self.items[..i].contains(id) {
+                out.push(("unit_item_unique".into(), format!("{unit}&{id}-{}", self.copies(id))));
+            }
+        }
+        if let Some(group) = group {
+            if out.len() == start + 1 {
+                out[start].1.insert(0, '!');
+            } else {
+                for (i, (key, _)) in out[start..].iter_mut().enumerate() {
+                    *key = format!("sf[{group}][!and][{i}][{key}]");
+                }
+                *group += 1;
+            }
+        }
+    }
+
     pub fn copies(&self, id: &str) -> usize {
         self.items.iter().filter(|s| s.as_str() == id).count()
     }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(super) struct Exclusion {
-    pub id: String,
-    pub is_unit: bool,
-    /// When excluding an item, which unit it is excluded from.
-    pub on_unit: Option<String>,
+pub(super) enum Exclusion {
+    Unit(UnitTerm),
+    Item(String, Option<String>),
+    Trait(String, Option<Step>),
+    Level(Step),
+}
+
+impl Exclusion {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Unit(u) => &u.id,
+            Self::Item(id, _) | Self::Trait(id, _) => id,
+            Self::Level(_) => "level",
+        }
+    }
+
+    fn on_unit(&self) -> Option<&str> {
+        if let Self::Item(_, owner) = self { owner.as_deref() } else { None }
+    }
+
+    fn whole_unit(&self, id: &str) -> bool {
+        matches!(self, Self::Unit(u) if u.id == id && u.stars.is_none() && !u.full && u.items.is_empty())
+    }
+}
+
+fn trait_value(id: &str, step: Option<Step>) -> String {
+    steps_upto(step.unwrap_or(Step { at: 1, up: true }), BREAKPOINTS_CAP)
+        .iter().map(|n| format!("{id}_{n}")).collect::<Vec<_>>().join(",")
+}
+
+fn level_value(step: Step) -> String {
+    steps_upto(step, MAX_LEVEL).iter().map(u8::to_string).collect::<Vec<_>>().join(",")
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -269,6 +329,8 @@ pub(super) enum Picker {
     Add,
     ReplaceUnit(usize),
     Item(usize),
+    ExcludedItem(usize),
+    ExclusionHolder(usize),
     Filter,
     Patch,
     Days,
@@ -334,6 +396,7 @@ pub(super) enum Edit {
     Pick(Picker),
     Sort(SortColumn),
     AddUnit(String, Option<u8>),
+    AddUnitRange(String, Option<u8>),
     ReplaceUnit(usize, String),
     FocusUnit(usize),
     RemoveUnit(usize),
@@ -351,7 +414,7 @@ pub(super) enum Edit {
     RemoveItem(usize, usize),
     AddItems(usize, Vec<String>),
     /// The breakpoint number, counted from 1; `None` is any level.
-    AddTrait(String, Option<u8>),
+    AddTrait(String, Option<Step>),
     RemoveTrait(usize),
     /// A level query, as in `levelTerm` in `src/full-app/tft/explorerQuery.ts`.
     AddLevel(u8),
@@ -363,8 +426,9 @@ pub(super) enum Edit {
     AddBoardItem(String),
     RemoveBoardItem(usize),
     AssignBoardItemsToUnit(String),
-    /// `is_unit` excludes a champion; otherwise `on_unit` scopes an item exclusion to that holder.
-    Exclude(String, bool, Option<String>),
+    Exclude(Exclusion),
+    ExclusionHolder(usize, Option<String>),
+    RefineUnit(usize, UnitTerm),
     ClearExclusion(usize),
     ClearExclusions,
     /// Clears Filter #2 conditions: extra units, traits, level and non-subject board items.
@@ -382,7 +446,7 @@ pub(super) struct Question {
     pub active: usize,
     pub board_items: Vec<String>,
     /// Trait id and breakpoint, as in [`Edit::AddTrait`].
-    pub traits: Vec<(String, Option<u8>)>,
+    pub traits: Vec<(String, Option<Step>)>,
     /// Board level term; there is one at most, as `putTerm` replaces the `level` term.
     pub level: Option<Step>,
     pub exclusions: Vec<Exclusion>,
@@ -420,7 +484,7 @@ impl Question {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.units.is_empty() && self.board_items.is_empty() && self.traits.is_empty() && self.level.is_none()
+        self.units.is_empty() && self.board_items.is_empty() && self.traits.is_empty() && self.level.is_none() && self.exclusions.is_empty()
     }
 
     pub fn active_unit(&self) -> Option<&UnitTerm> {
@@ -433,6 +497,23 @@ impl Question {
 
     pub fn has_holders(&self) -> bool {
         self.units.is_empty() && !self.board_items.is_empty()
+    }
+
+    // Mirrors allowsExclusion in src/full-app/tft/explorerQuery.ts.
+    pub fn allows_exclusion(&self, ex: &Exclusion) -> bool {
+        let covers = |excluded: Step, required: Step| {
+            if excluded.up { required.at >= excluded.at } else { !required.up && required.at == excluded.at }
+        };
+        !self.exclusions.contains(ex) && match ex {
+            Exclusion::Unit(u) => !self.exclusions.iter().any(|e| matches!(e, Exclusion::Unit(other) if other.id == u.id))
+                && !self.units.iter().any(|other| other.id == u.id
+                    && u.stars.is_none_or(|step| other.stars.is_some_and(|s| covers(step, s)))),
+            Exclusion::Item(id, None) => !is_required_term(self, id, false),
+            Exclusion::Item(_, Some(_)) => true,
+            Exclusion::Trait(id, step) => !self.traits.iter().any(|(t, required)| t == id
+                && step.is_none_or(|s| required.is_some_and(|r| covers(s, r)))),
+            Exclusion::Level(step) => !self.level.is_some_and(|s| covers(*step, s)),
+        }
     }
 
     pub fn request(&self, total: bool) -> Request {
@@ -468,63 +549,28 @@ impl Question {
             params.push(("b_patch".into(), p.b_patch.clone()));
         }
         for u in &self.units {
-            let unit = format!("{}-1", u.id);
-            if u.stars.is_none() && !u.full && u.items.is_empty() {
-                params.push(("unit_unique".into(), unit));
-            } else {
-                let slots = if u.full { "3" } else { ".*" };
-                let tiers = match u.stars {
-                    Some(step) => steps_upto(step, MAX_STARS)
-                        .into_iter()
-                        .map(|star| format!("{unit}_{star}_{slots}"))
-                        .collect::<Vec<_>>()
-                        .join(","),
-                    None => format!("{unit}_.*_{slots}"),
-                };
-                params.push(("unit_tier_numitems_unique".into(), tiers));
-                for (i, id) in u.items.iter().enumerate() {
-                    if !u.items[..i].contains(id) {
-                        params.push((
-                            "unit_item_unique".into(),
-                            format!("{unit}&{id}-{}", u.copies(id)),
-                        ));
-                    }
-                }
-            }
+            u.params(&mut params, None);
         }
         for id in &self.board_items {
             params.push(("item_unique".into(), format!("{id}-1")));
         }
-        for (id, at) in &self.traits {
-            let levels = at.map_or(1..=BREAKPOINTS_CAP, |at| at..=at)
-                .map(|lvl| format!("{id}_{lvl}"))
-                .collect::<Vec<_>>()
-                .join(",");
-            params.push(("trait".into(), levels));
+        for (id, step) in &self.traits {
+            params.push(("trait".into(), trait_value(id, *step)));
         }
         if let Some(step) = self.level {
-            let levels = steps_upto(step, MAX_LEVEL)
-                .into_iter()
-                .map(|lvl| lvl.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            params.push(("level".into(), levels));
+            params.push(("level".into(), level_value(step)));
         }
+        let mut group = 0;
         for ex in &self.exclusions {
-            if ex.is_unit {
-                params.push(("unit_unique".into(), format!("!{}-1", ex.id)));
-            } else if let Some(owner) = &ex.on_unit {
-                let held = self
-                    .units
-                    .iter()
-                    .find(|u| u.id == *owner)
-                    .map_or(0, |u| u.copies(&ex.id));
-                params.push((
-                    "unit_item_unique".into(),
-                    format!("!{owner}-1&{}-{}", ex.id, held + 1),
-                ));
-            } else {
-                params.push(("item_unique".into(), format!("!{}-1", ex.id)));
+            match ex {
+                Exclusion::Unit(u) => u.params(&mut params, Some(&mut group)),
+                Exclusion::Trait(id, step) => params.push(("trait".into(), format!("!{}", trait_value(id, *step)))),
+                Exclusion::Level(step) => params.push(("level".into(), format!("!{}", level_value(*step)))),
+                Exclusion::Item(id, Some(owner)) => {
+                    let held = self.units.iter().find(|u| u.id == *owner).map_or(0, |u| u.copies(id));
+                    params.push(("unit_item_unique".into(), format!("!{owner}-1&{id}-{}", held + 1)));
+                }
+                Exclusion::Item(id, None) => params.push(("item_unique".into(), format!("!{id}-1"))),
             }
         }
         Request { path, params }
@@ -532,12 +578,12 @@ impl Question {
 
     pub(super) fn subjects(&self, key: &str) -> Option<(Vec<String>, usize)> {
         let active = self.active_unit();
-        let excluded_unit = |id: &str| self.exclusions.iter().any(|e| e.is_unit && e.id == id);
+        let excluded_unit = |id: &str| self.exclusions.iter().any(|e| e.whole_unit(id));
         let excluded_item = |id: &str| {
             let owner = active.map(|u| u.id.as_str());
             self.exclusions
                 .iter()
-                .any(|e| !e.is_unit && e.id == id && e.on_unit.as_deref() == owner)
+                .any(|e| matches!(e, Exclusion::Item(item, on) if item == id && (on.is_none() || on.as_deref() == owner)))
         };
         // Mirrors `rowSubject` in `src/full-app/tft/explorerQuery.ts`.
         if self.view == View::Traits {
@@ -665,6 +711,7 @@ impl Explorer {
             self.picker = None;
             self.target = None;
         }
+        let range = matches!(edit, Edit::AddUnitRange(..));
         match edit {
             Edit::Target(target) => {
                 if let ItemTarget::Unit(i) = target {
@@ -710,10 +757,10 @@ impl Explorer {
                 });
                 return;
             }
-            Edit::AddUnit(id, stars) => {
+            Edit::AddUnit(id, stars) | Edit::AddUnitRange(id, stars) => {
                 if let Some(pos) = q.units.iter().position(|u| u.id == id) {
                     if let Some(s) = stars {
-                        q.units[pos].stars = Some(Step::exact(s));
+                        q.units[pos].stars = Some(Step { at: s, up: range });
                     }
                     q.active = pos;
                 } else if q.units.len() < MAX_UNITS {
@@ -723,8 +770,10 @@ impl Explorer {
                     } else {
                         stars
                     };
-                    q.units.push(UnitTerm::new(id.clone(), default_stars, first));
-                    q.exclusions.retain(|e| !(e.is_unit && e.id == id));
+                    let mut u = UnitTerm::new(id.clone(), default_stars, first);
+                    if let Some(stars) = &mut u.stars { stars.up = range; }
+                    q.units.push(u);
+                    q.exclusions.retain(|e| !e.whole_unit(&id));
                     if first {
                         q.active = 0;
                         q.view = View::Items;
@@ -741,8 +790,8 @@ impl Explorer {
                 }
                 let old_id = q.units[idx].id.clone();
                 q.exclusions.retain(|e| {
-                    !(e.is_unit && e.id == id)
-                        && e.on_unit.as_deref() != Some(old_id.as_str())
+                    !e.whole_unit(&id)
+                        && e.on_unit() != Some(old_id.as_str())
                 });
                 // Keep star level, three-item filter and held items, as `replaceUnit` in explorerQuery.ts does.
                 q.units[idx].id = id;
@@ -892,19 +941,23 @@ impl Explorer {
                     q.level = None;
                 }
             }
-            Edit::Exclude(id, is_unit, on_unit) => {
-                let on_unit = if is_unit {
-                    None
-                } else {
-                    on_unit.or_else(|| q.active_unit().map(|u| u.id.clone()))
-                };
-                let unscoped = is_unit || on_unit.is_none();
-                if !(is_required_term(&q, &id, is_unit) && unscoped)
-                    && q.exclusions.len() < MAX_EXCLUSIONS
-                {
-                    let ex = Exclusion { id, is_unit, on_unit };
-                    if !q.exclusions.contains(&ex) {
-                        q.exclusions.push(ex);
+            Edit::Exclude(ex) => {
+                if q.exclusions.len() < MAX_EXCLUSIONS && q.allows_exclusion(&ex) {
+                    q.exclusions.push(ex);
+                }
+            }
+            // Mirrors changeExclusionHolder in src/full-app/tft/explorerQuery.ts.
+            Edit::ExclusionHolder(i, owner) => {
+                let Some(Exclusion::Item(id, _)) = q.exclusions.get(i) else { return };
+                let ex = Exclusion::Item(id.clone(), owner);
+                if q.allows_exclusion(&ex) {
+                    q.exclusions[i] = ex;
+                }
+            }
+            Edit::RefineUnit(i, unit) => {
+                if let Some(Exclusion::Unit(old)) = q.exclusions.get_mut(i) {
+                    if old.id == unit.id && unit.items.len() <= MAX_ITEMS {
+                        *old = unit;
                     }
                 }
             }
@@ -918,7 +971,7 @@ impl Explorer {
                 let unit_id = u.id.clone();
                 let item_id = u.items.remove(item_idx);
                 q.exclusions
-                    .retain(|e| !(!e.is_unit && e.id == item_id && e.on_unit.as_deref() == Some(unit_id.as_str())));
+                    .retain(|e| !(e.id() == item_id && e.on_unit() == Some(unit_id.as_str())));
             }
             Edit::AddItems(unit_idx, ids) => {
                 let Some(u) = q.units.get_mut(unit_idx) else {
@@ -931,7 +984,7 @@ impl Explorer {
                     }
                     u.items.push(id.clone());
                     q.exclusions
-                        .retain(|e| !(!e.is_unit && e.id == id && e.on_unit.as_deref() == Some(unit_id.as_str())));
+                        .retain(|e| !(e.id() == id && e.on_unit() == Some(unit_id.as_str())));
                 }
                 if unit_idx == q.active
                     && q.units[unit_idx].items.len() == MAX_ITEMS
@@ -973,7 +1026,7 @@ impl Explorer {
                 q.level = None;
             }
             Edit::AddBoardItem(id) => {
-                q.exclusions.retain(|e| e.is_unit || e.on_unit.is_some() || e.id != id);
+                q.exclusions.retain(|e| !matches!(e, Exclusion::Item(item, None) if item == &id));
                 if !q.board_items.contains(&id) {
                     q.board_items.push(id);
                 }
@@ -1035,7 +1088,7 @@ impl Explorer {
             return;
         }
         let mut excluded: Vec<String> = self.question.units.iter().map(|u| u.id.clone()).collect();
-        excluded.extend(self.question.exclusions.iter().map(|e| e.id.clone()));
+        excluded.extend(self.question.exclusions.iter().map(|e| e.id().to_owned()));
         self.suggestions = suggested_filters(&rows, &excluded, 3);
         self.suggestion_key = Some(self.question.request(true).params);
     }
@@ -1485,6 +1538,32 @@ pub(super) struct SearchHit {
     pub at: Option<u8>,
 }
 
+impl SearchHit {
+    pub fn label(&self, up: bool) -> String {
+        match (self.kind, self.at) {
+            (SearchKind::Unit, Some(n)) => format!("{} {n}{}★", self.name, if up { "+" } else { "" }),
+            (SearchKind::Trait, Some(_)) if up => self.name.replacen(' ', "+ ", 1),
+            (SearchKind::Level, _) if up => format!("{}+", self.name),
+            _ => self.name.clone(),
+        }
+    }
+
+    // Mirrors exclusionFor in src/full-app/tft/explorerQuery.ts.
+    pub fn exclusion(&self, up: bool, owner: Option<String>) -> Exclusion {
+        let step = self.at.map(|at| Step { at, up });
+        match self.kind {
+            SearchKind::Unit => {
+                let mut u = UnitTerm::new(self.id.clone(), None, false);
+                u.stars = step;
+                Exclusion::Unit(u)
+            }
+            SearchKind::Trait => Exclusion::Trait(self.id.clone(), step),
+            SearchKind::Level => Exclusion::Level(step.expect("level hits have a value")),
+            SearchKind::Item => Exclusion::Item(self.id.clone(), owner),
+        }
+    }
+}
+
 /// "4", or "7 prismatic" / "3 B-side" where a trait repeats a count.
 pub(super) fn breakpoint_label(catalog: &crate::tft::model::Catalog, id: &str, at: u8) -> String {
     let i = usize::from(at.saturating_sub(1));
@@ -1777,7 +1856,7 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
         return vec![];
     }
     let is_count = |need: u8| number.is_some_and(|n| n.parse() == Ok(need));
-    let stars = (1..=3).find(|&s| is_count(s));
+    let stars = (1..=MAX_STARS).find(|&s| is_count(s));
     let mut hits: Vec<(u8, SearchHit)> = Vec::new();
     if query.is_empty() {
         if let Some(value) = number.and_then(|n| n.parse::<u8>().ok()).filter(|n| LEVELS.contains(n)) {
@@ -2047,7 +2126,7 @@ fn duplicate_items_and_exclusions() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddItems(0, vec!["A".into(), "A".into()]));
-    s.edit(Edit::Exclude("A".into(), false, None));
+    s.edit(Edit::Exclude(Exclusion::Item("A".into(), Some("DA_Kayle19".into()))));
     let params = s.question.request(true).params;
     assert_eq!(params.len(), 5);
     assert_eq!(params[3].1, "DA_Kayle19-1&A-2");
@@ -2206,7 +2285,7 @@ fn start_from_item_or_trait_and_assign_holder() {
         .any(|(k, v)| k == "trait" && v.starts_with("DA_Juggernaut19_1,")));
 
     // Picking a breakpoint narrows the same filter instead of adding a second one.
-    s.edit(Edit::AddTrait("DA_Juggernaut19".into(), Some(2)));
+    s.edit(Edit::AddTrait("DA_Juggernaut19".into(), Some(Step::exact(2))));
     let params = s.question.request(true).params;
     let traits: Vec<_> = params.iter().filter(|(k, _)| k == "trait").map(|(_, v)| v.as_str()).collect();
     assert_eq!(traits, ["DA_Juggernaut19_2"]);
@@ -2334,6 +2413,17 @@ fn search_catalog_finds_units_traits_and_items() {
     }
     assert_eq!(found("5 jug"), [("Juggernaut".to_owned(), None)]);
     assert_eq!(found("kayle 2"), [("Kayle".to_owned(), Some(2))]);
+    let mut explorer = Explorer::default();
+    for query in ["4 jug", "level 8+", "kayle 2"] {
+        let hit = &search_catalog(&catalog, query)[0];
+        explorer.edit(Edit::Exclude(hit.exclusion(query.contains('+'), None)));
+    }
+    let params = explorer.question.request(true).params;
+    assert!(params.contains(&("trait".into(), "!DA_Juggernaut19_2".into())));
+    assert!(params.contains(&("level".into(), "!8,9,10,11".into())));
+    assert!(params.contains(&("unit_tier_numitems_unique".into(), "!DA_Kayle19-1_2_.*".into())));
+    explorer.question.view = View::Units;
+    assert!(explorer.question.subjects("DA_Kayle19-1").is_some());
     assert_eq!(found("2 jeweled"), [("Jeweled Gauntlet".to_owned(), None)]);
     // A bare level number (5-10) is a level query, as `8` above.
     assert_eq!(found("5"), [("Level 5".to_owned(), Some(5))]);
@@ -2456,8 +2546,8 @@ fn clear_exclusions_supports_undo_and_preserves_units() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddUnit("DA_Sona19".into(), None));
-    s.edit(Edit::Exclude("A".into(), false, None));
-    s.edit(Edit::Exclude("B".into(), false, None));
+    s.edit(Edit::Exclude(Exclusion::Item("A".into(), Some("DA_Kayle19".into()))));
+    s.edit(Edit::Exclude(Exclusion::Item("B".into(), Some("DA_Kayle19".into()))));
     assert_eq!(s.question.exclusions.len(), 2);
     s.edit(Edit::ClearExclusions);
     assert!(s.question.exclusions.is_empty());
@@ -2631,18 +2721,10 @@ fn holders_row_excludes_item_on_that_holder_only() {
     s.edit(Edit::AddBoardItem("DA_GuinsoosRageblade".into()));
     assert_eq!(s.question.view, View::Holders);
     let holder = "DA_Kayle19";
-    s.edit(Edit::Exclude(
-        "DA_GuinsoosRageblade".into(),
-        false,
-        Some(holder.into()),
-    ));
+    s.edit(Edit::Exclude(Exclusion::Item("DA_GuinsoosRageblade".into(), Some(holder.into()))));
     assert_eq!(
         s.question.exclusions,
-        vec![Exclusion {
-            id: "DA_GuinsoosRageblade".into(),
-            is_unit: false,
-            on_unit: Some(holder.into()),
-        }]
+        vec![Exclusion::Item("DA_GuinsoosRageblade".into(), Some(holder.into()))]
     );
     let params = s.question.request(false).params;
     assert!(params.contains(&(
@@ -2891,11 +2973,11 @@ fn item_slots_add_and_remove_keeping_held_logic() {
     assert_eq!(s.question.units[0].items, ["DA_GuinsoosRageblade"]);
     s.edit(Edit::AddItems(0, vec!["DA_JeweledGauntlet".into()]));
     assert_eq!(s.question.units[0].items.len(), 2);
-    s.edit(Edit::Exclude("DA_JeweledGauntlet".into(), false, None));
-    assert!(s.question.exclusions.iter().any(|e| e.id == "DA_JeweledGauntlet"));
+    s.edit(Edit::Exclude(Exclusion::Item("DA_JeweledGauntlet".into(), Some("DA_Kayle19".into()))));
+    assert!(s.question.exclusions.iter().any(|e| e.id() == "DA_JeweledGauntlet"));
     s.edit(Edit::RemoveItem(0, 1));
     assert_eq!(s.question.units[0].items, ["DA_GuinsoosRageblade"]);
-    assert!(s.question.exclusions.iter().all(|e| e.id != "DA_JeweledGauntlet"));
+    assert!(s.question.exclusions.iter().all(|e| e.id() != "DA_JeweledGauntlet"));
     s.edit(Edit::AddItems(0, vec!["A".into(), "B".into(), "C".into()]));
     assert_eq!(s.question.units[0].items.len(), MAX_ITEMS);
     assert_eq!(s.question.view, View::Units);
@@ -2939,11 +3021,38 @@ fn min_games_filters_rows_without_changing_request() {
 }
 
 #[test]
+fn excluded_item_scope_and_negated_unit_loadouts() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("a".into(), None));
+    s.edit(Edit::AddUnit("b".into(), None));
+    s.edit(Edit::Exclude(Exclusion::Item("i".into(), None)));
+    for owner in ["b", "a"] {
+        s.edit(Edit::ExclusionHolder(0, Some(owner.into())));
+        assert!(s.question.request(true).params.contains(&("unit_item_unique".into(), format!("!{owner}-1&i-1"))));
+    }
+    s.edit(Edit::ExclusionHolder(0, None));
+    assert!(s.question.request(true).params.contains(&("item_unique".into(), "!i-1".into())));
+    assert!(s.question.subjects("a-1&i-1").is_none());
+    let mut unit = UnitTerm::new("c".into(), None, false);
+    unit.items = vec!["i".into(), "i".into()];
+    s.edit(Edit::Exclude(Exclusion::Unit(unit.clone())));
+    assert!(s.question.request(true).params.contains(&("unit_item_unique".into(), "!c-1&i-2".into())));
+    unit.full = true;
+    s.edit(Edit::RefineUnit(1, unit));
+    let params = s.question.request(true).params;
+    assert!(params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "c-1_.*_3".into())));
+    assert!(params.contains(&("sf[0][!and][1][unit_item_unique]".into(), "c-1&i-2".into())));
+    s.edit(Edit::Undo);
+    assert_eq!(s.question.exclusions.len(), 2);
+    assert!(s.question.request(true).params.contains(&("unit_item_unique".into(), "!c-1&i-2".into())));
+}
+
+#[test]
 fn exclude_skips_required_terms() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     assert!(is_required_term(&s.question, "DA_Kayle19", true));
-    s.edit(Edit::Exclude("DA_Kayle19".into(), true, None));
+    s.edit(Edit::Exclude(Exclusion::Unit(UnitTerm::new("DA_Kayle19".into(), None, false))));
     assert!(s.question.exclusions.is_empty());
     assert!(!s
         .question
@@ -2956,13 +3065,9 @@ fn exclude_skips_required_terms() {
     assert!(is_required_term(&s.question, "DA_Artifact_StatikkShiv", false));
     s.edit(Edit::RemoveUnit(0));
     assert!(s.question.units.is_empty());
-    s.edit(Edit::Exclude("DA_Artifact_StatikkShiv".into(), false, None));
+    s.edit(Edit::Exclude(Exclusion::Item("DA_Artifact_StatikkShiv".into(), None)));
     assert!(s.question.exclusions.is_empty());
-    s.edit(Edit::Exclude(
-        "DA_Artifact_StatikkShiv".into(),
-        false,
-        Some("DA_Sona19".into()),
-    ));
+    s.edit(Edit::Exclude(Exclusion::Item("DA_Artifact_StatikkShiv".into(), Some("DA_Sona19".into()))));
     assert_eq!(s.question.exclusions.len(), 1);
 }
 
@@ -3002,11 +3107,7 @@ fn suggestions_cache_only_units_and_precompute_top_three() {
     assert!(s.suggestions.is_empty());
     assert!(s.suggestion_key.is_none());
     s.question.view = View::Units;
-    s.question.exclusions.push(Exclusion {
-        id: "DA_Aatrox19".into(),
-        is_unit: true,
-        on_unit: None,
-    });
+    s.question.exclusions.push(Exclusion::Unit(UnitTerm::new("DA_Aatrox19".into(), None, false)));
     s.cache_suggestions(vec![
         ("DA_Sona19".into(), 500),
         ("DA_Aatrox19".into(), 400),
@@ -3111,7 +3212,7 @@ fn clear_filters_resets_filter_two_and_keeps_subject() {
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddUnit("DA_Sona19".into(), Some(2)));
     s.edit(Edit::FocusUnit(1));
-    s.edit(Edit::AddTrait("Juggernaut".into(), Some(2)));
+    s.edit(Edit::AddTrait("Juggernaut".into(), Some(Step::exact(2))));
     s.edit(Edit::LevelUp(8));
     s.edit(Edit::AddBoardItem("DA_Artifact_StatikkShiv".into()));
     s.edit(Edit::ClearFilters);
@@ -3133,15 +3234,15 @@ fn clear_filters_resets_filter_two_and_keeps_subject() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     s.edit(Edit::AddUnit("DA_Sona19".into(), None));
-    s.edit(Edit::Exclude("A".into(), false, Some("DA_Sona19".into())));
-    s.edit(Edit::Exclude("B".into(), false, Some("DA_Kayle19".into())));
+    s.edit(Edit::Exclude(Exclusion::Item("A".into(), Some("DA_Sona19".into()))));
+    s.edit(Edit::Exclude(Exclusion::Item("B".into(), Some("DA_Kayle19".into()))));
     assert_eq!(s.question.exclusions.len(), 2);
     s.edit(Edit::ClearFilters);
     assert_eq!(s.question.units.len(), 1);
     assert_eq!(s.question.units[0].id, "DA_Kayle19");
     assert_eq!(s.question.exclusions.len(), 1);
-    assert_eq!(s.question.exclusions[0].id, "B");
-    assert_eq!(s.question.exclusions[0].on_unit.as_deref(), Some("DA_Kayle19"));
+    assert_eq!(s.question.exclusions[0].id(), "B");
+    assert_eq!(s.question.exclusions[0].on_unit(), Some("DA_Kayle19"));
 }
 
 #[test]

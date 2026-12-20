@@ -137,7 +137,7 @@ function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSu
   const table = row.kind === "unit" ? assets.champions : assets.items;
   const name = assetName(row.id, table[row.id]);
   const before = view === "holders" && row.kind === "unit"
-    ? question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === row.id)
+    ? question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === row.id)
     : undefined;
   const fullHolder = view === "holders" && (before?.held.length ?? 0) >= SLOTS;
   const act = () => {
@@ -236,7 +236,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   const shownTotal = solid.length + thin.length;
   const maxGames = Math.max(1, ...filtered.map(row => row.stats.games));
   const scale = plotScale(filtered.map(row => row.stats), total);
-  const showExclude = view === "units" || view === "items" || view === "holders";
+  const showExclude = view === "levels" || view === "units" || view === "items" || view === "holders";
   const onSort = (key: SortKey) => setSort(current => toggleSort(current, key));
   const lowShown = shown.some(row => row.stats.games < MIN_GAMES);
 
@@ -262,7 +262,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     const subjectOfRow = row.subject;
     const holderId = view === "holders" && subjectOfRow.kind === "unit" ? subjectOfRow.id : null;
     const holderName = subjectOfRow.kind === "unit" ? assetName(subjectOfRow.id, assets.champions[subjectOfRow.id]) : "";
-    const fullHolder = holderId != null && (question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === holderId)?.held.length ?? 0) >= SLOTS;
+    const fullHolder = holderId != null && (question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === holderId)?.held.length ?? 0) >= SLOTS;
     const excluded = showExclude ? excludeRow(question, view, subject, subjectOfRow) : null;
     const excludeLabel = excluded == null ? "" : subjectOfRow.kind === "unit"
       ? view === "holders"
@@ -270,7 +270,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
         : `Boards without ${assetName(subjectOfRow.id, assets.champions[subjectOfRow.id])}`
       : subjectOfRow.kind === "item"
         ? `Boards without ${assetName(subjectOfRow.id, assets.items[subjectOfRow.id])} on ${assetName(subject, assets.champions[subject])}`
-        : "";
+        : subjectOfRow.kind === "level" ? `Boards without level ${subjectOfRow.at}` : "";
     const excludeBlocked = view === "holders" && subjectOfRow.kind === "unit" && holderCarriesItem(question, subjectOfRow.id, subject)
       ? `${assetName(subject, assets.items[subject])} is already on ${holderName}`
       : undefined;
@@ -384,7 +384,7 @@ function TraitRows({ rows, total, question, assets, onChange, disabled }: { rows
   }, [rows, assets]);
   return <div className="xp-traits" data-stale={disabled || undefined}>{groups.map(({ id, steps }) => {
     const name = assetName(id, assets.traits[id]);
-    const asked = question.terms.find(term => term.kind === "trait" && term.id === id);
+    const asked = question.terms.find(term => term.kind === "trait" && !term.not && term.id === id);
     const colors = assets.trait_colors[id] ?? [];
     const topTone = breakpointTone(colors[colors.length - 1], Math.max(0, colors.length - 1));
     return <section key={id} className="xp-trait">
@@ -397,12 +397,15 @@ function TraitRows({ rows, total, question, assets, onChange, disabled }: { rows
         const tone = breakpointTone(assets.trait_colors[id]?.[at - 1], at - 1);
         const rating = verdict(stats, total);
         const on = asked?.kind === "trait" && asked.step?.at === at && !asked.step.up;
-        return <Tooltip key={at} label={rating === "thin" ? `${label} ${name}: only ${stats.games} games` : `${label} ${name}: likely between ${place(stats.low)} and ${place(stats.high)}, top 4 ${percent(stats.top4)}`}>
+        const next = excludeRow(question, "traits", "", { kind: "trait", id, at });
+        return <span key={at} className="xp-step-actions"><Tooltip label={rating === "thin" ? `${label} ${name}: only ${stats.games} games` : `${label} ${name}: likely between ${place(stats.low)} and ${place(stats.high)}, top 4 ${percent(stats.top4)}`}>
           <button type="button" className="xp-step" data-verdict={rating} aria-pressed={on} disabled={disabled} onClick={() => onChange(on && asked ? dropTerm(question, asked) : putTerm(question, traitTerm(id, at)))}>
             <span className="xp-step-break"><TraitHex tone={tone} className="xp-step-hex">{hex}</TraitHex>{suffix && <em>{suffix}</em>}</span>
             <strong>{place(stats.avg)}</strong><small>{count(stats.games)}</small>
           </button>
-        </Tooltip>;
+        </Tooltip>
+          {next && next !== question && <ExcludeButton next={next} label={`Exclude ${label} ${name}`} question={question} onChange={onChange} disabled={disabled} />}
+        </span>;
       })}</div>
     </section>;
   })}</div>;

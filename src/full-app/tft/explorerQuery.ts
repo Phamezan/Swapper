@@ -16,7 +16,7 @@ export type UnitTerm = {
 /** `step.at` is MetaTFT's breakpoint number, counted from 1, not the unit count. */
 export type TraitTerm = { kind: "trait"; id: string; not: boolean; step: Step | null };
 export type ItemTerm = { kind: "item"; id: string; not: boolean; on_unit?: string | null };
-export type LevelTerm = { kind: "level"; id: "level"; not: false; step: Step };
+export type LevelTerm = { kind: "level"; id: "level"; not: boolean; step: Step };
 export type Term = UnitTerm | TraitTerm | ItemTerm | LevelTerm;
 export type Days = 1 | 3 | 7;
 export type PatchInfo = { patch: string; b_patch: string };
@@ -138,16 +138,16 @@ export function nextStep(current: Step | null, at: number): Step | null {
 
 function itemExclusionParams(term: ItemTerm, question: Question): [string, string][] {
   if (term.on_unit) {
-    const owner = question.terms.find(other => other.kind === "unit" && other.id === term.on_unit);
+    const owner = question.terms.find(other => other.kind === "unit" && !other.not && other.id === term.on_unit);
     const held = owner?.kind === "unit" ? owner.held.filter(id => id === term.id).length : 0;
     return [["unit_item_unique", `!${term.on_unit}-1&${term.id}-${held + 1}`]];
   }
   return [["item_unique", `!${term.id}-1`]];
 }
 
-function termParams(term: Term, question: Question): [string, string][] {
+function termParams(term: Term, question: Question, group = 0): [string, string][] {
   const not = term.not ? "!" : "";
-  if (term.kind === "level") return [["level", steps(term.step, MAX_LEVEL).join(",")]];
+  if (term.kind === "level") return [["level", not + steps(term.step, MAX_LEVEL).join(",")]];
   if (term.kind === "item") {
     return term.not ? itemExclusionParams(term, question) : [["item_unique", `${term.id}-1`]];
   }
@@ -157,20 +157,31 @@ function termParams(term: Term, question: Question): [string, string][] {
   }
   // `-1` is the unit's first copy; MetaTFT counts the best one first.
   const unit = `${term.id}-1`;
-  if (term.not || (!term.stars && !term.full && !term.held.length)) return [["unit_unique", not + unit]];
+  if (!term.stars && !term.full && !term.held.length) return [["unit_unique", not + unit]];
   const stars = term.stars ? steps(term.stars, MAX_STARS) : [".*"];
   const items = term.full ? SLOTS : ".*";
   const copies = new Map<string, number>();
   for (const item of term.held) copies.set(item, (copies.get(item) ?? 0) + 1);
-  return [
-    ["unit_tier_numitems_unique", stars.map(star => `${unit}_${star}_${items}`).join(",")],
-    ...[...copies].map(([item, count]): [string, string] => ["unit_item_unique", `${unit}&${item}-${count}`]),
-  ];
+  const conditions: [string, string][] = [];
+  if (!term.not || term.stars || term.full) {
+    conditions.push(["unit_tier_numitems_unique", stars.map(star => `${unit}_${star}_${items}`).join(",")]);
+  }
+  for (const [item, count] of copies) conditions.push(["unit_item_unique", `${unit}&${item}-${count}`]);
+  if (!term.not) return conditions;
+  // Mirrors UnitTerm::params in src-tauri/src/overlay/render/tft/stats.rs.
+  // Negate the conjunction once, so a different loadout still qualifies.
+  return conditions.map(([key, value], i) => conditions.length === 1
+    ? [key, "!" + value] : [`sf[${group}][!and][${i}][${key}]`, value]);
+}
+
+function groupedUnit(term: Term) {
+  return term.kind === "unit" && term.not && new Set(term.held).size + Number(!!term.stars || term.full) > 1;
 }
 
 export function questionParams(question: Question): [string, string][] {
   const rank = rankParam(question.rank);
-  return [...patchParams(question.patch), ["days", String(question.days)], ...(rank ? [["rank", rank] as [string, string]] : []), ...question.terms.flatMap(term => termParams(term, question))];
+  let group = 0;
+  return [...patchParams(question.patch), ["days", String(question.days)], ...(rank ? [["rank", rank] as [string, string]] : []), ...question.terms.flatMap(term => termParams(term, question, groupedUnit(term) ? group++ : 0))];
 }
 
 const PATHS: Record<View, (subject: string) => string> = {
@@ -225,17 +236,19 @@ export function answersAgree(
 export function siteUrl(question: Question, view: View) {
   const tab = { builds: "builds", items: "items", holders: "items", units: "units", traits: "traits", levels: "units", teams: "units" }[view];
   const names: Record<string, string> = { unit_unique: "unit", unit_item_unique: "unit_item", item_unique: "item" };
+  let group = 0;
   const params = question.terms.flatMap(term => {
+    if (groupedUnit(term)) return termParams(term, question, group++);
     const not = term.not ? "!" : "";
-    if (term.kind === "unit" && !term.not && (term.stars || term.full || term.held.length)) {
+    if (term.kind === "unit" && (term.stars || term.full || (!term.not && term.held.length))) {
       const stars = term.stars ? steps(term.stars, MAX_STARS).join(",") : "x";
-      return [["unit", `${term.id}-1_${stars}_${term.full ? SLOTS : "x"}`], ...termParams(term, question).slice(1)];
+      return [["unit", `${not}${term.id}-1_${stars}_${term.full ? SLOTS : "x"}`], ...termParams(term, question).slice(1)];
     }
     if (term.kind === "trait" && !term.step) return [["trait", not + term.id]];
     return termParams(term, question);
   });
   return `https://www.metatft.com/explorer?tab=${tab}${params.map(([key, value]) =>
-    `&${names[key] ?? key}=${value.replace(/&/g, "%26")}`).join("")}`;
+    `&${names[key] ?? encodeURIComponent(key)}=${value.replace(/&/g, "%26")}`).join("")}`;
 }
 
 /** What one row of an answer is about. `copy` above 1 is the second or third copy of it. */
@@ -283,7 +296,7 @@ export function isNoise(question: Question, view: View, subject: string, row: Ro
 }
 
 export const excludedUnit = (question: Question, id: string) =>
-  question.terms.some(term => term.kind === "unit" && term.not && term.id === id);
+  question.terms.some(term => term.kind === "unit" && term.not && term.id === id && !term.stars && !term.full && !term.held.length);
 
 /** The items of a build the player does not hold yet. */
 export function missingItems(items: string[], held: string[]) {
@@ -298,15 +311,54 @@ export function missingItems(items: string[], held: string[]) {
 // ---------- Editing a question ----------
 
 export const sameTerm = (a: Term, b: Term) => a.kind === b.kind && a.id === b.id
+  && (a.kind === "item" || a.not === b.not)
+  && (!a.not || (a.kind !== "level" && a.kind !== "trait") || ((b.kind === "level" || b.kind === "trait")
+    && a.step?.at === b.step?.at && a.step?.up === b.step?.up))
   && (a.kind !== "item" || (a.on_unit ?? null) === (b.kind === "item" ? b.on_unit ?? null : null));
 
 export const exclusionsOf = (question: Question) => question.terms.filter(term => term.not);
 export const canExclude = (question: Question) => exclusionsOf(question).length < MAX_EXCLUSIONS;
 
-export function excludeUnit(question: Question, id: string): Question {
+/** Mirrors Question::allows_exclusion in src-tauri/src/overlay/render/tft/stats.rs. */
+export function allowsExclusion(question: Question, term: Term) {
+  return !question.terms.some(other => {
+    if (other.kind !== term.kind || other.id !== term.id) return false;
+    if (other.not) return sameTerm(other, term);
+    if (term.kind === "item") return !term.on_unit;
+    if (term.kind === "unit" && other.kind === "unit") {
+      return !term.stars || (other.stars && !other.stars.up && other.stars.at === term.stars.at);
+    }
+    if ((term.kind === "level" || term.kind === "trait") && (other.kind === "level" || other.kind === "trait")) {
+      return !term.step || (other.step && (term.step.up ? other.step.at >= term.step.at : !other.step.up && other.step.at === term.step.at));
+    }
+    return false;
+  });
+}
+
+export function excludeUnit(question: Question, id: string, stars: Step | null = null): Question {
+  const term = unitTerm(id, { not: true, stars });
   if (!canExclude(question)) return question;
-  const existing = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === id);
-  return putTerm(question, existing ? { ...existing, not: true } : unitTerm(id, { not: true }));
+  const required = question.terms.find(other => other.kind === "unit" && !other.not && other.id === id);
+  return putTerm(required && !stars ? dropTerm(question, required) : question, term);
+}
+
+export function exclusionFor(hit: Hit): Term {
+  if (hit.kind === "item") return itemTerm(hit.id, true, hit.on);
+  if (hit.kind === "unit") return unitTerm(hit.id, { not: true, stars: hit.stars ? { at: hit.stars, up: !!hit.up } : null });
+  return { ...ladderTerm(hit), not: true };
+}
+
+export function ladderTerm(hit: Extract<Hit, { kind: "trait" | "level" }>): TraitTerm | LevelTerm {
+  const term = hit.kind === "level" ? levelTerm(hit.at) : traitTerm(hit.id, hit.at);
+  if (term.step && hit.up) term.step.up = true;
+  return term;
+}
+
+/** Mirrors Edit::ExclusionHolder in src-tauri/src/overlay/render/tft/stats.rs. */
+export function changeExclusionHolder(question: Question, term: ItemTerm, on: string | null): Question {
+  const next = itemTerm(term.id, true, on);
+  if (!term.not || !allowsExclusion(question, next)) return question;
+  return { ...question, terms: question.terms.map(other => sameTerm(other, term) ? next : other) };
 }
 
 export function excludeItem(question: Question, id: string, onUnit: string | null = null): Question {
@@ -330,6 +382,9 @@ export function undoQuestion(history: Question[]): { question: Question; history
 }
 
 export function putTerm(question: Question, term: Term): Question {
+  if (term.kind === "unit" && !term.not && excludedUnit(question, term.id)) {
+    question = { ...question, terms: question.terms.filter(other => !(other.kind === "unit" && other.not && other.id === term.id)) };
+  }
   const known = question.terms.some(other => sameTerm(other, term));
   return { ...question, terms: known ? question.terms.map(other => sameTerm(other, term) ? term : other) : [...question.terms, term] };
 }
@@ -338,23 +393,24 @@ export const dropTerm = (question: Question, term: Term): Question =>
   ({
     ...question,
     terms: question.terms.filter(other => !sameTerm(other, term)
-      && !(term.kind === "unit" && other.kind === "item" && other.on_unit === term.id)),
+      && !(term.kind === "unit" && !term.not && other.kind === "item" && other.on_unit === term.id)),
   });
 
 /** Adds a unit. The first one starts with three items: that is the carry the player asks about. */
-export function addUnit(question: Question, id: string, stars: number | null = null): Question {
-  const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === id);
-  const first = !question.terms.some(term => term.kind === "unit");
+export function addUnit(question: Question, id: string, stars: number | null = null, up = false): Question {
+  const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
+  const first = !question.terms.some(term => term.kind === "unit" && !term.not);
   const bare = !question.terms.some(term => !term.not && (term.kind === "trait" || term.kind === "item"));
   const defaultStars = first && bare ? stars ?? 2 : stars;
   const term = known ?? unitTerm(id, { full: first, stars: defaultStars == null ? null : { at: defaultStars, up: false } });
-  return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up: false } });
+  return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up } });
 }
 
-export function holdItem(question: Question, unit: string, item: string): Question {
-  const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.id === unit);
+export function holdItem(question: Question, unit: string, item: string, not = false): Question {
+  const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.not === not && other.id === unit);
   if (!term || term.held.length >= SLOTS) return question;
   const next = putTerm(question, { ...term, held: [...term.held, item] });
+  if (not) return next;
   return {
     ...next,
     terms: next.terms.filter(other => !(other.kind === "item" && other.not && other.id === item && other.on_unit === unit)),
@@ -398,7 +454,7 @@ export function addItem(question: Question, id: string, target: ItemTarget): Que
  *  A full holder (3 items) is left untouched, keeping the board-item condition.
  *  Mirrors `Edit::AssignBoardItemsToUnit` in `src-tauri/src/overlay/render/tft/stats.rs`. */
 export function assignHolder(question: Question, unitId: string, itemId: string): Question {
-  const before = question.terms.find((term): term is UnitTerm => term.kind === "unit" && term.id === unitId);
+  const before = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === unitId);
   if (before && before.held.length >= SLOTS) return question;
   const holder = unitTerm(unitId, { ...before, not: false, held: [...(before?.held ?? []), itemId] });
   return putTerm(dropTerm(question, itemTerm(itemId)), holder);
@@ -411,8 +467,8 @@ export function applyBuild(question: Question, unit: string, items: string[]): Q
   return missingItems(items, term.held).reduce((next, item) => holdItem(next, unit, item), question);
 }
 
-export function dropHeld(question: Question, unit: string, index: number): Question {
-  const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.id === unit);
+export function dropHeld(question: Question, unit: string, index: number, not = false): Question {
+  const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.not === not && other.id === unit);
   return term ? putTerm(question, { ...term, held: term.held.filter((_, i) => i !== index) }) : question;
 }
 
@@ -440,6 +496,10 @@ export function holderCarriesItem(question: Question, unitId: string, itemId: st
 export function excludeRow(question: Question, view: View, subject: string, row: RowSubject): Question | null {
   if (row.kind === "unit") return view === "holders" ? excludeItem(question, subject, row.id) : excludeUnit(question, row.id);
   if (row.kind === "item") return excludeItem(question, row.id, subject);
+  if (row.kind === "trait" || row.kind === "level") {
+    const term = row.kind === "trait" ? traitTerm(row.id, row.at, true) : { ...levelTerm(row.at), not: true };
+    return canExclude(question) && allowsExclusion(question, term) ? putTerm(question, term) : question;
+  }
   return null;
 }
 
@@ -608,11 +668,11 @@ export function breakpointLabel(id: string, at: number, assets: Assets) {
 
 // ---------- Search ----------
 
-export type Hit =
+export type Hit = (
   | { kind: "unit"; id: string; name: string; stars: number | null }
   | { kind: "trait"; id: string; name: string; at: number | null }
   | { kind: "item"; id: string; name: string; on: string | null }
-  | { kind: "level"; id: "level"; name: string; at: number };
+  | { kind: "level"; id: "level"; name: string; at: number }) & { up?: boolean };
 
 /** The holder an item search hit picks: its named unit, or Any unit.
  *  Mirrors the overlay's per-pick target in `item_edit` (`src-tauri/src/overlay/render/tft/stats.rs`). */
@@ -636,10 +696,11 @@ function matchRank(name: string, query: string): number | null {
 
 /** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut, `4` alone is every trait at 4. `holder` takes the items that are typed.
  *  The overlay mirrors these rules in `search_catalog` (`src-tauri/src/overlay/render/tft/stats.rs`). */
-export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 12): Hit[] {
+export function searchTerms(raw: string, assets: Assets, holder: string | null, limit = 12, holders: string[] = []): Hit[] {
+  const range = /\d\s*\+/.test(raw) ? { up: true } : {};
   const words = plain(raw).split(/\s+/).filter(Boolean);
   const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));
-  if (level && LEVELS.includes(Number(level[1]))) return [{ kind: "level", id: "level", name: `Level ${level[1]}`, at: Number(level[1]) }];
+  if (level && LEVELS.includes(Number(level[1]))) return [{ kind: "level", id: "level", name: `Level ${level[1]}${range.up ? "+" : ""}`, at: Number(level[1]), ...range }];
   const number = words.find(word => /^\d+$/.test(word));
   const query = words.filter(word => word !== number).join(" ");
   const value = number == null ? null : Number(number);
@@ -649,10 +710,10 @@ export function searchTerms(raw: string, assets: Assets, holder: string | null, 
     const rank = query ? matchRank(name, query) : 0;
     if (rank != null) found.push({ hit, rank: rank + bias });
   };
-  if (!query && value != null && LEVELS.includes(value)) add("", 0, { kind: "level", id: "level", name: `Level ${value}`, at: value });
+  if (!query && value != null && LEVELS.includes(value)) add("", 0, { kind: "level", id: "level", name: `Level ${value}${range.up ? "+" : ""}`, at: value, ...range });
   if (query) for (const [id, asset] of Object.entries(assets.champions)) {
     if ((assets.champion_costs[id] ?? 0) > 0) {
-      add(asset.name, 0, { kind: "unit", id, name: asset.name, stars: value && STARS.includes(value) ? value : null });
+      add(asset.name, 0, { kind: "unit", id, name: asset.name, stars: value && value <= MAX_STARS ? value : null, ...range });
     }
   }
   for (const [id, asset] of Object.entries(assets.traits)) {
@@ -661,13 +722,14 @@ export function searchTerms(raw: string, assets: Assets, holder: string | null, 
     if (query && (value == null || !needs.includes(value))) add(asset.name, .1, { kind: "trait", id, name: asset.name, at: null });
     // No number typed: offer every step, behind units and items that match as well.
     needs.forEach((need, step) => {
-      if (need && (value == null || need === value)) add(asset.name, value == null ? .4 : .1, { kind: "trait", id, name: asset.name, at: step + 1 });
+      if (need && (value == null || need === value)) add(asset.name, value == null ? .4 : .1, { kind: "trait", id, name: asset.name, at: step + 1, ...range });
     });
   }
   if (query) for (const [id, asset] of Object.entries(assets.items)) {
     if (!itemGroup(id, assets)) continue;
     const bias = itemGroup(id, assets) === "Radiant" ? .3 : .2;
     if (holder) add(asset.name, bias, { kind: "item", id, name: asset.name, on: holder });
+    for (const on of holders) if (on !== holder) add(asset.name, bias + .1, { kind: "item", id, name: asset.name, on });
     add(asset.name, holder ? bias + .5 : bias, { kind: "item", id, name: asset.name, on: null });
   }
   return found.sort((a, b) => a.rank - b.rank || a.hit.name.length - b.hit.name.length || a.hit.name.localeCompare(b.hit.name))

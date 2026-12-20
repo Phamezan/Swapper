@@ -759,7 +759,7 @@ fn stand_in() {
             p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
             show(&mut r, &mut p, &mut input, game);
             save(&format!("two-items-{scale}-{opacity}"), &r, &p);
-            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(_, false, _)))).unwrap().1.clone();
+            let exclude = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(Edit::Exclude(stats::Exclusion::Item(..))))).unwrap().1.clone();
             click(&r, &mut input, &mut p, game, exclude);
             p.stats.result = None;
             show(&mut r, &mut p, &mut input, game);
@@ -1962,7 +1962,7 @@ fn compositor_probe() {
                 unit.id = id.clone();
                 q.units.push(unit);
             } else {
-                q.exclusions.push(stats::Exclusion { id: id.clone(), is_unit: true, on_unit: None });
+                q.exclusions.push(stats::Exclusion::Unit(stats::UnitTerm::new(id.clone(), None, false)));
             }
         }
         save(&mut r, "stack", &p, &mut input);

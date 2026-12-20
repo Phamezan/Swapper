@@ -838,7 +838,7 @@ fn keeps_search(p: &Panel, a: &Action) -> bool {
 fn search_has_picker(p: &Panel) -> bool {
     use stats::Picker;
     p.item_slot.is_some() || p.tab == Tab::Explorer && (p.stats.question.is_empty()
-        || matches!(p.stats.picker, Some(Picker::Add | Picker::Item(_) | Picker::ReplaceUnit(_) | Picker::Exclude | Picker::BoardItems))
+        || matches!(p.stats.picker, Some(Picker::Add | Picker::Item(_) | Picker::ExcludedItem(_) | Picker::ReplaceUnit(_) | Picker::Exclude | Picker::BoardItems))
         || p.stats.picker.is_none() && p.stats.question.view == stats::View::Items)
 }
 

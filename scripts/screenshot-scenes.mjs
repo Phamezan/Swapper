@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -418,20 +418,40 @@ export const scenes = [
       await ctx.shot("tft-explorer-compact");
       await ctx.viewport(1600, 900);
       await ctx.shot("tft-explorer-wide");
-      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "frontman");
-      await ctx.page.visible(".xp-suggestions [role=option]");
-      await ctx.page.click(".xp-suggestions [role=option]");
-      await ctx.page.visible(".xp-filters-list");
-      await ctx.page.type('.xp-block[aria-label="Exclude"] input', "f");
-      await ctx.page.visible(".xp-suggestions [role=option]");
-      await ctx.key("ArrowDown", 40);
-      const selected = await ctx.page.evaluate(`document.querySelector('.xp-suggestions [aria-selected="true"] strong').textContent`);
-      await ctx.key("Enter", 13);
-      await ctx.page.text(".xp-exclusion-info strong", selected);
-      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "taric");
+      // The captured two-unit answer is for Zac + Yorick, with no star or item requirement.
+      await ctx.page.click('.xp-loadout-x');
+      await ctx.page.click('.xp-start button[aria-label="Zac"]');
+      await ctx.page.click('.xp-pip.is-any');
+      await ctx.page.click('.xp-require');
+      await ctx.page.click('.xp-tabs [role=tab]:nth-child(2)');
+      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "yorick");
       await ctx.page.click(".xp-suggestions [role=option]");
       await ctx.page.visible(".xp-holder-pick");
+      await ctx.page.visible('.xp-answer:not([aria-busy]) .xp-table tbody tr');
       await ctx.shot("tft-explorer-two-units");
+      const exclude = '.xp-block[aria-label="Exclude"] input';
+      await ctx.page.type(exclude, "4 jaz");
+      await ctx.page.text(".xp-suggestions [aria-selected=true] strong", "4 Jazz");
+      await ctx.shot("tft-explorer-jazz");
+      await ctx.key("Enter", 13);
+      await ctx.page.text(".xp-exclusion-info strong", "4 Jazz");
+      await ctx.page.type(exclude, "jg");
+      await ctx.page.visible(".xp-suggestions [role=option]");
+      await ctx.key("ArrowDown", 40);
+      await ctx.key("Enter", 13);
+      await ctx.page.click(".xp-exclusion-info .xp-pick");
+      await ctx.page.visible(".xp-menu .fa-picker-option");
+      await ctx.shot("tft-explorer-scope");
+      await ctx.page.click(".xp-menu .fa-picker-option:last-child");
+      await ctx.page.text(".xp-exclusion-info .xp-pick", "Any unit");
+      await ctx.page.type(exclude, "braum 3");
+      await ctx.page.visible(".xp-suggestions [role=option]");
+      await ctx.key("Enter", 13);
+      await ctx.page.click('.xp-exclusions-list .xp-slot');
+      await ctx.page.type(".xp-items input", "warmog");
+      await ctx.page.click(".xp-items button[aria-label=\"Warmog's Armor\"]");
+      await ctx.page.visible(".xp-exclusions-list .xp-slot.is-filled");
+      await ctx.shot("tft-explorer-braum");
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),

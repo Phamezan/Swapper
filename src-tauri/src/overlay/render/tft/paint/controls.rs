@@ -751,7 +751,7 @@ impl<'a> Canvas<'a> {
             }
             Tab::Explorer => match &p.stats.picker {
                 Some(stats::Picker::ReplaceUnit(_)) => "Find champion",
-                Some(stats::Picker::Item(_)) => "Find item",
+                Some(stats::Picker::Item(_) | stats::Picker::ExcludedItem(_)) => "Find item",
                 Some(stats::Picker::BoardItems) => "Find an item",
                 _ => "Search results",
             },

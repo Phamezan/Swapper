@@ -376,11 +376,12 @@ impl Canvas<'_> {
                 | stats::Edit::AddTrait(id, _)
                 | stats::Edit::AddBoardItem(id)
                 | stats::Edit::AssignBoardItemsToUnit(id)
-                | stats::Edit::Exclude(id, _, _),
+                | stats::Edit::AddUnitRange(id, _),
             )) => id,
+            Some(Explore(stats::Edit::Exclude(ex))) => ex.id(),
             Some(Explore(stats::Edit::ClearExclusion(i))) => {
                 let Some(ex) = p.stats.question.exclusions.get(*i) else { return Ok(()) };
-                &ex.id
+                ex.id()
             }
             Some(Explore(stats::Edit::RemoveTrait(i))) => {
                 let Some((id, _)) = p.stats.question.traits.get(*i) else { return Ok(()) };
