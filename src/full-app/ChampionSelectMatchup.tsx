@@ -39,7 +39,7 @@ export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOp
     <summary>
       <span className="cs-guide-main">
         <span className="cs-guide-heading">{general
-          ? <>General {champion.name} guide<span className="cs-guide-sub"> · no {enemyName} matchup guide yet</span></>
+          ? <>General {champion.name} guide<span className="cs-guide-sub"> (no {enemyName} matchup guide yet)</span></>
           : <>Matchup guide <span className="cs-guide-difficulty">{guide.difficulty}</span></>}</span>
         {!general && <Tooltip label={guide.favoredWhen}><span className="cs-guide-outlook">{guide.favoredWhen}</span></Tooltip>}
       </span>

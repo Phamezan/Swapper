@@ -28,7 +28,7 @@ function generated(index: number): MatchupVod {
     return { atSec: Math.floor(durationSec * (i + 1) / 8), label: `${LABELS[pick(LABELS.length)]} ${name}`, kind };
   });
   const result = (["W", "L", undefined] as const)[pick(3)];
-  return { videoId: `fixture-ahri-${index + 6}`, fixture: true, enemy, lane, title: `Ahri vs ${name} · ${lane === "mid" ? "mid lane" : lane} replay ${index + 1}`,
+  return { videoId: `fixture-ahri-${index + 6}`, fixture: true, enemy, lane, title: `Ahri vs ${name}, ${lane === "mid" ? "mid lane" : lane} replay ${index + 1}`,
     player, team, rankClaim: RANKS[pick(RANKS.length)], patch: PATCHES[pick(PATCHES.length)], result, durationSec, moments };
 }
 

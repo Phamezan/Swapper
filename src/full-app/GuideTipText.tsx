@@ -54,6 +54,6 @@ function LiveCooldown({ champion, abilityKey, abilities }: { champion: number; a
   const metadata = abilities[champion]?.find(spell => spell.key === abilityKey);
   const name = ability?.name || metadata?.name || abilityKey;
   return <AbilityHover championId={champion} abilityKey={abilityKey} icon={metadata?.icon}>
-    <Tooltip label={`${name} · base cooldown before ability haste`}><span className="mg-live-cooldown" aria-label={`${name} · base cooldown before ability haste`}>{liveCooldown(ability, name)}</span></Tooltip>
+    <Tooltip label={`${name}, base cooldown before ability haste`}><span className="mg-live-cooldown" aria-label={`${name}, base cooldown before ability haste`}>{liveCooldown(ability, name)}</span></Tooltip>
   </AbilityHover>;
 }

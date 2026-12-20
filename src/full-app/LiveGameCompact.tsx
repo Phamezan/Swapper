@@ -104,7 +104,7 @@ function Card() {
                   <ol>
                     {teamPlayers.map((p, idx) => {
                       const [name, tag] = splitRiotId(p.riotId || p.championName);
-                      const tooltipText = `${p.riotId || p.championName} · ${p.championName} · ${rankLabel(p.solo)}`;
+                      const tooltipText = `${p.riotId || p.championName}, ${p.championName}, ${rankLabel(p.solo)}`;
                       return (
                         <Tooltip key={p.key} label={tooltipText}>
                           <motion.li

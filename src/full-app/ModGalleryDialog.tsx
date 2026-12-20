@@ -48,7 +48,7 @@ export function ModGalleryDialog({ mod, footer, onClose }: { mod: RfMod; footer:
   const shownUrl = gallery[current];
   const src = native ? images[shownUrl] : shownUrl;
   const date = formatModDate(mod.updatedAt ?? mod.publishedAt);
-  const kind = [categoryLabel(mod.category), ...mod.champions.slice(0, 3)].join(" · ");
+  const kind = [categoryLabel(mod.category), ...mod.champions.slice(0, 3)].join(", ");
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>

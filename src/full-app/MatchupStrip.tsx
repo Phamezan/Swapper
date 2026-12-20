@@ -152,7 +152,7 @@ export function MatchupStrip({ counters, championId, name, lane, tier, onPick }:
 
   return <section className="fa-card fa-matchups">
     <div className="fa-section-heading">
-      <div><h3>Matchups as {name}</h3><Tooltip label={`${laneName(lane)} opponents with ${MIN_STRIP_GAMES}+ games, by win rate compared with ${name}’s average`}><p>{counters ? `${reliable.length} opponents · ` : ""}{toughest ? "Toughest" : "Best"} first</p></Tooltip></div>
+      <div><h3>Matchups as {name}</h3><Tooltip label={`${laneName(lane)} opponents with ${MIN_STRIP_GAMES}+ games, by win rate compared with ${name}’s average`}><p className="fa-matchup-sub">{counters && <span>{reliable.length} opponents</span>}<span>{toughest ? "Toughest" : "Best"} first</span></p></Tooltip></div>
       <div className="fa-actions">
         {tab === "matchups" && <div className="fa-seg" role="group" aria-label="Order"><button aria-pressed={!toughest} onClick={() => setToughest(false)}>Best</button><button aria-pressed={toughest} onClick={() => setToughest(true)}>Toughest</button></div>}
         {tab === "matchups" && <SearchField size="sm" wrapperClassName="fa-strip-search" aria-label="Find opponent" placeholder="Find opponent" value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />}

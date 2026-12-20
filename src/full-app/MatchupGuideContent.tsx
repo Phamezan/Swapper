@@ -17,14 +17,16 @@ const guideAuthors = (sources: GuideSource[]) => sources.filter((source, i) => s
 const authorColor = (index: number) => AUTHOR_COLORS[index] ?? `hsl(${index * 137.508 % 360} 65% 70%)`;
 
 export function GuideAuthorCredit({ source, color }: { source: GuideSource; color?: string }) {
+  const rankClaim = source.rankClaim.replaceAll(" · ", ", ");
   const main = source.rankClaim.match(/\b[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)? (?:main|OTP)\b/u)?.[0];
   const rank = source.rank ? `${source.peak ? "Peak " : ""}${source.rank[0].toUpperCase() + source.rank.slice(1)}` : null;
+  const parts = [rank, source.rank ? main : rankClaim, SOURCE_KINDS[source.kind]].filter(Boolean);
   return <div className="mg-author-credit">
     {source.rank && <RankCrest className="mg-author-crest" tier={source.rank} size={28} mode="desktop" />}
     <div className="mg-author-details"><div className="mg-author-heading">
       {color && <span className="mg-author-dot" style={{ backgroundColor: color }} aria-hidden />}
       <strong>{source.author}</strong>
-    </div><Tooltip label={source.rankClaim}><small aria-label={source.rankClaim}>{[rank, source.rank ? main : source.rankClaim, SOURCE_KINDS[source.kind]].filter(Boolean).join(" · ")}</small></Tooltip></div>
+    </div><Tooltip label={rankClaim}><small aria-label={rankClaim}>{parts.map((part, index) => <span key={index}>{index > 0 && " "}{part}</span>)}</small></Tooltip></div>
     <GuideSourceButton className="mg-original-link" url={source.url} label={`Read original by ${source.author}`}><span className="mg-original-label">Read original </span><span aria-hidden>↗</span></GuideSourceButton>
   </div>;
 }
@@ -63,7 +65,7 @@ function GuideTipContent({ tip, sources, authors, abilities }: { tip: GuideTip; 
         {abilityKeys.map(ref => {
           const ability = abilities[ref.champion]?.find(ability => ability.key === ref.key);
           return <AbilityHover key={`${ref.champion}-${ref.key}`} championId={ref.champion} abilityKey={ref.key} icon={ability?.icon}>
-            {ability?.icon && <img src={ability.icon} alt="" />}<span>{ref.key}{ability?.name ? ` · ${ability.name}` : ""}</span>
+            {ability?.icon && <img src={ability.icon} alt="" />}<span className="mg-ability-ref"><span>{ref.key}</span>{ability?.name && <> <span>{ability.name}</span></>}</span>
           </AbilityHover>;
         })}
         {itemIds.map(id => <GuideItem key={id} id={id} />)}

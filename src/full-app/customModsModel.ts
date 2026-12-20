@@ -70,7 +70,7 @@ export function nextNotice(prev: string | null, view: ModsView): string | null {
 export function modMeta(mod: LibraryMod): string {
   const parts = [mod.slotLabel, mod.version ? `v${mod.version}` : ""].filter(Boolean);
   if (mod.licence) parts.push(mod.licence);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 // ---- RuneForge browse ----

@@ -27,5 +27,5 @@ test("details list charges, cost and range only when present", () => {
   const base = { key: "Q", name: "", iconPath: null, cooldowns: [7], costs: [], ranges: [], charges: 0, recharge: [] };
   assert.deepEqual(abilityDetails(base), []);
   assert.deepEqual(abilityDetails({ ...base, costs: [55, 65], ranges: [970, 970] }), ["Cost 55 / 65", "Range 970"]);
-  assert.deepEqual(abilityDetails({ ...base, charges: 2, recharge: [24, 21.5] }), ["2 charges · 24 / 21.5 s recharge"]);
+  assert.deepEqual(abilityDetails({ ...base, charges: 2, recharge: [24, 21.5] }), ["2 charges, 24 / 21.5 s recharge"]);
 });

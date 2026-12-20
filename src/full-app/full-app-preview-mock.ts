@@ -72,7 +72,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
 
   const previewMod = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
     id, name, author: "Ada", version: "1.0.0", category: "champion-skin", champion: "Ahri",
-    slotLabel: "Skin · Ahri", enabled: true, source: null, licence: null, pageUrl: null, runeforgeModId: null, health: "healthy", fatals: 0, errors: 0, ...extra,
+    slotLabel: "Skin, Ahri", enabled: true, source: null, licence: null, pageUrl: null, runeforgeModId: null, health: "healthy", fatals: 0, errors: 0, ...extra,
   });
   let previewMods = [
     previewMod("m1", "Star Guardian Ahri", { runeforgeModId: "rf-ahri", pageUrl: "https://runeforge.dev/mods/x", source: "runeforge" }),

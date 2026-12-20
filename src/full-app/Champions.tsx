@@ -260,7 +260,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <div className={`fa-stat-strip ${tierClass(overview.stats.tier ?? "")}`}>
           <div><small>Tier</small><strong className="fa-tier-big">{overview.stats.tier ?? "–"}</strong></div>
           <div><small>Rank</small><strong className={`wr-${rankTone(overview.stats.rank, overview.stats.rankTotal)}`}>{overview.stats.rank ?? "–"}{overview.stats.rank ? <i> / {overview.stats.rankTotal}</i> : null}</strong></div>
-          <div><small>{selected?.name} overall · {laneLabel(role)}</small><span className="fa-stat-value"><strong className={`wr-${stripWinTone(overview.stats.winPct)}`}><StatPct value={overview.stats.winPct} /></strong><em>{fmtCount(overview.stats.games)} games</em></span></div>
+          <div><small><span>{selected?.name} overall</span><span>{laneLabel(role)}</span></small><span className="fa-stat-value"><strong className={`wr-${stripWinTone(overview.stats.winPct)}`}><StatPct value={overview.stats.winPct} /></strong><em>{fmtCount(overview.stats.games)} games</em></span></div>
           {([["Pick rate", overview.stats.pickPct], ["Ban rate", overview.stats.banPct]] as const).map(([label, value]) => <div key={label}><small>{label}</small><strong><StatPct value={value} /></strong></div>)}
         </div>
       </> : <Notice>No stats for this role and rank.</Notice>}</>;
@@ -288,7 +288,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <div className="mg-hero-copy">
           <div className="mg-hero-title">
             <strong>{selected.name}<span className="mg-vs"> vs </span>{opponentName}</strong>
-            <p className="mg-hero-meta"><span>{laneLabel(role)}{guideState.guide && <> · Patch {displayPatch(guideState.guide.patch)}</>}</span>
+            <p className="mg-hero-meta"><span>{laneLabel(role)}</span>{guideState.guide && <span>Patch {displayPatch(guideState.guide.patch)}</span>}
               {guideState.guide?.enemy !== undefined && <span className="mg-difficulty">{guideState.guide.difficulty}</span>}
               {guideState.guide?.fixture && <span className="mg-fixture">Fixture content</span>}</p>
           </div>
@@ -322,8 +322,8 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
         <div className="fa-versus-stat">
           {detail.stats ? <><small>Vs {detail.enemyName}</small><span className="fa-versus-rate"><strong className={detail.stats.winPct >= 50 ? "up" : "down"}>{fmtPct(detail.stats.winPct)}</strong><em>{fmtCount(detail.stats.games)} games</em></span>
             <span className="fa-versus-bar" role="img" aria-label={`${selected.name} ${fmtPct(detail.stats.winPct)}, ${detail.enemyName} ${fmtPct(100 - detail.stats.winPct)}`}><i style={{ width: `${detail.stats.winPct}%` }} /></span>
-            <span>{isLowSample(detail.stats.games) && <><Tooltip label="Under 100 games here: treat this win rate as a rough guide."><em className="fa-low-sample">Low sample</em></Tooltip> · </>}{laneLabel(role)} · <b className={detail.stats.delta >= 0 ? "up" : "down"}>{detail.stats.delta >= 0 ? "+" : "−"}{Math.abs(detail.stats.delta).toFixed(1)} vs avg</b></span></>
-            : <><small>{laneLabel(role)} · {tierLabel(tier)}</small><span>Too few games.</span></>}
+            <span className="fa-versus-meta">{isLowSample(detail.stats.games) && <Tooltip label="Under 100 games here: treat this win rate as a rough guide."><em className="fa-low-sample">Low sample</em></Tooltip>}<span>{laneLabel(role)}</span><b className={detail.stats.delta >= 0 ? "up" : "down"}>{detail.stats.delta >= 0 ? "+" : "−"}{Math.abs(detail.stats.delta).toFixed(1)} vs avg</b></span></>
+            : <><small><span>{laneLabel(role)}</span><span>{tierLabel(tier)}</span></small><span>Too few games.</span></>}
         </div>
         <VersusSide id={enemy} name={detail.enemyName} label="Opponent" end />
       </section> : <Skeleton label="Loading matchup" rows={2} height={72} />)}
@@ -342,7 +342,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
           <span className="fa-matchup-vs" aria-hidden>VS</span>
           <ChampionSlot championId={0} role={role} state="Pick your opponent" emptyLabel={laneLabel(role)} />
         </div>
-        <p className="fa-matchup-context" aria-live="polite"><RoleIcon role={role} size={16} mode="desktop" /> {laneLabel(role)} · {tierLabel(tier)}</p>
+        <p className="fa-matchup-context" aria-live="polite"><RoleIcon role={role} size={16} mode="desktop" /> <span>{laneLabel(role)}</span><span>{tierLabel(tier)}</span></p>
       </div> : <div className="fa-matchup-prompt" aria-live="polite">
         <h2>Pick your champion</h2><p>Choose your champion, then who you’re playing against.</p>
       </div>}
@@ -428,7 +428,7 @@ function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel, childr
     {splash && <img className="hero-art" src={splash} alt="" draggable={false} />}
     <button className="back-to-list" onClick={onBack}>← {backLabel}</button>
     <div className="champion-hero-title"><ChampionIcon id={champion.id} name={champion.name} mode="desktop" /><div>
-      <p className="fa-eyebrow"><RoleIcon role={lane} size={14} mode="desktop" /> {laneLabel(lane)} · {tierLabel(tier)}{patch ? ` · Patch ${displayPatch(patch)}` : ""}</p>
+      <p className="fa-eyebrow"><RoleIcon role={lane} size={14} mode="desktop" /> <span>{laneLabel(lane)}</span><span>{tierLabel(tier)}</span>{patch && <span>Patch {displayPatch(patch)}</span>}</p>
       <h2>{champion.name}</h2>
       <p className="fa-hero-sub">Build, runes, counters</p>
       {abilities.length > 0 && <div className="fa-hero-abilities">{abilities.map(ability => <AbilityHover key={ability.key} championId={champion.id} abilityKey={ability.key} icon={ability.icon}><span>{ability.icon && <img src={ability.icon} alt="" />}<kbd>{ability.key}</kbd></span></AbilityHover>)}</div>}

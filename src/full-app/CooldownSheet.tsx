@@ -41,7 +41,7 @@ export function CooldownSheet({ championId, spells, compact }: { championId: num
           <AbilityIcon path={ability.iconPath} letter={ability.key} />
           <span>
             <strong>{ability.name}</strong>
-            {details.length > 0 && <small>{details.join(" · ")}</small>}
+            {details.length > 0 && <small className="cd-details">{details.map((detail, index) => <span key={index}>{detail}</span>)}</small>}
           </span>
           <b className="cd-time">{cooldown ? `${cooldown} s` : "–"}</b>
         </li>;

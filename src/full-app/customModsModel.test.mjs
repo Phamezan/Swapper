@@ -70,13 +70,13 @@ test("category labels, patch status, dates and initials", () => {
 });
 
 test("row meta joins slot, version and licence", () => {
-  assert.equal(modMeta(mod("x", { slotLabel: "Skin · Ahri", licence: "MIT" })), "Skin · Ahri · v1.0.0 · MIT");
+  assert.equal(modMeta(mod("x", { slotLabel: "Skin, Ahri", licence: "MIT" })), "Skin, Ahri, v1.0.0, MIT");
   assert.equal(modMeta(mod("x", { version: "" })), "Other");
 });
 
 const library = [
-  mod("a", { name: "Star Guardian Ahri", author: "Ada", category: "champion-skin", champion: "Ahri", slotLabel: "Skin · Ahri" }),
-  mod("b", { name: "arcade ahri", author: "Bo", category: "champion-skin", champion: "Ahri", slotLabel: "Skin · Ahri", enabled: false }),
+  mod("a", { name: "Star Guardian Ahri", author: "Ada", category: "champion-skin", champion: "Ahri", slotLabel: "Skin, Ahri" }),
+  mod("b", { name: "arcade ahri", author: "Bo", category: "champion-skin", champion: "Ahri", slotLabel: "Skin, Ahri", enabled: false }),
   mod("c", { name: "Clean HUD", author: "Cy", category: "hud", slotLabel: "HUD" }),
   mod("d", { name: "Big Sounds", author: "Ada", category: null, slotLabel: "Other", enabled: false }),
   mod("e", { name: "More Sounds", author: "Di", category: null, slotLabel: "Other", health: "repairable", fatals: 1411, errors: 0 }),
