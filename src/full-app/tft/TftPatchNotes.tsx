@@ -231,7 +231,7 @@ function PatchHero({ notes, article, choices, overview, assets, refreshing, onSe
           })}
         </div>}
         <div className="pn-hero-number">
-          <span className="pn-hero-kicker">{activeIndex <= 0 ? "Current patch" : hasSteps && notes.patch === article.patch ? "Base patch" : hasSteps ? "Balance update" : "Previous patch"}{patchArt && <> · {patchArt.name}</>}</span>
+          <span className="pn-hero-kicker"><span>{activeIndex <= 0 ? "Current patch" : hasSteps && notes.patch === article.patch ? "Base patch" : hasSteps ? "Balance update" : "Previous patch"}</span>{patchArt && <span>{patchArt.name}</span>}</span>
           <strong>{notes.patch}</strong>
         </div>
       </div>

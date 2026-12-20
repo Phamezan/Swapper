@@ -189,7 +189,7 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
       {pack.boards.map(board => {
         const added = new Set(board.added);
         return <div className="tft-level-row" key={board.level}>
-          <div><b>Lvl {board.level}</b><small>{(board.share * 100).toFixed(1)}% · {board.avg.toFixed(2)}</small></div>
+          <div><b>Lvl {board.level}</b><small><span>{(board.share * 100).toFixed(1)}%</span><span>{board.avg.toFixed(2)}</span></small></div>
           <div className="tft-level-units">
             {board.units.map(id => <Tooltip key={id} label={added.has(id) ? `${assetName(id, assets?.champions[id])} added at ${board.level}` : assetName(id, assets?.champions[id])}>
               <span className="tft-level-unit" data-added={added.has(id) || undefined} tabIndex={0}>

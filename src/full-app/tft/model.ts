@@ -636,7 +636,7 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
   if (!parts.length && variant.units.length !== base.units.length) {
     parts.push(`${variant.units.length} units`);
   }
-  return { addedUnits, itemChanges, styleChanged, summary: parts.join(" · ") };
+  return { addedUnits, itemChanges, styleChanged, summary: parts.join(", ") };
 }
 
 /** Component id to how many the player holds. */
