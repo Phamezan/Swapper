@@ -563,6 +563,8 @@ export const scenes = [
       await ctx.key("Enter", 13);
       await ctx.page.visible(".xp-exclusions-list .xp-slot.is-filled");
       await ctx.page.click(".xp-exclusions-list .xp-count .xp-pick");
+      // The menu animates open; clicking mid-animation can land on the wrong option.
+      await ctx.page.settle();
       await ctx.page.click(".xp-menu .fa-picker-option", "2+ items");
       await ctx.page.text(".xp-exclusions-list .xp-require", "2+ items");
       await ctx.shot("tft-explorer-braum");

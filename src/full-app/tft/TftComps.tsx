@@ -652,10 +652,8 @@ export default function TftComps() {
 
   const viewHint = VIEW_HINTS[view];
   const hint = viewHint ? <span className="tft-tier-hint">{viewHint}</span> : null;
-  const viewBar = <div className="tft-view-bar">
-    {hint}
-    <ViewToggle view={view} onPick={pickView} />
-  </div>;
+  // The view toggle lives in the filter row so it never moves between views (owner, 2026-12-20).
+  const viewBar = hint && <div className="tft-view-bar">{hint}</div>;
 
   return <div className="tft-comps" ref={root} data-view={view}>
     {!selectedComp && <>
@@ -686,6 +684,7 @@ export default function TftComps() {
         {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
         {result && !result.stale && <p className="tft-updated">Updated {age}</p>}
         {fits && <p className="tft-updated tft-finder-summary" role="status">{used} of {groups.length} comps use what you hold{used > 0 && `, ${fitCount("best")} best ${fitCount("best") === 1 ? "fit" : "fits"}`}</p>}
+        <ViewToggle view={view} onPick={pickView} />
       </div>
     </>}
     {result?.stale && <Notice tone="warn">Can't reach {source}. Showing comps from {age}.</Notice>}
@@ -750,10 +749,7 @@ export default function TftComps() {
             return <section className="tft-tier tft-strip-section" role="group" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
               <div className="tft-tier-tint" aria-hidden />
               <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
-                {index === 0 && <div className="tft-tier-tools">
-                  {hint}
-                  <ViewToggle view={view} onPick={pickView} />
-                </div>}
+                {index === 0 && hint && <div className="tft-tier-tools">{hint}</div>}
               </header>
               <div className="tft-strip-list" role="listbox" aria-label={label} id={`tft-strip-${tier}`}>
                 {rows.map(stripRow)}
@@ -770,10 +766,7 @@ export default function TftComps() {
         return <section className="tft-tier" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2>
-            {index === 0 && <div className="tft-tier-tools">
-              {hint}
-              <ViewToggle view={view} onPick={pickView} />
-            </div>}
+            {index === 0 && hint && <div className="tft-tier-tools">{hint}</div>}
           </header>
           {view === "compact" ? <div className="tft-chip-row">
             {rows.map(group => <CompChip key={group.comp.id} group={group}

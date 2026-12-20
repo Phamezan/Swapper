@@ -1179,6 +1179,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-tier-hint { color: var(--ui-text-2); font-size: var(--ui-label); white-space: nowrap; }
 .tft-view-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 12px; }
 .tft-view-toggle { flex: none; }
+.tft-chrome-meta > .tft-view-toggle { margin-left: auto; }
 .tft-view-btn { width: 28px; height: 28px; padding: 0; }
 
 .tft-strip-layout {
