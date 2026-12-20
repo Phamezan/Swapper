@@ -389,7 +389,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {!question.terms.length ? <ExplorerStart assets={assets} onPick={add} /> : <>
             {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
             {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
-            {answer && stats && <Headline places={answer.total} stats={stats} rank={rankLabel(reportedRank)} share={share} pool={pool > 0 ? pool : null} />}
+            {answer && stats && <Headline places={answer.total} stats={stats} share={share} pool={pool > 0 ? pool : null} />}
             {answer && trail.now?.key === savedKey(answer.question) && <Compare question={question} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
 
             <div className="xp-toolbar">

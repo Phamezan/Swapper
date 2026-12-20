@@ -282,7 +282,6 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-kpi-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; color: var(--ui-text-1); font-size: 16px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .xp-kpi[data-place-tone] .xp-kpi-value { color: var(--place-color, var(--ui-text-1)); }
 .xp-kpi-share { color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 16px; cursor: help; }
-.xp-kpi-rank { grid-column: 1 / -1; color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-headline[data-thin] .xp-kpi-value { color: var(--ui-text-2); font-weight: 500; }
 .xp-finishes-box { flex: 1; min-width: 0; display: flex; align-items: flex-end; }
 .xp-finishes { container-type: inline-size; display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; }
@@ -324,7 +323,8 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
   border-radius: 0; background: transparent; box-shadow: none;
 }
 .xp .sw-search:hover { border-color: var(--ui-text-3); }
-.xp .sw-search:focus-within { border-color: var(--ui-brand); box-shadow: var(--ui-focus); }
+/* Focus = green underline only (owner, 2026-12-20: no boxed focus ring on rail searches). */
+.xp .sw-search:focus-within { border-color: var(--ui-brand); box-shadow: 0 1px 0 var(--ui-brand); }
 
 .xp-types { display: flex; flex-wrap: wrap; gap: 4px 22px; min-width: 0; }
 .xp-family {

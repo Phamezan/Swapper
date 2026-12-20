@@ -42,7 +42,7 @@ function Finishes({ places }: { places: Places }) {
   </div>;
 }
 
-export function Headline({ places, stats, rank, share, pool }: { places: Places; stats: Summary; rank: string; share: number | null; pool: number | null }) {
+export function Headline({ places, stats, share, pool }: { places: Places; stats: Summary; share: number | null; pool: number | null }) {
   const thin = stats.games < MIN_GAMES;
   const shareTip = share != null && pool != null ? `${count(stats.games)} of ${count(pool)} games in these ranks` : "Share of ranked games in these ranks";
   return <div className="xp-headline" data-thin={thin || undefined}>
@@ -68,7 +68,6 @@ export function Headline({ places, stats, rank, share, pool }: { places: Places;
         <strong className="xp-kpi-value">{count(stats.games)}
           {share != null && <Tooltip label={shareTip}><small className="xp-kpi-share" tabIndex={0}>{percent(share)}</small></Tooltip>}
         </strong>
-        <small className="xp-kpi-rank">{rank}</small>
       </div>
     </div>
     <div className="xp-finishes-box">
