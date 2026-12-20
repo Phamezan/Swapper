@@ -121,7 +121,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .md-your-game i { opacity: 1; }
 
 /* Pass 2: leave the artwork exposed; protect the text at its own position. */
-.fa-frame[data-look^="glass-"] .dashboard-shell :is(.tool-bar .fa-picker, .fa-hero-filters .fa-picker, .cs-apply-chip, .md-tabs) { background: var(--ui-control-on-art); }
+.fa-frame[data-look^="glass-"] .dashboard-shell :is(.tool-bar .fa-picker, .fa-hero-filters .fa-picker, .cs-apply-chip) { background: var(--ui-control-on-art); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero .hero-art { width: 100%; opacity: 1; mask-image: var(--ui-hero-fade); -webkit-mask-image: var(--ui-hero-fade); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .champion-hero::after { background: linear-gradient(90deg, rgb(9 9 13 / .92) 0 22%, rgb(9 9 13 / .42) 40%, transparent 65%), linear-gradient(0deg, var(--ui-card), transparent 60%); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .md-art { inset: 0; width: 100%; opacity: 1; z-index: -2; mask-image: var(--ui-hero-fade); }
@@ -134,7 +134,6 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table, .tier-table) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table thead th, .tier-table th) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell .md-stats-table thead th.is-me { background: color-mix(in srgb, var(--ui-brand) 6%, var(--ui-surface-2)); }
-.fa-frame[data-look] .dashboard-shell .md-tabs { padding: 4px var(--ui-card-pad) 0; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); }
 .fa-frame[data-look] .dashboard-shell .player-back { justify-self: start; padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell .panel-head { padding: var(--ui-card-pad) var(--ui-card-pad) 14px; }
 .fa-frame[data-look] .dashboard-shell .dash-v2 :is(.match-list, .champ-perf) { padding: 0 var(--ui-card-pad) var(--ui-card-pad); }

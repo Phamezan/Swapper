@@ -315,15 +315,15 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 }
 
 /* Tabs: editorial hairline */
-.xp-tabs { display: flex; align-items: stretch; gap: 20px; height: 42px; overflow-x: auto; scrollbar-width: none; }
+.xp-tabs { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--ui-line-1); overflow-x: auto; scrollbar-width: none; }
 .xp-tabs::-webkit-scrollbar { display: none; }
 .xp-tabs button {
-  height: 100%; display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; border-bottom: 2px solid transparent;
-  background: transparent; color: var(--ui-text-2); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  flex: 1; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none;
 }
-.xp-tabs button:hover { color: var(--ui-text-1); }
-.xp-tabs button[aria-selected="true"] { color: var(--ui-brand); border-bottom-color: currentColor; }
-.xp-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); border-radius: 2px; }
+.xp-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.xp-tabs button[aria-selected="true"] { background: transparent; color: var(--ui-btn-primary-hover); border-bottom-color: var(--ui-btn-primary-hover); font-weight: 650; }
+.xp-tabs button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; box-shadow: none; }
 
 /* Search shares a line with the view tabs. Settings stay beside the selected unit. */
 .xp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }

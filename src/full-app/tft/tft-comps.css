@@ -485,8 +485,6 @@
 
 /* Comp detail: augment shelves (A1) and the Augments tab columns (A2). */
 .tft-detail .tft-detail-tabs { margin: 6px 0 14px; gap: 12px; }
-.tft-detail .tft-detail-tabs .tft-tabs { gap: 10px; }
-.tft-detail .tft-detail-tabs .tft-tab { font-size: 14.5px; }
 .tft-aug-tab-source { margin-left: auto; padding-bottom: 5px; }
 .tft-aug-source { display: flex; align-items: center; gap: 6px; color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
 .tft-aug-panel { container-type: inline-size; }
@@ -679,12 +677,15 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 }
 .tft-toolbar { margin-bottom: 8px; }
 .tft-toolbar-main { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; border-bottom: 1px solid var(--ui-line-2); }
-.tft-tabs { display: flex; gap: 4px; }
+.tft-tabs { display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; border-bottom: 1px solid var(--ui-line-1); }
 .tft-tab {
-  height: 40px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent;
-  color: var(--ui-text-2); font: 500 13px/40px inherit; cursor: pointer;
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent;
+  color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none;
 }
-.tft-tab[aria-selected="true"] { color: var(--ui-text-1); border-bottom-color: var(--ui-brand); font-weight: 650; }
+.tft-tab:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.tft-tab[aria-selected="true"] { background: transparent; color: var(--ui-btn-primary-hover); border-bottom-color: var(--ui-btn-primary-hover); font-weight: 650; }
+.tft-tab:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .tft-toolbar-tools { margin-left: auto; display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; min-width: 0; padding-bottom: 6px; }
 .tft-toolbar .tft-search { width: auto; flex: 1 1 136px; min-width: 124px; max-width: 210px; }
 .tft-toolbar .tft-well { flex: none; max-width: 100%; }

@@ -27,12 +27,14 @@
   .tool-page-search .tool-search { flex: 1 1 auto; }
 }
 
-.tool-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--ui-line-1); overflow-x: auto; }
+.tool-tabs { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--ui-line-1); overflow-x: auto; }
 .tool-tabs button {
-  flex: none; height: 44px; padding: 0 13px; border: 0; border-radius: 0; border-bottom: 2px solid transparent;
-  background: transparent; color: var(--ui-text-2); font: inherit; font-size: 14px; cursor: pointer;
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 5px; border: 0; border-radius: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none;
 }
-.tool-tabs button[aria-selected="true"] { color: var(--ui-text-1); border-bottom-color: var(--ui-brand); }
+.tool-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.tool-tabs button[aria-selected="true"] { background: transparent; color: var(--ui-btn-primary-hover); border-bottom-color: var(--ui-btn-primary-hover); font-weight: 650; }
+.tool-tabs button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; box-shadow: none; }
 .tft-tools [data-augment-tier="1"] { color: var(--ui-tft-silver); }
 .tft-tools [data-augment-tier="2"] { color: var(--ui-gold); }
 

@@ -121,11 +121,12 @@
 .cs-preset-save { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
 .cs-preset-save input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--ui-line-2); border-radius: 8px; background: var(--ui-surface-2, transparent); color: inherit; font: inherit; }
 /* Underlined text tabs that read as the list's own heading, not a separate control. */
-.cs-list-tabs { display: flex; gap: 18px; margin: -4px 8px 14px; border-bottom: 1px solid var(--ui-line-1); }
-.fa-frame .cs-list-tabs button { margin-bottom: -1px; padding: 6px 0 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
-.fa-frame .cs-list-tabs button:hover { color: var(--text-primary); }
-.fa-frame .cs-list-tabs button[aria-pressed="true"] { border-bottom-color: var(--ui-brand); color: var(--text-primary); }
-.cs-list-tabs small { margin-left: 6px; color: var(--text-muted); font-size: 12px; font-weight: 500; }
+.cs-list-tabs { display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; margin: -4px 8px 14px; border-bottom: 1px solid var(--ui-line-1); }
+.fa-frame .cs-list-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; margin-bottom: 0; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.fa-frame .cs-list-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.fa-frame .cs-list-tabs button[aria-pressed="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .cs-list-tabs button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+.cs-list-tabs small { margin-left: 6px; color: var(--ui-text-3); font-size: 12px; font-weight: 500; }
 /* Auto-apply and Apply all share the build title's row. */
 .fa-frame .fa-build-section .cs-build-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .fa-frame .fa-build-section .cs-build-head > * { grid-column: 1 / -1; }

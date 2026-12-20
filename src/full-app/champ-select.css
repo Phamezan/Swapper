@@ -358,11 +358,11 @@
 .fa-frame .fa-build-section.cs-draft-build .cs-build-controls .fa-picker:hover:not(:disabled) { background: var(--ui-surface-hover); }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-controls .cs-apply-bar { margin: 0; gap: 12px; flex-wrap: nowrap; }
 .fa-frame .fa-build-section.cs-draft-build .cs-auto-apply { margin: 0; white-space: nowrap; font-size: 13px; }
-.cs-view-tabs { display: flex; align-self: stretch; gap: 20px; }
-.fa-frame .cs-view-tabs button { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted); font-size: 15px; font-weight: 600; }
-.fa-frame .cs-view-tabs button:hover { color: var(--text-primary); }
-.fa-frame .cs-view-tabs button[aria-pressed="true"] { border-bottom-color: var(--ui-brand); color: var(--text-primary); }
-.fa-frame .cs-view-tabs button:focus-visible { outline-offset: -3px; }
+.cs-view-tabs { display: inline-flex; align-items: center; align-self: stretch; white-space: nowrap; gap: 12px; border-bottom: 1px solid var(--ui-line-1); }
+.fa-frame .cs-view-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; margin-bottom: 0; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.fa-frame .cs-view-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.fa-frame .cs-view-tabs button[aria-pressed="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .cs-view-tabs button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 
 .cs-variant-strip { --cv-line: var(--ui-line-2); display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; }
 .fa-frame .cs-variant-strip > :is(.cv-build-option, .cs-more-runes-toggle) { box-shadow: none; color: var(--text-primary); font-size: 14px; }

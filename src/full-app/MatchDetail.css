@@ -58,9 +58,11 @@
 .md-share-ring circle + circle { stroke: var(--fact-side); }
 .md-share-ring .md-share-center { fill: var(--fact-side); stroke: none; }
 
-.md-tabs { display: flex; align-items: center; gap: 24px; border-bottom: 1px solid var(--fa-line); }
-.fa-frame .md-tabs > button { padding: 10px 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ui-text-2); border-radius: 0; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; }
-.fa-frame .md-tabs > button[aria-selected="true"] { border-bottom-color: var(--ui-brand); color: var(--ui-brand); }
+.md-tabs { display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; border-bottom: 1px solid var(--ui-line-1); }
+.fa-frame .md-tabs > button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ui-text-2); border-radius: 0; font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; text-transform: none; letter-spacing: 0; transition: none; }
+.fa-frame .md-tabs > button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.fa-frame .md-tabs > button[aria-selected="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .md-tabs > button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .md-source-badge { margin-left: auto; padding: 3px 10px; border: 1px solid var(--ui-line-2); border-radius: 99px; background: var(--ui-surface-2); color: var(--ui-text-2); font-size: 12px; font-weight: 500; cursor: help; white-space: nowrap; }
 .md-source-badge:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
 .md-runes.is-partial { align-items: center; }
