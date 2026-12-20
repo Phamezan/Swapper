@@ -33,6 +33,7 @@ function Finishes({ places }: { places: Places }) {
   return <div className="xp-finishes" role="group" aria-label="Placement distribution">
     {places.map((value, index) => <Tooltip key={index} label={`Place ${index + 1}: ${percent(value / total)}, ${count(value)} games`}>
       <button type="button" className="xp-finish-col" data-finish={index === 0 ? "first" : index < 4 ? "top" : "bottom"}
+        data-place={index < 4 ? index + 1 : "low"}
         aria-label={`${count(value)} games finished ${ordinal(index + 1)}`}>
         <span className="xp-finish-count">{count(value)}</span>
         <i className="xp-finish-bar" aria-hidden style={{ height: `${Math.max(6, Math.round((value / top) * 64))}px` }} />

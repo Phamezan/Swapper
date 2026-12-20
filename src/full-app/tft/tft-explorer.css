@@ -300,9 +300,12 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-finish-col:hover .xp-finish-bar, .xp-finish-col:focus-visible .xp-finish-bar { outline: 1px solid var(--ui-text-2); outline-offset: 1px; }
 .xp-finish-count { color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .xp-finish-bar { display: block; width: 78%; max-width: 50px; min-height: 4px; border-radius: 2px 2px 0 0; background: var(--xp-bar, color-mix(in srgb, var(--ui-text-3) 58%, var(--ui-surface-2))); }
-.xp-finish-col[data-finish="first"] { --xp-bar: var(--ui-win); }
-.xp-finish-col[data-finish="top"] { --xp-bar: color-mix(in srgb, var(--ui-win) 76%, var(--ui-surface-2)); }
-.xp-finish-col[data-finish="bottom"] { --xp-bar: color-mix(in srgb, var(--ui-text-3) 38%, var(--ui-surface-2)); }
+/* Same placement palette as the TFT dashboard (owner, 2026-12-20). */
+.xp-finish-col[data-place="1"] { --xp-bar: var(--ui-place-1); }
+.xp-finish-col[data-place="2"] { --xp-bar: var(--ui-place-2); }
+.xp-finish-col[data-place="3"] { --xp-bar: var(--ui-place-3); }
+.xp-finish-col[data-place="4"] { --xp-bar: var(--ui-place-4); }
+.xp-finish-col[data-place="low"] { --xp-bar: var(--ui-place-low); }
 .xp-finish-col[data-finish="first"] .xp-finish-count, .xp-finish-col[data-finish="first"] .xp-finish-place { color: var(--ui-text-1); }
 .xp-finish-place { color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 15px; white-space: nowrap; }
 
