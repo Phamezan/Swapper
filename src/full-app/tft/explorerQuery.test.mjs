@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
   addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
@@ -84,6 +85,21 @@ test("date options only show windows the current patch can change, and hide the 
   assert.deepEqual(dateOptions(beforeDay, emptyQuestion, now), []);
   assert.equal(effectiveDays(beforeDay, emptyQuestion, now), 3);
   assert.deepEqual(dateOptions(null, emptyQuestion, now), [1, 3, 7]);
+});
+
+test("returning to the explorer keeps a finished answer for an unchanged request", () => {
+  const memory = emptyExplorerMemory();
+  const answer = { key: "k1", question: emptyQuestion, view: "items", subject: KAYLE, total: [], rows: [], patch: null, ranksUsed: null, fetchedAt: 1, stale: false };
+  memory.answer = answer;
+  memory.slowKey = "k1";
+  const same = rememberedExplorer(memory, "k1");
+  assert.equal(same.answer, answer);
+  assert.equal(same.failed, null);
+  assert.equal(same.slowKey, "");
+  assert.equal(rememberedExplorer(memory, "k2").answer, null);
+  memory.failed = { key: "k2", kind: "offline" };
+  assert.deepEqual(rememberedExplorer(memory, "k2").failed, { key: "k2", kind: "offline" });
+  assert.equal(rememberedExplorer(emptyExplorerMemory(), "k1").answer, null);
 });
 
 test("rank counts follow the selected patch and days", () => {

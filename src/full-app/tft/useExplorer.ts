@@ -2,17 +2,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { answerForKey, answersAgree, loadingAnswer, requestKey, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
 import type { Places } from "./explorerStats";
+import { emptyExplorerMemory, rememberedExplorer, type ExplorerAnswer, type ExplorerFailureState } from "./explorerMemory";
+
+export type { ExplorerAnswer, ExplorerFailure } from "./explorerMemory";
 
 type Reply = {
   rows: { key: string | null; places: Places }[];
   patch: string | null; ranks_used: string | null; fetched_at: number; stale: boolean;
 };
-export type ExplorerFailure = "offline" | "refused" | "changed" | "invalid" | "mismatch";
-export type ExplorerAnswer = {
-  key: string; question: Question; view: View; subject: string;
-  total: Places; rows: Reply["rows"];
-  patch: string | null; ranksUsed: string | null; fetchedAt: number; stale: boolean;
-};
+
+// The page unmounts when another page opens, like the overlay's tabs. Keep the last
+// finished answer so coming back to an unchanged question does not flash loading.
+const memory = emptyExplorerMemory();
 
 /** Lets a player click three conditions in a row for one request instead of three. */
 const SETTLE_MS = 220;
@@ -28,16 +29,21 @@ async function ask(request: Request, signal: AbortSignal): Promise<Reply> {
 
 /** The answer to a question, asked once it settles. The last answer stays while the next one loads. */
 export function useExplorer(question: Question, view: View, subject: string) {
-  const [answer, setAnswer] = useState<ExplorerAnswer | null>(null);
-  const [failed, setFailed] = useState<{ key: string; kind: ExplorerFailure } | null>(null);
-  const [slowKey, setSlowKey] = useState("");
-  const [attempt, setAttempt] = useState(0);
   const request = viewRequest(question, view, subject);
   const key = question.terms.length ? requestKey(request) : "";
+  const restored = rememberedExplorer(memory, key);
+  const [answer, setAnswerState] = useState<ExplorerAnswer | null>(restored.answer);
+  const [failed, setFailedState] = useState<ExplorerFailureState | null>(restored.failed);
+  const [slowKey, setSlowKeyState] = useState(restored.slowKey);
+  const [attempt, setAttempt] = useState(0);
+  const setAnswer = (next: ExplorerAnswer | null) => { memory.answer = next; setAnswerState(next); };
+  const setFailed = (next: ExplorerFailureState | null) => { memory.failed = next; setFailedState(next); };
+  const setSlowKey = (next: string) => { memory.slowKey = next; setSlowKeyState(next); };
 
   useEffect(() => {
-    if (!key) { setAnswer(null); return; }
+    if (!key) { setFailed(null); setAnswer(null); return; }
     if (answer?.key === key) return;
+    if (failed?.key === key) return;
     const control = new AbortController();
     const slow = setTimeout(() => setSlowKey(key), SLOW_MS);
     const settle = setTimeout(() => {

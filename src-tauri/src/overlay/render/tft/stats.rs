@@ -1254,8 +1254,18 @@ impl Explorer {
     pub fn sync(&mut self, active: bool) -> bool {
         // The Patch trigger is available on the start screen too. Opening it needs
         // the patch list, but must never launch a stats query without a subject.
-        if !active || (self.question.is_empty() && self.picker != Some(Picker::Patch)) {
+        if self.question.is_empty() && self.picker != Some(Picker::Patch) {
             self.stop();
+            return false;
+        }
+        if !active {
+            // Keep a finished answer (and sort, suggestions) so unfolding or returning
+            // to the tab does not flash loading. Drop only an in-flight fetch so
+            // returning asks again when the answer never arrived.
+            if self.pending.is_some() {
+                self.pending = None;
+                self.current = None;
+            }
             return false;
         }
         let q_now = self.effective_question(chrono::Utc::now().timestamp());
@@ -2687,6 +2697,39 @@ fn search_catalog_finds_units_traits_and_items() {
     // A bare level number (5-10) is a level query, as `8` above.
     assert_eq!(found("5"), [("Level 5".to_owned(), Some(5))]);
     assert!(["0", "999", "  "].iter().all(|text| found(text).is_empty()));
+}
+
+#[test]
+fn hiding_keeps_a_finished_answer_and_drops_an_in_flight_fetch() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    let q = s.effective_question(chrono::Utc::now().timestamp());
+    s.current = Some(q.clone());
+    s.result = Some(Ok(fixture(&q)));
+    s.suggestions = vec!["DA_Vi19".into()];
+    s.suggestion_key = Some(q.request(true).params);
+    let sort = Sort { column: SortColumn::Top4, ascending: true };
+    s.sort = Some(sort);
+
+    // Folding / switching tabs keeps the answered question and starts no new fetch.
+    assert!(!s.sync(false));
+    assert!(s.result.is_some() && s.current.is_some() && s.pending.is_none());
+    assert_eq!(s.suggestions, ["DA_Vi19"]);
+    assert_eq!(s.sort, Some(sort));
+    assert!(!s.sync(true));
+    assert!(s.result.is_some() && s.current.is_some() && s.pending.is_none());
+    assert_eq!(s.sort, Some(sort));
+
+    // An in-flight fetch is dropped while hidden and asked again on return.
+    let mut t = Explorer::default();
+    t.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert!(t.sync(true));
+    assert!(t.pending.is_some() && t.current.is_some());
+    assert!(!t.sync(false));
+    assert!(t.pending.is_none() && t.current.is_none() && t.result.is_none());
+    assert!(t.sync(true));
+    assert!(t.pending.is_some() && t.current.is_some());
+    t.stop();
 }
 
 #[test]

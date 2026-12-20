@@ -5,16 +5,20 @@ import { Notice, Skeleton } from "../ui/States";
 import { TftExplorer } from "./TftExplorer";
 import type { Assets } from "./model";
 
+// The page unmounts when another page opens; keep the catalog so returning does not
+// show the asset skeleton again. The effect still refreshes it in the background.
+let rememberedAssets: Assets | null = null;
+
 export default function TftStatsExplorer() {
-  const [assets, setAssets] = useState<Assets | null>(null);
+  const [assets, setAssets] = useState<Assets | null>(rememberedAssets);
   const [failed, setFailed] = useState(false);
   const retry = useRetry();
   useEffect(() => {
     let live = true;
     setFailed(false);
-    void invoke<Assets>("tft_assets").then(next => { retry.settled(); if (live) setAssets(next); }, () => {
+    void invoke<Assets>("tft_assets").then(next => { retry.settled(); rememberedAssets = next; if (live) setAssets(next); }, () => {
       retry.retry("assets");
-      if (live) setFailed(true);
+      if (live && !rememberedAssets) setFailed(true);
     });
     return () => { live = false; };
   }, [retry.tick]);
