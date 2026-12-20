@@ -80,6 +80,14 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
   const lastOpened = useRef("");
   const sourceRow = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
+  // Register before the first reads so a library change during startup is not missed.
+  useEffect(() => {
+    const stop = listen("vod_library_changed", () => {
+      void queryClient.invalidateQueries({ queryKey: ["all_vods"] });
+      void queryClient.invalidateQueries({ queryKey: ["champion_vods"] });
+    }).catch(() => () => {});
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [queryClient]);
   const championsQuery = useQuery({
     queryKey: ["get_champion_list"],
     queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
@@ -92,13 +100,6 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
   });
   const all = allVodsQuery.data ?? null;
   const error = allVodsQuery.isError || (allVodsQuery.isSuccess && allVodsQuery.data == null);
-  useEffect(() => {
-    const stop = listen("vod_library_changed", () => {
-      void queryClient.invalidateQueries({ queryKey: ["all_vods"] });
-      void queryClient.invalidateQueries({ queryKey: ["champion_vods"] });
-    }).catch(() => () => {});
-    return () => { void stop.then(unlisten => unlisten()); };
-  }, [queryClient]);
   useEffect(() => {
     setFilters({ ...ANY_VOD, enemy: enemy?.id ?? null, lane: lane ?? null });
     setFromOtherSide(false); setLimit(ROW_STEP);
@@ -113,8 +114,9 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
     enabled: Boolean(champion && enemyId),
     staleTime: 0,
   });
-  const reverseVods = champion && enemyId && reverseQuery.data
-    ? reverseQuery.data.map(vod => ({ ...vod, champion: enemyId }))
+  // A failed opponent read resolves to null; show no rows instead of a skeleton forever.
+  const reverseVods = champion && enemyId && (reverseQuery.data !== undefined || reverseQuery.isError)
+    ? (reverseQuery.data ?? []).map(vod => ({ ...vod, champion: enemyId }))
     : null;
   const library = useMemo(() => all ? all.filter(vod => !champion || vod.champion === champion.id) : null, [all, champion?.id]);
   const otherSide = useMemo(() => champion && reverseVods ? reverseVods.filter(vod => vod.enemy === champion.id) : null, [champion?.id, reverseVods]);
