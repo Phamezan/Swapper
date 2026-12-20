@@ -3,7 +3,7 @@
 .cp-teambar .cp-btn { flex: none; white-space: nowrap; }
 .cp-team-label { display: grid; gap: 2px; padding-right: 20px; border-right: 1px solid var(--ui-line-1); }
 .cp-team-label b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
-.cp-team-label small { color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cp-team-label small { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .cp-squad { display: inline-flex; align-items: flex-start; gap: 8px; }
 .cp-av { position: relative; display: grid; justify-items: center; gap: 6px; width: 64px; }
 .cp-av-img { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; box-shadow: 0 0 0 1px var(--ui-line-2); }
@@ -34,7 +34,7 @@
 
 /* Role menu under an avatar. */
 .cp-menu { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: 256px; display: grid; gap: 2px; padding: 8px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); box-shadow: 0 20px 48px -12px rgb(0 0 0 / .85); text-align: left; }
-.cp-menu em { padding: 4px 8px; color: var(--ui-text-3); font-size: 12px; font-style: normal; font-weight: 550; }
+.cp-menu em { display: flex; gap: 6px; padding: 4px 8px; color: var(--ui-text-3); font-size: 12px; font-style: normal; font-weight: 550; }
 .cp-menu button { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; padding: 8px; border: 0; border-radius: 6px; background: none; color: var(--ui-text-1); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .cp-menu button.plain { display: inline-flex; align-items: center; gap: 8px; color: var(--ui-text-2); }
 .cp-menu button:hover { background: var(--ui-hover); }
@@ -47,7 +47,7 @@
 .cp-roster { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(290px, 1fr); gap: 24px; margin-top: 4px; padding: 16px 0 4px; border-top: 1px solid var(--ui-line-1); }
 .cp-roster.wide { grid-template-columns: minmax(0, 1fr); }
 .cp-roster h4 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 600; }
-.cp-roster h4 small { color: var(--ui-text-3); font-size: 12px; font-weight: 500; }
+.cp-roster h4 small { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-3); font-size: 12px; font-weight: 500; }
 .cp-roster h4 b { margin-left: auto; color: var(--ui-brand); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .cp-members { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cp-roster.wide .cp-members { grid-template-columns: repeat(4, minmax(0, 1fr)); }

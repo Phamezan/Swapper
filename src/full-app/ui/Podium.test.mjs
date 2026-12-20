@@ -52,14 +52,14 @@ test("a saved card rank never replaces the signed-out verdict", () => {
   const rank = { tier: "EMERALD", division: "II", lp: 64, wins: 20, losses: 15 };
   const signedOut = render({ connected: false, signedIn: false, who: { ...who, rank } });
   assert.match(signedOut, /<b>Not signed in<\/b>/);
-  assert.match(signedOut, /Emerald II · 64 LP saved/);
-  assert.match(signedOut, /Not signed in\. Saved rank: Emerald II · 64 LP saved\./);
+  assert.match(signedOut, /Emerald II<\/span> <span>64 LP saved/);
+  assert.match(signedOut, /Not signed in\. Saved rank: Emerald II, 64 LP saved\./);
   const signedIn = render({ connected: true, signedIn: true, who: { ...who, rank } });
   assert.match(signedIn, /<b>Emerald II<\/b>/);
   assert.match(signedIn, /<b>64 LP<\/b>/);
   assert.equal(signedIn.includes("Not signed in"), false);
   const fallback = render({ connected: false, signedIn: false, rankSaved: false, who: { ...who, rank } });
   assert.match(fallback, /<b>Not signed in<\/b>/);
-  assert.match(fallback, /Emerald II · 64 LP</);
+  assert.match(fallback, /Emerald II<\/span> <span>64 LP</);
   assert.equal(fallback.includes("LP saved"), false);
 });

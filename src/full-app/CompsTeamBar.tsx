@@ -109,7 +109,7 @@ export function CompsTeamBar(p: Props) {
     const clash = p.roleAssign.clash.includes(puuid);
     const manual = Boolean(p.roleOverrides[puuid]);
     const label = t ? playerLabel(t) : "Player";
-    const tip = clash ? clashTip(role) : `${t?.riotId ?? ""} · ${ROLE_NAME[role]}${manual ? ", set by you" : ""}`;
+    const tip = clash ? clashTip(role) : `${t?.riotId ?? ""}, ${ROLE_NAME[role]}${manual ? ", set by you" : ""}`;
     const clashId = clash ? `${uid}-clash-${puuid}` : undefined;
     const isOpen = menuPuuid === puuid;
     return <span key={puuid} className={`cp-av${clash ? " clash" : ""}`}>
@@ -136,7 +136,7 @@ export function CompsTeamBar(p: Props) {
       {clash && <span id={clashId} className="sr-only">{tip}</span>}
       <small>{label}</small>
       {isOpen && <span className="cp-menu" role="menu">
-        <em>{label} · role this session</em>
+        <em><span>{label}</span>{" "}<span>role this session</span></em>
         {ROLES.map(r => {
           const prefs = t?.roles ?? [];
           const rank = prefs.indexOf(r);
@@ -201,18 +201,18 @@ export function CompsTeamBar(p: Props) {
   const suggested = p.suggested.filter(s => !p.roster.some(r => r.puuid === s.puuid));
   const subtitle = p.active.length > 0
     ? p.poolsLoadedCount > 0 && p.poolsLoadedCount < p.active.length
-      ? `${p.active.length} of 5 playing · ${p.poolsLoadedCount} of ${p.active.length} pools available`
-      : `${p.active.length} of 5 playing`
+      ? <><span>{p.active.length} of 5 playing</span>{" "}<span>{p.poolsLoadedCount} of {p.active.length} pools available</span></>
+      : <span>{p.active.length} of 5 playing</span>
     : null;
 
   return <section className="cp-teambar">
     <span className="cp-team-label"><b>Your team</b>{subtitle && <small>{subtitle}</small>}</span>
-    {p.lobby.length > 0 && <span className="cp-pill lobby"><i className="cp-lobbydot" />Lobby · {p.lobby.length}</span>}
+    {p.lobby.length > 0 && <span className="cp-pill lobby"><i className="cp-lobbydot" /><span>Lobby</span>{" "}<span>{p.lobby.length}</span></span>}
     {p.teamLoading && p.active.length === 0 ? <span className="cp-muted">Loading your team…</span>
       : p.active.length > 0 || guests.length > 0 ? <span className="cp-squad">
           {p.active.map(renderAvatar)}
           {guests.map(g => (
-            <Tooltip key={g.puuid} label="New teammate · click to add to roster">
+            <Tooltip key={g.puuid} label="New teammate, click to add to roster">
               <button type="button" className="cp-av ghost" aria-label={`Add ${g.riotId.split("#")[0]} to your roster`} onClick={() => void addToRoster(g, true)}>
                 <span className="cp-av-img cp-av-letter" aria-hidden="true">{(g.riotId.split("#")[0] || "P").slice(0, 1).toUpperCase()}</span>
                 <i className="cp-av-plus" aria-hidden="true"><Plus size={12} /></i>
@@ -229,7 +229,7 @@ export function CompsTeamBar(p: Props) {
     </div>
     {open && <div className={`cp-roster${guests.length || suggested.length ? "" : " wide"}`}>
       <div>
-        <h4>Roster <small>{p.roster.length} friends · the same list on every account</small><b>{p.active.length} of 5 active</b></h4>
+        <h4>Roster <small><span>{p.roster.length} friends</span>{" "}<span>the same list on every account</span></small><b>{p.active.length} of 5 active</b></h4>
         <div className="cp-members">
           {p.me && byPuuid.get(p.me.puuid) ? memberCard(null, byPuuid.get(p.me.puuid)) : null}
           {p.roster.map(m => memberCard(m))}
@@ -244,7 +244,7 @@ export function CompsTeamBar(p: Props) {
             <div className="ed-f"><span className="ed-l">Roles <small>click in the order they play them</small></span>
               <div className="ed-roles">{ROLES.map(r => {
                 const i = editing.roles.indexOf(r);
-                return <Tooltip key={r} label={i < 0 ? ROLE_NAME[r] : `${ROLE_NAME[r]} · choice ${i + 1}`}>
+                return <Tooltip key={r} label={i < 0 ? ROLE_NAME[r] : `${ROLE_NAME[r]}, choice ${i + 1}`}>
                   <button type="button" className={`${i < 0 ? "" : "on"}${i === 0 ? " main" : ""}`} aria-pressed={i >= 0} onClick={() => {
                     if (i < 0) p.onRosterChange(p.roster.map(m => m.puuid === editing.puuid ? { ...m, roles: [...m.roles, r] } : m));
                     else if (editing.roles.length > 1) p.onRosterChange(p.roster.map(m => m.puuid === editing.puuid ? { ...m, roles: m.roles.filter(x => x !== r) } : m));

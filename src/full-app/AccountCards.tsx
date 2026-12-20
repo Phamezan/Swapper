@@ -197,7 +197,7 @@ export function AccountCards(props: AccountCardsProps) {
             {showRiotId && <Tooltip label={riotId}><p>{riotId}</p></Tooltip>}
             <div className="fa-account-meta">
               <span className="fa-account-region">{region}</span>
-              {rank && <span className="fa-account-rank"><RankCrest tier={crestSlug(rank.tier)} size={18} mode="desktop" /><span>{rankLabel(rank)}{rank.lp != null ? ` · ${rank.lp} LP` : ""}</span></span>}
+              {rank && <span className="fa-account-rank"><RankCrest tier={crestSlug(rank.tier)} size={18} mode="desktop" /><span>{rankLabel(rank)}</span>{rank.lp != null && <span>{rank.lp} LP</span>}</span>}
             </div>
           </div>
         </div>

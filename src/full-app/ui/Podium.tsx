@@ -44,8 +44,9 @@ export function Podium({ who, connected, signedIn = connected, rankSaved = true,
   const { rank } = who;
   const lp = rank && !apexTiers.has(rank.tier) ? Math.max(0, Math.min(100, rank.lp)) : null;
   const status = pending ? "Signing in." : signedIn ? (rank ? rankLabel(rank) : who.unranked ? "Unranked" : "Not signed in") : "Not signed in";
-  const signedOutRank = !signedIn && !pending && rank ? `${rankLabel(rank)} · ${rank.lp} LP${rankSaved ? " saved" : ""}` : null;
-  const label = `${who.name}${who.tag ? `#${who.tag}` : ""}${rank ? `, ${rankLabel(rank)}, ${rank.lp} LP` : ""}. ${loading && !rank ? "Loading rank." : signedIn ? "Signed in." : "Not signed in."}${signedOutRank ? ` Saved rank: ${signedOutRank}.` : ""}`;
+  const signedOutRank = !signedIn && !pending && rank ? <><span>{rankLabel(rank)}</span>{" "}<span>{rank.lp} LP{rankSaved ? " saved" : ""}</span></> : null;
+  const savedRankLabel = !signedIn && !pending && rank ? `${rankLabel(rank)}, ${rank.lp} LP${rankSaved ? " saved" : ""}` : null;
+  const label = `${who.name}${who.tag ? `#${who.tag}` : ""}${rank ? `, ${rankLabel(rank)}, ${rank.lp} LP` : ""}. ${loading && !rank ? "Loading rank." : signedIn ? "Signed in." : "Not signed in."}${savedRankLabel ? ` Saved rank: ${savedRankLabel}.` : ""}`;
   return <section className={`profile-podium${pending ? " is-pending" : ""}`} aria-label={label} aria-busy={pending || loading || undefined}>
     <span className="podium-hero" aria-hidden />
     <Tooltip label="Open your profile"><button type="button" className="podium-band" onClick={onOpenProfile} disabled={!onOpenProfile}>
@@ -112,7 +113,7 @@ export function AccountPicker({ accounts, activeId, activeRank, cards, disabled,
               {isCurrent && <span className="picker-check" aria-label="Current account"><CheckIcon size={12} /></span>}
             </span>
             <span className="picker-copy"><b>{name}</b>
-              {(tag || region) && <span className="picker-meta">{[tag ? `#${tag}` : null, region].filter(Boolean).join(" · ")}</span>}
+              {(tag || region) && <span className="picker-meta">{tag && <span>#{tag}</span>}{tag && region ? " " : null}{region && <span>{region}</span>}</span>}
             </span>
             <span className="picker-tier">{slug && <RankCrest tier={slug} size={24} mode="desktop" />}<span>{rank ? rankLabel(rank) : "Unranked"}</span></span>
             {!isCurrent && <span className="picker-go" aria-hidden><SwitchIcon size={16} /></span>}
