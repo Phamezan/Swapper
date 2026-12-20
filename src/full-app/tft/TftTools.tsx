@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -9,7 +10,8 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
-import { useRetry, useRetryableSource } from "../../lib/retryReact";
+import { useRetryableSource } from "../../lib/retryReact";
+import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
@@ -18,9 +20,9 @@ import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, breakpointTone, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooTip, type Comp, type Source, type Tier } from "./model";
+import { assetName, breakpointTone, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type Comp, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
-import { loadBambooGuide, loadPinnedComp } from "./tftGuideData";
+import { loadPinnedComp } from "./tftGuideData";
 import { encounterTip, searchTechVault, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
@@ -45,6 +47,7 @@ type Rating = {
 
 const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"];
 const TIER_COLORS = ["splus", "s", "a", "b", "c", "d"];
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 function readParam(name: string) {
   return new URLSearchParams(location.search).get(name) ?? "";
@@ -309,22 +312,28 @@ function LevelBadge({ level, active }: { level: number; active?: boolean }) {
 }
 
 function ShopTable({ assets }: { assets: Assets | null }) {
-  const [pinned, setPinned] = useState<Comp | null | undefined>(undefined);
+  const queryClient = useQueryClient();
   const [unitId, setUnitId] = useState("");
   const [level, setLevel] = useState(8);
   const [gold, setGold] = useState(40);
   const [owned, setOwned] = useState(0);
   const [taken, setTaken] = useState(0);
-  const [error, setError] = useState("");
+  const pinnedQuery = useQuery({
+    queryKey: ["tft_pinned_comp"],
+    queryFn: loadPinnedComp,
+    staleTime: 0,
+    retry: false,
+  });
 
   useEffect(() => {
-    let live = true;
-    const load = () => void loadPinnedComp().then(comp => { if (live) { setPinned(comp); setError(""); } },
-      () => { if (live) { setPinned(null); setError("Couldn't read the pinned comp."); } });
-    load();
-    const stop = listen("tft_pinned_comp_cleared", load);
-    return () => { live = false; void stop.then(unlisten => unlisten()).catch(() => {}); };
-  }, []);
+    const stop = listen("tft_pinned_comp_cleared", () => {
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
+    });
+    return () => { void stop.then(unlisten => unlisten()).catch(() => {}); };
+  }, [queryClient]);
+
+  const pinned: Comp | null | undefined = pinnedQuery.isPending ? undefined : pinnedQuery.isError ? null : pinnedQuery.data;
+  const error = pinnedQuery.isError ? "Couldn't read the pinned comp." : "";
 
   const units = useMemo(() => {
     if (!pinned) return [];
@@ -496,21 +505,12 @@ function AugmentOdds({ first, second, onFirst, onSecond }: { first: AugmentTierN
 }
 
 function useRatings() {
-  const [rows, setRows] = useState<Rating[] | null>(null);
-  const [error, setError] = useState("");
-  const retry = useRetry();
-  useEffect(() => {
-    let live = true;
-    void invoke<Rating[]>("tft_augment_ratings").then(ratings => {
-      retry.settled();
-      if (live) { setRows(ratings); setError(""); }
-    }, () => {
-      retry.retry("ratings");
-      if (live) setError("Augment tiers are unavailable.");
-    });
-    return () => { live = false; };
-  }, [retry.tick]);
-  return { rows, error };
+  const query = useQuery({
+    queryKey: ["tft_augment_ratings"],
+    queryFn: () => invoke<Rating[]>("tft_augment_ratings"),
+    staleTime: freshFor,
+  });
+  return { rows: query.data ?? null, error: query.isError ? "Augment tiers are unavailable." : "" };
 }
 
 function AugmentList({ augments, matches, data }: {
@@ -693,24 +693,19 @@ function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; mat
 type BambooGuideState = { status: "loading" | "ready" | "error"; tips: BambooTip[]; retrying: boolean };
 
 function useBambooGuide() {
-  const [state, setState] = useState<BambooGuideState>({ status: "loading", tips: [], retrying: false });
-  const [attempt, setAttempt] = useState(0);
-  const retry = useRetry();
+  const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const query = useQuery({
+    queryKey: ["tft_bamboo_tips"],
+    queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
+    staleTime: freshFor,
+  });
   useEffect(() => {
-    let live = true;
-    setState(current => current.status === "error"
-      ? { ...current, retrying: true }
-      : current.status === "loading" ? current : { status: "loading", tips: [], retrying: false });
-    void loadBambooGuide().then(guide => {
-      retry.settled();
-      if (live) setState({ status: "ready", tips: guide.tips, retrying: false });
-    }, () => {
-      retry.retry("bamboo");
-      if (live) setState({ status: "error", tips: [], retrying: false });
-    });
-    return () => { live = false; };
-  }, [attempt, retry.tick]);
-  return { ...state, reload: () => { retry.settled(); setAttempt(value => value + 1); } };
+    if (query.isError) setFailed(true);
+    else if (query.isSuccess) setFailed(false);
+  }, [query.isError, query.isSuccess]);
+  const status: BambooGuideState["status"] = failed || query.isError ? "error" : query.data === undefined ? "loading" : "ready";
+  return { status, tips: query.data?.tips ?? [], retrying, reload: () => { setRetrying(true); void query.refetch().finally(() => setRetrying(false)); } };
 }
 
 function TechVault({ assets }: { assets: Assets | null }) {
@@ -831,16 +826,32 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
 
 export default function TftTools() {
   const page = useRef<HTMLDivElement>(null);
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<ToolTab>(() => tabFromParam(readParam("tft-tab")));
   const [tableId, setTableId] = useState<string | null>(() => readParam("tft-table") || null);
   // The searched entry to highlight; `n` re-runs the scroll when the same entry is picked again.
   const [picked, setPicked] = useState(() => ({ anchor: readParam("tft-anchor"), n: 0 }));
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
-  const [assets, setAssets] = useState<Assets | null>(null);
-  const [smeech, setSmeech] = useState<SmeechData | null>(null);
-  const [smeechFailed, setSmeechFailed] = useState(false);
-  const [pin, setPin] = useState<string | null>(null);
+  const assetsQuery = useQuery({
+    queryKey: ["tft_assets"],
+    queryFn: () => invoke<Assets>("tft_assets"),
+    staleTime: freshFor,
+  });
+  const smeechQuery = useQuery({
+    queryKey: ["tft_smeech_unlock"],
+    queryFn: () => invoke<SmeechData>("tft_smeech_unlock"),
+    staleTime: freshFor,
+  });
+  const pinQuery = useQuery({
+    queryKey: ["tft_pinned_comp_get"],
+    queryFn: () => invoke<string | null>("tft_pinned_comp_get"),
+    staleTime: 0,
+  });
+  const assets = assetsQuery.data ?? null;
+  const smeech = smeechQuery.data ?? null;
+  const smeechFailed = smeechQuery.isError || assetsQuery.isError;
+  const pin = pinQuery.data ?? null;
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
@@ -849,25 +860,17 @@ export default function TftTools() {
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
   const activeTab = TOOL_TABS.find(item => item.id === tab);
 
-  const retry = useRetry();
   useEffect(() => {
-    let active = true;
-    setSmeechFailed(false);
-    let pending = 2;
-    const ok = () => { if (--pending === 0) retry.settled(); };
-    const fail = () => { retry.retry("tools"); if (active) setSmeechFailed(true); };
-    void invoke<Assets>("tft_assets").then(value => { ok(); if (active) setAssets(value); }, fail);
-    void invoke<SmeechData>("tft_smeech_unlock").then(value => { ok(); if (active) setSmeech(value); }, fail);
-    const refreshPin = () => { void invoke<string | null>("tft_pinned_comp_get").then(id => { if (active) setPin(id); }, () => {}); };
+    const refreshPin = () => {
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp_get"] });
+    };
     const clear = listen("tft_pinned_comp_cleared", refreshPin);
-    refreshPin();
     window.addEventListener("focus", refreshPin);
     return () => {
-      active = false;
       window.removeEventListener("focus", refreshPin);
       void clear.then(unlisten => unlisten()).catch(() => {});
     };
-  }, [retry.tick]);
+  }, [queryClient]);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);
