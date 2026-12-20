@@ -940,7 +940,6 @@ impl Canvas<'_> {
         };
         self.flush()?;
         self.popover(rect, SLAB, SLAB_LINE)?;
-        self.fill([rect[0] + 8, rect[1] + 1, rect[2] - 16, 2], SAGE)?;
         if searchable {
             self.search_at([rect[0] + 8, rect[1] + 8, rect[2] - 16, 32])?;
         }
@@ -987,9 +986,6 @@ impl Canvas<'_> {
                 self.label([rect[0] + 44, y, rect[2] - 68, 38], &row.label, 14, ink, false)?;
             } else {
                 self.label([rect[0] + 14, y, rect[2] - 38, 38], &row.label, 13, ink, false)?;
-            }
-            if row.selected {
-                self.fill([rect[0] + rect[2] - 20, y + 17, 8, 8], SAGE)?;
             }
             y += 38;
         }
@@ -1311,9 +1307,6 @@ impl Canvas<'_> {
             let b = [bx, y, w, 32];
             let on = kind == selected;
             let hot = self.hit(b, Explore(Edit::ItemFilter(kind, count)));
-            if on {
-                self.fill([bx + 4, y + 14, 4, 4], SAGE)?;
-            }
             let ink = if on { SAGE_INK } else if hot { INK } else { MUTED };
             let content_w = text_w + if icon.is_some() { 23 } else { 0 };
             let mut tx = bx + (w - content_w).max(0) / 2;

@@ -566,7 +566,8 @@ impl<'a> Canvas<'a> {
                 self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
                 self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
-            Explore(stats::Edit::ItemFilter(kind, count)) => {
+            // Like ItemFamilyChips in src/full-app/tft/TftExplorerAnswer.tsx, only named families have tips.
+            Explore(stats::Edit::ItemFilter(kind, count)) if *kind != stats::ItemType::All => {
                 let p = self.panel;
                 let label = format!("{} · {count}", kind.label());
                 let tip_w = 160;

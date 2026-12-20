@@ -191,7 +191,7 @@ export function ItemFamilyChips({ choices, value, onChange, assets }: {
       const label = key === "All" ? "All" : key;
       const art = familyArt(key, assets);
       const tip = key === "All" ? `All items · ${total}` : `${label} · ${total}`;
-      return <Tooltip key={key} label={tip}>
+      return <Tooltip key={key} label={key === "All" ? undefined : tip}>
         <button type="button" className="xp-family" tabIndex={value === key ? 0 : -1} aria-pressed={value === key} aria-label={tip} onClick={() => onChange(key)}>
           {art && <img className={art.round ? "is-round" : undefined} src={art.src} alt={art.alt} draggable={false} />}
           <span>{label}</span>

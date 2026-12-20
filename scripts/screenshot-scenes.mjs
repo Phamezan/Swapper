@@ -356,6 +356,7 @@ export const scenes = [
       await ctx.page.visible(".xp-headline");
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
+      if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
       await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
       await ctx.page.visible(".xp-detail");

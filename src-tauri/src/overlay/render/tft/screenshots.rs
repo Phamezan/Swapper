@@ -317,6 +317,11 @@ fn render_overlay_screenshots() {
     p.stats.edit(stats::Edit::AddUnit("DA_Taric19".into(), None));
     shot(&out, "overlay-stats-two-units", &mut r, &p, &mut input, game, false, false);
     assert!(input.hits.iter().any(|(_, a)| *a == holder));
+    for (picker, file) in [(stats::Picker::Holder, "overlay-stats-holder"), (stats::Picker::MinGames, "overlay-stats-min-games")] {
+        p.stats.edit(stats::Edit::Pick(picker));
+        shot(&out, file, &mut r, &p, &mut input, game, false, false);
+        assert!(input.picker_hits.is_some());
+    }
     for id in ["DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
         p.stats.edit(stats::Edit::AddUnit(id.into(), None));
     }
