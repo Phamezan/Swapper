@@ -1,10 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { Pin } from "lucide-react";
 import { GaugeIcon } from "@/components/icons/gauge-icon";
 import { ChevronLeft, ExternalLink } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { useRetryableSource, useRetry } from "../../lib/retryReact";
+import { useRetryableSource } from "../../lib/retryReact";
+import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
@@ -17,12 +19,13 @@ import { useAugmentRatings } from "./useAugmentRatings";
 import {
   bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
-import { loadBambooGuide } from "./tftGuideData";
 import {
   assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
-  type Asset, type Assets, type BambooChampionItems, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
+  type Asset, type Assets, type BambooChampionItems, type BambooGuide, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
+
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 export function CompSourceLink({ comp, onError, attribution = false }: {
   comp: Comp; onError: (message: string) => void; attribution?: boolean;
@@ -159,19 +162,18 @@ function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt?: Unit; assets?:
 }
 
 function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
-  const [pack, setPack] = useState<LevelPack | null>(null);
   const boost = useRetryableSource([STYLE_ICONS.boost]);
-  useEffect(() => {
-    let live = true;
-    setPack(null);
-    void invoke<LevelPack>("tft_level_options", {
-      id: comp.id, main: comp.main_champion, units: comp.units.map(unit => unit.api_name),
-    }).then(
-      next => { if (live) setPack(next?.boards ? next : { boards: [], curve: [] }); },
-      () => { if (live) setPack({ boards: [], curve: [] }); },
-    );
-    return () => { live = false; };
-  }, [comp.id, comp.main_champion, comp.units]);
+  const levelQuery = useQuery({
+    queryKey: ["tft_level_options", comp.id, comp.main_champion, ...comp.units.map(unit => unit.api_name)],
+    queryFn: async (): Promise<LevelPack> => {
+      const next = await invoke<LevelPack | null>("tft_level_options", {
+        id: comp.id, main: comp.main_champion, units: comp.units.map(unit => unit.api_name),
+      });
+      return next?.boards ? next : { boards: [], curve: [] };
+    },
+    staleTime: freshFor,
+  });
+  const pack = levelQuery.data ?? null;
   if (!pack || (!pack.boards.length && !pack.curve.length)) return null;
   const note = styleHint(comp);
   return <>
@@ -410,13 +412,6 @@ function AugmentColumns({ groups, assets }: { groups: CompAugmentGroup[]; assets
 const NO_BAMBOO_TIPS: BambooTip[] = [];
 const NO_CHAMPION_ITEMS: Record<string, BambooChampionItems> = {};
 
-type BambooState = {
-  compId: string | null;
-  status: "loading" | "ready" | "error";
-  tips: BambooTip[];
-  championItems: Record<string, BambooChampionItems>;
-};
-
 export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
   onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
@@ -429,15 +424,18 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   const description = comp.description?.trim();
   const [tab, setTab] = useState<"plan" | "augments" | "items">("plan");
   const [augmentSource, setAugmentSource] = useState<AugmentRatingSource>("TFTAcademy");
-  const [bambooState, setBambooState] = useState<BambooState>({ compId: null, status: "loading", tips: [], championItems: {} });
   const ratings = useAugmentRatings();
+  const bambooQuery = useQuery({
+    queryKey: ["tft_bamboo_tips"],
+    queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
+    staleTime: freshFor,
+  });
   const augmentGroups = useMemo(() => groupCompAugments(comp.augments, assets?.augments, ratings, augmentSource), [comp.augments, assets?.augments, ratings, augmentSource]);
   const totalAugments = totalCompAugments(augmentGroups);
   const hasAugments = totalAugments > 0;
-  const currentBamboo = bambooState.compId === comp.id;
-  const guideStatus = currentBamboo ? bambooState.status : "loading";
-  const guideTips = currentBamboo ? bambooState.tips : NO_BAMBOO_TIPS;
-  const guideChampionItems = currentBamboo ? bambooState.championItems : NO_CHAMPION_ITEMS;
+  const guideStatus = bambooQuery.error ? "error" : bambooQuery.isPending ? "loading" : "ready";
+  const guideTips = bambooQuery.data?.tips ?? NO_BAMBOO_TIPS;
+  const guideChampionItems = bambooQuery.data?.champion_items ?? NO_CHAMPION_ITEMS;
   const ownBamboo = hasBambooData(comp);
   const bambooCols = useMemo(
     () => ownBamboo
@@ -458,28 +456,10 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     ...(hasBamboo ? [{ id: "items" as const, label: "Items and tips" }] : []),
   ];
   const tabBase = useId();
-  const retry = useRetry();
   useEffect(() => { setTab("plan"); }, [comp.id]);
   useEffect(() => {
     if ((tab === "augments" && !hasAugments) || (tab === "items" && !hasBamboo)) setTab("plan");
   }, [hasAugments, hasBamboo, tab]);
-  useEffect(() => {
-    let live = true;
-    setBambooState({ compId: comp.id, status: "loading", tips: [], championItems: {} });
-    void loadBambooGuide().then(
-      guide => {
-        retry.settled();
-        if (live) setBambooState({
-          compId: comp.id,
-          status: "ready",
-          tips: guide?.tips ?? [],
-          championItems: guide?.champion_items ?? {},
-        });
-      },
-      () => { retry.retry(`bamboo:${comp.id}`); if (live) setBambooState({ compId: comp.id, status: "error", tips: [], championItems: {} }); },
-    );
-    return () => { live = false; };
-  }, [comp.id, retry.tick]);
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();

@@ -1,26 +1,16 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { onRetryClear } from "../../lib/retry";
-import { useRetry } from "../../lib/retryReact";
+import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import type { AugmentRating } from "./compAugments";
 
-let cached: AugmentRating[] | null = null;
-let pending: Promise<AugmentRating[]> | null = null;
-onRetryClear(() => { cached = null; });
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 /** Tier letters for every augment, from all providers. Fetched once per session and reused across comps. */
 export function useAugmentRatings(): AugmentRating[] {
-  const [rows, setRows] = useState<AugmentRating[]>(cached ?? []);
-  const retry = useRetry();
-  useEffect(() => {
-    if (cached) return;
-    let live = true;
-    pending ??= invoke<AugmentRating[]>("tft_augment_ratings").then(list => {
-      if (list.length) cached = list;
-      return list;
-    }).finally(() => { pending = null; });
-    void pending.then(list => { retry.settled(); if (live) setRows(list); }).catch(() => { retry.retry("augments"); });
-    return () => { live = false; };
-  }, [retry.tick]);
-  return rows;
+  const query = useQuery({
+    queryKey: ["tft_augment_ratings"],
+    queryFn: () => invoke<AugmentRating[]>("tft_augment_ratings"),
+    staleTime: freshFor,
+  });
+  return query.data ?? [];
 }

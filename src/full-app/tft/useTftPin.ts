@@ -1,44 +1,35 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRetry } from "../../lib/retryReact";
 
 /** Shared pinned-comp invoke/listen contract for the Comps page, Teams tab and Tools odds. */
 export function useTftPin() {
-  const revision = useRef(0);
+  const queryClient = useQueryClient();
   const pending = useRef(false);
-  const [pinned, setPinned] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const retry = useRetry();
-
-  const readPin = useCallback(async () => {
-    const current = ++revision.current;
-    try {
-      const id = await invoke<string | null>("tft_pinned_comp_get");
-      retry.settled();
-      if (revision.current === current) setPinned(id);
-    } catch {
-      retry.retry("pin");
-      if (revision.current === current) setError("Couldn't read the pinned comp.");
-    }
-  }, []);
+  const pinQuery = useQuery({
+    queryKey: ["tft_pinned_comp_get"],
+    queryFn: () => invoke<string | null>("tft_pinned_comp_get"),
+    staleTime: 0,
+    retry: false,
+  });
 
   useEffect(() => {
     let active = true;
-    const stop = listen("tft_pinned_comp_cleared", () => { if (active) void readPin(); });
-    const initialize = async () => {
-      if (!active) return;
-      await readPin();
-      if (active) setBusy(false);
-    };
-    void stop.then(initialize, initialize);
+    const stop = listen("tft_pinned_comp_cleared", () => {
+      if (active) void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp_get"] });
+    });
+    void stop.then(() => {}, () => {});
     return () => {
       active = false;
-      revision.current++;
       void stop.then(unlisten => unlisten()).catch(() => {});
     };
-  }, [readPin, retry.tick]);
+  }, [queryClient]);
+
+  const pinned = pinQuery.data ?? null;
+  const readError = pinQuery.isError ? "Couldn't read the pinned comp." : "";
 
   const togglePin = useCallback(async (id: string) => {
     if (pending.current) return;
@@ -46,15 +37,19 @@ export function useTftPin() {
     setBusy(true);
     setError("");
     try {
-      await invoke("tft_pinned_comp_set", { id: pinned === id ? null : id });
-      await readPin();
+      const next = pinned === id ? null : id;
+      await invoke("tft_pinned_comp_set", { id: next });
+      const key = { queryKey: ["tft_pinned_comp_get"] };
+      await queryClient.cancelQueries(key);
+      queryClient.setQueryData(["tft_pinned_comp_get"], next);
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"], exact: true });
     } catch {
       setError("Couldn't update the pinned comp.");
     } finally {
       pending.current = false;
       setBusy(false);
     }
-  }, [pinned, readPin]);
+  }, [pinned, queryClient]);
 
-  return { pinned, busy, error, setError, togglePin };
+  return { pinned, busy: busy || pinQuery.isPending, error: error || readError, setError, togglePin };
 }
