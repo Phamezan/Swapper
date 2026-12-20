@@ -29,7 +29,7 @@
 
 /* Top global filters */
 .xp-globals {
-  display: grid; grid-template-columns: minmax(166px, 1fr) auto auto;
+  display: flex; flex-wrap: wrap;
   align-items: stretch; gap: 18px; min-width: 0; padding: 12px 0;
   border-block: 1px solid var(--ui-line-2);
 }
@@ -38,7 +38,7 @@
 .xp-global-cell > small { color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 16px; }
 .xp .xp-globals .xp-rank-trigger {
   box-shadow: none;
-  width: 100%; max-width: none; height: 30px; min-height: 0; padding: 0; border: 0; background: transparent;
+  width: auto; max-width: 280px; height: 30px; min-height: 0; padding: 0; border: 0; background: transparent;
   color: var(--ui-text-1); font-size: 13px; font-weight: 600; justify-content: flex-start; gap: 6px;
 }
 .xp .xp-globals .xp-rank-trigger:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
@@ -556,7 +556,6 @@ button.xp-team-add.is-empty { cursor: pointer; }
 .xp-team-add-tip small { color: var(--ui-text-3); font-size: 12px; }
 
 /* MetaTFT rank multi-select */
-.fa-frame .xp-rank-trigger { max-width: 280px; }
 .xp-rank-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fa-picker-popover.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); padding: 8px; background: var(--ui-surface-2); backdrop-filter: none; }
 .xp-rank-pop .fa-picker-label { color: var(--ui-text-1); }
@@ -618,7 +617,6 @@ button.xp-team-add.is-empty { cursor: pointer; }
   .xp-filters { padding-right: 12px; }
   .xp-loadout { grid-template-columns: 54px minmax(0, 1fr); gap: 6px; }
   .xp-row-search { width: 150px; }
-  .xp-globals { grid-template-columns: minmax(166px, 1fr) auto auto; }
   .xp-types { column-gap: 12px; }
   .xp-family { font-size: 12px; }
   .xp-headline { gap: 10px; }
@@ -647,7 +645,6 @@ button.xp-team-add.is-empty { cursor: pointer; }
   .xp-filters { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 12px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--ui-line-1); }
   .xp-block:first-child { grid-row: span 2; }
   .xp-block, .xp-block + .xp-block { padding: 0; border: 0; }
-  .xp-globals { grid-template-columns: minmax(150px, 1fr) auto auto; }
   .xp-global-cell + .xp-global-cell { padding-left: 0; border: 0; }
 
   .xp-headline { flex-direction: column; align-items: stretch; }
@@ -661,7 +658,6 @@ button.xp-team-add.is-empty { cursor: pointer; }
   .xp-detail-actions { margin-left: 0; }
 }
 @container (max-width: 420px) {
-  .xp-globals { grid-template-columns: 1fr 1fr; }
   .xp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 980px) {

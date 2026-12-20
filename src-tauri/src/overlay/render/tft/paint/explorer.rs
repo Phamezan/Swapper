@@ -637,35 +637,11 @@ impl Canvas<'_> {
             ("Date", format!("{} days", q.days), Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
         ];
         let outer_w = width - 2 * LEFT_X;
-        let inner_w = outer_w - 4;
-        let mut desired = [0i32; 3];
-        for (i, (label, value, _, _, rank)) in cells.iter().enumerate() {
-            let label_w = self.text_width(label, 12)?;
-            let value_w = self.text_width(value, 13)?;
-            let extra = if *rank { 24 } else { 0 };
-            desired[i] = label_w.max(value_w + extra + 18) + 24;
-        }
-        let sum: i32 = desired.iter().sum();
-        let widths = if sum <= inner_w {
-            let extra = (inner_w - sum) / 3;
-            let mut w = desired;
-            for d in &mut w { *d += extra; }
-            w[2] += inner_w - sum - extra * 3;
-            w
-        } else {
-            let mut w = [0i32; 3];
-            let mut used = 0;
-            for i in 0..3 {
-                w[i] = (desired[i] * inner_w / sum).max(24);
-                used += w[i];
-            }
-            w[2] = (w[2] + inner_w - used).max(24);
-            w
-        };
         self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
         let mut x = LEFT_X + 2;
         for (i, (label, value, action, on, rank)) in cells.into_iter().enumerate() {
-            let w = widths[i];
+            // Keep the three groups content-sized, like .xp-globals in tft-explorer.css.
+            let w = self.text_width(label, 12)?.max(self.text_width(&value, 13)? + if rank { 24 } else { 0 }) + 52;
             let b = [x, y + 1, w, HEADER_H - 2];
             if i > 0 {
                 self.fill([x, y + 8, 1, HEADER_H - 16], LINE)?;

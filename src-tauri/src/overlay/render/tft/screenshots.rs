@@ -257,7 +257,9 @@ fn render_overlay_screenshots() {
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
     for picker in [stats::Picker::Filter, stats::Picker::Patch, stats::Picker::Days] {
-        assert!(input.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::Pick(picker.clone()))));
+        let action = Action::Explore(stats::Edit::Pick(picker));
+        let (rect, _) = input.hits.iter().find(|(_, a)| *a == action).unwrap();
+        assert!(rect[2] > 50 && rect[2] < 200);
     }
     let holder = Action::Explore(stats::Edit::Pick(stats::Picker::Holder));
     assert!(!input.hits.iter().any(|(_, a)| *a == holder));

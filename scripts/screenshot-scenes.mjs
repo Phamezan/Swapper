@@ -456,6 +456,10 @@ export const scenes = [
       await ctx.page.evaluate("document.querySelector('.xp').scrollIntoView({ block: 'start' })");
       await ctx.viewport(1600, 900);
       await ctx.shot("tft-explorer-wide");
+      if (!await ctx.page.evaluate(`(() => {
+        const [rank, patch, date] = Array.from(document.querySelectorAll(".xp-global-cell"), el => el.getBoundingClientRect());
+        return rank.width <= 280 && patch.left - rank.right <= 20 && date.left - patch.right <= 20 && date.top === rank.top;
+      })()`)) throw new Error("Global filters stretched across the wide explorer");
       // The captured two-unit answer is for Zac + Yorick, with no star or item requirement.
       await ctx.page.click('.xp-loadout-x');
       await ctx.page.click('.xp-start button[aria-label="Zac"]');
