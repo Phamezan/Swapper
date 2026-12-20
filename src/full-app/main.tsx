@@ -613,7 +613,7 @@ function App() {
             : tftPage === "TFT Patch notes"
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
             : tftPage === "TFT Dashboard"
-              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard gameFound={gameFound} /></Suspense>
+              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard gameFound={gameFound} accountId={accounts ? accounts.activeId : undefined} /></Suspense>
               : null}
         </main>
       </Activity>}

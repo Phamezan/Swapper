@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRetryableSource } from "../../lib/retryReact";
 import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -522,17 +523,25 @@ function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Asset
   </div>;
 }
 
-export default function TftDashboard({ gameFound = false }: { gameFound?: boolean }) {
+export default function TftDashboard({ gameFound = false, accountId }: { gameFound?: boolean; accountId?: string | null }) {
+  const queryClient = useQueryClient();
   const [limit, setLimit] = useState<20 | 50>(20);
   const [tab, setTab] = useState<Tab>("comps");
   const [queue, setQueue] = useState<Queue>("all");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
   const dashboardQuery = useQuery({
-    queryKey: ["tft_dashboard"],
+    queryKey: ["tft_dashboard", accountId ?? ""],
     queryFn: () => invoke<Dashboard>("tft_dashboard"),
+    enabled: accountId !== undefined,
     staleTime: 0,
   });
+  useEffect(() => {
+    const stop = listen("tft_pinned_comp_cleared", () => {
+      void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
+    });
+    return () => { void stop.then(unlisten => unlisten()).catch(() => {}); };
+  }, [queryClient]);
   const assetsQuery = useQuery({
     queryKey: ["tft_assets"],
     queryFn: () => invoke<Assets>("tft_assets"),
