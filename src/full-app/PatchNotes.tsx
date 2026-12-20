@@ -1,6 +1,6 @@
 import { displayPatch } from "../patchDisplay";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
 import { ChampionIcon } from "../runes/ChampionIcon";
@@ -12,7 +12,7 @@ import type { Abilities } from "./cooldownModel";
 import { RefreshIcon, WrenchIcon } from "./ui/icons";
 import { RetryImg } from "./ui/RetryImg";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
-import { onRetryClear } from "../lib/retry";
+import { MAX_RETRIES, onRetryClear } from "../lib/retry";
 import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { Tooltip } from "./ui/Tooltip";
@@ -41,10 +41,15 @@ export default function PatchNotes() {
   const [refreshError, setRefreshError] = useState("");
   const [forcing, setForcing] = useState(false);
   const page = useRef<HTMLDivElement>(null);
+  const lastGood = useRef<Notes | null>(null);
   const notesQuery = useQuery({
     queryKey: notesKey(version),
     queryFn: () => loadNotes(false, version),
-    placeholderData: (previous: Notes | undefined) => previous,
+    placeholderData: keepPreviousData,
+    retry: (failureCount, error) => {
+      if (String(error).includes("Only the current and previous patches are available")) return false;
+      return failureCount < MAX_RETRIES;
+    },
     staleTime: freshFor,
   });
   const championsQuery = useQuery({
@@ -52,7 +57,8 @@ export default function PatchNotes() {
     queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
     staleTime: freshFor,
   });
-  const notes = notesQuery.data ?? null;
+  if (notesQuery.isSuccess && notesQuery.data) lastGood.current = notesQuery.data;
+  const notes = notesQuery.data ?? lastGood.current;
   const champions = championsQuery.data ?? [];
   const error = refreshError || (notesQuery.isError ? String(notesQuery.error) : "");
   const refreshing = forcing || notesQuery.isFetching;
@@ -70,7 +76,8 @@ export default function PatchNotes() {
     }
   };
   const selectVersion = (next: string) => {
-    if (next === notes?.patch) return;
+    if (next === notes?.patch && (version === undefined || version === next)) return;
+    setRefreshError("");
     setVersion(next);
   };
   useEffect(() => {
@@ -338,23 +345,28 @@ function EntryCard({ id, entry, championId, itemId }: { id: string; entry: Patch
   const keys = entry.groups.map(group => abilityHeading(group.title)?.key);
   const hasSpells = keys.some(key => key && key !== "P");
   const hasPassive = keys.includes("P");
-  const abilitiesQuery = useQuery({
-    queryKey: ["patch_entry_abilities", championId, hasSpells, hasPassive],
-    queryFn: async () => {
-      const spells = hasSpells ? await invoke<PatchAbility[]>("full_app_abilities", { championId }).catch(() => []) : [];
-      // full_app_abilities also lists the passive; the existing sheet supplies it here.
-      const passive = hasPassive ? await invoke<Abilities>("champion_abilities", { championId }).then(async sheet => ({
-        key: "P", name: sheet.passive.name,
-        icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
-          () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null,
-      })).catch(() => null) : null;
-      const active = spells.filter(spell => spell.key !== "P");
-      return passive ? [...active, passive] : active;
-    },
-    enabled: championId != null && (hasSpells || hasPassive),
+  const spellsQuery = useQuery({
+    queryKey: ["patch_entry_spells", championId],
+    queryFn: () => invoke<PatchAbility[]>("full_app_abilities", { championId }),
+    enabled: championId != null && hasSpells,
     staleTime: freshFor,
   });
-  const abilities = abilitiesQuery.data ?? [];
+  // full_app_abilities also lists the passive; the existing sheet supplies it here.
+  const passiveQuery = useQuery({
+    queryKey: ["patch_entry_passive", championId],
+    queryFn: async () => {
+      const sheet = await invoke<Abilities>("champion_abilities", { championId });
+      return { key: "P", name: sheet.passive.name,
+        icon: sheet.passive.iconPath ? await loadIcon(`ability:${sheet.passive.iconPath}`,
+          () => invoke<string>("ability_icon", { path: sheet.passive.iconPath })).catch(() => null) : null };
+    },
+    enabled: championId != null && hasPassive,
+    staleTime: freshFor,
+  });
+  const abilities = useMemo<PatchAbility[]>(() => {
+    const active = (spellsQuery.data ?? []).filter(spell => spell.key !== "P");
+    return passiveQuery.data ? [...active, passiveQuery.data] : active;
+  }, [spellsQuery.data, passiveQuery.data]);
   const kind = classifyChange(entry);
   return <article id={id} className={`pn-entry is-${kind}${championId != null ? " is-champion" : ""}`} tabIndex={-1} aria-label={entry.name || "Change"}>
     {(entry.name || entry.context) && <header className="pn-entry-head">
