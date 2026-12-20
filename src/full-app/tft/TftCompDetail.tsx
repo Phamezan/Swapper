@@ -19,7 +19,7 @@ import {
 } from "./bambooModel";
 import { loadBambooGuide } from "./tftGuideData";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel,
+  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
@@ -532,7 +532,8 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
         <section className="tft-board-open">
           <header><h2>{hasPositions ? "Final board" : "Final roster"}</h2>{hasPositions && <small>Front row at the top</small>}</header>
           <div className="tft-detail-stage">
-            <div className="tft-detail-board"><Board units={boardUnits} assets={assets} id={comp.id} detail /></div>
+            <div className="tft-detail-board"><Board units={boardUnits} assets={assets} id={comp.id} detail
+              altFor={unitId => unitAltBuild(comp, unitId, guideChampionItems)} /></div>
           </div>
           {traits.length > 0 && <div className="tft-traits">
             {traits.map(row => <TraitChip key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}

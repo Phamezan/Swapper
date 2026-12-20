@@ -443,6 +443,12 @@ impl Canvas<'_> {
         let mut required = None;
         let champion = catalog.assets.champion_cards.get(id);
         let breaks = catalog.trait_breakpoints.get(id);
+        let active_guide = match p.tab {
+            Tab::Plan => p.guide.as_ref(),
+            Tab::Comps => p.comp_detail.as_ref().and_then(|open| p.comps.iter().find(|c| &c.id == open)),
+            _ => None,
+        };
+        let mut alt_gear = Vec::new();
         let mut traits = Vec::new();
         let mut meta_height = 0;
         if let Some(card) = champion {
@@ -464,6 +470,13 @@ impl Canvas<'_> {
                 condition = self.wrap(&unlock_condition(unlock), if required.is_some() { 230 } else { 270 }, 14)?;
             }
             gear = placed.map_or_else(|| distinct(&card.recommended), |u| u.items.clone());
+            if let Some(guide) = active_guide {
+                alt_gear = crate::tft::items::unit_alt_build(
+                    guide,
+                    id,
+                    p.bamboo.guide.as_ref().map(|bamboo| &bamboo.champion_items),
+                );
+            }
             if placed.is_some() {
                 hint = "Click to change stars. Right-click to remove.".into();
             } else if matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan {
@@ -583,12 +596,13 @@ impl Canvas<'_> {
         let locked = !condition.is_empty();
         let callout = if locked { (condition.len() as i32 * 19).max(34) + 18 } else { 0 };
         let items_h = if gear.is_empty() { 0 } else { 26 + gear.len().min(3) as i32 * 30 };
+        let alt_h = if alt_gear.is_empty() { 0 } else { 26 + alt_gear.len().min(3) as i32 * 30 };
         let users_view = if item_card && matches!(self.hover, Some(Detail(_))) && p.tab == Tab::Items {
             p.item_users.hover_view(id)
         } else {
             None
         };
-        let base = item_card_base_height(meta_height, callout, items_h, users_view, !hint.is_empty());
+        let base = item_card_base_height(meta_height, callout, items_h + alt_h, users_view, !hint.is_empty());
         lines.truncate(((self.height - base - 6).max(0) / 20) as usize);
         let h = base + lines.len() as i32 * 20;
         let b = place(320, h);
@@ -676,6 +690,16 @@ impl Canvas<'_> {
                 self.label([x+46,row,262,30], name(p,item), 13, INK, false)?;
             }
             top += items_h;
+        }
+        if !alt_gear.is_empty() {
+            self.fill([x+12,top+3,296,1], LINE)?;
+            self.text([x+12,top+6,296,20], "Alt build", 12, true, MUTED, false)?;
+            for (i, item) in alt_gear.iter().take(3).enumerate() {
+                let row = top+26+i as i32*30;
+                self.icon([x+12,row+2,26,26], item)?;
+                self.label([x+46,row,262,30], name(p,item), 13, INK, false)?;
+            }
+            top += alt_h;
         }
         if let Some(view) = users_view {
             self.draw_item_users(x, top, view)?;

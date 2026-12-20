@@ -34,7 +34,7 @@ function Rich({ text, numbers = false }: { text: string; numbers?: boolean }) {
   });
 }
 
-export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
+export function UnitCard({ id, assets, altItems = [] }: { id: string; assets?: Assets; altItems?: string[] }) {
   const champion = assets?.champions[id];
   const name = assetName(id, champion);
   const card = assets?.champion_cards?.[id];
@@ -87,6 +87,13 @@ export function UnitCard({ id, assets }: { id: string; assets?: Assets }) {
       <span>Recommended Items</span>
       <div>{recommended.map(item => <span className="tft-unit-item" key={item}>
         <Art id={item} asset={assets?.items[item]} />
+      </span>)}</div>
+    </div>}
+    {altItems.length > 0 && <div className="tft-unit-rec tft-unit-alt">
+      <span>Alt build</span>
+      <div className="tft-unit-alt-list">{altItems.map((item, index) => <span className="tft-unit-alt-item" key={`${item}-${index}`}>
+        <Art id={item} asset={assets?.items[item]} />
+        <span>{assetName(item, assets?.items[item])}</span>
       </span>)}</div>
     </div>}
   </div>;

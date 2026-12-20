@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -407,6 +407,24 @@ test("item start matches components, completed, radiant base, artifact, emblem a
     "B. F. Sword → Infinity Edge (Jhin)",
   );
   assert.deepEqual(carryBuildOptions(base).map(row => row.alt.api_name), ["DA_Vayne19"]);
+});
+
+test("unit alt build prefers comp alt_builds then Bamboo per-unit alternatives", () => {
+  const base = {
+    ...comp("alt", "Alt", "A", unit("DA_Vayne19")),
+    alt_builds: [{ api_name: "DA_Vayne19", stars: null, items: ["DA_Statikk", "DA_RedBuff", "DA_Extra", "DA_More"], board_index: null }],
+  };
+  assert.deepEqual(unitAltBuild(base, "DA_Vayne19"), ["DA_Statikk", "DA_RedBuff", "DA_Extra"]);
+  assert.deepEqual(unitAltBuild(base, "DA_Jhin19"), []);
+  const bamboo = {
+    ...comp("bamboo", "Bamboo", "A", [], "Bamboo"),
+    source: "Bamboo",
+    itemizations: { DA_Vayne19: { best: [], alt: ["DA_GiantSlayer"], radiant: [], artifact: [], emblem: [] } },
+  };
+  assert.deepEqual(unitAltBuild(bamboo, "DA_Vayne19"), ["DA_GiantSlayer"]);
+  const guide = { DA_Vayne19: { role: "", best: [], alt: ["DA_Guardbreaker"], radiant: [], artifact: [], emblem: [] } };
+  assert.deepEqual(unitAltBuild(comp("plain", "Plain", "A", unit("DA_Vayne19")), "DA_Vayne19", guide), ["DA_Guardbreaker"]);
+  assert.deepEqual(unitAltBuild(null, "DA_Vayne19"), []);
 });
 
 test("item availability only offers items used by current source and hides empty tabs", () => {

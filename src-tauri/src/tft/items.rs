@@ -1,4 +1,4 @@
-use super::model::{Catalog, Comp, Unit};
+use super::model::{BambooChampionItems, Catalog, Comp, Source, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type HeldItems = BTreeMap<String, u8>;
@@ -175,6 +175,33 @@ pub(crate) fn carry_items<'a>(
     (!unit.items.is_empty()).then_some(unit.items.as_slice())
 }
 
+/// Alternative item build for a unit from the active comp's alt_builds or Bamboo's
+/// per-unit alternatives. Mirrors unitAltBuild in src/full-app/tft/model.ts.
+pub(crate) fn unit_alt_build(
+    comp: &Comp,
+    api_name: &str,
+    champion_items: Option<&BTreeMap<String, BambooChampionItems>>,
+) -> Vec<String> {
+    if let Some(alt) = comp
+        .alt_builds
+        .iter()
+        .find(|unit| unit.api_name == api_name && !unit.items.is_empty())
+    {
+        return alt.items.iter().take(3).cloned().collect();
+    }
+    if comp.source == Source::Bamboo {
+        if let Some(items) = comp.itemizations.get(api_name) {
+            if !items.alt.is_empty() {
+                return items.alt.iter().take(3).cloned().collect();
+            }
+        }
+    }
+    champion_items
+        .and_then(|items| items.get(api_name))
+        .map(|row| row.items.alt.iter().take(3).cloned().collect())
+        .unwrap_or_default()
+}
+
 fn build_hits(held: &str, built: &str, catalog: &Catalog) -> bool {
     let held = base_item(held, catalog);
     let built = base_item(built, catalog);
@@ -330,6 +357,31 @@ mod tests {
             ],
         );
         assert_eq!(alt_build_carries(&comp).into_iter().collect::<Vec<_>>(), ["A"]);
+    }
+
+    #[test]
+    fn unit_alt_build_prefers_comp_alt_builds_then_bamboo_alternatives() {
+        let base = comp(
+            vec![unit("A", &["DA_InfinityEdge"])],
+            vec![unit("A", &["X", "Y", "Z", "W"])],
+        );
+        assert_eq!(unit_alt_build(&base, "A", None), ["X", "Y", "Z"]);
+        assert!(unit_alt_build(&base, "B", None).is_empty());
+
+        let bamboo: Comp = serde_json::from_value(serde_json::json!({
+            "id": "b", "name": "Bamboo", "tier": "A", "source": "Bamboo",
+            "source_url": "", "units": [],
+            "itemizations": {"A": {"best": [], "alt": ["DA_GiantSlayer"], "radiant": [], "artifact": [], "emblem": []}}
+        }))
+        .unwrap();
+        assert_eq!(unit_alt_build(&bamboo, "A", None), ["DA_GiantSlayer"]);
+
+        let plain = comp(vec![unit("A", &["DA_InfinityEdge"])], vec![]);
+        let guide: BTreeMap<String, BambooChampionItems> = serde_json::from_value(serde_json::json!({
+            "A": {"role": "", "best": [], "alt": ["DA_Guardbreaker"], "radiant": [], "artifact": [], "emblem": []}
+        }))
+        .unwrap();
+        assert_eq!(unit_alt_build(&plain, "A", Some(&guide)), ["DA_Guardbreaker"]);
     }
 
     #[test]
