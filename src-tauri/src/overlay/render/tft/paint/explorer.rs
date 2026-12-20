@@ -364,7 +364,8 @@ impl Canvas<'_> {
         }
 
         // Settings sit with the question, leaving the full results width for navigation.
-        if let Some(unit) = q.active_unit() {
+        // Mirrors ItemHolderPicker in src/full-app/tft/TftExplorer.tsx.
+        if let Some(unit) = q.active_unit().filter(|_| q.units.len() > 1) {
             let hot = self.hit([lx, y, lw, 30], Explore(Edit::Pick(Picker::Holder)));
             let on = s.picker == Some(Picker::Holder);
             self.label([lx, y, 72, 30], "Item holder", 12, MUTED, false)?;

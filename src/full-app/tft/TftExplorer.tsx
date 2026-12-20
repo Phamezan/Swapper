@@ -343,7 +343,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
           {subjectTerm?.kind === "item" && <ItemSubjectCard term={subjectTerm} question={question} assets={assets} onChange={change} />}
           {!subjectTerm && <p className="xp-filters-empty">Pick a unit or item to start.</p>}
           {showRowTools && <div className="xp-settings">
-            {(view === "items" || view === "builds") && positiveUnits.length > 0 && <ItemHolderPicker units={positiveUnits}
+            {/* Mirrors the holder picker in src-tauri/src/overlay/render/tft/paint/explorer.rs. */}
+            {(view === "items" || view === "builds") && positiveUnits.length > 1 && <ItemHolderPicker units={positiveUnits}
               currentId={subject?.kind === "unit" ? subject.id : positiveUnits[0].id} assets={assets} onPick={focusUnit} />}
             <div className="xp-tool-group">
               <small>Min games</small>

@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -356,6 +356,7 @@ export const scenes = [
       await ctx.page.visible(".xp-headline");
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
+      if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
       await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
       await ctx.page.visible(".xp-detail");
       await ctx.shot("tft-explorer-expanded");
@@ -426,6 +427,10 @@ export const scenes = [
       const selected = await ctx.page.evaluate(`document.querySelector('.xp-suggestions [aria-selected="true"] strong').textContent`);
       await ctx.key("Enter", 13);
       await ctx.page.text(".xp-exclusion-info strong", selected);
+      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "taric");
+      await ctx.page.click(".xp-suggestions [role=option]");
+      await ctx.page.visible(".xp-holder-pick");
+      await ctx.shot("tft-explorer-two-units");
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),

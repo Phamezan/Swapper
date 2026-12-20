@@ -229,6 +229,8 @@ fn render_overlay_screenshots() {
         });
     input.hover = None;
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
+    let holder = Action::Explore(stats::Edit::Pick(stats::Picker::Holder));
+    assert!(!input.hits.iter().any(|(_, a)| *a == holder));
 
     let l = layout(game, &p);
     let click = |input: &Input, x: i32, y: i32| {
@@ -312,7 +314,10 @@ fn render_overlay_screenshots() {
     p.query.clear();
 
     let original = p.stats.question.clone();
-    for id in ["DA_Taric19", "DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
+    p.stats.edit(stats::Edit::AddUnit("DA_Taric19".into(), None));
+    shot(&out, "overlay-stats-two-units", &mut r, &p, &mut input, game, false, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == holder));
+    for id in ["DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {
         p.stats.edit(stats::Edit::AddUnit(id.into(), None));
     }
     p.stats.edit(stats::Edit::AddLevel(8));
