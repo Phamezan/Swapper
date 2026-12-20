@@ -3,8 +3,9 @@
 // state; ?error makes a toggle and a switch fail (error banner). Never part of the app build. Fixture data only.
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "./full-app/ui/Tooltip";
+import { ToastProvider } from "./full-app/ui/Toast";
 import { installFlyoutMock } from "./flyout-preview-mock";
 import App from "./App";
 
 installFlyoutMock();
-createRoot(document.getElementById("root")!).render(<TooltipProvider><App /></TooltipProvider>);
+createRoot(document.getElementById("root")!).render(<TooltipProvider><ToastProvider><App /></ToastProvider></TooltipProvider>);

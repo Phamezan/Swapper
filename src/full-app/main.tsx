@@ -42,6 +42,7 @@ import { useRestartClient } from "./restartClient";
 import { resolveLaunchTarget } from "../app/launchTarget";
 import { clientState, launchLabel, targetClientState, type DockTarget, type RunningClients } from "./clientDockModel";
 import { Tooltip, TooltipProvider } from "./ui/Tooltip";
+import { ToastProvider } from "./ui/Toast";
 import { useUiScale } from "./uiScale";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import { GameSwitch, SidebarFoot } from "./GameSwitch";
@@ -627,6 +628,8 @@ disableDefaultContextMenu();
 startOnlineRetry();
 createRoot(document.getElementById("root")!).render(
   <MotionConfig reducedMotion="user">
-    <App />
+    <ToastProvider>
+      <App />
+    </ToastProvider>
   </MotionConfig>,
 );
