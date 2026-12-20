@@ -24,7 +24,53 @@ function harness(file, component, vods = ahriVsZedVods, championVods = vods.map(
     useEffect(fn, deps) { const i = cursor++; if (!effects[i] || deps.some((dep, j) => dep !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() }; }); },
   };
   const jsx = (type, props) => ({ type, props });
+  const queryCache = new Map(), queryErrors = new Map(), queryGens = new Map(), queryRuns = new Map();
+  const queryHash = key => JSON.stringify(key);
+  const matchesQuery = (key, hash) => key === hash || key.startsWith(`${hash.slice(0, -1)},`);
+  function makeQueryHook(options) {
+    const key = queryHash(options.queryKey);
+    const enabled = options.enabled !== false;
+    if (!queryGens.has(key)) queryGens.set(key, 0);
+    const generation = queryGens.get(key) ?? 0;
+    react.useEffect(() => {
+      if (!enabled) return;
+      const run = () => {
+        const promise = Promise.resolve().then(() => options.queryFn()).then(data => {
+          queryErrors.delete(key);
+          queryCache.set(key, data);
+          return data;
+        }, error => {
+          queryErrors.set(key, error);
+          throw error;
+        });
+        return promise;
+      };
+      const set = queryRuns.get(key) ?? new Set();
+      set.add(run); queryRuns.set(key, set);
+      if (!queryCache.has(key)) void run().catch(() => {});
+      return () => { set.delete(run); if (!set.size) queryRuns.delete(key); };
+    }, [key, enabled, generation]);
+    return { data: enabled ? queryCache.get(key) : undefined, isSuccess: enabled && queryCache.has(key) && !queryErrors.has(key), isError: enabled && queryErrors.has(key),
+      refetch: () => {
+        queryCache.delete(key); queryErrors.delete(key); queryGens.set(key, (queryGens.get(key) ?? 0) + 1);
+        return Promise.allSettled([...(queryRuns.get(key) ?? [])].map(run => run()));
+      } };
+  }
+  const queryClient = {
+    getQueryData: key => queryCache.get(queryHash(key)),
+    setQueryData: (key, data) => { queryCache.set(queryHash(key), data); },
+    invalidateQueries: async ({ queryKey } = {}) => {
+      const hash = queryHash(queryKey);
+      for (const key of [...queryCache.keys()]) if (matchesQuery(key, hash)) queryCache.delete(key);
+      for (const key of [...queryErrors.keys()]) if (matchesQuery(key, hash)) queryErrors.delete(key);
+      for (const key of [...queryGens.keys()]) if (matchesQuery(key, hash)) queryGens.set(key, (queryGens.get(key) ?? 0) + 1);
+      const runs = [];
+      for (const [key, set] of queryRuns) if (matchesQuery(key, hash)) for (const run of [...set]) runs.push(run());
+      await Promise.allSettled(runs);
+    },
+  };
   const modules = {
+    "@tanstack/react-query": { useQuery: makeQueryHook, useQueryClient: () => queryClient },
     "@tauri-apps/api/event": { listen: async (name, fn) => { events.set(name, fn); return () => events.delete(name); } },
     "../components/ui/button": { Button: "shared-button" },
     "@tauri-apps/api/core": { isTauri: () => true, invoke: async () => [{ id: 103, name: "Ahri" }, { id: 238, name: "Zed" }, { id: 157, name: "Yasuo" }] },

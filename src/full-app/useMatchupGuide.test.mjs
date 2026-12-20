@@ -31,9 +31,12 @@ function harness() {
       if (!enabled) return;
       const id = ++fetchCounter;
       latest.set(key, id);
-      Promise.resolve().then(() => options.queryFn()).then(data => {
+      // Query starts the request as soon as the observer mounts.
+      let request;
+      try { request = Promise.resolve(options.queryFn()); } catch (error) { request = Promise.reject(error); }
+      request.then(data => {
         if (latest.get(key) === id) cache.set(key, data);
-      });
+      }).catch(() => {});
     }, [key, enabled, generation]);
     return { data: enabled ? cache.get(key) : undefined, isPending: enabled && !cache.has(key) };
   };
