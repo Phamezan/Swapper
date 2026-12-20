@@ -205,6 +205,7 @@
   --ui-card-fill: var(--ui-grain), linear-gradient(180deg, var(--ui-card-top), var(--ui-card) 180px);
 }
 .fa-frame[data-look="glass-context"] {
+  --ui-highlight: rgb(255 255 255 / .06);
   --ui-card: var(--ui-surface-1);
   --ui-card-fill: var(--ui-card);
   --ui-card-edge: rgb(255 255 255 / .12);
