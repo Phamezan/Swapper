@@ -222,6 +222,12 @@ struct CompRowFitLayout {
     label: Box2,
 }
 
+/// Holder label parts for an item-start fit line. Mirrors itemStartNote plus the separate
+/// Alt badge in src/full-app/tft/TftComps.tsx.
+fn item_start_holder(unit: &str, alt: bool) -> (String, Option<&'static str>) {
+    (unit.to_owned(), alt.then_some("Alt"))
+}
+
 /// Line 3 of a comp list row when an item-start match replaces the lead's item strip.
 /// Stays strictly inside `[text_x .. text_x + text_w]` (left of support portraits at x=284)
 /// and below `comp_badge` (`y+25..y+43`).
@@ -710,8 +716,19 @@ impl Canvas<'_> {
                 self.icon(target_box, &hit.target)?;
             }
             let unit = name(p, &hit.unit);
-            let holder = if hit.alt { format!("{unit} · alt") } else { unit.to_owned() };
-            self.label(fit.label, &holder, 12, if hit.alt { GOLD } else { INK }, false)?;
+            let (holder, alt_tag) = item_start_holder(unit, hit.alt);
+            if let Some(tag) = alt_tag {
+                let uw = (self.font()?.width(&holder, self.px(12)).map_err(|e| e.to_string())? / self.scale).ceil() as i32;
+                let text_w = uw.min(fit.label[2]);
+                self.label([fit.label[0], fit.label[1], text_w, fit.label[3]], &holder, 12, INK, false)?;
+                let bx = fit.label[0] + text_w + 5;
+                let room = fit.label[0] + fit.label[2] - bx;
+                if room >= 24 {
+                    self.badge([bx, fit.label[1], room, 18], tag, None, GOLD)?;
+                }
+            } else {
+                self.label(fit.label, &holder, 12, INK, false)?;
+            }
         }
         if pinned || hot {
             if !pinned { self.glyph([357, y+11, 14, 14], Glyph::Pin, SAGE)?; }
@@ -795,6 +812,13 @@ fn comp_change_chip_labels_previous_tier() {
     assert!(change_chip(plain.change.as_ref()).is_none());
     let missing = comp(Some(serde_json::json!({"kind": "up", "prev_tier": null, "since": 1})));
     assert!(change_chip(missing.change.as_ref()).is_none());
+}
+
+#[test]
+fn item_start_holder_keeps_alt_as_a_separate_tag() {
+    assert_eq!(item_start_holder("Vayne", false), ("Vayne".into(), None));
+    assert_eq!(item_start_holder("Vayne", true), ("Vayne".into(), Some("Alt")));
+    assert!(!item_start_holder("Vayne", true).0.contains('·'));
 }
 
 #[test]

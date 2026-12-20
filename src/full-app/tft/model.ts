@@ -755,12 +755,11 @@ export function itemStartMatch(comp: Comp, held: Held, assets?: Assets): ItemSta
 export function itemStartNote(match: ItemStartMatch, assets?: Assets): string {
   const item = assetName(match.item, assets?.items[match.item]);
   const unit = assetName(match.unit, assets?.champions[match.unit]);
-  const suffix = match.alt ? " · alt" : "";
   if (match.target && match.target !== match.item) {
     const target = assetName(match.target, assets?.items[match.target]);
-    return `${item} → ${target} (${unit}${suffix})`;
+    return `${item} → ${target} (${unit})`;
   }
-  return `${item} → ${unit}${suffix}`;
+  return `${item} → ${unit}`;
 }
 
 /** Items in `family` that at least one comp in `comps` can actually use via `itemStartMatch`. */

@@ -394,8 +394,10 @@ test("item start matches components, completed, radiant base, artifact, emblem a
   assert.equal(itemStartMatch(base, { DA_Component_BFSword: 1, DA_Artifact_StatikkShiv: 1 }, assets)?.score, 2);
   assert.equal(
     itemStartNote(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets), assets),
-    "Guinsoo's Rageblade → Radiant Guinsoo's Rageblade (Vayne · alt)",
+    "Guinsoo's Rageblade → Radiant Guinsoo's Rageblade (Vayne)",
   );
+  assert.equal(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets)?.alt, true);
+  assert.ok(!itemStartNote(itemStartMatch(base, { DA_GuinsoosRageblade: 1 }, assets), assets).includes("·"));
   assert.equal(
     itemStartNote(itemStartMatch(base, { DA_InfinityEdge: 1 }, assets), assets),
     "Infinity Edge → Jhin",
@@ -500,8 +502,9 @@ test("matchCompGroups promotes matching variant and explains indirect Frying Pan
   );
   assert.equal(
     itemStartNote(filtered.matches.get("vayne-graves"), assets),
-    "Frying Pan → Renegade Emblem (Vayne · alt)",
+    "Frying Pan → Renegade Emblem (Vayne)",
   );
+  assert.equal(filtered.matches.get("vayne-graves")?.alt, true);
 });
 
 test("Experimental source is untiered and sorts flat newest-first by found_at then name", () => {

@@ -345,6 +345,21 @@
   font-size: 12px;
   font-weight: 700;
 }
+.tft-alt-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-btn-r);
+  background: var(--ui-surface-3);
+  color: var(--ui-text-2);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+}
 .tft-source {
   display: inline-flex;
   align-items: center;
