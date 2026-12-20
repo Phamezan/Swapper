@@ -1,13 +1,13 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Pin } from "lucide-react";
 import { Popover } from "radix-ui";
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, LayoutGrid, List, PanelRightOpen } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import { onRetryClear } from "../../lib/retry";
-import { useRetry } from "../../lib/retryReact";
+import { DATA_STALE_MS, isDegradedQuery, queryClient } from "../../lib/queryClient";
 import { NearViewport } from "../NearViewport";
 import { PageHeader } from "../ui/PageHeader";
 import { RetryImg } from "../ui/RetryImg";
@@ -21,46 +21,39 @@ import { CompChangeChip, RankedTier, TftStripRow, VariantDiffChips } from "./Tft
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
 import { TftComponentFinder } from "./TftComponentFinder";
-import { loadBambooGuide } from "./tftGuideData";
 import { useTftPin } from "./useTftPin";
 import {
   applyBoardPositions, activeTierFilter, caption, carries, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, presentTiers, previewSelection, rankGroups, readStored, relatedComps, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
-  type Assets, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
+  type Assets, type BambooGuide, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
 
-type LoadState = { source: Source; result?: CompList };
-type CacheEntry<T> = { value?: T; checkedAt?: number; pending?: Promise<T> };
-const assetsCache: CacheEntry<Assets> = {};
-const compLists = new Map(SOURCES.map(source => [source, {} as CacheEntry<CompList>]));
 const noDetails: Record<string, Comp> = {};
-const CACHE_RECHECK_MS = 60_000;
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
-function refreshCached<T>(entry: CacheEntry<T>, request: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
-  if (entry.pending) return entry.pending;
-  if (entry.value && entry.checkedAt && Date.now() - entry.checkedAt < CACHE_RECHECK_MS) return Promise.resolve(entry.value);
-  entry.pending = request().then(value => {
-    if (!keep(value)) {
-      entry.checkedAt = undefined;
-      throw new Error("Empty response");
-    }
-    entry.value = value;
-    entry.checkedAt = Date.now();
-    return value;
-  }).finally(() => { entry.pending = undefined; });
-  return entry.pending;
+function compListOptions(source: Source) {
+  return {
+    queryKey: ["tft_comp_list", source],
+    queryFn: async () => {
+      const value = await invoke<CompList>("tft_comp_list", { source });
+      if (!value.data.length) throw new Error("Empty response");
+      return value;
+    },
+    staleTime: freshFor,
+  };
 }
 
-onRetryClear(() => {
-  // Keep any active promise: a second fetch would let the older response
-  // overwrite the newer one when it resolves.
-  assetsCache.value = undefined;
-  assetsCache.checkedAt = undefined;
-  for (const entry of compLists.values()) {
-    entry.value = undefined;
-    entry.checkedAt = undefined;
-  }
-});
+function assetsOptions() {
+  return {
+    queryKey: ["tft_assets"],
+    queryFn: async () => {
+      const value = await invoke<Assets>("tft_assets");
+      if (!Object.keys(value.champions).length) throw new Error("Empty response");
+      return value;
+    },
+    staleTime: freshFor,
+  };
+}
 
 const OverviewBoard = memo(Board);
 
@@ -77,18 +70,22 @@ function storedSource(): Source {
 }
 
 function loadCompList(source: Source) {
-  return refreshCached(compLists.get(source)!, () => invoke<CompList>("tft_comp_list", { source }), value => value.data.length > 0);
+  return queryClient.fetchQuery(compListOptions(source));
 }
 
 function loadAssets() {
-  return refreshCached(assetsCache, () => invoke<Assets>("tft_assets"), value => Object.keys(value.champions).length > 0);
+  return queryClient.fetchQuery(assetsOptions());
 }
 
 export function prefetchTftComps() {
   void loadCompList(storedSource()).catch(() => {});
   void loadAssets().catch(() => {});
   // Ready before a comp opens, so its "Items and tips" tab doesn't pop in and push the board down.
-  void loadBambooGuide().catch(() => {});
+  void queryClient.prefetchQuery({
+    queryKey: ["tft_bamboo_tips"],
+    queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
+    staleTime: freshFor,
+  });
 }
 
 function storedView(): OverviewView {
@@ -292,61 +289,23 @@ export default function TftComps() {
   const returnBoardId = useRef<string | null>(null);
   const returnFocus = useRef<{ groupId: string; control: string | null } | null>(null);
   const transition = useRef<ViewTransition | null>(null);
+  const queryClient = useQueryClient();
   const [source, setSource] = useState<Source>(storedSource);
-  const listSource = useDeferredValue(source);
   const [view, setView] = useState<OverviewView>(storedView);
   const [styles, setStyles] = useState<StyleFilter[]>([]);
   const [tierFilter, setTierFilter] = useState<Tier | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [load, setLoad] = useState<LoadState>();
-  const [assets, setAssets] = useState<Assets | null | undefined>(() => assetsCache.value);
-  const listRetry = useRetry();
-  const assetsRetry = useRetry();
+  const listQuery = useQuery(compListOptions(source));
+  const assetsQuery = useQuery(assetsOptions());
   const { pinned, busy: pinBusy, error, setError, togglePin } = useTftPin();
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
   const [selected, setSelected] = useState<Comp | null>(null);
-  const casitaVersion = compLists.get("La Casita")?.value?.fetched_at;
+  const casitaVersion = queryClient.getQueryData<CompList>(["tft_comp_list", "La Casita"])?.fetched_at;
   const detailCache = useMemo(() => new Map<string, Promise<Comp | null>>(), [casitaVersion]);
   const [detailSnapshot, setDetailSnapshot] = useState<{ cache: typeof detailCache; comps: Record<string, Comp> }>();
   const details = detailSnapshot?.cache === detailCache ? detailSnapshot.comps : noDetails;
   const [metaPositions, setMetaPositions] = useState<Record<string, Record<string, number>>>({});
-  const requestedPositions = useRef(new Set<string>());
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  useEffect(() => {
-    requestedPositions.current.clear();
-  }, [listRetry.tick]);
-
-  useEffect(() => {
-    let active = true;
-    void loadCompList(source).then(
-      result => {
-        listRetry.settled();
-        if (active) setLoad(previous => previous?.source === source && previous.result === result ? previous : { source, result });
-      },
-      () => {
-        listRetry.retry(source);
-        const cached = compLists.get(source)?.value;
-        if (active) setLoad({ source, result: cached && { ...cached, stale: true } });
-      },
-    );
-    return () => { active = false; };
-  }, [source, listRetry.tick]);
-
-  useEffect(() => {
-    let active = true;
-    void loadAssets().then(
-      result => { assetsRetry.settled(); if (active) setAssets(result); },
-      () => { assetsRetry.retry("assets"); if (active) setAssets(assetsCache.value ?? null); },
-    );
-    return () => { active = false; };
-  }, [assetsRetry.tick]);
 
   useEffect(() => () => transition.current?.skipTransition(), []);
 
@@ -433,9 +392,8 @@ export default function TftComps() {
     }
   }
 
-  const changingSource = listSource !== source;
-  const current = !changingSource && load?.source === source ? load : undefined;
-  const result = changingSource ? undefined : current ? current.result : compLists.get(source)?.value;
+  const assets = assetsQuery.data ?? (assetsQuery.isError ? null : undefined);
+  const result = listQuery.data ? (listQuery.isError ? { ...listQuery.data, stale: true } : listQuery.data) : undefined;
   const search = plainQuery(query);
   const placed = useMemo(() => (result?.data ?? []).map(comp => {
     const resolved = details[comp.id] ?? comp;
@@ -500,17 +458,21 @@ export default function TftComps() {
   const getDetail = useCallback((id: string) => {
     const pending = detailCache.get(id);
     if (pending) return pending;
-    const request = invoke<Comp | null>("tft_comp_detail", { id }).then(next => {
+    const request = queryClient.fetchQuery({
+      queryKey: ["tft_comp_detail", id, casitaVersion ?? 0],
+      queryFn: () => invoke<Comp | null>("tft_comp_detail", { id }),
+      staleTime: freshFor,
+      retry: false,
+    }).then(next => {
       if (!next) detailCache.delete(id);
       return next;
     }, reason => {
       detailCache.delete(id);
-      listRetry.retry(id);
       throw reason;
     });
     detailCache.set(id, request);
     return request;
-  }, [detailCache]);
+  }, [detailCache, queryClient, casitaVersion]);
 
   const publishDetails = useCallback((next: Comp[]) => {
     setDetailSnapshot(previous => {
@@ -560,23 +522,19 @@ export default function TftComps() {
   } else if ((view === "cards" || view === "strip") && source === "MetaTFT") {
     visibleMetaIds.push(...unplacedIds(tiers.flatMap(row => row.groups)));
   }
-  const missingPositionsKey = visibleMetaIds
-    .filter(id => !requestedPositions.current.has(id))
-    .slice(0, 24)
-    .join(",");
+  const missingPositionsKey = visibleMetaIds.join(",");
 
+  const positionsQuery = useQuery({
+    queryKey: ["tft_meta_positions", missingPositionsKey],
+    queryFn: () => invoke<Record<string, Record<string, number>>>("tft_meta_positions", { ids: missingPositionsKey.split(",") }),
+    enabled: Boolean(missingPositionsKey),
+    staleTime: freshFor,
+  });
   useEffect(() => {
-    if (!missingPositionsKey) return;
-    const ids = missingPositionsKey.split(",");
-    ids.forEach(id => requestedPositions.current.add(id));
-    void invoke<Record<string, Record<string, number>>>("tft_meta_positions", { ids }).then(
-      fetched => {
-        if (!mounted.current || !fetched || !Object.keys(fetched).length) return;
-        setMetaPositions(prev => ({ ...prev, ...fetched }));
-      },
-      () => { ids.forEach(id => requestedPositions.current.delete(id)); },
-    );
-  }, [missingPositionsKey]);
+    const fetched = positionsQuery.data;
+    if (!fetched || !Object.keys(fetched).length) return;
+    setMetaPositions(prev => ({ ...prev, ...fetched }));
+  }, [positionsQuery.data]);
 
   useEffect(() => {
     const node = root.current;
@@ -694,15 +652,11 @@ export default function TftComps() {
       traits={traitRows(selectedComp, selectedAssets)} variants={relatedComps(selectedComp, placed)}
       onOpen={showComp} onBack={() => showComp(null)} onError={setError}
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
-      : !current && !result ? <CompSkeleton />
+      : listQuery.isPending && !result ? <CompSkeleton />
       : !result ? <Notice action={
         <Button type="button" variant="outline" className="tft-button" onClick={() => {
-          compLists.get(source)!.checkedAt = undefined;
-          assetsCache.checkedAt = undefined;
-          setLoad(undefined);
-          listRetry.settled();
-          assetsRetry.settled();
-          listRetry.retry(source);
+          void listQuery.refetch();
+          void assetsQuery.refetch();
         }}>Retry</Button>
       }>Can't reach {source}. Retry or choose another source</Notice>
       : shownGroups.length === 0 ? <EmptyState
