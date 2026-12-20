@@ -29,6 +29,7 @@ import { isBoots, mergeProPage, mixPro, proVariant, suggestionCaption, type ProP
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 import { Notice, Skeleton } from "./ui/States";
+import { useToast } from "./ui/Toast";
 import { fmtCompact, fmtCount } from "./ui/format";
 import "./champ-select.css";
 import "./build-panel.css";
@@ -72,6 +73,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   /** Reads and writes in League Client; the draft simulator passes its own. */
   actions?: BuildActions;
 }) {
+  const toast = useToast();
   const isChampionPreview = !!(preview && championPreview);
   const queryClient = useQueryClient();
   const [extra, setExtra] = useState<Variant | null>(null);
@@ -366,7 +368,14 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       if (spells) for (const [index, slot] of (["d", "f"] as const).entries()) await actions.spell(slot, chosenSpells[index]);
       if (items) { await actions.items(championId, name, chosen.items); setImported(itemsKey); }
       if (runes || spells) setClient(await actions.read());
-    } catch (error) { setFailed({ section, message: String(error).replace(/^Error: /, "") }); }
+      const applied = section === "items" ? "Item set added to the shop." : "Build applied.";
+      toast({ tone: "success", title: applied });
+    } catch (error) {
+      const message = String(error).replace(/^Error: /, "");
+      setFailed({ section, message });
+      const what = section === "items" ? "Couldn’t apply the item set." : "Couldn’t apply the build.";
+      toast({ tone: "error", title: `${what} ${message}` });
+    }
     finally { setBusy(null); }
   };
   const allDone = (!ready.runes || status.runes) && (!ready.spells || status.spells) && (!ready.items || status.items);

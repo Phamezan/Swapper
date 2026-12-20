@@ -230,6 +230,8 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "../runes/types": runeTypes, "./champ-select-model": model, "./buildLogic": buildLogic, "./championsModel": championsModel, "./ui/format": format,
     "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { useProRows: () => 3, pageStart: offset => offset, ...pageMath },
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
+    "./ui/Toast": { useToast: () => toast => calls.push({ name: "toast", args: toast }) },
+    "../full-app/ui/Toast": { useToast: () => toast => calls.push({ name: "toast", args: toast }) },
     "../patchDisplay": patchDisplay,
     "../settingsEvents": { useSettingsVersion: () => 0 },
     "@/components/ui/search-field": {
@@ -444,7 +446,8 @@ test("tray controller imports the full item build", async () => {
   h.render();
   const chosen = itemBuild();
   await h.tree().importItemBuild(266, "Aatrox", chosen);
-  assert.deepEqual(h.calls, [{ name: "import_full_item_build", args: { championId: 266, championName: "Aatrox", build: chosen } }]);
+  assert.deepEqual(h.calls.filter(call => call.name === "import_full_item_build"), [{ name: "import_full_item_build", args: { championId: 266, championName: "Aatrox", build: chosen } }]);
+  assert.deepEqual(h.calls.filter(call => call.name === "toast"), [{ name: "toast", args: { tone: "success", title: "Item set added to the League shop." } }]);
 });
 
 test("switch during launch keeps launch errors visible and allows the next Play", async () => {
@@ -463,7 +466,7 @@ test("switch during launch keeps launch errors visible and allows the next Play"
   await h.tree().switchToAccount("main");
   await h.emit("switch_started", { id: "main", name: "Main" });
   await h.tree().switchToAccount("main"); await h.flush();
-  assert.match(h.tree().error, /Something else is running/);
+  assert.ok(h.calls.some(call => call.name === "toast" && call.args.tone === "error" && /Something else is running/.test(call.args.title)));
   const selected = { ...state, activeId: "main" };
   commands.get_state = selected;
   await h.emit("switch_done", { id: "main", view: selected });

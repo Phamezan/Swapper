@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Info } from "@/components/icons/lucide";
 import { Switch } from "@/components/ui/switch";
+import { Picker } from "../full-app/Picker";
 import { TIER_OPTIONS } from "../runes/types";
+
+const TIER_CHOICES = TIER_OPTIONS.map((option) => ({ value: option.value, label: option.label }));
 
 type Props = {
   autoApply: boolean;
@@ -60,22 +63,11 @@ export function RuneSettings({
 
       <div className="setting-row">
         <div className="setting-copy">
-          <label htmlFor="rune-tier">Use builds from</label>
+          <label>Use builds from</label>
           <button className="info-button" aria-label="About the rune rank filter" aria-expanded={openInfo === "tier"} onClick={() => toggle("tier")}><Info size={13} /></button>
           {openInfo === "tier" && <p>Stats for this rank bracket from op.gg. Narrower brackets have fewer games.</p>}
         </div>
-        <select
-          id="rune-tier"
-          className="setting-select"
-          value={runeTier}
-          disabled={busy}
-          aria-label="Use builds from"
-          onChange={(event) => onRuneTierChange(event.target.value)}
-        >
-          {TIER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+        <Picker label="Use builds from" value={runeTier} disabled={busy} onChange={onRuneTierChange} options={TIER_CHOICES} />
       </div>
     </>
   );

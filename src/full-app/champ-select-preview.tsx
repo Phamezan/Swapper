@@ -1,4 +1,5 @@
 import { TooltipProvider } from "./ui/Tooltip";
+import { ToastProvider } from "./ui/Toast";
 // Dev-only preview of the champion select page from fixtures, with a mocked
 // Tauri IPC: `npm run dev`, then open /src/full-app/champ-select-preview.html
 // (?fixture=planning|hover|locked|locked-blind|locked-guide|ranked5s; ?fixture=idle or practice for the Ranked 5s simulator; add &rune-fail to make Apply fail). Never part of the app build.
@@ -42,4 +43,4 @@ function Preview() {
   </div>;
 }
 
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={queryClient}><TooltipProvider><Preview /></TooltipProvider></QueryClientProvider>);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={queryClient}><TooltipProvider><ToastProvider><Preview /></ToastProvider></TooltipProvider></QueryClientProvider>);

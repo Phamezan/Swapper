@@ -1,0 +1,111 @@
+/* Shared Picker styles (trigger, popover, options), imported by Picker.tsx and the full app entry
+   so the desktop app and the tray flyout render the same control. Tokens: --ui-* from theme.css. */
+
+.fa-picker-popover {
+  z-index: 60; width: 290px; padding: 10px; border-radius: var(--ui-radius-md);
+  border: 1px solid; border-color: var(--ui-line-3) var(--ui-line-2) var(--ui-line-2);
+  background: linear-gradient(180deg, rgb(255 255 255 / .05), transparent 120px), var(--ui-popover);
+  -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur);
+  box-shadow: var(--ui-elev-3); color: var(--ui-text-1);
+}
+.fa-picker-popover :is(button, input):focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
+.fa-picker-label { margin: 0; padding: 4px 6px 10px; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 600; }
+.fa-picker-options { max-height: 360px; overflow-y: auto; display: grid; gap: 4px; scrollbar-width: thin; scrollbar-color: var(--ui-line-2) transparent; }
+.fa-picker-option { position: relative; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-text-1); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.fa-picker-option { transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease); }
+.fa-picker-option .champion-icon, .fa-picker-option .champion-icon-fallback { width: 30px; height: 30px; border-radius: 7px; }
+.fa-picker-option > span:not(.champion-icon-fallback) { flex: 1; }
+.fa-picker-check { margin-left: auto; color: inherit; }
+.fa-picker-option > span.fa-picker-count { flex: none; margin-left: auto; color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fa-picker-count + .fa-picker-check { margin-left: 0; }
+.fa-picker-option:is(:disabled, [aria-disabled="true"]) .fa-picker-count { opacity: 1; color: inherit; }
+.fa-option-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; }
+.fa-picker-popover.is-grid { width: 336px; }
+.fa-picker-popover.is-grid .fa-picker-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: none; }
+.fa-picker-popover.is-grid .fa-picker-option { flex-direction: column; justify-content: center; gap: 6px; min-height: 76px; padding: 10px 4px; border-color: var(--ui-line-1); background: rgb(11 11 13 / .35); font-size: 12px; text-align: center; }
+.fa-picker-popover.is-grid .fa-picker-option > span { flex: none; }
+.fa-picker-popover.is-grid .fa-option-icon { width: 36px; height: 36px; }
+.fa-picker-popover.is-grid .fa-option-icon img { width: 36px !important; height: 36px !important; }
+.fa-picker-popover.is-grid .fa-picker-check { position: absolute; top: 6px; right: 6px; }
+.fa-picker-popover.is-grid .fa-picker-option:first-child { grid-column: 1 / -1; order: 99; flex-direction: row; min-height: 50px; }
+.fa-picker-popover.is-grid .fa-picker-option:hover:not(:disabled) { background: var(--ui-surface-3); border-color: var(--ui-line-3); }
+.fa-picker-popover.is-grid .fa-picker-option[aria-pressed="true"] { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
+.fa-picker-search { width: 100%; margin-bottom: 8px; }
+
+/* ---------- Neutral dropdown and menu ---------- */
+.fa-picker[data-control="picker"] {
+  box-sizing: border-box; margin: 0; min-height: 0; padding: 0 10px; appearance: none;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; gap: 8px;
+  height: var(--ui-btn-h); border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r);
+  background: var(--ui-surface-3); color: var(--ui-text-1);
+  font: 550 var(--ui-btn-fs)/1 "Outfit", "Segoe UI", sans-serif; letter-spacing: normal; text-transform: none; text-decoration: none;
+  box-shadow: none; opacity: 1; transition: none; animation: none; cursor: pointer;
+}
+.fa-picker[data-control="picker"]:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
+.fa-picker[data-control="picker"] > span { display: flex; flex: 1 1 auto; min-width: 0; }
+.fa-picker[data-control="picker"] [data-chevron] {
+  flex: none; width: 16px; height: 16px; stroke-width: 1.8; transition: none; color: inherit;
+}
+.fa-picker[data-control="picker"]:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--ui-surface-hover); border-color: var(--ui-text-3);
+  color: var(--ui-btn-primary-hover);
+}
+.fa-picker[data-control="picker"]:is([data-selected="true"], [aria-expanded="true"], [data-state="open"]) {
+  background: var(--ui-surface-hover); border-color: var(--ui-text-3);
+  color: var(--ui-btn-primary-hover); font-weight: 600;
+}
+.fa-picker[data-control="picker"]:is([aria-expanded="true"], [data-state="open"]) [data-chevron] {
+  transform: scaleY(-1);
+}
+.fa-picker[data-control="picker"]:is(:disabled, [aria-disabled="true"]) {
+  cursor: default; background: var(--ui-surface-2); border-color: var(--ui-btn-disabled-border);
+  color: var(--ui-text-disabled); font-weight: 450; box-shadow: none;
+}
+.fa-picker-popover[data-control="menu"] {
+  display: flex; flex-direction: column;
+  width: max(var(--radix-popover-trigger-width, 0px), 220px);
+  min-width: min(220px, var(--radix-popover-content-available-width, 100vw));
+  max-width: var(--radix-popover-content-available-width, 100vw);
+  max-height: var(--radix-popover-content-available-height, 100vh);
+  background: var(--ui-surface-2); border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs);
+  padding: 4px; gap: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.fa-picker-popover[data-control="menu"] > :not(.fa-picker-options) { flex-shrink: 0; }
+.fa-picker-popover[data-control="menu"] .fa-picker-options {
+  display: flex; flex-direction: column; min-height: 0; max-height: 360px;
+  padding: 0; gap: 0; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent;
+}
+.fa-picker-option[data-control="option"] {
+  box-sizing: border-box; position: relative; display: flex; flex: none; align-items: center; text-align: left;
+  margin: 0; width: 100%; height: 32px; min-height: 0; padding: 0 10px; gap: 8px; appearance: none;
+  border: 0; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2);
+  font: 500 var(--ui-label)/1.35 "Outfit", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums;
+  letter-spacing: normal; text-transform: none; text-decoration: none;
+  box-shadow: none; opacity: 1; animation: none; transition: none; cursor: pointer;
+}
+.fa-picker-option[data-control="option"]:hover {
+  background: var(--ui-surface-3); color: var(--ui-btn-primary-hover);
+}
+.fa-picker-option[data-control="option"][aria-pressed="true"] {
+  background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); font-weight: 650;
+}
+.fa-picker-option[data-control="option"] .fa-picker-check {
+  display: none; flex: none; width: 16px; height: 16px; margin-left: auto;
+  stroke-width: 1.8; color: inherit;
+}
+.fa-picker-option[data-control="option"][aria-pressed="true"] .fa-picker-check { display: block; }
+.fa-picker-option[data-control="option"]:is(:disabled, [aria-disabled="true"]) {
+  background: transparent; color: var(--ui-text-disabled); font-weight: 500; cursor: default;
+}
+.fa-picker-option[data-control="option"]:is(:disabled, [aria-disabled="true"]) .fa-picker-count {
+  opacity: 1; color: inherit;
+}
+.fa-picker-option[data-control="option"]:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fa-picker[data-control="picker"]:active:not(:disabled, [aria-disabled="true"]) { transform: scale(.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fa-picker-popover *, .fa-picker[data-control="picker"], .fa-picker-option { transition: none !important; animation: none !important; }
+}

@@ -2,6 +2,9 @@ import { useSettingsVersion } from "../settingsEvents";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Switch } from "@/components/ui/switch";
+import { Picker } from "../full-app/Picker";
+
+const HOTKEY_OPTIONS = [[9, "Tab"], [16, "Shift"], [17, "Ctrl"], [18, "Alt"], ...Array.from({ length: 12 }, (_, i) => [112 + i, `F${i + 1}`])].map(([value, label]) => ({ value: String(value), label: String(label) }));
 
 type Settings = {
   enabled: boolean;
@@ -52,11 +55,8 @@ export function OverlaySettings() {
         <Switch id={`overlay-${key}`} checked={settings[key]} disabled={busy || (key !== "enabled" && !settings.enabled)} onCheckedChange={value => void update({ [key]: value })} />
       </div>)}
       <div className="setting-row">
-        <div className="setting-copy"><label htmlFor="overlay-hotkey">Hold to show gold</label></div>
-        <select id="overlay-hotkey" className="setting-select" value={settings.goldHotkey} disabled={busy || !settings.enabled || !settings.gold} onChange={event => void update({ goldHotkey: Number(event.target.value) })}>
-          <option value={9}>Tab</option><option value={16}>Shift</option><option value={17}>Ctrl</option><option value={18}>Alt</option>
-          {Array.from({ length: 12 }, (_, i) => <option key={i} value={112 + i}>F{i + 1}</option>)}
-        </select>
+        <div className="setting-copy"><label>Hold to show gold</label></div>
+        <Picker label="Hold to show gold" value={String(settings.goldHotkey)} disabled={busy || !settings.enabled || !settings.gold} onChange={value => void update({ goldHotkey: Number(value) })} options={HOTKEY_OPTIONS} />
       </div>
       <p>Needs Borderless or Windowed mode. Exclusive Fullscreen is unsupported.</p>
       <p>Gold estimates held items only, not unspent gold or consumed or sold items. Skill hints need a cached build for your champion, role and rank: open a build in draft first. Champions with unusual ability ranks are omitted.</p>

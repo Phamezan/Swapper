@@ -1,0 +1,32 @@
+/* App-wide toast stack (Radix Toast). Same recipe as `.ui-notice`: neutral
+   graphite slab with the tone only in the left edge and the icon tile. */
+/* Radix appends new toasts at the end of the viewport; column-reverse puts the
+   newest on top while DOM order stays oldest to newest for screen readers. */
+.toast-viewport { position: fixed; right: 16px; bottom: 16px; z-index: 1000; display: flex; flex-direction: column-reverse; gap: 8px; width: min(360px, calc(100vw - 32px)); margin: 0; padding: 0; list-style: none; outline: 0; }
+.toast-root { --tone: var(--ui-info); position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 10px 10px 14px; border: 1px solid var(--ui-line-2); border-left: 3px solid var(--tone); border-radius: var(--ui-radius-sm); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 9%, transparent), transparent 38%), var(--ui-surface-2); box-shadow: var(--ui-elev-3); color: var(--ui-text-2); font-size: var(--ui-label); line-height: 1.45; pointer-events: auto; }
+.toast-root > svg { flex: none; width: 28px; height: 28px; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--tone) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent); color: var(--tone); }
+.toast-root.is-success { --tone: var(--ui-win); }
+.toast-root.is-warn { --tone: var(--ui-warn); }
+.toast-root.is-error { --tone: var(--ui-error); color: var(--ui-text-1); }
+.toast-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-action { flex: none; padding: 4px 10px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r, 4px); background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-caption); font-weight: 550; cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease); }
+.toast-action:hover { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
+.toast-action:active { transform: scale(.97); }
+.toast-close { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-3); cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease); }
+.toast-close:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+.toast-action:focus-visible, .toast-close:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+@media (prefers-reduced-motion: no-preference) {
+  .toast-root { transition: transform var(--ui-base) var(--ui-ease), opacity var(--ui-base) var(--ui-ease); }
+  .toast-root[data-state="open"] { animation: toast-in 200ms cubic-bezier(.23, 1, .32, 1); }
+  .toast-root[data-state="closed"] { animation: toast-out 150ms cubic-bezier(.23, 1, .32, 1) forwards; }
+  .toast-root[data-swipe="move"] { transform: translateX(var(--radix-toast-swipe-move-x, 0)); }
+  .toast-root[data-swipe="end"] { transition: transform 120ms var(--ui-ease); transform: translateX(var(--radix-toast-swipe-end-x, 110%)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-root[data-state="open"] { animation: toast-fade-in 120ms ease; }
+  .toast-root[data-state="closed"] { animation: toast-fade-out 120ms ease forwards; }
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+@keyframes toast-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes toast-fade-out { to { opacity: 0; } }

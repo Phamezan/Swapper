@@ -249,7 +249,7 @@
 .fa-frame .md-lane-mark:hover, .fa-frame .md-lane-mark:focus-visible { z-index: 2; background: var(--ui-surface-hover); }
 .md-chart-times { display: flex; justify-content: space-between; margin: 9px 22px 0 76px; color: var(--ui-text-3); font-size: 14px; }
 .md-chart-select { display: flex; align-items: center; gap: 16px; padding: 14px 22px 10px 76px; color: var(--ui-text-2); font-size: 14px; }
-.md-chart-select input { flex: 1; min-width: 0; accent-color: var(--ui-brand); cursor: pointer; }
+.md-chart-select .ui-slider { flex: 1; min-width: 0; }
 .md-chart-note { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 22px 18px 76px; color: var(--ui-text-3); font-size: 13px; line-height: 1.6; }
 .md-event-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--ui-line-1); }
 .md-event-heading h3 { font-size: 14px; font-weight: 600; }

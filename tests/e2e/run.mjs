@@ -211,8 +211,8 @@ const stubInvoke = stubs => page.evaluate(`(() => {
   };
 })()`);
 const switchDone = id => page.evaluate(`window.__TAURI_INTERNALS__.invoke('get_state').then(view => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'switch_done', payload: { id: ${JSON.stringify(id)}, view: { ...view, activeId: ${JSON.stringify(id)} } } }))`);
-const hoverBanner = async () => {
-  const at = await page.evaluate("(() => { const r = document.querySelector('.error-banner').getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 }; })()");
+const hoverToast = async () => {
+  const at = await page.evaluate("(() => { const r = document.querySelector('.toast-root').getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 }; })()");
   await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
 };
 
@@ -249,8 +249,8 @@ async function swapEvents() {
     await navigate(flyout, ".account-row.is-active");
     await emitEvent("switch_started", { id: "b", name: "Smurf" });
     await emitEvent("switch_failed", { id: "b", error: "Close your game first, then switch accounts.", repairable: false });
-    await page.text(".error-banner", "Close your game first");
-    assert.equal(await page.evaluate("document.querySelectorAll('.error-banner .repair-banner-action').length"), 0);
+    await page.text(".toast-root", "Close your game first");
+    assert.equal(await page.evaluate("document.querySelectorAll('.toast-root .repair-banner-action').length"), 0);
     await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
   });
   await check("Swap events: launch_failed offers Open Riot Client and a new switch clears it", async () => {
@@ -264,8 +264,9 @@ async function swapEvents() {
     await emitEvent("switch_started", { id: "c", name: "Practice" });
     await page.wait("!document.querySelector('.error-banner')", "stale launch banner cleared by the next switch");
     await emitEvent("switch_failed", { id: "c", error: "Close your game first, then switch accounts.", repairable: false });
-    await page.wait("!!document.querySelector('.error-banner')", "banner");
-    assert.equal(await page.evaluate("document.querySelectorAll('.error-banner .repair-banner-action').length"), 0, "Open Riot Client must not leak onto the next failure");
+    await page.text(".toast-root", "Close your game first");
+    assert.equal(await page.evaluate("!!document.querySelector('.error-banner')"), false, "the old launch banner stays gone");
+    assert.equal(await page.evaluate("document.querySelectorAll('.toast-root .repair-banner-action').length"), 0, "Open Riot Client must not leak onto the next failure");
   });
   await check("Swap events: session_expired offers Repair and names a wrong-account mismatch", async () => {
     await navigate(flyout, ".account-row.is-active");
@@ -282,22 +283,21 @@ async function swapEvents() {
     await navigate(flyout, ".account-row.is-active");
     await stubInvoke({ switch_account: { reject: "Something else is running. Wait for it to finish." } });
     await page.click(".account-row:not(.is-active)");
-    await page.text(".error-banner", "Something else is running");
+    await page.text(".toast-root", "Something else is running");
     await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
     await page.text(".account-row.is-active", "Main account");
     assert.equal(await page.evaluate("[...document.querySelectorAll('.account-row')].every(r => !r.disabled)"), true);
   });
-  await check("Swap events: the error banner auto-dismisses after 5 s and a hover pauses the count", async () => {
+  await check("Swap events: an error toast auto-dismisses after 5 s and a hover pauses the count", async () => {
     await navigate(flyout, ".account-row.is-active");
     await emitEvent("switch_failed", { id: "b", error: "Riot Client is still open. Close it fully, then try again.", repairable: false });
-    await page.text(".error-banner", "Riot Client is still open");
+    await page.text(".toast-root", "Riot Client is still open");
     await pause(2000);
-    await hoverBanner();
-    await page.wait("document.querySelector('.error-countdown').classList.contains('is-paused')", "countdown paused by hover");
-    await pause(4500); // 6.5 s since the banner appeared: a running timer would have dismissed it
-    assert.equal(await page.evaluate("!!document.querySelector('.error-banner')"), true, "hovered banner must stay");
+    await hoverToast();
+    await pause(4500); // 6.5 s since the toast appeared: a running timer would have dismissed it
+    assert.equal(await page.evaluate("!!document.querySelector('.toast-root')"), true, "hovered toast must stay");
     await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
-    await poll("banner dismissed after the hover ends", () => page.evaluate("!document.querySelector('.error-banner')"), 5000);
+    await poll("toast dismissed after the hover ends", () => page.evaluate("!document.querySelector('.toast-root')"), 5000);
   });
   await check("Swap events: a banner with a Repair action never auto-dismisses, only the X closes it", async () => {
     await navigate(flyout, ".account-row.is-active");
@@ -595,7 +595,7 @@ async function main() {
     assert.equal(await page.evaluate("document.querySelectorAll('.md-event-list button').length"), 12);
     await page.click('.md-event-expand button');
     assert.equal(await page.evaluate("document.querySelectorAll('.md-event-list button').length"), 14);
-    await page.click('.md-chart-select input');
+    await page.click('.md-chart-select [role="slider"]');
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Home', code: 'Home' });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Home', code: 'Home' });
     await page.text('.md-chart-reading', 'Teams even');

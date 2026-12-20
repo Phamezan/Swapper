@@ -13,6 +13,7 @@ import { ChampionIcon } from "../runes/ChampionIcon";
 import type { ChampionOption } from "../runes/types";
 import { PageHeader } from "./ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
+import { useToast } from "./ui/Toast";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { MISO_SIT_CYCLE } from "./ui/dashboardEmptyModel";
 import { SearchField as SharedSearchField } from "@/components/ui/search-field";
@@ -32,7 +33,6 @@ import {
   modHealth,
   modMetaParts,
   needsEnableConfirm,
-  nextNotice,
   notWorking,
   visibleMods,
   type BrowseSort,
@@ -160,10 +160,10 @@ function Builtin({ name, hint, info, checked, onChange }: {
 }
 
 export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkInstalling, onInstallLtk, koreanFont, onKoreanFont }: Props) {
+  const toast = useToast();
   const [tab, setTab] = useState<"browse" | "library">("library");
   const [view, setView] = useState<ModsView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [pendingEnable, setPendingEnable] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -199,11 +199,12 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
     load();
     if (!native) return;
     const un = listen<string>("mods_conflict", ({ payload }) => {
-      setNotice(`Another mod in the same slot was turned off (${payload}).`);
+      toast({ tone: "warn", title: `Another mod in the same slot was turned off (${payload}).` });
     });
-    // A queued change applied (after a game, or once LTK Manager closed).
+    // Background or queued mod changes only refresh the list; apply results are
+    // announced from the explicit command result the user triggered.
     const changed = listen("mods_changed", () => {
-      invoke<ModsView>("mods_list").then((next) => { setView(next); setNotice((prev) => nextNotice(prev, next)); }).catch(() => undefined);
+      invoke<ModsView>("mods_list").then(setView).catch(() => undefined);
     });
     return () => { void un.then((f) => f()); void changed.then((f) => f()); };
   }, [load, native]);
@@ -231,13 +232,14 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
     try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* per-viewer convenience only */ }
   };
 
-  const apply = (next: ModsView) => {
+  const apply = (next: ModsView, done = "Mods updated.") => {
     setView(next);
-    setNotice(changeNotice(next));
+    const waiting = changeNotice(next);
+    toast(waiting ? { tone: "info", title: waiting } : { tone: "success", title: done });
   };
   const run = (cmd: string, args?: Record<string, unknown>) => {
     setError(null);
-    invoke<ModsView>(cmd, args).then(apply).catch((e) => setError(String(e)));
+    invoke<ModsView>(cmd, args).then((next) => apply(next)).catch((e) => toast({ tone: "error", title: String(e) }));
   };
   const setEnabled = (mod: LibraryMod, enabled: boolean) => run("mods_set_enabled", { id: mod.id, enabled });
   const toggle = (mod: LibraryMod, enabled: boolean) => {
@@ -268,21 +270,21 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
     const picked = await browseForFile({
       multiple: false,
       filters: [{ name: "Mod package", extensions: ["fantome", "modpkg"] }],
-    }).catch((e) => { setError(String(e)); return null; });
+    }).catch((e) => { toast({ tone: "error", title: String(e) }); return null; });
     if (typeof picked === "string" && picked) run("mods_add", { path: picked });
   };
 
   const openLink = (url: string) => {
     if (!native) return;
-    invoke("runeforge_open", { url }).catch((e) => setError(String(e)));
+    invoke("runeforge_open", { url }).catch((e) => toast({ tone: "error", title: String(e) }));
   };
 
   const install = (mod: RfMod) => {
     setError(null);
     setInstallingId(mod.id);
     invoke<ModsView>("runeforge_install", { modId: mod.id, slug: mod.slug, releaseId: null })
-      .then(apply)
-      .catch((e) => setError(String(e)))
+      .then((next) => apply(next, "Mod installed."))
+      .catch((e) => toast({ tone: "error", title: String(e) }))
       .finally(() => setInstallingId(null));
   };
 
@@ -420,7 +422,6 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
       ) : (
         <>
           {error && <Notice tone="error">{error}</Notice>}
-          {notice && <Notice>{notice}</Notice>}
           {tab === "browse" ? (
             <section aria-label="Browse RuneForge">
               <div className="cm-filters">

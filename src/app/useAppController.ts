@@ -13,6 +13,7 @@ import type { AppState, RemoteStatus, DetectOutcome, DetectState, DetectedIdenti
 import type { RunningClients } from "../full-app/clientDockModel";
 import type { DeceivePrompt } from "../settings/DeceiveRestartNotice";
 import { riotIdOf } from "./IdentityCard";
+import { useToast } from "../full-app/ui/Toast";
 
 const emptyRemote: RemoteStatus = {
   enabled: false, state: "disabled", address: null, tailscaleAddress: null,
@@ -31,6 +32,8 @@ const empty: AppState = {
   notificationsEnabled: true, readyCheckNotifications: true, ranked5sLookup: true, koreanFont: false, customMods: false, customModsPaused: false, customModsRiskAck: false, modsRegionBlocked: false, ltkInstalled: false, ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null, remote: emptyRemote,
 };
 
+/** How long a user-triggered rune apply waits for its background shop import result. */
+const IMPORT_TOAST_WINDOW_MS = 15_000;
 /** Polls (2 s apart) of "unavailable" in a row before the add flow gives up: about 30 s. */
 const DETECT_UNAVAILABLE_LIMIT = 15;
 const wait = (ms: number) =>
@@ -39,6 +42,7 @@ const wait = (ms: number) =>
   });
 
 export function useAppController(fullApp?: FullAppBridge) {
+  const toast = useToast();
   const [data, setData] = useState<AppState>(empty);
   const [clientHealth, setClientHealth] = useState("ok");
   const [runningClients, setRunningClients] = useState<RunningClients | null>(null);
@@ -88,6 +92,8 @@ export function useAppController(fullApp?: FullAppBridge) {
   const runePosition = useRef<string | undefined>(undefined);
   const runeChampion = useRef(0);
   const runeRequest = useRef(0);
+  // Timestamps of shop imports this window asked for, so only those get a toast.
+  const pendingImportToasts = useRef<number[]>([]);
   // Bumped when a game ends, so the Champion tab drops its search instead of
   // keeping it for the next champion select.
   const [runeSession, setRuneSession] = useState(0);
@@ -134,7 +140,16 @@ export function useAppController(fullApp?: FullAppBridge) {
       }),
       // Background shop imports have no confirmed result on the apply
       // command, so this event reports the shop status separately.
-      listen<ItemsImported>("items_imported", ({ payload }) => setShopNotice(shopNoticeFrom(payload))),
+      listen<ItemsImported>("items_imported", ({ payload }) => {
+        const notice = shopNoticeFrom(payload);
+        setShopNotice(notice);
+        const cutoff = Date.now() - IMPORT_TOAST_WINDOW_MS;
+        pendingImportToasts.current = pendingImportToasts.current.filter((at) => at >= cutoff);
+        if (pendingImportToasts.current.length > 0) {
+          pendingImportToasts.current.shift();
+          toast({ tone: notice.ok ? "success" : "error", title: notice.message });
+        }
+      }),
       listen<{ id: string; name: string }>("switch_started", ({ payload }) => {
         setSwitchingAccountId(payload.id);
         setRepairableId(null);
@@ -145,25 +160,33 @@ export function useAppController(fullApp?: FullAppBridge) {
         setSwitchingAccountId(null);
         previousActiveId.current = null;
         sync(payload.view);
+        const name = payload.view?.accounts?.find((account) => account.id === payload.id)?.name;
+        toast({ tone: "success", title: name ? `Switched to ${name}` : "Account switched" });
       }),
       listen<{ id: string; error: string; repairable: boolean }>("switch_failed", ({ payload }) => {
         setSwitchingAccountId(null);
         // Only a row click records the previous account; tray and shortcut switches never set the active one early.
         setData((prev) => ({ ...prev, activeId: previousActiveId.current ?? prev.activeId }));
         previousActiveId.current = null;
-        showError(payload.error);
-        setRepairableId(payload.repairable ? payload.id : null);
+        if (payload.repairable) {
+          setRepairableId(payload.id);
+          setError(payload.error);
+        } else {
+          setRepairableId(null);
+          setError(null);
+          showError(payload.error);
+        }
         invoke<AppState>("get_state").then(sync).catch(() => {});
       }),
       listen<{ id: string; error: string }>("launch_failed", ({ payload }) => {
         setLaunchFailed(true);
-        showError(payload.error);
+        setError(payload.error);
       }),
       listen<{ id: string; name: string; mismatch: boolean }>("session_expired", ({ payload }) => {
         // A background watch decided the switched-in session was dead on
         // arrival; offer the same Repair Account action as a failed switch.
         setRepairableId(payload.id);
-        showError(payload.mismatch
+        setError(payload.mismatch
           ? `Wrong account signed in, not ${payload.name}. Repair the account to fix it.`
           : `${payload.name}'s sign-in expired. Repair the account to sign in again.`);
       }),
@@ -321,12 +344,12 @@ export function useAppController(fullApp?: FullAppBridge) {
   }, [native, view]);
 
   function showError(reason: unknown) {
-    setError(String(reason));
+    toast({ tone: "error", title: String(reason) });
   }
 
   // Optimistic: the new order shows at once and rolls back if saving fails.
   async function reorderAccounts(ids: string[]) {
-    if (!native) { setError("Open the Swapper app on your PC to do this."); return; }
+    if (!native) { showError("Open the Swapper app on your PC to do this."); return; }
     const before = data.accounts;
     const byId = new Map(before.map(account => [account.id, account]));
     setData(current => ({ ...current, accounts: ids.flatMap(id => byId.get(id) ?? []) }));
@@ -365,8 +388,11 @@ export function useAppController(fullApp?: FullAppBridge) {
     setShopNotice(null);
     try {
       await invoke("import_full_item_build", { championId, championName, build });
+      toast({ tone: "success", title: "Item set added to the League shop." });
     } catch (reason) {
-      setRunesError(String(reason));
+      const message = String(reason);
+      setRunesError(message);
+      toast({ tone: "error", title: message });
       throw reason;
     } finally {
       setRunesBusy(false);
@@ -383,7 +409,13 @@ export function useAppController(fullApp?: FullAppBridge) {
     setRunesBusy(true);
     setRunesError(null);
     setShopNotice(null);
+    let pendingImportAt: number | null = null;
     try {
+      // Presets, matchup builds and highest-win builds start a background item import.
+      if ((presetIndex !== null || (enemyChampionId ?? null) !== null || highestWin) && data.importItemsWithRunes) {
+        pendingImportAt = Date.now();
+        pendingImportToasts.current.push(pendingImportAt);
+      }
       await invoke("apply_rune_page", {
         selection,
         presetIndex,
@@ -393,8 +425,15 @@ export function useAppController(fullApp?: FullAppBridge) {
         highestWin,
       });
       await loadRunes();
+      toast({ tone: "success", title: "Rune page applied." });
     } catch (reason) {
-      setRunesError(String(reason));
+      if (pendingImportAt !== null) {
+        const index = pendingImportToasts.current.indexOf(pendingImportAt);
+        if (index >= 0) pendingImportToasts.current.splice(index, 1);
+      }
+      const message = String(reason);
+      setRunesError(message);
+      toast({ tone: "error", title: message });
     } finally {
       setRunesBusy(false);
     }
@@ -406,8 +445,11 @@ export function useAppController(fullApp?: FullAppBridge) {
     try {
       await invoke("apply_spell", { slot, spellId });
       await loadRunes();
+      toast({ tone: "success", title: "Summoner spells updated." });
     } catch (reason) {
-      setRunesError(String(reason));
+      const message = String(reason);
+      setRunesError(message);
+      toast({ tone: "error", title: message });
     } finally {
       setRunesBusy(false);
     }
@@ -539,7 +581,7 @@ export function useAppController(fullApp?: FullAppBridge) {
 
   async function installLtkManager() {
     if (!native) {
-      setError("Open the Swapper app on your PC to install LTK.");
+      showError("Open the Swapper app on your PC to install LTK.");
       return;
     }
     setLtkInstalling(true);
@@ -581,7 +623,7 @@ export function useAppController(fullApp?: FullAppBridge) {
 
   async function setRemote(enabled: boolean) {
     if (!native) {
-      setError("Open the Swapper app on your PC to use phone access.");
+      showError("Open the Swapper app on your PC to use phone access.");
       return;
     }
     const previous = data.remote;
@@ -624,7 +666,7 @@ export function useAppController(fullApp?: FullAppBridge) {
 
   async function action(key: string, fn: () => Promise<AppState | void>, after?: () => void) {
     if (!native) {
-      setError("Open the Swapper app on your PC to do this.");
+      showError("Open the Swapper app on your PC to do this.");
       return;
     }
     setBusy(key);
@@ -681,10 +723,10 @@ export function useAppController(fullApp?: FullAppBridge) {
   const menuAccount = data.accounts.find((account) => account.id === accountMenu?.id);
   const switchToAccount = async (id: string, confirmed = false, target?: LaunchTarget, force = false) => {
     if (!native) {
-      setError("Open the Swapper app on your PC to do this.");
+      showError("Open the Swapper app on your PC to do this.");
       return;
     }
-    if (isSwitching) { setError("Something else is running. Wait for it to finish."); return; }
+    if (isSwitching) { showError("Something else is running. Wait for it to finish."); return; }
     // Switching closes the client, so ask before a game or champion select.
     // The full app's restart flow already checked the plan.
     if (!confirmed && !(fullApp && id === data.activeId)) {
@@ -720,10 +762,20 @@ export function useAppController(fullApp?: FullAppBridge) {
       setRepairableId(null);
       return;
     }
-    void action("repair-begin", () => invoke<void>("begin_repair", { id }), () => {
+    if (!native) {
+      showError("Open the Swapper app on your PC to do this.");
+      return;
+    }
+    setBusy("repair-begin");
+    void invoke<void>("begin_repair", { id }).then(() => {
       setRepairableId(null);
       setRepairingId(id);
       navigate("repair");
+    }).catch((reason) => {
+      // Keep the Repair account banner up until the repair actually starts.
+      showError(reason);
+    }).finally(() => {
+      setBusy(null);
     });
   };
   const savedWithRiotId = (identity: DetectedIdentity) => data.accounts.find((account) =>
@@ -817,7 +869,7 @@ export function useAppController(fullApp?: FullAppBridge) {
   // HotkeySetting shows the rejection inline instead of the shared error banner.
   const applyHotkey = async (value: string | null) => {
     if (!native) {
-      setError("Open the Swapper app on your PC to set a shortcut.");
+      showError("Open the Swapper app on your PC to set a shortcut.");
       return;
     }
     sync(await invoke<AppState>("set_hotkey", { shortcut: value }));

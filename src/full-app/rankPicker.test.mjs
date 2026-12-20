@@ -44,6 +44,7 @@ function renderPicker(value, onChange = () => {}) {
     "../runes/types": types,
     "./NearViewport": { NearViewport: ({ children }) => children },
     "./ui/Tooltip": { Tooltip: ({ children }) => children },
+    "./picker.css": {},
   };
   const exports = {};
   new Function("require", "exports", outputText)(name => {
