@@ -201,16 +201,13 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
     const un = listen<string>("mods_conflict", ({ payload }) => {
       toast({ tone: "warn", title: `Another mod in the same slot was turned off (${payload}).` });
     });
-    // A queued change applied (after a game, or once LTK Manager closed).
+    // Background or queued mod changes only refresh the list; apply results are
+    // announced from the explicit command result the user triggered.
     const changed = listen("mods_changed", () => {
-      invoke<ModsView>("mods_list").then((next) => {
-        setView(next);
-        const waiting = changeNotice(next);
-        toast(waiting ? { tone: "info", title: waiting } : { tone: "success", title: "Mods applied." });
-      }).catch(() => undefined);
+      invoke<ModsView>("mods_list").then(setView).catch(() => undefined);
     });
     return () => { void un.then((f) => f()); void changed.then((f) => f()); };
-  }, [load, native, toast]);
+  }, [load, native]);
 
   const fetchBrowse = useCallback((page: number, append: boolean) => {
     if (!native) return;
