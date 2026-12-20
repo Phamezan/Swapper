@@ -552,10 +552,13 @@ impl<'a> Canvas<'a> {
                 self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
                 self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
-            Explore(stats::Edit::Stars(..)) | Explore(stats::Edit::LevelStep(..)) => {
+            Explore(stats::Edit::Stars(..) | stats::Edit::LevelStep(..) | stats::Edit::Sort(_)) => {
                 let p = self.panel;
-                let label = "Click: exact · again: minimum · again: any";
-                let tip_w = 280;
+                let label = match &action {
+                    Explore(stats::Edit::Sort(column)) => column.tip(),
+                    _ => "Click: exact · again: minimum · again: any",
+                };
+                let tip_w = (self.font()?.measure(label, self.px(12), false).map_err(|e| e.to_string())? / self.scale).ceil() as i32 + 22;
                 let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
                 let y = if anchor[1] < BAR {
                     BAR + 4

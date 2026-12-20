@@ -78,7 +78,7 @@ test("Without subtracts the row from the total, and thin rest stays apart", () =
   assert.equal(splitRow([0, 0, 0, 0, 0, 0, 0, 0], total), null);
 });
 
-test("sorting reverses on Without and Delta, keeping missing values last", () => {
+test("sorting reverses on Avg Place, Place Change, Top 4 Rate, Win Rate and Frequency", () => {
   const total = times([100, 90, 80, 70, 60, 50, 40, 30], 10);
   const row = (name, places) => ({ name, places, stats: summarize(places) });
   const rows = [
@@ -92,13 +92,13 @@ test("sorting reverses on Without and Delta, keeping missing values last", () =>
   assert.equal(asc.thin[0].name, "thin");
   const desc = sortRows(rows, total, { key: "delta", ascending: false });
   assert.deepEqual(desc.solid.map(item => item.name), ["worst", "mid", "best"]);
-  const without = sortRows(rows, total, { key: "without", ascending: true });
-  assert.equal(without.solid[0].name, "worst");
-  const withoutDesc = sortRows(rows, total, { key: "without", ascending: false });
-  assert.equal(withoutDesc.solid[0].name, "best");
+  for (const [key, first] of [["avg", "best"], ["top4", "best"], ["win", "best"], ["share", "worst"]]) {
+    const order = toggleSort({ key: "delta", ascending: true }, key);
+    assert.equal(order.ascending, key === "avg");
+    assert.equal(sortRows(rows, total, order).solid[0].name, first);
+    assert.equal(sortRows(rows, total, toggleSort(order, key)).solid[2].name, first);
+  }
   assert.deepEqual(toggleSort({ key: "delta", ascending: true }, "delta"), { key: "delta", ascending: false });
-  assert.deepEqual(toggleSort({ key: "delta", ascending: true }, "games"), { key: "games", ascending: false });
-  assert.equal(defaultSortAscending("without"), true);
   assert.equal(defaultSortAscending("share"), false);
 });
 

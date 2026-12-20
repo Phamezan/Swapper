@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -356,12 +356,27 @@ export const scenes = [
       await ctx.page.visible(".xp-headline");
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
+      const headers = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table thead th')].slice(0,6).map(th => th.textContent)");
+      if (headers.join("|") !== "Unit & Item|Avg Place|Place Change|Top 4 Rate|Win Rate|Frequency") throw new Error(headers.join("|"));
+      const cells = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table tbody tr:first-child :is(.is-avg,.is-diff,.is-top4,.is-win,.xp-freq strong,.xp-freq span)')].map(el => el.textContent)");
+      if (cells.join("|") !== "4.09|−0.01|59.4%|8.8%|11,305|75.1%") throw new Error(cells.join("|"));
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
       await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
       await ctx.page.visible(".xp-detail");
       await ctx.shot("tft-explorer-expanded");
       await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      for (const [tab, title, sort] of [["Builds", "Build", "diff"], ["Units", "Unit", "top4"], ["Traits", "Trait", "win"], ["Items", "Unit & Item"]]) {
+        await ctx.page.evaluate(`[...document.querySelectorAll('.xp-tabs [role=tab]')].find(t => t.textContent === "${tab}").click()`);
+        const view = tab.toLowerCase();
+        await ctx.page.visible(`.xp-answer:not([aria-busy]) .xp-table[data-view="${view}"] tbody tr`);
+        await ctx.page.text(".xp-table .is-subject", title);
+        if (sort) {
+          await ctx.page.evaluate(`document.querySelector('.xp-table thead .is-${sort} button').click()`);
+          await ctx.page.visible(`.xp-table th.is-${sort}[aria-sort="${sort === "diff" ? "ascending" : "descending"}"]`);
+          await ctx.shot("tft-explorer-" + view);
+        }
+      }
       // Leave space below Filter #2 so Radix opens across Exclude and exercises the stacking regression.
       await ctx.viewport(1280, 920);
       for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
@@ -415,7 +430,9 @@ export const scenes = [
       await ctx.viewport(900, 820);
       await ctx.shot("tft-explorer-narrow");
       await ctx.viewport(720, 820);
+      await ctx.page.evaluate("document.querySelector('.xp-table').scrollIntoView({ block: 'start' })");
       await ctx.shot("tft-explorer-compact");
+      await ctx.page.evaluate("document.querySelector('.xp').scrollIntoView({ block: 'start' })");
       await ctx.viewport(1600, 900);
       await ctx.shot("tft-explorer-wide");
       // The captured two-unit answer is for Zac + Yorick, with no star or item requirement.

@@ -399,15 +399,26 @@ pub(super) enum ItemTarget {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SortColumn {
-    With,
-    Without,
+    AvgPlace,
     Change,
-    Games,
+    Top4,
+    Win,
+    Frequency,
 }
 
 impl SortColumn {
     pub fn default_ascending(self) -> bool {
-        !matches!(self, Self::Games)
+        matches!(self, Self::AvgPlace | Self::Change)
+    }
+
+    pub fn tip(self) -> &'static str {
+        match self {
+            Self::AvgPlace => "Average finishing position. Lower is better.",
+            Self::Change => "Average place with this result minus the rest. Negative is better.",
+            Self::Top4 => "Share of games finishing first through fourth.",
+            Self::Win => "Share of games finishing first.",
+            Self::Frequency => "Games and share of all games matching the question.",
+        }
     }
 }
 
@@ -1245,7 +1256,6 @@ pub(super) struct Entry {
     pub at: Option<u8>,
     pub games: u64,
     pub avg: f64,
-    pub rest: Option<f64>,
     pub change: Option<f64>,
     pub verdict: Verdict,
     /// Top-4 rate as a fraction of this row's games.
@@ -1359,7 +1369,6 @@ impl Report {
                     at,
                     games: n,
                     avg: a,
-                    rest,
                     change,
                     verdict,
                     top4: row.places[..4].iter().map(|&c| u64::from(c)).sum::<u64>() as f64 / n as f64,
@@ -1478,38 +1487,29 @@ pub(super) fn games_tie(
         .then_with(|| a_ids.cmp(b_ids))
 }
 
+// Mirrors sortRows in src/full-app/tft/explorerStats.ts.
 pub(super) fn sort_rows(rows: &mut [&Entry], sort: Sort) {
     let tie = |a: &Entry, b: &Entry| {
         games_tie(a.games, a.avg, &a.ids, b.games, b.avg, &b.ids)
     };
-    let opt_f64 = |a: Option<f64>, b: Option<f64>, asc: bool| match (a, b) {
-        (Some(x), Some(y)) => if asc { x.total_cmp(&y) } else { y.total_cmp(&x) },
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
+    let value = |row: &Entry| match sort.column {
+        SortColumn::AvgPlace => Some(row.avg),
+        SortColumn::Change => (row.verdict != Verdict::Thin).then_some(row.change).flatten(),
+        SortColumn::Top4 => Some(row.top4),
+        SortColumn::Win => Some(row.win),
+        SortColumn::Frequency => Some(row.games as f64),
     };
     rows.sort_by(|a, b| {
-        let primary = match sort.column {
-            SortColumn::With => {
-                if sort.ascending {
-                    a.avg.total_cmp(&b.avg)
-                } else {
-                    b.avg.total_cmp(&a.avg)
-                }
-            }
-            SortColumn::Without => opt_f64(a.rest, b.rest, sort.ascending),
-            SortColumn::Change => {
-                let va = (a.verdict != Verdict::Thin).then_some(a.change).flatten();
-                let vb = (b.verdict != Verdict::Thin).then_some(b.change).flatten();
-                opt_f64(va, vb, sort.ascending)
-            }
-            SortColumn::Games => {
-                if sort.ascending {
-                    a.games.cmp(&b.games)
-                } else {
-                    b.games.cmp(&a.games)
-                }
-            }
+        // Keep small samples below the ranked rates, as in sortRows/inlineRows in explorerStats.ts.
+        if matches!(sort.column, SortColumn::Top4 | SortColumn::Win) {
+            let confidence = (a.verdict == Verdict::Thin).cmp(&(b.verdict == Verdict::Thin));
+            if !confidence.is_eq() { return confidence; }
+        }
+        let primary = match (value(a), value(b)) {
+            (Some(x), Some(y)) => if sort.ascending { x.total_cmp(&y) } else { y.total_cmp(&x) },
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
         };
         primary.then_with(|| tie(a, b))
     });
@@ -2185,7 +2185,6 @@ fn matches_explorer_fixture() {
     assert_eq!(first.games, 396);
     let (with, without) = (3.5707070707, 4.1060564725);
     assert!((first.avg - with).abs() < 1e-8);
-    assert!((first.rest.unwrap() - without).abs() < 1e-8);
     assert!((first.change.unwrap() - (with - without)).abs() < 1e-8);
     q.view = View::Builds;
     let builds = fixture(&q);
@@ -2741,25 +2740,15 @@ fn teams_filters_and_sorts_guide_comps_without_inventing_stats() {
 
 #[test]
 fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
-    let row = |id: &str, avg: f64, rest: Option<f64>, change: Option<f64>, games: u64, verdict: Verdict| Entry {
-        ids: vec![id.into()],
-        copy: 1,
-        at: None,
-        games,
-        avg,
-        rest,
-        change,
-        verdict,
-        top4: 0.,
-        win: 0.,
-        low: avg - 0.1,
-        high: avg + 0.1,
+    let row = |id: &str, avg: f64, top4: f64, win: f64, change: f64, games: u64, verdict: Verdict| Entry {
+        ids: vec![id.into()], copy: 1, at: None, games, avg, top4, win, verdict,
+        change: Some(change), low: avg - 0.1, high: avg + 0.1,
     };
     let entries = vec![
-        row("mid", 4.40, Some(4.50), Some(-0.10), 400, Verdict::Even),
-        row("best_change", 3.90, Some(4.70), Some(-0.80), 900, Verdict::Better),
-        row("worst", 5.10, Some(4.30), Some(0.80), 1500, Verdict::Worse),
-        row("thin", 3.20, None, Some(-1.30), 25, Verdict::Thin),
+        row("mid", 4.40, 0.49, 0.15, -0.10, 400, Verdict::Even),
+        row("best_change", 3.90, 0.62, 0.12, -0.80, 900, Verdict::Better),
+        row("worst", 5.10, 0.31, 0.04, 0.80, 1500, Verdict::Worse),
+        row("thin", 3.20, 0.60, 0.08, -1.30, 25, Verdict::Thin),
     ];
     let sorted_ids = |sort: Sort| {
         let mut refs: Vec<&Entry> = entries.iter().collect();
@@ -2779,34 +2768,37 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     assert_eq!(exp.sort, Some(Sort { column: SortColumn::Change, ascending: false }));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
 
-    // With: lowest avg placement first; second click flips.
-    exp.edit(Edit::Sort(SortColumn::With));
-    assert_eq!(exp.sort, Some(Sort { column: SortColumn::With, ascending: true }));
+    // Avg Place: lowest avg placement first; second click flips.
+    exp.edit(Edit::Sort(SortColumn::AvgPlace));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::AvgPlace, ascending: true }));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "best_change", "mid", "worst"]);
-    exp.edit(Edit::Sort(SortColumn::With));
+    exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
 
-    // Without: lowest rest first, missing values always last; second click flips.
-    exp.edit(Edit::Sort(SortColumn::Without));
-    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
-    exp.edit(Edit::Sort(SortColumn::Without));
+    exp.edit(Edit::Sort(SortColumn::Top4));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["best_change", "mid", "worst", "thin"]);
-
-    // Games: largest sample first; second click flips.
-    exp.edit(Edit::Sort(SortColumn::Games));
-    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Games, ascending: false }));
+    exp.edit(Edit::Sort(SortColumn::Top4));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
+    exp.edit(Edit::Sort(SortColumn::Win));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["mid", "best_change", "worst", "thin"]);
+    exp.edit(Edit::Sort(SortColumn::Win));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "best_change", "mid", "thin"]);
-    exp.edit(Edit::Sort(SortColumn::Games));
+
+    // Frequency: largest sample first; second click flips.
+    exp.edit(Edit::Sort(SortColumn::Frequency));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Frequency, ascending: false }));
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "best_change", "mid", "thin"]);
+    exp.edit(Edit::Sort(SortColumn::Frequency));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "mid", "best_change", "worst"]);
 
     // Changing the query resets sort back to default.
     exp.edit(Edit::Stars(0, 3));
     assert_eq!(exp.sort, None);
-    exp.edit(Edit::Sort(SortColumn::Games));
+    exp.edit(Edit::Sort(SortColumn::Frequency));
     assert!(exp.sort.is_some());
     exp.edit(Edit::View(View::Builds));
     assert_eq!(exp.sort, None);
-    exp.edit(Edit::Sort(SortColumn::With));
+    exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert!(exp.sort.is_some());
     exp.edit(Edit::Undo);
     assert_eq!(exp.sort, None);
@@ -3194,7 +3186,6 @@ fn expanded_row_key_includes_copy_and_height() {
         at: None,
         games: 10,
         avg: 4.,
-        rest: None,
         change: None,
         verdict: Verdict::Even,
         top4: 0.,
@@ -3378,7 +3369,7 @@ fn min_games_and_expanded_row_are_view_only() {
     s.edit(Edit::Expand("row".into()));
     assert_eq!(s.expanded, None);
     s.edit(Edit::Expand("row".into()));
-    s.edit(Edit::Sort(SortColumn::Games));
+    s.edit(Edit::Sort(SortColumn::Frequency));
     assert_eq!(s.expanded.as_deref(), Some("row"));
     s.edit(Edit::Stars(0, 3));
     assert_eq!(s.expanded, None);

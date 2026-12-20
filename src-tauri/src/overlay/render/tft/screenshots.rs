@@ -204,6 +204,33 @@ fn render_overlay_screenshots() {
         None,
         false,
     );
+    // Same Kayle answer as the desktop table scenes in scripts/screenshot-scenes.mjs.
+    use stats::{SortColumn, View};
+    for (view, column, file) in [
+        (View::Items, SortColumn::Frequency, "overlay-stats-table-items"),
+        (View::Units, SortColumn::Top4, "overlay-stats-table-units"),
+        (View::Traits, SortColumn::Win, "overlay-stats-table-traits"),
+        (View::Builds, SortColumn::Change, "overlay-stats-table-builds"),
+    ] {
+        p.act(Action::Explore(stats::Edit::View(view)), None, false);
+        let report = stats::fixture(&p.stats.question);
+        p.act(Action::Explore(stats::Edit::Sort(column)), None, false);
+        let mut rows: Vec<_> = report.rows.iter().collect();
+        stats::sort_rows(&mut rows, p.stats.sort.unwrap());
+        assert!(rows[0].games >= stats::THIN_FLOOR);
+        if view == View::Items {
+            let first = rows[0];
+            assert_eq!(first.games, 11_305);
+            assert_eq!(format!("{:.2}", first.avg), "4.09");
+            assert_eq!(format!("{:.2}", first.change.unwrap()), "-0.01");
+            assert_eq!(format!("{:.1}", first.top4 * 100.), "59.4");
+            assert_eq!(format!("{:.1}", first.win * 100.), "8.8");
+            assert_eq!(format!("{:.1}", stats::frequency_share(first.games, report.games) * 100.), "75.1");
+        }
+        p.stats.result = Some(Ok(report));
+        shot(&out, file, &mut r, &p, &mut input, game, false, false);
+        assert_eq!(input.hits.iter().filter(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))).count(), 5);
+    }
     p.act(
         Action::Explore(stats::Edit::AddItems(
             0,
@@ -214,7 +241,7 @@ fn render_overlay_screenshots() {
     );
     p.act(Action::Explore(stats::Edit::View(stats::View::Items)), None, false);
     p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
-    p.act(Action::Explore(stats::Edit::Sort(stats::SortColumn::With)), None, false);
+    p.act(Action::Explore(stats::Edit::Sort(stats::SortColumn::AvgPlace)), None, false);
     p.stats.expanded = p
         .stats
         .result

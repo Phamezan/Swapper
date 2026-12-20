@@ -11,7 +11,7 @@ const HEADER_TOP: i32 = 90;
 const HEADER_H: i32 = 42;
 const BODY_Y: i32 = HEADER_TOP + HEADER_H + 8;
 const LEDGER_ITEM_X: i32 = RIGHT_X + 10;
-const LEDGER_ITEM_W: i32 = 168;
+const LEDGER_ITEM_W: i32 = 145;
 const LEDGER_END_X: i32 = RIGHT_X + 468;
 const EXCLUDE_X: i32 = RIGHT_X + 474;
 const EXPAND_X: i32 = RIGHT_X + 498;
@@ -28,16 +28,17 @@ struct LedgerColumn {
     x: i32,
     w: i32,
     title: &'static str,
-    sort: Option<stats::SortColumn>,
+    sort: stats::SortColumn,
 }
 
-/// One bounds table for the ledger headings, values and sort hit targets.
+// Mirrors COLUMNS in src/full-app/tft/TftExplorerAnswer.tsx. Each heading,
+// value and sort target uses the same bounds, including the stacked Frequency cell.
 const LEDGER_COLUMNS: [LedgerColumn; 5] = [
-    LedgerColumn { x: RIGHT_X + 178, w: 46, title: "With", sort: Some(stats::SortColumn::With) },
-    LedgerColumn { x: RIGHT_X + 224, w: 52, title: "Without", sort: Some(stats::SortColumn::Without) },
-    LedgerColumn { x: RIGHT_X + 276, w: 56, title: "Change", sort: Some(stats::SortColumn::Change) },
-    LedgerColumn { x: RIGHT_X + 332, w: 62, title: "Games", sort: Some(stats::SortColumn::Games) },
-    LedgerColumn { x: RIGHT_X + 394, w: 74, title: "Frequency", sort: None },
+    LedgerColumn { x: RIGHT_X + 155, w: 54, title: "Avg Place", sort: stats::SortColumn::AvgPlace },
+    LedgerColumn { x: RIGHT_X + 209, w: 66, title: "Place Change", sort: stats::SortColumn::Change },
+    LedgerColumn { x: RIGHT_X + 275, w: 56, title: "Top 4 Rate", sort: stats::SortColumn::Top4 },
+    LedgerColumn { x: RIGHT_X + 331, w: 55, title: "Win Rate", sort: stats::SortColumn::Win },
+    LedgerColumn { x: RIGHT_X + 386, w: 82, title: "Frequency", sort: stats::SortColumn::Frequency },
 ];
 
 pub(super) fn count(n: u64) -> String {
@@ -1295,46 +1296,39 @@ impl Canvas<'_> {
         if let Some(sort) = p.stats.sort {
             stats::sort_rows(&mut list, sort);
         }
-        self.fill([RIGHT_X + 13, y + 27, RIGHT_W - 23, 1], LINE_2)?;
-        self.label([LEDGER_ITEM_X, y, LEDGER_ITEM_W, 28], "Item", 12, MUTED, false)?;
+        self.fill([RIGHT_X + 13, y + 35, RIGHT_W - 23, 1], LINE_2)?;
+        let title = match q.view {
+            View::Items if q.active_unit().is_none() => "Item",
+            View::Items | View::Holders => "Unit & Item",
+            View::Units => "Unit",
+            View::Builds => "Build",
+            View::Traits => "Trait",
+            View::Levels => "Level",
+            View::Teams => "Team",
+        };
+        self.label([LEDGER_ITEM_X, y, LEDGER_ITEM_W, 36], title, 12, MUTED, false)?;
         for column in LEDGER_COLUMNS {
-            let b = [column.x, y, column.w, 28];
-            let Some(col) = column.sort else {
-                self.label(b, column.title, 12, MUTED, true)?;
-                continue;
-            };
-            let hot = self.hit(b, Explore(Edit::Sort(col)));
-            let active = p.stats.sort.filter(|s| s.column == col);
+            let hot = self.hit([column.x, y, column.w, 36], Explore(Edit::Sort(column.sort)));
+            let active = p.stats.sort.filter(|s| s.column == column.sort);
             if hot {
-                self.slab([column.x + 1, y + 3, column.w - 2, 22], 3, HOVER, None)?;
+                self.slab([column.x + 1, y + 1, column.w - 2, 33], 3, HOVER, None)?;
             }
             let ink = if active.is_some() || hot { INK } else { MUTED };
-            if let Some(sort) = active {
-                let tw = (self
-                    .font()?
-                    .width(column.title, self.px(12))
-                    .map_err(|e| e.to_string())?
-                    / self.scale)
-                    .ceil() as i32;
-                let caret = 9;
-                let gap = 2;
-                let total = (tw + gap + caret).min(column.w - 2);
-                let left = column.x + (column.w - total) / 2;
-                let label_w = (total - gap - caret).max(8);
-                self.text([left, y, label_w, 28], column.title, 12, true, ink, false)?;
-                self.glyph(
-                    [left + label_w + gap, y + 10, caret, caret],
-                    if sort.ascending { Glyph::Up } else { Glyph::Down },
-                    SAGE,
-                )?;
+            let w = column.w - if active.is_some() { 10 } else { 0 };
+            if let Some((top, bottom)) = column.title.rsplit_once(' ') {
+                self.label([column.x, y + 2, w, 15], top, 12, ink, true)?;
+                self.label([column.x, y + 17, w, 15], bottom, 12, ink, true)?;
             } else {
-                self.label(b, column.title, 12, ink, true)?;
+                self.label([column.x, y, w, 36], column.title, 12, ink, true)?;
+            }
+            if let Some(sort) = active {
+                self.glyph([column.x + w, y + 13, 9, 9], if sort.ascending { Glyph::Up } else { Glyph::Down }, SAGE)?;
             }
         }
-        y += 28;
-        let mut footer_lines = vec!["Bars relative to the most frequent result".to_owned()];
+        y += 36;
+        let mut footer_lines = vec!["Frequency bars are relative to the most frequent result".to_owned()];
         if list.iter().any(|row| row.verdict == Verdict::Thin) {
-            footer_lines.push(format!("Under {} games: low confidence, no Change", stats::THIN_FLOOR));
+            footer_lines.push(format!("Place Change is hidden under {} games", stats::THIN_FLOOR));
         }
         let footer_h = 10 + footer_lines.len() as i32 * 18;
         let footer_top = self.height - footer_h - 2;
@@ -1674,7 +1668,7 @@ impl Canvas<'_> {
                 None
             };
             let name_x = RIGHT_X + 48;
-            let name_w = (RIGHT_X + 178 - 4) - name_x;
+            let name_w = LEDGER_ITEM_X + LEDGER_ITEM_W - 4 - name_x;
             if let Some(note) = secondary {
                 self.label([name_x, y + 2, name_w, 18], &title, 12, text_color, false)?;
                 self.label([name_x, y + 20, name_w, 16], note, 12, MUTED, false)?;
@@ -1688,22 +1682,19 @@ impl Canvas<'_> {
                 self.glyph([EXCLUDE_X + 5, y + 10, 12, 12], Glyph::Exclude, MUTED)?;
             }
         }
-        let [with_col, without_col, change_col, games_col, freq_col] = LEDGER_COLUMNS;
+        let [avg_col, change_col, top4_col, win_col, freq_col] = LEDGER_COLUMNS;
         let avg_color = if thin { MUTED } else { stats::place_color(row.avg) };
-        let rest_color = if thin { MUTED } else { row.rest.map_or(MUTED, stats::place_color) };
+        self.text([avg_col.x, y, avg_col.w, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
+        for (col, rate) in [(top4_col, row.top4), (win_col, row.win)] {
+            self.label([col.x, y, col.w, 38], &format!("{:.1}%", rate * 100.), 13, INK, true)?;
+        }
+        let games = if row.games >= 1_000_000 { games_count(row.games) } else { count(row.games) };
+        self.label([freq_col.x, y, freq_col.w, 16], &games, 13, if thin { GOLD } else { INK }, true)?;
         let share = stats::frequency_share(row.games, total_games);
-        self.label([freq_col.x, y, freq_col.w, 24], &format!("{:.1}%", share * 100.), 12, INK, true)?;
-        self.fill([freq_col.x + 9, y + 27, 56, 3], LINE_2)?;
+        self.label([freq_col.x, y + 15, freq_col.w, 15], &format!("{:.1}%", share * 100.), 12, MUTED, true)?;
+        self.fill([freq_col.x + 13, y + 32, 56, 2], LINE_2)?;
         let bar = ((stats::frequency_bar(row.games, peak) * 56.).round() as i32).max(1);
-        self.fill([freq_col.x + 9, y + 27, bar, 3], if thin { MUTED } else { SAGE_INK })?;
-        self.text([with_col.x, y, with_col.w, 38], &format!("{:.2}", row.avg), 14, true, avg_color, true)?;
-        self.label(
-            [without_col.x, y, without_col.w, 38],
-            &row.rest.map_or("–".into(), |v| format!("{v:.2}")),
-            14,
-            rest_color,
-            true,
-        )?;
+        self.fill([freq_col.x + 13, y + 32, bar, 2], if thin { MUTED } else { SAGE_INK })?;
         if !thin {
             self.label(
                 [change_col.x, y, change_col.w, 38],
@@ -1719,24 +1710,16 @@ impl Canvas<'_> {
         let toggle_hot = self.hit(toggle, Explore(Edit::Expand(key.clone())));
         if toggle_hot { self.slab(toggle, 4, HOVER, None)?; }
         self.glyph([EXPAND_X + 7, y + 11, 12, 12], if expanded { Glyph::Up } else { Glyph::Down }, if toggle_hot { SAGE } else { MUTED })?;
-        self.label(
-            [games_col.x, y, games_col.w, 38],
-            &if row.games >= 100_000 { games_count(row.games) } else { count(row.games) },
-            13,
-            if row.games < stats::THIN_FLOOR { GOLD } else { INK },
-            true,
-        )?;
         if !expanded {
             return Ok(stats::ROW_HEIGHT);
         }
         let sy = y + 38;
         self.fill([RIGHT_X + 25, sy + 3, 2, 44], LINE_3)?;
-        self.label([RIGHT_X + 44, sy + 6, 70, 16], "Top 4", 12, MUTED, false)?;
-        self.label([RIGHT_X + 44, sy + 22, 70, 24], &format!("{:.1}%", row.top4 * 100.), 14, INK, false)?;
-        self.label([RIGHT_X + 116, sy + 6, 70, 16], "Win", 12, MUTED, false)?;
-        self.label([RIGHT_X + 116, sy + 22, 70, 24], &format!("{:.1}%", row.win * 100.), 14, INK, false)?;
-        self.label([RIGHT_X + 184, sy + 6, 120, 16], "99% range", 12, MUTED, false)?;
-        self.label([RIGHT_X + 184, sy + 22, 120, 24], &format!("{:.2} - {:.2}", row.low, row.high), 14, INK, false)?;
+        self.label([RIGHT_X + 44, sy + 6, 180, 16], "99% range", 12, MUTED, false)?;
+        self.label([RIGHT_X + 44, sy + 22, 180, 24], &format!("{:.2} - {:.2}", row.low, row.high), 14, INK, false)?;
+        if thin {
+            self.label([RIGHT_X + 180, sy + 16, 110, 28], "Low sample", 12, GOLD, false)?;
+        }
         let add_b = [RIGHT_X + 310, sy + 16, 86, 28];
         let add_hot = self.hit(add_b, Explore(edit.clone()));
         if add_hot { self.pane(add_b, 4, HOVER, None)?; }
