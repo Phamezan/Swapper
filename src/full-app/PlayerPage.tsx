@@ -106,6 +106,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const champInputRef = useRef<HTMLInputElement>(null);
   const champListId = 'player-champ-list';
   const [showLive, setShowLive] = useState(false);
+  useEffect(() => {
     setQueue('all'); setSelectedChampion(null); setChampionQuery(''); setChampionOpen(false); setChampionActive(0); setVisible(10);
   }, [riotId]);
   useEffect(() => {
