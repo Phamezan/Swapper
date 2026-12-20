@@ -15,7 +15,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, dateLabel, dateNote, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, dateLabel, dateNote, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, undoQuestion, unitsAnswerFor, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -216,7 +216,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const resultAnswer = answer ?? pending;
   const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
   const reportedRank = answer?.ranksUsed ?? question.rank;
-  const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
+  const pool = rankCounts ? rankCodes(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
   const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
   const positives = question.terms.filter(term => !term.not);

@@ -114,8 +114,27 @@ impl Rank {
 }
 
 pub(super) fn format_ranks_used(raw: &str) -> String {
-    if let Some(rank) = Rank::ALL.into_iter().find(|r| r.param() == raw) {
-        return rank.label().to_owned();
+    let mut given: Vec<String> = raw
+        .split(',')
+        .map(|part| part.trim().to_ascii_uppercase())
+        .filter(|part| !part.is_empty())
+        .collect();
+    given.sort();
+    given.dedup();
+    let expected = |param: &str| {
+        let mut codes: Vec<String> = param
+            .split(',')
+            .map(|part| part.trim().to_ascii_uppercase())
+            .filter(|part| !part.is_empty())
+            .collect();
+        codes.sort();
+        codes.dedup();
+        codes
+    };
+    if !given.is_empty() {
+        if let Some(rank) = Rank::ALL.into_iter().find(|r| expected(r.param()) == given) {
+            return rank.label().to_owned();
+        }
     }
     raw.split(',')
         .map(str::trim)
@@ -2717,7 +2736,35 @@ fn rank_and_days_params_and_session_memory() {
 
     // `ranks_used` formatting recognizes standard brackets and arbitrary lists.
     assert_eq!(format_ranks_used(Rank::GoldPlus.param()), "Gold+");
+    assert_eq!(format_ranks_used("CHALLENGER,GRANDMASTER,MASTER,DIAMOND"), "Diamond+");
     assert_eq!(format_ranks_used("MASTER,CHALLENGER"), "Master, Challenger");
+}
+
+#[test]
+fn rank_presets_match_the_app_request_params() {
+    assert_eq!(Rank::default(), Rank::DiamondPlus);
+    assert_eq!(
+        Rank::ALL.map(Rank::label),
+        ["All ranks", "Gold+", "Platinum+", "Emerald+", "Diamond+", "Master+", "Challenger"]
+    );
+    let expected = [
+        (Rank::All, None),
+        (Rank::GoldPlus, Some("GOLD,PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::PlatinumPlus, Some("PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::EmeraldPlus, Some("EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::DiamondPlus, Some("DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::MasterPlus, Some("MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::Challenger, Some("CHALLENGER")),
+    ];
+    for (rank, param) in expected {
+        let mut s = Explorer::default();
+        s.edit(Edit::Rank(rank));
+        let params = s.question.request(true).params;
+        assert_eq!(
+            params.iter().find(|(key, _)| key == "rank").map(|(_, value)| value.as_str()),
+            param
+        );
+    }
 }
 
 #[test]

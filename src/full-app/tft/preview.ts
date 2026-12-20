@@ -3,7 +3,7 @@ import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
 import smeech from "./smeechPreview.json";
-import { emptyQuestion, patchKey, rankKey, requestKey, type Request } from "./explorerQuery";
+import { emptyQuestion, patchKey, requestKey, type Request } from "./explorerQuery";
 import { levelAddRequest } from "./levelAdds";
 
 const icons = "https://assets.tftacademy.com";
@@ -442,7 +442,7 @@ const bambooTips: BambooTip[] = [
 
 // Tiny real MetaTFT units_unique slices for the Choreographer Ahri board, Gold–Diamond, 3 days.
 const levelAddBoard = [unitIds.Ahri, unitIds.Alune, unitIds.Garen, unitIds["K'Sante"], unitIds.Leona, unitIds.Malzahar, unitIds.Viego, unitIds.Yone];
-const levelAddQuestion = { ...emptyQuestion, rank: rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]) };
+const levelAddQuestion = { ...emptyQuestion, rank: "gold_plus" };
 const previousLevelAddQuestion = { ...levelAddQuestion, patch: patchKey({ patch: "19.1", b_patch: "c" }) };
 type LevelFixtureRow = [string, number[]];
 const levelAddFixtures: Record<string, LevelFixtureRow[]> = {
