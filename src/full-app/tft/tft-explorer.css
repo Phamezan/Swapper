@@ -36,6 +36,8 @@
 .xp-global-cell { min-width: 0; display: grid; align-content: start; gap: 2px; }
 .xp-global-cell + .xp-global-cell { padding-left: 18px; border-left: 1px solid var(--ui-line-1); }
 .xp-global-cell > small { color: var(--ui-text-2); font-size: 12px; font-weight: 500; line-height: 16px; }
+.xp-global-cell > .xp-date-note { color: var(--ui-text-3); font-weight: 400; }
+.xp-foot-patch { color: var(--ui-text-3); }
 .xp .xp-globals .xp-rank-trigger {
   box-shadow: none;
   width: auto; max-width: 280px; height: 30px; min-height: 0; padding: 0; border: 0; background: transparent;

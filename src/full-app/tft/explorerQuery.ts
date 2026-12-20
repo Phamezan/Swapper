@@ -30,22 +30,24 @@ export const DAYS: Days[] = [1, 3, 7];
 export const PATCH_CURRENT = "current";
 /** MetaTFT's patch option value for a past patch, e.g. `19.1_c`. */
 export const patchKey = (patch: PatchInfo) => `${patch.patch}_${patch.b_patch}`;
+/** The Date control's label. Patch coverage is a separate muted note. */
+export const dateLabel = "Date";
 /** MetaTFT intersects the rolling window with one patch. The next patch's start
- *  estimates the previous patch's end. Mirrors date_label
+ *  estimates the previous patch's end. Mirrors date_note
  *  in src-tauri/src/overlay/render/tft/stats.rs. */
-export function dateLabel(patches: PatchInfo[] | null, { patch, days }: Question, now: number): string {
-  if (!patches) return "Date";
+export function dateNote(patches: PatchInfo[] | null, { patch, days }: Question, now: number): string {
+  if (!patches) return "";
   const index = patch === PATCH_CURRENT ? 0 : patches.findIndex(p => patchKey(p) === patch);
   const start = patches[index]?.start;
   const end = index === 0 ? now : patches[index - 1]?.start;
-  if (start == null || end == null || start >= end || end > now) return "Date";
+  if (start == null || end == null || start >= end || end > now) return "";
   const since = now - days * 86400;
-  if (end <= since) return "Date · No overlap";
-  if (start <= since && end === now) return "Date";
+  if (end <= since) return "No overlap";
+  if (start <= since && end === now) return "";
   const seconds = end - Math.max(start, since);
   const span = seconds < 3600 ? "<1h" : `${Math.round(seconds / 3600)}h`;
   // The oldest patch may already have been live when the seven-day list began.
-  return start >= since && index + 1 < patches.length ? `Date · Full patch (${span})` : `Date · ${span} on patch`;
+  return start >= since && index + 1 < patches.length ? `Full patch (${span})` : `${span} on patch`;
 }
 
 /** The value shown for a chosen patch. The current patch label comes from the answer. */

@@ -86,7 +86,7 @@ export function Compare({ question, now, before, assets, onOpen }: {
     // From the current question's side: "better" means the change helped.
     const change = compare(now, saved.places);
     return <li key={saved.key}>
-      <span className="xp-compare-kind">{saved.patch ? `${saved.patch} ·` : "Previous"}</span>
+      <span className="xp-compare-kind">Previous</span>
       <Tooltip label={saved.patch ? `Go back to this question (patch ${saved.patch})` : "Go back to this question"}><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
@@ -202,10 +202,10 @@ export function ItemFamilyChips({ choices, value, onChange, assets }: {
     buttons[next].focus();
   };
   return <div className="xp-types" role="group" aria-label="Item family" onKeyDown={onKeyDown}>
-    {choices.map(({ key, count: total }) => {
+    {choices.map(({ key }) => {
       const label = key === "All" ? "All" : key;
       const art = familyArt(key, assets);
-      const tip = key === "All" ? `All items · ${total}` : `${label} · ${total}`;
+      const tip = key === "All" ? "All items" : label;
       return <Tooltip key={key} label={key === "All" ? undefined : tip}>
         <button type="button" className="xp-family" tabIndex={value === key ? 0 : -1} aria-pressed={value === key} aria-label={tip} onClick={() => onChange(key)}>
           {art && <img className={art.round ? "is-round" : undefined} src={art.src} alt={art.alt} draggable={false} />}

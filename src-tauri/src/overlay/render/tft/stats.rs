@@ -734,27 +734,32 @@ impl Default for Explorer {
 }
 
 impl Explorer {
-    // Mirrors dateLabel in src/full-app/tft/explorerQuery.ts. MetaTFT lists newest first.
-    pub fn date_label(&self, now: i64) -> String {
+    // Mirrors dateLabel/dateNote in src/full-app/tft/explorerQuery.ts. MetaTFT lists newest first.
+    pub fn date_label(&self) -> &'static str {
+        "Date"
+    }
+
+    /// Patch coverage for the Date control's note; empty when the whole window is in the patch.
+    /// Mirrors dateNote in src/full-app/tft/explorerQuery.ts.
+    pub fn date_note(&self, now: i64) -> Option<String> {
         let index = match &self.question.patch {
             Some(p) => self.patches.iter().position(|v| v.patch == p.patch && v.b_patch == p.b_patch),
             None => Some(0),
         };
-        let Some(i) = index else { return "Date".into() };
-        let start = self.patches.get(i).and_then(|p| p.start);
-        let end = if i == 0 { Some(now) } else { self.patches[i - 1].start };
-        let (Some(start), Some(end)) = (start, end) else { return "Date".into() };
-        if start >= end || end > now { return "Date".into(); }
+        let i = index?;
+        let start = self.patches.get(i).and_then(|p| p.start)?;
+        let end = if i == 0 { now } else { self.patches[i - 1].start? };
+        if start >= end || end > now { return None; }
         let since = now - i64::from(self.question.days) * 86400;
-        if end <= since { return "Date · No overlap".into(); }
-        if start <= since && end == now { return "Date".into(); }
+        if end <= since { return Some("No overlap".into()); }
+        if start <= since && end == now { return None; }
         let seconds = end - start.max(since);
         let span = if seconds < 3600 { "<1h".into() } else { format!("{}h", (seconds + 1800) / 3600) };
         // The oldest patch may predate the seven-day list.
         if start >= since && i + 1 < self.patches.len() {
-            format!("Date · Full patch ({span})")
+            Some(format!("Full patch ({span})"))
         } else {
-            format!("Date · {span} on patch")
+            Some(format!("{span} on patch"))
         }
     }
 
@@ -2385,24 +2390,25 @@ fn units_view_lists_board_units_not_only_item_holders() {
 #[test]
 fn date_window_intersects_the_selected_patch() {
     let mut s = Explorer::default();
-    let now = 200 * 3600;
-    assert_eq!(s.date_label(now), "Date");
-    s.patches = vec![
-        PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 28 * 3600) },
-        PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 100 * 3600) },
-    ];
-    for (days, current, previous) in [
-        (1, "Date", "Date · No overlap"),
-        (3, "Date · Full patch (28h)", "Date · 44h on patch"),
-        (7, "Date · Full patch (28h)", "Date · 72h on patch"),
-    ] {
-        s.edit(Edit::Days(days));
-        s.edit(Edit::Patch(None));
-        assert_eq!(s.date_label(now), current);
-        assert!(s.question.request(true).params.contains(&("days".into(), days.to_string())));
-        s.edit(Edit::Patch(Some(s.patches[1].clone())));
-        assert_eq!(s.date_label(now), previous);
-    }
+        let now = 200 * 3600;
+        assert_eq!((s.date_label(), s.date_note(now)), ("Date", None));
+        s.patches = vec![
+            PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 28 * 3600) },
+            PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 100 * 3600) },
+        ];
+        for (days, current, previous) in [
+            (1, None, Some("No overlap")),
+            (3, Some("Full patch (28h)"), Some("44h on patch")),
+            (7, Some("Full patch (28h)"), Some("72h on patch")),
+        ] {
+            s.edit(Edit::Days(days));
+            s.edit(Edit::Patch(None));
+            assert_eq!(s.date_label(), "Date");
+            assert_eq!(s.date_note(now).as_deref(), current);
+            assert!(s.question.request(true).params.contains(&("days".into(), days.to_string())));
+            s.edit(Edit::Patch(Some(s.patches[1].clone())));
+            assert_eq!(s.date_note(now).as_deref(), previous);
+        }
 }
 
 #[test]

@@ -647,13 +647,11 @@ impl Canvas<'_> {
             || s.patches.first().map_or("Current".to_owned(), |p| format!("{}{}", p.patch, p.b_patch)),
             |p| format!("{}{}", p.patch, p.b_patch),
         );
-        let now = s.result.as_ref().and_then(|r| r.as_ref().ok()).map(|r| r.fetched_at as i64)
-            .filter(|&t| t > 0).unwrap_or_else(|| chrono::Utc::now().timestamp());
-        let date = s.date_label(now);
+        let date = s.date_label();
         let cells = [
             ("Rank", q.rank.label().to_owned(), Explore(Edit::Pick(Picker::Filter)), s.picker == Some(Picker::Filter), true),
             ("Patch", patch, Explore(Edit::Pick(Picker::Patch)), s.picker == Some(Picker::Patch), false),
-            (date.as_str(), if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
+            (date, if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
         ];
         let outer_w = width - 2 * LEFT_X;
         self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
@@ -893,7 +891,7 @@ impl Canvas<'_> {
                     .first()
                     .map(|patch| format!("{}{}", patch.patch, patch.b_patch));
                 let current_label = current
-                    .map_or_else(|| "Current".to_owned(), |label| format!("Current · {label}"));
+                    .map_or_else(|| "Current".to_owned(), |label| format!("Current ({label})"));
                 rows.push(FlyoutRow {
                     icon: None,
                     label: current_label,

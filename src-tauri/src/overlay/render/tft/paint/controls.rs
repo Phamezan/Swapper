@@ -445,7 +445,7 @@ impl<'a> Canvas<'a> {
             self.slab(tip, 6, RAIL, Some(LINE_2))?;
             self.text(
                 [tip[0] + 8, tip[1], tip[2] - 16, tip[3]],
-                "Click restore bar · Drag grip to move",
+                "Click restore bar. Drag grip to move",
                 12,
                 false,
                 MUTED,
@@ -540,7 +540,7 @@ impl<'a> Canvas<'a> {
             }
             ToggleMini => {
                 let p = self.panel;
-                let label = "Shrink to icon · Drag bar to move";
+                let label = "Shrink to icon. Drag bar to move";
                 let tip_w = 216;
                 let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
                 let y = if anchor[1] < BAR {
@@ -556,7 +556,7 @@ impl<'a> Canvas<'a> {
                 let p = self.panel;
                 let label = match &action {
                     Explore(stats::Edit::Sort(column)) => column.tip(),
-                    _ => "Click: exact · again: minimum · again: any",
+                    _ => "Click: exact, again: minimum, again: any",
                 };
                 let tip_w = (self.font()?.measure(label, self.px(12), false).map_err(|e| e.to_string())? / self.scale).ceil() as i32 + 22;
                 let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
@@ -569,10 +569,28 @@ impl<'a> Canvas<'a> {
                 self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
                 self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
-            // Like ItemFamilyChips in src/full-app/tft/TftExplorerAnswer.tsx, only named families have tips.
-            Explore(stats::Edit::ItemFilter(kind, count)) if *kind != stats::ItemType::All => {
+            // The Date cell's label stays Date; its patch-coverage note is the tooltip.
+            Explore(stats::Edit::Pick(stats::Picker::Days)) => {
                 let p = self.panel;
-                let label = format!("{} · {count}", kind.label());
+                let s = &p.stats;
+                let now = s.result.as_ref().and_then(|r| r.as_ref().ok()).map(|r| r.fetched_at as i64)
+                    .filter(|&t| t > 0).unwrap_or_else(|| chrono::Utc::now().timestamp());
+                let Some(label) = s.date_note(now) else { return Ok(()); };
+                let tip_w = (self.font()?.measure(&label, self.px(12), false).map_err(|e| e.to_string())? / self.scale).ceil() as i32 + 22;
+                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
+                let y = if anchor[1] < BAR {
+                    BAR + 4
+                } else {
+                    (anchor[1] - 30).max(4)
+                };
+                self.flush()?;
+                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
+                self.text([x + 8, y, tip_w - 16, 26], &label, 12, false, MUTED, true)
+            }
+            // Like ItemFamilyChips in src/full-app/tft/TftExplorerAnswer.tsx, only named families have tips.
+            Explore(stats::Edit::ItemFilter(kind, _)) if *kind != stats::ItemType::All => {
+                let p = self.panel;
+                let label = kind.label().to_owned();
                 let tip_w = 160;
                 let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
                 let y = if anchor[1] < BAR {

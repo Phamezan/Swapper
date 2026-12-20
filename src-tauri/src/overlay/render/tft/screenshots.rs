@@ -215,7 +215,8 @@ fn render_overlay_screenshots() {
         crate::tft::explorer::PatchInfo { patch: "19.2".into(), b_patch: String::new(), start: Some(now - 28 * 3600) },
         crate::tft::explorer::PatchInfo { patch: "19.1".into(), b_patch: "c".into(), start: Some(now - 100 * 3600) },
     ];
-    assert_eq!(p.stats.date_label(now), "Date · Full patch (28h)");
+    assert_eq!(p.stats.date_label(), "Date");
+    assert_eq!(p.stats.date_note(now).as_deref(), Some("Full patch (28h)"));
     shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
     p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Patch)), None, false);
     present(&mut r, &p, &mut input, game).unwrap();
