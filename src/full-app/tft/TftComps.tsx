@@ -461,7 +461,7 @@ export default function TftComps() {
   const getDetail = useCallback((id: string) => {
     const pending = detailCache.get(id);
     if (pending) return pending;
-    const request = queryClient.fetchQuery({
+    const request = queryClient.fetchQuery<Comp | null>({
       queryKey: ["tft_comp_detail", id],
       queryFn: () => invoke<Comp | null>("tft_comp_detail", { id }),
       staleTime: freshFor,

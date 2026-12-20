@@ -165,7 +165,7 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   const boost = useRetryableSource([STYLE_ICONS.boost]);
   const levelQuery = useQuery({
     queryKey: ["tft_level_options", comp.id, comp.main_champion, ...comp.units.map(unit => unit.api_name)],
-    queryFn: async () => {
+    queryFn: async (): Promise<LevelPack> => {
       const next = await invoke<LevelPack | null>("tft_level_options", {
         id: comp.id, main: comp.main_champion, units: comp.units.map(unit => unit.api_name),
       });
