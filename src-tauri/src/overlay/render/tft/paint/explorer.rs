@@ -1070,6 +1070,7 @@ impl Canvas<'_> {
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         let active_unit = q.active_unit();
         let active_full = active_unit.is_none_or(|u| u.items.len() >= stats::MAX_ITEMS);
+        let held: &[String] = active_unit.map(|u| u.items.as_slice()).unwrap_or(&[]);
         // An item with no unit: Holders takes the place of the unit's two tabs, as in the React explorer.
         let tabs: &[(View, &str, i32)] = if q.has_holders() {
             &[
@@ -1143,6 +1144,7 @@ impl Canvas<'_> {
                         )
                     }
                     View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), query),
+                    View::Builds => row.ids.iter().chain(held.iter()).any(|id| matches_query(name(p, id), query)),
                     _ => row.ids.iter().any(|id| matches_query(name(p, id), query)),
                 }),
             p.stats.min_games,
@@ -1150,7 +1152,6 @@ impl Canvas<'_> {
         // Item family filter: all five chips on a unit's Items and Builds views.
         // Rows are counted after row search and Min games, one count per row.
         // Mirrors `resultFamilyChoices` / `buildMatchesItemType` in `src/full-app/tft/explorerQuery.ts`.
-        let held: &[String] = active_unit.map(|u| u.items.as_slice()).unwrap_or(&[]);
         let item_choices = (matches!(q.view, View::Items | View::Builds) && active_unit.is_some())
             .then(|| {
                 let present = if q.view == View::Builds {
@@ -1506,9 +1507,7 @@ impl Canvas<'_> {
         let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
         if view == View::Builds {
             if let Some(u) = q.active_unit() {
-                if u.items.len() == 1 {
-                    ids.insert(0, (u.items[0].clone(), true));
-                }
+                ids = stats::build_row_ids(&row.ids, &u.items);
             }
         }
         let row_left = if view == View::Builds && ids.len() > 1 {
@@ -1547,7 +1546,7 @@ impl Canvas<'_> {
                 }
             }
         }
-        if ids.len() == 1 {
+        if ids.len() == 1 && view != View::Builds {
             let title = if trait_row {
                 let at = row.at.unwrap_or(1);
                 let label = p.catalog.as_ref().map_or_else(|| format!("Tier {at}"), |c| stats::breakpoint_label(c, id, at));

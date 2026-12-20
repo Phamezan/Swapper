@@ -1513,6 +1513,15 @@ pub(super) fn frequency_bar(games: u64, peak: u64) -> f64 {
     }
 }
 
+/// Icons of a build row: held items are shown static, the rest add one item each.
+/// Mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`.
+pub(super) fn build_row_ids(ids: &[String], held: &[String]) -> Vec<(String, bool)> {
+    held.iter()
+        .map(|id| (id.clone(), true))
+        .chain(ids.iter().map(|id| (id.clone(), false)))
+        .collect()
+}
+
 /// Top units by games from the current question's unit rows, skipping units already used.
 /// Mirrors `suggestedFilters` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn suggested_filters(
@@ -2733,6 +2742,21 @@ fn rank_and_days_params_and_session_memory() {
     assert_eq!(format_ranks_used(Rank::GoldPlus.param()), "Gold+");
     assert_eq!(format_ranks_used("CHALLENGER,GRANDMASTER,MASTER,DIAMOND"), "Diamond+");
     assert_eq!(format_ranks_used("MASTER,CHALLENGER"), "Master, Challenger");
+}
+
+#[test]
+fn build_rows_show_all_held_items_and_only_missing_items_are_clickable() {
+    let ids = vec!["A".to_owned(), "B".to_owned()];
+    let held = vec!["X".to_owned(), "Y".to_owned()];
+    assert_eq!(
+        build_row_ids(&ids, &held),
+        vec![
+            ("X".to_owned(), true),
+            ("Y".to_owned(), true),
+            ("A".to_owned(), false),
+            ("B".to_owned(), false),
+        ]
+    );
 }
 
 #[test]
