@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowDownRight, ArrowUpRight, Minus } from '@/components/icons/lucide';
 import { SearchField } from '@/components/ui/search-field';
@@ -95,10 +96,6 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   riotId: string; snapshot: Snapshot | null | undefined; names: Record<string, string>; onBack: () => void;
   onOpenMatch: (game: Game, region?: string | null) => void; onOpenPlayer: (riotId: string) => void;
 }) {
-  const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
   const [visible, setVisible] = useState(10);
   const [queue, setQueue] = useState('all');
   const [championQuery, setChampionQuery] = useState('');
@@ -108,16 +105,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const champFilterRef = useRef<HTMLDivElement>(null);
   const champInputRef = useRef<HTMLInputElement>(null);
   const champListId = 'player-champ-list';
-  const [mmr, setMmr] = useState<Mmr | null>(null);
-  const [live, setLive] = useState<PlayerLive | null>(null);
   const [showLive, setShowLive] = useState(false);
-  const [liveLoading, setLiveLoading] = useState(false);
-  const [summary, setSummary] = useState<SeasonSummary | null>(null);
-  const [summaryStatus, setSummaryStatus] = useState<'loading' | 'done' | 'error' | null>(null);
-  const [fallback, setFallback] = useState<Game[]>([]);
-  const [fallbackLoading, setFallbackLoading] = useState(false);
-  const [fallbackError, setFallbackError] = useState('');
-  useEffect(() => {
     setQueue('all'); setSelectedChampion(null); setChampionQuery(''); setChampionOpen(false); setChampionActive(0); setVisible(10);
   }, [riotId]);
   useEffect(() => {
@@ -129,64 +117,63 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     return () => document.removeEventListener('pointerdown', onOutside);
   }, [championOpen]);
   useEffect(() => {
-    let active = true;
-    setLive(null); setShowLive(false); setLiveLoading(false);
-    const check = () => {
-      if (document.hidden) return;
-      void invoke<PlayerLive>('full_app_player_live', { riotId, details: false })
-        .then(next => { if (active) setLive(previous => ({ ...next, view: next.live ? previous?.view ?? null : null })); }).catch(() => {});
-    };
-    check();
-    const timer = setInterval(check, 30_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [riotId, attempt]);
-  useEffect(() => {
-    if (!showLive) return;
-    let active = true;
-    setLiveLoading(true);
-    invoke<PlayerLive>('full_app_player_live', { riotId, details: true }).then(next => { if (active) setLive(next); })
-      .catch(() => { if (active) setLive(previous => ({ live: previous?.live ?? false, view: null, message: 'Live players are unavailable. Try again shortly.' })); })
-      .finally(() => { if (active) setLiveLoading(false); });
-    return () => { active = false; };
-  }, [showLive, riotId]);
-  useEffect(() => {
-    let active = true;
-    setLoading(true); setProfile(null); setError(''); setMmr(null);
-    invoke<PlayerProfile>('full_app_player_profile', { riotId }).then(next => {
-      if (!active) return;
-      setProfile(next);
-      // Its rank lookups take a few seconds, so it follows the profile instead of delaying it.
-      if (next.live) invoke<Mmr | null>('full_app_player_mmr', { riotId }).then(found => { if (active) setMmr(found); }).catch(() => {});
-    })
-      .catch(() => { if (active) setError("Couldn't load this profile. Open League Client and retry."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [riotId, attempt]);
+    setShowLive(false);
+  }, [riotId]);
+  const profileQuery = useQuery({
+    queryKey: ['full_app_player_profile', riotId],
+    queryFn: () => invoke<PlayerProfile>('full_app_player_profile', { riotId }),
+  });
+  const profile = profileQuery.data ?? null;
+  const loading = profileQuery.isPending;
+  const error = profileQuery.isError ? "Couldn't load this profile. Open League Client and retry." : '';
+  // Its rank lookups take a few seconds, so it follows the profile instead of delaying it.
+  const mmrQuery = useQuery({
+    queryKey: ['full_app_player_mmr', riotId],
+    queryFn: () => invoke<Mmr | null>('full_app_player_mmr', { riotId }),
+    enabled: Boolean(profile?.live),
+  });
+  const mmr = profile?.live ? mmrQuery.data ?? null : null;
+  const livePollQuery = useQuery({
+    queryKey: ['full_app_player_live', riotId, false],
+    queryFn: () => invoke<PlayerLive>('full_app_player_live', { riotId, details: false }),
+    refetchInterval: () => document.hidden ? false : 30_000,
+    refetchIntervalInBackground: false,
+  });
+  const detailsQuery = useQuery({
+    queryKey: ['full_app_player_live', riotId, true],
+    queryFn: () => invoke<PlayerLive>('full_app_player_live', { riotId, details: true }),
+    enabled: showLive,
+  });
+  const liveLoading = showLive && detailsQuery.isPending;
+  const liveError: PlayerLive = { live: profile?.live ?? livePollQuery.data?.live ?? false, view: null, message: 'Live players are unavailable. Try again shortly.' };
+  const live = showLive
+    ? detailsQuery.data ?? (detailsQuery.isError ? liveError : livePollQuery.data ?? null)
+    : livePollQuery.data ?? null;
   // Season totals from u.gg in one request; the games below stay the client's last 20.
   const region = profile?.region;
-  useEffect(() => {
-    setSummary(null); setSummaryStatus(null);
-    if (!region) return;
-    let active = true;
-    setSummaryStatus('loading');
-    invoke<SeasonSummary>('full_app_player_summary', { riotId, region })
-      .then(next => { if (active) { setSummary(next); setSummaryStatus('done'); } })
-      .catch(() => { if (active) setSummaryStatus('error'); });
-    return () => { active = false; };
-  }, [riotId, region]);
+  const summaryQuery = useQuery({
+    queryKey: ['full_app_player_summary', riotId, region],
+    queryFn: () => invoke<SeasonSummary>('full_app_player_summary', { riotId, region: region! }),
+    enabled: Boolean(region),
+  });
+  const summary = region ? summaryQuery.data ?? null : null;
+  const summaryStatus: 'loading' | 'done' | 'error' | null = !region ? null
+    : summaryQuery.isError ? 'error' : summaryQuery.isPending ? 'loading' : 'done';
   // League Client has no games for this player (closed, another region, an error): u.gg's latest 20.
   const needsFallback = Boolean(region && profile && (!profile.live || !profile.games.length));
-  useEffect(() => {
-    setFallback([]); setFallbackError('');
-    if (!needsFallback || !region) { setFallbackLoading(false); return; }
-    let active = true;
-    setFallbackLoading(true);
-    invoke<Game[]>('full_app_player_season', { riotId, region })
-      .then(next => { if (active) setFallback(next); })
-      .catch(() => { if (active) setFallbackError("Couldn't load recent games from u.gg."); })
-      .finally(() => { if (active) setFallbackLoading(false); });
-    return () => { active = false; };
-  }, [riotId, region, needsFallback, attempt]);
+  const fallbackQuery = useQuery({
+    queryKey: ['full_app_player_season', riotId, region],
+    queryFn: () => invoke<Game[]>('full_app_player_season', { riotId, region: region! }),
+    enabled: needsFallback && Boolean(region),
+  });
+  const fallback = needsFallback && region ? fallbackQuery.data ?? [] : [];
+  const fallbackLoading = needsFallback && Boolean(region) && fallbackQuery.isPending;
+  const fallbackError = needsFallback && region && fallbackQuery.isError ? "Couldn't load recent games from u.gg." : '';
+  const retry = () => {
+    void profileQuery.refetch();
+    void livePollQuery.refetch();
+    if (needsFallback) void fallbackQuery.refetch();
+  };
   const saved = useMemo(() => (snapshot?.games ?? []).map(game => profileGame(game, riotId)).filter((g): g is Game => g !== null), [snapshot, riotId]);
   const games = useMemo(() => [...(fallback.length ? fallback : profile?.games ?? saved)].sort((a, b) => b.createdAt - a.createdAt), [profile, saved, fallback]);
   const stats = useMemo(() => profileStats(games, profile?.profileIcons, summary), [games, profile?.profileIcons, summary]);
@@ -252,9 +239,9 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     </header>
     <div className="player-notices">
       {!loading && !profile?.live && profile?.source !== 'ugg' && <Notice>Open League Client to load this profile. Saved games show what Swapper recorded.</Notice>}
-      {profile?.message && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{profile.message}</Notice>}
-      {fallbackError && !games.length && <Notice action={<button disabled={loading || fallbackLoading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{fallbackError}</Notice>}
-      {error && <Notice action={<button disabled={loading} onClick={() => setAttempt(n => n + 1)}>Try again</button>}>{error}</Notice>}
+      {profile?.message && <Notice action={<button disabled={loading} onClick={retry}>Try again</button>}>{profile.message}</Notice>}
+      {fallbackError && !games.length && <Notice action={<button disabled={loading || fallbackLoading} onClick={retry}>Try again</button>}>{fallbackError}</Notice>}
+      {error && <Notice action={<button disabled={loading} onClick={retry}>Try again</button>}>{error}</Notice>}
     </div>
     <div className="player-body">
       <aside className="player-dossier" aria-label="Scouting dossier">
@@ -409,13 +396,12 @@ function MatchRow({ game, championName, queueName, onOpen }: { game: Game; champ
 
 /** The profile icon inside League's level frame (it changes every 25 levels), with the level on the frame's plate. */
 function LevelFrame({ player, loading }: { player: { riotId: string; icon: string | null; level: number | null }; loading: boolean }) {
-  const [border, setBorder] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    setBorder(null);
-    if (player.level) void invoke<string>('level_border', { level: player.level }).then(url => { if (live) setBorder(url); }).catch(() => {});
-    return () => { live = false; };
-  }, [player.level]);
+  const borderQuery = useQuery({
+    queryKey: ['level_border', player.level],
+    queryFn: () => invoke<string>('level_border', { level: player.level! }),
+    enabled: Boolean(player.level),
+  });
+  const border = player.level ? borderQuery.data ?? null : null;
   // Reserve the border's margin while the profile and border load so the header and LIVE badge never jump mid-click.
   const framed = Boolean(border || loading || player.level);
   return <span className={`player-level-frame${border ? ' has-border' : ''}${framed ? ' is-framed' : ''}`}>
