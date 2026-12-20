@@ -1324,7 +1324,8 @@ test("custom mods browse loads more pages and retries a failed next page", async
   } });
   h.render({ ltkInstalled: true, ltkOutdated: false, ltkNeedsSetup: false, ltkInstalling: false, onInstallLtk() {}, koreanFont: false, onKoreanFont() {} });
   await h.flush();
-  nodes(h.tree()).find(n => n.type === "button" && n.props.role === "tab" && textOf(n).startsWith("Browse")).props.onClick();
+  const header = nodes(h.tree()).find(n => n.props?.title === "Custom mods");
+  nodes(header.props.actions).find(n => n.type === "button" && n.props.role === "tab" && textOf(n).startsWith("Browse")).props.onClick();
   await h.flush();
   button(h, "Load more").props.onClick();
   await h.flush();
