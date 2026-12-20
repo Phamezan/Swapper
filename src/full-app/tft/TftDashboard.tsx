@@ -10,6 +10,7 @@ import { ladderScore, smoothPath } from "../dashboardModel";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { DashboardEmpty, MisoSprite } from "../ui/DashboardEmpty";
 import { Tooltip } from "../ui/Tooltip";
+import { Slider } from "../ui/Slider";
 import { DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
 import { assetName, type Assets } from "./model";
@@ -226,7 +227,7 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
           setCursor(Math.min(latest, Math.max(0, Math.round((x - 10) / 380 * latest))));
         }}
         onPointerLeave={() => setCursor(null)}>
-        <input type="range" min={0} max={latest} value={selected} aria-label="Ranked LP history"
+        <Slider min={0} max={latest} value={selected} aria-label="Ranked LP history"
           aria-describedby={descId}
           aria-valuetext={[`Snapshot ${selected + 1} of ${points.length}`, ...reading, boardSize,
             gameDelta == null ? null : `Game result ${signedLp(gameDelta)}`].filter(Boolean).join(", ")}
@@ -235,7 +236,7 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
             if (!pointerFocus.current) setKeyboard(true);
             pointerFocus.current = false;
           }}
-          onChange={event => setCursor(event.target.valueAsNumber)}
+          onValueChange={setCursor}
           onBlur={() => { pointerFocus.current = false; setKeyboard(false); setCursor(null); }}
           onKeyDown={event => {
             if (event.key === "Escape") {
