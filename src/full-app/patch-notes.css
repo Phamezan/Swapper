@@ -137,7 +137,7 @@
 .pn-page .pn-patch-tab:hover:not(:disabled) .pn-patch-tab-thumb-img { opacity: 1; filter: none; }
 .pn-page .pn-patch-tab:hover:not(:disabled) .pn-patch-tab-thumb-img { transform: scale(1.09); }
 .pn-patch-tab-copy { position: relative; z-index: 1; display: grid; gap: 2px; line-height: 1.1; }
-.pn-patch-tab-role { color: var(--ui-text-3); font-size: 11.5px; font-weight: 650; }
+.pn-patch-tab-role { color: var(--ui-text-3); font-size: 12px; font-weight: 650; }
 .pn-page .pn-patch-tab[aria-pressed="true"] .pn-patch-tab-role { color: var(--ui-brand); }
 .pn-patch-tab-copy strong { font-size: 19px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .pn-hero-number { display: grid; gap: 4px; }

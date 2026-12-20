@@ -10,7 +10,7 @@
 .cm-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border: 0; border-radius: 10px; background: none; color: var(--ui-text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
 .cm-tabs button:hover { color: var(--ui-text-1); background: var(--ui-hover); }
 .cm-tabs button.on { color: var(--ui-text-1); background: var(--ui-surface-3); box-shadow: inset 0 0 0 1px var(--ui-line-2), 0 4px 12px -6px rgb(0 0 0 / .8); }
-.cm-tabs em, .cm-seg em { min-width: 22px; padding: 1px 6px; border-radius: 6px; background: rgb(255 255 255 / .06); color: var(--ui-text-3); font-size: 11.5px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.cm-tabs em, .cm-seg em { min-width: 22px; padding: 1px 6px; border-radius: 6px; background: rgb(255 255 255 / .06); color: var(--ui-text-3); font-size: 12px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 .cm-tabs button.on em, .cm-seg button.on em { background: var(--ui-brand-tint); color: var(--ui-brand); }
 
 /* Library header: title, count chip, toolbar. */
@@ -44,7 +44,7 @@
 .cm-thumb-art { position: absolute; inset: 0; }
 .cm-thumb-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cm-badges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
-.cm-badge { --tone: var(--ui-text-2); padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: 6px; background: rgb(10 10 12 / .88); color: var(--tone); font-size: 11.5px; font-weight: 650; line-height: 1.3; pointer-events: auto; }
+.cm-badge { --tone: var(--ui-text-2); padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: 6px; background: rgb(10 10 12 / .88); color: var(--tone); font-size: 12px; font-weight: 650; line-height: 1.3; pointer-events: auto; }
 .cm-badge.is-brand { --tone: var(--ui-brand); }
 .cm-badge.is-warn { --tone: var(--ui-warn); }
 .cm-body { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px 10px; }
@@ -68,7 +68,7 @@
 .cm-list .cm-thumb { flex: none; width: 96px; margin: 6px; border-radius: var(--ui-radius-xs); }
 .cm-list .cm-initial { font-size: 20px; }
 .cm-list .cm-badges { top: auto; bottom: 4px; left: 4px; right: 4px; }
-.cm-list .cm-badge { padding: 1px 5px; font-size: 11px; }
+.cm-list .cm-badge { padding: 1px 6px; font-size: 12px; }
 .cm-list .cm-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title foot" "by foot" "meta foot"; align-items: center; gap: 1px 16px; padding: 6px 12px 6px 4px; }
 .cm-list .cm-title { grid-area: title; -webkit-line-clamp: 1; }
 .cm-list .cm-by { grid-area: by; }
