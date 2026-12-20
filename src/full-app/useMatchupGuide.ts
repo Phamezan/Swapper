@@ -1,39 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useRetry } from "../lib/retryReact";
 import { loadMatchupGuide } from "./loadMatchupGuide";
 import type { MatchupGuideResult } from "./matchupGuide";
 import type { GuideAbilities } from "./MatchupGuideContent";
 
+const guideKey = (champion: number, enemy: number, lane: string) => ["get_matchup_guide", champion, enemy, lane];
+
 export function useMatchupGuide(champion: number, enemy: number, lane: string) {
-  const key = `${champion}-${enemy}-${lane}`;
-  const retry = useRetry();
-  const [response, setResponse] = useState<{ key: string; value: MatchupGuideResult | null } | null>(null);
-  const [done, setDone] = useState("");
-  const [abilities, setAbilities] = useState<GuideAbilities>({});
   const active = champion > 0 && enemy > 0 && champion !== enemy;
+  const queryClient = useQueryClient();
+  const guideQuery = useQuery({
+    queryKey: guideKey(champion, enemy, lane),
+    queryFn: () => loadMatchupGuide(champion, enemy, lane),
+    enabled: active,
+    staleTime: 0,
+  });
+  const abilitiesQuery = useQuery({
+    queryKey: ["matchup_guide_abilities", champion, enemy],
+    queryFn: async () => {
+      const entries = await Promise.all([champion, enemy].map(async id =>
+        [id, await invoke<GuideAbilities[number]>("full_app_abilities", { championId: id })] as const));
+      return Object.fromEntries(entries) as GuideAbilities;
+    },
+    enabled: active,
+  });
   useEffect(() => {
     if (!active) return;
-    let live = true;
-    let request = 0;
-    const reload = () => {
-      const version = ++request;
-      let failed = false;
-      void loadMatchupGuide(champion, enemy, lane, () => { failed = true; retry.retry(key); })
-        .then(value => {
-          if (!failed) retry.settled();
-          if (live && version === request) setResponse({ key, value });
-        }).catch(() => { retry.retry(key); })
-        .finally(() => { if (live && version === request) setDone(key); });
-    };
-    const stop = listen("matchup_records_changed", reload).catch(() => () => {});
-    reload();
-    for (const championId of [champion, enemy]) void invoke<GuideAbilities[number]>("full_app_abilities", { championId })
-      .then(value => { retry.settled(); if (live) setAbilities(current => ({ ...current, [championId]: value })); }).catch(() => { retry.retry(`abilities:${championId}`); });
-    return () => { live = false; void stop.then(unlisten => unlisten()); };
-  }, [champion, enemy, lane, key, active, retry.tick]);
-  const result = active && response?.key === key ? response.value : null;
+    const stop = listen("matchup_records_changed", () => {
+      void queryClient.invalidateQueries({ queryKey: guideKey(champion, enemy, lane) });
+    }).catch(() => () => {});
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [active, champion, enemy, lane, queryClient]);
+  const result: MatchupGuideResult | null = active ? guideQuery.data ?? null : null;
   const guide = result?.guide?.champion === champion && (result.guide.enemy === undefined || result.guide.enemy === enemy) && result.guide.lane === lane ? result.guide : null;
-  return { guide, record: result?.record, abilities, loading: active && done !== key };
+  const abilities: GuideAbilities = active ? abilitiesQuery.data ?? {} : {};
+  return { guide, record: result?.record, abilities, loading: active && guideQuery.isPending };
 }
