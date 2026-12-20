@@ -229,7 +229,7 @@
 .mv-tick:is(:hover, :focus-visible)::before { height: 18px; background: var(--ui-text-1); }
 .mv-tick.is-current::before { width: 4px; height: 18px; background: var(--ui-brand); }
 .mv-tick:disabled { cursor: default; opacity: .5; }
-.mv-tick-count { position: absolute; top: 0; left: calc(50% + 3px); min-width: 18px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--ui-text-1); color: var(--ui-surface-0); font-size: 12px; font-weight: 700; line-height: 16px; }
+.mv-tick-count { position: absolute; top: 0; left: calc(50% + 5px); min-width: 18px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--ui-text-1); color: var(--ui-surface-0); font-size: 12px; font-weight: 700; line-height: 16px; }
 .mv-tip { position: absolute; top: calc(100% + 2px); left: 50%; z-index: 6; display: none; flex-direction: column; gap: 4px; width: max-content; max-width: min(280px, 60cqw); padding: 7px 9px; transform: translateX(-50%); border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); box-shadow: 0 8px 24px rgb(0 0 0 / .35); color: var(--ui-text-2); font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; pointer-events: none; }
 .mv-tick.is-start .mv-tip { left: -4px; transform: none; }
 .mv-tick.is-end .mv-tip { left: auto; right: -4px; transform: none; }
