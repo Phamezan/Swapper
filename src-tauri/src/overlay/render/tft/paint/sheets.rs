@@ -133,7 +133,6 @@ impl Canvas<'_> {
             || matches_query("Set 19", &p.query);
         if vault_match {
             if category != "Set 19" {
-                category = "Set 19";
                 rows.push((TECH_VAULT, true));
             }
             rows.push((TECH_VAULT, false));

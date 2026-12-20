@@ -151,6 +151,7 @@ pub(super) fn champion_columns(
 }
 
 /// Row keys kept by `bambooRows` in src/full-app/tft/bambooModel.ts.
+#[cfg(test)]
 pub(super) fn visible_rows(columns: &[GuideColumn]) -> Vec<usize> {
     (0..ROW_LABELS.len())
         .filter(|&key| columns.iter().any(|column| !row_items(column.items.as_ref(), key).is_empty()))
