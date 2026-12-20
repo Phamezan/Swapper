@@ -125,8 +125,22 @@ export function TierCounters({ id, role, tier, loadCounters, enqueue }: {
 }) {
   const query = useQuery({
     queryKey: ["full_app_matchups", id, role, tier],
-    queryFn: () => new Promise<ChampionCountersView>((resolve, reject) => {
-      enqueue(() => loadCounters(id, role, tier).then(resolve, reject));
+    queryFn: (context?: { signal?: AbortSignal }) => new Promise<ChampionCountersView>((resolve, reject) => {
+      const signal = context?.signal;
+      let settled = false;
+      const finish = (done: (value: any) => void) => (value: any) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener("abort", abort);
+        done(value);
+      };
+      const cancel = enqueue(() => {
+        if (signal?.aborted) return;
+        loadCounters(id, role, tier).then(finish(resolve), finish(reject));
+      });
+      const abort = () => { cancel(); finish(reject)(new Error("Counters query cancelled")); };
+      if (signal?.aborted) abort();
+      else signal?.addEventListener("abort", abort, { once: true });
     }),
     staleTime: query => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS,
   });

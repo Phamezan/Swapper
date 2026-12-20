@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowDownRight, ArrowUpRight, Minus } from '@/components/icons/lucide';
 import { SearchField } from '@/components/ui/search-field';
@@ -105,6 +105,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const champFilterRef = useRef<HTMLDivElement>(null);
   const champInputRef = useRef<HTMLInputElement>(null);
   const champListId = 'player-champ-list';
+  const queryClient = useQueryClient();
   const [showLive, setShowLive] = useState(false);
   useEffect(() => {
     setQueue('all'); setSelectedChampion(null); setChampionQuery(''); setChampionOpen(false); setChampionActive(0); setVisible(10);
@@ -138,7 +139,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const livePollQuery = useQuery({
     queryKey: ['full_app_player_live', riotId, false],
     queryFn: () => invoke<PlayerLive>('full_app_player_live', { riotId, details: false }),
-    refetchInterval: () => document.hidden ? false : 30_000,
+    refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   });
   const detailsQuery = useQuery({
@@ -173,7 +174,9 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const fallbackLoading = needsFallback && Boolean(region) && fallbackQuery.isPending;
   const fallbackError = needsFallback && region && fallbackQuery.isError ? "Couldn't load recent games from u.gg." : '';
   const retry = () => {
-    void profileQuery.refetch();
+    void profileQuery.refetch().then(result => {
+      if (result.isSuccess) void queryClient.invalidateQueries({ queryKey: ['full_app_player_mmr', riotId] });
+    });
     void livePollQuery.refetch();
     if (needsFallback) void fallbackQuery.refetch();
   };

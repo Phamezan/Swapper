@@ -97,6 +97,8 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const [proPrevious, setProPrevious] = useState<ProPage[]>([]);
   const isFit = proPages === "fit";
   const list = useRef<HTMLElement>(null);
+  const activeFeed = useRef("");
+  activeFeed.current = `${championId}|${lane}|${otp}`;
   // Games known when the last page was asked for by itself: one that brought nothing new is not asked for again.
   const filledFrom = useRef(0);
   const [custom, setCustom] = useState<Selection | null>(null);
@@ -126,6 +128,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     queryKey: ["get_flash_key"],
     queryFn: () => invoke<FlashKey>("get_flash_key"),
     enabled: !isChampionPreview,
+    staleTime: 0,
   });
   const catalog = isChampionPreview ? null : catalogQuery.data ?? null;
   const abilities = isChampionPreview ? [] : abilitiesQuery.data ?? [];
@@ -418,13 +421,16 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
           }}>Previous</button>
           <span>{proRange.end > proRange.start ? `${proRange.start + 1}–${proRange.end}` : "0"}</span>
           <button className="fa-text-button" disabled={proLoading || (proRange.end >= proTotal && !pros.hasMore)} onClick={async () => {
+            const feed = activeFeed.current;
             const target = proRange.end;
             let known = proTotal;
             if (target + proRowsSize > known && pros.hasMore) {
               const result = await proQuery.fetchNextPage();
+              if (activeFeed.current !== feed) return;
               if (result.isError || !result.data) return;
               known = result.data.pages.reduce<ProBuildsView | null>((merged, value) => mergeProPage(merged, value), null)?.matches.length ?? known;
             }
+            if (activeFeed.current !== feed) return;
             const next = nextPage(proRange, proRowsSize, known);
             if (!next) return;
             setProPrevious(history => [...history, proRange]);
