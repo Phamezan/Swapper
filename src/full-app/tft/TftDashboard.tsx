@@ -540,7 +540,7 @@ export default function TftDashboard({ gameFound = false }: { gameFound?: boolea
   });
   const data = dashboardQuery.data ?? null;
   const assets = assetsQuery.data;
-  const error = dashboardQuery.isError ? "Couldn't load the TFT dashboard." : "";
+  const error = dashboardQuery.error ? "Couldn't load the TFT dashboard." : "";
   const pending = dashboardQuery.isFetching;
   const reload = () => { void dashboardQuery.refetch(); };
   if (!data) return <div className="tft-dash">{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>

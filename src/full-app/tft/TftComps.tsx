@@ -303,6 +303,9 @@ export default function TftComps() {
   const [selected, setSelected] = useState<Comp | null>(null);
   const casitaVersion = queryClient.getQueryData<CompList>(["tft_comp_list", "La Casita"])?.fetched_at;
   const detailCache = useMemo(() => new Map<string, Promise<Comp | null>>(), [casitaVersion]);
+  useEffect(() => {
+    if (casitaVersion !== undefined) void queryClient.invalidateQueries({ queryKey: ["tft_comp_detail"] });
+  }, [casitaVersion, queryClient]);
   const [detailSnapshot, setDetailSnapshot] = useState<{ cache: typeof detailCache; comps: Record<string, Comp> }>();
   const details = detailSnapshot?.cache === detailCache ? detailSnapshot.comps : noDetails;
   const [metaPositions, setMetaPositions] = useState<Record<string, Record<string, number>>>({});
@@ -392,8 +395,8 @@ export default function TftComps() {
     }
   }
 
-  const assets = assetsQuery.data ?? (assetsQuery.isError ? null : undefined);
-  const result = listQuery.data ? (listQuery.isError ? { ...listQuery.data, stale: true } : listQuery.data) : undefined;
+  const assets = assetsQuery.data ?? (assetsQuery.error ? null : undefined);
+  const result = listQuery.data ? (listQuery.error ? { ...listQuery.data, stale: true } : listQuery.data) : undefined;
   const search = plainQuery(query);
   const placed = useMemo(() => (result?.data ?? []).map(comp => {
     const resolved = details[comp.id] ?? comp;
@@ -459,7 +462,7 @@ export default function TftComps() {
     const pending = detailCache.get(id);
     if (pending) return pending;
     const request = queryClient.fetchQuery({
-      queryKey: ["tft_comp_detail", id, casitaVersion ?? 0],
+      queryKey: ["tft_comp_detail", id],
       queryFn: () => invoke<Comp | null>("tft_comp_detail", { id }),
       staleTime: freshFor,
       retry: false,
@@ -472,7 +475,7 @@ export default function TftComps() {
     });
     detailCache.set(id, request);
     return request;
-  }, [detailCache, queryClient, casitaVersion]);
+  }, [detailCache, queryClient]);
 
   const publishDetails = useCallback((next: Comp[]) => {
     setDetailSnapshot(previous => {

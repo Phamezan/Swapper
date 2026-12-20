@@ -164,7 +164,7 @@ function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt?: Unit; assets?:
 function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
   const boost = useRetryableSource([STYLE_ICONS.boost]);
   const levelQuery = useQuery({
-    queryKey: ["tft_level_options", comp.id, comp.main_champion, comp.units.map(unit => unit.api_name).join(",")],
+    queryKey: ["tft_level_options", comp.id, comp.main_champion, ...comp.units.map(unit => unit.api_name)],
     queryFn: async () => {
       const next = await invoke<LevelPack | null>("tft_level_options", {
         id: comp.id, main: comp.main_champion, units: comp.units.map(unit => unit.api_name),
@@ -433,7 +433,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   const augmentGroups = useMemo(() => groupCompAugments(comp.augments, assets?.augments, ratings, augmentSource), [comp.augments, assets?.augments, ratings, augmentSource]);
   const totalAugments = totalCompAugments(augmentGroups);
   const hasAugments = totalAugments > 0;
-  const guideStatus = bambooQuery.isError ? "error" : bambooQuery.isPending ? "loading" : "ready";
+  const guideStatus = bambooQuery.error ? "error" : bambooQuery.isPending ? "loading" : "ready";
   const guideTips = bambooQuery.data?.tips ?? NO_BAMBOO_TIPS;
   const guideChampionItems = bambooQuery.data?.champion_items ?? NO_CHAMPION_ITEMS;
   const ownBamboo = hasBambooData(comp);

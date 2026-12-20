@@ -70,7 +70,7 @@ export default function TftPatchNotes() {
   });
   const article = notesQuery.data ?? null;
   const busy = refreshing || notesQuery.isFetching;
-  const error = refreshError || (notesQuery.isError ? String(notesQuery.error) : "");
+  const error = refreshError || (notesQuery.error ? String(notesQuery.error) : "");
   useEffect(() => { setRefreshError(""); }, [notesQuery.data]);
 
   const load = async (force: boolean, version?: string) => {

@@ -701,10 +701,10 @@ function useBambooGuide() {
     staleTime: freshFor,
   });
   useEffect(() => {
-    if (query.isError) setFailed(true);
+    if (query.error) setFailed(true);
     else if (query.isSuccess) setFailed(false);
-  }, [query.isError, query.isSuccess]);
-  const status: BambooGuideState["status"] = failed || query.isError ? "error" : query.data === undefined ? "loading" : "ready";
+  }, [query.error, query.isSuccess]);
+  const status: BambooGuideState["status"] = query.error || (failed && !query.isSuccess) ? "error" : query.data === undefined ? "loading" : "ready";
   return { status, tips: query.data?.tips ?? [], retrying, reload: () => { setRetrying(true); void query.refetch().finally(() => setRetrying(false)); } };
 }
 
@@ -847,10 +847,11 @@ export default function TftTools() {
     queryKey: ["tft_pinned_comp_get"],
     queryFn: () => invoke<string | null>("tft_pinned_comp_get"),
     staleTime: 0,
+    retry: false,
   });
   const assets = assetsQuery.data ?? null;
   const smeech = smeechQuery.data ?? null;
-  const smeechFailed = smeechQuery.isError || assetsQuery.isError;
+  const smeechFailed = Boolean(smeechQuery.error || assetsQuery.error);
   const pin = pinQuery.data ?? null;
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
