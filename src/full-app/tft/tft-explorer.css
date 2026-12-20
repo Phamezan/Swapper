@@ -204,7 +204,7 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
   font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
 }
 .xp-require:hover { color: var(--ui-text-1); }
-.xp-require[aria-pressed="true"] { color: var(--ui-brand); }
+.xp-require[aria-pressed="true"] { color: var(--ui-btn-primary-hover); font-weight: 600; }
 .xp-require:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
 .xp-filter-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 4px 10px; min-width: 0; border: 1px solid var(--ui-line-3); border-radius: 18px; background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font: inherit; font-size: var(--ui-btn-fs); font-weight: 650; line-height: 1.2; text-align: left; cursor: pointer; transition: none; }
@@ -362,7 +362,7 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-family img { flex: none; width: 20px; height: 20px; object-fit: contain; border-radius: 4px; }
 .xp-family img.is-round { border-radius: 50%; }
 .xp-family:hover { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-.xp-family[aria-pressed="true"] { border-color: currentColor; color: var(--ui-brand); }
+.xp-family[aria-pressed="true"] { border-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .xp-family:active { transform: scale(.97); }
 .xp-family:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 

@@ -254,9 +254,11 @@
 .md-event-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--ui-line-1); }
 .md-event-heading h3 { font-size: 14px; font-weight: 600; }
 .md-event-heading small { padding-left: 7px; color: var(--ui-text-3); font-size: 13px; font-weight: 400; }
-.md-event-filters { display: flex; flex-wrap: wrap; padding: 3px; gap: 3px; background: var(--ui-well); border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-sm); }
-.fa-frame .md-event-filters button { padding: 5px 10px; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: transparent; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--ui-text-2); }
-.fa-frame .md-event-filters button[aria-pressed="true"] { background: var(--ui-brand-tint); border-color: var(--ui-brand-line); color: var(--ui-brand); }
+.md-event-filters { display: inline-flex; align-items: center; white-space: nowrap; flex-wrap: wrap; padding: 3px; gap: 2px; background: var(--ui-well); border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); }
+.fa-frame .md-event-filters button { height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; text-transform: none; letter-spacing: 0; color: var(--ui-text-2); transition: none; }
+.fa-frame .md-event-filters button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
+.fa-frame .md-event-filters button[aria-pressed="true"] { background: var(--ui-brand-tint); border-color: transparent; color: var(--ui-btn-primary-hover); font-weight: 650; }
+.fa-frame .md-event-filters button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .md-event-list { display: grid; padding: 0 22px; }
 .fa-frame .md-event-list button { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--ui-line-1); border-radius: 0; background: transparent; text-align: left; text-transform: none; letter-spacing: 0; font-size: 14px; }
 .fa-frame .md-event-list button:hover { background: var(--ui-surface-hover); }
@@ -281,12 +283,12 @@
 .fa-frame .md-map-dot { position: absolute; translate: -50% -50%; width: 8px; height: 8px; padding: 0; border: 1px solid var(--ui-surface-0); border-radius: 50%; background: currentColor; }
 .fa-frame .md-map-dot:hover, .fa-frame .md-map-dot:focus-visible { z-index: 2; outline: 2px solid var(--ui-text-1); outline-offset: 2px; }
 .md-map-filter-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 14px; color: var(--ui-text-2); }
-.fa-frame .md-map-filter-heading button[aria-pressed="true"] { color: var(--ui-brand); border-color: var(--ui-brand-line); }
+.fa-frame .md-map-filter-heading button[aria-pressed="true"] { color: var(--ui-btn-primary-hover); border-color: var(--ui-line-3); background: var(--ui-brand-tint); font-weight: 650; }
 .md-champion-filters { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .md-champion-filters > span { flex: 0 0 32px; font-size: 13px; }
 .fa-frame .md-champion-filters button { position: relative; width: 32px; height: 32px; padding: 1px; border: 1px solid currentColor; border-radius: 5px; background: var(--ui-well); color: inherit; }
 .md-champion-filters img, .md-champion-filters .champion-icon-fallback { width: 100%; height: 100%; display: block; border-radius: 3px; }
-.fa-frame .md-champion-filters button[aria-pressed="true"] { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.fa-frame .md-champion-filters button[aria-pressed="true"] { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .md-champion-filters button.is-me::after { content: ''; position: absolute; width: 7px; height: 7px; bottom: -3px; right: -3px; background: var(--ui-brand); border: 1px solid var(--ui-surface-0); border-radius: 50%; }
 .md-map-note { font-size: 13px; line-height: 1.6; color: var(--ui-text-3); margin: 12px 0 0; }
 /* Two shared popovers serve all marks; no per-point state or effects. */
