@@ -446,9 +446,10 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
                 </label>
               </div>
               {browseError && (
-                <Notice tone="error" action={browseQuery.isFetchNextPageError
-                  ? <Button variant="outline" onClick={() => openLink("https://runeforge.dev/mods")}>Open RuneForge</Button>
-                  : <Button variant="outline" onClick={retryBrowse}>Retry</Button>}>
+                <Notice tone="error" action={<>
+                  <Button variant="outline" onClick={() => openLink("https://runeforge.dev/mods")}>Open RuneForge</Button>
+                  {!browseQuery.isFetchNextPageError && <Button variant="outline" onClick={retryBrowse}>Retry</Button>}
+                </>}>
                   {browseError}
                 </Notice>
               )}
