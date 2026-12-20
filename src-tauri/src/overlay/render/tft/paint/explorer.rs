@@ -64,6 +64,14 @@ fn summary_counts_fit_the_games_column() {
     assert_eq!(games_count(999_999), "1.0M");
 }
 
+fn count_edit(idx: usize, excluded: bool, unit: &stats::UnitTerm, counts: &'static [u8]) -> Edit {
+    if excluded {
+        Edit::RefineUnit(idx, stats::UnitTerm { counts, ..unit.clone() })
+    } else {
+        Edit::ItemCount(idx, counts)
+    }
+}
+
 impl Canvas<'_> {
     fn text_width(&self, text: &str, size: i32) -> Result<i32, String> {
         Ok((self.font()?.width(text, self.px(size)).map_err(|e| e.to_string())? / self.scale).ceil() as i32)
@@ -257,7 +265,7 @@ impl Canvas<'_> {
                 else if let Some(i) = excluded {
                     let Some(Exclusion::Unit(unit)) = s.question.exclusions.get(i) else { return Ok(()) };
                     let mut next = unit.clone();
-                    next.items.push(id.to_owned());
+                    next.hold(id.to_owned());
                     Explore(Edit::RefineUnit(i, next))
                 } else { Explore(s.item_edit(id, self.emblem(id))) },
             ) {
@@ -313,8 +321,8 @@ impl Canvas<'_> {
             Edit::RefineUnit(idx, next)
         } else { Edit::Stars(idx, n) };
         let any_b = [lx, y, 38, 26];
-        let any_on = u.stars.is_none();
-        self.segment(any_b, "Any", Explore(stars(0)), any_on)?;
+        let four = u.stars.is_some_and(|s| s.at == 4);
+        self.segment(any_b, if four { "4★" } else { "Any" }, Explore(stars(0)), four || u.stars.is_none())?;
         let tones = [BRONZE, SILVER, GOLD];
         for n in 1u8..=3 {
             let b = [lx + 39 + (n as i32 - 1) * 47, y, 46, 26];
@@ -331,13 +339,18 @@ impl Canvas<'_> {
         }
         y += 30;
 
-        // Item count: Any or 3 items.
-        let full = |full| if excluded {
-            Edit::RefineUnit(idx, stats::UnitTerm { full, ..u.clone() })
-        } else { Edit::Full(idx, full) };
-        self.label([lx, y, 74, 28], "Item count", 12, MUTED, false)?;
-        self.segment([lx + 76, y, 40, 28], "Any", Explore(full(false)), !u.full)?;
-        self.segment([lx + 120, y, 60, 28], "3 items", Explore(full(true)), u.full)?;
+        // Keep the two shortcuts. The label opens the remaining counts and ranges.
+        let picker = Picker::ItemCount(idx, excluded);
+        let hot = self.hit([lx, y, 76, 28], Explore(Edit::Pick(picker.clone())));
+        let ink = if hot || self.panel.stats.picker == Some(picker) { SAGE } else { MUTED };
+        self.label([lx, y, 65, 28], "Item count", 12, ink, false)?;
+        self.glyph([lx + 65, y + 10, 8, 8], Glyph::Down, ink)?;
+        let choice = if u.counts.is_empty() { &[3][..] } else { u.counts };
+        let Some(&(label, _)) = stats::ITEM_COUNTS.iter().find(|(_, values)| *values == choice) else {
+            return Err("Unknown item count filter".into());
+        };
+        self.segment([lx + 76, y, 40, 28], "Any", Explore(count_edit(idx, excluded, u, &[])), u.counts.is_empty())?;
+        self.segment([lx + 116, y, 64, 28], label, Explore(count_edit(idx, excluded, u, choice)), !u.counts.is_empty())?;
         Ok(())
     }
 
@@ -781,7 +794,7 @@ impl Canvas<'_> {
                 y += 40;
                 return self.item_picker(y);
             }
-            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::BoardItems) => {}
+            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::BoardItems) => {}
             None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level) => {}
         }
 
@@ -789,7 +802,7 @@ impl Canvas<'_> {
 
         let flyout_picker = matches!(
             &s.picker,
-            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::BoardItems | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level)
+            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::BoardItems | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder | Picker::Level)
         );
         let before_results = self.hits.len();
         self.results(y)?;
@@ -866,6 +879,25 @@ impl Canvas<'_> {
                         }
                     }
                     if rows.is_empty() { empty = "No matches"; }
+                }
+            }
+            Picker::ItemCount(idx, excluded) => {
+                let unit = if *excluded {
+                    match q.exclusions.get(*idx) {
+                        Some(Exclusion::Unit(u)) => Some(u),
+                        _ => None,
+                    }
+                } else { q.units.get(*idx) };
+                if let Some(unit) = unit {
+                    for &(label, counts) in stats::ITEM_COUNTS {
+                        if counts.last().is_some_and(|&n| usize::from(n) < unit.items.len()) { continue; }
+                        rows.push(FlyoutRow {
+                            icon: None,
+                            label: label.into(),
+                            action: Explore(count_edit(*idx, *excluded, unit, counts)),
+                            selected: counts == unit.counts,
+                        });
+                    }
                 }
             }
             Picker::ExclusionHolder(i) => {
@@ -1142,7 +1174,7 @@ impl Canvas<'_> {
         let search = [RIGHT_X + RIGHT_W - 10 - search_w, y, search_w, 30];
         // The rail and Board items own their query while open. The table keeps its
         // own scope, like rowFilter in src/full-app/tft/TftExplorer.tsx.
-        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::BoardItems));
+        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::BoardItems));
         let query = if owns_query { p.query.as_str() } else { "" };
         let hint = match q.view {
             View::Items => "Search items",

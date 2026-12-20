@@ -186,6 +186,8 @@ button.xp-loadout-name:hover { color: var(--ui-brand); }
 .xp-star-shade { fill: var(--ui-text-1); opacity: .42; }
 .xp-star-dark { fill: var(--ui-surface-0); opacity: .26; }
 .xp-pip-up { font-size: 12px; font-weight: 700; line-height: 1; }
+.xp-count { display: flex; align-items: center; }
+.xp .xp-count .xp-pick { height: 24px; width: 24px; gap: 0; justify-content: center; }
 .xp-require {
   justify-self: start; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px;
   border: 0; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-3);

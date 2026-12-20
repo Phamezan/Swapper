@@ -8,8 +8,7 @@ export type Step = { at: number; up: boolean };
 export type UnitTerm = {
   kind: "unit"; id: string; not: boolean;
   stars: Step | null;
-  /** Only boards where the unit holds three items. */
-  full: boolean;
+  itemCount: ItemCount;
   /** Items it already holds. The same item twice means two copies. */
   held: string[];
 };
@@ -95,6 +94,13 @@ export const STARS = [1, 2, 3];
 const MAX_STARS = 4;
 const MAX_LEVEL = 11;
 export const SLOTS = 3;
+// Mirrors ITEM_COUNTS in src-tauri/src/overlay/render/tft/stats.rs.
+export const ITEM_COUNTS = {
+  any: [], "0": [0], "1": [1], "1+": [1, 2, 3], "0–1": [0, 1],
+  "2": [2], "2+": [2, 3], "0–2": [0, 1, 2], "3": [3],
+} as const;
+export type ItemCount = keyof typeof ITEM_COUNTS;
+export const itemCountLabel = (count: ItemCount) => count === "any" ? "Any" : count === "1" ? "1 item" : `${count} items`;
 export const MAX_EXCLUSIONS = 6;
 export const HISTORY_LIMIT = 40;
 const BREAKPOINTS_CAP = 8;
@@ -102,7 +108,7 @@ const BREAKPOINTS_CAP = 8;
 export const emptyQuestion: Question = { terms: [], rank: DEFAULT_RANK_KEY, days: 3, patch: PATCH_CURRENT };
 
 export const unitTerm = (id: string, patch: Partial<UnitTerm> = {}): UnitTerm =>
-  ({ kind: "unit", id, not: false, stars: null, full: false, held: [], ...patch });
+  ({ kind: "unit", id, not: false, stars: null, itemCount: "any", held: [], ...patch });
 export const traitTerm = (id: string, at: number | null, not = false): TraitTerm =>
   ({ kind: "trait", id, not, step: at == null ? null : { at, up: false } });
 export const itemTerm = (id: string, not = false, onUnit: string | null = null): ItemTerm =>
@@ -157,14 +163,15 @@ function termParams(term: Term, question: Question, group = 0): [string, string]
   }
   // `-1` is the unit's first copy; MetaTFT counts the best one first.
   const unit = `${term.id}-1`;
-  if (!term.stars && !term.full && !term.held.length) return [["unit_unique", not + unit]];
+  const counts = ITEM_COUNTS[term.itemCount];
+  if (!term.stars && !counts.length && !term.held.length) return [["unit_unique", not + unit]];
   const stars = term.stars ? steps(term.stars, MAX_STARS) : [".*"];
-  const items = term.full ? SLOTS : ".*";
+  const items: readonly (number | string)[] = counts.length ? counts : [".*"];
   const copies = new Map<string, number>();
   for (const item of term.held) copies.set(item, (copies.get(item) ?? 0) + 1);
   const conditions: [string, string][] = [];
-  if (!term.not || term.stars || term.full) {
-    conditions.push(["unit_tier_numitems_unique", stars.map(star => `${unit}_${star}_${items}`).join(",")]);
+  if (!term.not || term.stars || counts.length) {
+    conditions.push(["unit_tier_numitems_unique", stars.flatMap(star => items.map(count => `${unit}_${star}_${count}`)).join(",")]);
   }
   for (const [item, count] of copies) conditions.push(["unit_item_unique", `${unit}&${item}-${count}`]);
   if (!term.not) return conditions;
@@ -175,7 +182,7 @@ function termParams(term: Term, question: Question, group = 0): [string, string]
 }
 
 function groupedUnit(term: Term) {
-  return term.kind === "unit" && term.not && new Set(term.held).size + Number(!!term.stars || term.full) > 1;
+  return term.kind === "unit" && term.not && new Set(term.held).size + Number(!!term.stars || term.itemCount !== "any") > 1;
 }
 
 export function questionParams(question: Question): [string, string][] {
@@ -240,9 +247,9 @@ export function siteUrl(question: Question, view: View) {
   const params = question.terms.flatMap(term => {
     if (groupedUnit(term)) return termParams(term, question, group++);
     const not = term.not ? "!" : "";
-    if (term.kind === "unit" && (term.stars || term.full || (!term.not && term.held.length))) {
+    if (term.kind === "unit" && (term.stars || term.itemCount !== "any" || (!term.not && term.held.length))) {
       const stars = term.stars ? steps(term.stars, MAX_STARS).join(",") : "x";
-      return [["unit", `${not}${term.id}-1_${stars}_${term.full ? SLOTS : "x"}`], ...termParams(term, question).slice(1)];
+      return [["unit", `${not}${term.id}-1_${stars}_${ITEM_COUNTS[term.itemCount].join(",") || "x"}`], ...termParams(term, question).slice(1)];
     }
     if (term.kind === "trait" && !term.step) return [["trait", not + term.id]];
     return termParams(term, question);
@@ -296,7 +303,7 @@ export function isNoise(question: Question, view: View, subject: string, row: Ro
 }
 
 export const excludedUnit = (question: Question, id: string) =>
-  question.terms.some(term => term.kind === "unit" && term.not && term.id === id && !term.stars && !term.full && !term.held.length);
+  question.terms.some(term => term.kind === "unit" && term.not && term.id === id && !term.stars && term.itemCount === "any" && !term.held.length);
 
 /** The items of a build the player does not hold yet. */
 export function missingItems(items: string[], held: string[]) {
@@ -326,7 +333,7 @@ export function allowsExclusion(question: Question, term: Term) {
     if (other.not) return sameTerm(other, term);
     if (term.kind === "item") return !term.on_unit;
     if (term.kind === "unit" && other.kind === "unit") {
-      return !term.stars || (other.stars && !other.stars.up && other.stars.at === term.stars.at);
+      return !term.stars || (other.stars && (term.stars.up ? other.stars.at >= term.stars.at : !other.stars.up && other.stars.at === term.stars.at));
     }
     if ((term.kind === "level" || term.kind === "trait") && (other.kind === "level" || other.kind === "trait")) {
       return !term.step || (other.step && (term.step.up ? other.step.at >= term.step.at : !other.step.up && other.step.at === term.step.at));
@@ -402,14 +409,16 @@ export function addUnit(question: Question, id: string, stars: number | null = n
   const first = !question.terms.some(term => term.kind === "unit" && !term.not);
   const bare = !question.terms.some(term => !term.not && (term.kind === "trait" || term.kind === "item"));
   const defaultStars = first && bare ? stars ?? 2 : stars;
-  const term = known ?? unitTerm(id, { full: first, stars: defaultStars == null ? null : { at: defaultStars, up: false } });
+  const term = known ?? unitTerm(id, { itemCount: first ? "3" : "any", stars: defaultStars == null ? null : { at: defaultStars, up: false } });
   return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up } });
 }
 
 export function holdItem(question: Question, unit: string, item: string, not = false): Question {
   const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.not === not && other.id === unit);
   if (!term || term.held.length >= SLOTS) return question;
-  const next = putTerm(question, { ...term, held: [...term.held, item] });
+  const held = [...term.held, item];
+  const counts = ITEM_COUNTS[term.itemCount];
+  const next = putTerm(question, { ...term, held, itemCount: counts.length && Math.max(...counts) < held.length ? "any" : term.itemCount });
   if (not) return next;
   return {
     ...next,
@@ -456,8 +465,8 @@ export function addItem(question: Question, id: string, target: ItemTarget): Que
 export function assignHolder(question: Question, unitId: string, itemId: string): Question {
   const before = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === unitId);
   if (before && before.held.length >= SLOTS) return question;
-  const holder = unitTerm(unitId, { ...before, not: false, held: [...(before?.held ?? []), itemId] });
-  return putTerm(dropTerm(question, itemTerm(itemId)), holder);
+  const next = dropTerm(question, itemTerm(itemId));
+  return holdItem(before ? next : putTerm(next, unitTerm(unitId)), unitId, itemId);
 }
 
 /** Applies every missing item of a build to the unit, up to three held items. */

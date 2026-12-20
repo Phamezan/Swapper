@@ -358,6 +358,11 @@ fn render_overlay_screenshots() {
     let params = p.stats.question.request(true).params;
     assert!(params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "DA_Braum19-1_3_.*".into())));
     assert!(params.contains(&("sf[0][!and][1][unit_item_unique]".into(), "DA_Braum19-1&DA_WarmogsArmor-1".into())));
+    p.stats.edit(stats::Edit::Pick(stats::Picker::ItemCount(0, true)));
+    present(&mut r, &p, &mut input, game).unwrap();
+    let count = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::RefineUnit(0, u)) if u.counts == &[2, 3])).unwrap().1.clone();
+    p.act(count, None, false);
+    assert!(p.stats.question.request(true).params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "DA_Braum19-1_3_2,DA_Braum19-1_3_3".into())));
     shot(&out, "overlay-stats-braum", &mut r, &p, &mut input, game, false, false);
     p.stats.edit(stats::Edit::ClearExclusions);
     for id in ["DA_Zoe19", "DA_Ashe19", "DA_Syndra19"] {

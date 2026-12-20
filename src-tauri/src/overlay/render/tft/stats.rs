@@ -187,6 +187,12 @@ fn drop_unit_exclusions(q: &mut Question, unit_id: &str) {
 pub(super) const MAX_UNITS: usize = 5;
 /// Matches `SLOTS` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) const MAX_ITEMS: usize = 3;
+
+// Mirrors ITEM_COUNTS in src/full-app/tft/explorerQuery.ts.
+pub(super) const ITEM_COUNTS: &[(&str, &[u8])] = &[
+    ("Any", &[]), ("0 items", &[0]), ("1 item", &[1]), ("1+ items", &[1, 2, 3]),
+    ("0–1 items", &[0, 1]), ("2 items", &[2]), ("2+ items", &[2, 3]), ("0–2 items", &[0, 1, 2]), ("3 items", &[3]),
+];
 pub(super) const MAX_EXCLUSIONS: usize = 6;
 pub(super) const MAX_STARS: u8 = 4;
 pub(super) const MAX_LEVEL: u8 = 11;
@@ -234,8 +240,8 @@ pub(super) struct UnitTerm {
     pub id: String,
     /// `None` means any star level; `Some` filters to that star level, or that one and above.
     pub stars: Option<Step>,
-    /// True restricts to 3-item boards for this unit (default true for the first unit).
-    pub full: bool,
+    /// Empty means any count. The first unit defaults to three.
+    pub counts: &'static [u8],
     /// Items held by this specific unit (up to 3; duplicates mean multiple copies).
     /// Mirrors `UnitTerm.held` and `itemSlotStates` in `src/full-app/tft/explorerQuery.ts`.
     pub items: Vec<String>,
@@ -246,7 +252,7 @@ impl UnitTerm {
         Self {
             id,
             stars: stars.map(Step::exact),
-            full,
+            counts: if full { &[3] } else { &[] },
             items: vec![],
         }
     }
@@ -256,16 +262,20 @@ impl UnitTerm {
     fn params(&self, out: &mut Vec<(String, String)>, group: Option<&mut usize>) {
         let start = out.len();
         let unit = format!("{}-1", self.id);
-        if self.stars.is_none() && !self.full && self.items.is_empty() {
+        if self.stars.is_none() && self.counts.is_empty() && self.items.is_empty() {
             out.push(("unit_unique".into(), unit.clone()));
-        } else if group.is_none() || self.stars.is_some() || self.full {
-            let slots = if self.full { "3" } else { ".*" };
-            let tiers = match self.stars {
-                Some(step) => steps_upto(step, MAX_STARS).iter()
-                    .map(|star| format!("{unit}_{star}_{slots}")).collect::<Vec<_>>().join(","),
-                None => format!("{unit}_.*_{slots}"),
-            };
-            out.push(("unit_tier_numitems_unique".into(), tiers));
+        } else if group.is_none() || self.stars.is_some() || !self.counts.is_empty() {
+            let stars = self.stars.map(|s| steps_upto(s, MAX_STARS));
+            let mut tiers = Vec::new();
+            for star in stars.as_deref().unwrap_or(&[0]) {
+                let tier = if *star == 0 { ".*".to_owned() } else { star.to_string() };
+                if self.counts.is_empty() {
+                    tiers.push(format!("{unit}_{tier}_.*"));
+                } else {
+                    tiers.extend(self.counts.iter().map(|n| format!("{unit}_{tier}_{n}")));
+                }
+            }
+            out.push(("unit_tier_numitems_unique".into(), tiers.join(",")));
         }
         for (i, id) in self.items.iter().enumerate() {
             if !self.items[..i].contains(id) {
@@ -281,6 +291,13 @@ impl UnitTerm {
                 }
                 *group += 1;
             }
+        }
+    }
+
+    pub fn hold(&mut self, id: String) {
+        self.items.push(id);
+        if self.counts.last().is_some_and(|&n| usize::from(n) < self.items.len()) {
+            self.counts = &[];
         }
     }
 
@@ -311,7 +328,7 @@ impl Exclusion {
     }
 
     fn whole_unit(&self, id: &str) -> bool {
-        matches!(self, Self::Unit(u) if u.id == id && u.stars.is_none() && !u.full && u.items.is_empty())
+        matches!(self, Self::Unit(u) if u.id == id && u.stars.is_none() && u.counts.is_empty() && u.items.is_empty())
     }
 }
 
@@ -330,6 +347,7 @@ pub(super) enum Picker {
     ReplaceUnit(usize),
     Item(usize),
     ExcludedItem(usize),
+    ItemCount(usize, bool),
     ExclusionHolder(usize),
     Filter,
     Patch,
@@ -402,8 +420,7 @@ pub(super) enum Edit {
     RemoveUnit(usize),
     /// `0` clears the star filter; `1..=3` advances the ladder as `next_step`.
     Stars(usize, u8),
-    /// Toggles the 3-item-board requirement for a unit; mirrors the app's item-count filter.
-    Full(usize, bool),
+    ItemCount(usize, &'static [u8]),
     /// Toggles the expanded detail strip of the row with this key.
     Expand(String),
     MinGames(u64),
@@ -855,9 +872,9 @@ impl Explorer {
                     return;
                 }
             }
-            Edit::Full(idx, full) => {
+            Edit::ItemCount(idx, counts) => {
                 if let Some(u) = q.units.get_mut(idx) {
-                    u.full = full;
+                    u.counts = counts;
                 } else {
                     return;
                 }
@@ -982,7 +999,7 @@ impl Explorer {
                     if u.items.len() == MAX_ITEMS {
                         break;
                     }
-                    u.items.push(id.clone());
+                    u.hold(id.clone());
                     q.exclusions
                         .retain(|e| !(e.id() == id && e.on_unit() == Some(unit_id.as_str())));
                 }
@@ -1051,7 +1068,7 @@ impl Explorer {
                 }
                 let item = q.board_items.remove(0);
                 let idx = if let Some(pos) = existing {
-                    q.units[pos].items.push(item);
+                    q.units[pos].hold(item);
                     pos
                 } else {
                     let mut u = UnitTerm::new(unit_id, None, false);
@@ -2152,9 +2169,9 @@ fn per_unit_items_and_stars_respect_unit_pairs() {
     s.edit(Edit::AddUnit("DA_Sona19".into(), None));
     assert_eq!(s.question.units.len(), 2);
     assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));
-    assert!(s.question.units[0].full);
+    assert_eq!(s.question.units[0].counts, &[3]);
     assert_eq!(s.question.units[1].stars, None);
-    assert!(!s.question.units[1].full);
+    assert!(s.question.units[1].counts.is_empty());
 
     // Second unit with no stars/items emits unit_unique.
     let params = s.question.request(true).params;
@@ -2744,7 +2761,7 @@ fn replace_unit_keeps_equipment_and_remove_tracks_active_unit() {
     assert_eq!(s.question.units[0].id, "b");
     assert_eq!(s.question.units[0].items, ["x"]);
     assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));
-    assert!(s.question.units[0].full);
+    assert_eq!(s.question.units[0].counts, &[3]);
 
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("a".into(), None));
@@ -3037,7 +3054,7 @@ fn excluded_item_scope_and_negated_unit_loadouts() {
     unit.items = vec!["i".into(), "i".into()];
     s.edit(Edit::Exclude(Exclusion::Unit(unit.clone())));
     assert!(s.question.request(true).params.contains(&("unit_item_unique".into(), "!c-1&i-2".into())));
-    unit.full = true;
+    unit.counts = &[3];
     s.edit(Edit::RefineUnit(1, unit));
     let params = s.question.request(true).params;
     assert!(params.contains(&("sf[0][!and][0][unit_tier_numitems_unique]".into(), "c-1_.*_3".into())));
@@ -3277,21 +3294,23 @@ fn min_games_and_expanded_row_are_view_only() {
 fn item_count_switches_between_any_and_three_item_boards() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    assert!(s.question.units[0].full);
+    assert_eq!(s.question.units[0].counts, &[3]);
     assert!(s
         .question
         .request(false)
         .params
         .contains(&("unit_tier_numitems_unique".into(), "DA_Kayle19-1_2_3".into())));
-    s.edit(Edit::Full(0, false));
-    assert!(!s.question.units[0].full);
+    s.edit(Edit::ItemCount(0, &[]));
+    assert!(s.question.units[0].counts.is_empty());
     assert!(s
         .question
         .request(false)
         .params
         .contains(&("unit_tier_numitems_unique".into(), "DA_Kayle19-1_2_.*".into())));
-    s.edit(Edit::Full(0, true));
-    assert!(s.question.units[0].full);
-    s.edit(Edit::Full(9, false));
-    assert!(s.question.units[0].full);
+    s.edit(Edit::ItemCount(0, &[2, 3]));
+    assert!(s.question.request(true).params.contains(&("unit_tier_numitems_unique".into(), "DA_Kayle19-1_2_2,DA_Kayle19-1_2_3".into())));
+    s.edit(Edit::ItemCount(0, &[3]));
+    assert_eq!(s.question.units[0].counts, &[3]);
+    s.edit(Edit::ItemCount(9, &[]));
+    assert_eq!(s.question.units[0].counts, &[3]);
 }

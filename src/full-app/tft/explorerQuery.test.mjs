@@ -66,6 +66,15 @@ test("a 2-star Kayle with Guinsoo's asks for three items on her and that one in 
   assert.equal(viewRequest(question, "builds", KAYLE).path, `unit_builds/${KAYLE}`);
 });
 
+test("item count and star ranges combine before negation", () => {
+  const stars = { at: 3, up: true };
+  for (const not of [true, false]) {
+    const term = unitTerm("U", { itemCount: "2+", stars, not });
+    assert.deepEqual(conditions(ask(term)), [`unit_tier_numitems_unique=${not ? "!" : ""}U-1_3_2,U-1_3_3,U-1_4_2,U-1_4_3`]);
+    assert.deepEqual(conditions(ask(unitTerm("U", { itemCount: "0", not }))), [`unit_tier_numitems_unique=${not ? "!" : ""}U-1_.*_0`]);
+  }
+});
+
 test("the same item twice asks for two copies, not for one twice", () => {
   const question = holdItem(holdItem(ask(unitTerm(KAYLE)), KAYLE, GUINSOO), KAYLE, GUINSOO);
   assert.deepEqual(conditions(question), [`unit_tier_numitems_unique=${KAYLE}-1_.*_.*`, `unit_item_unique=${KAYLE}-1&${GUINSOO}-2`]);
@@ -113,7 +122,7 @@ test("a refined unit excludes only the specified loadout, grouping multiple cond
   const one = holdItem(excludeUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO, true);
   assert.deepEqual(conditions(one), [`unit_item_unique=!${KAYLE}-1&${GUINSOO}-1`]);
   const two = holdItem(one, KAYLE, GUINSOO, true);
-  const full = putTerm(two, { ...two.terms[0], full: true });
+  const full = putTerm(two, { ...two.terms[0], itemCount: "3" });
   assert.deepEqual(conditions(full), [
     `sf[0][!and][0][unit_tier_numitems_unique]=${KAYLE}-1_.*_3`,
     `sf[0][!and][1][unit_item_unique]=${KAYLE}-1&${GUINSOO}-2`,
@@ -138,7 +147,7 @@ test("item searches and editable exclusions cover every selected unit and the bo
 
 test("only the first unit starts with three items and defaults to two stars, and adding it again keeps what was set", () => {
   const two = addUnit(addUnit(emptyQuestion, KAYLE), "DA_Zac19");
-  assert.deepEqual(two.terms.map(term => term.full), [true, false]);
+  assert.deepEqual(two.terms.map(term => term.itemCount), ["3", "any"]);
   assert.deepEqual([two.terms[0].stars, two.terms[1].stars], [{ at: 2, up: false }, null]);
   const again = addUnit(holdItem(two, KAYLE, GUINSOO), KAYLE, 2);
   assert.equal(again.terms.length, 2);
@@ -299,7 +308,7 @@ test("swapping a unit keeps stars, held items and the three-item filter", () => 
   const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
   const swapped = replaceUnit(question, 0, "DA_Vi19");
   assert.equal(swapped.terms[0].id, "DA_Vi19");
-  assert.deepEqual([swapped.terms[0].stars, swapped.terms[0].full, swapped.terms[0].held], [{ at: 2, up: false }, true, [GUINSOO]]);
+  assert.deepEqual([swapped.terms[0].stars, swapped.terms[0].itemCount, swapped.terms[0].held], [{ at: 2, up: false }, "3", [GUINSOO]]);
   // Duplicate units are not created.
   const two = addUnit(question, "DA_Vi19");
   assert.equal(replaceUnit(two, 0, "DA_Vi19"), two);

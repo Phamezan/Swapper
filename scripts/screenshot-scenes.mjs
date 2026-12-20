@@ -448,9 +448,16 @@ export const scenes = [
       await ctx.page.visible(".xp-suggestions [role=option]");
       await ctx.key("Enter", 13);
       await ctx.page.click('.xp-exclusions-list .xp-slot');
-      await ctx.page.type(".xp-items input", "warmog");
-      await ctx.page.click(".xp-items button[aria-label=\"Warmog's Armor\"]");
+      await ctx.page.visible(".xp-items input");
+      await ctx.page.settle();
+      await ctx.page.evaluate("document.querySelector('.xp-items input').focus()");
+      await ctx.cdp.send("Input.insertText", { text: "warmog" });
+      await ctx.page.visible(".xp-items .xp-grid button");
+      await ctx.key("Enter", 13);
       await ctx.page.visible(".xp-exclusions-list .xp-slot.is-filled");
+      await ctx.page.click(".xp-exclusions-list .xp-count .xp-pick");
+      await ctx.page.click(".xp-menu .fa-picker-option", "2+ items");
+      await ctx.page.text(".xp-exclusions-list .xp-require", "2+ items");
       await ctx.shot("tft-explorer-braum");
     },
   },

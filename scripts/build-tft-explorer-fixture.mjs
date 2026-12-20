@@ -72,7 +72,7 @@ const core = addUnit(loose, "DA_Yorick19");
 const jug = at => putTerm(core, traitTerm("DA_Juggernaut19", at));
 const only = item => putTerm(emptyQuestion, itemTerm(item));
 const rare = { ...held2, rank: rankKey(["CHALLENGER"]) };
-const none = { ...putTerm(held2, unitTerm(KAYLE, { stars: { at: 3, up: false }, full: true, held: [GUINSOO, GAUNTLET] })), rank: rankKey(["CHALLENGER"]), days: 1 };
+const none = { ...putTerm(held2, unitTerm(KAYLE, { stars: { at: 3, up: false }, itemCount: "3", held: [GUINSOO, GAUNTLET] })), rank: rankKey(["CHALLENGER"]), days: 1 };
 const DRAVEN = "DA_Draven19";
 const draven = { ...emptyQuestion, terms: [unitTerm(DRAVEN)] };
 const goldDiamond = rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]);
