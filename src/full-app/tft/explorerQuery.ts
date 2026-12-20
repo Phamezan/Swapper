@@ -30,22 +30,24 @@ export const DAYS: Days[] = [1, 3, 7];
 export const PATCH_CURRENT = "current";
 /** MetaTFT's patch option value for a past patch, e.g. `19.1_c`. */
 export const patchKey = (patch: PatchInfo) => `${patch.patch}_${patch.b_patch}`;
+/** The Date control's label. Patch coverage is a separate muted note. */
+export const dateLabel = "Date";
 /** MetaTFT intersects the rolling window with one patch. The next patch's start
- *  estimates the previous patch's end. Mirrors date_label
+ *  estimates the previous patch's end. Mirrors date_note
  *  in src-tauri/src/overlay/render/tft/stats.rs. */
-export function dateLabel(patches: PatchInfo[] | null, { patch, days }: Question, now: number): string {
-  if (!patches) return "Date";
+export function dateNote(patches: PatchInfo[] | null, { patch, days }: Question, now: number): string {
+  if (!patches) return "";
   const index = patch === PATCH_CURRENT ? 0 : patches.findIndex(p => patchKey(p) === patch);
   const start = patches[index]?.start;
   const end = index === 0 ? now : patches[index - 1]?.start;
-  if (start == null || end == null || start >= end || end > now) return "Date";
+  if (start == null || end == null || start >= end || end > now) return "";
   const since = now - days * 86400;
-  if (end <= since) return "Date · No overlap";
-  if (start <= since && end === now) return "Date";
+  if (end <= since) return "No overlap";
+  if (start <= since && end === now) return "";
   const seconds = end - Math.max(start, since);
   const span = seconds < 3600 ? "<1h" : `${Math.round(seconds / 3600)}h`;
   // The oldest patch may already have been live when the seven-day list began.
-  return start >= since && index + 1 < patches.length ? `Date · Full patch (${span})` : `Date · ${span} on patch`;
+  return start >= since && index + 1 < patches.length ? `Full patch (${span})` : `${span} on patch`;
 }
 
 /** The value shown for a chosen patch. The current patch label comes from the answer. */
@@ -62,52 +64,45 @@ export function patchParams(patch: string): [string, string][] {
   return [["patch", patch.slice(0, cut)], ["b_patch", patch.slice(cut + 1)]];
 }
 export const DAY_LABEL: Record<Days, string> = { 1: "1 day", 3: "3 days", 7: "7 days" };
-/** MetaTFT's explorer rank codes, in the order its filter menu lists them. */
+/** MetaTFT's explorer rank codes: the per-rank keys of the rank-counts reply. */
 export const RANK_TIERS = ["RANKUNKNOWN", "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] as const;
 export type RankCode = (typeof RANK_TIERS)[number];
-export const RANK_LABELS: Record<RankCode, string> = {
-  RANKUNKNOWN: "Unknown", IRON: "Iron", BRONZE: "Bronze", SILVER: "Silver", GOLD: "Gold",
-  PLATINUM: "Platinum", EMERALD: "Emerald", DIAMOND: "Diamond", MASTER: "Master", GRANDMASTER: "Grandmaster", CHALLENGER: "Challenger",
-};
-/** MetaTFT's default stats filter: Platinum through Challenger. */
-export const DEFAULT_RANKS: readonly RankCode[] = ["CHALLENGER", "DIAMOND", "EMERALD", "GRANDMASTER", "MASTER", "PLATINUM"];
-export const DEFAULT_RANK_KEY = [...DEFAULT_RANKS].sort().join(",");
-export const ALL_RANKS = "all";
 const isRank = (value: string): value is RankCode => (RANK_TIERS as readonly string[]).includes(value);
-const chosenRanks = (rank: string) => new Set(rank.split(",").filter(isRank));
-/** Checked tiers for the picker; "all" means every tier (no API rank filter). */
-export function rankSelection(rank: string): RankCode[] {
-  if (!rank || rank === ALL_RANKS) return [...RANK_TIERS];
-  const chosen = chosenRanks(rank);
+const ALL_CODES = "IRON,BRONZE,SILVER,GOLD,PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER";
+/** The overlay's rank presets (`Rank` in src-tauri/src/overlay/render/tft/stats.rs):
+ *  same list, labels, order, default and request params. */
+export const RANK_PRESETS = [
+  { value: "all", label: "All ranks", param: null, codes: [] },
+  { value: "gold_plus", label: "Gold+", param: "GOLD,PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER", codes: ["GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] },
+  { value: "platinum_plus", label: "Platinum+", param: "PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER", codes: ["PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] },
+  { value: "emerald_plus", label: "Emerald+", param: "EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER", codes: ["EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] },
+  { value: "diamond_plus", label: "Diamond+", param: "DIAMOND,MASTER,GRANDMASTER,CHALLENGER", codes: ["DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] },
+  { value: "master_plus", label: "Master+", param: "MASTER,GRANDMASTER,CHALLENGER", codes: ["MASTER", "GRANDMASTER", "CHALLENGER"] },
+  { value: "challenger", label: "Challenger", param: "CHALLENGER", codes: ["CHALLENGER"] },
+] as const;
+export type RankPreset = (typeof RANK_PRESETS)[number]["value"];
+export const DEFAULT_RANK: RankPreset = "diamond_plus";
+const codeSet = (raw: string) => [...new Set(raw.split(",").map(value => value.trim().toUpperCase()).filter(Boolean))].sort().join(",");
+/** Rank codes in a preset, or in a raw MetaTFT rank list from an answer. */
+export function rankCodes(rank: string): RankCode[] {
+  const preset = RANK_PRESETS.find(item => item.value === rank);
+  if (preset) return preset.codes.length ? preset.codes.filter(isRank) : [...RANK_TIERS];
+  const chosen = new Set(rank.split(",").map(value => value.trim().toUpperCase()).filter(isRank));
   return RANK_TIERS.filter(code => chosen.has(code));
 }
-/** Stored form of a multi-select: sorted MetaTFT codes, or "all" when every tier is chosen. */
-export function rankKey(ranks: readonly string[]): string {
-  const chosen = new Set(ranks.filter(isRank));
-  if (!chosen.size || chosen.size === RANK_TIERS.length) return ALL_RANKS;
-  return [...chosen].sort().join(",");
-}
-/** MetaTFT's own site sorts the selected rank codes alphabetically before joining them. */
+/** The `rank` request param for a preset; none for All ranks. */
 export function rankParam(rank: string): string | null {
-  if (!rank || rank === ALL_RANKS) return null;
-  const chosen = chosenRanks(rank);
-  if (!chosen.size || chosen.size === RANK_TIERS.length) return null;
-  return [...chosen].sort().join(",");
+  return RANK_PRESETS.find(item => item.value === rank)?.param ?? null;
 }
-/** Plain words for the selected tiers, e.g. "Gold–Diamond", "Platinum–Challenger", or "All ranks". */
+/** Plain words for a preset or a raw MetaTFT rank list, mirroring format_ranks_used. */
 export function rankLabel(rank: string): string {
-  if (!rank || rank === ALL_RANKS) return "All ranks";
-  const chosen = chosenRanks(rank);
-  if (!chosen.size || chosen.size === RANK_TIERS.length) return "All ranks";
-  const runs: [number, number][] = [];
-  for (const tier of RANK_TIERS) {
-    if (!chosen.has(tier)) continue;
-    const index = RANK_TIERS.indexOf(tier);
-    const last = runs[runs.length - 1];
-    if (last && last[1] === index - 1) last[1] = index;
-    else runs.push([index, index]);
-  }
-  return runs.map(([from, to]) => from === to ? RANK_LABELS[RANK_TIERS[from]] : `${RANK_LABELS[RANK_TIERS[from]]}–${RANK_LABELS[RANK_TIERS[to]]}`).join(", ");
+  if (!rank) return "All ranks";
+  const wanted = codeSet(rank);
+  const preset = RANK_PRESETS.find(item => item.value === rank)
+    ?? RANK_PRESETS.find(item => codeSet(item.param ?? ALL_CODES) === wanted);
+  if (preset) return preset.label;
+  return rank.split(",").map(value => value.trim()).filter(Boolean)
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(", ");
 }
 export const LEVELS = [4, 5, 6, 7, 8, 9, 10, 11];
 export const STARS = [1, 2, 3];
@@ -125,7 +120,7 @@ export const MAX_EXCLUSIONS = 6;
 export const HISTORY_LIMIT = 40;
 const BREAKPOINTS_CAP = 8;
 
-export const emptyQuestion: Question = { terms: [], rank: DEFAULT_RANK_KEY, days: 3, patch: PATCH_CURRENT };
+export const emptyQuestion: Question = { terms: [], rank: DEFAULT_RANK, days: 3, patch: PATCH_CURRENT };
 
 export const unitTerm = (id: string, patch: Partial<UnitTerm> = {}): UnitTerm =>
   ({ kind: "unit", id, not: false, stars: null, itemCount: "any", held: [], ...patch });

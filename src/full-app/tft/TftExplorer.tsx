@@ -15,7 +15,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, dateLabel, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankLabel, rankSelection,
+  addItem, addUnit, dateLabel, dateNote, DAY_LABEL, DAYS, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, undoQuestion, unitsAnswerFor, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -162,6 +162,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 
   function reset() {
     setTrail({ now: null, before: null });
+    setMinGames(10);
     setState(last => ({
       ...last,
       question: { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch },
@@ -216,7 +217,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const resultAnswer = answer ?? pending;
   const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
   const reportedRank = answer?.ranksUsed ?? question.rank;
-  const pool = rankCounts ? rankSelection(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
+  const pool = rankCounts ? rankCodes(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
   const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
   const positives = question.terms.filter(term => !term.not);
@@ -293,11 +294,16 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
         <small>Patch</small>
         {patchControl}
       </div>
-      <div className="xp-global-cell">
-        <small>{dateLabel(patches, question, answer?.fetchedAt ?? Date.now() / 1000)}</small>
-        <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
-          <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
-      </div>
+      {(() => {
+        const fetched = answer?.fetchedAt ?? Date.now() / 1000;
+        const note = dateNote(patches, question, fetched);
+        return <div className="xp-global-cell">
+          <small>{dateLabel}</small>
+          <div className="xp-steps" role="group" aria-label="Games from the last">{DAYS.map(days =>
+            <button key={days} type="button" aria-pressed={question.days === days} onClick={() => change({ ...question, days })}>{DAY_LABEL[days]}</button>)}</div>
+          {note && <small className="xp-date-note">{note}</small>}
+        </div>;
+      })()}
     </div>
 
     <div className="xp-body">
@@ -388,7 +394,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
                   {resultAnswer && resultStats && !failure && <div className="xp-foot">
                     <Tooltip label="Numbers from MetaTFT. Opens the same conditions there; set patch, rank and days on their page.">
                       <button type="button" className="xp-foot-source" onClick={() => openSite(site)}>
-                        <img src={SOURCE_ICONS.MetaTFT} alt="" />MetaTFT{shownPatch ? ` · Patch ${shownPatch}` : ""}<ExternalLink size={12} aria-hidden />
+                        <img src={SOURCE_ICONS.MetaTFT} alt="" />MetaTFT{shownPatch && <span className="xp-foot-patch">Patch {shownPatch}</span>}<ExternalLink size={12} aria-hidden />
                       </button>
                     </Tooltip>
                   </div>}

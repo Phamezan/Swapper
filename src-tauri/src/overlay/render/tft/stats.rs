@@ -114,8 +114,27 @@ impl Rank {
 }
 
 pub(super) fn format_ranks_used(raw: &str) -> String {
-    if let Some(rank) = Rank::ALL.into_iter().find(|r| r.param() == raw) {
-        return rank.label().to_owned();
+    let mut given: Vec<String> = raw
+        .split(',')
+        .map(|part| part.trim().to_ascii_uppercase())
+        .filter(|part| !part.is_empty())
+        .collect();
+    given.sort();
+    given.dedup();
+    let expected = |param: &str| {
+        let mut codes: Vec<String> = param
+            .split(',')
+            .map(|part| part.trim().to_ascii_uppercase())
+            .filter(|part| !part.is_empty())
+            .collect();
+        codes.sort();
+        codes.dedup();
+        codes
+    };
+    if !given.is_empty() {
+        if let Some(rank) = Rank::ALL.into_iter().find(|r| expected(r.param()) == given) {
+            return rank.label().to_owned();
+        }
     }
     raw.split(',')
         .map(str::trim)
@@ -434,6 +453,9 @@ pub(super) struct Sort {
     pub ascending: bool,
 }
 
+/// Matches the app's initial `useState<Sort>({ key: "share", ascending: false })`.
+pub(super) const DEFAULT_SORT: Sort = Sort { column: SortColumn::Frequency, ascending: false };
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Edit {
     Target(ItemTarget),
@@ -720,7 +742,7 @@ impl Default for Explorer {
             expanded: None,
             picker: None,
             target: None,
-            sort: None,
+            sort: Some(DEFAULT_SORT),
             history: vec![],
             current: None,
             pending: None,
@@ -734,27 +756,32 @@ impl Default for Explorer {
 }
 
 impl Explorer {
-    // Mirrors dateLabel in src/full-app/tft/explorerQuery.ts. MetaTFT lists newest first.
-    pub fn date_label(&self, now: i64) -> String {
+    // Mirrors dateLabel/dateNote in src/full-app/tft/explorerQuery.ts. MetaTFT lists newest first.
+    pub fn date_label(&self) -> &'static str {
+        "Date"
+    }
+
+    /// Patch coverage for the Date control's note; empty when the whole window is in the patch.
+    /// Mirrors dateNote in src/full-app/tft/explorerQuery.ts.
+    pub fn date_note(&self, now: i64) -> Option<String> {
         let index = match &self.question.patch {
             Some(p) => self.patches.iter().position(|v| v.patch == p.patch && v.b_patch == p.b_patch),
             None => Some(0),
         };
-        let Some(i) = index else { return "Date".into() };
-        let start = self.patches.get(i).and_then(|p| p.start);
-        let end = if i == 0 { Some(now) } else { self.patches[i - 1].start };
-        let (Some(start), Some(end)) = (start, end) else { return "Date".into() };
-        if start >= end || end > now { return "Date".into(); }
+        let i = index?;
+        let start = self.patches.get(i).and_then(|p| p.start)?;
+        let end = if i == 0 { now } else { self.patches[i - 1].start? };
+        if start >= end || end > now { return None; }
         let since = now - i64::from(self.question.days) * 86400;
-        if end <= since { return "Date · No overlap".into(); }
-        if start <= since && end == now { return "Date".into(); }
+        if end <= since { return Some("No overlap".into()); }
+        if start <= since && end == now { return None; }
         let seconds = end - start.max(since);
         let span = if seconds < 3600 { "<1h".into() } else { format!("{}h", (seconds + 1800) / 3600) };
         // The oldest patch may predate the seven-day list.
         if start >= since && i + 1 < self.patches.len() {
-            format!("Date · Full patch ({span})")
+            Some(format!("Full patch ({span})"))
         } else {
-            format!("Date · {span} on patch")
+            Some(format!("{span} on patch"))
         }
     }
 
@@ -891,7 +918,7 @@ impl Explorer {
                         self.question.view = View::Units;
                     }
                     if (self.question.active, self.question.view) != prev {
-                        self.sort = None;
+                        self.sort = Some(DEFAULT_SORT);
                     }
                     if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
                         != before_subject
@@ -956,7 +983,7 @@ impl Explorer {
             Edit::View(v) => {
                 if self.question.view != v {
                     self.question.view = v;
-                    self.sort = None;
+                    self.sort = Some(DEFAULT_SORT);
                     self.item_filter = ItemType::All;
                     self.expanded = None;
                 }
@@ -965,7 +992,7 @@ impl Explorer {
             Edit::Undo => {
                 if let Some(old) = self.history.pop() {
                     self.question = old;
-                    self.sort = None;
+                    self.sort = Some(DEFAULT_SORT);
                     self.expanded = None;
                     if (self.question.view, self.question.active_unit().map(|u| u.id.clone()))
                         != before_subject
@@ -1167,7 +1194,7 @@ impl Explorer {
             self.item_filter = ItemType::All;
         }
         if q != self.question {
-            self.sort = None;
+            self.sort = Some(DEFAULT_SORT);
             self.expanded = None;
             if self.history.len() == 40 {
                 self.history.remove(0);
@@ -1201,7 +1228,7 @@ impl Explorer {
         }
         if self.current.as_ref() != Some(&self.question) {
             let q = self.question.clone();
-            self.sort = None;
+            self.sort = Some(DEFAULT_SORT);
             self.stop();
             let key = q.request(true).params;
             if self.suggestion_key.as_ref() != Some(&key) {
@@ -1486,6 +1513,15 @@ pub(super) fn frequency_bar(games: u64, peak: u64) -> f64 {
     }
 }
 
+/// Icons of a build row: held items are shown static, the rest add one item each.
+/// Mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`.
+pub(super) fn build_row_ids(ids: &[String], held: &[String]) -> Vec<(String, bool)> {
+    held.iter()
+        .map(|id| (id.clone(), true))
+        .chain(ids.iter().map(|id| (id.clone(), false)))
+        .collect()
+}
+
 /// Top units by games from the current question's unit rows, skipping units already used.
 /// Mirrors `suggestedFilters` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn suggested_filters(
@@ -1539,11 +1575,9 @@ pub(super) fn sort_rows(rows: &mut [&Entry], sort: Sort) {
         SortColumn::Frequency => Some(row.games as f64),
     };
     rows.sort_by(|a, b| {
-        // Keep small samples below the ranked rates, as in sortRows/inlineRows in explorerStats.ts.
-        if matches!(sort.column, SortColumn::Top4 | SortColumn::Win) {
-            let confidence = (a.verdict == Verdict::Thin).cmp(&(b.verdict == Verdict::Thin));
-            if !confidence.is_eq() { return confidence; }
-        }
+        // Keep small samples below the ranked rates for every column, as in sortRows in explorerStats.ts.
+        let confidence = (a.verdict == Verdict::Thin).cmp(&(b.verdict == Verdict::Thin));
+        if !confidence.is_eq() { return confidence; }
         let primary = match (value(a), value(b)) {
             (Some(x), Some(y)) => if sort.ascending { x.total_cmp(&y) } else { y.total_cmp(&x) },
             (Some(_), None) => std::cmp::Ordering::Less,
@@ -1875,12 +1909,6 @@ where
     (choices.len() > 1).then_some(choices)
 }
 
-/// Low-sample rows stay inline when a group other than All is picked.
-/// Mirrors `inlineRows` in `src/full-app/tft/explorerStats.ts`.
-pub(super) fn inline_thin(kind: ItemType) -> bool {
-    kind != ItemType::All
-}
-
 /// Buttons for the item type filter: All plus each present group, or None when only one group is present.
 /// Mirrors `itemTypeChoices` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn item_type_choices<'a>(
@@ -2174,16 +2202,7 @@ pub(super) fn fixture(q: &Question) -> Report {
             r.path,
             r.params
                 .iter()
-                .map(|(k, v)| {
-                    if k == "rank" {
-                        // The web fixture records rank codes in alphabetical order.
-                        let mut ranks: Vec<_> = v.split(',').collect();
-                        ranks.sort_unstable();
-                        format!("{k}={}", ranks.join(","))
-                    } else {
-                        format!("{k}={v}")
-                    }
-                })
+                .map(|(k, v)| format!("{k}={v}"))
                 .collect::<Vec<_>>()
                 .join("&")
         );
@@ -2385,24 +2404,25 @@ fn units_view_lists_board_units_not_only_item_holders() {
 #[test]
 fn date_window_intersects_the_selected_patch() {
     let mut s = Explorer::default();
-    let now = 200 * 3600;
-    assert_eq!(s.date_label(now), "Date");
-    s.patches = vec![
-        PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 28 * 3600) },
-        PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 100 * 3600) },
-    ];
-    for (days, current, previous) in [
-        (1, "Date", "Date · No overlap"),
-        (3, "Date · Full patch (28h)", "Date · 44h on patch"),
-        (7, "Date · Full patch (28h)", "Date · 72h on patch"),
-    ] {
-        s.edit(Edit::Days(days));
-        s.edit(Edit::Patch(None));
-        assert_eq!(s.date_label(now), current);
-        assert!(s.question.request(true).params.contains(&("days".into(), days.to_string())));
-        s.edit(Edit::Patch(Some(s.patches[1].clone())));
-        assert_eq!(s.date_label(now), previous);
-    }
+        let now = 200 * 3600;
+        assert_eq!((s.date_label(), s.date_note(now)), ("Date", None));
+        s.patches = vec![
+            PatchInfo { patch: "19.2".into(), b_patch: "b".into(), start: Some(now - 28 * 3600) },
+            PatchInfo { patch: "19.2".into(), b_patch: "".into(), start: Some(now - 100 * 3600) },
+        ];
+        for (days, current, previous) in [
+            (1, None, Some("No overlap")),
+            (3, Some("Full patch (28h)"), Some("44h on patch")),
+            (7, Some("Full patch (28h)"), Some("72h on patch")),
+        ] {
+            s.edit(Edit::Days(days));
+            s.edit(Edit::Patch(None));
+            assert_eq!(s.date_label(), "Date");
+            assert_eq!(s.date_note(now).as_deref(), current);
+            assert!(s.question.request(true).params.contains(&("days".into(), days.to_string())));
+            s.edit(Edit::Patch(Some(s.patches[1].clone())));
+            assert_eq!(s.date_note(now).as_deref(), previous);
+        }
 }
 
 #[test]
@@ -2711,7 +2731,50 @@ fn rank_and_days_params_and_session_memory() {
 
     // `ranks_used` formatting recognizes standard brackets and arbitrary lists.
     assert_eq!(format_ranks_used(Rank::GoldPlus.param()), "Gold+");
+    assert_eq!(format_ranks_used("CHALLENGER,GRANDMASTER,MASTER,DIAMOND"), "Diamond+");
     assert_eq!(format_ranks_used("MASTER,CHALLENGER"), "Master, Challenger");
+}
+
+#[test]
+fn build_rows_show_all_held_items_and_only_missing_items_are_clickable() {
+    let ids = vec!["A".to_owned(), "B".to_owned()];
+    let held = vec!["X".to_owned(), "Y".to_owned()];
+    assert_eq!(
+        build_row_ids(&ids, &held),
+        vec![
+            ("X".to_owned(), true),
+            ("Y".to_owned(), true),
+            ("A".to_owned(), false),
+            ("B".to_owned(), false),
+        ]
+    );
+}
+
+#[test]
+fn rank_presets_match_the_app_request_params() {
+    assert_eq!(Rank::default(), Rank::DiamondPlus);
+    assert_eq!(
+        Rank::ALL.map(Rank::label),
+        ["All ranks", "Gold+", "Platinum+", "Emerald+", "Diamond+", "Master+", "Challenger"]
+    );
+    let expected = [
+        (Rank::All, None),
+        (Rank::GoldPlus, Some("GOLD,PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::PlatinumPlus, Some("PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::EmeraldPlus, Some("EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::DiamondPlus, Some("DIAMOND,MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::MasterPlus, Some("MASTER,GRANDMASTER,CHALLENGER")),
+        (Rank::Challenger, Some("CHALLENGER")),
+    ];
+    for (rank, param) in expected {
+        let mut s = Explorer::default();
+        s.edit(Edit::Rank(rank));
+        let params = s.question.request(true).params;
+        assert_eq!(
+            params.iter().find(|(key, _)| key == "rank").map(|(_, value)| value.as_str()),
+            param
+        );
+    }
 }
 
 #[test]
@@ -2820,7 +2883,9 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
 
     let mut exp = Explorer::default();
     exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    assert_eq!(exp.sort, None);
+    let mut exp = Explorer::default();
+    exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    assert_eq!(exp.sort, Some(Sort { column: SortColumn::Frequency, ascending: false }));
 
     // Change: most negative delta first, thin/blank always last; second click flips.
     exp.edit(Edit::Sort(SortColumn::Change));
@@ -2833,7 +2898,7 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     // Avg Place: lowest avg placement first; second click flips.
     exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert_eq!(exp.sort, Some(Sort { column: SortColumn::AvgPlace, ascending: true }));
-    assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "best_change", "mid", "worst"]);
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["best_change", "mid", "worst", "thin"]);
     exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "mid", "best_change", "thin"]);
 
@@ -2851,19 +2916,19 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     assert_eq!(exp.sort, Some(Sort { column: SortColumn::Frequency, ascending: false }));
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["worst", "best_change", "mid", "thin"]);
     exp.edit(Edit::Sort(SortColumn::Frequency));
-    assert_eq!(sorted_ids(exp.sort.unwrap()), ["thin", "mid", "best_change", "worst"]);
+    assert_eq!(sorted_ids(exp.sort.unwrap()), ["mid", "best_change", "worst", "thin"]);
 
     // Changing the query resets sort back to default.
     exp.edit(Edit::Stars(0, 3));
-    assert_eq!(exp.sort, None);
+    assert_eq!(exp.sort, Some(DEFAULT_SORT));
     exp.edit(Edit::Sort(SortColumn::Frequency));
     assert!(exp.sort.is_some());
     exp.edit(Edit::View(View::Builds));
-    assert_eq!(exp.sort, None);
+    assert_eq!(exp.sort, Some(DEFAULT_SORT));
     exp.edit(Edit::Sort(SortColumn::AvgPlace));
     assert!(exp.sort.is_some());
     exp.edit(Edit::Undo);
-    assert_eq!(exp.sort, None);
+    assert_eq!(exp.sort, Some(DEFAULT_SORT));
 }
 
 #[test]
@@ -3062,8 +3127,6 @@ fn item_type_filter_groups_rows_and_resets_with_subject() {
         item_type_choices([artifact, "DA_Component_BFSword"], &catalog),
         None
     );
-    assert!(!inline_thin(ItemType::All));
-    assert!(inline_thin(ItemType::Artifacts));
 
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("a".into(), Some(2)));

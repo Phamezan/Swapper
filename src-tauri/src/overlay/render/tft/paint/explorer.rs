@@ -647,13 +647,11 @@ impl Canvas<'_> {
             || s.patches.first().map_or("Current".to_owned(), |p| format!("{}{}", p.patch, p.b_patch)),
             |p| format!("{}{}", p.patch, p.b_patch),
         );
-        let now = s.result.as_ref().and_then(|r| r.as_ref().ok()).map(|r| r.fetched_at as i64)
-            .filter(|&t| t > 0).unwrap_or_else(|| chrono::Utc::now().timestamp());
-        let date = s.date_label(now);
+        let date = s.date_label();
         let cells = [
             ("Rank", q.rank.label().to_owned(), Explore(Edit::Pick(Picker::Filter)), s.picker == Some(Picker::Filter), true),
             ("Patch", patch, Explore(Edit::Pick(Picker::Patch)), s.picker == Some(Picker::Patch), false),
-            (date.as_str(), if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
+            (date, if q.days == 1 { "1 day".into() } else { format!("{} days", q.days) }, Explore(Edit::Pick(Picker::Days)), s.picker == Some(Picker::Days), false),
         ];
         let outer_w = width - 2 * LEFT_X;
         self.fill([LEFT_X, y + HEADER_H, outer_w, 1], LINE)?;
@@ -892,15 +890,14 @@ impl Canvas<'_> {
                     .patches
                     .first()
                     .map(|patch| format!("{}{}", patch.patch, patch.b_patch));
-                let current_label = current
-                    .map_or_else(|| "Current".to_owned(), |label| format!("Current · {label}"));
+                let current_label = current.unwrap_or_else(|| "Current".to_owned());
                 rows.push(FlyoutRow {
                     icon: None,
                     label: current_label,
                     action: Explore(Edit::Patch(None)),
                     selected: q.patch.is_none(),
                 });
-                for patch in s.patches.iter().skip(1) {
+                for patch in s.patches.iter().skip(1).take(1) {
                     rows.push(FlyoutRow {
                         icon: None,
                         label: format!("{}{}", patch.patch, patch.b_patch),
@@ -1073,6 +1070,7 @@ impl Canvas<'_> {
         let report = p.stats.result.as_ref().and_then(|r| r.as_ref().ok());
         let active_unit = q.active_unit();
         let active_full = active_unit.is_none_or(|u| u.items.len() >= stats::MAX_ITEMS);
+        let held: &[String] = active_unit.map(|u| u.items.as_slice()).unwrap_or(&[]);
         // An item with no unit: Holders takes the place of the unit's two tabs, as in the React explorer.
         let tabs: &[(View, &str, i32)] = if q.has_holders() {
             &[
@@ -1146,6 +1144,7 @@ impl Canvas<'_> {
                         )
                     }
                     View::Levels => matches_query(&format!("Level {}", row.at.unwrap_or(0)), query),
+                    View::Builds => row.ids.iter().chain(held.iter()).any(|id| matches_query(name(p, id), query)),
                     _ => row.ids.iter().any(|id| matches_query(name(p, id), query)),
                 }),
             p.stats.min_games,
@@ -1153,7 +1152,6 @@ impl Canvas<'_> {
         // Item family filter: all five chips on a unit's Items and Builds views.
         // Rows are counted after row search and Min games, one count per row.
         // Mirrors `resultFamilyChoices` / `buildMatchesItemType` in `src/full-app/tft/explorerQuery.ts`.
-        let held: &[String] = active_unit.map(|u| u.items.as_slice()).unwrap_or(&[]);
         let item_choices = (matches!(q.view, View::Items | View::Builds) && active_unit.is_some())
             .then(|| {
                 let present = if q.view == View::Builds {
@@ -1248,7 +1246,6 @@ impl Canvas<'_> {
         }
         y += 36;
         let view_bottom = self.height - 6;
-        let inline_thin = stats::inline_thin(selected_type);
         let peak = list.iter().map(|row| row.games).max().unwrap_or(0);
         let expanded = p.stats.expanded.as_deref();
         let heights: Vec<i32> = list.iter().map(|row| stats::row_height(row, expanded)).collect();
@@ -1264,7 +1261,7 @@ impl Canvas<'_> {
                         Verdict::Worse => stats::WORSE_COLOR,
                         Verdict::Thin => MUTED,
                     };
-                    this.stat_row(row_y, *row, color, inline_thin, peak, r.games)?;
+                    this.stat_row(row_y, *row, color, peak, r.games)?;
                 }
                 row_y += *height;
             }
@@ -1458,7 +1455,7 @@ impl Canvas<'_> {
         self.button([RIGHT_X + RIGHT_W / 2 - 32, top+174, 64, 28], "Retry", Explore(Edit::Retry), false)
     }
 
-    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, mark_low_sample: bool, peak: u64, total_games: u64) -> Result<i32, String> {
+    fn stat_row(&mut self, y: i32, row: &Entry, color: u32, peak: u64, total_games: u64) -> Result<i32, String> {
         let p = self.panel;
         let q = &p.stats.question;
         let id = &row.ids[0];
@@ -1510,9 +1507,7 @@ impl Canvas<'_> {
         let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
         if view == View::Builds {
             if let Some(u) = q.active_unit() {
-                if u.items.len() == 1 {
-                    ids.insert(0, (u.items[0].clone(), true));
-                }
+                ids = stats::build_row_ids(&row.ids, &u.items);
             }
         }
         let row_left = if view == View::Builds && ids.len() > 1 {
@@ -1551,7 +1546,7 @@ impl Canvas<'_> {
                 }
             }
         }
-        if ids.len() == 1 {
+        if ids.len() == 1 && view != View::Builds {
             let title = if trait_row {
                 let at = row.at.unwrap_or(1);
                 let label = p.catalog.as_ref().map_or_else(|| format!("Tier {at}"), |c| stats::breakpoint_label(c, id, at));
@@ -1567,7 +1562,7 @@ impl Canvas<'_> {
             };
             // Low-sample names keep their normal contrast; only confidence colour is dropped.
             let text_color = if unit { self.cost(id) } else { INK };
-            let low_sample = thin && mark_low_sample && view == View::Items;
+            let low_sample = thin;
             let secondary = if unit && !can_add_unit {
                 Some("5/5 units")
             } else if low_sample {

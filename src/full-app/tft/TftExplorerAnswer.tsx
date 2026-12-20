@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ban, ChevronDown, Info, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "../ui/States";
@@ -86,7 +86,7 @@ export function Compare({ question, now, before, assets, onOpen }: {
     // From the current question's side: "better" means the change helped.
     const change = compare(now, saved.places);
     return <li key={saved.key}>
-      <span className="xp-compare-kind">{saved.patch ? `${saved.patch} ·` : "Previous"}</span>
+      <span className="xp-compare-kind">Previous</span>
       <Tooltip label={saved.patch ? `Go back to this question (patch ${saved.patch})` : "Go back to this question"}><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
@@ -110,7 +110,7 @@ const COLUMNS: Column[] = [
 ];
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
 
-function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean }) {
+function Subject({ row, answer, assets, held, onChange, disabled, low }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean; low?: boolean }) {
   const { question, view, subject } = answer;
   if (row.kind === "build") {
     const left = [...held];
@@ -143,12 +143,13 @@ function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSu
         <TraitHex tone={breakpointTone(assets.trait_colors[id]?.[at - 1], at - 1)} className="xp-trait-hex">
           <Art id={id} asset={assets.traits[id]} />
         </TraitHex>
-        <span className="xp-name">{label}</span>
+        <span className={`xp-name${low ? " has-note" : ""}`}><span>{label}</span>{low && <small>Low sample</small>}</span>
       </button>
     </CardTip>;
   }
   if (row.kind === "level") return <button type="button" className="xp-subject" aria-label={`Only level ${row.at} boards`} disabled={disabled} onClick={() => onChange(putTerm(question, levelTerm(row.at)))}>
-    <span className="xp-item"><img src={STYLE_ICONS.boost} alt="" /></span><span className="xp-name">Level {row.at}</span></button>;
+    <span className="xp-item"><img src={STYLE_ICONS.boost} alt="" /></span>
+    <span className={`xp-name${low ? " has-note" : ""}`}><span>Level {row.at}</span>{low && <small>Low sample</small>}</span></button>;
   const table = row.kind === "unit" ? assets.champions : assets.items;
   const name = assetName(row.id, table[row.id]);
   const before = view === "holders" && row.kind === "unit"
@@ -166,10 +167,11 @@ function Subject({ row, answer, assets, held, onChange, disabled }: { row: RowSu
     : view === "holders" ? fullHolder ? `${name} already holds ${SLOTS} items` : `${name} holding it`
       : `Boards with ${name}`;
   const cost = row.kind === "unit" ? assets.champion_costs[row.id] : undefined;
+  const title = row.copy === 2 ? `2nd ${name}` : row.copy === 3 ? `3rd ${name}` : name;
   return <CardTip label={label} card={cardFor(row.kind, row.id, assets)}>
     <button type="button" className="xp-subject" aria-label={label} disabled={disabled || fullHolder} onClick={act}>
       <span className="xp-item" data-cost={cost}><Art id={row.id} asset={table[row.id]} /></span>
-      <span className="xp-name" data-cost={cost}>{name}{row.copy > 1 && <small>copy {row.copy}</small>}</span>
+      <span className={`xp-name${low ? " has-note" : ""}`} data-cost={cost}><span>{title}</span>{low && <small>Low sample</small>}</span>
     </button>
   </CardTip>;
 }
@@ -202,10 +204,10 @@ export function ItemFamilyChips({ choices, value, onChange, assets }: {
     buttons[next].focus();
   };
   return <div className="xp-types" role="group" aria-label="Item family" onKeyDown={onKeyDown}>
-    {choices.map(({ key, count: total }) => {
+    {choices.map(({ key }) => {
       const label = key === "All" ? "All" : key;
       const art = familyArt(key, assets);
-      const tip = key === "All" ? `All items · ${total}` : `${label} · ${total}`;
+      const tip = key === "All" ? "All items" : label;
       return <Tooltip key={key} label={key === "All" ? undefined : tip}>
         <button type="button" className="xp-family" tabIndex={value === key ? 0 : -1} aria-pressed={value === key} aria-label={tip} onClick={() => onChange(key)}>
           {art && <img className={art.round ? "is-round" : undefined} src={art.src} alt={art.alt} draggable={false} />}
@@ -224,6 +226,12 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   const [sort, setSort] = useState<Sort>({ key: "share", ascending: false });
   const [all, setAll] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
+  useEffect(() => {
+    // Mirrors Explorer::edit in src-tauri/src/overlay/render/tft/stats.rs: a new question resets sort, paging and the open row.
+    setSort({ key: "share", ascending: false });
+    setAll(false);
+    setOpenRow(null);
+  }, [answer.question]);
   const rows = useMemo(() => answer.rows.flatMap((row): Row[] => {
     const parsed = rowSubject(view, row.key);
     if (parsed?.kind === "trait" && isOwnTrait(parsed.id, assets)) return [];
@@ -285,7 +293,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
       : undefined;
     return <Fragment key={row.key}>
       <tr data-tone={low ? "low" : undefined}>
-        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
+        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} low={low} /></th>
         <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
         <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signed(delta)}</td>
         <td className="is-top4">{percent(stats.top4)}</td>

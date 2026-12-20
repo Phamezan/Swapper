@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  allowsExclusion, changeExclusionHolder, dateLabel, exclusionFor, ladderTerm,
-  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, DEFAULT_RANKS, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
-  RANK_TIERS, rankKey, rankLabel, rankParam, rankSelection, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
+  allowsExclusion, changeExclusionHolder, dateNote, DEFAULT_RANK, exclusionFor, ladderTerm,
+  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -15,22 +15,31 @@ const JUGGERNAUT = "DA_Juggernaut19";
 const conditions = question => questionParams(question).slice(2).map(pair => pair.join("="));
 const ask = (...terms) => ({ ...emptyQuestion, terms });
 
-test("a question defaults to the last three days in Platinum and up", () => {
-  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"]]);
-  assert.equal(questionParams({ ...emptyQuestion, rank: "CHALLENGER", days: 1 }).map(pair => pair[1]).join(" "), "1 CHALLENGER");
+test("a question defaults to the last three days in Diamond and up", () => {
+  assert.equal(DEFAULT_RANK, "diamond_plus");
+  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER"]]);
+  assert.equal(questionParams({ ...emptyQuestion, rank: "challenger", days: 1 }).map(pair => pair[1]).join(" "), "1 CHALLENGER");
 });
 
-test("ranks are sent as MetaTFT's sorted list, or omitted for ALL ranks", () => {
-  const goldDiamond = rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]);
-  assert.equal(goldDiamond, "DIAMOND,EMERALD,GOLD,PLATINUM");
-  assert.deepEqual(questionParams({ ...emptyQuestion, rank: goldDiamond }), [["days", "3"], ["rank", "DIAMOND,EMERALD,GOLD,PLATINUM"]]);
-  assert.equal(rankParam(rankKey(["RANKUNKNOWN", "GOLD"])), "GOLD,RANKUNKNOWN");
-  assert.deepEqual(questionParams({ ...emptyQuestion, rank: "all" }), [["days", "3"]]);
-  assert.deepEqual(questionParams({ ...emptyQuestion, rank: rankKey([...RANK_TIERS]) }), [["days", "3"]]);
-  assert.equal(rankKey([]), "all");
-  assert.equal(rankKey([...RANK_TIERS]), "all");
-  assert.deepEqual(rankSelection("all"), [...RANK_TIERS]);
-  assert.deepEqual(rankSelection(rankKey(["GOLD", "DIAMOND"])), ["GOLD", "DIAMOND"]);
+test("rank presets send the same request params as the overlay, and All omits rank", () => {
+  const expected = [
+    ["all", null],
+    ["gold_plus", "GOLD,PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER"],
+    ["platinum_plus", "PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER"],
+    ["emerald_plus", "EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER"],
+    ["diamond_plus", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER"],
+    ["master_plus", "MASTER,GRANDMASTER,CHALLENGER"],
+    ["challenger", "CHALLENGER"],
+  ];
+  assert.deepEqual(RANK_PRESETS.map(preset => preset.value), expected.map(([value]) => value));
+  assert.deepEqual(RANK_PRESETS.map(preset => preset.label), ["All ranks", "Gold+", "Platinum+", "Emerald+", "Diamond+", "Master+", "Challenger"]);
+  for (const [value, param] of expected) {
+    assert.equal(rankParam(value), param);
+    const params = questionParams({ ...emptyQuestion, rank: value });
+    assert.deepEqual(params, param ? [["days", "3"], ["rank", param]] : [["days", "3"]]);
+  }
+  assert.deepEqual(rankCodes("diamond_plus"), ["DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]);
+  assert.deepEqual(rankCodes("all"), ["RANKUNKNOWN", "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]);
 });
 
 test("a previous patch asks with MetaTFT's patch and b_patch pair", () => {
@@ -39,10 +48,10 @@ test("a previous patch asks with MetaTFT's patch and b_patch pair", () => {
   assert.equal(patchLabel(previous.patch), "19.1c");
   assert.deepEqual(patchParams(previous.patch), [["patch", "19.1"], ["b_patch", "c"]]);
   assert.deepEqual(questionParams(previous), [
-    ["patch", "19.1"], ["b_patch", "c"], ["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"],
+    ["patch", "19.1"], ["b_patch", "c"], ["days", "3"], ["rank", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER"],
   ]);
   assert.deepEqual(patchParams(PATCH_CURRENT), []);
-  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM"]]);
+  assert.deepEqual(questionParams(emptyQuestion), [["days", "3"], ["rank", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER"]]);
 });
 
 test("date windows have distinct keys even when they cover the same patch", () => {
@@ -50,11 +59,11 @@ test("date windows have distinct keys even when they cover the same patch", () =
   const patches = [{ patch: "19.2", b_patch: "b", start: now - 28 * hour }, { patch: "19.2", b_patch: "", start: now - 100 * hour }];
   const questions = [1, 3, 7].map(days => ({ ...emptyQuestion, days }));
   assert.equal(new Set(questions.map(q => requestKey(totalRequest(q)))).size, 3);
-  assert.deepEqual(questions.map(q => dateLabel(patches, q, now)), ["Date", "Date · Full patch (28h)", "Date · Full patch (28h)"]);
-  assert.deepEqual(questions.map(q => dateLabel(patches, { ...q, patch: "19.2_" }, now)),
-    ["Date · No overlap", "Date · 44h on patch", "Date · 72h on patch"]);
-  assert.equal(dateLabel([{ patch: "19.2", b_patch: "" }], emptyQuestion, now), "Date");
-  assert.equal(dateLabel(patches, emptyQuestion, patches[0].start + 90), "Date · Full patch (<1h)");
+  assert.deepEqual(questions.map(q => dateNote(patches, q, now)), ["", "Full patch (28h)", "Full patch (28h)"]);
+  assert.deepEqual(questions.map(q => dateNote(patches, { ...q, patch: "19.2_" }, now)),
+    ["No overlap", "44h on patch", "72h on patch"]);
+  assert.equal(dateNote([{ patch: "19.2", b_patch: "" }], emptyQuestion, now), "");
+  assert.equal(dateNote(patches, emptyQuestion, patches[0].start + 90), "Full patch (<1h)");
 });
 
 test("rank counts follow the selected patch and days", () => {
@@ -63,13 +72,13 @@ test("rank counts follow the selected patch and days", () => {
   assert.equal(requestKey(request), "rank?patch=19.1&b_patch=c&days=7");
 });
 
-test("rank labels are plain words with ranges and All ranks", () => {
-  assert.equal(rankLabel(rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"])), "Gold–Diamond");
-  assert.equal(rankLabel(rankKey(DEFAULT_RANKS)), "Platinum–Challenger");
+test("rank labels are the preset words or the raw list", () => {
+  assert.equal(rankLabel("diamond_plus"), "Diamond+");
   assert.equal(rankLabel("all"), "All ranks");
   assert.equal(rankLabel(""), "All ranks");
-  assert.equal(rankLabel(rankKey(["GOLD", "EMERALD"])), "Gold, Emerald");
-  assert.equal(rankLabel(rankKey(["RANKUNKNOWN", "IRON", "BRONZE"])), "Unknown–Bronze");
+  assert.equal(rankLabel("DIAMOND,MASTER,GRANDMASTER,CHALLENGER"), "Diamond+");
+  assert.equal(rankLabel("MASTER,GRANDMASTER,CHALLENGER"), "Master+");
+  assert.equal(rankLabel("GOLD,EMERALD"), "Gold, Emerald");
 });
 
 test("a 2-star Kayle with Guinsoo's asks for three items on her and that one in hand", () => {
@@ -258,7 +267,7 @@ test("every captured row reads as something the catalog knows", () => {
 });
 
 test("the previous-patch Draven 3-star fixture is filtered, not the whole patch", () => {
-  const rank = rankKey(["GOLD", "PLATINUM", "EMERALD", "DIAMOND"]);
+  const rank = "platinum_plus";
   const patch = patchKey({ patch: "19.1", b_patch: "c" });
   const question = {
     ...emptyQuestion, terms: [unitTerm("DA_Draven19", { stars: { at: 3, up: false } })], rank, patch,
