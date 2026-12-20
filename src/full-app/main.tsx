@@ -13,8 +13,7 @@ import { isGameFoundPhase } from "./ui/dashboardEmptyModel";
 import { formatPatchDate } from "./PatchNotesModel";
 import { startOnlineRetry } from "../lib/retry";
 import { queryClient } from "../lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { useRetry } from "../lib/retryReact";
+import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TitleBar } from "./TitleBar";
 import { locationTrail } from './locationTrail';
 import { useInGame } from "./LiveGameData";
@@ -258,7 +257,68 @@ function App() {
     go(target.page, target.game);
   };
 
-  const [view, setView] = useState<DashboardView | null>(null);
+  const appQueryClient = useQueryClient();
+  const tauri = isTauri();
+  // Event listeners mount before the event-driven queries so the first fetch cannot miss an event.
+  const [listenersReady, setListenersReady] = useState(!tauri);
+  const stateQuery = useQuery({
+    queryKey: ["get_state"],
+    queryFn: () => invoke<AppState>("get_state"),
+    enabled: tauri && listenersReady,
+    staleTime: 0,
+  });
+  // The snapshot is refreshed by client health, phase changes, focus and game end events.
+  const snapshotQuery = useQuery({
+    queryKey: ["dashboard_snapshot", stateQuery.data?.activeId ?? null],
+    queryFn: () => invoke<DashboardView>("dashboard_snapshot"),
+    enabled: tauri && listenersReady && Boolean(stateQuery.data?.activeId) && Boolean(stateQuery.data?.accounts.some(account => account.id === stateQuery.data?.activeId)) && stateQuery.data?.isSwitching !== true,
+    staleTime: 0,
+  });
+  const healthQuery = useQuery({
+    queryKey: ["client_health"],
+    queryFn: () => invoke<string>("client_health"),
+    enabled: tauri && listenersReady,
+    staleTime: 0,
+  });
+  const runningQuery = useQuery({
+    queryKey: ["running_clients"],
+    queryFn: () => invoke<RunningClients>("running_clients"),
+    enabled: tauri && listenersReady,
+    staleTime: 0,
+  });
+  const championsQuery = useQuery({
+    queryKey: ["get_champion_list"],
+    queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
+    enabled: tauri,
+  });
+  const patchQuery = useQuery({
+    queryKey: ["get_current_patch"],
+    queryFn: () => invoke<string | null>("get_current_patch"),
+    enabled: tauri,
+  });
+  const accounts = stateQuery.data ?? null;
+  const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId) ?? null;
+  const region = activeAccount?.region ?? null;
+  const view = snapshotQuery.data ?? null;
+  const clientHealth = healthQuery.data ?? "ok";
+  const running = runningQuery.data ?? null;
+  const champions = championsQuery.data ?? [];
+  const patch = patchQuery.data ?? null;
+  const loading = tauri && (snapshotQuery.isPending || snapshotQuery.isFetching);
+  const [localError, setError] = useState("");
+  const [launchError, setLaunchError] = useState(false);
+  const error = (snapshotQuery.isError ? String(snapshotQuery.error) : "") || localError;
+  useEffect(() => {
+    if (!tauri) setError("Open Swapper from the tray to connect to League.");
+  }, [tauri]);
+  useEffect(() => {
+    if (!snapshotQuery.isSuccess) return;
+    setError("");
+    setLaunchError(false);
+  }, [snapshotQuery.isSuccess, snapshotQuery.dataUpdatedAt]);
+  useEffect(() => {
+    if (snapshotQuery.isError) setLaunchError(false);
+  }, [snapshotQuery.isError, snapshotQuery.errorUpdatedAt]);
   const signedIn = viewHasLiveIdentity(view) ? view?.snapshot?.summoner.riotId ?? null : null;
   const restartFn = useRef(() => {});
   const bridge = useMemo<FullAppBridge>(() => ({
@@ -288,51 +348,29 @@ function App() {
     },
   }), [request, go, signedIn, reorderAccounts, game]);
 
-  const [region, setRegion] = useState<string | null>(null);
-  const [accounts, setAccounts] = useState<AppState | null>(null);
   const [phase, setPhase] = useState("");
-  const [champions, setChampions] = useState<ChampionOption[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [launchError, setLaunchError] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [patch, setPatch] = useState<string | null>(null);
   const leagueNotesPatch = useUnreadPatch("newest_patch_notes", "pn-seen-patch", current === "Patch notes");
   const tftNotesPatch = useUnreadPatch("newest_tft_patch_notes", "pn-seen-tft-patch", current === "TFT Patch notes");
   // The switch flow reports no stages, only started / done / failed.
   const [switching, setSwitching] = useState<{ id: string; name: string; target?: DockTarget; restart: boolean } | null>(null);
   const activeIdRef = useRef<string | null>(null);
-  // Backend watch: League Client is closed, or runs but its API or window stopped answering.
-  const [clientHealth, setClientHealth] = useState("ok");
-  const healthRef = useRef("ok");
-  // Which Riot clients run: VALORANT and Riot Client have no health watch of their own.
-  const [running, setRunning] = useState<RunningClients | null>(null);
   const clientClosed = useRef<(target?: DockTarget) => boolean>(() => false);
   const freshness = dashboardFreshness(view, { clientHealth, error });
-  // League came up after a failed launch: the "didn't start" banner is stale.
-  useEffect(() => { if (clientHealth === "ok" && launchError) { setError(""); setLaunchError(false); } }, [clientHealth]);
-  const fetching = useRef(false);
-  const mounted = useRef(false);
-  const queued = useRef(false);
+  // League came up after a failed launch: the "didn't start" banner is stale only on a real transition to ok.
+  const previousHealth = useRef(clientHealth);
+  useEffect(() => {
+    const previous = previousHealth.current;
+    previousHealth.current = clientHealth;
+    if (previous !== "ok" && clientHealth === "ok" && launchError) { setError(""); setLaunchError(false); }
+  }, [clientHealth, launchError]);
   const lastPhase = useRef("");
-  const retryTick = useRetry();
-  async function refresh() {
-    if (!isTauri()) { setLoading(false); setError("Open Swapper from the tray to connect to League."); return; }
-    if (fetching.current) { queued.current = true; return; }
-    fetching.current = true; setLoading(true);
-    void invoke<AppState>("get_state").then(state => {
-      retryTick.settled();
-      if (mounted.current) { setAccounts(state); setRegion(state.accounts.find(a => a.id === state.activeId)?.region ?? null); }
-    }).catch(() => { retryTick.retry("get_state"); });
-    try { const next = await invoke<DashboardView>("dashboard_snapshot"); retryTick.settled(); if (mounted.current) { setView(next); setError(""); setLaunchError(false); } }
-    catch (reason) { retryTick.retry("dashboard_snapshot"); if (mounted.current) { setError(String(reason)); setLaunchError(false); } }
-    finally {
-      fetching.current = false;
-      if (mounted.current) { setLoading(false); if (queued.current) { queued.current = false; void refresh(); } }
-    }
+  function refresh() {
+    if (!tauri) { setError("Open Swapper from the tray to connect to League."); return; }
+    void appQueryClient.invalidateQueries({ queryKey: ["get_state"] });
+    void appQueryClient.invalidateQueries({ queryKey: ["dashboard_snapshot"] });
   }
   useEffect(() => {
-    mounted.current = true;
     const focusRefresh = () => { if (document.visibilityState === "visible") void refresh(); };
     window.addEventListener("focus", focusRefresh);
     const stop = isTauri() ? listen<{ phase: string }>("champ_select", ({ payload }) => {
@@ -354,22 +392,18 @@ function App() {
       listen<{ error: string }>("launch_failed", ({ payload }) => { setError(payload.error); setLaunchError(true); }),
     ]) : Promise.resolve([]);
     const health = isTauri() ? listen<string>("client_health", ({ payload }) => {
-      if (healthRef.current === payload) return;
-      healthRef.current = payload;
-      setClientHealth(payload);
+      if (appQueryClient.getQueryData<string>(["client_health"]) === payload) return;
+      appQueryClient.setQueryData(["client_health"], payload);
       void refresh();
     }) : Promise.resolve(() => {});
-    const runningClients = isTauri() ? listen<RunningClients>("running_clients", ({ payload }) => setRunning(payload)) : Promise.resolve(() => {});
+    const runningClients = isTauri() ? listen<RunningClients>("running_clients", ({ payload }) => appQueryClient.setQueryData(["running_clients"], payload)) : Promise.resolve(() => {});
     // A saved account's icon was refreshed: the picker shows it.
-    const accountsChanged = isTauri() ? listen("accounts_changed", () => { void invoke<AppState>("get_state").then(state => { if (mounted.current) setAccounts(state); }).catch(() => {}); }) : Promise.resolve(() => {});
-    if (isTauri()) void invoke<string>("client_health").then(state => { if (mounted.current) { healthRef.current = state; setClientHealth(state); } }).catch(() => {});
-    if (isTauri()) void invoke<RunningClients>("running_clients").then(state => { if (mounted.current) setRunning(state); }).catch(() => {});
-    if (isTauri()) void invoke<ChampionOption[]>("get_champion_list").then(list => { if (mounted.current) setChampions(list); }).catch(() => {});
-    if (isTauri()) void invoke<string | null>("get_current_patch").then(p => { if (mounted.current) setPatch(p); }).catch(() => {});
+    const accountsChanged = isTauri() ? listen("accounts_changed", () => { void appQueryClient.invalidateQueries({ queryKey: ["get_state"] }); }) : Promise.resolve(() => {});
+    let live = true;
+    void Promise.all([stop, navigate, switches, health, runningClients, accountsChanged]).then(() => { if (live) setListenersReady(true); });
     if (isTauri()) void invoke("window_ready").catch(() => {});
-    void refresh();
     return () => {
-      mounted.current = false;
+      live = false;
       window.removeEventListener("focus", focusRefresh);
       void navigate.then(unlisten => unlisten());
       void switches.then(stops => stops.forEach(unlisten => unlisten()));
@@ -379,12 +413,6 @@ function App() {
       void stop.then(unlisten => unlisten());
     };
   }, []);
-  const lastRetryTick = useRef(retryTick.tick);
-  useEffect(() => {
-    if (lastRetryTick.current === retryTick.tick) return;
-    lastRetryTick.current = retryTick.tick;
-    void refresh();
-  }, [retryTick.tick]);
   useEffect(() => {
     if (!freshness.historyPending || clientHealth !== "ok" || error || loading) return;
     const timer = window.setTimeout(() => void refresh(), LIVE_HISTORY_RETRY_MS);
@@ -423,6 +451,12 @@ function App() {
   useEffect(() => {
     if (ended && snapshot?.games.some(game => game.id === ended.id)) setEnded(null);
   }, [ended, snapshot]);
+  const accountIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = accountIdRef.current;
+    accountIdRef.current = accounts?.activeId ?? null;
+    if (previous !== null && previous !== accountIdRef.current && accountIdRef.current !== null) setEnded(null);
+  }, [accounts?.activeId]);
   useEffect(() => {
     const pending = afterGame.current;
     if (!pending?.id || (ended?.id !== pending.id && !snapshot?.games.some(game => game.id === pending.id))) return;
@@ -434,7 +468,6 @@ function App() {
   const selectedMatch = matchId == null ? null : visitedMatches.current.get(leaguePage) ?? snapshot?.games.find(game => game.id === matchId) ?? (ended?.id === matchId ? ended : undefined);
   const selectedMatchRegion = matchId == null ? null : visitedMatchRegions.current.get(leaguePage) ?? null;
   const headerMatch = selectedMatch && detailGame?.id === selectedMatch.id ? detailGame : selectedMatch;
-  const activeAccount = accounts?.accounts.find(account => account.id === accounts.activeId);
   const activeRiotId = activeAccount?.riotId?.toLowerCase();
   const activeRank = !switching && activeRiotId && snapshot?.summoner.riotId.toLowerCase() === activeRiotId ? rank : null;
   const cards = view?.cards;

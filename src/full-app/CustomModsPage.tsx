@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as browseForFile } from "@tauri-apps/plugin-dialog";
@@ -161,9 +162,9 @@ function Builtin({ name, hint, info, checked, onChange }: {
 
 export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkInstalling, onInstallLtk, koreanFont, onKoreanFont }: Props) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<"browse" | "library">("library");
-  const [view, setView] = useState<ModsView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [pendingEnable, setPendingEnable] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -178,25 +179,26 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [championId, setChampionId] = useState<number | null>(null);
-  const [allChampions, setAllChampions] = useState<ChampionOption[]>([]);
-  useEffect(() => {
-    if (native) void invoke<ChampionOption[]>("get_champion_list").then(setAllChampions).catch(() => {});
-  }, [native]);
+  const championsQuery = useQuery({
+    queryKey: ["get_champion_list"],
+    queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
+    enabled: native,
+  });
+  const allChampions = championsQuery.data ?? [];
   const [sort, setSort] = useState<BrowseSort>("trending");
   const [workingOnly, setWorkingOnly] = useState(true);
-  const [browse, setBrowse] = useState<RfList | null>(null);
-  const [browseError, setBrowseError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
-  const requestSeq = useRef(0);
 
-  const load = useCallback(() => {
-    if (!native) return;
-    invoke<ModsView>("mods_list").then(setView).catch((e) => setError(String(e)));
-  }, [native]);
+  const modsQuery = useQuery({
+    queryKey: ["mods_list"],
+    queryFn: () => invoke<ModsView>("mods_list"),
+    enabled: native,
+    staleTime: 0,
+  });
+  const view = modsQuery.data ?? null;
+  const error = actionError ?? (modsQuery.isError ? String(modsQuery.error) : null);
 
   useEffect(() => {
-    load();
     if (!native) return;
     const un = listen<string>("mods_conflict", ({ payload }) => {
       toast({ tone: "warn", title: `Another mod in the same slot was turned off (${payload}).` });
@@ -204,28 +206,33 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
     // Background or queued mod changes only refresh the list; apply results are
     // announced from the explicit command result the user triggered.
     const changed = listen("mods_changed", () => {
-      invoke<ModsView>("mods_list").then(setView).catch(() => undefined);
+      void queryClient.invalidateQueries({ queryKey: ["mods_list"] });
     });
     return () => { void un.then((f) => f()); void changed.then((f) => f()); };
-  }, [load, native]);
+  }, [native, queryClient, toast]);
 
-  const fetchBrowse = useCallback((page: number, append: boolean) => {
-    if (!native) return;
-    const seq = ++requestSeq.current;
-    setLoading(true);
-    invoke<RfList>("runeforge_list", browseArgs({ page, search, category, championId, sort }))
-      .then((next) => {
-        if (seq !== requestSeq.current) return;
-        setBrowseError(null);
-        setBrowse((prev) => (append && prev ? { ...next, mods: [...prev.mods, ...next.mods] } : next));
-      })
-      .catch(() => { if (seq === requestSeq.current) setBrowseError(UNREACHABLE); })
-      .finally(() => { if (seq === requestSeq.current) setLoading(false); });
-  }, [native, search, category, championId, sort]);
-
-  useEffect(() => {
-    if (tab === "browse") fetchBrowse(1, false);
-  }, [tab, fetchBrowse]);
+  const browseQuery = useInfiniteQuery({
+    queryKey: ["runeforge_list", search, category, championId, sort],
+    queryFn: ({ pageParam }) => invoke<RfList>("runeforge_list", browseArgs({ page: pageParam, search, category, championId, sort })),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((count, page) => count + page.mods.length, 0);
+      return last.mods.length > 0 && loaded < last.total ? pages.length + 1 : undefined;
+    },
+    placeholderData: (previous) => previous,
+    enabled: native && tab === "browse",
+  });
+  const pages = browseQuery.data?.pages ?? [];
+  const lastPage = pages[pages.length - 1];
+  const browse: RfList | null = lastPage ? { ...lastPage, mods: pages.flatMap((page) => page.mods), page: pages.length } : null;
+  const browseError = browseQuery.isError ? UNREACHABLE : null;
+  const loading = browseQuery.isFetching;
+  const retryBrowse = () => {
+    if (browseQuery.isFetching) return;
+    if (browseQuery.isFetchNextPageError) void browseQuery.fetchNextPage();
+    else if (browseQuery.isError) void browseQuery.refetch();
+    else if (browseQuery.hasNextPage) void browseQuery.fetchNextPage();
+  };
 
   const chooseLayout = (next: Layout) => {
     setLayout(next);
@@ -233,12 +240,13 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
   };
 
   const apply = (next: ModsView, done = "Mods updated.") => {
-    setView(next);
+    queryClient.setQueryData(["mods_list"], next);
+    void queryClient.invalidateQueries({ queryKey: ["mods_list"] });
     const waiting = changeNotice(next);
     toast(waiting ? { tone: "info", title: waiting } : { tone: "success", title: done });
   };
   const run = (cmd: string, args?: Record<string, unknown>) => {
-    setError(null);
+    setActionError(null);
     invoke<ModsView>(cmd, args).then((next) => apply(next)).catch((e) => toast({ tone: "error", title: String(e) }));
   };
   const setEnabled = (mod: LibraryMod, enabled: boolean) => run("mods_set_enabled", { id: mod.id, enabled });
@@ -280,7 +288,7 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
   };
 
   const install = (mod: RfMod) => {
-    setError(null);
+    setActionError(null);
     setInstallingId(mod.id);
     invoke<ModsView>("runeforge_install", { modId: mod.id, slug: mod.slug, releaseId: null })
       .then((next) => apply(next, "Mod installed."))
@@ -297,7 +305,7 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
   const libFiltered = libSearch.trim() !== "" || libCategory !== "" || libChampion !== "" || libTab !== "all";
 
   const shown = browse ? visibleMods(browse.mods, workingOnly) : [];
-  const hasMore = browse !== null && browse.mods.length < browse.total;
+  const hasMore = browse !== null && Boolean(browseQuery.hasNextPage);
 
   const libraryCard = (mod: LibraryMod) => (
     <ModCard
@@ -438,7 +446,10 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
                 </label>
               </div>
               {browseError && (
-                <Notice tone="error" action={<Button variant="outline" onClick={() => openLink("https://runeforge.dev/mods")}>Open RuneForge</Button>}>
+                <Notice tone="error" action={<>
+                  <Button variant="outline" onClick={() => openLink("https://runeforge.dev/mods")}>Open RuneForge</Button>
+                  {!browseQuery.isFetchNextPageError && <Button variant="outline" onClick={retryBrowse}>Retry</Button>}
+                </>}>
                   {browseError}
                 </Notice>
               )}
@@ -448,9 +459,9 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
               )}
               <ul className="cm-grid">{shown.map(browseCard)}</ul>
               {loading && browse && <p className="cm-loading" role="status">Loading…</p>}
-              {hasMore && !loading && (
+              {(hasMore || browseQuery.isFetchNextPageError) && !loading && (
                 <div className="cm-more">
-                  <Button variant="outline" onClick={() => browse && fetchBrowse(browse.page + 1, true)}>Load more</Button>
+                  <Button variant="outline" onClick={retryBrowse}>{browseQuery.isFetchNextPageError ? "Retry" : "Load more"}</Button>
                 </div>
               )}
             </section>
