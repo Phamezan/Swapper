@@ -11,8 +11,9 @@ import { Tooltip } from "./ui/Tooltip";
 /** `accent` tints the option (and the trigger while it is chosen), e.g. a rune tree's colour. `count` shows right-aligned in the menu only. */
 export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };
 const accented = (accent?: string) => accent ? { "--accent": accent } as CSSProperties : undefined;
-export function Picker({ label, value, selected, options, onChange, grid = false, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", closeOnSelect = true, hideChevron = false, triggerClassName, contentClassName, tooltip }: {
+export function Picker({ label, value, selected, options, onChange, grid = false, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", closeOnSelect = true, hideChevron = false, triggerClassName, contentClassName, tooltip, defaultValue }: {
   label: string; value?: string; selected?: readonly string[]; options: PickOption[]; onChange: (value: string) => void;
+  defaultValue?: string;
   grid?: boolean; searchable?: boolean;
   /** Enter in the search field picks the first visible enabled option. */
   selectFirstOnEnter?: boolean;
@@ -36,7 +37,9 @@ export function Picker({ label, value, selected, options, onChange, grid = false
   const selectedOption = value !== undefined ? options.find(option => option.value === value) : options.find(option => selected?.includes(option.value));
   const visible = options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()));
   const select = (optionValue: string) => { onChange(optionValue); if (closeOnSelect) setOpen(false); };
-  const applied = chosen.some(value => options.findIndex(option => option.value === value) > 0);
+  const applied = defaultValue !== undefined
+    ? chosen.some(value => value !== defaultValue)
+    : chosen.some(value => options.findIndex(option => option.value === value) > 0);
   const triggerButton = <Popover.Trigger className={`fa-picker${selectedOption?.accent ? " is-accented" : ""} ${triggerClassName ?? className}`.trim()} style={accented(selectedOption?.accent)} data-control="picker" data-selected={applied ? "true" : undefined} disabled={disabled} aria-label={ariaLabel ?? `${label}: ${selectedOption?.label ?? "Choose"}`}>
     {trigger ?? <>{selectedOption?.icon}<span>{selectedOption?.label ?? label}</span></>}{!hideChevron && <ChevronDown size={16} data-chevron />}
   </Popover.Trigger>;
@@ -165,5 +168,5 @@ function RankDock({ selectedIndex, onSelect }: { selectedIndex: number; onSelect
 
 export function ChampionPicker({ label, value, champions, onChange, allowClear = true }: { label: string; value: number; champions: ChampionOption[]; onChange: (value: number) => void; allowClear?: boolean }) {
   const items = champions.map(champion => ({ value: String(champion.id), label: champion.name, icon: <ChampionIcon id={champion.id} name={champion.name} mode="desktop" /> }));
-  return <Picker label={label} value={String(value)} onChange={value => onChange(Number(value))} searchable options={allowClear ? [{ value: "0", label }, ...items] : items} />;
+  return <Picker label={label} value={String(value)} defaultValue={allowClear ? "0" : undefined} onChange={value => onChange(Number(value))} searchable options={allowClear ? [{ value: "0", label }, ...items] : items} />;
 }

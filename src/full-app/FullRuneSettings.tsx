@@ -11,7 +11,7 @@ function FlashKeySetting({ disabled }: { disabled?: boolean }) {
   const [key, setKey] = useState<FlashKey | null>(null);
   useEffect(() => { void invoke<FlashKey>("get_flash_key").then(setKey).catch(() => setKey("keep")); }, []);
   return <div className="setting-row"><div className="setting-copy"><strong>Flash key</strong><p>Where recommended spells put Flash.</p></div>
-    <Picker label="Flash key" value={key ?? "keep"} disabled={disabled || key === null} onChange={value => void invoke<FlashKey>("set_flash_key", { key: value }).then(setKey).catch(() => {})}
+    <Picker label="Flash key" value={key ?? "keep"} defaultValue="keep" disabled={disabled || key === null} onChange={value => void invoke<FlashKey>("set_flash_key", { key: value }).then(setKey).catch(() => {})}
       options={[{ value: "keep", label: "Keep my key" }, { value: "d", label: "D" }, { value: "f", label: "F" }]} /></div>;
 }
 

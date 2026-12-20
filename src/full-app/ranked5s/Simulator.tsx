@@ -43,9 +43,9 @@ function Bar({ sim, onClose }: { sim: ReturnType<typeof useSimulator>; onClose: 
     <Button variant="outline" size="lg" disabled={phase !== "idle"} onClick={sim.start}>Start draft</Button>
     <Button variant="outline" size="lg" disabled={!!myTurn(sim.state) || phase === "final"} onClick={sim.skip}>Skip to my turn</Button>
     <Button variant="outline" size="lg" onClick={() => sim.restart()}>Restart</Button>
-    {picker({ label: "Your role", value: config.role, options: ROLE_CHOICES, onChange: role => change({ role: role as ScoutRole }) })}
-    {picker({ label: "You pick", value: String(config.seat), options: SEATS, onChange: seat => change({ seat: Number(seat) }) })}
-    {picker({ label: "Your team", value: config.firstPick ? "first" : "second", options: SIDES, onChange: side => change({ firstPick: side === "first" }) })}
+    {picker({ label: "Your role", value: config.role, defaultValue: START.role, options: ROLE_CHOICES, onChange: role => change({ role: role as ScoutRole }) })}
+    {picker({ label: "You pick", value: String(config.seat), defaultValue: String(START.seat), options: SEATS, onChange: seat => change({ seat: Number(seat) }) })}
+    {picker({ label: "Your team", value: config.firstPick ? "first" : "second", defaultValue: START.firstPick ? "first" : "second", options: SIDES, onChange: side => change({ firstPick: side === "first" }) })}
     <Button variant="outline" size="lg" onClick={onClose}>Close simulator</Button>
   </section>;
 }
