@@ -1,8 +1,8 @@
 import { Toast } from "radix-ui";
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "@/components/icons/lucide";
 import { ErrorIcon, InfoIcon, SuccessIcon, WarningIcon } from "./icons";
-import { TOAST_DURATION, pushToast, toastAutoDismisses, type ToastItem, type ToastTone } from "./toastQueue";
+import { TOAST_DURATION, pushToast, toastAutoDismisses, visibleToasts, type ToastItem, type ToastTone } from "./toastQueue";
 import "./toast.css";
 
 const icons = { info: InfoIcon, success: SuccessIcon, warn: WarningIcon, error: ErrorIcon };
@@ -25,15 +25,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<QueuedToast[]>([]);
   const nextId = useRef(1);
   const closing = useRef(new Set<number>());
+  const removeTimers = useRef(new Set<number>());
+
+  useEffect(() => () => {
+    for (const timer of removeTimers.current) window.clearTimeout(timer);
+    removeTimers.current.clear();
+  }, []);
 
   const dismiss = useCallback((id: number) => {
     if (closing.current.has(id)) return;
     closing.current.add(id);
     setToasts((list) => list.map((item) => (item.id === id ? { ...item, open: false } : item)));
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      removeTimers.current.delete(timer);
       closing.current.delete(id);
       setToasts((list) => list.filter((item) => item.id !== id));
     }, REMOVE_MS);
+    removeTimers.current.add(timer);
   }, []);
 
   const push = useCallback<PushToast>((input) => {
@@ -46,13 +54,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={push}>
       <Toast.Provider swipeDirection="right" duration={TOAST_DURATION} label="Swapper notifications">
         {children}
-        <Toast.Viewport className="toast-viewport" label="Notifications">
-          {toasts.map((item) => {
+        <Toast.Viewport className="toast-viewport">
+          {visibleToasts(toasts).map((item) => {
             const Icon = icons[item.tone];
             return (
               <Toast.Root
                 key={item.id}
                 className={`toast-root is-${item.tone}`}
+                type={item.tone === "error" ? "foreground" : "background"}
                 open={item.open}
                 duration={toastAutoDismisses(item.tone, Boolean(item.action)) ? TOAST_DURATION : Infinity}
                 onOpenChange={(open) => { if (!open) dismiss(item.id); }}
