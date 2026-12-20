@@ -412,10 +412,10 @@ impl SortColumn {
     pub fn tip(self) -> &'static str {
         match self {
             Self::AvgPlace => "Average finishing position. Lower is better.",
-            Self::Change => "Average place with this result minus the rest. Negative is better.",
+            Self::Change => "Average place with this result minus the rest. Negative is better. Both groups need 100 games.",
             Self::Top4 => "Share of games finishing first through fourth.",
             Self::Win => "Share of games finishing first.",
-            Self::Frequency => "Games and share of all games matching the question.",
+            Self::Frequency => "Games and share of matching games. Bars are relative to the most frequent result.",
         }
     }
 }

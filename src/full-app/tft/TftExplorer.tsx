@@ -391,7 +391,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
                         <img src={SOURCE_ICONS.MetaTFT} alt="" />MetaTFT{shownPatch ? ` · Patch ${shownPatch}` : ""}<ExternalLink size={12} aria-hidden />
                       </button>
                     </Tooltip>
-                    <span>Bars relative to the most frequent result</span>
                   </div>}
                 </div>}
             </>}

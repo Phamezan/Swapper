@@ -247,10 +247,8 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   const shown = inlineRows(solid, thin, all);
   const shownTotal = solid.length + thin.length;
   const maxGames = Math.max(1, ...filtered.map(row => row.stats.games));
-  const scale = plotScale(filtered.map(row => row.stats), total);
   const title = view === "holders" || (view === "items" && holder) ? "Unit & Item" : SUBJECT[view];
   const onSort = (key: SortKey) => setSort(current => toggleSort(current, key));
-  const lowShown = shown.some(row => row.stats.games < MIN_GAMES);
 
   const addRow = (row: Row) => {
     if (disabled) return;
@@ -262,7 +260,6 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   const line = (row: Row) => {
     const split = splitRow(row.places, answer.total);
     const stats = split?.with ?? row.stats;
-    const tone: Verdict = split?.verdict ?? "thin";
     const low = stats.games < MIN_GAMES;
     const delta = split?.delta ?? null;
     const deltaTone = low || delta == null ? undefined
@@ -287,7 +284,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
       ? `${assetName(subject, assets.items[subject])} is already on ${holderName}`
       : undefined;
     return <Fragment key={row.key}>
-      <tr data-verdict={tone} data-tone={low ? "low" : undefined}>
+      <tr data-tone={low ? "low" : undefined}>
         <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} /></th>
         <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
         <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signed(delta)}</td>
@@ -311,12 +308,15 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
       </tr>
       {open && <tr className="xp-detail-row" id={detailId}>
         <td colSpan={7}>
+          {/* Mirrors stat_row in src-tauri/src/overlay/render/tft/paint/explorer.rs. */}
           <div className="xp-detail">
-            <span className="xp-detail-range"><em>99% range</em><Range stats={stats} scale={scale} /></span>
-            {low && <small className="xp-detail-note">Low sample</small>}
+            <div className="xp-detail-range">
+              <span>99% range for avg place</span>
+              <strong>{place(stats.low)} – {place(stats.high)}{low && <small>Low sample</small>}</strong>
+            </div>
             <div className="xp-detail-actions">
               <Tooltip label={fullHolder ? `${holderName} already holds ${SLOTS} items` : subjectOfRow.kind === "build" ? `Add this build to ${assetName(subject, assets.champions[subject])}` : "Add this result as a filter"}>
-                <button type="button" className="xp-detail-act" disabled={disabled || fullHolder} onClick={() => addRow(row)}>
+                <button type="button" className="fa-primary xp-detail-act" disabled={disabled || fullHolder} onClick={() => addRow(row)}>
                   <Plus size={14} aria-hidden />Add filter
                 </button>
               </Tooltip>
@@ -340,7 +340,6 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
           <tbody>{shown.map(row => line(row))}</tbody>
           {!all && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={7}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
         </table>
-        {lowShown && <div className="xp-warning"><Info size={14} aria-hidden />Under {MIN_GAMES} games. Place Change is hidden for these rows.</div>}
       </div>}
   </>;
 }
@@ -357,25 +356,7 @@ function ExcludeButton({ next, label, blockedReason, question, onChange, disable
   const full = !canExclude(question);
   const blocked = disabled || full || blockedReason != null;
   return <Tooltip label={blockedReason ?? (blocked ? disabled ? "Loading the answer" : `Exclusions full (${MAX_EXCLUSIONS})` : label)}>
-    <button type="button" className="xp-detail-act" aria-label={label} title={blockedReason} aria-disabled={blocked || undefined} disabled={disabled}
+    <button type="button" className="fa-secondary xp-detail-act" aria-label={label} title={blockedReason} aria-disabled={blocked || undefined} disabled={disabled}
       onClick={() => { if (!full && !blockedReason) onChange(next); }}><Ban size={14} aria-hidden />Exclude</button>
-  </Tooltip>;
-}
-
-type Scale = { from: number; to: number; base: number };
-function plotScale(rows: Summary[], total: Summary): Scale {
-  const from = Math.min(total.avg, ...rows.map(row => row.low));
-  const to = Math.max(total.avg, ...rows.map(row => row.high));
-  return { from, to: Math.max(to, from + .2), base: total.avg };
-}
-
-function Range({ stats, scale }: { stats: Summary; scale: Scale }) {
-  const at = (value: number) => (value - scale.from) / (scale.to - scale.from);
-  return <Tooltip label={`Likely between ${place(stats.low)} and ${place(stats.high)}`}>
-    <div className="xp-range-wrap">
-      <span>{place(stats.low)}</span>
-      <div className="xp-range" style={{ "--low": at(stats.low), "--high": at(stats.high), "--avg": at(stats.avg), "--base": at(scale.base) } as CSSProperties}><i /><b /></div>
-      <span>{place(stats.high)}</span>
-    </div>
   </Tooltip>;
 }

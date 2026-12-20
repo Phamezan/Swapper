@@ -236,6 +236,23 @@ fn render_overlay_screenshots() {
         p.stats.result = Some(Ok(report));
         shot(&out, file, &mut r, &p, &mut input, game, false, false);
         assert_eq!(input.hits.iter().filter(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))).count(), 5);
+        if matches!(view, View::Items | View::Units) {
+            let (toggle, expand) = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::Expand(_)))).unwrap().clone();
+            p.act(expand.clone(), None, false);
+            shot(&out, &format!("{file}-expanded"), &mut r, &p, &mut input, game, false, false);
+            let details_y = toggle[1] - 4 + stats::ROW_HEIGHT + 8;
+            let controls: Vec<_> = input.hits.iter().filter(|(b, _)| b[1] == details_y && b[3] == 30).collect();
+            assert_eq!(controls.len(), 2);
+            assert!(controls.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Exclude(_)))));
+            assert!(controls.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::AddItems(..) | stats::Edit::AddUnit(..)))));
+            for ([x, y, w, h], action) in controls {
+                for px in [x + 2, x + w / 2, x + w - 3] {
+                    let i = input.hit_index(px, y + h / 2).unwrap();
+                    assert_eq!(&input.hits[i].1, action);
+                }
+            }
+            p.act(expand, None, false);
+        }
     }
     p.act(
         Action::Explore(stats::Edit::AddItems(

@@ -1259,13 +1259,7 @@ impl Canvas<'_> {
             }
         }
         y += 36;
-        let mut footer_lines = vec!["Frequency bars are relative to the most frequent result".to_owned()];
-        if list.iter().any(|row| row.verdict == Verdict::Thin) {
-            footer_lines.push(format!("Place Change is hidden under {} games", stats::THIN_FLOOR));
-        }
-        let footer_h = 10 + footer_lines.len() as i32 * 18;
-        let footer_top = self.height - footer_h - 2;
-        let view_bottom = footer_top - 4;
+        let view_bottom = self.height - 6;
         let inline_thin = stats::inline_thin(selected_type);
         let peak = list.iter().map(|row| row.games).max().unwrap_or(0);
         let expanded = p.stats.expanded.as_deref();
@@ -1288,10 +1282,6 @@ impl Canvas<'_> {
             }
             Ok(())
         })?;
-        self.fill([RIGHT_X + 2, footer_top, RIGHT_W - 4, 1], LINE)?;
-        for (i, line) in footer_lines.iter().enumerate() {
-            self.label([RIGHT_X + 13, footer_top + 6 + i as i32 * 18, RIGHT_W - 26, 16], line, 12, MUTED, false)?;
-        }
         if suggest_items {
             // Complete the row filter from these item results, never from the mixed catalog.
             let mut rows = Vec::new();
@@ -1527,9 +1517,6 @@ impl Canvas<'_> {
         };
         let exclude_action = exclusion.filter(|ex| can_exclude && q.allows_exclusion(ex))
             .map(|ex| Explore(Edit::Exclude(ex)));
-        if matches!(row.verdict, Verdict::Better | Verdict::Worse) {
-            self.fill([RIGHT_X + 5, y + 7, 2, 24], color)?;
-        }
         // Build rows show held items as static icons; each other icon adds only that item
         // (mirrors the build row in `src/full-app/tft/TftExplorerAnswer.tsx`).
         let mut ids: Vec<(String, bool)> = row.ids.iter().map(|id| (id.clone(), false)).collect();
@@ -1646,23 +1633,31 @@ impl Canvas<'_> {
         if !expanded {
             return Ok(stats::ROW_HEIGHT);
         }
-        let sy = y + 38;
-        self.fill([RIGHT_X + 25, sy + 3, 2, 44], LINE_3)?;
-        self.label([RIGHT_X + 44, sy + 6, 180, 16], "99% range", 12, MUTED, false)?;
-        self.label([RIGHT_X + 44, sy + 22, 180, 24], &format!("{:.2} - {:.2}", row.low, row.high), 14, INK, false)?;
+        // Mirrors AnswerRows in src/full-app/tft/TftExplorerAnswer.tsx.
+        let sy = y + stats::ROW_HEIGHT;
+        let left = RIGHT_X + 48;
+        self.label([left, sy + 4, 196, 16], "99% range for avg place", 12, MUTED, false)?;
+        self.text([left, sy + 22, 96, 20], &format!("{:.2} – {:.2}", row.low, row.high), 15, true, INK, false)?;
         if thin {
-            self.label([RIGHT_X + 180, sy + 16, 110, 28], "Low sample", 12, GOLD, false)?;
+            self.label([left + 98, sy + 22, 88, 20], "Low sample", 12, GOLD, false)?;
         }
-        let add_b = [RIGHT_X + 310, sy + 16, 86, 28];
-        let add_hot = self.hit(add_b, Explore(edit.clone()));
-        if add_hot { self.pane(add_b, 4, HOVER, None)?; }
-        self.label(add_b, "Add filter", 12, if add_hot { SAGE } else { SAGE_INK }, true)?;
-        if let Some(action) = &exclude_action {
-            let ex_b = [RIGHT_X + 402, sy + 16, 82, 28];
-            let ex_hot = self.hit(ex_b, action.clone());
-            if ex_hot { self.pane(ex_b, 4, HOVER, None)?; }
-            self.label(ex_b, "Exclude", 12, if ex_hot { SAGE } else { MUTED }, true)?;
-        }
+        let right = RIGHT_X + RIGHT_W - 12;
+        let add_right = if let Some(action) = exclude_action {
+            let b = [right - 92, sy + 8, 92, 30];
+            let hot = self.hit(b, action);
+            self.slab(b, 3, if hot { HOVER } else { 0 }, Some(LINE_3))?;
+            self.glyph([b[0] + 10, b[1] + 8, 14, 14], Glyph::Exclude, INK)?;
+            self.text([b[0] + 30, b[1], b[2] - 34, b[3]], "Exclude", 13, true, INK, false)?;
+            b[0] - 8
+        } else {
+            right
+        };
+        let b = [add_right - 100, sy + 8, 100, 30];
+        let hot = self.hit(b, Explore(edit));
+        self.slab(b, 3, if hot { 0x33c5e39e } else { SAGE_FILL }, Some(if hot { SAGE } else { SAGE_BORDER }))?;
+        self.glyph([b[0] + 10, b[1] + 8, 14, 14], Glyph::Plus, SAGE_INK)?;
+        self.text([b[0] + 30, b[1], b[2] - 34, b[3]], "Add filter", 13, true, SAGE_INK, false)?;
+        self.fill([LEDGER_ITEM_X, y + stats::EXPANDED_ROW_HEIGHT - 5, right - LEDGER_ITEM_X, 1], LINE_2)?;
         Ok(stats::EXPANDED_ROW_HEIGHT)
     }
 }

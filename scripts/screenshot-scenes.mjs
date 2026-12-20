@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -383,10 +383,25 @@ export const scenes = [
       })()`);
       if (!(contrast >= 4.5)) throw new Error("Rank contrast " + contrast);
       await ctx.key("Escape", 27);
-      await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
-      await ctx.page.visible(".xp-detail");
-      await ctx.shot("tft-explorer-expanded");
-      await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      const expanded = async file => {
+        await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+        await ctx.page.visible(".xp-detail");
+        if (!await ctx.page.evaluate(`(() => {
+          const detail = document.querySelector(".xp-detail");
+          const buttons = [...detail.querySelectorAll("button")];
+          return !document.querySelector(".xp-warning, .xp-foot > span")
+            && detail.textContent.includes("99% range for avg place")
+            && getComputedStyle(detail).borderLeftWidth === "0px"
+            && buttons.map(b => b.textContent).join("|") === "Add filter|Exclude"
+            && buttons.every(b => {
+              const r = b.getBoundingClientRect();
+              return r.height >= 30 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            });
+        })()`)) throw new Error("Broken row details in " + file);
+        await ctx.shot(file);
+        await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
+      };
+      await expanded("tft-explorer-expanded");
       for (const [tab, title, sort] of [["Builds", "Build", "diff"], ["Units", "Unit", "top4"], ["Traits", "Trait", "win"], ["Items", "Unit & Item"]]) {
         await ctx.page.evaluate(`[...document.querySelectorAll('.xp-tabs [role=tab]')].find(t => t.textContent === "${tab}").click()`);
         const view = tab.toLowerCase();
@@ -396,6 +411,7 @@ export const scenes = [
           await ctx.page.evaluate(`document.querySelector('.xp-table thead .is-${sort} button').click()`);
           await ctx.page.visible(`.xp-table th.is-${sort}[aria-sort="${sort === "diff" ? "ascending" : "descending"}"]`);
           await ctx.shot("tft-explorer-" + view);
+          if (view === "units") await expanded("tft-explorer-units-expanded");
         }
       }
       // Leave space below Filter #2 so Radix opens across Exclude and exercises the stacking regression.
