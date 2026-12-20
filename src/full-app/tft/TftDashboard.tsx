@@ -533,6 +533,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
     queryKey: ["tft_dashboard", accountId ?? ""],
     queryFn: () => invoke<Dashboard>("tft_dashboard"),
     enabled: accountId !== undefined,
+    // No per-save event exists; staleTime 0 refetches on every mount and keeps cached data visible meanwhile.
     staleTime: 0,
   });
   useEffect(() => {
