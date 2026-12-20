@@ -27,6 +27,10 @@ fn rarity(tier: &str) -> Option<u8> {
     }
 }
 
+fn stage_display(st: &str) -> String {
+    st.to_string()
+}
+
 fn cheat_action(step: &str) -> (&'static str, Option<&'static str>, u32) {
     match step.to_ascii_lowercase().as_str() {
         "buy" => ("Buy", Some("cheat_buy"), 0xff74a9ff),
@@ -2089,7 +2093,7 @@ impl Canvas<'_> {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                let display = st.to_string();
+                let display = stage_display(st);
                 let stage_lines = self.wrap(&display, 68, 13)?;
                 let kind_label = match row.kind.as_deref().map(str::trim) {
                     Some("plus") => Some(("Plus", true)),
@@ -2707,5 +2711,16 @@ mod prismatic_tests {
         assert!(matches!(goal_visual(Some("units"), INK), Some(GoalVisual::Glyph(Glyph::Group, _))));
         assert_eq!(goal_visual(Some("unknown"), INK), None);
         assert_eq!(goal_visual(None, INK), None);
+    }
+}
+
+#[cfg(test)]
+mod stage_text_tests {
+    use super::*;
+
+    #[test]
+    fn stage_text_keeps_commas_instead_of_middle_dots() {
+        assert_eq!(stage_display("Tank, Fighter, Mage"), "Tank, Fighter, Mage");
+        assert!(!stage_display("Tank, Fighter").contains('\u{00b7}'));
     }
 }

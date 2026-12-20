@@ -23,6 +23,13 @@ fn ease_out(t: f32) -> f32 {
     1. - x * x * x
 }
 
+fn reset_message(reset: &Reset) -> String {
+    match reset.expected {
+        Some(expected) => format!("Did {} instead of {}, sequence restarted", reset.actual.label(), expected.label()),
+        None => format!("Did {}, sequence restarted", reset.actual.label()),
+    }
+}
+
 impl Canvas<'_> {
     pub(super) fn measure_text(&self, text: &str, size: i32, strong: bool) -> Result<i32, String> {
         let w = self.font()?.measure(text, self.px(size), strong).map_err(|e| e.to_string())?;
@@ -352,14 +359,24 @@ impl Canvas<'_> {
     }
 
     fn reset_note(&self, y: i32, reset: &Reset) -> Result<(), String> {
-        let left = match reset.expected {
-            Some(expected) => format!("Did {} instead of {}, sequence restarted", reset.actual.label(), expected.label()),
-            None => format!("Did {}, sequence restarted", reset.actual.label()),
-        };
+        let left = reset_message(reset);
         self.text([10, y, 330, 18], &left, 12, false, LOSS, false)?;
         let right = format!("Start at {}", reset.start.label());
         let tw = self.measure_text(&right, 12, false)?;
         self.text([416 - tw, y, tw, 18], &right, 12, false, TEXT_3, false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_message_uses_a_comma() {
+        let with_expected = Reset { expected: Some(Action::Buy), actual: Action::Roll, start: Action::Lvl, missed: None };
+        assert_eq!(reset_message(&with_expected), "Did Roll instead of Buy, sequence restarted");
+        let without_expected = Reset { expected: None, actual: Action::Sell, start: Action::Buy, missed: None };
+        assert_eq!(reset_message(&without_expected), "Did Sell, sequence restarted");
     }
 }
 

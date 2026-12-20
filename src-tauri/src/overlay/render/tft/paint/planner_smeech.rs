@@ -7,6 +7,14 @@ const FACE: i32 = 30;
 const ROW_H: i32 = 53;
 const PAGE_MAX: i32 = 5;
 
+fn kept_total_label(total: usize) -> String {
+    format!(" of {}, ", total)
+}
+
+fn plan_stays_text(units: usize) -> String {
+    format!("Your plan stays as is, {} units", units)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FaceState {
     Plain,
@@ -134,7 +142,7 @@ impl Canvas<'_> {
             let kept = row.units.iter().filter(|unit| plan_ids.contains(&unit.api_name)).count();
             let to_add = row.units.len().saturating_sub(kept);
             let kept_label = kept.to_string();
-            let total_label = format!(" of {}, ", row.units.len());
+            let total_label = kept_total_label(row.units.len());
             let add_label = to_add.to_string();
             let parts = [
                 ("Keeps ", MUTED, false),
@@ -154,7 +162,7 @@ impl Canvas<'_> {
                 false,
             )?;
         } else {
-            let text = format!("Your plan stays as is, {} units", plan_ids.len());
+            let text = plan_stays_text(plan_ids.len());
             self.label([13, y, 280, 36], &text, 13, MUTED, false)?;
             self.smeech_legend(413, y, 36)?;
         }
@@ -273,7 +281,7 @@ impl Canvas<'_> {
             w
         } else {
             let kept = entry.kept.to_string();
-            let total = format!(" of {}, ", entry.row.units.len());
+            let total = kept_total_label(entry.row.units.len());
             let add = entry.to_add.to_string();
             let parts = [
                 ("Keeps ", MUTED, false),
@@ -559,5 +567,18 @@ impl Canvas<'_> {
             }
         }
         self.stroke_segments(&segments, color, width)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smeech_copy_uses_commas_instead_of_middle_dots() {
+        assert_eq!(kept_total_label(5), " of 5, ");
+        assert_eq!(plan_stays_text(4), "Your plan stays as is, 4 units");
+        assert!(!kept_total_label(5).contains('\u{00b7}'));
+        assert!(!plan_stays_text(4).contains('\u{00b7}'));
     }
 }
