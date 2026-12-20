@@ -135,8 +135,8 @@ export function TierCounters({ id, role, tier, loadCounters, enqueue }: {
         done(value);
       };
       const cancel = enqueue(() => {
-        if (signal?.aborted) return;
-        loadCounters(id, role, tier).then(finish(resolve), finish(reject));
+        if (signal?.aborted) return Promise.resolve();
+        return loadCounters(id, role, tier).then(finish(resolve), finish(reject));
       });
       const abort = () => { cancel(); finish(reject)(new Error("Counters query cancelled")); };
       if (signal?.aborted) abort();

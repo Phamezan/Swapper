@@ -41,9 +41,9 @@ const laneLabel = (lane: string) => lane === "auto" ? "Auto" : lanes.find(([valu
 const tierLabel = (tier: string) => TIER_OPTIONS.find(option => option.value === tier)?.label ?? tier;
 const loadMatchup = (championId: number, enemyChampionId: number, position: string, tier: string) => invoke<MatchupView | null>("get_matchup", { championId, enemyChampionId, position, tier });
 // The five role tier lists share one cached u.gg file per rank, so loading all of them is cheap.
-const fetchRoleLists = (tier: string) => Promise.all(ROLES.map(role =>
-  invoke<TierListView>("get_tier_list", { position: role, tier }).then(view => [role, view.rows] as const).catch(() => [role, []] as const)))
-  .then(entries => Object.fromEntries(entries));
+const fetchRoleLists = (tier: string): Promise<Record<string, TierRow[]>> => Promise.all(ROLES.map(role =>
+  invoke<TierListView>("get_tier_list", { position: role, tier }).then(view => [role, view.rows] as [string, TierRow[]]).catch(() => [role, []] as [string, TierRow[]])))
+  .then(entries => Object.fromEntries(entries) as Record<string, TierRow[]>);
 const autoList = (lists: Record<string, TierRow[]>): TierListView =>
   ({ rows: autoRows(lists), unavailable: !Object.values(lists).some(rows => rows.length), stale: false, updatedAt: null });
 // The tier list renders this many rows at first, then more as the page is scrolled.
