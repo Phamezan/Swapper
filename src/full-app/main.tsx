@@ -22,6 +22,7 @@ import { OnboardingGate } from "../onboarding/Onboarding";
 import type { AppState, FullAppBridge, View } from "../App";
 import "./dashboard.css";
 import "./full-app.css";
+import "./picker.css";
 import { AccountCards } from "./AccountCards";
 import { SettingsPage } from "./SettingsPage";
 import { CustomModsPage } from "./CustomModsPage";
