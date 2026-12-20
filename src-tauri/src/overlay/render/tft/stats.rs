@@ -2202,16 +2202,7 @@ pub(super) fn fixture(q: &Question) -> Report {
             r.path,
             r.params
                 .iter()
-                .map(|(k, v)| {
-                    if k == "rank" {
-                        // The web fixture records rank codes in alphabetical order.
-                        let mut ranks: Vec<_> = v.split(',').collect();
-                        ranks.sort_unstable();
-                        format!("{k}={}", ranks.join(","))
-                    } else {
-                        format!("{k}={v}")
-                    }
-                })
+                .map(|(k, v)| format!("{k}={v}"))
                 .collect::<Vec<_>>()
                 .join("&")
         );
