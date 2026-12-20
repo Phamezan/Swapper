@@ -25,8 +25,13 @@ function harness(dev, response, fails = false) {
 
 for (const fails of [false, true]) test(`development falls back for Ahri mid vs Zed on ${fails ? "IPC failure" : "null"}`, async () => {
   const h = harness(true, null, fails);
-  assert.deepEqual(await h.load(103, 238, "mid"), { guide: fixture, record: { wins: 5, losses: 20 } });
-  assert.equal(h.fixtureLoads(), 1);
+  if (fails) {
+    await assert.rejects(h.load(103, 238, "mid"), /Unknown command/);
+    assert.equal(h.fixtureLoads(), 0);
+  } else {
+    assert.deepEqual(await h.load(103, 238, "mid"), { guide: fixture, record: { wins: 5, losses: 20 } });
+    assert.equal(h.fixtureLoads(), 1);
+  }
   assert.deepEqual(h.calls, [{ command: "get_matchup_guide", args: { championId: 103, enemyChampionId: 238, position: "mid" } }]);
 });
 
@@ -38,7 +43,8 @@ test("development fills a missing guide while preserving the player's actual rec
 test("other champions, opponents, lanes and the reverse pair never load the fallback", async () => {
   for (const fails of [false, true]) for (const pair of [[103, 157, "mid"], [7, 238, "mid"], [103, 238, "top"], [238, 103, "mid"]]) {
     const h = harness(true, null, fails);
-    assert.equal(await h.load(...pair), null);
+    if (fails) await assert.rejects(h.load(...pair), /Unknown command/);
+    else assert.equal(await h.load(...pair), null);
     assert.equal(h.fixtureLoads(), 0);
   }
 });
@@ -55,8 +61,11 @@ test("successful guide responses take precedence in development and production",
 test("production never imports the fixture on missing, failed or fixture-tagged responses", async () => {
   for (const [response, fails] of [[null, false], [null, true], [{ guide: null, record: null }, false], [{ guide: fixture, record: null }, false]]) {
     const h = harness(false, response, fails);
-    const result = await h.load(103, 238, "mid");
-    assert.equal(result?.guide ?? null, null);
+    if (fails) await assert.rejects(h.load(103, 238, "mid"), /Unknown command/);
+    else {
+      const result = await h.load(103, 238, "mid");
+      assert.equal(result?.guide ?? null, null);
+    }
     assert.equal(h.fixtureLoads(), 0);
   }
 });

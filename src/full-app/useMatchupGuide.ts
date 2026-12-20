@@ -11,10 +11,19 @@ const guideKey = (champion: number, enemy: number, lane: string) => ["get_matchu
 export function useMatchupGuide(champion: number, enemy: number, lane: string) {
   const active = champion > 0 && enemy > 0 && champion !== enemy;
   const queryClient = useQueryClient();
+  // Register before the first read so a record change during startup restarts it.
+  useEffect(() => {
+    if (!active) return;
+    const stop = listen("matchup_records_changed", () => {
+      void queryClient.invalidateQueries({ queryKey: guideKey(champion, enemy, lane) });
+    }).catch(() => () => {});
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [active, champion, enemy, lane, queryClient]);
   const guideQuery = useQuery({
     queryKey: guideKey(champion, enemy, lane),
     queryFn: () => loadMatchupGuide(champion, enemy, lane),
     enabled: active,
+    retry: active ? undefined : false,
     staleTime: 0,
   });
   const abilitiesQuery = useQuery({
@@ -25,14 +34,8 @@ export function useMatchupGuide(champion: number, enemy: number, lane: string) {
       return Object.fromEntries(entries) as GuideAbilities;
     },
     enabled: active,
+    retry: active ? undefined : false,
   });
-  useEffect(() => {
-    if (!active) return;
-    const stop = listen("matchup_records_changed", () => {
-      void queryClient.invalidateQueries({ queryKey: guideKey(champion, enemy, lane) });
-    }).catch(() => () => {});
-    return () => { void stop.then(unlisten => unlisten()); };
-  }, [active, champion, enemy, lane, queryClient]);
   const result: MatchupGuideResult | null = active ? guideQuery.data ?? null : null;
   const guide = result?.guide?.champion === champion && (result.guide.enemy === undefined || result.guide.enemy === enemy) && result.guide.lane === lane ? result.guide : null;
   const abilities: GuideAbilities = active ? abilitiesQuery.data ?? {} : {};
