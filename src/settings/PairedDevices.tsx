@@ -150,7 +150,7 @@ export function PairedDevices({ staleSince = null }: Props) {
               <strong>{device.name}</strong>
             )}
             <small>
-              {device.connected ? "Connected" : "Offline"} · Last seen {formatRelative(device.lastSeen)} · Paired {formatRelative(device.pairedAt)}
+              <span>{device.connected ? "Connected" : "Offline"}</span>{" "}<span>Last seen {formatRelative(device.lastSeen)}</span>{" "}<span>Paired {formatRelative(device.pairedAt)}</span>
             </small>
           </div>
           <div className="paired-device-actions">

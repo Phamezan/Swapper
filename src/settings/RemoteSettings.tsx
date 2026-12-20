@@ -150,7 +150,7 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
         {transport === "lan" ? (
           <>
             {remote.lanReconnectNeeded && <p className="remote-reconnect-message" role="status">PC address changed. Scan the new QR code to reconnect.</p>}
-            <div className="setting-status"><span className={`remote-status-dot ${remote.lanAddress ? "is-good" : "is-bad"}`} />Local network · {remote.lanAddress ? "Ready" : "Unavailable"}</div>
+            <div className="setting-status"><span className={`remote-status-dot ${remote.lanAddress ? "is-good" : "is-bad"}`} /><span>Local network</span><span>{remote.lanAddress ? "Ready" : "Unavailable"}</span></div>
             {remote.lanAddress ? <>
               <div className="remote-address"><Button className="remote-qr-toggle" disabled={qrBusy} aria-controls="remote-qr-panel" aria-expanded={showQr} onClick={() => void toggleQr()}>{qrBusy ? <LoaderCircle className="spin" size={15} /> : <QrCode size={15} />}{showQr ? "Hide pairing code" : "Pair a phone"}</Button></div>
               {showQr && qrUrl && <div id="remote-qr-panel" className="remote-qr-panel">
@@ -179,7 +179,7 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
           </>
         ) : (
           remote.tailscaleAddress ? <>
-            <div className="setting-status"><span className="remote-status-dot is-good" />Tailscale · Ready</div>
+            <div className="setting-status"><span className="remote-status-dot is-good" /><span>Tailscale</span><span>Ready</span></div>
             <div className="remote-address">
               <Input readOnly value={remote.tailscaleAddress} aria-label="Tailscale remote address" onFocus={(e) => e.currentTarget.select()} />
               <Button variant="outline" disabled={copied} onClick={() => void copyAddress(remote.tailscaleAddress)}>{copied ? "Copied" : "Copy"}</Button>
@@ -190,7 +190,7 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
               <p>Scan on a phone connected to Tailscale.</p>
             </div>}
           </> : <>
-            <div className="setting-status"><span className="remote-status-dot is-bad" />Tailscale · {remote.tailscaleInstalled ? "Not connected" : "Not installed"}</div>
+            <div className="setting-status"><span className="remote-status-dot is-bad" /><span>Tailscale</span><span>{remote.tailscaleInstalled ? "Not connected" : "Not installed"}</span></div>
             <p className="remote-transport-message">{!remote.tailscaleInstalled
               ? "Install Tailscale to use it. LAN still works on a Private network."
               : !remote.tailscaleRunning

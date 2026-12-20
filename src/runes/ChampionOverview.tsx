@@ -56,7 +56,7 @@ export function ChampionOverview({ mode, championId, name, view, loading }: Prop
         )}
       </div>
       {damage && (
-        <Tooltip label={`Physical ${damage.physical.toFixed(0)}% · Magic ${damage.magic.toFixed(0)}% · True ${damage.trueDamage.toFixed(0)}%`}>
+        <Tooltip label={`Physical ${damage.physical.toFixed(0)}%, Magic ${damage.magic.toFixed(0)}%, True ${damage.trueDamage.toFixed(0)}%`}>
           <div
             className="damage-bar"
             role="img"

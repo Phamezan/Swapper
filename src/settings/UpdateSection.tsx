@@ -117,19 +117,19 @@ export function UpdateSection() {
 
       {snapshot.state === "notConfigured" && (
         <p className="support-text">
-          Swapper {snapshot.currentVersion} · updates not configured in this build.
+          Swapper {snapshot.currentVersion}: updates not configured in this build.
         </p>
       )}
       {snapshot.state === "checking" && (
         <div className="setting-status"><LoaderCircle className="spin" size={13} /> Checking for updates…</div>
       )}
       {snapshot.state === "upToDate" && (
-        <div className="setting-status"><span className="update-dot is-good" />Swapper {snapshot.currentVersion} · up to date</div>
+        <div className="setting-status"><span className="update-dot is-good" />Swapper {snapshot.currentVersion} is up to date</div>
       )}
       {snapshot.state === "available" && (
         <div className="update-offer">
           <div className="setting-status">
-            <span className="update-dot is-good" />Update available · v{snapshot.availableVersion}
+            <span className="update-dot is-good" />Update available: v{snapshot.availableVersion}
           </div>
           {snapshot.notes && <p className="update-notes">{snapshot.notes}</p>}
           <p className="update-notes">Installed: Swapper {snapshot.currentVersion}</p>
@@ -208,7 +208,7 @@ export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void })
         onClick={onOpenSettings}
       >
         <Download size={14} />
-        <span>Update available · v{snapshot.availableVersion}</span>
+        <span>Update available: v{snapshot.availableVersion}</span>
       </button>
       <button className="update-banner-action" disabled={busy} onClick={() => void install()}>
         {busy ? <LoaderCircle className="spin" size={13} /> : "Update & Restart"}

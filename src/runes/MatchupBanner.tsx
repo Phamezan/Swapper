@@ -39,7 +39,7 @@ type PickerProps = {
 export function EnemyPicker({ mode, enemies, slots, laner, selected, disabled, onSelect }: PickerProps) {
   return (
     <div className="matchup-picker" role="group" aria-label="Choose your lane opponent">
-      <small>Enemy team · tap your lane opponent</small>
+      <small>Enemy team: tap your lane opponent</small>
       <div className="matchup-picker-row">
         {enemies.map((enemy) => (
           <button key={enemy.id} type="button" className={enemy.id === selected ? "is-active" : selected > 0 ? "is-dimmed" : ""}
@@ -82,7 +82,7 @@ export function MatchupBanner({ mode, matchup, championId, championName, lane, r
       {stats && <>
         <div className="matchup-heading">
           <span className="matchup-portraits"><ChampionIcon id={championId} name={championName} mode={mode} /><b>VS</b><ChampionIcon id={matchup.enemyChampionId} name={enemyName} mode={mode} /></span>
-          <div className="matchup-title"><strong>{championName} vs {enemyName}</strong><small>{lane} · {rank} · {fmtGames(stats.games)} games</small></div>
+          <div className="matchup-title"><strong>{championName} vs {enemyName}</strong><small><span>{lane}</span>{" "}<span>{rank}</span>{" "}<span>{fmtGames(stats.games)} games</span></small></div>
           <span className={`matchup-difficulty is-${difficulty?.toLowerCase()}`}>{difficulty}</span>
         </div>
         <div className="matchup-stat-tiles">
