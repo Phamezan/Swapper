@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-holder", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -364,7 +364,41 @@ export const scenes = [
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
       const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
       if (globals.join("|") !== "Rank|Patch|Date · Full patch (28h)") throw new Error("Unexpected explorer globals " + globals);
-      await ctx.page.click(".xp-rank-trigger");
+      // Exercise Radix through real input, including a wheel event over the menu.
+      const menuChecks = async (trigger, menu, selected, file) => {
+        const open = async () => { await ctx.page.click(trigger); await ctx.page.visible(menu); };
+        const closed = () => ctx.page.wait(`!document.querySelector('${menu}')`, "closed " + menu);
+        await open();
+        await ctx.page.click(trigger);
+        await closed();
+        await open();
+        await ctx.page.click(".xp-page-set");
+        await closed();
+        await open();
+        await ctx.key("Escape", 27);
+        await closed();
+        await open();
+        await ctx.page.settle();
+        const point = await ctx.page.evaluate(`(() => {
+          const r = document.querySelector('${menu}').getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        })()`);
+        const scroll = () => ctx.page.evaluate("document.querySelector('.dashboard-main').scrollTop");
+        const before = await scroll();
+        for (const deltaY of [800, 800, -800, -800]) {
+          await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point, deltaY, deltaX: 0 });
+          await ctx.page.settle();
+          if (await scroll() !== before) throw new Error(menu + " scrolled the underlying page");
+        }
+        if (file) await ctx.shot(file);
+        if (selected) {
+          await ctx.page.click(menu + " " + selected);
+          await closed();
+        }
+      };
+      await menuChecks(".xp-swap", ".xp-swap-popover");
+      await ctx.key("Escape", 27);
+      await menuChecks(".xp-rank-trigger", ".xp-rank-pop");
       await ctx.page.visible('.xp-rank-option[aria-selected="true"] .xp-rank-count');
       await ctx.shot("tft-explorer-rank");
       const contrast = await ctx.page.evaluate(`(() => {
@@ -487,6 +521,8 @@ export const scenes = [
       await ctx.page.visible(".xp-holder-pick");
       await ctx.page.visible('.xp-answer:not([aria-busy]) .xp-table tbody tr');
       await ctx.shot("tft-explorer-two-units");
+      await menuChecks(".xp-holder-pick", ".xp-menu", '.fa-picker-option[aria-pressed="true"]', "tft-explorer-holder");
+      await menuChecks('.xp-pick[aria-label^="Min games"]', ".xp-menu", '.xp-menu-option[aria-selected="true"]', "tft-explorer-min-games");
       const exclude = '.xp-block[aria-label="Exclude"] input';
       await ctx.page.type(exclude, "4 jaz");
       await ctx.page.text(".xp-suggestions [aria-selected=true] strong", "4 Jazz");

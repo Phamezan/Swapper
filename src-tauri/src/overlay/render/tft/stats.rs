@@ -366,6 +366,14 @@ pub(super) enum Picker {
     Exclude,
 }
 
+impl Picker {
+    // Radix single-select triggers in TftExplorer.tsx toggle. Search fields keep focus.
+    pub fn is_menu(&self) -> bool {
+        matches!(self, Self::Filter | Self::Patch | Self::Days | Self::MinGames | Self::Holder
+            | Self::ItemCount(..) | Self::ExclusionHolder(_))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub(super) enum View {
     #[default]
@@ -682,6 +690,7 @@ pub(super) struct Explorer {
     /// View-only minimum games filter; never changes the request.
     pub min_games: u64,
     pub rail_offset: usize,
+    pub menu_offset: usize,
     /// Row key whose detail strip is open, if any.
     pub expanded: Option<String>,
     pub picker: Option<Picker>,
@@ -707,6 +716,7 @@ impl Default for Explorer {
             item_filter: ItemType::default(),
             min_games: DEFAULT_MIN_GAMES,
             rail_offset: 0,
+            menu_offset: 0,
             expanded: None,
             picker: None,
             target: None,
@@ -770,7 +780,8 @@ impl Explorer {
 
     pub fn edit(&mut self, edit: Edit) {
         let mut q = self.question.clone();
-        let was_filter = self.picker == Some(Picker::Filter);
+        let toggle = matches!(&edit, Edit::Pick(kind) if kind.is_menu() && self.picker.as_ref() == Some(kind));
+        self.menu_offset = 0;
         let before_subject = (
             self.question.view,
             self.question.active_unit().map(|u| u.id.clone()),
@@ -807,7 +818,7 @@ impl Explorer {
                 return;
             }
             Edit::Pick(kind) => {
-                if !(was_filter && kind == Picker::Filter) {
+                if !toggle {
                     self.picker = Some(kind);
                 }
                 return;
@@ -1182,7 +1193,9 @@ impl Explorer {
     }
 
     pub fn sync(&mut self, active: bool) -> bool {
-        if !active || self.question.is_empty() {
+        // The Patch trigger is available on the start screen too. Opening it needs
+        // the patch list, but must never launch a stats query without a subject.
+        if !active || (self.question.is_empty() && self.picker != Some(Picker::Patch)) {
             self.stop();
             return false;
         }
@@ -1204,6 +1217,7 @@ impl Explorer {
                     let _ = patches_tx.send(patches);
                 }
             });
+            if q.is_empty() { return true; }
             let (mut tx, rx) = oneshot::channel();
             self.pending = Some(rx);
             // Dropping the receiver on a new question cancels both in-flight fetches.

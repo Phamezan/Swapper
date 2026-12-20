@@ -615,11 +615,27 @@ impl Canvas<'_> {
         let p = self.panel;
         let q = &p.stats.question;
         if q.is_empty() {
-            return self.explorer_start(BODY_Y);
+            self.explorer_start(BODY_Y)?;
+        } else {
+            self.fill([RIGHT_X, BODY_Y, 1, self.height - BODY_Y - 10], LINE_1)?;
+            self.explorer_left(BODY_Y)?;
+            self.explorer_right(BODY_Y)?;
         }
-        self.fill([RIGHT_X, BODY_Y, 1, self.height - BODY_Y - 10], LINE_1)?;
-        self.explorer_left(BODY_Y)?;
-        self.explorer_right(BODY_Y)
+        let Some(picker) = p.stats.picker.as_ref().filter(|k| k.is_menu() || **k == Picker::Exclude) else {
+            return Ok(());
+        };
+        let Some(trigger) = self.picker_trigger(picker) else { return Ok(()) };
+        self.flush()?;
+        self.scrollbar = None;
+        if picker.is_menu() {
+            // Outside presses dismiss the menu. Leave the triggers available for toggling or switching.
+            self.hits.retain(|(_, a)| matches!(a, Explore(Edit::Pick(kind)) if kind.is_menu()));
+        }
+        if *picker == Picker::Filter {
+            self.rank_sheet(trigger, q.rank)
+        } else {
+            self.picker_flyout(trigger)
+        }
     }
 
     fn explorer_top_bar(&mut self, y: i32) -> Result<(), String> {
@@ -677,7 +693,6 @@ impl Canvas<'_> {
             return self.empty(130);
         };
         let mut y = y;
-        let filter_open = s.picker == Some(Picker::Filter);
 
         // Summary: Avg place, Top 4, Win, Games + 8-bar placement histogram.
         let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
@@ -785,39 +800,7 @@ impl Canvas<'_> {
             None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder) => {}
         }
 
-        y += 4;
-
-        let flyout_picker = matches!(
-            &s.picker,
-            Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..) | Picker::Patch | Picker::Days | Picker::MinGames | Picker::Holder)
-        );
-        let before_results = self.hits.len();
-        self.results(y)?;
-        let flyout_trigger = if flyout_picker {
-            s.picker.as_ref().and_then(|picker| self.picker_trigger(picker))
-        } else {
-            None
-        };
-        if filter_open {
-            // Modal sheet draws last. Covered results must also leave keyboard navigation.
-            self.flush()?;
-            self.hits.truncate(before_results);
-            let top = y.min(self.height - 112);
-            self.hits.retain(|(b, _)| b[1] + b[3] <= top);
-            self.hit([RIGHT_X, top, RIGHT_W, self.height-top], Explore(Edit::Pick(Picker::Filter)));
-            self.fill([RIGHT_X,top,RIGHT_W,self.height-top], 0xb0090910)?;
-            self.rank_sheet(top, q.rank)?;
-        } else if flyout_picker {
-            // Exclude and the item search share the same bounded popup hit handling.
-            self.flush()?;
-            if s.picker != Some(Picker::Exclude) {
-                self.hits.truncate(before_results);
-            }
-            self.scrollbar = None;
-            let trigger = flyout_trigger.unwrap_or([RIGHT_X, 50, 80, 28]);
-            self.picker_flyout(trigger)?;
-        }
-        Ok(())
+        self.results(y + 4)
     }
 
     fn picker_trigger(&self, picker: &Picker) -> Option<Box2> {
@@ -964,26 +947,27 @@ impl Canvas<'_> {
             }
             _ => {}
         }
-        let w = if picker == Picker::Exclude {
-            300
-        } else if matches!(picker, Picker::Holder) {
-            220
-        } else {
-            200
+        let w = match picker {
+            Picker::Exclude => 300,
+            Picker::Holder | Picker::ExclusionHolder(_) => 200,
+            Picker::Patch | Picker::Days => 164,
+            _ => 144,
         };
         self.explorer_menu(trigger, w, &rows, empty, picker == Picker::Exclude)
     }
 
     fn explorer_menu(&mut self, trigger: Box2, w: i32, rows: &[FlyoutRow], empty: &str, anchored: bool) -> Result<(), String> {
-        let header = 8;
+        let header = 6;
         let below = trigger[1] + trigger[3] + 6;
         let room = self.height - below - 6;
         let above = anchored && room < 130 && trigger[1] > room;
-        let max_h = if above { trigger[1] - 12 } else if anchored { room.min(282) } else { self.height - 8 };
-        let visible_cap = (((max_h - header - 8) / 38).max(1)) as usize;
+        let max_h = if above { trigger[1] - 12 } else if anchored { room.min(282) } else if trigger[1] < BODY_Y { room } else { self.height - 8 };
+        let visible_cap = (((max_h - 2 * header) / 38).max(1)) as usize;
         let visible = rows.len().max(1).min(visible_cap);
-        let h = header + visible as i32 * 38 + 8;
-        let rect = if anchored {
+        let h = 2 * header + visible as i32 * 38;
+        let rect = if trigger[1] < BODY_Y {
+            [trigger[0], below, w, h]
+        } else if anchored {
             let x = if trigger[0] == LEFT_X { LEFT_X } else { trigger[0] + trigger[2] - w };
             [x, if above { trigger[1] - 6 - h } else { below }, w, h]
         } else {
@@ -993,7 +977,7 @@ impl Canvas<'_> {
         self.popover(rect, SLAB, SLAB_LINE)?;
         // Keep partially covered controls reachable outside the popup. Input::hit_index
         // restricts pointer hits inside it to the painted rows, even for an empty menu.
-        let popup = anchored.then_some(rect);
+        let popup = Some(rect);
         if anchored {
             let [x, y, w, h] = rect;
             self.hits.retain(|([l, t, width, height], _)| {
@@ -1009,7 +993,7 @@ impl Canvas<'_> {
         }
         let limit = rows.len().saturating_sub(visible);
         let start = if limit > 0 {
-            self.panel.offsets[self.panel.tab as usize].min(limit)
+            self.panel.stats.menu_offset.min(limit)
         } else {
             0
         };
@@ -1024,9 +1008,9 @@ impl Canvas<'_> {
             let b = [rect[0] + 6, y, rect[2] - 12, 38];
             let hot = self.hit(b, row.action.clone());
             if row.selected {
-                self.pane(b, 4, WELL, Some(SAGE_BORDER))?;
+                self.slab(b, 4, if hot { HOVER } else { WELL }, Some(SAGE_BORDER))?;
             } else if hot {
-                self.pane(b, 4, HOVER, None)?;
+                self.slab(b, 4, HOVER, None)?;
             }
             let ink = if row.selected { SAGE_INK } else { INK };
             if let Some(icon) = &row.icon {
@@ -1043,7 +1027,7 @@ impl Canvas<'_> {
                 }
                 self.label([rect[0] + 44, y, rect[2] - 68, 38], &row.label, 14, ink, false)?;
             } else {
-                self.label([rect[0] + 14, y, rect[2] - 38, 38], &row.label, 13, ink, false)?;
+                self.text([rect[0] + 16, y, rect[2] - 32, 38], &row.label, 13, row.selected, ink, false)?;
             }
             y += 38;
         }
@@ -1052,8 +1036,11 @@ impl Canvas<'_> {
     }
 
     // Like .xp-rank-option in src/full-app/tft/tft-explorer.css, selection uses text colour.
-    fn rank_sheet(&mut self, y: i32, selected: Rank) -> Result<(), String> {
-        self.popover([RIGHT_X + 11, y, 404, 106], SLAB, SLAB_LINE)?;
+    fn rank_sheet(&mut self, trigger: Box2, selected: Rank) -> Result<(), String> {
+        let (x, y) = (LEFT_X - 2, trigger[1] + trigger[3] + 6);
+        let rect = [x, y, 404, 106];
+        self.popover(rect, SLAB, SLAB_LINE)?;
+        let start = self.hits.len();
         let preview = match self.hover {
             Some(Explore(Edit::Rank(r))) => r,
             _ => selected,
@@ -1063,8 +1050,8 @@ impl Canvas<'_> {
         let label = match self.surface { Target::Gpu(_) => gpu::ui::LABEL, _ => label };
         for (i, rank) in Rank::ALL[1..].iter().copied().chain([Rank::All]).enumerate() {
             let all = rank == Rank::All;
-            let b = if all { [RIGHT_X + 21, y + 76, 80, 24] } else {
-                [RIGHT_X + 21 + i as i32 % 3 * 128, y + 7 + i as i32 / 3 * 32, 128, 32]
+            let b = if all { [x + 10, y + 76, 80, 24] } else {
+                [x + 10 + i as i32 % 3 * 128, y + 7 + i as i32 / 3 * 32, 128, 32]
             };
             let hot = self.hit(b, Explore(Edit::Rank(rank)));
             let on = rank == selected;
@@ -1075,7 +1062,8 @@ impl Canvas<'_> {
             let text = if all { b } else { [b[0] + 34, b[1], 91, 32] };
             self.text(text, rank.label(), label, on, if on { SAGE_INK } else { INK }, all)?;
         }
-        self.label([RIGHT_X + 112, y + 76, 290, 24], preview.range_label(), 12, INK, false)
+        self.picker_hits = Some(PickerHits { start, end: self.hits.len(), popup: Some(rect) });
+        self.label([x + 101, y + 76, 290, 24], preview.range_label(), 12, INK, false)
     }
 
     fn results(&mut self, mut y: i32) -> Result<(), String> {
@@ -1120,7 +1108,7 @@ impl Canvas<'_> {
         let search = [RIGHT_X + RIGHT_W - 10 - search_w, y, search_w, 30];
         // The rail owns its query while open. The table keeps its
         // own scope, like rowFilter in src/full-app/tft/TftExplorer.tsx.
-        let owns_query = !matches!(p.stats.picker, Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..)));
+        let owns_query = p.stats.picker != Some(Picker::Exclude);
         let query = if owns_query { p.query.as_str() } else { "" };
         let hint = match q.view {
             View::Items => "Search items",

@@ -190,6 +190,10 @@ fn render_overlay_screenshots() {
     ];
     assert_eq!(p.stats.date_label(now), "Date · Full patch (28h)");
     shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Patch)), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
+    assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Patch(Some(_))))));
+    input.key(&mut p, KEY_ESC);
     p.act(Action::Search, None, false);
     p.query = "mi".into();
     shot(&out, "overlay-stats-start-search", &mut r, &p, &mut input, game, false, false);
@@ -312,6 +316,15 @@ fn render_overlay_screenshots() {
         if file == "overlay-stats-exclude" {
             let rect = input.picker_hits.unwrap().popup.unwrap();
             assert!(click(&input, rect[0] + 2, rect[1] + 10).is_none());
+            let first = input.hits[input.picker_hits.unwrap().start].1.clone();
+            let offset = p.offsets[Tab::Explorer as usize];
+            assert!(input.scroll_limit > 0);
+            for step in [1, 100, 1, -100, -1] {
+                assert!(input.scroll_at(&mut p, rect[0] + 10, rect[1] + 16, step));
+                present(&mut r, &p, &mut input, game).unwrap();
+                assert_eq!(p.offsets[Tab::Explorer as usize], offset);
+                assert_eq!(input.hits[input.picker_hits.unwrap().start].1 == first, step < 0);
+            }
             let (button, action) = input.hits.iter().find(|(_, a)| matches!(a, Action::Explore(stats::Edit::Expand(_)))).unwrap();
             assert_eq!(click(&input, button[0] + 4, button[1] + 4).as_ref(), Some(action));
             assert!(input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::Sort(_)))));
@@ -379,10 +392,45 @@ fn render_overlay_screenshots() {
     p.stats.edit(stats::Edit::AddUnit("DA_Taric19".into(), None));
     shot(&out, "overlay-stats-two-units", &mut r, &p, &mut input, game, false, false);
     assert!(input.hits.iter().any(|(_, a)| *a == holder));
-    for (picker, file) in [(stats::Picker::Holder, "overlay-stats-holder"), (stats::Picker::MinGames, "overlay-stats-min-games")] {
-        p.stats.edit(stats::Edit::Pick(picker));
-        shot(&out, file, &mut r, &p, &mut input, game, false, false);
-        assert!(input.picker_hits.is_some());
+    use stats::{Edit, Picker};
+    for (picker, choice, file) in [
+        (Picker::Holder, Edit::FocusUnit(p.stats.question.active), "overlay-stats-holder"),
+        (Picker::MinGames, Edit::MinGames(p.stats.min_games), "overlay-stats-min-games"),
+        (Picker::Patch, Edit::Patch(None), "overlay-stats-patch"),
+        (Picker::Days, Edit::Days(p.stats.question.days), "overlay-stats-days"),
+        (Picker::Filter, Edit::Rank(p.stats.question.rank), "overlay-stats-rank-open"),
+    ] {
+        let trigger = Action::Explore(Edit::Pick(picker));
+        let button = input.hits.iter().find(|(_, a)| *a == trigger).unwrap().0;
+        let (tx, ty) = (button[0] + 8, button[1] + 8);
+        p.offsets[Tab::Explorer as usize] = 2;
+        for close in 0..4 {
+            p.act(click(&input, tx, ty).unwrap(), None, false);
+            if close == 0 {
+                shot(&out, file, &mut r, &p, &mut input, game, false, false);
+            } else {
+                present(&mut r, &p, &mut input, game).unwrap();
+            }
+            let [x, y, w, h] = input.picker_hits.unwrap().popup.unwrap();
+            assert!(click(&input, x + 2, y + 2).is_none());
+            assert!(!input.dismiss_menu_at(&mut p, x + 2, y + 2));
+            assert!(input.scroll_at(&mut p, x + w / 2, y + h / 2, 1));
+            assert_eq!(p.offsets[Tab::Explorer as usize], 2);
+            match close {
+                0 => {
+                    assert!(!input.dismiss_menu_at(&mut p, tx, ty));
+                    p.act(click(&input, tx, ty).unwrap(), None, false);
+                }
+                1 => assert!(input.dismiss_menu_at(&mut p, 5, 65)),
+                2 => input.key(&mut p, KEY_ESC),
+                _ => {
+                    let b = input.hits.iter().find(|(_, a)| *a == Action::Explore(choice.clone())).unwrap().0;
+                    p.act(click(&input, b[0] + 8, b[1] + 8).unwrap(), None, false);
+                }
+            }
+            assert!(p.stats.picker.is_none(), "{file} did not close on {close}");
+            present(&mut r, &p, &mut input, game).unwrap();
+        }
     }
     // Exercise real picker actions as well as the request they produce.
     let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
@@ -395,6 +443,7 @@ fn render_overlay_screenshots() {
     p.act(exclude.clone(), None, false);
     p.query = "jg".into();
     present(&mut r, &p, &mut input, game).unwrap();
+    assert_eq!(p.stats.menu_offset, 0);
     let first = input.picker_hits.unwrap().start;
     for (offset, expected) in [Some("DA_Kayle19"), Some("DA_Taric19"), None].into_iter().enumerate() {
         let Action::Explore(stats::Edit::Exclude(stats::Exclusion::Item(_, owner))) = &input.hits[first + offset].1 else { panic!("missing item target") };

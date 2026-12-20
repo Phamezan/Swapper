@@ -62,6 +62,13 @@
 .xp-pick-art { flex: none; display: block; width: 20px; height: 20px; border-radius: 4px; overflow: hidden; }
 .xp-pick-art .tft-art, .xp-pick-art img { width: 100%; height: 100%; object-fit: cover; }
 
+/* Like Input::scroll_at in src-tauri/src/overlay/render/tft.rs, contain wheel
+   input over both the option list and the non-scrolling menu padding. */
+.fa-picker-popover:is(.xp-menu, .xp-rank-pop, .xp-swap-popover, .xp-items) {
+  overscroll-behavior: contain; overflow: hidden; background: var(--ui-surface-2); backdrop-filter: none;
+}
+.xp-menu-list, .xp-rank-list, .xp-items-scroll, .xp-suggestions,
+:is(.xp-menu, .xp-swap-popover) .fa-picker-options { overscroll-behavior: contain; }
 .xp-menu { box-sizing: border-box; width: 200px; padding: 6px; }
 .xp-menu .fa-picker-options { gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); }
 .xp-menu .fa-picker-option { min-height: 32px; padding: 4px 8px; gap: 8px; font-size: 13px; font-weight: 500; }
@@ -74,7 +81,9 @@
 }
 .xp-menu-option:hover { background: var(--ui-surface-hover); }
 .xp-menu-option[aria-selected="true"] { background: var(--ui-brand-tint); color: var(--ui-brand); }
-.xp-menu-option:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) button:focus-visible {
+  outline: 2px solid var(--ui-brand); outline-offset: -2px; box-shadow: none;
+}
 .xp-menu-option > span:not(.xp-pick-art) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-menu-option > svg { flex: none; color: var(--ui-text-3); }
 .xp-menu-option > .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; }
@@ -541,7 +550,7 @@ button.xp-team-add.is-empty { cursor: pointer; }
 
 /* MetaTFT rank multi-select */
 .xp-rank-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fa-picker-popover.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); padding: 8px; background: var(--ui-surface-2); backdrop-filter: none; }
+.fa-picker-popover.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); padding: 8px; }
 .xp-rank-pop .fa-picker-label { color: var(--ui-text-1); }
 .xp-rank-list { display: grid; gap: 2px; max-height: min(440px, var(--radix-popover-content-available-height)); overflow-y: auto; scrollbar-width: thin; }
 .xp-rank-option { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }

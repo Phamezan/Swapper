@@ -322,9 +322,9 @@ impl Canvas<'_> {
             .flush(s.dc, s.width, s.height)
             .map_err(|e| e.to_string())
     }
-    fn rank_modal(&self) -> bool {
+    fn explorer_menu_open(&self) -> bool {
         !self.panel.folded && self.panel.tab == Tab::Explorer
-            && self.panel.stats.picker == Some(stats::Picker::Filter)
+            && self.panel.stats.picker.as_ref().is_some_and(stats::Picker::is_menu)
     }
 
     fn hit(&mut self, b: Box2, a: Action) -> bool {
@@ -765,7 +765,7 @@ impl Canvas<'_> {
                 self.card()?;
             }
         }
-        if !self.rank_modal() {
+        if !self.explorer_menu_open() {
             self.dock_hint()?;
         }
         if let Some((b, _)) = self.focus.and_then(|i| self.hits.get(i)) {

@@ -255,7 +255,7 @@ impl Canvas<'_> {
     }
 
     pub(super) fn card(&mut self) -> Result<(), String> {
-        if self.rank_modal() { return Ok(()); }
+        if self.explorer_menu_open() { return Ok(()); }
         let p = self.panel;
         if p.tab == Tab::Items && p.item_page_open() && !matches!(self.hover, Some(HoverUser(_))) {
             return Ok(());
