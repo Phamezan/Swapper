@@ -1,4 +1,4 @@
-import { forwardRef, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { forwardRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Search, X } from "@/components/icons/lucide";
 import "./search-field.css";
 
@@ -43,12 +43,15 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
       inputType = "text",
       value,
       onKeyDown,
+      onFocus,
+      onBlur,
       autoComplete = "off",
       spellCheck = false,
       ...inputProps
     },
     ref,
   ) => {
+    const [editing, setEditing] = useState(false);
     const hasValue = typeof value === "string" ? value.length > 0 : Boolean(value);
     const displayClear = Boolean(onClear) && (showClear ?? hasValue);
     const iconSize = size === "sm" ? 14 : 15;
@@ -71,7 +74,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
     };
 
     return (
-      <label className={classes}>
+      <label className={classes} data-control="search" data-editing={editing ? "true" : undefined}>
         <span className="sw-search-leading" aria-hidden>
           {leading ?? <Search size={iconSize} aria-hidden />}
         </span>
@@ -82,6 +85,14 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
           autoComplete={autoComplete}
           spellCheck={spellCheck}
           onKeyDown={handleKeyDown}
+          onFocus={(event) => {
+            setEditing(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setEditing(false);
+            onBlur?.(event);
+          }}
           {...inputProps}
         />
         {displayClear && (
@@ -92,7 +103,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClear}
           >
-            <X size={13} aria-hidden />
+            <X size={15} aria-hidden />
           </button>
         )}
         {trailing}
