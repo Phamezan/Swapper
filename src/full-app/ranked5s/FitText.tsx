@@ -10,7 +10,10 @@ export function FitText({ children }: { children: string }) {
     const fit = () => {
       text.style.fontSize = "";
       const width = outer.clientWidth, needed = text.offsetWidth;
-      if (width > 0 && needed > width) text.style.fontSize = `${Math.floor((width / needed) * 98)}%`;
+      if (width > 0 && needed > width) {
+        const base = parseFloat(getComputedStyle(text).fontSize) || 12;
+        text.style.fontSize = `${Math.max(12, Math.floor((width / needed) * 98 * base / 100))}px`;
+      }
     };
     fit();
     const observer = new ResizeObserver(fit);
