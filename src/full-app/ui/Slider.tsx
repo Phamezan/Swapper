@@ -14,12 +14,14 @@ type SliderProps = {
   onBlur?: FocusEventHandler<HTMLSpanElement>;
   onKeyDown?: KeyboardEventHandler<HTMLSpanElement>;
   onPointerDown?: PointerEventHandler<HTMLSpanElement>;
+  onPointerUp?: PointerEventHandler<HTMLSpanElement>;
+  onPointerCancel?: PointerEventHandler<HTMLSpanElement>;
   className?: string;
 };
 
 /** Shared single-thumb slider. Value props go on the Radix thumb, which owns the slider role. */
-export function Slider({ min, max, value, onValueChange, "aria-label": ariaLabel, "aria-valuetext": ariaValueText, "aria-describedby": ariaDescribedBy, onFocus, onBlur, onKeyDown, onPointerDown, className = "" }: SliderProps) {
-  return <RadixSlider.Root className={`ui-slider ${className}`.trim()} min={min} max={max} step={1} value={[value]} onValueChange={values => { if (values.length) onValueChange(values[0]); }} onPointerDown={onPointerDown}>
+export function Slider({ min, max, value, onValueChange, "aria-label": ariaLabel, "aria-valuetext": ariaValueText, "aria-describedby": ariaDescribedBy, onFocus, onBlur, onKeyDown, onPointerDown, onPointerUp, onPointerCancel, className = "" }: SliderProps) {
+  return <RadixSlider.Root className={`ui-slider ${className}`.trim()} min={min} max={max} step={1} value={[value]} onValueChange={values => { if (values.length) onValueChange(values[0]); }} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
     <RadixSlider.Track className="ui-slider-track">
       <RadixSlider.Range className="ui-slider-range" />
     </RadixSlider.Track>

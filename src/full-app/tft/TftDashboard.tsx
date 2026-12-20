@@ -232,6 +232,8 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
           aria-valuetext={[`Snapshot ${selected + 1} of ${points.length}`, ...reading, boardSize,
             gameDelta == null ? null : `Game result ${signedLp(gameDelta)}`].filter(Boolean).join(", ")}
           onPointerDown={() => { pointerFocus.current = true; setKeyboard(false); }}
+          onPointerUp={() => { pointerFocus.current = false; }}
+          onPointerCancel={() => { pointerFocus.current = false; }}
           onFocus={() => {
             if (!pointerFocus.current) setKeyboard(true);
             pointerFocus.current = false;
