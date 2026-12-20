@@ -568,21 +568,23 @@ button.xp-team-add.is-empty { cursor: pointer; }
 /* MetaTFT rank multi-select */
 .fa-frame .xp-rank-trigger { max-width: 280px; }
 .xp-rank-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); padding: 8px; }
+.fa-picker-popover.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); padding: 8px; background: var(--ui-surface-2); backdrop-filter: none; }
+.xp-rank-pop .fa-picker-label { color: var(--ui-text-1); }
 .xp-rank-list { display: grid; gap: 2px; max-height: min(440px, var(--radix-popover-content-available-height)); overflow-y: auto; scrollbar-width: thin; }
-.xp-rank-option { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 4px 7px; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.xp-rank-option { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .xp-rank-option:hover { background: var(--ui-surface-hover); }
-.xp-rank-option[aria-selected="true"] { border-color: var(--ui-brand-line); background: var(--ui-brand-tint); }
-.xp-rank-option:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+/* Matches rank_sheet in src-tauri/src/overlay/render/tft/paint/explorer.rs. */
+.xp-rank-option[aria-selected="true"] .xp-rank-name { color: var(--ui-brand); }
+.xp-rank-pop .xp-rank-option:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
 .xp-rank-option > :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 22px; height: 22px; object-fit: contain; }
 .xp-rank-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
-.xp-rank-count { flex: none; color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.xp-rank-count { flex: none; color: var(--ui-text-1); font-size: 12px; font-variant-numeric: tabular-nums; }
 .xp-rank-check { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--ui-line-3); border-radius: 4px; color: var(--ui-brand-ink); }
 .xp-rank-option[aria-selected="true"] .xp-rank-check { border-color: var(--ui-brand); background: var(--ui-brand); }
 .xp-rank-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding: 8px 5px 1px; border-top: 1px solid var(--ui-line-1); }
 .xp-rank-all { height: 28px; padding: 0 9px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .xp-rank-all:hover { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-.xp-rank-foot-label { color: var(--ui-text-3); font-size: 12px; }
+.xp-rank-foot-label { color: var(--ui-text-2); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .xp-rank-option { transition: none; } }
 
 .dashboard-main:has(> .xp) { background-color: var(--ui-surface-1); }

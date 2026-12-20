@@ -258,6 +258,13 @@ fn render_overlay_screenshots() {
     shot(&out, "overlay-stats-explorer", &mut r, &p, &mut input, game, false, false);
     let holder = Action::Explore(stats::Edit::Pick(stats::Picker::Holder));
     assert!(!input.hits.iter().any(|(_, a)| *a == holder));
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Filter)), None, false);
+    shot(&out, "overlay-stats-rank", &mut r, &p, &mut input, game, false, false);
+    for rank in stats::Rank::ALL {
+        assert!(input.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::Rank(rank))));
+    }
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Filter)), None, false);
+    present(&mut r, &p, &mut input, game).unwrap();
 
     let l = layout(game, &p);
     let click = |input: &Input, x: i32, y: i32| {

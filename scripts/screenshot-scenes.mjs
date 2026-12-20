@@ -347,7 +347,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -362,6 +362,25 @@ export const scenes = [
       if (cells.join("|") !== "4.09|−0.01|59.4%|8.8%|11,305|75.1%") throw new Error(cells.join("|"));
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
       if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
+      await ctx.page.click(".xp-rank-trigger");
+      await ctx.page.visible('.xp-rank-option[aria-selected="true"] .xp-rank-count');
+      await ctx.shot("tft-explorer-rank");
+      const contrast = await ctx.page.evaluate(`(() => {
+        const menu = document.querySelector(".xp-rank-pop");
+        const luminance = color => color.match(/[0-9]+/g).slice(0, 3).reduce((sum, channel, i) => {
+          const c = channel / 255;
+          return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        for (const row of menu.querySelectorAll('[aria-selected="true"]')) {
+          const style = getComputedStyle(row);
+          if (style.borderWidth !== "0px" || (!row.matches(":hover") && style.backgroundColor !== "rgba(0, 0, 0, 0)")) throw new Error("Boxed rank selection");
+        }
+        const bg = luminance(getComputedStyle(menu).backgroundColor);
+        return Math.min(...[...menu.querySelectorAll(".fa-picker-label, .xp-rank-count, .xp-rank-name, .xp-rank-foot-label")]
+          .map(el => (luminance(getComputedStyle(el).color) + 0.05) / (bg + 0.05)));
+      })()`);
+      if (!(contrast >= 4.5)) throw new Error("Rank contrast " + contrast);
+      await ctx.key("Escape", 27);
       await ctx.page.evaluate("document.querySelector('.xp-expand').click()");
       await ctx.page.visible(".xp-detail");
       await ctx.shot("tft-explorer-expanded");

@@ -1121,9 +1121,9 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    // Like .xp-rank-option in src/full-app/tft/tft-explorer.css, selection uses text colour.
     fn rank_sheet(&mut self, y: i32, selected: Rank) -> Result<(), String> {
         self.popover([RIGHT_X + 11, y, 404, 106], SLAB, SLAB_LINE)?;
-        self.fill([RIGHT_X + 19, y+1, 388, 2], selected.accent())?;
         let preview = match self.hover {
             Some(Explore(Edit::Rank(r))) => r,
             _ => selected,
@@ -1131,18 +1131,21 @@ impl Canvas<'_> {
         let label = 13;
         #[cfg(feature = "d2d")]
         let label = match self.surface { Target::Gpu(_) => gpu::ui::LABEL, _ => label };
-        for (i, rank) in Rank::ALL[1..].iter().copied().enumerate() {
-            let x = RIGHT_X + 21 + i as i32 % 3 * 128;
-            let top = y + 7 + i as i32 / 3 * 32;
-            let b = [x, top, 128, 32];
+        for (i, rank) in Rank::ALL[1..].iter().copied().chain([Rank::All]).enumerate() {
+            let all = rank == Rank::All;
+            let b = if all { [RIGHT_X + 21, y + 76, 80, 24] } else {
+                [RIGHT_X + 21 + i as i32 % 3 * 128, y + 7 + i as i32 / 3 * 32, 128, 32]
+            };
             let hot = self.hit(b, Explore(Edit::Rank(rank)));
             let on = rank == selected;
-            self.slab(b, 1, if on { SAGE } else if hot { HOVER } else { DEEP_WELL }, Some(LINE))?;
-            self.rank_crest([x+8, top+7, 20, 20], rank, !on && rank.order() < preview.order())?;
-            self.text([x+34,top,91,32], rank.label(), label, on, if on { RAIL } else { INK }, false)?;
+            if hot { self.slab(b, 4, HOVER, None)?; }
+            if !all {
+                self.rank_crest([b[0] + 8, b[1] + 7, 20, 20], rank, !on && rank.order() < preview.order())?;
+            }
+            let text = if all { b } else { [b[0] + 34, b[1], 91, 32] };
+            self.text(text, rank.label(), label, on, if on { SAGE_INK } else { INK }, all)?;
         }
-        self.filter_chip([RIGHT_X + 21,y+76,80,24], Rank::All.label(), Explore(Edit::Rank(Rank::All)), None, selected == Rank::All)?;
-        self.label([RIGHT_X + 112,y+76,290,24], preview.range_label(), 12, MUTED, false)
+        self.label([RIGHT_X + 112, y + 76, 290, 24], preview.range_label(), 12, INK, false)
     }
 
     fn results(&mut self, mut y: i32) -> Result<(), String> {
