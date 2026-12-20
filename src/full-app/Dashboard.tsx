@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ChevronRight } from "@/components/icons/lucide";
 import type { Account } from "../App";
@@ -98,7 +99,6 @@ export function isLeagueDashboardEmpty(snapshot: Snapshot, justEnded?: Game | nu
 export function Dashboard(props: Props) {
   const { snapshot, onOpenChampion, stale = false, notice = null } = props;
   const [queue, setQueue] = useState(() => defaultQueue(snapshot.games));
-  const [benches, setBenches] = useState<Record<string, Bench>>({});
   const allGames = newestFirst(snapshot.games);
   const games = allGames.filter(game => queue === "all" || game.queue === queue);
   const graph = useLpGraph(snapshot.lpHistory);
@@ -108,13 +108,15 @@ export function Dashboard(props: Props) {
   const picks = [...new Set(snapshot.games.filter(g => g.role).map(benchKey))].sort().join(",");
   const openMatch = (game: Game) => { lastOpenedMatch = game.id; props.onOpenMatch(game); };
   const count = `${games.length}${queue === "all" ? "" : ` ${queueLabels[queue]}`} ${games.length === 1 ? "game" : "games"}${queue === "all" ? " in all queues" : ""}`;
-  useEffect(() => {
-    if (!isTauri() || !picks) return;
-    let live = true;
-    const list = picks.split(",").map(key => { const [id, role] = key.split("|"); return [Number(id), role]; });
-    invoke<Record<string, Bench>>("dashboard_benchmarks", { picks: list, tier }).then(next => { if (live) setBenches(next); }).catch(() => {});
-    return () => { live = false; };
-  }, [picks, tier]);
+  const benchmarksQuery = useQuery({
+    queryKey: ["dashboard_benchmarks", tier, picks],
+    queryFn: () => {
+      const list = picks.split(",").map(key => { const [id, role] = key.split("|"); return [Number(id), role]; });
+      return invoke<Record<string, Bench>>("dashboard_benchmarks", { picks: list, tier });
+    },
+    enabled: isTauri() && Boolean(picks),
+  });
+  const benches = benchmarksQuery.data ?? {};
   const listed = props.justEnded && !snapshot.games.some(game => game.id === props.justEnded!.id) ? [props.justEnded, ...games] : games;
   useEffect(() => { document.querySelector(".match-row.is-last")?.scrollIntoView({ block: "nearest" }); }, []);
   if (isLeagueDashboardEmpty(snapshot, props.justEnded)) {
@@ -258,14 +260,12 @@ function TodayRecap({ lastGame, name, rank, graph }: {
 
 /** The full ranked emblem art for a tier slug, or null until (or unless) it loads. */
 function useRankEmblem(tier: string) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    setUrl(null);
-    if (tier !== "all") void invoke<string | null>("rank_emblem", { tier }).then(found => { if (live) setUrl(found); }).catch(() => {});
-    return () => { live = false; };
-  }, [tier]);
-  return url;
+  const query = useQuery({
+    queryKey: ["rank_emblem", tier],
+    queryFn: () => invoke<string | null>("rank_emblem", { tier }),
+    enabled: tier !== "all",
+  });
+  return query.data ?? null;
 }
 
 function RankCard({ snapshot, stale, graph, queue }: {
