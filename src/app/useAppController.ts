@@ -762,10 +762,20 @@ export function useAppController(fullApp?: FullAppBridge) {
       setRepairableId(null);
       return;
     }
-    void action("repair-begin", () => invoke<void>("begin_repair", { id }), () => {
+    if (!native) {
+      showError("Open the Swapper app on your PC to do this.");
+      return;
+    }
+    setBusy("repair-begin");
+    void invoke<void>("begin_repair", { id }).then(() => {
       setRepairableId(null);
       setRepairingId(id);
       navigate("repair");
+    }).catch((reason) => {
+      // Keep the Repair account banner up until the repair actually starts.
+      showError(reason);
+    }).finally(() => {
+      setBusy(null);
     });
   };
   const savedWithRiotId = (identity: DetectedIdentity) => data.accounts.find((account) =>
