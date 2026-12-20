@@ -18,7 +18,7 @@ test("every champion named in a variation title is a core option", () => {
 });
 test("no duplicate example keys within a variation", () => {
   for (const v of VARIATIONS) {
-    const keys = v.proExamples.map(g => `${g.title}|${g.detail}`);
+    const keys = v.proExamples.map(g => `${g.title}|${g.tournament}|${g.detail}`);
     assert.equal(new Set(keys).size, keys.length, v.id);
   }
 });
@@ -28,6 +28,12 @@ test("every vod has a vodStart", () => {
 test("weakAgainst values are style names", () => {
   const styles = new Set(STYLES.map(s => s.name));
   for (const v of VARIATIONS) for (const w of v.weakAgainst) assert.ok(styles.has(w), `${v.id}: ${w}`);
+});
+test("every pro example has a separate tournament field", () => {
+  for (const v of VARIATIONS) for (const g of v.proExamples) {
+    assert.ok(g.title.trim().length > 0, `${v.id}: empty matchup title`);
+    assert.ok(g.tournament.trim().length > 0, `${v.id} ${g.title}: empty tournament`);
+  }
 });
 test("no Leaguepedia disambiguation left in titles", () => {
   for (const v of VARIATIONS) for (const g of v.proExamples) assert.ok(!g.title.includes("(2024"), g.title);

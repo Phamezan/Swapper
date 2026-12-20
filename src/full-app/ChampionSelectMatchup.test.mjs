@@ -57,7 +57,7 @@ test("the compact guide reuses the shared summary and opens the exact pair and l
 test("general guides are labelled and omit the matchup outlook", () => {
   const { enemy, difficulty, favoredWhen, enemyTips, ...general } = ahriVsZed;
   const h = render({ guide: general, record: null, abilities: {} });
-  assert.match(text(h.tree), /General Ahri guide \u00b7 no Zed matchup guide yet/);
+  assert.match(text(h.tree), /General Ahri guide \(no Zed matchup guide yet\)/);
   assert.equal(nodes(h.tree).some(n => n.props.className === "cs-guide-difficulty" || n.props.className === "cs-guide-outlook"), false);
   assert.equal(nodes(h.tree).find(n => n.type === "shared-summary").props.guide, general);
 });

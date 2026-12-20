@@ -292,7 +292,7 @@ fn preset_item_set_body_with_catalog(
     let mut push_block = |label: &str, items: Vec<Value>| {
         let name = if blocks.is_empty() {
             match &skills {
-                Some(skills) => format!("{label} · {skills}"),
+                Some(skills) => format!("{label}: {skills}"),
                 None => label.to_string(),
             }
         } else {

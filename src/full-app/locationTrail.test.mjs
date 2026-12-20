@@ -20,7 +20,7 @@ test('champion locations link back to their own tools page', () => {
 
 test('dashboard matches show their champion and outcome, including defeat', () => {
   for (const win of [true, false]) assert.deepEqual(locationTrail('Match:42', { match: { champion: 'Aatrox', win } }), [
-    { label: 'Dashboard', page: 'Dashboard' }, { label: `Aatrox · ${win ? 'Victory' : 'Defeat'}` },
+    { label: 'Dashboard', page: 'Dashboard' }, { label: `Aatrox, ${win ? 'Victory' : 'Defeat'}` },
   ]);
   assert.deepEqual(locationTrail('Match:42'), [{ label: 'Dashboard', page: 'Dashboard' }, { label: 'Match detail' }]);
 });
@@ -30,6 +30,6 @@ test('player and player-match ancestors link to the actual profile, independent 
   const profile = `Player:${riotId}`;
   assert.deepEqual(locationTrail(profile), [{ label: 'Player', page: profile }, { label: riotId }]);
   assert.deepEqual(locationTrail('Match:42:encoded', { matchPlayer: riotId, match: { champion: 'Ahri', win: true } }), [
-    { label: 'Player', page: profile }, { label: riotId, page: profile }, { label: 'Ahri · Victory' },
+    { label: 'Player', page: profile }, { label: riotId, page: profile }, { label: 'Ahri, Victory' },
   ]);
 });

@@ -359,7 +359,7 @@ test('the player header shows the facts once and the sidebar only exists with mo
   tree = h.render();
   const facts = nodes(tree).find(node => node.type?.name === 'VodFacts');
   assert.equal(text(facts.type(facts.props)), `Patch ${vod.patch}Mar 4, 2020`);
-  assert.equal(text(nodes(tree).find(node => node.props.className === 'mv-chapters').props.children[0]), `Key moments${vod.moments.length} · [ ] jump · F fullscreen`, 'the count appears once, in the sidebar header');
+  assert.equal(text(nodes(tree).find(node => node.props.className === 'mv-chapters').props.children[0]), `Key moments${vod.moments.length} [ ] jump F fullscreen`, 'the count appears once, in the sidebar header');
   assert.doesNotMatch(text(tree), /Match room|Match story|Match timeline/);
   nodes(tree).find(node => node.props.className === 'mv-back').props.onClick();
   tree = h.render();

@@ -414,7 +414,7 @@ export function RunesPanel({
     ? view.trees.flatMap((tree) => tree.keystones).find((rune) => rune.id === view.applied?.keystone)
     : undefined;
   const autoAppliedLabel = view.applied?.autoApplied
-    ? `${appliedKeystone?.name ?? "Recommended runes"} · ${view.applied.name}`
+    ? `${appliedKeystone?.name ?? "Recommended runes"}, ${view.applied.name}`
     : null;
   const matchupActive = buildChoice === "matchup" && !matchup?.fallback && !!matchup?.preset;
   const winPresets = presetSelections.flatMap((selection) => {
@@ -441,7 +441,7 @@ export function RunesPanel({
     appliedStatusParts.push("Item set added");
   }
   const combinedDesktopStatus = desktopCompact && appliedStatusParts.length > 0
-    ? appliedStatusParts.join(" · ")
+    ? <>{appliedStatusParts.map((part, i) => <span key={part}>{i > 0 && " "}{part}</span>)}</>
     : null;
 
   return (
@@ -464,7 +464,7 @@ export function RunesPanel({
               <>
                 <p className="runes-champ">
                   <RoleIcon role={view.position || view.mode} size={13} mode={mode} />
-                  {view.championName || "Champion"} · {roleLabel}
+                  <span>{view.championName || "Champion"}</span><span>{roleLabel}</span>
                 </p>
                 <h2>Runes</h2>
               </>
@@ -852,7 +852,7 @@ export function RunesPanel({
         <div className="runes-spell-picker" role="dialog" aria-modal="true" aria-label="Choose a summoner spell">
           <div className="runes-spell-sheet">
             <div className="runes-spell-sheet-head">
-              <strong>Summoner spell · {pickerSlot.toUpperCase()}</strong>
+              <strong>Summoner spell: {pickerSlot.toUpperCase()}</strong>
               <button type="button" onClick={() => setPickerSlot(null)}>Close</button>
             </div>
             <div className="runes-spell-grid">

@@ -88,9 +88,9 @@ export default function MatchDetail({ game, names, riotId, region, onOpenPlayer,
       <div className="md-header-main">
         <div className="md-story">
           <div className="md-outcome"><h2>{match.win ? "Victory" : "Defeat"}</h2>{ownLabel !== "–" && <Placement label={ownLabel} long />}</div>
-          <div className="md-hero-champion"><ChampionIcon id={match.championId} name={name(match.championId)} mode="desktop" /><strong>{name(match.championId)}</strong><span>{[roleName(own?.role ?? match.role), heroLevel != null ? `Level ${heroLevel}` : ""].filter(Boolean).join(" · ")}</span></div>
+          <div className="md-hero-champion"><ChampionIcon id={match.championId} name={name(match.championId)} mode="desktop" /><strong>{name(match.championId)}</strong><span>{roleName(own?.role ?? match.role) && <span>{roleName(own?.role ?? match.role)}</span>}{heroLevel != null && <span>Level {heroLevel}</span>}</span></div>
         </div>
-        <div className="md-your-game"><span>Your K / D / A{own && <> · <b className={own.teamId === 100 ? "is-blue" : "is-red"}>{own.teamId === 100 ? "Blue" : "Red"} side</b></>}</span><strong>{own ? stat(own.kills) : match.kills}<i> / </i><em>{own ? stat(own.deaths) : match.deaths}</em><i> / </i>{own ? stat(own.assists) : match.assists}</strong>
+        <div className="md-your-game"><span><span>Your K / D / A</span>{own && <b className={own.teamId === 100 ? "is-blue" : "is-red"}>{own.teamId === 100 ? "Blue" : "Red"} side</b>}</span><strong>{own ? stat(own.kills) : match.kills}<i> / </i><em>{own ? stat(own.deaths) : match.deaths}</em><i> / </i>{own ? stat(own.assists) : match.assists}</strong>
           <div><span>{stat(own ? kda(own) : match.metrics[0], 2)} KDA</span><span>{stat(own ? own.cs : match.cs)} CS</span>{own?.score != null && <span className="md-hero-score">Score <b>{Math.round(own.score)}</b><small>/100</small></span>}</div>
         </div>
       </div>
@@ -125,7 +125,7 @@ export default function MatchDetail({ game, names, riotId, region, onOpenPlayer,
               <div className="md-identity"><Tooltip label={p.riotId || name(p.championId)}><strong>{p.riotId ? <button className="md-name" onClick={() => onOpenPlayer(p.riotId)}><Identity value={p.riotId} /></button> : name(p.championId)}{p.me && <small className="md-you">You</small>}</strong></Tooltip><small><Rank player={p} />{name(p.championId)}</small></div>
               {tab === "Scoreboard" ? <>
                 <Items ids={p.items} />
-                <div className="md-kda"><strong>{stat(p.kills)} / <em>{stat(p.deaths)}</em> / {stat(p.assists)}</strong><small>{stat(kda(p), 2)} KDA · {stat(participation(p, total.kills))}% KP</small></div>
+                <div className="md-kda"><strong>{stat(p.kills)} / <em>{stat(p.deaths)}</em> / {stat(p.assists)}</strong><small><span>{stat(kda(p), 2)} KDA</span><span>{stat(participation(p, total.kills))}% KP</span></small></div>
                 <div className="md-farm"><strong>{farmStat(p, match.duration).rate}</strong><small>{farmStat(p, match.duration).total}</small></div>
                 <div className="md-damage"><span><b>{compact(p.damage)}</b> dmg</span>
                   <Tooltip label={average == null ? undefined : `Team average ${compact(average)}`}><i style={{ "--damage": `${barWidth(p.damage, maxDamage)}%`, "--average": average == null ? undefined : `${barWidth(average, maxDamage)}%` } as CSSProperties} /></Tooltip></div>

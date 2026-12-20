@@ -250,7 +250,7 @@ export type GraphPoint = {
   breakBefore: boolean;
 };
 /** A rank rung: `tier` shows its crest; `gate` marks the promotion target. */
-export type LpGuide = { y: number; label: string; tier: string | null; major: boolean; gate: boolean };
+export type LpGuide = { y: number; label: string; detail?: string; tier: string | null; major: boolean; gate: boolean };
 /** Where the line crosses a division (`major`: a tier) boundary, and the rank it enters. */
 export type LpCrossing = { x: number; y: number; tier: string; division: string; up: boolean; major: boolean; at: number };
 export type LpGraph = {
@@ -409,10 +409,10 @@ function frameY(nodes: Node[], height: number) {
   // Apex tiers come from the records themselves: the latest apex record colors the apex band.
   const apexTier = [...nodes].reverse().find(n => n.score >= APEX_SCORE)?.point.tier ?? "MASTER";
   const guides: LpGuide[] = [];
-  const rung = (score: number, label: string, tier: string | null, major: boolean) =>
-    guides.push({ y: y(score), label, tier, major, gate: score === target });
+  const rung = (score: number, label: string, tier: string | null, major: boolean, detail?: string) =>
+    guides.push({ y: y(score), label, ...(detail === undefined ? {} : { detail }), tier, major, gate: score === target });
   if (singleDivision) {
-    rung(low, `${shortRank(low)} · 0 LP`, rankAt(low).tier, true);
+    rung(low, shortRank(low), rankAt(low).tier, true, "0 LP");
     rung(low + 50, "50 LP", null, false);
     rung(high, shortRank(high), rankAt(high).tier, true);
   } else if (apex) {

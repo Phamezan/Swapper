@@ -25,7 +25,7 @@ function Crest({ tier, size }: { tier: string; size: number }) {
 
 function Rank({ point }: { point: LpPoint }) {
   return <span className="lp-graph-rank" style={{ color: tone(point.tier) }}>
-    <Crest tier={point.tier} size={20} /><span className="lp-graph-sr">{point.tier} </span>{rankName(point)} · {point.lp} LP
+    <Crest tier={point.tier} size={20} /><span className="lp-graph-sr">{point.tier} </span><span>{rankName(point)}</span>{" "}<span>{point.lp} LP</span>
   </span>;
 }
 
@@ -49,12 +49,12 @@ function Journey({ graph, node, scrubbing, stale }: { graph: Graph; node: GraphP
     </div>
     <div className="lp-graph-journey-row">
       <div className="lp-graph-stop">
-        <small>Start · {date(first.point.at)}</small>
-        <span style={{ color: tone(first.point.tier) }}><Crest tier={first.point.tier} size={16} />{rankName(first.point)} · {first.point.lp} LP</span>
+        <small><span>Start</span>{" "}<span>{date(first.point.at)}</span></small>
+        <span style={{ color: tone(first.point.tier) }}><Crest tier={first.point.tier} size={16} /><span>{rankName(first.point)}</span>{" "}<span>{first.point.lp} LP</span></span>
       </div>
       <div className="lp-graph-stop is-next" style={{ "--tone": tone(next.nextTier ?? node.point.tier) } as CSSProperties}>
         {next.next && next.nextTier ? <>
-          <small>Next · {next.toNext} LP away</small>
+          <small><span>Next</span>{" "}<span>{next.toNext} LP away</span></small>
           <span style={{ color: tone(next.nextTier) }}><Crest tier={next.nextTier} size={16} />{next.next}</span>
           <span className="lp-graph-progress" aria-hidden><i style={{ width: `${Math.min(100, node.point.lp)}%` }} /></span>
         </> : <><small>Apex ladder</small><span>Cut-offs move daily</span></>}
@@ -110,7 +110,7 @@ export function LpGraph({ graph, stale = false }: { graph: Graph | null; stale?:
     }
     return chosen.sort((a, b) => a.x - b.x);
   })();
-  const when = (p: GraphPoint) => graph.mode === "daily" ? date(p.point.at) : `${date(p.point.at)} · ${time(p.point.at)}`;
+  const when = (p: GraphPoint) => graph.mode === "daily" ? date(p.point.at) : `${date(p.point.at)}, ${time(p.point.at)}`;
   const dates = [first, last].map((p, i) => ({ key: i, text: date(first.point.at) === date(last.point.at) ? time(p.point.at) : date(p.point.at), x: p.x }))
     .filter((label, i, all) => !i || label.text !== all[0].text);
   return <figure className="lp-graph" data-mode={graph.mode} data-density={points.length <= 7 ? "sparse" : "dense"} aria-label={`Solo/Duo LP over the last 30 days. Peak ${peak.tier} ${peak.division} ${peak.lp} LP.`}>
@@ -120,7 +120,7 @@ export function LpGraph({ graph, stale = false }: { graph: Graph | null; stale?:
         onPointerMove={pick} onPointerLeave={() => show(null)} onFocus={() => show(points.length - 1)} onBlur={() => show(null)} onKeyDown={move}>
         {graph.guides.map(guide => <span key={guide.y} className={`lp-graph-guide${guide.major ? " is-major" : ""}${guide.gate ? " is-gate" : ""}`}
           style={{ top: share(guide.y, H), color: guide.gate && gate ? tone(gate.tier) : undefined }} aria-hidden>
-          <i>{guide.tier && <Crest tier={guide.tier} size={guide.major ? 16 : 12} />}{guide.label}</i>
+          <i>{guide.tier && <Crest tier={guide.tier} size={guide.major ? 16 : 12} />}<span>{guide.label}</span>{guide.detail && <>{" "}<span>{guide.detail}</span></>}</i>
         </span>)}
         {graph.gaps.map(gap => <span key={gap.x1} className="lp-graph-idle" style={{ left: `calc(${share(gap.x1, W)} + 6px)`, width: `max(0px, calc(${share(gap.x2 - gap.x1, W)} - 12px))` }} aria-hidden>
           <small>{gap.days}d</small>

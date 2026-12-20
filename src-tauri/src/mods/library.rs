@@ -35,7 +35,7 @@ impl Slot {
     }
     pub fn label(&self) -> String {
         match self {
-            Slot::Skin(champion) => format!("Skin · {champion}"),
+            Slot::Skin(champion) => format!("Skin, {champion}"),
             Slot::Map => "Map".to_string(),
             Slot::Hud => "HUD".to_string(),
             Slot::LoadingScreen => "Loading screen".to_string(),

@@ -99,6 +99,7 @@
 .mg-references { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .mg-references:empty { display: none; }
 .mg-references .fa-ability-trigger { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-size: 13px; }
+.mg-ability-ref { display: inline-flex; gap: 4px; }
 .mg-references img { width: 27px; height: 27px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); }
 .mg-live-cooldown { border-bottom: 1px dotted var(--ui-line-3); font-variant-numeric: tabular-nums; }
 .mg-inline-ability .fa-ability-trigger { align-items: center; gap: 3px; vertical-align: middle; }
@@ -115,7 +116,7 @@
 .mg-author-details { flex: 1; min-width: 0; }
 .mg-author-heading { display: flex; align-items: center; gap: 6px; }
 .mg-author-heading strong { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
-.mg-author-details small { display: block; color: var(--ui-text-2); font-size: 12px; overflow-wrap: anywhere; }
+.mg-author-details small { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-2); font-size: 12px; overflow-wrap: anywhere; }
 .mg-author-crest { flex-shrink: 0; }
 .mg-original-link { flex-shrink: 0; padding: 4px 0; border: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .mg-original-link:hover { color: var(--ui-text-1); }

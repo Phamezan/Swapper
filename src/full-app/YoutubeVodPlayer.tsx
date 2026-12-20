@@ -264,7 +264,7 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
         tabIndex={mini ? -1 : undefined} style={mini ? { pointerEvents: 'none' } : undefined}
         allow="autoplay; encrypted-media; picture-in-picture"
         onLoad={() => { setFailed(false); setFrameLoads(loads => loads + 1); }} /></div>
-        : <div className="mv-frame mv-preview-frame"><span className="mv-preview">Preview, no video</span><p>Preview only · no video linked</p></div>}
+        : <div className="mv-frame mv-preview-frame"><span className="mv-preview">Preview, no video</span><p>Preview only, no video linked</p></div>}
       {!fullscreen && segmentDone && !released && <div className="mv-game-over" role="status"><strong>Game over</strong>{onNextGame && <button onClick={onNextGame}>Next game</button>}<button onClick={() => { setReleased(true); setSegmentDone(false); command('playVideo'); }}>Keep watching</button></div>}
       {!fullscreen && notice && <div className="mv-notice" role="status"><span>{notice}</span>
         {failed && url && <GuideSourceButton url={url} className="mv-youtube-link" label="Open on YouTube">Open on YouTube ↗</GuideSourceButton>}</div>}

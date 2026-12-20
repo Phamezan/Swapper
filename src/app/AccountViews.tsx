@@ -201,7 +201,7 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                           <AccountName name={account.name} />
                           {metaParts.length > 0 && (
                             <small className={needsRepair ? "is-warn" : isThisSwitching ? "is-switching" : undefined}>
-                              {metaParts.join(" · ")}
+                              {metaParts.map((part, i) => <span key={i}>{i > 0 && " "}{part}</span>)}
                             </small>
                           )}
                         </span>

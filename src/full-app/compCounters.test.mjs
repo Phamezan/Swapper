@@ -206,7 +206,9 @@ test("REVIEWED_ANSWERS includes only the 14 reviewed lane counters plus 3 kept d
   }
 });
 
-test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Countered by", () => {
+const EmptyStateStub = props => ({ type: "empty-state", props });
+
+function loadCompDetail() {
   const jsx = (type, props) => ({ type, props });
   const hooks = {
     useState: init => [typeof init === "function" ? init() : init, () => {}],
@@ -216,13 +218,12 @@ test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Count
     useContext: () => null,
     createContext: v => v,
   };
-  const EmptyStateStub = props => ({ type: "empty-state", props });
   const stubUi = {
     EmptyState: EmptyStateStub,
     Notice: props => ({ type: "notice", props }),
     Skeleton: props => ({ type: "skeleton", props }),
   };
-  const compDetailMod = compileTsx("./CompDetail.tsx", key => ({
+  return compileTsx("./CompDetail.tsx", key => ({
     react: hooks,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "@/components/icons/lucide": { ChevronLeft: () => null, Play: () => null },
@@ -240,16 +241,23 @@ test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Count
     "./compsModel": { ROLES: ["top", "jungle", "mid", "bot", "support"], ROLE_LABEL: { top: "TOP", jungle: "JNG", mid: "MID", bot: "BOT", support: "SUP" }, peakLabel: () => "Strong mid game", playerLabel: () => "Player", teamMode: () => "browse" },
     "./compCountersModel": { compCountersFor, counterTargetsForLineup, filterCompCounters, formatCounterNeed, groupSharedByTrait, roleFilterCounts, teamPlayersForChampion },
   }[key] ?? {}));
+}
 
-  const emptyVar = VARIATIONS.find(v => v.id === "trundle-viktor");
-  const tree = compDetailMod.CompDetail({
-    variation: emptyVar,
-    cov: { count: 0, assignments: emptyVar.slots.map(s => ({ role: s.role, champion: null, player: null, entry: null })), missing: [], playableByMe: false },
+function compDetailProps(variation) {
+  return {
+    variation,
+    cov: { count: 0, assignments: variation.slots.map(s => ({ role: s.role, champion: null, player: null, entry: null })), missing: [], playableByMe: false },
     team: [],
     poolsLoaded: false,
     names: CHAMPION_NAMES,
     onBack: () => {},
-  });
+  };
+}
+
+test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Countered by", () => {
+  const compDetailMod = loadCompDetail();
+  const emptyVar = VARIATIONS.find(v => v.id === "trundle-viktor");
+  const tree = compDetailMod.CompDetail(compDetailProps(emptyVar));
   const emptyStates = [];
   const walk = node => {
     if (!node || typeof node !== "object") return;
@@ -275,4 +283,26 @@ test("CompDetail renders exact EmptyState for empty comp and ProMeta omits Count
     assert.equal(/type="checkbox"/.test(src), false, `${file} must not use native checkbox`);
     assert.equal(src.includes("\u2014"), false, `${file} must not contain em dashes`);
   }
+});
+
+test("CompDetail keeps a comma inside the matchup title separate from the tournament", () => {
+  const compDetailMod = loadCompDetail();
+  const base = VARIATIONS.find(v => v.id === "engage-rumble-jarvan");
+  const variation = {
+    ...base,
+    proExamples: [{ title: "Team A, Team B vs Team C", tournament: "Worlds 2026 Main Event", detail: "Game 1", result: "Win" }],
+  };
+  const tree = compDetailMod.CompDetail(compDetailProps(variation));
+  const all = [];
+  const walk = node => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    all.push(node);
+    if (node.props?.children) walk(node.props.children);
+  };
+  walk(tree);
+  const teams = all.find(node => node.props?.className === "cp-rail-pro-teams");
+  const meta = all.find(node => node.props?.className === "cp-rail-pro-meta");
+  assert.equal(collectText(teams), "Team A, Team B vs Team C");
+  assert.equal(collectText(meta).trim(), "Worlds 2026 Main Event");
 });

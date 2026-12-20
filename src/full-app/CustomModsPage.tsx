@@ -30,7 +30,7 @@ import {
   libraryOptions,
   modInitial,
   modHealth,
-  modMeta,
+  modMetaParts,
   needsEnableConfirm,
   nextNotice,
   notWorking,
@@ -86,7 +86,7 @@ function ModCard({ name, author, meta, note, ask, thumb, badges, actions, aside,
   /** Makes the whole card open something: the title becomes the button and stretches over the card. */
   onOpen?: () => void;
   author: string;
-  meta?: string;
+  meta?: string[];
   /** A short hint under the author (e.g. how to repair it). */
   note?: string;
   /** A question that replaces the actions until answered. */
@@ -111,7 +111,7 @@ function ModCard({ name, author, meta, note, ask, thumb, badges, actions, aside,
           {onOpen ? <button type="button" className="cm-open" aria-label={`View previews of ${name}`} onClick={onOpen}>{name}</button> : name}
         </strong></Tooltip>
         <small className="cm-by">By {author || "Unknown author"}</small>
-        {meta && <small className="cm-meta">{meta}</small>}
+        {meta && meta.length > 0 && <small className="cm-meta">{meta.map((part, i) => <span key={i}>{part}</span>)}</small>}
         {note && <small className="cm-note">{note}</small>}
         {ask ?? (
           <div className="cm-foot">
@@ -302,7 +302,7 @@ export function CustomModsPage({ ltkInstalled, ltkOutdated, ltkNeedsSetup, ltkIn
       key={mod.id}
       name={mod.name}
       author={mod.author}
-      meta={layout === "list" ? modMeta(mod) : undefined}
+      meta={layout === "list" ? modMetaParts(mod) : undefined}
       thumb={() => invoke<string | null>("mods_thumbnail", { id: mod.id })}
       dim={!mod.enabled}
       note={healthNote(mod)}

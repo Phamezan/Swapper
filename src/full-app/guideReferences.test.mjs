@@ -157,7 +157,7 @@ test("single-author guide credits once above tips, with a real crest and no dots
   const tree = h.render({ guide: section([authors[0]]), section: "early-lane", abilities: {} });
   const credits = nodes(tree).filter(n => n.props.className === "mg-author-credit");
   assert.equal(credits.length, 1);
-  assert.equal(text(nodes(credits[0]).find(n => n.type === "small")), "Master · Ahri main · MOBAFire guide");
+  assert.equal(text(nodes(credits[0]).find(n => n.type === "small")), "Master Ahri main MOBAFire guide");
   const crest = credits[0].props.children[0];
   assert.equal(crest.type, "rank-crest");
   assert.equal(crest.props.tier, "master");
@@ -179,7 +179,7 @@ test("multi-author guide has compact credit lines and matching accessible tip do
   assert.ok(nodes(tree).some(n => n.props.className === "mg-author-credits is-multi-author"));
   const credits = nodes(tree).filter(n => n.props.className === "mg-author-credit");
   assert.equal(credits.length, 2);
-  assert.equal(text(nodes(credits[1]).find(n => n.type === "small")), "Peak Diamond · Ahri main · Matchup sheet");
+  assert.equal(text(nodes(credits[1]).find(n => n.type === "small")), "Peak Diamond Ahri main Matchup sheet");
   assert.equal(nodes(credits).filter(n => n.props.className === "mg-avatar").length, 0);
   const headings = credits.map(credit => nodes(credit).find(n => n.props.className === "mg-author-heading"));
   assert.deepEqual(headings.map(heading => heading.props.children[0].props.className), ["mg-author-dot", "mg-author-dot"]);
@@ -202,7 +202,7 @@ test("legacy author claims stay readable without a crest and repeated sources cr
   const legacy = { ...authors[0], rank: undefined };
   const h = harness("./MatchupGuideContent.tsx", "GuideAuthorCredits", () => null);
   const tree = h.render({ sources: [legacy, { ...legacy, id: "another-source" }] });
-  assert.match(text(tree), /Master · Ahri main/);
+  assert.match(text(tree), /Master, Ahri main/);
   assert.equal(nodes(tree).filter(n => n.type === "rank-crest").length, 0);
   const credit = nodes(tree).find(n => n.props.className === "mg-author-credit");
   assert.equal(nodes(tree).filter(n => n.props.className === "mg-avatar").length, 0);
@@ -216,7 +216,7 @@ test("legacy author claims stay readable without a crest and repeated sources cr
 test("rank-only author credits keep the tier before the source kind", () => {
   const h = harness("./MatchupGuideContent.tsx", "GuideAuthorCredit", () => null);
   const tree = h.render({ source: { ...authors[0], rank: "diamond", rankClaim: "Diamond" } });
-  assert.equal(text(nodes(tree).find(n => n.type === "small")), "Diamond · MOBAFire guide");
+  assert.equal(text(nodes(tree).find(n => n.type === "small")), "Diamond MOBAFire guide");
 });
 
 test("header sources popover counts and lists credited authors with the author credit cards", () => {

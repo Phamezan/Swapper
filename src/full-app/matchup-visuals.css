@@ -32,7 +32,7 @@
 .mg-trade-value small { color: var(--ui-text-2); font-size: 13px; }
 .mg-visual-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; color: var(--ui-text-3); font-size: 13px; line-height: 18px; }
 .mg-trade-ultimates { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--ui-line-2); }
-.mg-trade-ultimates > p { margin-bottom: 3px; color: var(--ui-text-3); font-size: 12px; line-height: 16px; }
+.mg-trade-ultimates > p { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 3px; color: var(--ui-text-3); font-size: 12px; line-height: 16px; }
 .mg-ultimate-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .mg-window-label { color: var(--ui-text-2); }
 .mg-spike-axis, .mg-spike-side { display: grid; grid-template-columns: 86px repeat(6, minmax(0, 1fr)); align-items: center; column-gap: 8px; }

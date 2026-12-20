@@ -161,7 +161,7 @@ export function SwapperDoctor({ remoteTransport }: { remoteTransport: "lan" | "t
                 <strong>{check.label}</strong>
                 <small>
                   {check.message}
-                  {check.detail ? ` · ${check.detail}` : ""}
+                  {check.detail ? `, ${check.detail}` : ""}
                 </small>
               </div>
               {check.status !== "ok" && (

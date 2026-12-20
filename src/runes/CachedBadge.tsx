@@ -20,7 +20,7 @@ export function CachedBadge({ stale, updatedAt, className }: Props) {
   return (
     <Tooltip label="Showing saved results. Live stats couldn't load.">
       <span className={`cached-badge${className ? ` ${className}` : ""}`}>
-        Cached · updated {fmtAgo(updatedAt)}
+        <span>Cached</span>{" "}<span>updated {fmtAgo(updatedAt)}</span>
       </span>
     </Tooltip>
   );

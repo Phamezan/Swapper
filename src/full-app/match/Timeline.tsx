@@ -51,10 +51,10 @@ export function Timeline({ data, players, name }: { data: TimelineData; players:
   return <section className="md-timeline ui-card" aria-label="Gold difference over time" onKeyDown={event => { if (event.key === "Escape") close(); }}>
     <div className={`md-graphs-layout${positionedKills.length ? " has-map" : ""}`}>
       <div className="md-gold-panel">
-        <header className="md-view-heading"><div><h2>Gold difference</h2><p>Blue team − red team · {chart.points.length} recorded frames</p></div>
+        <header className="md-view-heading"><div><h2>Gold difference</h2><p><span>Blue team − red team</span>{" "}<span>{chart.points.length} recorded frames</span></p></div>
           <div className="md-chart-reading" aria-live="off"><b className={active.goldDiff === 0 ? "" : side(active.goldDiff > 0 ? 100 : 200)}>{lead(active.goldDiff, active.timestamp)}</b></div>
         </header>
-        <div className="md-chart-legend"><span className="is-blue">Blue advantage{ownTeam === 100 ? " · Your team" : ""}</span><span className="is-red">Red advantage{ownTeam === 200 ? " · Your team" : ""}</span></div>
+        <div className="md-chart-legend"><span className="is-blue">Blue advantage{ownTeam === 100 && <span className="md-you">Your team</span>}</span><span className="is-red">Red advantage{ownTeam === 200 && <span className="md-you">Your team</span>}</span></div>
         <div className="md-chart-wrap">
           <div className="md-chart-axis"><span>+{fmtCompact(chart.limit)}</span><span>Even</span><span>−{fmtCompact(chart.limit)}</span></div>
           <div className="md-chart" style={{"--cursor": `${active.x}%`} as CSSProperties} onPointerMove={event => {
@@ -91,7 +91,7 @@ export function Timeline({ data, players, name }: { data: TimelineData; players:
             const first = mark.events[0], objective = first.kind === "objective";
             return <button key={i} className={`md-lane-mark ${objective ? "is-objective" : "is-kill"}${mark.events.some(personalKill) ? " is-personal" : ""}`}
               style={{left: `${(mark.timestamp - chart.start) / chart.duration * 100}%`, "--dot-size": `${Math.min(14, 6 + (mark.events.length - 1) * 3)}px`} as CSSProperties}
-              aria-label={mark.events.map(event => `${time(event.timestamp)} · ${eventLabel(event, name)}`).join("; ")}
+              aria-label={mark.events.map(event => `${time(event.timestamp)}, ${eventLabel(event, name)}`).join("; ")}
               onPointerEnter={event => inspectEvents(mark.events, event.currentTarget)} onPointerLeave={hide} onFocus={event => inspectEvents(mark.events, event.currentTarget)} onBlur={hide} onClick={event => inspectEvents(mark.events, event.currentTarget)}>
               {objective ? <ObjectiveIcon label={first.objective} side={lane.teamId} /> : <i aria-hidden />}
             </button>;
@@ -99,12 +99,12 @@ export function Timeline({ data, players, name }: { data: TimelineData; players:
         </div>)}</div>
         <div className="md-chart-times">{[0, .25, .5, .75, 1].map(fraction => <span key={fraction}>{time(chart.start + chart.duration * fraction)}</span>)}</div>
         <label className="md-chart-select">Inspect minute<input type="range" min={0} max={chart.points.length - 1} value={selected ?? chart.points.length - 1} onFocus={showFrame} onBlur={hide} onChange={event => {setSelected(Number(event.target.value)); showFrame();}} onKeyDown={event => { if (event.key === "Enter") pin(); }} aria-label="Inspect recorded minute" aria-describedby={inspecting ? "md-minute-tooltip" : undefined} aria-valuetext={lead(active.goldDiff, active.timestamp)} /></label>
-        <p className="md-chart-note">Lanes: objectives and kills · Larger dots group kills within 10 seconds · Rings involve you{participant != null ? ` · Showing kills involving ${name(players.find(player => player.participantId === participant)!.championId)}` : ""}</p>
+        <p className="md-chart-note"><span>Lanes: objectives and kills</span>{" "}<span>Larger dots group kills within 10 seconds</span>{" "}<span>Rings involve you</span>{participant != null && <>{" "}<span>Showing kills involving {name(players.find(player => player.participantId === participant)!.championId)}</span></>}</p>
       </div>
       {positionedKills.length > 0 && <KillMap kills={mapKills} total={positionedKills.length} minute={focusMinute == null ? null : time(focusMinute * 60000)} pinned={pinned != null} onUnpin={() => setPinned(null)} players={players} selected={participant} onSelect={selectPlayer} inspect={inspectEvents} close={hide} name={name} />}
     </div>
     <div className="md-event-heading"><h3>Match events <small>{filtered.length}</small></h3><div className="md-event-filters" role="group" aria-label="Filter match events">{(["Key moments", "All", "Objectives", "Kills"] as const).map(label => <button key={label} aria-pressed={filter === label} onClick={() => {setFilter(label); setExpanded(false); close();}}>{label}</button>)}</div></div>
-    <div className="md-event-list" aria-label="Match timeline">{filtered.length ? (expanded ? filtered : filtered.slice(0, 12)).map((event, i) => <button key={i} className={`${side(event.teamId)}${personalKill(event) ? " is-personal" : ""}`} onClick={e => inspectEvents([event], e.currentTarget)} onFocus={e => inspectEvents([event], e.currentTarget)} onBlur={hide} aria-label={`${time(event.timestamp)} · ${eventLabel(event, name)}`}>
+    <div className="md-event-list" aria-label="Match timeline">{filtered.length ? (expanded ? filtered : filtered.slice(0, 12)).map((event, i) => <button key={i} className={`${side(event.teamId)}${personalKill(event) ? " is-personal" : ""}`} onClick={e => inspectEvents([event], e.currentTarget)} onFocus={e => inspectEvents([event], e.currentTarget)} onBlur={hide} aria-label={`${time(event.timestamp)}, ${eventLabel(event, name)}`}>
       <time>{time(event.timestamp)}</time><EventContent event={event} name={name} />
     </button>) : <p>No events match this filter.</p>}</div>
     {filtered.length > 12 && <div className="md-event-expand"><span>Showing {expanded ? filtered.length : 12} of {filtered.length}</span><button aria-expanded={expanded} onClick={() => {setExpanded(!expanded); close();}}>{expanded ? "Show fewer" : "Show all"}</button></div>}

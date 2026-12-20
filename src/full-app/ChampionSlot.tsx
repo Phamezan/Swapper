@@ -16,7 +16,7 @@ export function ChampionSlot({ championId, name, role, state, locked, emptyLabel
   heading?: ReactNode; caption?: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, "role">) {
   const label = ROLE_LABELS[role] ?? "";
-  return <article {...rest} ref={ref} className={`cs-slot${championId ? "" : " is-empty"} ${className}`} aria-label={[name || "Not picked", label, state, locked ? "locked in" : ""].filter(Boolean).join(" · ")}>
+  return <article {...rest} ref={ref} className={`cs-slot${championId ? "" : " is-empty"} ${className}`} aria-label={[name || "Not picked", label, state, locked ? "locked in" : ""].filter(Boolean).join(", ")}>
     <NearViewport className="cs-slot-art">{championId ? <ChampionArt id={championId} name={name ?? `Champion ${championId}`} kind="loading" /> : <span className="cs-slot-placeholder">{role ? <RoleIcon role={role} size={32} mode="desktop" /> : <DraftIcon size={28} strokeWidth={1.2} aria-hidden />}</span>}</NearViewport>
     <Tooltip label={label}><span className="cs-slot-role">{role ? <RoleIcon role={role} size={16} mode="desktop" /> : <DraftIcon size={15} strokeWidth={1.5} aria-hidden />}</span></Tooltip>
     {locked && <LockKeyhole className="cs-slot-locked" size={13} aria-label="Locked in" />}

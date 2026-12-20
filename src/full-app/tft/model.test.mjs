@@ -123,7 +123,8 @@ test("variantDiff highlights added units, changed items, and style shifts", () =
   assert.equal(diff.itemChanges.length, 1);
   assert.deepEqual(diff.itemChanges[0].addedItems, ["B"]);
   assert.equal(diff.styleChanged, true);
-  assert.equal(diff.summary, "+alune · Fast 9");
+  assert.deepEqual(diff.summary, ["+alune", "Fast 9"]);
+  assert.equal(diff.summary.some(part => part.includes("·")), false);
 });
 
 test("a unit the catalog does not list stays in the strip, as it does on the board", () => {

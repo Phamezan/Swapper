@@ -91,7 +91,7 @@ export function CardStrip({ title, subtitle, tone, rows, loading, mode, tier, ch
           {detail?.rowId !== opened.championId
             ? "Loading matchup…"
             : detail.view?.stats
-              ? `${opened.name} vs ${detail.view.enemyName}: ${fmtPct(detail.view.stats.winPct)} · ${fmtGames(detail.view.stats.games)} games · ${fmtDelta(detail.view.stats.delta)} vs avg`
+              ? `${opened.name} vs ${detail.view.enemyName}: ${fmtPct(detail.view.stats.winPct)}, ${fmtGames(detail.view.stats.games)} games, ${fmtDelta(detail.view.stats.delta)} vs avg`
               : "TBD"}
         </p>
       )}

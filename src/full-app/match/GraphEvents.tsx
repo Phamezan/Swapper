@@ -5,7 +5,7 @@ import { ObjectiveIcon } from "../ObjectiveIcon";
 export const time = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 export const side = (teamId: number) => teamId === 100 ? "is-blue" : "is-red";
 export const eventLabel = (event: ResolvedTimelineEvent, name: (id: number) => string) => event.kind === "kill"
-  ? `${name(event.killer.championId)} killed ${name(event.victim.championId)}${event.killer.me ? " · Your kill" : event.victim.me ? " · Your death" : ""}`
+  ? `${name(event.killer.championId)} killed ${name(event.victim.championId)}${event.killer.me ? ", your kill" : event.victim.me ? ", your death" : ""}`
   : `${event.teamId === 100 ? "Blue" : "Red"} team took ${event.label.toLowerCase()}`;
 
 export function EventContent({ event, name }: { event: ResolvedTimelineEvent; name: (id: number) => string }) {

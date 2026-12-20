@@ -65,7 +65,7 @@ export function VariantDiffChips({ base, variant, assets }: { base: Comp; varian
   const diff = variantDiff(base, variant, assets);
   const plan = diff.styleChanged ? planLabel(variant) : null;
   if (!diff.addedUnits.length && !diff.itemChanges.length && !plan) {
-    return diff.summary ? <span className="tft-var-note">{diff.summary}</span> : null;
+    return diff.summary.length ? <span className="tft-var-note">{diff.summary.map((part, i) => <span key={i}>{part}</span>)}</span> : null;
   }
   return <span className="tft-var-diffs">
     {diff.addedUnits.slice(0, 3).map(unit => {

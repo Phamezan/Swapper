@@ -597,7 +597,7 @@ export type VariantDiff = {
   addedUnits: Unit[];
   itemChanges: { unit: Unit; addedItems: string[] }[];
   styleChanged: boolean;
-  summary: string;
+  summary: string[];
 };
 
 /** Concise diff between the family's lead comp and a variant (units, items, style). */
@@ -636,7 +636,7 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
   if (!parts.length && variant.units.length !== base.units.length) {
     parts.push(`${variant.units.length} units`);
   }
-  return { addedUnits, itemChanges, styleChanged, summary: parts.join(" · ") };
+  return { addedUnits, itemChanges, styleChanged, summary: parts };
 }
 
 /** Component id to how many the player holds. */

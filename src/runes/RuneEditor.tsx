@@ -35,7 +35,7 @@ function statTitle(rune: Rune): string {
   if (rune.pickPct !== null && rune.play > 0) parts.push(`Pick ${fmtPct(rune.pickPct)}`);
   if (rune.play > 0) parts.push(`${fmtGames(rune.play)} games`);
   if (parts.length > 1) parts.push("approx., from op.gg");
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /** One round rune icon: full colour with a gold ring when selected, dimmed and
@@ -75,7 +75,7 @@ function RuneOrb({
         {hasWin && <span className="rune-orb-win">{fmtPct(rune.winPct)}</span>}
         {hasDetail && (
           <span className="rune-orb-meta">
-            {fmtPct(rune.pickPct)} · {fmtGames(rune.play)}
+            <span>{fmtPct(rune.pickPct)}</span>{" "}<span>{fmtGames(rune.play)}</span>
           </span>
         )}
       </button>

@@ -51,7 +51,7 @@ export function perRank(values: number[]): string {
 export function abilityDetails(ability: Ability): string[] {
   const details: string[] = [];
   const recharge = perRank(ability.recharge);
-  if (ability.charges > 0 && recharge) details.push(`${ability.charges} charges · ${recharge} s recharge`);
+  if (ability.charges > 0 && recharge) details.push(`${ability.charges} charges, ${recharge} s recharge`);
   const cost = perRank(ability.costs);
   if (cost) details.push(`Cost ${cost}`);
   const range = perRank(ability.ranges);

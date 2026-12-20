@@ -35,7 +35,7 @@ export function PowerSpikeTimeline({ champion, enemy, lane, tier, matchup }: {
           : <Tooltip key={`item-${marker.order}`} label={marker.item.name}><div className={`mg-spike-marker is-item${marker.order === 1 ? " is-first-item" : ""}`}><GuideItem id={marker.item.id} size={32} label={marker.item.name} /><small>{marker.item.name}</small></div></Tooltip>)}
       </div>)}
     </div>
-    <p className="mg-visual-caption">Typical R checkpoints · item columns show purchase order, not minute timings</p>
+    <p className="mg-visual-caption">Typical R checkpoints; item columns show purchase order, not minute timings</p>
     <ul className="mg-visual-text">{sides.map(side => <li key={side.side}>{side.champion.name}, {side.source.toLowerCase()}: {side.markers.map(marker => marker.kind === "level" ? `R${marker.rank} checkpoint at level ${marker.level}` : `item ${marker.order}: ${marker.item.name}`).join("; ")}.</li>)}</ul>
   </GuideVisual>;
 }

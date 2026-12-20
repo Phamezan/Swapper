@@ -41,8 +41,8 @@ export const ahriVsZed: MatchupGuide = {
     { scope: "pair", text: "Zhonya's Hourglass is the item answer to Zed: time the stasis for the moment Death Mark detonates. Peng lists it as a third-item option specifically into assassins like Zed.", itemIds: [3157], sourceIds: ["peng04"] },
   ],
   sources: [
-    { id: "peng04", author: "Peng04", rankClaim: "Challenger · Ahri main", url: "https://www.mobafire.com/league-of-legends/build/26-20-pengs-ahri-guide-5-1mil-points-13x-challenger-648700", kind: "mobafire" },
-    { id: "v222", author: "V222", rankClaim: "Challenger EUW · Zed main", url: "https://www.mobafire.com/league-of-legends/build/all-matchups-26-14-zed-guide-2000lp-euw-challenger-652354", kind: "mobafire" },
+    { id: "peng04", author: "Peng04", rankClaim: "Challenger, Ahri main", url: "https://www.mobafire.com/league-of-legends/build/26-20-pengs-ahri-guide-5-1mil-points-13x-challenger-648700", kind: "mobafire" },
+    { id: "v222", author: "V222", rankClaim: "Challenger EUW, Zed main", url: "https://www.mobafire.com/league-of-legends/build/all-matchups-26-14-zed-guide-2000lp-euw-challenger-652354", kind: "mobafire" },
     { id: "aikopanda", author: "AikoPanda", rankClaim: "Zed main", url: "https://www.mobafire.com/league-of-legends/build/26-20-video-guides-hidden-combos-all-matchups-zed-all-in-one-guide-652800", kind: "mobafire" },
   ],
 };

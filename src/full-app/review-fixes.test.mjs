@@ -622,7 +622,7 @@ test("draft more main runes excludes shown keystones and loads a chosen full bui
   assert.ok(moreRow, "opening shows the other keystone as a build row");
   assert.match(textOf(moreRow), /Dark Harvest/);
   assert.match(textOf(moreRow), /250 games/);
-  assert.ok(nodes(h.tree()).some(n => n.props["aria-label"] === "Builds · Top"));
+  assert.ok(nodes(h.tree()).some(n => n.props["aria-label"] === "Builds, Top"));
   assert.match(textOf(h.tree()), /Inferred/);
   moreRow.props.onClick(); await h.flush();
   assert.deepEqual(h.calls.findLast(c => c.name === "get_keystone_build").args, {

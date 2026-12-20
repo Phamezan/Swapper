@@ -241,8 +241,9 @@
 .fa-versus-side small { font-size: 13px; color: var(--text-secondary); }
 .fa-versus-side strong { font-size: 30px; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; }
 .fa-versus-stat { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 0 22px; text-align: center; }
-.fa-versus-stat small { font-size: 13px; color: var(--text-secondary); }
+.fa-versus-stat small { display: inline-flex; gap: 4px; font-size: 13px; color: var(--text-secondary); }
 .fa-versus-stat strong { font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+.fa-versus-meta { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .fa-versus-rate { display: inline-flex; align-items: baseline; gap: 10px; }
 .fa-versus-rate em { font-style: normal; color: var(--ui-text-2); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fa-versus-stat span { font-size: 13px; color: var(--text-secondary); }

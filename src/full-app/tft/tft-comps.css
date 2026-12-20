@@ -769,7 +769,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-level-row { display: grid; grid-template-columns: 108px 1fr; gap: 8px; align-items: center; padding-block: 8px; }
 .tft-level-row + .tft-level-row { border-top: 1px solid var(--ui-line-1); }
 .tft-level-row b { display: block; font-size: 14px; }
-.tft-level-row small { color: var(--ui-text-3); font-size: 12px; }
+.tft-level-row small { display: inline-flex; gap: 6px; color: var(--ui-text-3); font-size: 12px; }
 .tft-detail-stage .tft-panel { position: relative; z-index: 1; }
 .tft-level-switch { display: flex; gap: 4px; }
 .tft-level { height: 30px; gap: 6px; }
@@ -941,7 +941,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   font-size: 12px;
   font-weight: 550;
 }
-.tft-var-note { color: var(--ui-text-3); font-size: 12px; }
+.tft-var-note { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; color: var(--ui-text-3); font-size: 12px; }
 
 /* ---------- Strip row badges and status parts ---------- */
 .tft-strip-tag {

@@ -155,7 +155,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
     const hasResult = shown.some(vod => vodRow(vod).result);
     return <div className="mv-library">
       <PageHeader title="VODs" actions={pool.some(vod => vod.fixture) && <span className="mv-preview">Preview data</span>} />
-      {(filters.enemy || filters.lane) && <div className="mv-matchup-scope"><span>{champion?.name ?? "All champions"}{filters.enemy ? ` vs ${enemyName(filters.enemy)}` : ""}{filters.lane ? ` · ${LANES[filters.lane] ?? filters.lane}` : ""}</span>
+      {(filters.enemy || filters.lane) && <div className="mv-matchup-scope"><span className="mv-scope-label"><span>{champion?.name ?? "All champions"}{filters.enemy ? ` vs ${enemyName(filters.enemy)}` : ""}</span>{" "}{filters.lane && <span>{LANES[filters.lane] ?? filters.lane}</span>}</span>
         <button type="button" className="mv-text-button" onClick={clear}>{champion ? `Browse all ${champion.name} VODs` : "Clear filters"}</button></div>}
       {error ? <Notice tone="error" action={<button onClick={() => { setError(false); setRetry(n => n + 1); }}>Retry</button>}>Couldn't load VODs.</Notice> : !library || (fromOtherSide && !otherSide) ? <Skeleton label="Loading VODs" rows={6} height={40} /> : <>
         <section className="mv-filters" aria-label="Filter VODs">
@@ -180,7 +180,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
           <div className="mv-banner-bottom">
             <div className="mv-lanes" role="group" aria-label="Lane">
               <Tooltip label="Any lane"><button type="button" aria-label="Any lane" aria-pressed={!filters.lane} onClick={() => filter({ lane: null })}><RoleIcon role="all" size={20} mode="desktop" /></button></Tooltip>
-              {ROLES.map(([value, label]) => <Tooltip key={value} label={`${label} · ${count({ lane: value })} VODs`}><button type="button" aria-label={label} aria-pressed={filters.lane === value}
+              {ROLES.map(([value, label]) => <Tooltip key={value} label={`${label}, ${count({ lane: value })} VODs`}><button type="button" aria-label={label} aria-pressed={filters.lane === value}
                 disabled={filters.lane !== value && !count({ lane: value })} onClick={() => filter({ lane: filters.lane === value ? null : value })}><RoleIcon role={value} size={20} mode="desktop" /></button></Tooltip>)}
             </div>
             <div className="mv-filter-chips">
@@ -217,7 +217,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
               <RowThumb vod={vod} row={row} />
               {wide && <span className="mv-cell-matchup"><span className="mv-pair" aria-hidden><ChampionIcon id={vod.champion ?? 0} name="" mode="desktop" /><span className="mv-vs">vs</span><ChampionIcon id={vod.enemy ?? -1} name={vod.enemy ? "" : "Unknown opponent"} mode="desktop" /></span><span className="mv-lines"><strong>{championName(vod.champion)} <span className="mv-vs-word">vs</span> {vod.enemy ? enemyName(vod.enemy) : <span className="is-any">any</span>}</strong>{vod.lane && <small>{LANES[vod.lane]}</small>}</span></span>}
               <span className="mv-cell-who"><RowAvatar vod={vod} /><span className="mv-who-line"><strong className={row.named ? undefined : "is-unnamed"}>{row.named ? row.primary : "Ranked replay"}</strong>{vod.team && <Tooltip label={teamName(vod.team)}><span className="mv-team-tag"><TeamLogo team={teamName(vod.team)} size={16} mode="desktop" />{vod.team}</span></Tooltip>}{vod.format === "stream" && <span className="mv-stream-tag">Streamer{vod.cam && <Tooltip label="Facecam"><span className="mv-cam-dot" role="img" aria-label="Facecam" /></Tooltip>}</span>}</span></span>
-              <Tooltip label={[row.rank, row.region].filter(Boolean).join(" · ")}><span className="mv-cell-rank">{row.crest ? <RankCrest tier={row.crest} size={26} mode="desktop" /> : <span />}<span className="mv-lines"><span className="mv-rank-tier">{row.rank}</span>{row.region && <small>{row.region}</small>}</span></span></Tooltip>
+              <Tooltip label={[row.rank, row.region].filter(Boolean).join(", ")}><span className="mv-cell-rank">{row.crest ? <RankCrest tier={row.crest} size={26} mode="desktop" /> : <span />}<span className="mv-lines"><span className="mv-rank-tier">{row.rank}</span>{row.region && <small>{row.region}</small>}</span></span></Tooltip>
               <span className="mv-cell-patch"><span>{row.patch}{vod.patchEstimated && <Tooltip label="Estimated from the upload date"><span className="mv-patch-estimate">est.</span></Tooltip>}</span>{age && <Tooltip label={vod.uploaded}><small>{age}</small></Tooltip>}</span>
               {hasResult && <span className="mv-cell-chips">{row.result ? <span className={`mv-result-badge is-${row.result}`}>{row.result === "win" ? "Win" : "Loss"}</span> : <span className="mv-result-none" aria-hidden>—</span>}</span>}
             </button></Tooltip></li>;
@@ -258,7 +258,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
         </span></Tooltip>
         {vodUrl(selected) && <GuideSourceButton url={vodUrl(selected)!} className="mv-youtube-link" label="Open on YouTube">Open on YouTube<ArrowUpRight size={14} /></GuideSourceButton>}
       </>}>
-      {selected.moments.length > 0 && <section className="mv-chapters" aria-label="Key moments"><header><h3>Key moments</h3><small>{selected.moments.length} · [ ] jump · F fullscreen</small></header>
+      {selected.moments.length > 0 && <section className="mv-chapters" aria-label="Key moments"><header><h3>Key moments</h3><small><span>{selected.moments.length}</span>{" "}<span>[ ] jump</span>{" "}<span>F fullscreen</span></small></header>
         <ol className="mv-moments" ref={momentList}>{selected.moments.map((moment, i) => {
           const section = GUIDE_SECTIONS.find(([id]) => id === moment.section);
           return <li key={`${vodKey(selected)}-${i}`} data-kind={moment.kind} className={i === activeMoment ? "is-active" : undefined}>

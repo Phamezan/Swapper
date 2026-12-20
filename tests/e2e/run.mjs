@@ -526,7 +526,7 @@ async function main() {
     await page.text(".ui-page-header h1", "Match detail");
     await page.text(".md-outcome h2", "Victory");
     await page.text('.location-trail button', 'Dashboard');
-    await page.text('.location-trail [aria-current="page"]', 'Aatrox · Victory');
+    await page.text('.location-trail [aria-current="page"]', 'Aatrox, Victory');
     assert.equal(await page.evaluate("document.querySelector('.ui-crumbs')"), null);
     assert.equal(await page.evaluate("document.querySelector('#md-tab-Overview').getAttribute('aria-selected')"), 'true');
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.md-tabs button')].map(el => el.textContent)"), ['Overview', 'Scoreboard', 'Loadout', 'Stats', 'Graphs']);
@@ -986,7 +986,7 @@ async function main() {
     await page.visible('.mg-guide-view');
     await page.text('.mg-context', 'Ahri vs Zed');
     await page.click('.mg-context button', await page.evaluate("[...document.querySelectorAll('.mg-context button')].find(b=>b.textContent.includes('Watch')).textContent"));
-    await page.text('.mv-matchup-scope', 'Ahri vs Zed · Mid');
+    await page.text('.mv-matchup-scope', 'Ahri vs Zed Mid');
     await page.wait("document.querySelectorAll('.mv-vod-row').length===8", 'entry filters champion, opponent and lane');
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.mv-vod-row')].map(r=>r.dataset.vodId)"), ['patch-new01@0','named-new01@0','named-tie01@0','named-old01@0','anonymous01@0','match-vod00@0','match-vod01@0','match-vod02@0']);
     await page.text('.mv-cell-patch', '26.21');
@@ -1033,9 +1033,9 @@ async function main() {
       // A bright headshot for one pro and a dark CDN-style silhouette for another; everyone else has none.
       const photos = { 'Fixture Pro 1': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGO8c+nEfwY8gAmf5PBRAACRSQOFCSL1+gAAAABJRU5ErkJggg==', 'Fixture Pro 2': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGPk4eH7z4AHMOGTHD4KADM1ATVHev50AAAAAElFTkSuQmCC' };
       const playableVods = [{
-        videoId:'A_b-cD12345',startSec:0,endSec:1200,title:'Ahri vs Zed · Challenger mid lane',player:'?',rankClaim:'Challenger',patch:'26.22',durationSec:1746,
+        videoId:'A_b-cD12345',startSec:0,endSec:1200,title:'Ahri vs Zed, Challenger mid lane',player:'?',rankClaim:'Challenger',patch:'26.22',durationSec:1746,
         moments:[{atSec:184,label:'Ahri takes down Zed',kind:'kill',section:'early-lane'},{atSec:412,label:'Second fight',kind:'teamfight'}, {atSec:416,label:'Dragon secured',kind:'dragon'}, {atSec:710,label:'Ahri catches Zed at river',kind:'kill'}, {atSec:903,label:'Zed takes down Ahri',kind:'death'}, {atSec:1200,label:'Ahri wins the final fight',kind:'kill'}]
-      }, {videoId:'B_b-cD12345',title:'Ahri vs Zed · KR Master mid lane',player:'Fixture Pro 3',rankClaim:'KR Master',patch:'26.22',durationSec:1500,result:'L',uploaded:'2026-01-05',moments:[]}].map(vod => ({...vod, enemy:238, lane:'mid'}));
+      }, {videoId:'B_b-cD12345',title:'Ahri vs Zed, KR Master mid lane',player:'Fixture Pro 3',rankClaim:'KR Master',patch:'26.22',durationSec:1500,result:'L',uploaded:'2026-01-05',moments:[]}].map(vod => ({...vod, enemy:238, lane:'mid'}));
       window.__TAURI_INTERNALS__.invoke = (cmd, args) => cmd === 'player_photo'
         ? (photos[args.player] ? Promise.resolve(photos[args.player]) : Promise.reject('That player photo is unavailable.'))
         : cmd === 'get_matchup_vods' ? Promise.resolve(playableVods)
@@ -1787,7 +1787,7 @@ async function main() {
     // ---- matchdetail: player-perspective match also opens Overview ----
     await page.visible('.md-comparison');
     await page.text('.location-trail button', 'Player 1#DEMO');
-    await page.text('.location-trail [aria-current="page"]', 'Lee Sin · Victory');
+    await page.text('.location-trail [aria-current="page"]', 'Lee Sin, Victory');
     // ---- end matchdetail player perspective ----
     await page.click('.location-trail button', 'Player 1#DEMO');
     await page.visible('.player-identity');
@@ -1815,7 +1815,7 @@ async function main() {
     await page.visible('.player-history .player-match');
     await page.click('.player-history .player-match-open');
     await page.visible('.md-comparison');
-    await page.text('.location-trail [aria-current="page"]', 'Lee Sin · Victory');
+    await page.text('.location-trail [aria-current="page"]', 'Lee Sin, Victory');
     for (const [width, height] of [[1920, 1080], [1280, 820]]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       const trail = await page.evaluate(`(() => {
@@ -1824,7 +1824,7 @@ async function main() {
           ellipsis: getComputedStyle(middle).textOverflow,
           fits: view.querySelector('ol').getBoundingClientRect().right < view.querySelector('kbd').getBoundingClientRect().left };
       })()`);
-      assert.equal(trail.tooltip, `League / Player / ${trail.label} / Lee Sin · Victory`);
+      assert.equal(trail.tooltip, `League / Player / ${trail.label} / Lee Sin, Victory`);
       assert.equal(trail.clipped, true);
       assert.equal(trail.ellipsis, 'ellipsis');
       assert.equal(trail.fits, true);
@@ -2450,7 +2450,7 @@ async function main() {
     })()`);
     await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-build-row');
-    await page.visible('.cs-variant-strip[aria-label="Builds · Top"]');
+    await page.visible('.cs-variant-strip[aria-label="Builds, Top"]');
     await page.visible('button[aria-label="Role: Top"]');
     await page.visible('.cs-inferred-lane[data-tooltip]');
     await page.visible('.cs-more-runes-toggle');
@@ -2606,7 +2606,7 @@ async function main() {
     })()`);
     await page.evaluate("window.previewGamePhase('ChampSelect')");
     await nav('Draft', '.cs-matchup-guide');
-    await page.text('.cs-matchup-guide > summary', 'General Ahri guide · no Zed matchup guide yet');
+    await page.text('.cs-matchup-guide > summary', 'General Ahri guide (no Zed matchup guide yet)');
     assert.equal(await page.evaluate("!!document.querySelector('.cs-guide-difficulty, .cs-guide-outlook')"), false);
     await page.click('.cs-matchup-guide > summary');
     await page.text('.cs-guide-reading', 'General Ahri advice.');

@@ -39,14 +39,21 @@ test("the LP graph renders rank rungs with real crests, the journey, the beacon 
     .map(([, kind, inner]) => [inner.replace(/<[^>]+>/g, ""), inner.match(/data-tier="(\w+)"/)?.[1] ?? null, kind.includes("is-gate")]);
 
   const division = render([point(3, "DIAMOND", "I", 46, 0), point(2, "DIAMOND", "I", 68, 1), point(1, "DIAMOND", "I", 91, 2)]);
-  assert.deepEqual(guides(division), [["D1 · 0 LP", "diamond", false], ["50 LP", null, false], ["Master", "master", true]]);
+  assert.deepEqual(guides(division), [["D1 0 LP", "diamond", false], ["50 LP", null, false], ["Master", "master", true]]);
   assert.ok(!/class="rank-crest" data-tier="w+" data-mode="(?!desktop)/.test(division), "every crest is the desktop RankCrest");
   const gradient = division.match(/<linearGradient[^>]*>(.*?)<\/linearGradient>/)[1];
   assert.match(gradient, /stop-color:var\(--ui-tier-diamond\)/, "the first gradient is the tier gradient");
-  assert.match(division, /class="lp-graph-journey"[^>]*><div class="lp-graph-now"[^>]*>.*Now.*Diamond I.*91 LP.*\+45 LP since start.*<div class="lp-graph-journey-row">.*Start · .*Diamond I · 46 LP.*Next · 9 LP away.*Master/);
+  const journey = division.slice(division.indexOf('<div class="lp-graph-journey">'), division.indexOf('<div class="lp-graph-well"'));
+  const journeyText = journey.replace(/<[^>]+>/g, "");
+  assert.match(journeyText, /Now.*Diamond I 91 LP.*\+45 LP since start/);
+  assert.match(journeyText, /Start .*Diamond I 46 LP/);
+  assert.match(journeyText, /Next 9 LP away.*Master/);
+  assert.match(journey, /class="lp-graph-stop"[^>]*>.*?data-tier="diamond"/, "the journey shows the diamond start crest");
   assert.equal(division.includes("lp-graph-link"), false, "the header has no connector rules that force ranks to truncate");
-  assert.match(division, /class="lp-graph-guide is-major is-gate"[^>]*><i><i class="rank-crest" data-tier="master"[^>]*><\/i>Master<\/i>/);
-  assert.match(division, /class="lp-graph-peak".*Diamond I · 91 LP/);
+  assert.match(division, /class="lp-graph-guide is-major is-gate"[^>]*><i><i class="rank-crest" data-tier="master"[^>]*><\/i><span>Master<\/span><\/i>/);
+  const peak = division.slice(division.indexOf('<span class="lp-graph-peak">'));
+  assert.match(peak.replace(/<[^>]+>/g, ""), /^Peak\s+DIAMOND\s+Diamond I\s+91 LP/);
+  assert.match(peak, /class="rank-crest" data-tier="diamond"/, "the peak shows the diamond crest");
   assert.match(division, /class="lp-graph-beacon"[^>]*><i class="rank-crest" data-tier="diamond"/);
   assert.match(division, /class="lp-graph-plot" tabindex="0" role="group"/);
   assert.match(division, /class="lp-graph-tip" role="status" aria-atomic="true" hidden=""/);
@@ -78,7 +85,7 @@ test("saved LP stats label the graph endpoint Last saved instead of Now", () => 
   const markup = renderToStaticMarkup(React.createElement(LpGraph, { graph: lpGraph(history, now, 400, 210), stale: true }));
   assert.match(markup, /<small>Last saved<\/small>/);
   assert.equal(markup.includes("<small>Now</small>"), false);
-  assert.match(markup, /Start · /, "the start date stays");
+  assert.match(markup, /<small><span>Start<\/span>/, "the start date stays");
 });
 
 test("saved stats notice names League offline only when the cause is known", () => {
@@ -380,7 +387,8 @@ test("apex tiers frame plain LP rungs and only mark recorded tier changes", () =
 test("a single division frames its crest, 50 LP and the promotion gate", () => {
   const graph = lpGraph(lpRecords([[2, 10, 2746], [2, 11, 2768], [2, 12, 2791]]), lpNow, 400, 210);
   assert.ok(graph.singleDivision);
-  assert.deepEqual(graph.guides.map(g => [g.label, g.tier, g.gate]), [["D1 · 0 LP", "DIAMOND", false], ["50 LP", null, false], ["Master", "MASTER", true]]);
+  assert.deepEqual(graph.guides.map(g => [g.label, g.tier, g.gate]), [["D1", "DIAMOND", false], ["50 LP", null, false], ["Master", "MASTER", true]]);
+  assert.equal(graph.guides[0].detail, "0 LP", "the lower rung keeps the LP value as its own label");
   assert.deepEqual(graph.gate, { tier: "MASTER", division: "", name: "Master", toGo: 9, y: graph.guides[2].y });
   assert.deepEqual(graph.ticks.filter(t => t.major).length, 3);
 });

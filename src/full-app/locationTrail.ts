@@ -13,7 +13,7 @@ export function locationTrail(page: string, context: {
   if (page.startsWith('Match:')) return [
     ...(profile ? [{ label: 'Player', page: profile }, { label: player!, page: profile }]
       : [{ label: 'Dashboard', page: 'Dashboard' }]),
-    { label: context.match ? `${context.match.champion} · ${context.match.win ? 'Victory' : 'Defeat'}` : 'Match detail' },
+    { label: context.match ? `${context.match.champion}, ${context.match.win ? 'Victory' : 'Defeat'}` : 'Match detail' },
   ];
   if (profile) return [{ label: 'Player', page: profile }, { label: player! }];
   if (context.champion && (page === 'Tier list & Builds' || page === 'Matchups')) return [

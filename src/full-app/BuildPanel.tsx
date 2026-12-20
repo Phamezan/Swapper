@@ -385,7 +385,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
         {boots.length > 0 && <section><h5>Boots</h5><div className="fa-item-line">{boots.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}
         <section><h5>Core path</h5><div className="fa-item-path">{chosen.items.items.slice(0, chosen.items.coreLen || 3).filter(item => !boots.includes(item)).map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} /></span>)}</div>{!proItems && chosen.items.coreGames > 0 && <p className="cs-core-record"><strong>{fmtPct(chosen.items.coreWinPct)}</strong> in {fmtCount(chosen.items.coreGames)} games</p>}</section>
         {later.length > 0 && <section><h5>Later</h5><div className="fa-item-line">{later.map(item => <Slot kind="item" key={item.id} id={item.id} label={item.name} size={40} />)}</div></section>}
-        {chosen.items.options.length > 0 && <section><h5>Situational</h5><div className="fa-item-line">{chosen.items.options.slice(0, 7).map(item => <Slot key={`${item.id}-${item.slot}`} kind="item" id={item.id} label={item.name} note={`Slot ${item.slot} · ${fmtPct(item.winPct)} in ${fmtCount(item.games)} games`} size={40} />)}</div></section>}
+        {chosen.items.options.length > 0 && <section><h5>Situational</h5><div className="fa-item-line">{chosen.items.options.slice(0, 7).map(item => <Slot key={`${item.id}-${item.slot}`} kind="item" id={item.id} label={item.name} note={`Slot ${item.slot}, ${fmtPct(item.winPct)} in ${fmtCount(item.games)} games`} size={40} />)}</div></section>}
         {suggestion && <section className="cs-suggested-section"><h5>Suggested next</h5><div className="fa-item-path">{suggestion.items.map((item, index) => <span key={`${item.id}-${index}`}>{index > 0 && <ArrowRight size={14} />}<Slot kind="item" id={item.id} label={item.name} size={40} className="is-suggested" /></span>)}</div><small className="cs-item-caption">{suggestionCaption(suggestion.similarGames)}</small></section>}
         {suggestion && suggestion.alternatives.length > 0 && <section className="cs-suggested-section"><h5>Alternatives</h5><div className="fa-item-line">{suggestion.alternatives.map((item, index) => <Slot kind="item" key={`${item.id}-${index}`} id={item.id} label={item.name} size={40} className="is-suggested" />)}</div></section>}
       </div></div>;
@@ -442,7 +442,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
       </button>)}</div>
       {extraLoading && <small role="status">Loading main rune build…</small>}
       <h3 className="cs-pro-head">{otp ? "OTP builds" : "Pro builds"}{proKind}</h3>
-      <div className="cs-build-entries">{proRows.map(match => <Tooltip key={match.matchId} label={`${[match.team, match.league].filter(Boolean).join(" · ")} · ${match.kills}/${match.deaths}/${match.assists}`}><button className="cs-build-row is-pro" disabled={!!busy} aria-pressed={pro?.matchId === match.matchId} onClick={() => pickPro(match)}>
+      <div className="cs-build-entries">{proRows.map(match => <Tooltip key={match.matchId} label={[match.team, match.league, `${match.kills}/${match.deaths}/${match.assists}`].filter(Boolean).join(", ")}><button className="cs-build-row is-pro" disabled={!!busy} aria-pressed={pro?.matchId === match.matchId} onClick={() => pickPro(match)}>
         <TeamLogo team={match.team} size={30} mode="desktop" className="cs-row-logo" />
         <span className="cs-row-text"><strong>{match.proName}</strong><small>{match.playedAgo}</small></span>
         <BuildIcons keystone={match.keystone} secondary={match.secondaryPageId} items={proVariant(match).items.items} />
@@ -506,7 +506,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     </div>, applyBar)}
     {notices}
     {page === "build" ? <>
-      <div className="cs-variant-strip" role="group" aria-label={`Builds · ${laneLabel}`}>
+      <div className="cs-variant-strip" role="group" aria-label={`Builds, ${laneLabel}`}>
         {variants.map((variant, index) => {
           const core = variant.items.items.slice(0, variant.items.coreLen || 3).filter(item => !isBoots(item)).slice(0, 2);
           return <Tooltip key={variant.label} label={variant.games > 0 ? `${fmtCount(variant.games)} games` : undefined}><button type="button" className={`cs-build-row cv-build-option${variant.enemyId ? " is-matchup" : ""}`} disabled={!!busy} aria-pressed={!shownPreset && index === variantIndex} onClick={() => showTab(variant.label)}>
