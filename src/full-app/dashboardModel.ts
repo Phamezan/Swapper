@@ -410,7 +410,7 @@ function frameY(nodes: Node[], height: number) {
   const apexTier = [...nodes].reverse().find(n => n.score >= APEX_SCORE)?.point.tier ?? "MASTER";
   const guides: LpGuide[] = [];
   const rung = (score: number, label: string, tier: string | null, major: boolean, detail?: string) =>
-    guides.push({ y: y(score), label, detail, tier, major, gate: score === target });
+    guides.push({ y: y(score), label, ...(detail === undefined ? {} : { detail }), tier, major, gate: score === target });
   if (singleDivision) {
     rung(low, shortRank(low), rankAt(low).tier, true, "0 LP");
     rung(low + 50, "50 LP", null, false);
