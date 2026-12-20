@@ -159,6 +159,8 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     queryKey: ['full_app_player_summary', riotId, region],
     queryFn: () => invoke<SeasonSummary>('full_app_player_summary', { riotId, region: region! }),
     enabled: Boolean(region),
+    // u.gg reads fail fast like before the Query move: no auto-retry, the page shows the error at once.
+    retry: false,
   });
   const summary = region ? summaryQuery.data ?? null : null;
   const summaryStatus: 'loading' | 'done' | 'error' | null = !region ? null
@@ -169,6 +171,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     queryKey: ['full_app_player_season', riotId, region],
     queryFn: () => invoke<Game[]>('full_app_player_season', { riotId, region: region! }),
     enabled: needsFallback && Boolean(region),
+    retry: false,
   });
   const fallback = needsFallback && region ? fallbackQuery.data ?? [] : [];
   const fallbackLoading = needsFallback && Boolean(region) && fallbackQuery.isPending;
