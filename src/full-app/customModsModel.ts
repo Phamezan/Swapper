@@ -61,12 +61,6 @@ export function changeNotice(view: ModsView): string | null {
   return null;
 }
 
-/** The notice after a new view: what a change waits for, else the previous
- *  notice (e.g. a slot conflict) unless that was a wait that is now over. */
-export function nextNotice(prev: string | null, view: ModsView): string | null {
-  return changeNotice(view) ?? (prev === NEXT_GAME || prev === CLOSE_TO_APPLY ? null : prev);
-}
-
 /** Short meta parts in a list row (the author has its own line). */
 export function modMetaParts(mod: LibraryMod): string[] {
   const parts = [mod.slotLabel, mod.version ? `v${mod.version}` : ""].filter(Boolean);

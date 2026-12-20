@@ -15,7 +15,6 @@ import { CLOSE_RUNNING_GAME } from "./full-app/restartClient";
 import { OnboardingGate } from "./onboarding/Onboarding";
 import { AccountsView, AccountForms, AccountMenu } from "./app/AccountViews";
 import { useAppController } from "./app/useAppController";
-import { useAutoDismiss } from "./app/useAutoDismiss";
 import type { FullAppBridge } from "./app/types";
 import "./App.css";
 import "./flyout.css";
@@ -39,9 +38,6 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
     toolsOpen, brandMode, otherMode, switchLabel, themed, modeName,
   } = controller;
   const dismissError = () => { setRepairableId(null); setLaunchFailed(false); setError(null); };
-  // A banner carrying an action (Repair account / Open Riot Client) stays until dismissed or replaced.
-  const hasAction = Boolean(repairableId) || launchFailed;
-  const errorTimer = useAutoDismiss(hasAction ? null : error, dismissError);
 
   return (
     <div className={`shell dark${fullApp ? " full-app-embedded" : " flyout-topbar"}${themed ? " flyout-themed" : ""}`}>
@@ -190,7 +186,7 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
           ? <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => setSwitchAsk(null)}>Cancel</Button>
           : <button aria-label="Cancel switch" onClick={() => setSwitchAsk(null)}><X size={14} /></button>}
       </div>}
-      {error && <div className="error-banner" role="alert" {...errorTimer.hoverProps}>{!hasAction && <span key={error} className={`error-countdown${errorTimer.paused ? " is-paused" : ""}`} aria-hidden />}<ErrorIcon size={16} /><span>{error}</span>{repairableId && <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => startRepair(repairableId)}><Wrench size={14} /> Repair account</Button>}{launchFailed && <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => { void invoke("open_riot").catch(showError); }}>Open Riot Client</Button>}<button aria-label="Dismiss error" onClick={dismissError}><X size={14} /></button></div>}
+      {error && <div className="error-banner" role="alert"><ErrorIcon size={16} /><span>{error}</span>{repairableId && <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => startRepair(repairableId)}><Wrench size={14} /> Repair account</Button>}{launchFailed && <Button size="sm" variant="outline" className="repair-banner-action" onClick={() => { void invoke("open_riot").catch(showError); }}>Open Riot Client</Button>}<button aria-label="Dismiss error" onClick={dismissError}><X size={14} /></button></div>}
       {/* The Fullsized App shows status in its sidebar podium instead. */}
       {!fullApp && (
         <footer className="footer">

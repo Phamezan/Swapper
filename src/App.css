@@ -418,10 +418,6 @@ button[data-slot="button"].add-secondary { width: 100%; height: 38px; gap: 8px; 
 .error-banner { display: flex; flex: none; align-items: flex-start; gap: 8px; margin: 0 14px 9px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); background: var(--surface-raised); font-size: 11px; line-height: 1.35; }
 .error-banner { position: relative; overflow: hidden; }
 .error-banner span { flex: 1; }
-/* 5 s countdown; timing lives in useAutoDismiss, this bar only shows it. */
-.error-banner .error-countdown { position: absolute; left: 0; bottom: 0; flex: none; height: 2px; width: 100%; background: var(--tone, var(--danger)); opacity: .6; transform-origin: left; animation: error-countdown 5s linear forwards; }
-.error-banner .error-countdown.is-paused { animation-play-state: paused; }
-@keyframes error-countdown { to { transform: scaleX(0); } }
 .error-banner button { flex: none; color: var(--danger); }
 .error-banner .repair-banner-action { margin-top: -4px; white-space: nowrap; }
 .reconnect-banner { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 7px 8px 7px 12px; border: 1px solid var(--line-subtle); border-radius: 10px; background: color-mix(in srgb, var(--danger) 7%, var(--surface-panel)); }

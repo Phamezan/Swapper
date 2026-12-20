@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isRegionBlocked, changeNotice, nextNotice, modMetaParts, browseArgs, visibleMods, installedMod, isInstalled, categoryLabel, notWorking, formatModDate, modInitial, clashIds, libraryCounts, libraryOptions, libraryCategoryLabel, filterLibrary, modHealth, needsEnableConfirm } from "./customModsModel.ts";
+import { isRegionBlocked, changeNotice, modMetaParts, browseArgs, visibleMods, installedMod, isInstalled, categoryLabel, notWorking, formatModDate, modInitial, clashIds, libraryCounts, libraryOptions, libraryCategoryLabel, filterLibrary, modHealth, needsEnableConfirm } from "./customModsModel.ts";
 
 const mod = (id, extra = {}) => ({
   id, name: id, author: "Ada", version: "1.0.0", category: null, champion: null,
@@ -20,8 +20,6 @@ test("a waiting change says what it waits for", () => {
   assert.equal(changeNotice(view), null);
   assert.equal(changeNotice({ ...view, needsClose: true }), "Close LTK Manager to apply this.");
   assert.equal(changeNotice({ ...view, inGame: true, appliesNextGame: true, needsClose: true }), "Applies next game.");
-  assert.equal(nextNotice("Close LTK Manager to apply this.", view), null, "the wait is over");
-  assert.equal(nextNotice("Another mod in the same slot was turned off (A).", view), "Another mod in the same slot was turned off (A).");
 });
 
 const rf = (id, extra = {}) => ({
