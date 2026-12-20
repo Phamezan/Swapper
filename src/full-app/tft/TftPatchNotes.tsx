@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { bugfixLines, formatPatchDate, sectionId, type ChangeKind } from "../PatchNotesModel";
 import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { RetryImg } from "../ui/RetryImg";
+import { MAX_RETRIES } from "../../lib/retry";
 import { useRetryableSource } from "../../lib/retryReact";
 import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
@@ -47,6 +48,7 @@ const GROUPS = [
 ] as const;
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
+const permanentNotesError = (error: unknown) => String(error).includes("Only the current and previous patches are available.");
 const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const PATCH_ART: Record<string, { name: string; url: string }> = {
   "19.1": { name: "Prismatic Tour", url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/characters/yone/skins/skin45/images/yone_splash_centered_45.jpg" },
@@ -58,6 +60,7 @@ export default function TftPatchNotes() {
   const queryClient = useQueryClient();
   const [version, setVersion] = useState<string>();
   const [remoteVersion, setRemoteVersion] = useState<string>();
+  const [lastArticle, setLastArticle] = useState<TftNotes | null>(null);
   const [refreshError, setRefreshError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -66,24 +69,27 @@ export default function TftPatchNotes() {
     queryKey: notesKey,
     queryFn: () => invoke<TftNotes>("tft_patch_notes", { force: false, version: remoteVersion }),
     staleTime: freshFor,
-    placeholderData: previous => previous,
+    retry: (failureCount, error) => !permanentNotesError(error) && failureCount < MAX_RETRIES,
   });
-  const article = notesQuery.data ?? null;
+  useEffect(() => { if (notesQuery.data) setLastArticle(notesQuery.data); }, [notesQuery.data]);
+  const article = notesQuery.data ?? lastArticle;
   const busy = refreshing || notesQuery.isFetching;
   const error = refreshError || (notesQuery.error ? String(notesQuery.error) : "");
   useEffect(() => { setRefreshError(""); }, [notesQuery.data]);
 
   const load = async (force: boolean, version?: string) => {
     if (!force) {
+      const next = version;
       setVersion(undefined);
-      setRemoteVersion(version);
+      if (next === remoteVersion) void queryClient.invalidateQueries({ queryKey: ["tft_patch_notes", next ?? ""] });
+      else setRemoteVersion(next);
       return;
     }
     setRefreshing(true);
     setRefreshError("");
     try {
       const value = await invoke<TftNotes>("tft_patch_notes", { force: true, version });
-      queryClient.setQueryData(notesKey, value);
+      queryClient.setQueryData(["tft_patch_notes", remoteVersion ?? ""], value);
       setRefreshError("");
     } catch (reason) {
       setRefreshError(String(reason));
@@ -91,6 +97,7 @@ export default function TftPatchNotes() {
       setRefreshing(false);
     }
   };
+  const refreshNotes = () => load(true, remoteVersion ?? article?.patch);
 
   const notes = useMemo(() => article ? tftPatchView(article, version) : null, [article, version]);
   const set = article ? Number(article.patch.split(".")[0]) : null;
@@ -111,7 +118,7 @@ export default function TftPatchNotes() {
 
   if (!article || !notes || !overview) return <div className="pn-page tft-pn">
     {error ? <EmptyState artwork={<MisoSprite state="sad" size="md" />} title="Couldn't load patch notes"><p>{error}</p>
-      <Button variant="ghost" className="pn-refresh" onClick={() => void load(true)} disabled={busy}>Try again</Button>
+      <Button variant="ghost" className="pn-refresh" onClick={() => void refreshNotes()} disabled={busy}>Try again</Button>
     </EmptyState> : <Skeleton label="Loading patch notes" rows={3} height={170} />}
   </div>;
 
@@ -144,13 +151,13 @@ export default function TftPatchNotes() {
             <RetryImg src={SOURCE_ICONS.Riot} alt="" draggable={false} />
           </span>
         </Tooltip>
-        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void load(true, article.patch)} disabled={busy}>
+        <Tooltip label="Refresh patch notes"><Button variant="ghost" type="button" className="pn-refresh" aria-label="Refresh patch notes" onClick={() => void refreshNotes()} disabled={busy}>
           <RefreshIcon size={16} aria-hidden />
         </Button></Tooltip>
       </div>
     </header>
     {notes.stale && <Notice tone="warn">Showing saved notes. New notes couldn't load.</Notice>}
-    {error && <Notice tone="warn">Couldn't refresh notes. {error}</Notice>}
+    {error && <Notice tone="warn" action={<Button variant="ghost" className="pn-refresh" onClick={() => void refreshNotes()} disabled={busy}>Retry</Button>}>Couldn't refresh notes. {error}</Notice>}
     <div className="pn-layout">
       <div className="pn-content">
         <PatchHero notes={notes} article={article} choices={choices} overview={overview} assets={patchAssets} refreshing={busy} onSelect={select} />
