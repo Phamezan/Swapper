@@ -557,7 +557,7 @@ function App() {
         <Activity mode={leagueVisible ? "visible" : "hidden"}>
         {/* Champion and result show once, in the Overview hero and the location trail; the header carries the match facts. */}
         {headerMatch ? <PageHeader title="Match detail" actions={<small className="updated md-header-meta">
-            {queueLabels[headerMatch.queue] ?? headerMatch.queue} · {Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")} · <time dateTime={new Date(headerMatch.createdAt).toISOString()} title={new Date(headerMatch.createdAt).toLocaleString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time>
+            <span>{queueLabels[headerMatch.queue] ?? headerMatch.queue}</span>{" "}<span>{Math.floor(headerMatch.duration / 60)}:{String(headerMatch.duration % 60).padStart(2, "0")}</span>{" "}<Tooltip label={new Date(headerMatch.createdAt).toLocaleString()}><time dateTime={new Date(headerMatch.createdAt).toISOString()}>{formatPatchDate(new Date(headerMatch.createdAt).toISOString())}</time></Tooltip>
           </small>} />
           : !leagueDashboardEmpty && leaguePage !== "VODs" && leaguePage !== "Comps" && leaguePage !== "Custom mods" && leaguePage !== "Tier list & Builds" && playerId == null && <PageHeader title={matchId != null ? "Match detail" : pageLabel(leaguePage)}
             actions={leaguePage === "Dashboard" && snapshot && <small className="updated">{freshness.headerLabel} {fmtAgoShort(snapshot.fetchedAt)}</small>} />}

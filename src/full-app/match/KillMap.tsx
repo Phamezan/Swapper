@@ -31,14 +31,14 @@ export function KillMap({ kills, total, minute, pinned, onUnpin, players, select
       {img.src && kills.map((event, i) => {
         const point = mapPosition(event.position)!;
         return <button key={i} className={`md-map-dot ${side(event.teamId)}${personalKill(event) ? " is-personal" : ""}`} style={{left: `${point.x}%`, top: `${point.y}%`}}
-          aria-label={`${time(event.timestamp)} · ${eventLabel(event, name)}`} onPointerEnter={e => inspect([event], e.currentTarget)} onPointerLeave={close}
+          aria-label={`${time(event.timestamp)}, ${eventLabel(event, name)}`} onPointerEnter={e => inspect([event], e.currentTarget)} onPointerLeave={close}
           onFocus={e => inspect([event], e.currentTarget)} onBlur={close} onClick={e => inspect([event], e.currentTarget)} />;
       })}
     </div>
     <div className="md-map-filter-heading"><span>Filter kills by player</span><button aria-pressed={selected == null} onClick={() => onSelect(null)}>All players</button></div>
     {[100, 200].map(teamId => <div className={`md-champion-filters ${side(teamId)}`} key={teamId} role="group" aria-label={`${teamId === 100 ? "Blue" : "Red"} team players`}>
       <span>{teamId === 100 ? "Blue" : "Red"}</span>
-      {players.filter(player => player.teamId === teamId).map(player => <Tooltip key={player.participantId} label={`${name(player.championId)}${player.me ? " · You" : ""}`}>
+      {players.filter(player => player.teamId === teamId).map(player => <Tooltip key={player.participantId} label={`${name(player.championId)}${player.me ? ", You" : ""}`}>
       <button
         className={player.me ? "is-me" : ""} aria-pressed={selected === player.participantId}
         aria-label={`Filter kills involving ${name(player.championId)}${player.me ? " (you)" : ""}`}

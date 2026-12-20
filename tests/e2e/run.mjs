@@ -526,7 +526,7 @@ async function main() {
     await page.text(".ui-page-header h1", "Match detail");
     await page.text(".md-outcome h2", "Victory");
     await page.text('.location-trail button', 'Dashboard');
-    await page.text('.location-trail [aria-current="page"]', 'Aatrox · Victory');
+    await page.text('.location-trail [aria-current="page"]', 'Aatrox, Victory');
     assert.equal(await page.evaluate("document.querySelector('.ui-crumbs')"), null);
     assert.equal(await page.evaluate("document.querySelector('#md-tab-Overview').getAttribute('aria-selected')"), 'true');
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.md-tabs button')].map(el => el.textContent)"), ['Overview', 'Scoreboard', 'Loadout', 'Stats', 'Graphs']);
@@ -1787,7 +1787,7 @@ async function main() {
     // ---- matchdetail: player-perspective match also opens Overview ----
     await page.visible('.md-comparison');
     await page.text('.location-trail button', 'Player 1#DEMO');
-    await page.text('.location-trail [aria-current="page"]', 'Lee Sin · Victory');
+    await page.text('.location-trail [aria-current="page"]', 'Lee Sin, Victory');
     // ---- end matchdetail player perspective ----
     await page.click('.location-trail button', 'Player 1#DEMO');
     await page.visible('.player-identity');
@@ -1815,7 +1815,7 @@ async function main() {
     await page.visible('.player-history .player-match');
     await page.click('.player-history .player-match-open');
     await page.visible('.md-comparison');
-    await page.text('.location-trail [aria-current="page"]', 'Lee Sin · Victory');
+    await page.text('.location-trail [aria-current="page"]', 'Lee Sin, Victory');
     for (const [width, height] of [[1920, 1080], [1280, 820]]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       const trail = await page.evaluate(`(() => {
@@ -1824,7 +1824,7 @@ async function main() {
           ellipsis: getComputedStyle(middle).textOverflow,
           fits: view.querySelector('ol').getBoundingClientRect().right < view.querySelector('kbd').getBoundingClientRect().left };
       })()`);
-      assert.equal(trail.tooltip, `League / Player / ${trail.label} / Lee Sin · Victory`);
+      assert.equal(trail.tooltip, `League / Player / ${trail.label} / Lee Sin, Victory`);
       assert.equal(trail.clipped, true);
       assert.equal(trail.ellipsis, 'ellipsis');
       assert.equal(trail.fits, true);

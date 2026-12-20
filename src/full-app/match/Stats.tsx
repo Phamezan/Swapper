@@ -23,7 +23,7 @@ export function Stats({ players, name }: { players: MatchPlayer[]; name: (id: nu
   const toggle = (label: string) => setCollapsed(old => { const next = new Set(old); if (next.has(label)) next.delete(label); else next.add(label); return next; });
   return <section className="md-stats ui-card" aria-label="All player stats">
     <header className="md-view-heading">
-      <div><h2>Player statistics</h2><p>Row leaders are marked · Higher totals, fewer deaths · “–” means unavailable</p></div>
+      <div><h2>Player statistics</h2><p><span>Row leaders are marked</span>{" "}<span>Higher totals, fewer deaths</span>{" "}<span>“–” means unavailable</span></p></div>
       <SearchField wrapperClassName="md-stat-search" placeholder="Search a stat" aria-label="Search a stat" value={search} onChange={e => setSearch(e.target.value)} onClear={() => setSearch("")} clearOnEscape />
     </header>
     <div className="md-stats-meta" aria-live="polite"><span>{count} {count === 1 ? "stat" : "stats"}{search.trim() ? ` matching “${search.trim()}”` : ` across ${groups.length} groups`}</span><span className="md-own-key">Your column</span></div>
@@ -36,7 +36,7 @@ export function Stats({ players, name }: { players: MatchPlayer[]; name: (id: nu
             const size = columns.filter(p => p.teamId === id).length;
             return size ? <th scope="colgroup" colSpan={size} key={id} className={id === 100 ? "is-blue" : "is-red"}>{id === 100 ? "Blue" : "Red"} team</th> : null;
           })}</tr>
-          <tr className="md-stats-portraits"><th scope="col">{columns.length} players <small>Compare the whole match</small></th>{columns.map((p, i) => <Tooltip key={p.participantId} label={`${name(p.championId)}${p.me ? " · You" : ""}`}><th scope="col" className={`${p.me ? "is-me" : ""} ${i > 0 && p.teamId !== columns[i - 1].teamId ? "md-side-start" : ""}`}>
+          <tr className="md-stats-portraits"><th scope="col">{columns.length} players <small>Compare the whole match</small></th>{columns.map((p, i) => <Tooltip key={p.participantId} label={`${name(p.championId)}${p.me ? ", You" : ""}`}><th scope="col" className={`${p.me ? "is-me" : ""} ${i > 0 && p.teamId !== columns[i - 1].teamId ? "md-side-start" : ""}`}>
             <ChampionIcon id={p.championId} mode="desktop" /><span>{name(p.championId)}</span><small>{p.me ? "You" : p.role === "adc" ? "Bot" : p.role.charAt(0).toUpperCase() + p.role.slice(1)}</small>
           </th></Tooltip>)}</tr>
         </thead>

@@ -7,7 +7,7 @@ import { ObjectiveIcon } from "../ObjectiveIcon";
 export function Comparison({ players, teams }: { players: MatchPlayer[]; teams: MatchDetailTeam[] }) {
   const rows = useMemo(() => comparisonRows(players, teams), [players, teams]);
   return <section className="md-comparison ui-card" aria-label="Team comparison">
-    <header><h2>Team comparison</h2><div className="md-team-key"><span className="is-blue">Blue team{players.some(p => p.me && p.teamId === 100) ? " · You" : ""}</span><span className="is-red">Red team{players.some(p => p.me && p.teamId === 200) ? " · You" : ""}</span></div></header>
+    <header><h2>Team comparison</h2><div className="md-team-key"><span className="is-blue">Blue team{players.some(p => p.me && p.teamId === 100) && <span className="md-you">You</span>}</span><span className="is-red">Red team{players.some(p => p.me && p.teamId === 200) && <span className="md-you">You</span>}</span></div></header>
     <div className="md-comparison-body"><div className="md-comparison-rows">{rows.slice(0, 4).map(({label, values: [blue, red]}) => {
       const known = blue != null && red != null, total = (blue ?? 0) + (red ?? 0);
       const value = (v: number | null) => v == null ? "–" : label === "Gold earned" || label === "Damage to champions" ? fmtCompact(v) : fmtCount(v);

@@ -24,9 +24,9 @@ export function Facts({ facts }: { facts: MatchFact[] }) {
       </div>}
       {values ? <div className="md-fact-comparison">
         <div className={`md-fact-bar${values[0] + values[1] === 0 ? " is-empty" : ""}`} aria-hidden style={{ "--own-share": `${values[0] + values[1] > 0 ? values[0] / (values[0] + values[1]) * 100 : 0}%` } as CSSProperties}><i /><i /></div>
-        {fact.kind === "gold" && <div className="md-fact-key"><span className={`is-${side}`}>Your team · {fmtCompact(values[0])}</span><span className={`is-${enemy}`}>Enemy · {fmtCompact(values[1])}</span></div>}
-      </div> : fact.kind === "damage" ? <div className="md-fact-key"><span className={`is-${side}`}>You · {fmtCompact(fact.damage)}</span><span>Team · {fmtCompact(fact.teamDamage)}</span></div>
-        : fact.kind === "participation" && <div className="md-fact-key"><span className={`is-${side}`}>Takedowns · {fact.takedowns}</span><span>Team kills · {fact.teamKills}</span></div>}
+        {fact.kind === "gold" && <div className="md-fact-key"><span className={`is-${side}`}><span>Your team</span>{" "}<span>{fmtCompact(values[0])}</span></span><span className={`is-${enemy}`}><span>Enemy</span>{" "}<span>{fmtCompact(values[1])}</span></span></div>}
+      </div> : fact.kind === "damage" ? <div className="md-fact-key"><span className={`is-${side}`}><span>You</span>{" "}<span>{fmtCompact(fact.damage)}</span></span><span><span>Team</span>{" "}<span>{fmtCompact(fact.teamDamage)}</span></span></div>
+        : fact.kind === "participation" && <div className="md-fact-key"><span className={`is-${side}`}><span>Takedowns</span>{" "}<span>{fact.takedowns}</span></span><span><span>Team kills</span>{" "}<span>{fact.teamKills}</span></span></div>}
     </article>;
   })}</div>;
 }
