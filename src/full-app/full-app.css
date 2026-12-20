@@ -274,7 +274,7 @@ body { background: var(--ui-surface-0); }
 .fa-account-menu, .palette-backdrop .palette, .ui-popover { border: 1px solid; border-color: var(--ui-line-3) var(--ui-line-2) var(--ui-line-2); background: linear-gradient(180deg, rgb(255 255 255 / .05), transparent 120px), var(--ui-popover); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); box-shadow: var(--ui-elev-3); color: var(--text-primary); }
 .palette-backdrop { background: rgb(0 0 0 / .42); }
 .fa-picker-option:not([data-control]):hover:not(:disabled) { background: rgb(255 255 255 / .08); border-color: var(--fa-line-2); }
-.fa-picker-option:not([data-control])[aria-pressed="true"] { background: var(--ui-brand-tint); border-color: var(--ui-line-3); }
+.fa-picker-option:not([data-control])[aria-pressed="true"] { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
 
 /* ---------- Neutral dropdown and menu ---------- */
 :is([data-control="results"]) {

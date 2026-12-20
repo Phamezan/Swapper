@@ -28,8 +28,8 @@
 .fa-picker-popover.is-grid .fa-option-icon img { width: 36px !important; height: 36px !important; }
 .fa-picker-popover.is-grid .fa-picker-check { position: absolute; top: 6px; right: 6px; }
 .fa-picker-popover.is-grid .fa-picker-option:first-child { grid-column: 1 / -1; order: 99; flex-direction: row; min-height: 50px; }
-.fa-picker-popover.is-grid .fa-picker-option:hover:not(:disabled) { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
-.fa-picker-popover.is-grid .fa-picker-option[aria-pressed="true"] { background: var(--ui-brand-tint); border-color: var(--ui-line-3); }
+.fa-picker-popover.is-grid .fa-picker-option:hover:not(:disabled) { background: var(--ui-surface-3); border-color: var(--ui-line-3); }
+.fa-picker-popover.is-grid .fa-picker-option[aria-pressed="true"] { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
 .fa-picker-search { width: 100%; margin-bottom: 8px; }
 
 /* ---------- Neutral dropdown and menu ---------- */
@@ -88,7 +88,7 @@
   background: var(--ui-surface-3); color: var(--ui-btn-primary-hover);
 }
 .fa-picker-option[data-control="option"][aria-pressed="true"] {
-  background: var(--ui-brand-tint); color: var(--ui-btn-primary-hover); font-weight: 650;
+  background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); font-weight: 650;
 }
 .fa-picker-option[data-control="option"] .fa-picker-check {
   display: none; flex: none; width: 16px; height: 16px; margin-left: auto;
