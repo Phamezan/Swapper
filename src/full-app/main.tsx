@@ -42,7 +42,7 @@ import { useRestartClient } from "./restartClient";
 import { resolveLaunchTarget } from "../app/launchTarget";
 import { clientState, launchLabel, targetClientState, type DockTarget, type RunningClients } from "./clientDockModel";
 import { Tooltip, TooltipProvider } from "./ui/Tooltip";
-import { ToastProvider } from "./ui/Toast";
+import { ToastProvider, useToast } from "./ui/Toast";
 import { useUiScale } from "./uiScale";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import { GameSwitch, SidebarFoot } from "./GameSwitch";
@@ -113,6 +113,7 @@ function useUnreadPatch(command: string, storageKey: string, viewingNotes: boole
 }
 
 function App() {
+  const toast = useToast();
   useUiScale();
   const [ambientIds, setAmbientIds] = useState<AmbientChampions>({ champion: null, player: null, draft: null });
   const publishAmbient = useCallback((kind: keyof AmbientChampions, id: number | null) => {
@@ -577,7 +578,7 @@ function App() {
           : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={leaguePage} game={selectedMatch} riotId={matchPlayer} region={selectedMatchRegion} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
           : leaguePage === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
           : leaguePage === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
-          : leaguePage === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(() => refresh()); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(() => refresh()); }} />
+          : leaguePage === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(reason => { toast({ tone: "error", title: String(reason) }); refresh(); }); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(reason => { toast({ tone: "error", title: String(reason) }); refresh(); }); }} />
           : <Suspense fallback={<Skeleton label="Loading champion tools" rows={6} height={52} />}>
               <Champions key={leaguePage === "Matchups" && focus?.matchup ? `${leaguePage}-${focus.champion?.id}-${focus.matchup.enemy}-${focus.matchup.lane}` : leaguePage}
                 matchups={leaguePage === "Matchups"} focus={leaguePage === 'Matchups' && focus?.champion && !focus.matchup ? null : focus} patch={patch}
