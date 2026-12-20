@@ -13,6 +13,7 @@ export function useTftPin() {
     queryKey: ["tft_pinned_comp_get"],
     queryFn: () => invoke<string | null>("tft_pinned_comp_get"),
     staleTime: 0,
+    retry: false,
   });
 
   useEffect(() => {
@@ -36,8 +37,12 @@ export function useTftPin() {
     setBusy(true);
     setError("");
     try {
-      await invoke("tft_pinned_comp_set", { id: pinned === id ? null : id });
-      await queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp_get"] });
+      const next = pinned === id ? null : id;
+      await invoke("tft_pinned_comp_set", { id: next });
+      const key = { queryKey: ["tft_pinned_comp_get"] };
+      await queryClient.cancelQueries(key);
+      queryClient.setQueryData(["tft_pinned_comp_get"], next);
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
     } catch {
       setError("Couldn't update the pinned comp.");
     } finally {
