@@ -234,7 +234,7 @@ pub(crate) fn start_switch(
 
             let announce = || {
                 notify::switch_started(&app_handle, &name_for_switch);
-                update_tray_tooltip(&app_handle, &format!("Swapper · Switching to {name_for_switch}…"));
+                update_tray_tooltip(&app_handle, &format!("Swapper: Switching to {name_for_switch}…"));
                 let _ = app_handle.emit(
                     "switch_started",
                     SwitchStartedPayload { id, name: name_for_switch.clone(), target: launch_target },

@@ -46,8 +46,8 @@ pub(crate) use state::AppState;
 pub use state::{SwitchGuard, SwitchLease};
 
 const TRAY_ID: &str = "swapper-tray";
-const DEFAULT_TRAY_TOOLTIP: &str = "Swapper · Riot account switcher";
-const RECONNECT_TOOLTIP_SUFFIX: &str = " · Phone needs to reconnect";
+const DEFAULT_TRAY_TOOLTIP: &str = "Swapper: Riot account switcher";
+const RECONNECT_TOOLTIP_SUFFIX: &str = " (Phone needs to reconnect)";
 const AUTOSTART_ARG: &str = "--autostart";
 
 fn update_tray_tooltip(app: &tauri::AppHandle, tooltip: &str) {

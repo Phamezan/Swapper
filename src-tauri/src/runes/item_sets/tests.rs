@@ -178,18 +178,18 @@ fn the_title_is_only_the_champion_and_the_max_order_names_the_first_block() {
     build.skill_priority = Some("wqe".into());
     let (title, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
     assert_eq!(title, "Swapper: Ambessa");
-    assert_eq!(body["blocks"][0]["type"], "Starter Items · Max W > Q > E");
+    assert_eq!(body["blocks"][0]["type"], "Starter Items: Max W > Q > E");
     assert_eq!(body["blocks"][1]["type"], "Core + Popular Picks");
     // Without starters, Buy first becomes the first block and carries the max order.
     build.starters.clear();
     build.buy_first = vec![ItemView { id: 1037, name: "Pickaxe".into() }];
     let (_, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-    assert_eq!(body["blocks"][0]["type"], "Buy first · Max W > Q > E");
+    assert_eq!(body["blocks"][0]["type"], "Buy first: Max W > Q > E");
     assert_eq!(body["blocks"][1]["type"], "Core + Popular Picks");
     // Without starters or Buy first, the label moves to the build block.
     build.buy_first.clear();
     let (_, body) = preset_item_set_body(799, "Ambessa", &build).unwrap();
-    assert_eq!(body["blocks"][0]["type"], "Core + Popular Picks · Max W > Q > E");
+    assert_eq!(body["blocks"][0]["type"], "Core + Popular Picks: Max W > Q > E");
     assert_eq!(build_label(None), None);
 }
 
@@ -197,13 +197,13 @@ fn the_title_is_only_the_champion_and_the_max_order_names_the_first_block() {
 fn a_new_import_replaces_the_previous_swapper_set() {
     let existing = json!({
         "itemSets": [
-            { "title": "Swapper: Ahri · Recommended build", "uid": "old" },
+            { "title": "Swapper: Ahri, Recommended build", "uid": "old" },
             { "title": "Mine", "uid": "a" }
         ]
     });
     let updated = with_item_set_appended(
         existing,
-        json!({ "title": "Swapper: Lux · Recommended build", "uid": "new" }),
+        json!({ "title": "Swapper: Lux, Recommended build", "uid": "new" }),
         1,
     );
     let uids: Vec<&str> = updated["itemSets"]
@@ -220,7 +220,7 @@ fn cleanup_removes_only_swapper_sets() {
     let existing = json!({
         "accountId": 42,
         "itemSets": [
-            { "title": "Swapper: Ahri · Recommended build" },
+            { "title": "Swapper: Ahri, Recommended build" },
             { "title": "My Swapper build" }
         ]
     });
@@ -381,7 +381,7 @@ fn trinkets_are_dropped_from_every_block_and_empty_starter_or_build_handled() {
     build.starters = vec![ItemStackView { id: 3340, name: "Stealth Ward".into(), count: 1 }];
     build.skill_priority = Some("qwe".into());
     let (_, body) = preset_item_set_body(59, "Jarvan IV", &build).unwrap();
-    assert_eq!(block_labels(&body)[0], "Buy first · Max Q > W > E");
+    assert_eq!(block_labels(&body)[0], "Buy first: Max Q > W > E");
 
     // A build whose items are all trinkets is rejected after filtering.
     build.items = vec![ItemView { id: 3340, name: "Stealth Ward".into() }];
