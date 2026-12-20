@@ -594,19 +594,9 @@
 .tft-carry-items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tft-carry-items .tft-art { width: 22px; height: 22px; }
 .tft-carry-build-body { display: grid; gap: 6px; min-width: 0; }
-.tft-carry-seg {
-  display: inline-grid; grid-template-columns: 1fr 1fr; width: 112px;
-  border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r);
-  background: var(--ui-well-deep); overflow: hidden;
-}
-.tft-carry-seg button {
-  height: 20px; padding: 0; border: 0; border-left: 1px solid var(--ui-line-1);
-  background: transparent; color: var(--ui-text-3); font-family: inherit; font-size: 12px; font-weight: 600;
-  cursor: pointer; transition: background-color 120ms ease, color 120ms ease;
-}
-.tft-carry-seg button:first-child { border-left: 0; }
-.tft-carry-seg button[aria-pressed="true"] { background: var(--ui-brand-tint); color: var(--ui-brand); }
-.tft-carry-seg button:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.tft-carry-builds { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 18px; min-width: 0; }
+.tft-carry-build-group { display: grid; gap: 4px; min-width: 0; }
+.tft-carry-build-group > small { color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 16px; }
 .tft-solo-build {
   display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px 4px 5px;
   border: 1px solid color-mix(in srgb, var(--ui-gold) 50%, transparent); border-radius: 4px;

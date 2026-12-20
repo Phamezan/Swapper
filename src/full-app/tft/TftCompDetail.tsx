@@ -122,26 +122,38 @@ function NamedArt({ id, asset }: { id: string; asset?: Asset }) {
   return <span className="tft-named-art"><Art id={id} asset={asset} />{assetName(id, asset)}</span>;
 }
 
-function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt: Unit; assets?: Assets }) {
-  const [side, setSide] = useState<"main" | "alt">("main");
-  const items = buildItems(side === "main" ? unit.items : alt.items);
+function CarryBuildItems({ items, assets }: { items: string[]; assets?: Assets }) {
+  if (items.length === 1 && isThiefsGloves(items[0])) {
+    const id = items[0];
+    return <div className="tft-solo-build">
+      <Art id={id} asset={assets?.items[id]} />
+      <b>{assetName(id, assets?.items[id])}</b>
+      <span>Fills all 3 slots</span>
+    </div>;
+  }
+  return <div className="tft-carry-items">{items.map((id, itemIndex) =>
+    <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
+      <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
+    </CardTip>)}</div>;
+}
+
+function CarryBuildRow({ unit, alt, assets }: { unit: Unit; alt?: Unit; assets?: Assets }) {
   const playerName = assetName(unit.api_name, assets?.champions[unit.api_name]);
-  const solo = items.length === 1 && isThiefsGloves(items[0]);
+  const mainItems = buildItems(unit.items);
+  const altItems = alt ? buildItems(alt.items) : [];
   return <div className="tft-carry-row tft-carry-build">
     <NamedArt id={unit.api_name} asset={assets?.champions[unit.api_name]} />
     <div className="tft-carry-build-body">
-      <div className="tft-carry-seg" role="group" aria-label={`${playerName} build`}>
-        <button type="button" aria-pressed={side === "main"} onClick={() => setSide("main")}>Main</button>
-        <button type="button" aria-pressed={side === "alt"} onClick={() => setSide("alt")}>Alt</button>
+      <div className="tft-carry-builds">
+        <div className="tft-carry-build-group" role="group" aria-label={`${playerName} main build`}>
+          <small>Main</small>
+          <CarryBuildItems items={mainItems} assets={assets} />
+        </div>
+        {altItems.length > 0 && <div className="tft-carry-build-group" role="group" aria-label={`${playerName} alt build`}>
+          <small>Alt</small>
+          <CarryBuildItems items={altItems} assets={assets} />
+        </div>}
       </div>
-      {solo ? <div className="tft-solo-build">
-        <Art id={items[0]} asset={assets?.items[items[0]]} />
-        <b>{assetName(items[0], assets?.items[items[0]])}</b>
-        <span>Fills all 3 slots</span>
-      </div> : <div className="tft-carry-items">{items.map((id, itemIndex) =>
-        <CardTip key={itemIndex} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
-          <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>
-        </CardTip>)}</div>}
     </div>
   </div>;
 }

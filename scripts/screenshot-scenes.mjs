@@ -344,6 +344,11 @@ export const scenes = [
   fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-chip", async ctx => {
     await ctx.page.click(".tft-chip");
     await ctx.page.visible(".tft-detail .tft-board-open");
+    if (!await ctx.page.evaluate(`(() => {
+      const row = document.querySelector(".tft-carry-build");
+      const labels = row ? [...row.querySelectorAll(".tft-carry-build-group > small")].map(el => el.textContent) : [];
+      return labels.join("|") === "Main|Alt" && !document.querySelector(".tft-carry-seg");
+    })()`)) throw new Error("Carry builds should show Main and Alt together");
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
