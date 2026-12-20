@@ -11,7 +11,7 @@ import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
 import { useRetryableSource } from "../../lib/retryReact";
-import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
+import { freshFor, tftAssetsOptions } from "./queries";
 import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
@@ -47,7 +47,6 @@ type Rating = {
 
 const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"];
 const TIER_COLORS = ["splus", "s", "a", "b", "c", "d"];
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 function readParam(name: string) {
   return new URLSearchParams(location.search).get(name) ?? "";
@@ -699,6 +698,7 @@ function useBambooGuide() {
     queryKey: ["tft_bamboo_tips"],
     queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
     staleTime: freshFor,
+    retry: false,
   });
   useEffect(() => {
     if (query.error) setFailed(true);
@@ -833,11 +833,7 @@ export default function TftTools() {
   const [picked, setPicked] = useState(() => ({ anchor: readParam("tft-anchor"), n: 0 }));
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
-  const assetsQuery = useQuery({
-    queryKey: ["tft_assets"],
-    queryFn: () => invoke<Assets>("tft_assets"),
-    staleTime: freshFor,
-  });
+  const assetsQuery = useQuery(tftAssetsOptions());
   const smeechQuery = useQuery({
     queryKey: ["tft_smeech_unlock"],
     queryFn: () => invoke<SmeechData>("tft_smeech_unlock"),

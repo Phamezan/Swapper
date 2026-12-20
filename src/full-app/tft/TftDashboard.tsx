@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRetryableSource } from "../../lib/retryReact";
-import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
+import { tftAssetsOptions } from "./queries";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, RefreshCw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
@@ -35,7 +35,6 @@ type Queue = "all" | "ranked" | "double";
 const STOPS = [0.1, 1, 10, 100];
 const STOP_LABEL = ["Top 0.1%", "1%", "10%", "100%"];
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 function Source({ id, stale = false }: { id?: string | null; stale?: boolean }) {
   const source = id === "metatft" ? SOURCES.metatft : id === "lolchess" ? SOURCES.lolchess : null;
@@ -542,11 +541,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
     });
     return () => { void stop.then(unlisten => unlisten()).catch(() => {}); };
   }, [queryClient]);
-  const assetsQuery = useQuery({
-    queryKey: ["tft_assets"],
-    queryFn: () => invoke<Assets>("tft_assets"),
-    staleTime: freshFor,
-  });
+  const assetsQuery = useQuery(tftAssetsOptions());
   const data = dashboardQuery.data ?? null;
   const assets = assetsQuery.data;
   const error = dashboardQuery.error ? "Couldn't load the TFT dashboard." : "";

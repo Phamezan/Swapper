@@ -7,7 +7,8 @@ import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, LayoutGrid, List, PanelRightOpen } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import { DATA_STALE_MS, isDegradedQuery, queryClient } from "../../lib/queryClient";
+import { queryClient } from "../../lib/queryClient";
+import { freshFor, tftAssetsOptions } from "./queries";
 import { NearViewport } from "../NearViewport";
 import { PageHeader } from "../ui/PageHeader";
 import { RetryImg } from "../ui/RetryImg";
@@ -29,7 +30,8 @@ import {
 import "./tft-comps.css";
 
 const noDetails: Record<string, Comp> = {};
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
+const EMPTY_META_POSITIONS: Record<string, Record<string, number>> = {};
+const COMP_LIST_STALE_MS = 60_000;
 
 function compListOptions(source: Source) {
   return {
@@ -39,19 +41,8 @@ function compListOptions(source: Source) {
       if (!value.data.length) throw new Error("Empty response");
       return value;
     },
-    staleTime: freshFor,
-  };
-}
-
-function assetsOptions() {
-  return {
-    queryKey: ["tft_assets"],
-    queryFn: async () => {
-      const value = await invoke<Assets>("tft_assets");
-      if (!Object.keys(value.champions).length) throw new Error("Empty response");
-      return value;
-    },
-    staleTime: freshFor,
+    staleTime: COMP_LIST_STALE_MS,
+    retry: false,
   };
 }
 
@@ -74,7 +65,7 @@ function loadCompList(source: Source) {
 }
 
 function loadAssets() {
-  return queryClient.fetchQuery(assetsOptions());
+  return queryClient.fetchQuery(tftAssetsOptions());
 }
 
 export function prefetchTftComps() {
@@ -296,7 +287,7 @@ export default function TftComps() {
   const [tierFilter, setTierFilter] = useState<Tier | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const listQuery = useQuery(compListOptions(source));
-  const assetsQuery = useQuery(assetsOptions());
+  const assetsQuery = useQuery(tftAssetsOptions());
   const { pinned, busy: pinBusy, error, setError, togglePin } = useTftPin();
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
@@ -308,7 +299,9 @@ export default function TftComps() {
   }, [casitaVersion, queryClient]);
   const [detailSnapshot, setDetailSnapshot] = useState<{ cache: typeof detailCache; comps: Record<string, Comp> }>();
   const details = detailSnapshot?.cache === detailCache ? detailSnapshot.comps : noDetails;
-  const [metaPositions, setMetaPositions] = useState<Record<string, Record<string, number>>>({});
+  const [metaPositionsState, setMetaPositionsState] = useState<{ version?: number; positions: Record<string, Record<string, number>> }>({ positions: {} });
+  const attemptedPositions = useRef<{ version?: number; ids: Set<string> }>({ ids: new Set() });
+  const [positionRequest, setPositionRequest] = useState<{ version?: number; ids: string }>({ ids: "" });
 
   useEffect(() => () => transition.current?.skipTransition(), []);
 
@@ -397,6 +390,8 @@ export default function TftComps() {
 
   const assets = assetsQuery.data ?? (assetsQuery.error ? null : undefined);
   const result = listQuery.data ? (listQuery.error ? { ...listQuery.data, stale: true } : listQuery.data) : undefined;
+  const metaVersion = source === "MetaTFT" && result ? result.fetched_at : undefined;
+  const metaPositions = metaPositionsState.version === metaVersion ? metaPositionsState.positions : EMPTY_META_POSITIONS;
   const search = plainQuery(query);
   const placed = useMemo(() => (result?.data ?? []).map(comp => {
     const resolved = details[comp.id] ?? comp;
@@ -526,18 +521,35 @@ export default function TftComps() {
     visibleMetaIds.push(...unplacedIds(tiers.flatMap(row => row.groups)));
   }
   const missingPositionsKey = visibleMetaIds.join(",");
-
+  const positionIds = positionRequest.version === metaVersion ? positionRequest.ids : "";
   const positionsQuery = useQuery({
-    queryKey: ["tft_meta_positions", missingPositionsKey],
-    queryFn: () => invoke<Record<string, Record<string, number>>>("tft_meta_positions", { ids: missingPositionsKey.split(",") }),
-    enabled: Boolean(missingPositionsKey),
+    queryKey: ["tft_meta_positions", metaVersion ?? 0, positionIds],
+    queryFn: () => invoke<Record<string, Record<string, number>>>("tft_meta_positions", { ids: positionIds.split(",") }),
+    enabled: Boolean(positionIds),
     staleTime: freshFor,
+    retry: false,
   });
   useEffect(() => {
     const fetched = positionsQuery.data;
     if (!fetched || !Object.keys(fetched).length) return;
-    setMetaPositions(prev => ({ ...prev, ...fetched }));
-  }, [positionsQuery.data]);
+    setMetaPositionsState(prev => ({
+      version: metaVersion,
+      positions: { ...(prev.version === metaVersion ? prev.positions : {}), ...fetched },
+    }));
+  }, [positionsQuery.data, metaVersion]);
+  useEffect(() => {
+    if (positionsQuery.isFetching) return;
+    if (attemptedPositions.current.version !== metaVersion) attemptedPositions.current = { version: metaVersion, ids: new Set() };
+    const ids = missingPositionsKey
+      ? missingPositionsKey.split(",").filter(id => !attemptedPositions.current.ids.has(id)).slice(0, 24)
+      : [];
+    if (!ids.length) {
+      if (positionRequest.ids) setPositionRequest({ version: metaVersion, ids: "" });
+      return;
+    }
+    ids.forEach(id => attemptedPositions.current.ids.add(id));
+    setPositionRequest({ version: metaVersion, ids: ids.join(",") });
+  }, [missingPositionsKey, metaVersion, metaPositions, positionsQuery.isFetching, positionsQuery.data, positionsQuery.error, positionRequest.version, positionRequest.ids]);
 
   useEffect(() => {
     const node = root.current;
