@@ -305,16 +305,15 @@ export function CompDetail({
               </div>
               <div className="cp-rail-pro-list">
                 {proGames.map(g => {
-                  const comma = g.title.indexOf(", ");
-                  const teams = comma < 0 ? g.title : g.title.slice(0, comma);
-                  const sub = comma < 0 ? undefined : g.title.slice(comma + 2);
+                  const teams = g.title;
+                  const sub = g.tournament;
                   const stamp = formatStartSec(g.vodStart);
                   const meta = [sub, stamp].filter(Boolean).join(", ");
                   const play = g.vod
-                    ? { videoId: g.vod, title: g.title, rankClaim: "Pro play", patch: CURRENT_PATCH, durationSec: 0, startSec: g.vodStart, moments: [] }
+                    ? { videoId: g.vod, title: `${g.title}, ${g.tournament}`, rankClaim: "Pro play", patch: CURRENT_PATCH, durationSec: 0, startSec: g.vodStart, moments: [] }
                     : null;
                   return (
-                    <div key={`${g.title}|${g.detail}`} className="cp-rail-pro-row">
+                    <div key={`${g.title}|${g.tournament}|${g.detail}`} className="cp-rail-pro-row">
                       <span className="cp-rail-pro-copy">
                         <span className="cp-rail-pro-teams">{teams}</span>
                         {meta && <small className="cp-rail-pro-meta">{sub && <span>{sub}</span>}{stamp && <span>{stamp}</span>}</small>}

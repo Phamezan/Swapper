@@ -17,7 +17,7 @@ const guideAuthors = (sources: GuideSource[]) => sources.filter((source, i) => s
 const authorColor = (index: number) => AUTHOR_COLORS[index] ?? `hsl(${index * 137.508 % 360} 65% 70%)`;
 
 export function GuideAuthorCredit({ source, color }: { source: GuideSource; color?: string }) {
-  const rankClaim = source.rankClaim.replaceAll(" · ", ", ");
+  const rankClaim = source.rankClaim.replace(/ · /g, ", ");
   const main = source.rankClaim.match(/\b[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)? (?:main|OTP)\b/u)?.[0];
   const rank = source.rank ? `${source.peak ? "Peak " : ""}${source.rank[0].toUpperCase() + source.rank.slice(1)}` : null;
   const parts = [rank, source.rank ? main : rankClaim, SOURCE_KINDS[source.kind]].filter(Boolean);
