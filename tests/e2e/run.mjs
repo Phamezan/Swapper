@@ -264,7 +264,8 @@ async function swapEvents() {
     await emitEvent("switch_started", { id: "c", name: "Practice" });
     await page.wait("!document.querySelector('.error-banner')", "stale launch banner cleared by the next switch");
     await emitEvent("switch_failed", { id: "c", error: "Close your game first, then switch accounts.", repairable: false });
-    await page.wait("!!document.querySelector('.toast-root')", "toast");
+    await page.text(".toast-root", "Close your game first");
+    assert.equal(await page.evaluate("!!document.querySelector('.error-banner')"), false, "the old launch banner stays gone");
     assert.equal(await page.evaluate("document.querySelectorAll('.toast-root .repair-banner-action').length"), 0, "Open Riot Client must not leak onto the next failure");
   });
   await check("Swap events: session_expired offers Repair and names a wrong-account mismatch", async () => {
