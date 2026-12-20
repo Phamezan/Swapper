@@ -19,11 +19,11 @@ pub(super) fn retry_delay_ms(attempt: usize) -> u64 {
 pub(super) enum Update {
     Catalog(Box<Catalog>),
     Guide(String, Option<Comp>),
+    #[cfg(test)]
     Comps(Vec<Comp>),
     CompSource(Source, Vec<Comp>),
     Smeech(tft::smeech::Unlock),
     CompDetail(Box<Comp>),
-    Ratings(Vec<AugmentRating>),
     RatingSource(Source, Vec<AugmentRating>),
     Items(Vec<ItemTier>),
     Failed(RetryTarget),
@@ -92,6 +92,7 @@ impl Panel {
                 }
                 self.reconcile_comp_tier();
             }
+            #[cfg(test)]
             Update::Comps(rows) => {
                 self.comps = rows;
                 self.comps_loaded = true;
@@ -118,15 +119,6 @@ impl Panel {
                 self.smeech_pick = super::smeech_plan::prune_pick(self.smeech_pick.take(), &unlock.rows);
                 self.tools.smeech_version = self.tools.smeech_version.wrapping_add(1);
                 self.tools.smeech = Some(unlock);
-            }
-            Update::Ratings(rows) => {
-                self.add_missing_augments(&rows);
-                self.augments = rows;
-                for source in AUGMENT_SOURCES {
-                    self.augment_state.insert(source, LoadState::Loaded);
-                    self.retrying.remove(&RetryTarget::Ratings(source));
-                }
-                self.retry_ready = None;
             }
             Update::RatingSource(source, rows) => {
                 self.add_missing_augments(&rows);

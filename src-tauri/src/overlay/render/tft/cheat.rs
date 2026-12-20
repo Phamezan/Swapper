@@ -140,6 +140,7 @@ static TABLES: LazyLock<Vec<StageTable>> = LazyLock::new(|| {
     }).collect()
 });
 
+#[cfg(test)]
 pub(super) fn tables() -> &'static [StageTable] {
     &TABLES
 }
@@ -635,6 +636,7 @@ impl Tracker {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn complete_progress(&self, now: Instant) -> Option<f32> {
         let at = self.complete_at?;
         let elapsed = now.duration_since(at).as_secs_f32() * 1000.;
@@ -911,6 +913,7 @@ mod tests {
     }
 }
 
+#[cfg(test)]
 pub(super) fn stage_table_label(stage: u8) -> String {
     table_for_stage(stage).map(|t| t.label.clone()).unwrap_or_else(|| format!("Stage {stage}"))
 }

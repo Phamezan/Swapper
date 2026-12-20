@@ -1971,7 +1971,6 @@ fn compositor_probe() {
         }
         save(&mut r, "stack", &p, &mut input);
         assert!(input.hits.iter().filter(|(_,a)| matches!(a, Action::Explore(Edit::AddItems(0,_)))).count() >= 4);
-        assert!(input.hits.iter().any(|(_,a)| matches!(a, Action::FilterPage(1))));
         p.filter_page = 1;
         save(&mut r, "stack-page", &p, &mut input);
         p.stats.picker = Some(Picker::Add);

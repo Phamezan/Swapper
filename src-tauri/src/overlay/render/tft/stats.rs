@@ -2475,6 +2475,7 @@ fn date_window_intersects_the_selected_patch() {
         }
     }
 
+    #[cfg(test)]
     fn stats_days() -> Vec<u8> {
         DAYS.to_vec()
     }
