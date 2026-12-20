@@ -15,6 +15,7 @@ import { Notice, Skeleton } from "./ui/States";
 import { PageHeader } from "./ui/PageHeader";
 import { Tooltip } from "./ui/Tooltip";
 import { SearchField } from "@/components/ui/search-field";
+import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
 
 export type TierSort = "rank" | "winPct" | "pickPct" | "banPct" | "games";
 const columns: [TierSort | null, string, string][] = [
@@ -127,6 +128,7 @@ export function TierCounters({ id, role, tier, loadCounters, enqueue }: {
     queryFn: () => new Promise<ChampionCountersView>((resolve, reject) => {
       enqueue(() => loadCounters(id, role, tier).then(resolve, reject));
     }),
+    staleTime: query => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS,
   });
   const rows = query.data ? toughest(query.data) : query.isError ? [] : null;
   return rows?.length ? rows.map(row => <Tooltip key={row.championId} label={`${row.name}: ${fmtDelta(row.delta)}% against this matchup`}>

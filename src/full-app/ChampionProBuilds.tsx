@@ -40,7 +40,8 @@ function useProFeed(championId: number, lane: string, isOtp: boolean) {
     error: query.isError || query.isFetchNextPageError,
     loadMore: () => {
       if (query.isFetching) return;
-      if (query.isError) void query.refetch();
+      if (query.isFetchNextPageError) void query.fetchNextPage();
+      else if (query.isError) void query.refetch();
       else if (query.hasNextPage) void query.fetchNextPage();
     },
   };

@@ -28,6 +28,7 @@ import type { ChampionOption, ChampionOverviewView, ChampionCountersView, TierLi
 import { useChampionArt } from "./art";
 import { useAmbientChampion } from './AmbientArt';
 import { autoRows, championPool, mainRoles, mostPlayed, ROLES } from "./championsModel";
+import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
 import type { DashboardView } from "./types";
 import { Notice, Skeleton } from "./ui/States";
 import { fmtCount } from "./ui/format";
@@ -47,6 +48,7 @@ const autoList = (lists: Record<string, TierRow[]>): TierListView =>
   ({ rows: autoRows(lists), unavailable: !Object.values(lists).some(rows => rows.length), stale: false, updatedAt: null });
 // The tier list renders this many rows at first, then more as the page is scrolled.
 const ROW_STEP = 40;
+const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 const shortRole = { top: "Top", jungle: "Jng", mid: "Mid", adc: "Bot", support: "Sup" };
 
 export type ChampionFocus = { champion: ChampionOption | null; matchup?: { enemy: number; lane: string; section?: GuideSectionId } };
@@ -66,12 +68,8 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<TierSort>("rank");
   const queryClient = useQueryClient();
-  const loadCounters = (championId: number, position: string, tier: string) => {
-    const key = ["full_app_matchups", championId, position, tier];
-    const cached = queryClient.getQueryData<ChampionCountersView>(key);
-    return cached ? Promise.resolve(cached)
-      : invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier }).then(value => { queryClient.setQueryData(key, value); return value; });
-  };
+  const loadCounters = (championId: number, position: string, tier: string) =>
+    invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier });
   const [selected, setSelected] = useState<ChampionOption | null>(initialMatchup ? focus?.champion ?? null : null);
   useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
   useEffect(() => () => onSelectionChange(null), [onSelectionChange]);
@@ -101,16 +99,19 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const championsQuery = useQuery({
     queryKey: ["get_champion_list"],
     queryFn: () => invoke<ChampionOption[]>("get_champion_list"),
+    staleTime: freshFor,
   });
   const listQuery = useQuery({
     queryKey: ["get_tier_list", lane, tier],
     queryFn: () => invoke<TierListView>("get_tier_list", { position: lane, tier }),
     enabled: !matchups && lane !== "auto",
+    staleTime: freshFor,
   });
   const roleListsQuery = useQuery({
     queryKey: ["get_tier_list", "roles", tier],
     queryFn: () => fetchRoleLists(tier),
     enabled: matchups || lane === "auto",
+    staleTime: freshFor,
   });
   // Quick picks on the Matchups page come from the champions in the player's own recent games.
   const recentQuery = useQuery({
@@ -127,17 +128,20 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
     queryKey: ["get_champion_overview", selected?.id, role, tier],
     queryFn: () => invoke<ChampionOverviewView>("get_champion_overview", { championId: selected!.id, position: role, tier }),
     enabled: overviewActive,
+    staleTime: freshFor,
   });
   const countersQuery = useQuery({
     queryKey: ["full_app_matchups", selected?.id, role, tier],
     queryFn: () => loadCounters(selected!.id, role, tier),
     enabled: overviewActive,
+    staleTime: freshFor,
   });
   const detailActive = Boolean(selected && enemy && selected.id !== enemy);
   const detailQuery = useQuery({
     queryKey: ["get_matchup", selected?.id, enemy, role, tier],
     queryFn: () => loadMatchup(selected!.id, enemy, role, tier),
     enabled: detailActive,
+    staleTime: freshFor,
   });
   const champions = championsQuery.data ?? [];
   const list = useMemo(() => matchups ? null
@@ -405,6 +409,7 @@ function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel, childr
   const abilitiesQuery = useQuery({
     queryKey: ["full_app_abilities", champion.id],
     queryFn: () => invoke<{ key: string; name: string; icon: string | null }[]>("full_app_abilities", { championId: champion.id }),
+    staleTime: freshFor,
   });
   const abilities = (abilitiesQuery.data ?? []).filter(ability => ability.key !== "P");
   return <header className="champion-hero">

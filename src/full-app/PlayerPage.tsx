@@ -123,6 +123,7 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const profileQuery = useQuery({
     queryKey: ['full_app_player_profile', riotId],
     queryFn: () => invoke<PlayerProfile>('full_app_player_profile', { riotId }),
+    retry: false,
   });
   const profile = profileQuery.data ?? null;
   const loading = profileQuery.isPending;

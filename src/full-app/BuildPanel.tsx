@@ -211,7 +211,9 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     setProLimit(PRO_STEP); setProPage(null); setProPrevious([]); setOtp(next);
   };
   const retryPro = () => {
-    if (proQuery.isError) void proQuery.refetch();
+    if (proQuery.isFetchingNextPage) return;
+    if (proQuery.isFetchNextPageError) void proQuery.fetchNextPage();
+    else if (proQuery.isError) void proQuery.refetch();
     else if (proQuery.hasNextPage) void proQuery.fetchNextPage();
   };
   useEffect(() => {

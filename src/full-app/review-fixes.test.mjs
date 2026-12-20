@@ -121,7 +121,7 @@ function reactQuery(hooks, cache) {
       data, error: state.error, isFetching: enabled && state.fetching,
       isFetchingNextPage: enabled && state.fetching && state.pages.length > 0,
       isPending: enabled && state.pending && !state.pages.length,
-      isError: enabled && Boolean(state.error) && !state.pages.length,
+      isError: enabled && Boolean(state.error),
       isFetchNextPageError: enabled && Boolean(state.error) && state.pages.length > 0,
       hasNextPage, fetchNextPage, refetch,
     };
@@ -944,6 +944,35 @@ test("pro and OTP rows load collapsed with the pro's team and a full skill matri
   assert.equal(cells.filter(cell => cell.props["data-filled"]).length, 18);
 });
 
+test("a failed pro builds next page retries the failed page instead of replaying loaded pages", async () => {
+  const match = {
+    matchId: 1, region: "KR", proName: "Faker", team: "T1", league: "LCK", otp: false, win: false, playedAgo: "1d ago", patch: "16.23",
+    keystone: 8112, primaryPageId: 8100, secondaryPageId: 8300, primaryRunes: [], secondaryRunes: [], shards: [], kills: 1, deaths: 2, assists: 3,
+    spells: [4, 14], finalItems: [], completedItems: [], itemPath: [], skillOrder: [],
+  };
+  const pages = [];
+  let failOnce = true;
+  const h = harness("./ChampionProBuilds.tsx", "ChampionProBuilds", { get_pro_builds: ({ page }) => {
+    pages.push(page);
+    if (page === 2 && failOnce) { failOnce = false; throw new Error("offline"); }
+    return { matches: [match], hasMore: page === 1, stale: false, unavailable: false, page };
+  } }, "visible", {
+    modules: {
+      "./ChampionBuildParts": { runeNames: () => new Map(), spellName: () => "", SkillPriority: "skill-priority", ChampionSkill: "skill" },
+      "./PlayerPhoto": { usePlayerPhoto: () => null }, "../runes/TeamLogo": { TeamLogo: "team-logo" },
+      "./champ-select-pro": { mergeProPage: (_, next) => next },
+    },
+  });
+  h.render({ championId: 7, lane: "mid", champions: [], abilities: [], catalog: null });
+  await h.flush();
+  assert.deepEqual(pages, [1, 1]);
+  const more = () => nodes(h.tree()).filter(node => node.type === "button").find(node => /More Pro builds|Retry Pro builds/.test(textOf(node)));
+  more().props.onClick();
+  await h.flush();
+  assert.deepEqual(pages, [1, 1, 2, 2], "the failed page is retried, not page 1");
+  assert.match(textOf(more()), /More Pro builds/);
+});
+
 const tierRow = (championId, name, games) => ({ championId, name, tier: "S", winPct: 52, pickPct: 8, banPct: 4, games });
 const counterView = (championId, beats) => ({ championId, championName: "", position: "top", bestInto: [], beats, unavailable: false, stale: false, updatedAt: null });
 const counterRow = (championId, name, delta) => ({ championId, name, winPct: 50 + delta, delta, games: 900, lowSample: false });
@@ -968,11 +997,10 @@ test("returning to the tier list renders cached rows and fetched counters at onc
   assert.equal(await loaded.loadCounters(266, "top", "emerald_plus"), counters);
   assert.equal(first.calls.filter(call => call.name === "get_tier_list").length, 5);
 
-  // Switching pages unmounts Champions; the next mount renders from the session cache.
+  // Switching pages unmounts Champions; the next mount renders from the query cache.
   const second = harness("./Champions.tsx", "default", commands, "visible", environment);
   const remounted = second.render(props).props;
   assert.deepEqual(remounted.list.rows, loaded.list.rows, "no skeleton on return");
-  assert.equal(await remounted.loadCounters(266, "top", "emerald_plus"), counters);
   await second.flush();
   assert.deepEqual(second.calls, []);
 });
