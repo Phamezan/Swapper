@@ -941,7 +941,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   font-size: 12px;
   font-weight: 550;
 }
-.tft-var-note { color: var(--ui-text-3); font-size: 12px; }
+.tft-var-note { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; color: var(--ui-text-3); font-size: 12px; }
 
 /* ---------- Strip row badges and status parts ---------- */
 .tft-strip-tag {

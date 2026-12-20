@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as guideModel from "./matchupGuide.ts";
 import * as formatModel from "./ui/format.ts";
 import * as patchDisplay from "../patchDisplay.ts";
+import * as tftModel from "./tft/model.ts";
 import { ahriVsZed } from "./fixtures/ahriVsZed.ts";
 
 function load(file, modules, globals = {}) {
@@ -128,4 +129,28 @@ test("guide arrow keys only change sections while focus is inside the guide", ()
   const next = h.render();
   const selected = nodeList(next).find(node => node.props?.role === "tab" && node.props["aria-selected"]);
   assert.equal(textOf(selected), "Early lane");
+});
+
+test("TFT variant fallback renders its summary as spaced spans", () => {
+  const { VariantDiffChips } = load("./tft/TftStripRow.tsx", {
+    "lucide-react": { Pin: "pin" },
+    react: { useState: init => [typeof init === "function" ? init() : init, () => {}] },
+    "@/components/icons/lucide": { ChevronDown: "chevron-down", ChevronRight: "chevron-right" },
+    "@/components/ui/button": { Button: "button" },
+    "../ui/Tooltip": { Tooltip: ({ children }) => children },
+    "./TftBoard": { Art: "art", CarryLayer: "carry-layer", TierCrest: "tier-crest", TraitChip: "trait-chip" },
+    "./TftCompDetail": { DifficultyChip: "difficulty-chip" },
+    "./model": tftModel,
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+  });
+  const base = {
+    id: "a", name: "Base", tier: "A", source: "TFTAcademy", source_url: "https://tftacademy.com", set: 19,
+    units: ["v", "g", "z", "k", "y"].map(api_name => ({ api_name, stars: null, items: [], board_index: null })),
+    traits: [], augments: [], stage_tips: [], style: null, difficulty: null, main_champion: "v", early_units: [], carousel: [],
+  };
+  const tree = VariantDiffChips({ base, variant: { ...base, id: "b", name: "Variant", units: base.units.slice(0, 4) } });
+  assert.equal(tree.props.className, "tft-var-note");
+  const parts = tree.props.children.filter(child => child?.type === "span");
+  assert.deepEqual(parts.map(textOf), ["4 units"]);
+  assert.equal(textOf(tree).includes(","), false);
 });
