@@ -39,7 +39,6 @@ const lanes = [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bo
 const laneLabel = (lane: string) => lane === "auto" ? "Auto" : lanes.find(([value]) => value === lane)?.[1] ?? lane;
 const tierLabel = (tier: string) => TIER_OPTIONS.find(option => option.value === tier)?.label ?? tier;
 const loadMatchup = (championId: number, enemyChampionId: number, position: string, tier: string) => invoke<MatchupView | null>("get_matchup", { championId, enemyChampionId, position, tier });
-const loadCounters = (championId: number, position: string, tier: string) => invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier });
 // The five role tier lists share one cached u.gg file per rank, so loading all of them is cheap.
 const fetchRoleLists = (tier: string) => Promise.all(ROLES.map(role =>
   invoke<TierListView>("get_tier_list", { position: role, tier }).then(view => [role, view.rows] as const).catch(() => [role, []] as const)))
@@ -67,6 +66,12 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<TierSort>("rank");
   const queryClient = useQueryClient();
+  const loadCounters = (championId: number, position: string, tier: string) => {
+    const key = ["full_app_matchups", championId, position, tier];
+    const cached = queryClient.getQueryData<ChampionCountersView>(key);
+    return cached ? Promise.resolve(cached)
+      : invoke<ChampionCountersView>("full_app_matchups", { championId, position, tier }).then(value => { queryClient.setQueryData(key, value); return value; });
+  };
   const [selected, setSelected] = useState<ChampionOption | null>(initialMatchup ? focus?.champion ?? null : null);
   useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
   useEffect(() => () => onSelectionChange(null), [onSelectionChange]);
