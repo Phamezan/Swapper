@@ -217,6 +217,10 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
     let filled: Vec<usize> = (0..5)
         .filter(|&i| !previous.slots[i].occupied && next.slots[i].occupied)
         .collect();
+    let different: Vec<usize> = (0..5)
+        .filter(|&i| previous.slots[i].occupied && next.slots[i].occupied
+            && previous.slots[i].signature != next.slots[i].signature)
+        .collect();
     let dgold = next.gold as i64 - previous.gold as i64;
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
     // `purchases` comes from the client log, the only proof of a buy.
@@ -224,6 +228,11 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         let buys = |n: usize| std::iter::repeat_n(Action::Buy, n);
         let all = usize::from(purchases);
         if changed.len() == emptied.len() && (grace || (dgold <= 0 && dxp == 0)) {
+            return Infer::Actions(buys(all).collect());
+        }
+        // The buy already showed: slots that only went empty or full carry no
+        // information without a different card.
+        if dgold == 0 && dxp == 0 && different.is_empty() {
             return Infer::Actions(buys(all).collect());
         }
         // Shop untouched: the buy already showed in the previous state.
@@ -243,8 +252,23 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         // Any other mix has an unknown order.
         return Infer::Uncertain;
     }
-    if changed.is_empty() && dgold == 0 && dxp == 0 {
+    if dgold == 0 && dxp == 0 {
         return Infer::Quiet;
+    }
+    // Round income pays 5 gold and passive XP gives 2: no purchase is needed.
+    if dgold >= 0 && dxp == 2 {
+        return Infer::Quiet;
+    }
+    if grace && dgold >= 0 && dxp >= 0 {
+        return Infer::Quiet;
+    }
+    // Gold up with no new card: a sell if the bench moved. Slots that only went
+    // empty or full carry no information here.
+    if dxp == 0 && dgold > 0 && different.is_empty() {
+        if next.bench != previous.bench {
+            return Infer::Actions(vec![Action::Sell]);
+        }
+        return Infer::Uncertain;
     }
     // Slots that only emptied prove nothing either way: the log reports buys.
     if !emptied.is_empty() && changed.len() == emptied.len() && dxp == 0
@@ -268,18 +292,6 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         && dgold == -dxp && dxp <= 80
     {
         return Infer::Actions(vec![Action::Lvl; (dxp / 4) as usize]);
-    }
-    if changed.is_empty() && filled.is_empty() && dxp == 0 && dgold > 0 {
-        if grace {
-            return Infer::Quiet;
-        }
-        if next.bench != previous.bench {
-            return Infer::Actions(vec![Action::Sell]);
-        }
-        return Infer::Uncertain;
-    }
-    if grace && dgold >= 0 && dxp >= 0 {
-        return Infer::Quiet;
     }
     Infer::Uncertain
 }
@@ -910,6 +922,38 @@ mod tests {
         assert_eq!(infer(&base, &bench_only, false, 0), Infer::Quiet);
         let ambiguous = ShopState { gold: 16, bench: 2, ..base.clone() };
         assert_eq!(infer(&base, &ambiguous, false, 0), Infer::Uncertain);
+    }
+
+    #[test]
+    fn rolling_into_a_bought_out_shop_is_a_roll() {
+        let base = ShopState {
+            level: 4,
+            xp: 2,
+            goal: 10,
+            gold: 20,
+            slots: std::array::from_fn(|i| Slot { occupied: true, signature: 10 + i as u64 }),
+            bench: 1,
+        };
+        let all_empty = ShopState {
+            gold: 18,
+            slots: std::array::from_fn(|_| Slot { occupied: false, signature: 0 }),
+            ..base.clone()
+        };
+        let partial = ShopState {
+            gold: 18,
+            slots: std::array::from_fn(|i| Slot {
+                occupied: i % 2 == 0,
+                signature: if i % 2 == 0 { 10 + i as u64 } else { 0 },
+            }),
+            ..base.clone()
+        };
+        let rolled = ShopState {
+            gold: 16,
+            slots: std::array::from_fn(|i| Slot { occupied: true, signature: 50 + i as u64 }),
+            ..base.clone()
+        };
+        assert_eq!(infer(&all_empty, &rolled, false, 0), Infer::Actions(vec![Action::Roll]));
+        assert_eq!(infer(&partial, &rolled, false, 0), Infer::Actions(vec![Action::Roll]));
     }
 }
 
