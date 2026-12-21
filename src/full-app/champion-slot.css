@@ -15,8 +15,8 @@
 .cs-slot.is-empty .cs-slot-copy strong { font-size: 12px; color: var(--text-muted); font-weight: 450; letter-spacing: 0; }
 .cs-slot.is-empty .cs-slot-copy > small { color: var(--text-muted); }
 .cs-slot.is-hover .cs-slot-art .fa-card-art { opacity: .8; }
-.cs-slot.is-you { border-color: rgb(197 227 158 / .8); }
-.cs-slot.is-you::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--fa-you); }
-.cs-slot.is-you .cs-slot-state, .cs-slot.is-you .cs-slot-role { color: var(--fa-you); }
+.cs-slot.is-you { border-color: var(--ui-line-3); }
+.cs-slot.is-you::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--ui-text-1); }
+.cs-slot.is-you .cs-slot-state, .cs-slot.is-you .cs-slot-role { color: var(--ui-text-1); }
 .cs-slot.is-laner { border-color: rgb(233 194 122 / .45); }
 .cs-slot.is-laner .cs-slot-state { color: var(--fa-gold); }

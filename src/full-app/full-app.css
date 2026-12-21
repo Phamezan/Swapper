@@ -44,7 +44,7 @@
   --surface-hover: var(--ui-surface-hover); --surface-avatar: #303037; --line-subtle: var(--ui-line-2); --line-strong: var(--ui-line-3);
   /* shadcn (Button, Input, Switch) */
   --background: var(--ui-surface-1); --card: var(--ui-surface-2); --popover: var(--ui-surface-3); --muted: var(--ui-surface-3);
-  --secondary: var(--ui-surface-3); --accent: var(--ui-surface-hover); --border: var(--ui-line-2); --input: var(--ui-line-3); --ring: var(--ui-brand);
+  --secondary: var(--ui-surface-3); --accent: var(--ui-surface-hover); --border: var(--ui-line-2); --input: var(--ui-line-3); --ring: var(--ui-focus-color);
   /* Text */
   --text-primary: var(--ui-text-1);
   --text-secondary: var(--ui-text-2);
@@ -133,7 +133,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .dashboard-shell :is(.today-card, .performance, .dash-columns > .panel, .matches-panel, .md-team, .md-stats, .md-comparison, .md-fact, .tier-table-wrap, .fa-stat-strip, .cs-build-list, .cs-build-grid, .lg-team) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table, .tier-table) { background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell :is(.md-stats-table thead th, .tier-table th) { background: var(--ui-surface-2); }
-.fa-frame[data-look] .dashboard-shell .md-stats-table thead th.is-me { background: color-mix(in srgb, var(--ui-brand) 6%, var(--ui-surface-2)); }
+.fa-frame[data-look] .dashboard-shell .md-stats-table thead th.is-me { background: var(--ui-brand-tint); }
 .fa-frame[data-look] .dashboard-shell .player-back { justify-self: start; padding: 8px 12px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
 .fa-frame[data-look] .dashboard-shell .panel-head { padding: var(--ui-card-pad) var(--ui-card-pad) 14px; }
 .fa-frame[data-look] .dashboard-shell .dash-v2 :is(.match-list, .champ-perf) { padding: 0 var(--ui-card-pad) var(--ui-card-pad); }
@@ -363,7 +363,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame .tier-table-wrap { overflow: clip; }
 .fa-frame .tier-table th { top: -30px; height: 44px; background: var(--fa-panel-2); border-color: var(--fa-line); color: var(--text-muted); font-size: var(--fa-label); font-weight: 650; letter-spacing: 0; text-transform: none; }
 .fa-frame .tier-table td { padding: 10px 16px; border-color: rgb(255 255 255 / .05); font-size: var(--fa-body); }
-.fa-frame .tier-table tbody tr:hover { background: linear-gradient(90deg, rgb(197 227 158 / .08), rgb(255 255 255 / .04) 45%); }
+.fa-frame .tier-table tbody tr:hover { background: var(--ui-surface-3); }
 .fa-frame .tier-table .col-rank { font-weight: 650; color: var(--text-muted); }
 .fa-frame .tier-champ strong { font-size: 15px; font-weight: 650; }
 .fa-tier-portrait, .fa-frame .tier-champ .champion-icon { width: 46px; height: 46px; border-radius: var(--fa-radius-sm); flex: none; background: var(--fa-panel-2); }
@@ -408,7 +408,7 @@ body { background: var(--ui-surface-0); }
 .fa-build-tabs strong { display: block; font-size: 15px; }
 .fa-build-tabs small { display: block; margin-top: 2px; font-size: 12px; }
 .fa-build-tabs b { margin-left: auto; padding: 4px 9px; border-radius: 8px; background: rgb(95 214 185 / .12); color: var(--fa-win); font-size: 15px; font-weight: 750; }
-.fa-pro-selected { padding: 14px; color: var(--fa-you); font-weight: 600; }
+.fa-pro-selected { padding: 14px; color: var(--ui-text-1); font-weight: 600; }
 .fa-build-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .6fr) minmax(0, 1.1fr); gap: 0; padding: 0; overflow: hidden; border-color: var(--fa-line-2); border-radius: 0 var(--fa-radius) var(--fa-radius); }
 .fa-build-grid > div { min-width: 0; padding: 26px; }
 .fa-build-grid > div + div { border-left: 1px solid var(--fa-line); }
@@ -514,12 +514,12 @@ body { background: var(--ui-surface-0); }
 .fa-frame .fa-reorder-toggle { min-height: 34px; padding: 6px 12px; gap: 8px; }
 .fa-reorder-hint { margin: -10px 0 0; color: var(--ui-text-2); font-size: var(--ui-label); }
 /* Reorder mode: the whole card is the drag target; a dashed outline marks it as movable. */
-.fa-account-grid.is-editing .fa-account-card { cursor: grab; touch-action: none; outline: 1px dashed var(--ui-brand-line); outline-offset: 3px; transition: outline-color var(--ui-fast) var(--ui-ease); }
-.fa-account-grid.is-editing .fa-account-card:hover { outline-color: var(--ui-brand); }
+.fa-account-grid.is-editing .fa-account-card { cursor: grab; touch-action: none; outline: 1px dashed var(--ui-line-3); outline-offset: 3px; transition: outline-color var(--ui-fast) var(--ui-ease); }
+.fa-account-grid.is-editing .fa-account-card:hover { outline-color: var(--ui-text-1); }
 .fa-account-steps { display: inline-flex; gap: 2px; margin: -6px -8px -6px 0; }
 .fa-frame .fa-account-step:disabled { opacity: .35; cursor: default; }
 .fa-frame .fa-account-grip { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px dashed var(--ui-line-3); border-radius: var(--ui-radius-sm); background: var(--ui-well); color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 600; cursor: grab; touch-action: none; }
-.fa-frame .fa-account-grip:hover:not(:disabled) { border-color: var(--ui-brand-line); color: var(--ui-text-1); }
+.fa-frame .fa-account-grip:hover:not(:disabled) { border-color: var(--ui-line-3); color: var(--ui-text-1); }
 .fa-frame .fa-account-grip:disabled { cursor: default; opacity: .5; }
 .fa-account-grid.is-sorting { user-select: none; }
 .fa-account-grid.is-sorting .fa-account-card { transition: transform 160ms var(--ui-ease); }
@@ -527,7 +527,7 @@ body { background: var(--ui-surface-0); }
 .fa-account-grid.is-sorting .fa-account-card.is-settling { transition: transform 160ms var(--ui-ease); }
 .fa-account-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-xs); background: rgb(11 11 13 / .45); color: var(--text-secondary); font-size: var(--ui-caption); font-weight: 550; }
 .fa-account-state.is-active { border-color: rgb(197 227 158 / .45); color: var(--fa-you); background: rgb(197 227 158 / .1); }
-.fa-account-state.is-switching { border-color: var(--ui-brand-line); color: var(--ui-brand); }
+.fa-account-state.is-switching { border-color: var(--ui-line-3); color: var(--ui-text-1); }
 .fa-account-well { display: flex; align-items: center; gap: 12px; margin-bottom: auto; padding: 10px; border: 1px solid var(--ui-line-1); border-radius: 6px; background: var(--ui-well-deep); }
 .fa-account-well > img, .fa-account-well .fa-account-initial { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid var(--ui-line-2); border-radius: 6px; background: var(--ui-surface-3); font-size: 18px; font-weight: 700; object-fit: cover; }
 .fa-account-card.is-active .fa-account-well > img, .fa-account-card.is-active .fa-account-well .fa-account-initial { border-color: var(--ui-line-3); }
@@ -622,8 +622,8 @@ body { background: var(--ui-surface-0); }
 .fa-team-art { display: grid; place-items: center; height: 150px; overflow: hidden; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-sm); background: var(--fa-frame); color: var(--text-muted); }
 .fa-team-art img { width: 100%; height: 150px; border-radius: 0; object-fit: cover; }
 .fa-team-member small { display: block; margin-top: 8px; font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; }
-.fa-team-member.is-you .fa-team-art { border-color: var(--fa-you); }
-.fa-team-member.is-you small { color: var(--fa-you); }
+.fa-team-member.is-you .fa-team-art { border-color: var(--ui-line-3); }
+.fa-team-member.is-you small { color: var(--ui-text-1); }
 .fa-draft-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .fa-draft-controls h2 { margin-right: auto; font-size: 28px; font-weight: 750; letter-spacing: -.03em; }
 .fa-draft-controls > label { display: flex; align-items: center; gap: 10px; margin-left: auto; color: var(--text-secondary); }
@@ -708,7 +708,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame .full-app-embedded .add-hint { border-color: var(--ui-line-2); border-left-color: var(--ui-info); border-radius: var(--fa-radius-sm); background: linear-gradient(90deg, color-mix(in srgb, var(--ui-info) 8%, transparent), transparent 38%), var(--ui-card); }
 .fa-frame .full-app-embedded button[data-slot="button"].add-secondary { height: 40px; font-size: var(--ui-btn-fs); }
 .fa-frame .full-app-embedded .add-guide { padding: 18px; border-color: var(--ui-line-2); border-radius: var(--fa-radius-sm); background: var(--ui-card); box-shadow: var(--ui-elev-1); }
-.fa-frame .full-app-embedded .add-guide.is-done { border-color: var(--ui-brand-line); }
+.fa-frame .full-app-embedded .add-guide.is-done { border-color: var(--ui-line-3); }
 .fa-frame .full-app-embedded .add-guide h3 { font-size: var(--ui-body); }
 .fa-frame .full-app-embedded .add-guide-shot { width: min(100%, 290px); border-color: var(--ui-line-3); }
 .fa-frame .full-app-embedded .add-guide-bar { border-color: var(--ui-line-2); background: var(--ui-surface-3); font-size: var(--ui-caption); }
@@ -717,7 +717,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame .full-app-embedded .add-guide-callout strong { font-size: var(--ui-label); }
 .fa-frame .full-app-embedded .add-stage h2 { font-size: var(--ui-title); }
 .fa-frame .full-app-embedded .add-stage p { max-width: none; font-size: var(--ui-body); }
-.fa-frame .full-app-embedded .step-number { width: 32px; height: 32px; border-color: rgb(197 227 158 / .4); border-radius: 9px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: var(--ui-label); }
+.fa-frame .full-app-embedded .step-number { width: 32px; height: 32px; border-color: var(--ui-line-2); border-radius: 9px; background: var(--ui-surface-3); color: var(--ui-text-1); font-size: var(--ui-label); }
 .fa-frame .full-app-embedded .text-action { min-height: 34px; font-size: var(--ui-label); }
 .fa-frame .full-app-embedded .detect-status { font-size: var(--ui-label); }
 .fa-frame .full-app-embedded .identity-copy small { font-size: var(--ui-label); letter-spacing: 0; }

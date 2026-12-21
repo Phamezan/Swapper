@@ -25,7 +25,7 @@ body { margin: 0; background: var(--ui-surface-0); }
 :where(.dash-scope) button, :where(.dash-scope) input, :where(.dash-scope) select { font: inherit; color: inherit; }
 :where(.dash-scope) button { cursor: pointer; }
 :where(.dash-scope) button:disabled { opacity: .45; cursor: default; }
-:where(.fa-frame) :focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+:where(.fa-frame) :focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 /* Search boxes (a text input inside its rounded label): the box shows focus, never a square on the bare input.
    One rule for every search field, so a new one cannot bring the square back. */
 :where(.fa-frame) label > input:is(:not([type]), [type="text"], [type="search"]):focus-visible { outline: none; }
@@ -48,7 +48,7 @@ body { margin: 0; background: var(--ui-surface-0); }
 .title-icon:disabled { opacity: .35; cursor: default; }
 .title-location { position: relative; flex: 0 1 660px; min-width: 240px; height: 30px; border: 1px solid var(--ui-line-2); border-radius: 999px; background: var(--ui-chrome); box-shadow: var(--ui-inner-hi); color: var(--ui-text-2); font-size: var(--ui-label); -webkit-app-region: no-drag; transition: border-color var(--ui-fast), background-color var(--ui-fast); }
 .title-location:hover { border-color: var(--ui-line-3); }
-.title-location:focus-within { border-color: var(--ui-brand); box-shadow: 0 0 0 2px var(--ui-brand-tint); }
+.title-location:focus-within { border-color: var(--ui-line-3); box-shadow: none; }
 .location-view { position: relative; display: flex; align-items: center; height: 100%; border-radius: inherit; }
 .location-search-button { position: absolute; inset: 0; width: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 38px; border: 0; border-radius: inherit; background: transparent; }
 .location-search-button:focus-visible { outline: none; }
@@ -60,7 +60,7 @@ body { margin: 0; background: var(--ui-surface-0); }
 .location-separator { flex: none; color: var(--ui-text-3); }
 .location-segment { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.location-segment { pointer-events: auto; padding: 2px 3px; margin: 0 -3px; border: 0; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-text-2); }
-button.location-segment:hover { background: var(--ui-hover); color: var(--ui-brand); }
+button.location-segment:hover { background: var(--ui-hover); color: var(--ui-text-1); }
 .location-segment[aria-current] { color: var(--ui-text-1); }
 .location-refresh { position: relative; flex: none; width: 26px; height: 24px; margin-left: auto; margin-right: 3px; border-radius: 50%; color: var(--ui-text-3); }
 .title-spacer { flex: 1; min-width: 32px; align-self: stretch; }
@@ -342,7 +342,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .fa-frame .dash-v2 .match-row.is-loss { --tone: var(--ui-loss); }
 .match-row::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--tone); }
 .fa-frame .dash-v2 .match-row:hover { border-color: var(--ui-line-2); background-color: var(--ui-surface-hover); }
-.fa-frame .dash-v2 .match-row.is-last { border-color: var(--ui-brand-line); }
+.fa-frame .dash-v2 .match-row.is-last { border-color: transparent; }
 .match-chevron { color: var(--ui-text-3); transition: transform var(--ui-fast), color var(--ui-fast); }
 .match-row:hover .match-chevron { color: var(--ui-text-1); transform: translateX(2px); }
 :where(.dash-scope) .match-champ { position: relative; padding: 0; border: 0; background: none; }
@@ -356,7 +356,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .match-result .match-meta { display: flex; gap: 10px; min-width: 0; }
 .match-meta .match-queue { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .match-meta .match-duration { flex: none; min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
-.match-seen { justify-self: start; margin-top: 3px; padding: 1px 9px; border-radius: 99px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 12px; font-style: normal; font-weight: 600; }
+.match-seen { justify-self: start; margin-top: 3px; padding: 1px 9px; border-radius: 99px; background: var(--ui-brand-tint); color: var(--ui-text-1); font-size: 12px; font-style: normal; font-weight: 600; }
 .match-kda { display: grid; gap: 2px; min-width: 0; }
 .match-kda strong { font-size: 20px; font-weight: 700; white-space: nowrap; }
 .match-kda strong i { font-style: normal; color: var(--ui-text-3); font-weight: 400; }
@@ -560,9 +560,9 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .form-portraits-fit { display: flex; flex: 1 1 0; justify-content: flex-end; min-width: 0; }
 .form-portraits { display: flex; gap: 5px; overflow-x: auto; overflow-y: hidden; padding: 3px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 3px; }
 .form-portraits::-webkit-scrollbar { display: none; }
-.form-portraits:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; border-radius: var(--ui-radius-xs); }
+.form-portraits:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; border-radius: var(--ui-radius-xs); }
 .form-portraits > span { flex: none; scroll-snap-align: start; }
-.form-portraits > span:hover { z-index: 1; box-shadow: 0 0 0 2px var(--ui-brand); }
+.form-portraits > span:hover { z-index: 1; box-shadow: 0 0 0 2px var(--ui-line-3); }
 .dash-hero .wl-strip small { white-space: nowrap; }
 .dash-hero .tiles { padding: 14px 0 2px; }
 .fa-frame[data-look] .dashboard-shell .dash-v2 .dash-hero .tile { justify-items: start; text-align: left; gap: 6px; padding-block: 2px; font-variant-numeric: tabular-nums; }
@@ -632,7 +632,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-bra
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-list { gap: 0; }
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row { min-height: 72px; border: 0; border-radius: var(--ui-radius-sm); background: transparent; box-shadow: inset 0 -1px var(--ui-line-1); }
 .fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row:hover { background: var(--dash-hover); transform: none; }
-.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row.is-last { box-shadow: inset 0 0 0 1px var(--ui-brand-line); }
+.fa-frame[data-look] .dashboard-shell .dash-v2.dash-v2 .match-row.is-last { box-shadow: inset 0 -1px var(--ui-line-1); }
 .fa-frame[data-look] .dashboard-shell .dash-v2 .match-row::before { top: 14px; bottom: 14px; width: 2px; }
 .fa-frame[data-look] .dashboard-shell .dash-v2 .match-art { width: min(44%, 560px); opacity: .34; -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / .35), #000 18%, rgb(0 0 0 / .4) 55%, transparent); mask-image: linear-gradient(90deg, rgb(0 0 0 / .35), #000 18%, rgb(0 0 0 / .4) 55%, transparent); }
 .fa-frame[data-look] .dashboard-shell .dash-v2 .match-row.is-loss .match-art { opacity: .22; filter: none; }

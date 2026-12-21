@@ -53,10 +53,10 @@
 .lg-row { width: 100%; min-height: 62px; padding-top: 7px; padding-bottom: 7px; border: 0; border-radius: 0; background: transparent; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease); }
 .lg-row:hover { background-color: var(--ui-hover); }
 .lg-row:active { background-color: var(--ui-press); }
-.lg-row:focus-visible { position: relative; outline: 2px solid var(--ui-brand); outline-offset: -3px; }
-.lg-row.is-self { background: linear-gradient(90deg, var(--ui-brand-tint), transparent 70%); box-shadow: inset 3px 0 0 var(--ui-brand); }
+.lg-row:focus-visible { position: relative; outline: 2px solid var(--ui-focus-color); outline-offset: -3px; }
+.lg-row.is-self { background: var(--ui-brand-tint); box-shadow: none; }
 .lg-row.is-self:hover { background-color: var(--ui-hover); }
-.lg-row.is-self .lg-portrait { box-shadow: 0 0 0 1px var(--ui-brand); }
+.lg-row.is-self .lg-portrait { box-shadow: 0 0 0 1px var(--ui-line-3); }
 .lg-row.is-dead .lg-portrait img { filter: grayscale(1) brightness(.6); }
 .lg-row > span, .lg-name, .lg-rank > span { min-width: 0; }
 .lg-row small { display: block; color: var(--ui-text-3); font-size: var(--ui-caption); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -78,7 +78,7 @@
 .lg-name .riot-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-name .riot-tag { flex: none; overflow: visible; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 400; white-space: nowrap; }
 .lg-player-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
-.lg-you { flex: none; padding: 0 5px; border: 1px solid var(--ui-brand-line); border-radius: 4px; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: var(--ui-caption); font-style: normal; font-weight: 550; line-height: 1.35; }
+.lg-you { flex: none; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: var(--ui-caption); font-style: normal; font-weight: 550; line-height: 1.35; }
 .lg-name .lg-hidden-name { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-style: italic; }
 
 /* Loadout: recessed 24px tiles, summoners then runes, the two groups set apart. */
@@ -171,7 +171,7 @@
 .lg-profile-head p { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; color: var(--ui-text-2); font-size: var(--ui-label); }
 :where(.dash-scope) .lg-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: rgb(0 0 0 / .35); color: var(--ui-text-2); }
 :where(.dash-scope) .lg-close:hover { background: var(--ui-hover); color: var(--ui-text-1); }
-:where(.dash-scope) .lg-close:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+:where(.dash-scope) .lg-close:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .lg-rank-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .lg-rank-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); overflow: hidden; }
 .lg-rank-card > .rank-crest { flex: none; }

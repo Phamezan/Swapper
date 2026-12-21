@@ -57,7 +57,7 @@
 .mv-match-count { margin-left: auto; padding: 4px 9px; border: 1px solid var(--ui-line-2); border-radius: 999px; background: var(--ui-surface-2); color: var(--ui-text-2); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mv-empty { display: flex; flex-direction: column; align-items: start; gap: 10px; padding: 24px 0; color: var(--ui-text-2); font-size: 13px; }
 .mv-empty > p { margin: 0; }
-.mv-text-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ui-brand); font: inherit; font-size: 13px; cursor: pointer; }
+.mv-text-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: 13px; cursor: pointer; }
 /* ---- VOD table: one dense row per VOD, thumbnail first, matchup leads.
    Rank/Patch/Result are fixed-width so they stay grouped at the right edge
    (inside the frame) instead of drifting apart on wide windows. ---- */
@@ -74,10 +74,10 @@
 .mv-vod-row { width: 100%; min-height: 76px; padding-block: 2px; border: 0; background: none; color: var(--ui-text-2); font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; box-shadow: inset 3px 0 transparent; transition: background var(--ui-fast); }
 .mv-vod-row[data-result="win"] { box-shadow: inset 3px 0 var(--ui-win); }
 .mv-vod-row[data-result="loss"] { box-shadow: inset 3px 0 var(--ui-loss); }
-.mv-vod-row:hover, .mv-vod-row.is-hover { background: var(--ui-surface-hover); }
+.mv-vod-row:hover, .mv-vod-row.is-hover { background: var(--ui-surface-2); }
 .mv-vod-row:active { background: var(--ui-press); }
 .mv-vod-row:focus-visible, .mv-vod-row.is-focus { outline: 2px solid var(--ui-text-1); outline-offset: -2px; }
-.mv-vod-row[data-recent] { background: var(--ui-brand-tint); box-shadow: inset 3px 0 var(--ui-brand); }
+.mv-vod-row[data-recent] { background: var(--ui-brand-tint); color: var(--ui-text-1); }
 .mv-vod-row > span { min-width: 0; }
 .mv-vod-row small { display: block; overflow: hidden; color: var(--ui-text-3); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -91,7 +91,7 @@
 .mv-thumb-play { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .32); color: #fff; opacity: 0; transition: opacity var(--ui-fast); }
 .mv-thumb-play > svg { width: 32px; height: 32px; padding: 8px 7px 8px 10px; border-radius: 50%; background: rgb(0 0 0 / .62); box-shadow: 0 2px 10px rgb(0 0 0 / .5); }
 .mv-vod-row:is(:hover, :focus-visible, .is-hover, .is-focus) .mv-thumb-play { opacity: 1; }
-.mv-vod-row[data-recent] .mv-thumb { box-shadow: 0 0 0 2px var(--ui-brand); }
+.mv-vod-row[data-recent] .mv-thumb { box-shadow: inset 0 0 0 1px var(--ui-line-3); }
 .mv-cell-length, .mv-thumb-moments { position: absolute; bottom: 4px; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; background: rgb(0 0 0 / .82); color: #fff; font-size: 12px; font-weight: 650; line-height: 17px; font-variant-numeric: tabular-nums; }
 .mv-cell-length { right: 4px; }
 .mv-thumb-moments { left: 4px; }
@@ -116,13 +116,13 @@
 /* Player: avatar (photo, initials or a muted glyph for anonymous replays), name, team, Streamer badge. */
 .mv-cell-who { display: flex; align-items: center; gap: 10px; }
 .mv-row-photo, .mv-row-initials { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-surface-3); object-fit: cover; object-position: center 12%; box-shadow: 0 0 0 1px var(--ui-line-2); }
-.mv-row-initials { display: grid; place-items: center; background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 12px; font-weight: 700; }
+.mv-row-initials { display: grid; place-items: center; background: var(--ui-surface-3); color: var(--ui-text-1); font-size: 12px; font-weight: 700; }
 .mv-row-initials.is-unnamed { background: var(--ui-surface-3); color: var(--ui-text-3); }
 .mv-who-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .mv-who-line strong { overflow: hidden; color: var(--ui-text-1); font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .mv-who-line strong.is-unnamed { color: var(--ui-text-3); font-weight: 500; }
 .mv-team-tag { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 0 6px 0 3px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-2); font-size: 12px; font-weight: 600; line-height: 18px; }
-.mv-stream-tag { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--ui-brand) 55%, transparent); border-radius: var(--ui-radius-xs); background: var(--ui-brand-tint); color: var(--ui-brand); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.mv-stream-tag { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-brand-tint); color: var(--ui-text-1); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 .mv-cam-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 /* Rank: crest, tier over region. */
@@ -204,12 +204,12 @@
 .mv-video-player { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; flex: 1; min-height: 0; position: relative; inset: auto; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; color: var(--ui-text-2); background: transparent; outline: none; }
 .mv-watch-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-width: 0; padding-bottom: 12px; }
 .mv-back { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: 12px; cursor: pointer; }
-.mv-back:hover, .mv-youtube-link:hover { color: var(--ui-brand); }
+.mv-back:hover, .mv-youtube-link:hover { color: var(--ui-text-1); }
 .mv-youtube-link { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 0; color: var(--ui-text-3); font: inherit; font-size: 12px; cursor: pointer; }
 .mv-watch-header > .mv-youtube-link { margin-left: auto; }
 .mv-game-info { display: flex; align-items: center; gap: 14px; min-width: 0; overflow: hidden; padding-left: 16px; border-left: 1px solid var(--ui-line-3); }
 .mv-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mv-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; overflow: hidden; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); color: var(--ui-brand); font-size: 12px; font-weight: 600; }
+.mv-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; overflow: hidden; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); color: var(--ui-text-1); font-size: 12px; font-weight: 600; }
 .mv-avatar > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 /* Headshots are head and shoulders; the top of the frame keeps the face in a small circle. */
 .mv-player-name { overflow: hidden; color: var(--ui-text-1); font-size: 14px; font-weight: 600; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
@@ -242,12 +242,12 @@
 .mv-show-moments:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
 .mv-rail { position: relative; flex: 1; align-self: stretch; min-width: 0; margin: 0 10px; }
 .mv-rail-line { position: absolute; top: 50%; left: 0; right: 0; height: 3px; margin-top: -1.5px; overflow: hidden; border-radius: 999px; background: var(--ui-line-2); }
-.mv-rail-played { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--ui-brand) 55%, transparent); }
+.mv-rail-played { position: absolute; inset: 0 auto 0 0; background: var(--ui-text-3); }
 .mv-tick { position: absolute; top: 0; bottom: 0; width: 14px; padding: 0; translate: -50%; border: 0; border-radius: var(--ui-radius-xs); background: none; cursor: pointer; }
 .mv-tick::before { content: ""; position: absolute; top: 50%; left: 50%; width: 3px; height: 12px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--ui-text-2); transition: height .12s, background .12s; }
 
 .mv-tick:is(:hover, :focus-visible)::before { height: 18px; background: var(--ui-text-1); }
-.mv-tick.is-current::before { width: 4px; height: 18px; background: var(--ui-brand); }
+.mv-tick.is-current::before { width: 4px; height: 18px; background: var(--ui-text-1); }
 .mv-tick:disabled { cursor: default; opacity: .5; }
 .mv-tick-count { position: absolute; top: 0; left: calc(50% + 5px); min-width: 18px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--ui-text-1); color: var(--ui-surface-0); font-size: 12px; font-weight: 700; line-height: 16px; }
 .mv-tip { position: absolute; top: calc(100% + 2px); left: 50%; z-index: 6; display: none; flex-direction: column; gap: 4px; width: max-content; max-width: min(280px, 60cqw); padding: 7px 9px; transform: translateX(-50%); border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); box-shadow: 0 8px 24px rgb(0 0 0 / .35); color: var(--ui-text-2); font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; pointer-events: none; }
@@ -273,7 +273,7 @@
 .mv-moment:disabled { cursor: default; }
 .mv-moment-time { color: var(--ui-text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .mv-moments > li.is-active .mv-moment-time { color: var(--ui-btn-primary-hover); }
-.mv-section-link { display: inline-flex; align-items: center; gap: 3px; margin: -4px 0 8px 52px; padding: 2px 0; border: 0; background: none; color: var(--ui-brand); font: inherit; font-size: 12px; cursor: pointer; }
+.mv-section-link { display: inline-flex; align-items: center; gap: 3px; margin: -4px 0 8px 52px; padding: 2px 0; border: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: 12px; cursor: pointer; }
 .mv-event-art { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .mv-event-art > .mv-kind-icon { opacity: .85; }
 .mv-portraits { display: inline-flex; gap: 2px; }
@@ -337,12 +337,12 @@ html:has(.mv-video-player.is-fullscreen), body:has(.mv-video-player.is-fullscree
 .fa-frame .dashboard-main:has(> .mv-mini-host [data-default-mini]) { padding-bottom: calc(min(360px, 100vw - 48px) * 9 / 16 + 76px); }
 .mv-screen { position: relative; }
 .mv-game-over { display: flex; min-height: 38px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; background: #111e; z-index: 2; }
-.mv-game-over button { color: var(--ui-brand); background: var(--ui-surface-2); padding: 10px; border: 1px solid var(--ui-line-2); cursor: pointer; }
+.mv-game-over button { color: var(--ui-text-1); background: var(--ui-surface-2); padding: 10px; border: 1px solid var(--ui-line-2); cursor: pointer; }
 .mv-header-matchup { color: var(--ui-text-1); font-size: 12px; }
 .mv-tick[data-kind="death"]::before { background: var(--ui-loss); }
 .mv-tick:is([data-kind="kill"],[data-kind="trade"])::before { background: var(--ui-win); }
 .mv-tick.is-past { opacity: .55; }
-.mv-tick.is-current::before { background: var(--ui-brand); }
+.mv-tick.is-current::before { background: var(--ui-text-1); }
 @container matchup-vods (max-width: 780px) { .mv-side-close { top: 0; right: 0; } }
 
 .mv-header-matchup { display: flex; align-items: center; gap: 4px; white-space: nowrap; }

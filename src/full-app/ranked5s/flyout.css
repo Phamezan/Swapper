@@ -27,7 +27,7 @@
 .r5-flyout .is-loss { color: var(--ui-loss); }
 .r5-flyout > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--ui-line-1); color: var(--ui-text-2); }
 .r5-flyout > footer > span { border-radius: 4px; }
-.r5-flyout > footer > span:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.r5-flyout > footer > span:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .r5-flyout > footer :is(.champion-icon, .champion-icon-fallback) { box-sizing: border-box; width: 24px; height: 24px; border: 2px solid currentColor; border-radius: 4px; object-fit: cover; }
 @media (max-width: 420px) {
   .r5-flyout li { grid-template-columns: 32px minmax(0, 1fr) 16px 28px 60px 36px; }

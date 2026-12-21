@@ -29,7 +29,7 @@
 .dock-action:hover:not(:disabled) { background: rgb(255 255 255 / .07); }
 .client-dock.is-closed .dock-action:hover { border-color: rgb(255 255 255 / .25); }
 .client-dock .dock-action:active:not(:disabled) { transform: scale(.96); }
-.client-dock :is(.dock-action, .dock-shortcut):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.client-dock :is(.dock-action, .dock-shortcut):focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .client-dock .dock-action:disabled { color: var(--ui-text-2); pointer-events: none; }
 .dock-action > span { animation: dock-enter var(--ui-base) var(--ui-ease) both; }
 
