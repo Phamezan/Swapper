@@ -24,6 +24,8 @@ fn ease_out(t: f32) -> f32 {
 }
 
 const LOST_NOTE: &str = "Lost track, start the code again";
+const HOVER_NOTE: &str = "Hover the augment to see your code";
+const LOST_HOVER_NOTE: &str = "Lost track, hover the augment to see your code";
 
 fn reset_message(reset: &Reset) -> String {
     match reset.expected {
@@ -281,7 +283,9 @@ impl Canvas<'_> {
                 if let Some(reset) = &view.reset {
                     self.reset_note(note_y, reset)?;
                 } else if view.lost {
-                    self.lost_note(note_y)?;
+                    self.note(note_y, LOST_HOVER_NOTE)?;
+                } else {
+                    self.note(note_y, HOVER_NOTE)?;
                 }
                 let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
@@ -374,8 +378,12 @@ impl Canvas<'_> {
         self.text([416 - tw, y, tw, 18], &right, 12, false, TEXT_3, false)
     }
 
+    fn note(&self, y: i32, text: &str) -> Result<(), String> {
+        self.text([10, y, 396, 18], text, 12, false, MUTED, false)
+    }
+
     fn lost_note(&self, y: i32) -> Result<(), String> {
-        self.text([10, y, 396, 18], LOST_NOTE, 12, false, MUTED, false)
+        self.note(y, LOST_NOTE)
     }
 }
 
@@ -389,6 +397,8 @@ mod tests {
         assert_eq!(reset_message(&with_expected), "Did Roll instead of Buy, sequence restarted");
         let without_expected = Reset { expected: None, actual: Action::Sell, start: Action::Buy, missed: None };
         assert_eq!(reset_message(&without_expected), "Did Sell, sequence restarted");
+        assert_eq!(HOVER_NOTE, "Hover the augment to see your code");
+        assert_eq!(LOST_HOVER_NOTE, "Lost track, hover the augment to see your code");
     }
 }
 

@@ -154,6 +154,10 @@ fn best_match(img: &RgbImage, sizes: &RangeInclusive<usize>) -> Match {
     best
 }
 
+pub(super) fn matches(img: &RgbImage) -> bool {
+    best_match(img, &REGIONS[1].sizes).shape >= MIN_SHAPE
+}
+
 pub(super) fn detect_crops(game: Bounds, crops: &[Option<RgbImage>; 2], debug_dir: Option<&Path>) -> Presence {
     let mut presence = Presence::Absent;
     let mut reports = Vec::new();
