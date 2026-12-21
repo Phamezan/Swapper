@@ -11,14 +11,16 @@ const WIDTH: u32 = 80;
 const HEIGHT: u32 = 40;
 const GRID: usize = 12;
 const POINTS: usize = GRID * GRID;
-const SIZES: RangeInclusive<usize> = 18..=22;
+// Sizes up to 24 lift real in-game icon matches from ~0.70 to ~0.74.
+const SIZES: RangeInclusive<usize> = 18..=24;
 const OFFSET: i32 = 2;
 const SLOT_Y: i32 = 20;
 /// Rightmost slot centres for a row of 1, 2 or 3 augments (half reference px).
 const SLOT_CENTERS: [i32; 3] = [40, 50, 60];
 /// Every possible occupied slot centre in a row of up to three augments.
 const ROW_CENTERS: [i32; 5] = [20, 30, 40, 50, 60];
-const MIN_SHAPE: f32 = 0.55;
+// 0.62 avoids random board-like false matches (~0.4% at 0.55) while staying below ~0.74.
+const MIN_SHAPE: f32 = 0.62;
 /// An icon already in the row matches its own template more tightly than a
 /// different offered icon can.
 const OLD_SHAPE: f32 = 0.80;
