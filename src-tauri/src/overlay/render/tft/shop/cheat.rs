@@ -1000,6 +1000,19 @@ mod tests {
     }
 
     #[test]
+    fn covered_slots_do_not_each_count_as_a_buy() {
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        for (logged, expected) in [(0, (vec![], true)), (1, (vec![cheat::Action::Buy], false))] {
+            let mut line = Timeline::default();
+            line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+            if logged > 0 { line.buy(at(950)); }
+            line.see(at(1000), shop(11, 1, [0; 5]), false);
+            assert_eq!(line.release(at(1300)), expected);
+        }
+    }
+
+    #[test]
     fn code_is_accepted_only_after_two_identical_full_matches() {
         let table = cheat::table_for_stage(3).unwrap();
         let first = table.codes[0].steps.clone();

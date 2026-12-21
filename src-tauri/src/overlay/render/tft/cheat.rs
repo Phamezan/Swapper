@@ -224,8 +224,13 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
     let changed = new_cards + emptied;
     let dgold = next.gold as i64 - previous.gold as i64;
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
-    // A disappearing card costs between one and five gold. A cover cannot
-    // account for the spend, but it can hide more cards than were bought.
+    // A cover can hide more cards than were bought. Require log evidence
+    // when three or more cards disappear on a gold spend.
+    if dxp == 0 && new_cards == 0 && emptied >= 3 && dgold < 0 {
+        return if purchases == 0 { Infer::Uncertain }
+            else { Infer::Actions(vec![Action::Buy; usize::from(purchases)]) };
+    }
+    // A disappearing card costs between one and five gold.
     if dxp == 0 && new_cards == 0 && emptied > 0
         && (emptied as i64..=5 * emptied as i64).contains(&-dgold)
     {
