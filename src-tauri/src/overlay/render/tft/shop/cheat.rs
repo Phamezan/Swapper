@@ -64,19 +64,20 @@ fn gray_crop(pixels: &[u32], width: usize, x: i32, y: i32, w: i32, h: i32) -> Op
     }))
 }
 
+fn occupied(crop: &GrayImage) -> bool {
+    crop.as_raw().iter().filter(|&&p| p > 145).take(4).count() == 4
+}
+
 fn slot_signature(crop: &GrayImage) -> Slot {
+    if !occupied(crop) { return Slot { occupied: false, signature: 0 }; }
     let mut hash = 0xcbf29ce484222325u64;
     let mut bright = 0usize;
-    for p in crop.as_raw() {
-        let bit = if *p > 145 { bright += 1; 255u8 } else { 0u8 };
+    for &p in crop.as_raw() {
+        let bit = if p > 145 { bright += 1; 255u8 } else { 0u8 };
         hash ^= u64::from(bit);
         hash = hash.wrapping_mul(0x100000001b3);
     }
-    if bright < 4 {
-        Slot { occupied: false, signature: 0 }
-    } else {
-        Slot { occupied: true, signature: hash ^ bright as u64 }
-    }
+    Slot { occupied: true, signature: hash ^ bright as u64 }
 }
 
 fn same_title(first: &GrayImage, next: &GrayImage) -> bool {
@@ -110,11 +111,11 @@ impl Title {
     }
 
     fn update(&mut self, crop: GrayImage) {
-        let mut next = Self::new(crop);
         // Keep the first matching crop so successive small changes cannot drift to another name.
-        if self.slot.occupied && next.slot.occupied {
-            if same_title(&self.crop, &next.crop) { return; }
-            if self.slot == next.slot { next.slot.signature = next.slot.signature.wrapping_add(1); }
+        if self.slot.occupied && occupied(&crop) && same_title(&self.crop, &crop) { return; }
+        let mut next = Self::new(crop);
+        if self.slot.occupied && self.slot == next.slot {
+            next.slot.signature = next.slot.signature.wrapping_add(1);
         }
         *self = next;
     }
@@ -501,13 +502,14 @@ impl Detector {
         }
         let crops: [GrayImage; 5] = std::array::from_fn(|i| row.crop(pixels, width, title(i), false).unwrap_or_default());
         if crops.iter().any(|c| c.width() == 0 || c.height() == 0) { return None; }
-        let titles = if let Some((titles, _)) = &mut self.slot_crops {
-            for (title, crop) in titles.iter_mut().zip(crops) {
-                title.update(crop);
+        let titles = match &mut self.slot_crops {
+            Some((titles, _)) => {
+                for (title, crop) in titles.iter_mut().zip(crops) {
+                    title.update(crop);
+                }
+                titles
             }
-            titles
-        } else {
-            &mut self.slot_crops.insert((crops.map(Title::new), row)).0
+            empty => &mut empty.insert((crops.map(Title::new), row)).0,
         };
         Some(std::array::from_fn(|i| titles[i].slot))
     }
@@ -1138,7 +1140,7 @@ mod tests {
             if let Some(at) = completed { assert_eq!(view.complete_at, Some(at)); }
             completed = view.complete_at;
         }
-        assert_eq!(tracked, code, "stage {stage}");
+        assert_eq!(tracked.as_slice(), code, "stage {stage}");
         let at = completed.unwrap_or_else(|| panic!("stage {stage} did not complete"));
         assert_eq!(tracker.view(at).unwrap().mode, cheat::Mode::Complete { code: dealt_index });
     }

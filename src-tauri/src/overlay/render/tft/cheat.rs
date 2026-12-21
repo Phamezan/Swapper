@@ -209,9 +209,9 @@ pub(super) enum Infer {
 }
 
 pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchases: u8) -> Infer {
-    let mut emptied = 0;
-    let mut filled = 0;
-    let mut different = 0;
+    let mut emptied = 0usize;
+    let mut filled = 0usize;
+    let mut different = 0usize;
     for (old, new) in previous.slots.iter().zip(next.slots) {
         match (old.occupied, new.occupied) {
             (true, false) => emptied += 1,
