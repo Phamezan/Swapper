@@ -207,6 +207,7 @@ const REWARDS: [string, string][] = [
   ["golden (?:item )?removers?", LOOT_ICONS.goldenRemover],
   ["(?:item )?removers?", LOOT_ICONS.remover],
   ["reforgers?", LOOT_ICONS.reforger],
+  ["tiny champion duplicators?", LOOT_ICONS.tinyDuplicator],
   ["lesser champion duplicators?", LOOT_ICONS.lesserDuplicator],
   ["champion duplicators?", LOOT_ICONS.duplicator],
   ["radiant (?:tg|thief['’]s gloves)", LOOT_ICONS.radiantGloves],

@@ -82,6 +82,10 @@ test("reward text keeps its original wording and gets the matching icons", () =>
     ["DA_GoldCoin.png", "DA_Consumable_ItemRemover.webp", "DA_RandomComponent.png", "DA_ThiefsGlovesRadiant.webp",
       "DA_Consumable_ChampionDuplicator.webp", "DA_GoldCoin.png", "DA_Consumable_ItemRemover.webp"]);
   assert.equal(rewardParts(variety).at(-1).text, ", unknown reward");
+  assert.deepEqual(rewardParts("a Tiny Champion Duplicator, 2 Lesser Champion Duplicators").filter(part => part.icon)
+    .map(part => [part.text, part.icon.split("/").at(-1)]),
+    [["Tiny Champion Duplicator", "t_consumable_tinychampionduplicator.png"],
+      ["Lesser Champion Duplicators", "DA_Consumable_LesserChampionDuplicator.webp"]]);
 });
 
 test("entity descriptions use the matched catalog row and champion ability", () => {
