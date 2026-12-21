@@ -608,7 +608,8 @@ struct Scanner {
     last: Option<Row>,
     previous: Reading,
     confirmed_hud: Option<Hud>,
-    cache: [Option<(GrayImage, String)>; 9],
+    cache: [Option<(GrayImage, Option<String>, u8)>; 9],
+    roster: Option<std::sync::Arc<Vec<String>>>,
     /// Where the HUD last read in full, for when the cards are covered.
     held: Option<(Row, Hud)>,
 }
@@ -631,12 +632,24 @@ impl Scanner {
         let titles: [_; 5] = std::array::from_fn(|i| marks.then(|| row.crop(pixels, width, title(i), false)).flatten());
         let changed = std::array::from_fn(|i| {
             if moved || !marks { return true; }
-            let Some((old, _)) = &self.cache[4 + i] else { return true };
+            let Some((old, _, _)) = &self.cache[4 + i] else { return true };
             let Some(now) = &titles[i] else { return true };
             // Ignore small brightness changes on animated card backgrounds.
             old.as_raw().iter().zip(now.as_raw()).filter(|(a, b)| {
                 (**a > 145) != (**b > 145) && a.abs_diff(**b) > 40
             }).take(4).count() >= 4
+        });
+        let roster = self.roster.clone();
+        let roster_slice = roster.as_deref().map(Vec::as_slice);
+        let reread = std::array::from_fn(|i| {
+            if changed[i] { return true; }
+            let Some(roster) = &roster else { return false };
+            let Some(crop) = titles[i].as_ref() else { return false };
+            let Some((_, name, reads)) = self.cache[4 + i].as_ref() else { return false };
+            if *reads >= 3 { return false; }
+            let matched = name.as_deref().is_some_and(|name| roster.iter().any(|n| n == name));
+            let ink = crop.as_raw().iter().any(|&v| v > 145);
+            ink && !matched
         });
         if changed.iter().any(|&v| v) && self.previous.names.iter().any(Option::is_some) {
             for (i, clear) in changed.iter().enumerate() {
@@ -646,7 +659,7 @@ impl Scanner {
         }
         let mut get = |i: usize, rect, numeric| {
             let crop = row.crop(pixels, width, rect, i == 2)?;
-            if let Some((old, text)) = &self.cache[i] {
+            if let Some((old, Some(text), _)) = &self.cache[i] {
                 if old == &crop { return Some(text.clone()); }
             }
             let text = if numeric {
@@ -656,7 +669,7 @@ impl Scanner {
             } else {
                 field(engine, &crop)?
             };
-            self.cache[i] = Some((crop, text.clone()));
+            self.cache[i] = Some((crop, Some(text.clone()), 0));
             Some(text)
         };
         let room = row.x + self.inset >= row.hint_space();
@@ -676,12 +689,22 @@ impl Scanner {
         self.decision = d;
         let names = std::array::from_fn(|i| {
             if !marks { return None; }
-            if changed[i] {
-                self.cache[4 + i] = titles[i].as_ref().and_then(|crop| {
-                    shop_title(engine, crop, None).map(|name| (crop.clone(), name))
+            if reread[i] {
+                let reads = if changed[i] {
+                    1
+                } else {
+                    match &self.cache[4 + i] {
+                        Some((_, _, reads)) => reads.saturating_add(1),
+                        None => 1,
+                    }
+                };
+                self.cache[4 + i] = titles[i].as_ref().map(|crop| {
+                    let text = shop_title(engine, crop, roster_slice);
+                    (crop.clone(), text, reads)
                 });
             }
-            self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
+            self.cache[4 + i].as_ref().and_then(|(_, name, _)| name.as_deref())
+                .filter(|name| !name.is_empty()).map(str::to_owned)
         });
         self.previous.names.clone_from(&names);
         if let Some(hud) = self.confirmed_hud { self.held = Some((row, hud)); }
@@ -855,6 +878,7 @@ pub(super) struct Live {
     pick_build: Option<mpsc::Receiver<std::sync::Arc<pick::Templates>>>,
     pick_signature: (u32, usize),
     item_names: Option<choice::Names>,
+    roster: Option<std::sync::Arc<Vec<String>>>,
     item_grades: armory::Live,
     scout_marks: scout::Live,
 }
@@ -872,7 +896,15 @@ struct Job {
     match_id: Option<String>,
     match_started_at: u64,
     item_names: Option<choice::Names>,
+    roster: Option<std::sync::Arc<Vec<String>>>,
     scout: bool,
+}
+
+fn update_roster(scanner: &mut Scanner, roster: Option<std::sync::Arc<Vec<String>>>) {
+    if scanner.roster.is_none() && roster.is_some() {
+        scanner.cache[4..].fill(None);
+    }
+    scanner.roster = roster;
 }
 
 fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
@@ -944,11 +976,12 @@ fn watch(
     let mut last_scout: Option<Instant> = None;
     while let Ok(Job {
         marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates,
-        match_id, match_started_at, item_names, scout,
+        match_id, match_started_at, item_names, roster, scout,
     }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
+        update_roster(&mut scanner, roster);
         delays.append(&mut log.delays);
         if record.is_none() { delays.clear(); }
         // Another player's board and augments are on screen while scouting.
@@ -1175,6 +1208,17 @@ impl Live {
             }
         }
         if self.item_names.is_none() { self.item_names = armory::names(panel); }
+        if self.roster.is_none() {
+            self.roster = panel.catalog.as_ref().map(|c| {
+                let mut names = Vec::new();
+                for (id, asset) in &c.assets.champions {
+                    if c.shop_champion(id) && !names.contains(&asset.name) {
+                        names.push(asset.name.clone());
+                    }
+                }
+                std::sync::Arc::new(names)
+            });
+        }
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
@@ -1246,10 +1290,11 @@ impl Live {
             let match_id = panel.match_id.clone();
             let match_started_at = panel.match_started_at;
             let item_names = self.item_names.clone();
+            let roster = self.roster.clone();
             let scout = panel.settings.opponent_marks;
             self.pending = requests.send(Job {
                 marks, xp, record, log, scan, rescan, scouting, augment_names, pick_templates,
-                match_id, match_started_at, item_names, scout,
+                match_id, match_started_at, item_names, roster, scout,
             }).is_ok();
             self.sent = Some(Instant::now());
         }
