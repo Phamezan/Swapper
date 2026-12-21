@@ -1015,14 +1015,15 @@ struct PickContext<'a> {
     shop_readable: bool,
 }
 
-/// Pause/observe decision for augment pick tracking, shared by `watch` and tests.
-/// An offer anchored by "Choose One" is remembered even when the shop strip is
-/// covered, while the HUD row is only read when the player's own shop is readable
-/// and not scouting.
+/// A level/XP strip alone does not prove the shop is uncovered.
 fn shop_cards_readable(frame: bool, cards: bool) -> bool {
     frame && cards
 }
 
+/// Pause/observe decision for augment pick tracking, shared by `watch` and tests.
+/// An offer anchored by "Choose One" is remembered even when the shop strip is
+/// covered, while the HUD row is only read when the player's own shop is readable
+/// and not scouting.
 fn observe_pick<'a>(
     picker: &mut pick::Tracker,
     ctx: PickContext<'_>,
