@@ -689,5 +689,134 @@
     ],
     "variant_group": null,
     "variant_order": null
+  },
+  {
+    "id": "experimental:frontman-ionic-spark-nunu-vladimir",
+    "name": "6 Frontman Ionic Spark Fast 9",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "https://x.com/Pentaman__/status/2134667256638685291",
+    "set": 19,
+    "description": "A Fast 9 vertical 6 Frontman board paired with 3 Ionic Spark, built around an 8-unit core of Elise, Galio, Swain, Aurora, Shyvana, Thresh, Nunu & Willump, and Vladimir. Shyvana and Thresh anchor the frontline while Aurora applies burn and shred and Nunu & Willump and Vladimir scale with AP items. At level 9, Bard slots in to activate 2 Jazz; at level 10, Annie and Gwen can extend Ionic Spark to 5.",
+    "found_at": "2026-12-21",
+    "style": "Fast 9",
+    "difficulty": null,
+    "main_champion": "DA_Nunu19",
+    "guide_carries": [
+      "DA_Nunu19",
+      "DA_Aurora19",
+      "DA_Vladimir19"
+    ],
+    "units": [
+      {
+        "api_name": "DA_Elise19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Galio19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Swain19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Bard19",
+        "stars": 1,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Aurora19",
+        "stars": 2,
+        "items": [
+          "DA_RedBuff",
+          "DA_SpearOfShojin",
+          "DA_VoidStaff"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Shyvana19",
+        "stars": 2,
+        "items": [
+          "DA_Artifact_MogulsMail",
+          "DA_GargoyleStoneplate",
+          "DA_ProtectorsVow"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Thresh19",
+        "stars": 2,
+        "items": [
+          "DA_NashorsTooth",
+          "DA_ThiefsGloves",
+          "DA_TitansResolve"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Nunu19",
+        "stars": 2,
+        "items": [
+          "DA_AdaptiveHelm",
+          "DA_ArchangelsStaff",
+          "DA_HextechGunblade"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Vladimir19",
+        "stars": 1,
+        "items": [
+          "DA_ArchangelsStaff",
+          "DA_ArchangelsStaff",
+          "DA_BlueBuff"
+        ],
+        "board_index": null
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_Frontman19",
+        "level": 3,
+        "count": 6
+      },
+      {
+        "api_name": "DA_IonicSpark19",
+        "level": 1,
+        "count": 3
+      },
+      {
+        "api_name": "DA_Virtuosos19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Arcanist19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Jazz19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Nunu19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      }
+    ],
+    "stage_tips": [],
+    "variant_group": null,
+    "variant_order": null
   }
 ]
