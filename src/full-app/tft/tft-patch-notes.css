@@ -52,9 +52,9 @@
 .tft-pn-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
 .tft-pn-flow > * { flex: 1 1 100%; min-width: 0; margin: 0; }
 .tft-pn-flow > [hidden] { display: none; }
-.tft-pn .tft-pn-flow > .tft-pn-card { flex: var(--tft-basis) 1 calc(var(--tft-basis) * 1px); min-width: auto; max-width: 100%; position: relative; overflow: visible; display: flex; flex-direction: column; border-color: var(--ui-line-2); border-radius: var(--ui-radius-sm); }
-.tft-pn .tft-pn-flow > .tft-pn-card.is-open { border-color: var(--ui-brand-line); }
-.tft-pn-card.is-open::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 1px; height: 10px; background: var(--ui-brand-line); }
+.tft-pn .tft-pn-flow > .tft-pn-card { flex: var(--tft-basis) 1 calc(var(--tft-basis) * 1px); min-width: auto; max-width: 100%; position: relative; overflow: visible; display: flex; flex-direction: column; border: 1px solid transparent; border-top-color: var(--ui-line-1); border-radius: 0; background: transparent; box-shadow: none; }
+.tft-pn .tft-pn-flow > .tft-pn-card.is-open { border-color: transparent; border-radius: var(--ui-radius-sm) var(--ui-radius-sm) 0 0; background: var(--ui-surface-3); }
+.tft-pn-card.is-open::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; background: var(--ui-surface-3); pointer-events: none; }
 .tft-pn-card:focus-visible { box-shadow: var(--ui-focus); }
 .tft-pn-card-head { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 65px; padding: 10px 13px; container-type: inline-size; }
 .tft-pn-card-title { flex: 1 0 auto; max-width: 100%; }
@@ -94,9 +94,9 @@
 /* Sits high in a unit's label row so its focus ring clears the values below. */
 .tft-pn .tft-pn-flow.is-units .pn-line-label .tft-pn-note-btn { margin-block: -6px -2px; }
 .tft-pn .tft-pn-note-btn:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
-.tft-pn .tft-pn-note-btn[aria-expanded="true"] { color: var(--ui-brand); }
+.tft-pn .tft-pn-note-btn[aria-expanded="true"] { background: var(--ui-brand-tint); color: var(--ui-text-1); }
 .tft-pn-note-btn[aria-expanded="true"] .tft-pn-note-chevron { transform: rotate(180deg); }
-.tft-pn-shelf { padding: 13px 17px 15px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
+.tft-pn-shelf { padding: 13px 17px 15px; border: 0; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); }
 .tft-pn-flow > .tft-pn-shelf { margin-top: -3px; }
 .tft-pn-shelf header { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; font-size: 16px; line-height: 1.2; }
 .tft-pn-shelf header strong { font-weight: 600; }
@@ -110,7 +110,7 @@
 .tft-pn-shelf cite { display: block; font-size: 12px; font-style: normal; font-weight: 600; }
 
 /* Riot designer commentary: quiet inset quote, never mistaken for a change line. */
-.tft-pn-dev { display: grid; gap: 8px; margin: 0; padding: 12px 16px; border-left: 2px solid var(--ui-brand-line); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; background: var(--ui-well); }
+.tft-pn-dev { display: grid; gap: 8px; margin: 0; padding: 12px 16px; border-left: 2px solid var(--ui-line-2); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; background: var(--ui-well); }
 .tft-pn .tft-pn-dev p { max-width: 68ch; margin: 0; color: var(--ui-text-2); font-size: 14px; line-height: 1.55; }
 .tft-pn .tft-pn-dev .tft-pn-dev-label { display: flex; flex-wrap: wrap; gap: 10px; color: var(--ui-text-3); font-size: 12px; font-weight: 650; }
 .tft-pn-dev-label span { font-weight: 450; }

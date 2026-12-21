@@ -27,7 +27,7 @@
 }
 .puffball-hint-dismiss:hover { border-color: var(--ui-btn-primary-border-hover); background: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-ink-hover); }
 .puffball-hint-dismiss:active { background: var(--ui-btn-primary-press); }
-.puffball-hint-dismiss:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 2px; }
+.puffball-hint-dismiss:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 /* Opaque enough to read as one piece with the card; the arrow can't take the backdrop blur. */
 .puffball-hint-arrow { fill: rgb(24 24 29 / .97); }
 

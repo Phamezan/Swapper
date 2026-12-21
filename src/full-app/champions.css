@@ -53,7 +53,7 @@
 .fa-frame .champion-tools .fa-solo-table td { height: 50px; padding-block: 0; font-variant-numeric: tabular-nums; }
 .fa-frame .champion-tools .fa-solo-table th.col-rank { padding-inline: 6px; }
 .fa-frame .champion-tools .fa-solo-table th button.is-sorted { position: relative; align-self: stretch; }
-.fa-frame .champion-tools .fa-solo-table th button.is-sorted::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -13px; height: 2px; border-radius: 2px; background: var(--ui-brand); }
+.fa-frame .champion-tools .fa-solo-table th button.is-sorted::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -13px; height: 2px; border-radius: 2px; background: var(--ui-text-1); }
 /* Rank: top three in gold, silver and bronze, as in the duo list. */
 .fa-frame .champion-tools .fa-solo-table .col-rank { color: var(--ui-text-3); }
 .fa-frame .champion-tools .fa-solo-table td.col-rank { position: relative; }
@@ -159,8 +159,8 @@
   .fa-duo-half:hover .fa-duo-art img, .fa-duo-half:active .fa-duo-art img { transform: none; }
 }
 .fa-duo-filter { margin-bottom: 12px; }
-.fa-frame .champion-tools .fa-duo-filter button { display: inline-flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid var(--ui-brand-line); border-radius: 99px; background: var(--ui-brand-tint); color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); cursor: pointer; }
-.fa-duo-filter button > span { color: var(--ui-brand); font-size: 18px; line-height: 1; }
+.fa-frame .champion-tools .fa-duo-filter button { display: inline-flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid transparent; border-radius: 99px; background: var(--ui-brand-tint); color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); cursor: pointer; }
+.fa-duo-filter button > span { color: var(--ui-text-2); font-size: 18px; line-height: 1; }
 
 /* ---------- Champion page: slimmer hero, quiet stat strip ---------- */
 .fa-frame .champion-tools .champion-hero { min-height: 176px; padding: 16px 24px 18px; }
@@ -222,7 +222,7 @@
 .fa-frame .fa-show-all[aria-pressed="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .fa-champion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 12px; width: 100%; min-width: 0; justify-self: stretch; }
 .fa-frame .fa-champion-card { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 164px; padding: 12px; overflow: hidden; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-card); color: var(--ui-text-1); text-align: left; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease); }
-.fa-frame .fa-champion-card:hover { border-color: var(--ui-brand-line); }
+.fa-frame .fa-champion-card:hover { border-color: var(--ui-line-3); }
 .fa-champion-card-art { position: absolute; inset: 0; z-index: -2; }
 .fa-champion-card-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; transition: transform 240ms var(--ui-ease); }
 .fa-frame .fa-champion-card:hover .fa-champion-card-art img { transform: scale(1.03); }
@@ -261,7 +261,7 @@
 .fa-strip-frame::after { right: -1px; background: linear-gradient(270deg, #17171b, transparent); }
 .fa-strip-frame[data-left="true"]::before, .fa-strip-frame[data-right="true"]::after { opacity: 1; }
 .fa-frame .fa-strip-arrow { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--fa-line-3); border-radius: 50%; background: rgb(24 24 28 / .94); color: var(--text-primary); cursor: pointer; opacity: 0; pointer-events: none; translate: 0 -50%; box-shadow: 0 6px 18px -6px rgb(0 0 0 / .9); }
-.fa-frame .fa-strip-arrow:hover { background: var(--fa-raised); border-color: var(--fa-you); }
+.fa-frame .fa-strip-arrow:hover { background: var(--fa-raised); border-color: var(--ui-line-3); }
 .fa-strip-arrow.is-left { left: 6px; }
 .fa-strip-arrow.is-right { right: 6px; }
 .fa-strip-frame[data-left="true"] .is-left, .fa-strip-frame[data-right="true"] .is-right { opacity: 1; pointer-events: auto; }
@@ -351,8 +351,8 @@
 .fa-featured-rank { position: absolute; z-index: -1; right: 14px; bottom: -22px; font-size: 150px; font-style: normal; font-weight: 800; line-height: 1; letter-spacing: -.06em; color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--tier, #888) 45%, rgb(255 255 255 / .55)); pointer-events: none; }
 
 .fa-frame .champion-tools .tier-table td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tier, transparent) 75%, transparent); }
-.fa-frame .champion-tools .tier-table tbody tr:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--tier, #c5e39e) 16%, transparent), rgb(255 255 255 / .04) 55%, transparent); }
-.fa-frame .champion-tools .tier-table tbody tr:hover .tier-champ strong { color: var(--ui-brand); }
+.fa-frame .champion-tools .tier-table tbody tr:hover { background: var(--ui-surface-3); }
+.fa-frame .champion-tools .tier-table tbody tr:hover .tier-champ strong { color: var(--ui-text-1); }
 .fa-frame .champion-tools .tier-table.fa-duo-table tbody tr:hover { background: var(--ui-surface-3); }
 .fa-frame .champion-tools .fa-tier-portrait { box-shadow: 0 0 0 1px var(--ui-line-2); overflow: hidden; }
 @media (max-width: 1100px) { .fa-frame .champion-tools .fa-featured-picks { grid-template-columns: 1fr; } }
@@ -606,7 +606,7 @@
 .cv-tier-table th button { background: none; padding: 0; border: 0; color: inherit; cursor: pointer; }
 .cv-tier-table th button:hover, .cv-tier-table th[aria-sort]:focus-within { color: var(--ui-text-1); }
 .cv-tier-table tbody tr { height: 50px; border-top: 1px solid var(--cv-line); cursor: pointer; }
-.cv-tier-table tbody tr:is(:hover, :focus-within) { background: var(--ui-surface-3); box-shadow: inset 2px 0 var(--ui-text-1); }
+.cv-tier-table tbody tr:is(:hover, :focus-within) { background: var(--ui-surface-2); box-shadow: none; }
 .cv-tier-table th.cv-col-rank { width: 7%; }
 .cv-tier-table th.cv-col-champ { width: 22%; }
 .cv-tier-table th.cv-col-tier { width: 7%; }
@@ -619,7 +619,7 @@
 .cv-tier-champ { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 0; background: none; cursor: pointer; text-align: left; }
 .cv-tier-portrait, .cv-tier-portrait .champion-icon { height: 33px; width: 33px; border-radius: 5px; }
 .cv-tier-role { display: inline-flex; }
-.cv-tier-arrow { opacity: 0; color: var(--ui-brand); }
+.cv-tier-arrow { opacity: 0; color: var(--ui-text-1); }
 .cv-tier-table tr:is(:hover, :focus-within) .cv-tier-arrow { opacity: 1; }
 .cv-rate-bar { display: block; width: min(100%, 64px); height: 2px; margin-top: 4px; background: var(--ui-line-1); }
 .cv-rate-bar::before { content: ""; display: block; width: var(--cv-rate); height: 100%; background: var(--ui-brand); }
@@ -668,7 +668,7 @@
   border: 1px solid var(--cv-line); border-radius: 4px; padding: 0 6px; background: #191a1e; color: var(--cv-muted); cursor: pointer;
 }
 .cv-matchup-controls button:disabled, .cv-pro-actions button:disabled { opacity: .46; cursor: default; }
-.cv-matchup-controls .cv-all-matchups { color: var(--ui-brand); border-color: var(--ui-brand-line); padding-inline: 8px; font-size: 12px; }
+.cv-matchup-controls .cv-all-matchups { color: var(--ui-text-1); border-color: var(--ui-line-2); padding-inline: 8px; font-size: 12px; }
 .cv-matchup-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
 .cv-page .cv-matchup-card {
   isolation: isolate; position: relative; overflow: hidden; display: flex; align-items: flex-end; min-width: 0;

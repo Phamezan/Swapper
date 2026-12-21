@@ -15,7 +15,7 @@
 /* After lock-in the builds scroll inside the workspace, never the page, so the team cards above never move. */
 .cs-workspace:has(> .fa-build-section) { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .cs-live-dot { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: var(--fa-you); }
-.fa-frame .cs-band { display: grid; gap: 10px; padding: 12px; overflow: hidden; background: radial-gradient(ellipse at 0 0, rgb(197 227 158 / .045), transparent 55%), var(--fa-card-bg); }
+.fa-frame .cs-band { display: grid; gap: 10px; padding: 12px; overflow: hidden; background: var(--fa-card-bg); }
 .cs-band-head { display: grid; grid-template-columns: minmax(0, 1fr) 128px minmax(0, 1fr); align-items: center; gap: 16px; }
 .cs-band-side { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .cs-band-side.is-enemy { flex-direction: row-reverse; }
@@ -138,8 +138,8 @@
 .cs-legend-ring.is-ally { color: var(--team-ally); }
 .cs-legend-ring.is-enemy { color: var(--team-enemy); }
 .cs-legend-ring.is-hover { border-style: dashed; color: var(--ui-text-2); }
-.cs-freeze-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 10px; border: 1px solid var(--ui-brand-line); border-radius: 999px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: 12px; font-weight: 500; }
-.cs-freeze-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-brand); }
+.cs-freeze-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 10px; border: 1px solid var(--ui-line-2); border-radius: 999px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: 12px; font-weight: 500; }
+.cs-freeze-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-text-2); }
 .fa-frame .cs-freeze-refresh { height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--ui-brand); color: var(--ui-brand-ink); font-size: 12px; font-weight: 650; cursor: pointer; }
 .fa-frame .cs-freeze-refresh:hover { background: var(--ui-brand-strong); }
 
@@ -149,15 +149,15 @@
   .cs-pick-grid { grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 20px 26px; }
 }
 .fa-frame .cs-pick { position: relative; aspect-ratio: 3 / 4; min-width: 0; width: 100%; max-width: 264px; overflow: visible; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-sm); background: var(--fa-panel-2); color: var(--text-primary); transition: border-color var(--ui-fast), box-shadow var(--ui-fast), opacity var(--ui-base); }
-.fa-frame .cs-pick:is(:hover, :focus-within) { border-color: var(--fa-you); box-shadow: var(--ui-elev-1); }
-.fa-frame .cs-pick.is-hovered { border-color: var(--fa-you); box-shadow: 0 0 0 1px var(--fa-you) inset; }
+.fa-frame .cs-pick:is(:hover, :focus-within) { border-color: var(--ui-line-3); box-shadow: var(--ui-elev-1); }
+.fa-frame .cs-pick.is-hovered { border-color: var(--ui-text-1); box-shadow: 0 0 0 1px var(--ui-text-1) inset; }
 .fa-frame .cs-pick.is-warned { border-color: rgb(255 190 85 / .38); }
-.fa-frame .cs-pick.is-warned:is(:hover, :focus-within) { border-color: var(--fa-you); }
+.fa-frame .cs-pick.is-warned:is(:hover, :focus-within) { border-color: var(--ui-line-3); }
 .fa-frame .cs-pick.is-taken-frozen { opacity: .45; filter: grayscale(.65); }
 .fa-frame .cs-pick-select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; text-align: left; z-index: 1; cursor: pointer; }
 .fa-frame .cs-pick-select:disabled { cursor: not-allowed; }
-.fa-frame .cs-pick-select:focus-visible { outline: 2px solid var(--fa-you-strong); outline-offset: -3px; }
-.cs-pick-grid:focus-visible { outline: 2px solid var(--fa-you); outline-offset: 2px; }
+.fa-frame .cs-pick-select:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -3px; }
+.cs-pick-grid:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 /* Art is clipped to the card's rounded corners while badges hang outside. */
 .cs-pick-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; border-radius: inherit; background: var(--fa-raised); pointer-events: none; }
 .cs-pick-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 36%, rgb(11 11 13 / .76) 66%, #0d0d10 100%); pointer-events: none; }
@@ -187,7 +187,7 @@
 .cs-pick-copy { position: absolute; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 0 9px 8px; border-radius: inherit; pointer-events: none; }
 .cs-pick-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .cs-pick-name-row strong { overflow: hidden; font-size: 15px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 6px rgb(0 0 0 / .85); }
-.cs-pick-state-inline { padding: 1px 6px; border-radius: 5px; background: var(--fa-you); color: var(--fa-you-ink); font-size: 12px; font-weight: 700; flex: none; }
+.cs-pick-state-inline { padding: 1px 6px; border-radius: 5px; background: var(--ui-brand-tint); color: var(--ui-text-1); font-size: 12px; font-weight: 700; flex: none; }
 .cs-pick-state-inline.is-taken { background: var(--ui-surface-hover); color: var(--ui-text-2); }
 .cs-pick-reason { min-width: 0; font-size: 12px; line-height: 1.3; color: var(--ui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cs-pick-warn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; overflow: hidden; padding: 2px 5px; border-left: 2px solid var(--ui-warn); border-radius: 3px; background: rgb(14 14 18 / .88); color: var(--ui-warn); font-size: 12px; font-weight: 600; pointer-events: auto; cursor: pointer; }
@@ -292,8 +292,8 @@
 .cs-build-list h3 small { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--text-muted); font-weight: 400; }
 .cs-build-entries { display: grid; gap: 6px; }
 .fa-frame .cs-build-entries > button { display: grid; gap: 5px; width: 100%; min-width: 0; padding: 12px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-primary); text-align: left; }
-.fa-frame .cs-build-entries > button:hover { background: var(--fa-raised); }
-.fa-frame .cs-build-entries > button[aria-pressed="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-3); box-shadow: inset 2px 0 var(--ui-text-1); }
+.fa-frame .cs-build-entries > button:hover { background: var(--ui-surface-3); }
+.fa-frame .cs-build-entries > button[aria-pressed="true"] { border-color: transparent; background: var(--ui-brand-tint); box-shadow: none; }
 .cs-build-entries strong { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; }
 .cs-build-entries small { font-size: 12px; color: var(--text-muted); }
 .cs-build-entries small b { float: right; color: var(--fa-win); }
@@ -325,7 +325,7 @@
 .fa-draft-page .cs-slot-state { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .fa-draft-page .cs-slot-copy > small, .fa-draft-page .cs-draft-clock > span { font-size: 12px; }
 .fa-draft-page .cs-slot-copy strong { text-shadow: 0 1px 6px rgb(0 0 0 / .8); }
-.fa-draft-page .cs-slot.is-you { box-shadow: 0 0 0 1px rgb(197 227 158 / .35), 0 10px 24px -14px rgb(0 0 0 / .9); }
+.fa-draft-page .cs-slot.is-you { box-shadow: 0 0 0 1px var(--ui-line-3), 0 10px 24px -14px rgb(0 0 0 / .9); }
 @container draft (min-width: 1400px) {
   .fa-draft-page .cs-slot-copy strong { font-size: 17px; }
 }
@@ -367,7 +367,7 @@
 .cs-variant-strip { --cv-line: var(--ui-line-2); display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; }
 .fa-frame .cs-variant-strip > :is(.cv-build-option, .cs-more-runes-toggle) { box-shadow: none; color: var(--text-primary); font-size: 14px; }
 .fa-frame .cs-variant-strip > .cs-more-runes-toggle { min-width: 42px; }
-.fa-frame .cs-variant-strip > .cs-more-runes-toggle[data-selected="true"] { max-width: 220px; border-color: var(--ui-line-3); background: var(--ui-surface-3); }
+.fa-frame .cs-variant-strip > .cs-more-runes-toggle[data-selected="true"] { max-width: 220px; border-color: transparent; background: var(--ui-brand-tint); }
 .cs-more-runes-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-more-runes-toggle svg { flex: none; }
 .cs-more-runes-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
