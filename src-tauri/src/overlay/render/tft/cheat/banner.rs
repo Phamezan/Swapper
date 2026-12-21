@@ -7,7 +7,7 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetCursorPos, HTCLIENT, HTTRANSPARENT, IDC_HAND, IDC_SIZEALL, LoadCursorW,
+    DefWindowProcW, GetCursorPos, GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT, HTCLIENT, HTTRANSPARENT, IDC_HAND, IDC_SIZEALL, LoadCursorW,
     MA_NOACTIVATE, SetCursor, WM_ACTIVATE, WM_CAPTURECHANGED, WM_KILLFOCUS, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_SETCURSOR,
 };
@@ -40,6 +40,30 @@ fn hit_at(hits: &[Hit], (x, y): (i32, i32)) -> Option<Target> {
     hits.iter().find_map(|&([left, top, right, bottom], target)| {
         (x >= left && x < right && y >= top && y < bottom).then_some(target)
     })
+}
+
+fn click_through(target: Option<Target>, pressed: bool) -> bool {
+    target.is_none() && !pressed
+}
+
+pub(super) fn sync_mouse_style(hwnd: HWND, pressed: bool) {
+    let target = cursor().and_then(|point| hit_at(&shared().hits, point));
+    let flag = WS_EX_TRANSPARENT as isize;
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next = if click_through(target, pressed) { style | flag } else { style & !flag };
+        if next != style {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+        }
+    }
+}
+
+#[test]
+fn banner_only_receives_mouse_input_over_a_target_or_during_a_press() {
+    assert!(click_through(None, false));
+    assert!(!click_through(Some(Target::Grip), false));
+    assert!(!click_through(Some(Target::Camera), false));
+    assert!(!click_through(None, true));
 }
 
 fn moved(from: (i32, i32), to: (i32, i32)) -> bool {

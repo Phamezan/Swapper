@@ -1652,6 +1652,7 @@ impl Live {
                 && *old_seconds == camera_seconds && (!complete || *old_frame == frame_ms)
             {
                 banner::publish_hits(bounds, scale, collapsed, &view, self.input.dragging());
+                if let Some(layer) = &self.layer { banner::sync_mouse_style(layer.hwnd, self.input.busy()); }
                 return save;
             }
         }
@@ -1664,6 +1665,7 @@ impl Live {
         match result {
             Ok(()) => {
                 banner::publish_hits(bounds, scale, collapsed, &view, self.input.dragging());
+                if let Some(layer) = &self.layer { banner::sync_mouse_style(layer.hwnd, self.input.busy()); }
                 self.drawn = Some((view, alpha, bounds, frame_ms, camera_seconds));
             }
             Err(e) => {

@@ -145,7 +145,7 @@ impl Renderer {
             } else { style };
             renderer.hwnd = CreateWindowExW(
                 style
-                    | (if interactive || clickable { 0 } else { WS_EX_TRANSPARENT })
+                    | (if interactive { 0 } else { WS_EX_TRANSPARENT })
                     | WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
                     | WS_EX_TOOLWINDOW,
