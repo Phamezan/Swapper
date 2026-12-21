@@ -10,6 +10,7 @@ mod icon;
 mod pick;
 mod scout;
 mod swords;
+mod tooltip;
 #[cfg(test)]
 mod replay;
 #[cfg(test)]
