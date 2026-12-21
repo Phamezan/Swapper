@@ -121,10 +121,11 @@ fn icon_matches(game: Bounds, pixels: &[u32], [x, y, w, h]: Rect) -> bool {
     let (gw, gh) = (game.width, game.height);
     if gw <= 0 || gh <= 0 || pixels.len() != gw as usize * gh as usize { return false; }
     let scale = |n: i32| (n * gh + REFERENCE_HEIGHT / 2) / REFERENCE_HEIGHT;
-    let left = x + scale(8);
-    let top = y + scale(10);
-    let cw = scale(92).min(x + w - left);
-    let ch = scale(86).min(y + h - top);
+    // Room around the icon: a crop that cuts its top row drops the match below the limit.
+    let left = x + scale(4);
+    let top = y + scale(2);
+    let cw = scale(100).min(x + w - left);
+    let ch = scale(100).min(y + h - top);
     if left < 0 || top < 0 || cw < 4 || ch < 4 || left + cw > gw || top + ch > gh { return false; }
     let crop = RgbImage::from_fn(cw as u32, ch as u32, |dx, dy| {
         let p = pixels[(top as usize + dy as usize) * gw as usize + left as usize + dx as usize];
