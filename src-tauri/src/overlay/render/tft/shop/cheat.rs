@@ -15,7 +15,7 @@ const MAX_ROUND_DELAY_MS: u64 = 1500;
 const HOLD: Duration = Duration::from_millis(300);
 /// An even spend above two gold could be multiple rolls or a roll plus a buy.
 const MIXED_HOLD: Duration = Duration::from_millis(450);
-/// Purchase lines arrive 259–425 ms after the visual buy in the recording.
+/// Purchase lines arrive 259â€“425 ms after the visual buy in the recording.
 const BUY_MATCH: Duration = Duration::from_secs(1);
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
 /// The round crop spans both places the stage label takes: left from stage 2 on,
