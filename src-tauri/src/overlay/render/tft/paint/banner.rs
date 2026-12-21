@@ -23,6 +23,8 @@ fn ease_out(t: f32) -> f32 {
     1. - x * x * x
 }
 
+const LOST_NOTE: &str = "Lost track, start the code again";
+
 fn reset_message(reset: &Reset) -> String {
     match reset.expected {
         Some(expected) => format!("Did {} instead of {}, sequence restarted", reset.actual.label(), expected.label()),
@@ -154,6 +156,8 @@ impl Canvas<'_> {
                 };
                 let (fill, edge, ink) = if view.reset.is_some() {
                     (LOSS_FILL, LOSS_EDGE, LOSS)
+                } else if view.lost {
+                    (RAISED, LINE_1, MUTED)
                 } else {
                     (SAGE_FILL, SAGE_EDGE, SAGE)
                 };
@@ -273,9 +277,11 @@ impl Canvas<'_> {
                         self.text([ix + 17, ry, tw + 4, 22], label, 12, true, ink, false)?;
                     }
                 }
+                let note_y = 40 + well_h + 2;
                 if let Some(reset) = &view.reset {
-                    let note_y = 40 + well_h + 2;
                     self.reset_note(note_y, reset)?;
+                } else if view.lost {
+                    self.lost_note(note_y)?;
                 }
                 let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
@@ -349,6 +355,8 @@ impl Canvas<'_> {
                 }
                 if let Some(reset) = &view.reset {
                     self.reset_note(99, reset)?;
+                } else if view.lost {
+                    self.lost_note(99)?;
                 }
                 let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
@@ -364,6 +372,10 @@ impl Canvas<'_> {
         let right = format!("Start at {}", reset.start.label());
         let tw = self.measure_text(&right, 12, false)?;
         self.text([416 - tw, y, tw, 18], &right, 12, false, TEXT_3, false)
+    }
+
+    fn lost_note(&self, y: i32) -> Result<(), String> {
+        self.text([10, y, 396, 18], LOST_NOTE, 12, false, MUTED, false)
     }
 }
 

@@ -351,6 +351,7 @@ pub(super) struct View {
     pub tier: u8,
     pub mode: Mode,
     pub reset: Option<Reset>,
+    pub lost: bool,
     pub complete_at: Option<Instant>,
     pub reward: Vec<RewardToken>,
 }
@@ -436,7 +437,7 @@ pub(super) struct Tracker {
     complete_at: Option<Instant>,
     complete_code: Option<usize>,
     round_done: bool,
-    halted: bool,
+    lost: bool,
     level: Option<usize>,
     /// Test pick from the app: deal one code per stage like the game does.
     sim: bool,
@@ -467,7 +468,7 @@ impl Tracker {
         self.complete_at = None;
         self.complete_code = None;
         self.round_done = false;
-        self.halted = false;
+        self.lost = false;
         if !self.has { return; }
         let Some(stage) = self.stage else { return };
         let Some(table) = table_for_stage(stage) else { return };
@@ -506,8 +507,26 @@ impl Tracker {
         self.cands.clear();
         self.recent.clear();
         self.reset = None;
+        self.lost = false;
         self.complete_code = Some(code);
         self.complete_at = Some(now);
+    }
+
+    fn restart_candidates(&mut self) {
+        let Some(table) = self.table() else {
+            self.cands.clear();
+            return;
+        };
+        let mut kept: Vec<Candidate> = Vec::new();
+        for c in &self.cands {
+            if kept.iter().any(|k| k.code == c.code) { continue; }
+            let code = &table.codes[c.code];
+            let pos = skip_xp(code, 0, self.level);
+            if pos < code.steps.len() {
+                kept.push(Candidate { code: c.code, pos });
+            }
+        }
+        self.cands = kept;
     }
 
     fn apply(&mut self, action: Action, now: Instant) {
@@ -574,7 +593,7 @@ impl Tracker {
                 self.complete_at = None;
                 self.complete_code = None;
                 self.round_done = false;
-                self.halted = false;
+                self.lost = false;
             }
             Presence::Present(tier) => {
                 if !self.has || self.tier != tier {
@@ -593,14 +612,26 @@ impl Tracker {
                 }
             }
         }
-        if signal.uncertain && self.has {
-            self.halted = true;
-            self.complete_at = None;
-            self.complete_code = None;
+        if signal.uncertain && self.has && self.complete_at.is_none() && !self.round_done {
+            self.lost = true;
+            self.recent.clear();
+            self.reset = None;
+            self.restart_candidates();
+            return;
         }
-        if self.halted || !self.has || self.round_done || self.complete_at.is_some() { return; }
+        if !self.has || self.round_done || self.complete_at.is_some() { return; }
         if signal.stage.is_none() && self.stage.is_none() { return; }
         for action in signal.actions {
+            if self.lost {
+                let Some(table) = self.table() else { break; };
+                let matches = self.cands.iter().any(|c| {
+                    let code = &table.codes[c.code];
+                    let pos = skip_xp(code, c.pos, self.level);
+                    code.steps.get(pos) == Some(&action)
+                });
+                if !matches { continue; }
+                self.lost = false;
+            }
             self.apply(action, now);
             if self.complete_at.is_some() { break; }
         }
@@ -615,7 +646,7 @@ impl Tracker {
     }
 
     pub(super) fn view(&self, _now: Instant) -> Option<View> {
-        if !self.has || self.halted || self.round_done { return None; }
+        if !self.has || self.round_done { return None; }
         let stage = self.stage?;
         let table = table_for_stage(stage)?;
         let reward = table.rewards[self.tier.min(2) as usize].clone();
@@ -625,6 +656,7 @@ impl Tracker {
                 tier: self.tier,
                 mode: Mode::Complete { code: self.complete_code.unwrap_or(0) },
                 reset: None,
+                lost: false,
                 complete_at: Some(at),
                 reward,
             });
@@ -643,6 +675,7 @@ impl Tracker {
             tier: self.tier,
             mode,
             reset: self.reset.clone(),
+            lost: self.lost,
             complete_at: None,
             reward,
         })
@@ -689,7 +722,7 @@ mod tests {
         assert!(matches!(live.tracker.view(now).unwrap().mode, Mode::Progress { pos: 0, .. }));
         live.observe(Signal { stage: Some(5), uncertain: true, ..Signal::default() }, now);
         assert_eq!(live.tracker.stage, Some(2));
-        assert!(!live.tracker.halted);
+        assert!(!live.tracker.lost);
         let first = table_for_stage(2).unwrap().codes[0].steps[0];
         queue_sim(Sim::Act(first));
         live.drain_sim(now);
@@ -821,18 +854,74 @@ mod tests {
     }
 
     #[test]
-    fn absent_or_uncertain_never_shows_progress() {
+    fn uncertain_keeps_banner_lost_until_a_right_first_step() {
         let now = Instant::now();
         let mut t = Tracker::default();
         t.observe(signal(2, 1), now);
         t.observe(act(signal(2, 1), &[Action::Buy]), now);
         assert!(t.view(now).is_some());
+        let first = table_for_stage(2).unwrap().codes[0].steps[0];
         let mut s = signal(2, 1);
         s.uncertain = true;
+        s.actions = vec![first];
         t.observe(s, now);
-        assert!(t.view(now).is_none());
+        let view = t.view(now).expect("uncertain keeps the banner");
+        assert!(view.lost);
+        assert!(matches!(view.mode, Mode::Progress { code: 0, pos: 0 }));
+        let wrong = [Action::Lvl, Action::Buy, Action::Roll, Action::Sell]
+            .into_iter().find(|a| *a != first).unwrap();
+        t.observe(act(signal(2, 1), &[wrong]), now);
+        let view = t.view(now).unwrap();
+        assert!(view.lost);
+        assert!(view.reset.is_none());
+        t.observe(act(signal(2, 1), &[first]), now);
+        let view = t.view(now).unwrap();
+        assert!(!view.lost);
+        assert!(matches!(view.mode, Mode::Progress { pos: 1, .. }));
         t.observe(Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() }, now);
         assert!(t.view(now).is_none());
+    }
+
+    #[test]
+    fn uncertain_ignored_during_complete_and_after_finished_code() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.observe(act(signal(3, 1), &[Action::Roll]), now);
+        t.observe(act(signal(3, 1), &[Action::Buy, Action::Roll, Action::Buy, Action::Roll, Action::Roll, Action::Sell]), now);
+        assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 0 }));
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        t.observe(s.clone(), now);
+        let view = t.view(now).expect("complete view finishes");
+        assert!(!view.lost);
+        assert!(matches!(view.mode, Mode::Complete { code: 0 }));
+        let later = now + Duration::from_millis(COMPLETE_MS as u64);
+        t.expire(later);
+        assert!(t.view(later).is_none());
+        t.observe(s, later);
+        assert!(t.view(later).is_none());
+    }
+
+    #[test]
+    fn lost_clears_on_a_new_stage_or_tier() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        t.observe(s.clone(), now);
+        assert!(t.view(now).unwrap().lost);
+        t.observe(signal(4, 1), now);
+        let view = t.view(now).unwrap();
+        assert_eq!(view.stage, 4);
+        assert!(!view.lost);
+        t.observe(s, now);
+        assert!(t.view(now).unwrap().lost);
+        t.observe(signal(4, 2), now);
+        let view = t.view(now).unwrap();
+        assert_eq!(view.tier, 2);
+        assert!(!view.lost);
     }
 
     #[test]
@@ -865,6 +954,47 @@ mod tests {
         let view = tracker.view(now).unwrap();
         assert!(matches!(view.mode, Mode::Complete { .. }));
         paint_view(&view, now + Duration::from_millis(500));
+    }
+
+    #[test]
+    fn banner_paints_lost_note_in_candidates_and_progress() {
+        let now = Instant::now();
+        let mut layer = Renderer::new().unwrap();
+        let mut paint_view = |view: &View, at: Instant| {
+            let height = banner_height(view);
+            let b = Bounds { x: -20000, y: -20000, width: 426, height };
+            let s = super::super::layer_surface(&mut layer, b).unwrap();
+            super::super::paint::cheat_layer(super::super::paint::Target::Gdi(s), &super::super::plan::Panel::default(), view, 1., at, false).unwrap();
+            let mut color = 0u32;
+            unsafe {
+                windows_sys::Win32::Graphics::GdiPlus::GdipBitmapGetPixel(s.image, 20, 20, &mut color);
+            }
+            assert_ne!(color >> 24, 0);
+        };
+        let mut candidates = Tracker::default();
+        candidates.observe(signal(3, 1), now);
+        let normal = candidates.view(now).unwrap();
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        candidates.observe(s, now);
+        let view = candidates.view(now).unwrap();
+        assert!(view.lost);
+        assert!(matches!(&view.mode, Mode::Candidates { possible: 3, .. }));
+        assert_eq!(banner_height(&view), banner_height(&normal) + 18);
+        paint_view(&view, now);
+        let mut progress = Tracker::default();
+        progress.observe(signal(3, 1), now);
+        progress.observe(act(signal(3, 1), &[Action::Roll]), now);
+        let narrowed = progress.view(now).unwrap();
+        assert!(matches!(&narrowed.mode, Mode::Progress { .. }));
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        progress.observe(s, now);
+        let view = progress.view(now).unwrap();
+        assert!(view.lost);
+        assert!(matches!(&view.mode, Mode::Progress { code: 0, pos: 0 }));
+        assert_eq!(banner_height(&view), banner_height(&narrowed) + 18);
+        paint_view(&view, now);
     }
 
     #[test]
@@ -963,7 +1093,7 @@ pub(super) fn stage_table_label(stage: u8) -> String {
 }
 
 pub(super) fn banner_height(view: &View) -> i32 {
-    let note = if view.reset.is_some() { 18 } else { 0 };
+    let note = if view.reset.is_some() || view.lost { 18 } else { 0 };
     match &view.mode {
         Mode::Complete { .. } => 89,
         Mode::Progress { .. } => 103 + note,
