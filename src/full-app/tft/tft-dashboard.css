@@ -252,7 +252,7 @@
   translate: none;
   transition: transform 140ms var(--tft-flight), background-color 120ms ease;
 }
-.tft-dash .tft-match:hover { background: var(--ui-surface-hover); }
+.tft-dash .tft-match:hover { background: var(--ui-surface-2); }
 .tft-dash .tft-match:active { transform: scale(.985); }
 .tft-dash .tft-match[aria-expanded="true"] { background: var(--ui-surface-3); }
 .tft-dash [data-tone="1"] { --tft-place-tone: var(--ui-place-1); }
@@ -302,14 +302,14 @@
 .tft-chevron[data-open] { transform: rotate(180deg); }
 .tft-more-wrap { display: flex; justify-content: center; padding: 16px; }
 
-.tft-lobby { --tft-lobby-cols: minmax(0, clamp(170px, 18cqw, 240px)) 172px minmax(0, 1fr); padding: 4px 16px 14px 18px; background: var(--ui-well); border-top: 1px solid var(--ui-line-1); }
+.tft-lobby { --tft-lobby-cols: minmax(0, clamp(170px, 18cqw, 240px)) 172px minmax(0, 1fr); padding: 4px 16px 14px 18px; background: var(--ui-surface-3); border-top: 1px solid var(--ui-line-1); }
 .tft-lobby[data-levels] { --tft-lobby-cols: minmax(0, clamp(170px, 18cqw, 240px)) 40px 172px minmax(0, 1fr); }
 .tft-lobby-head, .tft-lobby-row { display: grid; grid-template-columns: var(--tft-lobby-cols); gap: 10px; align-items: center; padding: 0 12px; }
 .tft-lobby-head { min-height: 30px; color: var(--ui-text-3); font-size: 12px; }
 .tft-lobby-head > :first-child { padding-left: 40px; }
 .tft-lobby-head > :last-child { text-align: right; }
-.tft-lobby-row { min-height: 72px; padding-block: 9px; margin-top: 6px; border: 1px solid var(--ui-line-1); border-radius: 8px; background: var(--ui-surface-1); }
-.tft-lobby-row[data-me="true"] { border-color: var(--ui-brand-line); }
+.tft-lobby-row { min-height: 72px; padding-block: 9px; margin-top: 0; border: 0; border-top: 1px solid var(--ui-line-1); border-radius: 0; background: transparent; }
+.tft-lobby-row[data-me="true"] { background: var(--ui-brand-tint); border-top-color: transparent; border-radius: var(--ui-radius-sm); }
 .tft-lobby-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tft-lobby-name { display: grid; min-width: 0; }
 .tft-lobby-name > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -318,7 +318,7 @@
 .tft-lobby-who .tft-place { width: 30px; margin-right: 4px; font-size: 16px; }
 .tft-lobby-level { color: var(--ui-text-1); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .tft-lobby-level span { color: var(--ui-text-3); font-size: 12px; font-weight: 400; }
-.tft-lobby-who em { flex: none; padding: 0 5px; border: 1px solid var(--ui-brand-line); border-radius: 4px; color: var(--ui-brand); font-size: 12px; font-style: normal; }
+.tft-lobby-who em { flex: none; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: 12px; font-style: normal; }
 .tft-lobby .tft-traits { flex-wrap: nowrap; gap: 6px; }
 .tft-lobby .tft-trait { gap: 4px; font-size: 14px; }
 .tft-lobby .tft-trait-icon { width: 24px; height: 27px; }
@@ -327,12 +327,18 @@
 /* One size for every row: ten units fit one line. Item icons scale with the portrait. */
 .tft-dash .tft-lobby .tft-unit { container-type: inline-size; flex: 0 1 auto; width: min(52px, (100cqw - 27px) / 10); min-width: 0; --tft-item: calc((100cqw - 2px) / 3); }
 .tft-dash-history { container: history / inline-size; }
-.tft-dash-ledger { display: grid; gap: 6px; }
+.tft-dash-ledger { display: grid; gap: 0; }
 .tft-match-entry {
-  border-radius: 8px;
+  border-radius: 0;
   overflow: hidden;
+  border-bottom: 1px solid var(--ui-line-1);
   border-left: 3px solid var(--tft-place-tone, var(--ui-line-3));
-  background: linear-gradient(90deg, color-mix(in srgb, var(--tft-place-tone) 10%, transparent), transparent 28%), var(--ui-surface-2);
+  background: transparent;
+}
+.tft-match-entry:has(.tft-match[aria-expanded="true"]) {
+  border-radius: var(--ui-radius-sm);
+  border-bottom-color: transparent;
+  background: var(--ui-surface-3);
 }
 .tft-match > .tft-place { grid-area: place; width: 42px; font-size: 22px; }
 .tft-match-when { grid-area: when; }

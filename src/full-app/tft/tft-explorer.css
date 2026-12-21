@@ -146,7 +146,7 @@
 }
 .xp-loadout:not(.is-follow) .xp-loadout-name { font-size: 18px; letter-spacing: -.02em; }
 button.xp-loadout-name { cursor: pointer; }
-button.xp-loadout-name:hover { color: var(--ui-brand); }
+button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underline; }
 .xp-loadout-traits { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-2); font-size: 12px; line-height: 15px; }
 .xp-loadout-x, .xp-swap { width: 22px; height: 22px; }
 .xp-loadout-x { margin-left: auto; }

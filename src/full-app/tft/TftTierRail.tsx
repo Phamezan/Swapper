@@ -27,7 +27,7 @@ export const TftTierRail = memo(function TftTierRail({ tiers, source, fits }: { 
     setPeek(null);
     go(target, keyboard);
     // A short ring says which comp the list landed on.
-    target?.animate([{ outline: "2px solid var(--ui-brand)", outlineOffset: "2px" }, { outline: "2px solid transparent", outlineOffset: "2px" }], { duration: 1400, easing: "ease-in" });
+    target?.animate([{ outline: "2px solid var(--ui-focus-color)", outlineOffset: "2px" }, { outline: "2px solid transparent", outlineOffset: "2px" }], { duration: 1400, easing: "ease-in" });
   };
 
   return <nav ref={rail} className="pn-page pn-rail tft-rail" aria-label="Jump to tier" onMouseLeave={() => setPeek(null)}>
