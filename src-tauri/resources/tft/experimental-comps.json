@@ -692,14 +692,14 @@
   },
   {
     "id": "experimental:frontman-ionic-spark-nunu-vladimir",
-    "name": "6 Frontman Ionic Spark Fast 9",
+    "name": "6 Frontman Ionic Spark",
     "tier": "X",
     "source": "Experimental",
     "source_url": "https://x.com/Pentaman__/status/2134667256638685291",
     "set": 19,
-    "description": "A Fast 9 vertical 6 Frontman board paired with 3 Ionic Spark, built around an 8-unit core of Elise, Galio, Swain, Aurora, Shyvana, Thresh, Nunu & Willump, and Vladimir. Shyvana and Thresh anchor the frontline while Aurora applies burn and shred and Nunu & Willump and Vladimir scale with AP items. At level 9, Bard slots in to activate 2 Jazz; at level 10, Annie and Gwen can extend Ionic Spark to 5.",
+    "description": "A level 8 board with 6 Frontman and 3 Ionic Spark: Elise, Galio, Swain, Aurora, Shyvana, Thresh, Nunu & Willump and Vladimir. Shyvana and Thresh hold the front line. Aurora applies burn and shred, while Nunu & Willump and Vladimir carry with AP items. At level 9, add Bard for 2 Jazz. At level 10, Annie and Gwen take Ionic Spark to 5.",
     "found_at": "2026-12-21",
-    "style": "Fast 9",
+    "style": null,
     "difficulty": null,
     "main_champion": "DA_Nunu19",
     "guide_carries": [
