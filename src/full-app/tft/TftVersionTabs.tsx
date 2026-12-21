@@ -1,8 +1,8 @@
 import { Layers } from "lucide-react";
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Tooltip } from "../ui/Tooltip";
-import { Art } from "./TftBoard";
-import { assetName, tierGroup, tierLabel, variantDiff, type Assets, type Comp } from "./model";
+import { Art, CarryLayer } from "./TftBoard";
+import { assetName, carries, planLabel, tierGroup, tierLabel, variantDiff, type Assets, type Comp } from "./model";
 
 /** Quiet non-interactive label shown when a comp has multiple versions. */
 export function VersionCount({ count }: { count: number }) {
@@ -34,7 +34,6 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
 }) {
   if (versions.length < 2) return null;
   const main = versions[0];
-  const cols = Math.min(versions.length, 4);
   const isTabs = mode === "tabs";
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -57,15 +56,17 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
     className={className ? `tft-version-tabs ${className}` : "tft-version-tabs"}
     role={isTabs ? "tablist" : "group"}
     aria-label={label}
-    style={{ "--tft-versions": cols } as CSSProperties}
     onKeyDown={handleKeyDown}
   >
     {versions.map((variant, index) => {
       const selected = variant.id === activeId;
       const tier = tierGroup(variant);
+      const hasTier = showTier && tier !== "X";
       const isMain = index === 0;
+      const featured = carries(variant);
+      const mainPlan = isMain ? planLabel(variant) : null;
       const diff = isMain ? null : variantDiff(main, variant, assets);
-      const hasAdded = Boolean(diff && diff.addedUnits.length > 0);
+      const hasUnitDiff = Boolean(diff && (diff.addedUnits.length > 0 || diff.removedUnits.length > 0));
       const hasSummary = Boolean(diff && diff.summary.length > 0);
 
       return <Tooltip key={variant.id} label={variant.name}>
@@ -78,29 +79,47 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
           aria-controls={isTabs ? panelId : undefined}
           tabIndex={isTabs ? (selected ? 0 : -1) : undefined}
           className="tft-version-tab"
-          data-tier={showTier ? tier : undefined}
+          data-tier={hasTier ? tier : undefined}
           onClick={() => onPick(variant)}
         >
-          <span className="tft-version-tab-head">
-            {showTier && <b className="tft-version-tier" aria-label={tierLabel(tier, variant.source)}>{tier}</b>}
-            <span className="tft-version-name">{variant.name}</span>
-          </span>
-          {isMain ? <span className="tft-version-diff">Main version</span>
-            : hasAdded ? <span className="tft-version-diff">
-              <b className="tft-version-plus" aria-hidden>+</b>
-              {diff!.addedUnits.map(unit => {
-                const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-                return <Tooltip key={unit.api_name} label={name}>
-                  <span className="tft-version-unit" role="img" aria-label={name}>
-                    <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-                  </span>
-                </Tooltip>;
-              })}
+          {featured.length > 0 && <span className="tft-strip-carries" aria-hidden="true">
+            <CarryLayer units={featured} assets={assets} />
+          </span>}
+          <span className="tft-version-content">
+            <span className="tft-version-tab-head">
+              {hasTier && <b className="tft-version-tier" aria-label={tierLabel(tier, variant.source)}>{tier}</b>}
+              <span className="tft-version-name">{variant.name}</span>
             </span>
-            : hasSummary ? <span className="tft-version-diff tft-version-summary">
+            {isMain ? <>
+              <span className="sr-only">Main version</span>
+              {mainPlan && <span className="tft-version-diff">{mainPlan}</span>}
+            </> : hasUnitDiff ? <span className="tft-version-diff">
+              {diff!.addedUnits.length > 0 && <>
+                <span className="tft-version-k">In</span>
+                {diff!.addedUnits.map(unit => {
+                  const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
+                  return <Tooltip key={`in-${unit.api_name}`} label={name}>
+                    <span className="tft-version-unit" role="img" aria-label={name}>
+                      <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+                    </span>
+                  </Tooltip>;
+                })}
+              </>}
+              {diff!.removedUnits.length > 0 && <>
+                <span className="tft-version-k">Out</span>
+                {diff!.removedUnits.map(unit => {
+                  const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
+                  return <Tooltip key={`out-${unit.api_name}`} label={name}>
+                    <span className="tft-version-unit" role="img" aria-label={name}>
+                      <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+                    </span>
+                  </Tooltip>;
+                })}
+              </>}
+            </span> : hasSummary ? <span className="tft-version-diff tft-version-summary">
               {diff!.summary.map((part, i) => <span key={i}>{part}</span>)}
-            </span>
-            : null}
+            </span> : null}
+          </span>
         </button>
       </Tooltip>;
     })}

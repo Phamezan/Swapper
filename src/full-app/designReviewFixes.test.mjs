@@ -131,24 +131,47 @@ test("guide arrow keys only change sections while focus is inside the guide", ()
   assert.equal(textOf(selected), "Early lane");
 });
 
-test("TFT version tabs render fallback summary as spaced spans", () => {
+test("TFT version tabs render fallback summary as spaced spans, In/Out faces, and omit letters without tiers", () => {
   const { TftVersionTabs } = load("./tft/TftVersionTabs.tsx", {
     "lucide-react": { Layers: "layers" },
     "../ui/Tooltip": { Tooltip: ({ children }) => children },
-    "./TftBoard": { Art: "art" },
+    "./TftBoard": { Art: "art", CarryLayer: "carry-layer" },
     "./model": tftModel,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
   });
   const base = {
     id: "a", name: "Base", tier: "A", source: "TFTAcademy", source_url: "https://tftacademy.com", set: 19,
     units: ["v", "g", "z", "k", "y"].map(api_name => ({ api_name, stars: null, items: [], board_index: null })),
-    traits: [], augments: [], stage_tips: [], style: null, difficulty: null, main_champion: "v", early_units: [], carousel: [],
+    traits: [], augments: [], stage_tips: [], style: "4-cost fast 8", difficulty: null, main_champion: "v", early_units: [], carousel: [],
   };
-  const variant = { ...base, id: "b", name: "Variant", units: base.units.slice(0, 4) };
-  const tree = TftVersionTabs({ versions: [base, variant], activeId: "a", onPick: () => {} });
+  const styleOnly = { ...base, id: "b", name: "Fast 9", style: "Fast 9" };
+  const tree = TftVersionTabs({ versions: [base, styleOnly], activeId: "a", onPick: () => {} });
   const summary = nodeList(tree).find(node => node.props?.className === "tft-version-diff tft-version-summary");
-  assert.ok(summary, "renders fallback summary when no units are added");
+  assert.ok(summary, "renders fallback summary when units match");
   const parts = summary.props.children.filter(child => child?.type === "span");
-  assert.deepEqual(parts.map(textOf), ["4 units"]);
+  assert.deepEqual(parts.map(textOf), ["Fast 9"]);
   assert.equal(textOf(summary).includes(","), false);
+
+  const mainSr = nodeList(tree).find(node => node.props?.className === "sr-only");
+  assert.equal(textOf(mainSr), "Main version");
+  assert.ok(nodeList(tree).some(node => node.props?.className === "tft-version-diff" && textOf(node) === "Fast 8"));
+
+  const swapped = {
+    ...base, id: "c", name: "Swapped", tier: "B",
+    units: ["v", "g", "z", "k", "x"].map(api_name => ({ api_name, stars: null, items: [], board_index: null })),
+  };
+  const swapTree = TftVersionTabs({ versions: [base, swapped], activeId: "a", onPick: () => {} });
+  const swapDiff = nodeList(swapTree).filter(node => node.props?.className === "tft-version-diff")[1];
+  const labels = nodeList(swapDiff).filter(node => node.props?.className === "tft-version-k").map(textOf);
+  assert.deepEqual(labels, ["In", "Out"]);
+  const unitLabels = nodeList(swapDiff).filter(node => node.props?.className === "tft-version-unit").map(node => node.props["aria-label"]);
+  assert.deepEqual(unitLabels, ["x", "y"]);
+
+  const untiered = TftVersionTabs({ versions: [base, swapped], activeId: "a", showTier: false, onPick: () => {} });
+  assert.equal(nodeList(untiered).some(node => node.props?.className === "tft-version-tier"), false);
+  assert.equal(nodeList(untiered).some(node => node.props?.["data-tier"] != null), false);
+
+  const tierX = TftVersionTabs({ versions: [{ ...base, tier: "X" }, { ...swapped, tier: "X" }], activeId: "a", onPick: () => {} });
+  assert.equal(nodeList(tierX).some(node => node.props?.className === "tft-version-tier"), false);
+  assert.equal(nodeList(tierX).some(node => node.props?.["data-tier"] != null), false);
 });

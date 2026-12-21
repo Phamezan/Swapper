@@ -631,7 +631,12 @@ test("orderedVersions puts the main version first and variantDiff reports added 
   assert.deepEqual(orderedVersions(lead, [v1, v2, v3]).map(c => c.id), ["v2", "v1", "v3"]);
 
   assert.deepEqual(variantDiff(v2, v1).addedUnits.map(u => u.api_name), ["b"]);
+  assert.deepEqual(variantDiff(v2, v1).removedUnits.map(u => u.api_name), ["c"]);
   assert.deepEqual(variantDiff(v1, v2).addedUnits.map(u => u.api_name), ["c"]);
+  assert.deepEqual(variantDiff(v1, v2).removedUnits.map(u => u.api_name), ["b"]);
+  const assetsWithProp = { champion_costs: { prop: 0 }, champion_traits: {}, champions: {}, items: {} };
+  const withProp = { ...v1, units: [...v1.units, ...unit("prop")] };
+  assert.deepEqual(variantDiff(withProp, v2, assetsWithProp).removedUnits.map(u => u.api_name), ["b"]);
 });
 
 test("tier filter options follow present groups in tier order and a vanished selection falls back to All", () => {

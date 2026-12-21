@@ -342,6 +342,31 @@ export const scenes = [
   fullPage("tft-dashboard-lp-hover-right", "?page=TFT%20Dashboard", ".tft-match", ctx => hoverTftLpNode(19)(ctx)),
   fullPage("tft-comps", "?page=TFT%20Comps", ".tft-chip"),
   {
+    files: ["tft-comps-cards", "tft-comps-cards-hover"],
+    async run(ctx) {
+      await full(ctx);
+      const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'localStorage.setItem("swapper.tft.view", "cards");',
+      });
+      try {
+        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-card");
+        await ctx.shot("tft-comps-cards");
+        const point = await ctx.page.evaluate(`(() => {
+          const card = document.querySelector('.tft-card:has(.tft-card-stage[data-covered="true"])') ?? document.querySelector(".tft-card");
+          const r = card?.getBoundingClientRect();
+          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        })()`);
+        if (!point) throw new Error("TFT comp card not found");
+        await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+        await ctx.page.wait('getComputedStyle(document.querySelector(\'.tft-card:has(.tft-card-stage[data-covered="true"]) .tft-board\') ?? document.querySelector(".tft-card .tft-board")).opacity === "1"', "hovered card board");
+        await ctx.shot("tft-comps-cards-hover");
+      } finally {
+        await ctx.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await ctx.page.evaluate('localStorage.removeItem("swapper.tft.view")');
+      }
+    },
+  },
+  {
     files: ["tft-comps-strip", "tft-comps-strip-variant"],
     async run(ctx) {
       await full(ctx);

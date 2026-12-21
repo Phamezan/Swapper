@@ -1,6 +1,6 @@
 import { useRetryableSource } from "../../lib/retryReact";
 import { Tooltip } from "../ui/Tooltip";
-import { Art, Board } from "./TftBoard";
+import { Board } from "./TftBoard";
 import {
   assetName, buildItems, itemHolders, SOURCE_ICONS, syncBeachPopInstruments, variantDiff,
   type Assets, type Comp,
@@ -19,7 +19,6 @@ export function CompPreview({ comp, base, assets }: {
   const sourceIcon = useRetryableSource([SOURCE_ICONS[comp.source]]);
   const isVariant = Boolean(base && base.id !== comp.id);
   const addedUnits = isVariant ? variantDiff(base!, comp, assets).addedUnits : [];
-  const removedUnits = isVariant ? variantDiff(comp, base!, assets).addedUnits : [];
   const addedIds = addedUnits.length ? new Set(addedUnits.map(unit => unit.api_name)) : undefined;
 
   return <div className="tft-preview">
@@ -30,30 +29,6 @@ export function CompPreview({ comp, base, assets }: {
       <div className="tft-preview-board">
         <Board units={boardUnits} assets={assets} id={comp.id} added={addedIds} />
       </div>
-      {(addedUnits.length > 0 || removedUnits.length > 0) && <div className="tft-preview-swap">
-        {addedUnits.length > 0 && <div className="tft-preview-swap-group">
-          <span>Added</span>
-          {addedUnits.map(unit => {
-            const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-            return <Tooltip key={unit.api_name} label={name}>
-              <span className="tft-preview-swap-unit" role="img" aria-label={name}>
-                <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-              </span>
-            </Tooltip>;
-          })}
-        </div>}
-        {removedUnits.length > 0 && <div className="tft-preview-swap-group">
-          <span>Removed</span>
-          {removedUnits.map(unit => {
-            const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-            return <Tooltip key={unit.api_name} label={name}>
-              <span className="tft-preview-swap-unit" role="img" aria-label={name}>
-                <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-              </span>
-            </Tooltip>;
-          })}
-        </div>}
-      </div>}
     </div>
     <div className="tft-preview-holders">
       <div className="tft-preview-holders-head">

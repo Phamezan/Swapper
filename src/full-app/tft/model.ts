@@ -633,6 +633,7 @@ export function itemsFirst(units: Unit[]): Unit[] {
 
 export type VariantDiff = {
   addedUnits: Unit[];
+  removedUnits: Unit[];
   itemChanges: { unit: Unit; addedItems: string[] }[];
   styleChanged: boolean;
   summary: string[];
@@ -641,10 +642,14 @@ export type VariantDiff = {
 /** Concise diff between the family's lead comp and a variant (units, items, style). */
 export function variantDiff(base: Comp, variant: Comp, assets?: Assets): VariantDiff {
   const baseIds = new Set(base.units.map(unit => unit.api_name));
+  const variantIds = new Set(variant.units.map(unit => unit.api_name));
   const baseById = new Map(base.units.map(unit => [unit.api_name, unit]));
   const realUnits = variant.units.filter(unit => !isProp(unit.api_name, assets));
   const addedUnits = realUnits
     .filter(unit => !baseIds.has(unit.api_name))
+    .sort((a, b) => b.items.length - a.items.length);
+  const removedUnits = base.units
+    .filter(unit => !isProp(unit.api_name, assets) && !variantIds.has(unit.api_name))
     .sort((a, b) => b.items.length - a.items.length);
 
   const itemChanges: { unit: Unit; addedItems: string[] }[] = [];
@@ -674,7 +679,7 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
   if (!parts.length && variant.units.length !== base.units.length) {
     parts.push(`${variant.units.length} units`);
   }
-  return { addedUnits, itemChanges, styleChanged, summary: parts };
+  return { addedUnits, removedUnits, itemChanges, styleChanged, summary: parts };
 }
 
 /** Component id to how many the player holds. */
