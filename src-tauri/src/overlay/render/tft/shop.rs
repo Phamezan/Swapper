@@ -658,6 +658,7 @@ fn title(i: usize) -> [i32; 4] {
 enum Update {
     Clear([bool; 5]),
     Frame(Option<(Row, Reading)>),
+    CapturePaused,
     Cheat(super::cheat::Signal),
     Augments(augment::Offer),
     AugmentPick { id: String, match_id: Option<String>, started_at: u64 },
@@ -913,6 +914,7 @@ fn guarded<T>(work: impl FnOnce() -> T) -> Option<T> {
 
 #[derive(Default)]
 pub(super) struct Live {
+    vision: super::capture_mode::VisionGate,
     failed: bool,
     target: Option<(Bounds, (HWND, u32))>,
     requests: Option<mpsc::Sender<Job>>,
@@ -943,6 +945,7 @@ pub(super) struct Live {
 }
 
 struct Job {
+    epoch: u64,
     marks: bool,
     xp: bool,
     record: Option<(Recorder, corpus::Context)>,
@@ -1010,6 +1013,7 @@ fn watch(
     pid: u32,
     jobs: mpsc::Receiver<Job>,
     tx: mpsc::Sender<Update>,
+    vision: super::capture_mode::VisionGate,
 ) {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
     let active = || unsafe { GetForegroundWindow() == hwnd } && super::bounds(hwnd, &[pid]) == Some(game);
@@ -1034,11 +1038,31 @@ fn watch(
     let mut last_reading = None;
     let mut scout_reader = scout::Reader::default();
     let mut last_scout: Option<Instant> = None;
+    let mut last_epoch = 0;
     while let Ok(Job {
-        marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates,
+        epoch, marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates,
         match_id, match_started_at, item_names, roster, scout,
     }) = jobs.recv() {
+        let Some(_read) = vision.read(epoch) else {
+            if tx.send(Update::CapturePaused).is_err() { break; }
+            continue;
+        };
         let start = Instant::now();
+        if epoch != last_epoch {
+            last_epoch = epoch;
+            detector.pause_shop(start);
+            scanner = Scanner { inset: strip.x - game.x, updates: Some(tx.clone()), ..Default::default() };
+            augment_reader.clear();
+            item_reader.clear();
+            augment_offer = augment::Offer::default();
+            picker.clear();
+            scout_reader = scout::Reader::default();
+            last_choices = None;
+            last_scout = None;
+            last_scene = None;
+            last_reading = None;
+            delays.clear();
+        }
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
         update_roster(&mut scanner, roster);
@@ -1199,9 +1223,13 @@ fn watch(
 }
 
 impl Live {
+    pub(super) fn with_vision(vision: super::capture_mode::VisionGate) -> Self {
+        Self { vision, ..Self::default() }
+    }
+
     pub(super) fn poll(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>, log: client_log::Update) {
         if !self.failed && guarded(|| self.poll_inner(target, panel, dirty, show, recorder, log)).is_none() {
-            *self = Self { failed: true, ..Self::default() };
+            *self = Self { failed: true, ..Self::with_vision(self.vision.clone()) };
         }
     }
 
@@ -1216,15 +1244,16 @@ impl Live {
             if diagnostic::enabled() {
                 eprintln!("TFT vision: active={} xp={} marks={}", target.is_some(), xp, marks);
             }
-            *self = Self { target, ..Self::default() };
+            *self = Self { target, ..Self::with_vision(self.vision.clone()) };
             let Some((game, (hwnd, pid))) = target else { return };
             let (requests, jobs) = mpsc::channel();
             let (tx, results) = mpsc::channel();
             self.requests = Some(requests);
             self.results = Some(results);
             let handle = hwnd as usize;
+            let vision = self.vision.clone();
             if let Err(e) = std::thread::Builder::new().name("tft-shop".into()).spawn(move || {
-                guarded(|| watch(game, handle as HWND, pid, jobs, tx));
+                guarded(|| watch(game, handle as HWND, pid, jobs, tx, vision));
             }) {
                 eprintln!("TFT shop worker: {e}");
             }
@@ -1316,6 +1345,10 @@ impl Live {
                     self.pending = false;
                     if !std::mem::take(&mut self.stale) || result.is_none() { self.reading = result; }
                 }
+                Update::CapturePaused => {
+                    self.pending = false;
+                    self.stale = false;
+                }
                 Update::Cheat(signal) => {
                     self.cheat.push(signal);
                 }
@@ -1353,7 +1386,7 @@ impl Live {
             let roster = self.roster.clone();
             let scout = panel.settings.opponent_marks;
             self.pending = requests.send(Job {
-                marks, xp, record, log, scan, rescan, scouting, augment_names, pick_templates,
+                epoch: self.vision.epoch(), marks, xp, record, log, scan, rescan, scouting, augment_names, pick_templates,
                 match_id, match_started_at, item_names, roster, scout,
             }).is_ok();
             self.sent = Some(Instant::now());

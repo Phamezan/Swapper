@@ -20,12 +20,17 @@ pub(in crate::overlay::render::tft) const HEADER_HEIGHT: i32 = 33;
 pub(super) enum Target {
     Grip,
     Chevron,
+    Camera,
 }
 
 type Hit = ([i32; 4], Target);
 
 pub(in crate::overlay::render::tft) fn chevron_rect(width: i32) -> [i32; 4] {
     [width - 30, 6, 22, 20]
+}
+
+pub(in crate::overlay::render::tft) fn camera_rect(width: i32) -> [i32; 4] {
+    [width - 56, 6, 22, 20]
 }
 
 fn hit_at(hits: &[Hit], (x, y): (i32, i32)) -> Option<Target> {
@@ -188,6 +193,7 @@ fn targets(bounds: Bounds, scale: f32, collapsed: bool) -> Vec<Hit> {
     let width = if collapsed { COLLAPSED_WIDTH } else { FULL_WIDTH };
     vec![
         (screen_rect(bounds, scale, GRIP), Target::Grip),
+        (screen_rect(bounds, scale, camera_rect(width)), Target::Camera),
         (screen_rect(bounds, scale, chevron_rect(width)), Target::Chevron),
     ]
 }

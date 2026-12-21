@@ -1,5 +1,6 @@
 //! TFT uses a separate, panel-sized non-activating window. No game hooks.
 mod bamboo;
+pub(super) mod capture_mode;
 mod cheat;
 mod data;
 #[cfg(feature = "d2d")]
@@ -1711,7 +1712,8 @@ impl GameWindow {
 
 fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
     let mut window = GameWindow::default();
-    let mut shop = shop::Live::default();
+    let vision = capture_mode::VisionGate::default();
+    let mut shop = shop::Live::with_vision(vision.clone());
     let mut recorder = None;
     let mut client_log = None;
     let mut cheat = cheat::Live::default();
@@ -1725,6 +1727,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let mut revision = 0;
     let mut saved_plan: Option<plan::SavedPlan> = None;
     let mut last_minimized = settings.minimized;
+    let mut capture = capture_mode::CaptureMode::new(vision.clone());
     loop {
         let mut dirty = false;
         match rx.recv_timeout(delay) {
@@ -1739,6 +1742,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         let mut game = window.active(unsafe { GetForegroundWindow() });
         let active = game;
+        capture.poll(Instant::now(), window.ended);
         // Read even while unfocused, so a new match or a star-up is not missed.
         if window.verified.is_none() {
             client_log = None;
@@ -1757,6 +1761,11 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             if let Some(account) = crate::tft::augment_picks::active_account() {
                 crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
             }
+        }
+        // Keep the last published layers visible if the snipping UI takes focus.
+        if game.is_none() && capture.seconds_left(Instant::now()).is_some() {
+            delay = Duration::from_millis(20);
+            continue;
         }
         if PREVIEW && game.is_none() {
             game = last.or_else(|| Some(desktop()));
@@ -1777,7 +1786,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             (tx, updates) = mpsc::channel();
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
-            shop = shop::Live::default();
+            shop = shop::Live::with_vision(vision.clone());
             if cheat.pause() {
                 crate::overlay::save_tft_cheat_banner(panel.settings);
             }
@@ -1885,23 +1894,25 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
         }
-        let target = active.zip(window.verified);
-        let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
-        if let Some((_, (_, pid))) = target.filter(|_| record_vision) {
-            if recorder.as_ref().is_none_or(|(owner, _)| *owner != pid) {
-                recorder = shop::Recorder::start().map(|handle| (pid, handle));
+        if !capture.reads_paused() {
+            let target = active.zip(window.verified);
+            let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
+            if let Some((_, (_, pid))) = target.filter(|_| record_vision) {
+                if recorder.as_ref().is_none_or(|(owner, _)| *owner != pid) {
+                    recorder = shop::Recorder::start().map(|handle| (pid, handle));
+                }
             }
-        }
-        let recording = recorder.as_ref().filter(|_| record_vision).map(|(_, handle)| handle);
-        shop.poll(target, &panel, dirty, shop_clear, recording, logged);
-        for signal in shop.drain_cheat() {
-            cheat.observe(signal, Instant::now());
+            let recording = recorder.as_ref().filter(|_| record_vision).map(|(_, handle)| handle);
+            shop.poll(target, &panel, dirty, shop_clear, recording, logged);
+            for signal in shop.drain_cheat() {
+                cheat.observe(signal, Instant::now());
+            }
         }
         if cheat.drain_sim(Instant::now()) {
             crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         let layout = layout_for(game, &panel, input.puck_expanded(&panel));
-        if cheat.poll(Some(game), &mut panel, &layout) {
+        if cheat.poll(Some(game), &mut panel, &layout, &mut capture) {
             crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         settings.position = panel.settings.position;

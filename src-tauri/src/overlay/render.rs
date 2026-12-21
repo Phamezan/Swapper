@@ -169,9 +169,8 @@ impl Renderer {
                 renderer.gpu = Some(tft::gpu::Gpu::new(renderer.hwnd).map_err(|e| e.to_string())?);
             }
             // Keep the overlay out of captures used by both HUD finders.
-            if !(interactive && tft::PREVIEW) {
-                SetWindowDisplayAffinity(renderer.hwnd, WDA_EXCLUDEFROMCAPTURE);
-            }
+            let excluded = if interactive && tft::PREVIEW { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE };
+            tft::capture_mode::register(renderer.hwnd, excluded);
         }
         std::result::Result::Ok(renderer)
     }
@@ -280,6 +279,7 @@ impl Drop for Renderer {
         self.surface.take();
         unsafe {
             if !self.hwnd.is_null() {
+                tft::capture_mode::unregister(self.hwnd);
                 tft::clear_painted(self.hwnd);
                 DestroyWindow(self.hwnd);
             }

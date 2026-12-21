@@ -3,7 +3,7 @@
 use super::*;
 use super::super::cheat::{self, Action, Mode, Reset, RewardToken, View};
 
-use cheat::banner::{chevron_rect, COLLAPSED_WIDTH, FULL_WIDTH as BANNER_W, HEADER_HEIGHT};
+use cheat::banner::{camera_rect, chevron_rect, COLLAPSED_WIDTH, FULL_WIDTH as BANNER_W, HEADER_HEIGHT};
 const OVERLAY: u32 = 0xee111114;
 const SURFACE1: u32 = 0xff131316;
 const MATTE: u32 = 0xff111114;
@@ -115,7 +115,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    pub(super) fn cheat_banner(&mut self, view: &View, now: Instant, reduced: bool) -> Result<(), String> {
+    pub(super) fn cheat_banner(&mut self, view: &View, now: Instant, reduced: bool, camera_seconds: Option<u64>) -> Result<(), String> {
         let collapsed = self.panel.settings.cheat_banner_collapsed;
         let width = if collapsed { COLLAPSED_WIDTH } else { BANNER_W };
         let h = if collapsed { HEADER_HEIGHT } else { cheat::banner_height(view) };
@@ -180,7 +180,20 @@ impl Canvas<'_> {
                 self.banner_pill(px, 7, &text, WIN_FILL, WIN_EDGE, WIN)?
             }
         };
-        let _ = pill;
+        let camera = camera_rect(width);
+        let camera_ink = if camera_seconds.is_some() { SAGE } else { MUTED };
+        self.slab(camera, 4, RAISED, Some(LINE_1))?;
+        let (cx, cy) = (camera[0] + 5, camera[1] + 6);
+        self.fill([cx + 4, cy - 1, 4, 2], camera_ink)?;
+        self.slab([cx, cy + 1, 12, 8], 2, RAISED, Some(camera_ink))?;
+        self.slab([cx + 4, cy + 3, 4, 4], 2, camera_ink, None)?;
+        if let Some(seconds) = camera_seconds {
+            let note = format!("Visible in screenshots, {seconds} s");
+            let note_w = self.measure_text(&note, 12, false)?;
+            if camera[0] - note_w - 8 >= px + pill + 8 {
+                self.text([camera[0] - note_w - 8, 1, note_w, 30], &note, 12, false, SAGE, false)?;
+            }
+        }
         let button = chevron_rect(width);
         self.slab(button, 4, RAISED, Some(LINE_1))?;
         let (x, y) = (button[0] + 8, button[1] + 7);

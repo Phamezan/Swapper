@@ -1446,7 +1446,7 @@ pub(super) fn queue_sim(sim: Sim) {
 pub(super) struct Live {
     tracker: Tracker,
     layer: Option<Renderer>,
-    drawn: Option<(View, u8, Bounds, u32)>,
+    drawn: Option<(View, u8, Bounds, u32, Option<u64>)>,
     /// Tier of a test pick; overrides what the screen says about the augment.
     sim: Option<u8>,
     input: banner::Input,
@@ -1500,7 +1500,7 @@ impl Live {
         save
     }
 
-    pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout) -> bool {
+    pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout, capture: &mut super::capture_mode::CaptureMode) -> bool {
         let now = Instant::now();
         self.tracker.expire(now);
         let (Some(game), Some(view)) = (game, self.tracker.view(now)) else {
@@ -1568,6 +1568,11 @@ impl Live {
             }
         }
         let (mut bounds, mut save, click) = banner::move_banner(&mut self.input, panel, game, layout, size(collapsed), shift_px);
+        if click == Some(banner::Target::Camera) {
+            self.tracker.pause();
+            capture.request();
+            capture.poll(now, false);
+        }
         if click == Some(banner::Target::Chevron) {
             collapsed = !collapsed;
             panel.settings.cheat_banner_collapsed = collapsed;
@@ -1576,9 +1581,10 @@ impl Live {
             self.drawn = None;
             save = true;
         }
-        if let Some((old_view, old_alpha, old_bounds, old_frame)) = &self.drawn {
+        let camera_seconds = capture.seconds_left(now);
+        if let Some((old_view, old_alpha, old_bounds, old_frame, old_seconds)) = &self.drawn {
             if old_view == &view && *old_alpha == alpha && *old_bounds == bounds
-                && (!complete || *old_frame == frame_ms)
+                && *old_seconds == camera_seconds && (!complete || *old_frame == frame_ms)
             {
                 banner::publish_hits(bounds, scale, collapsed, self.input.dragging());
                 return save;
@@ -1587,13 +1593,13 @@ impl Live {
         let result = (|| {
             let layer = self.layer.as_mut().ok_or("TFT cheat window unavailable")?;
             let surface = super::layer_surface(layer, bounds)?;
-            super::paint::cheat_layer(super::paint::Target::Gdi(surface), panel, &view, scale, now, reduced)?;
+            super::paint::cheat_layer_with_camera(super::paint::Target::Gdi(surface), panel, &view, scale, now, reduced, camera_seconds)?;
             super::show_layer_alpha(layer, bounds, alpha)
         })();
         match result {
             Ok(()) => {
                 banner::publish_hits(bounds, scale, collapsed, self.input.dragging());
-                self.drawn = Some((view, alpha, bounds, frame_ms));
+                self.drawn = Some((view, alpha, bounds, frame_ms, camera_seconds));
             }
             Err(e) => {
                 eprintln!("TFT cheat layer: {e}");
