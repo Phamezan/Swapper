@@ -103,21 +103,29 @@ fn same_title(first: &GrayImage, next: &GrayImage) -> bool {
 
 struct Title {
     crop: GrayImage,
-    slot: Slot,
+    reference: Slot,
+    visible: bool,
 }
 
 impl Title {
     fn new(crop: GrayImage) -> Self {
-        let slot = slot_signature(&crop);
-        Self { crop, slot }
+        let reference = slot_signature(&crop);
+        Self { crop, reference, visible: reference.occupied }
+    }
+
+    fn slot(&self) -> Slot {
+        if self.visible { self.reference } else { Slot { occupied: false, signature: 0 } }
     }
 
     fn update(&mut self, crop: GrayImage) {
+        self.visible = occupied(&crop);
+        // A brief cover hides the card without replacing its last occupied reference.
+        if !self.visible { return; }
         // Keep the first matching crop so successive small changes cannot drift to another name.
-        if self.slot.occupied && occupied(&crop) && same_title(&self.crop, &crop) { return; }
+        if self.reference.occupied && same_title(&self.crop, &crop) { return; }
         let mut next = Self::new(crop);
-        if self.slot.occupied && self.slot == next.slot {
-            next.slot.signature = next.slot.signature.wrapping_add(1);
+        if self.reference == next.reference {
+            next.reference.signature = next.reference.signature.wrapping_add(1);
         }
         *self = next;
     }
@@ -528,7 +536,7 @@ impl Detector {
             }
             empty => &mut empty.insert((crops.map(Title::new), row)).0,
         };
-        Some(std::array::from_fn(|i| titles[i].slot))
+        Some(std::array::from_fn(|i| titles[i].slot()))
     }
 
     pub(super) fn observe(
@@ -1056,13 +1064,18 @@ mod tests {
                 let pixel = background.pixels_mut().find(|p| p[0] <= 110).unwrap();
                 pixel[0] = 146;
                 let mut title = Title::new(first.clone());
-                let original = title.slot;
+                let original = title.slot();
                 assert_ne!(slot_signature(&background), original);
+                let blank = GrayImage::new(w, h);
+                title.update(blank.clone());
+                assert!(!title.slot().occupied);
                 title.update(background);
-                assert_eq!(title.slot, original, "{name} at width {w}");
+                assert_eq!(title.slot(), original, "{name} at width {w}");
                 assert_eq!(title.crop, first, "matching crops keep the original reference");
+                title.update(blank);
+                assert!(!title.slot().occupied);
                 title.update(crop(different));
-                assert!(title.slot.occupied && title.slot != original, "{name} vs {different} at width {w}");
+                assert!(title.slot().occupied && title.slot() != original, "{name} vs {different} at width {w}");
             }
         }
         let flat = GrayImage::from_pixel(40, 10, image::Luma([200]));
