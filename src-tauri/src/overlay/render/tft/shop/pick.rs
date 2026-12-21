@@ -661,7 +661,10 @@ mod tests {
         tracker.pause();
         // Choice 2 re-offers Cross; a fresh baseline rejects Cross and detects Diamond.
         assert_eq!(tracker.observe(&[Some("DA_Cross".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
-        assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true), None);
+        // Diamond is not on screen yet. A stale empty baseline would record the owned Cross here.
+        for _ in 0..3 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross), Some(&*templates), true), None);
+        }
         assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true), None);
         assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
     }
