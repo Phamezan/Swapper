@@ -168,6 +168,8 @@ fn roster_text_matching_requires_two_copies_and_prefers_longest() {
     assert_eq!(match_roster_name(&roster, "Viego Viego Viego"), Some("Viego".into()));
     assert_eq!(match_roster_name(&roster, "Viego Viego Jax"), Some("Viego".into()));
     assert_eq!(match_roster_name(&roster, "viegvieg viego"), None);
+    assert_eq!(match_roster_name(&roster, "Vi Vi Viego"), None);
+    assert_eq!(match_roster_name(&roster, "Vi Vi Vi"), Some("Vi".into()));
     assert_eq!(match_roster_name(&roster, "Viego"), None);
     assert_eq!(match_roster_name(&roster, ""), None);
 }
@@ -463,40 +465,20 @@ fn high_contrast_field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
     field(engine, &mask)
 }
 
+/// A name seen in at least two of the three copies that explains most of the text.
 fn match_roster_name(roster: &[String], text: &str) -> Option<String> {
-    let text_key = shop_ocr_key(&shop_name_key(&normalize(text)));
-    if text_key.is_empty() {
-        return None;
-    }
-    let text_len = text_key.chars().count();
-    let mut best: Option<(usize, Option<String>)> = None;
-    for name in roster {
-        let name_key = shop_ocr_key(&shop_name_key(&normalize(name)));
-        if name_key.is_empty() {
-            continue;
-        }
-        let key_len = name_key.chars().count();
-        let mut occurrences = 0usize;
-        let mut from = 0usize;
-        while let Some(pos) = text_key[from..].find(&name_key) {
-            occurrences += 1;
-            from += pos + name_key.len();
-        }
-        if occurrences < 2 || occurrences * key_len * 5 < text_len * 3 {
-            continue;
-        }
-        let longer = matches!(&best, Some((best_len, _)) if *best_len > key_len);
-        let equal = matches!(&best, Some((best_len, _)) if *best_len == key_len);
-        if equal {
-            let same = matches!(&best, Some((_, Some(best_name))) if best_name == name);
-            if !same {
-                best = Some((key_len, None));
-            }
-        } else if !longer {
-            best = Some((key_len, Some(name.clone())));
-        }
-    }
-    best.and_then(|(_, name)| name)
+    let text = shop_ocr_key(&shop_name_key(&normalize(text)));
+    let mut seen: Vec<(String, usize, &String)> = roster.iter().filter_map(|name| {
+        let key = shop_ocr_key(&shop_name_key(&normalize(name)));
+        let count = if key.is_empty() { 0 } else { text.matches(&key).count() };
+        (count > 0).then_some((key, count, name))
+    }).collect();
+    seen.sort_by_key(|(key, _, _)| std::cmp::Reverse(key.len()));
+    let (key, _, name) = seen.iter().find(|(key, count, _)| *count >= 2 && count * key.len() * 5 >= text.len() * 3)?;
+    // "Vi" is inside "Viego": one longer name around it, or a tie, proves nothing.
+    let unclear = seen.iter().any(|(other, count, other_name)| other_name != name
+        && ((other.len() > key.len() && other.contains(key.as_str())) || (other.len() == key.len() && *count >= 2)));
+    (!unclear).then(|| (*name).clone())
 }
 
 fn read_strong_title(engine: &OcrEngine, crop: &GrayImage, roster: &[String]) -> Option<String> {
@@ -547,29 +529,47 @@ fn read_strong_title(engine: &OcrEngine, crop: &GrayImage, roster: &[String]) ->
     match_roster_name(roster, &text)
 }
 
+type Cached = Option<(GrayImage, Option<String>, u8)>;
+
+/// A retry keeps the crop its slot was first read from: replacing it lets an
+/// animated background drift into a "new" card and restart the count forever.
+fn store_title(slot: &mut Cached, changed: bool, crop: &GrayImage, text: Option<String>) {
+    let (crop, reads) = match slot.take() {
+        Some((old, _, reads)) if !changed => (old, reads.saturating_add(1)),
+        _ => (crop.clone(), 1),
+    };
+    *slot = Some((crop, text, reads));
+}
+
+#[test]
+fn retries_keep_the_first_crop_and_a_new_card_starts_over() {
+    let crop = |v| GrayImage::from_pixel(1, 1, image::Luma([v]));
+    let mut slot = None;
+    for (v, changed) in [(1, true), (2, false), (3, false)] {
+        store_title(&mut slot, changed, &crop(v), Some("?".into()));
+    }
+    assert_eq!(slot, Some((crop(1), Some("?".into()), 3)));
+    store_title(&mut slot, true, &crop(4), Some("Jinx".into()));
+    assert_eq!(slot, Some((crop(4), Some("Jinx".into()), 1)));
+}
+
 fn shop_title(engine: &OcrEngine, crop: &GrayImage, roster: Option<&[String]>) -> Option<String> {
     if !crop.as_raw().iter().any(|&v| v > 145) {
         return Some(String::new());
     }
-    if let Some(roster) = roster {
-        if let Some(name) = read_strong_title(engine, crop, roster) {
-            return Some(name);
-        }
-    }
-    let gray = field(engine, crop);
-    if let (Some(roster), Some(text)) = (roster, &gray) {
-        if let Some(name) = identify(roster.iter().map(|name| (name.as_str(), name.as_str())), text) {
-            return Some(name.to_owned());
-        }
-    }
-    let contrast = high_contrast_field(engine, crop);
-    if let (Some(roster), Some(text)) = (roster, &contrast) {
-        if let Some(name) = identify(roster.iter().map(|name| (name.as_str(), name.as_str())), text) {
-            return Some(name.to_owned());
-        }
-    }
     // The title well can be bright enough for grayscale OCR to drop all ink.
-    gray.filter(|s| !s.trim().is_empty()).or(contrast)
+    let Some(roster) = roster else {
+        return field(engine, crop).filter(|s| !s.trim().is_empty())
+            .or_else(|| high_contrast_field(engine, crop));
+    };
+    if let Some(name) = read_strong_title(engine, crop, roster) { return Some(name); }
+    let known = |text: &Option<String>| {
+        identify(roster.iter().map(|name| (name.as_str(), name.as_str())), text.as_deref()?).map(str::to_owned)
+    };
+    let gray = field(engine, crop);
+    if let Some(name) = known(&gray) { return Some(name); }
+    let contrast = high_contrast_field(engine, crop);
+    known(&contrast).or_else(|| gray.filter(|s| !s.trim().is_empty())).or(contrast)
 }
 
 fn xp_bar_text(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
@@ -674,7 +674,7 @@ struct Scanner {
     last: Option<Row>,
     previous: Reading,
     confirmed_hud: Option<Hud>,
-    cache: [Option<(GrayImage, Option<String>, u8)>; 9],
+    cache: [Cached; 9],
     roster: Option<std::sync::Arc<Vec<String>>>,
     /// Where the HUD last read in full, for when the cards are covered.
     held: Option<(Row, Hud)>,
@@ -707,11 +707,11 @@ impl Scanner {
         });
         let roster = self.roster.clone();
         let roster_slice = roster.as_deref().map(Vec::as_slice);
-        let reread = std::array::from_fn(|i| {
+        let reread: [bool; 5] = std::array::from_fn(|i| {
             if changed[i] { return true; }
-            let Some(roster) = &roster else { return false };
             let Some(crop) = titles[i].as_ref() else { return false };
             let Some((_, name, reads)) = self.cache[4 + i].as_ref() else { return false };
+            let Some(roster) = &roster else { return name.is_none() };
             if *reads >= 3 { return false; }
             let matched = name.as_deref().is_some_and(|name| roster.iter().any(|n| n == name));
             let ink = crop.as_raw().iter().any(|&v| v > 145);
@@ -756,18 +756,10 @@ impl Scanner {
         let names = std::array::from_fn(|i| {
             if !marks { return None; }
             if reread[i] {
-                let reads = if changed[i] {
-                    1
-                } else {
-                    match &self.cache[4 + i] {
-                        Some((_, _, reads)) => reads.saturating_add(1),
-                        None => 1,
-                    }
-                };
-                self.cache[4 + i] = titles[i].as_ref().map(|crop| {
-                    let text = shop_title(engine, crop, roster_slice);
-                    (crop.clone(), text, reads)
-                });
+                match &titles[i] {
+                    Some(crop) => store_title(&mut self.cache[4 + i], changed[i], crop, shop_title(engine, crop, roster_slice)),
+                    None => self.cache[4 + i] = None,
+                }
             }
             self.cache[4 + i].as_ref().and_then(|(_, name, _)| name.as_deref())
                 .filter(|name| !name.is_empty()).map(str::to_owned)
@@ -1277,14 +1269,14 @@ impl Live {
         }
         if self.item_names.is_none() { self.item_names = armory::names(panel); }
         if self.roster.is_none() {
-            self.roster = panel.catalog.as_ref().map(|c| {
+            self.roster = panel.catalog.as_ref().and_then(|c| {
                 let mut names = Vec::new();
                 for (id, asset) in &c.assets.champions {
                     if c.shop_champion(id) && !names.contains(&asset.name) {
                         names.push(asset.name.clone());
                     }
                 }
-                std::sync::Arc::new(names)
+                (!names.is_empty()).then(|| std::sync::Arc::new(names))
             });
         }
         self.observed.delays.extend(update.delays);

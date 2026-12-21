@@ -220,7 +220,7 @@ fn run(root: &Path, out: Option<&Path>) -> Vec<serde_json::Value> {
         for (_, name) in &meta.context.roster {
             if !roster.contains(name) { roster.push(name.clone()); }
         }
-        scanner.roster = Some(std::sync::Arc::new(roster));
+        super::update_roster(&mut scanner, (!roster.is_empty()).then(|| std::sync::Arc::new(roster)));
         let shop = image(&dir, "shop").map_or_else(
             || image::RgbImage::new(strip.width as u32, strip.height as u32), |img| img.to_rgb8());
         assert_eq!(shop.dimensions(), (strip.width as u32, strip.height as u32));
