@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { Pin } from "lucide-react";
+import { Pin, Rows3 } from "lucide-react";
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { LayoutGrid, List, PanelRightOpen } from "@/components/icons/lucide";
+import { LayoutGrid, List } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { queryClient } from "../../lib/queryClient";
@@ -23,7 +23,7 @@ import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
 import { TftComponentFinder } from "./TftComponentFinder";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, dataAge, difficultyLabel, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, presentTiers, previewSelection, rankGroups, readStored, relatedComps, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
+  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, dataAge, difficultyLabel, drawnCompGroups, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, presentTiers, previewSelection, rankGroups, readStored, relatedComps, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
   type Assets, type BambooGuide, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -86,13 +86,13 @@ function storedView(): OverviewView {
 const VIEW_OPTIONS = [
   { id: "cards", label: "Cards", Icon: LayoutGrid },
   { id: "compact", label: "Compact", Icon: List },
-  { id: "strip", label: "Strip", Icon: PanelRightOpen },
+  { id: "strip", label: "Strip", Icon: Rows3 },
 ] as const;
 
 const VIEW_HINTS: Record<OverviewView, string | null> = {
   cards: "Hover or focus a card to reveal its board",
   compact: null,
-  strip: "Select a comp to view its board",
+  strip: null,
 };
 
 function ViewToggle({ view, onPick }: { view: OverviewView; onPick: (view: OverviewView) => void }) {
@@ -275,14 +275,17 @@ export default function TftComps() {
       return pickCompControl(returnFocus.current?.control, pick)
         ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
     };
+    const switchingVersion = Boolean(next && selected && relatedComps(selected, placed).some(row => row.id === next.id));
     const update = () => {
       const returnGroup = returnFocus.current?.groupId;
       returnBoardId.current = next ? null : returnGroup ?? comp.id;
       flushSync(() => setSelected(next));
-      if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
-      const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
-        : findCompControl(returnGroup ?? comp.id);
-      focus?.focus({ preventScroll: true });
+      if (scroller && !switchingVersion) scroller.scrollTop = next ? 0 : listScroll.current;
+      if (!switchingVersion) {
+        const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
+          : findCompControl(returnGroup ?? comp.id);
+        focus?.focus({ preventScroll: true });
+      }
       if (!next) returnFocus.current = null;
     };
     if (next && !selected) {
@@ -292,7 +295,7 @@ export default function TftComps() {
 
     transition.current?.skipTransition();
     const from = findBoard();
-    if (!from || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (switchingVersion || !from || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       update();
       return;
     }
@@ -378,7 +381,8 @@ export default function TftComps() {
   const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(shownGroups, tier) })) : [], [shownGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
   const showRail = tiered && tiers.length > 0 && view !== "strip";
-  const preview = useMemo(() => previewSelection(shownGroups, previewId), [shownGroups, previewId]);
+  const drawnGroups = useMemo(() => drawnCompGroups(shownGroups, tiered, Boolean(search)), [shownGroups, tiered, search]);
+  const preview = useMemo(() => previewSelection(drawnGroups, previewId), [drawnGroups, previewId]);
   const setNumber = result?.data.find(comp => comp.set != null)?.set;
   const finderAssets = assets && (setNumber == null || assets.set === setNumber) ? assets : undefined;
   const fits = startFilter?.fits;
@@ -550,7 +554,12 @@ export default function TftComps() {
     const target = event.target as HTMLElement;
     const row = target.closest<HTMLElement>("[data-tft-row]");
     if (!row) return;
-    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-tft-row]"));
+    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-tft-row]"))
+      .sort((a, b) => {
+        const ar = a.getBoundingClientRect();
+        const br = b.getBoundingClientRect();
+        return Math.abs(ar.top - br.top) > 1 ? ar.top - br.top : ar.left - br.left;
+      });
     const currentIndex = rows.indexOf(row);
     if (currentIndex < 0 || !rows.length) return;
     let nextIndex = currentIndex;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, orderedVersions, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, drawnCompGroups, orderedVersions, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -583,6 +583,15 @@ test("preview selection distinguishes explicit closed state from default first c
   assert.equal(previewSelection(filtered, "a").comp.id, "b");
   assert.equal(previewSelection(filtered, CLOSED_PREVIEW), null);
   assert.equal(previewSelection([], "a"), null);
+});
+
+test("drawnCompGroups opens the top-tier comp first when tiered without a search", () => {
+  const aFirst = { ...comp("a-first", "Alpha", "A", unit("a")), main_champion: "a" };
+  const sSecond = { ...comp("s-second", "Sierra", "S", unit("s")), main_champion: "s" };
+  const groups = compGroups([aFirst, sSecond]);
+  assert.equal(previewSelection(drawnCompGroups(groups, true, false), null).comp.id, "s-second");
+  assert.equal(previewSelection(drawnCompGroups(groups, true, true), null).comp.id, "a-first");
+  assert.equal(previewSelection(drawnCompGroups(groups, false, false), null).comp.id, "a-first");
 });
 
 test("orderedVersions puts the main version first and variantDiff reports added and removed units", () => {

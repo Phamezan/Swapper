@@ -13,14 +13,21 @@ export function VersionCount({ count }: { count: number }) {
   </span>;
 }
 
-/** Accessible version tab strip shared by opened strip rows and the comp guide.
+/** Stable DOM id for a version tab so its tabpanel can point back via `aria-labelledby`. */
+export function versionTabId(prefix: string, id: string): string {
+  return `${prefix}-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+}
+
+/** Accessible version switcher shared by opened strip rows (`mode="tabs"`) and the comp guide (`mode="group"`).
  *  Expects `versions[0]` to be the main version. */
-export function TftVersionTabs({ versions, activeId, assets, showTier = true, label = "Versions", panelId, className, onPick }: {
+export function TftVersionTabs({ versions, activeId, assets, showTier = true, label = "Versions", mode = "tabs", idPrefix, panelId, className, onPick }: {
   versions: readonly Comp[];
   activeId: string;
   assets?: Assets;
   showTier?: boolean;
   label?: string;
+  mode?: "tabs" | "group";
+  idPrefix?: string;
   panelId?: string;
   className?: string;
   onPick: (comp: Comp) => void;
@@ -28,25 +35,27 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
   if (versions.length < 2) return null;
   const main = versions[0];
   const cols = Math.min(versions.length, 4);
+  const isTabs = mode === "tabs";
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
-    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-    if (current < 0 || !tabs.length) return;
+    const selector = isTabs ? '[role="tab"]' : "button";
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(selector));
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (current < 0 || !buttons.length) return;
     event.preventDefault();
     const nextIndex = event.key === "Home" ? 0
-      : event.key === "End" ? tabs.length - 1
-        : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      : event.key === "End" ? buttons.length - 1
+        : (current + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
     const next = versions[nextIndex];
     if (!next) return;
     onPick(next);
-    tabs[nextIndex]?.focus({ preventScroll: true });
+    buttons[nextIndex]?.focus({ preventScroll: true });
   };
 
   return <div
     className={className ? `tft-version-tabs ${className}` : "tft-version-tabs"}
-    role="tablist"
+    role={isTabs ? "tablist" : "group"}
     aria-label={label}
     style={{ "--tft-versions": cols } as CSSProperties}
     onKeyDown={handleKeyDown}
@@ -62,10 +71,12 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
       return <Tooltip key={variant.id} label={variant.name}>
         <button
           type="button"
-          role="tab"
-          aria-selected={selected}
-          aria-controls={panelId}
-          tabIndex={selected ? 0 : -1}
+          id={idPrefix ? versionTabId(idPrefix, variant.id) : undefined}
+          role={isTabs ? "tab" : undefined}
+          aria-selected={isTabs ? selected : undefined}
+          aria-pressed={isTabs ? undefined : selected}
+          aria-controls={isTabs ? panelId : undefined}
+          tabIndex={isTabs ? (selected ? 0 : -1) : undefined}
           className="tft-version-tab"
           data-tier={showTier ? tier : undefined}
           onClick={() => onPick(variant)}

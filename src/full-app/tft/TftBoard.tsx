@@ -121,7 +121,7 @@ export function Board({ units, assets, detail = false, id, added, altFor }: {
       })}
     </div>}
     {unplaced.length > 0 && <div className="tft-roster">
-      {unplaced.map((unit, index) => <HexUnit key={index} unit={unit} assets={assets} board focusable={detail}
+      {unplaced.map((unit, index) => <HexUnit key={index} unit={unit} assets={assets} board focusable={detail} added={added?.has(unit.api_name)}
         altItems={detail ? altFor?.(unit.api_name) : undefined} />)}
     </div>}
     {units.length === 0 && <span className="tft-board-empty">Board unavailable</span>}

@@ -462,8 +462,13 @@ export function compGroups(comps: Comp[]): CompGroup[] {
 }
 
 /** All comp groups for a tier, without default truncation. */
-export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
+export function tierGroups(groups: readonly CompGroup[], tier: Tier): CompGroup[] {
   return groups.filter(group => tierGroup(group.comp) === tier);
+}
+
+/** Groups in the order the comps page draws them: by tier when tiered without a search. */
+export function drawnCompGroups(groups: readonly CompGroup[], tiered: boolean, searching: boolean): CompGroup[] {
+  return tiered && !searching ? TIERS.flatMap(tier => tierGroups(groups, tier)) : [...groups];
 }
 
 // Comp search ranking. One rule for both surfaces; the overlay's copy is `relevance` in

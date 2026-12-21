@@ -5,10 +5,10 @@ import { Tooltip } from "../ui/Tooltip";
 import { CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { DifficultyChip } from "./TftCompDetail";
 import { CompPreview } from "./TftCompPreview";
-import { TftVersionTabs, VersionCount } from "./TftVersionTabs";
+import { TftVersionTabs, VersionCount, versionTabId } from "./TftVersionTabs";
 import {
   tierGroup, tierLabel,
-  carries, compChangeChip, orderedVersions, planLabel, styleIcon, traitRows,
+  carries, compChangeChip, orderedVersions, planLabel, styleHint, styleIcon, traitRows,
   type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
 
@@ -85,13 +85,19 @@ export function TftStripRow({
 }) {
   const baseId = useId();
   const panelId = `${baseId}-panel`;
+  const tabPrefix = `${baseId}-tab`;
   const bodyId = `${baseId}-body`;
   const comp = expanded && activeComp ? activeComp : group.comp;
   const pinned = pinnedId === comp.id;
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
   const versions = orderedVersions(group.comp, group.variants);
+  const hasVersions = versions.length > 1;
   const planText = planLabel(comp);
+  const planTip = styleHint(comp);
+  const hasStats = (comp.avg_place != null && Number.isFinite(comp.avg_place))
+    || (comp.top4_rate != null && Number.isFinite(comp.top4_rate))
+    || (comp.pick_rate != null && Number.isFinite(comp.pick_rate));
 
   return <article className="tft-strip-family" data-open={expanded || undefined} data-pinned={pinned || undefined}
     data-tft-group={group.comp.id} data-fit={fit}>
@@ -115,10 +121,17 @@ export function TftStripRow({
             <CompChangeChip comp={comp} />
           </span>
           <span className="tft-strip-plan">
-            {planText && <span className="tft-strip-plan-text">
-              <img src={styleIcon(comp)} alt="" />
-              {planText}
-            </span>}
+            {planText && (planTip
+              ? <Tooltip label={planTip}>
+                <span className="tft-strip-plan-text">
+                  <img src={styleIcon(comp)} alt="" />
+                  {planText}
+                </span>
+              </Tooltip>
+              : <span className="tft-strip-plan-text">
+                <img src={styleIcon(comp)} alt="" />
+                {planText}
+              </span>)}
             <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
             {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
             {fitAlt && <span className="tft-alt-tag">Alt</span>}
@@ -126,10 +139,12 @@ export function TftStripRow({
           </span>
         </span>
       </button>
-      {traits.length > 0 && <div className="tft-strip-traits">
-        {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
+      {(traits.length > 0 || hasStats) && <div className="tft-strip-sub">
+        {traits.length > 0 && <div className="tft-strip-traits">
+          {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
+        </div>}
+        <StripStats comp={comp} />
       </div>}
-      <StripStats comp={comp} />
       <div className="tft-strip-actions">
         {expanded && <Button type="button" variant="outline" className="tft-button tft-strip-open"
           onClick={event => { event.stopPropagation(); onOpen(comp); }}>
@@ -147,16 +162,19 @@ export function TftStripRow({
     </div>
 
     {expanded && <div className="tft-strip-panel" id={panelId}>
-      {versions.length > 1 && <TftVersionTabs
+      {hasVersions && <TftVersionTabs
         versions={versions}
         activeId={comp.id}
         assets={assets}
         showTier={showTier}
         label={`${group.comp.name} versions`}
+        idPrefix={tabPrefix}
         panelId={bodyId}
         onPick={variant => onPickVersion(group, variant)}
       />}
-      <div className="tft-strip-panel-body" id={bodyId}>
+      <div className="tft-strip-panel-body" id={bodyId}
+        role={hasVersions ? "tabpanel" : undefined}
+        aria-labelledby={hasVersions ? versionTabId(tabPrefix, comp.id) : undefined}>
         <CompPreview comp={comp} base={group.comp} assets={assets} />
       </div>
     </div>}

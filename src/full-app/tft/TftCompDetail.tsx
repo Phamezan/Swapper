@@ -512,6 +512,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
       <BambooItemsPanel comp={comp} assets={assets} columns={bambooCols} tips={guideTips} tipsStatus={guideStatus} onError={onError} />
     </div> : <div id={showTabs ? `${tabBase}-plan` : undefined} role={showTabs ? "tabpanel" : undefined} aria-labelledby={showTabs ? `${tabBase}-plan-tab` : undefined}>
     {versions.length > 1 && <TftVersionTabs className="tft-detail-versions"
+      mode="group"
       versions={versions} activeId={comp.id} assets={assets}
       showTier={isTieredSource(comp.source)} label="Board variations"
       onPick={variant => { if (variant.id !== comp.id) onOpen(variant); }} />}
