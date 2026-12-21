@@ -64,26 +64,34 @@ impl Canvas<'_> {
         }
     }
 
-    fn reward_pill(&self, right: i32, y: i32, tokens: &[RewardToken]) -> Result<(), String> {
+    fn reward_icon<'a>(&self, token: &'a RewardToken) -> Option<&'a str> {
+        token.icon.as_deref().filter(|id| matches!(self.panel.icons.get(*id), Some(Some(_))))
+    }
+
+    fn reward_row(&self, y: i32, tokens: &[RewardToken]) -> Result<(), String> {
         if tokens.is_empty() { return Ok(()); }
-        let mut widths = Vec::new();
+        let label_w = self.measure_text("Reward", 12, false)?;
+        self.text([10, y, label_w, 18], "Reward", 12, false, TEXT_3, false)?;
+        let mut x = 10 + label_w + 12;
         for token in tokens {
-            let tw = self.measure_text(&token.text, 12, true)?;
-            widths.push(15 + 3 + tw);
-        }
-        let inner: i32 = widths.iter().sum::<i32>() + 6 * (tokens.len() as i32 - 1).max(0);
-        let w = inner + 14;
-        let x = right - w;
-        self.slab([x, y, w, 18], 4, DEEP_WELL, Some(LINE_1))?;
-        let mut tx = x + 7;
-        for (token, width) in tokens.iter().zip(widths) {
-            if let Some(id) = token.icon.as_deref() {
-                self.icon([tx, y + 1, 15, 15], id)?;
+            if let Some(id) = self.reward_icon(token) {
+                self.icon([x, y + 1, 16, 16], id)?;
+                x += 20;
             }
-            self.text([tx + 18, y, width - 18, 18], &token.text, 12, true, INK, false)?;
-            tx += width + 6;
+            let w = self.measure_text(&token.text, 12, true)?;
+            self.text([x, y, w, 18], &token.text, 12, true, INK, false)?;
+            x += w + 12;
         }
         Ok(())
+    }
+
+    fn completion_chips<'a>(&self, tokens: &'a [RewardToken], short: bool) -> Result<Vec<(&'a str, Option<&'a str>, i32)>, String> {
+        tokens.iter().map(|token| {
+            let text = if short { &token.complete } else { &token.text };
+            let icon = self.reward_icon(token);
+            let width = 16 + if icon.is_some() { 23 } else { 0 };
+            Ok((text.as_str(), icon, width + self.measure_text(text, 12, true)?))
+        }).collect()
     }
 
     fn complete_band(&self, b: Box2) -> Result<(), String> {
@@ -202,26 +210,29 @@ impl Canvas<'_> {
                 self.text([52, 60, 190, 17], &sub, 12, true, SAGE, false)?;
 
                 // Reward chips, staggered 40 ms.
-                let mut chips = Vec::new();
-                for (i, token) in view.reward.iter().enumerate() {
-                    let tw = self.measure_text(&token.complete, 12, true)?;
-                    let w = 8 + 18 + 5 + tw + 8;
-                    chips.push((i, token, w));
+                let min_x = 52 + self.measure_text(&sub, 12, true)?
+                    .max(self.measure_text("Cheat Code complete!", 13, true)?) + 10;
+                let width = |chips: &[(&str, Option<&str>, i32)]| {
+                    chips.iter().map(|(_, _, w)| *w + 7).sum::<i32>() - 7
+                };
+                let mut chips = self.completion_chips(&view.reward, false)?;
+                if 414 - width(&chips) < min_x {
+                    chips = self.completion_chips(&view.reward, true)?;
                 }
-                let total: i32 = chips.iter().map(|(_, _, w)| *w).sum::<i32>()
-                    + 7 * (chips.len() as i32 - 1).max(0);
-                let mut cx = 414 - total;
-                for (i, token, w) in chips {
+                let mut cx = 414 - width(&chips);
+                for (i, (text, icon, w)) in chips.into_iter().enumerate() {
                     let appear = 100. + i as f32 * 40.;
                     if reduced || elapsed >= appear || enter >= 1. {
                         let e = if reduced { 1. } else { ease_out((elapsed - appear).max(0.) / 180.) };
                         let oy = if reduced { 0 } else { ((1. - e) * 3.).round() as i32 };
                         let y = 32 + (54 - 26) / 2 + oy;
                         self.slab([cx, y, w, 26], 5, DEEP_WELL, Some(mix_rgb(GOLD, SLAB, 110)))?;
-                        if let Some(id) = token.icon.as_deref() {
-                            self.icon([cx + 8, y + 4, 18, 18], id)?;
+                        let mut tx = cx + 8;
+                        if let Some(id) = icon {
+                            self.icon([tx, y + 4, 18, 18], id)?;
+                            tx += 23;
                         }
-                        self.text([cx + 31, y, w - 35, 26], &token.complete, 12, true, INK, false)?;
+                        self.text([tx, y, cx + w - 8 - tx, 26], text, 12, true, INK, false)?;
                     }
                     cx += w + 7;
                 }
@@ -240,7 +251,6 @@ impl Canvas<'_> {
                 self.fill([1, 2, 3, h - 4], SAGE)?;
             }
             Mode::Candidates { candidates, .. } => {
-                self.reward_pill(416, 7, &view.reward)?;
                 let well_h = 5 + 25 * candidates.len() as i32;
                 self.slab([10, 40, 406, well_h], 6, DEEP_WELL, Some(LINE_1))?;
                 for (row, cand) in candidates.iter().enumerate() {
@@ -279,7 +289,9 @@ impl Canvas<'_> {
                         self.text([ix + 17, ry, tw + 4, 22], label, 12, true, ink, false)?;
                     }
                 }
-                let note_y = 40 + well_h + 2;
+                let reward_y = 40 + well_h + 2;
+                self.reward_row(reward_y, &view.reward)?;
+                let note_y = reward_y + cheat::REWARD_ROW_HEIGHT;
                 if let Some(reset) = &view.reset {
                     self.reset_note(note_y, reset)?;
                 } else if view.lost {
@@ -291,7 +303,6 @@ impl Canvas<'_> {
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
             }
             Mode::Progress { code, pos } => {
-                self.reward_pill(416, 7, &view.reward)?;
                 let step_code = table.codes.get(*code).ok_or("Cheat Code progress missing")?;
                 let len = step_code.steps.len();
                 let shown = len.min(10);
@@ -357,10 +368,12 @@ impl Canvas<'_> {
                     }
                     self.text([x, y + 24, tile_w, 16], action.label(), 12, now_step || missed, ink, true)?;
                 }
+                self.reward_row(99, &view.reward)?;
+                let note_y = 99 + cheat::REWARD_ROW_HEIGHT;
                 if let Some(reset) = &view.reset {
-                    self.reset_note(99, reset)?;
+                    self.reset_note(note_y, reset)?;
                 } else if view.lost {
-                    self.lost_note(99)?;
+                    self.lost_note(note_y)?;
                 }
                 let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
@@ -372,9 +385,10 @@ impl Canvas<'_> {
 
     fn reset_note(&self, y: i32, reset: &Reset) -> Result<(), String> {
         let left = reset_message(reset);
-        self.text([10, y, 330, 18], &left, 12, false, LOSS, false)?;
+
         let right = format!("Start at {}", reset.start.label());
         let tw = self.measure_text(&right, 12, false)?;
+        self.text([10, y, 396 - tw, 18], &left, 12, false, LOSS, false)?;
         self.text([416 - tw, y, tw, 18], &right, 12, false, TEXT_3, false)
     }
 
@@ -390,6 +404,24 @@ impl Canvas<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_stage_rewards_fit_with_their_icons() {
+        let font = super::super::super::text::Type::new().unwrap();
+        for scale in [0.82_f32, 1., 1.25, 1.75] {
+            let measure = |text: &str, strong| {
+                (font.measure(text, 12. * scale, strong).unwrap() / scale).ceil() as i32
+            };
+            for table in cheat::tables() {
+                for (tier, tokens) in table.rewards.iter().enumerate() {
+                    assert!(!tokens.is_empty());
+                    let width = measure("Reward", false) + tokens.iter()
+                        .map(|token| 12 + 20 + measure(&token.text, true)).sum::<i32>();
+                    assert!(width <= BANNER_W - 20, "{} tier {tier}: {width} px", table.label);
+                }
+            }
+        }
+    }
 
     #[test]
     fn reset_message_uses_a_comma() {

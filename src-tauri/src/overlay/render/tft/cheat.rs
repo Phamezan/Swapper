@@ -77,22 +77,26 @@ fn reward_tokens(label: &str, icons: &[String]) -> Vec<RewardToken> {
             let amount = first_number(part).unwrap_or(0);
             return RewardToken {
                 icon: Some(id.into()),
-                text: amount.to_string(),
+                text: format!("{amount} gold"),
                 complete: format!("{amount}g"),
             };
         }
-        if id.starts_with("doubleup_assistarmory_champ_") {
+        if let Some(cost) = id.strip_prefix("doubleup_assistarmory_champ_").and_then(|s| s.strip_suffix('c')) {
             let amount = first_number(part).unwrap_or(1);
             return RewardToken {
                 icon: Some(id.into()),
-                text: format!("×{amount}"),
+                text: if amount == 1 {
+                    format!("1 random {cost}-cost champion")
+                } else {
+                    format!("{amount} random {cost}-cost champions")
+                },
                 complete: format!("×{amount}"),
             };
         }
         if id == "assistrandomcomponent" {
             return RewardToken {
                 icon: Some(id.into()),
-                text: "Component".into(),
+                text: "Random component".into(),
                 complete: "Component".into(),
             };
         }
@@ -857,10 +861,10 @@ mod tests {
         assert_eq!(all[3].codes[0].steps, [Action::Lvl, Action::Lvl, Action::Roll, Action::Roll, Action::Buy, Action::Sell, Action::Buy, Action::Sell, Action::Lvl, Action::Roll]);
         let gold = &all[3].rewards[1];
         assert_eq!(gold[0].icon.as_deref(), Some("assistgivegold"));
-        assert_eq!(gold[0].text, "10");
+        assert_eq!(gold[0].text, "10 gold");
         assert_eq!(gold[0].complete, "10g");
-        assert_eq!(gold[1].text, "×3");
-        assert_eq!(all[2].rewards[0][0].text, "5");
+        assert_eq!(gold[1].text, "3 random 5-cost champions");
+        assert_eq!(all[2].rewards[0][0].text, "5 gold");
         assert_eq!(stage_table_label(6), "Stage 6+");
         assert_eq!(stage_table_label(9), "Stage 6+");
         assert_eq!(stage_table_label(2), "Stage 2");
@@ -1262,7 +1266,7 @@ mod tests {
         assert!(view.lost);
         assert!(matches!(&view.mode, Mode::Candidates { possible: 3, .. }));
         assert_eq!(banner_height(&view), banner_height(&normal));
-        assert_eq!(banner_height(&normal), 32 + 8 + (5 + 25 * 3) + 9 + 18);
+        assert_eq!(banner_height(&normal), 32 + 8 + (5 + 25 * 3) + 9 + REWARD_ROW_HEIGHT + 18);
         paint_view(&view, now);
         let mut progress = Tracker::default();
         progress.observe(signal(3, 1), now);
@@ -1391,6 +1395,8 @@ pub(super) fn stage_table_label(stage: u8) -> String {
     table_for_stage(stage).map(|t| t.label.clone()).unwrap_or_else(|| format!("Stage {stage}"))
 }
 
+pub(super) const REWARD_ROW_HEIGHT: i32 = 22;
+
 pub(super) fn banner_height(view: &View) -> i32 {
     let note = match &view.mode {
         Mode::Candidates { .. } => 18,
@@ -1399,10 +1405,10 @@ pub(super) fn banner_height(view: &View) -> i32 {
     };
     match &view.mode {
         Mode::Complete { .. } => 89,
-        Mode::Progress { .. } => 103 + note,
+        Mode::Progress { .. } => 103 + REWARD_ROW_HEIGHT + note,
         Mode::Candidates { candidates, .. } => {
             let n = candidates.len() as i32;
-            32 + 8 + (5 + 25 * n) + 9 + note
+            32 + 8 + (5 + 25 * n) + 9 + REWARD_ROW_HEIGHT + note
         }
     }
 }
