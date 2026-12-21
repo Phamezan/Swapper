@@ -22,7 +22,8 @@ pub(in crate::overlay::render) fn register(hwnd: HWND, excluded: u32) -> Result<
     WINDOWS.with(|windows| {
         let mut windows = windows.borrow_mut();
         let affinity = if windows.visible { WDA_NONE } else { excluded };
-        if unsafe { SetWindowDisplayAffinity(hwnd, affinity) } == 0 {
+        // Only the TFT thread reads the screen; other overlays may stay capturable on old Windows.
+        if unsafe { SetWindowDisplayAffinity(hwnd, affinity) } == 0 && windows.scoped {
             return Err("Could not set overlay window capture affinity".into());
         }
         if windows.scoped {
