@@ -599,6 +599,8 @@ impl Tracker {
     pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
         if let Some(stage) = signal.stage {
             if self.stage != Some(stage) {
+                // Stages only go back in a new match: its augments are unknown.
+                if self.stage.is_some_and(|old| stage < old) { self.drop_presence(); }
                 self.stage = Some(stage);
                 self.start_stage();
             }
@@ -963,6 +965,19 @@ mod tests {
         assert!(t.view(later).is_none());
         t.observe(s, later);
         assert!(t.view(later).is_none());
+    }
+
+    #[test]
+    fn a_new_match_forgets_the_augment() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(5, 1), now);
+        assert!(t.view(now).is_some());
+        t.pause();
+        t.observe(Signal { stage: Some(2), ..Signal::default() }, now);
+        assert!(t.view(now).is_none());
+        t.observe(signal(2, 0), now);
+        assert_eq!(t.view(now).unwrap().tier, 0);
     }
 
     #[test]
