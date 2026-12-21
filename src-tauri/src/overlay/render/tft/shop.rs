@@ -1019,6 +1019,10 @@ struct PickContext<'a> {
 /// An offer anchored by "Choose One" is remembered even when the shop strip is
 /// covered, while the HUD row is only read when the player's own shop is readable
 /// and not scouting.
+fn shop_cards_readable(frame: bool, cards: bool) -> bool {
+    frame && cards
+}
+
 fn observe_pick<'a>(
     picker: &mut pick::Tracker,
     ctx: PickContext<'_>,
@@ -1129,7 +1133,7 @@ fn watch(
         let focused = active();
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
-        let shop_readable = frame.is_some();
+        let shop_readable = shop_cards_readable(frame.is_some(), scanner.last.is_some());
         let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         // Look as soon as the shop or gold changes, so two actions rarely share
         // one capture, and as soon as a held action is final.
@@ -1689,6 +1693,30 @@ fn observe_pick_remembers_offer_with_unreadable_shop_and_pauses_on_scouting() {
     for _ in 0..4 {
         assert_eq!(observe_pick(&mut switched, next, &empty, || Some(&after), Some(&*templates)), None);
     }
+}
+
+#[test]
+fn covered_cards_are_not_readable_for_pick_tracking() {
+    assert!(shop_cards_readable(true, true));
+    assert!(!shop_cards_readable(true, false));
+    assert!(!shop_cards_readable(false, true));
+    assert!(!shop_cards_readable(false, false));
+
+    let templates = pick::Templates::new(&pick::test_panel()).unwrap();
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let blank = pick::test_row_crop(game, &[]);
+    let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+    let empty = [None, None, None];
+    let mut tracker = pick::Tracker::default();
+    let ctx = |shop_readable| PickContext {
+        match_id: Some("match-1"),
+        match_started_at: 1_000,
+        scouting: false,
+        shop_readable,
+    };
+    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, true)), &empty, || Some(&blank), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, false)), &offered, || panic!("must not read while cards are covered"), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, false)), &empty, || panic!("must not read while cards are covered"), Some(&*templates)), None);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

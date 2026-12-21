@@ -261,6 +261,9 @@ pub(super) struct Tracker {
     picked: Vec<String>,
     open: bool,
     closed_observations: u8,
+    /// Readable frames without an offer since the last offer frame. Not reset by
+    /// `pause()`, because a new choice opens right after the shop gets covered.
+    absent_reads: u8,
     baseline: Option<Row>,
     candidate: Option<(String, i32)>,
 }
@@ -303,11 +306,12 @@ impl Tracker {
         let has_offer = offered.iter().any(Option::is_some);
         let row = if own_view { crop.and_then(scale_crop) } else { None };
         if has_offer {
-            if !self.open {
-                self.open = true;
+            if self.pending.is_empty() || self.absent_reads >= 2 {
                 self.pending.clear();
                 self.baseline = self.last_row.clone().or_else(|| row.clone());
             }
+            self.open = true;
+            self.absent_reads = 0;
             self.pause();
             for id in offered.iter().flatten() {
                 if !self.pending.contains(id) {
@@ -324,6 +328,7 @@ impl Tracker {
             self.pause();
             return None;
         };
+        self.absent_reads = self.absent_reads.saturating_add(1);
         if self.open {
             self.open = false;
             self.pause();
@@ -611,5 +616,24 @@ mod tests {
         for _ in 0..4 {
             assert_eq!(mid_game.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
         }
+    }
+
+    #[test]
+    fn heading_flicker_keeps_earlier_offer_and_pause_preserves_gap() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let after_diamond = test_row_crop(game, &[1]);
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        // Offer opens, then heading flickers out for one readable frame and pauses once.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        tracker.pause();
+        // Returning offer with a different slot continues the same choice and keeps DA_Diamond.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Cross".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
     }
 }
