@@ -5042,6 +5042,148 @@ fn planner_augments_preview_probe() {
 
 #[cfg(feature = "d2d")]
 #[test]
+#[ignore = "Off-screen D2D preview of the planner trait chips with gold, silver, bronze and inactive traits"]
+fn planner_traits_preview_probe() {
+    let out = std::path::PathBuf::from(
+        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = loaded_probe_panel();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let save = |name: &str, r: &mut Renderer, p: &Panel, input: &mut Input| {
+        present(r, p, input, game).unwrap();
+        let l = layout(game, p);
+        for ([x, y, w, h], action) in &input.hits {
+            assert!(
+                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
+                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
+            );
+        }
+        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
+        let panel_w = (p.width() as f32 * l.scale).round() as usize;
+        let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
+        let left = (l.x - l.window.x).max(0) as usize;
+        let mut rgba = vec![0u8; panel_w * win_h * 4];
+        for row in 0..win_h {
+            for col in 0..panel_w {
+                let src = (row * win_w + left + col) * 4;
+                let dst = (row * panel_w + col) * 4;
+                let a = pixels[src + 3] as u16;
+                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
+                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
+                }
+                rgba[dst + 3] = 255;
+            }
+        }
+        let path = out.join(format!("{name}.png"));
+        image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
+        println!("saved {}", path.display());
+    };
+    p.act(Action::Open(Tab::Plan), None, false);
+    let team = preview_plan_team(&p);
+    assert!(!team.is_empty(), "preview team");
+    p.units = team;
+    p.guide = None;
+    p.pin = None;
+    p.edited = true;
+    input.hover = None;
+    save("planner-traits", &mut r, &p, &mut input);
+    input.hover = input.hits.iter()
+        .find(|(_, a)| matches!(a, Action::Detail(id) if p.catalog.as_ref().unwrap().trait_breakpoints.contains_key(id)))
+        .map(|(_, a)| a.clone());
+    save("planner-traits-hover", &mut r, &p, &mut input);
+    input.hover = None;
+    p.configure(TftSettings { scale: 150, ..p.settings });
+    save("planner-traits-short", &mut r, &p, &mut input);
+}
+
+// Mirrors the fielded-trait counting in paint/planner.rs `all_traits` to pick a preview team.
+#[cfg(feature = "d2d")]
+fn preview_plan_team(p: &Panel) -> Vec<Unit> {
+    use std::collections::BTreeMap;
+    let c = p.catalog.as_ref().expect("preview catalog");
+    let states = |team: &[String]| -> Vec<(u16, u8)> {
+        let mut totals: BTreeMap<&str, u16> = BTreeMap::new();
+        for id in team {
+            for (trait_id, n) in c.champion_traits.get(id).into_iter().flatten() {
+                *totals.entry(trait_id.as_str()).or_insert(0) += u16::from(*n);
+            }
+        }
+        totals
+            .into_iter()
+            .map(|(id, count)| {
+                let breaks: &[u8] = c.trait_breakpoints.get(id).map_or(&[], Vec::as_slice);
+                let colors: &[u8] = c.assets.trait_colors.get(id).map_or(&[], Vec::as_slice);
+                let mut reached = 0u8;
+                let mut tone = 0u8;
+                for (i, &need) in breaks.iter().enumerate() {
+                    if need > reached && u16::from(need) <= count {
+                        reached = need;
+                        tone = colors.get(i).copied().unwrap_or([1, 3, 5, 6][i.min(3)]);
+                    }
+                }
+                (count, tone)
+            })
+            .collect()
+    };
+    let score = |team: &[String]| -> u8 {
+        let rows = states(team);
+        let has = |tone: u8| rows.iter().any(|&(_, t)| t == tone);
+        u8::from(has(5) || has(4))
+            + u8::from(has(3))
+            + u8::from(has(1))
+            + u8::from(rows.iter().any(|&(_, t)| t == 0))
+    };
+    let candidates: Vec<String> = c
+        .assets
+        .champion_costs
+        .iter()
+        .filter(|(id, _)| c.shop_champion(id) && p.playable(id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut best: Vec<String> = Vec::new();
+    let mut best_score = 0u8;
+    let mut beam: Vec<Vec<String>> = vec![Vec::new()];
+    'search: for _ in 0..9 {
+        let mut next: Vec<(u8, Vec<String>)> = Vec::new();
+        for team in &beam {
+            for id in &candidates {
+                if team.iter().any(|u| u == id) {
+                    continue;
+                }
+                let mut trial = team.clone();
+                trial.push(id.clone());
+                trial.sort();
+                let s = score(&trial);
+                if s > best_score {
+                    best_score = s;
+                    best = trial.clone();
+                }
+                if s == 4 {
+                    break 'search;
+                }
+                next.push((s, trial));
+            }
+        }
+        next.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        next.dedup_by(|a, b| a.1 == b.1);
+        next.truncate(24);
+        beam = next.into_iter().map(|(_, team)| team).collect();
+    }
+    assert_eq!(best_score, 4, "need gold, silver, bronze and inactive traits");
+    let mut team: Vec<Unit> = best
+        .into_iter()
+        .map(|api_name| Unit { api_name, stars: Some(2), items: vec![], board_index: None })
+        .collect();
+    crate::tft::auto_place(&mut team, None, Some(c));
+    team
+}
+
+#[cfg(feature = "d2d")]
+#[test]
 #[ignore = "Off-screen D2D preview of the planner's Smeech mode"]
 fn smeech_planner_preview_probe() {
     let out = std::path::PathBuf::from(

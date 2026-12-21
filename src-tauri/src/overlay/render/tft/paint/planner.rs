@@ -1049,6 +1049,46 @@ mod tests {
         assert!(rows[3..].iter().all(|r| r.id != "I10" && r.id != "I11"));
         assert_eq!(plan_board_rows(&c, std::iter::once(&unit), 6).len(), 6);
     }
+
+    #[test]
+    fn plan_trait_boxes_fill_three_equal_columns_inside_the_panel() {
+        let cols: Vec<_> = (0..PLAN_TRAIT_COLS).map(|c| plan_trait_box(c, 0, 0)).collect();
+        assert_eq!(
+            cols.iter().map(|b| (b[0], b[2])).collect::<Vec<_>>(),
+            [(13, 130), (147, 131), (282, 131)]
+        );
+        assert_eq!(cols[0][0], 13);
+        assert_eq!(cols[2][0] + cols[2][2], 413);
+        assert_eq!(cols[1][0] - (cols[0][0] + cols[0][2]), 4);
+        assert_eq!(cols[2][0] - (cols[1][0] + cols[1][2]), 4);
+        assert!(cols.iter().all(|b| b[3] == 26 && b[1] == 0));
+        assert_eq!(plan_trait_box(0, 2, 10), [13, 70, 130, 26]);
+    }
+
+    #[test]
+    fn plan_trait_extra_matches_whole_rows() {
+        assert_eq!(plan_trait_extra(0), 0);
+        assert_eq!(plan_trait_extra(1), 2);
+        assert_eq!(plan_trait_extra(3), 2);
+        assert_eq!(plan_trait_extra(4), 32);
+        assert_eq!(plan_trait_extra(12), 92);
+        assert_eq!(plan_trait_extra(13), 92);
+    }
+
+    #[test]
+    fn short_plan_with_tall_ribbon_keeps_search_and_one_pool_row() {
+        let traits = 257 + 72;
+        let limit = plan_trait_limit(540, true, traits);
+        assert_eq!(limit, 12);
+        let bar = traits + 38 + plan_trait_extra(limit);
+        assert!(bar + 39 + 40 <= 540);
+        assert!(pool_rows(540 - (bar + 39)) >= 1);
+        let crowded = plan_trait_limit(500, true, traits);
+        assert_eq!(crowded, 6);
+        let bar = traits + 38 + plan_trait_extra(crowded);
+        assert!(bar + 39 + 40 <= 500);
+        assert_eq!(plan_trait_limit(696, false, 314 + 72), 12);
+    }
     #[test]
     fn collapsed_pin_shows_items_only_for_starred_units() {
         let unit = |stars: Option<u8>| Unit {
