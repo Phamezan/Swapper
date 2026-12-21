@@ -379,7 +379,7 @@
   grid-template-columns: 40px minmax(95px, 1.1fr) minmax(52px, .54fr) auto minmax(0, 2fr) minmax(103px, 1.3fr) auto 16px;
   gap: clamp(7px, 1.1cqi, 16px); min-height: 59px; padding: 7px 11px; text-align: left; cursor: pointer;
 }
-.cv-page .cv-pro-card:not([data-open="true"]) .cv-pro-row:hover { background: var(--ui-surface-2); }
+.cv-page .cv-pro-card:not([data-open="true"]) .cv-pro-row:hover { background: var(--ui-surface-3); }
 .cv-page .cv-pro-card[data-open="true"] .cv-pro-row { background: transparent; }
 .cv-pro-row > svg { color: #868994; }
 .cv-pro-card[data-open="true"] .cv-pro-row > svg { transform: rotate(180deg); color: var(--ui-text-1); }
