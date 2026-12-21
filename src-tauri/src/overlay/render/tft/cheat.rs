@@ -591,9 +591,11 @@ impl Tracker {
         let Some(table) = self.table() else { return false };
         if action == Action::Lvl && self.level.is_some_and(|level| level >= 10) { return false; }
         let resumed: Vec<_> = self.cands.iter().filter_map(|c| {
-            let steps = &table.codes[c.code].steps;
-            let pos = (c.pos..steps.len()).chain(0..c.pos)
-                .find(|&pos| steps.get(pos) == Some(&action))?;
+            let code = &table.codes[c.code];
+            let current = skip_xp(code, c.pos, self.level);
+            let start = skip_xp(code, 0, self.level);
+            let pos = (current..code.steps.len()).take(3).chain([start])
+                .find(|&pos| code.steps.get(pos) == Some(&action))?;
             Some(Candidate { code: c.code, pos })
         }).collect();
         if resumed.is_empty() { return false; }
@@ -1132,6 +1134,24 @@ mod tests {
         t.observe(Signal { uncertain: true, ..signal(2, 1) }, now);
         t.observe(act(signal(2, 1), &[Action::Sell]), now);
         assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 0 }));
+    }
+
+    #[test]
+    fn lost_tracking_does_not_skip_more_than_two_steps() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        let dealt = table_for_stage(3).unwrap().codes[0].steps.clone();
+        t.observe(coded(signal(3, 1), &dealt), now);
+        t.observe(act(signal(3, 1), &[Action::Roll]), now);
+        t.observe(Signal { uncertain: true, ..signal(3, 1) }, now);
+        t.observe(act(signal(3, 1), &[Action::Sell]), now);
+        let view = t.view(now).unwrap();
+        assert!(view.lost);
+        assert!(matches!(view.mode, Mode::Progress { code: 0, pos: 1 }));
+        t.observe(act(signal(3, 1), &[Action::Buy]), now);
+        let view = t.view(now).unwrap();
+        assert!(!view.lost);
+        assert!(matches!(view.mode, Mode::Progress { code: 0, pos: 2 }));
     }
 
     #[test]
