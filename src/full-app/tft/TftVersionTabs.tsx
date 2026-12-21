@@ -2,7 +2,7 @@ import { Layers } from "lucide-react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CarryLayer } from "./TftBoard";
-import { assetName, carries, planLabel, tierGroup, tierLabel, variantDiff, type Assets, type Comp } from "./model";
+import { assetName, carries, planLabel, tierGroup, tierLabel, variantDiff, type Assets, type Comp, type Unit } from "./model";
 
 /** Quiet non-interactive label shown when a comp has multiple versions. */
 export function VersionCount({ count }: { count: number }) {
@@ -19,9 +19,10 @@ export function versionTabId(prefix: string, id: string): string {
 }
 
 /** Accessible version switcher shared by opened strip rows (`mode="tabs"`) and the comp guide (`mode="group"`).
- *  Expects `versions[0]` to be the main version. */
-export function TftVersionTabs({ versions, activeId, assets, showTier = true, label = "Versions", mode = "tabs", idPrefix, panelId, className, onPick }: {
+ *  In and Out compare against `main`, which a filter may have taken out of `versions`. */
+export function TftVersionTabs({ versions, main = versions[0], activeId, assets, showTier = true, label = "Versions", mode = "tabs", idPrefix, panelId, className, onPick }: {
   versions: readonly Comp[];
+  main?: Comp;
   activeId: string;
   assets?: Assets;
   showTier?: boolean;
@@ -33,7 +34,6 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
   onPick: (comp: Comp) => void;
 }) {
   if (versions.length < 2) return null;
-  const main = versions[0];
   const isTabs = mode === "tabs";
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -58,18 +58,25 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
     aria-label={label}
     onKeyDown={handleKeyDown}
   >
-    {versions.map((variant, index) => {
+    {versions.map(variant => {
       const selected = variant.id === activeId;
       const tier = tierGroup(variant);
       const hasTier = showTier && tier !== "X";
-      const isMain = index === 0;
+      const isMain = variant.id === main.id;
       const featured = carries(variant);
       const mainPlan = isMain ? planLabel(variant) : null;
       const diff = isMain ? null : variantDiff(main, variant, assets);
       const hasUnitDiff = Boolean(diff && (diff.addedUnits.length > 0 || diff.removedUnits.length > 0));
       const hasSummary = Boolean(diff && diff.summary.length > 0);
 
-      return <Tooltip key={variant.id} label={variant.name}>
+      const unitNames = (units: Unit[]) => units.map(unit => assetName(unit.api_name, assets?.champions[unit.api_name])).join(", ");
+      const tip = [
+        variant.name,
+        diff?.addedUnits.length ? `In: ${unitNames(diff.addedUnits)}` : "",
+        diff?.removedUnits.length ? `Out: ${unitNames(diff.removedUnits)}` : "",
+      ].filter(Boolean).join(". ");
+
+      return <Tooltip key={variant.id} label={tip}>
         <button
           type="button"
           id={idPrefix ? versionTabId(idPrefix, variant.id) : undefined}
@@ -96,9 +103,9 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
             </> : hasUnitDiff ? <span className="tft-version-diff">
               {diff!.addedUnits.length > 0 && <>
                 <span className="tft-version-k">In</span>
-                {diff!.addedUnits.map(unit => {
+                {diff!.addedUnits.map((unit, i) => {
                   const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-                  return <Tooltip key={`in-${unit.api_name}`} label={name}>
+                  return <Tooltip key={`in-${i}`} label={name}>
                     <span className="tft-version-unit" role="img" aria-label={name}>
                       <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
                     </span>
@@ -107,9 +114,9 @@ export function TftVersionTabs({ versions, activeId, assets, showTier = true, la
               </>}
               {diff!.removedUnits.length > 0 && <>
                 <span className="tft-version-k">Out</span>
-                {diff!.removedUnits.map(unit => {
+                {diff!.removedUnits.map((unit, i) => {
                   const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-                  return <Tooltip key={`out-${unit.api_name}`} label={name}>
+                  return <Tooltip key={`out-${i}`} label={name}>
                     <span className="tft-version-unit" role="img" aria-label={name}>
                       <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
                     </span>

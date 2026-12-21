@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, drawnCompGroups, orderedVersions, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, drawnCompGroups, orderedVersions, rankGroups, searchRank, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -637,6 +637,19 @@ test("orderedVersions puts the main version first and variantDiff reports added 
   const assetsWithProp = { champion_costs: { prop: 0 }, champion_traits: {}, champions: {}, items: {} };
   const withProp = { ...v1, units: [...v1.units, ...unit("prop")] };
   assert.deepEqual(variantDiff(withProp, v2, assetsWithProp).removedUnits.map(u => u.api_name), ["b"]);
+
+  const twoCopies = { ...v1, units: [...v1.units, ...unit("b")] };
+  assert.deepEqual(variantDiff(twoCopies, v1).removedUnits.map(u => u.api_name), ["b"]);
+  assert.deepEqual(variantDiff(v1, twoCopies).addedUnits.map(u => u.api_name), ["b"]);
+  assert.deepEqual(variantDiff(twoCopies, v2).removedUnits.map(u => u.api_name), ["b", "b"]);
+});
+
+test("the main version stays the same when a filter promotes or removes versions", () => {
+  const v1 = { ...comp("v1", "Base A", "A", unit("v", "a", "b")), variant_group: "g", variant_order: 0 };
+  const v2 = { ...comp("v2", "Lead S", "S", unit("v", "a", "c")), variant_group: "g", variant_order: 1 };
+  assert.equal(mainVersion(v1, [v1, v2]).id, "v2");
+  assert.equal(mainVersion(v1, [v1]).id, "v1");
+  assert.deepEqual(orderedVersions(v2, [v1]).map(c => c.id), ["v1"]);
 });
 
 test("tier filter options follow present groups in tier order and a vanished selection falls back to All", () => {

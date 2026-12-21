@@ -167,6 +167,13 @@ test("TFT version tabs render fallback summary as spaced spans, In/Out faces, an
   const unitLabels = nodeList(swapDiff).filter(node => node.props?.className === "tft-version-unit").map(node => node.props["aria-label"]);
   assert.deepEqual(unitLabels, ["x", "y"]);
 
+  assert.ok(nodeList(swapTree).some(node => node.props?.label === "Swapped. In: x. Out: y"), "focus tooltip names both sides");
+
+  // A filter took the main version out: In and Out still compare against it.
+  const filtered = TftVersionTabs({ versions: [swapped, styleOnly], main: base, activeId: "c", onPick: () => {} });
+  assert.equal(nodeList(filtered).some(node => node.props?.className === "sr-only"), false);
+  assert.ok(nodeList(filtered).some(node => node.props?.label === "Swapped. In: x. Out: y"));
+
   const untiered = TftVersionTabs({ versions: [base, swapped], activeId: "a", showTier: false, onPick: () => {} });
   assert.equal(nodeList(untiered).some(node => node.props?.className === "tft-version-tier"), false);
   assert.equal(nodeList(untiered).some(node => node.props?.["data-tier"] != null), false);

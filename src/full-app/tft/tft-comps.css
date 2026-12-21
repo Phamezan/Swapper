@@ -136,7 +136,9 @@
   cursor: pointer;
   transition: transform 140ms var(--tft-flight), background-color 160ms ease;
 }
+.tft-card:has(:focus-visible) { background: var(--ui-surface-2); }
 .tft-card:has(.tft-open-card:focus-visible) { outline: 0; box-shadow: var(--ui-focus); }
+.tft-comps .tft-card .tft-open-card:focus-visible { box-shadow: none; }
 .tft-card:has(.tft-open-card:active), .tft-card:has(.tft-card-stage:active):not(:has(.tft-card-pin:active)) { transform: scale(.985); }
 .tft-card-stage {
   container-type: inline-size;
@@ -203,9 +205,12 @@
   background: rgb(14 14 18 / .82);
   color: var(--ui-text-1);
 }
-.tft-card-pin[aria-pressed="true"] {
+.tft-comps .tft-card .tft-card-pin[aria-pressed="true"] {
+  border-color: transparent;
+  box-shadow: none;
   color: var(--ui-text-1);
 }
+.tft-card:not(:hover, :has(:focus-visible)) .tft-card-pin[aria-pressed="true"] { background: transparent; }
 .tft-card-pin[aria-pressed="true"] svg { fill: currentColor; }
 
 .tft-card-footer {
@@ -792,6 +797,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   font-weight: 500;
   white-space: nowrap;
 }
+.tft-chip-fit { flex: none; color: var(--ui-text-1); font-size: 13px; font-weight: 750; white-space: nowrap; }
 .tft-chip-style img { flex: none; width: 15px; height: 15px; object-fit: contain; }
 .tft-chip-style > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tft-tier-empty { margin: 2px 0 6px 78px; }
@@ -1124,7 +1130,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-finder-count { position: absolute; right: -4px; bottom: -5px; display: grid; width: 16px; height: 16px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--ui-text-1); color: var(--ui-surface-0); font-family: inherit; font-size: 12px; font-weight: 750; line-height: 1; cursor: pointer; }
 .tft-comps .tft-finder-clear { height: 28px; padding-inline: 8px; color: var(--ui-text-2); font-size: 12px; }
 .tft-finder-summary { color: var(--ui-text-2); }
-.tft-lists .tft-chip[data-fit="best"] { background: var(--ui-surface-2); color: var(--ui-text-1); }
 .tft-lists [data-fit="none"] { opacity: .3; }
 .tft-lists [data-fit="none"]:is(:hover, :focus-within) { opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .tft-finder-item:active, .tft-finder-families button:active { transform: none; } }
@@ -1383,7 +1388,8 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   color: var(--ui-text-2);
 }
 .tft-comps .tft-strip-pin:hover { border-color: var(--ui-line-2); color: var(--ui-text-1); background: var(--ui-surface-hover); }
-.tft-comps .tft-strip-pin.is-pinned { border-color: var(--ui-line-3); background: var(--ui-surface-3); color: var(--ui-text-1); }
+.tft-comps .tft-strip-head .tft-strip-pin.is-pinned { border-color: transparent; background: transparent; box-shadow: none; color: var(--ui-text-1); }
+.tft-comps .tft-strip-head .tft-strip-pin.is-pinned:hover { background: var(--ui-surface-hover); }
 .tft-comps .tft-strip-pin.is-pinned svg { fill: currentColor; }
 
 /* Below 880px (open or closed): line 1 is toggle + actions (aligned pin), line 2 is traits left + MetaTFT stats right. */

@@ -23,7 +23,7 @@ import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
 import { TftComponentFinder } from "./TftComponentFinder";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, dataAge, difficultyLabel, drawnCompGroups, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, planLabel, presentTiers, previewSelection, rankGroups, readStored, relatedComps, returnPreviewId, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, dataAge, difficultyLabel, drawnCompGroups, fillDetails, isTieredSource, itemStartNote, mainVersion, matchCompGroups, plainQuery, planLabel, presentTiers, previewSelection, rankGroups, readStored, relatedComps, returnPreviewId, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   type Assets, type BambooGuide, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -199,12 +199,13 @@ function CompChip({ group, assets, fit, fitNote, fitAlt = false, pinned = false,
             <span className="sr-only">Pinned</span>
           </span>}
         </span>
-        {(planText || group.variants.length > 1) && <span className="tft-chip-meta">
+        {(planText || group.variants.length > 1 || fit === "best") && <span className="tft-chip-meta">
           {planText && <span className="tft-chip-style">
             <RetryImg src={styleIcon(comp)} alt="" />
             <span>{planText}</span>
           </span>}
           <VersionCount count={group.variants.length} />
+          {fit === "best" && <span className="tft-chip-fit">Best fit</span>}
         </span>}
       </span>
     </button>
@@ -600,6 +601,7 @@ export default function TftComps() {
       : { fit: fits?.get(group.comp.id), match: startFilter?.matches.get(group.comp.id) };
     return <TftStripRow key={group.comp.id} group={group}
       activeComp={activeComp}
+      main={activeComp && mainVersion(activeComp, placed)}
       assets={shownCatalog}
       fit={shownFit.fit}
       fitNote={shownFit.match ? itemStartNote(shownFit.match, shownCatalog) : undefined}
@@ -676,7 +678,7 @@ export default function TftComps() {
         : <div className="tft-layout"><div className="tft-lists">
           {view === "compact" ? <div className="tft-chip-row">
             {shownGroups.map(group => <CompChip key={group.comp.id} group={group} rankedTier={tiered}
-              pinned={pinned === group.comp.id}
+              pinned={group.variants.some(variant => variant.id === pinned)}
               assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)}
               fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false} onOpen={showComp} />)}
           </div> : <div className="tft-card-grid">
@@ -718,7 +720,7 @@ export default function TftComps() {
             </header>
             <div className="tft-chip-row">
               {rows.map(group => <CompChip key={group.comp.id} group={group}
-                pinned={pinned === group.comp.id}
+                pinned={group.variants.some(variant => variant.id === pinned)}
                 assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)}
                 fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false} onOpen={showComp} />)}
             </div>
