@@ -149,6 +149,53 @@ fn set19_shop_roster_matches_ocr_without_guessing_neighbours() {
     assert_eq!(identify([("a", "Lo"), ("b", "Io")].into_iter(), "10"), None);
 }
 
+#[cfg(test)]
+fn fixture_roster() -> Vec<(String, String)> {
+    serde_json::from_slice(include_bytes!("shop/fixtures/set19-shop-roster.json")).unwrap()
+}
+
+#[cfg(test)]
+fn fixture_roster_names() -> Vec<String> {
+    let mut names: Vec<String> = fixture_roster().into_iter().map(|(_, name)| name).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[test]
+fn roster_text_matching_requires_two_copies_and_prefers_longest() {
+    let roster = fixture_roster_names();
+    assert_eq!(match_roster_name(&roster, "Viego Viego Viego"), Some("Viego".into()));
+    assert_eq!(match_roster_name(&roster, "Viego Viego Jax"), Some("Viego".into()));
+    assert_eq!(match_roster_name(&roster, "viegvieg viego"), None);
+    assert_eq!(match_roster_name(&roster, "Viego"), None);
+    assert_eq!(match_roster_name(&roster, ""), None);
+}
+
+#[test]
+fn shop_title_sheet_reads_every_drawn_name() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let sheet = image::load_from_memory(include_bytes!("shop/fixtures/shop-title-sheet.png")).unwrap().to_luma8();
+    assert_eq!(sheet.dimensions(), (476, 3255));
+    let roster = fixture_roster_names();
+    assert_eq!(roster.len(), 93);
+    let mut wrong = Vec::new();
+    let mut misses = Vec::new();
+    for (row, name) in roster.iter().enumerate() {
+        let y = row as u32 * 35;
+        for (x, w, h) in [(0u32, 201u32, 35u32), (201, 149, 26), (350, 126, 22)] {
+            let crop = imageops::crop_imm(&sheet, x, y, w, h).to_image();
+            match shop_title(&engine, &crop, Some(&roster)) {
+                Some(got) if &got == name => {}
+                Some(got) if roster.contains(&got) => wrong.push(format!("{name}: got {got}")),
+                other => misses.push(format!("{name} at x={x}: {other:?}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "wrong: {wrong:?}");
+    assert!(misses.len() <= 2, "{} misses: {misses:?}", misses.len());
+}
+
 // Compare the entire star strip, including the spaces beside it. Templates
 // must come from the same UI scale, theme and position on the player's HUD.
 #[cfg(test)]
@@ -438,14 +485,15 @@ fn match_roster_name(roster: &[String], text: &str) -> Option<String> {
         if occurrences < 2 || occurrences * key_len * 5 < text_len * 3 {
             continue;
         }
-        match &mut best {
-            Some((best_len, _)) if *best_len > key_len => {}
-            Some((best_len, best_name)) if *best_len == key_len => {
-                if best_name.as_deref() != Some(name.as_str()) {
-                    *best_name = None;
-                }
+        let longer = matches!(&best, Some((best_len, _)) if *best_len > key_len);
+        let equal = matches!(&best, Some((best_len, _)) if *best_len == key_len);
+        if equal {
+            let same = matches!(&best, Some((_, Some(best_name))) if best_name == name);
+            if !same {
+                best = Some((key_len, None));
             }
-            _ => best = Some((key_len, Some(name.clone()))),
+        } else if !longer {
+            best = Some((key_len, Some(name.clone())));
         }
     }
     best.and_then(|(_, name)| name)
@@ -762,7 +810,8 @@ fn live_shop_fields_recover_xp_and_viego() {
     assert_eq!(Hud { level: 5, xp: bar[0], goal: bar[1], gold: 47, buy: true }.cost(), Some(4));
 
     let title = green(include_bytes!("shop/fixtures/live-title-2292.png"));
-    let offer = shop_title(&engine, &title, None).unwrap();
+    let roster = fixture_roster_names();
+    let offer = shop_title(&engine, &title, Some(&roster)).unwrap();
     assert_eq!(identify([("DA_Viego19", "Viego")].into_iter(), &offer), Some("DA_Viego19"));
     let mut panel = Panel::default();
     panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
@@ -1453,6 +1502,72 @@ fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
     live.poll_inner(None, &panel, false, false, None, scouting);
     let job = jobs.try_recv().unwrap();
     assert!(job.scouting && !job.rescan && job.log.buys.is_empty());
+}
+
+#[test]
+fn roster_arrival_clears_cached_titles() {
+    let mut scanner = Scanner::default();
+    scanner.cache[4] = Some((GrayImage::new(1, 1), Some("Zoe".into()), 1));
+    let roster = std::sync::Arc::new(vec!["Zoe".to_string()]);
+    update_roster(&mut scanner, Some(roster.clone()));
+    assert!(scanner.roster.is_some());
+    assert!(scanner.cache[4].is_none());
+    scanner.cache[5] = Some((GrayImage::new(1, 1), Some("Zoe".into()), 1));
+    update_roster(&mut scanner, Some(roster));
+    assert!(scanner.cache[5].is_some());
+}
+
+#[test]
+fn shared_name_akali_pins_any_version_and_clears_on_buy() {
+    let make_panel = || {
+        let mut panel = Panel::default();
+        panel.settings.shop_veil = true;
+        panel.act(Action::Add("other".into()), Some(1), false);
+        panel.catalog = Some(serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19,
+                "champions": {
+                    "DA_AkaliKDA19": {"name": "Akali"},
+                    "DA_Akali_TrueDamage19": {"name": "Akali"},
+                    "other": {"name": "Zoe"}
+                },
+                "champion_costs": {"DA_AkaliKDA19": 4, "DA_Akali_TrueDamage19": 4, "other": 1},
+                "traits": {"t": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
+            },
+            "champion_traits": {"DA_AkaliKDA19": {"t": 1}, "DA_Akali_TrueDamage19": {"t": 1}, "other": {"t": 1}},
+            "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+        })).unwrap());
+        panel
+    };
+    let row = Row { x: 0, y: 0, span: 837 };
+    let reading = Reading { names: [Some("Akali".into()), None, None, None, None], hud: None };
+    let panel = make_panel();
+    assert_eq!(Display::new(row, &reading, &panel).unwrap().marks[0], Mark::Veil);
+    for id in ["DA_AkaliKDA19", "DA_Akali_TrueDamage19"] {
+        let mut panel = make_panel();
+        panel.act(Action::Add(id.into()), Some(1), false);
+        assert_eq!(Display::new(row, &reading, &panel).unwrap().marks[0], Mark::Pin, "{id}");
+    }
+
+    let mut panel = make_panel();
+    panel.act(Action::Add("DA_AkaliKDA19".into()), Some(1), false);
+    let (requests, _jobs) = mpsc::channel();
+    let (tx, results) = mpsc::channel();
+    let names = [Some("Akali".to_string()), Some("Zoe".to_string()), None, None, None];
+    let live_reading = Reading { names, hud: None };
+    let mut live = Live {
+        requests: Some(requests),
+        results: Some(results),
+        pending: true,
+        sent: Some(Instant::now()),
+        reading: Some((row, live_reading)),
+        ..Default::default()
+    };
+    let bought = client_log::ClientLog::fake(&[client_log::line(0, &client_log::buy("DA_AkaliKDA19"))]).poll();
+    live.poll_inner(None, &panel, false, false, None, bought);
+    let names = live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref());
+    assert_eq!(names, [None, Some("Zoe"), None, None, None]);
+    drop(tx);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
