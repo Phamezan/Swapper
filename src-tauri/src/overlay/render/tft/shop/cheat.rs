@@ -292,6 +292,12 @@ impl Timeline {
         if self.applied.is_none_or(|applied| at >= applied) { self.buys.push(at); }
     }
 
+    fn change_stage(&mut self, buys: impl Iterator<Item = Instant>) {
+        let mut visual = std::mem::take(&mut self.unmatched_visual_buys);
+        for at in buys { Self::match_buy(&mut visual, at); }
+        *self = Self { unmatched_visual_buys: visual, ..Self::default() };
+    }
+
     fn match_buy(visual: &mut VecDeque<Instant>, logged: Instant) -> bool {
         while visual.front().is_some_and(|&seen| logged.saturating_duration_since(seen) > BUY_MATCH) {
             visual.pop_front();
@@ -556,13 +562,12 @@ impl Detector {
         };
         let previous_stage = self.round.map(|(stage, _)| stage);
         signal.stage = self.stage(ocr, scene.round.as_ref(), now).map(|(stage, _)| stage);
-        // Nothing held from the previous stage may advance the new stage's code.
+        let buys = log.buys.iter().filter_map(|&age| now.checked_sub(Duration::from_millis(age.into())));
+        // Reconcile late lines from the old stage before dropping the rest.
         if previous_stage.is_some() && previous_stage != signal.stage {
-            self.timeline = Timeline::default();
+            self.timeline.change_stage(buys);
         } else {
-            for &age in &log.buys {
-                if let Some(at) = now.checked_sub(Duration::from_millis(age.into())) { self.timeline.buy(at); }
-            }
+            for at in buys { self.timeline.buy(at); }
         }
         let debug_dir = if diagnostic::enabled()
             && self.last_debug.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(5))
@@ -1117,6 +1122,24 @@ mod tests {
         assert_eq!(line.release(at(2800)), (vec![Buy], false));
         line.buy(at(2920));
         assert_eq!(line.release(at(3300)), (vec![], false));
+    }
+
+    #[test]
+    fn late_purchase_lines_cannot_advance_the_next_stage() {
+        use cheat::Action::Buy;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let mut line = Timeline::default();
+        line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(1000), shop(12, 1, [1, 0, 0, 4, 5]), false);
+        assert_eq!(line.release(at(1300)), (vec![Buy; 2], false));
+        line.change_stage([at(1400)].into_iter());
+        assert_eq!(line.unmatched_visual_buys.len(), 1);
+        line.buy(at(1425));
+        assert_eq!(line.release(at(1725)), (vec![], false));
+
+        line.change_stage([at(1800)].into_iter());
+        assert_eq!(line.release(at(2100)), (vec![], false));
     }
 
     #[test]
