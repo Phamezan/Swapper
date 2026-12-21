@@ -148,6 +148,11 @@ fn plan_board_rows<'a>(
 const PLAN_TRAIT_COLS: usize = 3;
 const PLAN_TRAIT_H: i32 = 26;
 const PLAN_TRAIT_PITCH: i32 = 30;
+/// From the filter bar to the pool search, and from the search to the first pool row.
+const POOL_TOP: i32 = 45;
+const POOL_ROWS_TOP: i32 = 39;
+/// Room `pool_rows` needs for one full row.
+const POOL_ROW_ROOM: i32 = 47;
 
 fn plan_trait_box(col: usize, row: i32, y: i32) -> Box2 {
     let edge = |i: i32| 13 + i * 404 / 3;
@@ -170,7 +175,8 @@ fn plan_trait_limit(height: i32, short: bool, traits: i32) -> usize {
         return PLAN_TRAIT_MAX;
     }
     let mut rows = PLAN_TRAIT_MAX.div_ceil(PLAN_TRAIT_COLS);
-    while rows > 1 && traits + 38 + plan_trait_extra(rows * PLAN_TRAIT_COLS) + 39 + 40 > height {
+    while rows > 1 && traits + 38 + plan_trait_extra(rows * PLAN_TRAIT_COLS)
+        + POOL_TOP + POOL_ROWS_TOP + POOL_ROW_ROOM > height {
         rows -= 1;
     }
     rows * PLAN_TRAIT_COLS
@@ -537,7 +543,7 @@ impl Canvas<'_> {
             let label = cost.map_or_else(|| "All".into(), |n| n.to_string());
             self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
-        self.roster(bar+45)
+        self.roster(bar + POOL_TOP)
     }
 
     /// Reference list of the pinned comp's augments, best tier first.
@@ -589,7 +595,7 @@ impl Canvas<'_> {
         if list.is_empty() {
             return self.empty(bar + 55);
         }
-        let top = bar + 39;
+        let top = bar + POOL_ROWS_TOP;
         let (cols, pitch) = (10, 40);
         let visible = pool_rows(self.height - top);
         let start = self.scroll_start(top, list.len().div_ceil(10), visible);
@@ -1081,16 +1087,18 @@ mod tests {
 
     #[test]
     fn short_plan_with_tall_ribbon_keeps_search_and_one_pool_row() {
-        let traits = 257 + 72;
-        let limit = plan_trait_limit(540, true, traits);
-        assert_eq!(limit, 12);
-        let bar = traits + 38 + plan_trait_extra(limit);
-        assert!(bar + 39 + 40 <= 540);
-        assert!(pool_rows(540 - (bar + 39)) >= 1);
-        let crowded = plan_trait_limit(500, true, traits);
-        assert_eq!(crowded, 6);
-        let bar = traits + 38 + plan_trait_extra(crowded);
-        assert!(bar + 39 + 40 <= 500);
+        // The panel is never shorter than 540; 649 is the tallest short one.
+        for (height, short, traits, limit) in [
+            (540, true, 257 + 72, 6),
+            (600, true, 257 + 72, 12),
+            (649, true, 257 + 72, 12),
+            (650, false, 314 + 72, 12),
+        ] {
+            assert_eq!(plan_trait_limit(height, short, traits), limit, "{height}");
+            let bar = traits + 38 + plan_trait_extra(limit);
+            let pool = bar + POOL_TOP + POOL_ROWS_TOP;
+            assert!(pool + POOL_ROW_ROOM <= height, "{height}: pool row at {pool}");
+        }
         assert_eq!(plan_trait_limit(696, false, 314 + 72), 12);
     }
     #[test]
