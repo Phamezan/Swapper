@@ -128,15 +128,15 @@
   transition: background-color .14s ease, box-shadow .14s ease;
 }
 .runes-auto-chip:hover { color: var(--text-primary); border-color: var(--line-strong); }
-.runes-auto-chip:has(input:focus-visible) { box-shadow: var(--ui-focus, 0 0 0 2px var(--brand-green)); }
+.runes-auto-chip:has(input:focus-visible) { box-shadow: var(--ui-focus, 0 0 0 2px var(--focus)); }
 .runes-auto-chip.is-on {
-  border-color: var(--ui-brand-line, color-mix(in srgb, var(--brand-green) 42%, var(--line-subtle)));
-  background: var(--ui-brand-tint, rgb(197 227 158 / .12));
+  border-color: var(--ui-line-2, var(--line-strong));
+  background: var(--ui-brand-tint, var(--surface-raised));
   color: var(--text-primary);
 }
 .runes-auto-chip.is-on i {
-  background: var(--brand-green);
-  box-shadow: 0 0 0 2px rgb(197 227 158 / .22);
+  background: var(--ui-text-1, var(--text-primary));
+  box-shadow: none;
 }
 .runes-auto-chip:has(input:disabled) { opacity: .5; cursor: default; }
 
@@ -146,10 +146,10 @@
   gap: 6px;
   min-height: 26px;
   padding: 4px 9px;
-  border: 1px solid var(--ui-brand-line, color-mix(in srgb, var(--brand-green) 35%, var(--line-subtle)));
+  border: 1px solid var(--ui-line-2, var(--line-subtle));
   border-radius: 7px;
-  background: var(--ui-brand-tint, rgb(197 227 158 / .1));
-  color: var(--ui-brand, var(--brand-green));
+  background: var(--ui-brand-tint, var(--surface-raised));
+  color: var(--ui-text-1, var(--text-primary));
   font-size: 11.5px;
   font-weight: 560;
 }
@@ -172,18 +172,18 @@
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--ui-brand-line, color-mix(in srgb, var(--brand-green) 40%, var(--line-subtle)));
+  border: 1px solid var(--ui-line-2, var(--line-strong));
   border-radius: 6px;
-  background: var(--ui-brand-tint, rgb(197 227 158 / .12));
-  color: var(--brand-green);
+  background: var(--ui-brand-tint, var(--surface-raised));
+  color: var(--text-primary);
   font-size: 11px;
   font-weight: 650;
   transition: background-color .14s ease, color .14s ease;
 }
 .rune-preset.is-active:hover .rune-preset-edit-pill,
 .rune-preset.is-active:focus-visible .rune-preset-edit-pill {
-  background: var(--brand-green);
-  color: var(--brand-ink);
+  background: var(--text-primary);
+  color: var(--surface-base);
 }
 
 .runes-title p {
@@ -252,8 +252,8 @@
 .preset-build-tabs em { min-width: 20px; padding: 1px 7px; border-radius: 99px; background: var(--surface-raised); color: var(--text-primary); font-size: 12px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
 .preset-build-tabs > button.is-active { color: var(--text-primary); background: var(--surface-hover); }
 .preset-build-tabs > button.is-active em { background: var(--text-primary); color: var(--surface-base); }
-.preset-build-tabs > button.is-active:last-child .preset-tab-icon { color: var(--brand-green); }
-.preset-build-tabs > button.is-active:last-child em { background: var(--brand-green); color: var(--brand-ink); }
+.preset-build-tabs > button.is-active:last-child .preset-tab-icon { color: var(--text-primary); }
+.preset-build-tabs > button.is-active:last-child em { background: var(--text-primary); color: var(--surface-base); }
 .preset-build-tabs > button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .preset-build-tabs > button:focus-visible { outline: 2px solid var(--positive); outline-offset: 2px; }
 .rune-preset.is-highest-win { border-color: color-mix(in srgb, var(--positive) 35%, var(--line-subtle)); }
@@ -330,15 +330,15 @@
 
 .rune-preset { cursor: pointer; }
 .rune-preset[aria-disabled="true"] { cursor: default; }
-.rune-preset:hover:not([aria-disabled="true"]), .rune-preset:focus-visible { border-color: color-mix(in srgb, var(--brand-green) 50%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-green) 50%, transparent); }
-.rune-preset:focus-visible { outline: 2px solid var(--brand-green); outline-offset: 2px; }
+.rune-preset:hover:not([aria-disabled="true"]), .rune-preset:focus-visible { border-color: var(--line-strong); box-shadow: none; }
+.rune-preset:focus-visible { outline: 2px solid var(--ui-focus-color, var(--focus)); outline-offset: 2px; }
 .rune-preset.is-pending { padding-bottom: 32px; }
-.runes-presets .rune-preset.is-active, .runes-presets .rune-preset.is-active:hover:not([aria-disabled="true"]) { padding: 11px 46px 32px 12px; border-color: var(--brand-green); box-shadow: inset 0 0 0 1px var(--brand-green); }
-.corner-badge { position: absolute; left: 12px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; color: var(--brand-green); font-size: 11px; font-weight: 700; }
+.runes-presets .rune-preset.is-active, .runes-presets .rune-preset.is-active:hover:not([aria-disabled="true"]) { padding: 11px 46px 32px 12px; border-color: var(--ui-line-3, var(--line-strong)); background: var(--ui-surface-3, var(--surface-raised)); box-shadow: none; }
+.corner-badge { position: absolute; left: 12px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; color: var(--text-primary); font-size: 11px; font-weight: 700; }
 .corner-badge.is-pending { color: var(--text-muted); }
-.rune-preset-edit { position: absolute; top: -1px; right: -1px; bottom: -1px; width: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0; border: 0; border-left: 1px solid var(--brand-green); border-radius: 0 12px 12px 0; color: var(--brand-green); background: color-mix(in srgb, var(--brand-green) 16%, var(--surface-panel)); }
+.rune-preset-edit { position: absolute; top: -1px; right: -1px; bottom: -1px; width: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0; border: 0; border-left: 1px solid var(--ui-line-2, var(--line-strong)); border-radius: 0 12px 12px 0; color: var(--text-primary); background: var(--ui-brand-tint, var(--surface-raised)); }
 .rune-preset-edit i { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; writing-mode: vertical-rl; transform: rotate(180deg); }
-.rune-preset.is-active:hover > .rune-preset-edit, .rune-preset.is-active:focus-visible > .rune-preset-edit { color: var(--brand-ink); background: var(--brand-green); }
+.rune-preset.is-active:hover > .rune-preset-edit, .rune-preset.is-active:focus-visible > .rune-preset-edit { color: var(--surface-base); background: var(--text-primary); }
 .rune-preset-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .rune-preset-keystone { width: 38px; height: 38px; flex: none; border-radius: 9px; }
 
@@ -372,7 +372,7 @@
 }
 
 .pro-card:hover { border-color: var(--line-strong); background: var(--surface-raised); }
-.pro-card.is-active { border-color: #459c74; background: #143329; }
+.pro-card.is-active { border-color: var(--ui-line-3, var(--line-strong)); background: var(--ui-surface-3, var(--surface-raised)); }
 
 /* The card is a plain container so the item-order toggle can be a sibling of
    the import button rather than a nested button. */

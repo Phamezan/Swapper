@@ -8,7 +8,7 @@
   font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
 }
 .update-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-brand, var(--positive)) 20%, transparent); }
-.update-pill:focus-visible { outline: 2px solid var(--ui-brand, var(--positive)); outline-offset: 2px; }
+.update-pill:focus-visible { outline: 2px solid var(--ui-focus-color, var(--focus)); outline-offset: 2px; }
 .update-pill:disabled { cursor: default; opacity: .8; }
 
 .update-section { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line-strong); }

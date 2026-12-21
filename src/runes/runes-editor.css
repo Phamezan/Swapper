@@ -116,7 +116,7 @@
 .runes-role-picker { display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--line-subtle); border-radius: 9px; background: var(--surface-panel); }
 .runes-role-picker button { display: grid; flex: 1; place-items: center; height: 32px; padding: 0; border: 0; border-radius: 6px; color: var(--text-muted); background: transparent; }
 .runes-role-picker button:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
-.runes-role-picker button.is-active { color: #52dfa6; background: #143329; }
+.runes-role-picker button.is-active { color: var(--ui-text-1, var(--text-primary)); background: var(--ui-brand-tint, var(--surface-raised)); }
 .runes-role-picker button:disabled { opacity: 0.45; }
 .runes-import-note { color: #7fd6b3; }
 

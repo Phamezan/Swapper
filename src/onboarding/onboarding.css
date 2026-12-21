@@ -22,8 +22,8 @@
   transition: border-color var(--ui-fast, 120ms), background var(--ui-fast, 120ms);
 }
 .ob-choice:hover { background: var(--ui-surface-hover, #28282e); }
-.ob-choice[aria-checked="true"] { border-color: var(--ui-brand, #c5e39e); background: var(--ui-brand-tint, rgb(197 227 158 / .08)); }
-.ob-choice:focus-visible { outline: 2px solid var(--ui-brand, #c5e39e); outline-offset: 2px; }
+.ob-choice[aria-checked="true"] { border-color: var(--ui-line-3, #616161); background: var(--ui-brand-tint, #393939); }
+.ob-choice:focus-visible { outline: 2px solid var(--ui-focus-color, #E8E8E8); outline-offset: 2px; }
 .ob-choice strong { font-size: 14px; font-weight: 600; }
 .ob-choice span { color: var(--ui-text-2, #b9b9bf); font-size: 13px; line-height: 1.4; }
 .ob-choice svg { width: 100%; height: auto; max-height: 64px; }
