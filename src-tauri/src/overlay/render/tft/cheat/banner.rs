@@ -78,6 +78,7 @@ struct Shared {
     press: Option<(i32, i32)>,
     released: bool,
     release_point: Option<(i32, i32)>,
+    release_target: Option<Target>,
     lost: bool,
 }
 
@@ -91,9 +92,37 @@ impl Shared {
             press: None,
             released: false,
             release_point: None,
+            release_target: None,
             lost: false,
         }
     }
+
+    fn motion(&mut self, point: (i32, i32)) {
+        self.moved |= self.origin.is_some_and(|origin| moved(origin, point));
+    }
+
+    fn release(&mut self, point: Option<(i32, i32)>) {
+        if let Some(point) = point {
+            self.motion(point);
+        }
+        self.origin = None;
+        self.release_point = point;
+        self.release_target = point.and_then(|point| hit_at(&self.hits, point));
+        self.released = true;
+    }
+
+    fn take_frame(&mut self, cursor: (i32, i32), button_down: bool) -> Frame {
+        Frame {
+            press: self.press.take(),
+            released: std::mem::take(&mut self.released),
+            release_target: self.release_target.take(),
+            lost: std::mem::take(&mut self.lost),
+            button_down,
+            moved: self.moved,
+            cursor: self.release_point.take().unwrap_or(cursor),
+        }
+    }
+
 }
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared::new());
@@ -120,6 +149,7 @@ pub(super) fn clear() {
     state.press = None;
     state.released = false;
     state.release_point = None;
+    state.release_target = None;
     state.lost = false;
 }
 
@@ -166,7 +196,7 @@ pub(crate) unsafe extern "system" fn window_proc(
         WM_LBUTTONDOWN => {
             if let Some(point) = message_point(hwnd, l) {
                 let mut state = shared();
-                if state.origin.is_none() && hit_at(&state.hits, point).is_some() {
+                if state.origin.is_none() && !state.released && hit_at(&state.hits, point).is_some() {
                     state.press = Some(point);
                     state.origin = Some(point);
                     state.moved = false;
@@ -179,16 +209,13 @@ pub(crate) unsafe extern "system" fn window_proc(
         }
         WM_MOUSEMOVE => {
             if let Some(point) = message_point(hwnd, l) {
-                let mut state = shared();
-                state.moved |= state.origin.is_some_and(|origin| moved(origin, point));
+                shared().motion(point);
             }
             0
         }
         WM_LBUTTONUP => {
-            let release_point = message_point(hwnd, l);
-            let mut state = shared();
-            state.release_point = release_point;
-            state.released = true;
+            shared().release(message_point(hwnd, l));
+            release_capture();
             0
         }
         WM_CAPTURECHANGED => {
@@ -290,6 +317,7 @@ pub(super) fn left_button_down() -> bool {
 pub(super) struct Frame {
     press: Option<(i32, i32)>,
     released: bool,
+    release_target: Option<Target>,
     lost: bool,
     button_down: bool,
     moved: bool,
@@ -297,15 +325,7 @@ pub(super) struct Frame {
 }
 
 pub(super) fn take_frame(cursor: (i32, i32), button_down: bool) -> Frame {
-    let mut state = shared();
-    Frame {
-        press: state.press.take(),
-        released: std::mem::take(&mut state.released),
-        lost: std::mem::take(&mut state.lost),
-        button_down,
-        moved: state.moved,
-        cursor: state.release_point.take().unwrap_or(cursor),
-    }
+    shared().take_frame(cursor, button_down)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,8 +374,8 @@ impl Input {
             }
         }
         if let Some((target, origin)) = self.click {
-            let dragged = frame.moved || moved(origin, frame.cursor);
-            if frame.released && !frame.lost && !dragged && hit_at(hits, frame.cursor) == Some(target) {
+            let dragged = frame.moved || (!frame.released && moved(origin, frame.cursor));
+            if frame.released && !frame.lost && !dragged && frame.release_target == Some(target) {
                 update.click = Some(target);
             }
             if frame.released || frame.lost || !frame.button_down || dragged {
@@ -584,6 +604,7 @@ fn drag_starts_only_from_press_on_banner() {
     let held = Frame {
         press: None,
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
         moved: false,
@@ -595,6 +616,7 @@ fn drag_starts_only_from_press_on_banner() {
     let outside = Frame {
         press: Some((10, 10)),
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
         moved: false,
@@ -606,6 +628,7 @@ fn drag_starts_only_from_press_on_banner() {
     let inside = Frame {
         press: Some((110, 60)),
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
         moved: false,
@@ -638,6 +661,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
     let press = Frame {
         press: Some((110, 60)),
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
         moved: false,
@@ -646,6 +670,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
     let moved = Frame {
         press: None,
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
         moved: false,
@@ -667,6 +692,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
     let lost = Frame {
         press: None,
         released: false,
+        release_target: None,
         lost: true,
         button_down: true,
         moved: false,
@@ -684,6 +710,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
     let released = Frame {
         press: None,
         released: true,
+        release_target: None,
         lost: false,
         button_down: false,
         moved: false,
@@ -751,15 +778,35 @@ fn a_drag_or_release_outside_the_target_cannot_activate_a_button() {
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let cursor = (bounds.x + FULL_WIDTH - 45, bounds.y + 15);
-    let press = Frame { press: Some(cursor), released: false, lost: false, button_down: true, moved: false, cursor };
-    let release = Frame { press: None, released: true, button_down: false, ..press };
+    let press = Frame { press: Some(cursor), released: false, release_target: None, lost: false, button_down: true, moved: false, cursor };
+    let release = Frame { press: None, released: true, release_target: Some(Target::Camera), button_down: false, ..press };
     let mut input = Input::default();
     input.update(press, &hits, base, game, size);
     assert_eq!(input.update(release, &hits, base, game, size).click, Some(Target::Camera));
     input.update(press, &hits, base, game, size);
     assert_eq!(input.update(Frame { moved: true, ..release }, &hits, base, game, size).click, None);
     input.update(press, &hits, base, game, size);
-    assert_eq!(input.update(Frame { cursor: (0, 0), ..release }, &hits, base, game, size).click, None);
+    assert_eq!(input.update(Frame { release_target: None, cursor: (0, 0), ..release }, &hits, base, game, size).click, None);
+}
+
+#[cfg(test)]
+#[test]
+fn movement_after_mouse_up_does_not_cancel_the_click() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
+    let bounds = Bounds { x: 100, y: 50, width: FULL_WIDTH, height: 140 };
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let point = (bounds.x + FULL_WIDTH - 45, bounds.y + 15);
+    let after = (point.0 + 4, point.1);
+    let mut events = Shared::new();
+    events.hits = targets(bounds, 1., false, None);
+    events.origin = Some(point);
+    events.press = Some(point);
+    events.release(Some(point));
+    events.motion(after);
+    let frame = events.take_frame(after, false);
+    assert!(!frame.moved);
+    let update = Input::default().update(frame, &events.hits, (bounds.x, bounds.y), game, (bounds.width, bounds.height));
+    assert_eq!(update.click, Some(Target::Camera));
 }
 
 #[cfg(test)]
